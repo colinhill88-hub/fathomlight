@@ -1,6 +1,6 @@
 import { Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
-import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, pieceRect, windowRect } from '../game/europa';
+import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, type BasePiece, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, hullRect, pieceRect, windowRect } from '../game/europa';
 import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
 import { ABYSS, BRINE_POOLS, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
@@ -336,7 +336,7 @@ export class EuropaScene {
   private readonly gates = new Graphics();
   private ventSig = '';
   /** Colin's painted art (Nov 28, 2026), once loaded; null keeps everything code-drawn. */
-  private art: EuropaArt | null = null;
+  art: EuropaArt | null = null;
   private habG: Graphics | null = null;
   private readonly glyphArt: Graphics[] = [];
   private readonly zoneBack = new Container();
@@ -1509,6 +1509,23 @@ export class EuropaScene {
     // The hulls go behind the paintings of the fittings (which paint() adds after this).
     g = new Graphics();
     this.modules.addChild(g);
+    // Colin's painted hulls (Nov 28, 2026) go on top of the fittings: their windows are see-through.
+    const tops: Sprite[] = [];
+    const hullSprite = (tex: Texture, p: BasePiece, rotate = false) => {
+      const r = hullRect(p);
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.position.set(r.x + r.w / 2, r.y + r.h / 2);
+      if (rotate) {
+        sp.rotation = Math.PI / 2;
+        sp.width = r.h;
+        sp.height = r.w;
+      } else {
+        sp.width = r.w;
+        sp.height = r.h;
+      }
+      tops.push(sp);
+    };
     const label = (text: string, x: number, y: number, alpha: number) => {
       const t = new Text({ text, style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
       t.anchor.set(0.5);
@@ -1529,8 +1546,28 @@ export class EuropaScene {
         const x = r.x + r.w * fx;
         const ice = ceilY(x);
         if (ice >= r.y - 4) continue;
-        g.rect(x - 7, ice - 10, 14, r.y - ice + 12).fill({ color: STEEL, alpha: built ? 1 : 0.35 }).stroke({ color: INK, width: 1.5, alpha: built ? 1 : 0.35 });
-        g.rect(x - 11, ice - 4, 22, 8).fill({ color: BRASS, alpha: built ? 1 : 0.35 });
+        const al = built ? 1 : 0.35;
+        g.rect(x - 7, ice - 10, 14, r.y - ice + 16).fill({ color: 0x5a646c, alpha: al }).stroke({ color: INK, width: 1.5, alpha: al });
+        g.rect(x - 5, ice - 10, 3, r.y - ice + 16).fill({ color: 0x9aa6ad, alpha: 0.5 * al });
+        // Brass bands, and a broad foot frozen into the ice.
+        for (let y = ice + 18; y < r.y - 6; y += 26) g.rect(x - 9, y, 18, 5).fill({ color: BRASS, alpha: al });
+        g.roundRect(x - 13, ice - 6, 26, 10, 3).fill({ color: BRASS, alpha: al }).stroke({ color: INK, width: 1, alpha: al });
+      }
+    }
+    // A short pressure tube wherever a built piece joins the one below it (the hulls only have side collars).
+    for (const p of pieces) {
+      if (p.progress !== undefined) continue;
+      const d = BASE_KINDS[p.kind];
+      for (let i = 0; i < d.w; i++) {
+        const gx = p.gx + i;
+        const gy = p.gy + d.h;
+        const below = filled(gx, gy);
+        if (!below || below === p) continue;
+        const { x, y } = cellXY(gx, gy);
+        const cx = x + BASE_CELL / 2;
+        g.rect(cx - 13, y - 30, 26, 60).fill({ color: 0x5a646c }).stroke({ color: INK, width: 1.5 });
+        g.rect(cx - 9, y - 30, 4, 60).fill({ color: 0x9aa6ad, alpha: 0.45 });
+        for (const yy of [y - 22, y + 16]) g.roundRect(cx - 16, yy, 32, 7, 2).fill(BRASS).stroke({ color: INK, width: 1 });
       }
     }
     for (const p of pieces) {
@@ -1558,6 +1595,14 @@ export class EuropaScene {
         const arms: [number, number][] = [];
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (filled(p.gx + dx, p.gy + dy)) arms.push([dx, dy]);
         if (!arms.length) arms.push([1, 0], [-1, 0]);
+        // Painted: a straight tube, turned upright when it only joins above and below.
+        const across = arms.some(([dx]) => dx !== 0);
+        const upright = arms.some(([, dy]) => dy !== 0);
+        if (A?.base_corridor && !(across && upright)) {
+          hullSprite(A.base_corridor, p, upright);
+          this.baseLights.circle(cx, cy, 10).fill({ color: AMBER, alpha: 0.35 });
+          continue;
+        }
         const R = 30;
         g.roundRect(cx - R, cy - R, R * 2, R * 2, 18).fill(STEEL).stroke({ color: INK, width: 2 });
         for (const [dx, dy] of arms) {
@@ -1575,7 +1620,10 @@ export class EuropaScene {
         this.baseLights.circle(cx, cy, 5).fill({ color: AMBER, alpha: 0.7 });
         continue;
       }
-      // A room: a riveted gunmetal hull with brass bands and a big window.
+      // A room: Colin's painted hull, or a drawn riveted gunmetal hull with brass bands and a big window.
+      const hullTex = A?.[`base_${p.kind}` as EuropaArtKey];
+      if (hullTex) hullSprite(hullTex, p);
+      else {
       g.roundRect(r.x, r.y, r.w, r.h, 22).fill(STEEL).stroke({ color: INK, width: 3 });
       g.roundRect(r.x + 8, r.y + 6, r.w - 16, 14, 7).fill({ color: STEEL_LIGHT, alpha: 0.45 });
       for (const fx of d.w > 1 ? [0, 0.5, 1] : [0, 1]) if (fx > 0 && fx < 1) g.rect(r.x + r.w * fx - 5, r.y, 10, r.h).fill(BRASS);
@@ -1592,12 +1640,18 @@ export class EuropaScene {
             if (dx) g.rect(dx > 0 ? x + BASE_CELL - 10 : x - 2, y + 30, 12, 52).fill(BRASS).stroke({ color: INK, width: 1.5 });
             else g.rect(x + 30, dy > 0 ? y + BASE_CELL - 10 : y - 2, 52, 12).fill(BRASS).stroke({ color: INK, width: 1.5 });
           }
+      }
       const w = windowRect(p);
       // Inside: warm lamplight (cool blue for the tank room, sea water in the moon pool's floor).
       const inside = p.kind === 'tankroom' ? 0x1c3a48 : p.kind === 'greenhouse' ? 0x2a4a30 : p.kind === 'moonpool' ? 0x16323e : 0x4a3418;
-      g.roundRect(w.x, w.y, w.w, w.h, 14).fill(inside).stroke({ color: BRASS, width: 4 });
+      if (hullTex) {
+        // Behind the painted window: the room's back wall, lit, with a floor line.
+        g.rect(w.x - 4, w.y - 4, w.w + 8, w.h + 8).fill(inside);
+        g.rect(w.x - 4, w.y + w.h - 5, w.w + 8, 9).fill({ color: 0x1a1612 });
+        for (let k = 1; k < 4; k++) g.rect(w.x + (w.w * k) / 4 - 1, w.y - 4, 2, w.h).fill({ color: 0x000000, alpha: 0.18 });
+      } else g.roundRect(w.x, w.y, w.w, w.h, 14).fill(inside).stroke({ color: BRASS, width: 4 });
       if (p.kind === 'greenhouse') for (let k = 1; k < 4; k++) g.moveTo(w.x + (w.w * k) / 4, w.y).lineTo(w.x + (w.w * k) / 4, w.y + w.h).stroke({ color: BRASS, width: 1.5, alpha: 0.6 });
-      if (p.kind === 'moonpool') {
+      if (p.kind === 'moonpool' && !hullTex) {
         g.ellipse(w.x + w.w / 2, w.y + w.h - 8, w.w / 2 - 10, 9).fill({ color: 0x0a2430 }).stroke({ color: 0x9fd6e8, width: 2, alpha: 0.6 });
       }
       this.baseLights.roundRect(w.x + 4, w.y + 4, w.w - 8, w.h - 8, 12).fill({ color: p.kind === 'tankroom' || p.kind === 'moonpool' ? 0x9fd6e8 : AMBER, alpha: 0.12 });
@@ -1617,8 +1671,9 @@ export class EuropaScene {
           paint(tex, spot.cx, spot.y + spot.h - 2 - tex.height * scale, tex.height * scale, 0, alpha);
         } else this.drawFittingCode(g, fit, spot, alpha);
       }
-      label(d.code, r.x + r.w / 2, r.y + r.h + 10, 1);
+      if (!hullTex) label(d.code, r.x + r.w / 2, r.y + r.h + 10, 1);
     }
+    for (const sp of tops) this.modules.addChild(sp);
   }
 
   /** The code-drawn fittings (until there's a painting of one). */

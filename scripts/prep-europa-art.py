@@ -19,6 +19,12 @@ by its role (from its file name):
            is already "nothing"), the ray's gear overlays (already transparent).
   specks   the black water (drawn as added light): its dark base is pulled down to pure
            black and its top and bottom fade out, so only the drifting motes add light.
+  hull     the base's room hulls (base_*): the white is flooded away, and the dark
+           window (the region joined to the picture's centre, or to the window's
+           middle in a tall hull) is made see-through, so the room and its fittings
+           show through. The full frame is kept (the collars sit at its edges) and
+           sized down; the window's box is printed, for HULL_WINDOWS in the scene.
+  wall     the base's interior back walls (inside_*): full frame, sized to 1024 wide.
   photo    full-frame paintings (backgrounds, the sky, black water, the voyages):
            only re-encoded.
 
@@ -46,6 +52,10 @@ def role(name: str, folder: str) -> str:
         return 'black'
     if base.endswith('_glow') or base in ('kin', 'kin_gate') or base.startswith('ray_'):
         return 'keep'
+    if base.startswith('base_'):
+        return 'hull'
+    if base.startswith('inside_'):
+        return 'wall'
     if base in ('moth', 'glasshorn', 'krill', 'floe_ray'):
         return 'creature'
     return 'object'
@@ -146,6 +156,43 @@ def specks(im: Image.Image) -> Image.Image:
     return im
 
 
+def hull(im: Image.Image, name: str) -> Image.Image:
+    """Key the white, then open the window: the near-black region round the centre."""
+    w0, h0 = im.size
+    scale = 1024 / max(w0, h0)
+    im = im.convert('RGB').resize((round(w0 * scale), round(h0 * scale)), Image.LANCZOS)
+    out = flood_white_key(im)
+    if name == 'base_corridor':
+        return out
+    w, h = out.size
+    px = out.load()
+    win = bytearray(w * h)
+    q = deque([(w // 2, h // 2)])
+    while q:
+        x, y = q.popleft()
+        if x < 0 or y < 0 or x >= w or y >= h or win[y * w + x]:
+            continue
+        if max(px[x, y][:3]) > 46:
+            continue
+        win[y * w + x] = 1
+        q.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
+    # Soften the window's edge a little into the brass frame's inner shadow.
+    mask = Image.frombytes('L', (w, h), bytes(255 if v else 0 for v in win)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1.2))
+    a = out.getchannel('A')
+    m = mask.load()
+    ap = a.load()
+    for y in range(h):
+        for x in range(w):
+            if m[x, y]:
+                ap[x, y] = max(0, ap[x, y] - m[x, y])
+    out.putalpha(a)
+    box = mask.point(lambda v: 255 if v > 128 else 0).getbbox()
+    if box:
+        x0, y0, x1, y1 = box
+        print(f'  {name} window: x {x0 / w:.3f}..{x1 / w:.3f}, y {y0 / h:.3f}..{y1 / h:.3f}')
+    return out
+
+
 def crop(im: Image.Image, pad: int = 3) -> Image.Image:
     box = im.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox()
     if not box:
@@ -156,6 +203,10 @@ def crop(im: Image.Image, pad: int = 3) -> Image.Image:
 
 def prep(src: str, dst: str, kind: str) -> None:
     im = Image.open(src)
+    if kind == 'wall':
+        im = im.convert('RGB')
+        im.resize((1024, round(im.height * 1024 / im.width)), Image.LANCZOS).save(dst, 'WEBP', quality=80, method=6)
+        return
     if kind == 'photo':
         im.convert('RGB').save(dst, 'WEBP', quality=76, method=6)
         return
@@ -166,6 +217,8 @@ def prep(src: str, dst: str, kind: str) -> None:
         name = os.path.splitext(os.path.basename(src))[0]
         tol = 250 if name.startswith('floe') or name in ('brine_pool', 'rime') else 236
         out = crop(flood_white_key(im, tol, 400 if name == 'hab' else 0))
+    elif kind == 'hull':
+        out = hull(im, os.path.splitext(os.path.basename(src))[0])
     elif kind == 'creature':
         out = flood_white_key(im)
     elif kind == 'specks':

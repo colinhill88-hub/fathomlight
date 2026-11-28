@@ -154,6 +154,7 @@ import { PetrelView } from './world/petrelView';
 import { PetrelPanel } from './ui/petrelPanel';
 import { EuropaScene } from './scene/europaScene';
 import { EuropaPanel } from './ui/europaPanel';
+import { buildEuropaLevel, europaBaseSignature, EuropaBaseHooks } from './interior/europaBaseLevel';
 import { VoyageCutscene, type VoyageKind } from './ui/voyageCutscene';
 import { KinSong } from './ui/kinSong';
 import {
@@ -200,6 +201,7 @@ import {
   unloadEuropa,
   tickEuropa,
   tickBase,
+  pieceRect as euPieceRect,
   placeBase,
   moveFittingsIndoors,
   fittingSpot,
@@ -776,7 +778,11 @@ async function boot(): Promise<void> {
   let onEuropa = false;
   worldLayers.push(overlayCam);
   /** Which interior you're on foot in, if any. */
-  let inside: 'corvina' | 'base' | 'fulmar' | 'sanctum' | 'engine' | null = null;
+  let inside: 'corvina' | 'base' | 'fulmar' | 'sanctum' | 'engine' | 'europa' | null = null;
+  /** The Europa base on foot (stage 2, Nov 28, 2026). */
+  let euHooks: EuropaBaseHooks | null = null;
+  let euFitSig = '';
+  let euExitPending: 'hab' | 'moonpool' | null = null;
   /** Milestone 11: the Choir in the sanctum's heart, and first contact (the ending). */
   const choir = new ChoirForm(livingCreatures);
   const contact = new Contact(choir);
@@ -2556,7 +2562,8 @@ async function boot(): Promise<void> {
     }
     pausedFrames = 0;
     if (onEuropa) {
-      europaFrame(dt);
+      if (interior.active && inside === 'europa') europaInsideFrame(dt);
+      else europaFrame(dt);
       return;
     }
     if (interior.active) {
@@ -5466,8 +5473,8 @@ async function boot(): Promise<void> {
     if (europaHud.innerHTML !== html) europaHud.innerHTML = html;
   }
 
-  /** At the hab: unload the bag into its stores, let the jar's young into the cold tank, then open the console. */
-  function openHab(): void {
+  /** Inside the hab: unload the bag into its stores and let the jar's young into the cold tank. */
+  function unloadAtHab(): void {
     const n = unloadEuropa(save);
     if (n) {
       hud.toast(`Unloaded ${n} into the hab's stores`, 'big');
@@ -5480,7 +5487,126 @@ async function boot(): Promise<void> {
       sound.find('bag');
     }
     if (n || young) persist();
+  }
+  /** At the hab: unload, then open the console. */
+  function openHab(): void {
+    unloadAtHab();
     europaPanel.show();
+  }
+
+  /** Into the Europa base on foot, by the hab's moon pool or the moon pool room's. */
+  function enterEuropaBase(via: 'hab' | 'moonpool'): void {
+    if (save.europa?.ray?.riding) dismountRay();
+    const level = buildEuropaLevel(save);
+    euHooks = new EuropaBaseHooks(level, euCtx);
+    interior.enter(level.map, { breakers: [], taken: [] }, euHooks);
+    inside = 'europa';
+    const at = euHooks.exitPoint(via);
+    if (at) interior.place(at.x + (via === 'hab' ? 70 : -110), at.y, 1);
+    interior.lampOn = diver.lampOn;
+    europaScene.view.visible = false;
+    goOnFoot();
+    sound.hatchCue(true);
+    unloadAtHab();
+    if (!save.tips.includes('eu-base-foot'))
+      setTimeout(() => {
+        save.tips.push('eu-base-foot');
+        hud.toast('Inside the base: dry air. Walk to the console to use it, and through the doors and up the ladders to the rooms. Each fitting tells you what it is doing.', 'big');
+      }, 900);
+    persist();
+  }
+  function exitEuropaBase(via: 'hab' | 'moonpool'): void {
+    europaPanel.close();
+    diver.lampOn = interior.lampOn;
+    interior.leave();
+    inside = null;
+    euHooks = null;
+    euFitSig = '';
+    europaScene.view.visible = true;
+    document.body.classList.remove('on-foot');
+    const mp = (save.europa?.base?.pieces ?? []).find((p) => p.kind === 'moonpool' && p.progress === undefined);
+    const r = via === 'moonpool' && mp ? euPieceRect(mp) : null;
+    const at = r ? { x: r.x + r.w / 2, y: r.y + r.h + 70 } : habSpawn();
+    diver.x = at.x;
+    diver.y = at.y;
+    diver.vx = 0;
+    diver.vy = 40;
+    camCX = diver.x;
+    camCY = diver.y;
+    sound.hatchCue(false);
+    persist();
+  }
+  const euCtx = {
+    save: () => save,
+    art: () => europaScene.art?.europa,
+    openConsole: () => openHab(),
+    openTank: () => openColdTank(),
+    feedCalf: () => {
+      const why = feedCalf(save);
+      if (why) return hud.toast(why, 'warn');
+      sound.toast('item');
+      hud.toast('Two frost fronds for the calf: it gulps them down.', 'item');
+      persist();
+    },
+    // Taken after the interior's update, not in the middle of it.
+    exit: (via: 'hab' | 'moonpool') => void (euExitPending = via),
+  };
+
+  /** The Europa base on foot: the walker, the rooms, and Europa's clocks running on. */
+  function europaInsideFrame(dt: number): void {
+    if (coldTankView.active) coldTankView.update(dt, cssW, cssH);
+    input.suspended = padNav.active || europaPanel.open || coldTankView.active;
+    input.update();
+    const s = input.state;
+    if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
+    const paused = hud.reading || europaPanel.open || coldTankView.active;
+    if (!paused) save.playSeconds += dt;
+    // A piece finished welding while Kestrel is inside: rebuild the rooms around him.
+    if (euHooks && euHooks.level.signature !== europaBaseSignature(save)) {
+      const level = buildEuropaLevel(save);
+      euHooks = new EuropaBaseHooks(level, euCtx);
+      interior.reload(level.map, euHooks);
+      if (!interior.standable(interior.walker.x, interior.walker.y)) interior.place(euHooks.spawn.x, euHooks.spawn.y, 1);
+    }
+    // The fittings' sprites follow what is built: rebuild when that changes.
+    const fitSig = `${save.europa?.built.join(',')}|${save.europa?.welding?.id ?? ''}|${save.europa?.ray?.calf?.stage ?? ''}`;
+    if (euHooks && fitSig !== euFitSig) {
+      if (euFitSig) {
+        const level = buildEuropaLevel(save);
+        euHooks = new EuropaBaseHooks(level, euCtx);
+        interior.reload(level.map, euHooks);
+      }
+      euFitSig = fitSig;
+    }
+    interior.walker.load = bagLoad(save);
+    const evs = interior.update(
+      dt,
+      paused ? { moveX: 0, moveY: 0, jump: false, collect: false, lamp: false } : { moveX: s.moveX, moveY: s.moveY, jump: s.jumpHeld, sprint: s.sprint, collect: s.collect, lamp: s.lamp },
+      paused,
+    );
+    for (const ev of evs) {
+      if (ev.type === 'jump') sound.step(true);
+      else if (ev.type === 'land') sound.step(false, ev.hard);
+    }
+    if (euExitPending) {
+      const via = euExitPending;
+      euExitPending = null;
+      exitEuropaBase(via);
+      return;
+    }
+    const maxO2 = maxOxygen(save);
+    save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
+    europaTicks(dt);
+    if (!inside) return;
+    hud.setCollect(paused ? null : interior.label, paused ? 0 : interior.progress, false, interior.labelInfo);
+    hud.setBanner('');
+    watch.draw(performance.now(), save.oxygen, maxO2, 0, 0, true, { kg: carriedKg(save), ...bagLimits(save) }, save.suit);
+    refreshEuropaHud();
+    euSaveClock += dt;
+    if (euSaveClock > 15) {
+      euSaveClock = 0;
+      persist();
+    }
   }
 
   function enterEuropa(fromVoyage: boolean): void {
@@ -5525,6 +5651,14 @@ async function boot(): Promise<void> {
   }
 
   function exitEuropa(): void {
+    // Flying home from the console inside the base: off foot first.
+    if (inside === 'europa') {
+      interior.leave();
+      inside = null;
+      euHooks = null;
+      euFitSig = '';
+      document.body.classList.remove('on-foot');
+    }
     onEuropa = false;
     setSolidOverride(null);
     europaScene.view.visible = false;
@@ -5595,6 +5729,81 @@ async function boot(): Promise<void> {
   }
 
   /** One frame on Europa: swim, breathe, gather, read glyphs, scan, and the hab. */
+  /** Europa's clocks: ray gear, workshops and rooms, the calf, the cold tank, the supply pod and KD-1's welding (outside and indoors). */
+  function europaTicks(dt: number): void {
+    const e = europaOf(save);
+    // The hab's brine vat: ray gear grows, then fits itself.
+    const grown = tickRayGear(save, dt);
+    if (grown) {
+      const g = RAY_GEAR[grown];
+      grant(major('creature', 'Floe ray gear', g.name, g.job, 'life'));
+      hud.toast(`${g.name} grown and fitted to your floe ray! ${g.job}`, 'big');
+      persist();
+    }
+
+    // Phase 3: the workshops and the rooms, on the play clock.
+    const prod = tickProduction(save);
+    if (prod.made.length) {
+      const counts = prod.made.reduce<Record<string, number>>((a, p) => ((a[p] = (a[p] ?? 0) + 1), a), {});
+      hud.toast(`Made: ${Object.entries(counts).map(([p, n]) => `${n} ${EUROPA_PART[p as keyof typeof EUROPA_PART].plural.toLowerCase()}`).join(', ')}`, 'item');
+      persist();
+    }
+    if (prod.grown.length) persist();
+
+    // The ray pen's egg case and calf, on the play clock.
+    const calf = tickRayCalf(save);
+    if (calf === 'hatched') hud.toast('The egg case in the ray pen splits: a floe ray calf! Feed it frost fronds at the hab.', 'big');
+    if (calf === 'grown') {
+      grant(major('creature', 'Floe ray calf', 'Your pack ray', 'Grown, it follows you about Europa and carries some of the load: the bag holds more.', 'life'));
+      refreshEuropaHud();
+    }
+    if (calf) persist();
+
+    // The cold tank, on the play clock.
+    const tank = tickColdTank(save);
+    for (const sp of tank.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the cold tank has grown up: it will make materials now.`, 'item');
+    for (const sp of tank.born) hud.toast(`New young in the cold tank: a ${EU_CREATURES[sp].name.toLowerCase()}.`, 'big');
+    if (tank.grew.length || tank.born.length) persist();
+
+    // The supply line: a pod drops down the bore shaft when it is due.
+    const landed = tickSupply(save);
+    if (landed) {
+      const what = Object.entries(landed).map(([k, n]) => `${n} ${MATERIALS[k as MaterialId].plural.toLowerCase()}`).join(', ');
+      europaScene.podArrives();
+      sound.find('bag');
+      hud.toast(`A pod from Earth drops down the bore shaft: ${what}, in the crate at the hab.`, 'big');
+      refreshEuropaHud();
+      persist();
+    }
+
+    // KD-1 welding the base's frames (one at a time, before the fittings).
+    const framed = tickBase(save, dt);
+    if (framed) {
+      const d = BASE_KINDS[framed.kind];
+      if (framed.kind === 'corridor') hud.toast('Corridor welded and sealed.', 'item');
+      else {
+        grant(notable('piece', 'Europa base', d.name, d.job, 'kestrel'));
+        hud.toast(`${d.name} ${d.code} welded! ${d.job}`, 'big');
+      }
+      persist();
+    }
+
+    // KD-1's welding on the hab.
+    const learnedBefore = e.learned.length;
+    const finished = tickEuropa(save, dt);
+    if (finished) {
+      const d = EUROPA_MODULES[finished];
+      grant(major('piece', 'Europa piece', d.name, d.job, 'kestrel', d.code));
+      hud.toast(`${d.name} ${d.code} built! ${d.job}`, 'big');
+      // Phase 3: a room the core can draw now that its workshops are built.
+      for (const id of e.learned.slice(learnedBefore)) {
+        const r = EUROPA_MODULES[id];
+        grant(notable('piece', 'The core draws a new room', r.name, r.job, 'kestrel'));
+      }
+      persist();
+    }
+  }
+
   function europaFrame(dt: number): void {
     if (coldTankView.active) coldTankView.update(dt, cssW, cssH);
     input.suspended = padNav.active || europaPanel.open || kinSong.active || coldTankView.active;
@@ -5603,6 +5812,9 @@ async function boot(): Promise<void> {
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
     const paused = hud.reading || europaPanel.open || kinSong.active || coldTankView.active;
     const inControl = !paused;
+    // The play clock runs on Europa too (Nov 28, 2026 fix: it used to stand still here, so the
+    // workshops, rooms, cold tank, calf and supply pod never moved on while Kestrel was on Europa).
+    if (!paused) save.playSeconds += dt;
     const e = europaOf(save);
     const ray = rayOf(save);
     const trusted = rayTrusts(save);
@@ -5780,76 +5992,7 @@ async function boot(): Promise<void> {
     const depthM = Math.max(0, (diver.y - (ceilHere === OPEN ? 0 : ceilHere)) / 75);
     watch.draw(performance.now(), save.oxygen, maxO2, depthM, 0, breathing, { kg: 0, rated: 15, max: 24 }, save.suit);
 
-    // The hab's brine vat: ray gear grows, then fits itself.
-    const grown = tickRayGear(save, dt);
-    if (grown) {
-      const g = RAY_GEAR[grown];
-      grant(major('creature', 'Floe ray gear', g.name, g.job, 'life'));
-      hud.toast(`${g.name} grown and fitted to your floe ray! ${g.job}`, 'big');
-      persist();
-    }
-
-    // Phase 3: the workshops and the rooms, on the play clock.
-    const prod = tickProduction(save);
-    if (prod.made.length) {
-      const counts = prod.made.reduce<Record<string, number>>((a, p) => ((a[p] = (a[p] ?? 0) + 1), a), {});
-      hud.toast(`Made: ${Object.entries(counts).map(([p, n]) => `${n} ${EUROPA_PART[p as keyof typeof EUROPA_PART].plural.toLowerCase()}`).join(', ')}`, 'item');
-      persist();
-    }
-    if (prod.grown.length) persist();
-
-    // The ray pen's egg case and calf, on the play clock.
-    const calf = tickRayCalf(save);
-    if (calf === 'hatched') hud.toast('The egg case in the ray pen splits: a floe ray calf! Feed it frost fronds at the hab.', 'big');
-    if (calf === 'grown') {
-      grant(major('creature', 'Floe ray calf', 'Your pack ray', 'Grown, it follows you about Europa and carries some of the load: the bag holds more.', 'life'));
-      refreshEuropaHud();
-    }
-    if (calf) persist();
-
-    // The cold tank, on the play clock.
-    const tank = tickColdTank(save);
-    for (const sp of tank.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the cold tank has grown up: it will make materials now.`, 'item');
-    for (const sp of tank.born) hud.toast(`New young in the cold tank: a ${EU_CREATURES[sp].name.toLowerCase()}.`, 'big');
-    if (tank.grew.length || tank.born.length) persist();
-
-    // The supply line: a pod drops down the bore shaft when it is due.
-    const landed = tickSupply(save);
-    if (landed) {
-      const what = Object.entries(landed).map(([k, n]) => `${n} ${MATERIALS[k as MaterialId].plural.toLowerCase()}`).join(', ');
-      europaScene.podArrives();
-      sound.find('bag');
-      hud.toast(`A pod from Earth drops down the bore shaft: ${what}, in the crate at the hab.`, 'big');
-      refreshEuropaHud();
-      persist();
-    }
-
-    // KD-1 welding the base's frames (one at a time, before the fittings).
-    const framed = tickBase(save, dt);
-    if (framed) {
-      const d = BASE_KINDS[framed.kind];
-      if (framed.kind === 'corridor') hud.toast('Corridor welded and sealed.', 'item');
-      else {
-        grant(notable('piece', 'Europa base', d.name, d.job, 'kestrel'));
-        hud.toast(`${d.name} ${d.code} welded! ${d.job}`, 'big');
-      }
-      persist();
-    }
-
-    // KD-1's welding on the hab.
-    const learnedBefore = e.learned.length;
-    const finished = tickEuropa(save, dt);
-    if (finished) {
-      const d = EUROPA_MODULES[finished];
-      grant(major('piece', 'Europa piece', d.name, d.job, 'kestrel', d.code));
-      hud.toast(`${d.name} ${d.code} built! ${d.job}`, 'big');
-      // Phase 3: a room the core can draw now that its workshops are built.
-      for (const id of e.learned.slice(learnedBefore)) {
-        const r = EUROPA_MODULES[id];
-        grant(notable('piece', 'The core draws a new room', r.name, r.job, 'kestrel'));
-      }
-      persist();
-    }
+    europaTicks(dt);
 
     // Hold Collect: the nearest thing in reach.
     type Act = { key: string; label: string; seconds: number; done: () => void };
@@ -5878,7 +6021,13 @@ async function boot(): Promise<void> {
     const tankAt = e.built.includes('tank') ? fittingSpot(save, 'tank') : null;
     if (tankAt && near(tankAt.cx, tankAt.cy, 95))
       act = { key: 'coldtank', label: 'Look into the cold tank', seconds: 0.4, done: () => openColdTank() };
-    else if (near(LANDER.x, ceilY(LANDER.x) + 200, 170)) act = { key: 'hab', label: europaCarryKg(save) > 0 ? 'Unload at the Petrel hab (console and Linnea)' : 'Use the Petrel hab (console and Linnea)', seconds: 0.4, done: () => openHab() };
+    else if (near(LANDER.x, ceilY(LANDER.x) + 200, 170)) act = { key: 'hab', label: europaCarryKg(save) > 0 ? 'Climb up into the hab and unload' : 'Climb up into the hab', seconds: 0.4, done: () => enterEuropaBase('hab') };
+    else {
+      // The moon pool room: a second way in, from under the base.
+      const mp = (e.base?.pieces ?? []).find((p) => p.kind === 'moonpool' && p.progress === undefined);
+      const r = mp ? euPieceRect(mp) : null;
+      if (r && near(r.x + r.w / 2, r.y + r.h + 60, 130)) act = { key: 'moonpool-in', label: 'Climb up through the moon pool', seconds: 0.4, done: () => enterEuropaBase('moonpool') };
+    }
     for (const g of GLYPHS) {
       if (europaOf(save).scans.includes(`glyph_${g.id}`) || !near(g.x, g.y, 130)) continue;
       act = {
@@ -6949,6 +7098,10 @@ async function boot(): Promise<void> {
 
   // For automated checks: lets a test drive the diver without real touches.
   (window as unknown as { __fathom: unknown }).__fathom = {
+    enterEuropaBase,
+    exitEuropaBase,
+    euHooks: () => euHooks,
+    interiorRef: () => interior,
     perf,
     adaptFrame: (ms: number) => adaptFrame(ms),
     renderScale,

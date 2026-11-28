@@ -4,6 +4,41 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The Europa base, stage 3: Colin's painted hulls (Nov 28, 2026)
+
+- **Colin's five hull paintings are in:** the corridor, workshop, greenhouse, tank room and moon pool. They're logged in `docs/art/SOURCES.md`.
+  - `scripts/prep-europa-art.py` has a new **hull** step: it keys out the white, makes each dark window see-through, and keeps the full frame so the side collars sit at the edges (7.9 MB down to 425 KB).
+  - Each hull fills its cells edge to edge, so neighbours' collars meet. The fittings and a lit back wall show through the window behind the brass frame (`HULL_WINDOWS` in europa.ts gives each window's place in its painting).
+  - A corridor that only joins above and below is turned upright. A corridor junction stays drawn.
+- **Stacked rooms are joined** by a short brass-ringed pressure tube (the paintings only have side collars). The ice anchors now have brass bands and a broad foot.
+- **Interiors are ready for paintings:** a prompt sheet ([europa-interiors.md](docs/art/prompts/europa-interiors.md)) asks for six back walls and three props, and the code already places them:
+  - each room's back wall repeats once per cell and level;
+  - the hab console, the bunk and the moon-pool hatches are props.
+
+  Until they arrive, the drawn walls stay. This was checked with test pictures, which were removed afterwards.
+- **Checked:**
+  - Typecheck, build and all five test scripts pass.
+  - In `vite preview` on PC and phone: the base outside, with rooms stacked three high, corridors across and upright, and the tank room.
+
+### The Europa base, stage 2: walking inside (Colin, Nov 28, 2026)
+
+- **Kestrel walks inside the Europa base,** using the same walker and rooms engine as Earth's base, built from the hab and the pieces on the Europa grid (`src/interior/europaBaseLevel.ts`):
+  - **the hab** is a two-level room: the console and its moon pool (the way in and out) downstairs, and Linnea's jar by the porthole upstairs;
+  - **rooms side by side** get a doorway at floor level, and **rooms above and below** get a ladder; the tank room has a grating floor between its levels;
+  - **a frame KD-1 is still welding** is not a room yet, and the rooms rebuild around Kestrel when it is finished.
+- **The fittings stand in their rooms** (Colin's paintings where there are any):
+  - **workshop and greenhouse:** each fitting tells you what it is doing ("Rime kiln (making 2 ice glass · 40%)"), and holding Collect opens the hab console;
+  - **tank room:** the cold tank upstairs, with its creatures swimming in it, and the extension downstairs; "Look into the cold tank" opens the full-screen tank;
+  - **moon pool:** the egg case or the calf in the water, "Feed the calf", and a second way out into the ocean.
+- **Getting in and out:**
+  - Outside, "Climb up into the hab" takes Kestrel inside and unloads the bag, as the console used to.
+  - The moon pool room has its own way in from below.
+  - Flying home from the console inside works too.
+- **Fixed: Europa's play clock stood still.** The workshops, the rooms, the cold tank, the calf and the supply pod run on the play clock, which only moved forward on Earth. It now runs on Europa too, outside and inside the base. Europa's clocks are in one function, `europaTicks`, used by both.
+- **Checked:**
+  - Typecheck, build and all five test scripts pass. `test-europa.mjs` checks that every room can be walked to from the hab, and that frames are not rooms.
+  - In `vite preview` on PC and phone: in through the hab, every room visited, and out through the moon pool.
+
 ### The Europa base, stage 1: rooms outside (Colin, Nov 28, 2026)
 
 Colin: "They can't just hang outside connected with a brass strut. I want a base like we have on Earth." His choices: a grid build mode like Earth's, rooms you can walk inside (next session), the ray pen in a moon-pool room, and prompts for him to paint the hulls.

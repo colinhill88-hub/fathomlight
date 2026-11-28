@@ -553,6 +553,19 @@ export async function runEuropaChecks(server) {
       }
     }
     assert.deepEqual(E.moveFittingsIndoors(old), [], 'Only once');
+    // Stage 2: the base on foot. Every room is reachable from the hab, by doors and ladders.
+    const L = await server.ssrLoadModule('/src/interior/europaBaseLevel.ts');
+    const level = L.buildEuropaLevel(old);
+    assert.equal(level.rooms.length, 1 + old.europa.base.pieces.length, 'The hab and every room');
+    assert.equal(L.reachableRooms(level), level.rooms.length, 'Every room can be walked to');
+    assert.ok(level.map.every((r) => r.length === level.map[0].length), 'A rectangular map');
+    const habOnly = L.buildEuropaLevel(fresh());
+    assert.equal(habOnly.rooms.length, 1, 'Before any rooms: just the hab');
+    assert.equal(L.reachableRooms(habOnly), 1);
+    // A frame still being welded is not a room yet.
+    const welding = structuredClone(old);
+    welding.europa.base.pieces.push({ id: 99, kind: 'corridor', gx: 8, gy: 0, progress: 0.5 });
+    assert.equal(L.buildEuropaLevel(welding).rooms.length, level.rooms.length);
     // Saves keep the base, and drop broken pieces.
     const store = new Map();
     globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
