@@ -20,7 +20,7 @@ export type EuropaArtKey =
   | 'vent_cold' | 'vent_lit' | 'hearth' | 'kin_gate' | 'kin' | 'rime' | 'brine' | 'frond'
   | 'moth' | 'moth_glow' | 'glasshorn' | 'glasshorn_glow' | 'krill' | 'krill_glow'
   | 'floe_ray' | 'floe_ray_glow' | 'ray_saddle' | 'ray_bladder' | 'ray_crest' | 'ray_gland'
-  | 'supply_pod';
+  | 'supply_pod' | 'cold_tank' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan';
 export type VoyageArtKey = 'dusk' | 'space' | 'moon' | 'ice';
 
 export interface EuropaArt {

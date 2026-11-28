@@ -1472,6 +1472,10 @@ export class EuropaScene {
       const ty = top + T.dy;
       g.moveTo(cx + T.w / 2, ty + 30).lineTo(LANDER.x - 120, ty + 30).stroke({ color: BRASS, width: 6, alpha });
       g.moveTo(cx, ty).lineTo(cx, ceilY(cx)).stroke({ color: BRASS, width: 3, alpha });
+      // Colin's painted tank (its own CT-1 plate on it), when there is one.
+      const tankTex = this.art?.europa.cold_tank;
+      if (tankTex) paint(tankTex, cx, ty - 12, T.h + 34, 0, alpha);
+      else {
       g.roundRect(cx - T.w / 2, ty, T.w, T.h, 16).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
       g.roundRect(cx - T.w / 2 + 6, ty + 8, 8, T.h - 16, 4).fill({ color: 0xffffff, alpha: 0.18 * alpha });
       for (const yy of [ty, ty + T.h - 10]) g.roundRect(cx - T.w / 2 - 4, yy, T.w + 8, 10, 4).fill({ color: BRASS, alpha }).stroke({ color: INK, width: 1.5, alpha });
@@ -1480,16 +1484,22 @@ export class EuropaScene {
       label.position.set(cx, ty + T.h + 12);
       label.alpha = alpha;
       g.addChild(label);
+      }
     }
     // Phase 3: the workshops and the rooms, hung along the ice either side of the hab on struts.
-    const ROOMS: [EuropaModuleId, number][] = [['kiln', -470], ['loom', -620], ['pan', -770], ['press', 520], ['garden', 680], ['crib', 840]];
+    // (The salt pan hangs past the crib: by the west wall the ice comes down too low for it.)
+    const ROOMS: [EuropaModuleId, number][] = [['kiln', -470], ['loom', -620], ['press', 520], ['garden', 680], ['crib', 840], ['pan', 1000]];
     for (const [id, dx] of ROOMS) {
       if (!building(id)) continue;
       const alpha = e.built.includes(id) ? 1 : 0.5;
       const x = LANDER.x + dx;
       const y = top + 70;
-      g.moveTo(x, y - 40).lineTo(x, ceilY(x)).stroke({ color: BRASS, width: 3, alpha });
-      if (id === 'kiln') {
+      // A strut up to the ice, only where the ice is above it.
+      if (ceilY(x) < y - 40) g.moveTo(x, y - 40).lineTo(x, ceilY(x)).stroke({ color: BRASS, width: 3, alpha });
+      // Colin's painted piece (Nov 28, 2026), hung from its strut; the drawn one otherwise.
+      const tex = this.art?.europa[id as EuropaArtKey];
+      if (tex) paint(tex, x, y - 40, 84, 0, alpha);
+      else if (id === 'kiln') {
         g.roundRect(x - 34, y - 40, 68, 72, 12).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
         g.roundRect(x - 16, y - 18, 32, 22, 6).fill({ color: 0xcfefff, alpha: 0.85 * alpha });
         g.rect(x - 34, y - 40, 68, 8).fill({ color: BRASS, alpha });
@@ -1512,7 +1522,7 @@ export class EuropaScene {
       }
       const label = new Text({ text: EUROPA_MODULES[id].code, style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
       label.anchor.set(0.5);
-      label.position.set(x, y + 44);
+      label.position.set(x, y + (tex ? 54 : 44));
       label.alpha = alpha;
       g.addChild(label);
     }
@@ -1521,9 +1531,13 @@ export class EuropaScene {
       const alpha = e.built.includes('bigtank') ? 1 : 0.5;
       const T = EuropaScene.TANK;
       const cx = LANDER.x + T.dx;
-      const ty = top + T.dy + T.h + 4;
-      g.roundRect(cx - T.w / 2 + 6, ty, T.w - 12, 70, 14).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
-      g.roundRect(cx - T.w / 2 + 2, ty + 62, T.w - 4, 9, 4).fill({ color: BRASS, alpha });
+      // (Below the painted tank's brass foot, when it's painted.)
+      const ty = top + T.dy + T.h + (this.art?.europa.cold_tank ? 26 : 4);
+      const extTex = this.art?.europa.cold_tank;
+      // Painted: a shorter copy of Colin's tank, as a second section under the first.
+      if (extTex) paint(extTex, cx, ty - 4, 96, 0, alpha);
+      else g.roundRect(cx - T.w / 2 + 6, ty, T.w - 12, 70, 14).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
+      if (!extTex) g.roundRect(cx - T.w / 2 + 2, ty + 62, T.w - 4, 9, 4).fill({ color: BRASS, alpha });
     }
     if (building('pen')) {
       // The ray pen: rime rings in a frame of woven fronds, hung beside the hab.
