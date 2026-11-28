@@ -6768,6 +6768,25 @@ body.sanctuary-open canvas {
 #sanctuary-hud[hidden] {
   display: none;
 }
+/* Europa's cold tank (Nov 28, 2026) uses the sanctuary's HUD look. */
+#coldtank-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + 16px) 20px calc(var(--safe-bottom) + 16px);
+  font-family: inherit;
+  color: #eef5ee;
+}
+#coldtank-hud[hidden] { display: none; }
+#coldtank-hud .sanct-inspector { align-self: flex-start; max-width: min(420px, 90vw); }
+#coldtank-hud .sanct-insp-sub, #coldtank-hud .sanct-insp-bars { line-height: 1.4; }
+body.coldtank-open #europa-hud,
+body.coldtank-open #controls,
+body.coldtank-open #hint { display: none !important; }
 .sanct-top {
   display: flex;
   align-items: flex-start;
