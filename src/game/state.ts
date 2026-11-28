@@ -871,7 +871,16 @@ function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
   const creatures = (Array.isArray(o.creatures) ? o.creatures : [])
     .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && sp((c as Record<string, unknown>).species))
     .slice(0, 6)
-    .map((c, i) => ({ id: fin(c.id) ?? i + 1, species: c.species as 'moth' | 'glasshorn' | 'krill', born: fin(c.born) ?? 0, grown: c.grown === true, lastMake: fin(c.lastMake) ?? 0 }));
+    .map((c, i) => ({
+      id: fin(c.id) ?? i + 1,
+      species: c.species as 'moth' | 'glasshorn' | 'krill',
+      born: fin(c.born) ?? 0,
+      grown: c.grown === true,
+      lastMake: fin(c.lastMake) ?? 0,
+      growth: fin(c.growth) === undefined ? undefined : Math.max(0, Math.min(1, fin(c.growth)!)),
+      make: fin(c.make) === undefined ? undefined : Math.max(0, Math.min(1, fin(c.make)!)),
+      trait: c.trait === 'frost' || c.trait === 'green' || c.trait === 'radiant' ? (c.trait as 'frost' | 'green' | 'radiant') : undefined,
+    }));
   const tr = (o.tray && typeof o.tray === 'object' ? o.tray : {}) as Record<string, unknown>;
   const n = (x: unknown) => Math.max(0, Math.min(3, Math.floor(fin(x) ?? 0)));
   const ll = (o.lastLay && typeof o.lastLay === 'object' ? o.lastLay : {}) as Record<string, unknown>;
@@ -879,6 +888,14 @@ function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
     creatures,
     tray: { rime: n(tr.rime), brine: n(tr.brine), frond: n(tr.frond) },
     lastLay: { moth: fin(ll.moth), glasshorn: fin(ll.glasshorn), krill: fin(ll.krill) },
+    fedAt: fin(o.fedAt),
+    chillAt: fin(o.chillAt),
+    lastTick: fin(o.lastTick),
+    layProg: (() => {
+      const lp = (o.layProg && typeof o.layProg === 'object' ? o.layProg : {}) as Record<string, unknown>;
+      const f = (x: unknown) => (fin(x) === undefined ? undefined : Math.max(0, Math.min(1, fin(x)!)));
+      return { moth: f(lp.moth), glasshorn: f(lp.glasshorn), krill: f(lp.krill) };
+    })(),
     nextId: Math.max(fin(o.nextId) ?? 1, ...creatures.map((c) => c.id + 1), 1),
   };
 }

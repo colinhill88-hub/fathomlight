@@ -4,6 +4,33 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa phase 2, part 1: cold-tank care; and the tests are green again (Colin, Nov 28, 2026)
+
+- **Cold-tank care, like Earth's** (`src/game/europa.ts`):
+  - **Three needs:**
+    - **fed:** a feed lasts 25 minutes and costs a frost frond;
+    - **cold:** a chill lasts 40 minutes and costs a rime crystal;
+    - **company:** another of its kind in the tank.
+  - **Content** means at least two of the three. Content young grow at full speed (one need met, half; none, a quarter). Grown ones make materials only while content, and two content grown of a kind breed.
+  - The tank runs in 30-second steps on the play clock, so time away on Earth is caught up fairly as the feed and the chill run down (up to 12 hours at once).
+  - A new tank starts fed and cold. Older saves start fed and cold from their next tick, and their creatures' growth is worked out from when they were born.
+- **Traits:** bred young can come out **frost-blue** (18%), **sea-green** (12%) or, rarely, **radiant** (4%: it glows bright and makes its materials half again as fast). A parent's trait makes it more likely.
+- **On screen:**
+  - **The full-screen tank:** 🌿 Feed and ❄ Chill buttons; food that sinks while the creatures swim (and glasshorns walk) to eat it; a frost ring across the glass when chilled; "Fed %" and "Cold %" in the title card, orange when low; painted creatures tinted by their trait, radiant ones with a glow.
+  - **The creature card:** its needs with ticks ("✓ fed · ✗ too warm · ✓ has company"), its growth or next make (slower when it isn't content), its look, and its kind's breeding.
+  - **The hab's console** shows Fed and Cold, with Feed and Chill buttons.
+- **Saves:** the new fields (`growth`, `make`, `trait`, `fedAt`, `chillAt`, `lastTick`, `layProg`) are optional and cleaned on load.
+- **Still to do in phase 2:** floe ray calves, and Linnea's requests on Europa.
+- **The tests pass again.** `node scripts/test-progression.mjs` had been failing since at least Nov 24. Every failure was a check left behind by an intended change, not a game bug:
+  - **mag-boots:** since the Nov 24 control-bar redesign, unbuilt gear shows as a locked slot;
+  - **Linnea:** after first contact she talks about the Petrel works;
+  - **the unified Grand Sanctuary Tank (Nov 25):** room for every creature, no size kits, no crowding slowdown, no clashing species, the reserve opens with any tank, eggs laid in the tank, breeding every 18 minutes, puffcaps like any tank-mate.
+
+  `test-creature-care.mjs` and `test-rarity.mjs` had no runner of their own (running them alone did nothing and "passed"); they run now.
+- **Checked:**
+  - Typecheck and build pass. All test scripts pass: progression, Europa (with new care checks: needs, the run-down, feed and chill costs, quarter-speed neglect, breeding with traits, rarity of radiance, saves), Petrel, creature care and rarity.
+  - In `vite preview` on PC and phone: feeding (13% to 100%, one frond spent), the food, the trait tints, and a creature's card with its needs.
+
 ### Europa: the cold tank, full screen (Colin, Nov 28, 2026)
 
 Colin asked for the cold tank to open full screen, like the sanctuary tank on Earth. It is a new view, `src/scene/coldTankView.ts`. It uses the sanctuary's HUD styles and phone zoom, but is built for Europa's creatures; the sanctuary itself is tied to Earth's base and species.

@@ -302,30 +302,68 @@ export async function runEuropaChecks(server) {
     assert.equal(s.europa.jar, undefined);
     const t = s.europa.coldTank;
     assert.equal(t.creatures.length, 1);
-    // Grows up, then makes rime into the tray, which stops at TRAY_MAX (catching up after time away).
+    assert.equal(E.tankFed(s), 1, 'A new tank starts fed…');
+    assert.equal(E.tankChill(s), 1, '…and cold');
+    // Phase 2 care (Nov 28, 2026): fed and cold make a lone moth content (two needs of three): it grows at full speed.
     s.playSeconds += E.TANK_GROW;
-    assert.deepEqual(E.tickColdTank(s).grew, ['moth']);
+    assert.deepEqual(E.tickColdTank(s).grew, ['moth'], 'Grown in TANK_GROW while content');
+    assert.ok(t.creatures[0].grown);
+    // It makes rime while content, and stops once the feed has run down (lonely and hungry is one need of three).
     s.playSeconds += E.TANK_MAKE * 10;
     E.tickColdTank(s);
-    assert.equal(t.tray.rime, E.TRAY_MAX, 'The tray fills and stops');
-    assert.equal(E.takeTray(s), E.TRAY_MAX);
-    assert.equal(s.europa.stores.rime, E.TRAY_MAX);
-    // Two grown moths breed young, up to the tank's size.
-    t.creatures.push({ id: t.nextId++, species: 'moth', born: s.playSeconds - E.TANK_GROW, lastMake: s.playSeconds });
+    assert.ok(t.tray.rime >= 1 && t.tray.rime < E.TRAY_MAX, `It made some rime, then stopped hungry (${t.tray.rime})`);
+    assert.ok(E.tankFed(s) === 0 && !E.isContent(s, t.creatures[0]));
+    // Feeding takes a frost frond; chilling a rime crystal.
+    assert.ok(E.feedTank(s), 'Feeding needs a frond in the stores');
+    s.europa.stores = { rime: 5, brine: 5, frond: 5 };
+    assert.equal(E.feedTank(s), null);
+    assert.equal(E.chillTank(s), null);
+    assert.deepEqual(s.europa.stores, { rime: 4, brine: 5, frond: 4 });
+    assert.ok(E.isContent(s, t.creatures[0]), 'Fed and cold again: content');
+    s.playSeconds += E.TANK_MAKE * 10;
     E.tickColdTank(s);
+    assert.equal(t.tray.rime, E.TRAY_MAX, 'Content again: the tray fills and stops');
+    assert.equal(E.takeTray(s), E.TRAY_MAX);
+    assert.equal(s.europa.stores.rime, 4 + E.TRAY_MAX);
+    // A neglected young grows at a quarter speed.
+    {
+      const s2 = fresh();
+      E.arrive(s2);
+      s2.europa.built.push('tank');
+      s2.europa.jar = 'krill';
+      E.releaseToTank(s2);
+      const t2 = s2.europa.coldTank;
+      t2.fedAt = t2.chillAt = s2.playSeconds - 10 * 3600;
+      s2.playSeconds += E.TANK_GROW;
+      E.tickColdTank(s2);
+      const g = t2.creatures[0].growth;
+      assert.ok(Math.abs(g - 0.25) < 0.02, `Hungry, warm and alone: a quarter speed (${g})`);
+    }
+    // Two content grown moths breed young, up to the tank's size; bred young can carry a look.
+    t.creatures.push({ id: t.nextId++, species: 'moth', born: s.playSeconds - E.TANK_GROW, lastMake: s.playSeconds, grown: true, growth: 1, make: 0, trait: 'radiant' });
     let born = 0;
     for (let i = 0; i < 20; i++) {
+      E.feedTank(s);
+      E.chillTank(s);
+      s.europa.stores = { rime: 9, brine: 9, frond: 9 };
       s.playSeconds += E.TANK_LAY;
-      born += E.tickColdTank(s).born.length;
+      born += E.tickColdTank(s, () => 0.01).born.length;
     }
     assert.equal(t.creatures.length, E.TANK_SIZE, 'Breeding stops when the tank is full');
     assert.ok(born >= E.TANK_SIZE - 2);
+    assert.ok(t.creatures.some((c) => c.trait === 'radiant' && c.id > 2), 'A radiant parent can pass it on');
+    // Inheritance: plain parents mostly have plain young; radiance stays rare.
+    let radiant = 0;
+    for (let i = 0; i < 1000; i++) if (E.inheritTrait({ trait: undefined }, { trait: undefined }) === 'radiant') radiant++;
+    assert.ok(radiant > 10 && radiant < 90, `Radiant young are rare (${radiant} in 1000)`);
     // Saves keep the tank; a malformed one never blocks a load.
     const store = new Map();
     globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     store.set('fathomlight.save.v1', JSON.stringify(s));
     let loaded = state.loadSave(0, 0).data;
     assert.equal(loaded.europa.coldTank.creatures.length, E.TANK_SIZE);
+    assert.ok(loaded.europa.coldTank.creatures.some((c) => c.trait === 'radiant'), 'Traits are saved');
+    assert.equal(typeof loaded.europa.coldTank.fedAt, 'number', 'So is the last feed');
     assert.ok(loaded.europa.built.includes('tank'));
     store.set('fathomlight.save.v1', JSON.stringify({ ...s, europa: { ...s.europa, jar: 'shark', coldTank: { creatures: [{ species: 'dragon' }, { species: 'krill', born: 'x' }], tray: { rime: 99 } } } }));
     loaded = state.loadSave(0, 0).data;

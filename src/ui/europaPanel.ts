@@ -1,4 +1,4 @@
-import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, TANK_SIZE, TANK_GROW, TANK_MAKES, TRAY_MAX, isGrown, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, TANK_SIZE, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
@@ -14,6 +14,8 @@ export interface EuropaPanelDeps {
   flyHome(): void;
   upgradeSupply(): void;
   takeTray(): void;
+  feedTank(): void;
+  chillTank(): void;
   openTank(): void;
   sendPod(items: Partial<Record<MaterialId, number>>): void;
 }
@@ -51,6 +53,8 @@ export class EuropaPanel {
       if (b.dataset.eu === 'home') this.deps.flyHome();
       if (b.dataset.eu === 'upgrade') this.deps.upgradeSupply();
       if (b.dataset.eu === 'tray') this.deps.takeTray();
+      if (b.dataset.eu === 'feed') this.deps.feedTank();
+      if (b.dataset.eu === 'chill') this.deps.chillTank();
       if (b.dataset.eu === 'tank') return this.deps.openTank();
       if (b.dataset.eu === 'more' || b.dataset.eu === 'less') this.adjust(b.dataset.id as MaterialId, b.dataset.eu === 'more' ? 1 : -1);
       if (b.dataset.eu === 'send') {
@@ -103,13 +107,19 @@ export class EuropaPanel {
       if (!cs.length) return '';
       const grown = cs.filter((c) => isGrown(save, c)).length;
       const young = cs.filter((c) => !isGrown(save, c));
-      const growing = young.map((c) => `${Math.min(99, Math.floor(((save.playSeconds - c.born) / TANK_GROW) * 100))}%`).join(', ');
+      const growing = young.map((c) => `${Math.min(99, Math.floor(growthOf(save, c) * 100))}%`).join(', ');
       return `<p class="pw-why"><strong>${esc(EUROPA_CREATURES[sp].name)}</strong>: ${grown} grown${young.length ? `, ${young.length} young (growing ${growing})` : ''}. Grown, they make ${esc(EUROPA_MAT[TANK_MAKES[sp]].plural.toLowerCase())}${grown >= 2 ? '; two grown breed young.' : grown === 1 ? '; another grown one would let them breed.' : '.'}</p>`;
     }).join('');
     const tray = t ? EUROPA_MATS.filter((k) => t.tray[k] > 0) : [];
     const trayText = tray.map((k) => `<span class="pw-mat">${t!.tray[k]} ${esc((t!.tray[k] > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`).join('');
+    const fed = Math.round(tankFed(save) * 100);
+    const cold = Math.round(tankChill(save) * 100);
+    const care = all.length
+      ? `<p class="pw-why">Fed ${fed}% · cold ${cold}%. Content creatures (fed, cold, and with one of their kind: two of the three) grow fast, make materials and breed.</p>
+        <div class="pw-recipe">${costText(save, FEED_COST)}<button type="button" class="eu-btn" data-eu="feed" ${canAfford(save, FEED_COST) ? '' : 'disabled'}>Feed</button>${costText(save, CHILL_COST)}<button type="button" class="eu-btn" data-eu="chill" ${canAfford(save, CHILL_COST) ? '' : 'disabled'}>Chill</button></div>`
+      : '';
     return `<li class="pw-stage now">
-      <div class="pw-stage-head"><strong>Cold tank <span class="pw-code">CT-1</span></strong><span class="pw-parts">${all.length} of ${TANK_SIZE}</span></div>
+      <div class="pw-stage-head"><strong>Cold tank <span class="pw-code">CT-1</span></strong><span class="pw-parts">${all.length} of ${TANK_SIZE}</span></div>${care}
       ${lines || '<p class="pw-why">Empty. Catch young moths, glasshorns and krill in your specimen jar (they keep near the grown ones) and bring them to the hab.</p>'}
       ${e.jar ? `<p class="pw-why">A young ${esc(EUROPA_CREATURES[e.jar].name.toLowerCase())} is in your jar: it goes into the tank as you come in.</p>` : ''}
       <div class="pw-recipe">${trayText || `<span class="pw-mat">The tray is empty (it holds ${TRAY_MAX} of each)</span>`}<button type="button" class="eu-btn" data-eu="tray" ${trayText ? '' : 'disabled'}>Take the tray</button></div>

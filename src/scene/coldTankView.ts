@@ -9,8 +9,16 @@ import {
   TANK_MAKE,
   TANK_MAKES,
   TANK_SIZE,
+  TANK_TRAITS,
   TRAY_MAX,
+  FEED_COST,
+  CHILL_COST,
+  growthOf,
   isGrown,
+  needsOf,
+  tankChill,
+  tankFed,
+  canAfford,
   type EuropaMat,
   type TankCreature,
   type TankSpecies,
@@ -30,8 +38,13 @@ export interface ColdTankHooks {
   /** Tapped a material on the floor: take it into the hab's stores. */
   takeOne(mat: EuropaMat): void;
   takeAll(): void;
+  /** Feed or chill the tank; true if it happened (it costs from the hab's stores). */
+  feed(): boolean;
+  chill(): boolean;
   onClose(): void;
 }
+/** Tints for a bred young's look (on Colin's painted creatures). */
+const TRAIT_TINT: Record<string, number> = { frost: 0x8fb8ff, green: 0x9ff0d0, radiant: 0xffffff };
 
 interface Swimmer {
   id: number;
@@ -85,6 +98,16 @@ export class ColdTankView {
   private selected: number | null = null;
   private pointer = { x: -999, y: -999, on: false };
   private specks: { x: number; y: number; s: number; v: number }[] = [];
+  /** Food drifting down after a feed, and the frost bursting from the chiller after a chill. */
+  private food: { x: number; y: number; vy: number; eaten: boolean }[] = [];
+  private frostT = -1;
+
+  private startFeed(): void {
+    for (let i = 0; i < 26; i++) this.food.push({ x: this.w * (0.2 + Math.random() * 0.6), y: 20 + Math.random() * 60, vy: 25 + Math.random() * 30, eaten: false });
+  }
+  private startChill(): void {
+    this.frostT = 0;
+  }
   private hudSig = '';
 
   constructor(private readonly hooks: ColdTankHooks) {
@@ -102,6 +125,8 @@ export class ColdTankView {
           <div class="sanct-stats" data-role="stats"></div>
         </div>
         <div class="sanct-actions">
+          <button type="button" class="sanct-btn" data-act="feed" title="Feed the tank: a frost frond from the hab's stores">🌿 Feed</button>
+          <button type="button" class="sanct-btn" data-act="chill" title="Chill the tank: a rime crystal from the hab's stores">❄ Chill</button>
           <button type="button" class="sanct-btn sanct-close" data-act="close" title="Back to the hab (Esc)">✕ Exit</button>
         </div>
       </div>
@@ -116,6 +141,8 @@ export class ColdTankView {
       if (!b) return;
       if (b.dataset.act === 'close') this.close();
       if (b.dataset.act === 'take') this.hooks.takeAll();
+      if (b.dataset.act === 'feed' && this.hooks.feed()) this.startFeed();
+      if (b.dataset.act === 'chill' && this.hooks.chill()) this.startChill();
       if (b.dataset.act === 'insp-x') this.selected = null;
       this.hudSig = '';
     });
@@ -283,7 +310,7 @@ export class ColdTankView {
   private syncSwimmers(save: SaveData): void {
     const t = save.europa?.coldTank;
     const cs = t?.creatures ?? [];
-    const sig = cs.map((c) => `${c.id}${isGrown(save, c) ? 'G' : 'y'}`).join(',');
+    const sig = cs.map((c) => `${c.id}${isGrown(save, c) ? 'G' : 'y'}${c.trait ?? ''}`).join(',');
     if (sig === this.sig) return;
     this.sig = sig;
     const keep = new Map(this.swimmers.map((s) => [s.id, s]));
@@ -299,6 +326,8 @@ export class ColdTankView {
       const size = (c.species === 'glasshorn' ? 230 : c.species === 'moth' ? 120 : 52) * (grown ? 1 : 0.6);
       const view = new Container();
       const glow = new Container();
+      if (c.trait) view.tint = TRAIT_TINT[c.trait];
+      if (c.trait === 'radiant') glow.addChild(new Graphics().circle(0, 0, size * 0.7).fill({ color: GLOW, alpha: 0.16 }));
       const tex = art?.[c.species];
       const gtex = art?.[`${c.species}_glow` as 'moth_glow'];
       let swarm: Sprite[] | undefined;
@@ -402,20 +431,44 @@ export class ColdTankView {
       fx.circle(p.x, p.y, 10 + p.t * 90).stroke({ color: p.c, width: 2, alpha: Math.max(0, 0.6 - p.t) });
     }
     this.puffs = this.puffs.filter((p) => p.t < 0.6);
+    // Food sinks; the nearest creature swims to it and eats it.
+    for (const f of this.food) {
+      f.y += f.vy * dt;
+      f.x += Math.sin(t * 2 + f.y * 0.05) * 10 * dt;
+      fx.circle(f.x, f.y, 2.6).fill({ color: 0xb8e8c8, alpha: 0.9 });
+      for (const sw of this.swimmers) if (Math.hypot(sw.x - f.x, sw.y - f.y) < 36) f.eaten = true;
+      if (f.y > this.floorY()) f.eaten = true;
+    }
+    this.food = this.food.filter((f) => !f.eaten);
+    // The chiller's frost: a cold ring spreading across the glass.
+    if (this.frostT >= 0) {
+      this.frostT += dt;
+      const k = this.frostT / 1.4;
+      fx.rect(0, 0, w, h).fill({ color: 0xdff4ff, alpha: Math.max(0, 0.22 * (1 - k)) });
+      for (let i = 0; i < 6; i++) fx.circle(w / 2, h * 0.45, 60 + k * w * 0.6 - i * 30).stroke({ color: 0xe8f8ff, width: 2, alpha: Math.max(0, 0.5 * (1 - k)) });
+      if (k >= 1) this.frostT = -1;
+    }
 
     for (const s of this.swimmers) {
       s.phase += dt;
       if (s.species === 'glasshorn') {
         // Walks the floor, slowly, turning at the glass.
+        const meal = this.food.length ? this.food.reduce((a, f) => (Math.abs(f.x - s.x) < Math.abs(a.x - s.x) ? f : a)) : null;
+        // Toward the nearest food, at a brisk walk (a fixed pace, never compounding).
+        if (meal) s.vx = Math.sign(meal.x - s.x || 1) * 60;
+        else if (Math.abs(s.vx) > 40) s.vx = Math.sign(s.vx) * 30;
         s.x += s.vx * 0.6 * dt;
         if (s.x < w * 0.08 || s.x > w * 0.92) s.vx = -s.vx;
         s.y = fy - 30 + Math.sin(s.phase * 3) * 1.5;
         s.facing = s.vx >= 0 ? 1 : -1;
       } else {
         // Moths flutter high and come to the lamp; krill swirl in mid-water.
-        const lure = s.species === 'moth' && this.pointer.on && Math.hypot(this.pointer.x - s.x, this.pointer.y - s.y) < 420;
-        const tx = lure ? this.pointer.x : w * 0.5 + Math.sin(s.phase * 0.21 + s.id) * w * 0.38;
-        const ty = lure ? this.pointer.y : (s.species === 'moth' ? h * 0.28 : h * 0.55) + Math.sin(s.phase * 0.33 + s.id * 2) * h * 0.12;
+        // Food first (they all come to eat), then the pointer's lamp for the moths, else their own wandering.
+        let near: { x: number; y: number } | null = null;
+        for (const f of this.food) if (!near || Math.hypot(f.x - s.x, f.y - s.y) < Math.hypot(near.x - s.x, near.y - s.y)) near = f;
+        const lure = !!near || (s.species === 'moth' && this.pointer.on && Math.hypot(this.pointer.x - s.x, this.pointer.y - s.y) < 420);
+        const tx = near ? near.x : lure ? this.pointer.x : w * 0.5 + Math.sin(s.phase * 0.21 + s.id) * w * 0.38;
+        const ty = near ? near.y : lure ? this.pointer.y : (s.species === 'moth' ? h * 0.28 : h * 0.55) + Math.sin(s.phase * 0.33 + s.id * 2) * h * 0.12;
         s.vx += ((tx - s.x) * 0.6 - s.vx) * dt * (lure ? 1.6 : 0.5);
         s.vy += ((ty - s.y) * 0.6 - s.vy) * dt * (lure ? 1.6 : 0.5);
         s.x += s.vx * dt;
@@ -451,7 +504,14 @@ export class ColdTankView {
     const tank = save.europa?.coldTank;
     const cs = tank?.creatures ?? [];
     const grown = cs.filter((c) => isGrown(save, c)).length;
-    const stats = `<span>${cs.length} of ${TANK_SIZE}</span><span>${grown} grown</span><span>${cs.length - grown} young</span>`;
+    const fed = Math.round(tankFed(save) * 100);
+    const cold = Math.round(tankChill(save) * 100);
+    const warn = (v: number) => (v <= 25 ? ' style="color:#ffb070"' : '');
+    const stats = `<span>${cs.length} of ${TANK_SIZE}</span><span>${grown} grown</span><span>${cs.length - grown} young</span><span${warn(fed)}>Fed ${fed}%</span><span${warn(cold)}>Cold ${cold}%</span>`;
+    const feedBtn = this.hud.querySelector<HTMLButtonElement>('[data-act="feed"]');
+    const chillBtn = this.hud.querySelector<HTMLButtonElement>('[data-act="chill"]');
+    if (feedBtn) feedBtn.disabled = !cs.length || !canAfford(save, FEED_COST);
+    if (chillBtn) chillBtn.disabled = !canAfford(save, CHILL_COST);
     const tray = tank ? EUROPA_MATS.filter((k) => tank.tray[k] > 0) : [];
     const trayHtml = tray.length
       ? `${tray.map((k) => `<span class="sanct-chip on">${tank!.tray[k]} ${EUROPA_MAT[k].plural.toLowerCase()}</span>`).join('')}<button type="button" class="sanct-btn" data-act="take">Take it all</button>`
@@ -468,27 +528,35 @@ export class ColdTankView {
     this.inspector.innerHTML = insp;
   }
 
-  /** The card for a tapped creature: how it's growing, what it makes, and its kind's breeding. */
+  /** The card for a tapped creature: its look, its needs, how it's growing, what it makes, and its kind's breeding. */
   private card(save: SaveData, c: TankCreature): string {
     const tank = save.europa!.coldTank!;
     const def = EUROPA_CREATURES[c.species];
     const grown = isGrown(save, c);
-    const now = save.playSeconds;
+    const need = needsOf(save, c);
+    const rate = need.met >= 2 ? 1 : need.met === 1 ? 0.5 : 0.25;
     const mat = EUROPA_MAT[TANK_MAKES[c.species]].plural.toLowerCase();
+    const speed = c.trait === 'radiant' ? 1.5 : 1;
     const line = grown
-      ? tank.tray[TANK_MAKES[c.species]] >= TRAY_MAX
-        ? `Grown. Makes ${mat}: the tray is full of them, take some.`
-        : `Grown. Makes ${mat}: the next in ${fmt(TANK_MAKE - (now - c.lastMake))}.`
-      : `Young: ${Math.min(99, Math.floor(((now - c.born) / TANK_GROW) * 100))}% grown, fully grown in ${fmt(TANK_GROW - (now - c.born))}. Then it makes ${mat}.`;
-    const kin = tank.creatures.filter((q) => q.species === c.species && isGrown(save, q)).length;
-    const last = tank.lastLay[c.species];
+      ? need.met < 2
+        ? `Grown, but not content enough to make ${mat}.`
+        : tank.tray[TANK_MAKES[c.species]] >= TRAY_MAX
+          ? `Grown. Makes ${mat}: the tray is full of them, take some.`
+          : `Grown. Makes ${mat}: the next in ${fmt(((1 - (c.make ?? 0)) * TANK_MAKE) / speed)}.`
+      : `Young: ${Math.min(99, Math.floor(growthOf(save, c) * 100))}% grown, about ${fmt(((1 - growthOf(save, c)) * TANK_GROW) / rate)} to go${rate < 1 ? ' (slower: it isn’t content)' : ''}. Then it makes ${mat}.`;
+    const tick = (ok: boolean, yes: string, no: string) => `<span style="color:${ok ? '#bff0c8' : '#ffb070'}">${ok ? '✓' : '✗'} ${ok ? yes : no}</span>`;
+    const needs = [tick(need.fed, 'fed', 'hungry'), tick(need.cold, 'cold', 'too warm'), tick(need.company, 'has company', 'lonely for its kind')].join(' · ');
+    const kin = tank.creatures.filter((q) => q.species === c.species && q.grown && needsOf(save, q).met >= 2).length;
+    const prog = tank.layProg?.[c.species] ?? 0;
     const breed =
       kin >= 2
         ? tank.creatures.length >= TANK_SIZE
-          ? 'Two grown of its kind would breed, but the tank is full.'
-          : `Two grown of its kind: a young is due in ${fmt(TANK_LAY - (now - (last ?? now)))}.`
-        : 'Two grown of its kind will breed young.';
-    return `<div class="sanct-insp-head"><strong>${def.name}</strong><span>${grown ? 'grown' : 'young'}</span><button type="button" class="sanct-insp-x" data-act="insp-x" aria-label="Close">✕</button></div>
-      <div class="sanct-insp-sub">${line}</div><div class="sanct-insp-bars">${breed}</div>`;
+          ? 'Two content grown of its kind would breed, but the tank is full.'
+          : `Two content grown of its kind: a young is due in about ${fmt((1 - prog) * TANK_LAY)}.`
+        : 'Two content grown of its kind will breed young.';
+    const look = c.trait ? `<div class="sanct-insp-bars">${TANK_TRAITS[c.trait].name}: ${TANK_TRAITS[c.trait].text}</div>` : '';
+    return `<div class="sanct-insp-head"><strong>${def.name}</strong><span>${c.trait ? `${TANK_TRAITS[c.trait].name.toLowerCase()} · ` : ''}${grown ? 'grown' : 'young'}</span><button type="button" class="sanct-insp-x" data-act="insp-x" aria-label="Close">✕</button></div>
+      <div class="sanct-insp-sub">${needs}</div>
+      <div class="sanct-insp-sub">${line}</div>${look}<div class="sanct-insp-bars">${breed}</div>`;
   }
 }
