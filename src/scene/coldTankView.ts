@@ -8,7 +8,7 @@ import {
   TANK_LAY,
   TANK_MAKE,
   TANK_MAKES,
-  TANK_SIZE,
+  tankSize,
   TANK_TRAITS,
   TRAY_MAX,
   FEED_COST,
@@ -507,7 +507,7 @@ export class ColdTankView {
     const fed = Math.round(tankFed(save) * 100);
     const cold = Math.round(tankChill(save) * 100);
     const warn = (v: number) => (v <= 25 ? ' style="color:#ffb070"' : '');
-    const stats = `<span>${cs.length} of ${TANK_SIZE}</span><span>${grown} grown</span><span>${cs.length - grown} young</span><span${warn(fed)}>Fed ${fed}%</span><span${warn(cold)}>Cold ${cold}%</span>`;
+    const stats = `<span>${cs.length} of ${tankSize(save)}</span><span>${grown} grown</span><span>${cs.length - grown} young</span><span${warn(fed)}>Fed ${fed}%</span><span${warn(cold)}>Cold ${cold}%</span>`;
     const feedBtn = this.hud.querySelector<HTMLButtonElement>('[data-act="feed"]');
     const chillBtn = this.hud.querySelector<HTMLButtonElement>('[data-act="chill"]');
     if (feedBtn) feedBtn.disabled = !cs.length || !canAfford(save, FEED_COST);
@@ -550,7 +550,7 @@ export class ColdTankView {
     const prog = tank.layProg?.[c.species] ?? 0;
     const breed =
       kin >= 2
-        ? tank.creatures.length >= TANK_SIZE
+        ? tank.creatures.length >= tankSize(save)
           ? 'Two content grown of its kind would breed, but the tank is full.'
           : `Two content grown of its kind: a young is due in about ${fmt((1 - prog) * TANK_LAY)}.`
         : 'Two content grown of its kind will breed young.';

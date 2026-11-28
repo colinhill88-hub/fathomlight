@@ -1,4 +1,4 @@
-import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, TANK_SIZE, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
@@ -17,6 +17,7 @@ export interface EuropaPanelDeps {
   feedTank(): void;
   chillTank(): void;
   feedCalf(): void;
+  makePart(part: EuropaPart, n: number): void;
   claimRequest(): void;
   openTank(): void;
   sendPod(items: Partial<Record<MaterialId, number>>): void;
@@ -27,6 +28,13 @@ const costText = (save: SaveData, cost: Partial<Record<EuropaMat, number>>) =>
   (Object.entries(cost) as [EuropaMat, number][])
     .map(([k, n]) => `<span class="pw-mat${(save.europa?.stores[k] ?? 0) < n ? ' short' : ''}">${n} ${esc((n > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`)
     .join('');
+
+const partsText = (save: SaveData, parts: Partial<Record<EuropaPart, number>> | undefined) =>
+  (Object.entries(parts ?? {}) as [EuropaPart, number][])
+    .map(([k, n]) => `<span class="pw-mat${(save.europa?.parts?.[k] ?? 0) < n ? ' short' : ''}">${n} ${esc((n > 1 ? EUROPA_PART[k].plural : EUROPA_PART[k].name).toLowerCase())}</span>`)
+    .join('');
+const hasAllParts = (save: SaveData, parts: Partial<Record<EuropaPart, number>> | undefined) =>
+  (Object.entries(parts ?? {}) as [EuropaPart, number][]).every(([k, n]) => (save.europa?.parts?.[k] ?? 0) >= n);
 
 export class EuropaPanel {
   open = false;
@@ -57,6 +65,7 @@ export class EuropaPanel {
       if (b.dataset.eu === 'tray') this.deps.takeTray();
       if (b.dataset.eu === 'feed') this.deps.feedTank();
       if (b.dataset.eu === 'calf') this.deps.feedCalf();
+      if (b.dataset.eu === 'make') this.deps.makePart(b.dataset.id as EuropaPart, Number(b.dataset.n) || 1);
       if (b.dataset.eu === 'wish') this.deps.claimRequest();
       if (b.dataset.eu === 'chill') this.deps.chillTank();
       if (b.dataset.eu === 'tank') return this.deps.openTank();
@@ -123,12 +132,33 @@ export class EuropaPanel {
         <div class="pw-recipe">${costText(save, FEED_COST)}<button type="button" class="eu-btn" data-eu="feed" ${canAfford(save, FEED_COST) ? '' : 'disabled'}>Feed</button>${costText(save, CHILL_COST)}<button type="button" class="eu-btn" data-eu="chill" ${canAfford(save, CHILL_COST) ? '' : 'disabled'}>Chill</button></div>`
       : '';
     return `<li class="pw-stage now">
-      <div class="pw-stage-head"><strong>Cold tank <span class="pw-code">CT-1</span></strong><span class="pw-parts">${all.length} of ${TANK_SIZE}</span></div>${care}
+      <div class="pw-stage-head"><strong>Cold tank <span class="pw-code">CT-1</span></strong><span class="pw-parts">${all.length} of ${tankSize(save)}</span></div>${care}
       ${lines || '<p class="pw-why">Empty. Catch young moths, glasshorns and krill in your specimen jar (they keep near the grown ones) and bring them to the hab.</p>'}
       ${e.jar ? `<p class="pw-why">A young ${esc(EUROPA_CREATURES[e.jar].name.toLowerCase())} is in your jar: it goes into the tank as you come in.</p>` : ''}
       <div class="pw-recipe">${trayText || `<span class="pw-mat">The tray is empty (it holds ${TRAY_MAX} of each)</span>`}<button type="button" class="eu-btn" data-eu="tray" ${trayText ? '' : 'disabled'}>Take the tray</button></div>
       <div class="pw-recipe"><button type="button" class="eu-btn" data-eu="tank">Look into the tank</button></div>
     </li>`;
+  }
+
+  /** Phase 3: the workshops, their parts, and what they are making. */
+  private workshopRow(save: SaveData): string {
+    const e = save.europa;
+    const makers = EUROPA_PARTS.filter((p) => e?.built.includes(EUROPA_PART[p].maker));
+    if (!e || !makers.length) return '';
+    const rows = makers
+      .map((p) => {
+        const d = EUROPA_PART[p];
+        const q = e.queue?.[p];
+        const have = e.parts?.[p] ?? 0;
+        const status = q && q.n > 0 ? `making ${q.n} · ${Math.floor(q.progress * 100)}%` : 'idle';
+        const can = (n: number) => (e.stores[d.from] ?? 0) >= d.per * n;
+        return `<div class="eu-order"><span><strong>${esc(d.plural)}</strong>: ${have} <small>(${status}; ${d.per} ${esc(EUROPA_MAT[d.from].plural.toLowerCase())} each)</small></span>
+          <button type="button" class="eu-btn" data-eu="make" data-id="${p}" data-n="1" ${can(1) ? '' : 'disabled'}>Make 1</button>
+          <button type="button" class="eu-btn" data-eu="make" data-id="${p}" data-n="3" ${can(3) ? '' : 'disabled'}>Make 3</button></div>`;
+      })
+      .join('');
+    return `<li class="pw-stage now"><div class="pw-stage-head"><strong>Workshops</strong></div>
+      <p class="pw-why">Parts for the hab’s new rooms. The materials are taken when you set a workshop going; it keeps working while you’re out.</p>${rows}</li>`;
   }
 
   /** The ray pen: the egg case, the calf and its food, or the grown pack ray. */
@@ -209,25 +239,37 @@ export class EuropaPanel {
     const save = this.deps.save();
     const e = europaOf(save);
     const stores = EUROPA_MATS.map((k) => `<span class="pw-mat">${e.stores[k]} ${esc(EUROPA_MAT[k].plural.toLowerCase())}</span>`).join('');
-    // A built cold tank or ray pen has its own row below, so it doesn't show twice.
-    const shown = e.learned.filter((id) => !((id === 'tank' || id === 'pen') && e.built.includes(id)));
+    // Built pieces are summed up in one compact row (the cold tank and ray pen have rows of their own);
+    // only pieces still to build get a full card.
+    const shown = e.learned.filter((id) => !e.built.includes(id));
+    const builtList = e.built.filter((id) => id !== 'tank' && id !== 'pen');
+    const builtRow = builtList.length
+      ? `<li class="pw-stage done"><div class="pw-stage-head"><strong>Built on the hab</strong><span class="pw-parts">${builtList.length}</span></div>
+        <p class="pw-why">${builtList
+          .map((id) => {
+            const d = EUROPA_MODULES[id];
+            const r = ROOM_MAKES[id];
+            return `${esc(d.name)} <span class="pw-code">${d.code}</span>${r ? ` <small>(${e.stores[r.mat] >= 40 ? 'resting, the stores are full' : `${Math.floor((e.roomProg?.[id] ?? 0) * 100)}% to the next ${esc(EUROPA_MAT[r.mat].name.toLowerCase())}`})</small>` : ''}`;
+          })
+          .join(' · ')}</p></li>`
+      : '';
     const mods = shown.length
       ? shown
           .map((id) => {
             const d = EUROPA_MODULES[id];
             const built = e.built.includes(id);
             const welding = e.welding?.id === id;
-            const ok = !built && !e.welding && canAfford(save, d.cost);
+            const ok = !built && !e.welding && canAfford(save, d.cost) && hasAllParts(save, d.parts);
             return `<li class="pw-stage ${built ? 'done' : 'now'}">
               <div class="pw-stage-head"><strong>${esc(d.name)} <span class="pw-code">${d.code}</span></strong>
               <span class="pw-parts">${built ? 'Built' : welding ? `KD-1 welding · ${Math.round((e.welding?.progress ?? 0) * 100)}%` : ''}</span></div>
               <p class="pw-why">${esc(d.job)}</p>
-              ${built || welding ? '' : `<div class="pw-recipe">${costText(save, d.cost)}<button type="button" class="eu-btn" data-eu="build" data-id="${id}" ${ok ? '' : 'disabled'}>Build</button></div>`}
+              ${built || welding ? '' : `<div class="pw-recipe">${costText(save, d.cost)}${partsText(save, d.parts)}<button type="button" class="eu-btn" data-eu="build" data-id="${id}" ${ok ? '' : 'disabled'}>Build</button></div>`}
             </li>`;
           })
           .join('')
       : e.learned.length
-        ? ''
+        ? builtRow
         : '<li class="pw-stage later"><p class="pw-why">No Europa pieces yet. Earth’s hardware cracks in this cold: look for the glyphs the Choir’s kin carved into the ice, and the Petrel’s core will read them.</p></li>';
     // The floe ray's gear, grown in the hab's brine vat: only what has been learned shows (one unlock at a time).
     const r = e.ray;
@@ -274,6 +316,8 @@ export class EuropaPanel {
       <div class="pw-status">Linnea: “${esc(l1)} ${esc(l2)}”</div>
       <ol class="pw-stages">
         <li class="pw-stage"><div class="pw-stage-head"><strong>Europa stores</strong></div><div class="pw-recipe">${stores}</div></li>
+        ${this.workshopRow(save)}
+        ${shown.length ? builtRow : ''}
         ${mods}
         ${kinRow}
         ${this.wishRow(save)}

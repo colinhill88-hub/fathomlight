@@ -61,7 +61,7 @@ export const EUROPA_SPOTS: EuropaSpot[] = (() => {
 
 /** The Choir kin's ice glyphs: read one (hold Collect) and the Petrel's core learns a Europa piece. */
 export interface Glyph {
-  id: 'still' | 'bell' | 'tank' | 'pen' | 'bladder' | 'crest' | 'gland';
+  id: 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'bladder' | 'crest' | 'gland';
   x: number;
   y: number;
   /** What it teaches: a piece for the hab, or a piece of gear for the floe ray. */
@@ -91,6 +91,28 @@ export const GLYPHS: Glyph[] = [
     y: floorY(4700) - 60,
     module: 'tank',
     text: 'Rings carved round a hollow in the ice by the third pool, and inside them, very small, young moths and glasshorns curled in a bubble of still, cold water. The core draws it: a tank that keeps Europa’s water as cold as Europa, where its creatures can grow up and breed.',
+  },
+  // Phase 3 (Nov 28, 2026): the workshops that turn Europa's materials into parts.
+  {
+    id: 'kiln',
+    x: 2850,
+    y: floorY(2850) - 60,
+    module: 'kiln',
+    text: 'Rings round a small hollow where the ice has been melted and frozen again, clear as a window. The core draws it: a kiln that melts rime and lets it freeze slowly, into glass that will not crack in the cold.',
+  },
+  {
+    id: 'loom',
+    x: 5600,
+    y: floorY(5600) - 60,
+    module: 'loom',
+    text: 'A glyph of fronds crossing over and under each other, in rows. The core draws it: a loom that weaves frost fronds into a cloth that stays soft and strong in the cold.',
+  },
+  {
+    id: 'press',
+    x: 9500,
+    y: floorY(9500) - 70,
+    module: 'press',
+    text: 'On the floe field’s seabed, rings pressed flat into a square. The core draws it: a press that packs brine salt into bricks as hard as stone.',
   },
   // The ray pen (Phase 2, Nov 28, 2026): raising a floe ray calf.
   {
@@ -124,7 +146,7 @@ export const GLYPHS: Glyph[] = [
   },
 ];
 
-export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen';
+export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank';
 export interface EuropaModuleDef {
   id: EuropaModuleId;
   name: string;
@@ -133,7 +155,34 @@ export interface EuropaModuleDef {
   cost: Partial<Record<EuropaMat, number>>;
   /** Seconds of KD-1 welding. */
   seconds: number;
+  /** Phase 3: parts it is built from (rooms), and the pieces that must be built first. */
+  parts?: Partial<Record<EuropaPart, number>>;
+  needs?: EuropaModuleId[];
 }
+
+// ---- Phase 3 (Nov 28, 2026): Europa's production chain ----
+//
+// Three workshops (each from a glyph) turn Europa's materials into parts, a few at a time from the
+// hab's console; the parts build new hab rooms that grow materials by themselves, and a bigger
+// cold tank. The Petrel's core draws a room once the workshops it needs are built. It all runs on
+// the play clock, like the tank, so it keeps working while Kestrel is out or on Earth.
+export type EuropaPart = 'glass' | 'weave' | 'salt';
+export const EUROPA_PARTS: EuropaPart[] = ['glass', 'weave', 'salt'];
+export const EUROPA_PART: Record<EuropaPart, { name: string; plural: string; from: EuropaMat; per: number; seconds: number; maker: EuropaModuleId }> = {
+  glass: { name: 'Ice glass', plural: 'Ice glass', from: 'rime', per: 3, seconds: 90, maker: 'kiln' },
+  weave: { name: 'Frost weave', plural: 'Frost weave', from: 'frond', per: 3, seconds: 75, maker: 'loom' },
+  salt: { name: 'Salt brick', plural: 'Salt bricks', from: 'brine', per: 3, seconds: 90, maker: 'press' },
+};
+/** The rooms that grow materials by themselves: what, and how often. */
+export const ROOM_MAKES: Partial<Record<EuropaModuleId, { mat: EuropaMat; every: number }>> = {
+  garden: { mat: 'frond', every: 300 },
+  crib: { mat: 'rime', every: 300 },
+  pan: { mat: 'brine', every: 360 },
+};
+/** The rooms stop adding to the hab's stores at this many of a material. */
+export const ROOM_STORE_CAP = 40;
+/** The cold tank's size, and with its extension. */
+export const tankSize = (save: SaveData): number => (save.europa?.built.includes('bigtank') ? 10 : TANK_SIZE);
 export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
   still: {
     id: 'still',
@@ -167,7 +216,150 @@ export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
     cost: { rime: 6, brine: 4, frond: 6 },
     seconds: 60,
   },
+  kiln: {
+    id: 'kiln',
+    name: 'Rime kiln',
+    code: 'RK-1',
+    job: 'Melts rime crystals and lets them freeze slowly into ice glass that will not crack in the cold: 3 rime make 1 ice glass.',
+    cost: { rime: 4, brine: 2, frond: 2 },
+    seconds: 45,
+  },
+  loom: {
+    id: 'loom',
+    name: 'Frond loom',
+    code: 'FL-1',
+    job: 'Weaves frost fronds into frost weave, soft and strong in the cold: 3 fronds make 1 frost weave.',
+    cost: { frond: 5, rime: 2 },
+    seconds: 45,
+  },
+  press: {
+    id: 'press',
+    name: 'Brine press',
+    code: 'BP-1',
+    job: 'Packs brine salt into salt bricks, hard as stone: 3 brine salt make 1 salt brick.',
+    cost: { brine: 4, rime: 2 },
+    seconds: 45,
+  },
+  garden: {
+    id: 'garden',
+    name: 'Frond garden',
+    code: 'FG-1',
+    job: 'Glass beds of frost fronds in woven trays, lit by the hab: a frost frond every 5 minutes, into the hab’s stores.',
+    cost: {},
+    parts: { weave: 2, glass: 2 },
+    needs: ['loom', 'kiln'],
+    seconds: 50,
+  },
+  crib: {
+    id: 'crib',
+    name: 'Rime crib',
+    code: 'RC-1',
+    job: 'A cage of glass and salt where rime needles grow in the cold water: a rime crystal every 5 minutes, into the hab’s stores.',
+    cost: {},
+    parts: { glass: 3, salt: 1 },
+    needs: ['kiln', 'press'],
+    seconds: 50,
+  },
+  pan: {
+    id: 'pan',
+    name: 'Salt pan',
+    code: 'SP-1',
+    job: 'Salt-brick trays under woven covers, where brine crusts as it seeps through: brine salt every 6 minutes, into the hab’s stores.',
+    cost: {},
+    parts: { salt: 2, weave: 2 },
+    needs: ['press', 'loom'],
+    seconds: 50,
+  },
+  bigtank: {
+    id: 'bigtank',
+    name: 'Cold tank extension',
+    code: 'CT-2',
+    job: 'A second glass section bolted under the cold tank: room for 10 creatures instead of 6.',
+    cost: {},
+    parts: { glass: 4, salt: 2, weave: 2 },
+    needs: ['kiln', 'press', 'loom', 'tank'],
+    seconds: 60,
+  },
 };
+
+export function partsOf(save: SaveData): Record<EuropaPart, number> {
+  const e = europaOf(save);
+  if (!e.parts) e.parts = { glass: 0, weave: 0, salt: 0 };
+  return e.parts;
+}
+const hasParts = (save: SaveData, need: Partial<Record<EuropaPart, number>> | undefined) =>
+  !need || (Object.entries(need) as [EuropaPart, number][]).every(([k, n]) => (save.europa?.parts?.[k] ?? 0) >= n);
+
+/** Set a workshop to make n parts (their materials are taken now). Returns why not, or null. */
+export function queuePart(save: SaveData, part: EuropaPart, n: number): string | null {
+  const e = europaOf(save);
+  const def = EUROPA_PART[part];
+  if (!e.built.includes(def.maker)) return `Needs the ${EUROPA_MODULES[def.maker].name.toLowerCase()}.`;
+  const cost = { [def.from]: def.per * n } as Partial<Record<EuropaMat, number>>;
+  if (!canAfford(save, cost)) return `Needs ${missingText(save, cost)}.`;
+  pay(save, cost);
+  e.queue ??= {};
+  const q = (e.queue[part] ??= { n: 0, progress: 0 });
+  q.n += n;
+  e.prodTick ??= save.playSeconds;
+  return null;
+}
+
+/** The Petrel's core draws a room once the pieces it needs are all built. Returns rooms newly learned. */
+export function learnRooms(save: SaveData): EuropaModuleId[] {
+  const e = europaOf(save);
+  const out: EuropaModuleId[] = [];
+  for (const d of Object.values(EUROPA_MODULES))
+    if (d.needs && !e.learned.includes(d.id) && d.needs.every((n) => e.built.includes(n))) {
+      e.learned.push(d.id);
+      out.push(d.id);
+    }
+  return out;
+}
+
+/** Run the workshops and the rooms on the play clock (in steps; time away is caught up, 12 hours at most). */
+export function tickProduction(save: SaveData): { made: EuropaPart[]; grown: EuropaMat[] } {
+  const out = { made: [] as EuropaPart[], grown: [] as EuropaMat[] };
+  const e = save.europa;
+  if (!e) return out;
+  const rooms = (Object.keys(ROOM_MAKES) as EuropaModuleId[]).filter((id) => e.built.includes(id));
+  const busy = e.queue && EUROPA_PARTS.some((p) => (e.queue?.[p]?.n ?? 0) > 0);
+  const end = save.playSeconds;
+  if (!busy && !rooms.length) {
+    e.prodTick = end;
+    return out;
+  }
+  let at = Math.max(e.prodTick ?? end, end - 12 * 3600);
+  e.roomProg ??= {};
+  while (at < end) {
+    const dt = Math.min(30, end - at);
+    at += dt;
+    for (const p of EUROPA_PARTS) {
+      const q = e.queue?.[p];
+      if (!q || q.n <= 0) continue;
+      q.progress += dt / EUROPA_PART[p].seconds;
+      // (A small tolerance: steps of a tenth add up to 0.9999999, not 1.)
+      if (q.progress >= 1 - 1e-9) {
+        q.progress = 0;
+        q.n--;
+        partsOf(save)[p]++;
+        out.made.push(p);
+      }
+    }
+    for (const id of rooms) {
+      const r = ROOM_MAKES[id]!;
+      if (e.stores[r.mat] >= ROOM_STORE_CAP) continue;
+      e.roomProg[id] = (e.roomProg[id] ?? 0) + dt / r.every;
+      if (e.roomProg[id]! >= 1 - 1e-9) {
+        e.roomProg[id] = 0;
+        e.stores[r.mat]++;
+        out.grown.push(r.mat);
+      }
+    }
+  }
+  e.prodTick = end;
+  return out;
+}
 /** Where the air bell hangs once built. */
 export const BELL_AT = { x: 4120, y: ceilY(4120) + 30 };
 
@@ -332,7 +524,7 @@ export const EUROPA_REQUESTS: EuropaRequest[] = [
   { id: 'trio', text: 'A grown glasshorn and a grown lantern krill in the tank, at the same time.', met: (s) => tankCs(s).some((c) => c.species === 'glasshorn' && c.grown) && tankCs(s).some((c) => c.species === 'krill' && c.grown), reward: { rime: 3, brine: 2 } },
   { id: 'frost', text: 'A frost-blue one. Bred in the tank: the colour comes from the parents.', met: (s) => tankCs(s).some((c) => c.trait === 'frost'), reward: { rime: 4, frond: 2 } },
   { id: 'green', text: 'A sea-green one, like the leads under Jupiter.', met: (s) => tankCs(s).some((c) => c.trait === 'green'), reward: { brine: 4, frond: 3 } },
-  { id: 'full', text: 'A full tank: six! It would look like a little ocean.', met: (s) => tankCs(s).length >= 6, reward: { rime: 5, brine: 3, frond: 3 } },
+  { id: 'full', text: 'A full tank: six! It would look like a little ocean.', met: (s) => tankCs(s).length >= TANK_SIZE, reward: { rime: 5, brine: 3, frond: 3 } },
   { id: 'radiant', text: 'A radiant one. They say their lights burn white.', met: (s) => tankCs(s).some((c) => c.trait === 'radiant'), reward: { rime: 6, brine: 4, frond: 4 } },
   { id: 'calf', text: 'Your floe ray’s calf, grown up. I want to see two rays at the porthole!', met: (s) => hasPackRay(s), reward: { rime: 6, brine: 6, frond: 6 } },
 ];
@@ -431,6 +623,11 @@ export interface EuropaData {
   jar?: TankSpecies;
   /** Linnea's requests met (Phase 2). */
   requestsDone?: number;
+  /** Phase 3: parts made, what the workshops are making, the rooms' progress, and the last tick. */
+  parts?: Record<EuropaPart, number>;
+  queue?: Partial<Record<EuropaPart, { n: number; progress: number }>>;
+  roomProg?: Partial<Record<EuropaModuleId, number>>;
+  prodTick?: number;
 }
 
 // ---- The cold tank (Colin, Nov 28, 2026) ----
@@ -568,7 +765,7 @@ export function catchYoung(save: SaveData, y: YoungSpot): string | null {
   if (!e.built.includes('tank')) return 'Nowhere cold enough to keep it yet: the kin’s glyphs may show a way.';
   if (e.jar) return `Your specimen jar already holds a young ${EUROPA_CREATURES[e.jar].name.toLowerCase()}: take it to the cold tank.`;
   if (save.jar) return 'Your specimen jar holds a creature from Earth: it would freeze. Leave it in a tank at home first.';
-  if (coldTankOf(save).creatures.length >= TANK_SIZE) return `The cold tank is full (${TANK_SIZE}).`;
+  if (coldTankOf(save).creatures.length >= tankSize(save)) return `The cold tank is full (${tankSize(save)}).`;
   e.taken[`young-${y.id}`] = save.playSeconds;
   e.jar = y.species;
   return null;
@@ -579,7 +776,7 @@ export function releaseToTank(save: SaveData): TankSpecies | null {
   const e = europaOf(save);
   if (!e.jar || !e.built.includes('tank')) return null;
   const t = coldTankOf(save);
-  if (t.creatures.length >= TANK_SIZE) return null;
+  if (t.creatures.length >= tankSize(save)) return null;
   const sp = e.jar;
   t.creatures.push({ id: t.nextId++, species: sp, born: save.playSeconds, lastMake: save.playSeconds, growth: 0, make: 0 });
   // A new tank starts fed and cold.
@@ -655,7 +852,7 @@ export function tickColdTank(save: SaveData, rand: () => number = Math.random): 
     // Two content grown of a kind breed, while there is room.
     for (const sp of TANK_SPECIES) {
       const pair = t.creatures.filter((c) => c.species === sp && c.grown && needsOf(save, c).met >= 2);
-      if (pair.length < 2 || t.creatures.length >= TANK_SIZE) continue;
+      if (pair.length < 2 || t.creatures.length >= tankSize(save)) continue;
       t.layProg[sp] = (t.layProg[sp] ?? 0) + dt / TANK_LAY;
       if (t.layProg[sp]! < 1) continue;
       t.layProg[sp] = 0;
@@ -929,8 +1126,14 @@ export function startModule(save: SaveData, id: EuropaModuleId): string | null {
   if (e.built.includes(id)) return 'Already built.';
   if (e.welding) return `KD-1 is still welding the ${EUROPA_MODULES[e.welding.id].name.toLowerCase()}.`;
   const def = EUROPA_MODULES[id];
+  if (def.needs && !def.needs.every((n) => e.built.includes(n))) return 'Needs other pieces built first.';
   if (!canAfford(save, def.cost)) return `Still needs ${missingText(save, def.cost)}.`;
+  if (!hasParts(save, def.parts)) {
+    const short = (Object.entries(def.parts!) as [EuropaPart, number][]).filter(([k, n]) => (e.parts?.[k] ?? 0) < n).map(([k, n]) => `${n - (e.parts?.[k] ?? 0)} more ${EUROPA_PART[k].plural.toLowerCase()}`);
+    return `Still needs ${short.join(', ')}.`;
+  }
   pay(save, def.cost);
+  if (def.parts) for (const [k, n] of Object.entries(def.parts) as [EuropaPart, number][]) partsOf(save)[k] -= n;
   e.welding = { id, progress: 0 };
   return null;
 }
@@ -944,6 +1147,7 @@ export function tickEuropa(save: SaveData, dt: number): EuropaModuleId | null {
   const e = europaOf(save);
   e.built.push(w.id);
   e.welding = undefined;
+  learnRooms(save);
   return w.id;
 }
 
