@@ -7577,3 +7577,5 @@ body.intro-playing #scan-bar {
 body.kin-singing #controls,
 body.kin-singing #hint,
 body.kin-singing #europa-hud { display: none; }
+/* Over the bag's rated load: Kestrel is slowed (Colin, Nov 28, 2026: Europa's materials are carried too). */
+#europa-hud .heavy { color: #ffb070; }

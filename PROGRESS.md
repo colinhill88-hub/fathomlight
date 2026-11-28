@@ -4,6 +4,25 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa: materials are carried, and the cold tank (Colin, Nov 28, 2026)
+
+- **Carried, like on Earth.** Europa's pickups used to go straight into the hab's stores.
+  - They now go into Kestrel's dive bag, under the same weight limit as Earth's materials (rime 1 kg, brine 2 kg, fronds 0.5 kg). Earth's vent ore in the bag counts too. A heavy bag slows Kestrel.
+  - They are unloaded when Kestrel stops at the hab (holding Collect there unloads, then opens the console). A full bag says so where a pickup is.
+  - The floe ray's saddle pouch adds 10 kg while riding.
+  - Flying home unloads into the hab first.
+  - The Europa HUD shows what's carried and the bag's weight.
+  - The pacing model counts trips to unload a full bag. They add no time: each build already ends at the hab, and no errand fills 24 kg. Carrying changes how Europa feels, not how long it takes.
+- **The cold tank** (Colin's choices: at the hab, learned from a glyph; young caught in the jar; grown ones make materials):
+  - **The glyph and the tank:** a glyph by the third brine pool (x 4700) teaches the **Cold tank CT-1** (5 rime, 2 brine, 4 fronds; 50 s of welding). It hangs beside the hab: frosted glass in brass rings, with its creatures swimming inside.
+  - **Catching:** young rime moths, glasshorns and lantern krill wait near the grown ones (two spots each; they come back 12 minutes after one is caught). Catch one in the specimen jar, which has to be empty of Earth creatures (they'd freeze). It goes into the tank when Kestrel comes into the hab.
+  - **Growing, making and breeding:** young grow up in 10 minutes. Grown, moths make rime, glasshorns brine salt and krill frost fronds, one every 5 minutes, into a tray of up to 3 of each. "Take the tray" at the console moves it into the hab's stores. Two grown of a kind breed a young every 15 minutes, up to 6 in the tank. It all runs on the play clock, so the tank keeps working while Kestrel is on Earth.
+  - **Saves:** optional `europa.coldTank` and `europa.jar`, cleaned on load.
+- **The plan to make Europa as big as Earth** (Colin: 4+ hours) is in the roadmap's Beyond Earth section.
+- **Checked:**
+  - Typecheck and build pass. The Europa checks pass, with new carrying and cold-tank checks: the bag's limit with Earth ore in it, the pouch, unloading, catching rules, growing, the tray cap, breeding to the tank's size, and saves including malformed ones.
+  - In `vite preview` on PC and phone, with the real Collect key: catching a young moth, bringing it into the hab (it goes into the tank), the tank and its swimmers beside the hab, and the console's tank row with the tray.
+
 ### Europa pacing check, and the supply line from Earth (Colin, Nov 28, 2026)
 
 - **Pacing check:** a new model, `scripts/pacing-europa.mjs`, plays Europa from landing to the kin restored with the game's real numbers. Before: 65 minutes, 14 of them waiting, and 2 trips home for vent ore. Full results are in `docs/pacing-audit.md`. Tuned:

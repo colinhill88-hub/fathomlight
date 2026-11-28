@@ -55,6 +55,10 @@ try {
   let travelling = 0;
   let gathering = 0;
   let tripsHome = 0;
+  let carried = 0; // kg of Europa materials in the dive bag
+  let unloads = 0; // extra trips to the hab because the bag was full
+  // The bag's limit, plus the saddle's pouch while riding (taken as always riding once it has one).
+  const bagMax = () => state.BAG_MAX_KG + (has.has('saddle') ? state.RAY_POUCH.max : 0);
   let fuelPaid = { rime: 0, brine: 0 };
   const used = { rime: 0, brine: 0, frond: 0 };
   const speed = () => (has.has('saddle') ? RAY_SADDLE : has.has('trust') ? RAY : SWIM);
@@ -96,7 +100,15 @@ try {
       }
       ready.sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
       const s = ready[0];
+      // Carried in the dive bag (Colin, Nov 28, 2026): a full bag means a trip to the hab to unload.
+      const kg = eu.EUROPA_MAT[s.kind].kg;
+      if (carried + kg > bagMax()) {
+        go(HAB);
+        carried = 0;
+        unloads++;
+      }
       go(s.x);
+      carried += kg;
       const g = effort(s.kind) + SETTLE;
       t += g;
       gathering += g;
@@ -104,7 +116,9 @@ try {
       stores[s.kind]++;
     }
   }
+  /** Paying happens at the hab's console, so what's carried is unloaded there. */
   function pay(cost) {
+    if (x === HAB) carried = 0;
     for (const [k, v] of Object.entries(cost)) {
       stores[k] -= v;
       used[k] += v;
@@ -228,6 +242,7 @@ try {
   for (const [at, what] of log) console.log(`  ${mm(at).padStart(6)}  ${what}`);
   console.log(`\nTotal: ${mm(t)} (about ${Math.round(t / 60)} minutes)`);
   console.log(`  waiting for regrowth or a job: ${mm(waiting)} · travelling: ${mm(travelling)} · gathering: ${mm(gathering)}`);
+  console.log(`  trips to the hab to unload a full bag: ${unloads}`);
   console.log(`  materials used: rime ${used.rime}, brine ${used.brine}, fronds ${used.frond}`);
   console.log(`  spots: rime ${spots.filter((s) => s.kind === 'rime').length} (${spots.filter((s) => s.kind === 'rime' && !s.far).length} before the wall), brine ${spots.filter((s) => s.kind === 'brine').length} (${spots.filter((s) => s.kind === 'brine' && !s.far).length}), fronds ${spots.filter((s) => s.kind === 'frond').length} (${spots.filter((s) => s.kind === 'frond' && !s.far).length}); each regrows in ${regrow / 60} min`);
   console.log(`  trips home for vent ore: ${tripsHome} (the bag holds ${BAG_ORE} at ${ORE_KG} kg each; ${farNeed} needed), fuel paid: rime ${fuelPaid.rime}, brine ${fuelPaid.brine}`);

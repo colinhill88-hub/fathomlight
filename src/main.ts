@@ -117,6 +117,8 @@ import {
   bagLimits,
   bagLoad,
   bagWeight,
+  carriedKg,
+  europaCarryKg,
   clearSave,
   diverLimits,
   DRONE_REPAIR_COST,
@@ -173,6 +175,16 @@ import {
   upgradeSupply,
   SUPPLY_LEVELS,
   takeSpot,
+  catchYoung,
+  releaseToTank,
+  tickColdTank,
+  takeTray as takeColdTray,
+  youngPresent,
+  YOUNG_SPOTS,
+  EUROPA_CREATURES as EU_CREATURES,
+  euBagHasRoom,
+  europaBag,
+  unloadEuropa,
   tickEuropa,
   type EuropaModuleId,
   RAY_GEAR,
@@ -5304,6 +5316,14 @@ async function boot(): Promise<void> {
       hud.toast(`KD-1 rigs a bigger pod: it carries ${SUPPLY_LEVELS[(save.europa?.supply?.level ?? 1) - 1].kg} kg now.`, 'big');
       persist();
     },
+    takeTray: () => {
+      const n = takeColdTray(save);
+      if (n) {
+        sound.find('bag');
+        hud.toast(`Took ${n} from the cold tank's tray into the hab's stores.`, 'big');
+        persist();
+      }
+    },
     sendPod: (items) => {
       const why = sendPod(save, items);
       if (why) return hud.toast(why, 'warn');
@@ -5332,10 +5352,31 @@ async function boot(): Promise<void> {
     });
   }
 
+  /** The HUD on Europa: what Kestrel is carrying (the hab's stores are on its console). */
   function refreshEuropaHud(): void {
-    const e = europaOf(save);
-    const html = EUROPA_MATS.map((k) => `<span>${EUROPA_MAT[k].name}: ${e.stores[k]}</span>`).join('');
+    const b = europaBag(save);
+    const lim = bagLimits(save);
+    const html =
+      EUROPA_MATS.map((k) => `<span>${EUROPA_MAT[k].name}: ${b[k]}</span>`).join('') +
+      `<span class="${carriedKg(save) > lim.rated ? 'heavy' : ''}">Bag ${Math.round(carriedKg(save) * 10) / 10} / ${lim.max} kg</span>`;
     if (europaHud.innerHTML !== html) europaHud.innerHTML = html;
+  }
+
+  /** At the hab: unload the bag into its stores, let the jar's young into the cold tank, then open the console. */
+  function openHab(): void {
+    const n = unloadEuropa(save);
+    if (n) {
+      hud.toast(`Unloaded ${n} into the hab's stores`, 'big');
+      sound.find('bag');
+      refreshEuropaHud();
+    }
+    const young = releaseToTank(save);
+    if (young) {
+      grant(notable('jar', 'Into the cold tank', `Young ${EU_CREATURES[young].name.toLowerCase()}`, 'It will grow up here, make materials, and breed with another of its kind.', 'life'));
+      sound.find('bag');
+    }
+    if (n || young) persist();
+    europaPanel.show();
   }
 
   function enterEuropa(fromVoyage: boolean): void {
@@ -5542,6 +5583,7 @@ async function boot(): Promise<void> {
       diver.vx = rayRt.vx;
       diver.vy = rayRt.vy;
     } else {
+      diver.load = bagLoad(save);
       diver.update(dt, inControl ? s.moveX : 0, inControl ? s.moveY : 0, inControl && s.boost && save.kit.thruster > 0, inControl && s.lamp, inControl && !s.collect && !s.scan);
       // Swimming alone, the passage's current carries Kestrel straight back out.
       if (inPassage(diver.x)) {
@@ -5638,6 +5680,12 @@ async function boot(): Promise<void> {
       persist();
     }
 
+    // The cold tank, on the play clock.
+    const tank = tickColdTank(save);
+    for (const sp of tank.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the cold tank has grown up: it will make materials now.`, 'item');
+    for (const sp of tank.born) hud.toast(`New young in the cold tank: a ${EU_CREATURES[sp].name.toLowerCase()}.`, 'big');
+    if (tank.grew.length || tank.born.length) persist();
+
     // The supply line: a pod drops down the bore shaft when it is due.
     const landed = tickSupply(save);
     if (landed) {
@@ -5682,7 +5730,7 @@ async function boot(): Promise<void> {
         };
       else act = { key: 'ray-mount', label: 'Climb onto your floe ray', seconds: 0.5, done: () => mountRay() };
     }
-    if (near(LANDER.x, ceilY(LANDER.x) + 200, 170)) act = { key: 'hab', label: 'Use the Petrel hab (console and Linnea)', seconds: 0.4, done: () => europaPanel.show() };
+    if (near(LANDER.x, ceilY(LANDER.x) + 200, 170)) act = { key: 'hab', label: europaCarryKg(save) > 0 ? 'Unload at the Petrel hab (console and Linnea)' : 'Use the Petrel hab (console and Linnea)', seconds: 0.4, done: () => openHab() };
     for (const g of GLYPHS) {
       if (europaOf(save).scans.includes(`glyph_${g.id}`) || !near(g.x, g.y, 130)) continue;
       act = {
@@ -5782,6 +5830,26 @@ async function boot(): Promise<void> {
               hud.toast('Light folds round you, and opens somewhere else.', 'big');
             },
           };
+    // The cold tank's young (Colin, Nov 28, 2026: caught in the specimen jar, like on Earth).
+    if (!act) {
+      for (const y of YOUNG_SPOTS) {
+        if (!youngPresent(save, y) || Math.hypot(at.x - y.x, at.y - y.y) > (ray.riding ? 150 : 90)) continue;
+        const name = EU_CREATURES[y.species].name.toLowerCase();
+        act = {
+          key: `young-${y.id}`,
+          label: `Catch the young ${name}`,
+          seconds: 1.2,
+          done: () => {
+            const why = catchYoung(save, y);
+            if (why) return hud.toast(why, 'warn');
+            grant(notable('jar', 'Specimen caught', `Young ${name}`, 'Safe in the specimen jar: take it to the cold tank at the hab.', 'life'));
+            sound.find('bag');
+            persist();
+          },
+        };
+        break;
+      }
+    }
     let bestSpot: (typeof EUROPA_SPOTS)[number] | null = null;
     let bestD = ray.riding ? 160 : 90;
     for (const sp of EUROPA_SPOTS) {
@@ -5795,7 +5863,12 @@ async function boot(): Promise<void> {
       rideInfo = 'Get off to gather (a saddle with a pouch would let you gather from its back)';
       bestSpot = null;
     }
-    if (bestSpot) {
+    if (bestSpot && !euBagHasRoom(save, bestSpot.kind)) {
+      // Colin, Nov 28, 2026: carried like on Earth, so a full bag means a trip to the hab.
+      rideInfo = `Your bag is full (${Math.round(carriedKg(save))} kg): unload at the hab`;
+      bestSpot = null;
+    }
+    if (bestSpot && !act) {
       const sp = bestSpot;
       const m = EUROPA_MAT[sp.kind];
       act = {
@@ -5804,7 +5877,7 @@ async function boot(): Promise<void> {
         seconds: m.effort,
         done: () => {
           if (takeSpot(save, sp)) {
-            hud.toast(`+1 ${m.name} (the hab keeps it)`, 'item');
+            hud.toast(`+1 ${m.name} in your bag (unload it at the hab)`, 'item');
             sound.find('bag');
             refreshEuropaHud();
           }
@@ -6618,7 +6691,7 @@ async function boot(): Promise<void> {
     }
     hud.setCollect(frozen ? null : interior.label, frozen ? 0 : interior.progress, interior.label === 'Fire the grapple', interior.labelInfo);
     hud.setBanner(frozen ? '' : interior.banner);
-    watch.draw(performance.now(), save.oxygen, maxO2, 0, 0, true, { kg: bagWeight(save.bag), ...bagLimits(save) }, save.suit);
+    watch.draw(performance.now(), save.oxygen, maxO2, 0, 0, true, { kg: carriedKg(save), ...bagLimits(save) }, save.suit);
     hud.setSuit(save.suit, true);
     hud.setSubChip(null);
     hud.setBoard(null);
@@ -6809,6 +6882,7 @@ async function boot(): Promise<void> {
     },
     // Beyond Earth: Europa (for checks).
     europaScene,
+    youngSpots: YOUNG_SPOTS,
     europaPanel,
     voyage,
     loadEuropaArt,

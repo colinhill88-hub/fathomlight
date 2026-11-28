@@ -1,6 +1,6 @@
 import { BRINE_POOLS, ceilY, DEAD_VENTS, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE } from '../world/europaTerrain';
 import { petrelComplete } from './petrel';
-import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from './state';
+import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from './state';
 
 /**
  * Beyond Earth (Nov 27, 2026): Europa's rules. No drawing here.
@@ -22,9 +22,9 @@ import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from './sta
 export type EuropaMat = 'rime' | 'brine' | 'frond';
 export const EUROPA_MATS: EuropaMat[] = ['rime', 'brine', 'frond'];
 export const EUROPA_MAT: Record<EuropaMat, { name: string; plural: string; kg: number; effort: number; blurb: string }> = {
-  rime: { name: 'Rime crystal', plural: 'Rime crystals', kg: 1, effort: 2.4, blurb: 'Clear ice grown in needles on the ceiling. Cold-proof glass and the fuel’s oxidiser.' },
-  brine: { name: 'Brine salt', plural: 'Brine salt', kg: 2, effort: 2.2, blurb: 'Salt crust from the edge of a brine pool. The Petrel’s fuel is refined from it.' },
-  frond: { name: 'Frost frond', plural: 'Frost fronds', kg: 0.5, effort: 1.6, blurb: 'Stiff, glassy weed from the seabed. Woven into seals that stay soft in the cold.' },
+  rime: { name: 'Rime crystal', plural: 'Rime crystals', kg: EUROPA_KG.rime, effort: 2.4, blurb: 'Clear ice grown in needles on the ceiling. Cold-proof glass and the fuel’s oxidiser.' },
+  brine: { name: 'Brine salt', plural: 'Brine salt', kg: EUROPA_KG.brine, effort: 2.2, blurb: 'Salt crust from the edge of a brine pool. The Petrel’s fuel is refined from it.' },
+  frond: { name: 'Frost frond', plural: 'Frost fronds', kg: EUROPA_KG.frond, effort: 1.6, blurb: 'Stiff, glassy weed from the seabed. Woven into seals that stay soft in the cold.' },
 };
 /** Seconds for a Europa material to grow back (play time). */
 export const EUROPA_REGROW = 8 * 60;
@@ -61,7 +61,7 @@ export const EUROPA_SPOTS: EuropaSpot[] = (() => {
 
 /** The Choir kin's ice glyphs: read one (hold Collect) and the Petrel's core learns a Europa piece. */
 export interface Glyph {
-  id: 'still' | 'bell' | 'bladder' | 'crest' | 'gland';
+  id: 'still' | 'bell' | 'tank' | 'bladder' | 'crest' | 'gland';
   x: number;
   y: number;
   /** What it teaches: a piece for the hab, or a piece of gear for the floe ray. */
@@ -83,6 +83,14 @@ export const GLYPHS: Glyph[] = [
     y: ceilY(4500) + 40,
     module: 'bell',
     text: 'A glyph carved upside down into the low ice of the icicle forest: a dome of trapped air, held by rings. The core draws it out: an air bell that can hang anywhere under the ice.',
+  },
+  // The cold tank (Colin, Nov 28, 2026): raising Europa's own creatures at the hab.
+  {
+    id: 'tank',
+    x: 4700,
+    y: floorY(4700) - 60,
+    module: 'tank',
+    text: 'Rings carved round a hollow in the ice by the third pool, and inside them, very small, young moths and glasshorns curled in a bubble of still, cold water. The core draws it: a tank that keeps Europa’s water as cold as Europa, where its creatures can grow up and breed.',
   },
   // The floe ray's gear (Colin, Nov 27, 2026: unlocked one at a time, not all at once).
   {
@@ -108,7 +116,7 @@ export const GLYPHS: Glyph[] = [
   },
 ];
 
-export type EuropaModuleId = 'still' | 'bell';
+export type EuropaModuleId = 'still' | 'bell' | 'tank';
 export interface EuropaModuleDef {
   id: EuropaModuleId;
   name: string;
@@ -134,6 +142,14 @@ export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
     job: 'A dome of air hung under the ice by the icicle forest. Swim up into it to breathe, far from the hab.',
     cost: { rime: 4, frond: 2 },
     seconds: 35,
+  },
+  tank: {
+    id: 'tank',
+    name: 'Cold tank',
+    code: 'CT-1',
+    job: 'A tank of Europa’s own water, kept as cold as the ocean outside, bolted beside the hab. Young caught in the specimen jar grow up in it, make materials, and breed.',
+    cost: { rime: 5, brine: 2, frond: 4 },
+    seconds: 50,
   },
 };
 /** Where the air bell hangs once built. */
@@ -252,6 +268,8 @@ export interface EuropaData {
   /** Is Kestrel on Europa right now (so a load starts there)? */
   here: boolean;
   stores: Record<EuropaMat, number>;
+  /** Europa materials in Kestrel's dive bag, not yet unloaded at the hab (Colin, Nov 28, 2026). */
+  bag?: Record<EuropaMat, number>;
   /** Spot id -> play time it was taken. */
   taken: Record<string, number>;
   /** Europa log entries and glyphs read. */
@@ -272,6 +290,149 @@ export interface EuropaData {
   kin?: KinData;
   /** The supply line from Earth (missing until it is first used). */
   supply?: SupplyData;
+  /** The cold tank's creatures (missing until the first goes in). */
+  coldTank?: ColdTank;
+  /** A young Europa creature in the specimen jar, on its way to the cold tank. */
+  jar?: TankSpecies;
+}
+
+// ---- The cold tank (Colin, Nov 28, 2026) ----
+//
+// Colin's choices: it lives at the hab (learned from a glyph, welded on by KD-1); young are caught
+// in the specimen jar, like on Earth; grown creatures make Europa's materials. Times run on the play
+// clock, so the tank keeps working while Kestrel is on Earth.
+
+/** The species that can be kept (the floe ray is too big). */
+export type TankSpecies = 'moth' | 'glasshorn' | 'krill';
+export const TANK_SPECIES: TankSpecies[] = ['moth', 'glasshorn', 'krill'];
+/** What each makes once grown. */
+export const TANK_MAKES: Record<TankSpecies, EuropaMat> = { moth: 'rime', glasshorn: 'brine', krill: 'frond' };
+export const TANK_SIZE = 6;
+/** Seconds of play: young to grown, between makes, between lays (with two grown of a kind). */
+export const TANK_GROW = 10 * 60;
+export const TANK_MAKE = 5 * 60;
+export const TANK_LAY = 15 * 60;
+/** How many of each material wait in the tray before the makers stop. */
+export const TRAY_MAX = 3;
+/** Young waiting to be caught, near the adults; they come back this long after one is caught. */
+export const YOUNG_REGROW = 12 * 60;
+
+export interface TankCreature {
+  id: number;
+  species: TankSpecies;
+  born: number;
+  grown?: boolean;
+  lastMake: number;
+}
+export interface ColdTank {
+  creatures: TankCreature[];
+  tray: Record<EuropaMat, number>;
+  lastLay: Partial<Record<TankSpecies, number>>;
+  nextId: number;
+}
+export interface YoungSpot {
+  id: string;
+  species: TankSpecies;
+  x: number;
+  y: number;
+}
+export const YOUNG_SPOTS: YoungSpot[] = [
+  { id: 'moth-a', species: 'moth', x: 2350, y: ceilY(2350) + 70 },
+  { id: 'moth-b', species: 'moth', x: 4800, y: ceilY(4800) + 70 },
+  { id: 'horn-a', species: 'glasshorn', x: 1800, y: floorY(1800) - 16 },
+  { id: 'horn-b', species: 'glasshorn', x: 4060, y: floorY(4060) - 16 },
+  { id: 'krill-a', species: 'krill', x: 9900, y: 260 },
+  { id: 'krill-b', species: 'krill', x: 12700, y: 300 },
+];
+
+export function coldTankOf(save: SaveData): ColdTank {
+  const e = europaOf(save);
+  if (!e.coldTank) e.coldTank = { creatures: [], tray: { rime: 0, brine: 0, frond: 0 }, lastLay: {}, nextId: 1 };
+  return e.coldTank;
+}
+export const youngPresent = (save: SaveData, y: YoungSpot): boolean => {
+  const t = save.europa?.taken[`young-${y.id}`];
+  return t === undefined || save.playSeconds - t >= YOUNG_REGROW;
+};
+
+/** Catch a young creature in the specimen jar. Returns why not, or null. */
+export function catchYoung(save: SaveData, y: YoungSpot): string | null {
+  const e = europaOf(save);
+  if (!youngPresent(save, y)) return 'It has gone.';
+  if (!e.built.includes('tank')) return 'Nowhere cold enough to keep it yet: the kin’s glyphs may show a way.';
+  if (e.jar) return `Your specimen jar already holds a young ${EUROPA_CREATURES[e.jar].name.toLowerCase()}: take it to the cold tank.`;
+  if (save.jar) return 'Your specimen jar holds a creature from Earth: it would freeze. Leave it in a tank at home first.';
+  if (coldTankOf(save).creatures.length >= TANK_SIZE) return `The cold tank is full (${TANK_SIZE}).`;
+  e.taken[`young-${y.id}`] = save.playSeconds;
+  e.jar = y.species;
+  return null;
+}
+
+/** At the hab: the young in the jar goes into the cold tank. Returns its species, or null. */
+export function releaseToTank(save: SaveData): TankSpecies | null {
+  const e = europaOf(save);
+  if (!e.jar || !e.built.includes('tank')) return null;
+  const t = coldTankOf(save);
+  if (t.creatures.length >= TANK_SIZE) return null;
+  const sp = e.jar;
+  t.creatures.push({ id: t.nextId++, species: sp, born: save.playSeconds, lastMake: save.playSeconds });
+  e.jar = undefined;
+  return sp;
+}
+
+export const isGrown = (save: SaveData, c: TankCreature): boolean => save.playSeconds - c.born >= TANK_GROW;
+
+/** Run the tank on the play clock. Returns what grew up and what was born this tick. */
+export function tickColdTank(save: SaveData): { grew: TankSpecies[]; born: TankSpecies[] } {
+  const out = { grew: [] as TankSpecies[], born: [] as TankSpecies[] };
+  const t = save.europa?.coldTank;
+  if (!t) return out;
+  const now = save.playSeconds;
+  for (const c of t.creatures) {
+    if (!c.grown && isGrown(save, c)) {
+      c.grown = true;
+      c.lastMake = Math.max(c.lastMake, c.born + TANK_GROW);
+      out.grew.push(c.species);
+    }
+    if (!c.grown) continue;
+    // Catch up after time away (on Earth), up to what the tray holds.
+    const m = TANK_MAKES[c.species];
+    while (now - c.lastMake >= TANK_MAKE) {
+      if (t.tray[m] >= TRAY_MAX) {
+        c.lastMake = now;
+        break;
+      }
+      t.tray[m]++;
+      c.lastMake += TANK_MAKE;
+    }
+  }
+  for (const sp of TANK_SPECIES) {
+    const grown = t.creatures.filter((c) => c.species === sp && c.grown).length;
+    if (grown < 2) {
+      t.lastLay[sp] = undefined;
+      continue;
+    }
+    if (t.lastLay[sp] === undefined) t.lastLay[sp] = now;
+    if (now - t.lastLay[sp]! >= TANK_LAY && t.creatures.length < TANK_SIZE) {
+      t.creatures.push({ id: t.nextId++, species: sp, born: now, lastMake: now });
+      t.lastLay[sp] = now;
+      out.born.push(sp);
+    }
+  }
+  return out;
+}
+
+/** Empty the tank's tray into the hab's stores. Returns how many. */
+export function takeTray(save: SaveData): number {
+  const t = save.europa?.coldTank;
+  if (!t) return 0;
+  let n = 0;
+  for (const k of EUROPA_MATS) {
+    europaOf(save).stores[k] += t.tray[k];
+    n += t.tray[k];
+    t.tray[k] = 0;
+  }
+  return n;
 }
 
 // ---- The supply line from Earth (Colin, Nov 27 and 28, 2026) ----
@@ -441,12 +602,35 @@ export function isPresent(save: SaveData, spot: EuropaSpot): boolean {
 }
 
 /** Take a material from a spot into Europa's store (the hab keeps it: no dive bag on Europa yet). */
+/** Europa materials in the dive bag. */
+export function europaBag(save: SaveData): Record<EuropaMat, number> {
+  const e = europaOf(save);
+  if (!e.bag) e.bag = { rime: 0, brine: 0, frond: 0 };
+  return e.bag;
+}
+/** Is there room in the dive bag for one more of this? */
+export const euBagHasRoom = (save: SaveData, kind: EuropaMat): boolean => carriedKg(save) + EUROPA_MAT[kind].kg <= bagLimits(save).max + 1e-6;
+
+/** Gather a spot into the dive bag (Colin, Nov 28, 2026: carried like on Earth, unloaded at the hab). */
 export function takeSpot(save: SaveData, spot: EuropaSpot): boolean {
   const e = europaOf(save);
-  if (!isPresent(save, spot)) return false;
+  if (!isPresent(save, spot) || !euBagHasRoom(save, spot.kind)) return false;
   e.taken[spot.id] = save.playSeconds;
-  e.stores[spot.kind]++;
+  europaBag(save)[spot.kind]++;
   return true;
+}
+
+/** Unload the dive bag's Europa materials into the hab's stores. Returns how many. */
+export function unloadEuropa(save: SaveData): number {
+  const e = europaOf(save);
+  const b = europaBag(save);
+  let n = 0;
+  for (const k of EUROPA_MATS) {
+    e.stores[k] += b[k];
+    n += b[k];
+    b[k] = 0;
+  }
+  return n;
 }
 
 export function fuelCost(save: SaveData): Partial<Record<EuropaMat, number>> {
@@ -588,6 +772,8 @@ export function learnFromGlyph(save: SaveData, g: Glyph): void {
 /** Fuel the Petrel and fly home. Returns why not, or null on success. */
 export function flyHome(save: SaveData): string | null {
   const cost = fuelCost(save);
+  // What's in the bag goes into the hab first (it counts toward the fuel, and stays on Europa).
+  unloadEuropa(save);
   if (!canAfford(save, cost)) return `The return tanks still need ${missingText(save, cost)}.`;
   pay(save, cost);
   const e = europaOf(save);

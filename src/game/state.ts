@@ -101,6 +101,20 @@ export function bagWeight(bag: Record<MaterialId, number>): number {
   return MATERIAL_ORDER.reduce((a, k) => a + bag[k] * MATERIALS[k].kg, 0);
 }
 
+/** Europa's materials' weights (Colin, Nov 28, 2026: carried in the dive bag like Earth's). */
+export const EUROPA_KG = { rime: 1, brine: 2, frond: 0.5 } as const;
+/** Europa materials in the dive bag, in kg. */
+export function europaCarryKg(d: SaveData): number {
+  const b = d.europa?.bag;
+  return b ? b.rime * EUROPA_KG.rime + b.brine * EUROPA_KG.brine + b.frond * EUROPA_KG.frond : 0;
+}
+/** Everything in the dive bag, Earth's and Europa's. */
+export function carriedKg(d: SaveData): number {
+  return bagWeight(d.bag) + europaCarryKg(d);
+}
+/** The floe ray's saddle pouch, while riding: room for more. */
+export const RAY_POUCH = { rated: 8, max: 10 };
+
 /**
  * How much the diver can carry. Milestone 6: aboard the submersible with a
  * cargo bay fitted, the bay takes the load, so both limits rise by a lot
@@ -109,7 +123,9 @@ export function bagWeight(bag: Record<MaterialId, number>): number {
  */
 export function bagLimits(d: SaveData): { rated: number; max: number } {
   const bay = d.sub && d.sub.aboard && d.sub.modules.includes('cargo') ? CARGO_BAY : null;
-  return { rated: BAG_RATED_KG + (bay?.rated ?? 0), max: BAG_MAX_KG + (bay?.max ?? 0) };
+  const r = d.europa?.here ? d.europa.ray : undefined;
+  const pouch = r?.riding && r.gear.includes('saddle') ? RAY_POUCH : null;
+  return { rated: BAG_RATED_KG + (bay?.rated ?? 0) + (pouch?.rated ?? 0), max: BAG_MAX_KG + (bay?.max ?? 0) + (pouch?.max ?? 0) };
 }
 /** Extra kg the sub's cargo bay adds to the rated and full load while aboard. */
 export const CARGO_BAY = { rated: 36, max: 40 };
@@ -121,12 +137,12 @@ export function diverLimits(): { rated: number; max: number } {
 
 /** 0 = empty, 1 = at the rated load, up to max/rated when full. */
 export function bagLoad(d: SaveData): number {
-  return bagWeight(d.bag) / bagLimits(d).rated;
+  return carriedKg(d) / bagLimits(d).rated;
 }
 
 /** Could one more of this material go in the bag? */
 export function bagHasRoom(d: SaveData, kind: MaterialId): boolean {
-  return bagWeight(d.bag) + MATERIALS[kind].kg <= bagLimits(d).max + 1e-6;
+  return carriedKg(d) + MATERIALS[kind].kg <= bagLimits(d).max + 1e-6;
 }
 
 /**
@@ -813,17 +829,21 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   const o = e as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const st = (o.stores && typeof o.stores === 'object' ? o.stores : {}) as Record<string, unknown>;
-  const mods = (v: unknown) => (Array.isArray(v) ? v.filter((m): m is 'still' | 'bell' => m === 'still' || m === 'bell') : []);
+  const mods = (v: unknown) => (Array.isArray(v) ? v.filter((m): m is 'still' | 'bell' | 'tank' => m === 'still' || m === 'bell' || m === 'tank') : []);
   const w = o.welding as { id?: unknown; progress?: unknown } | undefined;
   return {
     visited: o.visited === true,
     here: o.here === true,
     stores: { rime: num(st.rime), brine: num(st.brine), frond: num(st.frond) },
+    bag: (() => {
+      const b = (o.bag && typeof o.bag === 'object' ? o.bag : {}) as Record<string, unknown>;
+      return { rime: num(b.rime), brine: num(b.brine), frond: num(b.frond) };
+    })(),
     taken: o.taken && typeof o.taken === 'object' ? (Object.fromEntries(Object.entries(o.taken).filter(([, v]) => typeof v === 'number')) as Record<string, number>) : {},
     scans: Array.isArray(o.scans) ? o.scans.filter((x): x is string => typeof x === 'string') : [],
     learned: mods(o.learned),
     built: mods(o.built),
-    welding: w && (w.id === 'still' || w.id === 'bell') && typeof w.progress === 'number' ? { id: w.id, progress: Math.max(0, Math.min(1, w.progress)) } : undefined,
+    welding: w && (w.id === 'still' || w.id === 'bell' || w.id === 'tank') && typeof w.progress === 'number' ? { id: w.id, progress: Math.max(0, Math.min(1, w.progress)) } : undefined,
     trips: num(o.trips),
     ray: cleanRay(o.ray),
     skylight: o.skylight === true,
@@ -837,6 +857,29 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
           }
         : undefined,
     supply: cleanSupply(o.supply),
+    coldTank: cleanColdTank(o.coldTank),
+    jar: o.jar === 'moth' || o.jar === 'glasshorn' || o.jar === 'krill' ? o.jar : undefined,
+  };
+}
+
+/** Beyond Earth: the cold tank, with anything malformed dropped. */
+function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const fin = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+  const sp = (x: unknown): x is 'moth' | 'glasshorn' | 'krill' => x === 'moth' || x === 'glasshorn' || x === 'krill';
+  const creatures = (Array.isArray(o.creatures) ? o.creatures : [])
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && sp((c as Record<string, unknown>).species))
+    .slice(0, 6)
+    .map((c, i) => ({ id: fin(c.id) ?? i + 1, species: c.species as 'moth' | 'glasshorn' | 'krill', born: fin(c.born) ?? 0, grown: c.grown === true, lastMake: fin(c.lastMake) ?? 0 }));
+  const tr = (o.tray && typeof o.tray === 'object' ? o.tray : {}) as Record<string, unknown>;
+  const n = (x: unknown) => Math.max(0, Math.min(3, Math.floor(fin(x) ?? 0)));
+  const ll = (o.lastLay && typeof o.lastLay === 'object' ? o.lastLay : {}) as Record<string, unknown>;
+  return {
+    creatures,
+    tray: { rime: n(tr.rime), brine: n(tr.brine), frond: n(tr.frond) },
+    lastLay: { moth: fin(ll.moth), glasshorn: fin(ll.glasshorn), krill: fin(ll.krill) },
+    nextId: Math.max(fin(o.nextId) ?? 1, ...creatures.map((c) => c.id + 1), 1),
   };
 }
 

@@ -56,7 +56,25 @@ export async function runEuropaChecks(server) {
     assert.ok(!E.takeSpot(s, brine), 'A taken spot is gone…');
     s.playSeconds += E.EUROPA_REGROW;
     assert.ok(E.takeSpot(s, brine), '…until it grows back');
+    // Carried in the dive bag like on Earth (Colin, Nov 28, 2026), and unloaded at the hab.
+    assert.equal(s.europa.bag.brine, 2);
+    assert.equal(s.europa.stores.brine, 0, 'Nothing reaches the hab until it is unloaded');
+    assert.equal(state.carriedKg(s), 2 * E.EUROPA_MAT.brine.kg, 'It weighs in the bag');
+    assert.equal(E.unloadEuropa(s), 2);
     assert.equal(s.europa.stores.brine, 2);
+    assert.equal(s.europa.bag.brine, 0);
+    // A full bag takes no more; Earth's ore in it counts too.
+    s.bag.ore = 6;
+    s.europa.bag.rime = 2;
+    const rime = E.EUROPA_SPOTS.find((q) => q.kind === 'rime');
+    assert.ok(!E.euBagHasRoom(s, 'brine') && !E.takeSpot(s, E.EUROPA_SPOTS.find((q) => q.kind === 'brine' && q.id !== brine.id)), 'No room for 2 kg of brine at 21 + 2 kg');
+    assert.ok(E.takeSpot(s, rime), 'One more rime still fits (24 kg)');
+    // The ray's saddle pouch makes room while riding.
+    s.europa.ray = { trust: 3, x: 0, y: 0, riding: true, learned: ['saddle'], gear: ['saddle'] };
+    assert.ok(E.euBagHasRoom(s, 'brine'), 'The pouch carries more');
+    s.europa.ray = undefined;
+    s.bag.ore = 0;
+    s.europa.bag = { rime: 0, brine: 0, frond: 0 };
 
     assert.match(E.startModule(s, 'still'), /glyph/, 'Pieces must be learned from a glyph first');
     assert.ok(E.readGlyph(s, E.GLYPHS.find((g) => g.id === 'still')));
@@ -262,6 +280,58 @@ export async function runEuropaChecks(server) {
     store.set('fathomlight.save.v1', JSON.stringify({ ...s, europa: { ...s.europa, supply: { level: 'x', pod: { arriveAt: 'soon' }, cargo: { ore: -4, bogus: 3 } } } }));
     loaded = state.loadSave(0, 0).data;
     assert.deepEqual(loaded.europa.supply, { level: 1, pod: undefined, cargo: {} });
+    delete globalThis.localStorage;
+  }
+
+  // The cold tank (Colin, Nov 28, 2026): young caught in the jar grow up, make materials and breed.
+  {
+    for (const y of E.YOUNG_SPOTS) assert.ok(!T.europaSolid(y.x, y.y), `Young ${y.id} is in open water`);
+    const s = fresh();
+    E.arrive(s);
+    const moth = E.YOUNG_SPOTS.find((y) => y.species === 'moth');
+    assert.ok(E.catchYoung(s, moth), 'No tank yet, nowhere to keep it');
+    s.europa.built.push('tank');
+    s.jar = { species: 'ray' };
+    assert.ok(E.catchYoung(s, moth), 'An Earth creature in the jar would freeze');
+    s.jar = null;
+    assert.equal(E.catchYoung(s, moth), null);
+    assert.equal(s.europa.jar, 'moth');
+    assert.ok(!E.youngPresent(s, moth), 'Caught, it is gone for a while');
+    assert.ok(E.catchYoung(s, E.YOUNG_SPOTS.find((y) => y.id === 'moth-b')), 'One in the jar at a time');
+    assert.equal(E.releaseToTank(s), 'moth');
+    assert.equal(s.europa.jar, undefined);
+    const t = s.europa.coldTank;
+    assert.equal(t.creatures.length, 1);
+    // Grows up, then makes rime into the tray, which stops at TRAY_MAX (catching up after time away).
+    s.playSeconds += E.TANK_GROW;
+    assert.deepEqual(E.tickColdTank(s).grew, ['moth']);
+    s.playSeconds += E.TANK_MAKE * 10;
+    E.tickColdTank(s);
+    assert.equal(t.tray.rime, E.TRAY_MAX, 'The tray fills and stops');
+    assert.equal(E.takeTray(s), E.TRAY_MAX);
+    assert.equal(s.europa.stores.rime, E.TRAY_MAX);
+    // Two grown moths breed young, up to the tank's size.
+    t.creatures.push({ id: t.nextId++, species: 'moth', born: s.playSeconds - E.TANK_GROW, lastMake: s.playSeconds });
+    E.tickColdTank(s);
+    let born = 0;
+    for (let i = 0; i < 20; i++) {
+      s.playSeconds += E.TANK_LAY;
+      born += E.tickColdTank(s).born.length;
+    }
+    assert.equal(t.creatures.length, E.TANK_SIZE, 'Breeding stops when the tank is full');
+    assert.ok(born >= E.TANK_SIZE - 2);
+    // Saves keep the tank; a malformed one never blocks a load.
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    store.set('fathomlight.save.v1', JSON.stringify(s));
+    let loaded = state.loadSave(0, 0).data;
+    assert.equal(loaded.europa.coldTank.creatures.length, E.TANK_SIZE);
+    assert.ok(loaded.europa.built.includes('tank'));
+    store.set('fathomlight.save.v1', JSON.stringify({ ...s, europa: { ...s.europa, jar: 'shark', coldTank: { creatures: [{ species: 'dragon' }, { species: 'krill', born: 'x' }], tray: { rime: 99 } } } }));
+    loaded = state.loadSave(0, 0).data;
+    assert.equal(loaded.europa.jar, undefined);
+    assert.equal(loaded.europa.coldTank.creatures.length, 1);
+    assert.equal(loaded.europa.coldTank.tray.rime, 3);
     delete globalThis.localStorage;
   }
 

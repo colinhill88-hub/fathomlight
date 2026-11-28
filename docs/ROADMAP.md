@@ -404,7 +404,22 @@ From the pacing model and audit ([`pacing-audit.md`](pacing-audit.md), [`scripts
 - It carries 10 kg, enlarged with Europa materials to 20, then 36.
 - The pacing check before it is in [`pacing-audit.md`](pacing-audit.md) (Europa).
 
-**Next for Europa (to decide with Colin):** what the kin show beyond the deep (perhaps the crystal caverns); a cold tank to raise rime moths, glasshorns and floe ray calves; pods that carry Europa's materials back to Earth; a painted supply pod (prompt in [`art/prompts/petrel.md`](art/prompts/petrel.md), section 5).
+**Europa as big as Earth (Colin, Nov 28, 2026).** The pacing model put Europa at about 45–50 minutes for an efficient player, against 4¼ to 6⅓ hours for Earth. Colin wants Europa **as big as Earth: 4+ hours**. His choices for the cold tank: it lives at the hab (learned from a glyph), young are caught in the specimen jar, and grown creatures make Europa's materials. Europa's materials are now carried in the dive bag and unloaded at the hab, like on Earth.
+
+Proposed phases (each one or more sessions; check the order with Colin):
+1. **Built (Nov 28):** carrying in the dive bag; the cold tank (catch, grow, make, breed).
+2. **Cold-tank care, like Earth's:**
+   - feeding and comfort;
+   - traits worth breeding for;
+   - a bigger tank for **floe ray calves** (a second ray, or a pack mount);
+   - Linnea's requests on Europa.
+3. **A Europa production chain:** pieces that turn rime, brine and fronds into parts (a rime kiln for cold-proof glass, a brine press, a frond loom), and the hab growing new rooms. This is Europa's version of Earth's press and factory.
+4. **Biome 4, the crystal caverns** (saved for later on Nov 27): caves in the ice shelf where the kin's song echoes, and where the kin lead next. New glyphs, a new creature, a song puzzle.
+5. **Biome 5, the plume fields:** where Europa's water vents up through the ice to space. Surfacing out on the ice, the Petrel's platform on Europa, and a second landing site.
+6. **The supply line both ways:** pods carry Europa's materials home for new Earth recipes, and Earth's factory makes parts only Europa can use.
+7. **Europa's ending:** the kin's story and where the Choir came from. This is the payoff that makes the 4 hours worth it.
+
+The pacing model (`scripts/pacing-europa.mjs`) should grow with each phase, so the hours are measured, not guessed.
 
 **Built in the first session (Nov 27, 2026), with Colin's choices:** the ship is named **the Petrel** (Colin chose a bird name, like Kestrel, Corvina and Fulmar); the five stages and their creatures are as proposed below; the launch platform floats at the surface just east of the base. All art is drawn by code for now: the prompts for Colin to make painted versions in Gemini are in [`art/prompts/petrel.md`](art/prompts/petrel.md). **Next:** Colin plays it and tunes the costs; then the launch and the arrival shot.
 
