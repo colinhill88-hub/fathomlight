@@ -7549,7 +7549,33 @@ body.intro-playing #scan-bar {
   cursor: pointer;
 }
 .eu-btn:disabled { opacity: 0.45; cursor: default; }
+/* The supply line's order: a material per row, with − and + (44 px targets for touch). */
+.eu-order {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  font-size: 13.5px;
+}
+.eu-order > span { flex: 1; }
+.eu-order small { opacity: 0.7; }
+.eu-order b { min-width: 1.6em; text-align: center; color: #ffe8a8; }
+.eu-step {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--ui-brass);
+  background: rgba(201, 162, 74, 0.18);
+  color: #ffe8a8;
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.eu-step:disabled { opacity: 0.35; cursor: default; }
 /* While singing with the Choir's kin, the screen is theirs: no swim controls or tips under the pads. */
 body.kin-singing #controls,
 body.kin-singing #hint,
 body.kin-singing #europa-hud { display: none; }
+/* Over the bag's rated load: Kestrel is slowed (Colin, Nov 28, 2026: Europa's materials are carried too). */
+#europa-hud .heavy { color: #ffb070; }

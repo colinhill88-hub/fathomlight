@@ -19,7 +19,8 @@ export type EuropaArtKey =
   | 'hab' | 'still' | 'bell' | 'glyph_stand' | 'glyph_hang' | 'floe' | 'floe_thin' | 'brine_pool'
   | 'vent_cold' | 'vent_lit' | 'hearth' | 'kin_gate' | 'kin' | 'rime' | 'brine' | 'frond'
   | 'moth' | 'moth_glow' | 'glasshorn' | 'glasshorn_glow' | 'krill' | 'krill_glow'
-  | 'floe_ray' | 'floe_ray_glow' | 'ray_saddle' | 'ray_bladder' | 'ray_crest' | 'ray_gland';
+  | 'floe_ray' | 'floe_ray_glow' | 'ray_saddle' | 'ray_bladder' | 'ray_crest' | 'ray_gland'
+  | 'supply_pod';
 export type VoyageArtKey = 'dusk' | 'space' | 'moon' | 'ice';
 
 export interface EuropaArt {

@@ -1,6 +1,6 @@
 import { Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
-import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies } from '../game/europa';
+import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies } from '../game/europa';
 import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
 import { ABYSS, BRINE_POOLS, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
@@ -301,6 +301,14 @@ export class EuropaScene {
   private readonly moths: Moth[] = [];
   private readonly horns: Horn[] = [];
   private readonly habLights = new Graphics();
+  /** The supply pod's drop down the bore shaft (seconds since it began, or -1). */
+  private readonly podG = new Graphics();
+  private podT = -1;
+  private podSprite: Sprite | null = null;
+  /** The cold tank's young out in the world, waiting to be caught; and the tank's own swimmers. */
+  private readonly youngViews: { spot: (typeof YOUNG_SPOTS)[number]; view: Container; code: Graphics }[] = [];
+  private readonly tankLife = new Container();
+  private tankSig = '';
   private readonly modules = new Container();
   private readonly weldSpark = new Graphics();
   private modSig = '';
@@ -377,6 +385,135 @@ export class EuropaScene {
     this.aura.tint = 0xbfe8f0;
     this.lamp.addChild(this.aura, this.halo, this.beam);
     this.light.addChild(this.lamp, this.habLights, this.weldSpark);
+    // Behind the hab: the pod slides down the shaft unseen and comes out under it.
+    this.objects.addChildAt(this.podG, 0);
+  }
+
+  /** Where the cold tank hangs beside the hab, and its size. */
+  private static readonly TANK = { dx: -255, dy: 50, w: 84, h: 128 };
+
+  /** The young (bobbing, glinting, hidden while gone) and the swimmers inside the cold tank. */
+  private updateColdTank(save: SaveData, t: number): void {
+    if (!this.youngViews.length) {
+      for (const spot of YOUNG_SPOTS) {
+        const view = new Container();
+        const code = new Graphics();
+        // A small body and a ring of light, so a young one is easy to spot.
+        code.circle(0, 0, 14).fill({ color: GLOW_WHITE, alpha: 0.12 });
+        if (spot.species === 'moth') code.ellipse(0, 0, 9, 4).fill({ color: 0xe8f4fa }).ellipse(-6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 }).ellipse(6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 });
+        else if (spot.species === 'glasshorn') code.ellipse(0, 0, 12, 4).fill({ color: 0xcfe6ee, alpha: 0.8 }).circle(10, -3, 2).fill({ color: GLOW_WHITE });
+        else for (let k = 0; k < 4; k++) code.circle(-6 + k * 4, Math.sin(k) * 3, 1.6).fill({ color: GLOW_WHITE });
+        view.addChild(code);
+        view.position.set(spot.x, spot.y);
+        this.spotLayer.addChild(view);
+        this.youngViews.push({ spot, view, code });
+      }
+      this.applyYoungArt();
+    }
+    for (const yv of this.youngViews) {
+      const here = youngPresent(save, yv.spot);
+      yv.view.visible = here;
+      if (here) yv.view.position.set(yv.spot.x + Math.sin(t * 0.7 + yv.spot.x) * 14, yv.spot.y + Math.sin(t * 1.3 + yv.spot.x) * 6);
+    }
+    // The tank's swimmers: redrawn when who's in it changes, moved every frame.
+    const tank = save.europa?.built.includes('tank') ? save.europa.coldTank : undefined;
+    const sig = tank ? tank.creatures.map((c) => c.species[0] + (c.grown ? 'G' : 'y')).join('') : '';
+    const T = EuropaScene.TANK;
+    const cx = LANDER.x + T.dx;
+    const top = ceilY(LANDER.x) + 30 + T.dy;
+    if (sig !== this.tankSig) {
+      this.tankSig = sig;
+      for (const c of this.tankLife.removeChildren()) c.destroy({ children: true });
+      // In front of the tank's glass (the pieces' layer is cleared and rebuilt, so not in it).
+      if (!this.tankLife.parent) this.world.addChildAt(this.tankLife, this.world.getChildIndex(this.modules) + 1);
+      for (const c of tank?.creatures ?? []) {
+        const tex = this.art?.europa[c.species as TankSpecies];
+        const w = (c.species === 'glasshorn' ? 34 : c.species === 'moth' ? 22 : 12) * (c.grown ? 1 : 0.6);
+        if (tex) {
+          const sp = new Sprite(tex);
+          sp.anchor.set(0.5);
+          sp.scale.set(w / tex.width);
+          this.tankLife.addChild(sp);
+        } else this.tankLife.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }).circle(w / 3, 0, 1.6).fill({ color: GLOW_WHITE }));
+      }
+    }
+    this.tankLife.children.forEach((v, i) => {
+      const a = t * (0.35 + (i % 3) * 0.12) + i * 1.9;
+      v.position.set(cx + Math.sin(a) * (T.w / 2 - 16), top + T.h / 2 + Math.cos(a * 1.3) * (T.h / 2 - 22));
+      v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
+    });
+  }
+
+  /** Swap the young's drawn shapes for small copies of the painted creatures, once the art is in. */
+  private applyYoungArt(): void {
+    if (!this.art) return;
+    for (const yv of this.youngViews) {
+      const tex = this.art.europa[yv.spot.species];
+      if (!tex || yv.view.children.length > 1) continue;
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.scale.set((yv.spot.species === 'glasshorn' ? 46 : yv.spot.species === 'moth' ? 30 : 16) / tex.width);
+      yv.code.clear().circle(0, 0, 18).fill({ color: GLOW_WHITE, alpha: 0.1 });
+      yv.view.addChild(sp);
+    }
+    this.tankSig = '-';
+  }
+
+  /** A supply pod from Earth starts its drop down the bore shaft. */
+  podArrives(): void {
+    this.podT = 0;
+  }
+
+  /** The pod: a riveted brass capsule on a cable. It slides down the shaft behind the hab, comes out
+   * of the moon pool under it, hangs a moment with its lamp lit, and is hauled up into the hab. */
+  private drawPod(dt: number): void {
+    const g = this.podG.clear();
+    if (this.podSprite) this.podSprite.visible = this.podT >= 0;
+    if (this.podT < 0) return;
+    this.podT += dt;
+    const DROP = 3.2;
+    const HANG = 2.2;
+    const UP = 1.2;
+    const top = ceilY(LANDER.x);
+    const from = top - 300;
+    const to = top + 330;
+    let y: number;
+    if (this.podT < DROP) {
+      const k = this.podT / DROP;
+      y = from + (1 - (1 - k) * (1 - k)) * (to - from);
+    } else if (this.podT < DROP + HANG) y = to + Math.sin((this.podT - DROP) * 5) * 4 * (1 - (this.podT - DROP) / HANG);
+    else {
+      const k = Math.min(1, (this.podT - DROP - HANG) / UP);
+      y = to - k * k * 220;
+    }
+    const x = LANDER.x;
+    g.moveTo(x, from - 400).lineTo(x, y - 34).stroke({ color: 0x3a3a34, width: 2, alpha: 0.9 });
+    // Colin's painted pod, when there is one (src/art/europa/supply_pod.webp), in place of the drawn one.
+    const tex = this.art?.europa.supply_pod;
+    if (tex) {
+      if (!this.podSprite) {
+        this.podSprite = new Sprite(tex);
+        this.podSprite.anchor.set(0.5, 0.1);
+        this.podSprite.scale.set(64 / tex.height);
+        this.podG.addChild(this.podSprite);
+      }
+      this.podSprite.position.set(x, y - 34);
+      if (this.podT > DROP + HANG + UP) this.podT = -1;
+      return;
+    }
+    // Riveted brass, lit from the hab above: a dark side, a highlight, bands, rivets and a lamp.
+    g.roundRect(x - 16, y - 34, 32, 54, 10).fill({ color: 0x7a5e2c }).stroke({ color: 0x241a0c, width: 2 });
+    g.roundRect(x - 15, y - 33, 13, 52, 8).fill({ color: 0x5a431c, alpha: 0.7 });
+    g.roundRect(x + 4, y - 31, 5, 46, 3).fill({ color: 0xe8c878, alpha: 0.35 });
+    for (const yy of [y - 22, y + 2]) {
+      g.rect(x - 16, yy, 32, 4).fill({ color: 0xc89a48 });
+      g.rect(x - 16, yy + 3, 32, 1).fill({ color: 0x241a0c, alpha: 0.6 });
+      for (const rx of [-11, -4, 3, 10]) g.circle(x + rx, yy + 2, 1).fill({ color: 0x3a2a10 });
+    }
+    g.roundRect(x - 6, y + 18, 12, 6, 2).fill({ color: 0x3a3a34 });
+    g.circle(x, y - 10, 5).fill({ color: 0xffd890 }).stroke({ color: 0x3a2a10, width: 1.5 });
+    g.circle(x, y - 10, 14).fill({ color: 0xffc46a, alpha: 0.18 });
+    if (this.podT > DROP + HANG + UP) this.podT = -1;
   }
 
   get active(): boolean {
@@ -512,6 +649,7 @@ export class EuropaScene {
     // The kin and their gates (on black, so they are drawn as added light).
     if (T.kin) for (let i = 0; i < 5; i++) this.light.addChild((this.kinSprites[i] = sprite(T.kin, 0.5, 0.5)));
     if (T.kin_gate) for (let i = 0; i < 2; i++) this.light.addChild((this.gateSprites[i] = sprite(T.kin_gate, 0.5, 0.5)));
+    this.applyYoungArt();
     // Redraw what is drawn from state: the ice and floes, the vents, the hab's pieces.
     this.brokenSig = '-';
     this.ventsDrawn = false;
@@ -1135,6 +1273,8 @@ export class EuropaScene {
       this.bg.clear().rect(0, 0, screen.w, screen.h).fill(BG_GRAD);
     }
 
+    this.drawPod(dt);
+    this.updateColdTank(save, t);
     this.updateZones(cam, screen);
     this.world.scale.set(cam.zoom);
     this.world.position.set(-cam.x * cam.zoom, -cam.y * cam.zoom);
@@ -1262,6 +1402,23 @@ export class EuropaScene {
       t.position.set(x + 18, top + 108);
       t.alpha = alpha;
       g.addChild(t);
+    }
+    if (building('tank')) {
+      // The cold tank: a frosted glass cylinder in brass rings, hung beside the hab on a pipe.
+      const alpha = e.built.includes('tank') ? 1 : 0.5;
+      const T = EuropaScene.TANK;
+      const cx = LANDER.x + T.dx;
+      const ty = top + T.dy;
+      g.moveTo(cx + T.w / 2, ty + 30).lineTo(LANDER.x - 120, ty + 30).stroke({ color: BRASS, width: 6, alpha });
+      g.moveTo(cx, ty).lineTo(cx, ceilY(cx)).stroke({ color: BRASS, width: 3, alpha });
+      g.roundRect(cx - T.w / 2, ty, T.w, T.h, 16).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
+      g.roundRect(cx - T.w / 2 + 6, ty + 8, 8, T.h - 16, 4).fill({ color: 0xffffff, alpha: 0.18 * alpha });
+      for (const yy of [ty, ty + T.h - 10]) g.roundRect(cx - T.w / 2 - 4, yy, T.w + 8, 10, 4).fill({ color: BRASS, alpha }).stroke({ color: INK, width: 1.5, alpha });
+      const label = new Text({ text: 'CT-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
+      label.anchor.set(0.5);
+      label.position.set(cx, ty + T.h + 12);
+      label.alpha = alpha;
+      g.addChild(label);
     }
     if (building('bell')) {
       const alpha = e.built.includes('bell') ? 1 : 0.5;
