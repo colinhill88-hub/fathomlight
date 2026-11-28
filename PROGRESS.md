@@ -4,6 +4,51 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The Europa base, stage 1: rooms outside (Colin, Nov 28, 2026)
+
+Colin: "They can't just hang outside connected with a brass strut. I want a base like we have on Earth." His choices: a grid build mode like Earth's, rooms you can walk inside (next session), the ray pen in a moon-pool room, and prompts for him to paint the hulls.
+- **A build grid under the ice** beside the hab: 21 columns by 3 rows of 112, from x 284. The hab takes the middle of the top two rows. Every new piece must join the hab or another piece.
+- **Five pieces:**
+  - **Corridor EC** (1×1, known from the start). It draws itself as a tube toward whatever it joins.
+  - **Workshop EW** (2×1): the kiln, loom and press go inside.
+  - **Greenhouse EG** (2×1): the frond garden, rime crib and salt pan.
+  - **Tank room ET** (1×2): the cold tank, with its extension under it.
+  - **Moon pool EM** (2×1): the ray pen, with the ocean in its floor. The egg case and calf live in its window.
+
+  A room is learned when one of its fittings is.
+- **How building works:**
+  - **The planner is on the hab console.** Pick a piece, then tap a lit square. The materials are taken when it goes down.
+  - **KD-1 welds the frames one at a time,** and they show as brass ribs filling in.
+  - **Fittings need their room built first.** The Build button says which room.
+- **The rooms are drawn as riveted hulls with a big window,** and Colin's paintings show inside. Top-row rooms are bolted to the ice by two heavy columns. Brass collars mark the joins.
+- **What moved indoors:**
+  - The brass struts and hanging pieces are gone.
+  - The tank's swimmers and "Look into the cold tank" moved into the tank room.
+  - The calf moved into the moon pool.
+  - The supply pod, the brine still on the hab's side, and the air bell stay outside.
+- **Saves:** a save with pieces already built gets free rooms beside the hab when it next arrives on Europa (`moveFittingsIndoors`), with a notice. The base is saved in `europa.base`, and broken entries are dropped on load.
+- **Checked:**
+  - Typecheck and build pass. All five test scripts pass; `test-europa.mjs` now checks the grid, joining, welding, rooms for fittings, the move indoors and the save.
+  - In `vite preview` on PC and phone: an old save moved indoors, the planner placed a corridor, and KD-1's frame showed while welding.
+- **Next:** walkable interiors, then Colin's hull and room paintings ([prompts](docs/art/prompts/europa-base.md)).
+
+### Painted pod, cold tank, workshops and rooms (Colin, Nov 28, 2026)
+
+- **Colin's eight new paintings are in**, prepared by `scripts/prep-europa-art.py` (cut out and cropped; 629 KB down to 135 KB). They are logged in `docs/art/SOURCES.md`, and the drawn versions stay as the fallback:
+  - the **supply pod**, hanging under the hab when it lands;
+  - the **cold tank**, beside the hab, with its creatures swimming in front;
+  - the **tank extension**, as a shorter copy of the tank beneath it;
+  - the **rime kiln**, **frond loom** and **brine press**;
+  - the **frond garden**, **rime crib** and **salt pan**.
+
+  Each piece hangs from its strut with its code below.
+- **Fixed along the way:**
+  - The salt pan hung by the west wall, where the ice ceiling comes down below it, so its strut ran down through it. It now hangs past the crib on the east side.
+  - Struts are only drawn where the ice is above a piece.
+- **Checked:**
+  - Typecheck and build pass, and all five test scripts pass.
+  - In `vite preview`: every piece built on both sides of the hab, and the pod hanging under the hab.
+
 ### Europa phase 3: the production chain (Colin, Nov 28, 2026)
 
 Europa's version of Earth's press and factory (designed in this session; easy to change).

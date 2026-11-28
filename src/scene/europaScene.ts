@@ -1,6 +1,6 @@
 import { Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
-import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, EUROPA_MODULES, type EuropaModuleId } from '../game/europa';
+import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, pieceRect, windowRect } from '../game/europa';
 import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
 import { ABYSS, BRINE_POOLS, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
@@ -304,6 +304,8 @@ export class EuropaScene {
   private readonly moths: Moth[] = [];
   private readonly horns: Horn[] = [];
   private readonly habLights = new Graphics();
+  /** The base's windows, glowing (redrawn with the pieces). */
+  private readonly baseLights = new Graphics();
   /** The supply pod's drop down the bore shaft (seconds since it began, or -1). */
   private readonly podG = new Graphics();
   private podT = -1;
@@ -369,7 +371,10 @@ export class EuropaScene {
     this.light.addChild(this.ventGlow, this.kinG, this.gates);
     this.drawDeep();
     this.light.addChild(this.ray.glow);
-    this.objects.addChild(this.calf.view, this.penLife);
+    // In front of the base's rooms: the egg and calf live in the moon pool's window.
+    const life = new Container();
+    life.addChild(this.penLife, this.calf.view);
+    this.world.addChildAt(life, this.world.getChildIndex(this.modules) + 1);
     this.light.addChild(this.calf.glow);
     this.calf.view.visible = this.calf.glow.visible = false;
     for (const [i, x] of [9800, 12600].entries()) {
@@ -394,13 +399,10 @@ export class EuropaScene {
     this.halo.tint = 0xf6efd8;
     this.aura.tint = 0xbfe8f0;
     this.lamp.addChild(this.aura, this.halo, this.beam);
-    this.light.addChild(this.lamp, this.habLights, this.weldSpark);
+    this.light.addChild(this.lamp, this.habLights, this.baseLights, this.weldSpark);
     // Behind the hab: the pod slides down the shaft unseen and comes out under it.
     this.objects.addChildAt(this.podG, 0);
   }
-
-  /** Where the cold tank hangs beside the hab, and its size. */
-  private static readonly TANK = { dx: -255, dy: 50, w: 84, h: 128 };
 
   /** The young (bobbing, glinting, hidden while gone) and the swimmers inside the cold tank. */
   private updateColdTank(save: SaveData, t: number): void {
@@ -428,9 +430,14 @@ export class EuropaScene {
     // The tank's swimmers: redrawn when who's in it changes, moved every frame.
     const tank = save.europa?.built.includes('tank') ? save.europa.coldTank : undefined;
     const sig = tank ? tank.creatures.map((c) => c.species[0] + (c.grown ? 'G' : 'y')).join('') : '';
-    const T = EuropaScene.TANK;
-    const cx = LANDER.x + T.dx;
-    const top = ceilY(LANDER.x) + 30 + T.dy;
+    // Inside the tank room's tank (and its extension, once built).
+    const spot = tank ? fittingSpot(save, 'tank') : null;
+    const ext = spot && save.europa?.built.includes('bigtank') ? fittingSpot(save, 'bigtank') : null;
+    const T = spot ? { w: spot.w - 20, h: (ext ? ext.y + ext.h : spot.y + spot.h) - spot.y - 8 } : { w: 0, h: 0 };
+    const cx = spot?.cx ?? 0;
+    const top = (spot?.y ?? 0) + 4;
+    if (!spot) this.tankLife.visible = false;
+    else this.tankLife.visible = true;
     if (sig !== this.tankSig) {
       this.tankSig = sig;
       for (const c of this.tankLife.removeChildren()) c.destroy({ children: true });
@@ -438,7 +445,7 @@ export class EuropaScene {
       if (!this.tankLife.parent) this.world.addChildAt(this.tankLife, this.world.getChildIndex(this.modules) + 1);
       for (const c of tank?.creatures ?? []) {
         const tex = this.art?.europa[c.species as TankSpecies];
-        const w = (c.species === 'glasshorn' ? 34 : c.species === 'moth' ? 22 : 12) * (c.grown ? 1 : 0.6);
+        const w = (c.species === 'glasshorn' ? 28 : c.species === 'moth' ? 18 : 10) * (c.grown ? 1 : 0.6);
         if (tex) {
           const sp = new Sprite(tex);
           sp.anchor.set(0.5);
@@ -449,7 +456,7 @@ export class EuropaScene {
     }
     this.tankLife.children.forEach((v, i) => {
       const a = t * (0.35 + (i % 3) * 0.12) + i * 1.9;
-      v.position.set(cx + Math.sin(a) * (T.w / 2 - 16), top + T.h / 2 + Math.cos(a * 1.3) * (T.h / 2 - 22));
+      v.position.set(cx + Math.sin(a) * Math.max(4, T.w / 2 - 14), top + T.h / 2 + Math.cos(a * 1.3) * Math.max(4, T.h / 2 - 16));
       v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
     });
   }
@@ -469,9 +476,6 @@ export class EuropaScene {
     this.tankSig = '-';
   }
 
-  /** Where the ray pen hangs beside the hab, and its size. */
-  static readonly PEN = { dx: 300, dy: 40, w: 190, h: 130 };
-
   /** The nearest wild floe ray to a point (for courting), and how far it is. */
   nearestWildRay(x: number, y: number): { x: number; y: number; d: number } | null {
     let best: { x: number; y: number; d: number } | null = null;
@@ -485,15 +489,21 @@ export class EuropaScene {
   /** The egg case in the pen, the calf circling inside it, and the grown pack ray trailing Kestrel. */
   private updateCalf(dt: number, t: number, save: SaveData, diver: { x: number; y: number; facing: number }): void {
     const c = save.europa?.built.includes('pen') ? save.europa.ray?.calf : undefined;
-    const P = EuropaScene.PEN;
-    const px = LANDER.x + P.dx;
-    const py = ceilY(LANDER.x) + 30 + P.dy + P.h / 2;
+    // In the moon pool room's window (the pen is a fitting there).
+    const spot = save.europa?.built.includes('pen') ? fittingSpot(save, 'pen') : null;
+    const P = { w: spot?.w ?? 0, h: spot?.h ?? 0 };
+    const px = spot?.cx ?? 0;
+    const py = (spot?.cy ?? 0) - 8;
     const g = this.penLife.clear();
+    if (!spot && c?.stage !== 'grown') {
+      this.calf.view.visible = this.calf.glow.visible = false;
+      return;
+    }
     const show = c?.stage === 'calf' || c?.stage === 'grown';
     this.calf.view.visible = this.calf.glow.visible = !!show;
     if (c?.stage === 'egg') {
       // A mermaid's-purse egg case, tethered to the pen's floor, faintly lit from inside.
-      const wob = Math.sin(t * 1.2) * 3;
+      const wob = Math.sin(t * 1.2) * 3 - 14;
       g.roundRect(px - 26, py + 10 + wob, 52, 30, 12).fill({ color: 0x5a6a62 }).stroke({ color: 0x2a3430, width: 2 });
       for (const sx of [-1, 1]) g.moveTo(px + sx * 26, py + 14 + wob).quadraticCurveTo(px + sx * 40, py + 4, px + sx * 46, py + 30).stroke({ color: 0x4a5a52, width: 2 });
       g.ellipse(px, py + 25 + wob, 12, 6).fill({ color: 0xdff6ff, alpha: 0.25 + 0.15 * Math.sin(t * 2) + c.growth * 0.3 });
@@ -503,8 +513,8 @@ export class EuropaScene {
     if (c!.stage === 'calf') {
       // Circling inside the pen, growing as it's fed.
       const a = t * 0.6;
-      this.calfPos = { x: px + Math.cos(a) * (P.w / 2 - 50), y: py + Math.sin(a * 1.4) * (P.h / 2 - 34), facing: -Math.sin(a) >= 0 ? 1 : -1 };
-      this.calf.update(dt, { x: this.calfPos.x, y: this.calfPos.y, facing: this.calfPos.facing, pitch: 0, effort: 0.3, gear: [], size: 0.22 + 0.2 * c!.growth });
+      this.calfPos = { x: px + Math.cos(a) * Math.max(4, P.w / 2 - 50), y: py + Math.sin(a * 1.4) * Math.max(2, P.h / 2 - 26), facing: -Math.sin(a) >= 0 ? 1 : -1 };
+      this.calf.update(dt, { x: this.calfPos.x, y: this.calfPos.y, facing: this.calfPos.facing, pitch: 0, effort: 0.3, gear: [], size: 0.11 + 0.09 * c!.growth });
       return;
     }
     // Grown: it follows a little behind Kestrel (out of the pen, all over Europa).
@@ -1394,14 +1404,18 @@ export class EuropaScene {
 
     // Built pieces on the hab (and the air bell under the icicle forest), redrawn when they change.
     const e = save.europa;
-    const sig = `${e?.built.join(',')}|${e?.welding?.id ?? ''}`;
+    const sig = `${e?.built.join(',')}|${e?.welding?.id ?? ''}|${(e?.base?.pieces ?? []).map((p) => `${p.kind}${p.gx},${p.gy}:${p.progress === undefined ? 'b' : Math.floor(p.progress * 20)}`).join(';')}`;
     if (sig !== this.modSig) {
       this.modSig = sig;
       this.drawModules(save);
     }
     const sp = this.weldSpark.clear();
-    if (e?.welding) {
-      const at = e.welding.id === 'bell' ? BELL_AT : { x: LANDER.x + 150, y: ceilY(LANDER.x) + 100 };
+    const framing = e?.base?.pieces.find((p) => p.progress !== undefined);
+    if (e?.welding || framing) {
+      // At the piece KD-1 is on: a base frame, a fitting in its room, the bell, or the hab itself.
+      const fr = framing ? pieceRect(framing) : null;
+      const spot = e?.welding ? fittingSpot(save, e.welding.id) : null;
+      const at = fr ? { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 } : e!.welding!.id === 'bell' ? BELL_AT : spot ? { x: spot.cx, y: spot.cy } : { x: LANDER.x + 150, y: ceilY(LANDER.x) + 100 };
       // KD-1 at work: a small brass drone with a torch spark.
       const dx = at.x + Math.sin(t * 2) * 30;
       const dy = at.y - 40 + Math.cos(t * 3) * 10;
@@ -1436,6 +1450,7 @@ export class EuropaScene {
 
   private drawModules(save: SaveData): void {
     for (const c of this.modules.removeChildren()) c.destroy({ children: true });
+    this.baseLights.clear();
     const e = save.europa;
     if (!e) return;
     const top = ceilY(LANDER.x) + 30;
@@ -1464,85 +1479,9 @@ export class EuropaScene {
       t.alpha = alpha;
       g.addChild(t);
     }
-    if (building('tank')) {
-      // The cold tank: a frosted glass cylinder in brass rings, hung beside the hab on a pipe.
-      const alpha = e.built.includes('tank') ? 1 : 0.5;
-      const T = EuropaScene.TANK;
-      const cx = LANDER.x + T.dx;
-      const ty = top + T.dy;
-      g.moveTo(cx + T.w / 2, ty + 30).lineTo(LANDER.x - 120, ty + 30).stroke({ color: BRASS, width: 6, alpha });
-      g.moveTo(cx, ty).lineTo(cx, ceilY(cx)).stroke({ color: BRASS, width: 3, alpha });
-      g.roundRect(cx - T.w / 2, ty, T.w, T.h, 16).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
-      g.roundRect(cx - T.w / 2 + 6, ty + 8, 8, T.h - 16, 4).fill({ color: 0xffffff, alpha: 0.18 * alpha });
-      for (const yy of [ty, ty + T.h - 10]) g.roundRect(cx - T.w / 2 - 4, yy, T.w + 8, 10, 4).fill({ color: BRASS, alpha }).stroke({ color: INK, width: 1.5, alpha });
-      const label = new Text({ text: 'CT-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
-      label.anchor.set(0.5);
-      label.position.set(cx, ty + T.h + 12);
-      label.alpha = alpha;
-      g.addChild(label);
-    }
-    // Phase 3: the workshops and the rooms, hung along the ice either side of the hab on struts.
-    const ROOMS: [EuropaModuleId, number][] = [['kiln', -470], ['loom', -620], ['pan', -770], ['press', 520], ['garden', 680], ['crib', 840]];
-    for (const [id, dx] of ROOMS) {
-      if (!building(id)) continue;
-      const alpha = e.built.includes(id) ? 1 : 0.5;
-      const x = LANDER.x + dx;
-      const y = top + 70;
-      g.moveTo(x, y - 40).lineTo(x, ceilY(x)).stroke({ color: BRASS, width: 3, alpha });
-      if (id === 'kiln') {
-        g.roundRect(x - 34, y - 40, 68, 72, 12).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
-        g.roundRect(x - 16, y - 18, 32, 22, 6).fill({ color: 0xcfefff, alpha: 0.85 * alpha });
-        g.rect(x - 34, y - 40, 68, 8).fill({ color: BRASS, alpha });
-      } else if (id === 'loom') {
-        g.rect(x - 36, y - 40, 72, 70).stroke({ color: BRASS, width: 4, alpha });
-        for (let k = 0; k < 6; k++) g.moveTo(x - 30 + k * 12, y - 34).lineTo(x - 30 + k * 12, y + 24).stroke({ color: 0xb8e0c8, width: 1.5, alpha: 0.8 * alpha });
-        for (let k = 0; k < 5; k++) g.moveTo(x - 32, y - 28 + k * 12).lineTo(x + 32, y - 28 + k * 12).stroke({ color: 0x8fc0a8, width: 1.5, alpha: 0.7 * alpha });
-      } else if (id === 'press') {
-        g.rect(x - 32, y - 10, 64, 40).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
-        g.rect(x - 4, y - 44, 8, 34).fill({ color: BRASS, alpha });
-        g.roundRect(x - 22, y - 48, 44, 8, 3).fill({ color: BRASS_HI, alpha });
-        for (const k of [-14, 0, 14]) g.rect(x + k - 5, y + 2, 10, 10).fill({ color: 0xe8e4d8, alpha: 0.8 * alpha });
-      } else if (id === 'garden' || id === 'crib') {
-        g.roundRect(x - 36, y - 40, 72, 70, 10).fill({ color: 0x9fd6e8, alpha: 0.16 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.7 * alpha });
-        g.rect(x - 36, y + 22, 72, 8).fill({ color: BRASS, alpha });
-        if (id === 'garden') for (let k = 0; k < 5; k++) g.moveTo(x - 26 + k * 13, y + 22).quadraticCurveTo(x - 30 + k * 13, y - 6, x - 22 + k * 13, y - 30).stroke({ color: 0xb8e0c8, width: 2.5, alpha: 0.9 * alpha });
-        else for (let k = 0; k < 6; k++) g.poly([x - 30 + k * 11, y - 36, x - 24 + k * 11, y - 36, x - 27 + k * 11, y - 8 - (k % 3) * 6]).fill({ color: ICE_HI, alpha: 0.85 * alpha });
-      } else if (id === 'pan') {
-        for (let k = 0; k < 3; k++) g.roundRect(x - 34, y - 34 + k * 22, 68, 12, 4).fill({ color: 0xe8e4d8, alpha: 0.8 * alpha }).stroke({ color: INK, width: 1.5, alpha });
-      }
-      const label = new Text({ text: EUROPA_MODULES[id].code, style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
-      label.anchor.set(0.5);
-      label.position.set(x, y + 44);
-      label.alpha = alpha;
-      g.addChild(label);
-    }
-    if (building('bigtank')) {
-      // A second glass section bolted under the cold tank.
-      const alpha = e.built.includes('bigtank') ? 1 : 0.5;
-      const T = EuropaScene.TANK;
-      const cx = LANDER.x + T.dx;
-      const ty = top + T.dy + T.h + 4;
-      g.roundRect(cx - T.w / 2 + 6, ty, T.w - 12, 70, 14).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
-      g.roundRect(cx - T.w / 2 + 2, ty + 62, T.w - 4, 9, 4).fill({ color: BRASS, alpha });
-    }
-    if (building('pen')) {
-      // The ray pen: rime rings in a frame of woven fronds, hung beside the hab.
-      const alpha = e.built.includes('pen') ? 1 : 0.5;
-      const P = EuropaScene.PEN;
-      const cx = LANDER.x + P.dx;
-      const py = top + P.dy;
-      g.moveTo(LANDER.x + 140, py + 30).lineTo(cx - P.w / 2, py + 30).stroke({ color: BRASS, width: 5, alpha });
-      for (const sx of [-1, 1]) g.moveTo(cx + sx * (P.w / 2 - 10), py).lineTo(cx + sx * (P.w / 2 - 10), ceilY(cx + sx * (P.w / 2 - 10))).stroke({ color: 0x6a7a62, width: 3, alpha });
-      g.roundRect(cx - P.w / 2, py, P.w, P.h, 30).fill({ color: 0x9fd6e8, alpha: 0.08 * alpha }).stroke({ color: 0x7a8a6a, width: 3, alpha: 0.8 * alpha });
-      for (let k = 1; k < 6; k++) g.moveTo(cx - P.w / 2 + (k * P.w) / 6, py + 4).lineTo(cx - P.w / 2 + (k * P.w) / 6, py + P.h - 4).stroke({ color: 0x7a8a6a, width: 1.2, alpha: 0.45 * alpha });
-      for (const yy of [py + P.h * 0.35, py + P.h * 0.7]) g.moveTo(cx - P.w / 2 + 6, yy).lineTo(cx + P.w / 2 - 6, yy).stroke({ color: 0x7a8a6a, width: 1.2, alpha: 0.45 * alpha });
-      for (const yy of [py, py + P.h]) g.ellipse(cx, yy, P.w / 2 - 6, 6).stroke({ color: 0xdff4ff, width: 2.5, alpha: 0.7 * alpha });
-      const label = new Text({ text: 'RP-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
-      label.anchor.set(0.5);
-      label.position.set(cx, py + P.h + 12);
-      label.alpha = alpha;
-      g.addChild(label);
-    }
+    // The base (Colin, Nov 28, 2026): rooms and corridors on the grid under the ice; the
+    // workshops, rooms, cold tank and ray pen are fittings inside them, seen through their windows.
+    this.drawBase(save, g, paint);
     if (building('bell')) {
       const alpha = e.built.includes('bell') ? 1 : 0.5;
       const { x, y } = BELL_AT;
@@ -1559,6 +1498,151 @@ export class EuropaScene {
       g.moveTo(x - 70, y + 60).lineTo(x + 70, y + 60).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
     }
     this.modules.addChild(g);
+  }
+
+  /** The base's pieces: hull modules with windows, corridors joining them, anchors up to the ice. */
+  private drawBase(save: SaveData, g: Graphics, paint: (t: Texture, x: number, y: number, h: number, ay: number, alpha: number) => void): void {
+    const e = save.europa!;
+    const pieces = e.base?.pieces ?? [];
+    if (!pieces.length) return;
+    const A = this.art?.europa;
+    // The hulls go behind the paintings of the fittings (which paint() adds after this).
+    g = new Graphics();
+    this.modules.addChild(g);
+    const label = (text: string, x: number, y: number, alpha: number) => {
+      const t = new Text({ text, style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
+      t.anchor.set(0.5);
+      t.position.set(x, y);
+      t.alpha = alpha;
+      g.addChild(t);
+    };
+    const filled = (gx: number, gy: number) => {
+      const o = cellOwner(save, gx, gy);
+      return o === 'hab' || (o && o.progress === undefined) ? o : null;
+    };
+    // Anchors: every built piece in the top row is bolted to the ice by a pair of heavy columns.
+    for (const p of pieces) {
+      const r = pieceRect(p);
+      const built = p.progress === undefined;
+      if (p.gy !== 0) continue;
+      for (const fx of BASE_KINDS[p.kind].w > 1 ? [0.22, 0.78] : [0.5]) {
+        const x = r.x + r.w * fx;
+        const ice = ceilY(x);
+        if (ice >= r.y - 4) continue;
+        g.rect(x - 7, ice - 10, 14, r.y - ice + 12).fill({ color: STEEL, alpha: built ? 1 : 0.35 }).stroke({ color: INK, width: 1.5, alpha: built ? 1 : 0.35 });
+        g.rect(x - 11, ice - 4, 22, 8).fill({ color: BRASS, alpha: built ? 1 : 0.35 });
+      }
+    }
+    for (const p of pieces) {
+      const d = BASE_KINDS[p.kind];
+      const r = pieceRect(p);
+      const built = p.progress === undefined;
+      if (!built) {
+        // KD-1's frame going up: brass ribs, filling in as the weld goes on.
+        const k = p.progress ?? 0;
+        g.roundRect(r.x, r.y, r.w, r.h, 18).stroke({ color: BRASS_HI, width: 2, alpha: 0.5 });
+        const ribs = Math.max(2, Math.round((r.w / 28) * k));
+        for (let i = 0; i <= ribs; i++) {
+          const x = r.x + (i / Math.max(1, Math.round(r.w / 28))) * r.w;
+          if (x > r.x + r.w) break;
+          g.moveTo(x, r.y).lineTo(x, r.y + r.h).stroke({ color: BRASS, width: 3, alpha: 0.7 });
+        }
+        g.roundRect(r.x, r.y, r.w * k, r.h, 18).fill({ color: STEEL, alpha: 0.35 });
+        label(`${d.code} · ${Math.round(k * 100)}%`, r.x + r.w / 2, r.y + r.h + 10, 0.9);
+        continue;
+      }
+      if (p.kind === 'corridor') {
+        // A tube from the middle out to each joined side (a junction where several join).
+        const cx = r.x + r.w / 2;
+        const cy = r.y + r.h / 2;
+        const arms: [number, number][] = [];
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (filled(p.gx + dx, p.gy + dy)) arms.push([dx, dy]);
+        if (!arms.length) arms.push([1, 0], [-1, 0]);
+        const R = 30;
+        g.roundRect(cx - R, cy - R, R * 2, R * 2, 18).fill(STEEL).stroke({ color: INK, width: 2 });
+        for (const [dx, dy] of arms) {
+          const x0 = dx > 0 ? cx : dx < 0 ? cx - 62 : cx - R;
+          const y0 = dy > 0 ? cy : dy < 0 ? cy - 62 : cy - R;
+          const w = dx ? 62 : R * 2;
+          const h = dy ? 62 : R * 2;
+          g.rect(x0, y0, w, h).fill(STEEL).stroke({ color: INK, width: 2 });
+          // A brass collar where it meets its neighbour.
+          if (dx) g.rect(cx + dx * 56 - 4, cy - R - 4, 8, R * 2 + 8).fill(BRASS);
+          else g.rect(cx - R - 4, cy + dy * 56 - 4, R * 2 + 8, 8).fill(BRASS);
+        }
+        g.rect(cx - R + 2, cy - R + 4, R * 2 - 4, 6).fill({ color: STEEL_LIGHT, alpha: 0.45 });
+        g.circle(cx, cy, 9).fill(BRASS).circle(cx, cy, 6).fill({ color: 0x3a2a14 });
+        this.baseLights.circle(cx, cy, 5).fill({ color: AMBER, alpha: 0.7 });
+        continue;
+      }
+      // A room: a riveted gunmetal hull with brass bands and a big window.
+      g.roundRect(r.x, r.y, r.w, r.h, 22).fill(STEEL).stroke({ color: INK, width: 3 });
+      g.roundRect(r.x + 8, r.y + 6, r.w - 16, 14, 7).fill({ color: STEEL_LIGHT, alpha: 0.45 });
+      for (const fx of d.w > 1 ? [0, 0.5, 1] : [0, 1]) if (fx > 0 && fx < 1) g.rect(r.x + r.w * fx - 5, r.y, 10, r.h).fill(BRASS);
+      for (let k = 0; k * 22 < r.w - 20; k++) g.circle(r.x + 16 + k * 22, r.y + r.h - 8, 1.8).fill(BRASS_HI);
+      // Brass collars on each side that joins a neighbour.
+      for (let i = 0; i < d.w; i++)
+        for (let j = 0; j < d.h; j++)
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+            const nx = p.gx + i + dx;
+            const ny = p.gy + j + dy;
+            if (nx >= p.gx && nx < p.gx + d.w && ny >= p.gy && ny < p.gy + d.h) continue;
+            if (!filled(nx, ny)) continue;
+            const { x, y } = cellXY(p.gx + i, p.gy + j);
+            if (dx) g.rect(dx > 0 ? x + BASE_CELL - 10 : x - 2, y + 30, 12, 52).fill(BRASS).stroke({ color: INK, width: 1.5 });
+            else g.rect(x + 30, dy > 0 ? y + BASE_CELL - 10 : y - 2, 52, 12).fill(BRASS).stroke({ color: INK, width: 1.5 });
+          }
+      const w = windowRect(p);
+      // Inside: warm lamplight (cool blue for the tank room, sea water in the moon pool's floor).
+      const inside = p.kind === 'tankroom' ? 0x1c3a48 : p.kind === 'greenhouse' ? 0x2a4a30 : p.kind === 'moonpool' ? 0x16323e : 0x4a3418;
+      g.roundRect(w.x, w.y, w.w, w.h, 14).fill(inside).stroke({ color: BRASS, width: 4 });
+      if (p.kind === 'greenhouse') for (let k = 1; k < 4; k++) g.moveTo(w.x + (w.w * k) / 4, w.y).lineTo(w.x + (w.w * k) / 4, w.y + w.h).stroke({ color: BRASS, width: 1.5, alpha: 0.6 });
+      if (p.kind === 'moonpool') {
+        g.ellipse(w.x + w.w / 2, w.y + w.h - 8, w.w / 2 - 10, 9).fill({ color: 0x0a2430 }).stroke({ color: 0x9fd6e8, width: 2, alpha: 0.6 });
+      }
+      this.baseLights.roundRect(w.x + 4, w.y + 4, w.w - 8, w.h - 8, 12).fill({ color: p.kind === 'tankroom' || p.kind === 'moonpool' ? 0x9fd6e8 : AMBER, alpha: 0.12 });
+      // The fittings, seen through the window.
+      for (const fit of d.holds ?? []) {
+        const has = e.built.includes(fit);
+        const welding = e.welding?.id === fit;
+        if (!has && !welding) continue;
+        const spot = fittingSpot(save, fit);
+        if (!spot) continue;
+        const alpha = has ? 1 : 0.5;
+        if (fit === 'pen') continue; // the moon pool's calf and egg are drawn live
+        const tex = fit === 'bigtank' ? A?.cold_tank : A?.[(fit === 'tank' ? 'cold_tank' : fit) as EuropaArtKey];
+        const h = Math.min(spot.h - 4, fit === 'tank' || fit === 'bigtank' ? spot.h - 2 : spot.w * 1.25);
+        if (tex) {
+          const scale = Math.min(h / tex.height, (spot.w - 4) / tex.width);
+          paint(tex, spot.cx, spot.y + spot.h - 2 - tex.height * scale, tex.height * scale, 0, alpha);
+        } else this.drawFittingCode(g, fit, spot, alpha);
+      }
+      label(d.code, r.x + r.w / 2, r.y + r.h + 10, 1);
+    }
+  }
+
+  /** The code-drawn fittings (until there's a painting of one). */
+  private drawFittingCode(g: Graphics, fit: EuropaModuleId, s: { x: number; y: number; w: number; h: number; cx: number; cy: number }, alpha: number): void {
+    const { cx: x, cy: y } = s;
+    if (fit === 'tank' || fit === 'bigtank') {
+      g.roundRect(s.x + 6, s.y + 4, s.w - 12, s.h - 8, 14).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
+      for (const yy of [s.y + 2, s.y + s.h - 10]) g.roundRect(s.x + 2, yy, s.w - 4, 8, 4).fill({ color: BRASS, alpha });
+    } else if (fit === 'kiln') {
+      g.roundRect(x - 24, y - 26, 48, 52, 10).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
+      g.roundRect(x - 12, y - 10, 24, 16, 5).fill({ color: 0xcfefff, alpha: 0.85 * alpha });
+    } else if (fit === 'loom') {
+      g.rect(x - 24, y - 26, 48, 50).stroke({ color: BRASS, width: 3, alpha });
+      for (let k = 0; k < 5; k++) g.moveTo(x - 20 + k * 10, y - 22).lineTo(x - 20 + k * 10, y + 20).stroke({ color: 0xb8e0c8, width: 1.5, alpha: 0.8 * alpha });
+    } else if (fit === 'press') {
+      g.rect(x - 22, y - 4, 44, 28).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
+      g.rect(x - 3, y - 28, 6, 24).fill({ color: BRASS, alpha });
+    } else if (fit === 'garden') {
+      for (let k = 0; k < 4; k++) g.moveTo(x - 18 + k * 12, y + 24).quadraticCurveTo(x - 22 + k * 12, y, x - 14 + k * 12, y - 22).stroke({ color: 0xb8e0c8, width: 2.5, alpha: 0.9 * alpha });
+    } else if (fit === 'crib') {
+      for (let k = 0; k < 5; k++) g.poly([x - 24 + k * 10, y - 22, x - 18 + k * 10, y - 22, x - 21 + k * 10, y + 4 - (k % 3) * 6]).fill({ color: ICE_HI, alpha: 0.85 * alpha });
+    } else if (fit === 'pan') {
+      for (let k = 0; k < 3; k++) g.roundRect(x - 24, y - 22 + k * 16, 48, 9, 4).fill({ color: 0xe8e4d8, alpha: 0.8 * alpha }).stroke({ color: INK, width: 1.5, alpha });
+    }
   }
 
   /** Is (x, y) inside the built air bell's dome? */

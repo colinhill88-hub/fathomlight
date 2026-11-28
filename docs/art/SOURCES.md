@@ -197,3 +197,19 @@ Made by Colin from [`prompts/earth-polish.md`](prompts/earth-polish.md). Each pa
 
 
 **Nov 28, 2026 (interior tiles):** `interior/ladder_rung.webp` was cropped to the stretch between its brackets (rows 196–820 of 1024), so it repeats as one ladder. `interior/deck_grate.webp` was cropped to its top riveted rail (rows 25–76). `interior/wall_bulkhead.webp` had its light evened out top to bottom and side to side, and its edges cross-faded so it tiles. The originals are in the git history.
+
+
+## Europa: the supply pod, the cold tank, and the workshops and rooms (Nov 28, 2026)
+
+Made by Colin from [`prompts/petrel.md`](prompts/petrel.md), sections 5–7. Prepared in the repo by `scripts/prep-europa-art.py` (the white background flooded away from the border, cropped, re-encoded as WebP). Wired in by `src/scene/europaScene.ts`: the pod in `drawPod`; the tank (and a shorter copy for the tank extension) and the six pieces in `drawModules`. The drawn versions stay as the fallback.
+
+| File | What | Tool | Date | Prompt (summary) | Edits |
+| --- | --- | --- | --- | --- | --- |
+| `src/art/europa/supply_pod.webp` | Supply pod | OpenAI ImageGen | 2026-11-28 | Frosted brass and gunmetal cargo capsule with lifting ring, amber lamp and PW-1 · SUPPLY plate. Victorian watercolor and gouache on white. | Resized on white canvas, encoded as lossless WebP |
+| `src/art/europa/cold_tank.webp` | Cold tank | OpenAI ImageGen | 2026-11-28 | Frosted glass cylinder with icy-blue water, brass rings, side pipe and CT-1 plate. Victorian watercolor and gouache on white. | Resized on white canvas, encoded as lossless WebP |
+| `src/art/europa/kiln.webp` | Kiln | OpenAI ImageGen | 2026-11-28 | Frosted gunmetal furnace with brass band and cold white-blue window. Victorian watercolor and gouache on white. | Separated from sprite sheet and resized on white canvas, encoded as lossless WebP |
+| `src/art/europa/loom.webp` | Loom | OpenAI ImageGen | 2026-11-28 | Brass frame strung with pale frost fronds half woven into cloth. Victorian watercolor and gouache on white. | Separated from sprite sheet and resized on white canvas, encoded as lossless WebP |
+| `src/art/europa/press.webp` | Press | OpenAI ImageGen | 2026-11-28 | Brass screw press over gunmetal block with three stacked salt bricks. Victorian watercolor and gouache on white. | Separated from sprite sheet and resized on white canvas, encoded as lossless WebP |
+| `src/art/europa/garden.webp` | Garden | OpenAI ImageGen | 2026-11-28 | Brass-rimmed glass box with glassy frost fronds growing from woven trays. Victorian watercolor and gouache on white. | Separated from sprite sheet and resized on white canvas, encoded as lossless WebP |
+| `src/art/europa/crib.webp` | Crib | OpenAI ImageGen | 2026-11-28 | Brass-rimmed glass cage with ice needles growing down from the roof. Victorian watercolor and gouache on white. | Separated from sprite sheet and resized on white canvas, encoded as lossless WebP |
+| `src/art/europa/pan.webp` | Pan | OpenAI ImageGen | 2026-11-28 | Three stacked trays of salt bricks under woven covers with brine-crusted rims. Victorian watercolor and gouache on white. | Separated from sprite sheet and resized on white canvas, encoded as lossless WebP |

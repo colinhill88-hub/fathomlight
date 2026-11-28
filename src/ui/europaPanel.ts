@@ -1,4 +1,4 @@
-import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
@@ -20,6 +20,8 @@ export interface EuropaPanelDeps {
   makePart(part: EuropaPart, n: number): void;
   claimRequest(): void;
   openTank(): void;
+  /** Place a base piece for KD-1 to weld; true if it went down. */
+  placeBase(kind: BaseKind, gx: number, gy: number): boolean;
   sendPod(items: Partial<Record<MaterialId, number>>): void;
 }
 
@@ -43,6 +45,8 @@ export class EuropaPanel {
   private lastHtml = '';
   /** What the next pod should bring (chosen here, sent with "Send the pod"). */
   private draft: Partial<Record<MaterialId, number>> = {};
+  /** The base piece chosen in the planner, waiting for a cell. */
+  private picked: BaseKind | null = null;
 
   constructor(private readonly deps: EuropaPanelDeps) {
     this.el = document.createElement('div');
@@ -69,6 +73,10 @@ export class EuropaPanel {
       if (b.dataset.eu === 'wish') this.deps.claimRequest();
       if (b.dataset.eu === 'chill') this.deps.chillTank();
       if (b.dataset.eu === 'tank') return this.deps.openTank();
+      if (b.dataset.eu === 'pick') this.picked = this.picked === b.dataset.id ? null : (b.dataset.id as BaseKind);
+      if (b.dataset.eu === 'cell' && this.picked) {
+        if (this.deps.placeBase(this.picked, Number(b.dataset.x), Number(b.dataset.y))) this.picked = null;
+      }
       if (b.dataset.eu === 'more' || b.dataset.eu === 'less') this.adjust(b.dataset.id as MaterialId, b.dataset.eu === 'more' ? 1 : -1);
       if (b.dataset.eu === 'send') {
         this.deps.sendPod(this.draft);
@@ -107,6 +115,52 @@ export class EuropaPanel {
     const next = { ...this.draft, [k]: n };
     if (d > 0 && (orderKg(next) > podCapacity(save) + 1e-6 || n > (save.stored[k] ?? 0))) return;
     this.draft = next;
+  }
+
+  /** The base planner (Colin, Nov 28, 2026): choose a piece, then a place on the grid beside the hab. */
+  private baseRow(save: SaveData): string {
+    const e = save.europa;
+    if (!e) return '';
+    const kinds = BASE_ORDER.filter((k) => baseKindLearned(save, k));
+    // Only once a room is learned (corridors alone have nothing to join up).
+    if (kinds.length < 2 && !(e.base?.pieces.length)) return '';
+    const pick = this.picked && kinds.includes(this.picked) ? this.picked : null;
+    const pieces = e.base?.pieces ?? [];
+    const welding = pieces.find((p) => p.progress !== undefined);
+    const pickers = kinds
+      .map((k) => {
+        const d = BASE_KINDS[k];
+        const ok = canAfford(save, d.cost);
+        return `<button type="button" class="eu-pick${pick === k ? ' on' : ''}" data-eu="pick" data-id="${k}" ${ok ? '' : 'disabled'} aria-pressed="${pick === k}">
+          <strong>${esc(d.name)}</strong> <small>${d.w}×${d.h}</small><span>${costText(save, d.cost)}</span></button>`;
+      })
+      .join('');
+    let cells = '';
+    for (let gy = 0; gy < BASE_ROWS; gy++)
+      for (let gx = 0; gx < BASE_COLS; gx++) {
+        const o = cellOwner(save, gx, gy);
+        const style = `grid-column:${gx + 1};grid-row:${gy + 1}`;
+        if (o === 'hab') cells += `<span class="eu-cell hab" style="${style}"></span>`;
+        else if (o) cells += `<span class="eu-cell k-${o.kind}${o.progress !== undefined ? ' weld' : ''}" style="${style}" title="${esc(BASE_KINDS[o.kind].name)}"></span>`;
+        else {
+          const can = pick && !canPlace(save, pick, gx, gy);
+          cells += can
+            ? `<button type="button" class="eu-cell ok" data-eu="cell" data-x="${gx}" data-y="${gy}" style="${style}" aria-label="Place here, column ${gx + 1} row ${gy + 1}"></button>`
+            : `<span class="eu-cell" style="${style}"></span>`;
+        }
+      }
+    // Which rooms the learned fittings are waiting for.
+    const waiting = BASE_ORDER.filter((k) => k !== 'corridor' && e.learned.some((f) => roomKindFor(f) === k && !e.built.includes(f)) && !pieces.some((p) => p.kind === k));
+    const hint = pick
+      ? `Tap a lit square for the ${esc(BASE_KINDS[pick].name.toLowerCase())}’s top-left corner. It must join the hab or another piece.`
+      : waiting.length
+        ? `Waiting for a room: build a ${waiting.map((k) => esc(BASE_KINDS[k].name.toLowerCase())).join(', a ')} to fit what the core has drawn.`
+        : 'Choose a piece, then where it goes. Rooms hold the hab’s fittings; corridors join them.';
+    return `<li class="pw-stage now"><div class="pw-stage-head"><strong>The base</strong><span class="pw-parts">${welding ? `KD-1 welding the ${esc(BASE_KINDS[welding.kind].name.toLowerCase())} · ${Math.floor((welding.progress ?? 0) * 100)}%` : `${pieces.length} piece${pieces.length === 1 ? '' : 's'}`}</span></div>
+      <p class="pw-why">${hint}</p>
+      <div class="eu-picks">${pickers}</div>
+      <div class="eu-grid" style="grid-template-columns:repeat(${BASE_COLS},1fr)">${cells}</div>
+      <p class="eu-legend"><span class="eu-cell hab"></span>Hab <span class="eu-cell k-corridor"></span>Corridor <span class="eu-cell k-workshop"></span>Workshop <span class="eu-cell k-greenhouse"></span>Greenhouse <span class="eu-cell k-tankroom"></span>Tank room <span class="eu-cell k-moonpool"></span>Moon pool</p></li>`;
   }
 
   /** The cold tank: who is in it, how they're growing, and the tray of what they've made. */
@@ -259,11 +313,13 @@ export class EuropaPanel {
             const d = EUROPA_MODULES[id];
             const built = e.built.includes(id);
             const welding = e.welding?.id === id;
-            const ok = !built && !e.welding && canAfford(save, d.cost) && hasAllParts(save, d.parts);
+            const rk = roomKindFor(id);
+            const noRoom = !!rk && !roomFor(save, id);
+            const ok = !built && !e.welding && !noRoom && canAfford(save, d.cost) && hasAllParts(save, d.parts);
             return `<li class="pw-stage ${built ? 'done' : 'now'}">
               <div class="pw-stage-head"><strong>${esc(d.name)} <span class="pw-code">${d.code}</span></strong>
               <span class="pw-parts">${built ? 'Built' : welding ? `KD-1 welding · ${Math.round((e.welding?.progress ?? 0) * 100)}%` : ''}</span></div>
-              <p class="pw-why">${esc(d.job)}</p>
+              <p class="pw-why">${esc(d.job)}${noRoom && !welding ? ` <em>It goes inside a ${esc(BASE_KINDS[rk!].name.toLowerCase())}: build one on the base first.</em>` : ''}</p>
               ${built || welding ? '' : `<div class="pw-recipe">${costText(save, d.cost)}${partsText(save, d.parts)}<button type="button" class="eu-btn" data-eu="build" data-id="${id}" ${ok ? '' : 'disabled'}>Build</button></div>`}
             </li>`;
           })
@@ -316,6 +372,7 @@ export class EuropaPanel {
       <div class="pw-status">Linnea: “${esc(l1)} ${esc(l2)}”</div>
       <ol class="pw-stages">
         <li class="pw-stage"><div class="pw-stage-head"><strong>Europa stores</strong></div><div class="pw-recipe">${stores}</div></li>
+        ${this.baseRow(save)}
         ${this.workshopRow(save)}
         ${shown.length ? builtRow : ''}
         ${mods}

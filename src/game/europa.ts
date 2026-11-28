@@ -623,6 +623,8 @@ export interface EuropaData {
   jar?: TankSpecies;
   /** Linnea's requests met (Phase 2). */
   requestsDone?: number;
+  /** The base (Colin, Nov 28, 2026): rooms and corridors placed on the grid under the ice. */
+  base?: EuropaBase;
   /** Phase 3: parts made, what the workshops are making, the rooms' progress, and the last tick. */
   parts?: Record<EuropaPart, number>;
   queue?: Partial<Record<EuropaPart, { n: number; progress: number }>>;
@@ -1127,6 +1129,9 @@ export function startModule(save: SaveData, id: EuropaModuleId): string | null {
   if (e.welding) return `KD-1 is still welding the ${EUROPA_MODULES[e.welding.id].name.toLowerCase()}.`;
   const def = EUROPA_MODULES[id];
   if (def.needs && !def.needs.every((n) => e.built.includes(n))) return 'Needs other pieces built first.';
+  // The base (Nov 28, 2026): fittings go inside a room.
+  const rk = roomKindFor(id);
+  if (rk && !roomFor(save, id)) return `Build a ${BASE_KINDS[rk].name.toLowerCase()} on the base first: it goes inside one.`;
   if (!canAfford(save, def.cost)) return `Still needs ${missingText(save, def.cost)}.`;
   if (!hasParts(save, def.parts)) {
     const short = (Object.entries(def.parts!) as [EuropaPart, number][]).filter(([k, n]) => (e.parts?.[k] ?? 0) < n).map(([k, n]) => `${n - (e.parts?.[k] ?? 0)} more ${EUROPA_PART[k].plural.toLowerCase()}`);
@@ -1285,4 +1290,189 @@ export function linneaEuropa(save: SaveData): string[] {
   if (!canAfford(save, fuelCost(save))) return ['When you want to go home, the tanks need brine and rime.', 'Don’t worry, it all grows back near here.'];
   if (e.scans.includes('eu_floes')) return ['The singing comes from even farther away now, past the floes.', 'Wherever it is, it’s deep and dark. Your ray will want a light.'];
   return ['The singing is coming from beyond that big wall of ice.', 'Maybe the big ray could take us there?'];
+}
+
+
+// ---- The Europa base (Colin, Nov 28, 2026) ----
+//
+// Colin: "We need indoor and outdoor base pieces to contain these images. They can't just hang
+// outside connected with a brass strut. I want a base like we have on Earth." His choices: a grid
+// build mode like Earth's; walkable interiors (next session); the ray pen in a moon-pool room; and
+// prompts for him to paint the hulls and rooms.
+//
+// The grid hangs under the ice either side of the hab: 21 columns of 112 from x 284, three rows from
+// y 340 (below the ice everywhere along it). The hab takes columns 4-6 of the top two rows. A piece
+// must join the hab or another piece; KD-1 welds one at a time. The workshops, growing rooms, cold
+// tank and ray pen are fittings that go inside rooms: a room must be built before its fittings.
+export type BaseKind = 'corridor' | 'workshop' | 'greenhouse' | 'tankroom' | 'moonpool';
+export const BASE_CELL = 112;
+export const BASE_COLS = 21;
+export const BASE_ROWS = 3;
+/** Columns 4-6 (the hab's) are centred on the hab's shaft. */
+export const BASE_X0 = 284;
+export const BASE_Y0 = 340;
+/** The hab's own cells (columns 4-6, rows 0-1). */
+export const HAB_CELLS = { c0: 4, c1: 6, r0: 0, r1: 1 };
+export interface BasePiece {
+  id: number;
+  kind: BaseKind;
+  gx: number;
+  gy: number;
+  /** 0..1 while KD-1 welds it; missing once built. */
+  progress?: number;
+}
+export interface EuropaBase {
+  pieces: BasePiece[];
+  nextId: number;
+}
+export interface BaseKindDef {
+  name: string;
+  code: string;
+  w: number;
+  h: number;
+  cost: Partial<Record<EuropaMat, number>>;
+  seconds: number;
+  job: string;
+  /** The fittings it holds, and how many. */
+  holds?: EuropaModuleId[];
+  /** Learned once any of these is learned (corridors are known from the start). */
+  learnedBy?: EuropaModuleId[];
+}
+export const BASE_KINDS: Record<BaseKind, BaseKindDef> = {
+  corridor: { name: 'Corridor', code: 'EC', w: 1, h: 1, cost: { rime: 2, frond: 1 }, seconds: 15, job: 'A short pressurised tube of rime-glass and brass: it joins rooms to the hab.' },
+  workshop: { name: 'Workshop', code: 'EW', w: 2, h: 1, cost: { rime: 6, brine: 3, frond: 3 }, seconds: 40, job: 'A warm room for the rime kiln, frond loom and brine press.', holds: ['kiln', 'loom', 'press'], learnedBy: ['kiln', 'loom', 'press'] },
+  greenhouse: { name: 'Greenhouse', code: 'EG', w: 2, h: 1, cost: { rime: 6, brine: 2, frond: 5 }, seconds: 40, job: 'A glass-roofed room, lit by the hab, for the frond garden, rime crib and salt pan.', holds: ['garden', 'crib', 'pan'], learnedBy: ['garden', 'crib', 'pan'] },
+  tankroom: { name: 'Tank room', code: 'ET', w: 1, h: 2, cost: { rime: 5, brine: 3, frond: 3 }, seconds: 40, job: 'A tall, cold room for the cold tank and its extension.', holds: ['tank', 'bigtank'], learnedBy: ['tank'] },
+  moonpool: { name: 'Moon pool', code: 'EM', w: 2, h: 1, cost: { rime: 8, brine: 4, frond: 4 }, seconds: 50, job: 'A room with the ocean in its floor: the ray pen’s home, where the egg case hatches and the calf grows, and the pack ray comes and goes.', holds: ['pen'], learnedBy: ['pen'] },
+};
+export const BASE_ORDER: BaseKind[] = ['corridor', 'workshop', 'greenhouse', 'tankroom', 'moonpool'];
+
+export function baseOf(save: SaveData): EuropaBase {
+  const e = europaOf(save);
+  if (!e.base) e.base = { pieces: [], nextId: 1 };
+  return e.base;
+}
+export const baseKindLearned = (save: SaveData, k: BaseKind): boolean => {
+  const d = BASE_KINDS[k];
+  return !d.learnedBy || d.learnedBy.some((m) => save.europa?.learned.includes(m));
+};
+/** World position of a cell's top-left. */
+export const cellXY = (gx: number, gy: number): { x: number; y: number } => ({ x: BASE_X0 + gx * BASE_CELL, y: BASE_Y0 + gy * BASE_CELL });
+const cellsOf = (k: BaseKind, gx: number, gy: number): [number, number][] => {
+  const d = BASE_KINDS[k];
+  const out: [number, number][] = [];
+  for (let i = 0; i < d.w; i++) for (let j = 0; j < d.h; j++) out.push([gx + i, gy + j]);
+  return out;
+};
+const isHabCell = (gx: number, gy: number) => gx >= HAB_CELLS.c0 && gx <= HAB_CELLS.c1 && gy >= HAB_CELLS.r0 && gy <= HAB_CELLS.r1;
+/** Who holds a cell: 'hab', a piece, or nothing. */
+export function cellOwner(save: SaveData, gx: number, gy: number): 'hab' | BasePiece | null {
+  if (isHabCell(gx, gy)) return 'hab';
+  for (const p of save.europa?.base?.pieces ?? []) if (cellsOf(p.kind, p.gx, p.gy).some(([x, y]) => x === gx && y === gy)) return p;
+  return null;
+}
+
+/** Can this piece go here? Returns why not, or null. */
+export function canPlace(save: SaveData, k: BaseKind, gx: number, gy: number): string | null {
+  const cells = cellsOf(k, gx, gy);
+  if (cells.some(([x, y]) => x < 0 || y < 0 || x >= BASE_COLS || y >= BASE_ROWS)) return 'It doesn’t fit there.';
+  if (cells.some(([x, y]) => cellOwner(save, x, y))) return 'Something is already there.';
+  // It must join the hab or another piece, side by side or above and below.
+  const joins = cells.some(([x, y]) => ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).some(([dx, dy]) => {
+    const o = cellOwner(save, x + dx, y + dy);
+    return o && !cells.some(([cx, cy]) => cx === x + dx && cy === y + dy);
+  }));
+  if (!joins) return 'It has to join the hab or another piece.';
+  return null;
+}
+
+/** Place a piece for KD-1 to weld (its materials are taken now). Returns why not, or null. */
+export function placeBase(save: SaveData, k: BaseKind, gx: number, gy: number): string | null {
+  if (!baseKindLearned(save, k)) return 'Not learned yet.';
+  const why = canPlace(save, k, gx, gy);
+  if (why) return why;
+  const cost = BASE_KINDS[k].cost;
+  if (!canAfford(save, cost)) return `Still needs ${missingText(save, cost)}.`;
+  pay(save, cost);
+  const b = baseOf(save);
+  b.pieces.push({ id: b.nextId++, kind: k, gx, gy, progress: 0 });
+  return null;
+}
+
+/** KD-1 welds the base's frames, one at a time. Returns a piece finished this tick. */
+export function tickBase(save: SaveData, dt: number): BasePiece | null {
+  const p = save.europa?.base?.pieces.find((q) => q.progress !== undefined);
+  if (!p) return null;
+  p.progress = Math.min(1, p.progress! + dt / BASE_KINDS[p.kind].seconds);
+  if (p.progress < 1) return null;
+  p.progress = undefined;
+  return p;
+}
+
+/** The built room a fitting goes in (or would), if there is one with room for it. */
+export function roomFor(save: SaveData, fit: EuropaModuleId): BasePiece | null {
+  const kind = BASE_ORDER.find((k) => BASE_KINDS[k].holds?.includes(fit));
+  if (!kind) return null;
+  const rooms = (save.europa?.base?.pieces ?? []).filter((p) => p.kind === kind && p.progress === undefined);
+  return rooms[0] ?? null;
+}
+/** Does this fitting need a room (and which)? */
+export const roomKindFor = (fit: EuropaModuleId): BaseKind | null => BASE_ORDER.find((k) => BASE_KINDS[k].holds?.includes(fit)) ?? null;
+
+/**
+ * Saves from before the base (fittings built hanging outside): KD-1 moves them indoors, into rooms
+ * built for them beside the hab, for free. Returns the kinds it built.
+ */
+export function moveFittingsIndoors(save: SaveData): BaseKind[] {
+  const e = save.europa;
+  if (!e) return [];
+  const out: BaseKind[] = [];
+  for (const k of BASE_ORDER) {
+    const d = BASE_KINDS[k];
+    if (!d.holds || !d.holds.some((f) => e.built.includes(f))) continue;
+    if ((e.base?.pieces ?? []).some((p) => p.kind === k)) continue;
+    // The nearest free spot that joins the base, working out from the hab.
+    let done = false;
+    for (let dist = 1; dist < BASE_COLS && !done; dist++)
+      for (const side of [-1, 1])
+        for (let gy = 0; gy < BASE_ROWS && !done; gy++) {
+          const gx = side < 0 ? HAB_CELLS.c0 - dist - (d.w - 1) : HAB_CELLS.c1 + dist;
+          if (canPlace(save, k, gx, gy)) continue;
+          const b = baseOf(save);
+          b.pieces.push({ id: b.nextId++, kind: k, gx, gy });
+          out.push(k);
+          done = true;
+        }
+  }
+  return out;
+}
+
+/** A built (or welding) piece's hull, in world space (a little inside its cells). */
+export function pieceRect(p: Pick<BasePiece, 'kind' | 'gx' | 'gy'>): { x: number; y: number; w: number; h: number } {
+  const d = BASE_KINDS[p.kind];
+  const { x, y } = cellXY(p.gx, p.gy);
+  return { x: x + 6, y: y + 6, w: d.w * BASE_CELL - 12, h: d.h * BASE_CELL - 12 };
+}
+/** The window in a room's hull: the fittings show through it. */
+export function windowRect(p: Pick<BasePiece, 'kind' | 'gx' | 'gy'>): { x: number; y: number; w: number; h: number } {
+  const r = pieceRect(p);
+  return { x: r.x + 14, y: r.y + 16, w: r.w - 28, h: r.h - 34 };
+}
+/** Where a fitting sits inside its room's window (world space), or null without a room. */
+export function fittingSpot(save: SaveData, fit: EuropaModuleId): { x: number; y: number; w: number; h: number; cx: number; cy: number } | null {
+  const room = roomFor(save, fit);
+  if (!room) return null;
+  const win = windowRect(room);
+  const holds = BASE_KINDS[room.kind].holds!;
+  let r: { x: number; y: number; w: number; h: number };
+  if (room.kind === 'tankroom') {
+    // The tank fills the top of the tall window; the extension bolts on under it.
+    const split = win.h * 0.62;
+    r = fit === 'tank' ? { x: win.x, y: win.y, w: win.w, h: split } : { x: win.x, y: win.y + split, w: win.w, h: win.h - split };
+  } else {
+    const i = holds.indexOf(fit);
+    const sw = win.w / holds.length;
+    r = { x: win.x + i * sw, y: win.y, w: sw, h: win.h };
+  }
+  return { ...r, cx: r.x + r.w / 2, cy: r.y + r.h / 2 };
 }

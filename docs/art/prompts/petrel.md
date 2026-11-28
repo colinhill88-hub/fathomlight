@@ -118,18 +118,18 @@ Europa is drawn in code for now (`src/scene/europaScene.ts`). It doesn't read pa
 ### 4j. The voyage scenes (optional; the code draws them now)
 Full-frame paintings, about 1920 × 1080, *not* on white, each a moment of the trip: **`src/art/voyage/dusk.webp`** (*the sea at dusk from a floating platform, warm sky*), **`space.webp`** (*the blue Earth's curve falling away below into a black, starry sky*), **`moon.webp`** (*a small white moon of ice, cracked with long rust-brown lines, growing ahead in the dark*), **`ice.webp`** (*a wide plain of white ice under a black sky, a drill shaft steaming*). The game would draw the Petrel over them.
 
-## 5. The supply pod (Nov 28, 2026; to make)
+## 5. The supply pod (Nov 28, 2026; made and in the game)
 
 The supply line's cargo pod shuttles on its own between the Petrel's platform on Earth and the hab on Europa. When it lands it comes out of the moon pool under the hab on a cable, hangs a moment with its lamp lit, and is hauled in. The code draws a simple version now; this painting replaces it as soon as the file exists (it is prepared with `scripts/prep-europa-art.py`, like the rest of section 4).
 
 - **`src/art/europa/supply_pod.webp`** (about 256 × 512, upright): *A small upright cargo capsule of riveted brass and gunmetal, rounded at both ends, two brass bands with rivets, a lifting ring at the top for a cable, one round amber lamp lit on its side, a small stencilled plate reading "PW-1 · SUPPLY", frost on its lower half. Victorian watercolor and gouache illustration, soft hand-painted texture, dark ink outlines, side view, original design. Isolated on pure white.*
 
-## 6. The cold tank (Nov 28, 2026; optional)
+## 6. The cold tank (Nov 28, 2026; made and in the game)
 
 The cold tank is drawn by code: frosted glass in brass rings, beside the hab. The young in the world and the creatures inside the tank use small copies of the painted moth, glasshorn and krill (section 4). Optional, if the drawn tank bothers you:
 - **`src/art/europa/cold_tank.webp`** (about 256 × 384, upright): *A tall cylinder of thick frosted glass full of icy blue water, held in riveted brass rings top and bottom, frost creeping up the glass, a brass pipe leaving one side, a small stencilled plate reading "CT-1". Victorian watercolor and gouache illustration, soft hand-painted texture, dark ink outlines, side view, original design. Isolated on pure white.* (It would need a little code to use it; the next session can wire it.)
 
-## 7. The workshops and rooms (Nov 28, 2026; optional)
+## 7. The workshops and rooms (Nov 28, 2026; made and in the game)
 
 The phase 3 pieces are drawn by code, hanging on struts beside the hab. If you'd like them painted, each one is about 256 × 256, side view, **isolated on pure white**, with the section 4 style line. It would need a little code to use them; the next session can wire them:
 - **`src/art/europa/kiln.webp`:** *a squat riveted gunmetal furnace with a brass band and a round window glowing cold white-blue, frost on its sides.*
