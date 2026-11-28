@@ -431,6 +431,8 @@ export async function runEuropaChecks(server) {
     const s = fresh();
     E.arrive(s);
     s.europa.stores = { rime: 30, brine: 30, frond: 30 };
+    // The rooms they go in (the base is checked on its own below).
+    s.europa.base = { pieces: [{ id: 1, kind: 'workshop', gx: 7, gy: 0 }, { id: 2, kind: 'greenhouse', gx: 9, gy: 0 }, { id: 3, kind: 'tankroom', gx: 3, gy: 0 }], nextId: 4 };
     assert.ok(E.queuePart(s, 'glass', 1), 'No kiln yet');
     const weld = (id) => {
       if (!s.europa.learned.includes(id)) s.europa.learned.push(id);
@@ -488,6 +490,77 @@ export async function runEuropaChecks(server) {
     assert.equal(loaded.europa.parts, undefined);
     assert.deepEqual(loaded.europa.queue, {});
     assert.deepEqual(loaded.europa.roomProg, {});
+    delete globalThis.localStorage;
+  }
+
+  // The base (Nov 28, 2026): rooms and corridors on a grid beside the hab; fittings go inside rooms.
+  {
+    const s = fresh();
+    E.arrive(s);
+    s.europa.stores = { rime: 60, brine: 30, frond: 30 };
+    assert.ok(E.baseKindLearned(s, 'corridor') && !E.baseKindLearned(s, 'workshop'), 'Corridors from the start; rooms once their fittings are drawn');
+    assert.equal(E.placeBase(s, 'workshop', 7, 0), 'Not learned yet.');
+    s.europa.learned.push('kiln');
+    // The grid: the hab's cells, the edges, and joining up.
+    assert.equal(E.cellOwner(s, 5, 1), 'hab');
+    assert.match(E.canPlace(s, 'corridor', 5, 0), /already/);
+    assert.match(E.canPlace(s, 'workshop', 20, 0), /fit/);
+    assert.match(E.canPlace(s, 'corridor', 10, 0), /join/);
+    assert.equal(E.canPlace(s, 'corridor', 7, 1), null, 'Beside the hab');
+    assert.equal(E.canPlace(s, 'corridor', 5, 2), null, 'Under the hab');
+    // The hab centred on its shaft.
+    const habMid = E.cellXY(5, 0).x + E.BASE_CELL / 2;
+    assert.ok(Math.abs(habMid - T.LANDER.x) < 1, 'Columns 4-6 are centred on the hab');
+    // Every cell hangs below the ice and above the seabed.
+    for (let gx = 0; gx < E.BASE_COLS; gx++) {
+      const { x, y } = E.cellXY(gx, 0);
+      for (const xx of [x, x + E.BASE_CELL]) {
+        assert.ok(T.ceilY(xx) < y, `Row 0 is under the ice at x ${xx}`);
+        assert.ok(T.floorY(xx) > E.cellXY(gx, E.BASE_ROWS - 1).y + E.BASE_CELL + 120, `Swimming room under the base at x ${xx}`);
+      }
+    }
+    // Placing takes materials; KD-1 welds one frame at a time.
+    assert.equal(E.startModule(s, 'kiln'), 'Build a workshop on the base first: it goes inside one.');
+    assert.equal(E.placeBase(s, 'workshop', 7, 0), null);
+    assert.equal(s.europa.stores.rime, 54);
+    assert.equal(E.placeBase(s, 'corridor', 9, 0), null, 'A second piece queues, joined to the first');
+    assert.match(E.startModule(s, 'kiln'), /workshop/, 'Not while the workshop is still a frame');
+    assert.equal(E.tickBase(s, 10), null);
+    const done = E.tickBase(s, E.BASE_KINDS.workshop.seconds);
+    assert.equal(done?.kind, 'workshop');
+    assert.equal(E.tickBase(s, 1), null, 'Then the corridor');
+    assert.equal(E.tickBase(s, 20)?.kind, 'corridor');
+    assert.equal(E.startModule(s, 'kiln'), null, 'The kiln goes in the workshop');
+    const sp = E.fittingSpot(s, 'kiln');
+    const win = E.windowRect(done);
+    assert.ok(sp.x >= win.x && sp.x + sp.w <= win.x + win.w + 0.01 && sp.y >= win.y, 'The kiln shows through the workshop window');
+    // Old saves: fittings built before the base move into rooms beside the hab, for free.
+    const old = fresh();
+    E.arrive(old);
+    old.europa.built = ['still', 'kiln', 'loom', 'press', 'garden', 'tank', 'bigtank', 'pen'];
+    old.europa.learned = [...old.europa.built];
+    const moved = E.moveFittingsIndoors(old);
+    assert.deepEqual(moved.sort(), ['greenhouse', 'moonpool', 'tankroom', 'workshop']);
+    for (const f of old.europa.built) if (E.roomKindFor(f)) assert.ok(E.fittingSpot(old, f), `${f} has a room`);
+    const cells = new Set();
+    for (const p of old.europa.base.pieces) {
+      assert.equal(p.progress, undefined, 'Built at once');
+      const d = E.BASE_KINDS[p.kind];
+      for (let i = 0; i < d.w; i++) for (let j = 0; j < d.h; j++) {
+        const key = `${p.gx + i},${p.gy + j}`;
+        assert.ok(!cells.has(key), 'No overlaps');
+        cells.add(key);
+      }
+    }
+    assert.deepEqual(E.moveFittingsIndoors(old), [], 'Only once');
+    // Saves keep the base, and drop broken pieces.
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    s.europa.base.pieces.push({ id: 9, kind: 'castle', gx: 1, gy: 1 }, { id: 10, kind: 'corridor', gx: 40, gy: 0 });
+    store.set('fathomlight.save.v1', JSON.stringify(s));
+    const loaded = state.loadSave(0, 0).data;
+    assert.deepEqual(loaded.europa.base.pieces.map((p) => p.kind), ['workshop', 'corridor']);
+    assert.ok(loaded.europa.base.nextId >= 3);
     delete globalThis.localStorage;
   }
 

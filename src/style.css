@@ -7598,3 +7598,24 @@ body.kin-singing #hint,
 body.kin-singing #europa-hud { display: none; }
 /* Over the bag's rated load: Kestrel is slowed (Colin, Nov 28, 2026: Europa's materials are carried too). */
 #europa-hud .heavy { color: #ffb070; }
+
+/* The Europa base planner (Nov 28, 2026). */
+.eu-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.eu-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--ui-line); background: rgba(255, 255, 255, 0.04); color: inherit; font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.eu-pick span { display: flex; flex-wrap: wrap; gap: 3px; }
+.eu-pick small { opacity: 0.7; }
+.eu-pick.on { border-color: #e8c878; background: rgba(232, 200, 120, 0.16); }
+.eu-pick:disabled { opacity: 0.45; cursor: default; }
+.eu-grid { display: grid; gap: 2px; margin: 6px 0; grid-auto-rows: minmax(18px, auto); }
+.eu-cell { display: block; min-height: 18px; aspect-ratio: 1; border-radius: 3px; background: rgba(160, 210, 230, 0.08); border: 1px solid rgba(160, 210, 230, 0.14); padding: 0; }
+.eu-cell.hab { background: #b8913e; border-color: #e8c878; }
+.eu-cell.ok { background: rgba(140, 230, 255, 0.22); border: 1px dashed #bff0ff; cursor: pointer; animation: eu-cell-pulse 1.4s ease-in-out infinite; }
+@keyframes eu-cell-pulse { 50% { background: rgba(140, 230, 255, 0.45); } }
+.eu-cell.k-corridor { background: #7a8a96; }
+.eu-cell.k-workshop { background: #b8743a; }
+.eu-cell.k-greenhouse { background: #5f9a5a; }
+.eu-cell.k-tankroom { background: #4a8ab0; }
+.eu-cell.k-moonpool { background: #2f6f86; }
+.eu-cell.weld { opacity: 0.5; background-image: repeating-linear-gradient(45deg, transparent 0 3px, rgba(255, 255, 255, 0.25) 3px 5px); }
+.eu-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; opacity: 0.8; margin: 2px 0 0; }
+.eu-legend .eu-cell { display: inline-block; width: 11px; min-height: 11px; height: 11px; margin-right: 3px; vertical-align: middle; }

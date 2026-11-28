@@ -871,7 +871,27 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
     jar: o.jar === 'moth' || o.jar === 'glasshorn' || o.jar === 'krill' ? o.jar : undefined,
     requestsDone: num(o.requestsDone),
     ...cleanProduction(o, isMod),
+    base: cleanBase(o.base),
   };
+}
+
+/** Beyond Earth: the Europa base's pieces, with anything malformed dropped. */
+function cleanBase(v: unknown): import('./europa').EuropaBase | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const kinds = ['corridor', 'workshop', 'greenhouse', 'tankroom', 'moonpool'];
+  const int = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.floor(x) : NaN);
+  const pieces = (Array.isArray(o.pieces) ? o.pieces : [])
+    .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object' && kinds.includes((p as Record<string, unknown>).kind as string))
+    .filter((p) => int(p.gx) >= 0 && int(p.gx) < 21 && int(p.gy) >= 0 && int(p.gy) < 3)
+    .map((p, i) => ({
+      id: Number.isFinite(int(p.id)) ? int(p.id) : 1000 + i,
+      kind: p.kind as import('./europa').BaseKind,
+      gx: int(p.gx),
+      gy: int(p.gy),
+      progress: typeof p.progress === 'number' && Number.isFinite(p.progress) ? Math.max(0, Math.min(1, p.progress)) : undefined,
+    }));
+  return { pieces, nextId: Math.max(Number.isFinite(int(o.nextId)) ? int(o.nextId) : 1, ...pieces.map((p) => p.id + 1), 1) };
 }
 
 /** Beyond Earth, phase 3: parts, the workshops' queues and the rooms' progress, with anything malformed dropped. */

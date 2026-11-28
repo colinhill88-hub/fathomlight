@@ -199,6 +199,12 @@ import {
   europaBag,
   unloadEuropa,
   tickEuropa,
+  tickBase,
+  placeBase,
+  moveFittingsIndoors,
+  fittingSpot,
+  BASE_KINDS,
+  type BaseKind,
   type EuropaModuleId,
   RAY_GEAR,
   RAY_HOME,
@@ -5380,6 +5386,17 @@ async function boot(): Promise<void> {
       persist();
     },
     openTank: () => openColdTank(),
+    placeBase: (kind: BaseKind, gx: number, gy: number) => {
+      const why = placeBase(save, kind, gx, gy);
+      if (why) {
+        hud.toast(why, 'warn');
+        return false;
+      }
+      sound.clip();
+      hud.toast(`KD-1 starts welding the ${BASE_KINDS[kind].name.toLowerCase()}'s frame.`, 'item');
+      persist();
+      return true;
+    },
     feedTank: () => void doFeedTank(),
     makePart: (part, n) => {
       const why = queuePart(save, part, n);
@@ -5474,6 +5491,10 @@ async function boot(): Promise<void> {
     if (save.europa?.ray) save.europa.ray.riding = false;
     setEuropaBroken(!!save.europa?.skylight, save.europa?.brokenFloes ?? []);
     setSolidOverride(europaSolid);
+    // Saves from before the base (Nov 28, 2026): KD-1 moves anything built outside into rooms.
+    const movedIn = moveFittingsIndoors(save);
+    if (movedIn.length)
+      setTimeout(() => hud.toast(`KD-1 built a base under the ice and moved everything indoors: ${movedIn.map((k) => BASE_KINDS[k].name.toLowerCase()).join(', ')}.`, 'big'), 1500);
     for (const l of worldLayers) l.visible = false;
     europaScene.view.visible = true;
     diverLitIndex = litCam.getChildIndex(diver.view);
@@ -5803,6 +5824,18 @@ async function boot(): Promise<void> {
       persist();
     }
 
+    // KD-1 welding the base's frames (one at a time, before the fittings).
+    const framed = tickBase(save, dt);
+    if (framed) {
+      const d = BASE_KINDS[framed.kind];
+      if (framed.kind === 'corridor') hud.toast('Corridor welded and sealed.', 'item');
+      else {
+        grant(notable('piece', 'Europa base', d.name, d.job, 'kestrel'));
+        hud.toast(`${d.name} ${d.code} welded! ${d.job}`, 'big');
+      }
+      persist();
+    }
+
     // KD-1's welding on the hab.
     const learnedBefore = e.learned.length;
     const finished = tickEuropa(save, dt);
@@ -5842,7 +5875,8 @@ async function boot(): Promise<void> {
         };
       else act = { key: 'ray-mount', label: 'Climb onto your floe ray', seconds: 0.5, done: () => mountRay() };
     }
-    if (e.built.includes('tank') && near(LANDER.x - 255, ceilY(LANDER.x) + 80 + 64, 95))
+    const tankAt = e.built.includes('tank') ? fittingSpot(save, 'tank') : null;
+    if (tankAt && near(tankAt.cx, tankAt.cy, 95))
       act = { key: 'coldtank', label: 'Look into the cold tank', seconds: 0.4, done: () => openColdTank() };
     else if (near(LANDER.x, ceilY(LANDER.x) + 200, 170)) act = { key: 'hab', label: europaCarryKg(save) > 0 ? 'Unload at the Petrel hab (console and Linnea)' : 'Use the Petrel hab (console and Linnea)', seconds: 0.4, done: () => openHab() };
     for (const g of GLYPHS) {
