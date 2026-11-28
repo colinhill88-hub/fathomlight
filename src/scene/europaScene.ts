@@ -336,7 +336,7 @@ export class EuropaScene {
   private readonly gates = new Graphics();
   private ventSig = '';
   /** Colin's painted art (Nov 28, 2026), once loaded; null keeps everything code-drawn. */
-  private art: EuropaArt | null = null;
+  art: EuropaArt | null = null;
   private habG: Graphics | null = null;
   private readonly glyphArt: Graphics[] = [];
   private readonly zoneBack = new Container();
