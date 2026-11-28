@@ -4,6 +4,22 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The Europa base, stage 3: Colin's painted hulls (Nov 28, 2026)
+
+- **Colin's five hull paintings are in:** the corridor, workshop, greenhouse, tank room and moon pool. They're logged in `docs/art/SOURCES.md`.
+  - `scripts/prep-europa-art.py` has a new **hull** step: it keys out the white, makes each dark window see-through, and keeps the full frame so the side collars sit at the edges (7.9 MB down to 425 KB).
+  - Each hull fills its cells edge to edge, so neighbours' collars meet. The fittings and a lit back wall show through the window behind the brass frame (`HULL_WINDOWS` in europa.ts gives each window's place in its painting).
+  - A corridor that only joins above and below is turned upright. A corridor junction stays drawn.
+- **Stacked rooms are joined** by a short brass-ringed pressure tube (the paintings only have side collars). The ice anchors now have brass bands and a broad foot.
+- **Interiors are ready for paintings:** a prompt sheet ([europa-interiors.md](docs/art/prompts/europa-interiors.md)) asks for six back walls and three props, and the code already places them:
+  - each room's back wall repeats once per cell and level;
+  - the hab console, the bunk and the moon-pool hatches are props.
+
+  Until they arrive, the drawn walls stay. This was checked with test pictures, which were removed afterwards.
+- **Checked:**
+  - Typecheck, build and all five test scripts pass.
+  - In `vite preview` on PC and phone: the base outside, with rooms stacked three high, corridors across and upright, and the tank room.
+
 ### The Europa base, stage 2: walking inside (Colin, Nov 28, 2026)
 
 - **Kestrel walks inside the Europa base,** using the same walker and rooms engine as Earth's base, built from the hab and the pieces on the Europa grid (`src/interior/europaBaseLevel.ts`):

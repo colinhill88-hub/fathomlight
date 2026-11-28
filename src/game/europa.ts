@@ -1453,10 +1453,32 @@ export function pieceRect(p: Pick<BasePiece, 'kind' | 'gx' | 'gy'>): { x: number
   const { x, y } = cellXY(p.gx, p.gy);
   return { x: x + 6, y: y + 6, w: d.w * BASE_CELL - 12, h: d.h * BASE_CELL - 12 };
 }
+/** A piece's painted hull fills its cells edge to edge, so the collars of neighbours meet. */
+export function hullRect(p: Pick<BasePiece, 'kind' | 'gx' | 'gy'>): { x: number; y: number; w: number; h: number } {
+  const d = BASE_KINDS[p.kind];
+  const { x, y } = cellXY(p.gx, p.gy);
+  return { x, y, w: d.w * BASE_CELL, h: d.h * BASE_CELL };
+}
+/**
+ * Where the see-through window is in each of Colin's hull paintings (Nov 28, 2026), as fractions
+ * of the painting (x0, x1, y0, y1): printed by scripts/prep-europa-art.py, trimmed a hair inside
+ * the brass frame.
+ */
+export const HULL_WINDOWS: Partial<Record<BaseKind, [number, number, number, number]>> = {
+  workshop: [0.1, 0.9, 0.335, 0.66],
+  greenhouse: [0.104, 0.896, 0.388, 0.622],
+  moonpool: [0.117, 0.883, 0.329, 0.61],
+  tankroom: [0.3, 0.682, 0.165, 0.838],
+};
 /** The window in a room's hull: the fittings show through it. */
 export function windowRect(p: Pick<BasePiece, 'kind' | 'gx' | 'gy'>): { x: number; y: number; w: number; h: number } {
-  const r = pieceRect(p);
-  return { x: r.x + 14, y: r.y + 16, w: r.w - 28, h: r.h - 34 };
+  const f = HULL_WINDOWS[p.kind];
+  if (!f) {
+    const r = pieceRect(p);
+    return { x: r.x + 14, y: r.y + 16, w: r.w - 28, h: r.h - 34 };
+  }
+  const r = hullRect(p);
+  return { x: r.x + r.w * f[0], y: r.y + r.h * f[2], w: r.w * (f[1] - f[0]), h: r.h * (f[3] - f[2]) };
 }
 /** Where a fitting sits inside its room's window (world space), or null without a room. */
 export function fittingSpot(save: SaveData, fit: EuropaModuleId): { x: number; y: number; w: number; h: number; cx: number; cy: number } | null {

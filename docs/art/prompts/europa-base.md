@@ -1,5 +1,7 @@
 # Image-generation prompts: the Europa base (Nov 28, 2026)
 
+**Status:** all five are **made and in the game** (Colin, Nov 28, 2026).
+
 **Why:** the Europa base's rooms are code-drawn hulls for now (stage 1). These paintings replace them. The paintings of the fittings (kiln, tank and the rest) keep showing through each room's window, so **leave the window empty and dark**.
 
 **Style line** (add to every prompt): *Victorian watercolor and gouache illustration, soft hand-painted texture, dark ink outlines, riveted gunmetal and brass, frosted with pale blue-white rime, cold under-ice light, original design, not in the style of any existing game or film, side view, isolated on pure white.*

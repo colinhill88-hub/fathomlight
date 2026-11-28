@@ -271,13 +271,14 @@ export class EuropaBaseHooks implements InteriorHooks {
 
   decorate(g: Graphics, _e: Graphics, gl: Graphics, addLamp: (x: number, y: number, zone: number) => void, addText: (t: Text) => void, phase: 'back' | 'front'): void {
     const bulkhead = getPropArt().interior.wall_bulkhead;
+    const A = this.ctx.art();
     for (const r of this.level.rooms) {
       const x0 = (r.tx0 + 1) * T;
       const y0 = (r.ty0 + 1) * T;
       const w = (r.tw - 2) * T;
       const h = (r.th - 2) * T;
       if (phase === 'front') {
-        if (r.kind === 'hab' || r.kind === 'moonpool') {
+        if ((r.kind === 'hab' || r.kind === 'moonpool') && !this.ctx.art()?.prop_hatch) {
           // The moon pool in the floor: open water, a brass rim.
           const cx = r.kind === 'hab' ? x0 + w * 0.51 : x0 + w * 0.58;
           const fy = this.floorY(r);
@@ -290,11 +291,22 @@ export class EuropaBaseHooks implements InteriorHooks {
         }
         continue;
       }
-      // The back wall: warm riveted panels (cold blue in the tank room).
+      // The back wall: Colin's painted wall for the room, one copy per cell and level; drawn
+      // riveted panels otherwise (warm, or cold blue in the tank room).
       g.rect(x0, y0, w, h).fill({ color: WALLS[r.kind] });
-      if (bulkhead) g.rect(x0, y0, w, h).fill(materialFill(bulkhead, WALLS[r.kind], 0.45, 320, 240));
+      const wall = A?.[`inside_${r.kind}` as EuropaArtKey];
+      if (wall) {
+        for (let j = 0; j < r.h; j++) {
+          const top = (r.ty0 + j * CH + (j === 0 ? 1 : 0)) * T;
+          const bottom = (r.ty0 + (j + 1) * CH - 1) * T;
+          for (let i = 0; i < r.w; i++) {
+            const cx0 = x0 + (i * w) / r.w;
+            g.rect(cx0, top, w / r.w + 0.5, bottom - top).fill(materialFill(wall, 0xffffff, 1, w / r.w, bottom - top, cx0, top));
+          }
+        }
+      } else if (bulkhead) g.rect(x0, y0, w, h).fill(materialFill(bulkhead, WALLS[r.kind], 0.45, 320, 240));
       // Portholes onto the dark ice-water outside.
-      const holes = r.kind === 'corridor' ? 1 : r.w + 1;
+      const holes = wall ? 0 : r.kind === 'corridor' ? 1 : r.w + 1;
       for (let k = 0; k < holes; k++) {
         const px = x0 + ((k + 0.5) / holes) * w;
         const py = y0 + 56;
@@ -314,13 +326,13 @@ export class EuropaBaseHooks implements InteriorHooks {
         g.ellipse(jx, jy - 26, 13, 8).fill({ color: 0xf0b49a });
         g.circle(jx - 9, jy - 31, 6).fill({ color: 0xf5c2ac });
         gl.circle(jx, jy - 34, 46).fill({ color: 0xffd8a0, alpha: 0.08 });
-        // The console: a brass desk with gauges and a green screen.
+        // The console: a brass desk with gauges and a green screen (painted: a sprite, see buildSprites).
         const cx = x0 + w * 0.22;
         const fy = this.floorY(r);
-        g.roundRect(cx - 60, fy - 78, 120, 78, 8).fill({ color: 0x3a2c1c }).stroke({ color: 0xb8913e, width: 3 });
-        g.roundRect(cx - 44, fy - 66, 88, 34, 4).fill({ color: 0x163a2a });
-        gl.roundRect(cx - 44, fy - 66, 88, 34, 4).fill({ color: 0x8fffc0, alpha: 0.18 });
-        for (const k of [-30, 0, 30]) g.circle(cx + k, fy - 16, 7).fill({ color: 0xe8c878 }).circle(cx + k, fy - 16, 5).fill({ color: 0x2a2014 });
+        if (!A?.prop_console) g.roundRect(cx - 60, fy - 78, 120, 78, 8).fill({ color: 0x3a2c1c }).stroke({ color: 0xb8913e, width: 3 });
+        if (!A?.prop_console) g.roundRect(cx - 44, fy - 66, 88, 34, 4).fill({ color: 0x163a2a });
+        gl.roundRect(cx - 44, fy - 66, 88, 34, 4).fill({ color: 0x8fffc0, alpha: A?.prop_console ? 0.08 : 0.18 });
+        if (!A?.prop_console) for (const k of [-30, 0, 30]) g.circle(cx + k, fy - 16, 7).fill({ color: 0xe8c878 }).circle(cx + k, fy - 16, 5).fill({ color: 0x2a2014 });
       }
       const label = r.kind === 'hab' ? 'PETREL · HAB' : `${BASE_KINDS[r.kind].name.toUpperCase()} · ${BASE_KINDS[r.kind].code}`;
       const t = new Text({ text: label, style: { fontFamily: 'monospace', fontSize: 12, fontWeight: 'bold', fill: 0xe8c878, letterSpacing: 2 } });
@@ -372,6 +384,26 @@ export class EuropaBaseHooks implements InteriorHooks {
       this.sprites.addChild(gfx);
       return { x0: cx - maxW / 2 + 10, x1: cx + maxW / 2 - 10, y0: floor - maxH * 0.8, y1: floor };
     };
+    // Colin's painted props, when there are any: the hab's console and bunk, and the moon pools' hatches.
+    const prop = (key: EuropaArtKey, cx: number, floor: number, maxW: number, maxH: number, sink = 0) => {
+      const tex = A?.[key];
+      if (!tex) return;
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5, 1);
+      sp.scale.set(Math.min(maxW / tex.width, maxH / tex.height));
+      sp.position.set(cx, floor + sink);
+      this.sprites.addChild(sp);
+    };
+    for (const r of this.level.rooms) {
+      const { x0, x1 } = this.span(r);
+      const w = x1 - x0;
+      if (r.kind === 'hab') {
+        prop('prop_console', x0 + w * 0.22, this.floorY(r), 200, FLOOR_H - 30);
+        prop('prop_bunk', x0 + w * 0.3, this.floorY(r, 1), 260, FLOOR_H - 40);
+        prop('prop_hatch', x0 + w * 0.51, this.floorY(r), 190, 80, 18);
+      }
+      if (r.kind === 'moonpool') prop('prop_hatch', x0 + w * 0.58, this.floorY(r), 300, 90, 18);
+    }
     for (const r of this.level.rooms) {
       if (r.kind === 'hab' || r.kind === 'corridor') continue;
       const { x0, x1 } = this.span(r);
