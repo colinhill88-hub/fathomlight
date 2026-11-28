@@ -103,3 +103,26 @@ Resin being scarce is Colin's own choice (it makes the Kelp farm matter). Propos
 ## Saves
 
 Proposals 1 and 2 only add a scan to blueprints that haven't been decoded yet. Anything already decoded or built stays. A player mid-game might see one of those four blueprints wait until they've scanned the new place, which is the intent. No save field changes.
+
+
+## Europa (Nov 28, 2026)
+
+Colin asked for the same check on Europa before the supply line was built. A second model, [`scripts/pacing-europa.mjs`](../scripts/pacing-europa.mjs), plays an efficient player from landing to the kin restored. It uses the game's real numbers:
+- Europa's pickup spots and their 8-minute regrowth;
+- every piece, gear, core and fuel cost;
+- weld and grow times, run alongside other work;
+- swim (200) and ray speeds (400, or 520 with the saddle);
+- the dive bag's limit for Earth's vent ore.
+
+Finding the way, the passage and the song are flat minutes. Run it with `node scripts/pacing-europa.mjs`, or `--supply` with the supply line.
+
+| | Total | Waiting (regrowth or a job) | Trips home |
+| --- | --- | --- | --- |
+| Before | 65 min | 14 min | 2 |
+| After the tuning below | 51 min | 1 min | 2 |
+| With the supply line | 45 min | 9 min (the pods' flights; free time to explore) | 0 |
+
+**What held it up:**
+1. **A 7-minute wait right after befriending the floe ray, in Europa's first 10 minutes.** There were 6 frost-frond spots under the ice; the ray's trust and the saddle take 7. *Fixed:* 4 more frond spots under the ice (at x 700, 1900, 4000 and 4900, clear of the brine pools), added after the old ones so saves keep their regrow times.
+2. **A 6-minute wait for the three kindling cores** (12 rime, 9 brine, 6 fronds at once). *Fixed:* a core now costs 3 rime, 2 brine and 2 fronds (it was 4, 3 and 2).
+3. **Two trips home for vent ore.** The far vents need 8, and the dive bag carries at most 24 kg, so 6 lumps of ore at 3.5 kg. The second trip was 7 minutes and a fuel payment for 2 lumps. *Fixed by the supply line*, which carries the ore without a trip.

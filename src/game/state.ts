@@ -836,6 +836,25 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
             cores: num((o.kin as { cores?: unknown }).cores),
           }
         : undefined,
+    supply: cleanSupply(o.supply),
+  };
+}
+
+/** Beyond Earth: the supply line from Earth, with anything malformed dropped. */
+function cleanSupply(v: unknown): import('./europa').SupplyData | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const items = (x: unknown): Partial<Record<MaterialId, number>> => {
+    const out: Partial<Record<MaterialId, number>> = {};
+    if (x && typeof x === 'object')
+      for (const [k, n] of Object.entries(x)) if (MATERIAL_ORDER.includes(k as MaterialId) && typeof n === 'number' && Number.isFinite(n) && n > 0) out[k as MaterialId] = Math.floor(n);
+    return out;
+  };
+  const pod = o.pod as { items?: unknown; arriveAt?: unknown } | undefined;
+  return {
+    level: typeof o.level === 'number' && Number.isFinite(o.level) ? Math.max(1, Math.min(3, Math.floor(o.level))) : 1,
+    pod: pod && typeof pod.arriveAt === 'number' && Number.isFinite(pod.arriveAt) ? { items: items(pod.items), arriveAt: pod.arriveAt } : undefined,
+    cargo: items(o.cargo),
   };
 }
 

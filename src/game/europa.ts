@@ -1,6 +1,6 @@
 import { BRINE_POOLS, ceilY, DEAD_VENTS, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE } from '../world/europaTerrain';
 import { petrelComplete } from './petrel';
-import type { SaveData } from './state';
+import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from './state';
 
 /**
  * Beyond Earth (Nov 27, 2026): Europa's rules. No drawing here.
@@ -47,7 +47,10 @@ export const EUROPA_SPOTS: EuropaSpot[] = (() => {
       s.push({ id: `brine-${i}-${side < 0 ? 'w' : 'e'}`, kind: 'brine', x, y: floorY(x) - 8 });
     }
   });
-  const fronds = [1100, 1500, 2600, 3050, 4300, 5800];
+  // Pacing (Nov 28, 2026): 6 fronds under the ice had a new player waiting 7 minutes right after
+  // befriending the ray (trust and the saddle take 7). Four more, clear of the pools, added at the
+  // end so the old spots keep their ids (and saves their regrow times).
+  const fronds = [1100, 1500, 2600, 3050, 4300, 5800, 700, 1900, 4000, 4900];
   fronds.forEach((x, i) => s.push({ id: `frond-${i}`, kind: 'frond', x, y: floorY(x) - 10 }));
   // The floe field (biome 2): rime under the floes, fronds and brine crust on the open seabed.
   FLOES.filter((f) => !f.thin).forEach((f, i) => s.push({ id: `rime-f${i}`, kind: 'rime', x: f.x + (i % 2 ? 60 : -60), y: f.depth + 14 }));
@@ -267,7 +270,79 @@ export interface EuropaData {
   brokenFloes?: string[];
   /** Biome 3: the Choir's kin (missing until Kestrel reaches the warm deep). */
   kin?: KinData;
+  /** The supply line from Earth (missing until it is first used). */
+  supply?: SupplyData;
 }
+
+// ---- The supply line from Earth (Colin, Nov 27 and 28, 2026) ----
+//
+// Earth keeps shipping what it makes, so the home base keeps its job once Kestrel has gone;
+// Europa's materials pay to make the line carry more. A cargo pod shuttles on its own between
+// the Petrel's platform and the hab (Kestrel never has to fly it): ordered at the hab's console
+// from what the Earth base has in storage, it drops down the bore shaft a few minutes later.
+
+export interface SupplyData {
+  /** 1 to SUPPLY_LEVELS.length: how much the pod carries. */
+  level: number;
+  /** The pod on its way: what it carries and the play time it lands. */
+  pod?: { items: Partial<Record<MaterialId, number>>; arriveAt: number };
+  /** What earlier pods brought, waiting in the crate at the hab. */
+  cargo: Partial<Record<MaterialId, number>>;
+}
+/** What the pod carries at each level (kg), and what the upgrade to it costs in Europa materials. */
+export const SUPPLY_LEVELS: { kg: number; cost: Partial<Record<EuropaMat, number>> }[] = [
+  { kg: 10, cost: {} },
+  { kg: 20, cost: { rime: 3, frond: 3 } },
+  { kg: 36, cost: { rime: 5, brine: 3, frond: 2 } },
+];
+/** Seconds of play time from sending for a pod to its landing at the hab. */
+export const POD_FLIGHT = 4 * 60;
+
+export function supplyOf(save: SaveData): SupplyData {
+  const e = europaOf(save);
+  if (!e.supply) e.supply = { level: 1, cargo: {} };
+  return e.supply;
+}
+export const podCapacity = (save: SaveData): number => SUPPLY_LEVELS[Math.min(SUPPLY_LEVELS.length, Math.max(1, save.europa?.supply?.level ?? 1)) - 1].kg;
+export const orderKg = (items: Partial<Record<MaterialId, number>>): number =>
+  (Object.entries(items) as [MaterialId, number][]).reduce((a, [k, n]) => a + MATERIALS[k].kg * n, 0);
+
+/** Upgrade the pod to carry more. Returns why not, or null. */
+export function upgradeSupply(save: SaveData): string | null {
+  const sp = supplyOf(save);
+  if (sp.level >= SUPPLY_LEVELS.length) return 'The pod already carries all it can.';
+  const cost = SUPPLY_LEVELS[sp.level].cost;
+  if (!canAfford(save, cost)) return `Still needs ${missingText(save, cost)}.`;
+  pay(save, cost);
+  sp.level++;
+  return null;
+}
+
+/** Send for a pod with these Earth materials, taken from the Earth base's storage. Returns why not, or null. */
+export function sendPod(save: SaveData, items: Partial<Record<MaterialId, number>>): string | null {
+  const sp = supplyOf(save);
+  if (sp.pod) return 'A pod is already on its way.';
+  const order = Object.fromEntries((Object.entries(items) as [MaterialId, number][]).filter(([k, n]) => MATERIAL_ORDER.includes(k) && n > 0).map(([k, n]) => [k, Math.floor(n)])) as Partial<Record<MaterialId, number>>;
+  if (!Object.keys(order).length) return 'Choose what the pod should bring.';
+  if (orderKg(order) > podCapacity(save) + 1e-6) return `The pod carries ${podCapacity(save)} kg.`;
+  for (const [k, n] of Object.entries(order) as [MaterialId, number][]) if ((save.stored[k] ?? 0) < n) return `The base on Earth has only ${save.stored[k] ?? 0} ${MATERIALS[k].plural.toLowerCase()} in storage.`;
+  for (const [k, n] of Object.entries(order) as [MaterialId, number][]) save.stored[k] -= n;
+  sp.pod = { items: order, arriveAt: save.playSeconds + POD_FLIGHT };
+  return null;
+}
+
+/** Land the pod if it is due. Returns what it brought, if it landed this tick. */
+export function tickSupply(save: SaveData): Partial<Record<MaterialId, number>> | null {
+  const sp = save.europa?.supply;
+  if (!sp?.pod || save.playSeconds < sp.pod.arriveAt) return null;
+  const items = sp.pod.items;
+  for (const [k, n] of Object.entries(items) as [MaterialId, number][]) sp.cargo[k] = (sp.cargo[k] ?? 0) + n;
+  sp.pod = undefined;
+  return items;
+}
+
+/** Vent ore Kestrel can use at the vents: in the dive bag, and in the crate the pods filled. */
+export const oreAtHand = (save: SaveData): number => (save.bag?.ore ?? 0) + (save.europa?.supply?.cargo.ore ?? 0);
 
 // ---- Biome 3: the Choir's kin (Colin, Nov 27, 2026: a call-and-answer song, and they need help) ----
 
@@ -280,8 +355,9 @@ export interface KinData {
   cores: number;
 }
 /** A kindling core: made at the hab's console (in the Brine still) once the kin have shown how. */
-export const CORE_COST: Partial<Record<EuropaMat, number>> = { rime: 4, brine: 3, frond: 2 };
-/** The two far vents need more heat than Europa holds: vent ore from Earth's trench, carried in the dive bag. */
+/** Pacing (Nov 28, 2026): was rime 4, brine 3, frond 2, which left a 6-minute wait for the three. */
+export const CORE_COST: Partial<Record<EuropaMat, number>> = { rime: 3, brine: 2, frond: 2 };
+/** The two far vents need more heat than Europa holds: vent ore from Earth's trench (in the dive bag, or brought by the supply line). */
 export const EARTH_ORE_PER_VENT = 4;
 /** Vents that only need a core (the nearest); the rest also take Earth's vent ore. */
 export const CORE_ONLY_VENTS = ['v1'];
@@ -322,7 +398,7 @@ export function ventNeeds(save: SaveData, id: string): string | null {
   if (k.vents.includes(id)) return 'already burning';
   if (!k.met) return 'the kin’s song first';
   if (k.cores < 1) return 'a kindling core (made at the hab)';
-  if (!CORE_ONLY_VENTS.includes(id) && (save.bag?.ore ?? 0) < EARTH_ORE_PER_VENT) return `${EARTH_ORE_PER_VENT} vent ore from Earth’s trench, carried in your dive bag`;
+  if (!CORE_ONLY_VENTS.includes(id) && oreAtHand(save) < EARTH_ORE_PER_VENT) return `${EARTH_ORE_PER_VENT} vent ore from Earth’s trench (send for it on the supply line at the hab, or carry it in your dive bag)`;
   return null;
 }
 
@@ -331,7 +407,13 @@ export function rekindle(save: SaveData, id: string): boolean {
   if (ventNeeds(save, id)) return false;
   const k = kinOf(save);
   k.cores--;
-  if (!CORE_ONLY_VENTS.includes(id)) save.bag.ore -= EARTH_ORE_PER_VENT;
+  if (!CORE_ONLY_VENTS.includes(id)) {
+    // The crate's ore first (it is what the supply line is for), then the dive bag's.
+    const cargo = save.europa?.supply?.cargo;
+    const fromCrate = Math.min(cargo?.ore ?? 0, EARTH_ORE_PER_VENT);
+    if (cargo && fromCrate) cargo.ore = (cargo.ore ?? 0) - fromCrate;
+    save.bag.ore -= EARTH_ORE_PER_VENT - fromCrate;
+  }
   k.vents.push(id);
   return true;
 }

@@ -210,6 +210,61 @@ export async function runEuropaChecks(server) {
     assert.equal(E.linneaEuropa(s).length, 2);
   }
 
+  // The supply line: order from Earth's storage, a pod lands after the flight, its ore lights a far vent.
+  {
+    const s = fresh();
+    E.arrive(s);
+    s.stored.ore = 10;
+    s.stored.copper = 3;
+    assert.equal(E.podCapacity(s), E.SUPPLY_LEVELS[0].kg, 'The pod starts at the first level');
+    assert.ok(E.sendPod(s, {}), 'An empty order is refused');
+    assert.ok(E.sendPod(s, { ore: 4 }), 'Four ore (14 kg) is too heavy for the first pod');
+    assert.ok(E.sendPod(s, { ore: 11 }), 'More than Earth has is refused');
+    assert.equal(E.sendPod(s, { ore: 2 }), null, 'Two ore fit');
+    assert.equal(s.stored.ore, 8, 'Taken from Earth storage when sent');
+    assert.ok(E.sendPod(s, { ore: 1 }), 'One pod at a time');
+    s.playSeconds += E.POD_FLIGHT - 1;
+    assert.equal(E.tickSupply(s), null, 'Not landed yet');
+    s.playSeconds += 1;
+    assert.deepEqual(E.tickSupply(s), { ore: 2 }, 'Lands when due');
+    assert.equal(s.europa.supply.cargo.ore, 2);
+    assert.equal(E.tickSupply(s), null, 'Lands once');
+    // Upgrading costs Europa materials.
+    assert.ok(E.upgradeSupply(s), 'Needs materials');
+    s.europa.stores = { rime: 20, brine: 20, frond: 20 };
+    assert.equal(E.upgradeSupply(s), null);
+    assert.equal(E.podCapacity(s), E.SUPPLY_LEVELS[1].kg);
+    assert.equal(E.sendPod(s, { ore: 5 }), null, 'A bigger pod carries five');
+    s.playSeconds += E.POD_FLIGHT;
+    E.tickSupply(s);
+    assert.equal(E.oreAtHand(s), 7);
+    // The crate's ore lights a far vent (the bag's is untouched while the crate has enough).
+    const k = E.kinOf(s);
+    k.met = true;
+    k.cores = 2;
+    s.bag.ore = 1;
+    assert.equal(E.ventNeeds(s, 'v2'), null);
+    assert.ok(E.rekindle(s, 'v2'));
+    assert.equal(s.europa.supply.cargo.ore, 3);
+    assert.equal(s.bag.ore, 1);
+    // Three in the crate and one in the bag make up the next vent's four.
+    assert.ok(E.rekindle(s, 'v3'));
+    assert.equal(s.europa.supply.cargo.ore, 0);
+    assert.equal(s.bag.ore, 0);
+    // Saves keep the line, a pod in flight included; a malformed one never blocks a load.
+    E.sendPod(s, { copper: 3 });
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k2) => store.get(k2) ?? null, setItem: (k2, v) => store.set(k2, String(v)), removeItem: (k2) => store.delete(k2) };
+    store.set('fathomlight.save.v1', JSON.stringify(s));
+    let loaded = state.loadSave(0, 0).data;
+    assert.equal(loaded.europa.supply.level, 2);
+    assert.deepEqual(loaded.europa.supply.pod.items, { copper: 3 });
+    store.set('fathomlight.save.v1', JSON.stringify({ ...s, europa: { ...s.europa, supply: { level: 'x', pod: { arriveAt: 'soon' }, cargo: { ore: -4, bogus: 3 } } } }));
+    loaded = state.loadSave(0, 0).data;
+    assert.deepEqual(loaded.europa.supply, { level: 1, pod: undefined, cargo: {} });
+    delete globalThis.localStorage;
+  }
+
   // Linnea always has something to say.
   {
     const s = fresh();

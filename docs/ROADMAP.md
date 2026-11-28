@@ -382,7 +382,7 @@ From the pacing model and audit ([`pacing-audit.md`](pacing-audit.md), [`scripts
 
 **Next:** Colin plays the kelp forest and the shelf to feel it. The wreck shelf still lists 15 optional blueprints, spread over its sites.
 
-## Beyond Earth: the Choir's ship and Europa (planned with Colin, Nov 27, 2026). Hints and the ship's five stages **built** (see PROGRESS.md); the launch and Europa not built yet.
+## Beyond Earth: the Choir's ship and Europa (planned with Colin, Nov 27, 2026). **Built** (see PROGRESS.md): the hints, the Petrel's five stages, the launch, Europa's three biomes, the floe ray, the kin, the painted art, and the supply line (Nov 28).
 
 **Built in the second session (Nov 27, 2026): the launch and Europa's landing site** (see PROGRESS.md). Colin's choices for it:
 - **Coming along:** Kestrel's gear, KD-1 and Linnea. **KS-1 stays home:** Europa gets a new way of getting around, to design with Colin (it is also what gets past the thick-ice wall to biomes 2 and 3).
@@ -399,7 +399,12 @@ From the pacing model and audit ([`pacing-audit.md`](pacing-audit.md), [`scripts
 
 **Saved for later (Colin, Nov 27, 2026): a crystal caverns biome.** Caves inside the ice shelf, full of glowing crystal, where the kin's song echoes. It was the other choice for biome 3; Colin wants to keep it for a later biome. It could be where the kin show the way onward.
 
-**Next for Europa (to decide with Colin):** what the kin show beyond the deep; a cold tank to raise rime moths, glasshorns and floe ray calves; the supply line from Earth (it could carry the vent ore the far vents need); painted art.
+**The supply line (built Nov 28, 2026).** A cargo pod shuttles on its own between the Petrel's platform and the hab, so Kestrel never flies it:
+- Ordered at the hab's console from the Earth base's storage, it lands down the bore shaft 4 minutes later, into a crate the far vents draw on.
+- It carries 10 kg, enlarged with Europa materials to 20, then 36.
+- The pacing check before it is in [`pacing-audit.md`](pacing-audit.md) (Europa).
+
+**Next for Europa (to decide with Colin):** what the kin show beyond the deep (perhaps the crystal caverns); a cold tank to raise rime moths, glasshorns and floe ray calves; pods that carry Europa's materials back to Earth; a painted supply pod (prompt in [`art/prompts/petrel.md`](art/prompts/petrel.md), section 5).
 
 **Built in the first session (Nov 27, 2026), with Colin's choices:** the ship is named **the Petrel** (Colin chose a bird name, like Kestrel, Corvina and Fulmar); the five stages and their creatures are as proposed below; the launch platform floats at the surface just east of the base. All art is drawn by code for now: the prompts for Colin to make painted versions in Gemini are in [`art/prompts/petrel.md`](art/prompts/petrel.md). **Next:** Colin plays it and tunes the costs; then the launch and the arrival shot.
 

@@ -168,6 +168,10 @@ import {
   isPresent,
   readGlyph,
   startModule,
+  sendPod,
+  tickSupply,
+  upgradeSupply,
+  SUPPLY_LEVELS,
   takeSpot,
   tickEuropa,
   type EuropaModuleId,
@@ -5293,6 +5297,20 @@ async function boot(): Promise<void> {
       persist();
       startVoyage('home');
     },
+    upgradeSupply: () => {
+      const why = upgradeSupply(save);
+      if (why) return hud.toast(why, 'warn');
+      sound.clip();
+      hud.toast(`KD-1 rigs a bigger pod: it carries ${SUPPLY_LEVELS[(save.europa?.supply?.level ?? 1) - 1].kg} kg now.`, 'big');
+      persist();
+    },
+    sendPod: (items) => {
+      const why = sendPod(save, items);
+      if (why) return hud.toast(why, 'warn');
+      sound.clip();
+      hud.toast('The call goes up the shaft. On Earth, the base loads a pod onto the Petrel’s platform and sends it.', 'big');
+      persist();
+    },
   });
 
   // Colin's painted Europa art: fetched only once Europa is in play (a voyage, or a save already there).
@@ -5617,6 +5635,17 @@ async function boot(): Promise<void> {
       const g = RAY_GEAR[grown];
       grant(major('creature', 'Floe ray gear', g.name, g.job, 'life'));
       hud.toast(`${g.name} grown and fitted to your floe ray! ${g.job}`, 'big');
+      persist();
+    }
+
+    // The supply line: a pod drops down the bore shaft when it is due.
+    const landed = tickSupply(save);
+    if (landed) {
+      const what = Object.entries(landed).map(([k, n]) => `${n} ${MATERIALS[k as MaterialId].plural.toLowerCase()}`).join(', ');
+      europaScene.podArrives();
+      sound.find('bag');
+      hud.toast(`A pod from Earth drops down the bore shaft: ${what}, in the crate at the hab.`, 'big');
+      refreshEuropaHud();
       persist();
     }
 

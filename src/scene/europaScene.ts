@@ -301,6 +301,10 @@ export class EuropaScene {
   private readonly moths: Moth[] = [];
   private readonly horns: Horn[] = [];
   private readonly habLights = new Graphics();
+  /** The supply pod's drop down the bore shaft (seconds since it began, or -1). */
+  private readonly podG = new Graphics();
+  private podT = -1;
+  private podSprite: Sprite | null = null;
   private readonly modules = new Container();
   private readonly weldSpark = new Graphics();
   private modSig = '';
@@ -377,6 +381,65 @@ export class EuropaScene {
     this.aura.tint = 0xbfe8f0;
     this.lamp.addChild(this.aura, this.halo, this.beam);
     this.light.addChild(this.lamp, this.habLights, this.weldSpark);
+    // Behind the hab: the pod slides down the shaft unseen and comes out under it.
+    this.objects.addChildAt(this.podG, 0);
+  }
+
+  /** A supply pod from Earth starts its drop down the bore shaft. */
+  podArrives(): void {
+    this.podT = 0;
+  }
+
+  /** The pod: a riveted brass capsule on a cable. It slides down the shaft behind the hab, comes out
+   * of the moon pool under it, hangs a moment with its lamp lit, and is hauled up into the hab. */
+  private drawPod(dt: number): void {
+    const g = this.podG.clear();
+    if (this.podSprite) this.podSprite.visible = this.podT >= 0;
+    if (this.podT < 0) return;
+    this.podT += dt;
+    const DROP = 3.2;
+    const HANG = 2.2;
+    const UP = 1.2;
+    const top = ceilY(LANDER.x);
+    const from = top - 300;
+    const to = top + 330;
+    let y: number;
+    if (this.podT < DROP) {
+      const k = this.podT / DROP;
+      y = from + (1 - (1 - k) * (1 - k)) * (to - from);
+    } else if (this.podT < DROP + HANG) y = to + Math.sin((this.podT - DROP) * 5) * 4 * (1 - (this.podT - DROP) / HANG);
+    else {
+      const k = Math.min(1, (this.podT - DROP - HANG) / UP);
+      y = to - k * k * 220;
+    }
+    const x = LANDER.x;
+    g.moveTo(x, from - 400).lineTo(x, y - 34).stroke({ color: 0x3a3a34, width: 2, alpha: 0.9 });
+    // Colin's painted pod, when there is one (src/art/europa/supply_pod.webp), in place of the drawn one.
+    const tex = this.art?.europa.supply_pod;
+    if (tex) {
+      if (!this.podSprite) {
+        this.podSprite = new Sprite(tex);
+        this.podSprite.anchor.set(0.5, 0.1);
+        this.podSprite.scale.set(64 / tex.height);
+        this.podG.addChild(this.podSprite);
+      }
+      this.podSprite.position.set(x, y - 34);
+      if (this.podT > DROP + HANG + UP) this.podT = -1;
+      return;
+    }
+    // Riveted brass, lit from the hab above: a dark side, a highlight, bands, rivets and a lamp.
+    g.roundRect(x - 16, y - 34, 32, 54, 10).fill({ color: 0x7a5e2c }).stroke({ color: 0x241a0c, width: 2 });
+    g.roundRect(x - 15, y - 33, 13, 52, 8).fill({ color: 0x5a431c, alpha: 0.7 });
+    g.roundRect(x + 4, y - 31, 5, 46, 3).fill({ color: 0xe8c878, alpha: 0.35 });
+    for (const yy of [y - 22, y + 2]) {
+      g.rect(x - 16, yy, 32, 4).fill({ color: 0xc89a48 });
+      g.rect(x - 16, yy + 3, 32, 1).fill({ color: 0x241a0c, alpha: 0.6 });
+      for (const rx of [-11, -4, 3, 10]) g.circle(x + rx, yy + 2, 1).fill({ color: 0x3a2a10 });
+    }
+    g.roundRect(x - 6, y + 18, 12, 6, 2).fill({ color: 0x3a3a34 });
+    g.circle(x, y - 10, 5).fill({ color: 0xffd890 }).stroke({ color: 0x3a2a10, width: 1.5 });
+    g.circle(x, y - 10, 14).fill({ color: 0xffc46a, alpha: 0.18 });
+    if (this.podT > DROP + HANG + UP) this.podT = -1;
   }
 
   get active(): boolean {
@@ -1135,6 +1198,7 @@ export class EuropaScene {
       this.bg.clear().rect(0, 0, screen.w, screen.h).fill(BG_GRAD);
     }
 
+    this.drawPod(dt);
     this.updateZones(cam, screen);
     this.world.scale.set(cam.zoom);
     this.world.position.set(-cam.x * cam.zoom, -cam.y * cam.zoom);

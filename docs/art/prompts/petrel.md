@@ -117,3 +117,9 @@ Europa is drawn in code for now (`src/scene/europaScene.ts`). It doesn't read pa
 
 ### 4j. The voyage scenes (optional; the code draws them now)
 Full-frame paintings, about 1920 × 1080, *not* on white, each a moment of the trip: **`src/art/voyage/dusk.webp`** (*the sea at dusk from a floating platform, warm sky*), **`space.webp`** (*the blue Earth's curve falling away below into a black, starry sky*), **`moon.webp`** (*a small white moon of ice, cracked with long rust-brown lines, growing ahead in the dark*), **`ice.webp`** (*a wide plain of white ice under a black sky, a drill shaft steaming*). The game would draw the Petrel over them.
+
+## 5. The supply pod (Nov 28, 2026; to make)
+
+The supply line's cargo pod shuttles on its own between the Petrel's platform on Earth and the hab on Europa. When it lands it comes out of the moon pool under the hab on a cable, hangs a moment with its lamp lit, and is hauled in. The code draws a simple version now; this painting replaces it as soon as the file exists (it is prepared with `scripts/prep-europa-art.py`, like the rest of section 4).
+
+- **`src/art/europa/supply_pod.webp`** (about 256 × 512, upright): *A small upright cargo capsule of riveted brass and gunmetal, rounded at both ends, two brass bands with rivets, a lifting ring at the top for a cable, one round amber lamp lit on its side, a small stencilled plate reading "PW-1 · SUPPLY", frost on its lower half. Victorian watercolor and gouache illustration, soft hand-painted texture, dark ink outlines, side view, original design. Isolated on pure white.*

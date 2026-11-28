@@ -1,5 +1,5 @@
-import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
-import type { SaveData } from '../game/state';
+import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
  * Beyond Earth (Nov 27, 2026): the Petrel hab's console on Europa. Europa's stores, the
@@ -12,6 +12,8 @@ export interface EuropaPanelDeps {
   growGear(id: RayGearId): void;
   makeCore(): void;
   flyHome(): void;
+  upgradeSupply(): void;
+  sendPod(items: Partial<Record<MaterialId, number>>): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
@@ -25,6 +27,8 @@ export class EuropaPanel {
   private readonly el: HTMLDivElement;
   private timer = 0;
   private lastHtml = '';
+  /** What the next pod should bring (chosen here, sent with "Send the pod"). */
+  private draft: Partial<Record<MaterialId, number>> = {};
 
   constructor(private readonly deps: EuropaPanelDeps) {
     this.el = document.createElement('div');
@@ -43,6 +47,12 @@ export class EuropaPanel {
       if (b.dataset.eu === 'grow') this.deps.growGear(b.dataset.id as RayGearId);
       if (b.dataset.eu === 'core') this.deps.makeCore();
       if (b.dataset.eu === 'home') this.deps.flyHome();
+      if (b.dataset.eu === 'upgrade') this.deps.upgradeSupply();
+      if (b.dataset.eu === 'more' || b.dataset.eu === 'less') this.adjust(b.dataset.id as MaterialId, b.dataset.eu === 'more' ? 1 : -1);
+      if (b.dataset.eu === 'send') {
+        this.deps.sendPod(this.draft);
+        if (this.deps.save().europa?.supply?.pod) this.draft = {};
+      }
       this.render();
     });
     window.addEventListener('keydown', (e) => {
@@ -67,6 +77,58 @@ export class EuropaPanel {
     this.open = false;
     this.el.hidden = true;
     window.clearInterval(this.timer);
+  }
+
+  /** Add or take one of a material from the next pod's load, within the pod's kg and Earth's storage. */
+  private adjust(k: MaterialId, d: number): void {
+    const save = this.deps.save();
+    const n = Math.max(0, (this.draft[k] ?? 0) + d);
+    const next = { ...this.draft, [k]: n };
+    if (d > 0 && (orderKg(next) > podCapacity(save) + 1e-6 || n > (save.stored[k] ?? 0))) return;
+    this.draft = next;
+  }
+
+  /** The supply line: the pod's load, its trip, the crate at the hab, and the upgrade. */
+  private supplyRow(save: SaveData): string {
+    const sp = save.europa?.supply;
+    const level = sp?.level ?? 1;
+    const cap = podCapacity(save);
+    const pod = sp?.pod;
+    const crate = (MATERIAL_ORDER.filter((k) => (sp?.cargo[k] ?? 0) > 0) as MaterialId[]).map((k) => `<span class="pw-mat">${sp!.cargo[k]} ${esc(MATERIALS[k].plural.toLowerCase())}</span>`).join('');
+    let body: string;
+    if (pod) {
+      const left = Math.max(0, Math.ceil(pod.arriveAt - save.playSeconds));
+      const what = (Object.entries(pod.items) as [MaterialId, number][]).map(([k, n]) => `${n} ${MATERIALS[k].plural.toLowerCase()}`).join(', ');
+      body = `<p class="pw-why">The pod is on its way with ${esc(what)}: it drops down the bore shaft in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}.</p>`;
+    } else {
+      // Earth materials the base has in storage (vent ore always shows: the far vents need it).
+      const kinds = MATERIAL_ORDER.filter((k) => k !== 'plate' && ((save.stored[k] ?? 0) > 0 || k === 'ore' || (this.draft[k] ?? 0) > 0));
+      const used = orderKg(this.draft);
+      const rows = kinds
+        .map((k) => {
+          const n = this.draft[k] ?? 0;
+          const have = save.stored[k] ?? 0;
+          const canMore = n < have && used + MATERIALS[k].kg <= cap + 1e-6;
+          return `<div class="eu-order"><span>${esc(MATERIALS[k].plural)} <small>(${have} on Earth)</small></span>
+            <button type="button" class="eu-step" data-eu="less" data-id="${k}" ${n > 0 ? '' : 'disabled'} aria-label="One less">−</button><b>${n}</b>
+            <button type="button" class="eu-step" data-eu="more" data-id="${k}" ${canMore ? '' : 'disabled'} aria-label="One more">+</button></div>`;
+        })
+        .join('');
+      const none = (save.stored.ore ?? 0) === 0 ? '<p class="pw-why">The base on Earth has no vent ore in storage. On a trip home, chip some from the trench vents and store it at the base, and the pod can bring it from then on.</p>' : '';
+      body = `<p class="pw-why">A cargo pod shuttles on its own between the Petrel's platform and the hab. Choose what it brings from the base's storage on Earth: it lands ${POD_FLIGHT / 60} minutes after you send for it.</p>
+        ${rows}${none}
+        <div class="pw-recipe"><span class="pw-mat">${used.toFixed(1).replace(/\.0$/, '')} of ${cap} kg</span><button type="button" class="eu-btn" data-eu="send" ${used > 0 ? '' : 'disabled'}>Send the pod</button></div>`;
+    }
+    const nextLv = SUPPLY_LEVELS[level];
+    const upgrade = nextLv
+      ? `<div class="pw-recipe"><span class="pw-mat">A bigger pod: ${nextLv.kg} kg</span>${costText(save, nextLv.cost)}<button type="button" class="eu-btn" data-eu="upgrade" ${canAfford(save, nextLv.cost) ? '' : 'disabled'}>Enlarge</button></div>`
+      : '';
+    return `<li class="pw-stage now">
+      <div class="pw-stage-head"><strong>Supply line from Earth</strong><span class="pw-parts">Pod ${cap} kg</span></div>
+      ${body}
+      ${crate ? `<div class="pw-recipe"><span class="pw-mat">In the crate:</span>${crate}</div>` : ''}
+      ${upgrade}
+    </li>`;
   }
 
   private render(): void {
@@ -121,7 +183,7 @@ export class EuropaPanel {
       const ok = e.built.includes('still') && canAfford(save, CORE_COST);
       kinRow = `<li class="pw-stage ${lit >= 3 ? 'done' : 'now'}">
         <div class="pw-stage-head"><strong>Kindling cores</strong><span class="pw-parts">${lit} of 3 vents burning · ${e.kin.cores} carried</span></div>
-        <p class="pw-why">${lit >= 3 ? 'Every vent burns, and the kin are whole again.' : `Distilled in the Brine still. One rekindles a cold vent in the warm deep; the two far vents also need ${EARTH_ORE_PER_VENT} vent ore from Earth's trench, carried in your dive bag (you have ${save.bag?.ore ?? 0}).`}</p>
+        <p class="pw-why">${lit >= 3 ? 'Every vent burns, and the kin are whole again.' : `Distilled in the Brine still. One rekindles a cold vent in the warm deep; the two far vents also need ${EARTH_ORE_PER_VENT} vent ore from Earth's trench: send for it on the supply line below, or carry it in your dive bag (${oreAtHand(save)} at hand).`}</p>
         ${lit >= 3 ? '' : `<div class="pw-recipe">${costText(save, CORE_COST)}<button type="button" class="eu-btn" data-eu="core" ${ok ? '' : 'disabled'}>${e.built.includes('still') ? 'Make a core' : 'Needs the Brine still'}</button></div>`}
       </li>`;
     }
@@ -139,6 +201,7 @@ export class EuropaPanel {
         ${mods}
         ${kinRow}
         ${rayRows}
+        ${this.supplyRow(save)}
         <li class="pw-stage now">
           <div class="pw-stage-head"><strong>Fly home</strong><span class="pw-parts">${e.built.includes('still') ? 'Brine still fitted: half the fuel' : ''}</span></div>
           <p class="pw-why">The Choir core carries the Petrel out here for nothing, but going home takes fuel refined from Europa's brine and rime. It all grows back near the hab.</p>
