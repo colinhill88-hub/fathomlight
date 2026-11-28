@@ -422,6 +422,15 @@ export function tickColdTank(save: SaveData): { grew: TankSpecies[]; born: TankS
   return out;
 }
 
+/** Take one of a material from the tank's tray into the hab's stores (tapped in the tank's view). */
+export function takeTrayOne(save: SaveData, mat: EuropaMat): boolean {
+  const t = save.europa?.coldTank;
+  if (!t || t.tray[mat] < 1) return false;
+  t.tray[mat]--;
+  europaOf(save).stores[mat]++;
+  return true;
+}
+
 /** Empty the tank's tray into the hab's stores. Returns how many. */
 export function takeTray(save: SaveData): number {
   const t = save.europa?.coldTank;

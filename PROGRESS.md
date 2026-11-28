@@ -4,6 +4,20 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa: the cold tank, full screen (Colin, Nov 28, 2026)
+
+Colin asked for the cold tank to open full screen, like the sanctuary tank on Earth. It is a new view, `src/scene/coldTankView.ts`. It uses the sanctuary's HUD styles and phone zoom, but is built for Europa's creatures; the sanctuary itself is tied to Earth's base and species.
+- **Opening it:** hold Collect at the glass tank beside the hab ("Look into the cold tank"), or "Look into the tank" on the hab's console. Esc or ✕ Exit closes it. Europa pauses while it is open.
+- **The scene:**
+  - Icy water under an ice roof, using Colin's under-the-ice paintings once loaded.
+  - A silt floor with painted frost fronds and rime crystals, cold light shafts, drifting specks, and frosted glass with brass rims.
+  - Colin's painted creatures: moths flutter high and are drawn to the pointer like a lamp, glasshorns walk the floor, krill swirl in little swarms. Young are smaller.
+- **Tapping a creature** opens its card: how far it has grown and when it will be grown, what it makes and when the next one comes (or that the tray is full), and its kind's breeding.
+- **The tray's materials** lie glowing on the right of the floor. Tapping one takes it into the hab's stores ("Take it all" takes the lot). A creature under the finger wins over a material, since glasshorns walk among them. The floor sits above the bottom bar, and the card sits under the title, so neither covers what's on the floor on a phone.
+- **Checked:**
+  - Typecheck and build pass. The Europa, Petrel, creature-care and rarity checks pass. The progression check still stops at "No boots row" (already failing).
+  - In `vite preview` on PC and phone: opening from the console, a creature's card, tapping a material up (one at a time), and Esc to close.
+
 ### Europa: materials are carried, and the cold tank (Colin, Nov 28, 2026)
 
 - **Carried, like on Earth.** Europa's pickups used to go straight into the hab's stores.

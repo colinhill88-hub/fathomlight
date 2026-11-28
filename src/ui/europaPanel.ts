@@ -14,6 +14,7 @@ export interface EuropaPanelDeps {
   flyHome(): void;
   upgradeSupply(): void;
   takeTray(): void;
+  openTank(): void;
   sendPod(items: Partial<Record<MaterialId, number>>): void;
 }
 
@@ -50,6 +51,7 @@ export class EuropaPanel {
       if (b.dataset.eu === 'home') this.deps.flyHome();
       if (b.dataset.eu === 'upgrade') this.deps.upgradeSupply();
       if (b.dataset.eu === 'tray') this.deps.takeTray();
+      if (b.dataset.eu === 'tank') return this.deps.openTank();
       if (b.dataset.eu === 'more' || b.dataset.eu === 'less') this.adjust(b.dataset.id as MaterialId, b.dataset.eu === 'more' ? 1 : -1);
       if (b.dataset.eu === 'send') {
         this.deps.sendPod(this.draft);
@@ -111,6 +113,7 @@ export class EuropaPanel {
       ${lines || '<p class="pw-why">Empty. Catch young moths, glasshorns and krill in your specimen jar (they keep near the grown ones) and bring them to the hab.</p>'}
       ${e.jar ? `<p class="pw-why">A young ${esc(EUROPA_CREATURES[e.jar].name.toLowerCase())} is in your jar: it goes into the tank as you come in.</p>` : ''}
       <div class="pw-recipe">${trayText || `<span class="pw-mat">The tray is empty (it holds ${TRAY_MAX} of each)</span>`}<button type="button" class="eu-btn" data-eu="tray" ${trayText ? '' : 'disabled'}>Take the tray</button></div>
+      <div class="pw-recipe"><button type="button" class="eu-btn" data-eu="tank">Look into the tank</button></div>
     </li>`;
   }
 

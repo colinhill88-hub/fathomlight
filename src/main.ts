@@ -1,3 +1,4 @@
+import { ColdTankView } from './scene/coldTankView';
 import { loadEuropaArt } from './art/europaArt';
 import { Application, BlurFilter, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import { isKey, keyName, keysFor, padFor, padName, type Action } from './controls/bindings';
@@ -179,6 +180,7 @@ import {
   releaseToTank,
   tickColdTank,
   takeTray as takeColdTray,
+  takeTrayOne,
   youngPresent,
   YOUNG_SPOTS,
   EUROPA_CREATURES as EU_CREATURES,
@@ -5273,6 +5275,31 @@ async function boot(): Promise<void> {
   let euScan = { key: '', progress: 0 };
   let euSaveClock = 0;
   const kinSong = new KinSong();
+  // Europa's cold tank, full screen (Colin, Nov 28, 2026), like the sanctuary tank on Earth.
+  const coldTankView = new ColdTankView({
+    save: () => save,
+    takeOne: (mat) => {
+      if (takeTrayOne(save, mat)) {
+        sound.find('bag');
+        hud.toast(`+1 ${EUROPA_MAT[mat].name} into the hab's stores`, 'item');
+        persist();
+      }
+    },
+    takeAll: () => {
+      const n = takeColdTray(save);
+      if (n) {
+        sound.find('bag');
+        hud.toast(`Took ${n} from the cold tank into the hab's stores.`, 'big');
+        persist();
+      }
+    },
+    onClose: () => persist(),
+  });
+  app.stage.addChild(coldTankView.view);
+  const openColdTank = () => {
+    europaPanel.close();
+    coldTankView.open(cssW, cssH);
+  };
   const europaPanel = new EuropaPanel({
     save: () => save,
     makeCore: () => {
@@ -5316,6 +5343,7 @@ async function boot(): Promise<void> {
       hud.toast(`KD-1 rigs a bigger pod: it carries ${SUPPLY_LEVELS[(save.europa?.supply?.level ?? 1) - 1].kg} kg now.`, 'big');
       persist();
     },
+    openTank: () => openColdTank(),
     takeTray: () => {
       const n = takeColdTray(save);
       if (n) {
@@ -5488,11 +5516,12 @@ async function boot(): Promise<void> {
 
   /** One frame on Europa: swim, breathe, gather, read glyphs, scan, and the hab. */
   function europaFrame(dt: number): void {
-    input.suspended = padNav.active || europaPanel.open || kinSong.active;
+    if (coldTankView.active) coldTankView.update(dt, cssW, cssH);
+    input.suspended = padNav.active || europaPanel.open || kinSong.active || coldTankView.active;
     input.update();
     const s = input.state;
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
-    const paused = hud.reading || europaPanel.open || kinSong.active;
+    const paused = hud.reading || europaPanel.open || kinSong.active || coldTankView.active;
     const inControl = !paused;
     const e = europaOf(save);
     const ray = rayOf(save);
@@ -5730,7 +5759,9 @@ async function boot(): Promise<void> {
         };
       else act = { key: 'ray-mount', label: 'Climb onto your floe ray', seconds: 0.5, done: () => mountRay() };
     }
-    if (near(LANDER.x, ceilY(LANDER.x) + 200, 170)) act = { key: 'hab', label: europaCarryKg(save) > 0 ? 'Unload at the Petrel hab (console and Linnea)' : 'Use the Petrel hab (console and Linnea)', seconds: 0.4, done: () => openHab() };
+    if (e.built.includes('tank') && near(LANDER.x - 255, ceilY(LANDER.x) + 80 + 64, 95))
+      act = { key: 'coldtank', label: 'Look into the cold tank', seconds: 0.4, done: () => openColdTank() };
+    else if (near(LANDER.x, ceilY(LANDER.x) + 200, 170)) act = { key: 'hab', label: europaCarryKg(save) > 0 ? 'Unload at the Petrel hab (console and Linnea)' : 'Use the Petrel hab (console and Linnea)', seconds: 0.4, done: () => openHab() };
     for (const g of GLYPHS) {
       if (europaOf(save).scans.includes(`glyph_${g.id}`) || !near(g.x, g.y, 130)) continue;
       act = {
@@ -6883,6 +6914,7 @@ async function boot(): Promise<void> {
     // Beyond Earth: Europa (for checks).
     europaScene,
     youngSpots: YOUNG_SPOTS,
+    coldTankView,
     europaPanel,
     voyage,
     loadEuropaArt,

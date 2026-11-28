@@ -407,7 +407,7 @@ From the pacing model and audit ([`pacing-audit.md`](pacing-audit.md), [`scripts
 **Europa as big as Earth (Colin, Nov 28, 2026).** The pacing model put Europa at about 45–50 minutes for an efficient player, against 4¼ to 6⅓ hours for Earth. Colin wants Europa **as big as Earth: 4+ hours**. His choices for the cold tank: it lives at the hab (learned from a glyph), young are caught in the specimen jar, and grown creatures make Europa's materials. Europa's materials are now carried in the dive bag and unloaded at the hab, like on Earth.
 
 Proposed phases (each one or more sessions; check the order with Colin):
-1. **Built (Nov 28):** carrying in the dive bag; the cold tank (catch, grow, make, breed).
+1. **Built (Nov 28):** carrying in the dive bag; the cold tank (catch, grow, make, breed), with a full-screen view like Earth's sanctuary tank.
 2. **Cold-tank care, like Earth's:**
    - feeding and comfort;
    - traits worth breeding for;
