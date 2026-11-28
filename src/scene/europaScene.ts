@@ -1,6 +1,6 @@
 import { Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
-import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies } from '../game/europa';
+import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, EUROPA_MODULES, type EuropaModuleId } from '../game/europa';
 import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
 import { ABYSS, BRINE_POOLS, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
@@ -1480,6 +1480,50 @@ export class EuropaScene {
       label.position.set(cx, ty + T.h + 12);
       label.alpha = alpha;
       g.addChild(label);
+    }
+    // Phase 3: the workshops and the rooms, hung along the ice either side of the hab on struts.
+    const ROOMS: [EuropaModuleId, number][] = [['kiln', -470], ['loom', -620], ['pan', -770], ['press', 520], ['garden', 680], ['crib', 840]];
+    for (const [id, dx] of ROOMS) {
+      if (!building(id)) continue;
+      const alpha = e.built.includes(id) ? 1 : 0.5;
+      const x = LANDER.x + dx;
+      const y = top + 70;
+      g.moveTo(x, y - 40).lineTo(x, ceilY(x)).stroke({ color: BRASS, width: 3, alpha });
+      if (id === 'kiln') {
+        g.roundRect(x - 34, y - 40, 68, 72, 12).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
+        g.roundRect(x - 16, y - 18, 32, 22, 6).fill({ color: 0xcfefff, alpha: 0.85 * alpha });
+        g.rect(x - 34, y - 40, 68, 8).fill({ color: BRASS, alpha });
+      } else if (id === 'loom') {
+        g.rect(x - 36, y - 40, 72, 70).stroke({ color: BRASS, width: 4, alpha });
+        for (let k = 0; k < 6; k++) g.moveTo(x - 30 + k * 12, y - 34).lineTo(x - 30 + k * 12, y + 24).stroke({ color: 0xb8e0c8, width: 1.5, alpha: 0.8 * alpha });
+        for (let k = 0; k < 5; k++) g.moveTo(x - 32, y - 28 + k * 12).lineTo(x + 32, y - 28 + k * 12).stroke({ color: 0x8fc0a8, width: 1.5, alpha: 0.7 * alpha });
+      } else if (id === 'press') {
+        g.rect(x - 32, y - 10, 64, 40).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
+        g.rect(x - 4, y - 44, 8, 34).fill({ color: BRASS, alpha });
+        g.roundRect(x - 22, y - 48, 44, 8, 3).fill({ color: BRASS_HI, alpha });
+        for (const k of [-14, 0, 14]) g.rect(x + k - 5, y + 2, 10, 10).fill({ color: 0xe8e4d8, alpha: 0.8 * alpha });
+      } else if (id === 'garden' || id === 'crib') {
+        g.roundRect(x - 36, y - 40, 72, 70, 10).fill({ color: 0x9fd6e8, alpha: 0.16 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.7 * alpha });
+        g.rect(x - 36, y + 22, 72, 8).fill({ color: BRASS, alpha });
+        if (id === 'garden') for (let k = 0; k < 5; k++) g.moveTo(x - 26 + k * 13, y + 22).quadraticCurveTo(x - 30 + k * 13, y - 6, x - 22 + k * 13, y - 30).stroke({ color: 0xb8e0c8, width: 2.5, alpha: 0.9 * alpha });
+        else for (let k = 0; k < 6; k++) g.poly([x - 30 + k * 11, y - 36, x - 24 + k * 11, y - 36, x - 27 + k * 11, y - 8 - (k % 3) * 6]).fill({ color: ICE_HI, alpha: 0.85 * alpha });
+      } else if (id === 'pan') {
+        for (let k = 0; k < 3; k++) g.roundRect(x - 34, y - 34 + k * 22, 68, 12, 4).fill({ color: 0xe8e4d8, alpha: 0.8 * alpha }).stroke({ color: INK, width: 1.5, alpha });
+      }
+      const label = new Text({ text: EUROPA_MODULES[id].code, style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
+      label.anchor.set(0.5);
+      label.position.set(x, y + 44);
+      label.alpha = alpha;
+      g.addChild(label);
+    }
+    if (building('bigtank')) {
+      // A second glass section bolted under the cold tank.
+      const alpha = e.built.includes('bigtank') ? 1 : 0.5;
+      const T = EuropaScene.TANK;
+      const cx = LANDER.x + T.dx;
+      const ty = top + T.dy + T.h + 4;
+      g.roundRect(cx - T.w / 2 + 6, ty, T.w - 12, 70, 14).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
+      g.roundRect(cx - T.w / 2 + 2, ty + 62, T.w - 4, 9, 4).fill({ color: BRASS, alpha });
     }
     if (building('pen')) {
       // The ray pen: rime rings in a frame of woven fronds, hung beside the hab.

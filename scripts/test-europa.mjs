@@ -426,6 +426,71 @@ export async function runEuropaChecks(server) {
     delete globalThis.localStorage;
   }
 
+  // Phase 3: workshops make parts, parts build rooms, rooms grow materials; the tank extension.
+  {
+    const s = fresh();
+    E.arrive(s);
+    s.europa.stores = { rime: 30, brine: 30, frond: 30 };
+    assert.ok(E.queuePart(s, 'glass', 1), 'No kiln yet');
+    const weld = (id) => {
+      if (!s.europa.learned.includes(id)) s.europa.learned.push(id);
+      assert.equal(E.startModule(s, id), null, `Start ${id}`);
+      E.tickEuropa(s, E.EUROPA_MODULES[id].seconds + 1);
+      assert.ok(s.europa.built.includes(id), `${id} built`);
+    };
+    weld('kiln');
+    assert.ok(!s.europa.learned.includes('garden'), 'The garden needs the loom too');
+    weld('loom');
+    assert.ok(s.europa.learned.includes('garden'), 'Kiln and loom: the core draws the frond garden');
+    // Parts: the materials are taken when the workshop is set going, and it works on the play clock.
+    assert.equal(E.queuePart(s, 'glass', 3), null);
+    assert.equal(s.europa.stores.rime, 30 - 9 - 4 - 2, 'Three ice glass take nine rime (after the kiln and loom)');
+    assert.equal(E.queuePart(s, 'weave', 2), null);
+    s.playSeconds += E.EUROPA_PART.glass.seconds * 3 + 1;
+    const made = E.tickProduction(s).made;
+    assert.equal(made.filter((p) => p === 'glass').length, 3);
+    assert.equal(s.europa.parts.glass, 3);
+    assert.equal(s.europa.parts.weave, 2);
+    // A room is built from parts.
+    s.europa.parts.glass = 1;
+    assert.match(E.startModule(s, 'garden'), /ice glass/, 'Short of parts');
+    s.europa.parts.glass = 3;
+    weld('garden');
+    assert.equal(s.europa.parts.glass, 1, 'The garden took two ice glass');
+    // The garden grows fronds by itself, up to the cap.
+    const f0 = s.europa.stores.frond;
+    s.playSeconds += E.ROOM_MAKES.garden.every * 4 + 1;
+    E.tickProduction(s);
+    assert.equal(s.europa.stores.frond, f0 + 4, 'A frond every 5 minutes');
+    s.europa.stores.frond = E.ROOM_STORE_CAP;
+    s.playSeconds += E.ROOM_MAKES.garden.every * 4;
+    E.tickProduction(s);
+    assert.equal(s.europa.stores.frond, E.ROOM_STORE_CAP, 'It rests when the stores are full');
+    // The tank extension: room for 10.
+    s.europa.built.push('tank');
+    weld('press');
+    assert.ok(s.europa.learned.includes('bigtank') && s.europa.learned.includes('crib') && s.europa.learned.includes('pan'));
+    s.europa.parts = { glass: 9, weave: 9, salt: 9 };
+    assert.equal(E.tankSize(s), E.TANK_SIZE);
+    weld('bigtank');
+    assert.equal(E.tankSize(s), 10);
+    // Saves keep it all; a malformed queue never blocks a load.
+    E.queuePart(s, 'salt', 2);
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    store.set('fathomlight.save.v1', JSON.stringify(s));
+    let loaded = state.loadSave(0, 0).data;
+    assert.ok(loaded.europa.built.includes('bigtank') && loaded.europa.built.includes('garden'));
+    assert.equal(loaded.europa.queue.salt.n, 2);
+    assert.equal(loaded.europa.parts.glass, 5, 'Nine, less the four the extension took');
+    store.set('fathomlight.save.v1', JSON.stringify({ ...s, europa: { ...s.europa, parts: 'lots', queue: { glass: { n: 'x' }, magic: { n: 3 } }, roomProg: { nope: 0.5 } } }));
+    loaded = state.loadSave(0, 0).data;
+    assert.equal(loaded.europa.parts, undefined);
+    assert.deepEqual(loaded.europa.queue, {});
+    assert.deepEqual(loaded.europa.roomProg, {});
+    delete globalThis.localStorage;
+  }
+
   // Linnea always has something to say.
   {
     const s = fresh();

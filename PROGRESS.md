@@ -4,6 +4,30 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa phase 3: the production chain (Colin, Nov 28, 2026)
+
+Europa's version of Earth's press and factory (designed in this session; easy to change).
+- **Three workshops**, each from a glyph and welded onto the hab:
+  - the **Rime kiln RK-1** (glyph at x 2850): 3 rime make 1 **ice glass**, in 90 s;
+  - the **Frond loom FL-1** (x 5600): 3 fronds make 1 **frost weave**, in 75 s;
+  - the **Brine press BP-1** (x 9500, in the floe field): 3 brine make 1 **salt brick**, in 90 s.
+
+  At the hab's console, "Make 1" or "Make 3" takes the materials and queues the parts. The workshops keep working while Kestrel is out or on Earth (on the play clock, in steps, up to 12 hours caught up).
+- **Rooms built from parts.** The Petrel's core draws a room as soon as the workshops it needs are built (a reward card says so):
+  - the **Frond garden FG-1** (2 weave, 2 glass): a frost frond every 5 minutes;
+  - the **Rime crib RC-1** (3 glass, 1 salt): a rime crystal every 5 minutes;
+  - the **Salt pan SP-1** (2 salt, 2 weave): brine salt every 6 minutes;
+  - the **Cold tank extension CT-2** (4 glass, 2 salt, 2 weave): the cold tank holds **10** instead of 6.
+
+  The rooms add straight to the hab's stores and rest when a material reaches 40.
+- **On the hab:** each piece is drawn hanging on struts either side of the hab (the kiln with a cold glowing window, the loom's threads, the press's screw, the garden's fronds and the crib's needles behind glass, the pan's trays), and the extension under the cold tank.
+- **The console:** a Workshops row (parts, what each is making, Make 1 and Make 3). Built pieces are now summed up in one compact "Built on the hab" row with each room's progress, so the console stays short.
+- **Saves:** optional `europa.parts`, `queue`, `roomProg` and `prodTick`, cleaned on load. The module list now accepts every Europa piece id.
+- **Not yet measured:** the pacing model doesn't include the chain yet. It is optional for the kin's route; it is what keeps the hab growing afterwards.
+- **Checked:**
+  - Typecheck and build pass, and all five test scripts pass. The Europa checks cover workshops needing to be built, parts taking their materials and finishing on time, rooms appearing only when their workshops are built and needing their parts, rooms growing materials up to the cap, the extension's size, and saves.
+  - In `vite preview` on PC and phone: the Workshops row, "Make 3" (9 rime taken, three more queued), and every piece drawn beside the hab.
+
 ### Europa phase 2, part 2: floe ray calves and Linnea's requests (Colin, Nov 28, 2026)
 
 - **Floe ray calves** (designed in this session; easy to change):

@@ -836,7 +836,10 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   const o = e as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const st = (o.stores && typeof o.stores === 'object' ? o.stores : {}) as Record<string, unknown>;
-  const mods = (v: unknown) => (Array.isArray(v) ? v.filter((m): m is 'still' | 'bell' | 'tank' | 'pen' => m === 'still' || m === 'bell' || m === 'tank' || m === 'pen') : []);
+  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank'] as const;
+  type Mod = (typeof MODS)[number];
+  const isMod = (m: unknown): m is Mod => MODS.includes(m as Mod);
+  const mods = (v: unknown) => (Array.isArray(v) ? v.filter(isMod) : []);
   const w = o.welding as { id?: unknown; progress?: unknown } | undefined;
   return {
     visited: o.visited === true,
@@ -850,7 +853,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
     scans: Array.isArray(o.scans) ? o.scans.filter((x): x is string => typeof x === 'string') : [],
     learned: mods(o.learned),
     built: mods(o.built),
-    welding: w && (w.id === 'still' || w.id === 'bell' || w.id === 'tank' || w.id === 'pen') && typeof w.progress === 'number' ? { id: w.id, progress: Math.max(0, Math.min(1, w.progress)) } : undefined,
+    welding: w && isMod(w.id) && typeof w.progress === 'number' ? { id: w.id, progress: Math.max(0, Math.min(1, w.progress)) } : undefined,
     trips: num(o.trips),
     ray: cleanRay(o.ray),
     skylight: o.skylight === true,
@@ -867,6 +870,28 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
     coldTank: cleanColdTank(o.coldTank),
     jar: o.jar === 'moth' || o.jar === 'glasshorn' || o.jar === 'krill' ? o.jar : undefined,
     requestsDone: num(o.requestsDone),
+    ...cleanProduction(o, isMod),
+  };
+}
+
+/** Beyond Earth, phase 3: parts, the workshops' queues and the rooms' progress, with anything malformed dropped. */
+function cleanProduction(o: Record<string, unknown>, isMod: (m: unknown) => boolean): Pick<import('./europa').EuropaData, 'parts' | 'queue' | 'roomProg' | 'prodTick'> {
+  const fin = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+  const count = (x: unknown) => Math.max(0, Math.floor(fin(x) ?? 0));
+  const p = (o.parts && typeof o.parts === 'object' ? o.parts : null) as Record<string, unknown> | null;
+  const q = (o.queue && typeof o.queue === 'object' ? o.queue : {}) as Record<string, unknown>;
+  const queue: NonNullable<import('./europa').EuropaData['queue']> = {};
+  for (const k of ['glass', 'weave', 'salt'] as const) {
+    const v = q[k] as { n?: unknown; progress?: unknown } | undefined;
+    if (v && typeof v === 'object' && count(v.n) > 0) queue[k] = { n: count(v.n), progress: Math.max(0, Math.min(1, fin(v.progress) ?? 0)) };
+  }
+  const rp = (o.roomProg && typeof o.roomProg === 'object' ? o.roomProg : {}) as Record<string, unknown>;
+  const roomProg = Object.fromEntries(Object.entries(rp).filter(([k, v]) => isMod(k) && fin(v) !== undefined).map(([k, v]) => [k, Math.max(0, Math.min(1, fin(v)!))]));
+  return {
+    parts: p ? { glass: count(p.glass), weave: count(p.weave), salt: count(p.salt) } : undefined,
+    queue,
+    roomProg,
+    prodTick: fin(o.prodTick),
   };
 }
 
@@ -878,7 +903,7 @@ function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
   const sp = (x: unknown): x is 'moth' | 'glasshorn' | 'krill' => x === 'moth' || x === 'glasshorn' || x === 'krill';
   const creatures = (Array.isArray(o.creatures) ? o.creatures : [])
     .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && sp((c as Record<string, unknown>).species))
-    .slice(0, 6)
+    .slice(0, 10)
     .map((c, i) => ({
       id: fin(c.id) ?? i + 1,
       species: c.species as 'moth' | 'glasshorn' | 'krill',

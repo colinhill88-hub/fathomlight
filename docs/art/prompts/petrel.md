@@ -128,3 +128,13 @@ The supply line's cargo pod shuttles on its own between the Petrel's platform on
 
 The cold tank is drawn by code: frosted glass in brass rings, beside the hab. The young in the world and the creatures inside the tank use small copies of the painted moth, glasshorn and krill (section 4). Optional, if the drawn tank bothers you:
 - **`src/art/europa/cold_tank.webp`** (about 256 × 384, upright): *A tall cylinder of thick frosted glass full of icy blue water, held in riveted brass rings top and bottom, frost creeping up the glass, a brass pipe leaving one side, a small stencilled plate reading "CT-1". Victorian watercolor and gouache illustration, soft hand-painted texture, dark ink outlines, side view, original design. Isolated on pure white.* (It would need a little code to use it; the next session can wire it.)
+
+## 7. The workshops and rooms (Nov 28, 2026; optional)
+
+The phase 3 pieces are drawn by code, hanging on struts beside the hab. If you'd like them painted, each one is about 256 × 256, side view, **isolated on pure white**, with the section 4 style line. It would need a little code to use them; the next session can wire them:
+- **`src/art/europa/kiln.webp`:** *a squat riveted gunmetal furnace with a brass band and a round window glowing cold white-blue, frost on its sides.*
+- **`src/art/europa/loom.webp`:** *a brass-framed loom strung with pale green-white frost fronds, half woven into cloth.*
+- **`src/art/europa/press.webp`:** *a small brass screw press over a gunmetal block, three white salt bricks stacked beside it.*
+- **`src/art/europa/garden.webp`:** *a glass box with brass rims, full of stiff glassy frost fronds growing from woven trays, lit softly.*
+- **`src/art/europa/crib.webp`:** *a glass cage with brass rims where clear ice needles grow down from the top, like a little icicle forest.*
+- **`src/art/europa/pan.webp`:** *three shallow stacked trays of salt bricks under woven covers, white brine crust along their edges.*

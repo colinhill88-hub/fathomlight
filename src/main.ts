@@ -184,6 +184,9 @@ import {
   feedTank,
   chillTank,
   courtRays,
+  queuePart,
+  tickProduction,
+  EUROPA_PART,
   type EuropaMat,
   feedCalf,
   tickRayCalf,
@@ -5378,6 +5381,13 @@ async function boot(): Promise<void> {
     },
     openTank: () => openColdTank(),
     feedTank: () => void doFeedTank(),
+    makePart: (part, n) => {
+      const why = queuePart(save, part, n);
+      if (why) return hud.toast(why, 'warn');
+      sound.clip();
+      hud.toast(`The ${EUROPA_MODULES[EUROPA_PART[part].maker].name.toLowerCase()} starts on ${n} ${EUROPA_PART[part].plural.toLowerCase()}.`, 'item');
+      persist();
+    },
     feedCalf: () => {
       const why = feedCalf(save);
       if (why) return hud.toast(why, 'warn');
@@ -5758,6 +5768,15 @@ async function boot(): Promise<void> {
       persist();
     }
 
+    // Phase 3: the workshops and the rooms, on the play clock.
+    const prod = tickProduction(save);
+    if (prod.made.length) {
+      const counts = prod.made.reduce<Record<string, number>>((a, p) => ((a[p] = (a[p] ?? 0) + 1), a), {});
+      hud.toast(`Made: ${Object.entries(counts).map(([p, n]) => `${n} ${EUROPA_PART[p as keyof typeof EUROPA_PART].plural.toLowerCase()}`).join(', ')}`, 'item');
+      persist();
+    }
+    if (prod.grown.length) persist();
+
     // The ray pen's egg case and calf, on the play clock.
     const calf = tickRayCalf(save);
     if (calf === 'hatched') hud.toast('The egg case in the ray pen splits: a floe ray calf! Feed it frost fronds at the hab.', 'big');
@@ -5785,11 +5804,17 @@ async function boot(): Promise<void> {
     }
 
     // KD-1's welding on the hab.
+    const learnedBefore = e.learned.length;
     const finished = tickEuropa(save, dt);
     if (finished) {
       const d = EUROPA_MODULES[finished];
       grant(major('piece', 'Europa piece', d.name, d.job, 'kestrel', d.code));
       hud.toast(`${d.name} ${d.code} built! ${d.job}`, 'big');
+      // Phase 3: a room the core can draw now that its workshops are built.
+      for (const id of e.learned.slice(learnedBefore)) {
+        const r = EUROPA_MODULES[id];
+        grant(notable('piece', 'The core draws a new room', r.name, r.job, 'kestrel'));
+      }
       persist();
     }
 

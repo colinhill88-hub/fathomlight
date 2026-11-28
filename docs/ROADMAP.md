@@ -414,8 +414,8 @@ Proposed phases (each one or more sessions; check the order with Colin):
    - **floe ray calves** (**built Nov 28**: a ray pen; courting a wild ray; the calf grows into a pack ray that carries 12 kg);
    - Linnea's requests on Europa (**built Nov 28**: seven wishes, each paying Europa materials).
 
-   **Phase 2 is done.** Next is phase 3, a Europa production chain.
-3. **A Europa production chain:** pieces that turn rime, brine and fronds into parts (a rime kiln for cold-proof glass, a brine press, a frond loom), and the hab growing new rooms. This is Europa's version of Earth's press and factory.
+   **Phase 2 is done.**
+3. **A Europa production chain (built Nov 28):** the rime kiln, frond loom and brine press make ice glass, frost weave and salt bricks; the parts build the frond garden, rime crib and salt pan (materials by themselves) and the cold tank extension (10 creatures). **Next is phase 4, the crystal caverns.**
 4. **Biome 4, the crystal caverns** (saved for later on Nov 27): caves in the ice shelf where the kin's song echoes, and where the kin lead next. New glyphs, a new creature, a song puzzle.
 5. **Biome 5, the plume fields:** where Europa's water vents up through the ice to space. Surfacing out on the ice, the Petrel's platform on Europa, and a second landing site.
 6. **The supply line both ways:** pods carry Europa's materials home for new Earth recipes, and Earth's factory makes parts only Europa can use.
