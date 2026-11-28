@@ -114,6 +114,8 @@ export function carriedKg(d: SaveData): number {
 }
 /** The floe ray's saddle pouch, while riding: room for more. */
 export const RAY_POUCH = { rated: 8, max: 10 };
+/** The grown pack ray (europa.ts RAY_PACK), here so the bag's limits need no import from europa.ts. */
+export const RAY_PACK_KG = { rated: 10, max: 12 };
 
 /**
  * How much the diver can carry. Milestone 6: aboard the submersible with a
@@ -125,7 +127,12 @@ export function bagLimits(d: SaveData): { rated: number; max: number } {
   const bay = d.sub && d.sub.aboard && d.sub.modules.includes('cargo') ? CARGO_BAY : null;
   const r = d.europa?.here ? d.europa.ray : undefined;
   const pouch = r?.riding && r.gear.includes('saddle') ? RAY_POUCH : null;
-  return { rated: BAG_RATED_KG + (bay?.rated ?? 0) + (pouch?.rated ?? 0), max: BAG_MAX_KG + (bay?.max ?? 0) + (pouch?.max ?? 0) };
+  // Phase 2: a grown pack ray follows Kestrel about Europa and carries some of the load.
+  const pack = r?.calf?.stage === 'grown' ? RAY_PACK_KG : null;
+  return {
+    rated: BAG_RATED_KG + (bay?.rated ?? 0) + (pouch?.rated ?? 0) + (pack?.rated ?? 0),
+    max: BAG_MAX_KG + (bay?.max ?? 0) + (pouch?.max ?? 0) + (pack?.max ?? 0),
+  };
 }
 /** Extra kg the sub's cargo bay adds to the rated and full load while aboard. */
 export const CARGO_BAY = { rated: 36, max: 40 };
@@ -829,7 +836,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   const o = e as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const st = (o.stores && typeof o.stores === 'object' ? o.stores : {}) as Record<string, unknown>;
-  const mods = (v: unknown) => (Array.isArray(v) ? v.filter((m): m is 'still' | 'bell' | 'tank' => m === 'still' || m === 'bell' || m === 'tank') : []);
+  const mods = (v: unknown) => (Array.isArray(v) ? v.filter((m): m is 'still' | 'bell' | 'tank' | 'pen' => m === 'still' || m === 'bell' || m === 'tank' || m === 'pen') : []);
   const w = o.welding as { id?: unknown; progress?: unknown } | undefined;
   return {
     visited: o.visited === true,
@@ -843,7 +850,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
     scans: Array.isArray(o.scans) ? o.scans.filter((x): x is string => typeof x === 'string') : [],
     learned: mods(o.learned),
     built: mods(o.built),
-    welding: w && (w.id === 'still' || w.id === 'bell' || w.id === 'tank') && typeof w.progress === 'number' ? { id: w.id, progress: Math.max(0, Math.min(1, w.progress)) } : undefined,
+    welding: w && (w.id === 'still' || w.id === 'bell' || w.id === 'tank' || w.id === 'pen') && typeof w.progress === 'number' ? { id: w.id, progress: Math.max(0, Math.min(1, w.progress)) } : undefined,
     trips: num(o.trips),
     ray: cleanRay(o.ray),
     skylight: o.skylight === true,
@@ -859,6 +866,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
     supply: cleanSupply(o.supply),
     coldTank: cleanColdTank(o.coldTank),
     jar: o.jar === 'moth' || o.jar === 'glasshorn' || o.jar === 'krill' ? o.jar : undefined,
+    requestsDone: num(o.requestsDone),
   };
 }
 
@@ -934,6 +942,16 @@ function cleanRay(r: unknown): import('./europa').RayData | undefined {
     learned: gear(o.learned),
     gear: gear(o.gear),
     growing: g && ids.includes(g.id as (typeof ids)[number]) && typeof g.progress === 'number' ? { id: g.id as (typeof ids)[number], progress: Math.max(0, Math.min(1, g.progress)) } : undefined,
+    calf: (() => {
+      const c = o.calf as Record<string, unknown> | undefined;
+      if (!c || typeof c !== 'object' || (c.stage !== 'egg' && c.stage !== 'calf' && c.stage !== 'grown')) return undefined;
+      return {
+        stage: c.stage,
+        growth: Math.max(0, Math.min(1, fin(c.growth, 0))),
+        fedAt: typeof c.fedAt === 'number' && Number.isFinite(c.fedAt) ? c.fedAt : undefined,
+        lastTick: fin(c.lastTick, 0),
+      };
+    })(),
   };
 }
 

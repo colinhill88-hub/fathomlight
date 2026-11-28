@@ -373,6 +373,59 @@ export async function runEuropaChecks(server) {
     delete globalThis.localStorage;
   }
 
+  // Phase 2: floe ray calves (the pen, courting, the egg case, feeding, the pack ray) and Linnea's requests.
+  {
+    const s = fresh();
+    E.arrive(s);
+    s.europa.ray = { trust: 3, x: 9800, y: 500, riding: false, learned: ['saddle'], gear: ['saddle'] };
+    assert.ok(E.courtRays(s), 'No pen yet');
+    s.europa.built.push('pen');
+    assert.ok(E.courtRays(s), 'Kestrel has to be riding');
+    s.europa.ray.riding = true;
+    assert.equal(E.courtRays(s), null);
+    assert.equal(s.europa.ray.calf.stage, 'egg');
+    assert.ok(E.courtRays(s), 'One calf at a time');
+    s.playSeconds += E.CALF_HATCH;
+    assert.equal(E.tickRayCalf(s), 'hatched');
+    // It only grows while fed.
+    s.playSeconds += 600;
+    E.tickRayCalf(s);
+    assert.equal(s.europa.ray.calf.growth, 0, 'Unfed, the calf does not grow');
+    assert.ok(E.feedCalf(s), 'Feeding needs fronds');
+    s.europa.stores = { rime: 0, brine: 0, frond: 40 };
+    for (let i = 0; i < 10 && s.europa.ray.calf.stage !== 'grown'; i++) {
+      assert.equal(E.feedCalf(s), null);
+      s.playSeconds += E.CALF_FEED_LASTS * 0.8;
+      E.tickRayCalf(s);
+    }
+    assert.equal(s.europa.ray.calf.stage, 'grown', 'Fed, the calf grows up');
+    assert.ok(s.europa.stores.frond < 40, 'It ate fronds');
+    s.europa.ray.riding = false;
+    assert.equal(state.bagLimits(s).max, state.BAG_MAX_KG + E.RAY_PACK.max, 'Off the ray, the pack ray still carries some of the load');
+    assert.ok(E.hasPackRay(s));
+    // Linnea's requests, in order; each met pays into the hab's stores.
+    s.europa.built.push('tank');
+    assert.equal(E.currentRequest(s).id, 'moths');
+    assert.equal(E.claimRequest(s), 'Not yet.');
+    s.europa.coldTank = { creatures: [1, 2].map((id) => ({ id, species: 'moth', born: 0, grown: true, lastMake: 0, growth: 1, make: 0 })), tray: { rime: 0, brine: 0, frond: 0 }, lastLay: {}, nextId: 3 };
+    const fr = s.europa.stores.frond;
+    assert.deepEqual(E.claimRequest(s), { frond: 3, brine: 2 });
+    assert.equal(s.europa.stores.frond, fr + 3);
+    assert.equal(E.currentRequest(s).id, 'trio', 'On to the next');
+    // Saves keep the calf and the requests; a malformed calf never blocks a load.
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    store.set('fathomlight.save.v1', JSON.stringify(s));
+    let loaded = state.loadSave(0, 0).data;
+    assert.equal(loaded.europa.ray.calf.stage, 'grown');
+    assert.equal(loaded.europa.requestsDone, 1);
+    assert.ok(loaded.europa.built.includes('pen'));
+    store.set('fathomlight.save.v1', JSON.stringify({ ...s, europa: { ...s.europa, ray: { ...s.europa.ray, calf: { stage: 'dragon' } } } }));
+    loaded = state.loadSave(0, 0).data;
+    assert.equal(loaded.europa.ray.calf, undefined);
+    delete globalThis.localStorage;
+  }
+
   // Linnea always has something to say.
   {
     const s = fresh();

@@ -4,6 +4,33 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa phase 2, part 2: floe ray calves and Linnea's requests (Colin, Nov 28, 2026)
+
+- **Floe ray calves** (designed in this session; easy to change):
+  - **The pen:** a glyph at the far end of the floe field (x 13800) teaches the **Ray pen RP-1** (6 rime, 4 brine, 6 fronds; 60 s of welding). It hangs beside the hab: rime rings in a frame of woven fronds.
+  - **Courting:** riding your ray within reach of a wild ray in the floe field, "Let your ray court the wild one" (hold Collect). The two rays circle each other, and an **egg case** appears in the pen.
+  - **The calf:** the egg case hatches in 10 minutes. The calf grows over 30 minutes, but only while fed (**two frost fronds**, lasting 20 minutes, from the hab's console).
+  - **The pack ray:** grown, it is a **pack ray** that follows Kestrel about Europa (a smaller copy of the painted ray) and carries some of the load: **the bag holds 12 kg more** (10 more before Kestrel slows), anywhere on Europa.
+  - Everything runs on the play clock in steps, so time away is fair.
+- **Linnea's requests on Europa.** From her jar in the hab, once the cold tank is built, she asks to see seven things, one at a time:
+  1. two grown moths;
+  2. a grown glasshorn with a grown krill;
+  3. a frost-blue one;
+  4. a sea-green one;
+  5. a full tank;
+  6. a radiant one;
+  7. the grown calf.
+
+  Each one met gives a bundle of Europa materials into the hab's stores ("Show her" on the console). Her vent line now mentions the supply line.
+- **Saves:** optional `europa.ray.calf` and `europa.requestsDone`, cleaned on load (a malformed calf is dropped).
+- **Checked:**
+  - Typecheck and build pass, and all five test scripts pass. The Europa checks add courting rules, hatching, growing only while fed, the pack ray's carrying, the requests in order with their rewards, and saves.
+  - In `vite preview` on PC and phone:
+    - the pen with the egg case, the calf circling inside, and the console's wish and pen rows;
+    - claiming the first wish (+3 fronds);
+    - the grown pack ray following Kestrel (bag 36 kg);
+    - courting for real, holding Collect while riding beside a wild ray.
+
 ### Europa phase 2, part 1: cold-tank care; and the tests are green again (Colin, Nov 28, 2026)
 
 - **Cold-tank care, like Earth's** (`src/game/europa.ts`):
