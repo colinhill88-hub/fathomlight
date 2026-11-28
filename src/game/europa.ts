@@ -317,19 +317,88 @@ export const TRAY_MAX = 3;
 /** Young waiting to be caught, near the adults; they come back this long after one is caught. */
 export const YOUNG_REGROW = 12 * 60;
 
+/** A bred young's look (Phase 2, Nov 28, 2026): most are plain; some come out frost-blue or sea-green,
+ * and a rare few radiant, glowing bright, which make their materials half again as fast. */
+export type TankTrait = 'frost' | 'green' | 'radiant';
+export const TANK_TRAITS: Record<TankTrait, { name: string; text: string }> = {
+  frost: { name: 'Frost-blue', text: 'A deep frost-blue, like old ice.' },
+  green: { name: 'Sea-green', text: 'Washed sea-green, like the leads under Jupiter.' },
+  radiant: { name: 'Radiant', text: 'Its lights burn bright white. It makes its materials half again as fast.' },
+};
 export interface TankCreature {
   id: number;
   species: TankSpecies;
   born: number;
   grown?: boolean;
+  /** Legacy (before care): the play time it last made something. */
   lastMake: number;
+  /** 0..1 towards grown (care, Nov 28, 2026; missing in older saves, worked out from born). */
+  growth?: number;
+  /** 0..1 towards its next make. */
+  make?: number;
+  trait?: TankTrait;
 }
 export interface ColdTank {
   creatures: TankCreature[];
   tray: Record<EuropaMat, number>;
   lastLay: Partial<Record<TankSpecies, number>>;
   nextId: number;
+  /** Care (Nov 28, 2026): the play time it was last fed and last chilled, and the last tick. */
+  fedAt?: number;
+  chillAt?: number;
+  lastTick?: number;
+  /** 0..1 towards the next young, per kind. */
+  layProg?: Partial<Record<TankSpecies, number>>;
 }
+
+// ---- Cold-tank care (Phase 2, Colin, Nov 28, 2026: care like Earth's) ----
+/** How long a feed and a chill last (they run down evenly). */
+export const FEED_LASTS = 25 * 60;
+export const CHILL_LASTS = 40 * 60;
+/** What feeding and chilling cost, from the hab's stores. */
+export const FEED_COST: Partial<Record<EuropaMat, number>> = { frond: 1 };
+export const CHILL_COST: Partial<Record<EuropaMat, number>> = { rime: 1 };
+/** Below this a need counts as unmet. */
+const NEED_LOW = 0.25;
+const level = (at: number | undefined, lasts: number, now: number) => (at === undefined ? 1 : Math.max(0, 1 - (now - at) / lasts));
+export const tankFed = (save: SaveData): number => level(save.europa?.coldTank?.fedAt, FEED_LASTS, save.playSeconds);
+export const tankChill = (save: SaveData): number => level(save.europa?.coldTank?.chillAt, CHILL_LASTS, save.playSeconds);
+
+/** Feed the tank (one frost frond from the hab's stores). Returns why not, or null. */
+export function feedTank(save: SaveData): string | null {
+  const t = coldTankOf(save);
+  if (!t.creatures.length) return 'Nothing in the tank to feed.';
+  if (!canAfford(save, FEED_COST)) return 'Feeding takes a frost frond from the hab’s stores.';
+  pay(save, FEED_COST);
+  t.fedAt = save.playSeconds;
+  return null;
+}
+/** Chill the tank (one rime crystal into the chiller). Returns why not, or null. */
+export function chillTank(save: SaveData): string | null {
+  const t = coldTankOf(save);
+  if (!canAfford(save, CHILL_COST)) return 'The chiller takes a rime crystal from the hab’s stores.';
+  pay(save, CHILL_COST);
+  t.chillAt = save.playSeconds;
+  return null;
+}
+
+export interface TankNeeds {
+  fed: boolean;
+  cold: boolean;
+  company: boolean;
+  /** 0..3: how many are met. */
+  met: number;
+}
+/** What a creature's needs are now: fed, cold enough, and another of its kind. */
+export function needsOf(save: SaveData, c: TankCreature): TankNeeds {
+  const t = save.europa?.coldTank;
+  const fed = tankFed(save) > NEED_LOW;
+  const cold = tankChill(save) > NEED_LOW;
+  const company = !!t && t.creatures.some((o) => o.id !== c.id && o.species === c.species);
+  return { fed, cold, company, met: (fed ? 1 : 0) + (cold ? 1 : 0) + (company ? 1 : 0) };
+}
+/** Content: at least two of the three needs met (it grows full speed, makes, and breeds). */
+export const isContent = (save: SaveData, c: TankCreature): boolean => needsOf(save, c).met >= 2;
 export interface YoungSpot {
   id: string;
   species: TankSpecies;
@@ -375,50 +444,92 @@ export function releaseToTank(save: SaveData): TankSpecies | null {
   const t = coldTankOf(save);
   if (t.creatures.length >= TANK_SIZE) return null;
   const sp = e.jar;
-  t.creatures.push({ id: t.nextId++, species: sp, born: save.playSeconds, lastMake: save.playSeconds });
+  t.creatures.push({ id: t.nextId++, species: sp, born: save.playSeconds, lastMake: save.playSeconds, growth: 0, make: 0 });
+  // A new tank starts fed and cold.
+  t.fedAt ??= save.playSeconds;
+  t.chillAt ??= save.playSeconds;
+  t.lastTick ??= save.playSeconds;
   e.jar = undefined;
   return sp;
 }
 
-export const isGrown = (save: SaveData, c: TankCreature): boolean => save.playSeconds - c.born >= TANK_GROW;
+export const isGrown = (_save: SaveData, c: TankCreature): boolean => !!c.grown;
+/** 0..1 grown (older saves without growth work it out from when it was born). */
+export const growthOf = (save: SaveData, c: TankCreature): number => (c.grown ? 1 : c.growth ?? Math.min(1, (save.playSeconds - c.born) / TANK_GROW));
 
-/** Run the tank on the play clock. Returns what grew up and what was born this tick. */
-export function tickColdTank(save: SaveData): { grew: TankSpecies[]; born: TankSpecies[] } {
+/** A bred young's look, from its parents': their traits make one more likely, radiance stays rare. */
+export function inheritTrait(a: TankCreature, b: TankCreature, rand: () => number = Math.random): TankTrait | undefined {
+  const parents = [a.trait, b.trait];
+  const radiant = 0.04 + (parents.includes('radiant') ? 0.1 : 0);
+  const frost = 0.18 + parents.filter((x) => x === 'frost').length * 0.2;
+  const green = 0.12 + parents.filter((x) => x === 'green').length * 0.2;
+  const r = rand();
+  if (r < radiant) return 'radiant';
+  if (r < radiant + frost) return 'frost';
+  if (r < radiant + frost + green) return 'green';
+  return undefined;
+}
+
+/** Run the tank on the play clock, in steps (so time away on Earth is caught up fairly, with the feed
+ * and the chill running down as it goes). Returns what grew up and what was born. */
+export function tickColdTank(save: SaveData, rand: () => number = Math.random): { grew: TankSpecies[]; born: TankSpecies[] } {
   const out = { grew: [] as TankSpecies[], born: [] as TankSpecies[] };
   const t = save.europa?.coldTank;
   if (!t) return out;
-  const now = save.playSeconds;
+  const end = save.playSeconds;
+  // Older saves: start fed and cold, and carry on from now.
+  t.fedAt ??= end;
+  t.chillAt ??= end;
+  t.layProg ??= {};
   for (const c of t.creatures) {
-    if (!c.grown && isGrown(save, c)) {
-      c.grown = true;
-      c.lastMake = Math.max(c.lastMake, c.born + TANK_GROW);
-      out.grew.push(c.species);
-    }
-    if (!c.grown) continue;
-    // Catch up after time away (on Earth), up to what the tray holds.
-    const m = TANK_MAKES[c.species];
-    while (now - c.lastMake >= TANK_MAKE) {
-      if (t.tray[m] >= TRAY_MAX) {
-        c.lastMake = now;
-        break;
-      }
-      t.tray[m]++;
-      c.lastMake += TANK_MAKE;
-    }
+    if (c.growth === undefined) c.growth = c.grown ? 1 : Math.min(1, (end - c.born) / TANK_GROW);
+    c.make ??= 0;
   }
-  for (const sp of TANK_SPECIES) {
-    const grown = t.creatures.filter((c) => c.species === sp && c.grown).length;
-    if (grown < 2) {
-      t.lastLay[sp] = undefined;
-      continue;
+  let at = t.lastTick ?? end;
+  // At most 12 hours caught up at once.
+  at = Math.max(at, end - 12 * 3600);
+  const STEP = 30;
+  const real = save.playSeconds;
+  while (at < end) {
+    const dt = Math.min(STEP, end - at);
+    at += dt;
+    save.playSeconds = at;
+    for (const c of t.creatures) {
+      const met = needsOf(save, c).met;
+      if (!c.grown) {
+        // Content young grow at full speed; a little uncared-for, half; neglected, a quarter.
+        c.growth = Math.min(1, (c.growth ?? 0) + (dt / TANK_GROW) * (met >= 2 ? 1 : met === 1 ? 0.5 : 0.25));
+        if (c.growth >= 1) {
+          c.grown = true;
+          out.grew.push(c.species);
+        }
+        continue;
+      }
+      // Grown and content: it makes its material (radiant ones half again as fast), up to the tray's limit.
+      if (met < 2) continue;
+      const m = TANK_MAKES[c.species];
+      if (t.tray[m] >= TRAY_MAX) continue;
+      c.make = (c.make ?? 0) + (dt / TANK_MAKE) * (c.trait === 'radiant' ? 1.5 : 1);
+      if (c.make >= 1) {
+        c.make -= 1;
+        t.tray[m]++;
+      }
     }
-    if (t.lastLay[sp] === undefined) t.lastLay[sp] = now;
-    if (now - t.lastLay[sp]! >= TANK_LAY && t.creatures.length < TANK_SIZE) {
-      t.creatures.push({ id: t.nextId++, species: sp, born: now, lastMake: now });
-      t.lastLay[sp] = now;
+    // Two content grown of a kind breed, while there is room.
+    for (const sp of TANK_SPECIES) {
+      const pair = t.creatures.filter((c) => c.species === sp && c.grown && needsOf(save, c).met >= 2);
+      if (pair.length < 2 || t.creatures.length >= TANK_SIZE) continue;
+      t.layProg[sp] = (t.layProg[sp] ?? 0) + dt / TANK_LAY;
+      if (t.layProg[sp]! < 1) continue;
+      t.layProg[sp] = 0;
+      const [a, b] = pair;
+      t.creatures.push({ id: t.nextId++, species: sp, born: at, lastMake: at, growth: 0, make: 0, trait: inheritTrait(a, b, rand) });
+      t.lastLay[sp] = at;
       out.born.push(sp);
     }
   }
+  save.playSeconds = real;
+  t.lastTick = end;
   return out;
 }
 

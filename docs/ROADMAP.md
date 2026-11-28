@@ -409,8 +409,8 @@ From the pacing model and audit ([`pacing-audit.md`](pacing-audit.md), [`scripts
 Proposed phases (each one or more sessions; check the order with Colin):
 1. **Built (Nov 28):** carrying in the dive bag; the cold tank (catch, grow, make, breed), with a full-screen view like Earth's sanctuary tank.
 2. **Cold-tank care, like Earth's:**
-   - feeding and comfort;
-   - traits worth breeding for;
+   - feeding and comfort (**built Nov 28**: fed, cold and company);
+   - traits worth breeding for (**built Nov 28**: frost-blue, sea-green, radiant);
    - a bigger tank for **floe ray calves** (a second ray, or a pack mount);
    - Linnea's requests on Europa.
 3. **A Europa production chain:** pieces that turn rime, brine and fronds into parts (a rime kiln for cold-proof glass, a brine press, a frond loom), and the hab growing new rooms. This is Europa's version of Earth's press and factory.

@@ -181,6 +181,8 @@ import {
   tickColdTank,
   takeTray as takeColdTray,
   takeTrayOne,
+  feedTank,
+  chillTank,
   youngPresent,
   YOUNG_SPOTS,
   EUROPA_CREATURES as EU_CREATURES,
@@ -5275,8 +5277,33 @@ async function boot(): Promise<void> {
   let euScan = { key: '', progress: 0 };
   let euSaveClock = 0;
   const kinSong = new KinSong();
+  // Cold-tank care (Phase 2): feeding (a frost frond) and chilling (a rime crystal), from the console or the tank.
+  const doFeedTank = (): boolean => {
+    const why = feedTank(save);
+    if (why) {
+      hud.toast(why, 'warn');
+      return false;
+    }
+    sound.toast('item');
+    hud.toast('You feed the cold tank: a frost frond, shredded fine.', 'item');
+    persist();
+    return true;
+  };
+  const doChillTank = (): boolean => {
+    const why = chillTank(save);
+    if (why) {
+      hud.toast(why, 'warn');
+      return false;
+    }
+    sound.release();
+    hud.toast('A rime crystal into the chiller: the tank runs cold again.', 'item');
+    persist();
+    return true;
+  };
   // Europa's cold tank, full screen (Colin, Nov 28, 2026), like the sanctuary tank on Earth.
   const coldTankView = new ColdTankView({
+    feed: () => doFeedTank(),
+    chill: () => doChillTank(),
     save: () => save,
     takeOne: (mat) => {
       if (takeTrayOne(save, mat)) {
@@ -5344,6 +5371,8 @@ async function boot(): Promise<void> {
       persist();
     },
     openTank: () => openColdTank(),
+    feedTank: () => void doFeedTank(),
+    chillTank: () => void doChillTank(),
     takeTray: () => {
       const n = takeColdTray(save);
       if (n) {

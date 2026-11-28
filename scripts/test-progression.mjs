@@ -239,7 +239,10 @@ try {
   const bootRows = (over) => rows15({ ...base15, ...over }).map((r) => r.id);
   assert.ok(bootRows({ boots: 'offer' }).includes('boots'), 'Near the seabed the bar offers to clamp the boots');
   assert.ok(bootRows({ boots: 'own' }).includes('boots'), 'Owned boots are listed while swimming');
-  assert.ok(!bootRows({}).includes('boots'), 'No boots row before the boots are built');
+  // Since Colin's Nov 24 control-bar redesign, unbuilt gear shows as a dimmed (locked) slot instead of no row.
+  const bootRow = (over) => rows15({ ...base15, ...over }).find((r) => r.id === 'boots');
+  assert.ok(bootRow({})?.locked, 'Before the boots are built, their slot is shown locked');
+  assert.ok(!bootRow({ boots: 'own' }).locked, 'Owned boots are not locked');
   assert.deepEqual(bootRows({ mode: 'boots' }).slice(0, 3), ['unclamp', 'walk', 'hop'], 'Clamped: let go, walk and hop come first');
 
   // Phase 18: Linnea's spot and hint follow the real progression (src/game/linnea.ts).
@@ -317,7 +320,8 @@ try {
     g.sanctum.door = true;
     step('sanctum', 'sanctum-heart');
     g.sanctum.contact = true;
-    step('home', 'home', 'After first contact she is home in the shallows');
+    // Since Beyond Earth (Nov 27, 2026) her line at home points to the Petrel works.
+    step('home', 'home-works', 'After first contact she is home in the shallows, talking about the ship');
     assert.deepEqual(spots, LINNEA_ORDER, 'She visits every spot, once each, in order');
 
     // Every spot is in open water (not inside rock) and nowhere near another spot.
@@ -356,12 +360,13 @@ try {
       s.tankData[1] = { water: 1, plant: 'kelp' };
       const made = [];
       for (let i = 0; i < n; i++) made.push(care.newCreature(s, 'puffcap', 'grown', 1));
-      return care.comfortTarget(s, lay, made[0]).notes.find((x) => /drift/.test(x.text));
+      return care.comfortTarget(s, lay, made[0]).notes.find((x) => /tank-mate/.test(x.text));
     };
-    assert.equal(comfortOf('tank', 6).good, true);
-    assert.equal(comfortOf('tank', 7).good, false, 'Seven is a crowd in a small tank');
-    assert.equal(comfortOf('gtank', 12).good, true, 'Twelve puffcaps have room in a Grand tank');
-    assert.equal(comfortOf('gtank', 13).good, false);
+    // Colin's "new tank" commit (Nov 25, 2026) made puffcaps like any tank-mate instead of space to drift
+    // (no species uses the drift rule now; driftRoom above still holds for one that does).
+    assert.equal(comfortOf('tank', 1).good, false, 'A lone puffcap is lonely');
+    assert.equal(comfortOf('tank', 2).good, true, 'Two puffcaps have tank-mates to follow');
+    assert.equal(comfortOf('gtank', 12).good, true, 'Twelve puffcaps are fine in a Grand tank');
   }
 
   // ---- Phase 19: combat inside the wrecks ----
