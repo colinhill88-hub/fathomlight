@@ -183,6 +183,12 @@ import {
   takeTrayOne,
   feedTank,
   chillTank,
+  courtRays,
+  type EuropaMat,
+  feedCalf,
+  tickRayCalf,
+  claimRequest,
+  WILD_RAYS,
   youngPresent,
   YOUNG_SPOTS,
   EUROPA_CREATURES as EU_CREATURES,
@@ -5372,6 +5378,20 @@ async function boot(): Promise<void> {
     },
     openTank: () => openColdTank(),
     feedTank: () => void doFeedTank(),
+    feedCalf: () => {
+      const why = feedCalf(save);
+      if (why) return hud.toast(why, 'warn');
+      sound.toast('item');
+      hud.toast('Two frost fronds for the calf: it gulps them down.', 'item');
+      persist();
+    },
+    claimRequest: () => {
+      const got = claimRequest(save);
+      if (typeof got === 'string') return hud.toast(got, 'warn');
+      const what = Object.entries(got).map(([k, n]) => `${n} ${EUROPA_MAT[k as EuropaMat].plural.toLowerCase()}`).join(', ');
+      grant(notable('piece', 'Linnea is delighted', 'A wish come true', `She shares what she's been saving: ${what}, into the hab's stores.`, 'life'));
+      persist();
+    },
     chillTank: () => void doChillTank(),
     takeTray: () => {
       const n = takeColdTray(save);
@@ -5738,6 +5758,15 @@ async function boot(): Promise<void> {
       persist();
     }
 
+    // The ray pen's egg case and calf, on the play clock.
+    const calf = tickRayCalf(save);
+    if (calf === 'hatched') hud.toast('The egg case in the ray pen splits: a floe ray calf! Feed it frost fronds at the hab.', 'big');
+    if (calf === 'grown') {
+      grant(major('creature', 'Floe ray calf', 'Your pack ray', 'Grown, it follows you about Europa and carries some of the load: the bag holds more.', 'life'));
+      refreshEuropaHud();
+    }
+    if (calf) persist();
+
     // The cold tank, on the play clock.
     const tank = tickColdTank(save);
     for (const sp of tank.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the cold tank has grown up: it will make materials now.`, 'item');
@@ -5890,6 +5919,22 @@ async function boot(): Promise<void> {
               hud.toast('Light folds round you, and opens somewhere else.', 'big');
             },
           };
+    // Phase 2: ride your ray up to a wild one in the floe field, with the pen built, and they court.
+    if (!act && ray.riding && e.built.includes('pen') && !ray.calf && at.x > WILD_RAYS.x0 && at.x < WILD_RAYS.x1) {
+      const w = europaScene.nearestWildRay(at.x, at.y);
+      if (w && w.d < 320)
+        act = {
+          key: 'court',
+          label: 'Let your ray court the wild one',
+          seconds: 2,
+          done: () => {
+            const why = courtRays(save);
+            if (why) return hud.toast(why, 'warn');
+            grant(notable('egg', 'The rays court', 'An egg case', 'The two rays circle each other, slowly, for a long time. Back at the hab, an egg case has appeared in the ray pen.', 'life'));
+            persist();
+          },
+        };
+    }
     // The cold tank's young (Colin, Nov 28, 2026: caught in the specimen jar, like on Earth).
     if (!act) {
       for (const y of YOUNG_SPOTS) {

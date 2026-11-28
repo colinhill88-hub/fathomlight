@@ -1,4 +1,4 @@
-import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, TANK_SIZE, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, TANK_SIZE, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
@@ -16,6 +16,8 @@ export interface EuropaPanelDeps {
   takeTray(): void;
   feedTank(): void;
   chillTank(): void;
+  feedCalf(): void;
+  claimRequest(): void;
   openTank(): void;
   sendPod(items: Partial<Record<MaterialId, number>>): void;
 }
@@ -54,6 +56,8 @@ export class EuropaPanel {
       if (b.dataset.eu === 'upgrade') this.deps.upgradeSupply();
       if (b.dataset.eu === 'tray') this.deps.takeTray();
       if (b.dataset.eu === 'feed') this.deps.feedTank();
+      if (b.dataset.eu === 'calf') this.deps.feedCalf();
+      if (b.dataset.eu === 'wish') this.deps.claimRequest();
       if (b.dataset.eu === 'chill') this.deps.chillTank();
       if (b.dataset.eu === 'tank') return this.deps.openTank();
       if (b.dataset.eu === 'more' || b.dataset.eu === 'less') this.adjust(b.dataset.id as MaterialId, b.dataset.eu === 'more' ? 1 : -1);
@@ -127,6 +131,35 @@ export class EuropaPanel {
     </li>`;
   }
 
+  /** The ray pen: the egg case, the calf and its food, or the grown pack ray. */
+  private penRow(save: SaveData): string {
+    const e = save.europa;
+    if (!e?.built.includes('pen')) return '';
+    const c = e.ray?.calf;
+    let body: string;
+    if (!c) body = '<p class="pw-why">Empty. Ride your floe ray up to a wild one in the floe field: if they court, an egg case will appear here.</p>';
+    else if (c.stage === 'egg') body = `<p class="pw-why">An egg case, tethered to the pen’s floor, faintly lit inside: ${Math.floor(c.growth * 100)}% to hatching.</p>`;
+    else if (c.stage === 'calf') {
+      const fed = Math.round(calfFed(save) * 100);
+      body = `<p class="pw-why">A calf, circling the pen: ${Math.floor(c.growth * 100)}% grown. Fed ${fed}%${fed <= 15 ? ': it only grows while fed' : ''}.</p>
+        <div class="pw-recipe">${costText(save, CALF_FEED_COST)}<button type="button" class="eu-btn" data-eu="calf" ${canAfford(save, CALF_FEED_COST) ? '' : 'disabled'}>Feed the calf</button></div>`;
+    } else body = `<p class="pw-why">Grown! Your pack ray follows you about Europa and carries some of the load: the bag holds ${RAY_PACK.max} kg more.</p>`;
+    return `<li class="pw-stage ${c?.stage === 'grown' ? 'done' : 'now'}"><div class="pw-stage-head"><strong>Ray pen <span class="pw-code">RP-1</span></strong></div>${body}</li>`;
+  }
+
+  /** Linnea's request: what she'd like to see, and her reward. */
+  private wishRow(save: SaveData): string {
+    const e = save.europa;
+    if (!e?.built.includes('tank')) return '';
+    const r = currentRequest(save);
+    if (!r) return `<li class="pw-stage done"><div class="pw-stage-head"><strong>Linnea’s wishes</strong><span class="pw-parts">All ${EUROPA_REQUESTS.length} shown</span></div><p class="pw-why">“That’s everything I wanted to see. Thank you for bringing me all this way.”</p></li>`;
+    const met = r.met(save);
+    const reward = (Object.entries(r.reward) as [EuropaMat, number][]).map(([k, n]) => `<span class="pw-mat">${n} ${esc((n > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`).join('');
+    return `<li class="pw-stage now"><div class="pw-stage-head"><strong>Linnea’s wish</strong><span class="pw-parts">${(e.requestsDone ?? 0) + 1} of ${EUROPA_REQUESTS.length}</span></div>
+      <p class="pw-why">“${esc(r.text)}”</p>
+      <div class="pw-recipe"><span class="pw-mat">She’ll share:</span>${reward}<button type="button" class="eu-btn" data-eu="wish" ${met ? '' : 'disabled'}>${met ? 'Show her' : 'Not yet'}</button></div></li>`;
+  }
+
   /** The supply line: the pod's load, its trip, the crate at the hab, and the upgrade. */
   private supplyRow(save: SaveData): string {
     const sp = save.europa?.supply;
@@ -176,8 +209,8 @@ export class EuropaPanel {
     const save = this.deps.save();
     const e = europaOf(save);
     const stores = EUROPA_MATS.map((k) => `<span class="pw-mat">${e.stores[k]} ${esc(EUROPA_MAT[k].plural.toLowerCase())}</span>`).join('');
-    // A built cold tank has its own row below, so it doesn't show twice.
-    const shown = e.learned.filter((id) => !(id === 'tank' && e.built.includes('tank')));
+    // A built cold tank or ray pen has its own row below, so it doesn't show twice.
+    const shown = e.learned.filter((id) => !((id === 'tank' || id === 'pen') && e.built.includes(id)));
     const mods = shown.length
       ? shown
           .map((id) => {
@@ -243,7 +276,9 @@ export class EuropaPanel {
         <li class="pw-stage"><div class="pw-stage-head"><strong>Europa stores</strong></div><div class="pw-recipe">${stores}</div></li>
         ${mods}
         ${kinRow}
+        ${this.wishRow(save)}
         ${this.tankRow(save)}
+        ${this.penRow(save)}
         ${rayRows}
         ${this.supplyRow(save)}
         <li class="pw-stage now">

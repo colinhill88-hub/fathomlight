@@ -142,6 +142,8 @@ export interface RayLook {
   /** 0..1: how hard it is swimming (faster wingbeats). */
   effort: number;
   gear: string[];
+  /** 1 = a grown ray; smaller for a calf. */
+  size?: number;
 }
 
 /**
@@ -225,7 +227,8 @@ export class RayView {
     this.wingFar.scale.y = 0.55 - 0.4 * flap;
     for (const c of [this.view, this.glow]) {
       c.position.set(look.x, look.y);
-      c.scale.set(look.facing < 0 ? -0.8 : 0.8, 0.8);
+      const sz = 0.8 * (look.size ?? 1);
+      c.scale.set(look.facing < 0 ? -sz : sz, sz);
       c.rotation = look.facing * look.pitch * 0.35;
     }
     this.lights.scale.y = this.wingNear.scale.y;
@@ -309,6 +312,10 @@ export class EuropaScene {
   private readonly youngViews: { spot: (typeof YOUNG_SPOTS)[number]; view: Container; code: Graphics }[] = [];
   private readonly tankLife = new Container();
   private tankSig = '';
+  /** Phase 2: the ray pen's egg case and calf, and the grown pack ray that follows Kestrel. */
+  private readonly calf = new RayView();
+  private readonly penLife = new Graphics();
+  private calfPos = { x: 0, y: 0, facing: 1 };
   private readonly modules = new Container();
   private readonly weldSpark = new Graphics();
   private modSig = '';
@@ -362,6 +369,9 @@ export class EuropaScene {
     this.light.addChild(this.ventGlow, this.kinG, this.gates);
     this.drawDeep();
     this.light.addChild(this.ray.glow);
+    this.objects.addChild(this.calf.view, this.penLife);
+    this.light.addChild(this.calf.glow);
+    this.calf.view.visible = this.calf.glow.visible = false;
     for (const [i, x] of [9800, 12600].entries()) {
       const v = new RayView();
       this.objects.addChild(v.view);
@@ -457,6 +467,55 @@ export class EuropaScene {
       yv.view.addChild(sp);
     }
     this.tankSig = '-';
+  }
+
+  /** Where the ray pen hangs beside the hab, and its size. */
+  static readonly PEN = { dx: 300, dy: 40, w: 190, h: 130 };
+
+  /** The nearest wild floe ray to a point (for courting), and how far it is. */
+  nearestWildRay(x: number, y: number): { x: number; y: number; d: number } | null {
+    let best: { x: number; y: number; d: number } | null = null;
+    for (const w of this.wildRays) {
+      const d = Math.hypot(w.x - x, w.y - y);
+      if (!best || d < best.d) best = { x: w.x, y: w.y, d };
+    }
+    return best;
+  }
+
+  /** The egg case in the pen, the calf circling inside it, and the grown pack ray trailing Kestrel. */
+  private updateCalf(dt: number, t: number, save: SaveData, diver: { x: number; y: number; facing: number }): void {
+    const c = save.europa?.built.includes('pen') ? save.europa.ray?.calf : undefined;
+    const P = EuropaScene.PEN;
+    const px = LANDER.x + P.dx;
+    const py = ceilY(LANDER.x) + 30 + P.dy + P.h / 2;
+    const g = this.penLife.clear();
+    const show = c?.stage === 'calf' || c?.stage === 'grown';
+    this.calf.view.visible = this.calf.glow.visible = !!show;
+    if (c?.stage === 'egg') {
+      // A mermaid's-purse egg case, tethered to the pen's floor, faintly lit from inside.
+      const wob = Math.sin(t * 1.2) * 3;
+      g.roundRect(px - 26, py + 10 + wob, 52, 30, 12).fill({ color: 0x5a6a62 }).stroke({ color: 0x2a3430, width: 2 });
+      for (const sx of [-1, 1]) g.moveTo(px + sx * 26, py + 14 + wob).quadraticCurveTo(px + sx * 40, py + 4, px + sx * 46, py + 30).stroke({ color: 0x4a5a52, width: 2 });
+      g.ellipse(px, py + 25 + wob, 12, 6).fill({ color: 0xdff6ff, alpha: 0.25 + 0.15 * Math.sin(t * 2) + c.growth * 0.3 });
+      return;
+    }
+    if (!show) return;
+    if (c!.stage === 'calf') {
+      // Circling inside the pen, growing as it's fed.
+      const a = t * 0.6;
+      this.calfPos = { x: px + Math.cos(a) * (P.w / 2 - 50), y: py + Math.sin(a * 1.4) * (P.h / 2 - 34), facing: -Math.sin(a) >= 0 ? 1 : -1 };
+      this.calf.update(dt, { x: this.calfPos.x, y: this.calfPos.y, facing: this.calfPos.facing, pitch: 0, effort: 0.3, gear: [], size: 0.22 + 0.2 * c!.growth });
+      return;
+    }
+    // Grown: it follows a little behind Kestrel (out of the pen, all over Europa).
+    const tx = diver.x - diver.facing * 170;
+    const ty = diver.y + 60 + Math.sin(t * 0.7) * 20;
+    const k = 1 - Math.exp(-dt * 1.6);
+    if (Math.hypot(this.calfPos.x - tx, this.calfPos.y - ty) > 2000) this.calfPos = { x: tx, y: ty, facing: diver.facing };
+    const nx = this.calfPos.x + (tx - this.calfPos.x) * k;
+    const facing = Math.abs(nx - this.calfPos.x) > 0.3 ? Math.sign(nx - this.calfPos.x) : this.calfPos.facing;
+    this.calfPos = { x: nx, y: this.calfPos.y + (ty - this.calfPos.y) * k, facing };
+    this.calf.update(dt, { x: this.calfPos.x, y: this.calfPos.y, facing, pitch: 0, effort: 0.2, gear: [], size: 0.6 });
   }
 
   /** A supply pod from Earth starts its drop down the bore shaft. */
@@ -645,6 +704,7 @@ export class EuropaScene {
       }
     // The rays (Kestrel's and the wild ones).
     this.ray.applyArt(T);
+    this.calf.applyArt(T);
     for (const w of this.wildRays) w.view.applyArt(T);
     // The kin and their gates (on black, so they are drawn as added light).
     if (T.kin) for (let i = 0; i < 5; i++) this.light.addChild((this.kinSprites[i] = sprite(T.kin, 0.5, 0.5)));
@@ -1175,6 +1235,7 @@ export class EuropaScene {
     }
     this.ray.view.visible = this.ray.glow.visible = !!ray;
     if (ray) this.ray.update(dt, ray);
+    this.updateCalf(dt, t, save, diver);
     for (const w of this.wildRays) {
       w.x += w.dir * 60 * dt;
       if (w.x > FLOE_X1 - 300) w.dir = -1;
@@ -1417,6 +1478,24 @@ export class EuropaScene {
       const label = new Text({ text: 'CT-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
       label.anchor.set(0.5);
       label.position.set(cx, ty + T.h + 12);
+      label.alpha = alpha;
+      g.addChild(label);
+    }
+    if (building('pen')) {
+      // The ray pen: rime rings in a frame of woven fronds, hung beside the hab.
+      const alpha = e.built.includes('pen') ? 1 : 0.5;
+      const P = EuropaScene.PEN;
+      const cx = LANDER.x + P.dx;
+      const py = top + P.dy;
+      g.moveTo(LANDER.x + 140, py + 30).lineTo(cx - P.w / 2, py + 30).stroke({ color: BRASS, width: 5, alpha });
+      for (const sx of [-1, 1]) g.moveTo(cx + sx * (P.w / 2 - 10), py).lineTo(cx + sx * (P.w / 2 - 10), ceilY(cx + sx * (P.w / 2 - 10))).stroke({ color: 0x6a7a62, width: 3, alpha });
+      g.roundRect(cx - P.w / 2, py, P.w, P.h, 30).fill({ color: 0x9fd6e8, alpha: 0.08 * alpha }).stroke({ color: 0x7a8a6a, width: 3, alpha: 0.8 * alpha });
+      for (let k = 1; k < 6; k++) g.moveTo(cx - P.w / 2 + (k * P.w) / 6, py + 4).lineTo(cx - P.w / 2 + (k * P.w) / 6, py + P.h - 4).stroke({ color: 0x7a8a6a, width: 1.2, alpha: 0.45 * alpha });
+      for (const yy of [py + P.h * 0.35, py + P.h * 0.7]) g.moveTo(cx - P.w / 2 + 6, yy).lineTo(cx + P.w / 2 - 6, yy).stroke({ color: 0x7a8a6a, width: 1.2, alpha: 0.45 * alpha });
+      for (const yy of [py, py + P.h]) g.ellipse(cx, yy, P.w / 2 - 6, 6).stroke({ color: 0xdff4ff, width: 2.5, alpha: 0.7 * alpha });
+      const label = new Text({ text: 'RP-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
+      label.anchor.set(0.5);
+      label.position.set(cx, py + P.h + 12);
       label.alpha = alpha;
       g.addChild(label);
     }

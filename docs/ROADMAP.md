@@ -411,8 +411,10 @@ Proposed phases (each one or more sessions; check the order with Colin):
 2. **Cold-tank care, like Earth's:**
    - feeding and comfort (**built Nov 28**: fed, cold and company);
    - traits worth breeding for (**built Nov 28**: frost-blue, sea-green, radiant);
-   - a bigger tank for **floe ray calves** (a second ray, or a pack mount);
-   - Linnea's requests on Europa.
+   - **floe ray calves** (**built Nov 28**: a ray pen; courting a wild ray; the calf grows into a pack ray that carries 12 kg);
+   - Linnea's requests on Europa (**built Nov 28**: seven wishes, each paying Europa materials).
+
+   **Phase 2 is done.** Next is phase 3, a Europa production chain.
 3. **A Europa production chain:** pieces that turn rime, brine and fronds into parts (a rime kiln for cold-proof glass, a brine press, a frond loom), and the hab growing new rooms. This is Europa's version of Earth's press and factory.
 4. **Biome 4, the crystal caverns** (saved for later on Nov 27): caves in the ice shelf where the kin's song echoes, and where the kin lead next. New glyphs, a new creature, a song puzzle.
 5. **Biome 5, the plume fields:** where Europa's water vents up through the ice to space. Surfacing out on the ice, the Petrel's platform on Europa, and a second landing site.

@@ -1,6 +1,6 @@
-import { BRINE_POOLS, ceilY, DEAD_VENTS, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE } from '../world/europaTerrain';
+import { BRINE_POOLS, ceilY, DEAD_VENTS, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE } from '../world/europaTerrain';
 import { petrelComplete } from './petrel';
-import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from './state';
+import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, RAY_PACK_KG, type MaterialId, type SaveData } from './state';
 
 /**
  * Beyond Earth (Nov 27, 2026): Europa's rules. No drawing here.
@@ -61,7 +61,7 @@ export const EUROPA_SPOTS: EuropaSpot[] = (() => {
 
 /** The Choir kin's ice glyphs: read one (hold Collect) and the Petrel's core learns a Europa piece. */
 export interface Glyph {
-  id: 'still' | 'bell' | 'tank' | 'bladder' | 'crest' | 'gland';
+  id: 'still' | 'bell' | 'tank' | 'pen' | 'bladder' | 'crest' | 'gland';
   x: number;
   y: number;
   /** What it teaches: a piece for the hab, or a piece of gear for the floe ray. */
@@ -92,6 +92,14 @@ export const GLYPHS: Glyph[] = [
     module: 'tank',
     text: 'Rings carved round a hollow in the ice by the third pool, and inside them, very small, young moths and glasshorns curled in a bubble of still, cold water. The core draws it: a tank that keeps Europa’s water as cold as Europa, where its creatures can grow up and breed.',
   },
+  // The ray pen (Phase 2, Nov 28, 2026): raising a floe ray calf.
+  {
+    id: 'pen',
+    x: 13800,
+    y: floorY(13800) - 70,
+    module: 'pen',
+    text: 'At the far edge of the floe field, a glyph of two rays circling each other over a ring, and inside the ring a small one. The core draws it: a pen of woven fronds and rime, hung beside the hab, where a calf could hatch and grow.',
+  },
   // The floe ray's gear (Colin, Nov 27, 2026: unlocked one at a time, not all at once).
   {
     id: 'bladder',
@@ -116,7 +124,7 @@ export const GLYPHS: Glyph[] = [
   },
 ];
 
-export type EuropaModuleId = 'still' | 'bell' | 'tank';
+export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen';
 export interface EuropaModuleDef {
   id: EuropaModuleId;
   name: string;
@@ -150,6 +158,14 @@ export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
     job: 'A tank of Europa’s own water, kept as cold as the ocean outside, bolted beside the hab. Young caught in the specimen jar grow up in it, make materials, and breed.',
     cost: { rime: 5, brine: 2, frond: 4 },
     seconds: 50,
+  },
+  pen: {
+    id: 'pen',
+    name: 'Ray pen',
+    code: 'RP-1',
+    job: 'A pen of woven fronds and rime rings, hung beside the hab: room for a floe ray’s egg case to hatch and its calf to grow.',
+    cost: { rime: 6, brine: 4, frond: 6 },
+    seconds: 60,
   },
 };
 /** Where the air bell hangs once built. */
@@ -214,6 +230,125 @@ export interface RayData {
   learned: RayGearId[];
   gear: RayGearId[];
   growing?: { id: RayGearId; progress: number };
+  /** Phase 2 (Nov 28, 2026): a calf in the ray pen, from an egg case to a grown pack ray. */
+  calf?: RayCalf;
+}
+
+// ---- Floe ray calves (Phase 2, Nov 28, 2026) ----
+//
+// With the ray pen built, ride your ray up to a wild ray in the floe field and they court; an egg
+// case appears in the pen. It hatches, and the calf grows while it is fed (frost fronds). Grown, it
+// is a pack ray that follows Kestrel about Europa and carries some of the load: the bag holds more.
+export interface RayCalf {
+  stage: 'egg' | 'calf' | 'grown';
+  /** 0..1: the egg case towards hatching, then the calf towards grown. */
+  growth: number;
+  fedAt?: number;
+  lastTick: number;
+}
+/** Seconds of play: the egg case to hatching, the calf to grown (while fed). */
+export const CALF_HATCH = 10 * 60;
+export const CALF_GROW = 30 * 60;
+/** A feed for the calf: two frost fronds, lasting this long. */
+export const CALF_FEED_COST: Partial<Record<EuropaMat, number>> = { frond: 2 };
+export const CALF_FEED_LASTS = 20 * 60;
+/** What the grown pack ray carries for Kestrel (kg added to the bag's limits, anywhere on Europa). */
+export const RAY_PACK = RAY_PACK_KG;
+/** Wild floe rays glide over the floe field; your ray courts one there. */
+export const WILD_RAYS = { x0: FLOE_X0, x1: FLOE_X1 };
+
+export const calfFed = (save: SaveData): number => {
+  const c = save.europa?.ray?.calf;
+  return !c?.fedAt ? 0 : Math.max(0, 1 - (save.playSeconds - c.fedAt) / CALF_FEED_LASTS);
+};
+
+/** Ride your ray up to a wild one: they court, and an egg case appears in the pen. Returns why not, or null. */
+export function courtRays(save: SaveData): string | null {
+  const e = europaOf(save);
+  const r = e.ray;
+  if (!e.built.includes('pen')) return 'Nowhere for a calf yet: the glyphs may show a pen.';
+  if (!r?.riding) return 'Ride your floe ray up to the wild one.';
+  if (r.calf) return r.calf.stage === 'grown' ? 'Your pack ray is already grown.' : 'There is already a calf in the pen.';
+  r.calf = { stage: 'egg', growth: 0, lastTick: save.playSeconds };
+  return null;
+}
+
+/** Feed the calf (two frost fronds from the hab's stores). Returns why not, or null. */
+export function feedCalf(save: SaveData): string | null {
+  const c = save.europa?.ray?.calf;
+  if (!c || c.stage !== 'calf') return c?.stage === 'egg' ? 'The egg case needs no food: wait for it to hatch.' : 'There is no calf to feed.';
+  if (!canAfford(save, CALF_FEED_COST)) return 'The calf eats two frost fronds from the hab’s stores.';
+  pay(save, CALF_FEED_COST);
+  c.fedAt = save.playSeconds;
+  return null;
+}
+
+/** Run the calf on the play clock (in steps, so a feed running out mid-way counts). Returns what changed. */
+export function tickRayCalf(save: SaveData): 'hatched' | 'grown' | null {
+  const c = save.europa?.ray?.calf;
+  if (!c || c.stage === 'grown') return null;
+  const end = save.playSeconds;
+  let at = Math.max(c.lastTick, end - 12 * 3600);
+  let out: 'hatched' | 'grown' | null = null;
+  while (at < end) {
+    const dt = Math.min(30, end - at);
+    at += dt;
+    if (c.stage === 'egg') {
+      c.growth += dt / CALF_HATCH;
+      if (c.growth >= 1) {
+        c.stage = 'calf';
+        c.growth = 0;
+        out = 'hatched';
+      }
+    } else if (c.stage === 'calf') {
+      const fed = !c.fedAt ? 0 : Math.max(0, 1 - (at - c.fedAt) / CALF_FEED_LASTS);
+      if (fed <= 0.15) continue;
+      c.growth += dt / CALF_GROW;
+      if (c.growth >= 1) {
+        c.stage = 'grown';
+        c.growth = 1;
+        out = 'grown';
+        break;
+      }
+    }
+  }
+  c.lastTick = end;
+  return out;
+}
+export const hasPackRay = (save: SaveData): boolean => save.europa?.ray?.calf?.stage === 'grown';
+
+// ---- Linnea's requests on Europa (Phase 2, Nov 28, 2026) ----
+// From her jar in the hab, she asks to see things in the cold tank and the pen, one at a time;
+// each one met gives a bundle of Europa materials (she knows where the best patches are).
+export interface EuropaRequest {
+  id: string;
+  text: string;
+  met: (save: SaveData) => boolean;
+  reward: Partial<Record<EuropaMat, number>>;
+}
+const tankCs = (save: SaveData) => save.europa?.coldTank?.creatures ?? [];
+export const EUROPA_REQUESTS: EuropaRequest[] = [
+  { id: 'moths', text: 'Two grown rime moths in the cold tank. I want to see them flutter together.', met: (s) => tankCs(s).filter((c) => c.species === 'moth' && c.grown).length >= 2, reward: { frond: 3, brine: 2 } },
+  { id: 'trio', text: 'A grown glasshorn and a grown lantern krill in the tank, at the same time.', met: (s) => tankCs(s).some((c) => c.species === 'glasshorn' && c.grown) && tankCs(s).some((c) => c.species === 'krill' && c.grown), reward: { rime: 3, brine: 2 } },
+  { id: 'frost', text: 'A frost-blue one. Bred in the tank: the colour comes from the parents.', met: (s) => tankCs(s).some((c) => c.trait === 'frost'), reward: { rime: 4, frond: 2 } },
+  { id: 'green', text: 'A sea-green one, like the leads under Jupiter.', met: (s) => tankCs(s).some((c) => c.trait === 'green'), reward: { brine: 4, frond: 3 } },
+  { id: 'full', text: 'A full tank: six! It would look like a little ocean.', met: (s) => tankCs(s).length >= 6, reward: { rime: 5, brine: 3, frond: 3 } },
+  { id: 'radiant', text: 'A radiant one. They say their lights burn white.', met: (s) => tankCs(s).some((c) => c.trait === 'radiant'), reward: { rime: 6, brine: 4, frond: 4 } },
+  { id: 'calf', text: 'Your floe ray’s calf, grown up. I want to see two rays at the porthole!', met: (s) => hasPackRay(s), reward: { rime: 6, brine: 6, frond: 6 } },
+];
+/** Linnea's current request on Europa, or null once they are all done. */
+export function currentRequest(save: SaveData): EuropaRequest | null {
+  return EUROPA_REQUESTS[save.europa?.requestsDone ?? 0] ?? null;
+}
+/** Show her what she asked for: the reward goes into the hab's stores. Returns the reward, or why not. */
+export function claimRequest(save: SaveData): Partial<Record<EuropaMat, number>> | string {
+  const r = currentRequest(save);
+  if (!r) return 'Linnea has nothing more to ask for now.';
+  if (!r.met(save)) return 'Not yet.';
+  const e = europaOf(save);
+  for (const [k, n] of Object.entries(r.reward) as [EuropaMat, number][]) e.stores[k] += n;
+  e.requestsDone = (e.requestsDone ?? 0) + 1;
+  return r.reward;
 }
 
 /** Fuel for one trip home, before and after the Brine still. */
@@ -294,6 +429,8 @@ export interface EuropaData {
   coldTank?: ColdTank;
   /** A young Europa creature in the specimen jar, on its way to the cold tank. */
   jar?: TankSpecies;
+  /** Linnea's requests met (Phase 2). */
+  requestsDone?: number;
 }
 
 // ---- The cold tank (Colin, Nov 28, 2026) ----
@@ -924,7 +1061,7 @@ export function linneaEuropa(save: SaveData): string[] {
     if (lit >= DEAD_VENTS.length) return ['They’re singing so brightly now! I can feel it in the hab.', 'And they left a ring of light by the hab: a way down to them, any time.'];
     if (!e.built.includes('still')) return ['The kin need kindling cores, and the still makes them.', 'Build the Brine still on the hab first.'];
     if (lit === 0) return ['The nearest cold vent needs one kindling core.', 'Make one at the console, then carry it down to them.'];
-    return [`${lit} of ${DEAD_VENTS.length} vents burning! The kin are brighter already.`, 'The far ones want Earth’s vent ore too. Bring some in your dive bag next time you visit home.'];
+    return [`${lit} of ${DEAD_VENTS.length} vents burning! The kin are brighter already.`, 'The far ones want Earth’s vent ore too. Send for some on the supply line, or carry it in your dive bag.'];
   }
   if (e.scans.includes('eu_deep')) return ['You found warm water down there? And lights, like the Choir?', 'Go and sing to them. I think they’re waiting.'];
   // The floe ray comes first once she has seen it.
