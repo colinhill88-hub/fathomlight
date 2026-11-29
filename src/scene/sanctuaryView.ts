@@ -4,7 +4,12 @@ import type { WorldArt } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import type { BaseLayout } from '../game/base';
 import {
+  breedMinutes,
   breedPairInTank,
+  chosenPair,
+  contentment,
+  hatcheries,
+  SPECIES_ORDER,
   creatureName,
   creaturesIn,
   decorSlots,
@@ -32,6 +37,8 @@ import type { CreatureData, DecorId, MaterialId, PlantId, SaveData } from '../ga
 import { MATERIALS } from '../game/state';
 import { COLOURS, PATTERNS, traitsOf } from '../game/traits';
 import { drawDecor } from '../world/tankDecor';
+import { happyColour, happyRing } from '../ui/happyRing';
+import { icon } from '../ui/icons';
 import { drawPlant } from '../world/tanklife';
 
 /**
@@ -294,31 +301,31 @@ export class SanctuaryView {
     this.hudEl.innerHTML = `
       <div class="sanct-top">
         <div class="sanct-title-card">
-          <div class="sanct-eyebrow">GRAND SANCTUARY TANK</div>
+          <div class="sanct-eyebrow">Grand Sanctuary tank</div>
           <div class="sanct-stats" data-role="stats"></div>
         </div>
         <div class="sanct-actions">
-          <button type="button" class="sanct-btn" data-act="chime" title="Ring the Sanctuary Chime Bell to light up your fish in harmony">🔔 Chime</button>
-          <button type="button" class="sanct-btn" data-act="night" title="Toggle Day / Bioluminescent Night">🌙 Night Glow</button>
-          <button type="button" class="sanct-btn" data-act="zen" title="Hide UI for full-screen Zen observation (H)">📷 Zen</button>
-          <button type="button" class="sanct-btn" data-act="gather" title="Bring creatures from all tanks into this Sanctuary" hidden>🐠 Gather All</button>
-          <button type="button" class="sanct-btn" data-act="classic" title="Toggle Habitat Console (Roster, Harmony, Feed, Jar & Release)">📋 Hab Console</button>
-          <button type="button" class="sanct-btn sanct-close" data-act="close" title="Return to base (Esc)">✕ Exit</button>
+          <button type="button" class="sanct-btn" data-act="chime" title="Ring the Sanctuary Chime Bell to light up your fish in harmony">${icon('chime')}<span>Chime</span></button>
+          <button type="button" class="sanct-btn" data-act="night" title="Toggle Day / Bioluminescent Night">${icon('moon')}<span>Night glow</span></button>
+          <button type="button" class="sanct-btn" data-act="zen" title="Hide UI for full-screen Zen observation (H)">${icon('zen')}<span>Zen</span></button>
+          <button type="button" class="sanct-btn" data-act="gather" title="Bring creatures from all tanks into this Sanctuary" hidden>${icon('gather')}<span>Gather all</span></button>
+          <button type="button" class="sanct-btn" data-act="classic" title="Toggle Habitat Console (Roster, Harmony, Feed, Jar & Release)">${icon('console')}<span>Console</span></button>
+          <button type="button" class="sanct-btn sanct-close" data-act="close" title="Return to base (Esc)">${icon('exit')}<span>Exit</span></button>
         </div>
       </div>
-      <button type="button" class="sanct-zen-exit" data-act="zen" hidden>👁 Show HUD (H)</button>
+      <button type="button" class="sanct-zen-exit" data-act="zen" hidden>${icon('zen')}<span>Show HUD (H)</span></button>
       <div class="sanct-locks" data-role="locks"></div>
       <div class="sanct-inspector" data-role="inspector" hidden></div>
       <div class="sanct-bottom">
         <div class="sanct-scrub-meter" data-role="scrub-bar" hidden></div>
         <div class="sanct-tray" data-role="tray" hidden></div>
         <div class="sanct-toolbar">
-          <button type="button" class="sanct-tool active" data-tool="play">🫧 Feed</button>
-          <button type="button" class="sanct-tool" data-tool="lure">🎣 Play</button>
-          <button type="button" class="sanct-tool" data-tool="scrub">🧽 Scrub Glass</button>
-          <button type="button" class="sanct-tool" data-tool="breed">💞 Pair &amp; Breed</button>
-          <button type="button" class="sanct-tool" data-tool="decor">⚓ Decor</button>
-          <button type="button" class="sanct-tool" data-tool="flora">🌿 Flora</button>
+          <button type="button" class="sanct-tool active" data-tool="play">${icon('feed')}<span>Feed</span></button>
+          <button type="button" class="sanct-tool" data-tool="lure">${icon('lure')}<span>Play</span></button>
+          <button type="button" class="sanct-tool" data-tool="scrub">${icon('scrub')}<span>Scrub glass</span></button>
+          <button type="button" class="sanct-tool" data-tool="breed">${icon('breed')}<span>Pair &amp; breed</span></button>
+          <button type="button" class="sanct-tool" data-tool="decor">${icon('decor')}<span>Decor</span></button>
+          <button type="button" class="sanct-tool" data-tool="flora">${icon('flora')}<span>Flora</span></button>
           <span class="sanct-hint" data-role="hint">Click water to toss treats · Click eggs to warm &amp; hatch</span>
         </div>
       </div>
@@ -649,6 +656,12 @@ export class SanctuaryView {
       const unlocked = !!wingBy.get(d.wing)?.unlocked;
       if (d.tier !== 'floor') {
         const tex = shelfArt[shelfKeyByWing[d.wing]];
+        // A natural rock pillar holds each bowl up from the seabed (drawn first, so the bowl sits on it).
+        const bowlH = tex ? (tex.height * (d.w * 1.24)) / Math.max(1, tex.width) : 30;
+        const pillar = new Graphics();
+        this.drawPillar(pillar, x, y + bowlH * 0.5, this.floorY(x) + 10, d.w, ledgeStyle[d.wing], d.id.length * 7 + d.nx * 31);
+        pillar.alpha = unlocked ? 0.97 : 0.34;
+        this.shelfLayer.addChild(pillar);
         if (tex) {
           const spr = new Sprite(tex);
           spr.anchor.set(0.5, 0.06);
@@ -702,12 +715,34 @@ export class SanctuaryView {
       if (wing.unlocked) continue;
       const x0 = w * wing.u0;
       const ww = w * (wing.u1 - wing.u0);
-      vl.rect(x0, 0, ww, h).fill({ color: 0x141d22, alpha: 0.68 });
-      vl.moveTo(x0, 14).lineTo(x0, h - 14).stroke({ color: 0x8aa0a4, width: 1.5, alpha: 0.25 });
+      // A curtain of drifting silt (Colin, Nov 29, 2026: prettier than a flat dark box). Feathered
+      // edges where it meets the open water, lit from above, deepening toward the seabed.
+      const open = (u: number) => this.wings.some((o) => o.unlocked && (Math.abs(o.u1 - u) < 1e-6 || Math.abs(o.u0 - u) < 1e-6));
+      const featherL = open(wing.u0) ? 90 : 0;
+      const featherR = open(wing.u1) ? 90 : 0;
+      const bands = 18;
+      for (let i = 0; i < bands; i++) {
+        const t = i / (bands - 1);
+        const yy = (h * i) / bands;
+        const col = this.lerpHex(0x3f6a6a, 0x16242a, t);
+        const a = 0.5 + t * 0.24;
+        const strips = 9;
+        for (let k = 0; k < strips; k++) {
+          // The curtain thins toward any edge that meets open water.
+          const fl = featherL * (1 - k / strips);
+          const fr = featherR * (1 - k / strips);
+          vl.rect(x0 + fl, yy, ww - fl - fr, h / bands + 1).fill({ color: col, alpha: (a / strips) * 1.6 });
+        }
+      }
+      // Soft folds in the silt, like light through a hanging veil.
+      for (let k = 0; k < 5; k++) {
+        const fx0 = x0 + featherL + ((ww - featherL - featherR) * (k + 0.5)) / 5;
+        vl.moveTo(fx0, 0).bezierCurveTo(fx0 + 18, h * 0.3, fx0 - 22, h * 0.6, fx0 + 8, h).stroke({ color: 0x9cc4c0, width: 14, alpha: 0.035 });
+      }
       const leftPct = ((wing.u0 + wing.u1) / 2) * 100;
       plaques.push(`
         <div class="sanct-lock-plaque" style="left:${leftPct.toFixed(1)}%">
-          <div class="sanct-lock-tag">🔒 UNCHARTED WING</div>
+          <div class="sanct-lock-tag">${icon('lock')} Uncharted wing</div>
           <strong>${wing.name}</strong>
           <span>${wing.hint}</span>
         </div>
@@ -721,7 +756,85 @@ export class SanctuaryView {
     vg.rect(0, h - 12, w, 12).fill({ color: 0x081316, alpha: 0.78 });
     vg.rect(0, 0, 12, h).fill({ color: 0x081316, alpha: 0.78 });
     vg.rect(w - 12, 0, 12, h).fill({ color: 0x081316, alpha: 0.78 });
-    vg.roundRect(10, 10, w - 20, h - 20, 14).stroke({ color: 0x9e7d3a, width: 2.4, alpha: 0.62 });
+    vg.roundRect(10, 10, w - 20, h - 20, 12).stroke({ color: 0xece8df, width: 1, alpha: 0.14 });
+  }
+
+  /**
+   * A weathered rock pillar from the seabed up under a ledge (Colin, Nov 29, 2026: the bowls
+   * shouldn't float). Tapered and leaning a little, with a flared, scree-strewn root, lit from
+   * the upper left like the painted backdrop, with strata, barnacles and a tuft of growth.
+   */
+  private drawPillar(g: Graphics, x: number, top: number, bottom: number, w: number, st: { body: number; rim: number; shade: number }, seed: number): void {
+    if (bottom - top < 12) return;
+    const rnd = (k: number) => {
+      const v = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const hTop = w * (0.2 + rnd(1) * 0.06);
+    const hBot = w * (0.3 + rnd(2) * 0.08);
+    const lean = (rnd(3) - 0.5) * w * 0.25;
+    const steps = 14;
+    const left: number[] = [];
+    const right: number[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const yy = top + (bottom - top) * t;
+      // Narrow waist a third of the way down; it widens into the root at the bottom.
+      const waist = 1 - 0.22 * Math.sin(t * Math.PI * 0.9);
+      const flare = t > 0.78 ? Math.pow((t - 0.78) / 0.22, 2) * w * 0.32 : 0;
+      const half = (hTop + (hBot - hTop) * t) * waist + flare;
+      const cx = x + lean * (1 - t);
+      const jl = (rnd(10 + i) - 0.5) * 7;
+      const jr = (rnd(40 + i) - 0.5) * 7;
+      left.push(cx - half + jl, yy);
+      right.unshift(cx + half + jr, yy);
+    }
+    const outline = [...left, ...right];
+    g.poly(outline).fill({ color: st.body });
+    // Shade the right side (the backdrop's light comes from the upper left).
+    const shade: number[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const lx = left[i * 2];
+      const rx = right[(steps - i) * 2];
+      shade.push(lx + (rx - lx) * 0.55, left[i * 2 + 1]);
+    }
+    for (let i = steps; i >= 0; i--) shade.push(right[(steps - i) * 2], right[(steps - i) * 2 + 1]);
+    g.poly(shade).fill({ color: st.shade, alpha: 0.55 });
+    // A lit rim down the left edge.
+    g.moveTo(left[0] + 3, left[1]);
+    for (let i = 1; i <= steps; i++) g.lineTo(left[i * 2] + 3, left[i * 2 + 1]);
+    g.stroke({ color: st.rim, width: 2.5, alpha: 0.42, cap: 'round' });
+    // Strata: soft bands across the stone.
+    for (let k = 0; k < 6; k++) {
+      const t = 0.12 + k * 0.14 + rnd(70 + k) * 0.05;
+      const i = Math.min(steps, Math.round(t * steps));
+      const yy = left[i * 2 + 1];
+      const lx = left[i * 2];
+      const rx = right[(steps - i) * 2];
+      g.moveTo(lx + 4, yy).quadraticCurveTo((lx + rx) / 2, yy + 4 + rnd(80 + k) * 4, rx - 4, yy - 2).stroke({ color: st.shade, width: 1.6, alpha: 0.35 });
+    }
+    g.poly(outline).stroke({ color: 0x0b171a, width: 1.4, alpha: 0.32 });
+    // Barnacles and a tuft of growth, and scree at the root.
+    for (let k = 0; k < 7; k++) {
+      const i = 2 + Math.floor(rnd(100 + k) * (steps - 3));
+      const lx = left[i * 2];
+      const rx = right[(steps - i) * 2];
+      const bx = lx + (rx - lx) * (0.15 + rnd(120 + k) * 0.7);
+      const by = left[i * 2 + 1] + rnd(140 + k) * 6;
+      g.circle(bx, by, 1.6 + rnd(160 + k) * 1.8).fill({ color: 0xd8d2bc, alpha: 0.5 }).stroke({ color: 0x0b171a, width: 0.8, alpha: 0.4 });
+    }
+    const tuftY = top + (bottom - top) * (0.3 + rnd(5) * 0.3);
+    const tuftX = x + lean * 0.5 - hTop * 0.6;
+    for (let k = 0; k < 4; k++) {
+      const a = -Math.PI / 2 - 0.9 + k * 0.45;
+      g.moveTo(tuftX, tuftY).quadraticCurveTo(tuftX + Math.cos(a) * 10 - 6, tuftY + Math.sin(a) * 10, tuftX + Math.cos(a) * 18, tuftY + Math.sin(a) * 18)
+        .stroke({ color: 0x7cb888, width: 2, alpha: 0.6, cap: 'round' });
+    }
+    for (let k = 0; k < 6; k++) {
+      const sx = x - hBot * 1.6 + rnd(200 + k) * hBot * 3.2;
+      const r = 3 + rnd(220 + k) * 5;
+      g.ellipse(sx, bottom - 6 - rnd(240 + k) * 4, r * 1.3, r * 0.8).fill({ color: k % 2 ? st.body : st.shade, alpha: 0.9 }).stroke({ color: 0x0b171a, width: 1, alpha: 0.4 });
+    }
   }
 
   private syncTankContents(force = false): void {
@@ -986,7 +1099,10 @@ export class SanctuaryView {
     }
 
     // The Play tray's counts change as creatures rest; refresh it now and then.
-    if (this.tool === 'lure' && Math.floor(this.time) !== Math.floor(this.time - dt)) this.renderLureTray();
+    if (Math.floor(this.time / 2) !== Math.floor((this.time - dt) / 2)) {
+      if (this.tool === 'lure') this.renderLureTray();
+      else if (this.tool === 'breed') this.renderBreedTray();
+    }
     // Kestrel's lure follows the pointer (on touch screens, only while a finger is down).
     const lureWas = this.lure.on;
     this.lure.on = this.tool === 'lure' && this.pointer.active && (this.pointer.down || this.pointerMouse);
@@ -1195,7 +1311,20 @@ export class SanctuaryView {
       const by = this.floorY(bx) - u * (h * 0.82);
       fx.circle(bx, by, 1.8 + (i % 3) * 1.1).stroke({ color: 0xdaf8f2, width: 1, alpha: Math.sin(u * Math.PI) * 0.35 });
     }
-    // Advance Bubble Rings, Current Swirls, and Resonance Chime Waves!
+    // Silt drifting slowly down through the curtains over the uncharted wings.
+    for (const wing of this.wings) {
+      if (wing.unlocked) continue;
+      const x0 = w * wing.u0;
+      const ww = w * (wing.u1 - wing.u0);
+      for (let i = 0; i < 26; i++) {
+        const seed = i * 37.7 + wing.u0 * 100;
+        const u = (this.time * (0.012 + (i % 5) * 0.004) + seed * 0.013) % 1;
+        const mx = x0 + ((seed * 7.3) % ww) + Math.sin(this.time * 0.6 + seed) * 10;
+        const my = u * h;
+        fx.circle(mx, my, 1.2 + (i % 3) * 0.8).fill({ color: 0xcfe2dc, alpha: Math.sin(u * Math.PI) * 0.32 });
+      }
+    }
+    // Advance Bubble Rings and Resonance Chime Waves!
     const keptRings: BubbleRing[] = [];
     for (const rg of this.rings) {
       rg.life -= dt;
@@ -1304,6 +1433,21 @@ export class SanctuaryView {
       }
     }
 
+    // Pair & Breed: a soft pink thread between each courting pair.
+    if (this.tool === 'breed' && this.save && this.activeTankId !== null) {
+      for (const sp of SPECIES_ORDER) {
+        const pair = chosenPair(this.save, this.activeTankId, sp);
+        if (!pair) continue;
+        const a = this.swimmers.find((q) => q.data.id === pair[0].id);
+        const b = this.swimmers.find((q) => q.data.id === pair[1].id);
+        if (!a || !b) continue;
+        const mx = (a.x + b.x) / 2;
+        const my = Math.min(a.y, b.y) - 40;
+        fx.moveTo(a.x, a.y).quadraticCurveTo(mx, my, b.x, b.y).stroke({ color: 0xffa6be, width: 2, alpha: 0.5 });
+        fx.circle(mx, (a.y + b.y) / 2 - 20 + Math.sin(this.time * 3) * 3, 4).fill({ color: 0xffb8c6, alpha: 0.85 });
+      }
+    }
+
     // Kestrel's lure: a brass bob with a glowing glass bead on a fine line from above, and each chaser's progress.
     if (this.lure.on) {
       const lx = this.lure.x;
@@ -1348,9 +1492,13 @@ export class SanctuaryView {
     // Subtle selection ring around inspected creature or dragged decoration.
     if (this.selectedFishId !== null) {
       const sel = this.swimmers.find((s) => s.data.id === this.selectedFishId);
-      if (sel) {
-        const r = 34 + Math.sin(this.time * 5) * 3;
-        fx.circle(sel.x, sel.y, r).stroke({ color: 0xffe08a, width: 2, alpha: 0.75 });
+      if (sel && this.save) {
+        // The selected creature's happiness ring, as in the console and the inspector.
+        const r = 34 + Math.sin(this.time * 5) * 2;
+        const v = sel.data.stage === 'egg' ? 1 : contentment(this.save, sel.data).value;
+        const col = v >= 0.85 ? 0xa9c7a1 : v >= 0.5 ? 0xd8c9a6 : 0xdc9a7e;
+        fx.circle(sel.x, sel.y, r).stroke({ color: 0xffffff, width: 3, alpha: 0.16 });
+        fx.moveTo(sel.x, sel.y - r).arc(sel.x, sel.y, r, -Math.PI / 2, -Math.PI / 2 + v * Math.PI * 2).stroke({ color: col, width: 3, alpha: 0.9, cap: 'round' });
       }
     }
     if (this.draggingDecor) {
@@ -1378,24 +1526,21 @@ export class SanctuaryView {
 
   private refreshHud(): void {
     if (!this.save || !this.layout || this.activeTankId === null) return;
-    const td = tankDataFor(this.save, this.activeTankId);
     const list = creaturesIn(this.save, this.activeTankId);
     const eggs = list.filter((c) => c.stage === 'egg').length;
     const h = tankHarmony(this.save, this.activeTankId);
     const stars = '★'.repeat(h.stars) + '☆'.repeat(Math.max(0, 5 - h.stars));
-    const waterPct = Math.round(td.water * 100);
     this.topStatsEl.innerHTML = `
-      <span class="sanct-stars" title="Ecosystem Harmony">${stars}</span>
+      <span class="sanct-stars" title="Harmony: the tank's score">${stars}</span>
       <span>${list.length - eggs} creature${list.length - eggs === 1 ? '' : 's'}${eggs > 0 ? ` · ${eggs} egg${eggs === 1 ? '' : 's'}` : ''}</span>
-      <span>Water ${waterPct}%</span>
-      <span>${this.activePlants(td).length}/5 flora</span>
+      ${h.nextTip ? `<span class="sanct-tip">${h.nextTip}</span>` : ''}
     `;
     const otherFish = this.save.creatures.filter((c) => c.tank !== this.activeTankId).length;
     const gatherBtn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="gather"]')!;
     gatherBtn.hidden = otherFish === 0;
-    if (otherFish > 0) gatherBtn.textContent = `🐠 Gather All (${otherFish})`;
+    if (otherFish > 0) gatherBtn.innerHTML = `${icon('gather')}<span>Gather all (${otherFish})</span>`;
     const nightBtn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="night"]')!;
-    nightBtn.textContent = this.nightMode ? '☀ Day Light' : '🌙 Night Glow';
+    nightBtn.innerHTML = this.nightMode ? `${icon('sun')}<span>Daylight</span>` : `${icon('moon')}<span>Night glow</span>`;
   }
 
   private socketOccupied(sk: DecorSocket, ignoreId?: DecorId): boolean {
@@ -1467,7 +1612,7 @@ export class SanctuaryView {
     if (!show) return;
     const pct = this.cleanPercent();
     this.scrubBarEl.innerHTML = `
-      <span>🧽 ${this.algae.length ? 'Glass Cleanliness' : 'The glass is spotless'}</span>
+      <span>${icon('scrub')} ${this.algae.length ? 'Clean glass' : 'The glass is spotless'}</span>
       <div class="sanct-scrub-track"><i style="width:${pct}%"></i></div>
       <strong>${pct}%</strong>
     `;
@@ -1505,14 +1650,14 @@ export class SanctuaryView {
   }
 
   private renderTreatTray(): void {
-    const opts: { id: TreatKind; label: string; tip: string }[] = [
-      { id: 'flakes', label: '🌾 Kelp Flakes', tip: 'Everyday meal for all species' },
-      { id: 'growth', label: '🌱 Growth Pellets', tip: 'Helps young creatures grow faster' },
-      { id: 'shimmer', label: '✨ Shimmer Spores', tip: 'Boosts Radiant & rare breeding odds' },
-      { id: 'mineral', label: '🪨 Mineral Grit', tip: 'Triggers bonus material output' },
+    const opts: { id: TreatKind; icon: string; label: string; tip: string }[] = [
+      { id: 'flakes', icon: 'flakes', label: 'Kelp flakes', tip: 'The everyday meal' },
+      { id: 'growth', icon: 'growth', label: 'Growth pellets', tip: 'Young creatures grow faster (once every 90 s each)' },
+      { id: 'shimmer', icon: 'shimmer', label: 'Shimmer spores', tip: 'Better odds of rare young for a while (once every 90 s each)' },
+      { id: 'mineral', icon: 'grit', label: 'Mineral grit', tip: 'Grown creatures make their next material sooner (once every 90 s each)' },
     ];
     this.trayEl.innerHTML = opts.map((o) =>
-      `<button type="button" class="sanct-chip ${this.treat === o.id ? 'on' : ''}" data-treat="${o.id}" title="${o.tip}">${o.label}</button>`
+      `<button type="button" class="sanct-chip ${this.treat === o.id ? 'on' : ''}" data-treat="${o.id}" title="${o.tip}">${icon(o.icon)}<span>${o.label}</span></button>`
     ).join('');
   }
 
@@ -1538,9 +1683,10 @@ export class SanctuaryView {
       this.trayEl.hidden = true;
     } else if (this.tool === 'breed') {
       hint.textContent = this.breedFirstId !== null
-        ? 'Now click a second grown creature of the same species to start their courtship dance!'
-        : 'Click two grown, well-fed creatures of the same species to pair them and lay an egg right in the tank';
-      this.trayEl.hidden = true;
+        ? 'Now pick a second grown creature of the same species to court it.'
+        : 'Pick two grown, well-fed creatures of the same species. They court, and lay an egg here after the breeding time.';
+      this.renderBreedTray();
+      this.trayEl.hidden = false;
     } else if (this.tool === 'decor') {
       hint.textContent = 'Drag decor to snap onto glowing rock ledges & seabed tiers · Right-click a piece to flip';
       this.renderDecorTray();
@@ -1556,6 +1702,18 @@ export class SanctuaryView {
     this.hintTimer = window.setTimeout(() => hint.classList.remove('flash'), 5000);
   }
 
+  /** The Pair & Breed tray: each courting pair and how long until its egg. */
+  private renderBreedTray(): void {
+    if (!this.save || !this.layout || this.activeTankId === null) return;
+    const hatch = hatcheries(this.layout).length > 0;
+    const rows = SPECIES_ORDER.map((sp) => {
+      const pair = chosenPair(this.save!, this.activeTankId!, sp);
+      if (!pair) return '';
+      return `<span class="sanct-lure-stat">${icon('breed')} <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: egg in about ${breedMinutes(this.save!, this.activeTankId!, sp, hatch)} min</span>`;
+    }).filter(Boolean);
+    this.trayEl.innerHTML = rows.length ? rows.join('') : '<div class="sanct-tray-empty">No courting pairs yet.</div>';
+  }
+
   /** The Play tool's tray: who knows Kestrel, and who has the energy to play. */
   private renderLureTray(): void {
     if (!this.save || this.activeTankId === null) return;
@@ -1563,7 +1721,7 @@ export class SanctuaryView {
     const knows = here.filter((c) => (c.bond ?? 0) >= KNOWS_KESTREL).length;
     const ready = here.filter((c) => playWait(this.save!, c) <= 0).length;
     this.trayEl.innerHTML = here.length
-      ? `<span class="sanct-lure-stat">♥ <b>${knows}</b> of ${here.length} know Kestrel</span><span class="sanct-lure-stat">🎣 <b>${ready}</b> ready to play</span>`
+      ? `<span class="sanct-lure-stat">♥ <b>${knows}</b> of ${here.length} know Kestrel</span><span class="sanct-lure-stat">${icon('lure')} <b>${ready}</b> ready to play</span>`
       : '<div class="sanct-tray-empty">No one here to play with yet.</div>';
   }
 
@@ -1624,6 +1782,7 @@ export class SanctuaryView {
     const tr = traitsOf(c);
     const col = COLOURS[c.species][tr.colour];
     const pat = PATTERNS[c.species][tr.pattern];
+    const mood = this.save && c.stage !== 'egg' ? contentment(this.save, c) : null;
     this.inspectorEl.hidden = false;
     this.inspectorEl.innerHTML = `
       <div class="sanct-insp-head">
@@ -1632,10 +1791,10 @@ export class SanctuaryView {
         <button type="button" class="sanct-insp-x" data-act="insp-close">✕</button>
       </div>
       <div class="sanct-insp-sub">${col}, ${pat}${tr.radiant ? ' · ✨ Radiant' : ''}${tr.choir ? ' · ✦ Choir-touched' : ''}</div>
-      <div class="sanct-insp-bars">Fed ${Math.round(c.fed * 100)}% · Comfort ${Math.round(c.comfort * 100)}% · Trust ${Math.round((c.bond ?? 0) * 100)}%${(c.bond ?? 0) >= KNOWS_KESTREL ? ' ♥' : ''}</div>
+      ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
       ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">${playWait(this.save, c) > 0 ? `Resting after play (${playWait(this.save, c)} s)` : 'Ready to play'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
       <div class="sanct-insp-btns">
-        <button type="button" class="sanct-chip" data-act="treat">🍤 Hand-Feed Treat</button>
+        <button type="button" class="sanct-chip" data-act="treat">${icon('treat')}<span>Hand-feed a treat</span></button>
       </div>
     `;
   }
@@ -1811,7 +1970,7 @@ export class SanctuaryView {
             this.shineSweep = 1;
             sparkleTank(this.save, this.activeTankId);
             this.spawnPops(this.cssW * 0.5, this.cssH * 0.45, 28, 0xffe490);
-            this.hooks.onToast('✨ Sparkling clean! The water will stay clean twice as long for 10 minutes.');
+            this.hooks.onToast('Sparkling clean! The water will stay clean twice as long for 10 minutes.');
             this.hooks.onSound('pickup');
           }
           this.hooks.onSave();
@@ -1879,7 +2038,7 @@ export class SanctuaryView {
           const res = warmEggInTank(this.save, sw.data.id);
           if (res.hatched && res.egg) {
             this.spawnPops(sw.x, sw.y - 8, 22, 0x9ef5d0);
-            this.hooks.onToast(`🎉 A young ${SPECIES[res.egg.species].name.toLowerCase()} hatched right in the Sanctuary!`);
+            this.hooks.onToast(`A young ${SPECIES[res.egg.species].name.toLowerCase()} hatched right in the Sanctuary!`);
             this.hooks.onSound('pickup');
           } else {
             this.spawnPops(sw.x, sw.y - 6, 9, 0xffe28a);
@@ -1920,7 +2079,7 @@ export class SanctuaryView {
             const cy = Math.min(this.cssH * 0.62, firstSw ? (firstSw.y + sw.y) / 2 : sw.y);
             this.courtship = { idA: firstSw?.data.id ?? sw.data.id, idB: sw.data.id, cx, cy, t: 0, dur: 2.3 };
             this.spawnPops(cx, cy, 16, 0xffb8c6);
-            this.hooks.onToast(`💞 Courtship dance! A ${SPECIES[res.egg.species].eggName} has been laid — click it to warm & hatch!`);
+            this.hooks.onToast(`${creatureName(firstSw?.data ?? sw.data)} and ${creatureName(sw.data)} are courting. Their ${SPECIES[res.species].eggName} will be laid here in about ${res.minutes} min.`);
             this.hooks.onSound('pickup');
             this.hooks.onSave();
             this.syncTankContents(true);

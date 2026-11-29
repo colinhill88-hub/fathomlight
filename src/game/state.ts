@@ -245,6 +245,8 @@ export interface TankData {
   tonicUntil?: number;
   /** Tank refinement (Nov 29, 2026): playSeconds until scrubbed glass stops slowing the dirt (Scrub Glass to 100%). */
   sparkleUntil?: number;
+  /** Tank refinement 2 (Nov 29, 2026): pairs chosen with Pair & Breed, by species. They court, and lay on the breeding timer. */
+  pairs?: Partial<Record<SpeciesId, [number, number]>>;
 }
 
 /** Phase 20 + Research Exchange: tank decorations, earned from the book, Linnea, or the Supply Buoy. */

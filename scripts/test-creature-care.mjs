@@ -346,6 +346,39 @@ export async function runCreatureCareChecks(server) {
     const plain = 1 - save.tankData[2].water;
     assert.ok(Math.abs(sparkled * 2 - plain) < 1e-6, `Sparkling glass halves the dirt (${sparkled} vs ${plain})`);
   }
+
+  // ---- Pair & Breed takes the breeding time (Nov 29, 2026) ----
+  {
+    const { save } = base();
+    const layout = new BaseLayout([{ id: 2, kind: 'gtank', gx: 4, gy: 0, rot: 0 }]);
+    layout.powered.add(2);
+    save.tankData[2] = { water: 1, plant: 'coral' };
+    const mk = () => {
+      const c = { id: save.nextCreatureId++, species: 'glowfin', tank: 2, stage: 'grown', growth: 0, fed: 1, comfort: 1, sickness: 0, make: 0 };
+      save.creatures.push(c);
+      return c;
+    };
+    const [a, b, c3] = [mk(), mk(), mk()];
+    const eggs = () => save.creatures.filter((x) => x.stage === 'egg');
+    const r = care.breedPairInTank(save, 2, a.id, b.id);
+    assert.ok(r.ok && r.minutes >= Math.floor(care.BREED_SECONDS / 60) - 1, `Pairing gives the full breeding time (${r.minutes} min)`);
+    assert.equal(eggs().length, 0, 'No egg straight away');
+    const feedAll = () => { for (const x of save.creatures) { x.fed = 1; x.comfort = 1; } save.tankData[2].water = 1; };
+    for (let t = 0; t < care.BREED_SECONDS - 30; t += 30) { feedAll(); care.tickCare(save, layout, 30); }
+    assert.equal(eggs().length, 0, 'Still courting before the time is up');
+    for (let t = 0; t < 90; t += 30) { feedAll(); care.tickCare(save, layout, 30); }
+    const laid = save.creatures.filter((x) => x.parents);
+    assert.equal(laid.length, 1, 'One egg once the breeding time has passed (even without a Creature room)');
+    assert.deepEqual(laid[0].parents, [care.creatureName(a), care.creatureName(b)], 'From the chosen pair');
+    // Re-pairing doesn't reset the clock or lay early.
+    const before = save.tankData[2].breed.glowfin;
+    care.breedPairInTank(save, 2, a.id, c3.id);
+    assert.equal(save.tankData[2].breed.glowfin, before);
+    // A pair that's split up stops courting.
+    save.creatures = save.creatures.filter((x) => x.id !== c3.id);
+    care.tickCare(save, layout, 1);
+    assert.equal(save.tankData[2].pairs?.glowfin, undefined);
+  }
 }
 
 // Run on its own: node scripts/test-creature-care.mjs (it also runs inside test-progression.mjs).

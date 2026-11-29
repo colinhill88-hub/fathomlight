@@ -20,6 +20,7 @@ import {
   putInJar,
   careForAll,
   contentment,
+  KNOWS_KESTREL,
   decorSlots,
   handFeed,
   handFeedWait,
@@ -40,6 +41,7 @@ import { creatureMilestone } from '../game/discovery';
 import { TRAY_CAP, trayCount, TROUGH_CAP, whorlMult } from '../game/factory';
 import { MATERIAL_ORDER, TankData } from '../game/state';
 import { snapImg } from './creatureSnap';
+import { happyColour, happyRing } from './happyRing';
 
 /** Compact status pill with the full explanation in its hover tooltip. */
 function shortNote(text: string): string {
@@ -139,6 +141,8 @@ export class CareMode {
   /** Phase 21: when the pointer last moved over the panel (the live refresh waits, so a tap never lands on a replaced button). */
   private touchedAt = 0;
   private filter: Filter = 'all';
+  /** Whether the selected creature's Details are unfolded (kept across the panel's redraws). */
+  private detailsOpen = false;
   private sort: Sort = 'species';
 
   constructor(private readonly deps: CareDeps) {
@@ -149,6 +153,11 @@ export class CareMode {
     this.btn.addEventListener('click', () => this.toggle());
     this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
     for (const ev of ['pointermove', 'pointerdown'] as const) this.panel.addEventListener(ev, () => (this.touchedAt = performance.now()));
+    // 'toggle' doesn't bubble: listen in the capture phase to remember the Details fold.
+    this.panel.addEventListener('toggle', (e) => {
+      const d = e.target as HTMLElement;
+      if (d instanceof HTMLDetailsElement && d.classList.contains('care-more')) this.detailsOpen = d.open;
+    }, true);
     this.panel.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
       if (!el) return;
@@ -530,10 +539,9 @@ export class CareMode {
         const tr = traitsOf(c);
         const tier = rarityTier(tr);
         const happy = c.stage === 'egg' ? null : contentment(save, c);
-        const moodCls = happy ? (happy.value >= 0.8 ? 'good' : happy.value < 0.45 ? 'low' : 'mid') : 'mid';
         const rareCls = tr.choir ? ' r-choir' : tr.heirloom ? ' r-heirloom' : tr.radiant ? ' r-radiant' : tier === 'rare' || tier === 'legendary' ? ' r-rare' : '';
         return `<button type="button" data-act="pick" data-id="${c.id}" class="tab care-tile${c.id === this.selected ? ' on' : ''}${c.sickness > 0.02 ? ' sick' : ''}${rareCls}">
-          <span class="tile-pic">${snapImg(c.species, tr, 'tile-snap', c.stage, creatureName(c))}<i class="mood-dot ${moodCls}" aria-hidden="true"></i></span>
+          <span class="tile-pic">${snapImg(c.species, tr, 'tile-snap', c.stage, creatureName(c))}${happy ? `<i class="tile-ring">${happyRing(happy.value, 18)}</i>` : ''}</span>
           <span class="tile-name">${c.stage === 'egg' ? `${SPECIES[c.species].name} eggs` : creatureName(c)}</span>
           <small>${c.stage === 'egg' ? 'clutch' : `${SPECIES[c.species].name.toLowerCase()}${c.stage === 'young' ? ' · young' : ''}`}</small>
         </button>`;
@@ -548,21 +556,30 @@ export class CareMode {
     } else {
       const ct = comfortTarget(save, layout, c);
       const happy = contentment(save, c);
+      // One happiness ring (on the hero card) says how it is; what would help is listed under it,
+      // and the needs that make it up are one tap deeper, in Details (Colin, Nov 29, 2026).
+      // Breeding isn't part of happiness, so it stays in Details.
+      const notes = [...ct.notes, ...happy.notes] as { text: string; good: boolean }[];
+      const help = [...new Set(notes.filter((n) => !n.good).map((n) => shortNote(n.text)))].slice(0, 3);
       body = `<p class="status${c.sickness > 0.02 ? ' sick' : ''}">${statusLine(save, c)}</p>
-        <div class="need content-bar"><div class="row"><span>${happy.label}${(c.bond ?? 0) >= 0.5 ? ' · knows Kestrel' : ''}</span><span>${pct(happy.value)}</span></div><div class="track"><i class="content${happy.value >= 0.85 ? ' hi' : ''}${happy.value < 0.25 ? ' low' : ''}" style="width:${pct(happy.value)}"></i></div></div>
+        ${help.length ? `<ul class="notes note-pills care-help">${help.map((t) => `<li class="bad">${t}</li>`).join('')}</ul>` : ''}
         ${this.creatureActs(c)}
+        <details class="care-more"${this.detailsOpen ? ' open' : ''}><summary>Details</summary>
         ${bar('Fed', c.fed, 'fed')}
         ${bar('Comfort', c.comfort, 'comfort')}
+        ${bar('Trust in Kestrel', Math.min(1, c.bond ?? 0), 'content')}
         ${livingBases ? '' : bar('Water quality', td.water, 'water')}
         <ul class="notes note-pills">${[...ct.notes, ...[breedNote(save, layout, c)].filter((n) => !!n)].map((n) => `<li class="${n!.good ? 'good' : 'bad'}" title="${n!.text.replace(/"/g, '&quot;')}">${n!.good ? '✓' : '✗'} ${shortNote(n!.text)}</li>`).join('')}<li class="${
           filtered ? 'good' : 'bad'
         }" title="${filtered ? 'Filter pump keeps the water clean' : 'No filter pump: the water slowly gets dirty'}">${filtered ? '✓ Filter' : '✗ No filter'}</li>${
           piped ? `<li class="good" title="Feed pipe: ${Math.round(td.mash ?? 0)}/${TROUGH_CAP} L of mash in the trough">✓ Pipe ${Math.round(td.mash ?? 0)}/${TROUGH_CAP}L</li>` : ''
-        }${livingBases ? '' : trayLine(save, td, false)}${mult > 1 ? `<li class="good" title="${mult - 1} Echo whorl${mult > 2 ? 's' : ''}: ×${mult} output, eats and fouls ×${mult}">✓ ×${mult} whorl</li>` : ''}</ul>`;
+        }${livingBases ? '' : trayLine(save, td, false)}${mult > 1 ? `<li class="good" title="${mult - 1} Echo whorl${mult > 2 ? 's' : ''}: ×${mult} output, eats and fouls ×${mult}">✓ ×${mult} whorl</li>` : ''}</ul></details>`;
     }
     const armed = Date.now() - this.releaseArmed < 3000;
     const capacity = tankCapacity(layout, this.tankId, save);
-    const feed = '<button type="button" class="big" data-act="feed">Feed kelp flakes <small>1 fibre</small></button>';
+    // Inside the Grand Sanctuary view the tank has its own Feed tool and Harmony stars, so the console leaves them out.
+    const inTank = document.body.classList.contains('sanctuary-open');
+    const feed = inTank ? '' : '<button type="button" class="big" data-act="feed">Feed kelp flakes <small>1 fibre</small></button>';
     const clean = '<button type="button" data-act="clean">Clean tank</button>';
     // Phase 21: routine feeding and cleaning of every tank in one press, once there are several.
     const all = tanks(layout).length > 1 ? '<button type="button" data-act="care-all" title="Feed every hungry tank (1 kelp fibre each) and scrub every tank">Care for all</button>' : '';
@@ -587,12 +604,17 @@ export class CareMode {
             prodTag,
           ].join('');
           const heroCls = tr.choir ? ' choir' : tr.heirloom ? ' heirloom' : tr.radiant ? ' radiant' : '';
+          const mood = c.stage === 'egg' ? null : contentment(save, c);
+          const moodRow = mood
+            ? `<div class="hero-happy">${happyRing(mood.value, 40, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? '<small> · knows Kestrel ♥</small>' : ''}</span></div>`
+            : '';
           return `<div class="care-hero${heroCls}">
             <div class="hero-pic">${snapImg(c.species, tr, 'hero-snap', c.stage, creatureName(c))}</div>
             <div class="hero-meta">
               <h3>${c.stage === 'egg' ? SPECIES[c.species].eggName.replace(/^./, (m) => m.toUpperCase()) : `${creatureName(c)} <small>· ${SPECIES[c.species].name}</small>`}</h3>
               <p class="traits${isRare(tr) ? ' rare' : ''}">${traitText(c.species, tr)} <small>· ${genText(tr)}</small></p>
               ${badges ? `<div class="hero-badges">${badges}</div>` : ''}
+              ${moodRow}
             </div>
           </div>`;
         })()
@@ -604,9 +626,9 @@ export class CareMode {
       : '';
       const decorHtml = this.decorRow();
     const html = `
-      <div class="care-head"><b>${livingBases ? `Habitat Console · ${this.code()}` : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${capacity >= 999 ? `${list.length} here` : `${list.length}/${capacity}`} · ${powered ? 'powered' : 'no power'}</span>
+      <div class="care-head"><b>${livingBases ? 'Habitat console' : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${livingBases ? `${this.code()} · ` : ''}${capacity >= 999 ? `${list.length} here` : `${list.length}/${capacity}`}${powered ? '' : ' · no power'}</span>
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>
-      ${harmBanner}
+      ${inTank ? '' : harmBanner}
       ${overview}
       <section class="care-sec">
         ${chips}

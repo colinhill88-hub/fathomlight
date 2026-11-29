@@ -31,7 +31,7 @@ Colin asked for an audit of the gameplay loop from start to finish: how it feels
 
 A creature has **fed, comfort, contentment, trust (bond), sickness** and a **make** meter. Its tank has **water, Harmony stars, thriving, the tonic, the filter, the trough**. Breeding odds add **care power**. Most of these are versions of "is it happy?", shown in two places (the tank's own HUD and the Habitat console), with different words.
 
-**Proposal:** show one happiness ring per creature (contentment, already computed from the rest) and one score per tank (Harmony stars). Keep the details one tap deeper, in the console. *Not built: a design choice for Colin.*
+**Built (Colin agreed):** one happiness ring per creature (contentment, already computed from the rest) and one score per tank (Harmony stars), with the details one tap deeper, in the console.
 
 ### 2. Free buttons that make the mini games pointless (partly fixed)
 
@@ -40,7 +40,7 @@ The tank's mini games had rewards that a free button or a spammed click gave out
 - **Scrub Glass** spread algae on every visit, even with clean water, and the console's **Clean tank** button cleans for free and at once. **Fixed:** algae now shows only as much as the water is dirty, and scrubbing to 100% earns something Clean tank doesn't: the water stays clean twice as long for 10 minutes.
 - **Mineral grit and shimmer spores** were free and unlimited: every bite of grit added 45% of a material, so a few clicks made materials faster than the creatures do on their own. **Fixed:** a creature takes one special treat every 90 seconds (grit now adds 30%, the shimmer tonic is capped at three minutes ahead). Kelp flakes are unchanged.
 - **The bubble toy's rings** also added to a creature's next material, so dragging made materials. **Fixed:** the toy is gone (see below).
-- **Pair & Breed is still a shortcut. Not changed: Colin's call.** Pairing two grown creatures in the tank lays an egg at once, skipping the 18-minute breeding timer, and four taps hatch it. Up to three eggs per species can be waiting. That makes the trench's "breed for the fragments" wait, and the Hatchery, close to meaningless. Options:
+- **Pair & Breed was a shortcut. Fixed (Colin chose option 1):** Pairing two grown creatures in the tank lays an egg at once, skipping the 18-minute breeding timer, and four taps hatch it. Up to three eggs per species can be waiting. That makes the trench's "breed for the fragments" wait, and the Hatchery, close to meaningless. Options:
   1. pairing starts a courtship that lays the egg when the breeding timer is due (the dance replaces the wait without skipping it);
   2. keep instant pairing but give each pair a rest of about 18 minutes;
   3. leave it as a deliberate shortcut.
@@ -48,7 +48,7 @@ The tank's mini games had rewards that a free button or a spammed click gave out
 ### 3. The tank's look
 
 - **Fixed:** a gold line ran from the top-left corner to every egg (the hatch ring drew from the last point it had drawn). The treat tray stayed on screen in every tool. The algae were flat green discs that read as out-of-focus bubbles even when the glass was clean; they are now ragged smudges that only appear on dirty glass.
-- **Suggested:** the creatures are small against a very big scene (they're drawn at showcase scale 0.72 and the phone view is zoomed out). A gentle camera that frames the occupied part of the tank, or a slightly larger scale, would make them the stars. The rock bowls hang in open water with no supports, which reads oddly; painted ledges fixed to the back wall or rising from the floor would sit better. The locked wings are flat dark rectangles; a frosted glass pane or a painted curtain of silt would fit the style.
+- **Built:** pillars under the rock bowls and silt-curtain veils over the locked wings. **Colin's call:** the creatures' size is fine; the tank will fill up. *Originally suggested:* the creatures are small against a very big scene (they're drawn at showcase scale 0.72 and the phone view is zoomed out). A gentle camera that frames the occupied part of the tank, or a slightly larger scale, would make them the stars. The rock bowls hang in open water with no supports, which reads oddly; painted ledges fixed to the back wall or rising from the floor would sit better. The locked wings are flat dark rectangles; a frosted glass pane or a painted curtain of silt would fit the style.
 
 ### 4. The Habitat console inside the tank (polished)
 
