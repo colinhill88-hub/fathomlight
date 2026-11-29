@@ -558,7 +558,8 @@ export class CareMode {
       const happy = contentment(save, c);
       // One happiness ring (on the hero card) says how it is; what would help is listed under it,
       // and the needs that make it up are one tap deeper, in Details (Colin, Nov 29, 2026).
-      const notes = [...ct.notes, ...happy.notes, ...[breedNote(save, layout, c)].filter((n) => !!n)] as { text: string; good: boolean }[];
+      // Breeding isn't part of happiness, so it stays in Details.
+      const notes = [...ct.notes, ...happy.notes] as { text: string; good: boolean }[];
       const help = [...new Set(notes.filter((n) => !n.good).map((n) => shortNote(n.text)))].slice(0, 3);
       body = `<p class="status${c.sickness > 0.02 ? ' sick' : ''}">${statusLine(save, c)}</p>
         ${help.length ? `<ul class="notes note-pills care-help">${help.map((t) => `<li class="bad">${t}</li>`).join('')}</ul>` : ''}

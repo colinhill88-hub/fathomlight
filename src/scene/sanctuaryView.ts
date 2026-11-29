@@ -812,7 +812,7 @@ export class SanctuaryView {
       const rx = right[(steps - i) * 2];
       g.moveTo(lx + 4, yy).quadraticCurveTo((lx + rx) / 2, yy + 4 + rnd(80 + k) * 4, rx - 4, yy - 2).stroke({ color: st.shade, width: 1.6, alpha: 0.35 });
     }
-    g.poly(outline).stroke({ color: 0x0b171a, width: 1.8, alpha: 0.6 });
+    g.poly(outline).stroke({ color: 0x0b171a, width: 1.4, alpha: 0.32 });
     // Barnacles and a tuft of growth, and scree at the root.
     for (let k = 0; k < 7; k++) {
       const i = 2 + Math.floor(rnd(100 + k) * (steps - 3));
