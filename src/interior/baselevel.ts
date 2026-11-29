@@ -1102,7 +1102,8 @@ export class BaseHooks implements InteriorHooks {
       e.rect(l.x + 16, l.y - 108, 3, 3).fill({ color: COL.red });
     }
     // Open collars on the outside: recessed riveted brass-bezel portholes onto the water (behind Kestrel).
-    for (const p of this.level.ports) {
+    // (Not with the painted walls, which have their own: Colin, Nov 29, 2026.)
+    for (const p of getPropArt().interior.wall_passage ? [] : this.level.ports) {
       g.circle(p.x, p.y, 23).fill({ color: 0x192224 });
       g.circle(p.x, p.y, 21.5).fill({ color: 0x7b6334 }).stroke({ color: 0x3b2d14, width: 1.6 });
       g.circle(p.x, p.y, 19).stroke({ color: 0xc8a962, width: 1.1, alpha: 0.72 });
@@ -1259,7 +1260,8 @@ export class BaseHooks implements InteriorHooks {
     gl.circle(b.ox + 22, b.oy + 26, 8).fill({ color: COL.red, alpha: 0.35 });
 
     const bot = b.bottom;
-    if (this.ctx.panorama && this.ocean && (r.kind === 'lab' || r.kind === 'workshop')) {
+    // (Colin, Nov 29, 2026: the painted walls have their own windows, so the drawn ones go.)
+    if (this.ctx.panorama && this.ocean && !painted && (r.kind === 'lab' || r.kind === 'workshop')) {
       const glass = { x: b.ox + 24, y: b.oy + 22, w: b.ow - 48, h: bot - b.oy - 110 };
       drawHabitatFrame(g, glass, 9);
       this.ocean.add('panorama', glass);
@@ -1273,7 +1275,7 @@ export class BaseHooks implements InteriorHooks {
         const owned = new Set(this.ctx.save.roomDecor ?? []);
         const f0 = b.floor(0);
         // Panoramic upper observation window looking out into the reef/sky.
-        if (this.ctx.panorama && this.ocean) {
+        if (this.ctx.panorama && this.ocean && !painted) {
           const glass = { x: b.ox + 34, y: b.oy + 22, w: b.ow - 68, h: f0 - b.oy - 82 };
           drawHabitatFrame(g, glass, 10);
           this.ocean.add('panorama', glass, undefined, { lookDown: this.seabedSightline(r) });
@@ -1394,10 +1396,10 @@ export class BaseHooks implements InteriorHooks {
         const ry = f0 - b.oy - 30;
         if (this.ctx.panorama && this.ocean) {
           const glass = { x: b.ox + 25, y: b.oy + 25, w: b.ow - 50, h: f0 - b.oy - 55 };
-          drawHabitatFrame(g, glass, 12);
-          this.ocean.add('panorama', glass, undefined, { lookDown: this.seabedSightline(r) });
+          if (!painted) drawHabitatFrame(g, glass, 12);
+          if (!painted) this.ocean.add('panorama', glass, undefined, { lookDown: this.seabedSightline(r) });
           // Lower side bays leave the pressure door and bunk at the center of the room.
-          for (const x of [b.ox + 29, b.ox + b.ow - 128]) {
+          if (!painted) for (const x of [b.ox + 29, b.ox + b.ow - 128]) {
             const bay = { x, y: f0 + T + 59, w: 99, h: 84 };
             drawHabitatFrame(g, bay, 9);
             this.ocean.add('panorama', bay);
@@ -1522,8 +1524,9 @@ export class BaseHooks implements InteriorHooks {
             g.rect(b.ox, bot - 48, b.ow, 35).fill(0x314b4a);
             for (const x of [b.ox + 8, b.ox + b.ow - 26]) drawPressureRib(g, x, b.oy + 12, b.oh - 20, 18);
           }
-          drawHabitatFrame(g, port, 9);
-          if (this.ctx.panorama) this.ocean?.add('panorama', port, undefined, { clear: true, lookDown: this.routeLookDown });
+          if (painted) {
+            // (The painted passage wall has its own porthole.)
+          } else if ((drawHabitatFrame(g, port, 9), this.ctx.panorama)) this.ocean?.add('panorama', port, undefined, { clear: true, lookDown: this.routeLookDown });
           else {
             g.roundRect(port.x + 2, port.y + 2, port.w - 4, port.h - 4, 5).fill(0x234b50);
             g.moveTo(port.x + 8, port.y + port.h * 0.74).quadraticCurveTo(b.cx, port.y + port.h * 0.42,
@@ -1669,23 +1672,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'junction': {
-        // A hub chamber: sleek riveted cast-iron & tarnished-brass 4-way conduit manifold (behind Kestrel on g).
-        const jx = b.cx;
-        const jy = b.oy + 66;
-        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
-          g.moveTo(jx, jy).lineTo(jx + dx * 34, jy + dy * 34).stroke({ color: 0x161e20, width: 9 });
-          g.moveTo(jx, jy).lineTo(jx + dx * 34, jy + dy * 34).stroke({ color: 0x8a6d32, width: 6 });
-          g.roundRect(jx + dx * 28 - (dy ? 7 : 3), jy + dy * 28 - (dx ? 7 : 3), dy ? 14 : 6, dx ? 14 : 6, 1.5)
-            .fill({ color: 0x3b4646 }).stroke({ color: 0x141c1e, width: 1.2 });
-        }
-        g.roundRect(jx - 22, jy - 22, 44, 44, 7).fill({ color: 0x263032 }).stroke({ color: 0x12191b, width: 2 });
-        g.roundRect(jx - 18, jy - 18, 36, 36, 5).stroke({ color: 0x8f723c, width: 1.5, alpha: 0.85 });
-        g.circle(jx, jy, 9).fill({ color: 0x1a2224 }).stroke({ color: 0xb6944e, width: 1.8 });
-        g.circle(jx, jy, 4).fill({ color: 0x9bb83c, alpha: 0.72 });
-        for (const [ox, oy] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) {
-          g.circle(jx + ox, jy + oy, 1.8).fill({ color: 0x141c1e });
-          g.circle(jx + ox - 0.4, jy + oy - 0.4, 0.8).fill({ color: 0xd2b068 });
-        }
+        // (Its drawn conduit manifold box was removed: Colin, Nov 29, 2026.)
         break;
       }
       case 'turbine': {
@@ -1821,7 +1808,7 @@ export class BaseHooks implements InteriorHooks {
       case 'gtank': {
         const t = this.tanks.find((q) => q.room === r)!;
         const trim = this.ctx.panorama ? this.roomFixtures : g;
-        if (this.ctx.panorama && this.ocean) {
+        if (this.ctx.panorama && this.ocean && !painted) {
           for (let k = 0; k < r.h; k++) {
             const floor = b.floor(k);
             const x = t.x + t.w + 34;
@@ -1857,7 +1844,7 @@ export class BaseHooks implements InteriorHooks {
           for (let x = b.ox + 20; x < b.ox + b.ow - 10; x += 60) g.rect(x, f - 40, 3, 40).fill({ color: COL.chromeDark });
         }
         if (this.ctx.livingBases) {
-          if (this.ocean && !this.ctx.panorama) {
+          if (this.ocean && !this.ctx.panorama && !painted) {
             const service = { x: t.x + t.w + 39, y: t.y + 16, w: 41, h: Math.min(102, t.h - 40) };
             drawHabitatFrame(g, service, 7);
             this.ocean.add('service', service);
@@ -2061,9 +2048,9 @@ export class BaseHooks implements InteriorHooks {
           const port = this.ctx.panorama ? { x: b.ox + 42, y: roof - 5, w: b.ow - 84, h: f0 - roof - 38 }
             : this.ocean ? { x: b.ox + 87, y: roof + 1, w: b.ow - 174, h: f0 - roof - 44 }
             : { x: b.cx - 195, y: roof + 22, w: 390, h: 90 };
-          drawHabitatFrame(g, port, 10);
+          if (!painted) drawHabitatFrame(g, port, 10);
           if (this.ocean) {
-            this.ocean.add('port', port, undefined, { lookDown: this.routeLookDown });
+            if (!painted) this.ocean.add('port', port, undefined, { lookDown: this.routeLookDown });
             const poolTop = f0 + T;
             this.ocean.add('pool', { x: b.ox + 17, y: poolTop, w: b.ow - 34, h: bot - poolTop }, poolY - poolTop);
           } else {

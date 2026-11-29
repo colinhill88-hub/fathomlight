@@ -4,6 +4,20 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Fixes before going on (Colin, Nov 29, 2026)
+
+- **Earth's base, inside:**
+  - **The drawn windows are gone** wherever a room has a painted wall (the paintings have their own portholes). That covers the panorama glass in the dome, bedroom, lab and workshop, the corridor ports, the tank rooms' side windows, the dock's window (its moon pool stays), and the open-collar portholes.
+  - **Painted walls keep their proportions.** `paintedWall` lays copies at the painting's own width for the level's height, centred and trimmed at the ends (still mirrored every other copy). One-cell rooms used to squash the painting.
+  - **The filter vat is clean:** the white pockets enclosed by its pipes (top right, and by its base) are cleared, and its glass and highlights stay. The painting is now keyed ahead of time (`--earth-prop` in `prep-europa-art.py`; pockets are told from glass highlights by shape).
+  - **The junction's drawn conduit box is removed.**
+  - **A new prompt for a flat, side-on workbench** is in [earth-interiors.md](docs/art/prompts/earth-interiors.md), section 3: the current one's back legs show.
+- **Earth's base, outside:** the core generator's painting is turned upright to fill its tall 1×2 tile at its own proportions.
+- **Europa's base:** standing inside, you see the ocean around the hull again (it was lost when the Europa base was built). The interior captures the Europa scene behind the rooms, as Earth's base captures its ocean: `oceanSurround` in `EuropaBaseHooks`, the level's `exterior` mapping, and `europaScene.oceanLayers()`. Kestrel and the base's own hulls are left out.
+- **Checked:**
+  - Typecheck, build and all five test scripts pass.
+  - In `vite preview`: Earth's dome, corridors, junction, workshop, filter and lab rooms, and the core generator outside. Inside Europa's hab, tank room and moon pool.
+
 ### Europa phase 4: the crystal caverns (Nov 29, 2026)
 
 Colin: "continue to the next phase." The roadmap's phase 4: "caves in the ice shelf where the kin's song echoes, and where the kin lead next. New glyphs, a new creature, a song puzzle." The design details are proposals, easy to change.

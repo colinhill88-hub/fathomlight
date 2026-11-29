@@ -207,10 +207,11 @@ def hull(im: Image.Image, name: str) -> Image.Image:
 POCKETS = {'kiln': 0, 'loom': 0, 'press': 0, 'crib': 0.3, 'prop_console': 0, 'prop_hatch': 0, 'prop_bunk': 0}
 
 
-def clear_pockets(im: Image.Image, haze: float = 0, seed: int = 248, grow: int = 212, sat: int = 22, minsize: int = 120) -> Image.Image:
+def clear_pockets(im: Image.Image, haze: float = 0, seed: int = 248, grow: int = 212, sat: int = 22, minsize: int = 120, thick: float = 0) -> Image.Image:
     """Clear enclosed background-white pockets: regions seeded by almost pure white and grown
     through pale, unsaturated pixels, kept only if mostly flat white (painted white has texture).
-    Their rim is un-mixed from white so the edge doesn't leave a pale halo."""
+    Their rim is un-mixed from white so the edge doesn't leave a pale halo. With `thick` (a fraction
+    of the width), thin pockets are kept: a glass's long highlight strips are white lines, not gaps."""
     im = im.convert('RGBA')
     w, h = im.size
     px = im.load()
@@ -236,6 +237,11 @@ def clear_pockets(im: Image.Image, haze: float = 0, seed: int = 248, grow: int =
                         seen[ny * w + nx] = 1
                         q.append((nx, ny))
             flat = sum(1 for j in comp if min(px[j % w, j // w][:3]) >= 246) / max(1, len(comp))
+            if thick:
+                xs = [j % w for j in comp]
+                ys = [j // w for j in comp]
+                if min(max(xs) - min(xs), max(ys) - min(ys)) < thick * w:
+                    continue
             if len(comp) >= minsize and flat >= 0.55:
                 for j in comp:
                     mask[j] = 1
@@ -333,7 +339,14 @@ def main(folders: list) -> None:
 
 
 if __name__ == '__main__':
-    if sys.argv[1:2] == ['--pockets']:
+    if sys.argv[1:2] == ['--earth-prop']:
+        # An Earth interior prop on white (src/art/interior): keyed here instead of at load, with its
+        # enclosed pockets cleared but its glass highlights kept (Nov 29, 2026: the filter vat).
+        for f in sys.argv[2:]:
+            out = clear_pockets(flood_white_key(Image.open(f).convert('RGB')), 0, thick=0.05)
+            out.save(f, 'WEBP', quality=86, method=6)
+            print('keyed, pockets cleared:', f)
+    elif sys.argv[1:2] == ['--pockets']:
         for f in sys.argv[2:]:
             name = os.path.splitext(os.path.basename(f))[0]
             clear_pockets(Image.open(f), POCKETS.get(name, 0)).save(f, 'WEBP', quality=82, method=6)
