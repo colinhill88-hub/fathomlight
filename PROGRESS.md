@@ -4,6 +4,58 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa phase 4: the crystal caverns (Nov 29, 2026)
+
+Colin: "continue to the next phase." The roadmap's phase 4: "caves in the ice shelf where the kin's song echoes, and where the kin lead next. New glyphs, a new creature, a song puzzle." The design details are proposals, easy to change.
+
+**Where:** past the last floe, the ice shelf comes back down into the water as a cliff (the floe field's far shore used to rise out of the water there). Inside it are caves of singing crystal, x 14150–17900; the world is 18000 wide now. West to east:
+- the sealed mouth;
+- the Hall of Echoes, a high vault with a dome of trapped air to breathe in (`caveAir`);
+- a throat with the first seal;
+- the Gallery;
+- a second throat and seal;
+- the kin's Memory chamber.
+
+The gaps are at least as tall as the passage under the wall, so the floe ray fits.
+
+**The way in:**
+- The mouth is a seal of singing ice.
+- Before the kin are whole it only hums. After that, the kin's song at the hearth turns east ("past the last floe, where the ice comes down, something sings back").
+- At the mouth, hold Collect: "Sing the kin's song to the ice". The seal rings itself apart.
+
+**The song puzzle:**
+- Each chamber has four great singing crystals, one per kin note (cold, deep, warm, kin), lit in its note's colour.
+- A tune glyph by the seal shows the tune as rings of colour, and stays lit once read: warm, cold, kin, deep in the hall; deep, kin, cold, warm, kin in the gallery (one crystal rings twice).
+- Swim through the crystals in that order and the seal shatters. A wrong note only starts the tune over (`ringNote`).
+
+**New things:**
+- **Song shards,** a fourth Europa material (0.5 kg): on the caverns' floor and roof, carried and stored like the rest.
+- **The bellwing,** a new creature: a bell of living crystal drifting in the Gallery. It can be scanned, and its young (two spots in the Gallery) can be caught in the jar for the cold tank, where grown ones make song shards.
+- **The Crystal resonator CR-1,** from a glyph in the Gallery: 6 song shards, 4 rime and 2 ice glass. It stands in the kin's gate by the hab, so no room is needed, and makes a crystal gate between the hab (x 1700) and the Hall of Echoes.
+- **The kin's memory** (the last chamber's glyph, "Listen to the crystals' song"): the kin fell for a very long time toward a warm blue world and a white one; the Choir went on to the warm one, and the kin stayed in the ice to keep a light burning for them. The way they came is the plumes. **Next: the plume fields** (phase 5).
+
+**Saves:**
+- `europa.caverns` holds the seals opened and whether the memory has been heard. Stores, bags and the tank's tray gain `shard`, so old saves load with none.
+- Song shards have a code-drawn look, a crystal-cluster drawing, until Colin paints them. All the cavern art is code-drawn too ([prompts](docs/art/prompts/europa-caverns.md)); the caverns borrow the ice shelf's paintings, tinted violet.
+
+**Code:**
+- terrain: `CAVERNS`, `SEALS`, `CAVE_AIR` and `caveAir` in europaTerrain.ts;
+- rules: `CRYSTALS`, `TUNES`, `singMouth`, `ringNote`, `hearMemory` and `CRYSTAL_GATE` in europa.ts;
+- drawing: `src/scene/cavernsView.ts` and `src/scene/bellwing.ts`;
+- the loop: the crystal ringing, the mouth and the crystal gate in `europaFrame` in main.ts.
+
+**Checked:**
+- Typecheck, build and all five test scripts pass. `test-europa.mjs` checks:
+  - room to swim the whole way, and the seals blocking until opened;
+  - both tunes (a wrong note, and the repeated note), the mouth only after the kin are whole, and the memory heard once;
+  - shards carried and stored, the resonator built, and saves (malformed seals dropped, old saves get no shards).
+- In `vite preview` on PC and phone: the cliff and the mouth sung open by holding Collect, and the hall's tune with one wrong note and then the right order (the seal opened and saved). Also the gallery and its bellwings, and the memory chamber.
+- **Not done yet:** the pacing model (`scripts/pacing-europa.mjs`) doesn't include the caverns.
+
+### Linnea's painted jar (Colin, Nov 29, 2026)
+
+- **Colin's painting of Linnea in her jar** stands upstairs in the Europa hab (`prop_jar`), in place of the drawn jar. It matches her painted head: coral gills, brown eyes and a cream belly, on a brass tripod stand. It's logged in `docs/art/SOURCES.md`.
+
 ### Earth's painted room walls and floors, and props that sit in their rooms (Colin, Nov 29, 2026)
 
 - **Colin's six Earth wall paintings and three floor strips are in** (living, passage, works, lab, stores and wet walls; wood, tread-plate and wet floors). Each kind of room now has its own wall and floor, with every other wall copy mirrored. They're logged in `docs/art/SOURCES.md`.

@@ -65,7 +65,7 @@ def role(name: str, folder: str) -> str:
         return 'hull'
     if base.startswith('inside_') or (folder == 'interior' and (base.startswith('wall_') or base.startswith('deck_'))):
         return 'wall'
-    if base in ('moth', 'glasshorn', 'krill', 'floe_ray'):
+    if base in ('moth', 'glasshorn', 'krill', 'floe_ray', 'bellwing'):
         return 'creature'
     return 'object'
 

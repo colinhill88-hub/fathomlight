@@ -20,7 +20,7 @@
  * where Kestrel can surface and breathe. Two of the floes are thin enough for the crest.
  */
 
-export const EUROPA_W = 14000;
+export const EUROPA_W = 18000;
 /** The lander hab: hung under the ice at the foot of the bore shaft. */
 export const LANDER = { x: 900, shaftW: 70 };
 /** The thick-ice wall, where the passage begins (biome 1's east end). */
@@ -52,6 +52,23 @@ export function inBlackWater(x: number, y: number): boolean {
 export function inWarmDeep(x: number, y: number): boolean {
   return x > ABYSS.x0 && x < ABYSS.x1 && y >= ABYSS.blackBottom;
 }
+
+/**
+ * Biome 4, the crystal caverns (Nov 29, 2026): past the last floe the ice shelf comes back down
+ * into the water as a cliff, and inside it are caves of singing crystal, where the kin lead next.
+ * West to east: the cliff and the sealed mouth, the Hall of Echoes (with a dome of trapped air),
+ * a throat, the Gallery, a second throat, and the kin's Memory chamber at the end.
+ */
+export const CAVERNS = { x0: 13900, x1: 17900, hall: 14850, gallery: 16400, memory: 17580 };
+/** Song seals: plugs of clear ringing ice across the caverns, each sung open (the mouth by the kin's song). */
+export const SEALS = [
+  { id: 'mouth', x: 14200 },
+  { id: 's1', x: 15600 },
+  { id: 's2', x: 17150 },
+] as const;
+export type SealId = (typeof SEALS)[number]['id'];
+/** The Hall of Echoes' dome, where air has gathered under the ice. */
+export const CAVE_AIR = { x: 14850, half: 150 };
 
 /** The thin patch of ice in biome 1 that the crest can open. */
 export const SKYLIGHT = { x: 3300, half: 75 };
@@ -85,9 +102,9 @@ export const FLOES: Floe[] = [
 export const OPEN = -1e5;
 
 /** What has been broken open (set from the save while on Europa). */
-let broken = { skylight: false, floes: new Set<string>() };
-export function setEuropaBroken(skylight: boolean, floes: string[]): void {
-  broken = { skylight, floes: new Set(floes) };
+let broken = { skylight: false, floes: new Set<string>(), seals: new Set<string>() };
+export function setEuropaBroken(skylight: boolean, floes: string[], seals: string[] = []): void {
+  broken = { skylight, floes: new Set(floes), seals: new Set(seals) };
 }
 
 const smooth = (t: number) => {
@@ -108,8 +125,37 @@ function shelfCeil(x: number): number {
   return y;
 }
 
+/** The caverns' roof. */
+function caveCeil(x: number): number {
+  let y = 640 + Math.sin(x * 0.0037 + 1.1) * 40 + Math.sin(x * 0.011) * 12;
+  y -= bump(x, CAVERNS.hall, 520, 330); // the Hall of Echoes' high vault
+  y -= bump(x, CAVE_AIR.x, CAVE_AIR.half + 40, 110); // and its air dome
+  y += bump(x, 15600, 300, 520); // the first throat
+  y -= bump(x, CAVERNS.gallery, 600, 120);
+  y += bump(x, 17150, 250, 470); // the second throat
+  y -= bump(x, CAVERNS.memory, 320, 180);
+  return y;
+}
+/** The caverns' floor. */
+function caveFloor(x: number): number {
+  let y = 1760 + Math.sin(x * 0.0029 + 0.4) * 50 + Math.sin(x * 0.009) * 14;
+  y -= bump(x, 15600, 300, 250);
+  y += bump(x, CAVERNS.gallery, 520, 140);
+  y -= bump(x, 17150, 250, 280);
+  y -= bump(x, CAVERNS.memory, 320, 60);
+  return y;
+}
+
 /** The underside of the ice (world y grows downwards), or OPEN where the water reaches the surface. */
 export function ceilY(x: number): number {
+  if (x >= CAVERNS.x0) {
+    // The cliff: the shelf coming back down into the water past the last floe, then the caverns,
+    // closing at the east end.
+    const c = caveCeil(Math.max(x, 14150));
+    if (x < 14150) return lerp(-40, c, smooth((x - CAVERNS.x0) / 250));
+    if (x > CAVERNS.x1 - 80) return lerp(c, caveFloor(x) - 20, smooth((x - (CAVERNS.x1 - 80)) / 120));
+    return c;
+  }
   if (x <= ICE_WALL_X) {
     if (broken.skylight && Math.abs(x - SKYLIGHT.x) < SKYLIGHT.half) return OPEN;
     return shelfCeil(x);
@@ -153,8 +199,8 @@ export function floorY(x: number): number {
     for (const v of [...DEAD_VENTS, HEARTH]) deep -= bump(x, v.x, 120, 160); // the chimneys' mounds
     y = lerp(y, deep, into);
   }
-  y -= smooth((x - (FLOE_X1 - 200)) / 300) * 1950; // the far shore rises out of the water
-  return y;
+  // Past the last floe: into the caverns (biome 4) under the cliff.
+  return lerp(y, caveFloor(x), smooth((x - (CAVERNS.x0 - 250)) / 400));
 }
 
 /** Is a floe (still whole) at this point? */
@@ -170,6 +216,9 @@ export function floeAt(x: number, y: number): Floe | null {
 /** Is this point inside ice or rock? (Used in place of the Earth terrain while on Europa.) */
 export function europaSolid(x: number, y: number): boolean {
   if (x < 60 || x > EUROPA_W - 60) return true;
+  if (x > CAVERNS.x1 + 40) return true;
+  // A song seal still whole.
+  for (const s of SEALS) if (!broken.seals.has(s.id) && Math.abs(x - s.x) < 36) return true;
   const c = ceilY(x);
   if (c !== OPEN && y < c) return true;
   if (y > floorY(x)) return true;
@@ -180,6 +229,13 @@ export function europaSolid(x: number, y: number): boolean {
 export function openToSky(x: number): boolean {
   return ceilY(x) === OPEN && floeAt(x, 5) === null;
 }
+
+/** In the Hall of Echoes' air dome (air to breathe, under the vault)? */
+export function caveAir(x: number, y: number): boolean {
+  return Math.abs(x - CAVE_AIR.x) < CAVE_AIR.half && y < ceilY(x) + 70;
+}
+/** In the caverns (biome 4)? */
+export const inCaverns = (x: number): boolean => x > 14150;
 
 /** Is this point inside the passage under the wall (where the current runs)? */
 export function inPassage(x: number): boolean {

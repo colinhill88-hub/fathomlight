@@ -318,7 +318,7 @@ export async function runEuropaChecks(server) {
     s.europa.stores = { rime: 5, brine: 5, frond: 5 };
     assert.equal(E.feedTank(s), null);
     assert.equal(E.chillTank(s), null);
-    assert.deepEqual(s.europa.stores, { rime: 4, brine: 5, frond: 4 });
+    assert.deepEqual(s.europa.stores, { rime: 4, brine: 5, frond: 4, shard: 0 });
     assert.ok(E.isContent(s, t.creatures[0]), 'Fed and cold again: content');
     s.playSeconds += E.TANK_MAKE * 10;
     E.tickColdTank(s);
@@ -574,6 +574,85 @@ export async function runEuropaChecks(server) {
     const loaded = state.loadSave(0, 0).data;
     assert.deepEqual(loaded.europa.base.pieces.map((p) => p.kind), ['workshop', 'corridor']);
     assert.ok(loaded.europa.base.nextId >= 3);
+    delete globalThis.localStorage;
+  }
+
+  // Biome 4, the crystal caverns (Nov 29, 2026).
+  {
+    const s = fresh();
+    E.arrive(s);
+    T.setEuropaBroken(false, [], []);
+    // Room to swim (and for the ray) all the way through, between the cliff and the east end.
+    for (let x = 14200; x < 17860; x += 25) assert.ok(T.floorY(x) - T.ceilY(x) > 250, `Room in the caverns at x ${x}`);
+    // The seals block the way until they are opened.
+    for (const seal of T.SEALS) {
+      const y = (T.ceilY(seal.x) + T.floorY(seal.x)) / 2;
+      assert.ok(T.europaSolid(seal.x, y), `${seal.id} is shut`);
+    }
+    T.setEuropaBroken(false, [], ['mouth', 's1', 's2']);
+    for (const seal of T.SEALS) assert.ok(!T.europaSolid(seal.x, (T.ceilY(seal.x) + T.floorY(seal.x)) / 2), `${seal.id} open`);
+    for (const c of E.CRYSTALS) assert.ok(!T.europaSolid(c.x, c.y), 'A singing crystal is in open water');
+    for (const y of E.YOUNG_SPOTS) assert.ok(!T.europaSolid(y.x, y.y), `${y.id} can be reached`);
+    assert.ok(T.caveAir(T.CAVE_AIR.x, T.ceilY(T.CAVE_AIR.x) + 30), 'Air under the hall’s vault');
+    assert.ok(!T.caveAir(T.CAVE_AIR.x, T.floorY(T.CAVE_AIR.x) - 30), 'But not down by the floor');
+    // The crystals before each seal ring all four notes, once each.
+    for (const seal of ['s1', 's2']) assert.deepEqual(E.CRYSTALS.filter((c) => c.seal === seal).map((c) => c.note).sort(), [0, 1, 2, 3]);
+    // Each seal's crystals lie between the seal before it and the seal itself.
+    const sx = Object.fromEntries(T.SEALS.map((q) => [q.id, q.x]));
+    for (const c of E.CRYSTALS) assert.ok(c.x > (c.seal === 's1' ? sx.mouth : sx.s1) && c.x < sx[c.seal], 'Crystals sit in the chamber before their seal');
+    // The tune glyphs match the tunes.
+    for (const g of E.GLYPHS.filter((q) => q.tune)) assert.deepEqual(g.tune.notes, E.TUNES[g.tune.seal]);
+    T.setEuropaBroken(false, [], []);
+    // The mouth opens only once the kin are whole.
+    assert.match(E.singMouth(s), /kin/);
+    E.kinOf(s).vents = ['v1', 'v2', 'v3'];
+    assert.equal(E.singMouth(s), null);
+    assert.ok(E.sealOpen(s, 'mouth'));
+    // A tune: a wrong note starts it over (or counts as the first note, if it is).
+    let p = 0;
+    for (const n of [2, 0]) p = E.ringNote(s, 's1', p, n).progress;
+    assert.equal(p, 2);
+    let r = E.ringNote(s, 's1', p, 1);
+    assert.ok(r.wrong && r.progress === 0, 'Wrong note: back to the start');
+    r = E.ringNote(s, 's1', 1, 2);
+    assert.ok(r.wrong && r.progress === 1, 'A wrong note that is the first note counts as the start');
+    p = 0;
+    for (const n of E.TUNES.s1) r = E.ringNote(s, 's1', p, n), (p = r.progress);
+    assert.ok(r.opened && E.sealOpen(s, 's1'), 'The whole tune opens the first seal');
+    p = 0;
+    for (const n of E.TUNES.s2) r = E.ringNote(s, 's2', p, n), (p = r.progress);
+    assert.ok(r.opened && E.sealOpen(s, 's2'), 'The second tune, with its repeated note, opens the second');
+    assert.ok(E.hearMemory(s) && !E.hearMemory(s), 'The memory is heard once');
+    // Song shards: a new material, carried and stored like the rest.
+    const shardSpot = E.EUROPA_SPOTS.find((q) => q.kind === 'shard');
+    assert.ok(E.takeSpot(s, shardSpot));
+    assert.equal(E.europaBag(s).shard, 1);
+    assert.equal(state.carriedKg(s), 0.5);
+    E.unloadEuropa(s);
+    assert.equal(s.europa.stores.shard, 1);
+    // Bellwings in the cold tank make shards.
+    assert.equal(E.TANK_MAKES.bellwing, 'shard');
+    // The resonator: learned from its glyph, built from shards (no room needed: it stands in the gate).
+    assert.equal(E.roomKindFor('resonator'), null);
+    s.europa.learned.push('resonator');
+    s.europa.stores = { rime: 10, brine: 0, frond: 0, shard: 6 };
+    s.europa.parts = { glass: 2 };
+    assert.equal(E.startModule(s, 'resonator'), null);
+    // Saves keep the caverns, and drop what isn't a seal.
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    store.set('fathomlight.save.v1', JSON.stringify({ ...s, europa: { ...s.europa, caverns: { seals: ['mouth', 's1', 'nope', 's1'], memory: true } } }));
+    const loaded = state.loadSave(0, 0).data;
+    assert.deepEqual(loaded.europa.caverns, { seals: ['mouth', 's1'], memory: true });
+    assert.equal(loaded.europa.stores.shard, 6 - 6);
+    delete globalThis.localStorage;
+    // An old save (no shards anywhere) loads with none.
+    const old = fresh();
+    E.arrive(old);
+    delete old.europa.stores.shard;
+    store.set('fathomlight.save.v1', JSON.stringify(old));
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    assert.equal(state.loadSave(0, 0).data.europa.stores.shard, 0);
     delete globalThis.localStorage;
   }
 

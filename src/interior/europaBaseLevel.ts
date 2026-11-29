@@ -5,6 +5,7 @@ import { materialFill } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
 import { paintedWall } from './detail';
+import { drawBellwing } from '../scene/bellwing';
 import { familyDeck } from './baselevel';
 import {
   BASE_KINDS,
@@ -425,7 +426,7 @@ export class EuropaBaseHooks implements InteriorHooks {
       if (r.kind === 'hab') {
         prop('prop_console', x0 + w * 0.22, this.floorY(r), 200, FLOOR_H - 30);
         prop('prop_bunk', x0 + w * 0.3, this.floorY(r, 1), 260, FLOOR_H - 40);
-        prop('prop_jar', x0 + w * 0.8, this.floorY(r, 1), 120, FLOOR_H - 50);
+        prop('prop_jar', x0 + w * 0.8, this.floorY(r, 1), 120, FLOOR_H - 22);
         prop('prop_hatch', x0 + w * 0.51, this.floorY(r), 190, 80, 18);
       }
       if (r.kind === 'moonpool') prop('prop_hatch', x0 + w * 0.58, this.floorY(r), 300, 90, 18);
@@ -466,13 +467,14 @@ export class EuropaBaseHooks implements InteriorHooks {
       const A = this.ctx.art();
       for (const c of tank?.creatures ?? []) {
         const tex = A?.[c.species as TankSpecies];
-        const w = (c.species === 'glasshorn' ? 46 : c.species === 'moth' ? 30 : 16) * (c.grown ? 1 : 0.6);
+        const w = (c.species === 'glasshorn' ? 46 : c.species === 'moth' ? 30 : c.species === 'bellwing' ? 26 : 16) * (c.grown ? 1 : 0.6);
         if (tex) {
           const sp = new Sprite(tex);
           sp.anchor.set(0.5);
           sp.scale.set(w / tex.width);
           this.swimmers.addChild(sp);
-        } else this.swimmers.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }));
+        } else if (c.species === 'bellwing') this.swimmers.addChild(drawBellwing(new Graphics(), w));
+        else this.swimmers.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }));
       }
       this.calfSprite = null;
     }

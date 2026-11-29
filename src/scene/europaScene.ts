@@ -2,8 +2,10 @@ import { Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite 
 import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
 import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, type BasePiece, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, hullRect, pieceRect, windowRect } from '../game/europa';
 import type { SaveData } from '../game/state';
+import { drawBellwing } from './bellwing';
+import { CavernsView, NOTE_COLOR } from './cavernsView';
 import { mulberry32 } from '../rng';
-import { ABYSS, BRINE_POOLS, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
+import { ABYSS, BRINE_POOLS, CAVERNS, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
 
 /**
  * Beyond Earth (Nov 27, 2026): Europa's first biome, "Under the ice", drawn in code.
@@ -277,7 +279,7 @@ export class RayView {
 }
 
 /** Where each painted zone's layers run, left to right (for their slide across the screen). */
-const ZONE_SPAN = { ice: [0, ICE_WALL_X], passage: [ICE_WALL_X, FLOE_X0], floes: [FLOE_X0, FLOE_X1], deep: [ABYSS.x0, ABYSS.x1] } as const;
+const ZONE_SPAN = { ice: [0, ICE_WALL_X], passage: [ICE_WALL_X, FLOE_X0], floes: [FLOE_X0, FLOE_X1], deep: [ABYSS.x0, ABYSS.x1], caverns: [CAVERNS.x0, CAVERNS.x1] } as const;
 
 export class EuropaScene {
   readonly view = new Container();
@@ -341,7 +343,9 @@ export class EuropaScene {
   private readonly glyphArt: Graphics[] = [];
   private readonly zoneBack = new Container();
   private readonly zoneFront = new Container();
-  private zones: { id: 'ice' | 'passage' | 'floes' | 'deep'; bg?: Sprite; mid?: Sprite; fg?: Sprite }[] = [];
+  private zones: { id: 'ice' | 'passage' | 'floes' | 'deep' | 'caverns'; bg?: Sprite; mid?: Sprite; fg?: Sprite }[] = [];
+  /** Biome 4: the crystal caverns (Nov 29, 2026). */
+  private caverns!: CavernsView;
   private skyArt: Sprite | null = null;
   private blackSpecks: TilingSprite | null = null;
   private readonly ventSprites = new Container();
@@ -391,6 +395,7 @@ export class EuropaScene {
     this.drawGlyphs();
     this.drawSpots();
     this.spawnCreatures();
+    this.caverns = new CavernsView(this.objects, this.light);
     for (const sp of [this.beam, this.halo, this.aura]) {
       sp.texture = sp === this.beam ? softBeam() : softGlow();
       sp.anchor.set(sp === this.beam ? 0 : 0.5, 0.5);
@@ -413,6 +418,7 @@ export class EuropaScene {
         // A small body and a ring of light, so a young one is easy to spot.
         code.circle(0, 0, 14).fill({ color: GLOW_WHITE, alpha: 0.12 });
         if (spot.species === 'moth') code.ellipse(0, 0, 9, 4).fill({ color: 0xe8f4fa }).ellipse(-6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 }).ellipse(6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 });
+        else if (spot.species === 'bellwing') drawBellwing(code, 22);
         else if (spot.species === 'glasshorn') code.ellipse(0, 0, 12, 4).fill({ color: 0xcfe6ee, alpha: 0.8 }).circle(10, -3, 2).fill({ color: GLOW_WHITE });
         else for (let k = 0; k < 4; k++) code.circle(-6 + k * 4, Math.sin(k) * 3, 1.6).fill({ color: GLOW_WHITE });
         view.addChild(code);
@@ -445,13 +451,14 @@ export class EuropaScene {
       if (!this.tankLife.parent) this.world.addChildAt(this.tankLife, this.world.getChildIndex(this.modules) + 1);
       for (const c of tank?.creatures ?? []) {
         const tex = this.art?.europa[c.species as TankSpecies];
-        const w = (c.species === 'glasshorn' ? 28 : c.species === 'moth' ? 18 : 10) * (c.grown ? 1 : 0.6);
+        const w = (c.species === 'glasshorn' ? 28 : c.species === 'moth' ? 18 : c.species === 'bellwing' ? 16 : 10) * (c.grown ? 1 : 0.6);
         if (tex) {
           const sp = new Sprite(tex);
           sp.anchor.set(0.5);
           sp.scale.set(w / tex.width);
           this.tankLife.addChild(sp);
-        } else this.tankLife.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }).circle(w / 3, 0, 1.6).fill({ color: GLOW_WHITE }));
+        } else if (c.species === 'bellwing') this.tankLife.addChild(drawBellwing(new Graphics(), w));
+        else this.tankLife.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }).circle(w / 3, 0, 1.6).fill({ color: GLOW_WHITE }));
       }
     }
     this.tankLife.children.forEach((v, i) => {
@@ -469,7 +476,7 @@ export class EuropaScene {
       if (!tex || yv.view.children.length > 1) continue;
       const sp = new Sprite(tex);
       sp.anchor.set(0.5);
-      sp.scale.set((yv.spot.species === 'glasshorn' ? 46 : yv.spot.species === 'moth' ? 30 : 16) / tex.width);
+      sp.scale.set((yv.spot.species === 'glasshorn' ? 46 : yv.spot.species === 'moth' ? 30 : yv.spot.species === 'bellwing' ? 28 : 16) / tex.width);
       yv.code.clear().circle(0, 0, 18).fill({ color: GLOW_WHITE, alpha: 0.1 });
       yv.view.addChild(sp);
     }
@@ -594,13 +601,14 @@ export class EuropaScene {
     if (this.art) return;
     this.art = art;
     const T = art.europa;
+    this.caverns.applyArt(T);
     const sprite = (t: Texture, ax: number, ay: number) => {
       const sp = new Sprite(t);
       sp.anchor.set(ax, ay);
       return sp;
     };
     // Zone layers: background and midground behind the world, foreground in front (screen-wide, crossfaded in update).
-    for (const id of ['ice', 'passage', 'floes', 'deep'] as const) {
+    for (const id of ['ice', 'passage', 'floes', 'deep', 'caverns'] as const) {
       const z: (typeof this.zones)[number] = { id };
       const bg = T[`${id}_bg` as EuropaArtKey];
       const mid = T[`${id}_mid` as EuropaArtKey];
@@ -744,7 +752,13 @@ export class EuropaScene {
       passage: sm((cx - 5900) / 500) * (1 - sm((cx - 8300) / 500)),
       floes: sm((cx - 8300) / 500) * (1 - deep),
       deep,
+      caverns: 0,
     };
+    // Biome 4: the caverns take over past the cliff (with the ice shelf's paintings until they have their own).
+    const cave = sm((cx - (CAVERNS.x0 - 100)) / 400);
+    w.floes *= 1 - cave;
+    if (this.zones.some((z) => z.id === 'caverns' && (z.bg || z.mid))) w.caverns = cave;
+    else w.ice += cave;
     for (const z of this.zones) {
       const a = w[z.id];
       if (z.bg) {
@@ -772,6 +786,19 @@ export class EuropaScene {
         layer.alpha = a * alpha;
         layer.visible = a > 0.01;
         layer.tint = layer === z.mid ? 0x9aaab8 : 0x6a7a88;
+      }
+    }
+    // Biome 4 borrows the ice shelf's paintings until it has its own: tinted cold violet in the caverns.
+    if (!w.caverns && cave > 0) {
+      const mix = (a: number, b: number, k: number) => {
+        const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k);
+        return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+      };
+      for (const z of this.zones) {
+        if (z.id !== 'ice') continue;
+        if (z.bg) z.bg.tint = mix(0x8a9aa8, 0x6a5a98, cave);
+        if (z.mid) z.mid.tint = mix(0x9aaab8, 0x7a6ab0, cave);
+        if (z.fg) z.fg.tint = mix(0x6a7a88, 0x4a4078, cave);
       }
     }
     // The floe field's painted sky, standing on the water line, drifting slowly.
@@ -1065,6 +1092,11 @@ export class EuropaScene {
   }
 
   /** The kin sing a note (it flashes in them), during the song. */
+  /** Biome 4: a singing crystal rang (its index in CRYSTALS). */
+  ringCrystal(i: number): void {
+    this.caverns.ring(i);
+  }
+
   flashKin(note: number): void {
     this.kinNote = note;
     this.kinNoteK = 1;
@@ -1133,6 +1165,8 @@ export class EuropaScene {
       glow.ellipse(gl.x, gl.y, 16, 7).stroke({ color: 0x6ff3ff, width: 2, alpha: 0.8 });
       glow.ellipse(gl.x, gl.y, 7, 16).stroke({ color: 0xb07cff, width: 1.6, alpha: 0.7 });
       glow.circle(gl.x, gl.y, 40).fill({ color: 0x9fe8ff, alpha: 0.12 });
+      // Biome 4: a tune glyph shows its notes as rings of colour, top to bottom.
+      if (gl.tune) gl.tune.notes.forEach((n, k) => glow.circle(gl.x, gl.y - 40 + k * 20, 7).fill({ color: NOTE_COLOR[n] }).circle(gl.x, gl.y - 40 + k * 20, 13).fill({ color: NOTE_COLOR[n], alpha: 0.3 }));
       this.light.addChild(glow);
       this.glyphGlow.push(glow);
     }
@@ -1147,6 +1181,10 @@ export class EuropaScene {
       } else if (s.kind === 'brine') {
         g.roundRect(s.x - 16, s.y - 4, 32, 10, 4).fill({ color: 0xeef4f2 }).stroke({ color: 0x8aa0a4, width: 1 });
         for (let i = 0; i < 4; i++) g.rect(s.x - 12 + i * 7, s.y - 9 - (i % 2) * 3, 5, 6).fill({ color: 0xf8fbfb });
+      } else if (s.kind === 'shard') {
+        // A splinter of singing crystal: three violet-white prisms (pointing down from the roof).
+        const dir = s.y < floorY(s.x) - 200 ? 1 : -1;
+        for (const [dx, h] of [[-7, 20], [0, 30], [8, 16]] as const) g.poly([s.x + dx - 4, s.y, s.x + dx + 4, s.y, s.x + dx, s.y + dir * h]).fill({ color: 0xe8dcff, alpha: 0.9 }).stroke({ color: 0xb07cff, width: 1.2, alpha: 0.7 });
       } else {
         for (let i = 0; i < 4; i++) g.moveTo(s.x - 6 + i * 4, s.y + 10).quadraticCurveTo(s.x - 12 + i * 8, s.y - 14, s.x - 4 + i * 6, s.y - 26).stroke({ color: 0xbfe8e0, width: 2.2, alpha: 0.85 });
       }
@@ -1219,6 +1257,8 @@ export class EuropaScene {
         best = { species: 'glasshorn', x: h.x, y: hy };
       }
     }
+    const b = this.caverns.nearestBellwing(x, y, bd);
+    if (b) best = { species: 'bellwing', ...b };
     return best;
   }
 
@@ -1346,6 +1386,7 @@ export class EuropaScene {
 
     this.drawPod(dt);
     this.updateColdTank(save, t);
+    this.caverns.update(dt, t, save);
     this.updateZones(cam, screen);
     this.world.scale.set(cam.zoom);
     this.world.position.set(-cam.x * cam.zoom, -cam.y * cam.zoom);

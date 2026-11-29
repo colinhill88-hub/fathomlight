@@ -228,8 +228,18 @@ import {
   ventNeeds,
   rekindle,
   KIN_GATES,
+  CRYSTALS,
+  CRYSTAL_R,
+  CRYSTAL_GATE,
+  TUNES,
+  NOTE_NAMES,
+  SEALS,
+  sealOpen,
+  singMouth,
+  ringNote,
+  hearMemory,
 } from './game/europa';
-import { ABYSS, BRINE_POOLS, ceilY, DEAD_VENTS, EUROPA_W, europaSolid, FLOE_X0, FLOES, HEARTH, inBlackWater, inWarmDeep, floorY, habAir, habSpawn, ICE_WALL_X, inPassage, LANDER, OPEN, openToSky, setEuropaBroken, SKYLIGHT } from './world/europaTerrain';
+import { ABYSS, BRINE_POOLS, caveAir, ceilY, DEAD_VENTS, EUROPA_W, europaSolid, inCaverns, FLOE_X0, FLOES, HEARTH, inBlackWater, inWarmDeep, floorY, habAir, habSpawn, ICE_WALL_X, inPassage, LANDER, OPEN, openToSky, setEuropaBroken, SKYLIGHT } from './world/europaTerrain';
 import { PETREL_X } from './world/petrelView';
 import { ExchangePanel } from './ui/exchange';
 import { readyContractCount, recordContractEvent } from './game/contracts';
@@ -783,6 +793,11 @@ async function boot(): Promise<void> {
   let euHooks: EuropaBaseHooks | null = null;
   let euFitSig = '';
   let euExitPending: 'hab' | 'moonpool' | null = null;
+  /** Biome 4: which singing crystals Kestrel is inside now, and how far along each seal's tune he is. */
+  const euCrystalIn = new Set<number>();
+  const euTune: Partial<Record<'s1' | 's2', number>> = {};
+  /** The four notes, as the kin sing them. */
+  const CRYSTAL_HZ = [261.63, 329.63, 392, 493.88];
   /** Milestone 11: the Choir in the sanctum's heart, and first contact (the ending). */
   const choir = new ChoirForm(livingCreatures);
   const contact = new Contact(choir);
@@ -5615,7 +5630,7 @@ async function boot(): Promise<void> {
     onEuropa = true;
     // Kestrel always arrives (or wakes) beside the hab, off the ray; it waits where it was left.
     if (save.europa?.ray) save.europa.ray.riding = false;
-    setEuropaBroken(!!save.europa?.skylight, save.europa?.brokenFloes ?? []);
+    setEuropaBroken(!!save.europa?.skylight, save.europa?.brokenFloes ?? [], save.europa?.caverns?.seals ?? []);
     setSolidOverride(europaSolid);
     // Saves from before the base (Nov 28, 2026): KD-1 moves anything built outside into rooms.
     const movedIn = moveFittingsIndoors(save);
@@ -5720,7 +5735,7 @@ async function boot(): Promise<void> {
       return;
     }
     if (breakIce(save, hitSky ? 'skylight' : floe!.id)) {
-      setEuropaBroken(!!save.europa?.skylight, save.europa?.brokenFloes ?? []);
+      setEuropaBroken(!!save.europa?.skylight, save.europa?.brokenFloes ?? [], save.europa?.caverns?.seals ?? []);
       audio.thump({ freq: 90, gain: 0.5, dur: 0.7 });
       grant(notable('creature', 'Ice broken', hitSky ? 'A skylight to the surface' : 'A thin floe', hitSky ? 'Air and sky, close to the icicle forest.' : 'A new lead opens.', 'life'));
       hud.toast(hitSky ? 'CRACK! The crest bursts up through the thin ice: a shaft of open water to the surface, and the sky.' : 'The thin floe shatters into floating shards: a new lead.', 'big');
@@ -5818,7 +5833,7 @@ async function boot(): Promise<void> {
     const e = europaOf(save);
     const ray = rayOf(save);
     const trusted = rayTrusts(save);
-    setEuropaBroken(!!e.skylight, e.brokenFloes ?? []);
+    setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
     rayRt.time += dt;
 
     // ---- The floe ray: wild near the hab, waiting where it was left, called over, or ridden ----
@@ -5924,6 +5939,35 @@ async function boot(): Promise<void> {
       setTimeout(() => hud.showReading(EUROPA_LOG.eu_floes.name, EUROPA_LOG.eu_floes.text, 'Surface in the leads between the floes to breathe.'), 3600);
       persist();
     }
+    // Biome 4: first time into the crystal caverns.
+    if (inCaverns(at.x) && !e.scans.includes('eu_caverns')) {
+      e.scans.push('eu_caverns');
+      grant(major('ship', 'A new place', 'The crystal caverns', 'Caves of singing crystal, where the kin led you.', 'choir'));
+      setTimeout(() => hud.showReading(EUROPA_LOG.eu_caverns.name, EUROPA_LOG.eu_caverns.text, 'Air has gathered under the Hall of Echoes’ vault.'), 3600);
+      persist();
+    }
+    // Biome 4: swimming through a singing crystal rings its note; in the tune's order, the seal opens.
+    CRYSTALS.forEach((c, i) => {
+      const inside = Math.hypot(at.x - c.x, at.y - c.y) < CRYSTAL_R;
+      const was = euCrystalIn.has(i);
+      if (inside && !was) {
+        euCrystalIn.add(i);
+        audio.bell({ freq: CRYSTAL_HZ[c.note], gain: 0.18, decay: 2.2, bus: 'sfx' });
+        europaScene.ringCrystal(i);
+        if (c.seal === 'mouth' || sealOpen(save, c.seal)) return;
+        const before = euTune[c.seal] ?? 0;
+        const r = ringNote(save, c.seal, before, c.note);
+        euTune[c.seal] = r.progress;
+        if (r.opened) {
+          setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
+          for (const [k, hz] of CRYSTAL_HZ.entries()) audio.bell({ t: k * 0.12, freq: hz * 2, gain: 0.12, decay: 2.6, bus: 'sfx' });
+          grant(notable('fragment', 'The seal sings open', c.seal === 's1' ? 'The Hall of Echoes' : 'The Gallery', 'The ice rings with the whole tune and falls away into glittering dust.', 'choir'));
+          hud.toast('Every crystal in the chamber rings at once, and the seal of ice shatters into glittering dust.', 'big');
+          persist();
+        } else if (r.wrong && before > 0) hud.toast(`The tune falls apart (${NOTE_NAMES[c.note]} was out of order). Start again from its first note.`, 'item');
+        else if (!r.wrong) hud.toast(`${NOTE_NAMES[c.note][0].toUpperCase()}${NOTE_NAMES[c.note].slice(1)}… (${r.progress} of ${TUNES[c.seal].length})`, 'item');
+      } else if (!inside && was) euCrystalIn.delete(i);
+    });
 
     // Biome 3: the black water. Only the ray's glow gland lights a way through it; anything else turns back up.
     const glandOn = ray.riding && hasRayGear(save, 'gland');
@@ -5974,7 +6018,7 @@ async function boot(): Promise<void> {
     const maxO2 = maxOxygen(save);
     // At the surface of open water (a lead, or a broken skylight): Kestrel's head is out, so he breathes.
     const atSurface = diver.surfaced || (!ray.riding && openToSky(diver.x) && diver.y < 64) || (ray.riding && openToSky(ray.x) && ray.y < 60);
-    const breathing = habAir(diver.x, diver.y) || EuropaScene.inBell(save, diver.x, diver.y) || atSurface || (ray.riding && hasRayGear(save, 'bladder'));
+    const breathing = habAir(diver.x, diver.y) || EuropaScene.inBell(save, diver.x, diver.y) || caveAir(diver.x, diver.y) || atSurface || (ray.riding && hasRayGear(save, 'bladder'));
     if (breathing) save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
     else if (!paused) save.oxygen = Math.max(0, save.oxygen - dt * (1 + 0.2 * Math.min(1.6, diver.load)));
     if (save.oxygen <= 0) {
@@ -6032,7 +6076,7 @@ async function boot(): Promise<void> {
       if (europaOf(save).scans.includes(`glyph_${g.id}`) || !near(g.x, g.y, 130)) continue;
       act = {
         key: `glyph-${g.id}`,
-        label: 'Read the glyph in the ice',
+        label: g.id === 'memory' ? 'Listen to the crystals’ song' : g.tune ? 'Read the tune in the crystal' : 'Read the glyph in the ice',
         seconds: 1.6,
         done: () => {
           readGlyph(save, g);
@@ -6044,6 +6088,14 @@ async function boot(): Promise<void> {
             const m = RAY_GEAR[g.gear];
             grant(major('creature', 'Floe ray gear', m.name, 'Grow it in the hab’s brine vat (the console).', 'choir'));
             hud.showReading('A glyph in the ice', g.text, `${m.name}: grow it at the hab’s console, and it fits your floe ray.`);
+          } else if (g.tune) {
+            // Biome 4: a tune. Its notes stay lit on the glyph.
+            const words = g.tune.notes.map((n) => NOTE_NAMES[n]).join(', ');
+            hud.showReading('A tune in the crystal', g.text, `The tune: ${words}. Its colours stay lit on the glyph. Swim through the crystals in that order.`);
+          } else if (g.id === 'memory') {
+            hearMemory(save);
+            grant(major('fragment', 'The kin remember', 'Where the Choir came from', 'And the way they came: the plumes, where Europa breathes out into space.', 'choir'));
+            hud.showReading('The kin’s memory', g.text, 'Next: the plume fields, where Europa’s water rises through the ice.');
           }
         },
       };
@@ -6069,7 +6121,12 @@ async function boot(): Promise<void> {
               ),
           };
         else rideInfo = 'Faint rings of light turn toward you. You have no way to answer them.';
-      } else rideInfo = kinRestored(save) ? 'The kin shine, whole again, and sing.' : `The kin glow faintly around the hearth (${kin.vents.length} of ${DEAD_VENTS.length} vents burning).`;
+      } else
+        rideInfo = kinRestored(save)
+          ? sealOpen(save, 'mouth')
+            ? 'The kin shine, whole again, and sing.'
+            : 'The kin shine, whole again, and their song turns east: past the last floe, where the ice comes down, something sings back.'
+          : `The kin glow faintly around the hearth (${kin.vents.length} of ${DEAD_VENTS.length} vents burning).`;
     }
     for (const v of DEAD_VENTS) {
       if (!near(v.x, floorY(v.x) - 180, 220) || kin?.vents.includes(v.id)) continue;
@@ -6125,6 +6182,50 @@ async function boot(): Promise<void> {
               camCX = dx;
               camCY = to.y;
               hud.toast('Light folds round you, and opens somewhere else.', 'big');
+            },
+          };
+    // Biome 4: the mouth of the caverns, sung open with the kin's song once they are whole.
+    const mouth = SEALS[0];
+    if (!sealOpen(save, 'mouth') && Math.abs(at.x - (mouth.x - 80)) < 160 && at.y > ceilY(mouth.x) && at.y < floorY(mouth.x)) {
+      if (kinRestored(save))
+        act = {
+          key: 'sing-mouth',
+          label: 'Sing the kin’s song to the ice',
+          seconds: 1.2,
+          done: () => {
+            if (singMouth(save)) return;
+            setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
+            for (const [k, hz] of CRYSTAL_HZ.entries()) audio.bell({ t: k * 0.18, freq: hz, gain: 0.16, decay: 2.4, bus: 'sfx' });
+            grant(notable('fragment', 'The ice answers', 'The crystal caverns', 'The kin’s song opens the way into the ice.', 'choir'));
+            hud.toast('You sing the kin’s song into the ice, and the ice sings it back, louder, until the seal rings itself apart.', 'big');
+          },
+        };
+      else rideInfo = 'A wall of clear, ringing ice. Something behind it hums, too faint to answer. The kin might know it.';
+    }
+    // The crystal gate (the resonator): the hab and the caverns' Hall of Echoes.
+    if (e.built.includes('resonator'))
+      for (const [from, to] of [
+        [CRYSTAL_GATE.hab, CRYSTAL_GATE.hall],
+        [CRYSTAL_GATE.hall, CRYSTAL_GATE.hab],
+      ] as const)
+        if (near(from.x, from.y, 110))
+          act = {
+            key: `crystal-gate-${from === CRYSTAL_GATE.hab ? 'hab' : 'hall'}`,
+            label: from === CRYSTAL_GATE.hab ? 'Step through the crystal gate (to the caverns)' : 'Step through the crystal gate (to the hab)',
+            seconds: 0.8,
+            done: () => {
+              const dx = to.x + 130;
+              if (ray.riding) {
+                ray.x = dx;
+                ray.y = to.y;
+              } else {
+                diver.x = dx;
+                diver.y = to.y;
+              }
+              camCX = dx;
+              camCY = to.y;
+              for (const [k, hz] of CRYSTAL_HZ.entries()) audio.bell({ t: k * 0.08, freq: hz * 2, gain: 0.1, decay: 1.8, bus: 'sfx' });
+              hud.toast('The crystal sings one long note, and the note carries you.', 'big');
             },
           };
     // Phase 2: ride your ray up to a wild one in the floe field, with the pen built, and they court.
@@ -7103,6 +7204,7 @@ async function boot(): Promise<void> {
     exitEuropaBase,
     euHooks: () => euHooks,
     interiorRef: () => interior,
+    crystals: () => CRYSTALS,
     perf,
     adaptFrame: (ms: number) => adaptFrame(ms),
     renderScale,

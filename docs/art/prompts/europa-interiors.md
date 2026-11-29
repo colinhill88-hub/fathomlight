@@ -1,6 +1,6 @@
 # Image-generation prompts: inside the Europa base (Nov 28, 2026)
 
-**Status:** the first nine are **made and in the game** (Colin, Nov 29, 2026). Linnea's jar (section 3) is next.
+**Status:** all ten, Linnea's jar included, are **made and in the game** (Colin, Nov 29, 2026).
 
 **Why:** Kestrel walks inside the Europa base now (stage 2). Its rooms use Earth's riveted wall, tinted. These paintings give each room its own look. **The code is already wired for them** (`src/interior/europaBaseLevel.ts`): drop the files in and they replace the drawn versions. They go through `scripts/prep-europa-art.py`, as before.
 

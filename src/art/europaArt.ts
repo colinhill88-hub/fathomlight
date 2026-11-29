@@ -23,7 +23,9 @@ export type EuropaArtKey =
   | 'supply_pod' | 'cold_tank' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan'
   | 'base_corridor' | 'base_workshop' | 'base_greenhouse' | 'base_tankroom' | 'base_moonpool'
   | 'inside_hab' | 'inside_corridor' | 'inside_workshop' | 'inside_greenhouse' | 'inside_tankroom' | 'inside_moonpool'
-  | 'prop_console' | 'prop_bunk' | 'prop_hatch' | 'prop_jar';
+  | 'prop_console' | 'prop_bunk' | 'prop_hatch' | 'prop_jar'
+  // Biome 4, the crystal caverns (Nov 29, 2026).
+  | 'caverns_bg' | 'caverns_mid' | 'caverns_fg' | 'bellwing' | 'bellwing_glow' | 'shard' | 'song_crystal' | 'song_seal' | 'resonator';
 export type VoyageArtKey = 'dusk' | 'space' | 'moon' | 'ice';
 
 export interface EuropaArt {
