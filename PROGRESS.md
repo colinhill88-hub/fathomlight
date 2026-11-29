@@ -4,6 +4,10 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Linnea's painted jar (Colin, Nov 29, 2026)
+
+- **Colin's painting of Linnea in her jar** stands upstairs in the Europa hab (`prop_jar`), in place of the drawn jar. It matches her painted head: coral gills, brown eyes and a cream belly, on a brass tripod stand. It's logged in `docs/art/SOURCES.md`.
+
 ### Earth's painted room walls and floors, and props that sit in their rooms (Colin, Nov 29, 2026)
 
 - **Colin's six Earth wall paintings and three floor strips are in** (living, passage, works, lab, stores and wet walls; wood, tread-plate and wet floors). Each kind of room now has its own wall and floor, with every other wall copy mirrored. They're logged in `docs/art/SOURCES.md`.

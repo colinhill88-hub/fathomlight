@@ -425,7 +425,7 @@ export class EuropaBaseHooks implements InteriorHooks {
       if (r.kind === 'hab') {
         prop('prop_console', x0 + w * 0.22, this.floorY(r), 200, FLOOR_H - 30);
         prop('prop_bunk', x0 + w * 0.3, this.floorY(r, 1), 260, FLOOR_H - 40);
-        prop('prop_jar', x0 + w * 0.8, this.floorY(r, 1), 120, FLOOR_H - 50);
+        prop('prop_jar', x0 + w * 0.8, this.floorY(r, 1), 120, FLOOR_H - 22);
         prop('prop_hatch', x0 + w * 0.51, this.floorY(r), 190, 80, 18);
       }
       if (r.kind === 'moonpool') prop('prop_hatch', x0 + w * 0.58, this.floorY(r), 300, 90, 18);
