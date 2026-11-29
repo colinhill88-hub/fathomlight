@@ -1,5 +1,7 @@
 # Image-generation prompts: the crystal caverns (Europa phase 4, Nov 29, 2026)
 
+**Status:** all nine are **made and in the game** (Colin, Nov 29, 2026).
+
 **Why:** biome 4 is built, drawn by code: past the last floe the ice shelf comes back down as a cliff, and inside it are caves of singing crystal. Until the caverns have paintings of their own, they borrow the ice shelf's.
 
 **The code is already wired** (`src/scene/cavernsView.ts`, `src/scene/europaScene.ts`). Put the files in `src/art/europa/` and run `python3 -I scripts/prep-europa-art.py <folder>`. It works out each file's role from its name: `_bg` is a full painting, `_mid` and `_fg` are layers on white, `bellwing` is a creature, and the rest are objects on white.

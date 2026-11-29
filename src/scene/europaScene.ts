@@ -679,9 +679,12 @@ export class EuropaScene {
       const t = T[sp0.kind];
       if (!c || !t) continue;
       (c.children[0] as Graphics).visible = false;
+      // Biome 4's song shards on the caverns' roof hang point-down.
+      const hanging = sp0.kind === 'shard' && sp0.y < floorY(sp0.x) - 200;
       const sp = sprite(t, 0.5, sp0.kind === 'rime' ? 0.1 : 0.85);
-      sp.scale.set((sp0.kind === 'frond' ? 56 : sp0.kind === 'rime' ? 52 : 40) / Math.max(t.width, t.height));
-      sp.position.set(sp0.x, sp0.kind === 'rime' ? sp0.y - 18 : sp0.y + 6);
+      sp.scale.set((sp0.kind === 'frond' ? 56 : sp0.kind === 'rime' ? 52 : sp0.kind === 'shard' ? 34 : 40) / Math.max(t.width, t.height));
+      if (hanging) sp.scale.y *= -1;
+      sp.position.set(sp0.x, sp0.kind === 'rime' ? sp0.y - 18 : hanging ? sp0.y - 22 : sp0.y + 6);
       c.addChild(sp);
     }
     // Creatures: the painted body inside each view, the glow sheet as added light.

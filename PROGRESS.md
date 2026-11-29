@@ -4,6 +4,22 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The crystal caverns painted, and a flat workbench (Colin, Nov 29, 2026)
+
+- **Colin's nine cavern paintings are in:**
+  - the background, midground and foreground;
+  - the song crystal, each one washed toward its note's colour since the painting is neutral;
+  - the song seal;
+  - the song shard, hung point-down on the roof;
+  - the bellwing with its glow sheet;
+  - the resonator gate.
+
+  The caverns no longer borrow the ice shelf's paintings. All are logged in `docs/art/SOURCES.md`.
+- **The new workshop bench:** a flat, side-on elevation, so its back legs no longer show. It replaces the old `workshop_bench`.
+- **Checked:**
+  - Typecheck and build pass.
+  - In `vite preview`: the Hall of Echoes, the first seal and the Gallery with its bellwings, and Earth's workshop.
+
 ### Fixes before going on (Colin, Nov 29, 2026)
 
 - **Earth's base, inside:**

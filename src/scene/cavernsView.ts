@@ -6,6 +6,12 @@ import { mulberry32 } from '../rng';
 import { CAVE_AIR, CAVERNS, ceilY, floorY, SEALS } from '../world/europaTerrain';
 import { drawBellwing } from './bellwing';
 
+/** A colour halfway to white (a crystal's tint). */
+const pastel = (c: number): number => {
+  const ch = (s: number) => Math.round(((c >> s) & 255) * 0.55 + 255 * 0.45);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+};
+
 /** The four notes' colours (cold, deep, warm, kin), as in the kin's song. */
 export const NOTE_COLOR = [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0];
 
@@ -20,7 +26,7 @@ export class CavernsView {
   private readonly deco = new Graphics();
   private readonly seals = new Container();
   private readonly crystals: { view: Container; glow: Graphics; flash: number }[] = [];
-  private readonly bells: { x: number; y: number; home: number; phase: number; view: Container; body: Graphics | null; glow: Graphics }[] = [];
+  private readonly bells: { x: number; y: number; home: number; phase: number; view: Container; body: Graphics | null; glow: Container }[] = [];
   private readonly gate = new Container();
   private readonly gateGlow = new Graphics();
   private readonly memoryGlow = new Graphics();
@@ -110,6 +116,16 @@ export class CavernsView {
         sp.anchor.set(0.5);
         sp.scale.set(60 / art.bellwing.width);
         b.view.addChild(sp);
+        // Its glow sheet, as added light, lined up with the body.
+        if (art.bellwing_glow) {
+          const parent = b.glow.parent;
+          const gs = new Sprite(art.bellwing_glow);
+          gs.anchor.set(0.5);
+          gs.scale.set(60 / art.bellwing_glow.width);
+          if (parent) parent.addChildAt(gs, parent.getChildIndex(b.glow));
+          b.glow.destroy();
+          b.glow = gs;
+        }
       }
     }
     if (art.song_crystal) {
@@ -118,6 +134,8 @@ export class CavernsView {
         const sp = new Sprite(art.song_crystal);
         sp.anchor.set(0.5, 0.8);
         sp.scale.set(120 / art.song_crystal.height);
+        // The painting is clear and neutral: each crystal is washed toward its note's colour.
+        sp.tint = pastel(NOTE_COLOR[CRYSTALS[this.crystals.indexOf(c)].note]);
         c.view.addChild(sp);
       }
     }
