@@ -61,7 +61,7 @@ export function tankZoom(cssW: number, cssH: number, touch: boolean): number {
  * A full-screen, ocean-fidelity living aquarium rendered with PixiJS painted
  * backdrops, sculpted biome seabed, swaying painted kelp & reef flora,
  * drag-and-drop painted decorations, full-detail animated creature rigs,
- * Day / Bioluminescent Night lighting toggle, click-to-feed, cursor glass play,
+ * click-to-feed, cursor glass play,
  * and clickable sparkling material drops.
  */
 
@@ -102,15 +102,6 @@ interface FoodFlake {
   kind: TreatKind;
 }
 
-interface BubbleRing {
-  x: number;
-  y: number;
-  r: number;
-  vy: number;
-  life: number;
-  max: number;
-}
-
 /** Seconds a creature must chase close behind the lure before it counts as play. */
 const PLAY_TIME = 2.2;
 
@@ -145,16 +136,6 @@ interface DecorSocket {
   y: number;
   w: number;
   unlocked: boolean;
-}
-
-interface ChimeWave {
-  x: number;
-  y: number;
-  r: number;
-  maxR: number;
-  life: number;
-  max: number;
-  hitIds: Set<number>;
 }
 
 interface SparklePop {
@@ -231,8 +212,6 @@ export class SanctuaryView {
   private screenW = 0;
   private screenH = 0;
   private time = 0;
-  private nightMode = false;
-  private nightMix = 0;
   private zenMode = false;
   private tool: ToolMode = 'play';
   private treat: TreatKind = 'flakes';
@@ -248,7 +227,6 @@ export class SanctuaryView {
   private plantNodes: { node: Container; phase: number }[] = [];
   private foods: FoodFlake[] = [];
   private pops: SparklePop[] = [];
-  private rings: BubbleRing[] = [];
   /** Kestrel's lure (the Play tool): where it hangs, how fast it moves, and each creature's chase so far. */
   private lure = { x: 0, y: 0, speed: 0, on: false };
   private chase = new Map<number, number>();
@@ -256,7 +234,6 @@ export class SanctuaryView {
   private scrubStartWater = 1;
   private hintTimer = 0;
   private algae: AlgaePatch[] = [];
-  private chimes: ChimeWave[] = [];
   private wings: BiomeWing[] = [];
   private sockets: DecorSocket[] = [];
   private hoverSocket: DecorSocket | null = null;
@@ -305,9 +282,7 @@ export class SanctuaryView {
           <div class="sanct-stats" data-role="stats"></div>
         </div>
         <div class="sanct-actions">
-          <button type="button" class="sanct-btn" data-act="chime" title="Ring the Sanctuary Chime Bell to light up your fish in harmony">${icon('chime')}<span>Chime</span></button>
-          <button type="button" class="sanct-btn" data-act="night" title="Toggle Day / Bioluminescent Night">${icon('moon')}<span>Night glow</span></button>
-          <button type="button" class="sanct-btn" data-act="zen" title="Hide UI for full-screen Zen observation (H)">${icon('zen')}<span>Zen</span></button>
+          <button type="button" class="sanct-btn" data-act="zen" title="Hide the HUD to watch the tank (H)">${icon('zen')}<span>Hide HUD</span></button>
           <button type="button" class="sanct-btn" data-act="gather" title="Bring creatures from all tanks into this Sanctuary" hidden>${icon('gather')}<span>Gather all</span></button>
           <button type="button" class="sanct-btn" data-act="classic" title="Toggle Habitat Console (Roster, Harmony, Feed, Jar & Release)">${icon('console')}<span>Console</span></button>
           <button type="button" class="sanct-btn sanct-close" data-act="close" title="Return to base (Esc)">${icon('exit')}<span>Exit</span></button>
@@ -364,8 +339,6 @@ export class SanctuaryView {
     this.draggingDecor = null;
     this.foods = [];
     this.pops = [];
-    this.rings = [];
-    this.chimes = [];
     this.chase.clear();
     this.lure.on = false;
     this.seedAlgae();
@@ -455,10 +428,10 @@ export class SanctuaryView {
     const species = new Set((this.save?.creatures ?? []).map((c) => c.species));
     const hasAny = (ids: string[]) => ids.some((id) => scans.has(id));
     return [
-      { id: 'shallows', name: 'SUNLIT REEF', hint: '', u0: 0, u1: 0.26, plates: ['basin', 'meadow'], unlocked: true },
+      { id: 'shallows', name: 'Sunlit reef', hint: '', u0: 0, u1: 0.26, plates: ['basin', 'meadow'], unlocked: true },
       {
         id: 'kelp',
-        name: 'KELP FOREST & GROTTO',
+        name: 'Kelp forest & grotto',
         hint: 'Scan the Kelp Forest or Grotto to unlock',
         u0: 0.26,
         u1: 0.52,
@@ -467,7 +440,7 @@ export class SanctuaryView {
       },
       {
         id: 'trench',
-        name: 'WRECK SHELF & DEEP TRENCH',
+        name: 'Wreck shelf & deep trench',
         hint: 'Scan the Wreck Shelf or Trench Vents to unlock',
         u0: 0.52,
         u1: 0.78,
@@ -476,7 +449,7 @@ export class SanctuaryView {
       },
       {
         id: 'sanctum',
-        name: 'CHOIR SANCTUM ALCOVE',
+        name: 'Choir sanctum alcove',
         hint: 'Scan the Sanctum or Chime Seahorse to unlock',
         u0: 0.78,
         u1: 1.0,
@@ -723,7 +696,8 @@ export class SanctuaryView {
       const bands = 18;
       for (let i = 0; i < bands; i++) {
         const t = i / (bands - 1);
-        const yy = (h * i) / bands;
+        const yy = Math.round((h * i) / bands);
+        const bh = Math.round((h * (i + 1)) / bands) - yy;
         const col = this.lerpHex(0x3f6a6a, 0x16242a, t);
         const a = 0.5 + t * 0.24;
         const strips = 9;
@@ -731,7 +705,7 @@ export class SanctuaryView {
           // The curtain thins toward any edge that meets open water.
           const fl = featherL * (1 - k / strips);
           const fr = featherR * (1 - k / strips);
-          vl.rect(x0 + fl, yy, ww - fl - fr, h / bands + 1).fill({ color: col, alpha: (a / strips) * 1.6 });
+          vl.rect(x0 + fl, yy, ww - fl - fr, bh).fill({ color: col, alpha: (a / strips) * 1.6 });
         }
       }
       // Soft folds in the silt, like light through a hanging veil.
@@ -1036,21 +1010,10 @@ export class SanctuaryView {
     this.floraBack.position.set(-this.parX * 8, -this.parY * 3);
     this.fgDepthLayer.position.set(this.parX * 20, this.parY * 7);
 
-    // Smooth Day / Bioluminescent Night transition!
-    this.nightMix += ((this.nightMode ? 1 : 0) - this.nightMix) * Math.min(1, dt * 4.5);
-    const bgTint = this.lerpHex(0xffffff, 0x263a52, this.nightMix);
-    for (const sp of this.backdropSprites) sp.tint = bgTint;
-    this.seabedG.tint = this.lerpHex(0xffffff, 0x3b4e64, this.nightMix);
-    this.shelfLayer.tint = this.lerpHex(0xffffff, 0x4a5e74, this.nightMix);
-    this.floraBack.tint = this.lerpHex(0xffffff, 0x455c72, this.nightMix);
-    this.decorLayer.tint = this.lerpHex(0xffffff, 0x566c80, this.nightMix);
-    this.fishLayer.tint = this.lerpHex(0xffffff, 0x7088a0, this.nightMix);
-    this.fishGlow.alpha = 0.65 + this.nightMix * 0.55;
-
-    // Animated sunlight shafts & surface caustics (soften into moonlit rays in Night Glow mode).
+    // Animated sunlight shafts & surface caustics .
     const rg = this.rayLayer.clear();
-    const rayAlpha = (0.14 - this.nightMix * 0.08);
-    const rayCol = this.nightMix > 0.5 ? 0x6ca8d4 : 0x9ef2dc;
+    const rayAlpha = 0.14;
+    const rayCol = 0x9ef2dc;
     for (let i = 0; i < 6; i++) {
       const bx = this.cssW * (0.1 + i * 0.17) + Math.sin(this.time * 0.35 + i * 1.4) * 34;
       const topW = 48 + (i % 3) * 24;
@@ -1160,17 +1123,6 @@ export class SanctuaryView {
           targetFood = fl;
         }
       }
-      let targetRing: BubbleRing | null = null;
-      if (!targetFood && !zone.floor) {
-        let bestRd = 240;
-        for (const rg of this.rings) {
-          const d = Math.hypot(rg.x - s.x, rg.y - s.y);
-          if (d < bestRd) {
-            bestRd = d;
-            targetRing = rg;
-          }
-        }
-      }
       let curious = 0;
       // Kestrel's lure: creatures with energy to play chase it (shy puffcaps only come to a still one).
       let lureHere = false;
@@ -1219,17 +1171,6 @@ export class SanctuaryView {
           } else this.spawnPops(s.x, s.y - 10, kind === 'flakes' ? 6 : 3, kind === 'flakes' ? 0x9ef5d0 : 0xc8d4d0);
           this.hooks.onSound('bubble');
         }
-      } else if (targetRing) {
-        // Playfully dart right through floating bubble rings!
-        s.tx = targetRing.x;
-        s.ty = targetRing.y;
-        s.notice = 1;
-        curious = 0.9;
-        if (Math.hypot(targetRing.x - s.x, targetRing.y - s.y) < targetRing.r + 12) {
-          targetRing.life = 0;
-          this.spawnPops(s.x, s.y, 12, 0xb8f8f0);
-          this.hooks.onSound('bubble');
-        }
       } else if (this.pointer.active && this.tool === 'play') {
         // 2. Gentle "Tap the Glass" cursor curiosity!
         const pd = Math.hypot(this.pointer.x - s.x, this.pointer.y - s.y);
@@ -1250,7 +1191,7 @@ export class SanctuaryView {
         s.notice = Math.max(0, s.notice - dt * 1.5);
       }
 
-      if (!targetFood && !targetRing && !lureHere && (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 28)) {
+      if (!targetFood && !lureHere && (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 28)) {
         // Living Decor behavior: 38% chance to visit a favorite placed decoration!
         const fav = this.favoriteDecorFor(s.data.species);
         if (fav && Math.random() < 0.38) {
@@ -1324,50 +1265,8 @@ export class SanctuaryView {
         fx.circle(mx, my, 1.2 + (i % 3) * 0.8).fill({ color: 0xcfe2dc, alpha: Math.sin(u * Math.PI) * 0.32 });
       }
     }
-    // Advance Bubble Rings and Resonance Chime Waves!
-    const keptRings: BubbleRing[] = [];
-    for (const rg of this.rings) {
-      rg.life -= dt;
-      if (rg.life <= 0) continue;
-      rg.y += rg.vy * dt;
-      rg.x += Math.sin(this.time * 2.6 + rg.r) * 14 * dt;
-      rg.r += 4.5 * dt;
-      const a = Math.min(1, rg.life / (rg.max * 0.4));
-      fx.ellipse(rg.x, rg.y, rg.r, rg.r * 0.56).stroke({ color: 0xc8faf4, width: 2.8, alpha: 0.72 * a });
-      fx.ellipse(rg.x, rg.y - 1.5, rg.r * 0.86, rg.r * 0.44).stroke({ color: 0xffffff, width: 1.1, alpha: 0.55 * a });
-      keptRings.push(rg);
-    }
-    this.rings = keptRings;
 
 
-    const keptChimes: ChimeWave[] = [];
-    for (const ch of this.chimes) {
-      ch.life -= dt;
-      if (ch.life <= 0) continue;
-      const p = 1 - ch.life / ch.max;
-      ch.r = p * ch.maxR;
-      const a = (1 - p) * 0.85;
-      fx.circle(ch.x, ch.y, ch.r).stroke({ color: 0xffe08a, width: 3.4 * (1 - p * 0.6), alpha: a });
-      fx.circle(ch.x, ch.y, ch.r * 0.92).stroke({ color: 0xfff6d4, width: 1.4, alpha: a * 0.65 });
-      // Every creature touched by the harmonic wave flashes its glow pattern & gathers toward center!
-      for (const sw of this.swimmers) {
-        if (sw.data.stage === 'egg' || ch.hitIds.has(sw.data.id)) continue;
-        const d = Math.hypot(sw.x - ch.x, sw.y - ch.y);
-        if (Math.abs(d - ch.r) < 34) {
-          ch.hitIds.add(sw.data.id);
-          sw.notice = 1;
-          const tr = traitsOf(sw.data);
-          const col = tr.choir ? 0xb49cff : tr.radiant ? 0xfff0a0 : 0xffe088;
-          this.spawnPops(sw.x, sw.y, tr.radiant || tr.choir ? 14 : 7, col);
-          if (sw.data.species !== 'crab' && sw.data.species !== 'snail') {
-            sw.tx = this.cssW * (0.35 + Math.random() * 0.3);
-            sw.ty = this.cssH * (0.32 + Math.random() * 0.26);
-          }
-        }
-      }
-      keptChimes.push(ch);
-    }
-    this.chimes = keptChimes;
 
     // Render PowerWash-style organic algae & mineral biofilm smudges (wiped cleanly in Scrub Glass mode!).
     // Algae on the glass: ragged clusters of small smudges, heavier toward the frame. Only as much as the water is dirty.
@@ -1539,8 +1438,6 @@ export class SanctuaryView {
     const gatherBtn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="gather"]')!;
     gatherBtn.hidden = otherFish === 0;
     if (otherFish > 0) gatherBtn.innerHTML = `${icon('gather')}<span>Gather all (${otherFish})</span>`;
-    const nightBtn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="night"]')!;
-    nightBtn.innerHTML = this.nightMode ? `${icon('sun')}<span>Daylight</span>` : `${icon('moon')}<span>Night glow</span>`;
   }
 
   private socketOccupied(sk: DecorSocket, ignoreId?: DecorId): boolean {
@@ -1635,12 +1532,6 @@ export class SanctuaryView {
     return matches[Math.floor(Math.random() * matches.length)];
   }
 
-  private ringChime(cx = this.cssW * 0.5, cy = this.cssH * 0.42): void {
-    this.chimes.push({ x: cx, y: cy, r: 10, maxR: Math.hypot(this.cssW, this.cssH) * 0.72, life: 1.9, max: 1.9, hitIds: new Set() });
-    this.spawnPops(cx, cy, 14, 0xffe290);
-    this.hooks.onSound('pickup');
-  }
-
   private toggleZen(): void {
     this.zenMode = !this.zenMode;
     this.hudEl.classList.toggle('zen', this.zenMode);
@@ -1667,32 +1558,30 @@ export class SanctuaryView {
     });
     const hint = this.hudEl.querySelector<HTMLElement>('[data-role="hint"]')!;
     if (this.tool === 'play') {
-      hint.textContent = 'Click water to toss treats · Click eggs to warm & hatch · Click chest/bell decor!';
+      hint.textContent = 'Tap the water to feed · tap a creature to see it';
       this.renderTreatTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'lure') {
-      hint.textContent = this.pointerMouse
-        ? 'Lead the lure through the water. A creature that keeps close behind it for a moment learns to trust Kestrel. Shy puffcaps only come to a still lure.'
-        : 'Drag the lure through the water. A creature that keeps close behind it for a moment learns to trust Kestrel. Shy puffcaps only come to a still lure.';
+      hint.textContent = 'Lead the lure; a creature that keeps close learns to trust Kestrel';
       this.renderLureTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'scrub') {
       hint.textContent = this.algae.length
-        ? 'Hold & sweep the sponge over the algae. Scrub it to 100% and the water stays clean twice as long for 10 minutes.'
-        : 'The glass is clean. Algae grows back as the water gets dirty.';
+        ? 'Sweep away the algae · at 100% the water stays clean longer'
+        : 'The glass is clean';
       this.trayEl.hidden = true;
     } else if (this.tool === 'breed') {
       hint.textContent = this.breedFirstId !== null
-        ? 'Now pick a second grown creature of the same species to court it.'
-        : 'Pick two grown, well-fed creatures of the same species. They court, and lay an egg here after the breeding time.';
+        ? 'Now pick its partner'
+        : 'Pick two grown creatures of one species to court';
       this.renderBreedTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'decor') {
-      hint.textContent = 'Drag decor to snap onto glowing rock ledges & seabed tiers · Right-click a piece to flip';
+      hint.textContent = 'Drag decor onto a glowing ledge · right-click to flip';
       this.renderDecorTray();
       this.trayEl.hidden = false;
     } else {
-      hint.textContent = 'Plant biome flora so every species feels right at home in the Sanctuary';
+      hint.textContent = 'Plant what each species likes';
       this.renderFloraTray();
       this.trayEl.hidden = false;
     }
@@ -1806,18 +1695,8 @@ export class SanctuaryView {
       e.stopPropagation();
       const act = btn.dataset.act;
       if (act === 'close') { this.close(); return; }
-      if (act === 'chime') {
-        this.ringChime();
-        return;
-      }
       if (act === 'zen') {
         this.toggleZen();
-        return;
-      }
-      if (act === 'night') {
-        this.nightMode = !this.nightMode;
-        this.hooks.onSound('ui');
-        this.refreshHud();
         return;
       }
       if (btn.dataset.treat) {
@@ -2115,27 +1994,6 @@ export class SanctuaryView {
       if (this.tool === 'lure') return;
       if (this.tool === 'scrub') {
         return;
-      }
-
-      // 1b. Interactive Living Decor toys in Play mode (chest bubble burst, bell chime, lantern glow)!
-      for (const d of this.placedDecor) {
-        if (Math.hypot(d.view.x - x, (d.view.y - 26) - y) < this.reach(42)) {
-          if (d.id === 'bell') {
-            this.ringChime(d.view.x, d.view.y - 24);
-            return;
-          }
-          if (d.id === 'chest' || d.id === 'amphora') {
-            this.rings.push({ x: d.view.x, y: d.view.y - 36, r: 16, vy: -40, life: 4.2, max: 4.2 });
-            this.spawnPops(d.view.x, d.view.y - 30, 14, 0xffe488);
-            this.hooks.onSound('bubble');
-            return;
-          }
-          if (d.id === 'kelplantern' || d.id === 'lantern') {
-            this.spawnPops(d.view.x, d.view.y - 34, 14, 0xffd878);
-            this.hooks.onSound('ui');
-            return;
-          }
-        }
       }
 
       // 2. Check clicking on a creature to inspect it!

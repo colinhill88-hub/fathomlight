@@ -56,7 +56,7 @@ The look is weathered, realistic hardware set in painterly water. The screenshot
 
 ### The interface (Colin, Nov 29, 2026)
 
-Total minimalism, with a Swedish influence. The painted world is the only ornament; the interface stays out of its way. Flat, quiet panels with one hairline and one soft shadow; the system sans in sentence case; one filled main action and outlined everything else; line icons, never emoji; a muted palette (warm off-white text, pale sand accent, sage for good, clay for needs care); generous space. No frames, textures, glows or brass in the UI itself: brass and paint belong to the world.
+Total minimalism, with a Swedish influence. The painted world is the only ornament; the interface stays out of its way. Flat, quiet panels with one hairline and one soft shadow; the system sans in sentence case; one filled main action and outlined everything else; line icons, never emoji; a muted palette (warm off-white text, pale sand accent, sage for good, clay for needs care); generous space. No frames, textures, glows or brass in the UI itself: brass and paint belong to the world. Every control has a purpose in play; nothing is there for flair, and nothing is repeated.
 
 ## Platform and tech
 

@@ -4695,7 +4695,8 @@ async function boot(): Promise<void> {
     if (domeAir || subAir) diveTime = 0;
     watch.draw(performance.now(), save.oxygen, maxO2, atSurface ? 0 : depthM, diveTime, atSurface, { kg, ...lim }, save.suit, aboard ? subLimit() : inSanctum(diver.x, diver.y) ? 999 : diverLimit());
     // The suit bar under the watch: once the wreck shelf has been reached, or whenever the suit is damaged.
-    const suitShown = !aboard && (save.tips.includes('wshelf') || save.suit < 0.995);
+    // Minimal UI (Colin, Nov 29, 2026): only once the suit is damaged.
+    const suitShown = !aboard && save.suit < 0.995;
     hud.setSuit(save.suit, suitShown);
     // Milestone 10: the crush-depth chip, near the trench or near the limit.
     {
@@ -7363,7 +7364,7 @@ async function boot(): Promise<void> {
     hud.setCollect(frozen ? null : interior.label, frozen ? 0 : interior.progress, interior.label === 'Fire the grapple', interior.labelInfo);
     hud.setBanner(frozen ? '' : interior.banner);
     watch.draw(performance.now(), save.oxygen, maxO2, 0, 0, true, { kg: carriedKg(save), ...bagLimits(save) }, save.suit);
-    hud.setSuit(save.suit, true);
+    hud.setSuit(save.suit, save.suit < 0.995);
     hud.setSubChip(null);
     hud.setBoard(null);
     hud.setJar(jarText());

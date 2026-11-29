@@ -114,7 +114,7 @@ export class Menus {
           <button type="button" data-t="settings">Settings</button>
         </div>
         ${has ? `<p class="title-save">${describeSave(this.deps.getSave())}</p>` : ''}
-        <p class="title-foot">Touch, keyboard or gamepad · build ${this.deps.buildId}</p>
+        <p class="title-foot">${this.deps.buildId}</p>
       </div>
     </div>`);
     let armed = 0;
@@ -170,7 +170,6 @@ export class Menus {
         <button type="button" data-p="resume" class="primary">Resume</button>
         <button type="button" data-p="settings">Settings</button>
         <button type="button" data-p="log">Scanner log</button>
-        <button type="button" data-p="intro">Watch intro</button>
         <button type="button" data-p="move">Move a save</button>
         <button type="button" data-p="title">Title screen</button>
         <p class="pause-note">Saved just now. The game saves itself as you play.</p>

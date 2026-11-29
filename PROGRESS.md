@@ -4,6 +4,19 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The title painting, a minimal control bar and dive watch (Colin, Nov 29, 2026)
+
+- **Colin's title backdrop is in** (`src/art/title_backdrop.webp`, logged in `docs/art/SOURCES.md`). It shows behind the title screen's wordmark, under a soft vignette.
+- **The control bar** is one quiet strip like the panels. Offers read as a key and a label, and the main offer's key is filled. Abilities are small icons over flat keycaps with no boxes, and abilities not found yet are left out instead of shown as dashed "???" slots. The lime sonar sweep, glows, pulses and small caps are gone. Touch buttons, the stick and the scan ring use the same flat style (the "control bar, minimal" rules at the end of `src/style.css`).
+- **The dive watch** (`src/ui/watch.ts`) is a flat dark disc with one thin air ring and the depth in large type. Under it: the dive time while underwater, or the air's seconds once it runs low. Thin inner arcs show suit damage and the bag's load only when they matter. The painted brass bezel, ticks, needle, glass glare and the SURFACE and KESTREL labels are gone; the colours are the UI's off-white, sand and clay.
+- Floating labels over objects use the flat style too.
+
+**A purpose audit (Colin: "everything needs a purpose").** Every control was checked for what it does in play; what only added flair, or repeated something else, is gone:
+- **The tank:** the Chime (a gold ring and gathering fish, no effect), Night glow (a tint), and the decorations' tap toys (bell, chest bubbles, lantern sparkle) are removed, with their code (`ChimeWave`, `BubbleRing`, `nightMix`). "Zen" is now **Hide HUD** (watching the tank is the tank's purpose). The tool hints are short phrases. The uncharted wings' names are in sentence case.
+- **The HUD:** the Scanner log button is hidden (the Field kit and the pause menu already open the log). The suit bar shows only once the suit is damaged, and the watch no longer repeats it with an arc. The depth chip stays (it appears only near the crush depth).
+- **Menus:** "Watch intro" is gone from the pause menu; the title's footer is only the build number (for bug reports).
+- Kept, each with a purpose: Build, the contextual Tend, Dock and Lab buttons (the touch way to use those machines), the Field kit, settings, the control bar (the keys and the current offer), the materials, the jar and sub chips, Gather all and the Console in the tank, and its six tools.
+
 ### A minimal UI everywhere (Colin, Nov 29, 2026)
 
 Colin asked for "clean, tasteful, purposeful, polish everywhere", then for "total minimalism, Swedish influence". The painted world is now the only ornament; the interface is quiet.
