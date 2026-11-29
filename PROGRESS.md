@@ -4,6 +4,17 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The tank's mini games refined, and a gameplay audit (Colin, Nov 29, 2026)
+
+Colin asked for an audit of the whole loop and found the Grand Sanctuary tank's mini games superficial (feeding good, the bubble toy silly), and the Habitat console in the tank unpolished. The audit is [docs/gameplay-audit.md](docs/gameplay-audit.md). Built:
+- **Play (Kestrel's lure) replaces the bubble toy.** Creatures chase a brass-and-glass lure; one that keeps close behind it for about two seconds gains trust (`bond`) and comfort, then rests a minute. Crawlers follow along the floor, and puffcaps only come to a still lure. Rules: `playWith`, `playWait`, `PLAY_BOND`, `PLAY_COOLDOWN` in creatures.ts; the chase in `SanctuaryView` (`lure`, `chase`, `finishPlay`, `PLAY_TIME`).
+- **Special treats rest between bites** (`eatTreat`, `treatWait`, `TREAT_COOLDOWN` 90 s; grit `GRIT_MAKE` 0.3; shimmer tonic capped 3 min ahead). Before, grit and shimmer were free, unlimited material and tonic farms.
+- **Scrub Glass follows the real water** (`glassDirt`: no algae above 97% water), and scrubbing to 100% (`sparkleTank`) halves the dirt for 10 minutes (`TankData.sparkleUntil`, `SPARKLE_DIRT`, `SPARKLE_SECONDS`).
+- **Fixes:** the gold line to every egg (the hatch ring's arc had no `moveTo`), the treat tray showing in every tool (`#sanctuary-hud [hidden]`), algae drawn as flat discs (now ragged smudges, `AlgaePatch.blobs`).
+- **The Habitat console in the tank:** full height on phones with the tank's toolbar stepping aside, one-row filters, "9 here" instead of "9/999", and a creature picked in the console is ringed in the tank (`SanctuaryView.select`).
+- Credits: "Designed and directed by Colin Hill".
+- New optional save fields only (`playedAt`, `treatAt`, `sparkleUntil`); Node checks at the end of `scripts/test-creature-care.mjs`.
+
 ### Fixes after the ending (Nov 29, 2026)
 
 From Colin's phone playtest:

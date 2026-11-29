@@ -662,7 +662,8 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number): CareEv
     if (shelter) sheltered.add(juvenile.id);
     const cleaner = here.some((c) => c.species === 'shrimp') ? 1 - SHRIMP_CLEAN_WATER : 1;
     // Echo whorls quicken the whole tank: its creatures foul the water faster too.
-    td.water -= n * DIRT_RATE * cleaner * (shelter ? SHELTER_USE : 1) * whorlMult(save, t.id) * dt;
+    const sparkle = (td.sparkleUntil ?? 0) > save.playSeconds ? SPARKLE_DIRT : 1;
+    td.water -= n * DIRT_RATE * cleaner * sparkle * (shelter ? SHELTER_USE : 1) * whorlMult(save, t.id) * dt;
     if (filtered.has(t.id)) td.water += FILTER_RATE * dt;
     td.water = Math.max(0, Math.min(1, td.water));
   }
@@ -1098,6 +1099,82 @@ export function handFeed(save: SaveData, c: CreatureData): string | null {
   c.handFedAt = save.playSeconds;
   return null;
 }
+// ---- Tank refinement (Colin, Nov 29, 2026): play, special treats and scrubbed glass ----
+/** Chasing Kestrel's lure to the end: bond and comfort gained, and the rest before it plays again. */
+export const PLAY_BOND = 0.15;
+export const PLAY_COMFORT = 0.1;
+export const PLAY_COOLDOWN = 60;
+/** One special treat (growth pellets, shimmer spores, mineral grit) per creature this often. */
+export const TREAT_COOLDOWN = 90;
+/** What one mineral-grit bite adds towards a grown creature's next material. */
+export const GRIT_MAKE = 0.3;
+/** Scrubbing the glass to 100%: the water fouls at this fraction of the usual rate, for this long. */
+export const SPARKLE_DIRT = 0.5;
+export const SPARKLE_SECONDS = 600;
+
+/** Seconds until it will chase the lure again (0: now). */
+export function playWait(save: SaveData, c: CreatureData): number {
+  if (c.playedAt === undefined) return 0;
+  return Math.max(0, Math.ceil(PLAY_COOLDOWN - (save.playSeconds - c.playedAt)));
+}
+/** It chased the lure to the end: bond and comfort. Null when it was too tired to count. */
+export function playWith(save: SaveData, c: CreatureData): { bond: number; knowsNow: boolean } | null {
+  if (c.stage === 'egg' || playWait(save, c) > 0) return null;
+  const before = c.bond ?? 0;
+  c.bond = Math.min(1, before + PLAY_BOND);
+  c.comfort = Math.min(1, c.comfort + PLAY_COMFORT);
+  c.playedAt = save.playSeconds;
+  return { bond: c.bond, knowsNow: before < KNOWS_KESTREL && c.bond >= KNOWS_KESTREL };
+}
+/** Seconds until a special treat will work on it again (0: now). */
+export function treatWait(save: SaveData, c: CreatureData): number {
+  if (c.treatAt === undefined) return 0;
+  return Math.max(0, Math.ceil(TREAT_COOLDOWN - (save.playSeconds - c.treatAt)));
+}
+/**
+ * A special treat eaten in the tank. It always feeds a little; its special effect works once per
+ * TREAT_COOLDOWN per creature. Returns what happened: 'grew', 'tonic', 'made' (a material
+ * is ready in the tank's tray), 'nudged' (closer to making one), or null (only fed).
+ */
+export function eatTreat(save: SaveData, tankId: number, c: CreatureData, kind: 'growth' | 'shimmer' | 'mineral'): 'grew' | 'tonic' | 'made' | 'nudged' | null {
+  c.fed = Math.min(1, c.fed + 0.08);
+  if (treatWait(save, c) > 0) return null;
+  const td = tankDataFor(save, tankId);
+  if (kind === 'growth') {
+    if (c.stage !== 'young') return null;
+    c.growth = Math.min(0.99, c.growth + 0.14);
+    c.treatAt = save.playSeconds;
+    return 'grew';
+  }
+  if (kind === 'shimmer') {
+    // Tops the tank's tonic up to at most three minutes ahead.
+    td.tonicUntil = Math.min(save.playSeconds + 180, Math.max(td.tonicUntil ?? 0, save.playSeconds) + 60);
+    c.treatAt = save.playSeconds;
+    return 'tonic';
+  }
+  if (c.stage !== 'grown') return null;
+  c.treatAt = save.playSeconds;
+  c.make = Math.min(1, c.make + GRIT_MAKE);
+  if (c.make < 1) return 'nudged';
+  c.make = 0;
+  const mat = SPECIES[c.species].makes;
+  td.out ??= {};
+  td.out[mat] = (td.out[mat] ?? 0) + 1;
+  return 'made';
+}
+/** How dirty the glass looks: 0 when the water is near clean. */
+export function glassDirt(save: SaveData, tankId: number): number {
+  const w = tankDataFor(save, tankId).water;
+  return w >= 0.97 ? 0 : Math.min(1, (1 - w) / 0.8);
+}
+/** The glass scrubbed to 100%: clean water, happier creatures, and the water stays clean longer for a while. */
+export function sparkleTank(save: SaveData, tankId: number): void {
+  const td = tankDataFor(save, tankId);
+  td.water = 1;
+  td.sparkleUntil = save.playSeconds + SPARKLE_SECONDS;
+  for (const c of creaturesIn(save, tankId)) if (c.stage !== 'egg') c.comfort = Math.min(1, c.comfort + 0.18);
+}
+
 /** Seconds until it will take another treat (0: now). */
 export function handFeedWait(save: SaveData, c: CreatureData): number {
   if (c.handFedAt === undefined) return 0;

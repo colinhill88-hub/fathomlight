@@ -72,7 +72,7 @@ export class Finale {
       <h1>FATHOMLIGHT</h1>
       <p>Two worlds singing</p>
       <p class="gap">Kestrel, KD-1 and Linnea<br>the floe ray<br>the Choir and its kin</p>
-      <p class="gap">Designed and directed by Colin</p>
+      <p class="gap">Designed and directed by Colin Hill</p>
       <p>Built one slice at a time with Claude Code</p>
       <p class="gap">Paintings made with image generation,<br>chosen and directed by Colin</p>
       <p>Sounds from public-domain and CC0 libraries<br>(see the game’s credits file)</p>

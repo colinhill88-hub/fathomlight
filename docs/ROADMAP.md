@@ -10,6 +10,15 @@ The order below is Colin's agreed phasing. **Phases 20 and 21 (Session A) are bu
 
 - **Mobile tank zoom: done** (see PROGRESS.md). Colin asked for the tank on mobile to look zoomed out "as if on a 2K monitor", keeping the mobile UI and controls the same. Next: Colin to try it on his phone and say whether to zoom more or less (`TANK_VIRTUAL_H` in `src/scene/sanctuaryView.ts`).
 
+## Gameplay audit follow-ups (Nov 29, 2026)
+
+From [gameplay-audit.md](gameplay-audit.md). Built: the tank's Play lure, treat rests, Scrub Glass tied to the water, the console drawer. **Waiting on Colin:**
+- **Pair & Breed skips the 18-minute breeding timer.** Options: the courtship lays when the timer is due; or each pair rests about 18 minutes; or keep it as a shortcut.
+- **One happiness readout:** show contentment as one ring per creature and Harmony as the one tank score, with the details in the console.
+- **The console inside the tank** could drop what the tank already does (Feed, the Harmony stars).
+- **The tank's look:** frame the creatures larger, anchor the floating rock bowls, paint the locked wings' veils.
+- **Europa's late chores:** fold the warm tank into the cold tank's console, or let an upgraded supply line run itself.
+
 ## Colin's decisions (Nov 21, 2026)
 
 **After Phase 16 (planning the next phases):**

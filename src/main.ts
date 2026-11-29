@@ -1112,6 +1112,7 @@ async function boot(): Promise<void> {
     highlight: (id) => {
       tankLife.highlight = id;
       if (baseHooks) baseHooks.tankLife.highlight = id;
+      if (sanctuary.active) sanctuary.select(id);
     },
     openCard: (c) => creatureCard.show(c),
     handFedFx: (id, cid) => {
