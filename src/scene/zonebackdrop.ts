@@ -62,14 +62,23 @@ interface Landscape {
   width: number;
   depth: number;
   opacity: number;
+  /** A stand-in, shown only until this painting exists. */
+  until?: keyof WorldArt['plates'];
 }
 
 const landscapes: Landscape[] = [
   { asset: 'basin', x: [-5700, 2950], y: [-260, 1780], center: [-1550, 790], width: 3800, depth: 0.26, opacity: 0.86 },
+  // Colin's bridge from the dark basin into the sunlit reef (prompt: docs/art/prompts/earth-polish.md, 1).
+  { asset: 'basin-east', x: [-1200, 3200], y: [-300, 1700], center: [900, 640], width: 3360, depth: 0.3, opacity: 0.82 },
   { asset: 'meadow', x: [1200, 9500], y: [-450, 1180], center: [5450, 408], width: 3450, depth: 0.32, opacity: 0.84 },
   { asset: 'grotto-mid', x: [4100, 9900], y: [-180, 1480], center: [6850, 560], width: 3150, depth: 0.44, opacity: 0.72 },
   { asset: 'cliff', x: [4900, 11700], y: [-300, 1650], center: [8250, 660], width: 3050, depth: 0.42, opacity: 0.78 },
   { asset: 'forest-east', x: [9900, 15900], y: [240, 1620], center: [13350, 1080], width: 2680, depth: 0.38, opacity: 0.80 },
+  // The reef top between the forest and the wreck shelf had no painting (only the flat code ridges):
+  // the meadow's slopes stand in until a painting made for it arrives (Nov 28, 2026).
+  { asset: 'meadow', x: [14600, 20000], y: [-450, 1500], center: [17200, 500], width: 3450, depth: 0.32, opacity: 0.74, until: 'reeftop' },
+  // Its own painting (prompt: docs/art/prompts/earth-polish.md, 2).
+  { asset: 'reeftop', x: [14600, 20000], y: [-450, 1500], center: [17200, 180], width: 3050, depth: 0.32, opacity: 0.84 },
   { asset: 'shelf', x: [18500, 25700], y: [380, 1980], center: [21600, 1360], width: 2900, depth: 0.32, opacity: 0.78 },
   { asset: 'shelf-east', x: [23900, 28900], y: [460, 2140], center: [26500, 1200], width: 2620, depth: 0.36, opacity: 0.74 },
   { asset: 'trench', x: [26100, 31500], y: [1480, 5260], center: [29000, 3350], width: 3240, depth: 0.36, opacity: 0.78 },
@@ -192,7 +201,7 @@ export class ZoneBackdrop {
     this.waterline = undefined;
     for (const placement of landscapes) {
       const texture = this.art?.plates[placement.asset];
-      if (!texture) continue;
+      if (!texture || (placement.until && this.art?.plates[placement.until])) continue;
       const sprite = new Sprite({ texture, label: `world-${placement.asset}` });
       sprite.anchor.set(0.5, 0.55);
       sprite.visible = false;

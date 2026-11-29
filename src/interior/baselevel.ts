@@ -1,5 +1,5 @@
 import { Container, FillGradient, Graphics, Sprite, Text, type Texture } from 'pixi.js';
-import { DC, bolts, ceilingBeam, floorGrime, hazard, pipeRun, pipeUp, rivet, skirting, wallPanels } from './detail';
+import { DC, bolts, ceilingBeam, floorGrime, hazard, paintedWall, pipeRun, pipeUp, rivet, skirting, wallPanels } from './detail';
 import type { Light } from '../fx/lighting';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
 import { BaseLayout, CELL, GRID_BASE, GRID_X0, collarsOf, isDone, PieceKind, PIECES, pieceCode, Placed, shapeOf } from '../game/base';
@@ -38,6 +38,25 @@ import { groundY } from '../world/terrain';
  * Map letters: X water outside the hull, # hull, = grating, H ladder,
  * P the moon pool's water (the dock's lower deck), space = open air.
  */
+
+/** Which painted wall and floor a kind of room gets (Nov 29, 2026). */
+export type WallFamily = 'living' | 'passage' | 'works' | 'lab' | 'stores' | 'wet';
+const FAMILY: Record<PieceKind, WallFamily> = {
+  dome: 'living', bedroom: 'living',
+  corridor: 'passage', junction: 'passage', shaft: 'passage', bracket: 'passage',
+  workshop: 'works', press: 'works', recomp: 'works', crane: 'works', works: 'works', turbine: 'works', thermal: 'works',
+  lab: 'lab', signal: 'lab', lantern: 'lab',
+  storage: 'stores', sorter: 'stores', filter: 'stores', feeder: 'stores',
+  tank: 'wet', gtank: 'wet', dock: 'wet', hatch: 'wet', revive: 'wet', farm: 'wet',
+};
+export const wallFamily = (k: PieceKind): WallFamily => FAMILY[k] ?? 'passage';
+/** Each family's light, as a gentle tint on the painted props standing in it. */
+const ROOM_TINT: Record<WallFamily, number> = { living: 0xf2e6d4, passage: 0xe6ecee, works: 0xeee0ca, lab: 0xe4eef0, stores: 0xece4d4, wet: 0xd8ecea };
+/** The floor strip a family walks on (undefined: the default grating). */
+export function familyDeck(f: WallFamily): Texture | undefined {
+  const i = getPropArt().interior;
+  return f === 'living' ? i.deck_wood : f === 'works' || f === 'stores' ? i.deck_plate : f === 'wet' ? i.deck_wet : undefined;
+}
 
 export const CW = 8;
 export const CH = 6;
@@ -256,6 +275,8 @@ export interface BaseCtx {
   takeTray(tankId: number): void;
   tend(tankId: number): void;
   station(id: number): void;
+  /** Beyond Earth: the Petrel works' panel. */
+  works(id: number): void;
   dock(id: number): void;
   build(): void;
   exit(domeId: number): void;
@@ -363,7 +384,7 @@ interface Spot {
   x: number;
   y: number;
   r: number;
-  what: 'airlock' | 'planner' | 'unload' | 'tank' | 'habitat' | 'habitat-tray' | 'station' | 'dock' | 'recomp' | 'info' | 'sealed' | 'lift' | 'board' | 'tune' | 'hatch' | 'farm' | 'farmtray' | 'revive' | 'signal' | 'rest';
+  what: 'airlock' | 'planner' | 'unload' | 'tank' | 'habitat' | 'habitat-tray' | 'station' | 'dock' | 'recomp' | 'info' | 'sealed' | 'lift' | 'board' | 'tune' | 'hatch' | 'farm' | 'farmtray' | 'revive' | 'signal' | 'rest' | 'works';
   other?: Placed;
   to?: { x: number; y: number };
   up?: boolean;
@@ -827,6 +848,9 @@ export class BaseHooks implements InteriorHooks {
       case 'thermal':
         add(b.cx, b.bottom, 'info', 120);
         break;
+      case 'works':
+        add(b.cx, b.bottom, 'works', 130);
+        break;
       case 'turbine':
         this.turbines.push({ x: b.ox + 140, y: b.floor(0) - 92, r: 64, id });
         add(b.cx, b.bottom, 'info', 120);
@@ -856,6 +880,40 @@ export class BaseHooks implements InteriorHooks {
     for (const d of this.level.doors)
       if (d.sealed && d.tx >= r.tx0 && d.tx < r.tx0 + r.tw && d.floorTy >= r.ty0 && d.floorTy < r.ty0 + r.th)
         this.spots.push({ room: r, x: (d.dir === 'L' ? d.tx + 1 : d.tx) * T, y: d.floorTy * T, r: 60, what: 'sealed', other: d.other });
+  }
+
+  deckAt(tx: number, ty: number): Texture | undefined {
+    const r = this.level.rooms.find((q) => tx >= q.tx0 && tx < q.tx0 + q.tw && ty >= q.ty0 && ty < q.ty0 + q.th);
+    return r ? familyDeck(wallFamily(r.kind)) : undefined;
+  }
+
+  /**
+   * So the painted fittings sit in their rooms rather than on top of them (Colin, Nov 29, 2026, as
+   * on Europa): every painted prop standing on a floor gets a soft contact shadow under it and a
+   * tint toward its room's light.
+   */
+  private groundProps(roots: Container[]): void {
+    const i = getPropArt().interior;
+    const props = new Set<Texture>();
+    for (const [k, t] of Object.entries(i)) if (t && !k.startsWith('wall_') && !k.startsWith('deck_') && k !== 'ladder_rung') props.add(t);
+    const found: Sprite[] = [];
+    const walk = (c: Container) => {
+      for (const ch of c.children) {
+        if (ch instanceof Sprite && props.has(ch.texture) && ch.anchor.y >= 0.95) found.push(ch);
+        else if (ch.children?.length) walk(ch as Container);
+      }
+    };
+    for (const r of roots) walk(r);
+    for (const spr of found) {
+      const parent = spr.parent;
+      if (!parent) continue;
+      const room = this.roomAt(spr.x, spr.y - 4);
+      if (room) spr.tint = ROOM_TINT[wallFamily(room.kind)];
+      const w = Math.abs(spr.width) * 0.9;
+      const sh = new Graphics();
+      for (const [k, a] of [[1, 0.16], [0.75, 0.16], [0.5, 0.18]] as const) sh.ellipse(spr.x - (spr.anchor.x - 0.5) * Math.abs(spr.width), spr.y - 2, (w / 2) * k + 6, 7 * k + 2).fill({ color: 0x0a0806, alpha: a });
+      parent.addChildAt(sh, parent.getChildIndex(spr));
+    }
   }
 
   powered(zone: number): boolean {
@@ -923,6 +981,8 @@ export class BaseHooks implements InteriorHooks {
         return { key: 'station', label: `Use the ${p.kind === 'lab' ? 'Lab' : 'Workshop'} (${code})`, seconds: 0.4, done: () => c.station(p.id) };
       case 'dock':
         return { key: 'dock', label: `Dock controls (${code})`, seconds: 0.4, done: () => c.dock(p.id) };
+      case 'works':
+        return { key: 'works', label: `Use the Petrel works (${code})`, seconds: 0.4, done: () => c.works(p.id) };
       case 'recomp':
         if (!on) return `${code}: no power`;
         return { key: 'recomp', label: 'Cycle chamber: Acclimated buff (12m: +25% O₂, +15% speed, +10m depth) & 2-hit suit seal', seconds: 1.6, done: () => c.recompress() };
@@ -995,6 +1055,7 @@ export class BaseHooks implements InteriorHooks {
       this.ocean?.clear();
       for (const child of this.habitatForeground.removeChildren()) child.destroy();
       for (const r of this.level.rooms) this.drawRoom(r, g, e, gl, addLamp, addText, rand, wallTexture);
+      this.groundProps([g, this.roomFixtures, this.habitatForeground, this.extraLit]);
       return;
     }
     // Doorways: chrome flanges round each one, or a shut hatch where the next piece is a frame.
@@ -1041,7 +1102,8 @@ export class BaseHooks implements InteriorHooks {
       e.rect(l.x + 16, l.y - 108, 3, 3).fill({ color: COL.red });
     }
     // Open collars on the outside: recessed riveted brass-bezel portholes onto the water (behind Kestrel).
-    for (const p of this.level.ports) {
+    // (Not with the painted walls, which have their own: Colin, Nov 29, 2026.)
+    for (const p of getPropArt().interior.wall_passage ? [] : this.level.ports) {
       g.circle(p.x, p.y, 23).fill({ color: 0x192224 });
       g.circle(p.x, p.y, 21.5).fill({ color: 0x7b6334 }).stroke({ color: 0x3b2d14, width: 1.6 });
       g.circle(p.x, p.y, 19).stroke({ color: 0xc8a962, width: 1.1, alpha: 0.72 });
@@ -1132,8 +1194,18 @@ export class BaseHooks implements InteriorHooks {
     const b = this.box(r);
     const id = r.piece.id;
     const code = pieceCode(this.ctx.layout, r.piece);
-    // Back wall: bevelled, riveted charcoal plates (prefers painted wall_bulkhead when loaded).
-    wallPanels(g, b.ox, b.oy, b.ow, b.oh, rand, getPropArt().interior.wall_bulkhead ?? wallTexture);
+    // Back wall: the painted wall for this kind of room (Nov 29, 2026), one copy per cell and level,
+    // every other one mirrored; otherwise bevelled, riveted charcoal plates (prefers wall_bulkhead).
+    const painted = getPropArt().interior[`wall_${wallFamily(r.kind)}`];
+    if (painted) {
+      g.rect(b.ox, b.oy, b.ow, b.oh).fill({ color: DC.wall });
+      const tall = this.ctx.livingBases && (r.kind === 'tank' || r.kind === 'gtank');
+      if (tall) paintedWall(g, painted, b.ox, b.oy, b.ow, b.bottom - b.oy, CW * T, r.piece.gx);
+      else for (let k = 0; k < r.h; k++) {
+        const top = k === 0 ? b.oy : b.floor(k - 1) + T;
+        paintedWall(g, painted, b.ox, top, b.ow, b.floor(k) - top, CW * T, k + r.piece.gx);
+      }
+    } else wallPanels(g, b.ox, b.oy, b.ow, b.oh, rand, getPropArt().interior.wall_bulkhead ?? wallTexture);
     // A conduit along the wall, under the line lanes, where the machines leave the wall clear.
     const conduit = r.kind === 'storage' || r.kind === 'sorter' || r.kind === 'lab' || r.kind === 'workshop' || r.kind === 'filter' || r.kind === 'dock';
     // A living habitat is one tall aquarium over a single floor (its bottom deck); the dock keeps its catwalk deck.
@@ -1165,11 +1237,12 @@ export class BaseHooks implements InteriorHooks {
       const dockWindow = this.ocean && r.kind === 'dock';
       const panoramicWall = this.ctx.panorama && (r.kind === 'dome' || r.kind === 'corridor' || r.kind === 'lab' || r.kind === 'workshop');
       const circuitY = f - (tankWindow ? 12 : 92);
-      if (!dockWindow && !panoramicWall) {
+      // (Painted walls have their own pipes and fittings: no drawn circuit line or conduit over them.)
+      if (!dockWindow && !panoramicWall && !painted) {
         circuit.rect(b.ox, circuitY, b.ow, 1.6).fill({ color: COL.gold, alpha: 0.55 });
         for (let x = b.ox + 40; x < b.ox + b.ow - 40; x += 150) trace(circuit, x, circuitY, 90, rand, tankWindow ? 0.18 : 0.45);
       }
-      if (conduit && f - ceil > 180) pipeRun(g, b.ox, b.ox + b.ow, ceil + 66, 3.5, DC.steel, DC.chrome, rand);
+      if (conduit && !painted && f - ceil > 180) pipeRun(g, b.ox, b.ox + b.ow, ceil + 66, 3.5, DC.steel, DC.chrome, rand);
       // Sleek recessed dark-iron ceiling trim when painted walls are active (else legacy grey girder).
       if (getPropArt().interior.wall_bulkhead) {
         g.rect(b.ox, ceil, b.ow, 5).fill({ color: 0x1a2224 });
@@ -1187,7 +1260,8 @@ export class BaseHooks implements InteriorHooks {
     gl.circle(b.ox + 22, b.oy + 26, 8).fill({ color: COL.red, alpha: 0.35 });
 
     const bot = b.bottom;
-    if (this.ctx.panorama && this.ocean && (r.kind === 'lab' || r.kind === 'workshop')) {
+    // (Colin, Nov 29, 2026: the painted walls have their own windows, so the drawn ones go.)
+    if (this.ctx.panorama && this.ocean && !painted && (r.kind === 'lab' || r.kind === 'workshop')) {
       const glass = { x: b.ox + 24, y: b.oy + 22, w: b.ow - 48, h: bot - b.oy - 110 };
       drawHabitatFrame(g, glass, 9);
       this.ocean.add('panorama', glass);
@@ -1201,7 +1275,7 @@ export class BaseHooks implements InteriorHooks {
         const owned = new Set(this.ctx.save.roomDecor ?? []);
         const f0 = b.floor(0);
         // Panoramic upper observation window looking out into the reef/sky.
-        if (this.ctx.panorama && this.ocean) {
+        if (this.ctx.panorama && this.ocean && !painted) {
           const glass = { x: b.ox + 34, y: b.oy + 22, w: b.ow - 68, h: f0 - b.oy - 82 };
           drawHabitatFrame(g, glass, 10);
           this.ocean.add('panorama', glass, undefined, { lookDown: this.seabedSightline(r) });
@@ -1322,10 +1396,10 @@ export class BaseHooks implements InteriorHooks {
         const ry = f0 - b.oy - 30;
         if (this.ctx.panorama && this.ocean) {
           const glass = { x: b.ox + 25, y: b.oy + 25, w: b.ow - 50, h: f0 - b.oy - 55 };
-          drawHabitatFrame(g, glass, 12);
-          this.ocean.add('panorama', glass, undefined, { lookDown: this.seabedSightline(r) });
+          if (!painted) drawHabitatFrame(g, glass, 12);
+          if (!painted) this.ocean.add('panorama', glass, undefined, { lookDown: this.seabedSightline(r) });
           // Lower side bays leave the pressure door and bunk at the center of the room.
-          for (const x of [b.ox + 29, b.ox + b.ow - 128]) {
+          if (!painted) for (const x of [b.ox + 29, b.ox + b.ow - 128]) {
             const bay = { x, y: f0 + T + 59, w: 99, h: 84 };
             drawHabitatFrame(g, bay, 9);
             this.ocean.add('panorama', bay);
@@ -1450,8 +1524,9 @@ export class BaseHooks implements InteriorHooks {
             g.rect(b.ox, bot - 48, b.ow, 35).fill(0x314b4a);
             for (const x of [b.ox + 8, b.ox + b.ow - 26]) drawPressureRib(g, x, b.oy + 12, b.oh - 20, 18);
           }
-          drawHabitatFrame(g, port, 9);
-          if (this.ctx.panorama) this.ocean?.add('panorama', port, undefined, { clear: true, lookDown: this.routeLookDown });
+          if (painted) {
+            // (The painted passage wall has its own porthole.)
+          } else if ((drawHabitatFrame(g, port, 9), this.ctx.panorama)) this.ocean?.add('panorama', port, undefined, { clear: true, lookDown: this.routeLookDown });
           else {
             g.roundRect(port.x + 2, port.y + 2, port.w - 4, port.h - 4, 5).fill(0x234b50);
             g.moveTo(port.x + 8, port.y + port.h * 0.74).quadraticCurveTo(b.cx, port.y + port.h * 0.42,
@@ -1519,6 +1594,71 @@ export class BaseHooks implements InteriorHooks {
         }
         break;
       }
+      case 'works': {
+        // Beyond Earth: the Petrel works. A brass parts lathe, a rack of finished girders and heat tiles,
+        // a cut-away model of the Petrel on its stand, and the cargo hoist that lifts parts to the platform.
+        const fy = b.floor(0);
+        // Colin's painted props (Nov 28, 2026) when loaded; the drawn ones otherwise.
+        const IA = getPropArt().interior;
+        const prop = (t: Texture, x: number, h: number) => {
+          const spr = new Sprite(t);
+          spr.anchor.set(0.5, 1);
+          spr.scale.set(h / Math.max(1, t.height));
+          spr.position.set(x, fy);
+          g.addChild(spr);
+        };
+        const hx = b.ox + b.ow - 58;
+        const mx = b.cx + 40;
+        const my = fy - 40;
+        const lx = b.cx - 60;
+        // (The painted hoist carries its own TO PLATFORM plaque.)
+        if (IA.works_hoist) prop(IA.works_hoist, hx - 10, Math.min(fy - b.oy, 240));
+        if (IA.works_model) {
+          prop(IA.works_model, mx, 130);
+          gl.circle(mx, fy - 72, 30).fill({ color: 0xffc46a, alpha: 0.25 });
+        }
+        if (IA.works_lathe) prop(IA.works_lathe, lx, 96);
+        if (!IA.works_hoist) {
+          // Cargo hoist shaft on the east wall, with its chain running up out of the room.
+          g.rect(hx - 22, b.oy, 44, fy - b.oy).fill({ color: COL.wallDark }).stroke({ color: COL.seam, width: 2 });
+          for (let y = b.oy + 10; y < fy - 10; y += 26) g.rect(hx - 22, y, 44, 3).fill({ color: COL.gold, alpha: 0.7 });
+          g.moveTo(hx, b.oy).lineTo(hx, fy - 60).stroke({ color: 0x8a7444, width: 3 });
+          g.roundRect(hx - 18, fy - 60, 36, 26, 3).fill({ color: 0x6e5424 }).stroke({ color: 0x161d20, width: 1.6 });
+          addText(sign('TO PLATFORM ▲', hx, b.oy + 22, 8, 0xe8c878, 0.75));
+        }
+        // Girder and tile rack on the west wall.
+        for (let k = 0; k < 4; k++) {
+          g.rect(b.ox + 26, fy - 30 - k * 22, 70, 7).fill({ color: 0x58656b }).stroke({ color: 0x161d20, width: 1 });
+          for (let x = b.ox + 32; x < b.ox + 92; x += 12) g.circle(x, fy - 26.5 - k * 22, 1.2).fill({ color: 0xe8c878 });
+        }
+        for (let k = 0; k < 3; k++) g.roundRect(b.ox + 104 + k * 16, fy - 18, 13, 13, 2).fill({ color: 0x8a7656 }).stroke({ color: 0x161d20, width: 1 });
+        if (!IA.works_model) {
+          // The cut-away model of the Petrel on a brass stand, at the back of the room.
+          g.rect(mx - 26, my, 52, 8).fill({ color: 0xb8913e }).stroke({ color: 0x161d20, width: 1.4 });
+          g.rect(mx - 4, my - 6, 8, 6).fill({ color: 0x6e5424 });
+          g.poly([mx - 13, my - 6, mx - 15, my - 60, mx - 9, my - 82, mx, my - 94, mx + 9, my - 82, mx + 15, my - 60, mx + 13, my - 6]).fill({ color: 0x2f373b }).stroke({ color: 0x161d20, width: 1.6 });
+          g.rect(mx - 14, my - 36, 28, 3).fill({ color: 0xb8913e });
+          g.rect(mx - 15, my - 62, 30, 3).fill({ color: 0xb8913e });
+          g.circle(mx, my - 50, 4).fill({ color: 0xffc46a });
+          gl.circle(mx, my - 50, 26).fill({ color: 0xffc46a, alpha: 0.3 });
+        }
+        if (!IA.works_lathe) {
+          // The lathe bench in the middle.
+          g.roundRect(lx - 70, fy - 46, 140, 46, 5).fill({ color: COL.wallDark }).stroke({ color: COL.seam, width: 1.6 });
+          g.rect(lx - 70, fy - 46, 140, 4).fill({ color: COL.gold });
+          g.roundRect(lx - 48, fy - 74, 60, 26, 6).fill({ color: 0xb8913e }).stroke({ color: 0x161d20, width: 1.6 });
+          g.circle(lx - 30, fy - 61, 8).fill({ color: 0x6e5424 }).stroke({ color: 0x161d20, width: 1.2 });
+          g.rect(lx + 12, fy - 64, 44, 6).fill({ color: COL.chrome });
+          g.circle(lx + 50, fy - 61, 5).fill({ color: 0x2f373b });
+          for (const gx of [lx - 60, lx - 46]) {
+            g.circle(gx, fy - 24, 7).fill({ color: COL.chrome });
+            g.circle(gx, fy - 24, 5).fill({ color: 0xd8d4c4 });
+          }
+        }
+        this.screens.push({ x: lx, y: fy - 70, radius: 150, intensity: 0.42, color: [1, 0.78, 0.42], zone: id } as Light);
+        addText(sign('PETREL WORKS', b.cx - 60, b.oy + 26, 11, 0xe8c878, 0.75));
+        break;
+      }
       case 'lantern': {
         // Milestone 11: the Choir lantern's room. Carved nacre stone ring on the back wall (behind Kestrel on g).
         g.circle(b.cx, b.oy + 62, 36).fill({ color: 0x8f723c }).stroke({ color: 0x2a2110, width: 2 });
@@ -1532,23 +1672,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'junction': {
-        // A hub chamber: sleek riveted cast-iron & tarnished-brass 4-way conduit manifold (behind Kestrel on g).
-        const jx = b.cx;
-        const jy = b.oy + 66;
-        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
-          g.moveTo(jx, jy).lineTo(jx + dx * 34, jy + dy * 34).stroke({ color: 0x161e20, width: 9 });
-          g.moveTo(jx, jy).lineTo(jx + dx * 34, jy + dy * 34).stroke({ color: 0x8a6d32, width: 6 });
-          g.roundRect(jx + dx * 28 - (dy ? 7 : 3), jy + dy * 28 - (dx ? 7 : 3), dy ? 14 : 6, dx ? 14 : 6, 1.5)
-            .fill({ color: 0x3b4646 }).stroke({ color: 0x141c1e, width: 1.2 });
-        }
-        g.roundRect(jx - 22, jy - 22, 44, 44, 7).fill({ color: 0x263032 }).stroke({ color: 0x12191b, width: 2 });
-        g.roundRect(jx - 18, jy - 18, 36, 36, 5).stroke({ color: 0x8f723c, width: 1.5, alpha: 0.85 });
-        g.circle(jx, jy, 9).fill({ color: 0x1a2224 }).stroke({ color: 0xb6944e, width: 1.8 });
-        g.circle(jx, jy, 4).fill({ color: 0x9bb83c, alpha: 0.72 });
-        for (const [ox, oy] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) {
-          g.circle(jx + ox, jy + oy, 1.8).fill({ color: 0x141c1e });
-          g.circle(jx + ox - 0.4, jy + oy - 0.4, 0.8).fill({ color: 0xd2b068 });
-        }
+        // (Its drawn conduit manifold box was removed: Colin, Nov 29, 2026.)
         break;
       }
       case 'turbine': {
@@ -1684,7 +1808,7 @@ export class BaseHooks implements InteriorHooks {
       case 'gtank': {
         const t = this.tanks.find((q) => q.room === r)!;
         const trim = this.ctx.panorama ? this.roomFixtures : g;
-        if (this.ctx.panorama && this.ocean) {
+        if (this.ctx.panorama && this.ocean && !painted) {
           for (let k = 0; k < r.h; k++) {
             const floor = b.floor(k);
             const x = t.x + t.w + 34;
@@ -1720,7 +1844,7 @@ export class BaseHooks implements InteriorHooks {
           for (let x = b.ox + 20; x < b.ox + b.ow - 10; x += 60) g.rect(x, f - 40, 3, 40).fill({ color: COL.chromeDark });
         }
         if (this.ctx.livingBases) {
-          if (this.ocean && !this.ctx.panorama) {
+          if (this.ocean && !this.ctx.panorama && !painted) {
             const service = { x: t.x + t.w + 39, y: t.y + 16, w: 41, h: Math.min(102, t.h - 40) };
             drawHabitatFrame(g, service, 7);
             this.ocean.add('service', service);
@@ -1924,9 +2048,9 @@ export class BaseHooks implements InteriorHooks {
           const port = this.ctx.panorama ? { x: b.ox + 42, y: roof - 5, w: b.ow - 84, h: f0 - roof - 38 }
             : this.ocean ? { x: b.ox + 87, y: roof + 1, w: b.ow - 174, h: f0 - roof - 44 }
             : { x: b.cx - 195, y: roof + 22, w: 390, h: 90 };
-          drawHabitatFrame(g, port, 10);
+          if (!painted) drawHabitatFrame(g, port, 10);
           if (this.ocean) {
-            this.ocean.add('port', port, undefined, { lookDown: this.routeLookDown });
+            if (!painted) this.ocean.add('port', port, undefined, { lookDown: this.routeLookDown });
             const poolTop = f0 + T;
             this.ocean.add('pool', { x: b.ox + 17, y: poolTop, w: b.ow - 34, h: bot - poolTop }, poolY - poolTop);
           } else {

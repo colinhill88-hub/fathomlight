@@ -1,6 +1,6 @@
 import { materialFill } from '../art/worldArt';
 import type { Texture } from 'pixi.js';
-import { Graphics } from 'pixi.js';
+import { Graphics, Matrix } from 'pixi.js';
 
 /**
  * Detail for the walkable base's rooms (interior art pass, after character
@@ -55,23 +55,18 @@ export function bolts(g: Graphics, x0: number, y0: number, x1: number, y1: numbe
  */
 export function wallPanels(g: Graphics, x0: number, y0: number, w: number, h: number, rand: Rand, texture?: Texture, pw = 120, ph = 80): void {
   g.rect(x0, y0, w, h).fill({ color: DC.wall });
-  if (texture) g.rect(x0, y0, w, h).fill(materialFill(texture, DC.wall, 0.66, 790, 510));
+  // The painted bulkhead has its own plates and seams: with it, the drawn panel grid is left out
+  // (two grids that didn't line up made every room look busy; art audit, Nov 28, 2026). The
+  // random numbers are still drawn in the same order, so the vents and hatches stay put.
+  if (texture) g.rect(x0, y0, w, h).fill(materialFill(texture, DC.wall, 0.86, 790, 510));
   for (let y = y0; y < y0 + h - 4; y += ph)
     for (let x = x0; x < x0 + w - 4; x += pw) {
       const cw = Math.min(pw, x0 + w - x);
       const chh = Math.min(ph, y0 + h - y);
       const tone = rand();
-      g.rect(x + 2, y + 2, cw - 4, chh - 4).fill({ color: tone < 0.45 ? DC.wallLight : tone < 0.85 ? DC.wall : 0x343b40, alpha: texture ? 0.45 : 0.75 });
-      // Bevel: light from above.
-      g.rect(x + 2, y + 2, cw - 4, 1.4).fill({ color: DC.bevelHi, alpha: 0.55 });
-      g.rect(x + 2, y + 2, 1.4, chh - 4).fill({ color: DC.bevelHi, alpha: 0.3 });
-      g.rect(x + 2, y + chh - 3.5, cw - 4, 1.6).fill({ color: DC.bevelLo, alpha: 0.7 });
-      g.rect(x + cw - 3.5, y + 2, 1.5, chh - 4).fill({ color: DC.bevelLo, alpha: 0.5 });
-      // Seams.
-      g.rect(x, y, cw, 2).fill({ color: DC.seam, alpha: 0.8 });
-      g.rect(x, y, 2, chh).fill({ color: DC.seam, alpha: 0.6 });
+      if (!texture) panelFace(g, x, y, cw, chh, tone);
       if (cw < 30 || chh < 30) continue;
-      for (const [rx, ry] of [[6, 6], [cw - 6, 6], [6, chh - 6], [cw - 6, chh - 6]]) rivet(g, x + rx, y + ry, 1.2);
+      if (!texture) for (const [rx, ry] of [[6, 6], [cw - 6, 6], [6, chh - 6], [cw - 6, chh - 6]]) rivet(g, x + rx, y + ry, 1.2);
       const r = rand();
       const mx = x + cw / 2;
       const my = y + chh / 2;
@@ -105,6 +100,19 @@ export function wallPanels(g: Graphics, x0: number, y0: number, w: number, h: nu
         for (let k = 0; k < 3; k++) g.rect(mx - 12 + k * 9, my - 2, 6, 4).fill({ color: DC.seam, alpha: 0.6 });
       }
     }
+}
+
+/** One plain drawn wall panel: a tone, a bevel lit from above, and its seams (no painted wall). */
+function panelFace(g: Graphics, x: number, y: number, cw: number, chh: number, tone: number): void {
+  g.rect(x + 2, y + 2, cw - 4, chh - 4).fill({ color: tone < 0.45 ? DC.wallLight : tone < 0.85 ? DC.wall : 0x343b40, alpha: 0.75 });
+  // Bevel: light from above.
+  g.rect(x + 2, y + 2, cw - 4, 1.4).fill({ color: DC.bevelHi, alpha: 0.55 });
+  g.rect(x + 2, y + 2, 1.4, chh - 4).fill({ color: DC.bevelHi, alpha: 0.3 });
+  g.rect(x + 2, y + chh - 3.5, cw - 4, 1.6).fill({ color: DC.bevelLo, alpha: 0.7 });
+  g.rect(x + cw - 3.5, y + 2, 1.5, chh - 4).fill({ color: DC.bevelLo, alpha: 0.5 });
+  // Seams.
+  g.rect(x, y, cw, 2).fill({ color: DC.seam, alpha: 0.8 });
+  g.rect(x, y, 2, chh).fill({ color: DC.seam, alpha: 0.6 });
 }
 
 /** Darker air and grime gathering along a floor, and a few drips. */
@@ -224,4 +232,30 @@ export function flangeRect(g: Graphics, x: number, y: number, w: number, h: numb
   g.roundRect(x + 1, y + 1, w - 2, h - 2, r).stroke({ color: DC.chrome, width: 1, alpha: 0.5 });
   bolts(g, x + 6, y + 4, x + w - 6, y + 4, 28, 1);
   bolts(g, x + 6, y + h - 4, x + w - 6, y + h - 4, 28, 1);
+}
+
+/**
+ * A painted back wall (Colin's room walls, Nov 29, 2026): copies of the painting at its own
+ * proportions (as tall as the level, as wide as that makes them), side by side across the room and
+ * trimmed at its ends, with every other copy mirrored. The paintings repeat seamlessly left to
+ * right, so a mirrored copy still meets its neighbour edge to edge, and a long room doesn't show
+ * the same shelf in the same place each time. (They used to be stretched to each cell, which
+ * squashed them in one-cell rooms.) `flip` starts the row mirrored (pass the level, so upstairs is
+ * out of step with downstairs); `_cellW` is no longer used.
+ */
+export function paintedWall(g: Graphics, tex: Texture, x0: number, y0: number, w: number, h: number, _cellW?: number, flip = 0): void {
+  const tw = (h * tex.width) / tex.height;
+  const n = Math.max(1, Math.ceil(w / tw));
+  // Centred, so a narrow room shows the middle of the painting.
+  const start = x0 + (w - n * tw) / 2;
+  for (let i = 0; i < n; i++) {
+    const x = start + i * tw;
+    const mirrored = (i + flip) % 2 === 1;
+    const sx = tw / tex.width;
+    const sy = h / tex.height;
+    const m = mirrored ? new Matrix(-sx, 0, 0, sy, x + tw, y0) : new Matrix(sx, 0, 0, sy, x, y0);
+    const a = Math.max(x0, x);
+    const b = Math.min(x0 + w, x + tw);
+    if (b > a) g.rect(a, y0, b - a + 0.5, h).fill({ texture: tex, textureSpace: 'global', matrix: m });
+  }
 }

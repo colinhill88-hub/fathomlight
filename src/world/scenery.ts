@@ -491,23 +491,53 @@ export function rustStreaks(g: Graphics, x0: number, x1: number, y: number, n: n
 
 /** The survey beacon on the edge of the drop-off: painted landmark when loaded, else weathered steel with a red lamp. */
 function drawBeacon(g: Graphics, x: number, y: number): { lampX: number; lampY: number } {
+  // Grounded power cable hugging the actual knoll contour and tucking into the sand/moss.
+  const cablePts: [number, number][] = [];
+  for (let dx = -12; dx >= -92; dx -= 10) {
+    const cx = x + dx;
+    const cy = gy(cx) + 2;
+    cablePts.push([cx, cy]);
+  }
+  if (cablePts.length >= 2) {
+    // Soft cable drop-shadow onto the rock
+    g.moveTo(cablePts[0][0], cablePts[0][1] + 2.5);
+    for (let i = 1; i < cablePts.length; i++) g.lineTo(cablePts[i][0], cablePts[i][1] + 2.5);
+    g.stroke({ color: 0x0b1719, width: 4.5, alpha: 0.34, cap: 'round', join: 'round' });
+    // Armored cable following the hillside
+    g.moveTo(cablePts[0][0], cablePts[0][1]);
+    for (let i = 1; i < cablePts.length; i++) g.lineTo(cablePts[i][0], cablePts[i][1]);
+    g.stroke({ color: 0x263132, width: 2.8, alpha: 0.85, cap: 'round', join: 'round' });
+    // Subtle sunlit top highlight on the cable
+    g.moveTo(cablePts[0][0], cablePts[0][1] - 0.8);
+    for (let i = 1; i < cablePts.length - 1; i++) g.lineTo(cablePts[i][0], cablePts[i][1] - 0.8);
+    g.stroke({ color: 0x6f847c, width: 0.9, alpha: 0.35, cap: 'round', join: 'round' });
+    // Small silt & moss patch where the cable buries into the seabed
+    const [ex, ey] = cablePts[cablePts.length - 1];
+    g.ellipse(ex - 2, ey + 1, 10, 4.5).fill({ color: 0x2a3b38, alpha: 0.72 });
+    g.ellipse(ex + 2, ey, 6, 3).fill({ color: PAL.algae, alpha: 0.45 });
+  }
+
+  // Grounding contact shadow directly under the beacon pedestal
+  g.ellipse(x, y + 2, 34, 8.5).fill({ color: 0x0a1618, alpha: 0.38 });
+  g.ellipse(x, y + 1, 24, 5.5).fill({ color: 0x081214, alpha: 0.45 });
+
   const painted = getPropArt().landmarks.beacon;
   if (painted) {
-    g.moveTo(x + 4, y + 2)
-      .bezierCurveTo(x - 30, y + 14, x - 70, y + 4, x - 120, y + 18)
-      .stroke({ color: 0x222628, width: 3.5 });
     const spr = new Sprite(painted);
     spr.anchor.set(0.5, 0.94);
     const sc = 138 / Math.max(1, painted.height);
     spr.scale.set(sc);
-    spr.position.set(x, y + 4);
+    spr.position.set(x, y);
     g.addChild(spr);
-    return { lampX: x, lampY: y - 120 };
+    // Tiny bedded silt & mossy tufts hugging the lower flange so it sits in the rock
+    const skirt = new Graphics();
+    skirt.ellipse(x - 16, y + 1, 9, 3.2).fill({ color: 0x2e413d, alpha: 0.65 });
+    skirt.ellipse(x + 15, y + 2, 10, 3.5).fill({ color: 0x2a3c38, alpha: 0.62 });
+    skirt.ellipse(x - 6, y + 2.5, 12, 3).fill({ color: PAL.algae, alpha: 0.35 });
+    g.addChild(skirt);
+    return { lampX: x, lampY: y - 122 };
   }
   const h = 120;
-  g.moveTo(x + 4, y + 2)
-    .bezierCurveTo(x - 30, y + 14, x - 70, y + 4, x - 120, y + 18)
-    .stroke({ color: 0x222628, width: 3.5 });
   g.roundRect(x - 28, y - 10, 56, 16, 4).fill({ color: 0x5b6467 });
   g.roundRect(x - 28, y - 10, 56, 4, 2).fill({ color: 0xffffff, alpha: 0.12 });
   rivetsRow(g, x - 22, y - 2, 4, 15);
@@ -844,6 +874,7 @@ export class Scenery {
   /** Milestone 11: the sanctum under the trench floor. */
   sanctum!: SanctumScenery;
   private kelps: Kelp[] = [];
+  private readonly frontSprites: { s: Sprite; phase: number }[] = [];
   private kelpFx = new Graphics();
   private kelpMotes: { x: number; y: number; vx: number; vy: number; life: number; r: number; bubble: boolean }[] = [];
   private kelpEmitClock = 0;
@@ -858,7 +889,7 @@ export class Scenery {
   private readonly anemoneFlow = { x: 0, y: 0, silt: 0, energy: 0 };
   private readonly shelfAnimals: BottomAnimal[] = [];
 
-  constructor(renderer: Renderer, detail: number, reef?: ReefTextures, seabed?: Texture, kelp?: readonly Texture[], forestOutcrop?: Texture, private readonly art?: WorldArt, living = false, private readonly livingBases = false) {
+  constructor(renderer: Renderer, detail: number, reef?: ReefTextures, seabed?: Texture, kelp?: readonly Texture[], forestOutcrop?: Texture, private readonly art?: WorldArt, living = false, private readonly livingBases = false, frontKelp?: readonly Texture[]) {
     // Same seed every time, so switching presets rebuilds the identical world.
     rand = mulberry32(WORLD_SEED ^ 0x5ce9);
 
@@ -1002,11 +1033,24 @@ export class Scenery {
       addKelp(x, h, rand() < 0.55 ? kelpBack : kelpFront, greens[Math.floor(rand() * greens.length)]);
     }
     // Dark foreground kelp silhouettes, like the blurred edges in the concept art.
-    const nFront = Math.round(12 * detail);
+    // (Polish, Nov 28, 2026: fewer and a little lighter, so they frame the view instead of smearing across it.)
+    const nFront = Math.round(8 * detail);
     for (let i = 0; i < nFront; i++) {
       const x = 200 + ((i + R(0.1, 0.9)) / nFront) * (FRONT_REF - 400);
-      addKelp(x, R(300, 560), this.front, 0x1d3530);
+      const h = R(300, 560);
+      if (frontKelp?.length) {
+        // Colin's painted kelp: a soft-focus cluster that sways from its root.
+        const s = new Sprite(frontKelp[i % frontKelp.length]);
+        s.anchor.set(0.5, 1);
+        s.scale.set(h / s.texture.height);
+        // Near the camera and out of the light: darker than the painting, so it frames rather than haunts.
+        s.tint = 0x6d8c86;
+        s.position.set(x, gy(x) + 60);
+        this.front.addChild(s);
+        this.frontSprites.push({ s, phase: rand() * 10 });
+      } else addKelp(x, h, this.front, 0x2b4a43);
     }
+    this.front.alpha = frontKelp?.length ? 0.92 : 0.72;
 
     // Seagrass meadow.
     for (let x = 6880; x < 8330; x += R(14, 34)) {
@@ -1040,8 +1084,8 @@ export class Scenery {
 
     // The survey beacon at the top of the drop-off.
     const bx = BEACON_X;
-    const { lampX, lampY } = drawBeacon(decorAt(bx), bx, gy(bx) + 4);
-    this.scanPoints.beacon.push({ x: bx, y: gy(bx) - 70 });
+    const { lampX, lampY } = drawBeacon(decorAt(bx), bx, gy(bx) - 10);
+    this.scanPoints.beacon.push({ x: bx, y: gy(bx) - 78 });
     this.beaconLamp.circle(0, 0, 5.5).fill({ color: 0xff5a3c });
     this.beaconLamp.circle(-1.5, -1.8, 1.8).fill({ color: 0xffd0c0 });
     this.beaconLamp.position.set(lampX, lampY);
@@ -2705,6 +2749,7 @@ export class Scenery {
       } else g.g.skew.x = Math.sin(time * 1.1 + g.phase + g.x * 0.004) * 0.12 + near;
     }
 
+    for (const f of this.frontSprites) f.s.skew.x = Math.sin(time * 0.55 + f.phase) * 0.05;
     // Kelp sways in the swell, and leans away when the diver brushes past (shedding micro-bubbles & flecks).
     this.kelpEmitClock = Math.max(0, this.kelpEmitClock - dt);
     const swimSpd = Math.hypot(diverVX, diverVY);

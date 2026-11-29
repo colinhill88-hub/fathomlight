@@ -92,6 +92,8 @@ export interface InteriorHooks {
   powered(zone: number): boolean;
   /** Extra lights (screens, glowing tanks). */
   lights(): Light[];
+  /** The floor's painted strip for a tile (a room's own deck: wood, tread plate, wet), or the default grating. */
+  deckAt?(tx: number, ty: number): Texture | undefined;
   /** Local cutaway scenery behind the player and any ladder rungs. */
   readonly oceanBackdrop?: Container;
   readonly oceanSurround?: Container;
@@ -213,6 +215,12 @@ export interface InteriorInput {
   collect: boolean;
   lamp: boolean;
   sealVisor?: boolean;
+}
+
+/** How wide one repeat of the painted deck rail is at a given height, so it keeps its real
+ * proportions (it used to be squeezed to 96 wide, flattening it; art audit, Nov 28, 2026). */
+function deckRepeat(tex: Texture, height: number): number {
+  return (height * tex.width) / Math.max(1, tex.height);
 }
 
 export class Interior {
@@ -666,7 +674,7 @@ export class Interior {
           else if (steel) g.rect(x, y, T + 0.5, T + 0.5).fill(materialFill(steel, metal, 0.67, 860, 520));
           if (!this.solidTileStatic(tx, ty - 1)) {
             if (deckGrate) {
-              g.rect(x, y, T + 0.5, 13).fill(materialFill(deckGrate, 0x7c6e60, 1, 96, 15, 0, y));
+              g.rect(x, y, T + 0.5, 13).fill(materialFill(deckGrate, 0x7c6e60, 1, deckRepeat(deckGrate, 15), 15, 0, y));
               g.rect(x, y + 12, T + 0.5, 2).fill({ color: 0x161a1c, alpha: 0.85 });
             } else {
               g.rect(x, y, T + 0.5, 6).fill({ color: survey ? 0x8d8b77 : listening ? 0x8c8270 : 0x6e7476 });
@@ -942,10 +950,10 @@ export class Interior {
             if (outside(1, 0)) g.rect(x + T - 3, y, 3, T + 0.5).fill({ color: 0x14181b });
           }
           // Floors: painted riveted steel deck grate when available, procedural chrome-capped tread otherwise.
-          const deckGrate = getPropArt().interior.deck_grate;
+          const deckGrate = this.hooks?.deckAt?.(tx, ty) ?? getPropArt().interior.deck_grate;
           if (open(0, -1)) {
             if (deckGrate) {
-              g.rect(x, y, T + 0.5, 16).fill(materialFill(deckGrate, 0x6a787e, 1, 96, 18, 0, y));
+              g.rect(x, y, T + 0.5, 16).fill(materialFill(deckGrate, 0x6a787e, 1, deckRepeat(deckGrate, 18), 18, 0, y));
               g.rect(x, y, T + 0.5, 1.5).fill({ color: 0xd8d2b8, alpha: 0.45 });
               g.rect(x, y + 15, T + 0.5, 1.5).fill({ color: 0x15191c, alpha: 0.85 });
             } else {
@@ -974,9 +982,9 @@ export class Interior {
           g.rect(x, y, T + 0.5, T + 0.5).fill({ color: 0x0a2c34 });
           if (!hull(tx, ty - 1) && this.ch(tx, ty - 1) !== 'P') g.rect(x, y, T + 0.5, 3).fill({ color: 0x3aa0a8, alpha: 0.5 });
         } else if (c === '=') {
-          const deckGrate = getPropArt().interior.deck_grate;
+          const deckGrate = this.hooks?.deckAt?.(tx, ty) ?? getPropArt().interior.deck_grate;
           if (deckGrate) {
-            g.rect(x, y, T + 0.5, 10).fill(materialFill(deckGrate, 0x6a787e, 1, 96, 12, 0, y));
+            g.rect(x, y, T + 0.5, 10).fill(materialFill(deckGrate, 0x6a787e, 1, deckRepeat(deckGrate, 12), 12, 0, y));
             g.rect(x, y + 9, T + 0.5, 2).fill({ color: 0x15191c, alpha: 0.85 });
           } else {
             g.rect(x, y, T + 0.5, 7).fill({ color: 0x7c878e });

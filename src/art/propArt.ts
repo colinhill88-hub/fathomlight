@@ -14,7 +14,7 @@ export type VehicleArtKey = 'sub' | 'drone' | 'buoy' | 'buoy_anchor';
 export type BaseArtKey =
   | 'dome' | 'dock' | 'bedroom' | 'lab' | 'workshop' | 'nursery' | 'turbine' | 'portal'
   | 'corridor' | 'junction' | 'storage' | 'thermal' | 'hatch' | 'farm' | 'revive' | 'signal'
-  | 'filter' | 'feeder' | 'press' | 'sorter' | 'recomp' | 'crane' | 'lantern';
+  | 'filter' | 'feeder' | 'press' | 'sorter' | 'recomp' | 'crane' | 'lantern' | 'works';
 export type FoeArtKey = 'tick' | 'drone' | 'keeper';
 export type KestrelArtKey =
   | 'head' | 'torso' | 'chest' | 'pelvis' | 'pack' | 'pack_single' | 'pack_quad'
@@ -30,10 +30,15 @@ export type InteriorArtKey =
   | 'airlock' | 'bunk' | 'planner' | 'galley'
   | 'lab_bench' | 'workshop_bench' | 'hatch_cradle' | 'hatch_console'
   | 'revive_pool' | 'signal_dish' | 'recomp_chamber' | 'farm_trough' | 'filter_vat' | 'crane_cradle' | 'press_frame' | 'press_ram' | 'feeder_hopper' | 'feeder_mash'
-  | 'wall_bulkhead' | 'deck_grate' | 'ladder_rung' | 'logbook';
+  | 'works_lathe' | 'works_model' | 'works_hoist'
+  | 'wall_bulkhead' | 'deck_grate' | 'ladder_rung' | 'logbook'
+  // Room walls and floors by kind of room (Nov 29, 2026); wall_bulkhead and deck_grate stay the default.
+  | 'wall_living' | 'wall_passage' | 'wall_works' | 'wall_lab' | 'wall_stores' | 'wall_wet'
+  | 'deck_wood' | 'deck_plate' | 'deck_wet';
 export type PickupArtKey = 'scrap' | 'copper' | 'quartz' | 'fibre' | 'resin' | 'moss' | 'brass' | 'bloom' | 'ore';
 export type BottomArtKey = 'lily' | 'sponge' | 'worm' | 'star' | 'pen';
-export type LandmarkArtKey = 'sled' | 'beacon' | 'lode' | 'cache' | 'winch' | 'winch_wheel' | 'mooring_buoy' | 'relay_buoy' | 'welder_crate' | 'nursery_crate' | 'probe' | 'shelf_shallows' | 'shelf_kelp' | 'shelf_trench' | 'shelf_sanctum';
+export type LandmarkArtKey = 'sled' | 'beacon' | 'lode' | 'cache' | 'winch' | 'winch_wheel' | 'mooring_buoy' | 'relay_buoy' | 'welder_crate' | 'nursery_crate' | 'probe' | 'shelf_shallows' | 'shelf_kelp' | 'shelf_trench' | 'shelf_sanctum'
+  | 'petrel_platform' | 'petrel_1' | 'petrel_2' | 'petrel_3' | 'petrel_4' | 'petrel_5';
 
 export interface PropArt {
   kestrel: Partial<Record<KestrelArtKey, Texture>>;
@@ -70,6 +75,15 @@ function findUrl(globMap: Record<string, string>, prefix: string, key: string): 
   return globMap[`./${prefix}/${key}.webp`] ?? globMap[`./${prefix}/${key}.jpg`] ?? globMap[`./${prefix}/${key}.png`];
 }
 
+/**
+ * Art whose pale areas are paint, not background: the cut-out must not treat enclosed white
+ * there as holes (it punched dark gashes in the pale sanctum and shallows shelves, panes out of
+ * the revive dome, a hole in the jar and specks in the lantern's nacre ring; art audit, Nov 28, 2026).
+ */
+const KEEP_PALE = new Set(['kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows', 'base/revive']);
+/** Only large pockets are background here (the lantern's open centre, not the specks in its nacre; the filter vat's frame, not a pale patch in its glass). */
+const BIG_POCKETS_ONLY: Record<string, number> = { 'base/lantern': 400, 'interior/filter_vat': 4000 };
+
 async function loadGroup<K extends string>(
   globMap: Record<string, string>,
   prefix: string,
@@ -83,9 +97,11 @@ async function loadGroup<K extends string>(
       if (!url) return null;
       try {
         const img = await loadImage(url);
-        if (prefix === 'interior' && (key === 'wall_bulkhead' || key === 'deck_grate')) {
+        if (prefix === 'interior' && (key.startsWith('wall_') || key.startsWith('deck_'))) {
           const tmp = document.createElement('canvas');
-          const sc = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+          // The room walls are seen big, one copy per cell: they keep more detail than the props.
+          const lim = key.startsWith('wall_') && key !== 'wall_bulkhead' ? 1024 : maxDim;
+          const sc = Math.min(1, lim / Math.max(img.naturalWidth, img.naturalHeight));
           const tw = Math.max(1, Math.round(img.naturalWidth * sc));
           const th = Math.max(1, Math.round(img.naturalHeight * sc));
           tmp.width = tw;
@@ -94,7 +110,7 @@ async function loadGroup<K extends string>(
           tctx.drawImage(img, 0, 0, tw, th);
           let y0 = 0;
           let y1 = th - 1;
-          if (key === 'deck_grate') {
+          if (key.startsWith('deck_')) {
             // Trim any pure-white top/bottom margins from horizontal deck strips so they tile cleanly.
             const px = tctx.getImageData(0, 0, tw, th).data;
             const rowIsWhite = (y: number): boolean => {
@@ -117,7 +133,8 @@ async function loadGroup<K extends string>(
           tex.source.style.addressMode = 'repeat';
           return [key, tex] as const;
         }
-        const stripHoles = !(prefix === 'kestrel' && key === 'head');
+        const id = `${prefix}/${key}`;
+        const stripHoles = KEEP_PALE.has(id) ? false : (BIG_POCKETS_ONLY[id] ?? true);
         return [key, keyOutWhiteAndCrop(img, true, maxDim, stripHoles)] as const;
       } catch {
         return null;
@@ -142,7 +159,7 @@ const VEHICLE_KEYS: readonly VehicleArtKey[] = ['sub', 'drone', 'buoy', 'buoy_an
 const BASE_KEYS: readonly BaseArtKey[] = [
   'dome', 'dock', 'bedroom', 'lab', 'workshop', 'nursery', 'turbine', 'portal',
   'corridor', 'junction', 'storage', 'thermal', 'hatch', 'farm', 'revive', 'signal',
-  'filter', 'feeder', 'press', 'sorter', 'recomp', 'crane', 'lantern',
+  'filter', 'feeder', 'press', 'sorter', 'recomp', 'crane', 'lantern', 'works',
 ];
 const WRECK_KEYS: readonly WreckArtKey[] = ['fulmar', 'corvina', 'barge', 'trawler'];
 const INTERIOR_KEYS: readonly InteriorArtKey[] = [
@@ -151,6 +168,9 @@ const INTERIOR_KEYS: readonly InteriorArtKey[] = [
   'lab_bench', 'workshop_bench', 'hatch_cradle', 'hatch_console',
   'revive_pool', 'signal_dish', 'recomp_chamber', 'farm_trough', 'filter_vat', 'crane_cradle', 'press_frame', 'press_ram', 'feeder_hopper', 'feeder_mash',
   'wall_bulkhead', 'deck_grate', 'ladder_rung', 'logbook',
+  'wall_living', 'wall_passage', 'wall_works', 'wall_lab', 'wall_stores', 'wall_wet',
+  'deck_wood', 'deck_plate', 'deck_wet',
+  'works_lathe', 'works_model', 'works_hoist',
 ];
 const DECOR_KEYS: readonly DecorId[] = [
   'arch', 'amphora', 'helmet', 'chest', 'driftwood', 'clam', 'lantern', 'wheel',
@@ -159,7 +179,7 @@ const DECOR_KEYS: readonly DecorId[] = [
 const FOE_KEYS: readonly FoeArtKey[] = ['tick', 'drone', 'keeper'];
 const PICKUP_KEYS: readonly PickupArtKey[] = ['scrap', 'copper', 'quartz', 'fibre', 'resin', 'moss', 'brass', 'bloom', 'ore'];
 const BOTTOM_KEYS: readonly BottomArtKey[] = ['lily', 'sponge', 'worm', 'star', 'pen'];
-const LANDMARK_KEYS: readonly LandmarkArtKey[] = ['sled', 'beacon', 'lode', 'cache', 'winch', 'winch_wheel', 'mooring_buoy', 'relay_buoy', 'welder_crate', 'nursery_crate', 'probe', 'shelf_shallows', 'shelf_kelp', 'shelf_trench', 'shelf_sanctum'];
+const LANDMARK_KEYS: readonly LandmarkArtKey[] = ['sled', 'beacon', 'lode', 'cache', 'winch', 'winch_wheel', 'mooring_buoy', 'relay_buoy', 'welder_crate', 'nursery_crate', 'probe', 'shelf_shallows', 'shelf_kelp', 'shelf_trench', 'shelf_sanctum', 'petrel_platform', 'petrel_1', 'petrel_2', 'petrel_3', 'petrel_4', 'petrel_5'];
 
 export async function loadPropArt(mipmaps = false): Promise<PropArt> {
   const [kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks] = await Promise.all([

@@ -1,0 +1,1849 @@
+import { Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
+import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, type BasePiece, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, hullRect, pieceRect, windowRect, SONG_CRYSTAL_X } from '../game/europa';
+import type { SaveData } from '../game/state';
+import { drawBellwing } from './bellwing';
+import { drawEel, drawSnail } from './ventLife';
+import { CavernsView, NOTE_COLOR } from './cavernsView';
+import { PlumesView } from './plumesView';
+import { mulberry32 } from '../rng';
+import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
+
+/**
+ * Beyond Earth (Nov 27, 2026): Europa's first biome, "Under the ice", drawn in code.
+ *
+ * Its own scene, shown in place of the Earth ocean (like the wreck interiors). The Earth
+ * lighting shader isn't used here: the art is painted dark and cold, and Kestrel's lamp and
+ * the creatures' glow are added on top (additive light), so the lamp is what reveals it.
+ *
+ * Colours: ice in blue-whites, the seabed in cold grey-blue silt, the lander in the base kit's
+ * Victorian gunmetal and brass with amber portholes. Europa's life glows icy white and pale
+ * blue-green (Colin, Nov 27, 2026); the Choir kin's glyphs keep a faint Choir cyan and violet.
+ */
+
+const INK = 0x0c1418;
+const ICE_DEEP = 0x1c3550;
+const ICE = 0x3d6a8a;
+const ICE_HI = 0xa8d4ea;
+const SILT = 0x1f2a33;
+const SILT_HI = 0x34434e;
+const BRINE = 0x2e5560;
+const STEEL = 0x2f373b;
+const STEEL_LIGHT = 0x58656b;
+const BRASS = 0xb8913e;
+const BRASS_HI = 0xe8c878;
+const AMBER = 0xffc46a;
+const GLOW_WHITE = 0xe8fbff;
+const GLOW_TEAL = 0x9ff2dc;
+
+const BG_GRAD = new FillGradient({
+  type: 'linear',
+  start: { x: 0, y: 0 },
+  end: { x: 0, y: 1 },
+  colorStops: [
+    { offset: 0, color: 0x0d2433 },
+    { offset: 1, color: 0x04090e },
+  ],
+  textureSpace: 'local',
+});
+
+/** Soft light textures, drawn once on a canvas: a round glow and a lamp beam that fades along its length and to its edges. */
+function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): Texture {
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  draw(cv.getContext('2d')!);
+  return Texture.from(cv);
+}
+let glowTex: Texture | null = null;
+let beamTex: Texture | null = null;
+function softGlow(): Texture {
+  glowTex ??= canvasTexture(128, 128, (c) => {
+    const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 128, 128);
+  });
+  return glowTex;
+}
+function softBeam(): Texture {
+  beamTex ??= canvasTexture(256, 128, (c) => {
+    // Brightest at the lamp (left), fading along the beam; soft at the edges of the cone.
+    for (let x = 0; x < 256; x++) {
+      const u = x / 255;
+      const half = 6 + u * 58;
+      const a = Math.pow(1 - u, 1.6);
+      const g = c.createLinearGradient(0, 64 - half, 0, 64 + half);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.5, `rgba(255,255,255,${a})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g;
+      c.fillRect(x, 64 - half, 1, half * 2);
+    }
+  });
+  return beamTex;
+}
+
+const SKY_GRAD = new FillGradient({
+  type: 'linear',
+  start: { x: 0, y: 0 },
+  end: { x: 0, y: 1 },
+  colorStops: [
+    { offset: 0, color: 0x01030a },
+    { offset: 0.8, color: 0x0a1424 },
+    { offset: 1, color: 0x1a2a3e },
+  ],
+  textureSpace: 'local',
+});
+const WARM_GRAD = new FillGradient({
+  type: 'linear',
+  start: { x: 0, y: 0 },
+  end: { x: 0, y: 1 },
+  colorStops: [
+    { offset: 0, color: 0x0d2433 },
+    { offset: 1, color: 0x5a3220 },
+  ],
+  textureSpace: 'local',
+});
+const SURFACE_GLOW = new FillGradient({
+  type: 'linear',
+  start: { x: 0, y: 0 },
+  end: { x: 0, y: 1 },
+  colorStops: [
+    { offset: 0, color: 0x6a90a8 },
+    { offset: 1, color: 0x0d2433 },
+  ],
+  textureSpace: 'local',
+});
+
+interface Moth {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  phase: number;
+  view: Container;
+  glow: Container;
+}
+interface Horn {
+  x: number;
+  pool: number;
+  dir: number;
+  phase: number;
+  view: Container;
+  glow: Container;
+}
+
+/** What the scene needs to draw a floe ray. */
+export interface RayLook {
+  x: number;
+  y: number;
+  facing: number;
+  /** -1..1: nose down to nose up. */
+  pitch: number;
+  /** 0..1: how hard it is swimming (faster wingbeats). */
+  effort: number;
+  gear: string[];
+  /** 1 = a grown ray; smaller for a calf. */
+  size?: number;
+}
+
+/**
+ * A floe ray, drawn in code: seen from a little above and to the side, a broad slate-and-white
+ * body with wings that beat slowly, a long thin tail, and pale blue-green lights along the wing
+ * edges. Its organic gear sits on it: a woven frond saddle and pouch, a translucent air bladder,
+ * a rime crest on its brow, a glowing gland.
+ */
+export class RayView {
+  readonly view = new Container();
+  readonly glow = new Container();
+  private readonly body = new Graphics();
+  private readonly wingNear = new Graphics();
+  private readonly wingFar = new Graphics();
+  private readonly gearG = new Graphics();
+  private readonly lights = new Graphics();
+  private gearSig = '-';
+  private t = Math.random() * 10;
+  /** Painted (Colin, Nov 28, 2026): the ray, its glow sheet and its gear overlays, all on one canvas. */
+  private painted: { body: Sprite; glow: Sprite; gear: Partial<Record<string, Sprite>> } | null = null;
+
+  /** Swap the code-drawn ray for the painted one. Every layer shares the ray's canvas, so they are all
+   * anchored on the saddle's point on it (512, 148 of 768 × 384), which sits where the code saddle does. */
+  applyArt(tex: Partial<Record<EuropaArtKey, Texture>>): void {
+    const body = tex.floe_ray;
+    if (!body || this.painted) return;
+    const mk = (t: Texture) => {
+      const sp = new Sprite(t);
+      sp.anchor.set(512 / 768, 148 / 384);
+      sp.scale.set(400 / 768);
+      sp.position.set(0, -21);
+      return sp;
+    };
+    for (const g of [this.wingFar, this.body, this.gearG, this.wingNear, this.lights]) g.visible = false;
+    const b = mk(body);
+    this.view.addChild(b);
+    const glow = tex.floe_ray_glow ? mk(tex.floe_ray_glow) : new Sprite();
+    this.glow.addChild(glow);
+    const gear: Partial<Record<string, Sprite>> = {};
+    for (const [id, key] of [['saddle', 'ray_saddle'], ['bladder', 'ray_bladder'], ['crest', 'ray_crest'], ['gland', 'ray_gland'], ['plating', 'ray_plating']] as const) {
+      const t = tex[key];
+      if (!t) continue;
+      gear[id] = mk(t);
+      gear[id]!.visible = false;
+      this.view.addChild(gear[id]!);
+    }
+    this.painted = { body: b, glow, gear };
+    this.gearSig = '-';
+  }
+
+  constructor() {
+    this.view.addChild(this.wingFar, this.body, this.gearG, this.wingNear);
+    this.glow.addChild(this.lights);
+    // The wings: one broad diamond seen a little from above, slate on top with a pale underside
+    // showing along the lower edge. They flex (scale y) as it swims. The far half sits behind the body.
+    const up = this.wingFar;
+    up.moveTo(108, -2).bezierCurveTo(60, -40, 0, -96, -40, -100).bezierCurveTo(-40, -60, -80, -20, -112, -2).closePath();
+    up.fill({ color: 0x41515c }).stroke({ color: INK, width: 2 });
+    up.moveTo(70, -14).bezierCurveTo(30, -40, -10, -70, -34, -86).stroke({ color: 0x6c7e8a, width: 2, alpha: 0.6 });
+    const dn = this.wingNear;
+    dn.moveTo(108, 2).bezierCurveTo(60, 40, 0, 96, -40, 100).bezierCurveTo(-40, 60, -80, 20, -112, 2).closePath();
+    dn.fill({ color: 0x52626e }).stroke({ color: INK, width: 2 });
+    dn.moveTo(96, 8).bezierCurveTo(50, 40, 0, 84, -36, 92).bezierCurveTo(-30, 70, -40, 50, -60, 34).closePath();
+    dn.fill({ color: 0xe6eef0, alpha: 0.32 });
+    // The body ridge down the middle, the head with its eyes and two curled horn-fins, and the tail.
+    const b = this.body;
+    b.ellipse(0, 0, 104, 18).fill({ color: 0x4a5a66 }).stroke({ color: INK, width: 2 });
+    b.ellipse(10, -6, 80, 7).fill({ color: 0x6c7e8a, alpha: 0.6 });
+    b.circle(92, -7, 3.6).fill({ color: 0x0c1418 });
+    b.circle(93, -8, 1.2).fill({ color: 0xffffff });
+    for (const sy of [-1, 1]) b.moveTo(104, sy * 6).quadraticCurveTo(126, sy * 10, 122, sy * 20).stroke({ color: 0x4a5a66, width: 4, cap: 'round' });
+    b.moveTo(-104, 0).quadraticCurveTo(-180, 8, -250, -4).stroke({ color: 0x4a5a66, width: 4, cap: 'round' });
+    b.moveTo(-250, -4).lineTo(-262, -8).stroke({ color: 0x4a5a66, width: 2, cap: 'round' });
+  }
+
+  update(dt: number, look: RayLook): void {
+    this.t += dt * (1.2 + look.effort * 2.4);
+    const flap = Math.sin(this.t * 2.2);
+    // Wingbeats: the wings flex in turn, the near one a little more (it is closer to us).
+    this.wingNear.scale.y = 0.55 + 0.45 * flap;
+    this.wingFar.scale.y = 0.55 - 0.4 * flap;
+    for (const c of [this.view, this.glow]) {
+      c.position.set(look.x, look.y);
+      const sz = 0.8 * (look.size ?? 1);
+      c.scale.set(look.facing < 0 ? -sz : sz, sz);
+      c.rotation = look.facing * look.pitch * 0.35;
+    }
+    this.lights.scale.y = this.wingNear.scale.y;
+    const sig = look.gear.join(',');
+    if (this.painted) {
+      // One painted image can't beat its wings, so it breathes: a slow swell and a slight roll.
+      const k = 1 + 0.05 * flap;
+      for (const sp of [this.painted.body, this.painted.glow, ...Object.values(this.painted.gear)]) sp!.scale.set(400 / 768, (400 / 768) * k);
+      if (sig !== this.gearSig) {
+        this.gearSig = sig;
+        for (const [id, sp] of Object.entries(this.painted.gear)) sp!.visible = look.gear.includes(id);
+      }
+      this.painted.glow.alpha = 0.7 + 0.3 * Math.sin(this.t * 1.3);
+      return;
+    }
+    if (sig !== this.gearSig) {
+      this.gearSig = sig;
+      this.drawGear(look.gear);
+    }
+    this.lights.alpha = 0.7 + 0.3 * Math.sin(this.t * 1.3);
+  }
+
+  private drawGear(gear: string[]): void {
+    const g = this.gearG.clear();
+    const l = this.lights.clear();
+    for (let k = 0; k < 6; k++) l.circle(80 - k * 22, 24 + k * 13, 2.6).fill({ color: GLOW_TEAL });
+    l.circle(0, 10, 90).fill({ color: GLOW_TEAL, alpha: 0.05 });
+    if (gear.includes('saddle')) {
+      g.roundRect(-30, -30, 60, 18, 8).fill({ color: 0xbfe0d4 }).stroke({ color: 0x5e7a6e, width: 1.6 });
+      for (let x = -24; x <= 24; x += 8) g.moveTo(x, -30).lineTo(x + 4, -12).stroke({ color: 0x7fa898, width: 1.2 });
+      g.roundRect(-20, -12, 26, 22, 8).fill({ color: 0xa8cfc0 }).stroke({ color: 0x5e7a6e, width: 1.4 });
+    }
+    if (gear.includes('bladder')) {
+      g.ellipse(-60, -28, 26, 18).fill({ color: 0xd8f4ff, alpha: 0.4 }).stroke({ color: 0xeafaff, width: 1.6, alpha: 0.8 });
+      g.ellipse(-68, -34, 8, 5).fill({ color: 0xffffff, alpha: 0.6 });
+    }
+    if (gear.includes('crest')) {
+      for (let k = 0; k < 5; k++) g.poly([62 + k * 8, -12, 68 + k * 8, -12, 64 + k * 8, -34 - (k % 2) * 10]).fill({ color: 0xdff4ff }).stroke({ color: 0x8fb4c8, width: 1 });
+    }
+    if (gear.includes('plating')) {
+      // Heat plating: overlapping plates of vent pearl along the back, coppery and bright-edged.
+      for (let k = 0; k < 7; k++) g.ellipse(-60 + k * 20, -18 - Math.sin(k * 0.6) * 4, 13, 7).fill({ color: 0xd88a4a }).stroke({ color: 0xfff0d0, width: 1.2, alpha: 0.8 });
+    }
+    if (gear.includes('gland')) {
+      g.circle(100, -16, 8).fill({ color: 0xcff8ee }).stroke({ color: 0x5e8a80, width: 1.4 });
+      l.circle(100, -16, 6).fill({ color: GLOW_TEAL });
+      l.circle(100, -16, 40).fill({ color: GLOW_TEAL, alpha: 0.25 });
+    }
+  }
+}
+
+/** Where each painted zone's layers run, left to right (for their slide across the screen). */
+const ZONE_SPAN = { ice: [0, ICE_WALL_X], passage: [ICE_WALL_X, FLOE_X0], floes: [FLOE_X0, FLOE_X1], deep: [ABYSS.x0, ABYSS.x1], caverns: [CAVERNS.x0, CAVERNS.x1], plumes: [PLUME_FIELD.x0, PLUME_FIELD.x1] } as const;
+
+export class EuropaScene {
+  readonly view = new Container();
+  private readonly bg = new Graphics();
+  /** The world, in world coordinates (the base's inside captures it to show the ocean around the hull). */
+  readonly world = new Container();
+  private readonly sky = new Graphics();
+  private readonly jupiter = new Container();
+  private readonly far = new Container();
+  private readonly surfaceGlow = new Container();
+  private readonly terrain = new Graphics();
+  private readonly objects = new Container();
+  private readonly spotLayer = new Container();
+  /** Kestrel's view is moved in here while on Europa. */
+  readonly actors = new Container();
+  private readonly light = new Container();
+  private readonly lamp = new Container();
+  private readonly beam = new Sprite();
+  private readonly halo = new Sprite();
+  private readonly aura = new Sprite();
+  private readonly fg = new Graphics();
+  private readonly dust = new Graphics();
+  private readonly spotViews = new Map<string, Container>();
+  private readonly glyphGlow: Graphics[] = [];
+  private readonly moths: Moth[] = [];
+  private readonly horns: Horn[] = [];
+  private readonly habLights = new Graphics();
+  /** The base's windows, glowing (redrawn with the pieces). */
+  private readonly baseLights = new Graphics();
+  /** The supply pod's drop down the bore shaft (seconds since it began, or -1). */
+  private readonly podG = new Graphics();
+  private podT = -1;
+  private podSprite: Sprite | null = null;
+  /** The cold tank's young out in the world, waiting to be caught; and the tank's own swimmers. */
+  private readonly youngViews: { spot: (typeof YOUNG_SPOTS)[number]; view: Container; code: Graphics }[] = [];
+  private readonly tankLife = new Container();
+  private tankSig = '';
+  /** Phase 2: the ray pen's egg case and calf, and the grown pack ray that follows Kestrel. */
+  private readonly calf = new RayView();
+  private readonly penLife = new Graphics();
+  private calfPos = { x: 0, y: 0, facing: 1 };
+  private readonly modules = new Container();
+  private readonly weldSpark = new Graphics();
+  private modSig = '';
+  private brokenSig = '';
+  private brokenFloes = new Set<string>();
+  /** Kestrel's floe ray, and two wild ones gliding in the floe field. */
+  readonly ray = new RayView();
+  private readonly wildRays: { view: RayView; x: number; y: number; dir: number; phase: number }[] = [];
+  private readonly krill: { x: number; y: number; phase: number; g: Graphics }[] = [];
+  private readonly current = new Graphics();
+  /** Biome 3: the black-water band, the vents (and their warm light), the kin, and their gates. */
+  private readonly blackWater = new Graphics();
+  private readonly ventArt = new Graphics();
+  private readonly ventGlow = new Container();
+  private readonly kinG = new Graphics();
+  private readonly gates = new Graphics();
+  private ventSig = '';
+  /** Colin's painted art (Nov 28, 2026), once loaded; null keeps everything code-drawn. */
+  art: EuropaArt | null = null;
+  private habG: Graphics | null = null;
+  private readonly glyphArt: Graphics[] = [];
+  private readonly zoneBack = new Container();
+  private readonly zoneFront = new Container();
+  private zones: { id: 'ice' | 'passage' | 'floes' | 'deep' | 'caverns' | 'plumes'; bg?: Sprite; mid?: Sprite; fg?: Sprite }[] = [];
+  /** Biome 5: the plume fields (Nov 29, 2026). */
+  private plumes!: PlumesView;
+  /** Biome 4: the crystal caverns (Nov 29, 2026). */
+  private caverns!: CavernsView;
+  private skyArt: Sprite | null = null;
+  private blackSpecks: TilingSprite | null = null;
+  private readonly ventSprites = new Container();
+  private readonly kinSprites: Sprite[] = [];
+  private readonly gateSprites: Sprite[] = [];
+  private readonly krillSprites: Sprite[][] = [];
+  private ventsDrawn = false;
+  /** A note the kin are singing (0..3), and how bright the flash still is. */
+  private kinNote = -1;
+  private kinNoteK = 0;
+  private bgW = 0;
+  private bgH = 0;
+  private time = 0;
+
+  constructor() {
+    this.light.blendMode = 'add';
+    this.world.addChild(this.sky, this.jupiter, this.surfaceGlow, this.far, this.terrain, this.objects, this.spotLayer, this.modules, this.actors, this.fg, this.light, this.dust);
+    this.view.addChild(this.bg, this.zoneBack, this.world, this.zoneFront);
+    this.view.visible = false;
+    this.surfaceGlow.alpha = 0.45;
+    this.drawStatic();
+    this.drawTerrain();
+    this.drawLander();
+    this.objects.addChild(this.ventArt, this.ventSprites, this.ray.view, this.current);
+    // The black water sits over the actors (it hides Kestrel too, unless the glow gland lights it).
+    this.world.addChildAt(this.blackWater, this.world.getChildIndex(this.fg));
+    this.light.addChild(this.ventGlow, this.kinG, this.gates);
+    this.drawDeep();
+    this.light.addChild(this.ray.glow);
+    // In front of the base's rooms: the egg and calf live in the moon pool's window.
+    const life = new Container();
+    life.addChild(this.penLife, this.calf.view);
+    this.world.addChildAt(life, this.world.getChildIndex(this.modules) + 1);
+    this.light.addChild(this.calf.glow);
+    this.calf.view.visible = this.calf.glow.visible = false;
+    for (const [i, x] of [9800, 12600].entries()) {
+      const v = new RayView();
+      this.objects.addChild(v.view);
+      this.light.addChild(v.glow);
+      this.wildRays.push({ view: v, x, y: 500 + i * 300, dir: i ? -1 : 1, phase: i * 3 });
+    }
+    for (const x of [9250, 10250, 11500, 12300]) {
+      const g = new Graphics();
+      this.light.addChild(g);
+      this.krill.push({ x, y: 160, phase: x * 0.01, g });
+    }
+    this.drawGlyphs();
+    this.drawSpots();
+    this.spawnCreatures();
+    this.caverns = new CavernsView(this.objects, this.light);
+    this.plumes = new PlumesView(this.objects, this.light);
+    for (const sp of [this.beam, this.halo, this.aura]) {
+      sp.texture = sp === this.beam ? softBeam() : softGlow();
+      sp.anchor.set(sp === this.beam ? 0 : 0.5, 0.5);
+    }
+    this.beam.tint = 0xf6efd8;
+    this.halo.tint = 0xf6efd8;
+    this.aura.tint = 0xbfe8f0;
+    this.lamp.addChild(this.aura, this.halo, this.beam);
+    this.light.addChild(this.lamp, this.habLights, this.baseLights, this.weldSpark);
+    // Behind the hab: the pod slides down the shaft unseen and comes out under it.
+    this.objects.addChildAt(this.podG, 0);
+  }
+
+  /** The young (bobbing, glinting, hidden while gone) and the swimmers inside the cold tank. */
+  private updateColdTank(save: SaveData, t: number): void {
+    if (!this.youngViews.length) {
+      for (const spot of YOUNG_SPOTS) {
+        const view = new Container();
+        const code = new Graphics();
+        // A small body and a ring of light, so a young one is easy to spot.
+        code.circle(0, 0, 14).fill({ color: GLOW_WHITE, alpha: 0.12 });
+        if (spot.species === 'moth') code.ellipse(0, 0, 9, 4).fill({ color: 0xe8f4fa }).ellipse(-6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 }).ellipse(6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 });
+        else if (spot.species === 'bellwing') drawBellwing(code, 22);
+        else if (spot.species === 'snail') drawSnail(code, 18);
+        else if (spot.species === 'eel') drawEel(code, 40, 0);
+        else if (spot.species === 'glasshorn') code.ellipse(0, 0, 12, 4).fill({ color: 0xcfe6ee, alpha: 0.8 }).circle(10, -3, 2).fill({ color: GLOW_WHITE });
+        else for (let k = 0; k < 4; k++) code.circle(-6 + k * 4, Math.sin(k) * 3, 1.6).fill({ color: GLOW_WHITE });
+        view.addChild(code);
+        view.position.set(spot.x, spot.y);
+        this.spotLayer.addChild(view);
+        this.youngViews.push({ spot, view, code });
+      }
+      this.applyYoungArt();
+    }
+    for (const yv of this.youngViews) {
+      const here = youngPresent(save, yv.spot);
+      yv.view.visible = here;
+      if (here) yv.view.position.set(yv.spot.x + Math.sin(t * 0.7 + yv.spot.x) * 14, yv.spot.y + Math.sin(t * 1.3 + yv.spot.x) * 6);
+    }
+    // The tank's swimmers: redrawn when who's in it changes, moved every frame.
+    const tank = save.europa?.built.includes('tank') ? save.europa.coldTank : undefined;
+    const sig = tank ? tank.creatures.map((c) => c.species[0] + (c.grown ? 'G' : 'y')).join('') : '';
+    // Inside the tank room's tank (and its extension, once built).
+    const spot = tank ? fittingSpot(save, 'tank') : null;
+    const ext = spot && save.europa?.built.includes('bigtank') ? fittingSpot(save, 'bigtank') : null;
+    const T = spot ? { w: spot.w - 20, h: (ext ? ext.y + ext.h : spot.y + spot.h) - spot.y - 8 } : { w: 0, h: 0 };
+    const cx = spot?.cx ?? 0;
+    const top = (spot?.y ?? 0) + 4;
+    if (!spot) this.tankLife.visible = false;
+    else this.tankLife.visible = true;
+    if (sig !== this.tankSig) {
+      this.tankSig = sig;
+      for (const c of this.tankLife.removeChildren()) c.destroy({ children: true });
+      // In front of the tank's glass (the pieces' layer is cleared and rebuilt, so not in it).
+      if (!this.tankLife.parent) this.world.addChildAt(this.tankLife, this.world.getChildIndex(this.modules) + 1);
+      for (const c of tank?.creatures ?? []) {
+        const tex = this.art?.europa[c.species as TankSpecies];
+        const w = (c.species === 'glasshorn' ? 28 : c.species === 'moth' ? 18 : c.species === 'bellwing' ? 16 : 10) * (c.grown ? 1 : 0.6);
+        if (tex) {
+          const sp = new Sprite(tex);
+          sp.anchor.set(0.5);
+          sp.scale.set(w / tex.width);
+          this.tankLife.addChild(sp);
+        } else if (c.species === 'bellwing') this.tankLife.addChild(drawBellwing(new Graphics(), w));
+        else this.tankLife.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }).circle(w / 3, 0, 1.6).fill({ color: GLOW_WHITE }));
+      }
+    }
+    this.tankLife.children.forEach((v, i) => {
+      const a = t * (0.35 + (i % 3) * 0.12) + i * 1.9;
+      v.position.set(cx + Math.sin(a) * Math.max(4, T.w / 2 - 14), top + T.h / 2 + Math.cos(a * 1.3) * Math.max(4, T.h / 2 - 16));
+      v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
+    });
+  }
+
+  /** Swap the young's drawn shapes for small copies of the painted creatures, once the art is in. */
+  private applyYoungArt(): void {
+    if (!this.art) return;
+    for (const yv of this.youngViews) {
+      const tex = this.art.europa[yv.spot.species];
+      if (!tex || yv.view.children.length > 1) continue;
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.scale.set((yv.spot.species === 'glasshorn' ? 46 : yv.spot.species === 'moth' ? 30 : yv.spot.species === 'bellwing' ? 28 : yv.spot.species === 'eel' ? 48 : yv.spot.species === 'snail' ? 24 : 16) / tex.width);
+      yv.code.clear().circle(0, 0, 18).fill({ color: GLOW_WHITE, alpha: 0.1 });
+      yv.view.addChild(sp);
+    }
+    this.tankSig = '-';
+  }
+
+  /** The nearest wild floe ray to a point (for courting), and how far it is. */
+  nearestWildRay(x: number, y: number): { x: number; y: number; d: number } | null {
+    let best: { x: number; y: number; d: number } | null = null;
+    for (const w of this.wildRays) {
+      const d = Math.hypot(w.x - x, w.y - y);
+      if (!best || d < best.d) best = { x: w.x, y: w.y, d };
+    }
+    return best;
+  }
+
+  /** The egg case in the pen, the calf circling inside it, and the grown pack ray trailing Kestrel. */
+  private updateCalf(dt: number, t: number, save: SaveData, diver: { x: number; y: number; facing: number }): void {
+    const c = save.europa?.built.includes('pen') ? save.europa.ray?.calf : undefined;
+    // In the moon pool room's window (the pen is a fitting there).
+    const spot = save.europa?.built.includes('pen') ? fittingSpot(save, 'pen') : null;
+    const P = { w: spot?.w ?? 0, h: spot?.h ?? 0 };
+    const px = spot?.cx ?? 0;
+    const py = (spot?.cy ?? 0) - 8;
+    const g = this.penLife.clear();
+    if (!spot && c?.stage !== 'grown') {
+      this.calf.view.visible = this.calf.glow.visible = false;
+      return;
+    }
+    const show = c?.stage === 'calf' || c?.stage === 'grown';
+    this.calf.view.visible = this.calf.glow.visible = !!show;
+    if (c?.stage === 'egg') {
+      // A mermaid's-purse egg case, tethered to the pen's floor, faintly lit from inside.
+      const wob = Math.sin(t * 1.2) * 3 - 14;
+      g.roundRect(px - 26, py + 10 + wob, 52, 30, 12).fill({ color: 0x5a6a62 }).stroke({ color: 0x2a3430, width: 2 });
+      for (const sx of [-1, 1]) g.moveTo(px + sx * 26, py + 14 + wob).quadraticCurveTo(px + sx * 40, py + 4, px + sx * 46, py + 30).stroke({ color: 0x4a5a52, width: 2 });
+      g.ellipse(px, py + 25 + wob, 12, 6).fill({ color: 0xdff6ff, alpha: 0.25 + 0.15 * Math.sin(t * 2) + c.growth * 0.3 });
+      return;
+    }
+    if (!show) return;
+    if (c!.stage === 'calf') {
+      // Circling inside the pen, growing as it's fed.
+      const a = t * 0.6;
+      this.calfPos = { x: px + Math.cos(a) * Math.max(4, P.w / 2 - 50), y: py + Math.sin(a * 1.4) * Math.max(2, P.h / 2 - 26), facing: -Math.sin(a) >= 0 ? 1 : -1 };
+      this.calf.update(dt, { x: this.calfPos.x, y: this.calfPos.y, facing: this.calfPos.facing, pitch: 0, effort: 0.3, gear: [], size: 0.11 + 0.09 * c!.growth });
+      return;
+    }
+    // Grown: it follows a little behind Kestrel (out of the pen, all over Europa).
+    const tx = diver.x - diver.facing * 170;
+    const ty = diver.y + 60 + Math.sin(t * 0.7) * 20;
+    const k = 1 - Math.exp(-dt * 1.6);
+    if (Math.hypot(this.calfPos.x - tx, this.calfPos.y - ty) > 2000) this.calfPos = { x: tx, y: ty, facing: diver.facing };
+    const nx = this.calfPos.x + (tx - this.calfPos.x) * k;
+    const facing = Math.abs(nx - this.calfPos.x) > 0.3 ? Math.sign(nx - this.calfPos.x) : this.calfPos.facing;
+    this.calfPos = { x: nx, y: this.calfPos.y + (ty - this.calfPos.y) * k, facing };
+    this.calf.update(dt, { x: this.calfPos.x, y: this.calfPos.y, facing, pitch: 0, effort: 0.2, gear: [], size: 0.6 });
+  }
+
+  /** A supply pod from Earth starts its drop down the bore shaft. */
+  podArrives(): void {
+    this.podT = 0;
+  }
+
+  /** The pod: a riveted brass capsule on a cable. It slides down the shaft behind the hab, comes out
+   * of the moon pool under it, hangs a moment with its lamp lit, and is hauled up into the hab. */
+  private drawPod(dt: number): void {
+    const g = this.podG.clear();
+    if (this.podSprite) this.podSprite.visible = this.podT >= 0;
+    if (this.podT < 0) return;
+    this.podT += dt;
+    const DROP = 3.2;
+    const HANG = 2.2;
+    const UP = 1.2;
+    const top = ceilY(LANDER.x);
+    const from = top - 300;
+    const to = top + 330;
+    let y: number;
+    if (this.podT < DROP) {
+      const k = this.podT / DROP;
+      y = from + (1 - (1 - k) * (1 - k)) * (to - from);
+    } else if (this.podT < DROP + HANG) y = to + Math.sin((this.podT - DROP) * 5) * 4 * (1 - (this.podT - DROP) / HANG);
+    else {
+      const k = Math.min(1, (this.podT - DROP - HANG) / UP);
+      y = to - k * k * 220;
+    }
+    const x = LANDER.x;
+    g.moveTo(x, from - 400).lineTo(x, y - 34).stroke({ color: 0x3a3a34, width: 2, alpha: 0.9 });
+    // Colin's painted pod, when there is one (src/art/europa/supply_pod.webp), in place of the drawn one.
+    const tex = this.art?.europa.supply_pod;
+    if (tex) {
+      if (!this.podSprite) {
+        this.podSprite = new Sprite(tex);
+        this.podSprite.anchor.set(0.5, 0.1);
+        this.podSprite.scale.set(64 / tex.height);
+        this.podG.addChild(this.podSprite);
+      }
+      this.podSprite.position.set(x, y - 34);
+      if (this.podT > DROP + HANG + UP) this.podT = -1;
+      return;
+    }
+    // Riveted brass, lit from the hab above: a dark side, a highlight, bands, rivets and a lamp.
+    g.roundRect(x - 16, y - 34, 32, 54, 10).fill({ color: 0x7a5e2c }).stroke({ color: 0x241a0c, width: 2 });
+    g.roundRect(x - 15, y - 33, 13, 52, 8).fill({ color: 0x5a431c, alpha: 0.7 });
+    g.roundRect(x + 4, y - 31, 5, 46, 3).fill({ color: 0xe8c878, alpha: 0.35 });
+    for (const yy of [y - 22, y + 2]) {
+      g.rect(x - 16, yy, 32, 4).fill({ color: 0xc89a48 });
+      g.rect(x - 16, yy + 3, 32, 1).fill({ color: 0x241a0c, alpha: 0.6 });
+      for (const rx of [-11, -4, 3, 10]) g.circle(x + rx, yy + 2, 1).fill({ color: 0x3a2a10 });
+    }
+    g.roundRect(x - 6, y + 18, 12, 6, 2).fill({ color: 0x3a3a34 });
+    g.circle(x, y - 10, 5).fill({ color: 0xffd890 }).stroke({ color: 0x3a2a10, width: 1.5 });
+    g.circle(x, y - 10, 14).fill({ color: 0xffc46a, alpha: 0.18 });
+    if (this.podT > DROP + HANG + UP) this.podT = -1;
+  }
+
+  get active(): boolean {
+    return this.view.visible;
+  }
+
+  /** Colin's painted art has loaded: swap it in wherever there is a picture (code art stays for the rest). */
+  applyArt(art: EuropaArt): void {
+    if (this.art) return;
+    this.art = art;
+    const T = art.europa;
+    this.caverns.applyArt(T);
+    this.plumes.applyArt(T);
+    const sprite = (t: Texture, ax: number, ay: number) => {
+      const sp = new Sprite(t);
+      sp.anchor.set(ax, ay);
+      return sp;
+    };
+    // Zone layers: background and midground behind the world, foreground in front (screen-wide, crossfaded in update).
+    for (const id of ['ice', 'passage', 'floes', 'deep', 'caverns', 'plumes'] as const) {
+      const z: (typeof this.zones)[number] = { id };
+      const bg = T[`${id}_bg` as EuropaArtKey];
+      const mid = T[`${id}_mid` as EuropaArtKey];
+      const fg = T[`${id}_fg` as EuropaArtKey];
+      if (bg) this.zoneBack.addChild((z.bg = new Sprite(bg)));
+      if (mid) this.zoneBack.addChild((z.mid = new Sprite(mid)));
+      if (fg) this.zoneFront.addChild((z.fg = new Sprite(fg)));
+      this.zones.push(z);
+    }
+    if (this.zones.some((z) => z.mid)) this.far.visible = false;
+    if (this.zones.some((z) => z.fg)) this.fg.visible = false;
+    // The floe field's sky, behind Jupiter, standing on the water line.
+    if (T.floes_sky) {
+      this.skyArt = new Sprite(T.floes_sky);
+      this.world.addChildAt(this.skyArt, this.world.getChildIndex(this.jupiter));
+    }
+    if (T.jupiter) {
+      for (const c of this.jupiter.children) c.visible = false;
+      const j = sprite(T.jupiter, 0.5, 0.5);
+      j.scale.set(820 / T.jupiter.width);
+      j.position.set(0, -300);
+      this.jupiter.addChild(j);
+    }
+    if (T.blackwater) {
+      this.blackSpecks = new TilingSprite({ texture: T.blackwater, width: ABYSS.x1 - ABYSS.x0 - 200, height: ABYSS.blackBottom - ABYSS.blackTop + 200 });
+      this.blackSpecks.position.set(ABYSS.x0 + 100, ABYSS.blackTop - 100);
+      this.blackSpecks.blendMode = 'add';
+      this.blackSpecks.alpha = 0.6;
+      this.world.addChildAt(this.blackSpecks, this.world.getChildIndex(this.blackWater) + 1);
+    }
+    // The hab: the painting replaces the drawn capsule; its porthole lights move onto the painted portholes.
+    if (T.hab && this.habG) {
+      for (const c of this.habG.children) c.visible = false;
+      this.habG.clear();
+      const x = LANDER.x;
+      const top = ceilY(x);
+      // The bore shaft still runs up through the ice above it.
+      this.habG.rect(x - LANDER.shaftW / 2, top - 900, LANDER.shaftW, 900).fill({ color: 0x050b10 });
+      const w = 300;
+      const h = (w * T.hab.height) / T.hab.width;
+      const sp = sprite(T.hab, 0.5, 0);
+      sp.scale.set(w / T.hab.width);
+      sp.position.set(x, top - 18);
+      this.objects.addChildAt(sp, this.objects.getChildIndex(this.habG) + 1);
+      const hl = this.habLights.clear();
+      for (const rx of [-0.17, 0.17]) {
+        const py = top - 18 + h * 0.43;
+        hl.circle(x + rx * w, py, 24).fill({ color: AMBER, alpha: 0.35 });
+        hl.circle(x + rx * w, py, 64).fill({ color: AMBER, alpha: 0.1 });
+      }
+      hl.ellipse(x, top - 18 + h + 30, 120, 60).fill({ color: AMBER, alpha: 0.07 });
+    }
+    // Glyph pillars.
+    GLYPHS.forEach((gl, i) => {
+      const hang = gl.id === 'bell';
+      const t = hang ? T.glyph_hang : T.glyph_stand;
+      if (!t) return;
+      this.glyphArt[i].visible = false;
+      const sp = sprite(t, 0.5, hang ? 0 : 1);
+      sp.scale.set(140 / t.height);
+      sp.position.set(gl.x, hang ? gl.y - 70 : gl.y + 72);
+      this.objects.addChild(sp);
+    });
+    // Pickups.
+    for (const sp0 of EUROPA_SPOTS) {
+      const c = this.spotViews.get(sp0.id);
+      const t = T[sp0.kind];
+      if (!c || !t) continue;
+      (c.children[0] as Graphics).visible = false;
+      // Biome 4's song shards on the caverns' roof hang point-down.
+      const hanging = sp0.kind === 'shard' && sp0.y < floorY(sp0.x) - 200;
+      const sp = sprite(t, 0.5, sp0.kind === 'rime' ? 0.1 : 0.85);
+      sp.scale.set((sp0.kind === 'frond' ? 56 : sp0.kind === 'rime' ? 52 : sp0.kind === 'shard' ? 34 : 40) / Math.max(t.width, t.height));
+      if (hanging) sp.scale.y *= -1;
+      sp.position.set(sp0.x, sp0.kind === 'rime' ? sp0.y - 18 : hanging ? sp0.y - 22 : sp0.y + 6);
+      c.addChild(sp);
+    }
+    // Creatures: the painted body inside each view, the glow sheet as added light.
+    const swapGlow = (old: Container, t: Texture | undefined, w: number): Container => {
+      if (!t) return old;
+      const sp = sprite(t, 0.5, 0.5);
+      sp.scale.set(w / t.width);
+      this.light.addChildAt(sp, this.light.getChildIndex(old));
+      old.destroy();
+      return sp;
+    };
+    for (const m of this.moths) {
+      if (!T.moth) break;
+      m.view.children[0].visible = false;
+      const sp = sprite(T.moth, 0.5, 0.5);
+      sp.scale.set(64 / T.moth.width);
+      m.view.addChild(sp);
+      m.glow = swapGlow(m.glow, T.moth_glow, 64);
+    }
+    for (const h of this.horns) {
+      if (!T.glasshorn) break;
+      h.view.children[0].visible = false;
+      const sp = sprite(T.glasshorn, 0.5, 0.62);
+      sp.scale.set(150 / T.glasshorn.width);
+      h.view.addChild(sp);
+      h.glow = swapGlow(h.glow, T.glasshorn_glow, 150);
+    }
+    if (T.krill)
+      for (let n = 0; n < this.krill.length; n++) {
+        const list: Sprite[] = [];
+        for (let i = 0; i < 10; i++) {
+          const sp = sprite(T.krill, 0.5, 0.5);
+          sp.scale.set(16 / T.krill.width);
+          sp.alpha = 0.85;
+          this.objects.addChild(sp);
+          list.push(sp);
+        }
+        this.krillSprites.push(list);
+      }
+    // The rays (Kestrel's and the wild ones).
+    this.ray.applyArt(T);
+    this.calf.applyArt(T);
+    for (const w of this.wildRays) w.view.applyArt(T);
+    // The kin and their gates (on black, so they are drawn as added light).
+    if (T.kin) for (let i = 0; i < 5; i++) this.light.addChild((this.kinSprites[i] = sprite(T.kin, 0.5, 0.5)));
+    if (T.kin_gate) for (let i = 0; i < 2; i++) this.light.addChild((this.gateSprites[i] = sprite(T.kin_gate, 0.5, 0.5)));
+    this.applyYoungArt();
+    // Redraw what is drawn from state: the ice and floes, the vents, the hab's pieces.
+    this.brokenSig = '-';
+    this.ventsDrawn = false;
+    this.modSig = '-';
+  }
+
+  /** Crossfade the zone layers by where the camera is (screen-wide, with parallax). */
+  private updateZones(cam: { x: number; y: number; zoom: number }, screen: { w: number; h: number }): void {
+    if (!this.zones.length) return;
+    const vw = screen.w / cam.zoom;
+    const vh = screen.h / cam.zoom;
+    const cx = cam.x + vw / 2;
+    const cy = cam.y + vh / 2;
+    const sm = (t: number) => {
+      const u = Math.max(0, Math.min(1, t));
+      return u * u * (3 - 2 * u);
+    };
+    const inAbyss = sm((cx - ABYSS.x0) / 300) * (1 - sm((cx - (ABYSS.x1 - 300)) / 300));
+    const deep = inAbyss * sm((cy - ABYSS.blackTop) / (ABYSS.blackBottom - ABYSS.blackTop));
+    const w: Record<string, number> = {
+      ice: 1 - sm((cx - 5900) / 500),
+      passage: sm((cx - 5900) / 500) * (1 - sm((cx - 8300) / 500)),
+      floes: sm((cx - 8300) / 500) * (1 - deep),
+      deep,
+      caverns: 0,
+      plumes: 0,
+    };
+    // Biome 4: the caverns take over past the cliff (with the ice shelf's paintings until they have their own).
+    const cave = sm((cx - (CAVERNS.x0 - 100)) / 400);
+    w.floes *= 1 - cave;
+    // Biome 5: the plume fields past the caverns (with the caverns' paintings, warmed, until they have their own).
+    const plume = sm((cx - (PLUME_FIELD.x0 - 100)) / 400);
+    const hasPlumes = this.zones.some((z) => z.id === 'plumes' && (z.bg || z.mid));
+    if (this.zones.some((z) => z.id === 'caverns' && (z.bg || z.mid))) w.caverns = cave * (hasPlumes ? 1 - plume : 1);
+    else w.ice += cave;
+    if (hasPlumes) w.plumes = plume;
+    for (const z of this.zones) {
+      const a = w[z.id];
+      if (z.bg) {
+        const t = z.bg.texture;
+        const k = Math.max(screen.w / t.width, screen.h / t.height) * 1.06;
+        z.bg.scale.set(k);
+        z.bg.position.set((screen.w - t.width * k) / 2, (screen.h - t.height * k) / 2);
+        z.bg.alpha = a;
+        z.bg.visible = a > 0.01;
+        z.bg.tint = 0x8a9aa8;
+      }
+      // The paintings don't tile, so each layer is one picture wider than the screen that slides
+      // across as you cross its zone: the foreground further than the midground (parallax).
+      const [z0, z1] = ZONE_SPAN[z.id];
+      const prog = Math.max(0, Math.min(1, (cx - z0) / (z1 - z0)));
+      for (const [layer, wide, alpha] of [
+        [z.mid, 1.25, 0.75],
+        [z.fg, 1.6, 0.9],
+      ] as const) {
+        if (!layer) continue;
+        const t = layer.texture;
+        const k = Math.max(screen.h / t.height, (screen.w * wide) / t.width);
+        layer.scale.set(k);
+        layer.position.set(-prog * (t.width * k - screen.w), screen.h - t.height * k);
+        layer.alpha = a * alpha;
+        layer.visible = a > 0.01;
+        layer.tint = layer === z.mid ? 0x9aaab8 : 0x6a7a88;
+      }
+    }
+    // Biome 4 borrows the ice shelf's paintings until it has its own: tinted cold violet in the caverns.
+    if (!w.caverns && cave > 0) {
+      const mix = (a: number, b: number, k: number) => {
+        const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k);
+        return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+      };
+      for (const z of this.zones) {
+        if (z.id !== 'ice') continue;
+        if (z.bg) z.bg.tint = mix(0x8a9aa8, 0x6a5a98, cave);
+        if (z.mid) z.mid.tint = mix(0x9aaab8, 0x7a6ab0, cave);
+        if (z.fg) z.fg.tint = mix(0x6a7a88, 0x4a4078, cave);
+      }
+    }
+    // The plume fields borrow the caverns' paintings until they have their own: tinted warm (hot vents, thin ice).
+    if (!hasPlumes && plume > 0)
+      for (const z of this.zones) {
+        if (z.id !== 'caverns') continue;
+        const k = plume;
+        const warm = (base: number) => {
+          const ch = (s: number, to: number) => Math.round(((base >> s) & 255) * (1 - k) + to * k);
+          return (ch(16, 0xc8) << 16) | (ch(8, 0xa8) << 8) | ch(0, 0x9a);
+        };
+        if (z.bg) z.bg.tint = warm(0x8a9aa8);
+        if (z.mid) z.mid.tint = warm(0x9aaab8);
+        if (z.fg) z.fg.tint = warm(0x6a7a88);
+      }
+    // The floe field's painted sky, standing on the water line, drifting slowly.
+    if (this.skyArt) {
+      const t = this.skyArt.texture;
+      // One painting (it doesn't tile), a little wider than the view, sliding slowly as you cross the field.
+      const k = Math.max((vw * 1.3) / t.width, 760 / t.height);
+      const drift = Math.max(-1, Math.min(1, (cx - (FLOE_X0 + FLOE_X1) / 2) / 3000));
+      this.skyArt.scale.set(k);
+      this.skyArt.position.set(cx - (t.width * k) / 2 - drift * vw * 0.12, -t.height * k + 30);
+      this.skyArt.visible = cx > FLOE_X0 - 1200;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Static art.
+
+  /** The parts that never change: the sky with Jupiter, the far parallax ice, the foreground icicles, and the glow past the wall. */
+  private drawStatic(): void {
+    const rand = mulberry32(0xe0e0a);
+    // The sky over the open water (behind everything; the ice covers it wherever there is ice).
+    const sky = this.sky;
+    sky.rect(-600, -3200, EUROPA_W + 1200, 3200).fill(SKY_GRAD);
+    for (let i = 0; i < 420; i++) sky.circle(-600 + rand() * (EUROPA_W + 1200), -3100 + rand() * 3050, 0.6 + rand() * 1.6).fill({ color: 0xf4f8ff, alpha: 0.35 + rand() * 0.55 });
+    // Jupiter: huge and banded, low over the floe field. It sits in a slow parallax layer (see update)
+    // so it hangs in the sky wherever Kestrel surfaces in the field.
+    const jg = new Graphics();
+    const jx = 0;
+    const jy = -300;
+    const jr = 380;
+    jg.circle(jx, jy, jr + 40).fill({ color: 0xe8c9a0, alpha: 0.07 });
+    jg.circle(jx, jy, jr).fill({ color: 0xd9b58a });
+    const bands = [0xc49a6c, 0xe8d2b0, 0xb0805a, 0xf0e0c8, 0xb88c64, 0xe2c8a4, 0xa87452];
+    bands.forEach((c, i) => {
+      const y0 = jy - jr + (i + 0.6) * ((jr * 2) / (bands.length + 1));
+      const half = Math.sqrt(Math.max(0, jr * jr - (y0 - jy) ** 2));
+      jg.ellipse(jx, y0, half * 0.98, 16 + (i % 3) * 8).fill({ color: c, alpha: 0.75 });
+    });
+    jg.ellipse(jx + jr * 0.35, jy + jr * 0.3, 52, 28).fill({ color: 0xc0623e, alpha: 0.8 });
+    // Day and night: a soft light crescent on the left, a darker one on the right, both inside the disc.
+    const crescent = (side: number, inner: number, color: number, alpha: number) => {
+      const pts: number[] = [];
+      for (let k = 0; k <= 24; k++) {
+        const a = -Math.PI / 2 + (k / 24) * Math.PI;
+        pts.push(jx + side * Math.cos(a) * jr, jy + Math.sin(a) * jr);
+      }
+      for (let k = 24; k >= 0; k--) {
+        const a = -Math.PI / 2 + (k / 24) * Math.PI;
+        pts.push(jx + side * Math.cos(a) * jr * inner, jy + Math.sin(a) * jr);
+      }
+      jg.poly(pts).fill({ color, alpha });
+    };
+    crescent(-1, 0.55, 0xffffff, 0.07);
+    crescent(1, 0.25, 0x000000, 0.3);
+    crescent(1, 0.7, 0x000000, 0.2);
+    this.jupiter.addChild(jg);
+    // Only ever in the sky (above the water line), whatever the parallax does.
+    const clip = new Graphics().rect(-1e5, -1e5, 2e5 + EUROPA_W, 1e5).fill({ color: 0xffffff });
+    this.world.addChild(clip);
+    this.jupiter.mask = clip;
+    // Far parallax: hanging ice columns under the ice shelf, and a dim seabed ridge everywhere.
+    const far = new Graphics();
+    for (let i = 0; i < 24; i++) {
+      const x = i * 255 + rand() * 120;
+      const top = ceilY(x) - 200;
+      const len = 180 + rand() * 360;
+      far.poly([x - 40, top, x + 40, top, x + 8, top + len, x - 6, top + len]).fill({ color: 0x14283a, alpha: 0.7 });
+    }
+    for (let x = -400; x < EUROPA_W + 400; x += 40) {
+      const y = floorY(Math.max(0, Math.min(EUROPA_W, x))) - 120 - Math.sin(x * 0.003) * 50;
+      far.rect(x, y, 41, 900).fill({ color: 0x101c26, alpha: 0.75 });
+    }
+    this.far.addChild(far);
+    // Light from the open sky, filtering down into the floe field's water.
+    const shaft = new Graphics();
+    shaft.rect(FLOE_X0 - 200, 0, FLOE_X1 - FLOE_X0 + 400, 700).fill(SURFACE_GLOW);
+    this.surfaceGlow.addChild(shaft);
+    // The glow past the wall, where the passage comes out.
+    const seam = new Sprite(softGlow());
+    seam.anchor.set(0.5);
+    seam.tint = 0x8fdcff;
+    seam.alpha = 0.2;
+    seam.scale.set(520 / 128, 700 / 128);
+    seam.position.set(PASSAGE.x1 - 300, PASSAGE.roof - 100);
+    this.light.addChild(seam);
+    // Foreground: a few dark icicle silhouettes under the ice shelf (drawn over the actors).
+    for (let i = 0; i < 16; i++) {
+      const x = 200 + rand() * (ICE_WALL_X - 400);
+      const y = ceilY(x) - 10;
+      this.fg.poly([x - 14, y, x + 14, y, x + 2, y + 60 + rand() * 90]).fill({ color: 0x08121a, alpha: 0.55 });
+    }
+  }
+
+  /** The ice and the seabed; redrawn when the crest breaks something open. */
+  private drawTerrain(): void {
+    const g = this.terrain.clear();
+    for (const c of g.removeChildren()) c.destroy();
+    const rand = mulberry32(0xe0e0b);
+    const STEP = 16;
+    // The ice ceiling, in runs (it is open to the sky over the floe field and any broken skylight).
+    const iceFill = new FillGradient({
+      type: 'linear',
+      start: { x: 0, y: 0 },
+      end: { x: 0, y: 1 },
+      colorStops: [
+        { offset: 0, color: 0x0a1a2a },
+        { offset: 0.85, color: ICE_DEEP },
+        { offset: 1, color: ICE },
+      ],
+      textureSpace: 'local',
+    });
+    const at = (x: number) => ceilY(Math.max(0, Math.min(EUROPA_W, x)));
+    let run: number[] = [];
+    const flush = (_x: number) => {
+      if (run.length >= 4) {
+        // The ice's top: kilometres up, except over the plume fields (biome 5), where the ice is thin
+        // and its snowy top lies just above the water, under the open sky.
+        const top = (px: number) => (px > PLUME_FIELD.x0 - 60 ? -70 + Math.sin(px * 0.013) * 8 : -3000);
+        const topEdge: number[] = [];
+        for (let i = run.length - 2; i >= 0; i -= 2) topEdge.push(run[i], top(run[i]));
+        g.poly([...run, ...topEdge]).fill(this.art ? { color: 0x081521 } : iceFill);
+        if (run[run.length - 2] > PLUME_FIELD.x0 - 60) {
+          // Snow on the thin ice, and its lit edge.
+          const snow: number[] = [];
+          for (let i = 0; i < run.length; i += 2) if (run[i] > PLUME_FIELD.x0 - 60) snow.push(run[i], top(run[i]) - 10);
+          for (let i = run.length - 2; i >= 0; i -= 2) if (run[i] > PLUME_FIELD.x0 - 60) snow.push(run[i], top(run[i]) + 6);
+          if (snow.length >= 6) g.poly(snow).fill({ color: 0xeef6fa, alpha: 0.9 });
+        }
+        const edge = () => {
+          for (let i = 2; i < run.length; i += 2) g.moveTo(run[i - 2], run[i - 1]).lineTo(run[i], run[i + 1]);
+        };
+        if (this.art) {
+          // A soft lit lip, whatever height the roof is at.
+          for (const [wd, al] of [[90, 0.12], [44, 0.2], [16, 0.3]] as const) {
+            edge();
+            g.stroke({ color: ICE_DEEP, width: wd, alpha: al, alignment: 1 });
+          }
+        }
+        edge();
+        g.stroke({ color: ICE_HI, width: 3, alpha: 0.35 });
+      }
+      run = [];
+    };
+    for (let x = -600; x <= EUROPA_W + 600; x += STEP) {
+      const c = at(x);
+      if (c === OPEN) flush(x - STEP);
+      else run.push(x, c);
+    }
+    flush(EUROPA_W + 600);
+    for (let i = 0; i < 70; i++) {
+      const x = rand() * ICE_WALL_X;
+      const y = ceilY(x);
+      if (y === OPEN) continue;
+      g.moveTo(x, y - 4).lineTo(x + (rand() - 0.5) * 40, y - 40 - rand() * 80).stroke({ color: ICE_HI, width: 1, alpha: 0.18 });
+    }
+    // The thin patch over biome 1 (lighter, cracked) until the crest breaks it; then a shaft up to the sky.
+    if (ceilY(SKYLIGHT.x) !== OPEN) {
+      const y = ceilY(SKYLIGHT.x);
+      g.rect(SKYLIGHT.x - SKYLIGHT.half, y - 60, SKYLIGHT.half * 2, 60).fill({ color: ICE_HI, alpha: 0.28 });
+      for (let k = -2; k <= 2; k++) g.moveTo(SKYLIGHT.x + k * 24, y).lineTo(SKYLIGHT.x + k * 30 + 10, y - 50).stroke({ color: 0xffffff, width: 1.2, alpha: 0.4 });
+    } else this.waterLine(g, SKYLIGHT.x - SKYLIGHT.half, SKYLIGHT.x + SKYLIGHT.half);
+    // Icicles under the shelf (decoration only: they never snag the diver). Long and thick in the icicle forest.
+    for (let x = 140; x < ICE_WALL_X - 60; x += 18 + rand() * 30) {
+      const forest = Math.max(0, 1 - Math.abs(x - 4500) / 600);
+      if (rand() > 0.45 + forest * 0.5) continue;
+      const y = ceilY(x) - 2;
+      if (y === OPEN) continue;
+      const len = 14 + rand() * 40 + forest * (60 + rand() * 120);
+      const w = 4 + rand() * 6 + forest * 6;
+      g.poly([x - w, y, x + w, y, x + w * 0.15, y + len]).fill({ color: ICE, alpha: 0.95 });
+      g.poly([x - w * 0.6, y, x - w * 0.1, y, x, y + len * 0.8]).fill({ color: ICE_HI, alpha: 0.35 });
+    }
+    // The open water's surface over the floe field, and the floes floating on it.
+    this.waterLine(g, FLOE_X0 - 60, FLOE_X1 + 200);
+    const A = this.art?.europa;
+    const paint = (t: Texture, x: number, y: number, w: number, ay: number) => {
+      const sp = new Sprite(t);
+      sp.anchor.set(0.5, ay);
+      sp.scale.set(w / t.width);
+      sp.position.set(x, y);
+      g.addChild(sp);
+    };
+    for (const f of FLOES) {
+      if (f.thin && this.brokenFloes.has(f.id)) continue;
+      const ft = f.thin ? A?.floe_thin : A?.floe;
+      if (ft) {
+        // The painting's waterline sits on the water (half-way down a floe, a third on a thin sheet).
+        paint(ft, f.x, 0, f.w * 1.12, f.thin ? 0.36 : 0.5);
+        continue;
+      }
+      const x0 = f.x - f.w / 2;
+      const x1 = f.x + f.w / 2;
+      // A slab of ice: a lumpy snow top a little above the water, sides that slope in, and a
+      // rough, rounded underside (most of a floe is under water).
+      const pts: number[] = [];
+      for (let x = x0 + 10; x <= x1 - 10; x += 18) pts.push(x, -20 - Math.sin(x * 0.04 + f.x) * 5 - rand() * 5);
+      pts.push(x1 + 6, -4, x1 - 6, f.depth * 0.5);
+      for (let x = x1 - 20; x >= x0 + 20; x -= 18) {
+        const u = (x - x0) / f.w;
+        pts.push(x, f.depth * (0.75 + 0.25 * Math.sin(u * Math.PI)) - rand() * 12);
+      }
+      pts.push(x0 + 6, f.depth * 0.5, x0 - 6, -4);
+      g.poly(pts).fill({ color: f.thin ? 0x9fc4d8 : 0x5f8aa8, alpha: f.thin ? 0.72 : 0.96 }).stroke({ color: ICE_HI, width: 2, alpha: 0.45 });
+      // The part above water: bright snow and a pale band at the waterline.
+      const top: number[] = [];
+      for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] < 0) top.push(pts[i], pts[i + 1]);
+      top.push(x1 + 6, 0, x0 - 6, 0);
+      g.poly(top).fill({ color: 0xf2f8fc, alpha: 0.92 });
+      g.rect(x0, -2, f.w, 6).fill({ color: 0xbfe4f0, alpha: 0.5 });
+      if (f.thin) for (let k = 0; k < 4; k++) g.moveTo(x0 + 30 + k * 70, f.depth * 0.7).lineTo(x0 + 50 + k * 70, 0).stroke({ color: 0xffffff, width: 1.2, alpha: 0.5 });
+      else g.ellipse(f.x - f.w * 0.15, f.depth * 0.45, f.w * 0.22, f.depth * 0.18).fill({ color: ICE_HI, alpha: 0.12 });
+    }
+    // The seabed: cold silt, with a lighter crust and pebbles.
+    const floorPts: number[] = [-600, ABYSS.floor + 1500];
+    for (let x = -600; x <= EUROPA_W + 600; x += STEP) floorPts.push(x, floorY(Math.max(0, Math.min(EUROPA_W, x))));
+    floorPts.push(EUROPA_W + 600, ABYSS.floor + 1500);
+    g.poly(floorPts).fill(SILT);
+    for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x)).lineTo(x + STEP, floorY(x + STEP));
+    g.stroke({ color: SILT_HI, width: 5, alpha: 0.8 });
+    for (let i = 0; i < 300; i++) {
+      const x = rand() * EUROPA_W;
+      g.ellipse(x, floorY(x) + 6 + rand() * 30, 3 + rand() * 7, 2 + rand() * 3).fill({ color: SILT_HI, alpha: 0.5 });
+    }
+    // The far shore of the floe field: ice rising out of the water.
+    // Brine pools: a flat, glassy surface lying in the hollow.
+    for (const p of BRINE_POOLS) {
+      const top = Math.min(floorY(p.x - p.w / 2 - 40), floorY(p.x + p.w / 2 + 40)) + 6;
+      const pts: number[] = [];
+      for (let x = p.x - p.w / 2 - 50; x <= p.x + p.w / 2 + 50; x += 8) {
+        const fy = floorY(x);
+        if (fy > top) pts.push(x, Math.max(top, Math.min(fy, top + 400)));
+      }
+      if (pts.length < 6) continue;
+      if (A?.brine_pool) {
+        paint(A.brine_pool, p.x, top - 6, p.w + 140, 0.14);
+        continue;
+      }
+      const poly = [pts[0], top, ...pts, pts[pts.length - 2], top];
+      g.poly(poly).fill({ color: BRINE, alpha: 0.92 });
+      g.moveTo(pts[0], top).lineTo(pts[pts.length - 2], top).stroke({ color: GLOW_TEAL, width: 2, alpha: 0.5 });
+      for (const side of [-1, 1]) g.ellipse(p.x + side * (p.w / 2 + 20), floorY(p.x + side * (p.w / 2 + 20)) - 2, 46, 8).fill({ color: 0xd8e4e4, alpha: 0.45 });
+    }
+  }
+
+  /** Biome 3's fixed art: the warm wash over the vent floor, and the black-water band. */
+  private drawDeep(): void {
+    const warm = new Graphics();
+    warm.rect(ABYSS.x0, ABYSS.blackBottom, ABYSS.x1 - ABYSS.x0, ABYSS.floor - ABYSS.blackBottom + 200).fill(WARM_GRAD);
+    warm.alpha = 0.55;
+    this.surfaceGlow.addChild(warm);
+    const b = this.blackWater;
+    // Soft-edged: a solid core with fading bands above and below.
+    for (let i = 0; i < 6; i++) {
+      const e = i * 40;
+      b.rect(ABYSS.x0 + 100, ABYSS.blackTop - 200 + e, ABYSS.x1 - ABYSS.x0 - 200, 40).fill({ color: 0x000000, alpha: (i + 1) / 7 });
+      b.rect(ABYSS.x0 + 100, ABYSS.blackBottom + 160 - e, ABYSS.x1 - ABYSS.x0 - 200, 40).fill({ color: 0x000000, alpha: (i + 1) / 7 });
+    }
+    b.rect(ABYSS.x0 + 100, ABYSS.blackTop + 40, ABYSS.x1 - ABYSS.x0 - 200, ABYSS.blackBottom - ABYSS.blackTop + 120).fill({ color: 0x000000 });
+  }
+
+  /** The vents: cold grey chimneys, or rekindled ones glowing amber; the hearth always faintly warm. */
+  private drawVents(lit: string[]): void {
+    const g = this.ventArt.clear();
+    for (const c of this.ventGlow.removeChildren()) c.destroy();
+    const gl = new Graphics();
+    this.ventGlow.addChild(gl);
+    const soft = (x: number, y: number, r: number, tint: number, alpha: number) => {
+      const sp = new Sprite(softGlow());
+      sp.anchor.set(0.5);
+      sp.tint = tint;
+      sp.alpha = alpha;
+      sp.scale.set((r * 2) / 128);
+      sp.position.set(x, y);
+      this.ventGlow.addChild(sp);
+    };
+    for (const c of this.ventSprites.removeChildren()) c.destroy();
+    const A = this.art?.europa;
+    const chimney = (x: number, hot: boolean, h: number) => {
+      const base = floorY(x);
+      const tex = h > 200 ? A?.hearth : hot ? A?.vent_lit : A?.vent_cold;
+      if (tex) {
+        const sp = new Sprite(tex);
+        sp.anchor.set(0.5, 1);
+        sp.scale.set((h + 40) / tex.height);
+        sp.position.set(x, base + 24);
+        this.ventSprites.addChild(sp);
+        if (hot) {
+          soft(x, base - h - 30, 200, 0xff8a3a, 0.45);
+          soft(x, base - h, 70, 0xffd090, 0.6);
+        }
+        return;
+      }
+      g.poly([x - 60, base + 20, x + 60, base + 20, x + 22, base - h, x - 22, base - h]).fill({ color: hot ? 0x3a2a22 : 0x2a3036 }).stroke({ color: INK, width: 2 });
+      g.ellipse(x, base - h, 24, 8).fill({ color: hot ? 0xff9a40 : 0x15191c });
+      if (hot) {
+        gl.ellipse(x, base - h, 20, 7).fill({ color: 0xffb060, alpha: 0.9 });
+        soft(x, base - h - 40, 200, 0xff8a3a, 0.45);
+        soft(x, base - h - 10, 70, 0xffd090, 0.6);
+      }
+    };
+    for (const v of DEAD_VENTS) chimney(v.x, lit.includes(v.id), 180);
+    chimney(HEARTH.x, true, 260);
+  }
+
+  /** The kin sing a note (it flashes in them), during the song. */
+  /**
+   * What the base's inside shows of the ocean around it (Colin, Nov 29, 2026): everything in the
+   * world but Kestrel and the base's own hulls (the rooms are what you're standing in).
+   */
+  oceanLayers(): Container[] {
+    return this.world.children.filter((c) => c !== this.actors && c !== this.modules) as Container[];
+  }
+
+  /** Phase 7: the song crystal thrown up the great plume, a bright note rising into space. */
+  songRise(): void {
+    this.plumes.songRise();
+  }
+
+  /** Biome 4: a singing crystal rang (its index in CRYSTALS). */
+  ringCrystal(i: number): void {
+    this.caverns.ring(i);
+  }
+
+  flashKin(note: number): void {
+    this.kinNote = note;
+    this.kinNoteK = 1;
+  }
+
+  /** The surface of open water: a pale line with a shimmer, seen from below. */
+  private waterLine(g: Graphics, x0: number, x1: number): void {
+    g.rect(x0, 0, x1 - x0, 4).fill({ color: 0xbfe4f0, alpha: 0.45 });
+    g.rect(x0, 4, x1 - x0, 30).fill({ color: 0x7fb4c8, alpha: 0.12 });
+  }
+
+  private drawLander(): void {
+    const x = LANDER.x;
+    const top = ceilY(x);
+    const g = new Graphics();
+    // The bore shaft up through the ice: a dark tube with a brass liner.
+    g.rect(x - LANDER.shaftW / 2, top - 900, LANDER.shaftW, 900).fill({ color: 0x050b10 });
+    g.rect(x - LANDER.shaftW / 2 - 6, top - 900, 6, 900).fill({ color: BRASS, alpha: 0.6 });
+    g.rect(x + LANDER.shaftW / 2, top - 900, 6, 900).fill({ color: BRASS, alpha: 0.6 });
+    // The hab: a riveted gunmetal capsule hanging on brass struts under the shaft, with a moon pool below.
+    const hy = top + 30;
+    for (const sx of [-60, 60]) g.moveTo(x + sx * 0.5, top).lineTo(x + sx, hy + 20).stroke({ color: BRASS, width: 5 });
+    g.roundRect(x - 120, hy, 240, 150, 60).fill(STEEL).stroke({ color: INK, width: 3 });
+    g.roundRect(x - 110, hy + 8, 220, 22, 12).fill({ color: STEEL_LIGHT, alpha: 0.45 });
+    for (const bx of [-70, 70]) g.rect(x + bx - 6, hy, 12, 150).fill(BRASS);
+    for (let k = 0; k < 9; k++) g.circle(x - 100 + k * 25, hy + 138, 1.8).fill(BRASS_HI);
+    // Portholes (amber), one with Linnea's jar in it.
+    for (const px of [-35, 35]) {
+      g.circle(x + px, hy + 62, 20).fill(BRASS).stroke({ color: INK, width: 2 });
+      g.circle(x + px, hy + 62, 15).fill({ color: 0x3a2a14 });
+    }
+    // Linnea: a soft peach axolotl curled in a water jar behind the west porthole.
+    g.ellipse(x - 35, hy + 66, 9, 6).fill({ color: 0xf0b49a });
+    g.circle(x - 41, hy + 62, 4).fill({ color: 0xf5c2ac });
+    for (const a of [-0.9, -0.5, -0.1]) g.moveTo(x - 44, hy + 60).lineTo(x - 44 + Math.cos(a + Math.PI) * 6, hy + 60 + Math.sin(a + Math.PI) * 6).stroke({ color: 0xe89a86, width: 1.6 });
+    // The moon pool's lip underneath (where Kestrel comes and goes).
+    g.ellipse(x, hy + 150, 70, 10).fill({ color: 0x0a1418 }).stroke({ color: BRASS, width: 3 });
+    // The module ring round the hab's waist: two sockets, left and right.
+    for (const sx of [-1, 1]) g.roundRect(x + sx * 130 - 14, hy + 50, 28, 40, 6).fill({ color: STEEL_LIGHT }).stroke({ color: INK, width: 2 });
+    const t = new Text({ text: 'PETREL · HAB', style: { fontFamily: 'monospace', fontSize: 11, fontWeight: 'bold', fill: BRASS_HI, letterSpacing: 2 } });
+    t.anchor.set(0.5);
+    t.position.set(x, hy + 112);
+    g.addChild(t);
+    this.objects.addChild(g);
+    this.habG = g;
+    // The hab's warm light, added on top.
+    const hl = this.habLights;
+    for (const px of [-35, 35]) {
+      hl.circle(x + px, hy + 62, 13).fill({ color: AMBER, alpha: 0.75 });
+      hl.circle(x + px, hy + 62, 60).fill({ color: AMBER, alpha: 0.12 });
+    }
+    hl.ellipse(x, hy + 190, 120, 70).fill({ color: AMBER, alpha: 0.07 });
+  }
+
+  private drawGlyphs(): void {
+    for (const gl of GLYPHS) {
+      const g = new Graphics();
+      const up = gl.id === 'bell';
+      // An ice pillar (standing, or hanging), with rings cut into it.
+      if (up) g.poly([gl.x - 30, gl.y - 60, gl.x + 30, gl.y - 60, gl.x + 16, gl.y + 50, gl.x - 16, gl.y + 50]).fill({ color: ICE, alpha: 0.95 });
+      else g.poly([gl.x - 22, gl.y + 70, gl.x + 22, gl.y + 70, gl.x + 30, gl.y - 50, gl.x - 30, gl.y - 50]).fill({ color: ICE, alpha: 0.95 });
+      g.poly(up ? [gl.x - 30, gl.y - 60, gl.x - 10, gl.y - 60, gl.x - 6, gl.y + 50, gl.x - 16, gl.y + 50] : [gl.x - 22, gl.y + 70, gl.x - 8, gl.y + 70, gl.x - 10, gl.y - 50, gl.x - 30, gl.y - 50]).fill({ color: ICE_HI, alpha: 0.3 });
+      this.objects.addChild(g);
+      this.glyphArt.push(g);
+      const glow = new Graphics();
+      glow.ellipse(gl.x, gl.y, 16, 7).stroke({ color: 0x6ff3ff, width: 2, alpha: 0.8 });
+      glow.ellipse(gl.x, gl.y, 7, 16).stroke({ color: 0xb07cff, width: 1.6, alpha: 0.7 });
+      glow.circle(gl.x, gl.y, 40).fill({ color: 0x9fe8ff, alpha: 0.12 });
+      // Biome 4: a tune glyph shows its notes as rings of colour, top to bottom.
+      if (gl.tune) gl.tune.notes.forEach((n, k) => glow.circle(gl.x, gl.y - 40 + k * 20, 7).fill({ color: NOTE_COLOR[n] }).circle(gl.x, gl.y - 40 + k * 20, 13).fill({ color: NOTE_COLOR[n], alpha: 0.3 }));
+      this.light.addChild(glow);
+      this.glyphGlow.push(glow);
+    }
+  }
+
+  private drawSpots(): void {
+    for (const s of EUROPA_SPOTS) {
+      const c = new Container();
+      const g = new Graphics();
+      if (s.kind === 'rime') {
+        for (let i = 0; i < 5; i++) g.poly([s.x - 10 + i * 5, s.y - 16, s.x - 7 + i * 5, s.y - 16, s.x - 8 + i * 5, s.y + 10 + (i % 2) * 8]).fill({ color: 0xdff4ff, alpha: 0.9 });
+      } else if (s.kind === 'brine') {
+        g.roundRect(s.x - 16, s.y - 4, 32, 10, 4).fill({ color: 0xeef4f2 }).stroke({ color: 0x8aa0a4, width: 1 });
+        for (let i = 0; i < 4; i++) g.rect(s.x - 12 + i * 7, s.y - 9 - (i % 2) * 3, 5, 6).fill({ color: 0xf8fbfb });
+      } else if (s.kind === 'shard') {
+        // A splinter of singing crystal: three violet-white prisms (pointing down from the roof).
+        const dir = s.y < floorY(s.x) - 200 ? 1 : -1;
+        for (const [dx, h] of [[-7, 20], [0, 30], [8, 16]] as const) g.poly([s.x + dx - 4, s.y, s.x + dx + 4, s.y, s.x + dx, s.y + dir * h]).fill({ color: 0xe8dcff, alpha: 0.9 }).stroke({ color: 0xb07cff, width: 1.2, alpha: 0.7 });
+      } else {
+        for (let i = 0; i < 4; i++) g.moveTo(s.x - 6 + i * 4, s.y + 10).quadraticCurveTo(s.x - 12 + i * 8, s.y - 14, s.x - 4 + i * 6, s.y - 26).stroke({ color: 0xbfe8e0, width: 2.2, alpha: 0.85 });
+      }
+      c.addChild(g);
+      // A faint glint, so they read in the dark (icy white).
+      const glint = new Graphics().circle(s.x, s.y - 4, 18).fill({ color: GLOW_WHITE, alpha: 0.12 });
+      this.light.addChild(glint);
+      c.on('removed', () => glint.destroy());
+      (c as Container & { glint?: Graphics }).glint = glint;
+      this.spotLayer.addChild(c);
+      this.spotViews.set(s.id, c);
+    }
+  }
+
+  private spawnCreatures(): void {
+    const rand = mulberry32(0x5eed);
+    const make = (species: EuropaSpecies) => {
+      const view = new Container();
+      const body = new Graphics();
+      const glow = new Graphics();
+      if (species === 'moth') {
+        body.ellipse(0, 0, 7, 4).fill({ color: 0xdfeef4 });
+        for (const s of [-1, 1]) {
+          body.ellipse(-3, s * 7, 9, 5).fill({ color: 0xf2fbff, alpha: 0.7 });
+          body.ellipse(4, s * 6, 7, 4).fill({ color: 0xf2fbff, alpha: 0.55 });
+        }
+        for (const s of [-1, 1]) for (const k of [-6, -1, 4]) glow.circle(k, s * 7, 1.6).fill({ color: GLOW_TEAL });
+        glow.circle(0, 0, 16).fill({ color: GLOW_TEAL, alpha: 0.18 });
+      } else {
+        body.ellipse(0, 0, 34, 9).fill({ color: 0xcfe6ee, alpha: 0.45 }).stroke({ color: 0xeaf8ff, width: 1.2, alpha: 0.6 });
+        for (let k = -26; k <= 26; k += 6) body.moveTo(k, 6).lineTo(k - 3, 16).stroke({ color: 0xdcecf2, width: 1, alpha: 0.6 });
+        body.poly([30, -4, 52, -16, 34, 2]).fill({ color: 0xf2fbff, alpha: 0.8 });
+        glow.circle(48, -13, 4).fill({ color: GLOW_WHITE });
+        glow.circle(48, -13, 26).fill({ color: GLOW_WHITE, alpha: 0.2 });
+        glow.ellipse(0, 0, 40, 14).fill({ color: GLOW_TEAL, alpha: 0.08 });
+      }
+      view.addChild(body);
+      this.objects.addChild(view);
+      this.light.addChild(glow);
+      return { view, glow };
+    };
+    for (let i = 0; i < EUROPA_CREATURES.moth.count; i++) {
+      const x = 1300 + rand() * 4300;
+      const { view, glow } = make('moth');
+      this.moths.push({ x, y: ceilY(x) + 60 + rand() * 80, vx: (rand() - 0.5) * 40, vy: 0, phase: rand() * 10, view, glow });
+    }
+    for (let i = 0; i < EUROPA_CREATURES.glasshorn.count; i++) {
+      const { view, glow } = make('glasshorn');
+      const pool = i % BRINE_POOLS.length;
+      this.horns.push({ x: BRINE_POOLS[pool].x - BRINE_POOLS[pool].w / 2 - 80, pool, dir: 1, phase: rand() * 10, view, glow });
+    }
+  }
+
+  /** Nearest creature to a point (for scanning), within r. */
+  nearestCreature(x: number, y: number, r: number): { species: EuropaSpecies; x: number; y: number } | null {
+    let best: { species: EuropaSpecies; x: number; y: number } | null = null;
+    let bd = r;
+    for (const m of this.moths) {
+      const d = Math.hypot(m.x - x, m.y - y);
+      if (d < bd) {
+        bd = d;
+        best = { species: 'moth', x: m.x, y: m.y };
+      }
+    }
+    for (const h of this.horns) {
+      const hy = floorY(h.x) - 18;
+      const d = Math.hypot(h.x - x, hy - y);
+      if (d < bd) {
+        bd = d;
+        best = { species: 'glasshorn', x: h.x, y: hy };
+      }
+    }
+    const b = this.caverns.nearestBellwing(x, y, bd);
+    if (b) {
+      best = { species: 'bellwing', ...b };
+      bd = Math.hypot(b.x - x, b.y - y);
+    }
+    const v = this.plumes.nearest(x, y, bd);
+    if (v) best = v;
+    return best;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Per frame.
+
+  update(
+    dt: number,
+    save: SaveData,
+    cam: { x: number; y: number; zoom: number },
+    screen: { w: number; h: number },
+    diver: { x: number; y: number; facing: number; lampOn: boolean },
+    ray: RayLook | null = null,
+    gland = false,
+  ): void {
+    this.time += dt;
+    const t = this.time;
+    const e0 = save.europa;
+    const bsig = `${e0?.skylight ? 1 : 0}|${(e0?.brokenFloes ?? []).join(',')}`;
+    if (bsig !== this.brokenSig) {
+      this.brokenSig = bsig;
+      this.brokenFloes = new Set(e0?.brokenFloes ?? []);
+      this.drawTerrain();
+    }
+    this.ray.view.visible = this.ray.glow.visible = !!ray;
+    if (ray) this.ray.update(dt, ray);
+    this.updateCalf(dt, t, save, diver);
+    for (const w of this.wildRays) {
+      w.x += w.dir * 60 * dt;
+      if (w.x > FLOE_X1 - 300) w.dir = -1;
+      if (w.x < FLOE_X0 + 400) w.dir = 1;
+      w.view.update(dt, { x: w.x, y: w.y + Math.sin(t * 0.4 + w.phase) * 40, facing: w.dir, pitch: Math.sin(t * 0.4 + w.phase) * 0.2, effort: 0.1, gear: [] });
+    }
+    for (const k of this.krill) {
+      const g = k.g.clear();
+      const cx = k.x + Math.sin(t * 0.3 + k.phase) * 140;
+      const cy = k.y + Math.cos(t * 0.5 + k.phase) * 40;
+      for (let i = 0; i < 28; i++) {
+        const a = i * 2.39 + t * (0.6 + (i % 3) * 0.2);
+        const r = 10 + (i % 7) * 9;
+        g.circle(cx + Math.cos(a) * r * 1.6, cy + Math.sin(a) * r * 0.6, 1.6).fill({ color: GLOW_WHITE, alpha: 0.8 });
+      }
+      g.circle(cx, cy, 70).fill({ color: GLOW_WHITE, alpha: 0.05 });
+      const ks = this.krillSprites[this.krill.indexOf(k)];
+      if (ks)
+        ks.forEach((sp, i) => {
+          const a = i * 2.39 + t * (0.6 + (i % 3) * 0.2);
+          const r = 14 + (i % 5) * 10;
+          sp.position.set(cx + Math.cos(a) * r * 1.6, cy + Math.sin(a) * r * 0.6);
+          sp.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(sp.scale.y);
+        });
+    }
+    // Biome 3: vents (redrawn when one is rekindled), the kin around the hearth, the black water, the gates.
+    const kinState = save.europa?.kin;
+    const vsig = (kinState?.vents ?? []).join(',');
+    if (vsig !== this.ventSig || !this.ventsDrawn) {
+      this.ventsDrawn = true;
+      this.ventSig = vsig;
+      this.drawVents(kinState?.vents ?? []);
+    }
+    this.blackWater.alpha = gland ? 0.55 : 0.97;
+    this.kinNoteK = Math.max(0, this.kinNoteK - dt * 1.6);
+    const kg = this.kinG.clear();
+    for (const ks of this.kinSprites) ks.visible = false;
+    if (Math.abs(cam.x - HEARTH.x) < 2200 && cam.y > ABYSS.blackTop - 400) {
+      const light = kinLight(save);
+      const cols = [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0];
+      for (let i = 0; i < 5; i++) {
+        const a = t * 0.18 + (i / 5) * Math.PI * 2;
+        const x = HEARTH.x + Math.cos(a) * 170;
+        const y = HEARTH.y - 120 + Math.sin(a) * 60 + Math.sin(t * 0.7 + i) * 14;
+        // Fading: a flicker that steadies as the vents warm again.
+        const flick = 1 - (1 - light) * (0.5 + 0.5 * Math.sin(t * (3 + i) + i * 2));
+        const sing = this.kinNote >= 0 && i % 4 === this.kinNote ? this.kinNoteK : 0;
+        const al = Math.min(1, light * flick * 0.8 + sing);
+        const r = 26 + light * 12;
+        const ks = this.kinSprites[i];
+        if (ks) {
+          ks.visible = true;
+          ks.position.set(x, y);
+          ks.scale.set(((90 + light * 50) * (1 + sing * 0.3)) / ks.texture.width);
+          ks.alpha = Math.min(1, al * 1.1);
+          continue;
+        }
+        kg.ellipse(x, y, r, r * 0.42).stroke({ color: cols[0], width: 2.4, alpha: al });
+        kg.ellipse(x, y, r * 0.42, r).stroke({ color: cols[1], width: 2, alpha: al * 0.9 });
+        kg.moveTo(x - r, y + r * 0.6).bezierCurveTo(x - r * 0.3, y + r * 1.4, x + r * 0.3, y - r * 0.2, x + r, y + r * 0.5).stroke({ color: cols[2], width: 2, alpha: al * 0.8 });
+        kg.circle(x, y, 4 + sing * 6).fill({ color: sing > 0 ? cols[this.kinNote] : 0xe9fdff, alpha: Math.min(1, al + 0.2) });
+        kg.circle(x, y, 60).fill({ color: 0x9fe8ff, alpha: 0.05 * light + sing * 0.15 });
+      }
+    }
+    const gg = this.gates.clear();
+    for (const gs of this.gateSprites) gs.visible = false;
+    if (kinRestored(save)) {
+      for (const [gi, p] of [KIN_GATES.hab, KIN_GATES.deep].entries()) {
+        const pulse = 0.6 + 0.4 * Math.sin(t * 2);
+        const gs = this.gateSprites[gi];
+        if (gs) {
+          gs.visible = true;
+          gs.position.set(p.x, p.y);
+          gs.scale.set(160 / gs.texture.height);
+          gs.alpha = 0.75 + 0.25 * pulse;
+          continue;
+        }
+        gg.ellipse(p.x, p.y, 44, 70).stroke({ color: 0x6ff3ff, width: 4, alpha: pulse });
+        gg.ellipse(p.x, p.y, 34, 58).stroke({ color: 0xb07cff, width: 2.4, alpha: pulse * 0.8 });
+        gg.ellipse(p.x, p.y, 40, 64).fill({ color: 0x9fe8ff, alpha: 0.08 });
+      }
+    }
+    const cg = this.current.clear();
+    if (Math.abs(cam.x + 600 - (PASSAGE.x0 + PASSAGE.x1) / 2) < 2200) {
+      for (let i = 0; i < 40; i++) {
+        const span = PASSAGE.x1 - PASSAGE.x0;
+        const x = PASSAGE.x1 - ((i * 211 + t * 420) % span);
+        const y = PASSAGE.roof + 30 + ((i * 53) % 260);
+        cg.moveTo(x, y).lineTo(x + 40, y).stroke({ color: 0xbfe8f0, width: 1.4, alpha: 0.25 });
+      }
+    }
+    // Background: a near-black ocean, a little lighter under the ice.
+    if (screen.w !== this.bgW || screen.h !== this.bgH) {
+      this.bgW = screen.w;
+      this.bgH = screen.h;
+      this.bg.clear().rect(0, 0, screen.w, screen.h).fill(BG_GRAD);
+    }
+
+    this.drawPod(dt);
+    this.updateColdTank(save, t);
+    this.caverns.update(dt, t, save);
+    this.plumes.update(t, save.playSeconds, save);
+    this.updateZones(cam, screen);
+    this.world.scale.set(cam.zoom);
+    this.world.position.set(-cam.x * cam.zoom, -cam.y * cam.zoom);
+    this.far.position.set(cam.x * 0.35, cam.y * 0.2);
+    // Jupiter drifts slowly across the sky as Kestrel crosses the floe field (and stays out of sight under the shelf, behind the ice).
+    // Its centre stays a little above the view's middle (never below the horizon line), clipped to the sky.
+    this.jupiter.position.set(cam.x * 0.88 + 2000, Math.min(-80, cam.y + 200) + 300);
+
+    // Pickups: hidden while they grow back.
+    for (const s of EUROPA_SPOTS) {
+      const v = this.spotViews.get(s.id) as (Container & { glint?: Graphics }) | undefined;
+      if (!v) continue;
+      const here = isPresent(save, s);
+      v.visible = here;
+      if (v.glint) {
+        v.glint.visible = here;
+        v.glint.alpha = 0.6 + 0.4 * Math.sin(t * 2 + s.x);
+      }
+    }
+    // Glyphs pulse; once read, they settle to a steady glow.
+    GLYPHS.forEach((gl, i) => {
+      const read = save.europa?.scans.includes(`glyph_${gl.id}`);
+      this.glyphGlow[i].alpha = read ? 0.45 : 0.55 + 0.45 * Math.sin(t * 1.6 + i);
+    });
+
+    // Rime moths flutter along under the ice and drift toward the lamp.
+    for (const m of this.moths) {
+      const toLamp = diver.lampOn && Math.hypot(diver.x - m.x, diver.y - m.y) < 360;
+      const tx = toLamp ? diver.x + diver.facing * 60 : m.x + Math.sin(t * 0.3 + m.phase) * 80;
+      const ty = toLamp ? diver.y - 30 : ceilY(m.x) + 70 + Math.sin(t * 0.5 + m.phase) * 30;
+      m.vx += ((tx - m.x) * 0.4 - m.vx) * Math.min(1, dt * 1.2);
+      m.vy += ((ty - m.y) * 0.4 - m.vy) * Math.min(1, dt * 1.2);
+      m.x = Math.max(150, Math.min(ICE_WALL_X - 120, m.x + m.vx * dt));
+      m.y = Math.max(ceilY(m.x) + 24, Math.min(floorY(m.x) - 30, m.y + m.vy * dt));
+      const flap = Math.sin(t * 9 + m.phase);
+      m.view.position.set(m.x, m.y);
+      m.view.scale.set(m.vx < 0 ? -1 : 1, 0.75 + 0.25 * flap);
+      m.glow.position.set(m.x, m.y);
+      m.glow.scale.set(m.vx < 0 ? -1 : 1, 1);
+      m.glow.alpha = 0.7 + 0.3 * Math.sin(t * 2 + m.phase);
+    }
+    // Glasshorns walk slowly back and forth along a brine pool's edge.
+    for (const h of this.horns) {
+      const p = BRINE_POOLS[h.pool];
+      const x0 = p.x - p.w / 2 - 170;
+      const x1 = p.x + p.w / 2 + 170;
+      h.x += h.dir * 14 * dt;
+      if (h.x > x1) h.dir = -1;
+      if (h.x < x0) h.dir = 1;
+      const y = floorY(h.x) - 14 + Math.sin(t * 2 + h.phase) * 1.5;
+      h.view.position.set(h.x, y);
+      h.view.scale.set(h.dir, 1);
+      h.glow.position.set(h.x, y);
+      h.glow.scale.set(h.dir, 1);
+    }
+
+    // Built pieces on the hab (and the air bell under the icicle forest), redrawn when they change.
+    const e = save.europa;
+    const sig = `${e?.built.join(',')}|${e?.welding?.id ?? ''}|${e?.finale?.sent ? 's' : ''}|${(e?.base?.pieces ?? []).map((p) => `${p.kind}${p.gx},${p.gy}:${p.progress === undefined ? 'b' : Math.floor(p.progress * 20)}`).join(';')}`;
+    if (sig !== this.modSig) {
+      this.modSig = sig;
+      this.drawModules(save);
+    }
+    const sp = this.weldSpark.clear();
+    const framing = e?.base?.pieces.find((p) => p.progress !== undefined);
+    if (e?.welding || framing) {
+      // At the piece KD-1 is on: a base frame, a fitting in its room, the bell, or the hab itself.
+      const fr = framing ? pieceRect(framing) : null;
+      const spot = e?.welding ? fittingSpot(save, e.welding.id) : null;
+      const at = fr ? { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 } : e!.welding!.id === 'bell' ? BELL_AT : e!.welding!.id === 'songcrystal' ? { x: SONG_CRYSTAL_X, y: ceilY(SONG_CRYSTAL_X) + 190 } : spot ? { x: spot.cx, y: spot.cy } : { x: LANDER.x + 150, y: ceilY(LANDER.x) + 100 };
+      // KD-1 at work: a small brass drone with a torch spark.
+      const dx = at.x + Math.sin(t * 2) * 30;
+      const dy = at.y - 40 + Math.cos(t * 3) * 10;
+      sp.circle(dx, dy, 9).fill({ color: BRASS, alpha: 0.9 });
+      sp.circle(dx, dy + 12, 3 + Math.random() * 3).fill({ color: 0xfff0c0 });
+      sp.circle(dx, dy + 12, 22).fill({ color: AMBER, alpha: 0.3 });
+    }
+
+    // Kestrel's lamp: a soft cone of warm-white light ahead of him, and a halo round him.
+    const f = diver.facing;
+    this.beam.visible = this.halo.visible = diver.lampOn;
+    this.beam.position.set(diver.x + f * 18, diver.y - 26);
+    this.beam.scale.set((f * (gland ? 900 : 560)) / 256, (gland ? 560 : 380) / 128);
+    this.beam.alpha = 0.34;
+    this.beam.tint = gland ? 0xd8fff4 : 0xf6efd8;
+    if (gland) this.beam.visible = true;
+    this.halo.position.set(diver.x, diver.y - 12);
+    this.halo.scale.set(380 / 128);
+    this.halo.alpha = 0.16;
+    this.aura.position.set(diver.x, diver.y - 12);
+    this.aura.scale.set(220 / 128);
+    this.aura.alpha = 0.12;
+
+    // Drifting motes of ice.
+    const dg = this.dust.clear();
+    for (let i = 0; i < 60; i++) {
+      const x = cam.x + ((i * 173.3 + t * 8) % 1600) - 200;
+      const y = cam.y + ((i * 97.1 + t * (4 + (i % 3))) % 1000);
+      dg.circle(x, y, 1.2).fill({ color: 0xdff4ff, alpha: 0.25 });
+    }
+  }
+
+  private drawModules(save: SaveData): void {
+    for (const c of this.modules.removeChildren()) c.destroy({ children: true });
+    this.baseLights.clear();
+    const e = save.europa;
+    if (!e) return;
+    const top = ceilY(LANDER.x) + 30;
+    const g = new Graphics();
+    const building = (id: string) => e.built.includes(id as 'still') || e.welding?.id === id;
+    const A = this.art?.europa;
+    const paint = (t: Texture, x: number, y: number, h: number, ay: number, alpha: number) => {
+      const sp = new Sprite(t);
+      sp.anchor.set(0.5, ay);
+      sp.scale.set(h / t.height);
+      sp.position.set(x, y);
+      sp.alpha = alpha;
+      this.modules.addChild(sp);
+    };
+    if (building('still') && A?.still) paint(A.still, LANDER.x + 168, top + 24, 130, 0, e.built.includes('still') ? 1 : 0.5);
+    else if (building('still')) {
+      const alpha = e.built.includes('still') ? 1 : 0.5;
+      const x = LANDER.x + 150;
+      g.roundRect(x - 10, top + 30, 56, 90, 20).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
+      for (const y of [top + 50, top + 95]) g.rect(x - 10, y, 56, 6).fill({ color: BRASS, alpha });
+      g.moveTo(x + 18, top + 120).lineTo(x + 18, top + 150).stroke({ color: BRASS, width: 4, alpha });
+      g.circle(x + 18, top + 72, 9).fill({ color: AMBER, alpha: 0.8 * alpha });
+      const t = new Text({ text: 'BS-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
+      t.anchor.set(0.5);
+      t.position.set(x + 18, top + 108);
+      t.alpha = alpha;
+      g.addChild(t);
+    }
+    // Phase 7: the song crystal, hung from the ice in a brass cradle just past the base's east end.
+    if (building('songcrystal')) {
+      const done = e.built.includes('songcrystal') && !e.finale?.sent;
+      const alpha = e.built.includes('songcrystal') ? (e.finale?.sent ? 0.35 : 1) : 0.5;
+      const x = SONG_CRYSTAL_X;
+      const ice = ceilY(x);
+      const y = ice + 190;
+      // Colin's painting brings its own chain and cradle: a chain up to the ice. Drawn: a brass V.
+      if (A?.song_crystal_great) {
+        for (let cy = ice; cy < y - 150; cy += 12) g.roundRect(x - 3, cy, 6, 10, 3).stroke({ color: BRASS, width: 2, alpha });
+      } else g.moveTo(x - 30, ice).lineTo(x, y - 70).lineTo(x + 30, ice).stroke({ color: BRASS, width: 3, alpha });
+      const tex = A?.song_crystal_great ?? A?.song_crystal;
+      if (tex && !e.finale?.sent) paint(tex, x, y + 60, A?.song_crystal_great ? 220 : 150, 1, alpha);
+      else if (!e.finale?.sent) {
+        g.poly([x, y - 80, x + 26, y - 20, x + 18, y + 55, x - 18, y + 55, x - 26, y - 20]).fill({ color: 0xe8f4ff, alpha: 0.55 * alpha }).stroke({ color: INK, width: 2, alpha });
+        g.moveTo(x, y - 80).lineTo(x, y + 55).stroke({ color: 0xffffff, width: 1.5, alpha: 0.5 * alpha });
+      }
+      // Brass bands KD-1 welded round it, and the kin's four colours turning inside.
+      if (!A?.song_crystal_great) for (const yy of [y - 30, y + 20]) g.rect(x - 28, yy, 56, 6).fill({ color: BRASS, alpha }).stroke({ color: INK, width: 1, alpha });
+      // The kin's colours turning inside. The painting has its own rings, so only a faint halo round it.
+      if (done && A?.song_crystal_great) this.baseLights.circle(x, y - 50, 70).fill({ color: 0xb07cff, alpha: 0.07 });
+      else if (done) for (const [k, c] of [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0].entries()) this.baseLights.circle(x + (k % 2 ? 9 : -9), y - 20 + k * 18, 22).fill({ color: c, alpha: 0.28 });
+      const t = new Text({ text: 'SC-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
+      t.anchor.set(0.5);
+      t.position.set(x, y + 72);
+      t.alpha = alpha;
+      g.addChild(t);
+    }
+    // The base (Colin, Nov 28, 2026): rooms and corridors on the grid under the ice; the
+    // workshops, rooms, cold tank and ray pen are fittings inside them, seen through their windows.
+    this.drawBase(save, g, paint);
+    if (building('bell')) {
+      const alpha = e.built.includes('bell') ? 1 : 0.5;
+      const { x, y } = BELL_AT;
+      g.moveTo(x, ceilY(x)).lineTo(x, y).stroke({ color: BRASS, width: 3, alpha });
+      if (A?.bell) {
+        // The painting's rim (its bottom) is the dome's rim, 140 across.
+        const k = 150 / A.bell.width;
+        paint(A.bell, x, y + 66, A.bell.height * k, 1, alpha);
+        this.modules.addChildAt(g, 0);
+        return;
+      }
+      g.arc(x, y + 60, 70, Math.PI, 0).fill({ color: 0x9fd6e8, alpha: 0.18 * alpha }).stroke({ color: BRASS, width: 4, alpha });
+      for (const k of [-50, 0, 50]) g.circle(x + k, y + 60 - Math.sqrt(70 * 70 - k * k), 3).fill({ color: BRASS_HI, alpha });
+      g.moveTo(x - 70, y + 60).lineTo(x + 70, y + 60).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
+    }
+    this.modules.addChild(g);
+  }
+
+  /** The base's pieces: hull modules with windows, corridors joining them, anchors up to the ice. */
+  private drawBase(save: SaveData, g: Graphics, paint: (t: Texture, x: number, y: number, h: number, ay: number, alpha: number) => void): void {
+    const e = save.europa!;
+    const pieces = e.base?.pieces ?? [];
+    if (!pieces.length) return;
+    const A = this.art?.europa;
+    // The hulls go behind the paintings of the fittings (which paint() adds after this).
+    g = new Graphics();
+    this.modules.addChild(g);
+    // Colin's painted hulls (Nov 28, 2026) go on top of the fittings: their windows are see-through.
+    const tops: Sprite[] = [];
+    const hullSprite = (tex: Texture, p: BasePiece, rotate = false) => {
+      const r = hullRect(p);
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.position.set(r.x + r.w / 2, r.y + r.h / 2);
+      if (rotate) {
+        sp.rotation = Math.PI / 2;
+        sp.width = r.h;
+        sp.height = r.w;
+      } else {
+        sp.width = r.w;
+        sp.height = r.h;
+      }
+      tops.push(sp);
+    };
+    const label = (text: string, x: number, y: number, alpha: number) => {
+      const t = new Text({ text, style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
+      t.anchor.set(0.5);
+      t.position.set(x, y);
+      t.alpha = alpha;
+      g.addChild(t);
+    };
+    const filled = (gx: number, gy: number) => {
+      const o = cellOwner(save, gx, gy);
+      return o === 'hab' || (o && o.progress === undefined) ? o : null;
+    };
+    // Anchors: every built piece in the top row is bolted to the ice by a pair of heavy columns.
+    for (const p of pieces) {
+      const r = pieceRect(p);
+      const built = p.progress === undefined;
+      if (p.gy !== 0) continue;
+      for (const fx of BASE_KINDS[p.kind].w > 1 ? [0.22, 0.78] : [0.5]) {
+        const x = r.x + r.w * fx;
+        const ice = ceilY(x);
+        if (ice >= r.y - 4) continue;
+        const al = built ? 1 : 0.35;
+        g.rect(x - 7, ice - 10, 14, r.y - ice + 16).fill({ color: 0x5a646c, alpha: al }).stroke({ color: INK, width: 1.5, alpha: al });
+        g.rect(x - 5, ice - 10, 3, r.y - ice + 16).fill({ color: 0x9aa6ad, alpha: 0.5 * al });
+        // Brass bands, and a broad foot frozen into the ice.
+        for (let y = ice + 18; y < r.y - 6; y += 26) g.rect(x - 9, y, 18, 5).fill({ color: BRASS, alpha: al });
+        g.roundRect(x - 13, ice - 6, 26, 10, 3).fill({ color: BRASS, alpha: al }).stroke({ color: INK, width: 1, alpha: al });
+      }
+    }
+    // A short pressure tube wherever a built piece joins the one below it (the hulls only have side collars).
+    for (const p of pieces) {
+      if (p.progress !== undefined) continue;
+      const d = BASE_KINDS[p.kind];
+      for (let i = 0; i < d.w; i++) {
+        const gx = p.gx + i;
+        const gy = p.gy + d.h;
+        const below = filled(gx, gy);
+        if (!below || below === p) continue;
+        const { x, y } = cellXY(gx, gy);
+        const cx = x + BASE_CELL / 2;
+        g.rect(cx - 13, y - 30, 26, 60).fill({ color: 0x5a646c }).stroke({ color: INK, width: 1.5 });
+        g.rect(cx - 9, y - 30, 4, 60).fill({ color: 0x9aa6ad, alpha: 0.45 });
+        for (const yy of [y - 22, y + 16]) g.roundRect(cx - 16, yy, 32, 7, 2).fill(BRASS).stroke({ color: INK, width: 1 });
+      }
+    }
+    for (const p of pieces) {
+      const d = BASE_KINDS[p.kind];
+      const r = pieceRect(p);
+      const built = p.progress === undefined;
+      if (!built) {
+        // KD-1's frame going up: brass ribs, filling in as the weld goes on.
+        const k = p.progress ?? 0;
+        g.roundRect(r.x, r.y, r.w, r.h, 18).stroke({ color: BRASS_HI, width: 2, alpha: 0.5 });
+        const ribs = Math.max(2, Math.round((r.w / 28) * k));
+        for (let i = 0; i <= ribs; i++) {
+          const x = r.x + (i / Math.max(1, Math.round(r.w / 28))) * r.w;
+          if (x > r.x + r.w) break;
+          g.moveTo(x, r.y).lineTo(x, r.y + r.h).stroke({ color: BRASS, width: 3, alpha: 0.7 });
+        }
+        g.roundRect(r.x, r.y, r.w * k, r.h, 18).fill({ color: STEEL, alpha: 0.35 });
+        label(`${d.code} · ${Math.round(k * 100)}%`, r.x + r.w / 2, r.y + r.h + 10, 0.9);
+        continue;
+      }
+      if (p.kind === 'corridor') {
+        // A tube from the middle out to each joined side (a junction where several join).
+        const cx = r.x + r.w / 2;
+        const cy = r.y + r.h / 2;
+        const arms: [number, number][] = [];
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (filled(p.gx + dx, p.gy + dy)) arms.push([dx, dy]);
+        if (!arms.length) arms.push([1, 0], [-1, 0]);
+        // Painted: a straight tube, turned upright when it only joins above and below.
+        const across = arms.some(([dx]) => dx !== 0);
+        const upright = arms.some(([, dy]) => dy !== 0);
+        if (A?.base_corridor && !(across && upright)) {
+          hullSprite(A.base_corridor, p, upright);
+          this.baseLights.circle(cx, cy, 10).fill({ color: AMBER, alpha: 0.35 });
+          continue;
+        }
+        const R = 30;
+        g.roundRect(cx - R, cy - R, R * 2, R * 2, 18).fill(STEEL).stroke({ color: INK, width: 2 });
+        for (const [dx, dy] of arms) {
+          const x0 = dx > 0 ? cx : dx < 0 ? cx - 62 : cx - R;
+          const y0 = dy > 0 ? cy : dy < 0 ? cy - 62 : cy - R;
+          const w = dx ? 62 : R * 2;
+          const h = dy ? 62 : R * 2;
+          g.rect(x0, y0, w, h).fill(STEEL).stroke({ color: INK, width: 2 });
+          // A brass collar where it meets its neighbour.
+          if (dx) g.rect(cx + dx * 56 - 4, cy - R - 4, 8, R * 2 + 8).fill(BRASS);
+          else g.rect(cx - R - 4, cy + dy * 56 - 4, R * 2 + 8, 8).fill(BRASS);
+        }
+        g.rect(cx - R + 2, cy - R + 4, R * 2 - 4, 6).fill({ color: STEEL_LIGHT, alpha: 0.45 });
+        g.circle(cx, cy, 9).fill(BRASS).circle(cx, cy, 6).fill({ color: 0x3a2a14 });
+        this.baseLights.circle(cx, cy, 5).fill({ color: AMBER, alpha: 0.7 });
+        continue;
+      }
+      // A room: Colin's painted hull, or a drawn riveted gunmetal hull with brass bands and a big window.
+      const hullTex = A?.[`base_${p.kind}` as EuropaArtKey];
+      if (hullTex) hullSprite(hullTex, p);
+      else {
+      g.roundRect(r.x, r.y, r.w, r.h, 22).fill(STEEL).stroke({ color: INK, width: 3 });
+      g.roundRect(r.x + 8, r.y + 6, r.w - 16, 14, 7).fill({ color: STEEL_LIGHT, alpha: 0.45 });
+      for (const fx of d.w > 1 ? [0, 0.5, 1] : [0, 1]) if (fx > 0 && fx < 1) g.rect(r.x + r.w * fx - 5, r.y, 10, r.h).fill(BRASS);
+      for (let k = 0; k * 22 < r.w - 20; k++) g.circle(r.x + 16 + k * 22, r.y + r.h - 8, 1.8).fill(BRASS_HI);
+      // Brass collars on each side that joins a neighbour.
+      for (let i = 0; i < d.w; i++)
+        for (let j = 0; j < d.h; j++)
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+            const nx = p.gx + i + dx;
+            const ny = p.gy + j + dy;
+            if (nx >= p.gx && nx < p.gx + d.w && ny >= p.gy && ny < p.gy + d.h) continue;
+            if (!filled(nx, ny)) continue;
+            const { x, y } = cellXY(p.gx + i, p.gy + j);
+            if (dx) g.rect(dx > 0 ? x + BASE_CELL - 10 : x - 2, y + 30, 12, 52).fill(BRASS).stroke({ color: INK, width: 1.5 });
+            else g.rect(x + 30, dy > 0 ? y + BASE_CELL - 10 : y - 2, 52, 12).fill(BRASS).stroke({ color: INK, width: 1.5 });
+          }
+      }
+      const w = windowRect(p);
+      // Inside: warm lamplight (cool blue for the tank room, sea water in the moon pool's floor).
+      const inside = p.kind === 'tankroom' ? 0x1c3a48 : p.kind === 'greenhouse' ? 0x2a4a30 : p.kind === 'moonpool' ? 0x16323e : 0x4a3418;
+      if (hullTex) {
+        // Behind the painted window: the room's back wall, lit, with a floor line.
+        g.rect(w.x - 4, w.y - 4, w.w + 8, w.h + 8).fill(inside);
+        g.rect(w.x - 4, w.y + w.h - 5, w.w + 8, 9).fill({ color: 0x1a1612 });
+        for (let k = 1; k < 4; k++) g.rect(w.x + (w.w * k) / 4 - 1, w.y - 4, 2, w.h).fill({ color: 0x000000, alpha: 0.18 });
+      } else g.roundRect(w.x, w.y, w.w, w.h, 14).fill(inside).stroke({ color: BRASS, width: 4 });
+      if (p.kind === 'greenhouse') for (let k = 1; k < 4; k++) g.moveTo(w.x + (w.w * k) / 4, w.y).lineTo(w.x + (w.w * k) / 4, w.y + w.h).stroke({ color: BRASS, width: 1.5, alpha: 0.6 });
+      if (p.kind === 'moonpool' && !hullTex) {
+        g.ellipse(w.x + w.w / 2, w.y + w.h - 8, w.w / 2 - 10, 9).fill({ color: 0x0a2430 }).stroke({ color: 0x9fd6e8, width: 2, alpha: 0.6 });
+      }
+      this.baseLights.roundRect(w.x + 4, w.y + 4, w.w - 8, w.h - 8, 12).fill({ color: p.kind === 'tankroom' || p.kind === 'moonpool' ? 0x9fd6e8 : AMBER, alpha: 0.12 });
+      // The fittings, seen through the window.
+      for (const fit of d.holds ?? []) {
+        const has = e.built.includes(fit);
+        const welding = e.welding?.id === fit;
+        if (!has && !welding) continue;
+        const spot = fittingSpot(save, fit);
+        if (!spot) continue;
+        const alpha = has ? 1 : 0.5;
+        if (fit === 'pen') continue; // the moon pool's calf and egg are drawn live
+        const tex = fit === 'bigtank' ? A?.cold_tank : A?.[(fit === 'tank' ? 'cold_tank' : fit) as EuropaArtKey];
+        const h = Math.min(spot.h - 4, fit === 'tank' || fit === 'bigtank' ? spot.h - 2 : spot.w * 1.25);
+        if (tex) {
+          const scale = Math.min(h / tex.height, (spot.w - 4) / tex.width);
+          paint(tex, spot.cx, spot.y + spot.h - 2 - tex.height * scale, tex.height * scale, 0, alpha);
+        } else this.drawFittingCode(g, fit, spot, alpha);
+      }
+      if (!hullTex) label(d.code, r.x + r.w / 2, r.y + r.h + 10, 1);
+    }
+    for (const sp of tops) this.modules.addChild(sp);
+  }
+
+  /** The code-drawn fittings (until there's a painting of one). */
+  private drawFittingCode(g: Graphics, fit: EuropaModuleId, s: { x: number; y: number; w: number; h: number; cx: number; cy: number }, alpha: number): void {
+    const { cx: x, cy: y } = s;
+    if (fit === 'warmtank') {
+      // A round brass-banded tank of steaming warm water, glowing amber.
+      g.roundRect(s.x + 8, s.y + 6, s.w - 16, s.h - 10, 16).fill({ color: 0xffb070, alpha: 0.28 * alpha }).stroke({ color: 0xb8913e, width: 2.5, alpha });
+      for (const yy of [s.y + 6, s.y + s.h - 12]) g.roundRect(s.x + 4, yy, s.w - 8, 7, 3).fill({ color: BRASS, alpha });
+      g.circle(x, y + 6, 4).fill({ color: 0xc8682e, alpha });
+      return;
+    }
+    if (fit === 'tank' || fit === 'bigtank') {
+      g.roundRect(s.x + 6, s.y + 4, s.w - 12, s.h - 8, 14).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
+      for (const yy of [s.y + 2, s.y + s.h - 10]) g.roundRect(s.x + 2, yy, s.w - 4, 8, 4).fill({ color: BRASS, alpha });
+    } else if (fit === 'kiln') {
+      g.roundRect(x - 24, y - 26, 48, 52, 10).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
+      g.roundRect(x - 12, y - 10, 24, 16, 5).fill({ color: 0xcfefff, alpha: 0.85 * alpha });
+    } else if (fit === 'loom') {
+      g.rect(x - 24, y - 26, 48, 50).stroke({ color: BRASS, width: 3, alpha });
+      for (let k = 0; k < 5; k++) g.moveTo(x - 20 + k * 10, y - 22).lineTo(x - 20 + k * 10, y + 20).stroke({ color: 0xb8e0c8, width: 1.5, alpha: 0.8 * alpha });
+    } else if (fit === 'press') {
+      g.rect(x - 22, y - 4, 44, 28).fill({ color: STEEL, alpha }).stroke({ color: INK, width: 2, alpha });
+      g.rect(x - 3, y - 28, 6, 24).fill({ color: BRASS, alpha });
+    } else if (fit === 'garden') {
+      for (let k = 0; k < 4; k++) g.moveTo(x - 18 + k * 12, y + 24).quadraticCurveTo(x - 22 + k * 12, y, x - 14 + k * 12, y - 22).stroke({ color: 0xb8e0c8, width: 2.5, alpha: 0.9 * alpha });
+    } else if (fit === 'crib') {
+      for (let k = 0; k < 5; k++) g.poly([x - 24 + k * 10, y - 22, x - 18 + k * 10, y - 22, x - 21 + k * 10, y + 4 - (k % 3) * 6]).fill({ color: ICE_HI, alpha: 0.85 * alpha });
+    } else if (fit === 'pan') {
+      for (let k = 0; k < 3; k++) g.roundRect(x - 24, y - 22 + k * 16, 48, 9, 4).fill({ color: 0xe8e4d8, alpha: 0.8 * alpha }).stroke({ color: INK, width: 1.5, alpha });
+    }
+  }
+
+  /** Is (x, y) inside the built air bell's dome? */
+  static inBell(save: SaveData, x: number, y: number): boolean {
+    if (!save.europa?.built.includes('bell')) return false;
+    return Math.hypot(x - BELL_AT.x, y - (BELL_AT.y + 60)) < 68 && y < BELL_AT.y + 62;
+  }
+}

@@ -136,6 +136,10 @@ export class School {
       };
       f.x += f.ox;
       f.y += f.oy;
+      // Ensure no fish or jelly ever spawns stuck inside solid rock.
+      for (let tries = 0; tries < 24 && isSolid(f.x, f.y); tries++) {
+        f.y = Math.max(40, f.y - 20);
+      }
       g.scale.set(size);
       if (useSilverbarRig) f.silverbar = new Silverbar(g, f.phase, size);
       this.view.addChild(g);
@@ -210,6 +214,10 @@ export class School {
       if (!isSolid(nx, ny) && ny > 20) {
         f.x = nx;
         f.y = ny;
+      } else if (isSolid(f.x, f.y)) {
+        // If ever clipped into rock, gently lift straight up into open water.
+        f.y = Math.max(30, f.y - 120 * dt);
+        f.vy = -40;
       } else {
         f.vy -= 40;
       }

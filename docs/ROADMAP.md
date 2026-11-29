@@ -6,6 +6,10 @@ This is the agreed plan for work that is **not built yet**. Nothing here is impl
 
 The order below is Colin's agreed phasing. **Phases 20 and 21 (Session A) are built and merged** (PR #50). **Phases 22 and 23 (Session B) are built and merged** (PR #51, Nov 22, 2026); the Creature room follow-up is merged (PR #52); Kestrel's open-water size change is on a new pull request. Phases 15, 16 and 17 are built and merged. **Phase 18 is built** (on a branch with a pull request for Colin). **Phase 19 is agreed and ready to build** (planned with Colin on Nov 21, 2026, after Phase 16), each with a session prompt in `docs/prompts/`. Later items need a design pass with Colin before code. Ask him the open questions listed with each item.
 
+## Creature containment base (Grand Sanctuary tank), Nov 26, 2026
+
+- **Mobile tank zoom: done** (see PROGRESS.md). Colin asked for the tank on mobile to look zoomed out "as if on a 2K monitor", keeping the mobile UI and controls the same. Next: Colin to try it on his phone and say whether to zoom more or less (`TANK_VIRTUAL_H` in `src/scene/sanctuaryView.ts`).
+
 ## Colin's decisions (Nov 21, 2026)
 
 **After Phase 16 (planning the next phases):**
@@ -366,6 +370,133 @@ The original brief follows.
   - Prompt: [`prompts/phases-22-23-rarity-and-choir.md`](prompts/phases-22-23-rarity-and-choir.md).
 
   Session B builds on Session A (the book and the care odds), so A comes first.
+
+## Pacing (Nov 27, 2026): **built** (Colin chose all five proposals)
+
+From the pacing model and audit ([`pacing-audit.md`](pacing-audit.md), [`scripts/pacing-model.mjs`](../scripts/pacing-model.mjs)):
+- Four kelp blueprints now need a later scan: DR-2 welder (`wshelf`), AR-1 air relay (`corvina`), TH-3 dash (`race`), echo visor (`hidden`).
+- Three shelf blueprints now need the trench: recompression room, KS-1 habitat pod, KS-1 sonar dome.
+- The plate press makes 0.75 plating a minute (was 0.5). A one-time tip suggests a second press when plating holds up KS-1 or Workshop gear.
+- A tip to start breeding early appears when the Creature room is first finished.
+- Resin is unchanged.
+
+**Next:** Colin plays the kelp forest and the shelf to feel it. The wreck shelf still lists 15 optional blueprints, spread over its sites.
+
+## Beyond Earth: the Choir's ship and Europa (planned with Colin, Nov 27, 2026). **Built** (see PROGRESS.md): the hints, the Petrel's five stages, the launch, Europa's three biomes, the floe ray, the kin, the painted art, and the supply line (Nov 28).
+
+**Built in the second session (Nov 27, 2026): the launch and Europa's landing site** (see PROGRESS.md). Colin's choices for it:
+- **Coming along:** Kestrel's gear, KD-1 and Linnea. **KS-1 stays home:** Europa gets a new way of getting around, to design with Colin (it is also what gets past the thick-ice wall to biomes 2 and 3).
+- **Europa's glow:** icy white and pale blue-green.
+- **Base pieces:** only Europa pieces work there, and they are **discovered after arriving** (built: glyphs in the ice that the Petrel's core reads; the Brine still and the Air bell, welded onto the hab by KD-1).
+
+**Built in the third session (Nov 27, 2026): the floe ray and biome 2, the floe field** (see PROGRESS.md). Colin's choices: **a creature to ride, the floe ray, befriended in the wild** (not an ice-crawler: Europa must not need an ice roof everywhere, and Kestrel can **surface through broken ice** floating on open water); **organic gear for it, like KS-1's modules, unlocked gradually** (saddle and pouch, air bladder, ice-breaker crest, glow gland); and the floe field in the same session.
+
+**Built in the fourth session (Nov 27, 2026): biome 3, the warm deep, and the Choir's kin** (see PROGRESS.md). Colin's choices: a **hydrothermal deep**; meeting the kin is a **call-and-answer song, and they need help** (the vents are going cold: rekindle three, the far two with vent ore carried from Earth). Restored, they leave a gate between the hab and the hearth, and promise to show the way onward "when you are ready".
+
+**Art (Nov 28, 2026):** Colin's painted Petrel works, platform and five ship stages are in the game, and so is all of Europa's art from [`art/prompts/petrel.md`](art/prompts/petrel.md) section 4: each zone's background, midground and foreground, the sky and Jupiter, the objects, materials and creatures (the floe ray with its gear as overlays), the kin, the voyage paintings and the works room props. New Europa images go through `scripts/prep-europa-art.py` (see the handoff). **Saved for later:** the crystal caverns biome.
+
+**Earth scenery polish (Nov 28, 2026):** the code fixes are done (see PROGRESS). Colin's paintings from [`art/prompts/earth-polish.md`](art/prompts/earth-polish.md) are in, and the trench walls are fixed. New Earth plates go through `scripts/prep-earth-art.py`.
+
+**Saved for later (Colin, Nov 27, 2026): a crystal caverns biome.** Caves inside the ice shelf, full of glowing crystal, where the kin's song echoes. It was the other choice for biome 3; Colin wants to keep it for a later biome. It could be where the kin show the way onward.
+
+**The supply line (built Nov 28, 2026).** A cargo pod shuttles on its own between the Petrel's platform and the hab, so Kestrel never flies it:
+- Ordered at the hab's console from the Earth base's storage, it lands down the bore shaft 4 minutes later, into a crate the far vents draw on.
+- It carries 10 kg, enlarged with Europa materials to 20, then 36.
+- The pacing check before it is in [`pacing-audit.md`](pacing-audit.md) (Europa).
+
+**Europa as big as Earth (Colin, Nov 28, 2026).** The pacing model put Europa at about 45–50 minutes for an efficient player, against 4¼ to 6⅓ hours for Earth. Colin wants Europa **as big as Earth: 4+ hours**. His choices for the cold tank: it lives at the hab (learned from a glyph), young are caught in the specimen jar, and grown creatures make Europa's materials. Europa's materials are now carried in the dive bag and unloaded at the hab, like on Earth.
+
+Proposed phases (each one or more sessions; check the order with Colin):
+1. **Built (Nov 28):** carrying in the dive bag; the cold tank (catch, grow, make, breed), with a full-screen view like Earth's sanctuary tank.
+2. **Cold-tank care, like Earth's:**
+   - feeding and comfort (**built Nov 28**: fed, cold and company);
+   - traits worth breeding for (**built Nov 28**: frost-blue, sea-green, radiant);
+   - **floe ray calves** (**built Nov 28**: a ray pen; courting a wild ray; the calf grows into a pack ray that carries 12 kg);
+   - Linnea's requests on Europa (**built Nov 28**: seven wishes, each paying Europa materials).
+
+   **Phase 2 is done.**
+**The Europa base (Colin, Nov 28, 2026).** The fittings must sit inside a real base, not hang on struts. Colin chose a grid build mode like Earth's, walkable interiors, the ray pen in a moon-pool room, and prompts for him to paint. **Stage 1 is built:** the grid, five pieces (corridor, workshop, greenhouse, tank room, moon pool), the planner on the console, and the rooms' outsides. **Stage 2 is built:** walking inside, with each fitting in its room. **Stage 3, his hull paintings, is in** ([prompts](art/prompts/europa-base.md)). His interior paintings are in too (Nov 29). **Earth's base has the same variety now:** six painted wall families and three floors (Nov 29). Linnea's painted jar is next ([prompt](art/prompts/europa-interiors.md)).
+
+3. **A Europa production chain (built Nov 28):** the rime kiln, frond loom and brine press make ice glass, frost weave and salt bricks; the parts build the frond garden, rime crib and salt pan (materials by themselves) and the cold tank extension (10 creatures). 
+4. **Biome 4, the crystal caverns (built Nov 29):** past the last floe, caves in the ice where the kin's song echoes. Their song sings the mouth open; tunes on glyphs open two more seals (swim through the singing crystals in order); song shards, the bellwing (into the cold tank, makes shards), the crystal resonator (a gate from the hab), and the kin's memory, which points to the plumes. The caverns are painted (Nov 29; [prompts](art/prompts/europa-caverns.md)).
+5. **Biome 5, the plume fields (built Nov 29):** past the caverns' Memory chamber, vents erupting in turn under thin ice, throwing plumes up through fissures into space; the landing beacon, a second landing site (the Petrel hops between it and the hab); and the oldest glyph, how the Choir left Europa. Paintings next for Colin ([prompts](art/prompts/europa-plumes.md)). **The animals' loop is built (Nov 29):** every Europa creature makes a product only it makes, and the gear onward is grown from them (frost scales, horn lenses, krill oil, song shards, and the warm tank's vent pearls and kindling cores for heat plating past the great plume; [prompts](art/prompts/europa-animals.md)).
+6. **The supply line both ways (built Nov 29):** the pod goes home with Europa's goods for two Earth recipes (a suit lining for more air, a bag frame for a bigger bag, both worlds), and the Petrel works winds copper coils that only Earth can make, for Europa's warm tank extension and coil-heated workshops.
+7. **Europa's ending (built Nov 29):** Colin chose "carry the song home", a big build, credits and then play carries on, with Linnea, KD-1, the floe ray and the Choir. After the oldest glyph, the kin ask Kestrel to carry their song to the Choir; the core draws the **song crystal SC-1** (stores, parts, two of every animal product and three of Earth's copper coils). KD-1 builds it beside the base; the plated floe ray carries it into the great plume, which throws the song toward Earth; in the Choir's chamber the Choir answers, Linnea has the last word, the credits roll and play carries on. Colin's paintings are in ([prompts](art/prompts/europa-ending.md)). **Europa's seven phases are all built.** Next: Colin plays it end to end and tunes the costs and pacing.
+
+The pacing model (`scripts/pacing-europa.mjs`) should grow with each phase, so the hours are measured, not guessed.
+
+**Built in the first session (Nov 27, 2026), with Colin's choices:** the ship is named **the Petrel** (Colin chose a bird name, like Kestrel, Corvina and Fulmar); the five stages and their creatures are as proposed below; the launch platform floats at the surface just east of the base. All art is drawn by code for now: the prompts for Colin to make painted versions in Gemini are in [`art/prompts/petrel.md`](art/prompts/petrel.md). **Next:** Colin plays it and tunes the costs; then the launch and the arrival shot.
+
+**The problem it solves.** Once a base has many happy creatures, material counts keep climbing and there is nothing left to build. Satisfactory has its space elevator and Subnautica its escape rocket. Fathomlight needs a big project that keeps using what the base makes. Colin compared ideas from Claude, GPT and Gemini (Nov 26–27, 2026) and chose the plan below.
+
+### Colin's decisions (Nov 27, 2026)
+
+- **The art style is Victorian watercolor.** It grew naturally in recent art passes and Colin likes it: riveted gunmetal, brass bands and fittings, dark ink outlines, gauges, warm amber portholes and lamps, a soft watercolor-and-gouache wash (see `src/art/base/` and `src/art/kestrel/`). Keep it for everything new, the ship and Europa included.
+- **First contact is not the ending. It is the beginning of the next stage.** After first contact the Choir shows Kestrel where its kin are still singing: an ocean under the ice of Europa. (The Choir has lived below "for a very long time"; it came from out there.)
+- **The destination is Europa**, a moon with a liquid ocean under its ice. So the next stage is still an ocean game.
+- **The story thrill of leaving Earth matters most** (more than simply having stranger creatures). Put the effort into the launch, the arrival, the ice and meeting the Choir's kin.
+- **Each creature's biology gives the ship a system** (an idea from GPT that Colin likes best). Creature care becomes the launch program.
+- **The ship uses the materials the base already makes** (kelp fibre, copper, scrap, brass and the rest). A **new base piece converts raw materials into ship parts.**
+- **Travel back to Earth is allowed, but each trip costs Europa resources.** Europa resources may also be what **upgrades the supply line from Earth.** So each world's production pays for access to the other.
+- **Europa has its own base with new pieces in its own tone.** Once Earth's building area is full, it is fun to start again with new pieces, and to build differently with what you learned on Earth.
+- **Three Europa biomes** is the sweet spot.
+- **Europa creatures can't survive in Earth water**: it is too warm for them; they need the cold.
+- **Ice-themed gear with Choir-touched elements** for Europa.
+
+### The story, in short
+
+1. First contact in the sanctum. The Choir answers and shows a memory: a frozen moon, an ocean under it, its kin still singing.
+2. Kestrel builds a ship in stages, on a launch platform at the surface: Kestrel hardware outside, a Choir core grown in the sanctum at its heart.
+3. Launch. The first game's credits can roll as the ship arrives above Europa's ice: a satisfying close with the door left open.
+4. On Europa: down through the ice, a lonely landing site, then three biomes that build from eerie to wonder to awe, ending with the Choir's kin.
+
+**Plant the seeds now** (small, cheap, any session): hints in the Earth ocean that the Choir came from elsewhere. For example: something in the sanctum that looks like it fell from the sky; a signal fragment that points up instead of down; a star pattern hidden in the Choir's song; perhaps a curious line from Linnea. Ask Colin which.
+
+### Part 1: building the ship on Earth (the material sink)
+
+- **A ship-parts piece** (name to decide; it needs a stencil code like the others, for example `SW-1`). It takes raw materials from storage by conveyor, as the presses do, and turns them into ship parts, which go up to the launch platform. Fits the collar, power and line rules like any other piece.
+- **The launch platform** floats at the surface above the home base, so the ship grows in the sky view (day and night, weather and seagulls are already there) every time Kestrel comes up for air.
+- **Five stages, each a ship system made from creatures' work.** A first proposal (Colin to confirm or change):
+
+| Stage | Ship system | Creatures whose materials it needs | Ship part made by the new piece |
+| --- | --- | --- | --- |
+| 1 | Frame and launch platform | Tinker crab (scrap), Dapple ray (copper) | Girders and hull plating |
+| 2 | Heat shield and engine bells | Kiln eel (brass), Cinder snail (vent ore) | Heat tiles |
+| 3 | Life support (an air garden) | Puffcap (kelp fibre), Lantern shrimp (lumen moss) | Air cartridges |
+| 4 | Navigation and viewports | Glowfin (quartz) | Lenses and star charts |
+| 5 | The Choir core | Chime seahorse (glowing blooms), plus a Choir-touched egg | The core housing |
+
+- **Components and milestones, not just counts.** Each stage also needs something you must go and get or breed (a heirloom line, a Choir-touched egg, a part salvaged from a wreck), so it never turns into waiting for counters.
+- **Costs fit Fathomlight's economy.** Tune each stage to a few hours of a well-run base at real production rates (scrap trickles in at about one a minute in the shallows), not Satisfactory-sized numbers.
+- **Every stage pays off at once** with a Phase 14 reward ceremony and something usable. Ideas: the platform as a surface landmark; heat lining for Kestrel's suit near the vents; more air from the air garden; a sonar or map upgrade from navigation; the launch.
+
+### Part 2: Europa
+
+- **Arrival.** The ship lands on the ice; Kestrel goes down through it into a black ocean. The landed ship becomes the first piece of the Europa base.
+- **Three biomes** (proposal): **under the ice ceiling** (an upside-down world of hanging ice and brine channels; eerie and lonely), **a frozen crystal forest** (cold-water life; wonder), and **the warm-cold boundary by the deep vents** where the Choir's kin sing (awe). Keep a mood ladder like Earth's, so it's not a scarier copy of the ocean.
+- **Creatures that need the cold.** They live in Europa tanks only, because Earth water is too warm. Their care, breeding and production reuse the Earth systems.
+- **A Europa base with new pieces** in Europa's tone: Victorian watercolor still, with frost, enamel and insulation, and Choir light in the ice. A fresh building area.
+- **Europa materials** (new) go into Europa's pieces and gear, the fuel for trips home, and upgrades to the supply line from Earth.
+- **The supply line.** Earth keeps shipping what it makes to Europa, so the home base, its tanks and its conveyors keep their job. Europa materials raise how much it can carry.
+- **Ice gear with Choir-touched elements**, for example a thermal suit lining, a tool to cut or melt through ice, and something resonant made of Choir ice.
+- **Never stranded (a rule, like the cozy shallows).** Since going home costs Europa resources, there must always be a safe, slow way to gather enough near the landing site.
+
+### Suggested order
+
+1. **Seeds** in the Earth ocean. **Done:** fragment 3's extra phrase (COLD · ABOVE · KIN, pointing up), fallen-star stone in the sanctum and on the heart, and the Choir's memory of the cold moon at first contact (scan `farmoon`). Linnea talks about the ship after contact.
+2. **The ship on Earth:** the ship-parts piece, the launch platform, the five stages, the launch, and the arrival shot as the first game's close. This alone solves the material problem. **Done except the launch and the arrival shot.**
+3. **A first Europa slice:** the landing site, the first biome, a few base pieces, two or three cold creatures, and the trip home. **Done** (with the launch and the arrival).
+4. **The rest of Europa:** biomes two and three, the Choir's kin, supply line upgrades, more creatures and gear.
+
+### Open questions for Colin
+
+- ~~The ship's name, and the name of the ship-parts piece.~~ The Petrel, and the Petrel works PW-1 (Colin chose bird names; both easy to rename).
+- Is Europa part of the first Steam release, or an expansion after it?
+- What comes along from Earth: KS-1, the drone KD-1, Kestrel's gear? Does Linnea come?
+- Can a cold creature ever be brought back to Earth (for example in a chilled tank), and can Europa creatures breed with Earth ones?
+- Europa's colour rule. On Earth, creature glow is warm, and cyan, violet and magenta are the Choir's. What does Europa's own life glow in?
+- Which seeds to plant in the Earth ocean.
+- Do Earth base pieces work on Europa at all, or only Europa pieces (for example, because Earth hardware cracks in the cold)?
 
 ## Later: needs a design pass with Colin first
 

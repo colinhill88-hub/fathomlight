@@ -1,5 +1,5 @@
 import { airClock, MODULES } from '../game/sub';
-import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TOTAL_AIR_TANKS, maxOxygen, bagLimits, bagWeight } from '../game/state';
+import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TOTAL_AIR_TANKS, maxOxygen, bagLimits, carriedKg } from '../game/state';
 import { SCAN_ENTRIES, entry } from '../game/scanner';
 import { SPECIES, SPECIES_ORDER, statusLine } from '../game/creatures';
 import { discoveryNotes, fieldResearch } from '../game/discovery';
@@ -311,7 +311,7 @@ export class Hud {
         }</b><p>${MATERIALS[id].blurb} ${MATERIALS[id].kg} kg each.</p></div></li>`,
     ).join('');
     const lim = bagLimits(save);
-    const kg = bagWeight(save.bag);
+    const kg = carriedKg(save);
     const counts: Record<string, number> = {};
     for (const p of save.pieces) if (p.progress === undefined) counts[p.kind] = (counts[p.kind] ?? 0) + 1;
     const frames = save.pieces.filter((p) => p.progress !== undefined).length;

@@ -65,6 +65,8 @@ export const MATERIAL_ORDER: MaterialId[] = ['scrap', 'copper', 'quartz', 'fibre
 /** Oxygen, in seconds of breathing, for the starting tank and for each tank upgrade. */
 export const BASE_OXYGEN = 75;
 export const TANK_BONUS = 20;
+/** Beyond Earth: the Petrel's life-support stage gives a spare air cartridge (src/game/petrel.ts). */
+export const PETREL_AIR = 20;
 export const TOTAL_AIR_TANKS = 5;
 /**
  * Collected materials grow back after this much play time. Play time keeps
@@ -99,6 +101,22 @@ export function bagWeight(bag: Record<MaterialId, number>): number {
   return MATERIAL_ORDER.reduce((a, k) => a + bag[k] * MATERIALS[k].kg, 0);
 }
 
+/** Europa's materials' weights (Colin, Nov 28, 2026: carried in the dive bag like Earth's). */
+export const EUROPA_KG = { rime: 1, brine: 2, frond: 0.5, shard: 0.5 } as const;
+/** Europa materials in the dive bag, in kg. */
+export function europaCarryKg(d: SaveData): number {
+  const b = d.europa?.bag;
+  return b ? b.rime * EUROPA_KG.rime + b.brine * EUROPA_KG.brine + b.frond * EUROPA_KG.frond + (b.shard ?? 0) * EUROPA_KG.shard : 0;
+}
+/** Everything in the dive bag, Earth's and Europa's. */
+export function carriedKg(d: SaveData): number {
+  return bagWeight(d.bag) + europaCarryKg(d);
+}
+/** The floe ray's saddle pouch, while riding: room for more. */
+export const RAY_POUCH = { rated: 8, max: 10 };
+/** The grown pack ray (europa.ts RAY_PACK), here so the bag's limits need no import from europa.ts. */
+export const RAY_PACK_KG = { rated: 10, max: 12 };
+
 /**
  * How much the diver can carry. Milestone 6: aboard the submersible with a
  * cargo bay fitted, the bay takes the load, so both limits rise by a lot
@@ -107,7 +125,16 @@ export function bagWeight(bag: Record<MaterialId, number>): number {
  */
 export function bagLimits(d: SaveData): { rated: number; max: number } {
   const bay = d.sub && d.sub.aboard && d.sub.modules.includes('cargo') ? CARGO_BAY : null;
-  return { rated: BAG_RATED_KG + (bay?.rated ?? 0), max: BAG_MAX_KG + (bay?.max ?? 0) };
+  const r = d.europa?.here ? d.europa.ray : undefined;
+  const pouch = r?.riding && r.gear.includes('saddle') ? RAY_POUCH : null;
+  // Phase 2: a grown pack ray follows Kestrel about Europa and carries some of the load.
+  const pack = r?.calf?.stage === 'grown' ? RAY_PACK_KG : null;
+  // Phase 6: the song-shard bag frame (+4 kg), made on Earth from Europa's goods.
+  const frame = d.europa?.home?.made.includes('frame') ? 4 : 0;
+  return {
+    rated: BAG_RATED_KG + (bay?.rated ?? 0) + (pouch?.rated ?? 0) + (pack?.rated ?? 0) + frame,
+    max: BAG_MAX_KG + (bay?.max ?? 0) + (pouch?.max ?? 0) + (pack?.max ?? 0) + frame,
+  };
 }
 /** Extra kg the sub's cargo bay adds to the rated and full load while aboard. */
 export const CARGO_BAY = { rated: 36, max: 40 };
@@ -119,12 +146,12 @@ export function diverLimits(): { rated: number; max: number } {
 
 /** 0 = empty, 1 = at the rated load, up to max/rated when full. */
 export function bagLoad(d: SaveData): number {
-  return bagWeight(d.bag) / bagLimits(d).rated;
+  return carriedKg(d) / bagLimits(d).rated;
 }
 
 /** Could one more of this material go in the bag? */
 export function bagHasRoom(d: SaveData, kind: MaterialId): boolean {
-  return bagWeight(d.bag) + MATERIALS[kind].kg <= bagLimits(d).max + 1e-6;
+  return carriedKg(d) + MATERIALS[kind].kg <= bagLimits(d).max + 1e-6;
 }
 
 /**
@@ -337,7 +364,7 @@ export interface SubData {
 /** Milestone 7: gear built in the Workshop (rules in src/game/gear.ts). */
 export type GearId = 'tankkit' | 'displaykit' | 'light' | 'cutter' | 'tow' | 'welder' | 'relay' | 'sonar' | 'psuit' | 'psuit2' | 'resonator' | 'dart' | 'flare' | 'boots' | 'satchel' | 'cowl' | 'visor' | 'dash' | 'rivet' | 'rivet2';
 /** Blueprints the Lab decodes. Each one lets the Workshop build something, or unlocks a base piece. */
-export type BlueprintId = 'tankkit' | 'display' | 'light' | 'cutter' | 'tow' | 'welder' | 'relay' | 'gtank' | 'sorter' | 'sonar' | 'psuit' | 'recomp' | 'crane' | 'revive' | 'psuit2' | 'plating' | 'signal' | 'resonator' | 'lantern' | 'thermal' | 'hatch' | 'dart' | 'flare' | 'boots' | 'satchel' | 'cowl' | 'visor' | 'dash' | 'booster' | 'sdome' | 'tractor' | 'ballast' | 'habitat' | 'drill' | 'rivet' | 'rivet2';
+export type BlueprintId = 'tankkit' | 'display' | 'light' | 'cutter' | 'tow' | 'welder' | 'relay' | 'gtank' | 'sorter' | 'sonar' | 'psuit' | 'recomp' | 'crane' | 'revive' | 'psuit2' | 'plating' | 'signal' | 'resonator' | 'lantern' | 'thermal' | 'hatch' | 'dart' | 'flare' | 'boots' | 'satchel' | 'cowl' | 'visor' | 'dash' | 'booster' | 'sdome' | 'tractor' | 'ballast' | 'habitat' | 'drill' | 'rivet' | 'rivet2' | 'works';
 /** Data finds the diver brings back to the Lab (they weigh nothing). */
 export type FindId = 'recorder' | 'relaylog' | 'weldchip' | 'towcoil' | 'cache' | 'sonardata' | 'suitplans' | 'poolplans' | 'hulllogs' | 'ps2plans' | 'resonplans' | 'nurserylog' | 'rivetplans' | 'keepercore';
 /** What a Lab or Workshop is busy with. */
@@ -351,7 +378,7 @@ export interface StationJob {
 /** A base piece as saved (see src/game/base.ts). */
 export interface SavedPiece {
   id: number;
-  kind: 'dome' | 'corridor' | 'turbine' | 'storage' | 'tank' | 'filter' | 'feeder' | 'press' | 'dock' | 'bedroom' | 'lab' | 'workshop' | 'gtank' | 'sorter' | 'recomp' | 'crane' | 'hatch' | 'farm' | 'revive' | 'shaft' | 'junction' | 'bracket' | 'signal' | 'lantern' | 'thermal';
+  kind: 'dome' | 'corridor' | 'turbine' | 'storage' | 'tank' | 'filter' | 'feeder' | 'press' | 'dock' | 'bedroom' | 'lab' | 'workshop' | 'gtank' | 'sorter' | 'recomp' | 'crane' | 'hatch' | 'farm' | 'revive' | 'shaft' | 'junction' | 'bracket' | 'signal' | 'lantern' | 'thermal' | 'works';
   gx: number;
   gy: number;
   rot: number;
@@ -531,6 +558,10 @@ export interface SaveData {
   displayKits?: number;
   /** Research Exchange (Supply Buoy): Survey Credits earned by dispatching surplus raised creatures. */
   credits?: number;
+  /** Beyond Earth (Nov 27, 2026): the Petrel's build (src/game/petrel.ts). Missing: not started. */
+  petrel?: { done: number; parts: number; progress: number };
+  /** Beyond Earth (Nov 27, 2026): Europa (src/game/europa.ts). Missing: never been. */
+  europa?: import('./europa').EuropaData;
   /** Owned Crew Quarters (BR-1) room cosmetics, shelf trinkets & enemy figurines. */
   roomDecor?: RoomDecorId[];
   /** Enemy kinds defeated at least once (unlocks trophy figurines in the EX-1 shop). */
@@ -720,6 +751,15 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
       displayKits: typeof d.displayKits === 'number' ? d.displayKits : undefined,
       credits: typeof d.credits === 'number' && Number.isFinite(d.credits) && d.credits >= 0 ? Math.floor(d.credits) : undefined,
       roomDecor: Array.isArray(d.roomDecor) ? d.roomDecor : [],
+      petrel:
+        d.petrel && typeof d.petrel === 'object'
+          ? {
+              done: Math.max(0, Math.min(5, Math.floor(Number(d.petrel.done) || 0))),
+              parts: Math.max(0, Math.floor(Number(d.petrel.parts) || 0)),
+              progress: Math.max(0, Math.min(1, Number(d.petrel.progress) || 0)),
+            }
+          : undefined,
+      europa: cleanEuropa(d.europa),
       defeatedFoes: Array.isArray(d.defeatedFoes) ? d.defeatedFoes : [],
       relays: Array.isArray(d.relays) ? d.relays.filter((r: { x?: unknown; y?: unknown }) => typeof r?.x === 'number' && typeof r?.y === 'number') : [],
     } as SaveData;
@@ -727,6 +767,9 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
     for (const c of [...data.creatures, ...data.nursery, ...(data.reserve ?? []), ...(data.gifts ?? []), data.jar?.keep, data.jar2?.keep])
       if (c?.traits && typeof c.traits === 'object') cleanTraits(c.traits);
     for (const j of [data.jar, data.jar2]) if (j?.traits && typeof j.traits === 'object') cleanTraits(j.traits);
+    // Beyond Earth: first contact gives the Petrel works blueprint (saves that met the Choir before it existed get it now).
+    if (data.sanctum.contact && !data.blueprints.includes('works')) data.blueprints.push('works');
+    if (data.sanctum.contact && !data.scans.includes('farmoon')) data.scans.push('farmoon');
     // Milestone 7: the scavenger crab makes scrap now, so the test gift ends.
     delete data.gift;
     // Milestone 5: the build grid grew around the old site. Shift older bases
@@ -789,8 +832,256 @@ export function clearSave(): void {
   }
 }
 
+/** Beyond Earth: a saved Europa, with anything malformed dropped (a broken field never blocks a load). */
+function cleanEuropa(e: unknown): SaveData['europa'] {
+  if (!e || typeof e !== 'object') return undefined;
+  const o = e as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+  const st = (o.stores && typeof o.stores === 'object' ? o.stores : {}) as Record<string, unknown>;
+  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator', 'beacon', 'warmtank', 'warmext', 'coilworks', 'songcrystal'] as const;
+  type Mod = (typeof MODS)[number];
+  const isMod = (m: unknown): m is Mod => MODS.includes(m as Mod);
+  const mods = (v: unknown) => (Array.isArray(v) ? v.filter(isMod) : []);
+  const w = o.welding as { id?: unknown; progress?: unknown } | undefined;
+  return {
+    visited: o.visited === true,
+    here: o.here === true,
+    stores: { rime: num(st.rime), brine: num(st.brine), frond: num(st.frond), shard: num(st.shard) },
+    bag: (() => {
+      const b = (o.bag && typeof o.bag === 'object' ? o.bag : {}) as Record<string, unknown>;
+      return { rime: num(b.rime), brine: num(b.brine), frond: num(b.frond), shard: num(b.shard) };
+    })(),
+    taken: o.taken && typeof o.taken === 'object' ? (Object.fromEntries(Object.entries(o.taken).filter(([, v]) => typeof v === 'number')) as Record<string, number>) : {},
+    scans: Array.isArray(o.scans) ? o.scans.filter((x): x is string => typeof x === 'string') : [],
+    learned: mods(o.learned),
+    built: mods(o.built),
+    welding: w && isMod(w.id) && typeof w.progress === 'number' ? { id: w.id, progress: Math.max(0, Math.min(1, w.progress)) } : undefined,
+    trips: num(o.trips),
+    ray: cleanRay(o.ray),
+    skylight: o.skylight === true,
+    brokenFloes: Array.isArray(o.brokenFloes) ? o.brokenFloes.filter((x): x is string => typeof x === 'string') : [],
+    kin:
+      o.kin && typeof o.kin === 'object'
+        ? {
+            met: (o.kin as { met?: unknown }).met === true,
+            vents: Array.isArray((o.kin as { vents?: unknown }).vents) ? ((o.kin as { vents: unknown[] }).vents.filter((v) => v === 'v1' || v === 'v2' || v === 'v3') as string[]) : [],
+            cores: num((o.kin as { cores?: unknown }).cores),
+          }
+        : undefined,
+    supply: cleanSupply(o.supply),
+    coldTank: cleanColdTank(o.coldTank),
+    jar: ['moth', 'glasshorn', 'krill', 'bellwing', 'snail', 'eel'].includes(o.jar as string) ? (o.jar as 'moth') : undefined,
+    // The animals' loop (Nov 29, 2026): products, and the warm tank.
+    products: (() => {
+      const p = o.products as Record<string, unknown> | undefined;
+      if (!p || typeof p !== 'object') return undefined;
+      return { scale: num(p.scale), lens: num(p.lens), oil: num(p.oil), pearl: num(p.pearl) };
+    })(),
+    // Phase 7 (Nov 29, 2026): the ending's steps.
+    finale: (() => {
+      const f = o.finale as Record<string, unknown> | undefined;
+      if (!f || typeof f !== 'object') return undefined;
+      return { asked: f.asked === true || undefined, sent: f.sent === true || undefined, answered: f.answered === true || undefined };
+    })(),
+    // Phase 6 (Nov 29, 2026): coils at the hab, and what went home to Earth.
+    coils: num(o.coils) || undefined,
+    home: (() => {
+      const h = o.home as Record<string, unknown> | undefined;
+      if (!h || typeof h !== 'object') return undefined;
+      const KEYS = ['rime', 'brine', 'frond', 'shard', 'glass', 'weave', 'salt', 'scale', 'lens', 'oil', 'pearl'] as const;
+      const g = (h.goods && typeof h.goods === 'object' ? h.goods : {}) as Record<string, unknown>;
+      const goods = Object.fromEntries(KEYS.filter((k) => num(g[k]) > 0).map((k) => [k, num(g[k])]));
+      const made = (Array.isArray(h.made) ? h.made : []).filter((m): m is 'lining' | 'frame' => m === 'lining' || m === 'frame');
+      return { goods, made: [...new Set(made)], coils: num(h.coils) };
+    })(),
+    warmTank: (() => {
+      const w = o.warmTank as Record<string, unknown> | undefined;
+      if (!w || typeof w !== 'object') return undefined;
+      const fin = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+      const creatures = (Array.isArray(w.creatures) ? w.creatures : [])
+        .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && ((c as Record<string, unknown>).species === 'snail' || (c as Record<string, unknown>).species === 'eel'))
+        .slice(0, 4)
+        .map((c, i) => ({
+          id: fin(c.id) ?? i + 1,
+          species: c.species as 'snail' | 'eel',
+          born: fin(c.born) ?? 0,
+          growth: Math.max(0, Math.min(1, fin(c.growth) ?? 0)),
+          make: Math.max(0, Math.min(1, fin(c.make) ?? 0)),
+          grown: c.grown === true ? true : undefined,
+        }));
+      const tr = (w.tray && typeof w.tray === 'object' ? w.tray : {}) as Record<string, unknown>;
+      return {
+        creatures,
+        tray: { pearl: Math.min(3, num(tr.pearl)), core: Math.min(3, num(tr.core)) },
+        fedAt: fin(w.fedAt),
+        lastTick: fin(w.lastTick),
+        nextId: Math.max(fin(w.nextId) ?? 1, ...creatures.map((c) => c.id + 1), 1),
+      };
+    })(),
+    requestsDone: num(o.requestsDone),
+    ...cleanProduction(o, isMod),
+    base: cleanBase(o.base),
+    caverns: (() => {
+      const c = o.caverns as Record<string, unknown> | undefined;
+      if (!c || typeof c !== 'object') return undefined;
+      const ids = ['mouth', 's1', 's2', 'crack'] as const;
+      const seals = (Array.isArray(c.seals) ? c.seals : []).filter((x): x is (typeof ids)[number] => ids.includes(x as (typeof ids)[number]));
+      return { seals: [...new Set(seals)], memory: c.memory === true ? true : undefined };
+    })(),
+  };
+}
+
+/** Beyond Earth: the Europa base's pieces, with anything malformed dropped. */
+function cleanBase(v: unknown): import('./europa').EuropaBase | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const kinds = ['corridor', 'workshop', 'greenhouse', 'tankroom', 'moonpool'];
+  const int = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.floor(x) : NaN);
+  const pieces = (Array.isArray(o.pieces) ? o.pieces : [])
+    .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object' && kinds.includes((p as Record<string, unknown>).kind as string))
+    .filter((p) => int(p.gx) >= 0 && int(p.gx) < 21 && int(p.gy) >= 0 && int(p.gy) < 3)
+    .map((p, i) => ({
+      id: Number.isFinite(int(p.id)) ? int(p.id) : 1000 + i,
+      kind: p.kind as import('./europa').BaseKind,
+      gx: int(p.gx),
+      gy: int(p.gy),
+      progress: typeof p.progress === 'number' && Number.isFinite(p.progress) ? Math.max(0, Math.min(1, p.progress)) : undefined,
+    }));
+  return { pieces, nextId: Math.max(Number.isFinite(int(o.nextId)) ? int(o.nextId) : 1, ...pieces.map((p) => p.id + 1), 1) };
+}
+
+/** Beyond Earth, phase 3: parts, the workshops' queues and the rooms' progress, with anything malformed dropped. */
+function cleanProduction(o: Record<string, unknown>, isMod: (m: unknown) => boolean): Pick<import('./europa').EuropaData, 'parts' | 'queue' | 'roomProg' | 'prodTick'> {
+  const fin = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+  const count = (x: unknown) => Math.max(0, Math.floor(fin(x) ?? 0));
+  const p = (o.parts && typeof o.parts === 'object' ? o.parts : null) as Record<string, unknown> | null;
+  const q = (o.queue && typeof o.queue === 'object' ? o.queue : {}) as Record<string, unknown>;
+  const queue: NonNullable<import('./europa').EuropaData['queue']> = {};
+  for (const k of ['glass', 'weave', 'salt'] as const) {
+    const v = q[k] as { n?: unknown; progress?: unknown } | undefined;
+    if (v && typeof v === 'object' && count(v.n) > 0) queue[k] = { n: count(v.n), progress: Math.max(0, Math.min(1, fin(v.progress) ?? 0)) };
+  }
+  const rp = (o.roomProg && typeof o.roomProg === 'object' ? o.roomProg : {}) as Record<string, unknown>;
+  const roomProg = Object.fromEntries(Object.entries(rp).filter(([k, v]) => isMod(k) && fin(v) !== undefined).map(([k, v]) => [k, Math.max(0, Math.min(1, fin(v)!))]));
+  return {
+    parts: p ? { glass: count(p.glass), weave: count(p.weave), salt: count(p.salt) } : undefined,
+    queue,
+    roomProg,
+    prodTick: fin(o.prodTick),
+  };
+}
+
+/** Beyond Earth: the cold tank, with anything malformed dropped. */
+function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const fin = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+  const sp = (x: unknown): x is 'moth' | 'glasshorn' | 'krill' | 'bellwing' => x === 'moth' || x === 'glasshorn' || x === 'krill' || x === 'bellwing';
+  const creatures = (Array.isArray(o.creatures) ? o.creatures : [])
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && sp((c as Record<string, unknown>).species))
+    .slice(0, 10)
+    .map((c, i) => ({
+      id: fin(c.id) ?? i + 1,
+      species: c.species as 'moth' | 'glasshorn' | 'krill' | 'bellwing',
+      born: fin(c.born) ?? 0,
+      grown: c.grown === true,
+      lastMake: fin(c.lastMake) ?? 0,
+      growth: fin(c.growth) === undefined ? undefined : Math.max(0, Math.min(1, fin(c.growth)!)),
+      make: fin(c.make) === undefined ? undefined : Math.max(0, Math.min(1, fin(c.make)!)),
+      prod: fin(c.prod) === undefined ? undefined : Math.max(0, Math.min(1, fin(c.prod)!)),
+      trait: c.trait === 'frost' || c.trait === 'green' || c.trait === 'radiant' ? (c.trait as 'frost' | 'green' | 'radiant') : undefined,
+    }));
+  const tr = (o.tray && typeof o.tray === 'object' ? o.tray : {}) as Record<string, unknown>;
+  const n = (x: unknown) => Math.max(0, Math.min(3, Math.floor(fin(x) ?? 0)));
+  const ll = (o.lastLay && typeof o.lastLay === 'object' ? o.lastLay : {}) as Record<string, unknown>;
+  return {
+    creatures,
+    tray: { rime: n(tr.rime), brine: n(tr.brine), frond: n(tr.frond), shard: n(tr.shard) },
+    lastLay: { moth: fin(ll.moth), glasshorn: fin(ll.glasshorn), krill: fin(ll.krill), bellwing: fin(ll.bellwing) },
+    fedAt: fin(o.fedAt),
+    chillAt: fin(o.chillAt),
+    lastTick: fin(o.lastTick),
+    layProg: (() => {
+      const lp = (o.layProg && typeof o.layProg === 'object' ? o.layProg : {}) as Record<string, unknown>;
+      const f = (x: unknown) => (fin(x) === undefined ? undefined : Math.max(0, Math.min(1, fin(x)!)));
+      return { moth: f(lp.moth), glasshorn: f(lp.glasshorn), krill: f(lp.krill), bellwing: f(lp.bellwing) };
+    })(),
+    nextId: Math.max(fin(o.nextId) ?? 1, ...creatures.map((c) => c.id + 1), 1),
+    trayP: (() => {
+      const tp = (o.trayP && typeof o.trayP === 'object' ? o.trayP : {}) as Record<string, unknown>;
+      return { scale: n(tp.scale), lens: n(tp.lens), oil: n(tp.oil) };
+    })(),
+  };
+}
+
+/** Beyond Earth: the supply line from Earth, with anything malformed dropped. */
+function cleanSupply(v: unknown): import('./europa').SupplyData | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const items = (x: unknown): Partial<Record<MaterialId, number>> => {
+    const out: Partial<Record<MaterialId, number>> = {};
+    if (x && typeof x === 'object')
+      for (const [k, n] of Object.entries(x)) if (MATERIAL_ORDER.includes(k as MaterialId) && typeof n === 'number' && Number.isFinite(n) && n > 0) out[k as MaterialId] = Math.floor(n);
+    return out;
+  };
+  const pod = o.pod as { items?: unknown; arriveAt?: unknown } | undefined;
+  return {
+    level: typeof o.level === 'number' && Number.isFinite(o.level) ? Math.max(1, Math.min(3, Math.floor(o.level))) : 1,
+    pod:
+      pod && typeof pod.arriveAt === 'number' && Number.isFinite(pod.arriveAt)
+        ? {
+            items: items(pod.items),
+            arriveAt: pod.arriveAt,
+            // Phase 6: a pod going home with Europa's goods, or coming out with Earth's coils.
+            home: (() => {
+              const h = (pod as Record<string, unknown>).home as Record<string, unknown> | undefined;
+              if (!h || typeof h !== 'object') return undefined;
+              const KEYS = ['rime', 'brine', 'frond', 'shard', 'glass', 'weave', 'salt', 'scale', 'lens', 'oil', 'pearl'] as const;
+              const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+              return Object.fromEntries(KEYS.filter((k) => n(h[k]) > 0).map((k) => [k, n(h[k])]));
+            })(),
+            coils: (() => {
+              const c = (pod as Record<string, unknown>).coils;
+              return typeof c === 'number' && Number.isFinite(c) && c > 0 ? Math.floor(c) : undefined;
+            })(),
+          }
+        : undefined,
+    cargo: items(o.cargo),
+  };
+}
+
+/** Beyond Earth: the floe ray, with anything malformed dropped. */
+function cleanRay(r: unknown): import('./europa').RayData | undefined {
+  if (!r || typeof r !== 'object') return undefined;
+  const o = r as Record<string, unknown>;
+  const ids = ['saddle', 'bladder', 'crest', 'gland', 'plating'] as const;
+  const gear = (v: unknown) => (Array.isArray(v) ? v.filter((g): g is (typeof ids)[number] => ids.includes(g as (typeof ids)[number])) : []);
+  const g = o.growing as { id?: unknown; progress?: unknown } | undefined;
+  const fin = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  return {
+    trust: Math.max(0, Math.min(9, Math.floor(fin(o.trust, 0)))),
+    x: fin(o.x, 1650),
+    y: fin(o.y, 820),
+    riding: false,
+    learned: gear(o.learned),
+    gear: gear(o.gear),
+    growing: g && ids.includes(g.id as (typeof ids)[number]) && typeof g.progress === 'number' ? { id: g.id as (typeof ids)[number], progress: Math.max(0, Math.min(1, g.progress)) } : undefined,
+    calf: (() => {
+      const c = o.calf as Record<string, unknown> | undefined;
+      if (!c || typeof c !== 'object' || (c.stage !== 'egg' && c.stage !== 'calf' && c.stage !== 'grown')) return undefined;
+      return {
+        stage: c.stage,
+        growth: Math.max(0, Math.min(1, fin(c.growth, 0))),
+        fedAt: typeof c.fedAt === 'number' && Number.isFinite(c.fedAt) ? c.fedAt : undefined,
+        lastTick: fin(c.lastTick, 0),
+      };
+    })(),
+  };
+}
+
 export function maxOxygen(d: SaveData): number {
-  return BASE_OXYGEN + d.tanks.length * TANK_BONUS;
+  // Phase 6 (Nov 29, 2026): the frost-weave lining, made on Earth from Europa's goods (+30 s).
+  return BASE_OXYGEN + d.tanks.length * TANK_BONUS + ((d.petrel?.done ?? 0) >= 3 ? PETREL_AIR : 0) + (d.europa?.home?.made.includes('lining') ? 30 : 0);
 }
 
 // ---------------------------------------------------------------------------

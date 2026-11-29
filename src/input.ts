@@ -160,6 +160,10 @@ export class Input {
       if (e.pointerType === 'touch') {
         this.state.lastDevice = 'touch';
         document.body.classList.add('touch');
+        // A new touch on the left always takes the stick, even if an old one is still on record: if
+        // that finger's lift was never heard (Colin, Nov 29, 2026: the stick stuck after the Great
+        // Creature case on a phone), the stick would otherwise never start again.
+        if (this.stickId !== null && this.stickId !== e.pointerId && !this._suspended && e.clientX < window.innerWidth * 0.55) this.releaseStick();
         if (this.stickId === null && !this._suspended && e.clientX < window.innerWidth * 0.55) {
           this.stickId = e.pointerId;
           // Keep the stick fully on screen even if the thumb lands at the very edge.
@@ -173,7 +177,11 @@ export class Input {
           this.stickKnob.style.transform = `translate(${this.stickOrigin.x}px, ${this.stickOrigin.y}px)`;
           this.stickBase.classList.add('active');
           this.stickKnob.classList.add('active');
-          surface.setPointerCapture(e.pointerId);
+          try {
+            surface.setPointerCapture(e.pointerId);
+          } catch {
+            /* capture is a nicety; the window listeners still hear the lift */
+          }
         }
       } else if (e.pointerType === 'mouse') {
         this.state.lastDevice = 'mouse';
@@ -206,6 +214,15 @@ export class Input {
     };
     surface.addEventListener('pointerup', end);
     surface.addEventListener('pointercancel', end);
+    // The stick's finger can be lifted where the surface doesn't hear it (a panel opened or closed under
+    // it, or the capture was lost): listen on the window too, so the stick never stays stuck.
+    surface.addEventListener('lostpointercapture', (e) => {
+      if (e.pointerId === this.stickId) this.releaseStick();
+    });
+    for (const ev of ['pointerup', 'pointercancel'] as const)
+      window.addEventListener(ev, (e) => {
+        if (e.pointerId === this.stickId) this.releaseStick();
+      }, true);
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // Touch buttons. pointerdown (not click) so they respond instantly.

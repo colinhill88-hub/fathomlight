@@ -4,6 +4,689 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Fixes after the ending (Nov 29, 2026)
+
+From Colin's phone playtest:
+- **Europa's base from inside now has Earth's code-drawn hull**: the riveted shells with brass trim round each room, and joints at the doorways and ladders. Colin preferred them to the cropped hull paintings: more consistent and less distracting. The paintings still show outside (`HousingHull.forRooms`).
+- **The stick stuck after the Great Creature case** (phone): inside the base, the open tank didn't pause the stick, so a feeding finger on the left could leave it stuck. Now the tank, care and the other panels pause it indoors as they do in the water, the stick also hears a lifted finger anywhere on the page, and a new touch on the left always takes the stick over, so it can't stay stuck (`src/input.ts`).
+- **No overlaps in the top-left on phones**: the suit bar keeps to the watch's width, the materials go in five columns where there's room (two rows), pop-up messages drop below the materials, and the first-dive tip stays clear of the touch buttons. Checked on four phone sizes with every box measured.
+
+### Europa phase 7: the ending (Nov 29, 2026)
+
+Colin chose the ending: **carry the song home**, with **a big build** as the last challenge, **credits, then keep playing**, and Linnea, KD-1, the floe ray and the Choir all in it.
+
+**How it plays:**
+1. After reading the oldest glyph (how the Choir left Europa), Linnea says the kin have something to ask. At the hearth, "Tell the kin what the oldest glyph said": they ask Kestrel to carry their song home to the Choir, and the core draws the **song crystal SC-1**.
+2. **The big build**, at the hab's console: 6 each of rime, brine and frond, 8 song shards, 3 each of ice glass, frost weave and salt bricks, **two of every animal product** (frost scales, horn lenses, krill oil, vent pearls) and **three copper coils from Earth**. So it uses every loop in the game. KD-1 welds it beside the base's east end, and Linnea hears it singing.
+3. **The great plume:** riding the floe ray in its heat plating, "Give the song crystal to the great plume". The song rises up the plume and out into space toward Earth.
+4. **Home:** in the Choir's chamber, the Choir answers. Three pages ("The song comes home", "The Choir answers", Linnea's last words), then the credits, then **Keep exploring**: everything carries on.
+
+Linnea has new lines for each step. **Colin's paintings are in** ([prompts](docs/art/prompts/europa-ending.md)): the great song crystal in its brass cradle, hung from the ice on a chain; a painting above each finale page (the song leaving Europa, the Choir answering, Linnea at her porthole); and icons for the suit lining and bag frame in the Petrel works panel.
+
+**Saves:** `europa.finale` holds three yes/no steps (asked, sent, answered). Old saves load as before.
+
+**Checked:** typecheck, build, progression and Europa checks, and the whole ending played in a browser from the hearth to "Keep exploring", with no errors.
+
+### Europa phase 6: the supply line both ways (Nov 29, 2026)
+
+Colin: "continue." The roadmap's phase 6: "pods carry Europa's materials home for new Earth recipes, and Earth's factory makes parts only Europa can use." The design details are proposals, easy to change.
+
+**Europa to Earth:**
+- The hab console's supply row has two modes: **Bring from Earth** (as before) and **Send home to Earth**.
+- Going home, the pod carries Europa's materials, parts and animal products, weighed against the pod's size (materials as in the bag, parts 1 kg, products 0.5 kg). It lands in the **Petrel works on Earth**, then comes back empty (`sendHome`).
+
+**New Earth recipes** in the Petrel works panel ("From Europa"), each made once:
+- **Frost-weave suit lining:** 4 frost weave and 2 frost scales from Europa, plus 3 kelp fibre and 2 resin. **+30 s of air on both worlds** (`maxOxygen`).
+- **Song-shard bag frame:** 6 song shards and 2 salt bricks from Europa, plus 3 brass and 2 copper. **The dive bag carries 4 kg more on both worlds** (`bagLimits`).
+
+**Earth to Europa:**
+- The works **winds copper coils** from 3 copper and 1 brass, a part only Earth can make.
+- Ordered from the hab's supply row (1 kg each), the pod brings them out. Their drawings come with the first coils, so the hab learns two new pieces:
+  - **Warm tank extension WT-2** (2 coils, 2 ice glass): the warm tank holds 8.
+  - **Coil-heated workshops CW-1** (3 coils): the kiln, loom and press make parts twice as fast.
+
+**Fixed along the way:** the Petrel works panel rebuilt itself every second, so a tap could land on a button that had just been replaced. It now only redraws when something changed, as the Europa console does.
+
+**Saves:** `europa.home` holds the goods at Earth, the recipes made and the coils wound. A pod in flight keeps its goods or coils, and `europa.coils` holds the coils at the hab. Old saves load as before.
+
+**Code:** `sendHome`, `HOME_RECIPES`, `makeHome`, `windCoil`, `COIL_COST`, `warmSize`, and the pod's `home`/`coils` in europa.ts. The console's `supplyRow` (both ways), and `europaRows` in `petrelPanel.ts`.
+
+**Checked:**
+- Typecheck, build and all five test scripts pass. `test-europa.mjs` covers sending home (weight, one pod), both recipes and their effects, coils out and learned, the two pieces (twice-as-fast parts, warm tank 8), and saves (a pod in flight too).
+- In `vite preview`: the hab's "Send home" mode loaded and sent, the goods landed in the Petrel works, and the lining was made there.
+
+### Plume and animal paintings, and Europa's pacing re-run (Colin, Nov 29, 2026)
+
+- **Colin's 14 paintings are in:**
+  - the plume fields' background, midground and foreground, and the landing beacon;
+  - the vent snail and hearth eel with their glow sheets (added light, lined up with the bodies);
+  - the warm tank and the ray's heat plating overlay;
+  - the four product icons (frost scale, horn lens, krill oil, vent pearl), shown in the console beside the products (`europaArtUrl`).
+
+  All are logged in `docs/art/SOURCES.md`.
+- **The pacing model now runs to the end of the plume fields** (`scripts/pacing-europa.mjs`): about **140 minutes** for an efficient player (it was 51 to the kin), and 135 with the supply line. The animals set the pace: 16 minutes for the first frost scale, 19 for the vent pearls. Details are in [pacing-audit.md](docs/pacing-audit.md).
+  - Fixed in the model: a floating-point edge where a spot due back "now" waited zero seconds forever.
+
+### Europa's animals' loop: animals → products → gear → progress (Colin, Nov 29, 2026)
+
+Colin: "I want to reinforce the loop of animals, generate resources, unlock gear that allows progression." Before this, every material a tank creature made could also be picked up, and gear came only from glyphs. Now each creature makes a **product only it makes**, which is what the gear for the next stretch is grown from.
+
+**The products:**
+- **Frost scales** (rime moths) grow the **air bladder**: 1, for the passage to the floe field.
+- **Horn lenses** (glasshorns) grow the **glow gland**: 2, for the black water down to the warm deep.
+- **Krill oil** (lantern krill) is fed to the **ray calf**: it grows a quarter of the way at once.
+- **Song shards** now come **only from bellwings** (none lie in the caverns any more).
+- **Vent pearls** (the new **vent snail**) and **kindling cores** (the new **hearth eel**) build **heat plating** for the ray: 3 pearls, 1 core and 2 brine. It's the only way past the **great plume**.
+
+**In the cold tank:** grown, content creatures make their product every 7 minutes (radiant ones half again as fast), into the tray beside their material. "Take the tray" puts products on the hab's shelf (`e.products`), shown in the console beside the stores.
+
+**The warm tank WT-1:**
+- Learned from a glyph at the start of the plume fields, and built in the **moon pool room** (next to the pen).
+- It holds 4: **vent snails** (young by the plumes' chimneys) and **hearth eels** (young by the kin's hearth). Europa's cold would kill them, so they can only be caught once it's built.
+- It burns a brine salt to stay warm. Kept warm, they grow and make (every 6 minutes); cold, they grow slowly and make nothing.
+- Its tray's pearls go to the shelf and its cores to your kindling cores.
+
+**The great plume:** the fourth vent now never sleeps, and throws you back. Its glyph, heat plating, is just before it, and the oldest glyph is now beyond it. A plated ray swims straight through any plume, unscalded.
+
+**Animals in the world:** snails cling to the first three chimneys, and eels wind round the hearth. Both can be scanned and caught young.
+
+**Code:**
+- rules: `ProductId`, `PRODUCT`, `TANK_PRODUCT`, `PRODUCT_EVERY`, `feedCalfOil`, `WarmTank`, `tickWarmTank`, `feedWarmTank`, `takeWarmTray`, `isWarm`, and gear `products`/`cores` in europa.ts;
+- drawing: `src/scene/ventLife.ts` (snail and eel, drawn by code), plus the vent animals in `plumesView.ts`;
+- the console: `warmRow`, product costs, and the krill-oil button.
+
+**Saves:** old saves load with no products. Gear already grown stays, and the save keeps the warm tank, the jar's new species and the plating.
+
+**Art:** code-drawn for now. The prompts are in [europa-animals.md](docs/art/prompts/europa-animals.md).
+
+**Checked:**
+- Typecheck, build and all five test scripts pass. `test-europa.mjs` adds a block for the whole loop: products, gear gates, oil, the warm tank (warm and cold), the great plume, plating and saves.
+- In `vite preview`: the snails on the chimneys, the eels at the hearth, the console's warm tank and oil rows (oil grew the calf), and the great plume throwing an unplated ray back while a plated one held its place.
+- **The pacing model** has since been re-run with the animals (see the next entry up).
+
+### Europa phase 5: the plume fields (Nov 29, 2026)
+
+Colin: "start phase 5." The roadmap's phase 5: "where Europa's water vents up through the ice to space. Surfacing out on the ice, the Petrel's platform on Europa, and a second landing site." The design details are proposals, easy to change.
+
+**Where:**
+- Hearing the kin's memory in the caverns' last chamber now cracks its far wall (a fourth seal, `crack`, opened by `openCrack`).
+- Beyond is biome 5, x 17980–21950 (the world is 22200 wide now): four hot vents under thin ice. The ice comes down low between them, with a tall cavity over each vent rising to a fissure open to the sky (somewhere to breathe).
+- Over the plume fields the ice is drawn thin, with a snowy top just above the water and the sky above it.
+
+**The hazard:**
+- Each vent erupts for 3.5 s of every 10, in turn (`plumeEruption`). It glows and shivers just before.
+- An eruption throws whoever is in its column (Kestrel, or Kestrel and the ray) up toward the sky, and stings the suit once per eruption (down to no less than 20%).
+- The cavities are crossed between eruptions.
+
+**The second landing site:**
+- A glyph between the first two vents teaches the **Landing beacon LB-1** (4 rime, 4 brine, 4 song shards and 2 salt bricks). It's welded at the hab, and no room is needed.
+- It then floats in the third vent's crater under the open sky.
+- From the hab console, "Hop to the plume fields" flies the Petrel over the ice to it. Beside the beacon, "Signal the Petrel" hops back. Each hop costs 1 brine salt of fuel (`hopPetrel`), and your ray comes along.
+
+**The story:** the oldest glyph, past the third vent, shows how the Choir left Europa: on a plume, as seeds of song, to the warm blue world. The kin stayed to keep a light burning for it, and are still waiting for it to answer. That sets up phase 7, Europa's ending.
+
+**Art and saves:**
+- Code-drawn: the chimneys, the rising shimmer, the eruptions, the geysers spouting out into space, and the beacon. The caverns' paintings stand in, tinted warm. Prompts: [europa-plumes.md](docs/art/prompts/europa-plumes.md).
+- Saves: `europa.caverns.seals` may now hold `crack`, and `beacon` is a new piece. Old saves load as before.
+
+**Checked:**
+- Typecheck, build and all five test scripts pass. `test-europa.mjs` checks:
+  - room to swim the whole field, fissures open to the sky, and eruptions lasting their share of the cycle;
+  - the world ending past the field, the crack opening only after the memory, and the beacon learned in the field and floating in open water;
+  - the hop's fuel.
+- In `vite preview`: the memory opened the crack, and an eruption threw Kestrel up and stung the suit. Also the geyser out of the fissure, the beacon's prompt, and the hop back to the hab.
+
+### The Europa base's hulls, seen from inside (Colin, Nov 29, 2026)
+
+Colin: "it looks like you're standing inside a perfect rectangle box. The base pieces on Europa need the textures that we made with the exterior art around the perimeter, viewable from the inside. Just like we have on Earth."
+- **Each room wears its painted hull round it** (`buildHulls` in `europaBaseLevel.ts`). The painting is laid as a nine-slice frame: corners keep their shape, edges stretch, and the painting's window lines up with the room's inside. A mask of the map's hull and water tiles keeps the inside, doorways and ladder shafts clear. The hab, whose painting is a capsule on its mount, wears the workshop's hull.
+- **Behind the paintings,** the hull tiles are riveted gunmetal with brass collar rings where two rooms join.
+- **The doorways between rooms** were black. They are now short passages with the corridor's wall and a brass lintel and jambs.
+- **Checked:** typecheck, build and all five test scripts pass. In `vite preview`: the hab, workshop, greenhouse, tank room and moon pool.
+
+### The crystal caverns painted, and a flat workbench (Colin, Nov 29, 2026)
+
+- **Colin's nine cavern paintings are in:**
+  - the background, midground and foreground;
+  - the song crystal, each one washed toward its note's colour since the painting is neutral;
+  - the song seal;
+  - the song shard, hung point-down on the roof;
+  - the bellwing with its glow sheet;
+  - the resonator gate.
+
+  The caverns no longer borrow the ice shelf's paintings. All are logged in `docs/art/SOURCES.md`.
+- **The new workshop bench:** a flat, side-on elevation, so its back legs no longer show. It replaces the old `workshop_bench`.
+- **Checked:**
+  - Typecheck and build pass.
+  - In `vite preview`: the Hall of Echoes, the first seal and the Gallery with its bellwings, and Earth's workshop.
+
+### Fixes before going on (Colin, Nov 29, 2026)
+
+- **Earth's base, inside:**
+  - **The drawn windows are gone** wherever a room has a painted wall (the paintings have their own portholes). That covers the panorama glass in the dome, bedroom, lab and workshop, the corridor ports, the tank rooms' side windows, the dock's window (its moon pool stays), and the open-collar portholes.
+  - **Painted walls keep their proportions.** `paintedWall` lays copies at the painting's own width for the level's height, centred and trimmed at the ends (still mirrored every other copy). One-cell rooms used to squash the painting.
+  - **The filter vat is clean:** the white pockets enclosed by its pipes (top right, and by its base) are cleared, and its glass and highlights stay. The painting is now keyed ahead of time (`--earth-prop` in `prep-europa-art.py`; pockets are told from glass highlights by shape).
+  - **The junction's drawn conduit box is removed.**
+  - **A new prompt for a flat, side-on workbench** is in [earth-interiors.md](docs/art/prompts/earth-interiors.md), section 3: the current one's back legs show.
+- **Earth's base, outside:** the core generator's painting is turned upright to fill its tall 1×2 tile at its own proportions.
+- **Europa's base:** standing inside, you see the ocean around the hull again (it was lost when the Europa base was built). The interior captures the Europa scene behind the rooms, as Earth's base captures its ocean: `oceanSurround` in `EuropaBaseHooks`, the level's `exterior` mapping, and `europaScene.oceanLayers()`. Kestrel and the base's own hulls are left out.
+- **Checked:**
+  - Typecheck, build and all five test scripts pass.
+  - In `vite preview`: Earth's dome, corridors, junction, workshop, filter and lab rooms, and the core generator outside. Inside Europa's hab, tank room and moon pool.
+
+### Europa phase 4: the crystal caverns (Nov 29, 2026)
+
+Colin: "continue to the next phase." The roadmap's phase 4: "caves in the ice shelf where the kin's song echoes, and where the kin lead next. New glyphs, a new creature, a song puzzle." The design details are proposals, easy to change.
+
+**Where:** past the last floe, the ice shelf comes back down into the water as a cliff (the floe field's far shore used to rise out of the water there). Inside it are caves of singing crystal, x 14150–17900; the world is 18000 wide now. West to east:
+- the sealed mouth;
+- the Hall of Echoes, a high vault with a dome of trapped air to breathe in (`caveAir`);
+- a throat with the first seal;
+- the Gallery;
+- a second throat and seal;
+- the kin's Memory chamber.
+
+The gaps are at least as tall as the passage under the wall, so the floe ray fits.
+
+**The way in:**
+- The mouth is a seal of singing ice.
+- Before the kin are whole it only hums. After that, the kin's song at the hearth turns east ("past the last floe, where the ice comes down, something sings back").
+- At the mouth, hold Collect: "Sing the kin's song to the ice". The seal rings itself apart.
+
+**The song puzzle:**
+- Each chamber has four great singing crystals, one per kin note (cold, deep, warm, kin), lit in its note's colour.
+- A tune glyph by the seal shows the tune as rings of colour, and stays lit once read: warm, cold, kin, deep in the hall; deep, kin, cold, warm, kin in the gallery (one crystal rings twice).
+- Swim through the crystals in that order and the seal shatters. A wrong note only starts the tune over (`ringNote`).
+
+**New things:**
+- **Song shards,** a fourth Europa material (0.5 kg): on the caverns' floor and roof, carried and stored like the rest.
+- **The bellwing,** a new creature: a bell of living crystal drifting in the Gallery. It can be scanned, and its young (two spots in the Gallery) can be caught in the jar for the cold tank, where grown ones make song shards.
+- **The Crystal resonator CR-1,** from a glyph in the Gallery: 6 song shards, 4 rime and 2 ice glass. It stands in the kin's gate by the hab, so no room is needed, and makes a crystal gate between the hab (x 1700) and the Hall of Echoes.
+- **The kin's memory** (the last chamber's glyph, "Listen to the crystals' song"): the kin fell for a very long time toward a warm blue world and a white one; the Choir went on to the warm one, and the kin stayed in the ice to keep a light burning for them. The way they came is the plumes. **Next: the plume fields** (phase 5).
+
+**Saves:**
+- `europa.caverns` holds the seals opened and whether the memory has been heard. Stores, bags and the tank's tray gain `shard`, so old saves load with none.
+- Song shards have a code-drawn look, a crystal-cluster drawing, until Colin paints them. All the cavern art is code-drawn too ([prompts](docs/art/prompts/europa-caverns.md)); the caverns borrow the ice shelf's paintings, tinted violet.
+
+**Code:**
+- terrain: `CAVERNS`, `SEALS`, `CAVE_AIR` and `caveAir` in europaTerrain.ts;
+- rules: `CRYSTALS`, `TUNES`, `singMouth`, `ringNote`, `hearMemory` and `CRYSTAL_GATE` in europa.ts;
+- drawing: `src/scene/cavernsView.ts` and `src/scene/bellwing.ts`;
+- the loop: the crystal ringing, the mouth and the crystal gate in `europaFrame` in main.ts.
+
+**Checked:**
+- Typecheck, build and all five test scripts pass. `test-europa.mjs` checks:
+  - room to swim the whole way, and the seals blocking until opened;
+  - both tunes (a wrong note, and the repeated note), the mouth only after the kin are whole, and the memory heard once;
+  - shards carried and stored, the resonator built, and saves (malformed seals dropped, old saves get no shards).
+- In `vite preview` on PC and phone: the cliff and the mouth sung open by holding Collect, and the hall's tune with one wrong note and then the right order (the seal opened and saved). Also the gallery and its bellwings, and the memory chamber.
+- **Not done yet:** the pacing model (`scripts/pacing-europa.mjs`) doesn't include the caverns.
+
+### Linnea's painted jar (Colin, Nov 29, 2026)
+
+- **Colin's painting of Linnea in her jar** stands upstairs in the Europa hab (`prop_jar`), in place of the drawn jar. It matches her painted head: coral gills, brown eyes and a cream belly, on a brass tripod stand. It's logged in `docs/art/SOURCES.md`.
+
+### Earth's painted room walls and floors, and props that sit in their rooms (Colin, Nov 29, 2026)
+
+- **Colin's six Earth wall paintings and three floor strips are in** (living, passage, works, lab, stores and wet walls; wood, tread-plate and wet floors). Each kind of room now has its own wall and floor, with every other wall copy mirrored. They're logged in `docs/art/SOURCES.md`.
+- **Earth's painted props sit in their rooms too** (Colin: "apply the same soft shadowing for the fittings on Earth"). After the rooms are built, `groundProps` in `baselevel.ts` finds every painted prop standing on a floor, puts a soft contact shadow under it, and tints it toward its room's light.
+- **Earth's props checked for white or odd outlines.** All 25 were dumped as the game keys them (a `propArt` test hook on `window.__fathom`) and looked at on magenta and on a dark ground:
+  - their edges are clean, and the see-through windows (feeder hopper, mash tub, Hatchery globe) are meant to be;
+  - the one fault was a pale patch in the filter vat's glass, keyed out as a hole. It now only clears big pockets (`BIG_POCKETS_ONLY`).
+- **Painted walls go without the drawn circuit line and pipe run** that used to run across every Earth wall (the paintings have their own pipes).
+- **Linnea's jar is ready for a painting:** `prop_jar` replaces the drawn jar upstairs in the hab once it's made. The prompt is in [europa-interiors.md](docs/art/prompts/europa-interiors.md), section 3.
+
+### Europa's fittings blend into their rooms (Colin, Nov 29, 2026)
+
+Colin: "there is white space under the desk … too much white behind the workshop objects. They need to blend better with the new backgrounds, not just look stuck on."
+- **Enclosed white pockets are cleared.** Keying from the picture's border couldn't reach white that a prop encloses: between the press's posts, the loom's sides, under the console's desk, the kiln and the hatch's rails.
+  - `scripts/prep-europa-art.py` now clears them for the props in `POCKETS`. It only takes flat, almost pure white, so the painted salt bricks, ice and snow stay, and it un-mixes the rim so no pale halo is left.
+  - The crib's pocket is the inside of its glass case, so a 30% frosted haze stays there.
+  - `--pockets` runs it on files already prepared.
+- **The fittings sit in their rooms:** each painted fitting and prop has a soft contact shadow on the floor and a tint toward its room's light (warm in the hab and workshop, green in the greenhouse, cold blue in the tank room).
+- **Checked:** typecheck, build and all five test scripts pass. In `vite preview`: the hab and workshop.
+
+### Painted interiors: Europa's rooms, and variety for Earth's (Colin, Nov 29, 2026)
+
+- **Colin's nine Europa interior paintings are in:** six back walls (hab, corridor, workshop, greenhouse, tank room, moon pool) and three props (the hab console, a fold-down bunk upstairs, and the moon-pool hatch in both moon pools). They're logged in `docs/art/SOURCES.md`.
+- **Repeats are broken up:** a painted wall is laid once per cell with every other copy mirrored (the walls repeat seamlessly, so mirrored copies still meet edge to edge), and each level is out of step with the one below (`paintedWall` in `src/interior/detail.ts`). Room labels are left off painted walls.
+- **Earth's base, the same idea** (Colin: "Should we have some variety for back walls in the Earth base instead of all the same platform and wall background repeated?"):
+  - each kind of room belongs to one of six wall families (living, passage, works, lab, stores, wet; `wallFamily` in `baselevel.ts`);
+  - floors come in three new strips: wood for living rooms, tread plate for the works and stores, wet plate by the water (`familyDeck`, through a new `deckAt` hook in `interior.ts`). Europa's rooms use the floors too.
+
+  The prompts are in [earth-interiors.md](docs/art/prompts/earth-interiors.md). Until the paintings arrive, rooms keep `wall_bulkhead` and `deck_grate`. `scripts/prep-europa-art.py` prepares them (`wall` role).
+- **Checked:**
+  - Typecheck, build and all five test scripts pass.
+  - In `vite preview`: every Europa room with its painting, and the Earth dome with a temporary test wall and floor (mirroring and placement), which were removed afterwards.
+
+### The Europa base, stage 3: Colin's painted hulls (Nov 28, 2026)
+
+- **Colin's five hull paintings are in:** the corridor, workshop, greenhouse, tank room and moon pool. They're logged in `docs/art/SOURCES.md`.
+  - `scripts/prep-europa-art.py` has a new **hull** step: it keys out the white, makes each dark window see-through, and keeps the full frame so the side collars sit at the edges (7.9 MB down to 425 KB).
+  - Each hull fills its cells edge to edge, so neighbours' collars meet. The fittings and a lit back wall show through the window behind the brass frame (`HULL_WINDOWS` in europa.ts gives each window's place in its painting).
+  - A corridor that only joins above and below is turned upright. A corridor junction stays drawn.
+- **Stacked rooms are joined** by a short brass-ringed pressure tube (the paintings only have side collars). The ice anchors now have brass bands and a broad foot.
+- **Interiors are ready for paintings:** a prompt sheet ([europa-interiors.md](docs/art/prompts/europa-interiors.md)) asks for six back walls and three props, and the code already places them:
+  - each room's back wall repeats once per cell and level;
+  - the hab console, the bunk and the moon-pool hatches are props.
+
+  Until they arrive, the drawn walls stay. This was checked with test pictures, which were removed afterwards.
+- **Checked:**
+  - Typecheck, build and all five test scripts pass.
+  - In `vite preview` on PC and phone: the base outside, with rooms stacked three high, corridors across and upright, and the tank room.
+
+### The Europa base, stage 2: walking inside (Colin, Nov 28, 2026)
+
+- **Kestrel walks inside the Europa base,** using the same walker and rooms engine as Earth's base, built from the hab and the pieces on the Europa grid (`src/interior/europaBaseLevel.ts`):
+  - **the hab** is a two-level room: the console and its moon pool (the way in and out) downstairs, and Linnea's jar by the porthole upstairs;
+  - **rooms side by side** get a doorway at floor level, and **rooms above and below** get a ladder; the tank room has a grating floor between its levels;
+  - **a frame KD-1 is still welding** is not a room yet, and the rooms rebuild around Kestrel when it is finished.
+- **The fittings stand in their rooms** (Colin's paintings where there are any):
+  - **workshop and greenhouse:** each fitting tells you what it is doing ("Rime kiln (making 2 ice glass · 40%)"), and holding Collect opens the hab console;
+  - **tank room:** the cold tank upstairs, with its creatures swimming in it, and the extension downstairs; "Look into the cold tank" opens the full-screen tank;
+  - **moon pool:** the egg case or the calf in the water, "Feed the calf", and a second way out into the ocean.
+- **Getting in and out:**
+  - Outside, "Climb up into the hab" takes Kestrel inside and unloads the bag, as the console used to.
+  - The moon pool room has its own way in from below.
+  - Flying home from the console inside works too.
+- **Fixed: Europa's play clock stood still.** The workshops, the rooms, the cold tank, the calf and the supply pod run on the play clock, which only moved forward on Earth. It now runs on Europa too, outside and inside the base. Europa's clocks are in one function, `europaTicks`, used by both.
+- **Checked:**
+  - Typecheck, build and all five test scripts pass. `test-europa.mjs` checks that every room can be walked to from the hab, and that frames are not rooms.
+  - In `vite preview` on PC and phone: in through the hab, every room visited, and out through the moon pool.
+
+### The Europa base, stage 1: rooms outside (Colin, Nov 28, 2026)
+
+Colin: "They can't just hang outside connected with a brass strut. I want a base like we have on Earth." His choices: a grid build mode like Earth's, rooms you can walk inside (next session), the ray pen in a moon-pool room, and prompts for him to paint the hulls.
+- **A build grid under the ice** beside the hab: 21 columns by 3 rows of 112, from x 284. The hab takes the middle of the top two rows. Every new piece must join the hab or another piece.
+- **Five pieces:**
+  - **Corridor EC** (1×1, known from the start). It draws itself as a tube toward whatever it joins.
+  - **Workshop EW** (2×1): the kiln, loom and press go inside.
+  - **Greenhouse EG** (2×1): the frond garden, rime crib and salt pan.
+  - **Tank room ET** (1×2): the cold tank, with its extension under it.
+  - **Moon pool EM** (2×1): the ray pen, with the ocean in its floor. The egg case and calf live in its window.
+
+  A room is learned when one of its fittings is.
+- **How building works:**
+  - **The planner is on the hab console.** Pick a piece, then tap a lit square. The materials are taken when it goes down.
+  - **KD-1 welds the frames one at a time,** and they show as brass ribs filling in.
+  - **Fittings need their room built first.** The Build button says which room.
+- **The rooms are drawn as riveted hulls with a big window,** and Colin's paintings show inside. Top-row rooms are bolted to the ice by two heavy columns. Brass collars mark the joins.
+- **What moved indoors:**
+  - The brass struts and hanging pieces are gone.
+  - The tank's swimmers and "Look into the cold tank" moved into the tank room.
+  - The calf moved into the moon pool.
+  - The supply pod, the brine still on the hab's side, and the air bell stay outside.
+- **Saves:** a save with pieces already built gets free rooms beside the hab when it next arrives on Europa (`moveFittingsIndoors`), with a notice. The base is saved in `europa.base`, and broken entries are dropped on load.
+- **Checked:**
+  - Typecheck and build pass. All five test scripts pass; `test-europa.mjs` now checks the grid, joining, welding, rooms for fittings, the move indoors and the save.
+  - In `vite preview` on PC and phone: an old save moved indoors, the planner placed a corridor, and KD-1's frame showed while welding.
+- **Next:** walkable interiors, then Colin's hull and room paintings ([prompts](docs/art/prompts/europa-base.md)).
+
+### Painted pod, cold tank, workshops and rooms (Colin, Nov 28, 2026)
+
+- **Colin's eight new paintings are in**, prepared by `scripts/prep-europa-art.py` (cut out and cropped; 629 KB down to 135 KB). They are logged in `docs/art/SOURCES.md`, and the drawn versions stay as the fallback:
+  - the **supply pod**, hanging under the hab when it lands;
+  - the **cold tank**, beside the hab, with its creatures swimming in front;
+  - the **tank extension**, as a shorter copy of the tank beneath it;
+  - the **rime kiln**, **frond loom** and **brine press**;
+  - the **frond garden**, **rime crib** and **salt pan**.
+
+  Each piece hangs from its strut with its code below.
+- **Fixed along the way:**
+  - The salt pan hung by the west wall, where the ice ceiling comes down below it, so its strut ran down through it. It now hangs past the crib on the east side.
+  - Struts are only drawn where the ice is above a piece.
+- **Checked:**
+  - Typecheck and build pass, and all five test scripts pass.
+  - In `vite preview`: every piece built on both sides of the hab, and the pod hanging under the hab.
+
+### Europa phase 3: the production chain (Colin, Nov 28, 2026)
+
+Europa's version of Earth's press and factory (designed in this session; easy to change).
+- **Three workshops**, each from a glyph and welded onto the hab:
+  - the **Rime kiln RK-1** (glyph at x 2850): 3 rime make 1 **ice glass**, in 90 s;
+  - the **Frond loom FL-1** (x 5600): 3 fronds make 1 **frost weave**, in 75 s;
+  - the **Brine press BP-1** (x 9500, in the floe field): 3 brine make 1 **salt brick**, in 90 s.
+
+  At the hab's console, "Make 1" or "Make 3" takes the materials and queues the parts. The workshops keep working while Kestrel is out or on Earth (on the play clock, in steps, up to 12 hours caught up).
+- **Rooms built from parts.** The Petrel's core draws a room as soon as the workshops it needs are built (a reward card says so):
+  - the **Frond garden FG-1** (2 weave, 2 glass): a frost frond every 5 minutes;
+  - the **Rime crib RC-1** (3 glass, 1 salt): a rime crystal every 5 minutes;
+  - the **Salt pan SP-1** (2 salt, 2 weave): brine salt every 6 minutes;
+  - the **Cold tank extension CT-2** (4 glass, 2 salt, 2 weave): the cold tank holds **10** instead of 6.
+
+  The rooms add straight to the hab's stores and rest when a material reaches 40.
+- **On the hab:** each piece is drawn hanging on struts either side of the hab (the kiln with a cold glowing window, the loom's threads, the press's screw, the garden's fronds and the crib's needles behind glass, the pan's trays), and the extension under the cold tank.
+- **The console:** a Workshops row (parts, what each is making, Make 1 and Make 3). Built pieces are now summed up in one compact "Built on the hab" row with each room's progress, so the console stays short.
+- **Saves:** optional `europa.parts`, `queue`, `roomProg` and `prodTick`, cleaned on load. The module list now accepts every Europa piece id.
+- **Not yet measured:** the pacing model doesn't include the chain yet. It is optional for the kin's route; it is what keeps the hab growing afterwards.
+- **Checked:**
+  - Typecheck and build pass, and all five test scripts pass. The Europa checks cover workshops needing to be built, parts taking their materials and finishing on time, rooms appearing only when their workshops are built and needing their parts, rooms growing materials up to the cap, the extension's size, and saves.
+  - In `vite preview` on PC and phone: the Workshops row, "Make 3" (9 rime taken, three more queued), and every piece drawn beside the hab.
+
+### Europa phase 2, part 2: floe ray calves and Linnea's requests (Colin, Nov 28, 2026)
+
+- **Floe ray calves** (designed in this session; easy to change):
+  - **The pen:** a glyph at the far end of the floe field (x 13800) teaches the **Ray pen RP-1** (6 rime, 4 brine, 6 fronds; 60 s of welding). It hangs beside the hab: rime rings in a frame of woven fronds.
+  - **Courting:** riding your ray within reach of a wild ray in the floe field, "Let your ray court the wild one" (hold Collect). The two rays circle each other, and an **egg case** appears in the pen.
+  - **The calf:** the egg case hatches in 10 minutes. The calf grows over 30 minutes, but only while fed (**two frost fronds**, lasting 20 minutes, from the hab's console).
+  - **The pack ray:** grown, it is a **pack ray** that follows Kestrel about Europa (a smaller copy of the painted ray) and carries some of the load: **the bag holds 12 kg more** (10 more before Kestrel slows), anywhere on Europa.
+  - Everything runs on the play clock in steps, so time away is fair.
+- **Linnea's requests on Europa.** From her jar in the hab, once the cold tank is built, she asks to see seven things, one at a time:
+  1. two grown moths;
+  2. a grown glasshorn with a grown krill;
+  3. a frost-blue one;
+  4. a sea-green one;
+  5. a full tank;
+  6. a radiant one;
+  7. the grown calf.
+
+  Each one met gives a bundle of Europa materials into the hab's stores ("Show her" on the console). Her vent line now mentions the supply line.
+- **Saves:** optional `europa.ray.calf` and `europa.requestsDone`, cleaned on load (a malformed calf is dropped).
+- **Checked:**
+  - Typecheck and build pass, and all five test scripts pass. The Europa checks add courting rules, hatching, growing only while fed, the pack ray's carrying, the requests in order with their rewards, and saves.
+  - In `vite preview` on PC and phone:
+    - the pen with the egg case, the calf circling inside, and the console's wish and pen rows;
+    - claiming the first wish (+3 fronds);
+    - the grown pack ray following Kestrel (bag 36 kg);
+    - courting for real, holding Collect while riding beside a wild ray.
+
+### Europa phase 2, part 1: cold-tank care; and the tests are green again (Colin, Nov 28, 2026)
+
+- **Cold-tank care, like Earth's** (`src/game/europa.ts`):
+  - **Three needs:**
+    - **fed:** a feed lasts 25 minutes and costs a frost frond;
+    - **cold:** a chill lasts 40 minutes and costs a rime crystal;
+    - **company:** another of its kind in the tank.
+  - **Content** means at least two of the three. Content young grow at full speed (one need met, half; none, a quarter). Grown ones make materials only while content, and two content grown of a kind breed.
+  - The tank runs in 30-second steps on the play clock, so time away on Earth is caught up fairly as the feed and the chill run down (up to 12 hours at once).
+  - A new tank starts fed and cold. Older saves start fed and cold from their next tick, and their creatures' growth is worked out from when they were born.
+- **Traits:** bred young can come out **frost-blue** (18%), **sea-green** (12%) or, rarely, **radiant** (4%: it glows bright and makes its materials half again as fast). A parent's trait makes it more likely.
+- **On screen:**
+  - **The full-screen tank:** 🌿 Feed and ❄ Chill buttons; food that sinks while the creatures swim (and glasshorns walk) to eat it; a frost ring across the glass when chilled; "Fed %" and "Cold %" in the title card, orange when low; painted creatures tinted by their trait, radiant ones with a glow.
+  - **The creature card:** its needs with ticks ("✓ fed · ✗ too warm · ✓ has company"), its growth or next make (slower when it isn't content), its look, and its kind's breeding.
+  - **The hab's console** shows Fed and Cold, with Feed and Chill buttons.
+- **Saves:** the new fields (`growth`, `make`, `trait`, `fedAt`, `chillAt`, `lastTick`, `layProg`) are optional and cleaned on load.
+- **Still to do in phase 2:** floe ray calves, and Linnea's requests on Europa.
+- **The tests pass again.** `node scripts/test-progression.mjs` had been failing since at least Nov 24. Every failure was a check left behind by an intended change, not a game bug:
+  - **mag-boots:** since the Nov 24 control-bar redesign, unbuilt gear shows as a locked slot;
+  - **Linnea:** after first contact she talks about the Petrel works;
+  - **the unified Grand Sanctuary Tank (Nov 25):** room for every creature, no size kits, no crowding slowdown, no clashing species, the reserve opens with any tank, eggs laid in the tank, breeding every 18 minutes, puffcaps like any tank-mate.
+
+  `test-creature-care.mjs` and `test-rarity.mjs` had no runner of their own (running them alone did nothing and "passed"); they run now.
+- **Checked:**
+  - Typecheck and build pass. All test scripts pass: progression, Europa (with new care checks: needs, the run-down, feed and chill costs, quarter-speed neglect, breeding with traits, rarity of radiance, saves), Petrel, creature care and rarity.
+  - In `vite preview` on PC and phone: feeding (13% to 100%, one frond spent), the food, the trait tints, and a creature's card with its needs.
+
+### Europa: the cold tank, full screen (Colin, Nov 28, 2026)
+
+Colin asked for the cold tank to open full screen, like the sanctuary tank on Earth. It is a new view, `src/scene/coldTankView.ts`. It uses the sanctuary's HUD styles and phone zoom, but is built for Europa's creatures; the sanctuary itself is tied to Earth's base and species.
+- **Opening it:** hold Collect at the glass tank beside the hab ("Look into the cold tank"), or "Look into the tank" on the hab's console. Esc or ✕ Exit closes it. Europa pauses while it is open.
+- **The scene:**
+  - Icy water under an ice roof, using Colin's under-the-ice paintings once loaded.
+  - A silt floor with painted frost fronds and rime crystals, cold light shafts, drifting specks, and frosted glass with brass rims.
+  - Colin's painted creatures: moths flutter high and are drawn to the pointer like a lamp, glasshorns walk the floor, krill swirl in little swarms. Young are smaller.
+- **Tapping a creature** opens its card: how far it has grown and when it will be grown, what it makes and when the next one comes (or that the tray is full), and its kind's breeding.
+- **The tray's materials** lie glowing on the right of the floor. Tapping one takes it into the hab's stores ("Take it all" takes the lot). A creature under the finger wins over a material, since glasshorns walk among them. The floor sits above the bottom bar, and the card sits under the title, so neither covers what's on the floor on a phone.
+- **Checked:**
+  - Typecheck and build pass. The Europa, Petrel, creature-care and rarity checks pass. The progression check still stops at "No boots row" (already failing).
+  - In `vite preview` on PC and phone: opening from the console, a creature's card, tapping a material up (one at a time), and Esc to close.
+
+### Europa: materials are carried, and the cold tank (Colin, Nov 28, 2026)
+
+- **Carried, like on Earth.** Europa's pickups used to go straight into the hab's stores.
+  - They now go into Kestrel's dive bag, under the same weight limit as Earth's materials (rime 1 kg, brine 2 kg, fronds 0.5 kg). Earth's vent ore in the bag counts too. A heavy bag slows Kestrel.
+  - They are unloaded when Kestrel stops at the hab (holding Collect there unloads, then opens the console). A full bag says so where a pickup is.
+  - The floe ray's saddle pouch adds 10 kg while riding.
+  - Flying home unloads into the hab first.
+  - The Europa HUD shows what's carried and the bag's weight.
+  - The pacing model counts trips to unload a full bag. They add no time: each build already ends at the hab, and no errand fills 24 kg. Carrying changes how Europa feels, not how long it takes.
+- **The cold tank** (Colin's choices: at the hab, learned from a glyph; young caught in the jar; grown ones make materials):
+  - **The glyph and the tank:** a glyph by the third brine pool (x 4700) teaches the **Cold tank CT-1** (5 rime, 2 brine, 4 fronds; 50 s of welding). It hangs beside the hab: frosted glass in brass rings, with its creatures swimming inside.
+  - **Catching:** young rime moths, glasshorns and lantern krill wait near the grown ones (two spots each; they come back 12 minutes after one is caught). Catch one in the specimen jar, which has to be empty of Earth creatures (they'd freeze). It goes into the tank when Kestrel comes into the hab.
+  - **Growing, making and breeding:** young grow up in 10 minutes. Grown, moths make rime, glasshorns brine salt and krill frost fronds, one every 5 minutes, into a tray of up to 3 of each. "Take the tray" at the console moves it into the hab's stores. Two grown of a kind breed a young every 15 minutes, up to 6 in the tank. It all runs on the play clock, so the tank keeps working while Kestrel is on Earth.
+  - **Saves:** optional `europa.coldTank` and `europa.jar`, cleaned on load.
+- **The plan to make Europa as big as Earth** (Colin: 4+ hours) is in the roadmap's Beyond Earth section.
+- **Checked:**
+  - Typecheck and build pass. The Europa checks pass, with new carrying and cold-tank checks: the bag's limit with Earth ore in it, the pouch, unloading, catching rules, growing, the tray cap, breeding to the tank's size, and saves including malformed ones.
+  - In `vite preview` on PC and phone, with the real Collect key: catching a young moth, bringing it into the hab (it goes into the tank), the tank and its swimmers beside the hab, and the console's tank row with the tray.
+
+### Europa pacing check, and the supply line from Earth (Colin, Nov 28, 2026)
+
+- **Pacing check:** a new model, `scripts/pacing-europa.mjs`, plays Europa from landing to the kin restored with the game's real numbers. Before: 65 minutes, 14 of them waiting, and 2 trips home for vent ore. Full results are in `docs/pacing-audit.md`. Tuned:
+  - **4 more frost-frond spots under the ice.** A new player had a 7-minute wait right after befriending the ray. The new spots are added after the old ones, so saves keep their regrow times.
+  - **Cheaper kindling cores:** 3 rime, 2 brine and 2 fronds (it was 4, 3 and 2). The three cores had a 6-minute wait.
+  - After the tuning: 51 minutes with 1 minute of waiting; with the supply line, 45 minutes and no trips home.
+- **The supply line** (`src/game/europa.ts`: `SupplyData`, `sendPod`, `tickSupply`, `upgradeSupply`, `oreAtHand`):
+  - A cargo pod shuttles on its own between the Petrel's platform and the hab (I chose this; Colin hadn't said whether the Petrel should fly it).
+  - **Ordering:** at the hab's console, choose Earth materials from the base's storage with − and +, within the pod's weight. The pod lands 4 minutes of play later, even while Kestrel is on Earth. It comes out of the moon pool under the hab, hangs a moment with its lamp lit, and is hauled in. Its load goes into a crate at the hab.
+  - **Carrying:** the pod carries 10 kg (2 vent ore). Europa materials enlarge it to 20 kg (3 rime, 3 fronds), then 36 kg (5 rime, 3 brine, 2 fronds).
+  - **The far vents** take their vent ore from the crate first, then the dive bag. A trip home with ore in the bag still works.
+  - **Saves:** an optional `europa.supply`, cleaned on load (a malformed one never blocks a load).
+  - **Pod art:** the pod is code-drawn. A painted one (`src/art/europa/supply_pod.webp`, prompt in `docs/art/prompts/petrel.md` section 5) replaces it as soon as the file exists.
+- **Checked:**
+  - Typecheck and build pass. The Europa checks pass, with new supply-line checks: the pod's weight limit, Earth's stock, one pod at a time, landing on time, upgrades, vents drawing on the crate then the bag, and saves.
+  - The Petrel, creature-care and rarity checks pass. The progression check still stops at "No boots row" (already failing).
+  - In `vite preview` on PC and phone: ordering (the pod refuses a third lump at 10 kg), sending (Earth's storage drops), the landing toast and the crate, and the pod hanging under the hab.
+
+### Interior tiles: wall, deck and ladder (Colin, Nov 28, 2026)
+
+Colin asked about the three tiles that repeat through every room.
+- **Wall (`wall_bulkhead`):**
+  - The painting was laid at 66% under a drawn panel grid (120 × 80 panels, each with seams and rivets). The painting has its own plates at a different spacing, so every room showed two grids that didn't line up: busy and flat at once.
+  - With the painting loaded, the drawn grid is now left out and the painting shows at 86%. The drawn vents, hatches and gauges stay for variety. The random numbers are drawn in the same order, so they stay where they were (`src/interior/detail.ts`).
+  - The painting was evened out from top to bottom and side to side, and its edges cross-faded, so copies meet without the light band they had.
+- **Deck (`deck_grate`):** the painting was squeezed into thin floor strips 96 wide, flattening it about 2.7 times into noise. It is now cropped to the riveted rail along its top, and the strips take their width from its real proportions (`deckRepeat` in `src/interior/interior.ts`). Floors now read as a solid riveted edge.
+- **Ladder (`ladder_rung`):** each 40-unit step stretched the whole painting, brackets included, so ladders read as a stack of short separate ladders. It is now cropped between the brackets, keeping its two rungs evenly spaced across the join, so the steps make one continuous ladder.
+- **Checked:**
+  - Typecheck, build, and the Europa, Petrel, creature-care and rarity checks pass. The progression check still stops at "No boots row" (already failing).
+  - Before-and-after in `vite preview`: the storage and press rooms, the lab, and the Corvina.
+
+### Art audit: last week's Gemini art (Colin, Nov 28, 2026)
+
+Audited the 105 images Colin added Nov 23–25: base outsides and rooms, Kestrel's parts, landmarks, pickups, sea-floor life, wrecks, the intro, and the gauge. Each was run through the game's own cut-out code in a browser and looked at on the dark game background, alone and in the game.
+- **Holes punched in pale paint (fixed).** The cut-out also removes enclosed white pockets, which is meant for gaps inside pipe loops, ladder rungs and wheel spokes. It treated pale paint as background:
+  - dark gashes in the **sanctum** and **shallows** shelves;
+  - two panes out of the **revive** dome;
+  - a hole in the **jar**;
+  - specks in the **lantern**'s nacre ring.
+
+  `src/art/propArt.ts` now lists art whose pale areas are paint (`KEEP_PALE`). The lantern keeps only large pockets removed (`BIG_POCKETS_ONLY`), so its open centre stays open and its ring is solid. `keyOutWhiteAndCrop` takes a minimum pocket size for this.
+- **Download size (fixed).** 45 of the images were JPGs (20.6 MB). Re-encoded as WebP at the same size (quality 88), they come to 5.4 MB. The built game went from 44 MB to 29 MB. The cut-outs match the JPG ones (under 0.2% of edge pixels differ). The intro and the gauge bezel are now imported as `.webp`.
+- **Checked and fine:**
+  - The edges: the existing white-matte clean-up leaves no pale outline.
+  - Every file is used by the game.
+- **Style notes for Colin (not bugs, regenerate only if they bother him):**
+  - The **wrecks** (barge, trawler) are flat colour with bold comic outlines, unlike the painterly rest. The wreck shelf's fog hides most of it.
+  - The **nursery crate** is cleaner and bluer than its weathered neighbours.
+  - The **bedroom** module is bluer and cleaner than the olive, mossy base family.
+- **Still there, from before:** a PixiJS warning that the drawn sled adds its picture as a child of a shape (harmless).
+- **Checked:** typecheck, build, and the Europa, Petrel, creature-care and rarity checks pass. The progression check still stops at "No boots row" (already failing). In `vite preview`: the intro, the basin, and the wreck shelf, with no missing files and no page errors.
+
+### Earth scenery polish, part 2: Colin's paintings and the trench walls (Nov 28, 2026)
+
+- **Four new paintings are in**, prepared by `scripts/prep-earth-art.py`:
+  - It sizes them.
+  - It turns the white mist at their edges into soft transparency, keeping the colour underneath.
+  - It keeps sun rays and surface sparkle solid. Only white joined to the border counts as mist.
+- **The basin rising into the reef** (`basin-east`) now bridges the base's dark basin and the sunlit reef, so the swim out from the base reads as one place getting brighter.
+- **The reef top** (`reeftop`) replaces the meadow stand-in between the forest and the wreck shelf.
+- **A new grotto midground** (`grotto-mid`): dim green arches that sit in the grotto, not a bright picture hung in the water.
+- **Painted foreground kelp** (`kelp-front`) replaces the drawn dark stalks in front of the camera in the shallows. It is tinted darker as it's near the camera and out of the light, sways gently, and keeps the drawn stalks as the fallback. It draws the same random numbers, so nothing else in the world moves.
+- **The trench walls:**
+  - **Cause:** they were flat black slabs with smooth edges. So deep, the lighting leaves rock black except under the lamp, whatever is drawn there. This is why texturing the rock alone, or letting light into it from the side in the bake, changed nothing (tried, then undone).
+  - **Fix:** the cliff faces now get a faint cold bounce of light from the open water, drawn in the glow layer: broken dabs down the whole face, some spilling over the edge, and a thin lit rim (`src/world/trenchgfx.ts`). It uses its own random numbers, so nothing else in the trench moves.
+- **Checked:**
+  - Typecheck, build, and the Europa, Petrel, creature-care and rarity checks pass. The progression check still stops at "No boots row" (already failing before).
+  - In `vite preview`, I photographed the base to the shallows, the coral garden, the grotto, the reef top, and the trench at three depths.
+
+### Earth scenery polish, part 1: code (Colin, Nov 28, 2026)
+
+Colin found the swim from the base into the shallows janky, and asked for polish.
+- **Base to shallows:** the reef paintings used to snap in over 240 units at the buoy, right where the base's dark basin painting runs out. They now fade in over 760 units from the base's side, and out over 640 past the anchor (`src/art/shallows.ts`).
+- **Two paintings that never showed:**
+  - `grotto-mid` and `trench-mid` were 1376 px wide, and the loader only accepts 1536 × 768, so they were rejected on every load (the console warning).
+  - They are now padded to size and given soft, foggy edges like the other far paintings (WebP, replacing the JPGs).
+  - The trench's flat grey placeholder blocks are gone behind its painted rock pillars.
+- **Foreground kelp:** fewer stalks (8, not 12), lighter, and 72% opacity, so they frame the view instead of smearing dark across it.
+- **The reef top between the forest and the wreck shelf** (x 14900–19700) had no painting. It borrows the meadow painting until its own arrives.
+- **Ready for new art:** `basin-east` (the basin rising into the reef) and `reeftop` are placed in `src/scene/zonebackdrop.ts`. They show as soon as the files exist; the meadow stand-in steps aside for `reeftop`.
+- **Prompts:** [`docs/art/prompts/earth-polish.md`](docs/art/prompts/earth-polish.md) covers the bridge, the reef top, a true midground grotto, and optional painted foreground kelp.
+- **Still to do in code:** the trench rim wall is a flat black slab with a hard vertical edge.
+- **Checked:**
+  - Typecheck, build, and the Europa and Petrel checks pass. The progression check still stops at "No boots row", which was already failing before.
+  - In `vite preview`, I photographed the route from the base through the shallows, the grotto, the reef top and the trench.
+
+### Painted Europa art wired in (Colin, Nov 28, 2026)
+
+- **All of Colin's Europa images (prompt sections 4a–4j) are in the game**, prepared by `scripts/prep-europa-art.py`:
+  - it keys out the white or black backgrounds;
+  - it crops the objects;
+  - it keeps the creatures on their full canvas so their glow sheets and the ray's gear line up;
+  - it re-encodes everything, so the 26 MB of images ship as about 2 MB.
+
+  The paintings load only once Europa is in play (a voyage starts, or a save already there), so players who haven't reached Europa don't download them. Anything missing still falls back to the code-drawn version.
+- **The four zones** (under the ice, the passage, the floe field, the warm deep):
+  - Each zone has a painted background, midground and foreground. They crossfade as you swim between zones.
+  - Each layer is a single painting that slides across as you cross its zone, the foreground faster than the midground, so they never show a tiling seam.
+  - The floe field has its painted sky and Jupiter.
+  - The black water gets faint drifting motes.
+- **Objects:**
+  - the hab;
+  - the Brine still and the Air bell;
+  - the glyph pillars;
+  - the floes (thick and thin) and the brine pools;
+  - the cold and rekindled vents and the hearth;
+  - the kin and their gate of light;
+  - the three pickups.
+- **Creatures:** the rime moths, glasshorns and krill, each with its glow. The floe ray (Kestrel's and the wild ones) is painted, with each piece of its gear shown as it's grown. The ray breathes, since one painting can't beat its wings.
+- **The voyages** open on the painted dusk sea, climb to the painted Earth from orbit, close in on the painted Europa and land on the painted ice plain by the bore hole. The flight home uses the same paintings.
+- **The Petrel works room** on Earth has the painted lathe, the ship model and the cargo hoist.
+- **Fixed along the way:** the seabed was drawn as a flat slab of silt across the middle of the warm deep (its shape stopped short of the abyss floor). With the paintings in, the code-drawn ice roof is dark with a soft lit edge, so it no longer looks like a flat light-blue block in the passage.
+- **Checked:**
+  - Typecheck and build pass. The Europa, Petrel, creature-care and rarity checks pass.
+  - The progression check still stops at "No boots row", which was already failing before this change.
+  - In `vite preview` with Playwright, on PC and on a phone in landscape, I looked at every zone, the hab, the glyphs, the floes and Jupiter, the black water, the warm deep and vents, the voyage frames out and home, and the works room.
+  - No new console errors.
+
+### Painted Petrel art wired in, and Europa's art prompts (Colin, Nov 27, 2026)
+
+- **Colin's seven painted images are in the game:** the Petrel works module (`src/art/base/works.webp`), the empty launch platform and the ship at each of the five stages (`src/art/landmarks/petrel_platform.webp`, `petrel_1..5.webp`). They were generated from the prompt sheet and logged in `docs/art/SOURCES.md`. In the repo they were re-encoded as high-quality lossy WebP to keep the phone build light (3.2 MB to 0.58 MB).
+- **Fitted, not just swapped:**
+  - the platform picture is anchored so its brass cradle sits on the deck line;
+  - each ship stage is sized by height and stands in the cradle;
+  - soft glows sit over the painting's own amber lamps;
+  - the finished ship's Choir core breathes with light;
+  - the voyage scenes now fly the painted Petrel.
+
+  Without the images, the code-drawn versions still show, as before.
+- **Prompts for everything else new** (`docs/art/prompts/petrel.md`, section 4):
+  - **Each new zone (under the ice, the passage, the floe field, the warm deep):** a background, a midground and a foreground, plus the floe field's sky and Jupiter.
+  - **Objects:** the hab, the Brine still and Air bell, the glyph pillars, floes, brine pools, vents and hearth, the kin's gate.
+  - **Materials:** Europa's three pickups.
+  - **Creatures:** rime moth, glasshorn, krill, the floe ray with separate overlays for each piece of its gear, and the Choir's kin.
+  - **The Petrel works room's props, and optional voyage paintings.**
+
+  Europa doesn't read painted images by file name yet; the session that receives them wires them in.
+- **Checked:** typecheck, build and the Petrel and Europa checks pass. In `vite preview` with Playwright, the platform and ship at every stage (aligned in the cradle), the works module on the base, and the voyage with the painted ship. No console errors.
+
+### Beyond Earth, part 4: the warm deep and the Choir's kin (Colin, Nov 27, 2026)
+
+Colin's choices: biome 3 is a **hydrothermal deep**; meeting the kin is a **call-and-answer song, and they need help**.
+- **The abyss** (x 11150–13600, under the floe field's eastern floes): the seabed falls away past a band of **black water** (y 2300–3100) that no lamp gets through. Only a ridden floe ray wearing the **glow gland** lights a way down; anything else turns back up (a one-time message says why). The glow gland's glyph now sits on the abyss's lip.
+- **The warm deep** below: the only warm water on Europa, washed in amber. Three **cold vents** (grey chimneys) and the **hearth**, the one vent still warm, where the **Choir's kin** circle: rings and ribbons like the Choir's own, faint and flickering. Arriving gives a reward card and a log entry.
+- **The song** (`src/ui/kinSong.ts`): hold Collect at the hearth to sing with them through the resonator. Three phrases of three, four and five notes in light and sound; answer with keys 1–4 or the four pads. A wrong note only makes them sing it again, slower. Their lights flash with each note. Then they show why they fade: the vents are going cold. The touch controls and tips hide while it plays.
+- **They need help:** rekindle the three cold vents.
+  - A **kindling core** is made at the hab's console (in the Brine still): 4 rime, 3 brine, 2 fronds.
+  - The **nearest vent** needs only a core.
+  - The **two far vents** also need **4 vent ore from Earth's trench each, carried in Kestrel's dive bag**. Both worlds count.
+  - Each vent lit makes the kin steadier and brighter.
+- **Restored:** when all three burn, the kin sing whole again and leave **a gate of light** beside the hab and beside the hearth (hold Collect to step through, riding or swimming).
+- **Linnea** follows it all from the hab.
+- **Saves:** `europa.kin` (`met`, `vents`, `cores`); old saves unchanged.
+- **Checked:** typecheck, build, `node scripts/test-europa.mjs` (new: the abyss is open water down to the vents, the black water and warm deep bands, the hearth and vents reachable, the song first, cores needing the still, the near vent with a core only, the far vents taking Earth's ore from the bag, restoration, saves) and the Petrel checks pass. In `vite preview` with Playwright on a 1600×900 desktop and an iPhone 13 in landscape: riding through the black water with the gland, the warm deep and the kin, the **whole song answered with keys 1–4** (the kin were met), the restored kin, the console's kindling-core row, and the gate from the hab to the hearth. No console errors.
+- **Not done yet:** what the kin show Kestrel beyond the deep, a cold tank to raise Europa's creatures, the supply line from Earth (it could now carry the vent ore), and painted art.
+
+### Beyond Earth, part 3: the floe ray and the floe field (Colin, Nov 27, 2026)
+
+Colin chose a creature to ride instead of a machine (an ice-crawler would need an ice roof everywhere, and he wants to surface through broken ice): **the floe ray**, befriended in the wild, with organic gear like KS-1's modules, **unlocked one piece at a time**. And biome 2, **the floe field**, in the same session.
+- **The floe ray** (`RayView` in `src/scene/europaScene.ts`; rules in `src/game/europa.ts`): a broad, gentle ray, slate above and white below, with pale blue-green lights along its wings. It glides a slow loop by the first brine pool. **Befriend it** by offering frost fronds (hold Collect beside it; 3 in all). Then **ride it**: hold Collect beside it, or press Board (V, RB); hold Collect (or Board) to slide off. From far away, Board or a hold of Collect calls it over. Riding is faster than swimming (Boost for more), with a wider camera; Kestrel sits on its back.
+- **Organic gear, grown in the hab's brine vat** (the console's new "Your floe ray" rows), one unlock at a time:
+
+| Gear | Unlocked by | Cost | What it does |
+| --- | --- | --- | --- |
+| Frond saddle and pouch | the ray trusting Kestrel | 4 fronds, 1 brine | faster riding; gather from its back |
+| Air bladder | a glyph at the foot of the thick-ice wall | 3 fronds, 2 rime, 2 brine | breathe while riding; the ray will cross the passage |
+| Ice-breaker crest | a glyph on the floe field's rocky rise | 5 rime, 2 brine | rising fast into thin ice breaks it: a skylight over biome 1 (by the icicle forest) and two thin floes |
+| Glow gland | a glyph deep in the floe field's hollow | 3 rime, 3 fronds, 1 brine | a wide icy blue-green light ahead while riding |
+
+  The console only lists gear once it is learned, and says how many pieces are still to find.
+- **The passage under the thick-ice wall** (x 6200–8600): a long, low tunnel with a freezing current pouring out. Swimming, the current carries Kestrel straight back; riding, the ray turns back unless it wears the air bladder. Streaks show the current.
+- **The floe field** (biome 2, x 8600–13900): open water under a black sky with **Jupiter**, banded and huge, rising over the floes (a slow parallax layer, clipped to the sky). Floes float on the surface (solid, with snow on top); the **leads** between them reach the surface, where Kestrel surfaces and breathes. A deep seabed with a rocky rise and a dark hollow; swarms of **lantern krill** (icy white specks) under the leads; two wild floe rays gliding; new rime, frond and brine spots. Arriving gives a reward card and a log entry.
+- **Saves:** `europa.ray` (trust, place, learned and fitted gear, what's growing), `europa.skylight`, `europa.brokenFloes`; anything malformed is dropped, and a load never starts riding. Old saves are unchanged.
+- **Checked:** typecheck, build, `node scripts/test-europa.mjs` (new checks: befriending, one-at-a-time unlocks, the vat growing one thing at a time, the passage needing a ridden ray with the bladder, the crest breaking the skylight and a thin floe once each, surfacing in a lead, solid floes, the passage's shape, every glyph reachable, saves) and the Petrel checks pass. In `vite preview` with Playwright on a 1600×900 desktop and an iPhone 13 in landscape: the wild ray, mounting with V and riding, the passage, the floe field with Jupiter and krill, surfacing in a lead (air refilled), the broken skylight, the glow gland in the hollow, and the console's ray gear. No console errors.
+- **Not done yet:** biome 3 and the Choir's kin (the dark water the glow gland is for), a cold tank to raise Europa's creatures, the supply line from Earth, painted art. The progression script still stops at its old boots check.
+
+### Beyond Earth, part 2: the launch and Europa's landing site (Colin, Nov 27, 2026)
+
+Colin's choices for this part: the launch and a small playable landing site; Kestrel's gear, KD-1 and Linnea come along (KS-1 stays home, and Europa gets its own way of getting around, to design together); Europa's life glows icy white and pale blue-green; only Europa pieces can be built there, discovered after arriving.
+- **The launch.** Once the Petrel is whole, hold Collect under her platform: "Climb aboard the Petrel and launch". A code-drawn voyage plays (about 22 s, with Skip): the countdown at dusk, lift-off through the clouds, the Earth falling away, the cold moon growing, the landing on the ice and the drill boring down. Later trips out are a shorter version (about 9 s), and free.
+- **Europa is its own space** (like the wreck interiors: the Earth ocean pauses behind it). Kestrel swims with his real rig and gear; collisions come from Europa's shape through a new hook in the Earth terrain (`setSolidOverride` in `src/world/terrain.ts`), cleared on the way home.
+- **"Under the ice", the first biome** (`src/world/europaTerrain.ts`, `src/scene/europaScene.ts`): a ceiling of blue ice with icicles over the whole slice (no surface: air comes from the hab), a cold silt seabed with three brine pools, a silt ridge, an icicle forest where the ice hangs low, and the thick-ice wall to the east with a faint glow behind it, where the singing comes from. Dark and cold; Kestrel's lamp (a soft beam) is what reveals it.
+- **The Petrel hab** hangs under the bore shaft, in the base kit's Victorian gunmetal and brass, with Linnea in a jar by the porthole. Swim up under it to breathe; hold Collect there for its console: Europa's stores, Linnea's lines, the pieces to build, and the fuel home.
+- **Three Europa materials** in their own store (Earth's materials are untouched): rime crystals on the ice ceiling, brine salt at the pools' edges, frost fronds on the seabed. They grow back in 8 minutes.
+- **Europa pieces are discovered there**: two glyphs the Choir's kin carved in the ice (read them with a hold of Collect). The Petrel's Choir core reads each into a piece, and KD-1 welds it onto the hab:
+  - **Brine still BS-1** (3 rime, 3 fronds, 2 brine): halves the fuel for the trip home.
+  - **Air bell AB-1** (4 rime, 2 fronds): a dome of air under the icicle forest, to breathe far from the hab.
+- **Going home costs Europa resources**: 4 brine salt and 3 rime crystals (2 and 2 with the still), refined into fuel at the console. A shorter voyage plays the trip home and the Petrel splashes down beside her platform. Never stranded: the two pools nearest the hab hold enough brine for a trip (a Node check makes sure).
+- **Two cold creatures** (scan them for Europa's log; raising them needs a cold tank, which comes later): the **rime moth**, frost-white with four fin-wings, fluttering under the ice and drawn to the lamp, and the **glasshorn**, long and clear as glass, walking the brine pools' edges with one horn of icy light. Also in the log: the brine pools and the thick-ice wall.
+- **Linnea** has her own lines on Europa (at the hab's console), following what Kestrel has found.
+- **Saves:** one new optional field, `europa`. A save made on Europa loads there. Old saves are unchanged.
+- **Checked:** typecheck, build, `node scripts/test-petrel.mjs` and `node scripts/test-europa.mjs` (new: the shape has room to swim everywhere, the hook sets and clears, launching, gathering and regrow, glyphs, welding, the still, the fuel and the trip home, never stranded, save and load, Linnea) pass. In `vite preview` with Playwright on a 1600×900 desktop and an iPhone 13 in landscape: the full launch voyage, every part of the biome, holding Collect under the hab to open the console, building the still, reloading a save made on Europa, flying home (the fuel was taken) and landing back on Earth beside the platform. No console errors.
+- **Not done yet:** Europa's own way of getting around, its other two biomes and the Choir's kin, a cold tank to raise its creatures, the supply line from Earth, and painted art (prompts in `docs/art/prompts/petrel.md`).
+
+### Pacing pass: spacing out unlocks, a faster press, breeding earlier (Colin, Nov 27, 2026)
+
+From the pacing audit ([`docs/pacing-audit.md`](docs/pacing-audit.md)); Colin chose all five proposals.
+- **Kelp forest unlocks spaced out** (`src/game/gear.ts`): the DR-2 welder now also needs a scan of the wreck shelf, the AR-1 air relay the Corvina, the TH-3 dash the race, and the echo visor the silt slump. The kelp forest now unlocks 5 blueprints instead of 9. The weld chip and relay log pickup messages say when they'll decode.
+- **Three shelf blueprints moved to the trench:** the recompression room, KS-1's habitat pod and sonar dome now also need a scan of the trench (the Lab hides them until then, as it does other trench blueprints).
+- **The plate press makes 0.75 plating a minute** (was 0.5): KS-1's 12 plating take 16 minutes on one press instead of 24. A one-time tip ("a second plate press … would make it twice as fast") appears when you have one press and plating is holding up KS-1 or Workshop gear.
+- **Breed early:** when the Creature room is first finished, a tip says a pair lays about every 18 minutes and that the Signal array will want bred patterns later.
+- **Resin unchanged.**
+- **The model, rerun** (efficient player, fresh save): first contact at 3:55 on the route only (was 4:14) and 5:53 for a keen player (was 6:30); the wreck shelf reached at 2:00 instead of 2:42 for a keen player.
+- **Saves:** no new fields. Blueprints already decoded stay decoded.
+- **Checked:** typecheck, build and the Petrel checks pass. In `vite preview`, the Lab lists the welder as "Still need to scan The wreck shelf", the dash as needing the race and the visor as needing the silt slump. The progression script still stops at its old boots check, as before.
+
+### Beyond Earth, part 1: the sky hints and the Petrel (Colin, Nov 27, 2026)
+
+A big project that keeps using what the base makes, planned with Colin (see "Beyond Earth" in the [roadmap](docs/ROADMAP.md)). First contact is now the beginning of the next stage: the Choir shows Kestrel that it came from a small, cold moon, and a ship to get there.
+
+- **Hints that the Choir came from the sky** (scanner log): fragment 3 has a faint extra phrase, COLD · ABOVE · KIN, pointing straight up; the sanctum has dark, scorched stone "as if it fell from a very great height"; the heart's outer whorls are glassy "like the crust of a fallen star". At first contact the gifts reading adds the Choir's memory of the cold moon and the ship, and a new log entry, **The cold moon** (`farmoon`).
+- **The Petrel works PW-1** (`works`, 2 × 1, 6 W; cost 6 plating, 4 brass, 4 copper, 2 quartz). Its blueprint comes with first contact (saves that already met the Choir get it on load). While powered, it turns materials **from base storage** (never the dive bag) into the current stage's parts, one part every 75 s at full power. It has its own room inside: a parts lathe, a girder rack, a model of the Petrel and the hoist "to the platform".
+- **Five stages, each a ship system that needs grown creatures** (they are never used up):
+
+| Stage | Needs grown, in a tank | Each part takes | Parts | Reward when fitted |
+| --- | --- | --- | --- | --- |
+| 1 Frame and launch platform | tinker crab, dapple ray | 3 scrap, 2 copper, 1 plating | 12 | the platform and frame at the surface; +150 SC |
+| 2 Heat shield and engine bells | kiln eel, cinder snail | 2 brass, 2 vent ore, 1 plating | 12 | vent heat scalds 40% less |
+| 3 Life support | puffcap, lantern shrimp | 3 kelp fibre, 2 lumen moss, 1 resin | 10 | +20 s of air on every dive |
+| 4 Navigation and viewports | 3 glowfins with 3 different patterns | 3 quartz, 1 copper, 1 brass | 10 | every creature makes 10% more |
+| 5 The Choir core | chime seahorse, plus a Choir-touched creature (an egg counts) | 2 blooms, 2 brass, 2 quartz | 8 | the Petrel is whole; she waits for her launch |
+
+- **At the surface**, just east of the base (x 1380), the platform floats on brass-banded pontoons with a lattice gantry, and the Petrel grows on it stage by stage: girder frame, tiled heat shield and engine bells, riveted mid hull with amber portholes, nose with the dome viewport and star-telescope, then the Choir core glowing at her heart. A marker buoy shows the spot before the first girder. All drawn by code in the Victorian watercolor look; painted images dropped into `src/art/landmarks/` (`petrel_platform`, `petrel_1..5`) and `src/art/base/works` replace it with no code change. Prompts for Gemini: [`docs/art/prompts/petrel.md`](docs/art/prompts/petrel.md).
+- **The panel** (use the works' console) lists the five stages, which creatures each needs (ticked when grown), what each part takes against what's in storage, and each reward. Each finished stage plays a major reward card with a new ship emblem.
+- **Linnea** (home, after contact) points to the works, names the creatures the current stage needs, and admires the finished ship.
+- **Saves:** one new optional field, `petrel` (`{ done, parts, progress }`); old saves load unchanged. Rules in [`src/game/petrel.ts`](src/game/petrel.ts); code map in the handoff.
+- **Checked:** `npm run typecheck`, `npm run build`, and `node scripts/test-petrel.mjs` (new: locking, keys, recipes from storage only, power, stage rewards, save and load, Linnea) pass. In `vite preview` with Playwright on a 1600×900 desktop and an iPhone 13 in landscape: the platform and ship at every stage, the works outside and its room inside ("Use the Petrel works (PW-1)"), the panel, and a stage finishing in the live game loop (reward card, +150 SC). No console errors.
+- **Not working before this change (left alone):** `node scripts/test-progression.mjs` stops at "No boots row before the boots are built", and the creature-care checks fail at "A content pair lays" (probably since breeding was slowed to 18 minutes on Nov 25). Both fail the same way without these changes. The Petrel checks are wired into the progression script after them.
+- **Not done yet:** the launch and the arrival shot above Europa; tuning the costs by playing.
+
+### Mobile tank zoom: the Grand Sanctuary looks like it does on a monitor (Colin, Nov 26, 2026)
+
+On phones and tablets the Grand Sanctuary tank looked crowded, because the creatures are drawn at a fixed pixel size and a phone screen is small. Now, on touch screens only, the tank scene is laid out as if on a monitor about 1080 pixels tall (no more than 2560 wide) and then scaled down to fit, so a phone sees the whole tank, as a PC does. The buttons, treat tray and other HTML controls are untouched, and desktops are unchanged (zoom stays 1).
+- `src/scene/sanctuaryView.ts`: `tankZoom()` and `TANK_VIRTUAL_H` / `TANK_VIRTUAL_MAX_W` (tune these to zoom more or less); `applyZoom()` scales the view and gives the tank its virtual size; taps and drags are converted into tank coordinates; tap, scrub and drag radii are kept finger-sized (`reach()`); taps now pick the **nearest** creature or egg instead of the first one in the list.
+- `src/main.ts`: `__fathom.sanctuary` for automated checks.
+- Checked in `vite preview` with Playwright: iPhone 13 landscape (zoom 0.32, the whole tank in view; a tap on a creature opened that creature's card) and a 1600×900 desktop (unchanged; a click opened the right card). No console errors. `node scripts/test-progression.mjs` already fails on `main` before this change ("No boots row before the boots are built"); not touched here.
+
 ### Pass 2 Painterly Art & Seamless Alignment Polish (Colin, Nov 24, 2026)
 
 Brought Kestrel's entire upgrade kit, the remaining base exterior modules, all 9 reef material pickups, all 5 seabed ambient animals, and the parallax ocean backdrop up to the same hand-painted watercolor-and-gouache look, with strict art-to-collision and light alignment:
