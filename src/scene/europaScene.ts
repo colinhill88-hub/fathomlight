@@ -1,6 +1,6 @@
 import { Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
-import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, type BasePiece, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, hullRect, pieceRect, windowRect } from '../game/europa';
+import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, type BasePiece, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, hullRect, pieceRect, windowRect, SONG_CRYSTAL_X } from '../game/europa';
 import type { SaveData } from '../game/state';
 import { drawBellwing } from './bellwing';
 import { drawEel, drawSnail } from './ventLife';
@@ -1146,6 +1146,11 @@ export class EuropaScene {
     return this.world.children.filter((c) => c !== this.actors && c !== this.modules) as Container[];
   }
 
+  /** Phase 7: the song crystal thrown up the great plume, a bright note rising into space. */
+  songRise(): void {
+    this.plumes.songRise();
+  }
+
   /** Biome 4: a singing crystal rang (its index in CRYSTALS). */
   ringCrystal(i: number): void {
     this.caverns.ring(i);
@@ -1505,7 +1510,7 @@ export class EuropaScene {
 
     // Built pieces on the hab (and the air bell under the icicle forest), redrawn when they change.
     const e = save.europa;
-    const sig = `${e?.built.join(',')}|${e?.welding?.id ?? ''}|${(e?.base?.pieces ?? []).map((p) => `${p.kind}${p.gx},${p.gy}:${p.progress === undefined ? 'b' : Math.floor(p.progress * 20)}`).join(';')}`;
+    const sig = `${e?.built.join(',')}|${e?.welding?.id ?? ''}|${e?.finale?.sent ? 's' : ''}|${(e?.base?.pieces ?? []).map((p) => `${p.kind}${p.gx},${p.gy}:${p.progress === undefined ? 'b' : Math.floor(p.progress * 20)}`).join(';')}`;
     if (sig !== this.modSig) {
       this.modSig = sig;
       this.drawModules(save);
@@ -1516,7 +1521,7 @@ export class EuropaScene {
       // At the piece KD-1 is on: a base frame, a fitting in its room, the bell, or the hab itself.
       const fr = framing ? pieceRect(framing) : null;
       const spot = e?.welding ? fittingSpot(save, e.welding.id) : null;
-      const at = fr ? { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 } : e!.welding!.id === 'bell' ? BELL_AT : spot ? { x: spot.cx, y: spot.cy } : { x: LANDER.x + 150, y: ceilY(LANDER.x) + 100 };
+      const at = fr ? { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 } : e!.welding!.id === 'bell' ? BELL_AT : e!.welding!.id === 'songcrystal' ? { x: SONG_CRYSTAL_X, y: ceilY(SONG_CRYSTAL_X) + 190 } : spot ? { x: spot.cx, y: spot.cy } : { x: LANDER.x + 150, y: ceilY(LANDER.x) + 100 };
       // KD-1 at work: a small brass drone with a torch spark.
       const dx = at.x + Math.sin(t * 2) * 30;
       const dy = at.y - 40 + Math.cos(t * 3) * 10;
@@ -1577,6 +1582,29 @@ export class EuropaScene {
       const t = new Text({ text: 'BS-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
       t.anchor.set(0.5);
       t.position.set(x + 18, top + 108);
+      t.alpha = alpha;
+      g.addChild(t);
+    }
+    // Phase 7: the song crystal, hung from the ice in a brass cradle just past the base's east end.
+    if (building('songcrystal')) {
+      const done = e.built.includes('songcrystal') && !e.finale?.sent;
+      const alpha = e.built.includes('songcrystal') ? (e.finale?.sent ? 0.35 : 1) : 0.5;
+      const x = SONG_CRYSTAL_X;
+      const ice = ceilY(x);
+      const y = ice + 190;
+      g.moveTo(x - 30, ice).lineTo(x, y - 70).lineTo(x + 30, ice).stroke({ color: BRASS, width: 3, alpha });
+      const tex = A?.song_crystal_great ?? A?.song_crystal;
+      if (tex && !e.finale?.sent) paint(tex, x, y + 60, A?.song_crystal_great ? 190 : 150, 1, alpha);
+      else if (!e.finale?.sent) {
+        g.poly([x, y - 80, x + 26, y - 20, x + 18, y + 55, x - 18, y + 55, x - 26, y - 20]).fill({ color: 0xe8f4ff, alpha: 0.55 * alpha }).stroke({ color: INK, width: 2, alpha });
+        g.moveTo(x, y - 80).lineTo(x, y + 55).stroke({ color: 0xffffff, width: 1.5, alpha: 0.5 * alpha });
+      }
+      // Brass bands KD-1 welded round it, and the kin's four colours turning inside.
+      if (!A?.song_crystal_great) for (const yy of [y - 30, y + 20]) g.rect(x - 28, yy, 56, 6).fill({ color: BRASS, alpha }).stroke({ color: INK, width: 1, alpha });
+      if (done) for (const [k, c] of [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0].entries()) this.baseLights.circle(x + (k % 2 ? 9 : -9), y - 20 + k * 18, 22).fill({ color: c, alpha: 0.28 });
+      const t = new Text({ text: 'SC-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
+      t.anchor.set(0.5);
+      t.position.set(x, y + 72);
       t.alpha = alpha;
       g.addChild(t);
     }

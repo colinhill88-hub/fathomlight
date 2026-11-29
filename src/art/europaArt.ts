@@ -29,7 +29,9 @@ export type EuropaArtKey =
   // Biome 5, the plume fields (Nov 29, 2026).
   | 'plumes_bg' | 'plumes_mid' | 'plumes_fg' | 'beacon'
   // The animals' loop (Nov 29, 2026): the vent creatures, the warm tank, heat plating and the products.
-  | 'snail' | 'snail_glow' | 'eel' | 'eel_glow' | 'warmtank' | 'ray_plating' | 'scale' | 'lens' | 'oil' | 'pearl';
+  | 'snail' | 'snail_glow' | 'eel' | 'eel_glow' | 'warmtank' | 'ray_plating' | 'scale' | 'lens' | 'oil' | 'pearl'
+  // Phase 7, Europa's ending (Nov 29, 2026): the great song crystal and the finale's three paintings.
+  | 'song_crystal_great' | 'finale_song' | 'finale_choir' | 'finale_linnea';
 export type VoyageArtKey = 'dusk' | 'space' | 'moon' | 'ice';
 
 export interface EuropaArt {

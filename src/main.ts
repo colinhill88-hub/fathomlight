@@ -154,6 +154,7 @@ import { PetrelView } from './world/petrelView';
 import { PetrelPanel } from './ui/petrelPanel';
 import { EuropaScene } from './scene/europaScene';
 import { EuropaPanel } from './ui/europaPanel';
+import { Finale } from './ui/finale';
 import { buildEuropaLevel, europaBaseSignature, EuropaBaseHooks } from './interior/europaBaseLevel';
 import { VoyageCutscene, type VoyageKind } from './ui/voyageCutscene';
 import { KinSong } from './ui/kinSong';
@@ -228,6 +229,11 @@ import {
   ventNeeds,
   rekindle,
   KIN_GATES,
+  kinCanAsk,
+  kinAsk,
+  sendSong,
+  choirAnswers,
+  FINALE_TEXT,
   makeHome,
   windCoil,
   HOME_RECIPES,
@@ -810,6 +816,8 @@ async function boot(): Promise<void> {
   let euExitPending: 'hab' | 'moonpool' | null = null;
   /** Biome 5: the plume eruption that last scalded Kestrel (so each one only stings once). */
   let euScalded = '';
+  /** Phase 7: Europa's ending, the Choir's answer and the credits. */
+  const finale = new Finale();
   /** The Petrel's hop (biome 5): between the hab and the landing beacon in the plume fields. */
   function hopTo(dest: 'hab' | 'beacon'): void {
     const why = hopPetrel(save);
@@ -5022,6 +5030,16 @@ async function boot(): Promise<void> {
     inside = 'sanctum';
     goOnFoot();
     sound.hatchCue(true);
+    // Phase 7: the kin's song has reached Earth: the Choir answers, Linnea has the last word, the credits roll.
+    if (save.europa?.finale?.sent && !save.europa.finale.answered)
+      setTimeout(() => {
+        if (inside !== 'sanctum' || !choirAnswers(save)) return;
+        persist();
+        finale.start(() => {
+          grant(major('fragment', 'Two worlds singing', 'The Choir answered', 'The kin and the Choir sing to each other now, through the Petrel. Keep exploring both worlds.', 'choir'));
+          persist();
+        });
+      }, 2500);
     if (!save.tips.includes('heartin'))
       setTimeout(() => {
         save.tips.push('heartin');
@@ -5921,6 +5939,8 @@ async function boot(): Promise<void> {
       const d = EUROPA_MODULES[finished];
       grant(major('piece', 'Europa piece', d.name, d.job, 'kestrel', d.code));
       hud.toast(`${d.name} ${d.code} built! ${d.job}`, 'big');
+      // Phase 7: KD-1 and Linnea with the finished song crystal.
+      if (finished === 'songcrystal') setTimeout(() => hud.showReading('The song crystal', FINALE_TEXT.built, 'Take it to the great plume on your ray, in its heat plating.'), 3600);
       // Phase 3: a room the core can draw now that its workshops are built.
       for (const id of e.learned.slice(learnedBefore)) {
         const r = EUROPA_MODULES[id];
@@ -6352,6 +6372,38 @@ async function boot(): Promise<void> {
               hud.toast('Light folds round you, and opens somewhere else.', 'big');
             },
           };
+    // Phase 7: with the oldest glyph read, the kin at the hearth ask Kestrel to carry their song home.
+    if (kinCanAsk(save) && near(HEARTH.x, HEARTH.y - 80, 300))
+      act = {
+        key: 'kin-ask',
+        label: 'Tell the kin what the oldest glyph said',
+        seconds: 1,
+        done: () => {
+          kinAsk(save);
+          for (const [k, hz] of CRYSTAL_HZ.entries()) audio.bell({ t: k * 0.3, freq: hz, gain: 0.14, decay: 2.6, bus: 'sfx' });
+          grant(major('fragment', 'The kin ask', 'Carry their song home', 'The core draws a song crystal: build it at the hab’s console.', 'choir', 'SC-1'));
+          setTimeout(() => hud.showReading('The kin ask', FINALE_TEXT.ask, 'Song crystal SC-1: build it at the hab’s console. It takes something from every creature you keep.'), 3600);
+          persist();
+        },
+      };
+    // Phase 7: the plated ray carries the song crystal into the great plume, which throws the song toward Earth.
+    {
+      const p = plumeAt(at.x, at.y);
+      if (p?.great && e.built.includes('songcrystal') && !e.finale?.sent && ray.riding && hasRayGear(save, 'plating'))
+        act = {
+          key: 'send-song',
+          label: 'Give the song crystal to the great plume',
+          seconds: 1.4,
+          done: () => {
+            if (sendSong(save)) return;
+            europaScene.songRise();
+            for (let n = 0; n < 8; n++) audio.bell({ t: n * 0.25, freq: CRYSTAL_HZ[n % 4] * (n < 4 ? 1 : 2), gain: 0.14, decay: 3, bus: 'sfx' });
+            grant(major('fragment', 'The song is on its way', 'Home to the Choir', 'Fly home and go down to the Choir’s chamber to hear it answer.', 'choir'));
+            setTimeout(() => hud.showReading('The great plume', FINALE_TEXT.sent, 'Fly home to Earth, and go down to the Choir’s chamber.'), 3600);
+            persist();
+          },
+        };
+    }
     // Biome 4: the mouth of the caverns, sung open with the kin's song once they are whole.
     const mouth = SEALS[0];
     if (!sealOpen(save, 'mouth') && Math.abs(at.x - (mouth.x - 80)) < 160 && at.y > ceilY(mouth.x) && at.y < floorY(mouth.x)) {
@@ -6917,7 +6969,7 @@ async function boot(): Promise<void> {
     input.update();
     const s = input.state;
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
-    const paused = hud.reading || zoneMap.open;
+    const paused = hud.reading || zoneMap.open || finale.active;
     // The interior reads her state straight from the save, so they never drift apart.
     if (inside === 'corvina') interior.syncState(save.corvina.breakers, save.corvina.taken ?? []);
     if (inside === 'fulmar') interior.syncState(save.fulmar.breakers, [...save.fulmar.taken, ...fulmarVisitTaken]);
@@ -7376,6 +7428,8 @@ async function boot(): Promise<void> {
   // For automated checks: lets a test drive the diver without real touches.
   (window as unknown as { __fathom: unknown }).__fathom = {
     propArt: () => getPropArt(),
+    finale: () => finale,
+    enterHeart: () => enterHeart(),
     hopTo: (d: 'hab' | 'beacon') => hopTo(d),
     enterEuropaBase,
     exitEuropaBase,
@@ -7426,7 +7480,6 @@ async function boot(): Promise<void> {
       enterEngine();
     },
     combat: () => combat,
-    enterHeart: () => enterHeart(),
     contact,
     // Phase 23: start the call and answer at once (checks), as the plinth does.
     startContact: () => startContact(),

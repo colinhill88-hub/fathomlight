@@ -838,7 +838,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   const o = e as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const st = (o.stores && typeof o.stores === 'object' ? o.stores : {}) as Record<string, unknown>;
-  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator', 'beacon', 'warmtank', 'warmext', 'coilworks'] as const;
+  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator', 'beacon', 'warmtank', 'warmext', 'coilworks', 'songcrystal'] as const;
   type Mod = (typeof MODS)[number];
   const isMod = (m: unknown): m is Mod => MODS.includes(m as Mod);
   const mods = (v: unknown) => (Array.isArray(v) ? v.filter(isMod) : []);
@@ -876,6 +876,12 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
       const p = o.products as Record<string, unknown> | undefined;
       if (!p || typeof p !== 'object') return undefined;
       return { scale: num(p.scale), lens: num(p.lens), oil: num(p.oil), pearl: num(p.pearl) };
+    })(),
+    // Phase 7 (Nov 29, 2026): the ending's steps.
+    finale: (() => {
+      const f = o.finale as Record<string, unknown> | undefined;
+      if (!f || typeof f !== 'object') return undefined;
+      return { asked: f.asked === true || undefined, sent: f.sent === true || undefined, answered: f.answered === true || undefined };
     })(),
     // Phase 6 (Nov 29, 2026): coils at the hab, and what went home to Earth.
     coils: num(o.coils) || undefined,
