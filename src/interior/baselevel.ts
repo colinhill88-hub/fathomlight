@@ -1,5 +1,5 @@
 import { Container, FillGradient, Graphics, Sprite, Text, type Texture } from 'pixi.js';
-import { DC, bolts, ceilingBeam, floorGrime, hazard, pipeRun, pipeUp, rivet, skirting, wallPanels } from './detail';
+import { DC, bolts, ceilingBeam, floorGrime, hazard, paintedWall, pipeRun, pipeUp, rivet, skirting, wallPanels } from './detail';
 import type { Light } from '../fx/lighting';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
 import { BaseLayout, CELL, GRID_BASE, GRID_X0, collarsOf, isDone, PieceKind, PIECES, pieceCode, Placed, shapeOf } from '../game/base';
@@ -38,6 +38,23 @@ import { groundY } from '../world/terrain';
  * Map letters: X water outside the hull, # hull, = grating, H ladder,
  * P the moon pool's water (the dock's lower deck), space = open air.
  */
+
+/** Which painted wall and floor a kind of room gets (Nov 29, 2026). */
+export type WallFamily = 'living' | 'passage' | 'works' | 'lab' | 'stores' | 'wet';
+const FAMILY: Record<PieceKind, WallFamily> = {
+  dome: 'living', bedroom: 'living',
+  corridor: 'passage', junction: 'passage', shaft: 'passage', bracket: 'passage',
+  workshop: 'works', press: 'works', recomp: 'works', crane: 'works', works: 'works', turbine: 'works', thermal: 'works',
+  lab: 'lab', signal: 'lab', lantern: 'lab',
+  storage: 'stores', sorter: 'stores', filter: 'stores', feeder: 'stores',
+  tank: 'wet', gtank: 'wet', dock: 'wet', hatch: 'wet', revive: 'wet', farm: 'wet',
+};
+export const wallFamily = (k: PieceKind): WallFamily => FAMILY[k] ?? 'passage';
+/** The floor strip a family walks on (undefined: the default grating). */
+export function familyDeck(f: WallFamily): Texture | undefined {
+  const i = getPropArt().interior;
+  return f === 'living' ? i.deck_wood : f === 'works' || f === 'stores' ? i.deck_plate : f === 'wet' ? i.deck_wet : undefined;
+}
 
 export const CW = 8;
 export const CH = 6;
@@ -863,6 +880,11 @@ export class BaseHooks implements InteriorHooks {
         this.spots.push({ room: r, x: (d.dir === 'L' ? d.tx + 1 : d.tx) * T, y: d.floorTy * T, r: 60, what: 'sealed', other: d.other });
   }
 
+  deckAt(tx: number, ty: number): Texture | undefined {
+    const r = this.level.rooms.find((q) => tx >= q.tx0 && tx < q.tx0 + q.tw && ty >= q.ty0 && ty < q.ty0 + q.th);
+    return r ? familyDeck(wallFamily(r.kind)) : undefined;
+  }
+
   powered(zone: number): boolean {
     return this.ctx.layout.powered.has(zone);
   }
@@ -1139,8 +1161,18 @@ export class BaseHooks implements InteriorHooks {
     const b = this.box(r);
     const id = r.piece.id;
     const code = pieceCode(this.ctx.layout, r.piece);
-    // Back wall: bevelled, riveted charcoal plates (prefers painted wall_bulkhead when loaded).
-    wallPanels(g, b.ox, b.oy, b.ow, b.oh, rand, getPropArt().interior.wall_bulkhead ?? wallTexture);
+    // Back wall: the painted wall for this kind of room (Nov 29, 2026), one copy per cell and level,
+    // every other one mirrored; otherwise bevelled, riveted charcoal plates (prefers wall_bulkhead).
+    const painted = getPropArt().interior[`wall_${wallFamily(r.kind)}`];
+    if (painted) {
+      g.rect(b.ox, b.oy, b.ow, b.oh).fill({ color: DC.wall });
+      const tall = this.ctx.livingBases && (r.kind === 'tank' || r.kind === 'gtank');
+      if (tall) paintedWall(g, painted, b.ox, b.oy, b.ow, b.bottom - b.oy, CW * T, r.piece.gx);
+      else for (let k = 0; k < r.h; k++) {
+        const top = k === 0 ? b.oy : b.floor(k - 1) + T;
+        paintedWall(g, painted, b.ox, top, b.ow, b.floor(k) - top, CW * T, k + r.piece.gx);
+      }
+    } else wallPanels(g, b.ox, b.oy, b.ow, b.oh, rand, getPropArt().interior.wall_bulkhead ?? wallTexture);
     // A conduit along the wall, under the line lanes, where the machines leave the wall clear.
     const conduit = r.kind === 'storage' || r.kind === 'sorter' || r.kind === 'lab' || r.kind === 'workshop' || r.kind === 'filter' || r.kind === 'dock';
     // A living habitat is one tall aquarium over a single floor (its bottom deck); the dock keeps its catwalk deck.

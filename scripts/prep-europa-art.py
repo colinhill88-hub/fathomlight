@@ -24,7 +24,8 @@ by its role (from its file name):
            middle in a tall hull) is made see-through, so the room and its fittings
            show through. The full frame is kept (the collars sit at its edges) and
            sized down; the window's box is printed, for HULL_WINDOWS in the scene.
-  wall     the base's interior back walls (inside_*): full frame, sized to 1024 wide.
+  wall     the bases' interior back walls (Europa's inside_*, Earth's interior/wall_*) and
+           Earth's floor strips (interior/deck_*): full frame, sized to 1024 wide.
   photo    full-frame paintings (backgrounds, the sky, black water, the voyages):
            only re-encoded.
 
@@ -54,7 +55,7 @@ def role(name: str, folder: str) -> str:
         return 'keep'
     if base.startswith('base_'):
         return 'hull'
-    if base.startswith('inside_'):
+    if base.startswith('inside_') or (folder == 'interior' and (base.startswith('wall_') or base.startswith('deck_'))):
         return 'wall'
     if base in ('moth', 'glasshorn', 'krill', 'floe_ray'):
         return 'creature'

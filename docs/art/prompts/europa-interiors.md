@@ -1,5 +1,7 @@
 # Image-generation prompts: inside the Europa base (Nov 28, 2026)
 
+**Status:** all nine are **made and in the game** (Colin, Nov 29, 2026).
+
 **Why:** Kestrel walks inside the Europa base now (stage 2). Its rooms use Earth's riveted wall, tinted. These paintings give each room its own look. **The code is already wired for them** (`src/interior/europaBaseLevel.ts`): drop the files in and they replace the drawn versions. They go through `scripts/prep-europa-art.py`, as before.
 
 **Style line** (add to every prompt): *Victorian watercolor and gouache illustration, soft hand-painted texture, dark ink outlines, riveted gunmetal, brass and dark wood, warm amber lamplight against the cold of Europa's ice outside, original design, not in the style of any existing game or film, straight-on side view, no perspective.*
