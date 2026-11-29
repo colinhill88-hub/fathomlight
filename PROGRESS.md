@@ -4,6 +4,13 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Fixes after the ending (Nov 29, 2026)
+
+From Colin's phone playtest:
+- **Europa's base from inside now has Earth's code-drawn hull**: the riveted shells with brass trim round each room, and joints at the doorways and ladders. Colin preferred them to the cropped hull paintings: more consistent and less distracting. The paintings still show outside (`HousingHull.forRooms`).
+- **The stick stuck after the Great Creature case** (phone): inside the base, the open tank didn't pause the stick, so a feeding finger on the left could leave it stuck. Now the tank, care and the other panels pause it indoors as they do in the water, the stick also hears a lifted finger anywhere on the page, and a new touch on the left always takes the stick over, so it can't stay stuck (`src/input.ts`).
+- **No overlaps in the top-left on phones**: the suit bar keeps to the watch's width, the materials go in five columns where there's room (two rows), pop-up messages drop below the materials, and the first-dive tip stays clear of the touch buttons. Checked on four phone sizes with every box measured.
+
 ### Europa phase 7: the ending (Nov 29, 2026)
 
 Colin chose the ending: **carry the song home**, with **a big build** as the last challenge, **credits, then keep playing**, and Linnea, KD-1, the floe ray and the Choir all in it.
