@@ -7782,3 +7782,52 @@ body.kin-singing #europa-hud { display: none; }
     font-size: 13px;
   }
 }
+
+/* ---- One happiness ring per creature (Colin, Nov 29, 2026) ---- */
+#care-panel .tab.care-tile .tile-ring {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  line-height: 0;
+}
+#care-panel .hero-happy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+#care-panel .hero-happy b {
+  font-size: 14px;
+}
+#care-panel .hero-happy small {
+  color: #ffc2d0;
+}
+#care-panel .care-help {
+  margin: 2px 0 6px;
+}
+#care-panel .care-more {
+  margin: 8px 0 2px;
+  border-top: 1px solid rgba(180, 224, 216, 0.16);
+  padding-top: 6px;
+}
+#care-panel .care-more summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cfe4de;
+  padding: 4px 0;
+  list-style-position: inside;
+}
+#care-panel .care-more[open] summary {
+  margin-bottom: 6px;
+}
+.sanct-insp-happy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+.sanct-tip {
+  opacity: 0.75;
+  font-size: 0.92em;
+}

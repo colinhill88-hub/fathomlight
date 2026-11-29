@@ -4,6 +4,14 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Breeding takes its time, one happiness ring, and a prettier tank (Colin, Nov 29, 2026)
+
+Colin chose three of the audit's follow-ups.
+- **Pair & Breed no longer skips the breeding time.** Picking two grown creatures makes them a courting pair (`TankData.pairs`, `breedPairInTank`, `chosenPair` in creatures.ts). The tank's breeding timer for that species runs as usual (`BREED_SECONDS`, 18 min for one pair; tonic speeds it as before), and the egg is laid by the chosen pair when it's due. A chosen pair courts with or without a Creature room (without one, unchosen pairs still don't breed, as before). The tray lists each courting pair and its time to the egg (`breedMinutes`); a pink thread joins them in Pair & Breed mode. Re-pairing keeps the timer's progress.
+- **One happiness ring per creature.** Contentment is the one readout (`src/ui/happyRing.ts`): a small ring on each console tile, a ring with the percentage and label on the hero card and in the tank's inspector, and the tank's selection ring is that ring too. Under the hero, only what would help is listed; fed, comfort, trust, water and all the notes are folded into **Details** (remembered across redraws). The tank's top bar shows its Harmony stars, its count, and the next Harmony tip (water and flora counts moved into the console).
+- **The rock bowls stand on natural pillars** (`drawPillar` in sanctuaryView.ts): tapered, leaning stone from the seabed in each wing's rock colours, lit from the upper left like the backdrop, with strata, barnacles, a tuft of growth and scree at the root.
+- **The uncharted wings are a curtain of drifting silt** instead of a flat dark box: lit from above and deepening to the seabed, feathered where they meet open water, with soft folds and slowly falling silt.
+
 ### The tank's mini games refined, and a gameplay audit (Colin, Nov 29, 2026)
 
 Colin asked for an audit of the whole loop and found the Grand Sanctuary tank's mini games superficial (feeding good, the bubble toy silly), and the Habitat console in the tank unpolished. The audit is [docs/gameplay-audit.md](docs/gameplay-audit.md). Built:

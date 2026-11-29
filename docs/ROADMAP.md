@@ -12,11 +12,8 @@ The order below is Colin's agreed phasing. **Phases 20 and 21 (Session A) are bu
 
 ## Gameplay audit follow-ups (Nov 29, 2026)
 
-From [gameplay-audit.md](gameplay-audit.md). Built: the tank's Play lure, treat rests, Scrub Glass tied to the water, the console drawer. **Waiting on Colin:**
-- **Pair & Breed skips the 18-minute breeding timer.** Options: the courtship lays when the timer is due; or each pair rests about 18 minutes; or keep it as a shortcut.
-- **One happiness readout:** show contentment as one ring per creature and Harmony as the one tank score, with the details in the console.
+From [gameplay-audit.md](gameplay-audit.md). Built: the tank's Play lure, treat rests, Scrub Glass tied to the water, the console drawer; then (Colin's picks) Pair & Breed taking the breeding time, one happiness ring, pillars under the rock bowls and silt-curtain veils. **Colin's calls:** the creatures' size is fine (the tank will fill up). **Still open:**
 - **The console inside the tank** could drop what the tank already does (Feed, the Harmony stars).
-- **The tank's look:** frame the creatures larger, anchor the floating rock bowls, paint the locked wings' veils.
 - **Europa's late chores:** fold the warm tank into the cold tank's console, or let an upgraded supply line run itself.
 
 ## Colin's decisions (Nov 21, 2026)
