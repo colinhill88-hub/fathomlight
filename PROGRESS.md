@@ -4,6 +4,20 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### A minimal UI everywhere (Colin, Nov 29, 2026)
+
+Colin asked for "clean, tasteful, purposeful, polish everywhere", then for "total minimalism, Swedish influence". The painted world is now the only ornament; the interface is quiet.
+- **One look, in one block** at the end of `src/style.css` ("Minimal UI"). It comes last on purpose and overrides the older layers. Tokens: `--m-surface`, `--m-line`, `--m-text`, `--m-dim`, `--m-accent` (pale sand), `--m-good` (sage), `--m-bad` (clay); the older `--ui-*` tokens now point at them.
+  - Flat surfaces: one tone, one hairline, one soft shadow; no gradients, glows, bevels or inner highlights.
+  - The system sans only, sentence case, no letter-spacing except the small uppercase section labels.
+  - One button shape (flat, 8px corners). The main action is filled off-white; the rest are outlined; selected things get a light fill.
+  - One close button (a quiet ✕), quiet scrollbars, one focus ring.
+  - Muted status colours: sage for good, clay for needs care, sand for bars and stars. The happiness rings use the same three.
+- **Line icons instead of emoji** in the Grand Sanctuary and cold tank HUDs (`src/ui/icons.ts`, `icon()`): emoji look different on every device and clashed with the painted style. Labels are sentence case ("Scrub glass", "Pair & breed", "Console").
+- **The title screen** is a light, widely spaced wordmark and three plain choices. An optional painted backdrop is wired (`src/art/title_backdrop.webp`, prompt in `docs/art/prompts/ui-minimal.md`); without it the live ocean shows through a dark vignette.
+- **The console inside the tank** no longer repeats the tank's Feed button or Harmony stars. Its title is "Habitat console", with the tank's code in the pill.
+- The tank's brass bezel is now a faint neutral line.
+
 ### Breeding takes its time, one happiness ring, and a prettier tank (Colin, Nov 29, 2026)
 
 Colin chose three of the audit's follow-ups.

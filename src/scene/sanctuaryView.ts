@@ -38,6 +38,7 @@ import { MATERIALS } from '../game/state';
 import { COLOURS, PATTERNS, traitsOf } from '../game/traits';
 import { drawDecor } from '../world/tankDecor';
 import { happyColour, happyRing } from '../ui/happyRing';
+import { icon } from '../ui/icons';
 import { drawPlant } from '../world/tanklife';
 
 /**
@@ -300,31 +301,31 @@ export class SanctuaryView {
     this.hudEl.innerHTML = `
       <div class="sanct-top">
         <div class="sanct-title-card">
-          <div class="sanct-eyebrow">GRAND SANCTUARY TANK</div>
+          <div class="sanct-eyebrow">Grand Sanctuary tank</div>
           <div class="sanct-stats" data-role="stats"></div>
         </div>
         <div class="sanct-actions">
-          <button type="button" class="sanct-btn" data-act="chime" title="Ring the Sanctuary Chime Bell to light up your fish in harmony">🔔 Chime</button>
-          <button type="button" class="sanct-btn" data-act="night" title="Toggle Day / Bioluminescent Night">🌙 Night Glow</button>
-          <button type="button" class="sanct-btn" data-act="zen" title="Hide UI for full-screen Zen observation (H)">📷 Zen</button>
-          <button type="button" class="sanct-btn" data-act="gather" title="Bring creatures from all tanks into this Sanctuary" hidden>🐠 Gather All</button>
-          <button type="button" class="sanct-btn" data-act="classic" title="Toggle Habitat Console (Roster, Harmony, Feed, Jar & Release)">📋 Hab Console</button>
-          <button type="button" class="sanct-btn sanct-close" data-act="close" title="Return to base (Esc)">✕ Exit</button>
+          <button type="button" class="sanct-btn" data-act="chime" title="Ring the Sanctuary Chime Bell to light up your fish in harmony">${icon('chime')}<span>Chime</span></button>
+          <button type="button" class="sanct-btn" data-act="night" title="Toggle Day / Bioluminescent Night">${icon('moon')}<span>Night glow</span></button>
+          <button type="button" class="sanct-btn" data-act="zen" title="Hide UI for full-screen Zen observation (H)">${icon('zen')}<span>Zen</span></button>
+          <button type="button" class="sanct-btn" data-act="gather" title="Bring creatures from all tanks into this Sanctuary" hidden>${icon('gather')}<span>Gather all</span></button>
+          <button type="button" class="sanct-btn" data-act="classic" title="Toggle Habitat Console (Roster, Harmony, Feed, Jar & Release)">${icon('console')}<span>Console</span></button>
+          <button type="button" class="sanct-btn sanct-close" data-act="close" title="Return to base (Esc)">${icon('exit')}<span>Exit</span></button>
         </div>
       </div>
-      <button type="button" class="sanct-zen-exit" data-act="zen" hidden>👁 Show HUD (H)</button>
+      <button type="button" class="sanct-zen-exit" data-act="zen" hidden>${icon('zen')}<span>Show HUD (H)</span></button>
       <div class="sanct-locks" data-role="locks"></div>
       <div class="sanct-inspector" data-role="inspector" hidden></div>
       <div class="sanct-bottom">
         <div class="sanct-scrub-meter" data-role="scrub-bar" hidden></div>
         <div class="sanct-tray" data-role="tray" hidden></div>
         <div class="sanct-toolbar">
-          <button type="button" class="sanct-tool active" data-tool="play">🫧 Feed</button>
-          <button type="button" class="sanct-tool" data-tool="lure">🎣 Play</button>
-          <button type="button" class="sanct-tool" data-tool="scrub">🧽 Scrub Glass</button>
-          <button type="button" class="sanct-tool" data-tool="breed">💞 Pair &amp; Breed</button>
-          <button type="button" class="sanct-tool" data-tool="decor">⚓ Decor</button>
-          <button type="button" class="sanct-tool" data-tool="flora">🌿 Flora</button>
+          <button type="button" class="sanct-tool active" data-tool="play">${icon('feed')}<span>Feed</span></button>
+          <button type="button" class="sanct-tool" data-tool="lure">${icon('lure')}<span>Play</span></button>
+          <button type="button" class="sanct-tool" data-tool="scrub">${icon('scrub')}<span>Scrub glass</span></button>
+          <button type="button" class="sanct-tool" data-tool="breed">${icon('breed')}<span>Pair &amp; breed</span></button>
+          <button type="button" class="sanct-tool" data-tool="decor">${icon('decor')}<span>Decor</span></button>
+          <button type="button" class="sanct-tool" data-tool="flora">${icon('flora')}<span>Flora</span></button>
           <span class="sanct-hint" data-role="hint">Click water to toss treats · Click eggs to warm &amp; hatch</span>
         </div>
       </div>
@@ -741,7 +742,7 @@ export class SanctuaryView {
       const leftPct = ((wing.u0 + wing.u1) / 2) * 100;
       plaques.push(`
         <div class="sanct-lock-plaque" style="left:${leftPct.toFixed(1)}%">
-          <div class="sanct-lock-tag">🔒 UNCHARTED WING</div>
+          <div class="sanct-lock-tag">${icon('lock')} Uncharted wing</div>
           <strong>${wing.name}</strong>
           <span>${wing.hint}</span>
         </div>
@@ -755,7 +756,7 @@ export class SanctuaryView {
     vg.rect(0, h - 12, w, 12).fill({ color: 0x081316, alpha: 0.78 });
     vg.rect(0, 0, 12, h).fill({ color: 0x081316, alpha: 0.78 });
     vg.rect(w - 12, 0, 12, h).fill({ color: 0x081316, alpha: 0.78 });
-    vg.roundRect(10, 10, w - 20, h - 20, 14).stroke({ color: 0x9e7d3a, width: 2.4, alpha: 0.62 });
+    vg.roundRect(10, 10, w - 20, h - 20, 12).stroke({ color: 0xece8df, width: 1, alpha: 0.14 });
   }
 
   /**
@@ -1495,7 +1496,7 @@ export class SanctuaryView {
         // The selected creature's happiness ring, as in the console and the inspector.
         const r = 34 + Math.sin(this.time * 5) * 2;
         const v = sel.data.stage === 'egg' ? 1 : contentment(this.save, sel.data).value;
-        const col = v >= 0.85 ? 0xb8ec5a : v >= 0.5 ? 0xe8c25a : 0xf06a4e;
+        const col = v >= 0.85 ? 0xa9c7a1 : v >= 0.5 ? 0xd8c9a6 : 0xdc9a7e;
         fx.circle(sel.x, sel.y, r).stroke({ color: 0xffffff, width: 3, alpha: 0.16 });
         fx.moveTo(sel.x, sel.y - r).arc(sel.x, sel.y, r, -Math.PI / 2, -Math.PI / 2 + v * Math.PI * 2).stroke({ color: col, width: 3, alpha: 0.9, cap: 'round' });
       }
@@ -1537,9 +1538,9 @@ export class SanctuaryView {
     const otherFish = this.save.creatures.filter((c) => c.tank !== this.activeTankId).length;
     const gatherBtn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="gather"]')!;
     gatherBtn.hidden = otherFish === 0;
-    if (otherFish > 0) gatherBtn.textContent = `🐠 Gather All (${otherFish})`;
+    if (otherFish > 0) gatherBtn.innerHTML = `${icon('gather')}<span>Gather all (${otherFish})</span>`;
     const nightBtn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="night"]')!;
-    nightBtn.textContent = this.nightMode ? '☀ Day Light' : '🌙 Night Glow';
+    nightBtn.innerHTML = this.nightMode ? `${icon('sun')}<span>Daylight</span>` : `${icon('moon')}<span>Night glow</span>`;
   }
 
   private socketOccupied(sk: DecorSocket, ignoreId?: DecorId): boolean {
@@ -1611,7 +1612,7 @@ export class SanctuaryView {
     if (!show) return;
     const pct = this.cleanPercent();
     this.scrubBarEl.innerHTML = `
-      <span>🧽 ${this.algae.length ? 'Glass Cleanliness' : 'The glass is spotless'}</span>
+      <span>${icon('scrub')} ${this.algae.length ? 'Clean glass' : 'The glass is spotless'}</span>
       <div class="sanct-scrub-track"><i style="width:${pct}%"></i></div>
       <strong>${pct}%</strong>
     `;
@@ -1649,14 +1650,14 @@ export class SanctuaryView {
   }
 
   private renderTreatTray(): void {
-    const opts: { id: TreatKind; label: string; tip: string }[] = [
-      { id: 'flakes', label: '🌾 Kelp Flakes', tip: 'Everyday meal for all species' },
-      { id: 'growth', label: '🌱 Growth Pellets', tip: 'Helps young creatures grow faster' },
-      { id: 'shimmer', label: '✨ Shimmer Spores', tip: 'Boosts Radiant & rare breeding odds' },
-      { id: 'mineral', label: '🪨 Mineral Grit', tip: 'Triggers bonus material output' },
+    const opts: { id: TreatKind; icon: string; label: string; tip: string }[] = [
+      { id: 'flakes', icon: 'flakes', label: 'Kelp flakes', tip: 'The everyday meal' },
+      { id: 'growth', icon: 'growth', label: 'Growth pellets', tip: 'Young creatures grow faster (once every 90 s each)' },
+      { id: 'shimmer', icon: 'shimmer', label: 'Shimmer spores', tip: 'Better odds of rare young for a while (once every 90 s each)' },
+      { id: 'mineral', icon: 'grit', label: 'Mineral grit', tip: 'Grown creatures make their next material sooner (once every 90 s each)' },
     ];
     this.trayEl.innerHTML = opts.map((o) =>
-      `<button type="button" class="sanct-chip ${this.treat === o.id ? 'on' : ''}" data-treat="${o.id}" title="${o.tip}">${o.label}</button>`
+      `<button type="button" class="sanct-chip ${this.treat === o.id ? 'on' : ''}" data-treat="${o.id}" title="${o.tip}">${icon(o.icon)}<span>${o.label}</span></button>`
     ).join('');
   }
 
@@ -1708,7 +1709,7 @@ export class SanctuaryView {
     const rows = SPECIES_ORDER.map((sp) => {
       const pair = chosenPair(this.save!, this.activeTankId!, sp);
       if (!pair) return '';
-      return `<span class="sanct-lure-stat">💞 <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: egg in about ${breedMinutes(this.save!, this.activeTankId!, sp, hatch)} min</span>`;
+      return `<span class="sanct-lure-stat">${icon('breed')} <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: egg in about ${breedMinutes(this.save!, this.activeTankId!, sp, hatch)} min</span>`;
     }).filter(Boolean);
     this.trayEl.innerHTML = rows.length ? rows.join('') : '<div class="sanct-tray-empty">No courting pairs yet.</div>';
   }
@@ -1720,7 +1721,7 @@ export class SanctuaryView {
     const knows = here.filter((c) => (c.bond ?? 0) >= KNOWS_KESTREL).length;
     const ready = here.filter((c) => playWait(this.save!, c) <= 0).length;
     this.trayEl.innerHTML = here.length
-      ? `<span class="sanct-lure-stat">♥ <b>${knows}</b> of ${here.length} know Kestrel</span><span class="sanct-lure-stat">🎣 <b>${ready}</b> ready to play</span>`
+      ? `<span class="sanct-lure-stat">♥ <b>${knows}</b> of ${here.length} know Kestrel</span><span class="sanct-lure-stat">${icon('lure')} <b>${ready}</b> ready to play</span>`
       : '<div class="sanct-tray-empty">No one here to play with yet.</div>';
   }
 
@@ -1793,7 +1794,7 @@ export class SanctuaryView {
       ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
       ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">${playWait(this.save, c) > 0 ? `Resting after play (${playWait(this.save, c)} s)` : 'Ready to play'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
       <div class="sanct-insp-btns">
-        <button type="button" class="sanct-chip" data-act="treat">🍤 Hand-Feed Treat</button>
+        <button type="button" class="sanct-chip" data-act="treat">${icon('treat')}<span>Hand-feed a treat</span></button>
       </div>
     `;
   }
@@ -1969,7 +1970,7 @@ export class SanctuaryView {
             this.shineSweep = 1;
             sparkleTank(this.save, this.activeTankId);
             this.spawnPops(this.cssW * 0.5, this.cssH * 0.45, 28, 0xffe490);
-            this.hooks.onToast('✨ Sparkling clean! The water will stay clean twice as long for 10 minutes.');
+            this.hooks.onToast('Sparkling clean! The water will stay clean twice as long for 10 minutes.');
             this.hooks.onSound('pickup');
           }
           this.hooks.onSave();
@@ -2037,7 +2038,7 @@ export class SanctuaryView {
           const res = warmEggInTank(this.save, sw.data.id);
           if (res.hatched && res.egg) {
             this.spawnPops(sw.x, sw.y - 8, 22, 0x9ef5d0);
-            this.hooks.onToast(`🎉 A young ${SPECIES[res.egg.species].name.toLowerCase()} hatched right in the Sanctuary!`);
+            this.hooks.onToast(`A young ${SPECIES[res.egg.species].name.toLowerCase()} hatched right in the Sanctuary!`);
             this.hooks.onSound('pickup');
           } else {
             this.spawnPops(sw.x, sw.y - 6, 9, 0xffe28a);
@@ -2078,7 +2079,7 @@ export class SanctuaryView {
             const cy = Math.min(this.cssH * 0.62, firstSw ? (firstSw.y + sw.y) / 2 : sw.y);
             this.courtship = { idA: firstSw?.data.id ?? sw.data.id, idB: sw.data.id, cx, cy, t: 0, dur: 2.3 };
             this.spawnPops(cx, cy, 16, 0xffb8c6);
-            this.hooks.onToast(`💞 ${creatureName(firstSw?.data ?? sw.data)} and ${creatureName(sw.data)} are courting. Their ${SPECIES[res.species].eggName} will be laid here in about ${res.minutes} min.`);
+            this.hooks.onToast(`${creatureName(firstSw?.data ?? sw.data)} and ${creatureName(sw.data)} are courting. Their ${SPECIES[res.species].eggName} will be laid here in about ${res.minutes} min.`);
             this.hooks.onSound('pickup');
             this.hooks.onSave();
             this.syncTankContents(true);

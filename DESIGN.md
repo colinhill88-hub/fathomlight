@@ -54,6 +54,10 @@ The look is weathered, realistic hardware set in painterly water. The screenshot
 
 **Originality rules.** Every design must be original. Use no brick, stud or minifigure shapes and no toy-like plastic look. Use no trademarked names. Copy no creature, vehicle, building or character design from Subnautica, The Abyss or any other game or film.
 
+### The interface (Colin, Nov 29, 2026)
+
+Total minimalism, with a Swedish influence. The painted world is the only ornament; the interface stays out of its way. Flat, quiet panels with one hairline and one soft shadow; the system sans in sentence case; one filled main action and outlined everything else; line icons, never emoji; a muted palette (warm off-white text, pale sand accent, sage for good, clay for needs care); generous space. No frames, textures, glows or brass in the UI itself: brass and paint belong to the world.
+
 ## Platform and tech
 
 The game is a 2D side-view web app, so one build runs on Colin's iPhone 16 Pro, his iPad and his gaming PC (RTX 5080) from a single link.

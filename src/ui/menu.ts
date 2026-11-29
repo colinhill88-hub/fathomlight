@@ -1,5 +1,8 @@
 import { describeSave, exportSaveCode, hasBackup, importSave, readSaveCode, restoreBackup, SaveData } from '../game/state';
 
+/** The painted title backdrop, if it has been made (src/art/title_backdrop.webp); the game works without it. */
+const TITLE_BACKDROP = Object.values(import.meta.glob('../art/title_backdrop.webp', { eager: true, query: '?url', import: 'default' }))[0] as string | undefined;
+
 /**
  * Milestone 12: the menus.
  *
@@ -141,6 +144,8 @@ export class Menus {
         this.deps.openSettings();
       }
     });
+    // The optional painted title backdrop (docs/art/prompts/ui-minimal.md), under the vignette.
+    if (TITLE_BACKDROP) t.style.setProperty('--title-art', `url("${TITLE_BACKDROP}")`);
     document.body.appendChild(t);
     document.body.classList.add('title-up');
     this.title = t;

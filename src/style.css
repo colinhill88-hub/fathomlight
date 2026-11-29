@@ -7831,3 +7831,566 @@ body.kin-singing #europa-hud { display: none; }
   opacity: 0.75;
   font-size: 0.92em;
 }
+
+/* ======================================================================
+   Minimal UI (Colin, Nov 29, 2026): "total minimalism, Swedish influence".
+   The painted world is the only ornament. The interface is quiet:
+   - one clean sans (the system face), sentence case, no tracking games;
+   - flat surfaces: one tone, one hairline, one soft shadow; no gradients,
+     glows, bevels, inner highlights or rivets;
+   - a calm palette: warm off-white text, muted grey, one pale sand accent,
+     sage for "good" and clay for "needs care";
+   - one button shape: flat, 8px corners; the main action is filled, the rest
+     are outlined; selected things are a light fill, not a glow;
+   - line icons, never emoji; generous space.
+   This block comes last on purpose: it overrides the older layers above.
+   ====================================================================== */
+:root {
+  --m-surface: rgba(18, 24, 26, 0.9);
+  --m-surface-solid: #161d20;
+  --m-raise: rgba(255, 255, 255, 0.04);
+  --m-hover: rgba(255, 255, 255, 0.07);
+  --m-select: rgba(236, 232, 223, 0.14);
+  --m-line: rgba(255, 255, 255, 0.09);
+  --m-line-strong: rgba(255, 255, 255, 0.18);
+  --m-text: #ece8df;
+  --m-dim: rgba(236, 232, 223, 0.58);
+  --m-faint: rgba(236, 232, 223, 0.38);
+  --m-accent: #d8c9a6;
+  --m-good: #a9c7a1;
+  --m-bad: #dc9a7e;
+  --m-radius: 12px;
+  --m-radius-sm: 8px;
+  --m-shadow: 0 10px 34px rgba(0, 0, 0, 0.32);
+  /* The older layers read these tokens too. */
+  --ui-text: var(--m-text);
+  --ui-dim: var(--m-dim);
+  --ui-line: var(--m-line);
+  --ui-brass: var(--m-accent);
+  --ui-brass-hi: var(--m-text);
+  --ui-brass-line: var(--m-line-strong);
+  --ui-accent: var(--m-accent);
+  --ui-lime: var(--m-good);
+  --ui-panel-bg: var(--m-surface);
+  --ui-bg: var(--m-surface);
+  --ui-shadow: var(--m-shadow);
+}
+
+/* ---- Surfaces ---- */
+.title-card,
+.pause-card,
+.code-card,
+.fk-card,
+.ex-card,
+.pw-card,
+.cc-card,
+#zone-map .zm-card,
+#read-panel .read-card,
+#care-panel,
+#dock-panel,
+#station-panel,
+#rates-panel,
+#settings-panel,
+#ctl-helper,
+#build-bar,
+#build-title,
+#build-info,
+#inventory,
+#suit-bar,
+#jar-chip,
+#sub-chip,
+#depth-chip,
+.toast,
+#banner,
+#linnea-say,
+#sanctuary-hud .sanct-title-card,
+#sanctuary-hud .sanct-toolbar,
+#sanctuary-hud .sanct-tray,
+#sanctuary-hud .sanct-inspector,
+#sanctuary-hud .sanct-scrub-meter,
+#sanctuary-hud .sanct-lock-plaque,
+#coldtank-hud .sanct-title-card,
+#coldtank-hud .sanct-toolbar,
+#coldtank-hud .sanct-inspector {
+  background: var(--m-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--m-line) !important;
+  border-image: none !important;
+  box-shadow: var(--m-shadow) !important;
+  color: var(--m-text);
+  text-shadow: none !important;
+}
+.title-card,
+.pause-card,
+.code-card,
+.fk-card,
+.ex-card,
+.pw-card,
+.cc-card,
+#zone-map .zm-card,
+#read-panel .read-card,
+#care-panel,
+#dock-panel,
+#station-panel,
+#rates-panel,
+#settings-panel {
+  border-radius: var(--m-radius) !important;
+}
+/* Small HUD pieces and bars: tighter corners, no shadow. */
+#inventory,
+#suit-bar,
+#jar-chip,
+#sub-chip,
+#depth-chip,
+#sanctuary-hud .sanct-title-card,
+#sanctuary-hud .sanct-toolbar,
+#sanctuary-hud .sanct-tray,
+#sanctuary-hud .sanct-scrub-meter,
+#coldtank-hud .sanct-title-card,
+#coldtank-hud .sanct-toolbar,
+#ctl-helper,
+#build-title,
+#build-info {
+  border-radius: var(--m-radius-sm) !important;
+  box-shadow: none !important;
+}
+/* Cards inside panels: a faint raise, no frame. */
+#care-panel .care-hero,
+#care-panel .habitat-care,
+#care-panel .harmony-bar,
+#care-panel .care-sec,
+#care-panel .tab.care-tile,
+#care-panel .hero-pic,
+#care-panel .tab.care-tile .tile-pic,
+.fk-card .fk-item,
+.pw-card .pw-stage,
+.pw-card section,
+#station-panel .mod,
+#dock-panel .mod {
+  background: var(--m-raise) !important;
+  background-image: none !important;
+  border: 1px solid var(--m-line) !important;
+  box-shadow: none !important;
+}
+
+/* ---- Type ---- */
+.title-card h1,
+#contact h1,
+.pause-card h2,
+.fk-head h2,
+.pw-head h2,
+.ex-head h2,
+.rates-head h2,
+#read-panel .read-card h2,
+#settings-panel h2,
+#hud .panel h2,
+#zone-map .zm-head b,
+#care-panel .care-head b,
+#care-panel .hero-meta h3,
+#dock-panel .care-head b,
+#station-panel .care-head b,
+#build-title,
+.sanct-eyebrow,
+.reward-name {
+  color: var(--m-text) !important;
+  text-shadow: none !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-weight: 600 !important;
+}
+.fk-head h2,
+.pw-head h2,
+.ex-head h2,
+.rates-head h2,
+#read-panel .read-card h2,
+#zone-map .zm-head b,
+#care-panel .care-head b,
+#dock-panel .care-head b,
+#station-panel .care-head b {
+  font-size: 17px !important;
+}
+.pause-card h2 {
+  font-size: 20px !important;
+}
+#settings-panel h2,
+#hud .panel h2 {
+  font-size: 13px !important;
+  color: var(--m-dim) !important;
+  border-bottom: 0 !important;
+}
+.sanct-eyebrow {
+  font-size: 13px !important;
+}
+#care-panel .care-head b {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Small section labels: quiet uppercase, the one place for tracking. */
+#care-panel h4,
+.fk-card h3,
+.pw-card h3,
+.ex-card h3,
+#station-panel h3,
+#dock-panel h3,
+.fk-sec-title,
+.pw-label {
+  color: var(--m-faint) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase;
+  text-shadow: none !important;
+}
+small,
+.pause-note,
+.title-foot,
+.title-save,
+.pw-sub,
+.title-tag {
+  color: var(--m-dim);
+}
+/* Headers: a plain hairline beneath. */
+.fk-head,
+.pw-head,
+.ex-head,
+.rates-head,
+#zone-map .zm-head,
+#care-panel .care-head,
+#dock-panel .care-head,
+#station-panel .care-head {
+  border-bottom: 1px solid var(--m-line) !important;
+  border-image: none !important;
+  box-shadow: none !important;
+  background: none !important;
+}
+
+/* ---- Buttons: one shape ---- */
+.title-buttons button,
+.pause-card button,
+.code-card button,
+.fk-card button,
+.ex-card button,
+.pw-card button,
+.cc-card button,
+#read-panel .read-card button,
+#care-panel button,
+#dock-panel button,
+#station-panel button,
+#rates-panel button,
+#settings-panel button,
+#hud button,
+#build-ui button,
+#sanctuary-hud button,
+#coldtank-hud button,
+#care-panel select,
+#station-panel select {
+  background: transparent !important;
+  background-image: none !important;
+  border: 1px solid var(--m-line-strong) !important;
+  border-radius: var(--m-radius-sm) !important;
+  box-shadow: none !important;
+  color: var(--m-text) !important;
+  text-shadow: none !important;
+  font-weight: 500;
+  filter: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.title-buttons button small,
+#care-panel button small,
+#station-panel button small {
+  color: var(--m-dim) !important;
+}
+/* Selected and toggled: a light fill. */
+.fk-card button.on,
+.fk-card [aria-selected='true'],
+#care-panel button.on,
+#care-panel .tab.care-tile.on,
+#station-panel button.on,
+#build-ui button.on,
+#build-ui button[aria-pressed='true'],
+#hud button[aria-pressed='true'],
+#sanctuary-hud .sanct-tool.active,
+#sanctuary-hud .sanct-chip.on,
+#sanctuary-hud .sanct-btn.active,
+#coldtank-hud .sanct-btn.active {
+  background: var(--m-select) !important;
+  border-color: rgba(236, 232, 223, 0.42) !important;
+  color: var(--m-text) !important;
+}
+/* The one main action: filled. */
+.title-buttons button.primary,
+.pause-card button.primary,
+#care-panel .acts .big,
+.fk-card button.primary,
+.pw-card button.primary,
+.ex-card button.primary {
+  background: var(--m-text) !important;
+  border-color: var(--m-text) !important;
+  color: #161d20 !important;
+  font-weight: 600;
+}
+.title-buttons button.primary small,
+#care-panel .acts .big small {
+  color: rgba(22, 29, 32, 0.6) !important;
+}
+#care-panel .acts .armed {
+  border-color: var(--m-bad) !important;
+  color: var(--m-bad) !important;
+}
+@media (hover: hover) {
+  .title-buttons button:not(:disabled):hover,
+  .pause-card button:not(:disabled):hover,
+  .code-card button:not(:disabled):hover,
+  .fk-card button:not(:disabled):hover,
+  .ex-card button:not(:disabled):hover,
+  .pw-card button:not(:disabled):hover,
+  #care-panel button:not(:disabled):hover,
+  #dock-panel button:not(:disabled):hover,
+  #station-panel button:not(:disabled):hover,
+  #settings-panel button:not(:disabled):hover,
+  #hud button:not(:disabled):hover,
+  #build-ui button:not(:disabled):hover,
+  #sanctuary-hud button:not(:disabled):hover,
+  #coldtank-hud button:not(:disabled):hover {
+    background: var(--m-hover) !important;
+    border-color: rgba(236, 232, 223, 0.36) !important;
+    transform: none !important;
+  }
+  .title-buttons button.primary:not(:disabled):hover,
+  .pause-card button.primary:not(:disabled):hover,
+  #care-panel .acts .big:not(:disabled):hover {
+    background: #ffffff !important;
+    border-color: #ffffff !important;
+  }
+}
+button:disabled {
+  opacity: 0.4;
+}
+button:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--m-accent) !important;
+  outline-offset: 2px;
+}
+
+/* ---- One close button: a quiet cross ---- */
+.x,
+.fk-close,
+.pw-close,
+#care-panel .x,
+.rates-head [data-act='close'],
+.sanct-insp-x {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  flex: 0 0 auto;
+  display: inline-grid !important;
+  place-items: center;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--m-dim) !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+}
+@media (hover: hover) {
+  .x:hover,
+  .fk-close:hover,
+  .pw-close:hover,
+  .rates-head [data-act='close']:hover,
+  .sanct-insp-x:hover {
+    background: var(--m-hover) !important;
+    color: var(--m-text) !important;
+  }
+}
+
+/* ---- Pills, chips and status: flat, muted colour ---- */
+#care-panel .note-pills li,
+#care-panel .care-pill,
+#care-panel .rtag,
+#care-panel .filters button,
+#sanctuary-hud .sanct-chip,
+.pw-card .pw-chip,
+.fk-card .fk-tag {
+  background: transparent !important;
+  border: 1px solid var(--m-line-strong) !important;
+  box-shadow: none !important;
+  color: var(--m-dim) !important;
+  text-shadow: none !important;
+  border-radius: 999px !important;
+}
+#care-panel .note-pills li.good,
+#care-panel .care-pill.on,
+.good {
+  color: var(--m-good) !important;
+  border-color: rgba(169, 199, 161, 0.35) !important;
+}
+#care-panel .note-pills li.bad,
+#care-panel .care-pill.off,
+.bad {
+  color: var(--m-bad) !important;
+  border-color: rgba(220, 154, 126, 0.35) !important;
+}
+#care-panel .track,
+.sanct-scrub-track {
+  background: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+}
+#care-panel .track i,
+.sanct-scrub-track i {
+  background: var(--m-accent) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  border-radius: 999px !important;
+}
+
+/* ---- Icons ---- */
+.ui-icon {
+  width: 1.15em;
+  height: 1.15em;
+  flex: 0 0 auto;
+  vertical-align: -0.2em;
+  opacity: 0.85;
+}
+#sanctuary-hud button,
+#coldtank-hud button,
+#sanctuary-hud .sanct-lure-stat,
+#sanctuary-hud .sanct-lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---- The title screen: a word and three choices ---- */
+#title-screen {
+  background: radial-gradient(ellipse at 50% 45%, rgba(10, 20, 24, 0.25), rgba(6, 10, 12, 0.82) 75%) !important;
+}
+.title-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 24px !important;
+}
+.title-card h1 {
+  font-size: clamp(34px, 5.6vw, 60px) !important;
+  font-weight: 300 !important;
+  letter-spacing: 0.32em !important;
+  text-transform: uppercase !important;
+  margin-right: -0.32em;
+}
+.title-card h1::after {
+  display: none !important;
+}
+.title-card .title-tag {
+  font-size: 14px;
+  margin: 14px 0 30px !important;
+}
+.title-buttons {
+  gap: 10px !important;
+}
+.title-buttons button {
+  min-height: 44px;
+}
+
+/* ---- Toasts ---- */
+.toast {
+  border-radius: var(--m-radius-sm) !important;
+  font-weight: 500;
+}
+.toast::before,
+.toast::after {
+  display: none !important;
+}
+
+/* ---- Rings and stars in the muted palette ---- */
+.sanct-stars,
+#care-panel .h-stars {
+  color: var(--m-accent) !important;
+  text-shadow: none !important;
+}
+#title-screen {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(8, 16, 19, 0.55), rgba(5, 9, 11, 0.9) 75%),
+    var(--title-art, none) center / cover no-repeat !important;
+}
+
+.title-card .title-tag,
+.title-card .title-foot,
+.title-card .title-save {
+  color: var(--m-dim) !important;
+}
+.title-card .title-foot {
+  color: var(--m-faint) !important;
+}
+
+/* ---- Minimal HUD ---- */
+#hud button,
+#build-ui button {
+  background: var(--m-surface) !important;
+  border-color: var(--m-line) !important;
+}
+#inventory .chip {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#suit-bar .track {
+  background: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none !important;
+}
+#suit-bar .track i {
+  background: var(--m-text) !important;
+  box-shadow: none !important;
+}
+#ctl-helper .ctl,
+#ctl-helper.skin-sonar .ctl,
+#ctl-helper.skin-sonar .ctl.ctx {
+  background: transparent !important;
+  border: 1px solid var(--m-line) !important;
+  box-shadow: none !important;
+  color: var(--m-text) !important;
+}
+#ctl-helper .ctl.ctx,
+#ctl-helper.skin-sonar .ctl.ctx .lbl,
+#ctl-helper .lbl {
+  color: var(--m-text) !important;
+  text-shadow: none !important;
+}
+#ctl-helper kbd,
+#ctl-helper .ctx kbd {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--m-text) !important;
+  text-shadow: none !important;
+}
+#ctl-helper em,
+#ctl-helper .caps {
+  color: var(--m-faint) !important;
+}
+#ctl-helper svg {
+  color: var(--m-dim);
+}
+#care-panel .care-pill,
+.pw-code,
+.fk-code,
+.sanct-lock-tag {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+.fk-code,
+.pw-code {
+  background: transparent !important;
+  border: 1px solid var(--m-line-strong) !important;
+  color: var(--m-dim) !important;
+  box-shadow: none !important;
+  border-radius: 4px !important;
+  font-weight: 500 !important;
+}

@@ -6,7 +6,7 @@
 
 /** The ring's colour: green when content, gold when settled or restless, red when unhappy. */
 export function happyColour(v: number): string {
-  return v >= 0.85 ? '#b8ec5a' : v >= 0.5 ? '#e8c25a' : '#f06a4e';
+  return v >= 0.85 ? '#a9c7a1' : v >= 0.5 ? '#d8c9a6' : '#dc9a7e';
 }
 
 /** An inline SVG ring, `size` px across, filled to `v` (0..1), with the percentage inside when `label` is set. */

@@ -577,7 +577,9 @@ export class CareMode {
     }
     const armed = Date.now() - this.releaseArmed < 3000;
     const capacity = tankCapacity(layout, this.tankId, save);
-    const feed = '<button type="button" class="big" data-act="feed">Feed kelp flakes <small>1 fibre</small></button>';
+    // Inside the Grand Sanctuary view the tank has its own Feed tool and Harmony stars, so the console leaves them out.
+    const inTank = document.body.classList.contains('sanctuary-open');
+    const feed = inTank ? '' : '<button type="button" class="big" data-act="feed">Feed kelp flakes <small>1 fibre</small></button>';
     const clean = '<button type="button" data-act="clean">Clean tank</button>';
     // Phase 21: routine feeding and cleaning of every tank in one press, once there are several.
     const all = tanks(layout).length > 1 ? '<button type="button" data-act="care-all" title="Feed every hungry tank (1 kelp fibre each) and scrub every tank">Care for all</button>' : '';
@@ -624,9 +626,9 @@ export class CareMode {
       : '';
       const decorHtml = this.decorRow();
     const html = `
-      <div class="care-head"><b>${livingBases ? `Habitat Console · ${this.code()}` : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${capacity >= 999 ? `${list.length} here` : `${list.length}/${capacity}`} · ${powered ? 'powered' : 'no power'}</span>
+      <div class="care-head"><b>${livingBases ? 'Habitat console' : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${livingBases ? `${this.code()} · ` : ''}${capacity >= 999 ? `${list.length} here` : `${list.length}/${capacity}`}${powered ? '' : ' · no power'}</span>
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>
-      ${harmBanner}
+      ${inTank ? '' : harmBanner}
       ${overview}
       <section class="care-sec">
         ${chips}

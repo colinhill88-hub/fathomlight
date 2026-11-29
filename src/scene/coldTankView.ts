@@ -1,4 +1,5 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { icon } from '../ui/icons';
 import { drawBellwing } from './bellwing';
 import { europaArt } from '../art/europaArt';
 import {
@@ -122,13 +123,13 @@ export class ColdTankView {
     this.hud.innerHTML = `
       <div class="sanct-top">
         <div class="sanct-title-card">
-          <div class="sanct-eyebrow">COLD TANK CT-1 · EUROPA</div>
+          <div class="sanct-eyebrow">Cold tank CT-1 · Europa</div>
           <div class="sanct-stats" data-role="stats"></div>
         </div>
         <div class="sanct-actions">
-          <button type="button" class="sanct-btn" data-act="feed" title="Feed the tank: a frost frond from the hab's stores">🌿 Feed</button>
-          <button type="button" class="sanct-btn" data-act="chill" title="Chill the tank: a rime crystal from the hab's stores">❄ Chill</button>
-          <button type="button" class="sanct-btn sanct-close" data-act="close" title="Back to the hab (Esc)">✕ Exit</button>
+          <button type="button" class="sanct-btn" data-act="feed" title="Feed the tank: a frost frond from the hab's stores">${icon('flora')}<span>Feed</span></button>
+          <button type="button" class="sanct-btn" data-act="chill" title="Chill the tank: a rime crystal from the hab's stores">${icon('chill')}<span>Chill</span></button>
+          <button type="button" class="sanct-btn sanct-close" data-act="close" title="Back to the hab (Esc)">${icon('exit')}<span>Exit</span></button>
         </div>
       </div>
       <div class="sanct-inspector" data-role="inspector" hidden></div>
