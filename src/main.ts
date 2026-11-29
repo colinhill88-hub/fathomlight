@@ -228,6 +228,10 @@ import {
   ventNeeds,
   rekindle,
   KIN_GATES,
+  BEACON_AT,
+  HOP_COST,
+  hopPetrel,
+  openCrack,
   CRYSTALS,
   CRYSTAL_R,
   CRYSTAL_GATE,
@@ -239,7 +243,7 @@ import {
   ringNote,
   hearMemory,
 } from './game/europa';
-import { ABYSS, BRINE_POOLS, caveAir, ceilY, DEAD_VENTS, EUROPA_W, europaSolid, inCaverns, FLOE_X0, FLOES, HEARTH, inBlackWater, inWarmDeep, floorY, habAir, habSpawn, ICE_WALL_X, inPassage, LANDER, OPEN, openToSky, setEuropaBroken, SKYLIGHT } from './world/europaTerrain';
+import { ABYSS, BRINE_POOLS, caveAir, ceilY, DEAD_VENTS, EUROPA_W, europaSolid, inCaverns, inPlumeField, plumeAt, plumeEruption, PLUME_PERIOD, FLOE_X0, FLOES, HEARTH, inBlackWater, inWarmDeep, floorY, habAir, habSpawn, ICE_WALL_X, inPassage, LANDER, OPEN, openToSky, setEuropaBroken, SKYLIGHT } from './world/europaTerrain';
 import { PETREL_X } from './world/petrelView';
 import { ExchangePanel } from './ui/exchange';
 import { readyContractCount, recordContractEvent } from './game/contracts';
@@ -793,6 +797,31 @@ async function boot(): Promise<void> {
   let euHooks: EuropaBaseHooks | null = null;
   let euFitSig = '';
   let euExitPending: 'hab' | 'moonpool' | null = null;
+  /** Biome 5: the plume eruption that last scalded Kestrel (so each one only stings once). */
+  let euScalded = '';
+  /** The Petrel's hop (biome 5): between the hab and the landing beacon in the plume fields. */
+  function hopTo(dest: 'hab' | 'beacon'): void {
+    const why = hopPetrel(save);
+    if (why) return hud.toast(why, 'warn');
+    europaPanel.close();
+    if (inside === 'europa') exitEuropaBase('hab');
+    const r = rayOf(save);
+    if (r.riding) dismountRay();
+    const to = dest === 'hab' ? habSpawn() : { x: BEACON_AT.x + 90, y: BEACON_AT.y + 140 };
+    diver.x = to.x;
+    diver.y = to.y;
+    diver.vx = diver.vy = 0;
+    // Your ray comes along, if it trusts you (it rides in the Petrel's moon pool).
+    if (rayTrusts(save)) {
+      r.x = to.x - 160;
+      r.y = to.y + 60;
+    }
+    camCX = diver.x;
+    camCY = diver.y;
+    sound.clip();
+    hud.toast(dest === 'hab' ? 'The Petrel lifts off the ice, hops back over the shelf and sets down over the bore shaft.' : 'The Petrel lifts off over the shaft, crosses the ice in one long hop, and sets down beside the beacon in the plume fields.', 'big');
+    persist();
+  }
   /** Biome 4: which singing crystals Kestrel is inside now, and how far along each seal's tune he is. */
   const euCrystalIn = new Set<number>();
   const euTune: Partial<Record<'s1' | 's2', number>> = {};
@@ -5408,6 +5437,7 @@ async function boot(): Promise<void> {
       persist();
     },
     openTank: () => openColdTank(),
+    hop: () => hopTo('beacon'),
     placeBase: (kind: BaseKind, gx: number, gy: number) => {
       const why = placeBase(save, kind, gx, gy);
       if (why) {
@@ -5955,6 +5985,33 @@ async function boot(): Promise<void> {
       setTimeout(() => hud.showReading(EUROPA_LOG.eu_caverns.name, EUROPA_LOG.eu_caverns.text, 'Air has gathered under the Hall of Echoes’ vault.'), 3600);
       persist();
     }
+    // Biome 5: first time into the plume fields.
+    if (inPlumeField(at.x) && !e.scans.includes('eu_plumes')) {
+      e.scans.push('eu_plumes');
+      grant(major('ship', 'A new place', 'The plume fields', 'Where Europa breathes out into space.', 'choir'));
+      setTimeout(() => hud.showReading(EUROPA_LOG.eu_plumes.name, EUROPA_LOG.eu_plumes.text, 'The fissures above the vents are open to the sky: you can breathe there between eruptions.'), 3600);
+      persist();
+    }
+    // Biome 5: an erupting plume throws whoever is in its column up toward the sky, and scalds the suit once.
+    {
+      const p = plumeAt(at.x, at.y);
+      const k = p ? plumeEruption(p, save.playSeconds) : -1;
+      if (p && k >= 0) {
+        if (ray.riding) {
+          const ny = ray.y - 620 * dt;
+          if (!europaSolid(ray.x, ny)) ray.y = ny;
+          diver.y = ray.y - 52;
+        } else diver.vy = Math.min(diver.vy, -560);
+        const cycle = `${p.id}:${Math.floor((save.playSeconds + p.phase) / PLUME_PERIOD)}`;
+        if (euScalded !== cycle) {
+          euScalded = cycle;
+          save.suit = Math.max(0.2, save.suit - 0.12);
+          sound.clamps(true);
+          hud.toast(ray.riding ? 'The plume erupts under you: your ray is thrown up the column, and the scalding water stings through your suit.' : 'The plume erupts: scalding water throws you up the column! Cross between eruptions.', 'warn');
+        }
+      }
+    }
+
     // Biome 4: swimming through a singing crystal rings its note; in the tune's order, the seal opens.
     CRYSTALS.forEach((c, i) => {
       const inside = Math.hypot(at.x - c.x, at.y - c.y) < CRYSTAL_R;
@@ -5963,7 +6020,7 @@ async function boot(): Promise<void> {
         euCrystalIn.add(i);
         audio.bell({ freq: CRYSTAL_HZ[c.note], gain: 0.18, decay: 2.2, bus: 'sfx' });
         europaScene.ringCrystal(i);
-        if (c.seal === 'mouth' || sealOpen(save, c.seal)) return;
+        if (sealOpen(save, c.seal)) return;
         const before = euTune[c.seal] ?? 0;
         const r = ringNote(save, c.seal, before, c.note);
         euTune[c.seal] = r.progress;
@@ -6101,8 +6158,16 @@ async function boot(): Promise<void> {
             // Biome 4: a tune. Its notes stay lit on the glyph.
             const words = g.tune.notes.map((n) => NOTE_NAMES[n]).join(', ');
             hud.showReading('A tune in the crystal', g.text, `The tune: ${words}. Its colours stay lit on the glyph. Swim through the crystals in that order.`);
+          } else if (g.id === 'plumes') {
+            grant(major('fragment', 'The oldest glyph', 'How the Choir left', 'On a plume, as seeds of song, to the warm blue world. The kin are still waiting for it to answer.', 'choir'));
+            hud.showReading('The oldest glyph', g.text, 'The kin have waited a very long time for the Choir to answer.');
           } else if (g.id === 'memory') {
             hearMemory(save);
+            // The song cracks the chamber's far wall: the way on, to the plume fields.
+            if (openCrack(save)) {
+              setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
+              setTimeout(() => hud.toast('As the song ends, the far wall of the chamber cracks from floor to roof, and warm water pours through.', 'big'), 4200);
+            }
             grant(major('fragment', 'The kin remember', 'Where the Choir came from', 'And the way they came: the plumes, where Europa breathes out into space.', 'choir'));
             hud.showReading('The kin’s memory', g.text, 'Next: the plume fields, where Europa’s water rises through the ice.');
           }
@@ -6211,6 +6276,14 @@ async function boot(): Promise<void> {
         };
       else rideInfo = 'A wall of clear, ringing ice. Something behind it hums, too faint to answer. The kin might know it.';
     }
+    // Biome 5: the landing beacon, floating in the third plume's crater: the Petrel hops you back to the hab.
+    if (e.built.includes('beacon') && near(BEACON_AT.x, BEACON_AT.y, 170))
+      act = {
+        key: 'hop-hab',
+        label: `Signal the Petrel: hop back to the hab (${HOP_COST.brine} brine salt for fuel)`,
+        seconds: 0.8,
+        done: () => hopTo('hab'),
+      };
     // The crystal gate (the resonator): the hab and the caverns' Hall of Echoes.
     if (e.built.includes('resonator'))
       for (const [from, to] of [
@@ -7209,6 +7282,7 @@ async function boot(): Promise<void> {
   // For automated checks: lets a test drive the diver without real touches.
   (window as unknown as { __fathom: unknown }).__fathom = {
     propArt: () => getPropArt(),
+    hopTo: (d: 'hab' | 'beacon') => hopTo(d),
     enterEuropaBase,
     exitEuropaBase,
     euHooks: () => euHooks,

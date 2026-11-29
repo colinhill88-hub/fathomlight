@@ -25,7 +25,9 @@ export type EuropaArtKey =
   | 'inside_hab' | 'inside_corridor' | 'inside_workshop' | 'inside_greenhouse' | 'inside_tankroom' | 'inside_moonpool'
   | 'prop_console' | 'prop_bunk' | 'prop_hatch' | 'prop_jar'
   // Biome 4, the crystal caverns (Nov 29, 2026).
-  | 'caverns_bg' | 'caverns_mid' | 'caverns_fg' | 'bellwing' | 'bellwing_glow' | 'shard' | 'song_crystal' | 'song_seal' | 'resonator';
+  | 'caverns_bg' | 'caverns_mid' | 'caverns_fg' | 'bellwing' | 'bellwing_glow' | 'shard' | 'song_crystal' | 'song_seal' | 'resonator'
+  // Biome 5, the plume fields (Nov 29, 2026).
+  | 'plumes_bg' | 'plumes_mid' | 'plumes_fg' | 'beacon';
 export type VoyageArtKey = 'dusk' | 'space' | 'moon' | 'ice';
 
 export interface EuropaArt {

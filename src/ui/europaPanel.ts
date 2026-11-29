@@ -1,4 +1,4 @@
-import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
@@ -20,6 +20,8 @@ export interface EuropaPanelDeps {
   makePart(part: EuropaPart, n: number): void;
   claimRequest(): void;
   openTank(): void;
+  /** Biome 5: hop the Petrel to the landing beacon in the plume fields. */
+  hop(): void;
   /** Place a base piece for KD-1 to weld; true if it went down. */
   placeBase(kind: BaseKind, gx: number, gy: number): boolean;
   sendPod(items: Partial<Record<MaterialId, number>>): void;
@@ -73,6 +75,7 @@ export class EuropaPanel {
       if (b.dataset.eu === 'wish') this.deps.claimRequest();
       if (b.dataset.eu === 'chill') this.deps.chillTank();
       if (b.dataset.eu === 'tank') return this.deps.openTank();
+      if (b.dataset.eu === 'hop') return this.deps.hop();
       if (b.dataset.eu === 'pick') this.picked = this.picked === b.dataset.id ? null : (b.dataset.id as BaseKind);
       if (b.dataset.eu === 'cell' && this.picked) {
         if (this.deps.placeBase(this.picked, Number(b.dataset.x), Number(b.dataset.y))) this.picked = null;
@@ -382,6 +385,9 @@ export class EuropaPanel {
         ${this.penRow(save)}
         ${rayRows}
         ${this.supplyRow(save)}
+        ${e.built.includes('beacon') ? `<li class="pw-stage now"><div class="pw-stage-head"><strong>Landing beacon <span class="pw-code">LB-1</span></strong></div>
+          <p class="pw-why">The beacon floats in a plume’s crater in the plume fields. The Petrel can hop you there over the ice, and back from beside the beacon.</p>
+          <div class="pw-recipe">${costText(save, HOP_COST)}<button type="button" class="eu-btn" data-eu="hop" ${canAfford(save, HOP_COST) ? '' : 'disabled'}>Hop to the plume fields</button></div></li>` : ''}
         <li class="pw-stage now">
           <div class="pw-stage-head"><strong>Fly home</strong><span class="pw-parts">${e.built.includes('still') ? 'Brine still fitted: half the fuel' : ''}</span></div>
           <p class="pw-why">The Choir core carries the Petrel out here for nothing, but going home takes fuel refined from Europa's brine and rime. It all grows back near the hab.</p>

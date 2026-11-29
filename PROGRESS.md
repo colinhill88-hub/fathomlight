@@ -4,6 +4,38 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa phase 5: the plume fields (Nov 29, 2026)
+
+Colin: "start phase 5." The roadmap's phase 5: "where Europa's water vents up through the ice to space. Surfacing out on the ice, the Petrel's platform on Europa, and a second landing site." The design details are proposals, easy to change.
+
+**Where:**
+- Hearing the kin's memory in the caverns' last chamber now cracks its far wall (a fourth seal, `crack`, opened by `openCrack`).
+- Beyond is biome 5, x 17980–21950 (the world is 22200 wide now): four hot vents under thin ice. The ice comes down low between them, with a tall cavity over each vent rising to a fissure open to the sky (somewhere to breathe).
+- Over the plume fields the ice is drawn thin, with a snowy top just above the water and the sky above it.
+
+**The hazard:**
+- Each vent erupts for 3.5 s of every 10, in turn (`plumeEruption`). It glows and shivers just before.
+- An eruption throws whoever is in its column (Kestrel, or Kestrel and the ray) up toward the sky, and stings the suit once per eruption (down to no less than 20%).
+- The cavities are crossed between eruptions.
+
+**The second landing site:**
+- A glyph between the first two vents teaches the **Landing beacon LB-1** (4 rime, 4 brine, 4 song shards and 2 salt bricks). It's welded at the hab, and no room is needed.
+- It then floats in the third vent's crater under the open sky.
+- From the hab console, "Hop to the plume fields" flies the Petrel over the ice to it. Beside the beacon, "Signal the Petrel" hops back. Each hop costs 1 brine salt of fuel (`hopPetrel`), and your ray comes along.
+
+**The story:** the oldest glyph, past the third vent, shows how the Choir left Europa: on a plume, as seeds of song, to the warm blue world. The kin stayed to keep a light burning for it, and are still waiting for it to answer. That sets up phase 7, Europa's ending.
+
+**Art and saves:**
+- Code-drawn: the chimneys, the rising shimmer, the eruptions, the geysers spouting out into space, and the beacon. The caverns' paintings stand in, tinted warm. Prompts: [europa-plumes.md](docs/art/prompts/europa-plumes.md).
+- Saves: `europa.caverns.seals` may now hold `crack`, and `beacon` is a new piece. Old saves load as before.
+
+**Checked:**
+- Typecheck, build and all five test scripts pass. `test-europa.mjs` checks:
+  - room to swim the whole field, fissures open to the sky, and eruptions lasting their share of the cycle;
+  - the world ending past the field, the crack opening only after the memory, and the beacon learned in the field and floating in open water;
+  - the hop's fuel.
+- In `vite preview`: the memory opened the crack, and an eruption threw Kestrel up and stung the suit. Also the geyser out of the fissure, the beacon's prompt, and the hop back to the hab.
+
 ### The Europa base's hulls, seen from inside (Colin, Nov 29, 2026)
 
 Colin: "it looks like you're standing inside a perfect rectangle box. The base pieces on Europa need the textures that we made with the exterior art around the perimeter, viewable from the inside. Just like we have on Earth."

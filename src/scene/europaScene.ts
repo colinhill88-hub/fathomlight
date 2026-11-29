@@ -4,8 +4,9 @@ import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, 
 import type { SaveData } from '../game/state';
 import { drawBellwing } from './bellwing';
 import { CavernsView, NOTE_COLOR } from './cavernsView';
+import { PlumesView } from './plumesView';
 import { mulberry32 } from '../rng';
-import { ABYSS, BRINE_POOLS, CAVERNS, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
+import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
 
 /**
  * Beyond Earth (Nov 27, 2026): Europa's first biome, "Under the ice", drawn in code.
@@ -279,7 +280,7 @@ export class RayView {
 }
 
 /** Where each painted zone's layers run, left to right (for their slide across the screen). */
-const ZONE_SPAN = { ice: [0, ICE_WALL_X], passage: [ICE_WALL_X, FLOE_X0], floes: [FLOE_X0, FLOE_X1], deep: [ABYSS.x0, ABYSS.x1], caverns: [CAVERNS.x0, CAVERNS.x1] } as const;
+const ZONE_SPAN = { ice: [0, ICE_WALL_X], passage: [ICE_WALL_X, FLOE_X0], floes: [FLOE_X0, FLOE_X1], deep: [ABYSS.x0, ABYSS.x1], caverns: [CAVERNS.x0, CAVERNS.x1], plumes: [PLUME_FIELD.x0, PLUME_FIELD.x1] } as const;
 
 export class EuropaScene {
   readonly view = new Container();
@@ -344,7 +345,9 @@ export class EuropaScene {
   private readonly glyphArt: Graphics[] = [];
   private readonly zoneBack = new Container();
   private readonly zoneFront = new Container();
-  private zones: { id: 'ice' | 'passage' | 'floes' | 'deep' | 'caverns'; bg?: Sprite; mid?: Sprite; fg?: Sprite }[] = [];
+  private zones: { id: 'ice' | 'passage' | 'floes' | 'deep' | 'caverns' | 'plumes'; bg?: Sprite; mid?: Sprite; fg?: Sprite }[] = [];
+  /** Biome 5: the plume fields (Nov 29, 2026). */
+  private plumes!: PlumesView;
   /** Biome 4: the crystal caverns (Nov 29, 2026). */
   private caverns!: CavernsView;
   private skyArt: Sprite | null = null;
@@ -397,6 +400,7 @@ export class EuropaScene {
     this.drawSpots();
     this.spawnCreatures();
     this.caverns = new CavernsView(this.objects, this.light);
+    this.plumes = new PlumesView(this.objects, this.light);
     for (const sp of [this.beam, this.halo, this.aura]) {
       sp.texture = sp === this.beam ? softBeam() : softGlow();
       sp.anchor.set(sp === this.beam ? 0 : 0.5, 0.5);
@@ -603,13 +607,14 @@ export class EuropaScene {
     this.art = art;
     const T = art.europa;
     this.caverns.applyArt(T);
+    this.plumes.applyArt(T);
     const sprite = (t: Texture, ax: number, ay: number) => {
       const sp = new Sprite(t);
       sp.anchor.set(ax, ay);
       return sp;
     };
     // Zone layers: background and midground behind the world, foreground in front (screen-wide, crossfaded in update).
-    for (const id of ['ice', 'passage', 'floes', 'deep', 'caverns'] as const) {
+    for (const id of ['ice', 'passage', 'floes', 'deep', 'caverns', 'plumes'] as const) {
       const z: (typeof this.zones)[number] = { id };
       const bg = T[`${id}_bg` as EuropaArtKey];
       const mid = T[`${id}_mid` as EuropaArtKey];
@@ -757,12 +762,17 @@ export class EuropaScene {
       floes: sm((cx - 8300) / 500) * (1 - deep),
       deep,
       caverns: 0,
+      plumes: 0,
     };
     // Biome 4: the caverns take over past the cliff (with the ice shelf's paintings until they have their own).
     const cave = sm((cx - (CAVERNS.x0 - 100)) / 400);
     w.floes *= 1 - cave;
-    if (this.zones.some((z) => z.id === 'caverns' && (z.bg || z.mid))) w.caverns = cave;
+    // Biome 5: the plume fields past the caverns (with the caverns' paintings, warmed, until they have their own).
+    const plume = sm((cx - (PLUME_FIELD.x0 - 100)) / 400);
+    const hasPlumes = this.zones.some((z) => z.id === 'plumes' && (z.bg || z.mid));
+    if (this.zones.some((z) => z.id === 'caverns' && (z.bg || z.mid))) w.caverns = cave * (hasPlumes ? 1 - plume : 1);
     else w.ice += cave;
+    if (hasPlumes) w.plumes = plume;
     for (const z of this.zones) {
       const a = w[z.id];
       if (z.bg) {
@@ -805,6 +815,19 @@ export class EuropaScene {
         if (z.fg) z.fg.tint = mix(0x6a7a88, 0x4a4078, cave);
       }
     }
+    // The plume fields borrow the caverns' paintings until they have their own: tinted warm (hot vents, thin ice).
+    if (!hasPlumes && plume > 0)
+      for (const z of this.zones) {
+        if (z.id !== 'caverns') continue;
+        const k = plume;
+        const warm = (base: number) => {
+          const ch = (s: number, to: number) => Math.round(((base >> s) & 255) * (1 - k) + to * k);
+          return (ch(16, 0xc8) << 16) | (ch(8, 0xa8) << 8) | ch(0, 0x9a);
+        };
+        if (z.bg) z.bg.tint = warm(0x8a9aa8);
+        if (z.mid) z.mid.tint = warm(0x9aaab8);
+        if (z.fg) z.fg.tint = warm(0x6a7a88);
+      }
     // The floe field's painted sky, standing on the water line, drifting slowly.
     if (this.skyArt) {
       const t = this.skyArt.texture;
@@ -916,9 +939,21 @@ export class EuropaScene {
     });
     const at = (x: number) => ceilY(Math.max(0, Math.min(EUROPA_W, x)));
     let run: number[] = [];
-    const flush = (x: number) => {
+    const flush = (_x: number) => {
       if (run.length >= 4) {
-        g.poly([run[0], -3000, ...run, x, -3000]).fill(this.art ? { color: 0x081521 } : iceFill);
+        // The ice's top: kilometres up, except over the plume fields (biome 5), where the ice is thin
+        // and its snowy top lies just above the water, under the open sky.
+        const top = (px: number) => (px > PLUME_FIELD.x0 - 60 ? -70 + Math.sin(px * 0.013) * 8 : -3000);
+        const topEdge: number[] = [];
+        for (let i = run.length - 2; i >= 0; i -= 2) topEdge.push(run[i], top(run[i]));
+        g.poly([...run, ...topEdge]).fill(this.art ? { color: 0x081521 } : iceFill);
+        if (run[run.length - 2] > PLUME_FIELD.x0 - 60) {
+          // Snow on the thin ice, and its lit edge.
+          const snow: number[] = [];
+          for (let i = 0; i < run.length; i += 2) if (run[i] > PLUME_FIELD.x0 - 60) snow.push(run[i], top(run[i]) - 10);
+          for (let i = run.length - 2; i >= 0; i -= 2) if (run[i] > PLUME_FIELD.x0 - 60) snow.push(run[i], top(run[i]) + 6);
+          if (snow.length >= 6) g.poly(snow).fill({ color: 0xeef6fa, alpha: 0.9 });
+        }
         const edge = () => {
           for (let i = 2; i < run.length; i += 2) g.moveTo(run[i - 2], run[i - 1]).lineTo(run[i], run[i + 1]);
         };
@@ -1399,6 +1434,7 @@ export class EuropaScene {
     this.drawPod(dt);
     this.updateColdTank(save, t);
     this.caverns.update(dt, t, save);
+    this.plumes.update(t, save.playSeconds, save);
     this.updateZones(cam, screen);
     this.world.scale.set(cam.zoom);
     this.world.position.set(-cam.x * cam.zoom, -cam.y * cam.zoom);

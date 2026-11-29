@@ -1,4 +1,4 @@
-import { BRINE_POOLS, CAVE_AIR, CAVERNS, ceilY, DEAD_VENTS, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE, SEALS, type SealId } from '../world/europaTerrain';
+import { BRINE_POOLS, CAVE_AIR, CAVERNS, PLUMES, ceilY, DEAD_VENTS, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE, SEALS, type SealId } from '../world/europaTerrain';
 import { petrelComplete } from './petrel';
 import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, RAY_PACK_KG, type MaterialId, type SaveData } from './state';
 
@@ -68,7 +68,7 @@ export const EUROPA_SPOTS: EuropaSpot[] = (() => {
 
 /** The Choir kin's ice glyphs: read one (hold Collect) and the Petrel's core learns a Europa piece. */
 export interface Glyph {
-  id: 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'bladder' | 'crest' | 'gland' | 'echo' | 'gallery' | 'resonator' | 'memory';
+  id: 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'bladder' | 'crest' | 'gland' | 'echo' | 'gallery' | 'resonator' | 'memory' | 'beacon' | 'plumes';
   x: number;
   y: number;
   /** What it teaches: a piece for the hab, or a piece of gear for the floe ray. */
@@ -182,9 +182,23 @@ export const GLYPHS: Glyph[] = [
     y: floorY(CAVERNS.memory) - 70,
     text: 'The last chamber is round, and every crystal in it is singing the same slow song. It is not a glyph you read, it is one you hear. In it, the kin remember: falling for a very long time, through cold and dark, toward a warm blue world and a white one; the Choir going on to the warm one, and these few, the kin, staying behind in the ice to keep a light burning for them. And they remember something more. Far above the caverns, where the ice is thinnest, Europa breathes out into space: plumes of water rising through the ice, out under Jupiter. The kin sing that the way they came is there.',
   },
+  // Biome 5, the plume fields (Nov 29, 2026): a landing site for the Petrel, and how the Choir left.
+  {
+    id: 'beacon',
+    x: 19150,
+    y: floorY(19150) - 60,
+    module: 'beacon',
+    text: 'Rings round a ring of fire: a vent, and above it a small light rising and falling on the plume, again and again, like a lamp on a buoy. The core draws it: a beacon to float in a plume’s crater, where the ice is thin enough for the Petrel to set down beside it. A second landing site, far from the hab.',
+  },
+  {
+    id: 'plumes',
+    x: 20850,
+    y: floorY(20850) - 60,
+    text: 'The last glyph in the plume fields is the oldest of all, worn almost smooth by the warm water. Rings rising on a plume, up through the ice, out into the dark, and on and on, toward a small warm blue light. The Choir did not stay. Long ago it rode a plume out of Europa, as seeds of song, and fell a very long way to the warm blue world, and grew there in the deep. The kin stayed behind in the ice to keep a light burning, so the Choir could find its way home. They are still waiting for it to answer.',
+  },
 ];
 
-export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank' | 'resonator';
+export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank' | 'resonator' | 'beacon';
 export interface EuropaModuleDef {
   id: EuropaModuleId;
   name: string;
@@ -222,6 +236,16 @@ export const ROOM_STORE_CAP = 40;
 /** The cold tank's size, and with its extension. */
 export const tankSize = (save: SaveData): number => (save.europa?.built.includes('bigtank') ? 10 : TANK_SIZE);
 export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
+  // Biome 5 (Nov 29, 2026): welded at the hab, then floated in the third plume's crater.
+  beacon: {
+    id: 'beacon',
+    name: 'Landing beacon',
+    code: 'LB-1',
+    job: 'A brass buoy with a lamp, floated in a plume’s crater: the Petrel can land beside it and hop you between the hab and the plume fields.',
+    cost: { rime: 4, brine: 4, shard: 4 },
+    parts: { salt: 2 },
+    seconds: 60,
+  },
   // Biome 4 (Nov 29, 2026): it stands in the kin's gate by the hab, beside the gate to the hearth.
   resonator: {
     id: 'resonator',
@@ -640,6 +664,7 @@ export const EUROPA_LOG: Record<string, { name: string; text: string }> = {
   eu_kin: { name: 'The Choir’s kin', text: 'The Choir’s kin: rings and ribbons of light like the Choir’s own, but older, and so faint they are almost gone. They sang with you, and in the song they showed you why. The deep is cooling. One by one the vents have gone cold, and their light goes with them. Rekindle the vents, they asked, and showed how: a kindling core made from what this world grows. The farthest vents need more heat than Europa still holds. But you come from a world with warm vents of its own.' },
   eu_caverns: { name: 'The crystal caverns', text: 'Past the last floe the ice comes down again, and inside it the kin’s song echoes: caves of clear crystal, every surface ringing faintly as you swim by. Seals of singing ice close the way on. The kin’s glyphs here are tunes.' },
   bellwing: { name: 'Bellwing', text: 'A bell of clear, living crystal the size of a lantern, drifting among the caverns’ columns on a fringe of glassy threads. Each beat of its bell rings a soft note, and the crystals round it ring back. It feeds on the hum of the song shards, and grows them as it goes.' },
+  eu_plumes: { name: 'The plume fields', text: 'Past the Memory chamber the ice is thin, and the seabed is hot. Vents in rows throw columns of scalding water up through fissures in the ice, one after another, out into space under Jupiter. Between the eruptions the fissures are calm, and open to the sky. Cross a plume’s column while it sleeps.' },
   eu_floes: { name: 'The floe field', text: 'Past the wall the ice is broken: floes as big as houses float on open water, with leads of black water between them, and above them a black sky with Jupiter in it, banded and enormous. You can surface here, and breathe.' },
   moth: { name: EUROPA_CREATURES.moth.name, text: EUROPA_CREATURES.moth.text },
   glasshorn: { name: EUROPA_CREATURES.glasshorn.name, text: EUROPA_CREATURES.glasshorn.text },
@@ -1576,7 +1601,7 @@ export function fittingSpot(save: SaveData, fit: EuropaModuleId): { x: number; y
 // and the last chamber holds the kin's memory, which points the way on: the plume fields.
 export const NOTE_NAMES = ['cold', 'deep', 'warm', 'kin'] as const;
 /** The singing crystals, by the seal they open. Placed so the colours don't run in order. */
-export const CRYSTALS: { seal: SealId; note: number; x: number; y: number }[] = [
+export const CRYSTALS: { seal: TuneSeal; note: number; x: number; y: number }[] = [
   { seal: 's1', note: 3, x: 14420, y: floorY(14420) - 150 },
   { seal: 's1', note: 0, x: 14700, y: ceilY(14700) + 170 },
   { seal: 's1', note: 2, x: 15020, y: floorY(15020) - 200 },
@@ -1588,7 +1613,8 @@ export const CRYSTALS: { seal: SealId; note: number; x: number; y: number }[] = 
 ];
 /** How close counts as swimming through a crystal. */
 export const CRYSTAL_R = 70;
-export const TUNES: Record<Exclude<SealId, 'mouth'>, number[]> = { s1: [2, 0, 3, 1], s2: [1, 3, 0, 2, 3] };
+export type TuneSeal = 's1' | 's2';
+export const TUNES: Record<TuneSeal, number[]> = { s1: [2, 0, 3, 1], s2: [1, 3, 0, 2, 3] };
 
 export function cavernsOf(save: SaveData): { seals: SealId[]; memory?: boolean } {
   const e = europaOf(save);
@@ -1609,7 +1635,7 @@ export function singMouth(save: SaveData): string | null {
  * One note rung on a seal's tune: returns how far along the tune is now (0 after a wrong note,
  * or the first note again if it was), and whether the tune is complete (the seal opens).
  */
-export function ringNote(save: SaveData, seal: Exclude<SealId, 'mouth'>, progress: number, note: number): { progress: number; opened: boolean; wrong: boolean } {
+export function ringNote(save: SaveData, seal: TuneSeal, progress: number, note: number): { progress: number; opened: boolean; wrong: boolean } {
   const tune = TUNES[seal];
   if (sealOpen(save, seal)) return { progress: 0, opened: false, wrong: false };
   if (tune[progress] === note) {
@@ -1627,6 +1653,25 @@ export function hearMemory(save: SaveData): boolean {
   if (c.memory) return false;
   c.memory = true;
   return true;
+}
+
+/** Biome 5: the plume fields. The crack in the Memory chamber's wall opens with the memory. */
+export function openCrack(save: SaveData): boolean {
+  const c = cavernsOf(save);
+  if (!c.memory || c.seals.includes('crack')) return false;
+  c.seals.push('crack');
+  return true;
+}
+/** Where the landing beacon floats: in the third plume's crater, at the surface. */
+export const BEACON_AT = { x: PLUMES[2].x - 40, y: 30 };
+/** The Petrel's hop between the hab and the beacon: a little fuel each way. */
+export const HOP_COST: Partial<Record<EuropaMat, number>> = { brine: 1 };
+/** Hop with the Petrel (from the hab to the beacon, or back). Returns why not, or null. */
+export function hopPetrel(save: SaveData): string | null {
+  if (!europaOf(save).built.includes('beacon')) return 'Build the landing beacon first (its glyph is in the plume fields).';
+  if (!canAfford(save, HOP_COST)) return `The hop needs ${missingText(save, HOP_COST)} for fuel.`;
+  pay(save, HOP_COST);
+  return null;
 }
 
 /** Where the crystal gate stands by the hab (built with the resonator), and where it lets out in the caverns. */

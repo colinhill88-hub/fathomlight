@@ -1,0 +1,129 @@
+import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import type { EuropaArtKey } from '../art/europaArt';
+import { BEACON_AT } from '../game/europa';
+import type { SaveData } from '../game/state';
+import { mulberry32 } from '../rng';
+import { floorY, PLUME_ERUPT, PLUME_PERIOD, PLUMES, plumeEruption } from '../world/europaTerrain';
+
+/**
+ * Biome 5, the plume fields, drawn (Nov 29, 2026): each vent's chimney on the seabed, the shimmer
+ * of warm water rising in its column (a rumble and a glow just before it erupts, a roaring white
+ * column while it does), the geyser spraying up out of its fissure into space, the fissures' water
+ * line, and the landing beacon bobbing in the third crater once it's built. Code-drawn; Colin's
+ * paintings swap in through `applyArt`.
+ */
+export class PlumesView {
+  private readonly vents = new Graphics();
+  private readonly columns = new Graphics();
+  private readonly glow = new Graphics();
+  private readonly beacon = new Container();
+  private readonly beaconGlow = new Graphics();
+  private art: Partial<Record<EuropaArtKey, Texture>> | undefined;
+  private readonly specks: { p: number; u: number; dx: number; s: number }[] = [];
+
+  constructor(objects: Container, light: Container) {
+    objects.addChild(this.vents, this.columns, this.beacon);
+    light.addChild(this.glow, this.beaconGlow);
+    const rand = mulberry32(0x91a7e);
+    for (let i = 0; i < 160; i++) this.specks.push({ p: i % PLUMES.length, u: rand(), dx: (rand() - 0.5) * 2, s: 0.6 + rand() * 0.8 });
+    this.drawVents();
+    this.drawBeacon();
+  }
+
+  /** The chimneys: crusted mounds of mineral with a dark mouth, and the fissures' water line. */
+  private drawVents(): void {
+    const g = this.vents.clear();
+    for (const p of PLUMES) {
+      const fy = floorY(p.x);
+      g.poly([p.x - 70, fy + 30, p.x - 34, fy - 40, p.x - 18, fy - 62, p.x + 18, fy - 62, p.x + 34, fy - 40, p.x + 70, fy + 30]).fill({ color: 0x3a2f2a }).stroke({ color: 0x1a1412, width: 2 });
+      for (const k of [-1, 1]) g.poly([p.x + k * 34, fy - 40, p.x + k * 56, fy - 6, p.x + k * 44, fy + 10]).fill({ color: 0x6a5446, alpha: 0.8 });
+      g.ellipse(p.x, fy - 62, 18, 6).fill({ color: 0x120c0a });
+      g.ellipse(p.x, fy - 62, 22, 8).stroke({ color: 0xd88a4a, width: 2, alpha: 0.6 });
+      // The fissure's water line, open to the sky.
+      g.rect(p.x - p.half, 0, p.half * 2, 4).fill({ color: 0xbfe4f0, alpha: 0.5 });
+      g.rect(p.x - p.half, 4, p.half * 2, 26).fill({ color: 0x7fb4c8, alpha: 0.14 });
+    }
+  }
+
+  /** The landing beacon: a brass buoy with a lamp mast, floating in the crater. */
+  private drawBeacon(): void {
+    for (const c of this.beacon.removeChildren()) c.destroy({ children: true });
+    const tex = this.art?.beacon;
+    if (tex) {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5, 0.75);
+      sp.scale.set(150 / tex.height);
+      this.beacon.addChild(sp);
+      return;
+    }
+    const g = new Graphics();
+    g.ellipse(0, 6, 34, 16).fill({ color: 0xb8913e }).stroke({ color: 0x2a2014, width: 2 });
+    g.rect(-34, 2, 68, 8).fill({ color: 0x8a6d32 });
+    g.rect(-4, -70, 8, 70).fill({ color: 0x5a646c }).stroke({ color: 0x2a2014, width: 1.5 });
+    g.roundRect(-12, -92, 24, 24, 6).fill({ color: 0xffd890 }).stroke({ color: 0xb8913e, width: 3 });
+    for (const k of [-1, 1]) g.moveTo(0, -30).lineTo(k * 26, 4).stroke({ color: 0x8a6d32, width: 2 });
+    this.beacon.addChild(g);
+  }
+
+  applyArt(art: Partial<Record<EuropaArtKey, Texture>>): void {
+    this.art = art;
+    this.drawBeacon();
+  }
+
+  update(t: number, play: number, save: SaveData): void {
+    const g = this.columns.clear();
+    const gl = this.glow.clear();
+    for (const [i, p] of PLUMES.entries()) {
+      const k = plumeEruption(p, play);
+      const fy = floorY(p.x) - 62;
+      // How soon it erupts again (0..1 over the last 1.5 s): the vent glows and the water shivers.
+      const until = PLUME_PERIOD - (((play + p.phase) % PLUME_PERIOD) + PLUME_PERIOD) % PLUME_PERIOD;
+      const warn = k < 0 ? Math.max(0, 1 - until / 1.5) : 0;
+      const heat = 0.05 + warn * 0.12 + (k >= 0 ? 0.12 : 0);
+      for (const [r, a] of [[70 + warn * 30, 0.35], [44, 0.6], [22, 1]] as const) gl.circle(p.x, fy, r).fill({ color: 0xff9a4a, alpha: heat * a });
+      if (k >= 0) {
+        // Erupting: a roaring white column from the vent to the sky, widest in the middle.
+        const fade = Math.min(1, k * 6, (1 - k) * 4);
+        for (const [w, a] of [[p.half * 1.6, 0.12], [p.half * 1.1, 0.2], [p.half * 0.55, 0.35]] as const)
+          g.rect(p.x - w / 2 + Math.sin(t * 9 + w) * 4, -40, w, fy + 40).fill({ color: 0xeaf6fa, alpha: a * fade });
+        gl.rect(p.x - p.half * 0.5, -40, p.half, fy + 40).fill({ color: 0xbfeaff, alpha: 0.18 * fade });
+        // The geyser: a tall spout thrown up out of the fissure into space, fanning out and fading,
+        // and spray falling back as frost.
+        const H = 620 * fade;
+        for (let k2 = 0; k2 < 12; k2++) {
+          const y0 = -(k2 / 12) * H;
+          const w = p.half * (1.1 + k2 * 0.22) + Math.sin(t * 7 + k2) * 6;
+          g.rect(p.x - w / 2, y0 - H / 12, w, H / 12 + 1).fill({ color: 0xf2faff, alpha: 0.5 * fade * (1 - k2 / 12) });
+        }
+        gl.rect(p.x - p.half, -H, p.half * 2, H).fill({ color: 0xbfeaff, alpha: 0.1 * fade });
+        for (let n = 0; n < 60; n++) {
+          const a = -Math.PI / 2 + Math.sin(n * 1.7) * 0.5;
+          const r = (40 + ((n * 37 + t * 320) % 700)) * fade;
+          g.circle(p.x + Math.cos(a) * r * 0.6, Math.sin(a) * r, 2 + (n % 5)).fill({ color: 0xf4fbff, alpha: 0.6 * fade * (1 - r / 760) });
+        }
+      }
+      // Warm water always rising a little in the column: specks drifting up.
+      for (const s of this.specks) {
+        if (s.p !== i) continue;
+        const v = k >= 0 ? 1.6 : 0.18;
+        const u = (s.u + t * v * 0.08 * s.s) % 1;
+        const y = fy - u * (fy + 20);
+        g.circle(p.x + s.dx * p.half * 0.8 + Math.sin(t * 2 + s.u * 9) * 6, y, 1.6 * s.s).fill({ color: 0xffe2c4, alpha: (k >= 0 ? 0.7 : 0.35) * (1 - u * 0.6) });
+      }
+    }
+    // The beacon, once it's built: bobbing in the crater, its lamp blinking.
+    const built = !!save.europa?.built.includes('beacon');
+    this.beacon.visible = built;
+    const bg = this.beaconGlow.clear();
+    if (built) {
+      const bob = Math.sin(t * 1.4) * 5;
+      this.beacon.position.set(BEACON_AT.x, BEACON_AT.y - 30 + bob);
+      this.beacon.rotation = Math.sin(t * 0.9) * 0.05;
+      const on = Math.sin(t * 3) > -0.2;
+      bg.circle(BEACON_AT.x, BEACON_AT.y - 110 + bob, on ? 60 : 30).fill({ color: 0xffd890, alpha: on ? 0.35 : 0.15 });
+    }
+  }
+}
+
+/** How long one eruption lasts, for the HUD's warning. */
+export const PLUME_SECONDS = PLUME_ERUPT;
