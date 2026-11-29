@@ -329,9 +329,12 @@ export class EuropaBaseHooks implements InteriorHooks {
         // Linnea's jar by the upstairs porthole, glowing a little.
         const jx = x0 + w * 0.8;
         const jy = this.floorY(r, 1);
-        g.roundRect(jx - 26, jy - 70, 52, 70, 12).fill({ color: 0x9fd6e8, alpha: 0.35 }).stroke({ color: 0xb8913e, width: 3 });
-        g.ellipse(jx, jy - 26, 13, 8).fill({ color: 0xf0b49a });
-        g.circle(jx - 9, jy - 31, 6).fill({ color: 0xf5c2ac });
+        // (Painted, from prop_jar: a sprite, see buildSprites.)
+        if (!A?.prop_jar) {
+          g.roundRect(jx - 26, jy - 70, 52, 70, 12).fill({ color: 0x9fd6e8, alpha: 0.35 }).stroke({ color: 0xb8913e, width: 3 });
+          g.ellipse(jx, jy - 26, 13, 8).fill({ color: 0xf0b49a });
+          g.circle(jx - 9, jy - 31, 6).fill({ color: 0xf5c2ac });
+        }
         gl.circle(jx, jy - 34, 46).fill({ color: 0xffd8a0, alpha: 0.08 });
         // The console: a brass desk with gauges and a green screen (painted: a sprite, see buildSprites).
         const cx = x0 + w * 0.22;
@@ -422,6 +425,7 @@ export class EuropaBaseHooks implements InteriorHooks {
       if (r.kind === 'hab') {
         prop('prop_console', x0 + w * 0.22, this.floorY(r), 200, FLOOR_H - 30);
         prop('prop_bunk', x0 + w * 0.3, this.floorY(r, 1), 260, FLOOR_H - 40);
+        prop('prop_jar', x0 + w * 0.8, this.floorY(r, 1), 120, FLOOR_H - 50);
         prop('prop_hatch', x0 + w * 0.51, this.floorY(r), 190, 80, 18);
       }
       if (r.kind === 'moonpool') prop('prop_hatch', x0 + w * 0.58, this.floorY(r), 300, 90, 18);

@@ -148,7 +148,7 @@ import { Wildlife } from './world/wildlife';
 import { TankLife } from './world/tanklife';
 import { loadTankArt } from './art/tankArt';
 import { loadCreatureArt } from './art/creatureArt';
-import { loadPropArt } from './art/propArt';
+import { getPropArt, loadPropArt } from './art/propArt';
 import { SupplyBuoy } from './world/supplyBuoy';
 import { PetrelView } from './world/petrelView';
 import { PetrelPanel } from './ui/petrelPanel';
@@ -7098,6 +7098,7 @@ async function boot(): Promise<void> {
 
   // For automated checks: lets a test drive the diver without real touches.
   (window as unknown as { __fathom: unknown }).__fathom = {
+    propArt: () => getPropArt(),
     enterEuropaBase,
     exitEuropaBase,
     euHooks: () => euHooks,

@@ -50,6 +50,8 @@ const FAMILY: Record<PieceKind, WallFamily> = {
   tank: 'wet', gtank: 'wet', dock: 'wet', hatch: 'wet', revive: 'wet', farm: 'wet',
 };
 export const wallFamily = (k: PieceKind): WallFamily => FAMILY[k] ?? 'passage';
+/** Each family's light, as a gentle tint on the painted props standing in it. */
+const ROOM_TINT: Record<WallFamily, number> = { living: 0xf2e6d4, passage: 0xe6ecee, works: 0xeee0ca, lab: 0xe4eef0, stores: 0xece4d4, wet: 0xd8ecea };
 /** The floor strip a family walks on (undefined: the default grating). */
 export function familyDeck(f: WallFamily): Texture | undefined {
   const i = getPropArt().interior;
@@ -885,6 +887,35 @@ export class BaseHooks implements InteriorHooks {
     return r ? familyDeck(wallFamily(r.kind)) : undefined;
   }
 
+  /**
+   * So the painted fittings sit in their rooms rather than on top of them (Colin, Nov 29, 2026, as
+   * on Europa): every painted prop standing on a floor gets a soft contact shadow under it and a
+   * tint toward its room's light.
+   */
+  private groundProps(roots: Container[]): void {
+    const i = getPropArt().interior;
+    const props = new Set<Texture>();
+    for (const [k, t] of Object.entries(i)) if (t && !k.startsWith('wall_') && !k.startsWith('deck_') && k !== 'ladder_rung') props.add(t);
+    const found: Sprite[] = [];
+    const walk = (c: Container) => {
+      for (const ch of c.children) {
+        if (ch instanceof Sprite && props.has(ch.texture) && ch.anchor.y >= 0.95) found.push(ch);
+        else if (ch.children?.length) walk(ch as Container);
+      }
+    };
+    for (const r of roots) walk(r);
+    for (const spr of found) {
+      const parent = spr.parent;
+      if (!parent) continue;
+      const room = this.roomAt(spr.x, spr.y - 4);
+      if (room) spr.tint = ROOM_TINT[wallFamily(room.kind)];
+      const w = Math.abs(spr.width) * 0.9;
+      const sh = new Graphics();
+      for (const [k, a] of [[1, 0.16], [0.75, 0.16], [0.5, 0.18]] as const) sh.ellipse(spr.x - (spr.anchor.x - 0.5) * Math.abs(spr.width), spr.y - 2, (w / 2) * k + 6, 7 * k + 2).fill({ color: 0x0a0806, alpha: a });
+      parent.addChildAt(sh, parent.getChildIndex(spr));
+    }
+  }
+
   powered(zone: number): boolean {
     return this.ctx.layout.powered.has(zone);
   }
@@ -1024,6 +1055,7 @@ export class BaseHooks implements InteriorHooks {
       this.ocean?.clear();
       for (const child of this.habitatForeground.removeChildren()) child.destroy();
       for (const r of this.level.rooms) this.drawRoom(r, g, e, gl, addLamp, addText, rand, wallTexture);
+      this.groundProps([g, this.roomFixtures, this.habitatForeground, this.extraLit]);
       return;
     }
     // Doorways: chrome flanges round each one, or a shut hatch where the next piece is a frame.

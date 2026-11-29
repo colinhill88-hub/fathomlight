@@ -4,6 +4,15 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Earth's painted room walls and floors, and props that sit in their rooms (Colin, Nov 29, 2026)
+
+- **Colin's six Earth wall paintings and three floor strips are in** (living, passage, works, lab, stores and wet walls; wood, tread-plate and wet floors). Each kind of room now has its own wall and floor, with every other wall copy mirrored. They're logged in `docs/art/SOURCES.md`.
+- **Earth's painted props sit in their rooms too** (Colin: "apply the same soft shadowing for the fittings on Earth"). After the rooms are built, `groundProps` in `baselevel.ts` finds every painted prop standing on a floor, puts a soft contact shadow under it, and tints it toward its room's light.
+- **Earth's props checked for white or odd outlines.** All 25 were dumped as the game keys them (a `propArt` test hook on `window.__fathom`) and looked at on magenta and on a dark ground:
+  - their edges are clean, and the see-through windows (feeder hopper, mash tub, Hatchery globe) are meant to be;
+  - the one fault was a pale patch in the filter vat's glass, keyed out as a hole. It now only clears big pockets (`BIG_POCKETS_ONLY`).
+- **Linnea's jar is ready for a painting:** `prop_jar` replaces the drawn jar upstairs in the hab once it's made. The prompt is in [europa-interiors.md](docs/art/prompts/europa-interiors.md), section 3.
+
 ### Europa's fittings blend into their rooms (Colin, Nov 29, 2026)
 
 Colin: "there is white space under the desk … too much white behind the workshop objects. They need to blend better with the new backgrounds, not just look stuck on."
