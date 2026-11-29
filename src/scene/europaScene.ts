@@ -1592,16 +1592,21 @@ export class EuropaScene {
       const x = SONG_CRYSTAL_X;
       const ice = ceilY(x);
       const y = ice + 190;
-      g.moveTo(x - 30, ice).lineTo(x, y - 70).lineTo(x + 30, ice).stroke({ color: BRASS, width: 3, alpha });
+      // Colin's painting brings its own chain and cradle: a chain up to the ice. Drawn: a brass V.
+      if (A?.song_crystal_great) {
+        for (let cy = ice; cy < y - 150; cy += 12) g.roundRect(x - 3, cy, 6, 10, 3).stroke({ color: BRASS, width: 2, alpha });
+      } else g.moveTo(x - 30, ice).lineTo(x, y - 70).lineTo(x + 30, ice).stroke({ color: BRASS, width: 3, alpha });
       const tex = A?.song_crystal_great ?? A?.song_crystal;
-      if (tex && !e.finale?.sent) paint(tex, x, y + 60, A?.song_crystal_great ? 190 : 150, 1, alpha);
+      if (tex && !e.finale?.sent) paint(tex, x, y + 60, A?.song_crystal_great ? 220 : 150, 1, alpha);
       else if (!e.finale?.sent) {
         g.poly([x, y - 80, x + 26, y - 20, x + 18, y + 55, x - 18, y + 55, x - 26, y - 20]).fill({ color: 0xe8f4ff, alpha: 0.55 * alpha }).stroke({ color: INK, width: 2, alpha });
         g.moveTo(x, y - 80).lineTo(x, y + 55).stroke({ color: 0xffffff, width: 1.5, alpha: 0.5 * alpha });
       }
       // Brass bands KD-1 welded round it, and the kin's four colours turning inside.
       if (!A?.song_crystal_great) for (const yy of [y - 30, y + 20]) g.rect(x - 28, yy, 56, 6).fill({ color: BRASS, alpha }).stroke({ color: INK, width: 1, alpha });
-      if (done) for (const [k, c] of [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0].entries()) this.baseLights.circle(x + (k % 2 ? 9 : -9), y - 20 + k * 18, 22).fill({ color: c, alpha: 0.28 });
+      // The kin's colours turning inside. The painting has its own rings, so only a faint halo round it.
+      if (done && A?.song_crystal_great) this.baseLights.circle(x, y - 50, 70).fill({ color: 0xb07cff, alpha: 0.07 });
+      else if (done) for (const [k, c] of [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0].entries()) this.baseLights.circle(x + (k % 2 ? 9 : -9), y - 20 + k * 18, 22).fill({ color: c, alpha: 0.28 });
       const t = new Text({ text: 'SC-1', style: { fontFamily: 'monospace', fontSize: 9, fill: BRASS_HI } });
       t.anchor.set(0.5);
       t.position.set(x, y + 72);

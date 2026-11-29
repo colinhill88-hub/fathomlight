@@ -31,7 +31,7 @@ export type EuropaArtKey =
   // The animals' loop (Nov 29, 2026): the vent creatures, the warm tank, heat plating and the products.
   | 'snail' | 'snail_glow' | 'eel' | 'eel_glow' | 'warmtank' | 'ray_plating' | 'scale' | 'lens' | 'oil' | 'pearl'
   // Phase 7, Europa's ending (Nov 29, 2026): the great song crystal and the finale's three paintings.
-  | 'song_crystal_great' | 'finale_song' | 'finale_choir' | 'finale_linnea';
+  | 'song_crystal_great' | 'finale_song' | 'finale_choir' | 'finale_linnea' | 'icon_lining' | 'icon_frame';
 export type VoyageArtKey = 'dusk' | 'space' | 'moon' | 'ice';
 
 export interface EuropaArt {

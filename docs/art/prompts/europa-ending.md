@@ -1,6 +1,6 @@
 # Image-generation prompts: Europa's ending (phase 7, Nov 29, 2026)
 
-**Status:** not made yet. **None are needed to play:** the ending works without them. The song crystal borrows the caverns' `song_crystal` painting, and the finale pages show words alone.
+**Status:** all six are **made and in the game** (Colin, Nov 29, 2026). The great crystal's enclosed white pockets were cleared with `clear_pockets`.
 
 **Why:** phase 7 is built. The kin ask Kestrel to carry their song home. KD-1 builds a great song crystal beside the base. The floe ray, in its heat plating, carries it into the great plume, which throws the song toward Earth. Then the Choir answers, Linnea has the last word, and the credits roll.
 
@@ -36,4 +36,4 @@ The Petrel works panel already shows the suit lining and bag frame as words. If 
 | `icon_lining` | 1:1 | *A folded piece of quilted suit lining, woven from pale blue frond fibre with a fine silver thread, edged in leather. Isolated on pure white.* |
 | `icon_frame` | 1:1 | *A small brass backpack frame set with violet-white crystal splinters and white salt-brick plates. Isolated on pure white.* |
 
-The icons aren't wired yet. Tell me if you make them and I'll add them in a few minutes.
+They're shown beside each recipe's name in the Petrel works panel.
