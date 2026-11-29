@@ -1,4 +1,4 @@
-import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, PRODUCT, PRODUCTS, WARM_FEED_COST, WARM_SIZE, warmLevel, type ProductId, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, COIL_KG, HOME_RECIPES, goodAtHab, goodKg, goodName, homeKg, type HomeGood, type HomeGoods, PRODUCT, PRODUCTS, WARM_FEED_COST, warmSize, warmLevel, type ProductId, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { europaArtUrl } from '../art/europaArt';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
@@ -29,7 +29,9 @@ export interface EuropaPanelDeps {
   oilCalf(): void;
   /** Place a base piece for KD-1 to weld; true if it went down. */
   placeBase(kind: BaseKind, gx: number, gy: number): boolean;
-  sendPod(items: Partial<Record<MaterialId, number>>): void;
+  sendPod(items: Partial<Record<MaterialId, number>>, coils: number): void;
+  /** Phase 6: send the pod home to Earth with Europa's goods. */
+  sendHome(goods: HomeGoods): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
@@ -63,6 +65,10 @@ export class EuropaPanel {
   private lastHtml = '';
   /** What the next pod should bring (chosen here, sent with "Send the pod"). */
   private draft: Partial<Record<MaterialId, number>> = {};
+  /** Phase 6 (Nov 29, 2026): copper coils in the next order, which way the pod is being loaded, and the load for home. */
+  private draftCoils = 0;
+  private homeward = false;
+  private homeDraft: HomeGoods = {};
   /** The base piece chosen in the planner, waiting for a cell. */
   private picked: BaseKind | null = null;
 
@@ -101,8 +107,18 @@ export class EuropaPanel {
       }
       if (b.dataset.eu === 'more' || b.dataset.eu === 'less') this.adjust(b.dataset.id as MaterialId, b.dataset.eu === 'more' ? 1 : -1);
       if (b.dataset.eu === 'send') {
-        this.deps.sendPod(this.draft);
-        if (this.deps.save().europa?.supply?.pod) this.draft = {};
+        this.deps.sendPod(this.draft, this.draftCoils);
+        if (this.deps.save().europa?.supply?.pod) {
+          this.draft = {};
+          this.draftCoils = 0;
+        }
+      }
+      if (b.dataset.eu === 'way') this.homeward = b.dataset.id === 'home';
+      if (b.dataset.eu === 'coilmore' || b.dataset.eu === 'coilless') this.adjustCoils(b.dataset.eu === 'coilmore' ? 1 : -1);
+      if (b.dataset.eu === 'homemore' || b.dataset.eu === 'homeless') this.adjustHome(b.dataset.id as HomeGood, b.dataset.eu === 'homemore' ? 1 : -1);
+      if (b.dataset.eu === 'sendhome') {
+        this.deps.sendHome(this.homeDraft);
+        if (this.deps.save().europa?.supply?.pod) this.homeDraft = {};
       }
       this.render();
     });
@@ -135,8 +151,21 @@ export class EuropaPanel {
     const save = this.deps.save();
     const n = Math.max(0, (this.draft[k] ?? 0) + d);
     const next = { ...this.draft, [k]: n };
-    if (d > 0 && (orderKg(next) > podCapacity(save) + 1e-6 || n > (save.stored[k] ?? 0))) return;
+    if (d > 0 && (orderKg(next) + this.draftCoils * COIL_KG > podCapacity(save) + 1e-6 || n > (save.stored[k] ?? 0))) return;
     this.draft = next;
+  }
+  private adjustCoils(d: number): void {
+    const save = this.deps.save();
+    const n = Math.max(0, this.draftCoils + d);
+    if (d > 0 && (n > (save.europa?.home?.coils ?? 0) || orderKg(this.draft) + n * COIL_KG > podCapacity(save) + 1e-6)) return;
+    this.draftCoils = n;
+  }
+  private adjustHome(k: HomeGood, d: number): void {
+    const save = this.deps.save();
+    const n = Math.max(0, (this.homeDraft[k] ?? 0) + d);
+    const next = { ...this.homeDraft, [k]: n };
+    if (d > 0 && (homeKg(next) > podCapacity(save) + 1e-6 || n > goodAtHab(save, k))) return;
+    this.homeDraft = next;
   }
 
   /** The base planner (Colin, Nov 28, 2026): choose a piece, then a place on the grid beside the hab. */
@@ -237,7 +266,7 @@ export class EuropaPanel {
       .join('');
     const warm = Math.round(warmLevel(save) * 100);
     const tray = w ? [w.tray.pearl ? `<span class="pw-mat prod">${productIcon('pearl')}${w.tray.pearl} vent pearl${w.tray.pearl > 1 ? 's' : ''}</span>` : '', w.tray.core ? `<span class="pw-mat">${w.tray.core} kindling core${w.tray.core > 1 ? 's' : ''}</span>` : ''].join('') : '';
-    return `<li class="pw-stage now"><div class="pw-stage-head"><strong>Warm tank <span class="pw-code">WT-1</span></strong><span class="pw-parts">${all.length} of ${WARM_SIZE}</span></div>
+    return `<li class="pw-stage now"><div class="pw-stage-head"><strong>Warm tank <span class="pw-code">WT-1</span></strong><span class="pw-parts">${all.length} of ${warmSize(save)}</span></div>
       <p class="pw-why">Warm ${warm}%${warm <= 25 ? ': too cold, they grow slowly and make nothing' : ''}. It burns a brine salt to keep warm.</p>
       ${lines || '<p class="pw-why">Empty. Catch young vent snails by the plume fields’ chimneys, and young hearth eels by the kin’s hearth, in your specimen jar.</p>'}
       <div class="pw-recipe">${costText(save, WARM_FEED_COST)}<button type="button" class="eu-btn" data-eu="warmfeed" ${canAfford(save, WARM_FEED_COST) ? '' : 'disabled'}>Warm it</button>
@@ -303,10 +332,38 @@ export class EuropaPanel {
     const pod = sp?.pod;
     const crate = (MATERIAL_ORDER.filter((k) => (sp?.cargo[k] ?? 0) > 0) as MaterialId[]).map((k) => `<span class="pw-mat">${sp!.cargo[k]} ${esc(MATERIALS[k].plural.toLowerCase())}</span>`).join('');
     let body: string;
+    const way = `<div class="pw-recipe"><button type="button" class="eu-pick${this.homeward ? '' : ' on'}" data-eu="way" data-id="out">Bring from Earth</button><button type="button" class="eu-pick${this.homeward ? ' on' : ''}" data-eu="way" data-id="home">Send home to Earth</button></div>`;
     if (pod) {
       const left = Math.max(0, Math.ceil(pod.arriveAt - save.playSeconds));
-      const what = (Object.entries(pod.items) as [MaterialId, number][]).map(([k, n]) => `${n} ${MATERIALS[k].plural.toLowerCase()}`).join(', ');
-      body = `<p class="pw-why">The pod is on its way with ${esc(what)}: it drops down the bore shaft in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}.</p>`;
+      const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      if (pod.home) {
+        const what = (Object.entries(pod.home) as [HomeGood, number][]).map(([k, n]) => `${n} ${goodName(k, n)}`).join(', ');
+        body = `<p class="pw-why">The pod is going home to Earth with ${esc(what)}: it lands on the Petrel’s platform in ${clock}, and comes back empty.</p>`;
+      } else {
+        const what = [...(Object.entries(pod.items) as [MaterialId, number][]).map(([k, n]) => `${n} ${MATERIALS[k].plural.toLowerCase()}`), ...(pod.coils ? [`${pod.coils} copper coil${pod.coils > 1 ? 's' : ''}`] : [])].join(', ');
+        body = `<p class="pw-why">The pod is on its way with ${esc(what)}: it drops down the bore shaft in ${clock}.</p>`;
+      }
+    } else if (this.homeward) {
+      // Phase 6: Europa's goods for the Petrel works on Earth (two new recipes there).
+      const kinds = ([...EUROPA_MATS, ...EUROPA_PARTS, ...PRODUCTS] as HomeGood[]).filter((k) => goodAtHab(save, k) > 0 || (this.homeDraft[k] ?? 0) > 0);
+      const used = homeKg(this.homeDraft);
+      const rows = kinds
+        .map((k) => {
+          const n = this.homeDraft[k] ?? 0;
+          const have = goodAtHab(save, k);
+          const canMore = n < have && used + goodKg(k) <= cap + 1e-6;
+          return `<div class="eu-order"><span>${esc(goodName(k, 2).replace(/^./, (c) => c.toUpperCase()))} <small>(${have} at the hab)</small></span>
+            <button type="button" class="eu-step" data-eu="homeless" data-id="${k}" ${n > 0 ? '' : 'disabled'} aria-label="One less">−</button><b>${n}</b>
+            <button type="button" class="eu-step" data-eu="homemore" data-id="${k}" ${canMore ? '' : 'disabled'} aria-label="One more">+</button></div>`;
+        })
+        .join('');
+      const wants = (Object.keys(HOME_RECIPES) as (keyof typeof HOME_RECIPES)[])
+        .filter((id) => !save.europa?.home?.made.includes(id))
+        .map((id) => `${HOME_RECIPES[id].name}: ${(Object.entries(HOME_RECIPES[id].goods) as [HomeGood, number][]).map(([k, n]) => `${n} ${goodName(k, n)}`).join(', ')}`)
+        .join('; ');
+      body = `<p class="pw-why">Load the pod with Europa’s goods for the Petrel works on Earth${wants ? `, where they make ${esc(wants)}` : ''}.</p>
+        ${rows || '<p class="pw-why">Nothing at the hab to send yet.</p>'}
+        <div class="pw-recipe"><span class="pw-mat">${used.toFixed(1).replace(/\.0$/, '')} of ${cap} kg</span><button type="button" class="eu-btn" data-eu="sendhome" ${used > 0 ? '' : 'disabled'}>Send the pod home</button></div>`;
     } else {
       // Earth materials the base has in storage (vent ore always shows: the far vents need it).
       const kinds = MATERIAL_ORDER.filter((k) => k !== 'plate' && ((save.stored[k] ?? 0) > 0 || k === 'ore' || (this.draft[k] ?? 0) > 0));
@@ -321,17 +378,27 @@ export class EuropaPanel {
             <button type="button" class="eu-step" data-eu="more" data-id="${k}" ${canMore ? '' : 'disabled'} aria-label="One more">+</button></div>`;
         })
         .join('');
+      // Phase 6: copper coils wound in the Petrel works on Earth (once any have been).
+      const wound = save.europa?.home?.coils ?? 0;
+      const coilRow =
+        wound > 0 || this.draftCoils > 0
+          ? `<div class="eu-order"><span>Copper coils <small>(${wound} wound in the works)</small></span>
+            <button type="button" class="eu-step" data-eu="coilless" ${this.draftCoils > 0 ? '' : 'disabled'} aria-label="One less">−</button><b>${this.draftCoils}</b>
+            <button type="button" class="eu-step" data-eu="coilmore" ${this.draftCoils < wound && used + (this.draftCoils + 1) * COIL_KG <= cap + 1e-6 ? '' : 'disabled'} aria-label="One more">+</button></div>`
+          : '';
       const none = (save.stored.ore ?? 0) === 0 ? '<p class="pw-why">The base on Earth has no vent ore in storage. On a trip home, chip some from the trench vents and store it at the base, and the pod can bring it from then on.</p>' : '';
       body = `<p class="pw-why">A cargo pod shuttles on its own between the Petrel's platform and the hab. Choose what it brings from the base's storage on Earth: it lands ${POD_FLIGHT / 60} minutes after you send for it.</p>
         ${rows}${none}
-        <div class="pw-recipe"><span class="pw-mat">${used.toFixed(1).replace(/\.0$/, '')} of ${cap} kg</span><button type="button" class="eu-btn" data-eu="send" ${used > 0 ? '' : 'disabled'}>Send the pod</button></div>`;
+        ${coilRow}
+        <div class="pw-recipe"><span class="pw-mat">${(used + this.draftCoils * COIL_KG).toFixed(1).replace(/\.0$/, '')} of ${cap} kg</span><button type="button" class="eu-btn" data-eu="send" ${used + this.draftCoils > 0 ? '' : 'disabled'}>Send the pod</button></div>`;
     }
     const nextLv = SUPPLY_LEVELS[level];
     const upgrade = nextLv
       ? `<div class="pw-recipe"><span class="pw-mat">A bigger pod: ${nextLv.kg} kg</span>${costText(save, nextLv.cost)}<button type="button" class="eu-btn" data-eu="upgrade" ${canAfford(save, nextLv.cost) ? '' : 'disabled'}>Enlarge</button></div>`
       : '';
     return `<li class="pw-stage now">
-      <div class="pw-stage-head"><strong>Supply line from Earth</strong><span class="pw-parts">Pod ${cap} kg</span></div>
+      <div class="pw-stage-head"><strong>Supply line: Earth and Europa</strong><span class="pw-parts">Pod ${cap} kg</span></div>
+      ${pod ? '' : way}
       ${body}
       ${crate ? `<div class="pw-recipe"><span class="pw-mat">In the crate:</span>${crate}</div>` : ''}
       ${upgrade}

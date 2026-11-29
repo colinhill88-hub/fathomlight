@@ -778,6 +778,93 @@ export async function runEuropaChecks(server) {
     delete globalThis.localStorage;
   }
 
+  // Phase 6 (Nov 29, 2026): the supply line both ways.
+  {
+    const s = fresh();
+    E.arrive(s);
+    s.europa.stores = { rime: 10, brine: 10, frond: 10, shard: 8 };
+    s.europa.parts = { glass: 4, weave: 5, salt: 3 };
+    s.europa.products = { scale: 3, lens: 0, oil: 0, pearl: 0 };
+    // Send Europa's goods home: weighed, taken from the hab, landing in the Petrel works.
+    assert.match(E.sendHome(s, {}), /Choose/);
+    assert.match(E.sendHome(s, { shard: 30 }), /carries|only/);
+    assert.equal(E.sendHome(s, { weave: 4, scale: 2 }), null, '4 kg of weave and 1 kg of scales fit the 10 kg pod');
+    assert.equal(s.europa.parts.weave, 1);
+    assert.equal(s.europa.products.scale, 1);
+    assert.match(E.sendHome(s, { shard: 1 }), /away/, 'One pod');
+    s.playSeconds += E.POD_FLIGHT + 1;
+    E.tickSupply(s);
+    assert.deepEqual(s.europa.home.goods, { weave: 4, scale: 2 });
+    // The lining: Europa's goods plus Earth's materials, and more air on both worlds.
+    const air0 = state.maxOxygen(s);
+    s.stored.fibre = 3;
+    s.stored.resin = 0;
+    assert.match(E.makeHome(s, 'lining'), /resin/);
+    s.stored.resin = 2;
+    assert.equal(E.makeHome(s, 'lining'), null);
+    assert.equal(state.maxOxygen(s), air0 + E.LINING_AIR);
+    assert.match(E.makeHome(s, 'lining'), /Already/);
+    // The bag frame: shards and salt bricks, and a bigger bag.
+    const bag0 = state.bagLimits(s).max;
+    assert.match(E.makeHome(s, 'frame'), /song shards/);
+    assert.equal(E.sendHome(s, { shard: 6, salt: 2 }), null);
+    s.playSeconds += E.POD_FLIGHT + 1;
+    E.tickSupply(s);
+    s.stored.brass = 3;
+    s.stored.copper = 5;
+    assert.equal(E.makeHome(s, 'frame'), null);
+    assert.equal(state.bagLimits(s).max, bag0 + E.FRAME_KG);
+    // Copper coils: wound on Earth, brought out by the pod, and the pieces they build.
+    assert.match(E.sendPod(s, {}, 1), /only 0 copper coils/);
+    s.stored.brass = 1;
+    assert.equal(E.windCoil(s), null);
+    assert.equal(s.stored.copper, 0);
+    assert.match(E.windCoil(s), /copper/);
+    s.stored.copper = 6;
+    s.stored.brass = 2;
+    assert.equal(E.windCoil(s), null);
+    assert.equal(E.windCoil(s), null);
+    assert.equal(s.europa.home.coils, 3);
+    assert.ok(!s.europa.learned.includes('warmext'));
+    assert.equal(E.sendPod(s, {}, 3), null);
+    assert.equal(s.europa.home.coils, 0);
+    s.playSeconds += E.POD_FLIGHT + 1;
+    E.tickSupply(s);
+    assert.equal(s.europa.coils, 3);
+    assert.ok(s.europa.learned.includes('warmext') && s.europa.learned.includes('coilworks'), 'The coils come with their drawings');
+    // Coil-heated workshops: parts twice as fast.
+    s.europa.built.push('kiln');
+    assert.equal(E.startModule(s, 'coilworks'), null);
+    assert.equal(s.europa.coils, 0);
+    E.tickEuropa(s, E.EUROPA_MODULES.coilworks.seconds + 1);
+    assert.ok(s.europa.built.includes('coilworks'));
+    s.europa.stores.rime = 10;
+    s.europa.prodTick = s.playSeconds;
+    assert.equal(E.queuePart(s, 'glass', 1), null);
+    s.playSeconds += E.EUROPA_PART.glass.seconds / 2 + 1;
+    assert.deepEqual(E.tickProduction(s).made, ['glass'], 'Half the time with the coils');
+    // The warm tank extension needs coils too; built, the warm tank holds 8.
+    s.europa.built.push('warmtank');
+    s.europa.learned.push('warmtank');
+    assert.match(E.startModule(s, 'warmext'), /copper coils/);
+    s.europa.coils = 2;
+    assert.equal(E.startModule(s, 'warmext'), null);
+    E.tickEuropa(s, E.EUROPA_MODULES.warmext.seconds + 1);
+    assert.equal(E.warmSize(s), 8);
+    // Saves keep it all, including a pod in flight with goods or coils.
+    s.europa.home.coils = 1;
+    assert.equal(E.sendHome(s, { rime: 1 }), null);
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    store.set('fathomlight.save.v1', JSON.stringify(s));
+    const loaded = state.loadSave(0, 0).data;
+    assert.deepEqual(loaded.europa.home.made.sort(), ['frame', 'lining']);
+    assert.equal(loaded.europa.home.coils, 1);
+    assert.deepEqual(loaded.europa.supply.pod.home, { rime: 1 });
+    assert.ok(loaded.europa.built.includes('warmext') && loaded.europa.built.includes('coilworks'));
+    delete globalThis.localStorage;
+  }
+
   // Linnea always has something to say.
   {
     const s = fresh();

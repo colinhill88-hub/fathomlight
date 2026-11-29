@@ -4,6 +4,34 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa phase 6: the supply line both ways (Nov 29, 2026)
+
+Colin: "continue." The roadmap's phase 6: "pods carry Europa's materials home for new Earth recipes, and Earth's factory makes parts only Europa can use." The design details are proposals, easy to change.
+
+**Europa to Earth:**
+- The hab console's supply row has two modes: **Bring from Earth** (as before) and **Send home to Earth**.
+- Going home, the pod carries Europa's materials, parts and animal products, weighed against the pod's size (materials as in the bag, parts 1 kg, products 0.5 kg). It lands in the **Petrel works on Earth**, then comes back empty (`sendHome`).
+
+**New Earth recipes** in the Petrel works panel ("From Europa"), each made once:
+- **Frost-weave suit lining:** 4 frost weave and 2 frost scales from Europa, plus 3 kelp fibre and 2 resin. **+30 s of air on both worlds** (`maxOxygen`).
+- **Song-shard bag frame:** 6 song shards and 2 salt bricks from Europa, plus 3 brass and 2 copper. **The dive bag carries 4 kg more on both worlds** (`bagLimits`).
+
+**Earth to Europa:**
+- The works **winds copper coils** from 3 copper and 1 brass, a part only Earth can make.
+- Ordered from the hab's supply row (1 kg each), the pod brings them out. Their drawings come with the first coils, so the hab learns two new pieces:
+  - **Warm tank extension WT-2** (2 coils, 2 ice glass): the warm tank holds 8.
+  - **Coil-heated workshops CW-1** (3 coils): the kiln, loom and press make parts twice as fast.
+
+**Fixed along the way:** the Petrel works panel rebuilt itself every second, so a tap could land on a button that had just been replaced. It now only redraws when something changed, as the Europa console does.
+
+**Saves:** `europa.home` holds the goods at Earth, the recipes made and the coils wound. A pod in flight keeps its goods or coils, and `europa.coils` holds the coils at the hab. Old saves load as before.
+
+**Code:** `sendHome`, `HOME_RECIPES`, `makeHome`, `windCoil`, `COIL_COST`, `warmSize`, and the pod's `home`/`coils` in europa.ts. The console's `supplyRow` (both ways), and `europaRows` in `petrelPanel.ts`.
+
+**Checked:**
+- Typecheck, build and all five test scripts pass. `test-europa.mjs` covers sending home (weight, one pod), both recipes and their effects, coils out and learned, the two pieces (twice-as-fast parts, warm tank 8), and saves (a pod in flight too).
+- In `vite preview`: the hab's "Send home" mode loaded and sent, the goods landed in the Petrel works, and the lining was made there.
+
 ### Plume and animal paintings, and Europa's pacing re-run (Colin, Nov 29, 2026)
 
 - **Colin's 14 paintings are in:**

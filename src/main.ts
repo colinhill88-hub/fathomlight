@@ -228,6 +228,12 @@ import {
   ventNeeds,
   rekindle,
   KIN_GATES,
+  makeHome,
+  windCoil,
+  HOME_RECIPES,
+  sendHome,
+  goodName,
+  type HomeGood,
   isWarm,
   tickWarmTank,
   feedWarmTank,
@@ -976,6 +982,20 @@ async function boot(): Promise<void> {
     code: () => {
       const p = layout.pieces.find((q) => q.id === worksId);
       return p ? pieceCode(layout, p) : 'PW-1';
+    },
+    makeHome: (id) => {
+      const why = makeHome(save, id);
+      if (why) return hud.toast(why, 'warn');
+      grant(major('piece', 'Made with Europa’s goods', HOME_RECIPES[id].name, HOME_RECIPES[id].job, 'kestrel'));
+      hud.refreshInventory();
+      persist();
+    },
+    windCoil: () => {
+      const why = windCoil(save);
+      if (why) return hud.toast(why, 'warn');
+      sound.clip();
+      hud.toast(`A copper coil wound (${save.europa?.home?.coils ?? 0} waiting for the pod to Europa).`, 'item');
+      persist();
     },
   });
   const exchangePanel = new ExchangePanel({
@@ -5507,11 +5527,18 @@ async function boot(): Promise<void> {
         persist();
       }
     },
-    sendPod: (items) => {
-      const why = sendPod(save, items);
+    sendPod: (items, coils) => {
+      const why = sendPod(save, items, coils);
       if (why) return hud.toast(why, 'warn');
       sound.clip();
       hud.toast('The call goes up the shaft. On Earth, the base loads a pod onto the Petrel’s platform and sends it.', 'big');
+      persist();
+    },
+    sendHome: (goods) => {
+      const why = sendHome(save, goods);
+      if (why) return hud.toast(why, 'warn');
+      sound.clip();
+      hud.toast('KD-1 loads the pod and it rises up the shaft, bound for the Petrel’s platform on Earth.', 'big');
       persist();
     },
   });
@@ -5855,12 +5882,22 @@ async function boot(): Promise<void> {
     if (warm.grew.length || warm.made.length) persist();
 
     // The supply line: a pod drops down the bore shaft when it is due.
+    const podWas = save.europa?.supply?.pod;
     const landed = tickSupply(save);
-    if (landed) {
-      const what = Object.entries(landed).map(([k, n]) => `${n} ${MATERIALS[k as MaterialId].plural.toLowerCase()}`).join(', ');
+    if (landed && podWas?.home) {
+      // Phase 6: it landed on Earth with Europa's goods, and comes back empty.
+      const what = (Object.entries(podWas.home) as [HomeGood, number][]).map(([k, n]) => `${n} ${goodName(k, n)}`).join(', ');
+      hud.toast(`The pod lands on the Petrel’s platform on Earth: ${what}, waiting in the Petrel works. It is back at the hab, empty.`, 'big');
+      persist();
+    } else if (landed) {
+      const what = [...Object.entries(landed).map(([k, n]) => `${n} ${MATERIALS[k as MaterialId].plural.toLowerCase()}`), ...(podWas?.coils ? [`${podWas.coils} copper coil${podWas.coils > 1 ? 's' : ''}`] : [])].join(', ');
       europaScene.podArrives();
       sound.find('bag');
       hud.toast(`A pod from Earth drops down the bore shaft: ${what}, in the crate at the hab.`, 'big');
+      if (podWas?.coils && !save.tips.includes('eu-coils')) {
+        save.tips.push('eu-coils');
+        setTimeout(() => hud.toast('The Petrel’s core reads the works’ drawings that came with the coils: a warm tank extension, and coil-heated workshops. Build them at the console.', 'big'), 2500);
+      }
       refreshEuropaHud();
       persist();
     }
