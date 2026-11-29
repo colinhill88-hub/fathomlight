@@ -7242,6 +7242,28 @@ body.coldtank-open #hint { display: none !important; }
     font-size: 11px;
     padding: 3px 7px;
   }
+  /* Colin, Nov 29, 2026 ("the material pane overlaps some of the UI in the upper left-hand corner
+     on mobile"): the suit bar keeps to the watch's width, under it, clear of the materials beside
+     the watch; and the messages drop below the materials instead of landing on them. */
+  #suit-bar {
+    width: var(--watch);
+    box-sizing: border-box;
+    padding: 4px 6px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  #suit-bar svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+  }
+  #suit-bar b {
+    min-width: 0;
+  }
+  #toasts {
+    top: calc(var(--safe-top) + 132px);
+    max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 2 * (var(--watch) + 30px));
+  }
   #hud {
     top: calc(var(--safe-top) + 6px);
     right: calc(var(--safe-right) + 8px);
@@ -7658,4 +7680,25 @@ body.kin-singing #europa-hud { display: none; }
   line-height: 1.6;
   color: #e4e4f8;
   margin: 0;
+}
+
+/* Phones wide enough for it (Colin, Nov 29, 2026): the materials in five columns, two rows instead of
+   four, so the tray stays beside the watch and clear of everything under it. */
+@media (max-height: 500px) and (min-width: 700px) {
+  #inventory {
+    grid-template-columns: repeat(5, max-content);
+  }
+  #toasts {
+    top: calc(var(--safe-top) + 96px);
+  }
+}
+
+/* Phones (Colin, Nov 29, 2026: no overlapping UI): the dive tip is centred in the space left of the
+   touch buttons (the lamp, scan and boost buttons take the bottom right), not on top of them. */
+@media (max-height: 500px) {
+  body.touch #hint {
+    left: calc(var(--safe-left) + (100vw - var(--safe-left) - var(--safe-right) - 190px) / 2);
+    max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 210px);
+    font-size: 13px;
+  }
 }

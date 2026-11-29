@@ -42,7 +42,35 @@ export class HousingHull {
   readonly waterLight = new Container();
   private readonly lamps: { id: number; beam: Graphics }[] = [];
 
-  constructor(level: BaseLevel, private readonly layout: BaseLayout, tile: number) {
+  constructor(level: BaseLevel | null, private readonly layout: BaseLayout | null, tile: number) {
+    if (level && layout) this.buildEarth(level, layout, tile);
+  }
+
+  /**
+   * Europa's base (Colin, Nov 29, 2026: "I prefer these code drawn perimeters as opposed to the cropped
+   * art ... Let's do that for Europa as well"): the same shells round its rooms, joints at its doorways
+   * and ladders. Rooms are in tiles; `doors` are the x of a doorway (between two rooms) and its floor
+   * row; `ladders` the x and the top of the room below.
+   */
+  static forRooms(rooms: { kind: string; tx0: number; ty0: number; tw: number; th: number }[], doors: { x: number; floorTy: number }[], ladders: { x: number; y: number }[], tile: number): HousingHull {
+    const h = new HousingHull(null, null, tile);
+    for (const r of rooms) {
+      const x = r.tx0 * tile;
+      const y = r.ty0 * tile;
+      const w = r.tw * tile;
+      const ht = r.th * tile;
+      const tube = r.kind === 'corridor';
+      h.drawSkin({ l: x + (tube ? 24 : 18), r: x + w - (tube ? 24 : 18), t: y + (tube ? 26 : 5), b: y + ht - (tube ? 22 : 12) }, tube ? 31 : 39, tube ? 30 : 39, 15);
+    }
+    for (const d of doors) {
+      const top = (d.floorTy - 3) * tile;
+      h.drawJoint({ l: d.x - 34, r: d.x + 34, t: top - 15, b: d.floorTy * tile + 27 }, false);
+    }
+    for (const l of ladders) h.drawJoint({ l: l.x - 46, r: l.x + 46, t: l.y - 35, b: l.y + 38 }, true);
+    return h;
+  }
+
+  private buildEarth(level: BaseLevel, layout: BaseLayout, tile: number): void {
     for (const room of level.rooms) {
       const x = room.tx0 * tile;
       const y = room.ty0 * tile;
@@ -75,6 +103,7 @@ export class HousingHull {
   }
 
   update(): void {
+    if (!this.layout) return;
     for (const { id, beam } of this.lamps) beam.visible = this.layout.powered.has(id);
   }
 
@@ -176,7 +205,7 @@ export class HousingHull {
   private drawSaddles(room: Room, x: number, y: number, w: number, h: number, tile: number): void {
     const step = w / room.w;
     for (let k = 0; k < room.w; k++) {
-      if (this.layout.pieceAt(room.piece.gx + k, room.piece.gy - 1)) continue;
+      if (this.layout?.pieceAt(room.piece.gx + k, room.piece.gy - 1)) continue;
       for (const u of [22 / CELL, 1 - 22 / CELL]) {
         const px = x + (k + u) * step;
         const py = y + h - (room.kind === 'corridor' ? tile * 0.59 : tile * 0.45);
