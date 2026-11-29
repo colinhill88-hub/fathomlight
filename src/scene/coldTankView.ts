@@ -1,4 +1,5 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { drawBellwing } from './bellwing';
 import { europaArt } from '../art/europaArt';
 import {
   EUROPA_CREATURES,
@@ -323,7 +324,7 @@ export class ColdTankView {
     cs.forEach((c, i) => {
       const old = keep.get(c.id);
       const grown = isGrown(save, c);
-      const size = (c.species === 'glasshorn' ? 230 : c.species === 'moth' ? 120 : 52) * (grown ? 1 : 0.6);
+      const size = (c.species === 'glasshorn' ? 230 : c.species === 'moth' ? 120 : c.species === 'bellwing' ? 130 : 52) * (grown ? 1 : 0.6);
       const view = new Container();
       const glow = new Container();
       if (c.trait) view.tint = TRAIT_TINT[c.trait];
@@ -339,7 +340,7 @@ export class ColdTankView {
           into.addChild(sp);
           return sp;
         }
-        const g = new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: ICE }).circle(w / 3, -w / 12, Math.max(1.5, w / 30)).fill({ color: GLOW });
+        const g = c.species === 'bellwing' ? drawBellwing(new Graphics(), w * 0.7) : new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: ICE }).circle(w / 3, -w / 12, Math.max(1.5, w / 30)).fill({ color: GLOW });
         into.addChild(g);
         return null;
       };
@@ -388,7 +389,7 @@ export class ColdTankView {
           sp.anchor.set(0.5, 0.9);
           sp.scale.set(54 / Math.max(tex.width, tex.height));
           view.addChild(sp);
-        } else view.addChild(new Graphics().poly([-10, 0, 10, 0, 0, -22]).fill({ color: k === 'rime' ? ICE : k === 'brine' ? 0xe8e4d8 : 0xb8e0c8 }));
+        } else view.addChild(new Graphics().poly([-10, 0, 10, 0, 0, -22]).fill({ color: k === 'rime' ? ICE : k === 'brine' ? 0xe8e4d8 : k === 'shard' ? 0xe8dcff : 0xb8e0c8 }));
         view.position.set(x, y);
         this.dropLayer.addChild(view);
         this.drops.push({ mat: k, x, y, view });

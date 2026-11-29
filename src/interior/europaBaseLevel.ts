@@ -5,6 +5,7 @@ import { materialFill } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
 import { paintedWall } from './detail';
+import { drawBellwing } from '../scene/bellwing';
 import { familyDeck } from './baselevel';
 import {
   BASE_KINDS,
@@ -466,13 +467,14 @@ export class EuropaBaseHooks implements InteriorHooks {
       const A = this.ctx.art();
       for (const c of tank?.creatures ?? []) {
         const tex = A?.[c.species as TankSpecies];
-        const w = (c.species === 'glasshorn' ? 46 : c.species === 'moth' ? 30 : 16) * (c.grown ? 1 : 0.6);
+        const w = (c.species === 'glasshorn' ? 46 : c.species === 'moth' ? 30 : c.species === 'bellwing' ? 26 : 16) * (c.grown ? 1 : 0.6);
         if (tex) {
           const sp = new Sprite(tex);
           sp.anchor.set(0.5);
           sp.scale.set(w / tex.width);
           this.swimmers.addChild(sp);
-        } else this.swimmers.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }));
+        } else if (c.species === 'bellwing') this.swimmers.addChild(drawBellwing(new Graphics(), w));
+        else this.swimmers.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }));
       }
       this.calfSprite = null;
     }

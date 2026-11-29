@@ -102,11 +102,11 @@ export function bagWeight(bag: Record<MaterialId, number>): number {
 }
 
 /** Europa's materials' weights (Colin, Nov 28, 2026: carried in the dive bag like Earth's). */
-export const EUROPA_KG = { rime: 1, brine: 2, frond: 0.5 } as const;
+export const EUROPA_KG = { rime: 1, brine: 2, frond: 0.5, shard: 0.5 } as const;
 /** Europa materials in the dive bag, in kg. */
 export function europaCarryKg(d: SaveData): number {
   const b = d.europa?.bag;
-  return b ? b.rime * EUROPA_KG.rime + b.brine * EUROPA_KG.brine + b.frond * EUROPA_KG.frond : 0;
+  return b ? b.rime * EUROPA_KG.rime + b.brine * EUROPA_KG.brine + b.frond * EUROPA_KG.frond + (b.shard ?? 0) * EUROPA_KG.shard : 0;
 }
 /** Everything in the dive bag, Earth's and Europa's. */
 export function carriedKg(d: SaveData): number {
@@ -836,7 +836,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   const o = e as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const st = (o.stores && typeof o.stores === 'object' ? o.stores : {}) as Record<string, unknown>;
-  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank'] as const;
+  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator'] as const;
   type Mod = (typeof MODS)[number];
   const isMod = (m: unknown): m is Mod => MODS.includes(m as Mod);
   const mods = (v: unknown) => (Array.isArray(v) ? v.filter(isMod) : []);
@@ -844,10 +844,10 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   return {
     visited: o.visited === true,
     here: o.here === true,
-    stores: { rime: num(st.rime), brine: num(st.brine), frond: num(st.frond) },
+    stores: { rime: num(st.rime), brine: num(st.brine), frond: num(st.frond), shard: num(st.shard) },
     bag: (() => {
       const b = (o.bag && typeof o.bag === 'object' ? o.bag : {}) as Record<string, unknown>;
-      return { rime: num(b.rime), brine: num(b.brine), frond: num(b.frond) };
+      return { rime: num(b.rime), brine: num(b.brine), frond: num(b.frond), shard: num(b.shard) };
     })(),
     taken: o.taken && typeof o.taken === 'object' ? (Object.fromEntries(Object.entries(o.taken).filter(([, v]) => typeof v === 'number')) as Record<string, number>) : {},
     scans: Array.isArray(o.scans) ? o.scans.filter((x): x is string => typeof x === 'string') : [],
@@ -872,6 +872,13 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
     requestsDone: num(o.requestsDone),
     ...cleanProduction(o, isMod),
     base: cleanBase(o.base),
+    caverns: (() => {
+      const c = o.caverns as Record<string, unknown> | undefined;
+      if (!c || typeof c !== 'object') return undefined;
+      const ids = ['mouth', 's1', 's2'] as const;
+      const seals = (Array.isArray(c.seals) ? c.seals : []).filter((x): x is (typeof ids)[number] => ids.includes(x as (typeof ids)[number]));
+      return { seals: [...new Set(seals)], memory: c.memory === true ? true : undefined };
+    })(),
   };
 }
 
@@ -920,13 +927,13 @@ function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const o = v as Record<string, unknown>;
   const fin = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
-  const sp = (x: unknown): x is 'moth' | 'glasshorn' | 'krill' => x === 'moth' || x === 'glasshorn' || x === 'krill';
+  const sp = (x: unknown): x is 'moth' | 'glasshorn' | 'krill' | 'bellwing' => x === 'moth' || x === 'glasshorn' || x === 'krill' || x === 'bellwing';
   const creatures = (Array.isArray(o.creatures) ? o.creatures : [])
     .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && sp((c as Record<string, unknown>).species))
     .slice(0, 10)
     .map((c, i) => ({
       id: fin(c.id) ?? i + 1,
-      species: c.species as 'moth' | 'glasshorn' | 'krill',
+      species: c.species as 'moth' | 'glasshorn' | 'krill' | 'bellwing',
       born: fin(c.born) ?? 0,
       grown: c.grown === true,
       lastMake: fin(c.lastMake) ?? 0,
@@ -939,15 +946,15 @@ function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
   const ll = (o.lastLay && typeof o.lastLay === 'object' ? o.lastLay : {}) as Record<string, unknown>;
   return {
     creatures,
-    tray: { rime: n(tr.rime), brine: n(tr.brine), frond: n(tr.frond) },
-    lastLay: { moth: fin(ll.moth), glasshorn: fin(ll.glasshorn), krill: fin(ll.krill) },
+    tray: { rime: n(tr.rime), brine: n(tr.brine), frond: n(tr.frond), shard: n(tr.shard) },
+    lastLay: { moth: fin(ll.moth), glasshorn: fin(ll.glasshorn), krill: fin(ll.krill), bellwing: fin(ll.bellwing) },
     fedAt: fin(o.fedAt),
     chillAt: fin(o.chillAt),
     lastTick: fin(o.lastTick),
     layProg: (() => {
       const lp = (o.layProg && typeof o.layProg === 'object' ? o.layProg : {}) as Record<string, unknown>;
       const f = (x: unknown) => (fin(x) === undefined ? undefined : Math.max(0, Math.min(1, fin(x)!)));
-      return { moth: f(lp.moth), glasshorn: f(lp.glasshorn), krill: f(lp.krill) };
+      return { moth: f(lp.moth), glasshorn: f(lp.glasshorn), krill: f(lp.krill), bellwing: f(lp.bellwing) };
     })(),
     nextId: Math.max(fin(o.nextId) ?? 1, ...creatures.map((c) => c.id + 1), 1),
   };

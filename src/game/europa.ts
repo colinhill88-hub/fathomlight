@@ -1,4 +1,4 @@
-import { BRINE_POOLS, ceilY, DEAD_VENTS, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE } from '../world/europaTerrain';
+import { BRINE_POOLS, CAVE_AIR, CAVERNS, ceilY, DEAD_VENTS, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE, SEALS, type SealId } from '../world/europaTerrain';
 import { petrelComplete } from './petrel';
 import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, RAY_PACK_KG, type MaterialId, type SaveData } from './state';
 
@@ -19,13 +19,17 @@ import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, RAY_PACK_KG
  * materials, so nothing on Earth changes.
  */
 
-export type EuropaMat = 'rime' | 'brine' | 'frond';
-export const EUROPA_MATS: EuropaMat[] = ['rime', 'brine', 'frond'];
+export type EuropaMat = 'rime' | 'brine' | 'frond' | 'shard';
+export const EUROPA_MATS: EuropaMat[] = ['rime', 'brine', 'frond', 'shard'];
 export const EUROPA_MAT: Record<EuropaMat, { name: string; plural: string; kg: number; effort: number; blurb: string }> = {
   rime: { name: 'Rime crystal', plural: 'Rime crystals', kg: EUROPA_KG.rime, effort: 2.4, blurb: 'Clear ice grown in needles on the ceiling. Cold-proof glass and the fuel’s oxidiser.' },
   brine: { name: 'Brine salt', plural: 'Brine salt', kg: EUROPA_KG.brine, effort: 2.2, blurb: 'Salt crust from the edge of a brine pool. The Petrel’s fuel is refined from it.' },
   frond: { name: 'Frost frond', plural: 'Frost fronds', kg: EUROPA_KG.frond, effort: 1.6, blurb: 'Stiff, glassy weed from the seabed. Woven into seals that stay soft in the cold.' },
+  // Biome 4 (Nov 29, 2026): grown only in the crystal caverns.
+  shard: { name: 'Song shard', plural: 'Song shards', kg: EUROPA_KG.shard, effort: 2, blurb: 'A splinter of the caverns’ singing crystal. It hums when warmed in the hand, and holds a note forever.' },
 };
+/** An empty store of every Europa material. */
+export const noMats = (): Record<EuropaMat, number> => ({ rime: 0, brine: 0, frond: 0, shard: 0 });
 /** Seconds for a Europa material to grow back (play time). */
 export const EUROPA_REGROW = 8 * 60;
 
@@ -56,17 +60,22 @@ export const EUROPA_SPOTS: EuropaSpot[] = (() => {
   FLOES.filter((f) => !f.thin).forEach((f, i) => s.push({ id: `rime-f${i}`, kind: 'rime', x: f.x + (i % 2 ? 60 : -60), y: f.depth + 14 }));
   [9300, 10500, 10750, 12600, 13800].forEach((x, i) => s.push({ id: `frond-f${i}`, kind: 'frond', x, y: floorY(x) - 10 }));
   [11650, 12150].forEach((x, i) => s.push({ id: `brine-f${i}`, kind: 'brine', x, y: floorY(x) - 8 }));
+  // The crystal caverns (biome 4): song shards on the floor and the roof, behind each seal.
+  [14450, 15150, 16100, 16700, 17450].forEach((x, i) => s.push({ id: `shard-f${i}`, kind: 'shard', x, y: floorY(x) - 12 }));
+  [14650, 16300, 17700].forEach((x, i) => s.push({ id: `shard-c${i}`, kind: 'shard', x, y: ceilY(x) + 18 }));
   return s;
 })();
 
 /** The Choir kin's ice glyphs: read one (hold Collect) and the Petrel's core learns a Europa piece. */
 export interface Glyph {
-  id: 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'bladder' | 'crest' | 'gland';
+  id: 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'bladder' | 'crest' | 'gland' | 'echo' | 'gallery' | 'resonator' | 'memory';
   x: number;
   y: number;
   /** What it teaches: a piece for the hab, or a piece of gear for the floe ray. */
   module?: EuropaModuleId;
   gear?: RayGearId;
+  /** Biome 4: the tune it shows, for the seal it opens (notes 0-3: cold, deep, warm, kin). */
+  tune?: { seal: SealId; notes: number[] };
   text: string;
 }
 export const GLYPHS: Glyph[] = [
@@ -144,9 +153,38 @@ export const GLYPHS: Glyph[] = [
     gear: 'gland',
     text: 'On the lip of the abyss, where the seabed falls away into nothing, a glyph that glows by itself: a ray with a lantern grown on its brow, lighting a way down through water blacker than any night. At the bottom of the glyph, very small, a warm light, and rings.',
   },
+  // Biome 4, the crystal caverns (Nov 29, 2026): two tunes that sing the seals open, a piece for
+  // the hab, and the kin's memory.
+  {
+    id: 'echo',
+    x: 15330,
+    y: floorY(15330) - 60,
+    tune: { seal: 's1', notes: [2, 0, 3, 1] },
+    text: 'Four rings of colour cut in a row into a crystal plinth beside the seal, each one ringing faintly as you read it: warm, then cold, then kin, then deep. Around the hall, four great crystals glow in the same four colours. Swim through them in that order and the seal should answer.',
+  },
+  {
+    id: 'gallery',
+    x: 16950,
+    y: floorY(16950) - 60,
+    tune: { seal: 's2', notes: [1, 3, 0, 2, 3] },
+    text: 'A longer tune, five rings this time, carved down a pillar: deep, kin, cold, warm, and kin again. The gallery’s crystals hang among the columns. One will have to ring twice.',
+  },
+  {
+    id: 'resonator',
+    x: 16150,
+    y: floorY(16150) - 60,
+    module: 'resonator',
+    text: 'Rings round a ring: a hoop of song crystal standing in the kin’s own gate, singing one note forever. The core draws it: a resonator that tunes the kin’s gate by the hab to these caverns, so the song can carry you here in a step.',
+  },
+  {
+    id: 'memory',
+    x: CAVERNS.memory,
+    y: floorY(CAVERNS.memory) - 70,
+    text: 'The last chamber is round, and every crystal in it is singing the same slow song. It is not a glyph you read, it is one you hear. In it, the kin remember: falling for a very long time, through cold and dark, toward a warm blue world and a white one; the Choir going on to the warm one, and these few, the kin, staying behind in the ice to keep a light burning for them. And they remember something more. Far above the caverns, where the ice is thinnest, Europa breathes out into space: plumes of water rising through the ice, out under Jupiter. The kin sing that the way they came is there.',
+  },
 ];
 
-export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank';
+export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank' | 'resonator';
 export interface EuropaModuleDef {
   id: EuropaModuleId;
   name: string;
@@ -184,6 +222,16 @@ export const ROOM_STORE_CAP = 40;
 /** The cold tank's size, and with its extension. */
 export const tankSize = (save: SaveData): number => (save.europa?.built.includes('bigtank') ? 10 : TANK_SIZE);
 export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
+  // Biome 4 (Nov 29, 2026): it stands in the kin's gate by the hab, beside the gate to the hearth.
+  resonator: {
+    id: 'resonator',
+    name: 'Crystal resonator',
+    code: 'CR-1',
+    job: 'A hoop of song crystal set in the kin’s gate by the hab: step through it to the caverns’ Hall of Echoes, and back.',
+    cost: { shard: 6, rime: 4 },
+    parts: { glass: 2 },
+    seconds: 60,
+  },
   still: {
     id: 'still',
     name: 'Brine still',
@@ -549,7 +597,7 @@ export const FUEL_COST: Partial<Record<EuropaMat, number>> = { brine: 4, rime: 3
 export const FUEL_COST_STILL: Partial<Record<EuropaMat, number>> = { brine: 2, rime: 2 };
 
 /** Europa's two creatures in the first biome (scanned, not yet raised: a cold tank comes later). */
-export type EuropaSpecies = 'moth' | 'glasshorn' | 'krill' | 'floeray';
+export type EuropaSpecies = 'moth' | 'glasshorn' | 'krill' | 'floeray' | 'bellwing';
 export const EUROPA_CREATURES: Record<EuropaSpecies, { name: string; where: string; text: string; count: number }> = {
   moth: {
     name: 'Rime moth',
@@ -569,6 +617,12 @@ export const EUROPA_CREATURES: Record<EuropaSpecies, { name: string; where: stri
     count: 4,
     text: 'Swarms of tiny swimmers, each one a speck of icy white light, gathering under the open leads where Jupiter’s light comes down. A swarm turns all at once, like a flock of birds.',
   },
+  bellwing: {
+    name: 'Bellwing',
+    where: 'in the crystal caverns',
+    count: 4,
+    text: 'A bell of clear, living crystal the size of a lantern, drifting among the caverns’ columns on a fringe of glassy threads. Each beat of its bell rings a soft note, and the crystals round it ring back. It feeds on the hum of the song shards, and grows them as it goes.',
+  },
   floeray: {
     name: 'Floe ray',
     where: 'near the hab, and the floe field',
@@ -584,6 +638,8 @@ export const EUROPA_LOG: Record<string, { name: string; text: string }> = {
   eu_wall: { name: 'The thick-ice wall', text: 'The ice comes down almost to the seabed here, blue-black and very old, and a long, low passage runs under it, with a cold current pouring out. The singing comes from beyond it. A diver alone could never swim against it.' },
   eu_deep: { name: 'The warm deep', text: 'Under the eastern floes the seabed falls away into an abyss, through a band of water blacker than any night. Below it the water is warm: the only warm water on Europa. Old vents stand in rows, most of them cold and silent, and one still breathes a little heat. Around it, faint as breath on glass, rings of light.' },
   eu_kin: { name: 'The Choir’s kin', text: 'The Choir’s kin: rings and ribbons of light like the Choir’s own, but older, and so faint they are almost gone. They sang with you, and in the song they showed you why. The deep is cooling. One by one the vents have gone cold, and their light goes with them. Rekindle the vents, they asked, and showed how: a kindling core made from what this world grows. The farthest vents need more heat than Europa still holds. But you come from a world with warm vents of its own.' },
+  eu_caverns: { name: 'The crystal caverns', text: 'Past the last floe the ice comes down again, and inside it the kin’s song echoes: caves of clear crystal, every surface ringing faintly as you swim by. Seals of singing ice close the way on. The kin’s glyphs here are tunes.' },
+  bellwing: { name: 'Bellwing', text: 'A bell of clear, living crystal the size of a lantern, drifting among the caverns’ columns on a fringe of glassy threads. Each beat of its bell rings a soft note, and the crystals round it ring back. It feeds on the hum of the song shards, and grows them as it goes.' },
   eu_floes: { name: 'The floe field', text: 'Past the wall the ice is broken: floes as big as houses float on open water, with leads of black water between them, and above them a black sky with Jupiter in it, banded and enormous. You can surface here, and breathe.' },
   moth: { name: EUROPA_CREATURES.moth.name, text: EUROPA_CREATURES.moth.text },
   glasshorn: { name: EUROPA_CREATURES.glasshorn.name, text: EUROPA_CREATURES.glasshorn.text },
@@ -623,6 +679,8 @@ export interface EuropaData {
   jar?: TankSpecies;
   /** Linnea's requests met (Phase 2). */
   requestsDone?: number;
+  /** Biome 4 (Nov 29, 2026): the caverns' seals sung open, and whether the kin's memory has been heard. */
+  caverns?: { seals: SealId[]; memory?: boolean };
   /** The base (Colin, Nov 28, 2026): rooms and corridors placed on the grid under the ice. */
   base?: EuropaBase;
   /** Phase 3: parts made, what the workshops are making, the rooms' progress, and the last tick. */
@@ -639,10 +697,10 @@ export interface EuropaData {
 // clock, so the tank keeps working while Kestrel is on Earth.
 
 /** The species that can be kept (the floe ray is too big). */
-export type TankSpecies = 'moth' | 'glasshorn' | 'krill';
-export const TANK_SPECIES: TankSpecies[] = ['moth', 'glasshorn', 'krill'];
+export type TankSpecies = 'moth' | 'glasshorn' | 'krill' | 'bellwing';
+export const TANK_SPECIES: TankSpecies[] = ['moth', 'glasshorn', 'krill', 'bellwing'];
 /** What each makes once grown. */
-export const TANK_MAKES: Record<TankSpecies, EuropaMat> = { moth: 'rime', glasshorn: 'brine', krill: 'frond' };
+export const TANK_MAKES: Record<TankSpecies, EuropaMat> = { moth: 'rime', glasshorn: 'brine', krill: 'frond', bellwing: 'shard' };
 export const TANK_SIZE = 6;
 /** Seconds of play: young to grown, between makes, between lays (with two grown of a kind). */
 export const TANK_GROW = 10 * 60;
@@ -748,11 +806,15 @@ export const YOUNG_SPOTS: YoungSpot[] = [
   { id: 'horn-b', species: 'glasshorn', x: 4060, y: floorY(4060) - 16 },
   { id: 'krill-a', species: 'krill', x: 9900, y: 260 },
   { id: 'krill-b', species: 'krill', x: 12700, y: 300 },
+  // Biome 4: young bellwings among the gallery's columns, past the first seal.
+  { id: 'bell-a', species: 'bellwing', x: 16250, y: floorY(16250) - 140 },
+  { id: 'bell-b', species: 'bellwing', x: 16750, y: ceilY(16750) + 120 },
 ];
 
 export function coldTankOf(save: SaveData): ColdTank {
   const e = europaOf(save);
-  if (!e.coldTank) e.coldTank = { creatures: [], tray: { rime: 0, brine: 0, frond: 0 }, lastLay: {}, nextId: 1 };
+  if (!e.coldTank) e.coldTank = { creatures: [], tray: noMats(), lastLay: {}, nextId: 1 };
+  e.coldTank.tray.shard ??= 0;
   return e.coldTank;
 }
 export const youngPresent = (save: SaveData, y: YoungSpot): boolean => {
@@ -1039,11 +1101,13 @@ export function rekindle(save: SaveData, id: string): boolean {
 export const KIN_GATES = { hab: { x: LANDER.x + 260, y: ceilY(LANDER.x + 260) + 220 }, deep: { x: HEARTH.x - 260, y: HEARTH.y - 60 } };
 
 export function freshEuropa(): EuropaData {
-  return { visited: false, here: false, stores: { rime: 0, brine: 0, frond: 0 }, taken: {}, scans: [], learned: [], built: [], trips: 0 };
+  return { visited: false, here: false, stores: noMats(), taken: {}, scans: [], learned: [], built: [], trips: 0 };
 }
 
 export function europaOf(save: SaveData): EuropaData {
   if (!save.europa) save.europa = freshEuropa();
+  // Biome 4 added song shards (Nov 29, 2026): stores from before have none yet.
+  save.europa.stores.shard ??= 0;
   return save.europa;
 }
 
@@ -1061,7 +1125,8 @@ export function isPresent(save: SaveData, spot: EuropaSpot): boolean {
 /** Europa materials in the dive bag. */
 export function europaBag(save: SaveData): Record<EuropaMat, number> {
   const e = europaOf(save);
-  if (!e.bag) e.bag = { rime: 0, brine: 0, frond: 0 };
+  if (!e.bag) e.bag = noMats();
+  e.bag.shard ??= 0;
   return e.bag;
 }
 /** Is there room in the dive bag for one more of this? */
@@ -1498,3 +1563,72 @@ export function fittingSpot(save: SaveData, fit: EuropaModuleId): { x: number; y
   }
   return { ...r, cx: r.x + r.w / 2, cy: r.y + r.h / 2 };
 }
+
+
+// ---- Biome 4: the crystal caverns (Nov 29, 2026) ----
+//
+// Where the kin lead once they are whole: past the last floe, caves in the ice where their song
+// echoes. Seals of singing ice close the way. The mouth opens to the kin's song (once restored);
+// each seal after it opens to a tune shown on a glyph nearby, rung on four great crystals in the
+// chamber, one per note (cold, deep, warm, kin), by swimming through them in order. A wrong note
+// only starts the tune over. Song shards grow here, bellwings drift here (their young can go in
+// the cold tank and make shards), a glyph draws the crystal resonator (the kin's gate to the hall),
+// and the last chamber holds the kin's memory, which points the way on: the plume fields.
+export const NOTE_NAMES = ['cold', 'deep', 'warm', 'kin'] as const;
+/** The singing crystals, by the seal they open. Placed so the colours don't run in order. */
+export const CRYSTALS: { seal: SealId; note: number; x: number; y: number }[] = [
+  { seal: 's1', note: 3, x: 14420, y: floorY(14420) - 150 },
+  { seal: 's1', note: 0, x: 14700, y: ceilY(14700) + 170 },
+  { seal: 's1', note: 2, x: 15020, y: floorY(15020) - 200 },
+  { seal: 's1', note: 1, x: 15260, y: ceilY(15260) + 150 },
+  { seal: 's2', note: 2, x: 15950, y: floorY(15950) - 170 },
+  { seal: 's2', note: 0, x: 16300, y: ceilY(16300) + 180 },
+  { seal: 's2', note: 3, x: 16620, y: floorY(16620) - 220 },
+  { seal: 's2', note: 1, x: 16880, y: ceilY(16880) + 160 },
+];
+/** How close counts as swimming through a crystal. */
+export const CRYSTAL_R = 70;
+export const TUNES: Record<Exclude<SealId, 'mouth'>, number[]> = { s1: [2, 0, 3, 1], s2: [1, 3, 0, 2, 3] };
+
+export function cavernsOf(save: SaveData): { seals: SealId[]; memory?: boolean } {
+  const e = europaOf(save);
+  if (!e.caverns) e.caverns = { seals: [] };
+  return e.caverns;
+}
+export const sealOpen = (save: SaveData, id: SealId): boolean => !!save.europa?.caverns?.seals.includes(id);
+
+/** Sing the kin's song to the mouth's seal: it opens once the kin are whole. Returns why not, or null. */
+export function singMouth(save: SaveData): string | null {
+  if (sealOpen(save, 'mouth')) return 'It is already open.';
+  if (!kinRestored(save)) return 'A wall of clear, ringing ice. Something behind it hums, too faint to answer. The kin might know it.';
+  cavernsOf(save).seals.push('mouth');
+  return null;
+}
+
+/**
+ * One note rung on a seal's tune: returns how far along the tune is now (0 after a wrong note,
+ * or the first note again if it was), and whether the tune is complete (the seal opens).
+ */
+export function ringNote(save: SaveData, seal: Exclude<SealId, 'mouth'>, progress: number, note: number): { progress: number; opened: boolean; wrong: boolean } {
+  const tune = TUNES[seal];
+  if (sealOpen(save, seal)) return { progress: 0, opened: false, wrong: false };
+  if (tune[progress] === note) {
+    const next = progress + 1;
+    if (next < tune.length) return { progress: next, opened: false, wrong: false };
+    cavernsOf(save).seals.push(seal);
+    return { progress: 0, opened: true, wrong: false };
+  }
+  return { progress: tune[0] === note ? 1 : 0, opened: false, wrong: true };
+}
+
+/** Hearing the kin's memory in the last chamber. */
+export function hearMemory(save: SaveData): boolean {
+  const c = cavernsOf(save);
+  if (c.memory) return false;
+  c.memory = true;
+  return true;
+}
+
+/** Where the crystal gate stands by the hab (built with the resonator), and where it lets out in the caverns. */
+export const CRYSTAL_GATE = { hab: { x: 1700, y: floorY(1700) - 200 }, hall: { x: CAVE_AIR.x - 260, y: floorY(CAVE_AIR.x - 260) - 220 } };
+export { SEALS };
