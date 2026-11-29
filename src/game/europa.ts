@@ -237,7 +237,7 @@ export const GLYPHS: Glyph[] = [
   },
 ];
 
-export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank' | 'resonator' | 'beacon' | 'warmtank';
+export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank' | 'resonator' | 'beacon' | 'warmtank' | 'warmext' | 'coilworks';
 export interface EuropaModuleDef {
   id: EuropaModuleId;
   name: string;
@@ -249,6 +249,8 @@ export interface EuropaModuleDef {
   /** Phase 3: parts it is built from (rooms), and the pieces that must be built first. */
   parts?: Partial<Record<EuropaPart, number>>;
   needs?: EuropaModuleId[];
+  /** Phase 6 (Nov 29, 2026): copper coils wound on Earth, brought by the pod. */
+  coils?: number;
 }
 
 // ---- Phase 3 (Nov 28, 2026): Europa's production chain ----
@@ -275,6 +277,28 @@ export const ROOM_STORE_CAP = 40;
 /** The cold tank's size, and with its extension. */
 export const tankSize = (save: SaveData): number => (save.europa?.built.includes('bigtank') ? 10 : TANK_SIZE);
 export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
+  // Phase 6 (Nov 29, 2026): built with copper coils from Earth (learned when the first coils land).
+  warmext: {
+    id: 'warmext',
+    name: 'Warm tank extension',
+    code: 'WT-2',
+    job: 'A second round tank bolted to the first, warmed by Earth’s copper coils: the warm tank holds 8.',
+    cost: { rime: 3, brine: 3 },
+    parts: { glass: 2 },
+    coils: 2,
+    needs: ['warmtank'],
+    seconds: 45,
+  },
+  coilworks: {
+    id: 'coilworks',
+    name: 'Coil-heated workshops',
+    code: 'CW-1',
+    job: 'Earth’s copper coils wound round the kiln, the loom and the press: they make their parts twice as fast.',
+    cost: { rime: 2, frond: 2 },
+    coils: 3,
+    needs: ['kiln'],
+    seconds: 40,
+  },
   // The animals' loop (Nov 29, 2026): in the moon pool room, warmed by the vent water under its floor.
   warmtank: {
     id: 'warmtank',
@@ -458,7 +482,7 @@ export function tickProduction(save: SaveData): { made: EuropaPart[]; grown: Eur
     for (const p of EUROPA_PARTS) {
       const q = e.queue?.[p];
       if (!q || q.n <= 0) continue;
-      q.progress += dt / EUROPA_PART[p].seconds;
+      q.progress += (dt / EUROPA_PART[p].seconds) * (e.built.includes('coilworks') ? 2 : 1);
       // (A small tolerance: steps of a tenth add up to 0.9999999, not 1.)
       if (q.progress >= 1 - 1e-9) {
         q.progress = 0;
@@ -797,6 +821,9 @@ export interface EuropaData {
   warmTank?: WarmTank;
   /** Linnea's requests met (Phase 2). */
   requestsDone?: number;
+  /** Phase 6 (Nov 29, 2026): copper coils from Earth at the hab, and what the pods took home. */
+  coils?: number;
+  home?: HomeData;
   /** Biome 4 (Nov 29, 2026): the caverns' seals sung open, and whether the kin's memory has been heard. */
   caverns?: { seals: SealId[]; memory?: boolean };
   /** The base (Colin, Nov 28, 2026): rooms and corridors placed on the grid under the ice. */
@@ -960,7 +987,7 @@ export function catchYoung(save: SaveData, y: YoungSpot): string | null {
     if (!e.built.includes('warmtank')) return 'It would die in the cold: it needs a warm tank (a glyph in the plume fields shows one).';
     if (e.jar) return `Your specimen jar already holds a young ${EUROPA_CREATURES[e.jar].name.toLowerCase()}: take it to the hab first.`;
     if (save.jar) return 'Your specimen jar holds a creature from Earth. Leave it in a tank at home first.';
-    if (warmTankOf(save).creatures.length >= WARM_SIZE) return `The warm tank is full (${WARM_SIZE}).`;
+    if (warmTankOf(save).creatures.length >= warmSize(save)) return `The warm tank is full (${warmSize(save)}).`;
     e.taken[`young-${y.id}`] = save.playSeconds;
     e.jar = y.species;
     return null;
@@ -979,7 +1006,7 @@ export function releaseToTank(save: SaveData): TankSpecies | WarmSpecies | null 
   const e = europaOf(save);
   if (e.jar && isWarm(e.jar)) {
     const w = warmTankOf(save);
-    if (!e.built.includes('warmtank') || w.creatures.length >= WARM_SIZE) return null;
+    if (!e.built.includes('warmtank') || w.creatures.length >= warmSize(save)) return null;
     const sp = e.jar;
     w.creatures.push({ id: w.nextId++, species: sp, born: save.playSeconds, growth: 0, make: 0 });
     w.fedAt ??= save.playSeconds;
@@ -1131,8 +1158,9 @@ export function takeTray(save: SaveData): number {
 export interface SupplyData {
   /** 1 to SUPPLY_LEVELS.length: how much the pod carries. */
   level: number;
-  /** The pod on its way: what it carries and the play time it lands. */
-  pod?: { items: Partial<Record<MaterialId, number>>; arriveAt: number };
+  /** The pod on its way: what it carries and the play time it lands. Going home (phase 6), `home`
+   * holds Europa's goods for Earth; coming out, `coils` are copper coils wound on Earth. */
+  pod?: { items: Partial<Record<MaterialId, number>>; arriveAt: number; home?: HomeGoods; coils?: number };
   /** What earlier pods brought, waiting in the crate at the hab. */
   cargo: Partial<Record<MaterialId, number>>;
 }
@@ -1166,15 +1194,18 @@ export function upgradeSupply(save: SaveData): string | null {
 }
 
 /** Send for a pod with these Earth materials, taken from the Earth base's storage. Returns why not, or null. */
-export function sendPod(save: SaveData, items: Partial<Record<MaterialId, number>>): string | null {
+export function sendPod(save: SaveData, items: Partial<Record<MaterialId, number>>, coils = 0): string | null {
   const sp = supplyOf(save);
   if (sp.pod) return 'A pod is already on its way.';
   const order = Object.fromEntries((Object.entries(items) as [MaterialId, number][]).filter(([k, n]) => MATERIAL_ORDER.includes(k) && n > 0).map(([k, n]) => [k, Math.floor(n)])) as Partial<Record<MaterialId, number>>;
-  if (!Object.keys(order).length) return 'Choose what the pod should bring.';
-  if (orderKg(order) > podCapacity(save) + 1e-6) return `The pod carries ${podCapacity(save)} kg.`;
+  coils = Math.max(0, Math.floor(coils));
+  if (!Object.keys(order).length && !coils) return 'Choose what the pod should bring.';
+  if (orderKg(order) + coils * COIL_KG > podCapacity(save) + 1e-6) return `The pod carries ${podCapacity(save)} kg.`;
+  if (coils > (save.europa?.home?.coils ?? 0)) return `The Petrel works on Earth has only ${save.europa?.home?.coils ?? 0} copper coils wound.`;
   for (const [k, n] of Object.entries(order) as [MaterialId, number][]) if ((save.stored[k] ?? 0) < n) return `The base on Earth has only ${save.stored[k] ?? 0} ${MATERIALS[k].plural.toLowerCase()} in storage.`;
   for (const [k, n] of Object.entries(order) as [MaterialId, number][]) save.stored[k] -= n;
-  sp.pod = { items: order, arriveAt: save.playSeconds + POD_FLIGHT };
+  if (coils) homeOf(save).coils -= coils;
+  sp.pod = { items: order, arriveAt: save.playSeconds + POD_FLIGHT, coils: coils || undefined };
   return null;
 }
 
@@ -1184,6 +1215,17 @@ export function tickSupply(save: SaveData): Partial<Record<MaterialId, number>> 
   if (!sp?.pod || save.playSeconds < sp.pod.arriveAt) return null;
   const items = sp.pod.items;
   for (const [k, n] of Object.entries(items) as [MaterialId, number][]) sp.cargo[k] = (sp.cargo[k] ?? 0) + n;
+  const e = europaOf(save);
+  // Phase 6: a pod going home lands Europa's goods in the Petrel works on Earth.
+  if (sp.pod.home) {
+    const h = homeOf(save);
+    for (const [k, n] of Object.entries(sp.pod.home) as [HomeGood, number][]) h.goods[k] = (h.goods[k] ?? 0) + n;
+  }
+  // Coils from Earth: the core reads the works' drawings for what they're for.
+  if (sp.pod.coils) {
+    e.coils = (e.coils ?? 0) + sp.pod.coils;
+    for (const id of ['warmext', 'coilworks'] as const) if (!e.learned.includes(id)) e.learned.push(id);
+  }
   sp.pod = undefined;
   return items;
 }
@@ -1366,12 +1408,14 @@ export function startModule(save: SaveData, id: EuropaModuleId): string | null {
   const rk = roomKindFor(id);
   if (rk && !roomFor(save, id)) return `Build a ${BASE_KINDS[rk].name.toLowerCase()} on the base first: it goes inside one.`;
   if (!canAfford(save, def.cost)) return `Still needs ${missingText(save, def.cost)}.`;
+  if (def.coils && (e.coils ?? 0) < def.coils) return `It needs ${def.coils} copper coils, wound in the Petrel works on Earth: the pod brings them (${e.coils ?? 0} at the hab).`;
   if (!hasParts(save, def.parts)) {
     const short = (Object.entries(def.parts!) as [EuropaPart, number][]).filter(([k, n]) => (e.parts?.[k] ?? 0) < n).map(([k, n]) => `${n - (e.parts?.[k] ?? 0)} more ${EUROPA_PART[k].plural.toLowerCase()}`);
     return `Still needs ${short.join(', ')}.`;
   }
   pay(save, def.cost);
   if (def.parts) for (const [k, n] of Object.entries(def.parts) as [EuropaPart, number][]) partsOf(save)[k] -= n;
+  if (def.coils) e.coils = (e.coils ?? 0) - def.coils;
   e.welding = { id, progress: 0 };
   return null;
 }
@@ -1837,6 +1881,8 @@ export type WarmSpecies = 'snail' | 'eel';
 export const WARM_SPECIES: WarmSpecies[] = ['snail', 'eel'];
 export const isWarm = (sp: string): sp is WarmSpecies => sp === 'snail' || sp === 'eel';
 export const WARM_SIZE = 4;
+/** With the extension (phase 6), the warm tank holds 8. */
+export const warmSize = (save: SaveData): number => (save.europa?.built.includes('warmext') ? 8 : WARM_SIZE);
 export const WARM_MAKE = 6 * 60;
 /** How long a feed of brine keeps it warm, and what it costs. */
 export const WARM_LASTS = 25 * 60;
@@ -1918,4 +1964,111 @@ export function takeWarmTray(save: SaveData): number {
   kinOf(save).cores += w.tray.core;
   w.tray = { pearl: 0, core: 0 };
   return n;
+}
+
+
+// ---- Phase 6: the supply line both ways (Nov 29, 2026) ----
+//
+// The roadmap: "pods carry Europa's materials home for new Earth recipes, and Earth's factory makes
+// parts only Europa can use." The pod can go home loaded with Europa's goods (materials, parts and
+// animal products); they land in the Petrel works on Earth, where two recipes use them with Earth's
+// own materials: a frost-weave suit lining (more air) and a song-shard bag frame (a bigger dive
+// bag), on both worlds. The works also winds copper coils from Earth's copper and brass, a part
+// only Earth can make; the pod brings them out, and Europa builds two pieces with them: the warm
+// tank extension and coil-heated workshops.
+export type HomeGood = EuropaMat | EuropaPart | ProductId;
+export type HomeGoods = Partial<Record<HomeGood, number>>;
+export interface HomeData {
+  /** Europa's goods in the Petrel works on Earth. */
+  goods: HomeGoods;
+  /** Earth recipes made with them. */
+  made: HomeRecipeId[];
+  /** Copper coils wound in the works, waiting for a pod. */
+  coils: number;
+}
+export function homeOf(save: SaveData): HomeData {
+  const e = europaOf(save);
+  if (!e.home) e.home = { goods: {}, made: [], coils: 0 };
+  return e.home;
+}
+/** How much a good weighs in the pod. */
+export const COIL_KG = 1;
+export function goodKg(k: HomeGood): number {
+  if (k in EUROPA_KG) return EUROPA_KG[k as keyof typeof EUROPA_KG];
+  if ((EUROPA_PARTS as string[]).includes(k)) return 1;
+  return 0.5;
+}
+export const homeKg = (goods: HomeGoods): number => (Object.entries(goods) as [HomeGood, number][]).reduce((a, [k, n]) => a + goodKg(k) * n, 0);
+export const goodName = (k: HomeGood, n: number): string => {
+  const d = (EUROPA_MAT as Record<string, { name: string; plural: string }>)[k] ?? (EUROPA_PART as Record<string, { name: string; plural: string }>)[k] ?? PRODUCT[k as ProductId];
+  return (n === 1 ? d.name : d.plural).toLowerCase();
+};
+/** How many of a good the hab has to send. */
+export function goodAtHab(save: SaveData, k: HomeGood): number {
+  const e = save.europa;
+  if (!e) return 0;
+  if (k in e.stores) return e.stores[k as EuropaMat];
+  if ((EUROPA_PARTS as string[]).includes(k)) return e.parts?.[k as EuropaPart] ?? 0;
+  return e.products?.[k as ProductId] ?? 0;
+}
+function takeFromHab(save: SaveData, k: HomeGood, n: number): void {
+  const e = europaOf(save);
+  if (k in e.stores) e.stores[k as EuropaMat] -= n;
+  else if ((EUROPA_PARTS as string[]).includes(k)) partsOf(save)[k as EuropaPart] -= n;
+  else productsOf(save)[k as ProductId] -= n;
+}
+
+/** Send the pod home to Earth with Europa's goods. Returns why not, or null. */
+export function sendHome(save: SaveData, goods: HomeGoods): string | null {
+  const sp = supplyOf(save);
+  if (sp.pod) return 'The pod is away: wait for it to come back.';
+  const load = Object.fromEntries((Object.entries(goods) as [HomeGood, number][]).filter(([, n]) => n > 0).map(([k, n]) => [k, Math.floor(n)])) as HomeGoods;
+  if (!Object.keys(load).length) return 'Choose what the pod should take home.';
+  if (homeKg(load) > podCapacity(save) + 1e-6) return `The pod carries ${podCapacity(save)} kg.`;
+  for (const [k, n] of Object.entries(load) as [HomeGood, number][]) if (goodAtHab(save, k) < n) return `The hab has only ${goodAtHab(save, k)} ${goodName(k, 2)}.`;
+  for (const [k, n] of Object.entries(load) as [HomeGood, number][]) takeFromHab(save, k, n);
+  sp.pod = { items: {}, arriveAt: save.playSeconds + POD_FLIGHT, home: load };
+  return null;
+}
+
+export type HomeRecipeId = 'lining' | 'frame';
+export const HOME_RECIPES: Record<HomeRecipeId, { name: string; job: string; goods: HomeGoods; earth: Partial<Record<MaterialId, number>> }> = {
+  lining: {
+    name: 'Frost-weave suit lining',
+    job: 'Frost weave from Europa’s loom, sealed with a moth’s frost scales, sewn inside Kestrel’s suit: it holds air longer, on both worlds (+30 s of air).',
+    goods: { weave: 4, scale: 2 },
+    earth: { fibre: 3, resin: 2 },
+  },
+  frame: {
+    name: 'Song-shard bag frame',
+    job: 'Song shards set in a brass frame round the dive bag: they hum, and the load seems lighter. The bag carries 4 kg more, on both worlds.',
+    goods: { shard: 6, salt: 2 },
+    earth: { brass: 3, copper: 2 },
+  },
+};
+/** The air the lining adds, and the bag the frame adds. */
+export const LINING_AIR = 30;
+export const FRAME_KG = 4;
+export const hasHome = (save: SaveData, id: HomeRecipeId): boolean => !!save.europa?.home?.made.includes(id);
+
+/** Make an Earth recipe in the Petrel works. Returns why not, or null. */
+export function makeHome(save: SaveData, id: HomeRecipeId): string | null {
+  const r = HOME_RECIPES[id];
+  const h = homeOf(save);
+  if (h.made.includes(id)) return 'Already made.';
+  for (const [k, n] of Object.entries(r.goods) as [HomeGood, number][]) if ((h.goods[k] ?? 0) < n) return `It needs ${n} ${goodName(k, n)} from Europa (send them home by pod).`;
+  for (const [k, n] of Object.entries(r.earth) as [MaterialId, number][]) if ((save.stored[k] ?? 0) < n) return `It needs ${n} ${MATERIALS[k].plural.toLowerCase()} in the base's storage.`;
+  for (const [k, n] of Object.entries(r.goods) as [HomeGood, number][]) h.goods[k] = (h.goods[k] ?? 0) - n;
+  for (const [k, n] of Object.entries(r.earth) as [MaterialId, number][]) save.stored[k] -= n;
+  h.made.push(id);
+  return null;
+}
+
+/** Wind a copper coil in the Petrel works (Earth's copper and brass). Returns why not, or null. */
+export const COIL_COST: Partial<Record<MaterialId, number>> = { copper: 3, brass: 1 };
+export function windCoil(save: SaveData): string | null {
+  for (const [k, n] of Object.entries(COIL_COST) as [MaterialId, number][]) if ((save.stored[k] ?? 0) < n) return `A coil takes ${n} ${MATERIALS[k].plural.toLowerCase()} from the base's storage.`;
+  for (const [k, n] of Object.entries(COIL_COST) as [MaterialId, number][]) save.stored[k] -= n;
+  homeOf(save).coils++;
+  return null;
 }

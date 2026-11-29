@@ -129,9 +129,11 @@ export function bagLimits(d: SaveData): { rated: number; max: number } {
   const pouch = r?.riding && r.gear.includes('saddle') ? RAY_POUCH : null;
   // Phase 2: a grown pack ray follows Kestrel about Europa and carries some of the load.
   const pack = r?.calf?.stage === 'grown' ? RAY_PACK_KG : null;
+  // Phase 6: the song-shard bag frame (+4 kg), made on Earth from Europa's goods.
+  const frame = d.europa?.home?.made.includes('frame') ? 4 : 0;
   return {
-    rated: BAG_RATED_KG + (bay?.rated ?? 0) + (pouch?.rated ?? 0) + (pack?.rated ?? 0),
-    max: BAG_MAX_KG + (bay?.max ?? 0) + (pouch?.max ?? 0) + (pack?.max ?? 0),
+    rated: BAG_RATED_KG + (bay?.rated ?? 0) + (pouch?.rated ?? 0) + (pack?.rated ?? 0) + frame,
+    max: BAG_MAX_KG + (bay?.max ?? 0) + (pouch?.max ?? 0) + (pack?.max ?? 0) + frame,
   };
 }
 /** Extra kg the sub's cargo bay adds to the rated and full load while aboard. */
@@ -836,7 +838,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   const o = e as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const st = (o.stores && typeof o.stores === 'object' ? o.stores : {}) as Record<string, unknown>;
-  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator', 'beacon', 'warmtank'] as const;
+  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator', 'beacon', 'warmtank', 'warmext', 'coilworks'] as const;
   type Mod = (typeof MODS)[number];
   const isMod = (m: unknown): m is Mod => MODS.includes(m as Mod);
   const mods = (v: unknown) => (Array.isArray(v) ? v.filter(isMod) : []);
@@ -874,6 +876,17 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
       const p = o.products as Record<string, unknown> | undefined;
       if (!p || typeof p !== 'object') return undefined;
       return { scale: num(p.scale), lens: num(p.lens), oil: num(p.oil), pearl: num(p.pearl) };
+    })(),
+    // Phase 6 (Nov 29, 2026): coils at the hab, and what went home to Earth.
+    coils: num(o.coils) || undefined,
+    home: (() => {
+      const h = o.home as Record<string, unknown> | undefined;
+      if (!h || typeof h !== 'object') return undefined;
+      const KEYS = ['rime', 'brine', 'frond', 'shard', 'glass', 'weave', 'salt', 'scale', 'lens', 'oil', 'pearl'] as const;
+      const g = (h.goods && typeof h.goods === 'object' ? h.goods : {}) as Record<string, unknown>;
+      const goods = Object.fromEntries(KEYS.filter((k) => num(g[k]) > 0).map((k) => [k, num(g[k])]));
+      const made = (Array.isArray(h.made) ? h.made : []).filter((m): m is 'lining' | 'frame' => m === 'lining' || m === 'frame');
+      return { goods, made: [...new Set(made)], coils: num(h.coils) };
     })(),
     warmTank: (() => {
       const w = o.warmTank as Record<string, unknown> | undefined;
@@ -1008,7 +1021,25 @@ function cleanSupply(v: unknown): import('./europa').SupplyData | undefined {
   const pod = o.pod as { items?: unknown; arriveAt?: unknown } | undefined;
   return {
     level: typeof o.level === 'number' && Number.isFinite(o.level) ? Math.max(1, Math.min(3, Math.floor(o.level))) : 1,
-    pod: pod && typeof pod.arriveAt === 'number' && Number.isFinite(pod.arriveAt) ? { items: items(pod.items), arriveAt: pod.arriveAt } : undefined,
+    pod:
+      pod && typeof pod.arriveAt === 'number' && Number.isFinite(pod.arriveAt)
+        ? {
+            items: items(pod.items),
+            arriveAt: pod.arriveAt,
+            // Phase 6: a pod going home with Europa's goods, or coming out with Earth's coils.
+            home: (() => {
+              const h = (pod as Record<string, unknown>).home as Record<string, unknown> | undefined;
+              if (!h || typeof h !== 'object') return undefined;
+              const KEYS = ['rime', 'brine', 'frond', 'shard', 'glass', 'weave', 'salt', 'scale', 'lens', 'oil', 'pearl'] as const;
+              const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+              return Object.fromEntries(KEYS.filter((k) => n(h[k]) > 0).map((k) => [k, n(h[k])]));
+            })(),
+            coils: (() => {
+              const c = (pod as Record<string, unknown>).coils;
+              return typeof c === 'number' && Number.isFinite(c) && c > 0 ? Math.floor(c) : undefined;
+            })(),
+          }
+        : undefined,
     cargo: items(o.cargo),
   };
 }
@@ -1043,7 +1074,8 @@ function cleanRay(r: unknown): import('./europa').RayData | undefined {
 }
 
 export function maxOxygen(d: SaveData): number {
-  return BASE_OXYGEN + d.tanks.length * TANK_BONUS + ((d.petrel?.done ?? 0) >= 3 ? PETREL_AIR : 0);
+  // Phase 6 (Nov 29, 2026): the frost-weave lining, made on Earth from Europa's goods (+30 s).
+  return BASE_OXYGEN + d.tanks.length * TANK_BONUS + ((d.petrel?.done ?? 0) >= 3 ? PETREL_AIR : 0) + (d.europa?.home?.made.includes('lining') ? 30 : 0);
 }
 
 // ---------------------------------------------------------------------------
