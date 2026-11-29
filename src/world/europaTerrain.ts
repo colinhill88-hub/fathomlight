@@ -20,7 +20,7 @@
  * where Kestrel can surface and breathe. Two of the floes are thin enough for the crest.
  */
 
-export const EUROPA_W = 18000;
+export const EUROPA_W = 22200;
 /** The lander hab: hung under the ice at the foot of the bore shaft. */
 export const LANDER = { x: 900, shaftW: 70 };
 /** The thick-ice wall, where the passage begins (biome 1's east end). */
@@ -65,10 +65,53 @@ export const SEALS = [
   { id: 'mouth', x: 14200 },
   { id: 's1', x: 15600 },
   { id: 's2', x: 17150 },
+  // Phase 5: the crack in the Memory chamber's far wall, opened by hearing the kin's memory.
+  { id: 'crack', x: 17930 },
 ] as const;
 export type SealId = (typeof SEALS)[number]['id'];
 /** The Hall of Echoes' dome, where air has gathered under the ice. */
 export const CAVE_AIR = { x: 14850, half: 150 };
+
+/**
+ * Biome 5, the plume fields (Nov 29, 2026): past the caverns' Memory chamber, under thin ice, hot
+ * vents on the seabed erupt in turn, throwing plumes of water up through fissures in the ice and
+ * out into space. Between the vents the ice comes down low; each vent sits in a tall cavity under
+ * its fissure, which is open to the sky (somewhere to breathe). An erupting plume throws a diver
+ * upward and scalds the suit, so the cavities are crossed between eruptions.
+ */
+export const PLUME_FIELD = { x0: 17980, x1: 21950 };
+export const PLUMES = [
+  { id: 'p1', x: 18650, half: 70, phase: 0 },
+  { id: 'p2', x: 19500, half: 60, phase: 3.3 },
+  { id: 'p3', x: 20350, half: 80, phase: 6.6 },
+  { id: 'p4', x: 21250, half: 60, phase: 1.7 },
+] as const;
+/** Seconds per plume's cycle, and how long of it the plume erupts. */
+export const PLUME_PERIOD = 10;
+export const PLUME_ERUPT = 3.5;
+/** Is this plume erupting at play time t? (0..1 how far into the eruption, or -1.) */
+export function plumeEruption(p: (typeof PLUMES)[number], t: number): number {
+  const u = (((t + p.phase) % PLUME_PERIOD) + PLUME_PERIOD) % PLUME_PERIOD;
+  return u < PLUME_ERUPT ? u / PLUME_ERUPT : -1;
+}
+/** The plume whose column this point is in (between its vent and the open sky), if any. */
+export function plumeAt(x: number, y: number): (typeof PLUMES)[number] | null {
+  for (const p of PLUMES) if (Math.abs(x - p.x) < p.half + 40 && y < floorY(x) && y > -40) return p;
+  return null;
+}
+/** In the plume fields (biome 5)? */
+export const inPlumeField = (x: number): boolean => x > PLUME_FIELD.x0;
+
+function plumeCeil(x: number): number {
+  let y = 1200 + Math.sin(x * 0.0041) * 30;
+  for (const p of PLUMES) y -= bump(x, p.x, 340, 980); // each vent's cavity, up toward its fissure
+  return y;
+}
+function plumeFloor(x: number): number {
+  let y = 1560 + Math.sin(x * 0.0023 + 0.5) * 40;
+  for (const p of PLUMES) y -= bump(x, p.x, 110, 120); // the vent's chimney mound
+  return y;
+}
 
 /** The thin patch of ice in biome 1 that the crest can open. */
 export const SKYLIGHT = { x: 3300, half: 75 };
@@ -150,10 +193,13 @@ function caveFloor(x: number): number {
 export function ceilY(x: number): number {
   if (x >= CAVERNS.x0) {
     // The cliff: the shelf coming back down into the water past the last floe, then the caverns,
+    // and past the Memory chamber's crack, the plume fields (whose fissures are open to the sky),
     // closing at the east end.
+    for (const p of PLUMES) if (Math.abs(x - p.x) < p.half) return OPEN;
+    if (x > PLUME_FIELD.x1 - 80) return lerp(plumeCeil(x), plumeFloor(x) - 20, smooth((x - (PLUME_FIELD.x1 - 80)) / 120));
+    if (x > CAVERNS.x1 - 120) return lerp(caveCeil(x), plumeCeil(x), smooth((x - (CAVERNS.x1 - 120)) / 300));
     const c = caveCeil(Math.max(x, 14150));
     if (x < 14150) return lerp(-40, c, smooth((x - CAVERNS.x0) / 250));
-    if (x > CAVERNS.x1 - 80) return lerp(c, caveFloor(x) - 20, smooth((x - (CAVERNS.x1 - 80)) / 120));
     return c;
   }
   if (x <= ICE_WALL_X) {
@@ -199,7 +245,8 @@ export function floorY(x: number): number {
     for (const v of [...DEAD_VENTS, HEARTH]) deep -= bump(x, v.x, 120, 160); // the chimneys' mounds
     y = lerp(y, deep, into);
   }
-  // Past the last floe: into the caverns (biome 4) under the cliff.
+  // Past the last floe: into the caverns (biome 4) under the cliff, then the plume fields (biome 5).
+  if (x > CAVERNS.x1 - 120) return lerp(caveFloor(x), plumeFloor(x), smooth((x - (CAVERNS.x1 - 120)) / 300));
   return lerp(y, caveFloor(x), smooth((x - (CAVERNS.x0 - 250)) / 400));
 }
 
@@ -216,7 +263,7 @@ export function floeAt(x: number, y: number): Floe | null {
 /** Is this point inside ice or rock? (Used in place of the Earth terrain while on Europa.) */
 export function europaSolid(x: number, y: number): boolean {
   if (x < 60 || x > EUROPA_W - 60) return true;
-  if (x > CAVERNS.x1 + 40) return true;
+  if (x > PLUME_FIELD.x1 + 40) return true;
   // A song seal still whole.
   for (const s of SEALS) if (!broken.seals.has(s.id) && Math.abs(x - s.x) < 36) return true;
   const c = ceilY(x);

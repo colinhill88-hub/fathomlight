@@ -836,7 +836,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   const o = e as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const st = (o.stores && typeof o.stores === 'object' ? o.stores : {}) as Record<string, unknown>;
-  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator'] as const;
+  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator', 'beacon'] as const;
   type Mod = (typeof MODS)[number];
   const isMod = (m: unknown): m is Mod => MODS.includes(m as Mod);
   const mods = (v: unknown) => (Array.isArray(v) ? v.filter(isMod) : []);
@@ -875,7 +875,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
     caverns: (() => {
       const c = o.caverns as Record<string, unknown> | undefined;
       if (!c || typeof c !== 'object') return undefined;
-      const ids = ['mouth', 's1', 's2'] as const;
+      const ids = ['mouth', 's1', 's2', 'crack'] as const;
       const seals = (Array.isArray(c.seals) ? c.seals : []).filter((x): x is (typeof ids)[number] => ids.includes(x as (typeof ids)[number]));
       return { seals: [...new Set(seals)], memory: c.memory === true ? true : undefined };
     })(),

@@ -584,12 +584,26 @@ export async function runEuropaChecks(server) {
     T.setEuropaBroken(false, [], []);
     // Room to swim (and for the ray) all the way through, between the cliff and the east end.
     for (let x = 14200; x < 17860; x += 25) assert.ok(T.floorY(x) - T.ceilY(x) > 250, `Room in the caverns at x ${x}`);
+    // Biome 5 (Nov 29, 2026): on through the plume fields, with the fissures open to the sky.
+    for (let x = 17860; x < 21880; x += 25) {
+      const c = T.ceilY(x);
+      if (c !== T.OPEN) assert.ok(T.floorY(x) - c > 250, `Room in the plume fields at x ${x}`);
+    }
+    for (const p of T.PLUMES) {
+      assert.ok(T.openToSky(p.x), `${p.id}'s fissure is open to the sky`);
+      assert.equal(T.plumeAt(p.x, 600), p);
+      // It erupts part of each cycle, and sleeps the rest.
+      let on = 0;
+      for (let t = 0; t < T.PLUME_PERIOD; t += 0.1) if (T.plumeEruption(p, t) >= 0) on++;
+      assert.ok(Math.abs(on / (T.PLUME_PERIOD * 10) - T.PLUME_ERUPT / T.PLUME_PERIOD) < 0.03, 'Eruptions last as long as they should');
+    }
+    assert.ok(T.europaSolid(T.PLUME_FIELD.x1 + 100, 800), 'The world ends past the plume fields');
     // The seals block the way until they are opened.
     for (const seal of T.SEALS) {
       const y = (T.ceilY(seal.x) + T.floorY(seal.x)) / 2;
       assert.ok(T.europaSolid(seal.x, y), `${seal.id} is shut`);
     }
-    T.setEuropaBroken(false, [], ['mouth', 's1', 's2']);
+    T.setEuropaBroken(false, [], ['mouth', 's1', 's2', 'crack']);
     for (const seal of T.SEALS) assert.ok(!T.europaSolid(seal.x, (T.ceilY(seal.x) + T.floorY(seal.x)) / 2), `${seal.id} open`);
     for (const c of E.CRYSTALS) assert.ok(!T.europaSolid(c.x, c.y), 'A singing crystal is in open water');
     for (const y of E.YOUNG_SPOTS) assert.ok(!T.europaSolid(y.x, y.y), `${y.id} can be reached`);
@@ -622,7 +636,21 @@ export async function runEuropaChecks(server) {
     p = 0;
     for (const n of E.TUNES.s2) r = E.ringNote(s, 's2', p, n), (p = r.progress);
     assert.ok(r.opened && E.sealOpen(s, 's2'), 'The second tune, with its repeated note, opens the second');
+    assert.ok(!E.openCrack(s), 'The crack stays shut until the memory is heard');
     assert.ok(E.hearMemory(s) && !E.hearMemory(s), 'The memory is heard once');
+    assert.ok(E.openCrack(s) && E.sealOpen(s, 'crack') && !E.openCrack(s), 'The memory opens the crack, once');
+    // The landing beacon and the Petrel's hop.
+    assert.match(E.hopPetrel(s), /beacon/);
+    assert.ok(E.GLYPHS.some((g) => g.module === 'beacon' && g.x > T.PLUME_FIELD.x0), 'The beacon is learned in the plume fields');
+    assert.ok(!T.europaSolid(E.BEACON_AT.x, E.BEACON_AT.y + 40), 'The beacon floats in open water');
+    assert.ok(T.openToSky(E.BEACON_AT.x), 'Under the open sky');
+    s.europa.built.push('beacon');
+    s.europa.stores.brine = 0;
+    assert.match(E.hopPetrel(s), /fuel/);
+    s.europa.stores.brine = 3;
+    assert.equal(E.hopPetrel(s), null);
+    assert.equal(s.europa.stores.brine, 2);
+    s.europa.built = s.europa.built.filter((b) => b !== 'beacon');
     // Song shards: a new material, carried and stored like the rest.
     const shardSpot = E.EUROPA_SPOTS.find((q) => q.kind === 'shard');
     assert.ok(E.takeSpot(s, shardSpot));

@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { Container, Graphics, NineSliceSprite, Sprite, Text, type Texture } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import type { EuropaArtKey } from '../art/europaArt';
 import { materialFill } from '../art/worldArt';
@@ -18,6 +18,7 @@ import {
   EUROPA_PART,
   EUROPA_PARTS,
   HAB_CELLS,
+  HULL_WINDOWS,
   ROOM_MAKES,
   calfFed,
   type BaseKind,
@@ -173,6 +174,9 @@ export class EuropaBaseHooks implements InteriorHooks {
   readonly spawn: { x: number; y: number };
   private readonly stations: Station[] = [];
   private readonly sprites = new Container();
+  /** The painted hulls round the rooms, and the mask that keeps the inside clear. */
+  private readonly hulls = new Container();
+  private readonly hullMask = new Graphics();
   private readonly swimmers = new Container();
   private tankBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
   private calfSprite: Sprite | Graphics | null = null;
@@ -299,6 +303,27 @@ export class EuropaBaseHooks implements InteriorHooks {
   decorate(g: Graphics, _e: Graphics, gl: Graphics, addLamp: (x: number, y: number, zone: number) => void, addText: (t: Text) => void, phase: 'back' | 'front'): void {
     const bulkhead = getPropArt().interior.wall_bulkhead;
     const A = this.ctx.art();
+    if (phase === 'back') {
+      // The doorways between rooms (open tiles outside every room's inside): a short passage, with
+      // the corridor's wall in it and a brass frame round the opening.
+      const map = this.level.map;
+      const inside = (tx: number, ty: number) => this.level.rooms.some((r) => tx > r.tx0 && tx < r.tx0 + r.tw - 1 && ty > r.ty0 && ty < r.ty0 + r.th - 1);
+      const passage = A?.inside_corridor;
+      for (let ty = 0; ty < map.length; ty++)
+        for (let tx = 0; tx < map[ty].length; tx++) {
+          const c = map[ty][tx];
+          if (c === '#' || c === 'X' || inside(tx, ty)) continue;
+          const x = tx * T;
+          const y = ty * T;
+          g.rect(x, y, T + 0.5, T + 0.5).fill({ color: WALLS.corridor });
+          // One copy of the corridor's wall per doorway's height (a doorway is three tiles tall, its top row 5 mod 6).
+          const top = (ty - ((((ty - 5) % CH) + CH) % CH)) * T;
+          if (passage) g.rect(x, y, T + 0.5, T + 0.5).fill(materialFill(passage, 0xffffff, 0.9, (3 * T * passage.width) / passage.height, 3 * T, 0, top));
+          // Brass jambs where the passage meets a room's hull, and a lintel over it.
+          if (map[ty - 1]?.[tx] === '#') g.rect(x, y, T + 0.5, 7).fill({ color: 0xb8913e });
+          for (const dx of [-1, 1]) if (inside(tx + dx, ty)) g.rect(dx < 0 ? x : x + T - 5, y, 5, T + 0.5).fill({ color: 0x8a6d32 });
+        }
+    }
     for (const r of this.level.rooms) {
       const x0 = (r.tx0 + 1) * T;
       const y0 = (r.ty0 + 1) * T;
@@ -374,11 +399,81 @@ export class EuropaBaseHooks implements InteriorHooks {
 
   /** The fittings (painted, or drawn), the tank's swimmers and the calf. */
   attach(lit: Container): void {
-    lit.addChild(this.sprites, this.swimmers);
+    lit.addChild(this.hulls, this.hullMask, this.sprites, this.swimmers);
+    this.buildHulls();
     this.buildSprites();
   }
 
+  /**
+   * The hulls, seen from inside (Colin, Nov 29, 2026: "the base pieces on Europa need the textures
+   * that we made with the exterior art around the perimeter, viewable from the inside. Just like we
+   * have on Earth."). Each room's painted hull is laid round it as a nine-slice frame: the corners
+   * keep their shape, the edges stretch, and the painting's window lines up with the room's inside.
+   * A mask of the map's hull and water tiles keeps the inside, the doorways and the ladder shafts
+   * clear, so only the shell around the rooms shows.
+   */
+  private buildHulls(): void {
+    const A = this.ctx.art();
+    const m = this.hullMask.clear();
+    const map = this.level.map;
+    for (let ty = 0; ty < map.length; ty++)
+      for (let tx = 0; tx < map[ty].length; tx++) {
+        const c = map[ty][tx];
+        if (c === '#' || c === 'X') m.rect(tx * T, ty * T, T + 0.5, T + 0.5);
+      }
+    m.fill(0xffffff);
+    this.hulls.mask = m;
+    // Behind the paintings: the hull tiles as riveted gunmetal, with brass collar rings where two
+    // rooms join (they show where the paintings' rounded corners leave a gap).
+    const back = new Graphics();
+    for (let ty = 0; ty < map.length; ty++)
+      for (let tx = 0; tx < map[ty].length; tx++) if (map[ty][tx] === '#') back.rect(tx * T, ty * T, T + 0.5, T + 0.5);
+    back.fill(0x7a858a);
+    for (let ty = 0; ty < map.length; ty++)
+      for (let tx = 0; tx + 1 < map[ty].length; tx++) {
+        // Two hull columns side by side: a joint between two rooms.
+        if (map[ty][tx] !== '#' || map[ty][tx + 1] !== '#') continue;
+        const inA = this.level.rooms.find((r) => tx >= r.tx0 && tx < r.tx0 + r.tw && ty >= r.ty0 && ty < r.ty0 + r.th);
+        const inB = this.level.rooms.find((r) => tx + 1 >= r.tx0 && tx + 1 < r.tx0 + r.tw && ty >= r.ty0 && ty < r.ty0 + r.th);
+        if (!inA || !inB || inA === inB) continue;
+        const x = (tx + 1) * T;
+        back.rect(x - 22, ty * T, 44, T + 0.5).fill(0x939ea2);
+        back.rect(x - 22, ty * T, 6, T + 0.5).fill(0xb8913e);
+        back.rect(x + 16, ty * T, 6, T + 0.5).fill(0xb8913e);
+        back.circle(x, ty * T + T / 2, 3).fill(0xd8b870);
+      }
+    this.hulls.addChildAt(back, 0);
+    for (const r of this.level.rooms) {
+      // The hab's own painting is a capsule on its mount, no good as a frame: it wears the workshop's hull.
+      const kind: BaseKind = r.kind === 'hab' ? 'workshop' : r.kind;
+      const tex = A?.[`base_${kind}` as EuropaArtKey];
+      if (!tex) continue;
+      // The window's place in the painting (or, without one, a band round the edge; the mask hides the middle).
+      const f = kind === 'corridor' ? [0.16, 0.84, 0.3, 0.72] : HULL_WINDOWS[kind] ?? [0.12, 0.88, 0.3, 0.7];
+      const L = f[0] * tex.width;
+      const R = (1 - f[1]) * tex.width;
+      const Tp = f[2] * tex.height;
+      const B = (1 - f[3]) * tex.height;
+      // The room's inside (within its one-tile hull ring), in level units.
+      const ix = (r.tx0 + 1) * T;
+      const iy = (r.ty0 + 1) * T;
+      const iw = (r.tw - 2) * T;
+      const ih = (r.th - 2) * T;
+      // The frame's thickness: as the painting is at about the scale of a cell (one cell is CW tiles wide).
+      const s = (CW * T * Math.min(2, Math.max(1, r.w)) * 1.05) / tex.width;
+      const ns = new NineSliceSprite({ texture: tex, leftWidth: L, rightWidth: R, topHeight: Tp, bottomHeight: B });
+      ns.width = L + R + iw / s;
+      ns.height = Tp + B + ih / s;
+      ns.scale.set(s);
+      ns.position.set(ix - L * s, iy - Tp * s);
+      this.hulls.addChild(ns);
+    }
+  }
+
   detach(): void {
+    this.hulls.mask = null;
+    this.hulls.destroy({ children: true });
+    this.hullMask.destroy();
     this.oceanSurround?.parent?.removeChild(this.oceanSurround);
     this.oceanSurround?.destroy();
     this.sprites.parent?.removeChild(this.sprites);
