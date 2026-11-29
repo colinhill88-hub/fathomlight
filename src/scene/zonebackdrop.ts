@@ -65,17 +65,17 @@ interface Landscape {
 }
 
 const landscapes: Landscape[] = [
-  { asset: 'basin', x: [-5700, 2650], y: [-260, 1780], center: [-1550, 790], width: 3450, depth: 0.26, opacity: 0.86 },
-  { asset: 'meadow', x: [1400, 9200], y: [-450, 1180], center: [5450, 408], width: 3100, depth: 0.32, opacity: 0.84 },
-  { asset: 'grotto-mid', x: [4400, 9600], y: [-180, 1480], center: [6850, 560], width: 2800, depth: 0.44, opacity: 0.72 },
-  { asset: 'cliff', x: [5200, 11400], y: [-300, 1650], center: [8250, 660], width: 2700, depth: 0.42, opacity: 0.78 },
-  { asset: 'forest-east', x: [10200, 15600], y: [240, 1620], center: [13350, 1080], width: 2350, depth: 0.38, opacity: 0.80 },
-  { asset: 'shelf', x: [18800, 25400], y: [380, 1980], center: [21600, 1360], width: 2550, depth: 0.32, opacity: 0.78 },
-  { asset: 'shelf-east', x: [24200, 28600], y: [460, 2140], center: [26500, 1200], width: 2300, depth: 0.36, opacity: 0.74 },
-  { asset: 'trench', x: [26400, 31200], y: [1480, 5260], center: [29000, 3350], width: 2880, depth: 0.36, opacity: 0.78 },
-  { asset: 'trench-mid', x: [26400, 31600], y: [1400, 4800], center: [29100, 2950], width: 2850, depth: 0.44, opacity: 0.74 },
-  { asset: 'abyss', x: [28800, 33400], y: [4150, 7990], center: [31020, 6000], width: 2950, depth: 0.33, opacity: 0.76 },
-  { asset: 'sanctum', x: [28400, 32800], y: [3300, 5600], center: [30500, 4350], width: 2500, depth: 0.30, opacity: 0.72 },
+  { asset: 'basin', x: [-5700, 2950], y: [-260, 1780], center: [-1550, 790], width: 3800, depth: 0.26, opacity: 0.86 },
+  { asset: 'meadow', x: [1200, 9500], y: [-450, 1180], center: [5450, 408], width: 3450, depth: 0.32, opacity: 0.84 },
+  { asset: 'grotto-mid', x: [4100, 9900], y: [-180, 1480], center: [6850, 560], width: 3150, depth: 0.44, opacity: 0.72 },
+  { asset: 'cliff', x: [4900, 11700], y: [-300, 1650], center: [8250, 660], width: 3050, depth: 0.42, opacity: 0.78 },
+  { asset: 'forest-east', x: [9900, 15900], y: [240, 1620], center: [13350, 1080], width: 2680, depth: 0.38, opacity: 0.80 },
+  { asset: 'shelf', x: [18500, 25700], y: [380, 1980], center: [21600, 1360], width: 2900, depth: 0.32, opacity: 0.78 },
+  { asset: 'shelf-east', x: [23900, 28900], y: [460, 2140], center: [26500, 1200], width: 2620, depth: 0.36, opacity: 0.74 },
+  { asset: 'trench', x: [26100, 31500], y: [1480, 5260], center: [29000, 3350], width: 3240, depth: 0.36, opacity: 0.78 },
+  { asset: 'trench-mid', x: [26100, 31900], y: [1400, 4800], center: [29100, 2950], width: 3200, depth: 0.44, opacity: 0.74 },
+  { asset: 'abyss', x: [28500, 33700], y: [4150, 7990], center: [31020, 6000], width: 3320, depth: 0.33, opacity: 0.76 },
+  { asset: 'sanctum', x: [28100, 33100], y: [3300, 5600], center: [30500, 4350], width: 2850, depth: 0.30, opacity: 0.72 },
 ];
 
 function toHex([r, g, b]: [number, number, number]): number {

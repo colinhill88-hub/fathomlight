@@ -50,8 +50,9 @@ const PAL = {
   chromeHi: 0xd6e0ee,
 };
 
-/** Where the drone is stuck in the sled wreck. */
-const STRAND = { x: SLED_X - 12, y: groundY(SLED_X - 12) - 56, rot: -0.42 };
+/** Where the stranded drone rests on the sandy slope east of the survey sled (towards the beacon knoll). */
+const STRAND_X = SLED_X + 420;
+const STRAND = { x: STRAND_X, y: groundY(STRAND_X) - 22, rot: -0.26 };
 /** How close the diver must be to work on the stranded drone. */
 const REPAIR_REACH = 80;
 export const REPAIR_SECONDS = 4;

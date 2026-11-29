@@ -1,4 +1,4 @@
-import { loadRgbaPngTexture } from './imageAssets';
+import { featherTextureEdges, loadRgbaPngTexture } from './imageAssets';
 
 const images = import.meta.glob<string>('./kelp-forest/*.png', {
   eager: true,
@@ -11,7 +11,7 @@ export async function loadForestMidground() {
   if (!url) return undefined;
 
   try {
-    return await loadRgbaPngTexture(url, 2048, 1024, 1);
+    return featherTextureEdges(await loadRgbaPngTexture(url, 2048, 1024, 1), 0.16, 0);
   } catch (error) {
     console.warn('Kelp Forest midground could not be loaded. Using procedural silhouettes.', error);
     return undefined;

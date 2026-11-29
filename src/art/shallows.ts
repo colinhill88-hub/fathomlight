@@ -1,6 +1,6 @@
 import { Container, MeshSimple, Rectangle, Sprite, Texture } from 'pixi.js';
 import { ANCHOR_X, BUOY_X, groundY, smooth } from '../world/terrain';
-import { loadImageTexture, loadRgbaPngTexture } from './imageAssets';
+import { featherTextureEdges, loadImageTexture, loadRgbaPngTexture } from './imageAssets';
 
 const images = import.meta.glob<string>('./sunlit-shallows/*.png', {
   eager: true,
@@ -32,11 +32,13 @@ export async function loadShallowsArt(mipmaps = false): Promise<ShallowsArt | nu
   if (!farUrl || !midUrl || !atlasUrl) return null;
 
   try {
-    const [far, mid, atlas] = await Promise.all([
+    const [farRaw, midRaw, atlas] = await Promise.all([
       loadImageTexture(farUrl, 2048, 1024),
       loadImageTexture(midUrl, 2048, 1024),
       loadImageTexture(atlasUrl, 1024, 512),
     ]);
+    const far = featherTextureEdges(farRaw, 0.16, 0.06);
+    const mid = featherTextureEdges(midRaw, 0.16, 0.06);
     far.source.autoGenerateMipmaps = mid.source.autoGenerateMipmaps = mipmaps;
     const frames = Array.from({ length: 8 }, (_, index) => {
       const x = (index % 4) * TILE + PADDING;

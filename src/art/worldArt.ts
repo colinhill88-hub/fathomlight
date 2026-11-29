@@ -1,5 +1,5 @@
 import { Matrix, Rectangle, Texture, type FillStyle } from 'pixi.js';
-import { loadImageTexture } from './imageAssets';
+import { featherTextureEdges, loadImageTexture } from './imageAssets';
 
 const files = import.meta.glob<string>('./painterly-world/*.{webp,jpg}', { eager: true, import: 'default', query: '?url&no-inline' });
 
@@ -30,7 +30,10 @@ async function optionalTexture(name: string, width: number, height: number): Pro
 
 export async function loadWorldArt(mipmaps = false): Promise<WorldArt> {
   const [backdrops, surfaces, shore, deep, reef, debris, ribbons] = await Promise.all([
-    Promise.all(plates.map(async (name) => [name, await optionalTexture(name, 1536, 768)] as const)),
+    Promise.all(plates.map(async (name) => {
+      const tex = await optionalTexture(name, 1536, 768);
+      return [name, tex ? featherTextureEdges(tex, 0.20, 0.08) : undefined] as const;
+    })),
     Promise.all(materials.map(async (name) => [name, await optionalTexture(name, 512, 512)] as const)),
     optionalTexture('shore-life', 768, 768),
     optionalTexture('deep-life', 768, 768),

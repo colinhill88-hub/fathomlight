@@ -2772,7 +2772,7 @@ async function boot(): Promise<void> {
     diver.kit = kitLook();
     // Planning in build view (or reading a panel out here): the diver treads water where they are
     // instead of sinking with the bag's weight (Colin, after the terrain pass).
-    diver.noSink = build.active || care.active || dockUI.active || station.active;
+    diver.noSink = build.active || care.active || dockUI.active || station.active || linneaSay.shown;
     if (swimmingPool && (aboard || boarding || peek || blackout > 0 || !layout.pieces.includes(swimmingPool) || !isDone(swimmingPool))) {
       swimmingPool = null;
       diver.surfaced = false;
