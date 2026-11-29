@@ -4,6 +4,14 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The Europa base's hulls, seen from inside (Colin, Nov 29, 2026)
+
+Colin: "it looks like you're standing inside a perfect rectangle box. The base pieces on Europa need the textures that we made with the exterior art around the perimeter, viewable from the inside. Just like we have on Earth."
+- **Each room wears its painted hull round it** (`buildHulls` in `europaBaseLevel.ts`). The painting is laid as a nine-slice frame: corners keep their shape, edges stretch, and the painting's window lines up with the room's inside. A mask of the map's hull and water tiles keeps the inside, doorways and ladder shafts clear. The hab, whose painting is a capsule on its mount, wears the workshop's hull.
+- **Behind the paintings,** the hull tiles are riveted gunmetal with brass collar rings where two rooms join.
+- **The doorways between rooms** were black. They are now short passages with the corridor's wall and a brass lintel and jambs.
+- **Checked:** typecheck, build and all five test scripts pass. In `vite preview`: the hab, workshop, greenhouse, tank room and moon pool.
+
 ### The crystal caverns painted, and a flat workbench (Colin, Nov 29, 2026)
 
 - **Colin's nine cavern paintings are in:**
