@@ -2353,11 +2353,14 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     g.roundRect(18, 8, W - 36, 12, 6).fill({ color: PAL.steelDark });
     rivets(g, 24, 15, W - 24, 15, 6);
     rivets(g, 24, H - 14, W - 24, H - 14, 6);
+    // The painting is a wide generator; the piece is a tall 1x2 tile, so it stands on end
+    // (Colin, Nov 29, 2026: rotated to fit the tile's shape, at its own proportions).
     const spr = new Sprite(baseArt.thermal);
     spr.anchor.set(0.5, 0.5);
-    const natH = (W + 8) * (baseArt.thermal.height / Math.max(1, baseArt.thermal.width));
-    spr.width = W + 8;
-    spr.height = natH;
+    spr.rotation = Math.PI / 2;
+    const long = H - 4;
+    spr.width = long;
+    spr.height = long * (baseArt.thermal.height / Math.max(1, baseArt.thermal.width));
     spr.position.set(cx, H / 2);
     body.addChild(spr);
     windows.circle(cx, H / 2 - 2, 13).fill({ color: 0xff8a2a, alpha: 0.38 });

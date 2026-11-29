@@ -235,21 +235,27 @@ export function flangeRect(g: Graphics, x: number, y: number, w: number, h: numb
 }
 
 /**
- * A painted back wall (Colin's room walls, Nov 29, 2026): one copy of the painting per cell,
- * stretched to the cell, with every other copy mirrored. The paintings repeat seamlessly left to
- * right, so a mirrored copy still meets its neighbour edge to edge (the same pixels touch), and
- * a long room no longer shows the same shelf or porthole in the same place every cell.
- * `flip` starts the row mirrored (pass the level number, so upstairs is out of step with downstairs).
+ * A painted back wall (Colin's room walls, Nov 29, 2026): copies of the painting at its own
+ * proportions (as tall as the level, as wide as that makes them), side by side across the room and
+ * trimmed at its ends, with every other copy mirrored. The paintings repeat seamlessly left to
+ * right, so a mirrored copy still meets its neighbour edge to edge, and a long room doesn't show
+ * the same shelf in the same place each time. (They used to be stretched to each cell, which
+ * squashed them in one-cell rooms.) `flip` starts the row mirrored (pass the level, so upstairs is
+ * out of step with downstairs); `_cellW` is no longer used.
  */
-export function paintedWall(g: Graphics, tex: Texture, x0: number, y0: number, w: number, h: number, cellW: number, flip = 0): void {
-  const n = Math.max(1, Math.round(w / cellW));
-  const cw = w / n;
+export function paintedWall(g: Graphics, tex: Texture, x0: number, y0: number, w: number, h: number, _cellW?: number, flip = 0): void {
+  const tw = (h * tex.width) / tex.height;
+  const n = Math.max(1, Math.ceil(w / tw));
+  // Centred, so a narrow room shows the middle of the painting.
+  const start = x0 + (w - n * tw) / 2;
   for (let i = 0; i < n; i++) {
-    const x = x0 + i * cw;
+    const x = start + i * tw;
     const mirrored = (i + flip) % 2 === 1;
-    const sx = cw / tex.width;
+    const sx = tw / tex.width;
     const sy = h / tex.height;
-    const m = mirrored ? new Matrix(-sx, 0, 0, sy, x + cw, y0) : new Matrix(sx, 0, 0, sy, x, y0);
-    g.rect(x, y0, cw + 0.5, h).fill({ texture: tex, textureSpace: 'global', matrix: m });
+    const m = mirrored ? new Matrix(-sx, 0, 0, sy, x + tw, y0) : new Matrix(sx, 0, 0, sy, x, y0);
+    const a = Math.max(x0, x);
+    const b = Math.min(x0 + w, x + tw);
+    if (b > a) g.rect(a, y0, b - a + 0.5, h).fill({ texture: tex, textureSpace: 'global', matrix: m });
   }
 }

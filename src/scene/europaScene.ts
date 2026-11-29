@@ -284,7 +284,8 @@ const ZONE_SPAN = { ice: [0, ICE_WALL_X], passage: [ICE_WALL_X, FLOE_X0], floes:
 export class EuropaScene {
   readonly view = new Container();
   private readonly bg = new Graphics();
-  private readonly world = new Container();
+  /** The world, in world coordinates (the base's inside captures it to show the ocean around the hull). */
+  readonly world = new Container();
   private readonly sky = new Graphics();
   private readonly jupiter = new Container();
   private readonly far = new Container();
@@ -1092,6 +1093,14 @@ export class EuropaScene {
   }
 
   /** The kin sing a note (it flashes in them), during the song. */
+  /**
+   * What the base's inside shows of the ocean around it (Colin, Nov 29, 2026): everything in the
+   * world but Kestrel and the base's own hulls (the rooms are what you're standing in).
+   */
+  oceanLayers(): Container[] {
+    return this.world.children.filter((c) => c !== this.actors && c !== this.modules) as Container[];
+  }
+
   /** Biome 4: a singing crystal rang (its index in CRYSTALS). */
   ringCrystal(i: number): void {
     this.caverns.ring(i);

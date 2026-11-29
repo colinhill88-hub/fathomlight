@@ -4,11 +4,15 @@ import type { EuropaArtKey } from '../art/europaArt';
 import { materialFill } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
+import type { OceanRegistration, OceanSource } from './oceanCapture';
 import { paintedWall } from './detail';
 import { drawBellwing } from '../scene/bellwing';
 import { familyDeck } from './baselevel';
 import {
+  BASE_CELL,
   BASE_KINDS,
+  BASE_X0,
+  BASE_Y0,
   EUROPA_MAT,
   EUROPA_MODULES,
   EUROPA_PART,
@@ -62,6 +66,8 @@ export interface EuropaLevel {
   rooms: EuropaRoom[];
   signature: string;
   spawn: { x: number; y: number };
+  /** Where the level sits in the world (level units to world units), for the ocean around the hull. */
+  exterior: OceanRegistration;
 }
 
 export const europaBaseSignature = (save: SaveData): string =>
@@ -121,7 +127,11 @@ export function buildEuropaLevel(save: SaveData): EuropaLevel {
       }
   const hab = rooms[0];
   const spawn = { x: (hab.tx0 + hab.tw / 2 + 3) * T, y: (hab.ty0 + hab.th - 1) * T };
-  return { map: m.map((l) => l.join('')), rooms, signature: europaBaseSignature(save), spawn };
+  // One cell is CW x CH tiles inside, and BASE_CELL square outside.
+  const sx = BASE_CELL / (CW * T);
+  const sy = BASE_CELL / (CH * T);
+  const exterior = { x: BASE_X0 + gx0 * BASE_CELL - M * T * sx, y: BASE_Y0 + gy0 * BASE_CELL - M * T * sy, sx, sy };
+  return { map: m.map((l) => l.join('')), rooms, signature: europaBaseSignature(save), spawn, exterior };
 }
 
 /** What the rooms ask of the game. */
@@ -133,6 +143,8 @@ export interface EuropaBaseCtx {
   feedCalf(): void;
   /** Out into the water, by the hab's moon pool or the moon pool room's. */
   exit(via: 'hab' | 'moonpool'): void;
+  /** The ocean around the hull, captured from the Europa scene (as Earth's base does). */
+  oceanSurround?: (registration: OceanRegistration) => OceanSource;
 }
 
 interface Station {
@@ -167,9 +179,14 @@ export class EuropaBaseHooks implements InteriorHooks {
   private calfBox: { x: number; y: number; w: number } | null = null;
   private swimSig = '';
   private readonly extra: Light[] = [];
+  /** The ocean outside, seen around the rooms (Colin, Nov 29, 2026: "we need to be able to see the ocean outside the base when you're standing inside"). */
+  readonly oceanSurround?: Sprite;
+  private readonly surroundSource?: OceanSource;
 
   constructor(readonly level: EuropaLevel, private readonly ctx: EuropaBaseCtx) {
     this.spawn = level.spawn;
+    this.surroundSource = ctx.oceanSurround?.(level.exterior);
+    if (this.surroundSource) this.oceanSurround = new Sprite({ label: 'Europa outside the hull' });
     for (const r of level.rooms) this.plan(r);
   }
 
@@ -362,6 +379,8 @@ export class EuropaBaseHooks implements InteriorHooks {
   }
 
   detach(): void {
+    this.oceanSurround?.parent?.removeChild(this.oceanSurround);
+    this.oceanSurround?.destroy();
     this.sprites.parent?.removeChild(this.sprites);
     this.swimmers.parent?.removeChild(this.swimmers);
     this.sprites.destroy({ children: true });
@@ -453,7 +472,14 @@ export class EuropaBaseHooks implements InteriorHooks {
     }
   }
 
-  animate(): void {}
+  animate(_d: Graphics, _de: Graphics, time: number, view?: { x0: number; y0: number; x1: number; y1: number }): void {
+    if (!this.surroundSource || !this.oceanSurround || !view) return;
+    const { texture, rect } = this.surroundSource({ x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 }, time);
+    this.oceanSurround.texture = texture;
+    this.oceanSurround.position.set(rect.x, rect.y);
+    this.oceanSurround.width = rect.w;
+    this.oceanSurround.height = rect.h;
+  }
 
   tick(_dt: number, time: number): void {
     const save = this.ctx.save();

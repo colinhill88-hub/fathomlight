@@ -38,7 +38,7 @@ import { FRONT_REF, Scenery } from './world/scenery';
 import { bagRestingPlace, Pickups } from './world/pickups';
 import { School } from './actors/school';
 import { mulberry32 } from './rng';
-import { OceanCapture, type OceanRect } from './interior/oceanCapture';
+import { OceanCapture, type OceanRect, type OceanRegistration } from './interior/oceanCapture';
 import { HousingSea } from './interior/housingSea';
 import {
   bakeSkyVisibility,
@@ -5551,7 +5551,16 @@ async function boot(): Promise<void> {
     sound.hatchCue(false);
     persist();
   }
+  // The ocean around the Europa base, seen from inside (Colin, Nov 29, 2026): captured from the
+  // Europa scene the way Earth's base captures its ocean, behind a dark cold-water wash.
+  const euWash = new Graphics();
+  const europaOcean = new OceanCapture(renderer, europaScene.world, () => europaScene.oceanLayers(), (_b, w, h) => {
+    euWash.clear().rect(0, 0, w, h).fill({ color: 0x061620 });
+    return { view: euWash, terrainTint: 0xffffff };
+  });
+  europaOcean.setHighQuality(true);
   const euCtx = {
+    oceanSurround: (registration: OceanRegistration) => europaOcean.source(registration),
     save: () => save,
     art: () => europaScene.art?.europa,
     openConsole: () => openHab(),
