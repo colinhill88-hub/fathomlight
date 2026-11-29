@@ -2645,16 +2645,6 @@ export class BaseHooks implements InteriorHooks {
           const my = bot - 54 - u * 56;
           de.circle(mx, my, 1.2 + (k % 3) * 0.45).fill({ color: 0xffe296, alpha: (1 - u) * (eggs > 0 ? 0.65 : 0.3) });
         }
-      } else if (r.kind === 'turbine' && on) {
-        // Subtle warm-amber capacitor crackle & power pulse inside the Current Turbine cabinet.
-        const capX = b.ox + b.ow - 62;
-        const capY = bot - 72;
-        if (Math.sin(time * 19) > 0.65) {
-          const sx = capX + Math.sin(time * 31) * 8;
-          const sy = capY + Math.cos(time * 27) * 10;
-          de.moveTo(sx - 4, sy - 2).lineTo(sx + 1, sy + 2).lineTo(sx + 5, sy - 3).stroke({ color: 0xffe698, width: 1.4, alpha: 0.85 });
-        }
-        de.circle(capX, capY, 12).fill({ color: 0xffc860, alpha: 0.08 + 0.04 * Math.sin(time * 4.5) });
       } else if (r.kind === 'farm' && on) {
         const f = c.farmCrop(id);
         const tx = b.ox + b.ow - 56;

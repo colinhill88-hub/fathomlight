@@ -1,4 +1,5 @@
-import { Container, Filter, GlProgram, Graphics } from 'pixi.js';
+import { Container, Filter, GlProgram, Graphics, Sprite } from 'pixi.js';
+import { getPropArt } from '../art/propArt';
 
 const OUTLINE_VERT = /* glsl */ `
 in vec2 aPosition;
@@ -152,6 +153,15 @@ export function drawPlant(kind: PlantId): Container {
     for (let i = 0; i < 10; i++) g.circle(-11 + i * 2.4, -7 - (i % 3) * 1.5, 3).fill({ color: i % 2 ? 0x8aa84a : 0xa8c860 });
     for (let i = 0; i < 7; i++) g.circle(-9 + i * 3, -9 - (i % 2) * 2, 0.9).fill({ color: 0xf0f8b0 });
   } else {
+    const painted = getPropArt().landmarks.ribbon_kelp;
+    if (painted) {
+      const spr = new Sprite(painted);
+      spr.anchor.set(0.5, 0.96);
+      const sc = 86 / Math.max(1, painted.height);
+      spr.scale.set(sc);
+      c.addChild(spr);
+      return c;
+    }
     for (let k = 0; k < 2; k++) {
       const pts: number[] = [];
       for (let i = 0; i <= 8; i++) pts.push(k * 7 - 3 + Math.sin(i * 0.9 + k) * 3, -i * 8);

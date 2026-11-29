@@ -409,30 +409,59 @@ function ledgeTop(x: number): number {
 function drawCave(g: Graphics, dark: Graphics, stone?: Texture): void {
   const top = (x: number) => Math.max(caveSpan(x)[0], gy(x));
   const caveBottom = (x: number) => caveSpan(x)[1];
+  const xStart = CAVE.x0 - 40;
+  const fadeW = 160;
+  const fadeE = 140;
+  const mid0 = xStart + fadeW;
+  const mid1 = CAVE.x1 - fadeE;
+
+  // Softly feather the west entrance (0 -> 1) and east exit (1 -> 0) so no vertical seam cuts across the seabed.
+  const drawFeatheredSpan = (a: number, b: number, dir: 1 | -1) => {
+    const step = 10;
+    const span = Math.max(1, b - a);
+    for (let x = a; x < b; x += step) {
+      const xe = Math.min(b, x + step + 1);
+      const xm = (x + xe) * 0.5;
+      const u = dir === 1 ? (xm - a) / span : (b - xm) / span;
+      const alpha = smooth(u);
+      if (alpha < 0.01) continue;
+      const quad = [x, top(x), xe, top(xe), xe, caveBottom(xe), x, caveBottom(x)];
+      g.poly(quad).fill({ color: 0x1f2a2d, alpha });
+      if (stone) g.poly(quad).fill(materialFill(stone, 0x1f2a2d, 0.68 * alpha, 1040, 540));
+    }
+  };
+
+  drawFeatheredSpan(xStart, mid0, 1);
+  // Solid interior middle span
   const pts: [number, number][] = [];
   const xs: number[] = [];
-  for (let x = CAVE.x0 - 40; x <= CAVE.x1; x += 6) xs.push(x);
+  for (let x = mid0; x <= mid1; x += 6) xs.push(x);
+  if (xs[xs.length - 1] !== mid1) xs.push(mid1);
   for (const x of xs) pts.push([x, top(x)]);
   for (const x of [...xs].reverse()) pts.push([x, caveBottom(x)]);
   g.poly(pts.flat()).fill({ color: 0x1f2a2d });
   if (stone) g.poly(pts.flat()).fill(materialFill(stone, 0x1f2a2d, 0.68, 1040, 540));
+  drawFeatheredSpan(mid1, CAVE.x1, -1);
+
   for (let i = 0; i < 160; i++) {
-    const x = R(CAVE.x0, CAVE.x1 - 40);
+    const x = R(CAVE.x0 + 40, CAVE.x1 - 60);
     const y = R(top(x) + 6, caveBottom(x) - 6);
     dab(g, x, y, R(8, 22), R(5, 12), rand() < 0.5 ? 0x2c3a3f : 0x161f22, R(0.3, 0.5));
   }
-  // Cave floor: a lip of rock and silt.
-  for (let x = CAVE.x0 - 30; x < CAVE.x1 - 60; x += R(6, 14))
-    g.circle(x, caveBottom(x) + R(-3, 2), R(3, 7)).fill({ color: rand() < 0.5 ? 0x3b4a4e : 0x55605c, alpha: 0.9 });
-  // The throat: strips getting blacker towards the end. Black stays black under any light.
-  // Each strip follows the tunnel's own outline, so the darkness stays inside the rock.
+  // Cave floor: a lip of rock and silt, fading smoothly into the sandy meadow at the mouth.
+  for (let x = CAVE.x0 - 10; x < CAVE.x1 - 60; x += R(6, 14)) {
+    const edgeA = smooth((x - (CAVE.x0 - 10)) / 90);
+    g.circle(x, caveBottom(x) + R(-3, 2), R(3, 7)).fill({ color: rand() < 0.5 ? 0x3b4a4e : 0x55605c, alpha: 0.9 * edgeA });
+  }
+  // The throat: strips getting blacker towards the end. Starts at alpha 0 so there is no step at x = 8680.
   for (let x = 8680; x < CAVE.x1 - 150; x += 8) {
     // Milestone 7: the tunnel runs right through now, so it lightens again towards the far end.
     const t = smooth((x - 8680) / 220) * (1 - smooth((x - 9480) / 300));
     const xe = Math.min(CAVE.x1, x + 8.5);
+    if (t < 0.005) continue;
     dark
       .poly([x, top(x) - 2, xe, top(xe) - 2, xe, caveBottom(xe) + 4, x, caveBottom(x) + 4])
-      .fill({ color: 0x000000, alpha: 0.1 + t * 0.9 });
+      .fill({ color: 0x000000, alpha: t * 0.96 });
   }
 }
 
