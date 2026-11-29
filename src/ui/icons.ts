@@ -17,11 +17,6 @@ const PATHS: Record<string, string> = {
   decor: '<circle cx="12" cy="5" r="2"/><path d="M12 7v13"/><path d="M8 10h8"/><path d="M5 14c0 3.5 3 6 7 6s7-2.5 7-6"/>',
   // Flora: a sprig.
   flora: '<path d="M12 21V9"/><path d="M12 13c-3 0-5-2-5-5 3 0 5 2 5 5z"/><path d="M12 10c0-3 2-6 5-6 0 3-2 6-5 6z"/>',
-  // Chime: a bell.
-  chime: '<path d="M6 16c1-1.5 1-3 1-6a5 5 0 0 1 10 0c0 3 0 4.5 1 6z"/><path d="M10.5 19a1.5 1.5 0 0 0 3 0"/><path d="M12 3v2"/>',
-  // Night glow / day light.
-  moon: '<path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   // Zen: a viewfinder.
   zen: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="2.5"/>',
   // The Habitat console: a clipboard.

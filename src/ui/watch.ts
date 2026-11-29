@@ -7,8 +7,8 @@
  *    sand when getting low, pulsing clay when nearly gone, and it eases back when refilling;
  *  - the number is the depth in metres (sand near crush depth, pulsing clay past it);
  *  - under it, the dive time while underwater, and the air's seconds once it runs low;
- *  - two thin inner arcs appear only when they matter: suit damage (top) and the bag's load
- *    (bottom, with its weight in kg).
+ *  - a thin inner arc appears only while carrying: the bag's load (with its weight in kg).
+ *    Suit damage shows in its own bar under the watch, only when the suit is damaged.
  * No bezel, ticks, needle, glare or labels: the painted world is the ornament.
  */
 
@@ -49,7 +49,7 @@ export class DiveWatch {
     diveTime: number,
     atSurface: boolean,
     bag: { kg: number; rated: number; max: number } = { kg: 0, rated: 1, max: 1 },
-    suit = 1,
+    _suit = 1,
     /** Milestone 10: the suit's (or the sub's) crush depth in metres; the depth turns amber near it and red past it. */
     limit = Infinity,
   ): void {
@@ -100,25 +100,9 @@ export class DiveWatch {
       c.globalAlpha = 1;
     }
 
-    // Suit damage (top) and the bag's load (bottom): thin inner arcs, only when they matter.
+    // The bag's load: a thin inner arc at the bottom, only while carrying. (Suit damage has its own bar.)
     const subR = ringR - S * 0.075;
     c.lineWidth = Math.max(1.6, S * 0.018);
-    if (suit < 0.995) {
-      const s0 = Math.PI * 1.25;
-      const s1 = Math.PI * 1.75;
-      c.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-      c.beginPath();
-      c.arc(cx, cy, subR, s0, s1);
-      c.stroke();
-      if (suit > 0.002) {
-        c.strokeStyle = suit < 0.35 ? BAD : suit < 0.7 ? LOW : TEXT;
-        c.globalAlpha = suit < 0.35 ? 0.6 + 0.4 * Math.sin(now / 110) : 0.9;
-        c.beginPath();
-        c.arc(cx, cy, subR, s0, s0 + suit * (s1 - s0));
-        c.stroke();
-        c.globalAlpha = 1;
-      }
-    }
     const wf = Math.max(0, Math.min(1, bag.kg / bag.max));
     const over = bag.kg > bag.rated + 0.01;
     const full = bag.kg >= bag.max - 0.01;

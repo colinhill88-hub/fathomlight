@@ -8317,7 +8317,7 @@ summary:focus-visible {
 }
 #title-screen {
   background:
-    radial-gradient(ellipse at 50% 45%, rgba(8, 16, 19, 0.55), rgba(5, 9, 11, 0.9) 75%),
+    radial-gradient(ellipse at 50% 40%, rgba(8, 16, 19, 0.12), rgba(5, 9, 11, 0.55) 80%),
     var(--title-art, none) center / cover no-repeat !important;
 }
 
@@ -8536,4 +8536,9 @@ summary:focus-visible {
 }
 .tag::after {
   background: rgba(236, 232, 223, 0.35) !important;
+}
+/* Purpose audit (Colin, Nov 29, 2026): the Scanner log opens from the Field kit and the pause menu,
+   so its own HUD button was a third way in. Hidden (the code still opens the log through it). */
+#log-btn {
+  display: none !important;
 }
