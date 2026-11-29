@@ -4,6 +4,18 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Plume and animal paintings, and Europa's pacing re-run (Colin, Nov 29, 2026)
+
+- **Colin's 14 paintings are in:**
+  - the plume fields' background, midground and foreground, and the landing beacon;
+  - the vent snail and hearth eel with their glow sheets (added light, lined up with the bodies);
+  - the warm tank and the ray's heat plating overlay;
+  - the four product icons (frost scale, horn lens, krill oil, vent pearl), shown in the console beside the products (`europaArtUrl`).
+
+  All are logged in `docs/art/SOURCES.md`.
+- **The pacing model now runs to the end of the plume fields** (`scripts/pacing-europa.mjs`): about **140 minutes** for an efficient player (it was 51 to the kin), and 135 with the supply line. The animals set the pace: 16 minutes for the first frost scale, 19 for the vent pearls. Details are in [pacing-audit.md](docs/pacing-audit.md).
+  - Fixed in the model: a floating-point edge where a spot due back "now" waited zero seconds forever.
+
 ### Europa's animals' loop: animals → products → gear → progress (Colin, Nov 29, 2026)
 
 Colin: "I want to reinforce the loop of animals, generate resources, unlock gear that allows progression." Before this, every material a tank creature made could also be picked up, and gear came only from glyphs. Now each creature makes a **product only it makes**, which is what the gear for the next stretch is grown from.
@@ -39,7 +51,7 @@ Colin: "I want to reinforce the loop of animals, generate resources, unlock gear
 **Checked:**
 - Typecheck, build and all five test scripts pass. `test-europa.mjs` adds a block for the whole loop: products, gear gates, oil, the warm tank (warm and cold), the great plume, plating and saves.
 - In `vite preview`: the snails on the chimneys, the eels at the hearth, the console's warm tank and oil rows (oil grew the calf), and the great plume throwing an unplated ray back while a plated one held its place.
-- **Not yet:** the pacing model doesn't count the time the animals take to make their products. That will lengthen Europa, which is the point (Colin wants it 4+ hours); it should be re-measured.
+- **The pacing model** has since been re-run with the animals (see the next entry up).
 
 ### Europa phase 5: the plume fields (Nov 29, 2026)
 

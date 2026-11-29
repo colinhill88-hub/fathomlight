@@ -76,6 +76,11 @@ export function loadEuropaArt(): Promise<EuropaArt> {
   return loading;
 }
 
+/** A Europa painting's file URL (for the HTML console's icons). */
+export function europaArtUrl(key: EuropaArtKey): string | undefined {
+  return byName(europaFiles)[key];
+}
+
 /** The art, if it has finished loading. */
 export function europaArt(): EuropaArt | null {
   return loaded;

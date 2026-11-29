@@ -105,6 +105,35 @@ Resin being scarce is Colin's own choice (it makes the Kelp farm matter). Propos
 Proposals 1 and 2 only add a scan to blueprints that haven't been decoded yet. Anything already decoded or built stays. A player mid-game might see one of those four blueprints wait until they've scanned the new place, which is the intent. No save field changes.
 
 
+## Europa, re-run to the end of the plume fields (Nov 29, 2026)
+
+Colin asked for the pacing estimate again after the caverns, the plume fields and the animals' loop. `scripts/pacing-europa.mjs` now plays on past the kin, through the crystal caverns and the plume fields, to the oldest glyph past the great plume. It adds:
+- the base room each fitting needs (tank room, workshop, moon pool);
+- catching young one jar at a time, with a trip back to the hab for each;
+- growing up (10 min), and the products the gear is now grown from;
+- the bellwings' song shards;
+- the kiln's ice glass and the warm tank;
+- the snails' vent pearls, a kindling core and the heat plating;
+- the tanks' upkeep.
+
+The caverns' tunes and the plume fields' crossings are flat minutes (2 per tune, 6 exploring the caverns, 5 crossing the plumes).
+
+| | Total | Landing to the kin | The caverns | The plume fields | Waiting |
+| --- | --- | --- | --- | --- | --- |
+| Nov 28 (to the kin only) | 51 min | 51 min | not built | not built | 1 min |
+| **Nov 29** | **140 min** | 78 min | 13 min | 49 min | 54 min |
+| Nov 29, with the supply line | 135 min | 73 min | 13 min | 49 min | 62 min |
+
+**What it says:**
+1. **The animals now set the pace, as Colin wanted.** The two longest waits are the animals:
+   - 16 minutes for the moths' first frost scale before the air bladder (10 to grow up, 7 to make);
+   - 19 minutes for the snails' three vent pearls before the heat plating.
+   
+   Most of the "waiting" is time a real player spends exploring, catching other young, breeding, and doing Linnea's wishes and the workshops. So it reads as pacing, not as dead time, as long as there's something to do meanwhile.
+2. **Europa is now about 2 h 20 min for an efficient player** (it was 51 min). Colin's target is 4+ hours, like Earth. A real player is slower than this model (Earth's model came out at a third to a half of real play time). That puts Europa at roughly 3 to 4½ hours, close to the target, before phase 6 and 7 add more.
+3. **Watch the first frost scale.** Sixteen minutes of waiting at minute 22, before the passage, is the riskiest stretch. If playtesting shows boredom there, the fix is one number: let moths make their first scale as they grow up, or cut `PRODUCT_EVERY` to 5 minutes.
+4. **Song shards are cheap:** only the warm tank's 2 shards are on the critical path (the resonator and the beacon are optional), so the bellwings are never waited on.
+
 ## Europa (Nov 28, 2026)
 
 Colin asked for the same check on Europa before the supply line was built. A second model, [`scripts/pacing-europa.mjs`](../scripts/pacing-europa.mjs), plays an efficient player from landing to the kin restored. It uses the game's real numbers:

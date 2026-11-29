@@ -1,4 +1,5 @@
 import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, PRODUCT, PRODUCTS, WARM_FEED_COST, WARM_SIZE, warmLevel, type ProductId, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { europaArtUrl } from '../art/europaArt';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
@@ -37,10 +38,15 @@ const costText = (save: SaveData, cost: Partial<Record<EuropaMat, number>>) =>
     .map(([k, n]) => `<span class="pw-mat${(save.europa?.stores[k] ?? 0) < n ? ' short' : ''}">${n} ${esc((n > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`)
     .join('');
 
+/** A product's painted icon (Nov 29, 2026), when there is one. */
+const productIcon = (k: ProductId) => {
+  const url = europaArtUrl(k);
+  return url ? `<img class="pw-icon" src="${url}" alt="">` : '';
+};
 /** Animal products a thing needs, short ones marked. */
 const productText = (save: SaveData, need: Partial<Record<ProductId, number>>) =>
   (Object.entries(need) as [ProductId, number][])
-    .map(([k, n]) => `<span class="pw-mat prod${(save.europa?.products?.[k] ?? 0) < n ? ' short' : ''}">${n} ${esc((n > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
+    .map(([k, n]) => `<span class="pw-mat prod${(save.europa?.products?.[k] ?? 0) < n ? ' short' : ''}">${productIcon(k)}${n} ${esc((n > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
     .join('');
 
 const partsText = (save: SaveData, parts: Partial<Record<EuropaPart, number>> | undefined) =>
@@ -197,7 +203,7 @@ export class EuropaPanel {
     const trayText =
       tray.map((k) => `<span class="pw-mat">${t!.tray[k]} ${esc((t!.tray[k] > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`).join('') +
       PRODUCTS.filter((k) => (t?.trayP?.[k] ?? 0) > 0)
-        .map((k) => `<span class="pw-mat prod">${t!.trayP![k]} ${esc((t!.trayP![k]! > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
+        .map((k) => `<span class="pw-mat prod">${productIcon(k)}${t!.trayP![k]} ${esc((t!.trayP![k]! > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
         .join('');
     const fed = Math.round(tankFed(save) * 100);
     const cold = Math.round(tankChill(save) * 100);
@@ -230,7 +236,7 @@ export class EuropaPanel {
       })
       .join('');
     const warm = Math.round(warmLevel(save) * 100);
-    const tray = w ? [w.tray.pearl ? `<span class="pw-mat">${w.tray.pearl} vent pearl${w.tray.pearl > 1 ? 's' : ''}</span>` : '', w.tray.core ? `<span class="pw-mat">${w.tray.core} kindling core${w.tray.core > 1 ? 's' : ''}</span>` : ''].join('') : '';
+    const tray = w ? [w.tray.pearl ? `<span class="pw-mat prod">${productIcon('pearl')}${w.tray.pearl} vent pearl${w.tray.pearl > 1 ? 's' : ''}</span>` : '', w.tray.core ? `<span class="pw-mat">${w.tray.core} kindling core${w.tray.core > 1 ? 's' : ''}</span>` : ''].join('') : '';
     return `<li class="pw-stage now"><div class="pw-stage-head"><strong>Warm tank <span class="pw-code">WT-1</span></strong><span class="pw-parts">${all.length} of ${WARM_SIZE}</span></div>
       <p class="pw-why">Warm ${warm}%${warm <= 25 ? ': too cold, they grow slowly and make nothing' : ''}. It burns a brine salt to keep warm.</p>
       ${lines || '<p class="pw-why">Empty. Catch young vent snails by the plume fields’ chimneys, and young hearth eels by the kin’s hearth, in your specimen jar.</p>'}
@@ -341,7 +347,7 @@ export class EuropaPanel {
       EUROPA_MATS.map((k) => `<span class="pw-mat">${e.stores[k]} ${esc(EUROPA_MAT[k].plural.toLowerCase())}</span>`).join('') +
       // Animal products (Nov 29, 2026), once there are any.
       PRODUCTS.filter((k) => (e.products?.[k] ?? 0) > 0)
-        .map((k) => `<span class="pw-mat prod">${e.products![k]} ${esc((e.products![k] > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
+        .map((k) => `<span class="pw-mat prod">${productIcon(k)}${e.products![k]} ${esc((e.products![k] > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
         .join('');
     // Built pieces are summed up in one compact row (the cold tank and ray pen have rows of their own);
     // only pieces still to build get a full card.
