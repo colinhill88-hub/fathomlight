@@ -1,6 +1,7 @@
 import type { BaseLayout } from '../game/base';
 import { missingKey, PART_SECONDS, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel } from '../game/petrel';
 import { MATERIALS, type MaterialId, type SaveData } from '../game/state';
+import { europaArtUrl } from '../art/europaArt';
 import { COIL_COST, goodName, HOME_RECIPES, type HomeGood, type HomeRecipeId } from '../game/europa';
 
 /**
@@ -87,7 +88,9 @@ export class PetrelPanel {
           ...(Object.entries(r.earth) as [MaterialId, number][]).map(([k, n]) => `<span class="pw-mat${(save.stored[k] ?? 0) < n ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}</span>`),
         ].join('');
         const ok = !made && (Object.entries(r.goods) as [HomeGood, number][]).every(([k, n]) => (h?.goods[k] ?? 0) >= n) && (Object.entries(r.earth) as [MaterialId, number][]).every(([k, n]) => (save.stored[k] ?? 0) >= n);
-        return `<li class="pw-stage ${made ? 'done' : 'now'}"><div class="pw-stage-head"><strong>${esc(r.name)}</strong><span class="pw-parts">${made ? 'Made' : ''}</span></div>
+        // Colin's painted icons for the lining and the frame (Nov 29, 2026).
+        const icon = europaArtUrl(`icon_${id}` as 'icon_lining');
+        return `<li class="pw-stage ${made ? 'done' : 'now'}"><div class="pw-stage-head"><strong>${icon ? `<img class="pw-recipe-icon" src="${icon}" alt="">` : ''}${esc(r.name)}</strong><span class="pw-parts">${made ? 'Made' : ''}</span></div>
           <p class="pw-why">${esc(r.job)}</p>
           ${made ? '' : `<div class="pw-recipe">${need}<button type="button" class="eu-btn" data-pw="make" data-id="${id}" ${ok ? '' : 'disabled'}>Make it</button></div>`}</li>`;
       })

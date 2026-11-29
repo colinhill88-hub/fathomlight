@@ -7622,6 +7622,7 @@ body.kin-singing #europa-hud { display: none; }
 
 /* Europa's animal products (Nov 29, 2026): set apart from the materials. */
 .pw-mat.prod { border-color: rgba(255, 190, 120, 0.55); color: #ffd9b0; }
+.pw-recipe-icon { height: 2.2em; width: auto; vertical-align: middle; margin-right: 8px; }
 .pw-mat .pw-icon { height: 1.35em; width: auto; vertical-align: -0.35em; margin-right: 4px; }
 
 /* Europa's ending (phase 7, Nov 29, 2026): the Choir's answer, a page at a time, before the credits. */

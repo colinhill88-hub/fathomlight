@@ -14,7 +14,7 @@ Colin chose the ending: **carry the song home**, with **a big build** as the las
 3. **The great plume:** riding the floe ray in its heat plating, "Give the song crystal to the great plume". The song rises up the plume and out into space toward Earth.
 4. **Home:** in the Choir's chamber, the Choir answers. Three pages ("The song comes home", "The Choir answers", Linnea's last words), then the credits, then **Keep exploring**: everything carries on.
 
-Linnea has new lines for each step. Each finale page has room for a painting, and the song crystal has its own painting slot. None of them are needed to play ([prompts](docs/art/prompts/europa-ending.md)).
+Linnea has new lines for each step. **Colin's paintings are in** ([prompts](docs/art/prompts/europa-ending.md)): the great song crystal in its brass cradle, hung from the ice on a chain; a painting above each finale page (the song leaving Europa, the Choir answering, Linnea at her porthole); and icons for the suit lining and bag frame in the Petrel works panel.
 
 **Saves:** `europa.finale` holds three yes/no steps (asked, sent, answered). Old saves load as before.
 
