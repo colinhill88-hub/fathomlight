@@ -27,7 +27,9 @@ export type EuropaArtKey =
   // Biome 4, the crystal caverns (Nov 29, 2026).
   | 'caverns_bg' | 'caverns_mid' | 'caverns_fg' | 'bellwing' | 'bellwing_glow' | 'shard' | 'song_crystal' | 'song_seal' | 'resonator'
   // Biome 5, the plume fields (Nov 29, 2026).
-  | 'plumes_bg' | 'plumes_mid' | 'plumes_fg' | 'beacon';
+  | 'plumes_bg' | 'plumes_mid' | 'plumes_fg' | 'beacon'
+  // The animals' loop (Nov 29, 2026): the vent creatures, the warm tank, heat plating and the products.
+  | 'snail' | 'snail_glow' | 'eel' | 'eel_glow' | 'warmtank' | 'ray_plating' | 'scale' | 'lens' | 'oil' | 'pearl';
 export type VoyageArtKey = 'dusk' | 'space' | 'moon' | 'ice';
 
 export interface EuropaArt {

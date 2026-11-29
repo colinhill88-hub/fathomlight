@@ -146,7 +146,11 @@ export async function runEuropaChecks(server) {
     // The passage: only a ridden ray with an air bladder crosses.
     s.europa.ray.riding = true;
     assert.ok(!E.canCrossPassage(s));
+    // The animals' loop (Nov 29, 2026): the bladder is grown from a rime moth's frost scale.
+    assert.match(E.startGear(s, 'bladder'), /frost scale/);
+    E.productsOf(s).scale = 1;
     assert.equal(E.startGear(s, 'bladder'), null);
+    assert.equal(s.europa.products.scale, 0, 'The scale is used up');
     for (let i = 0; i < 100 && !E.hasRayGear(s, 'bladder'); i++) E.tickRayGear(s, 1);
     assert.ok(E.canCrossPassage(s));
     // The crest breaks the skylight and thin floes; nothing breaks without it.
@@ -323,7 +327,8 @@ export async function runEuropaChecks(server) {
     s.playSeconds += E.TANK_MAKE * 10;
     E.tickColdTank(s);
     assert.equal(t.tray.rime, E.TRAY_MAX, 'Content again: the tray fills and stops');
-    assert.equal(E.takeTray(s), E.TRAY_MAX);
+    // (It made frost scales too, its own product: the tray's count includes them.)
+    assert.equal(E.takeTray(s), E.TRAY_MAX + (s.europa.products?.scale ?? 0));
     assert.equal(s.europa.stores.rime, 4 + E.TRAY_MAX);
     // A neglected young grows at a quarter speed.
     {
@@ -595,7 +600,8 @@ export async function runEuropaChecks(server) {
       // It erupts part of each cycle, and sleeps the rest.
       let on = 0;
       for (let t = 0; t < T.PLUME_PERIOD; t += 0.1) if (T.plumeEruption(p, t) >= 0) on++;
-      assert.ok(Math.abs(on / (T.PLUME_PERIOD * 10) - T.PLUME_ERUPT / T.PLUME_PERIOD) < 0.03, 'Eruptions last as long as they should');
+      if (p.great) assert.ok([0, 1.3, 4.9, 7.7, 9.99].every((t) => T.plumeEruption(p, t) >= 0), 'The great plume never sleeps');
+      else assert.ok(Math.abs(on / (T.PLUME_PERIOD * 10) - T.PLUME_ERUPT / T.PLUME_PERIOD) < 0.03, 'Eruptions last as long as they should');
     }
     assert.ok(T.europaSolid(T.PLUME_FIELD.x1 + 100, 800), 'The world ends past the plume fields');
     // The seals block the way until they are opened.
@@ -652,9 +658,8 @@ export async function runEuropaChecks(server) {
     assert.equal(s.europa.stores.brine, 2);
     s.europa.built = s.europa.built.filter((b) => b !== 'beacon');
     // Song shards: a new material, carried and stored like the rest.
-    const shardSpot = E.EUROPA_SPOTS.find((q) => q.kind === 'shard');
-    assert.ok(E.takeSpot(s, shardSpot));
-    assert.equal(E.europaBag(s).shard, 1);
+    assert.ok(!E.EUROPA_SPOTS.some((q) => q.kind === 'shard'), 'Song shards come only from bellwings (none lying about)');
+    E.europaBag(s).shard = 1;
     assert.equal(state.carriedKg(s), 0.5);
     E.unloadEuropa(s);
     assert.equal(s.europa.stores.shard, 1);
@@ -681,6 +686,95 @@ export async function runEuropaChecks(server) {
     store.set('fathomlight.save.v1', JSON.stringify(old));
     globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
     assert.equal(state.loadSave(0, 0).data.europa.stores.shard, 0);
+    delete globalThis.localStorage;
+  }
+
+  // The animals' loop (Colin, Nov 29, 2026): animals make products, products grow the gear onward.
+  {
+    const s = fresh();
+    E.arrive(s);
+    s.europa.built.push('tank');
+    const t = E.coldTankOf(s);
+    const now = s.playSeconds;
+    // Two grown, content moths (fed, cold and with company) make rime and frost scales.
+    t.creatures = [1, 2].map((id) => ({ id, species: 'moth', born: 0, grown: true, lastMake: 0, growth: 1, make: 0 }));
+    t.fedAt = t.chillAt = t.lastTick = now;
+    s.playSeconds = now + E.PRODUCT_EVERY + 1;
+    E.tickColdTank(s, () => 0.99);
+    assert.equal(t.trayP.scale, 2, 'Each moth made a frost scale');
+    assert.ok(E.takeTray(s) >= 2);
+    assert.equal(s.europa.products.scale, 2, 'The tray’s products go to the hab’s shelf');
+    // Glasshorns make horn lenses, krill make oil; bellwings only shards (their product).
+    assert.equal(E.TANK_PRODUCT.glasshorn, 'lens');
+    assert.equal(E.TANK_PRODUCT.krill, 'oil');
+    assert.equal(E.TANK_PRODUCT.bellwing, undefined);
+    // The glow gland is grown round two horn lenses.
+    const r = E.rayOf(s);
+    r.learned.push('gland');
+    s.europa.stores = { rime: 9, brine: 9, frond: 9, shard: 0 };
+    assert.match(E.startGear(s, 'gland'), /horn lens/);
+    // Krill oil grows the calf a quarter of the way at once.
+    s.europa.built.push('pen');
+    r.calf = { stage: 'calf', growth: 0.2, lastTick: s.playSeconds };
+    assert.match(E.feedCalfOil(s), /krill/);
+    s.europa.products.oil = 1;
+    assert.equal(E.feedCalfOil(s), null);
+    assert.ok(Math.abs(r.calf.growth - 0.45) < 1e-9);
+    // The warm tank: vent snails and hearth eels can't be caught without it.
+    const snail = E.YOUNG_SPOTS.find((y) => y.species === 'snail');
+    const eel = E.YOUNG_SPOTS.find((y) => y.species === 'eel');
+    assert.match(E.catchYoung(s, snail), /warm tank/);
+    s.europa.built.push('warmtank');
+    assert.equal(E.catchYoung(s, snail), null);
+    assert.equal(E.releaseToTank(s), 'snail', 'Into the warm tank, not the cold one');
+    assert.equal(E.coldTankOf(s).creatures.length, 2);
+    assert.equal(E.catchYoung(s, eel), null);
+    assert.equal(E.releaseToTank(s), 'eel');
+    const w = E.warmTankOf(s);
+    assert.equal(w.creatures.length, 2);
+    // Kept warm, they grow up and make pearls and cores; left cold, they make nothing.
+    for (const c of w.creatures) {
+      c.growth = 1;
+      c.grown = true;
+    }
+    w.fedAt = w.lastTick = s.playSeconds;
+    s.playSeconds += E.WARM_MAKE + 1;
+    const made = E.tickWarmTank(s).made;
+    assert.deepEqual(made.sort(), ['core', 'pearl']);
+    const cores0 = E.kinOf(s).cores;
+    assert.equal(E.takeWarmTray(s), 2);
+    assert.equal(s.europa.products.pearl, 1);
+    assert.equal(E.kinOf(s).cores, cores0 + 1);
+    s.playSeconds += E.WARM_LASTS * 2;
+    w.tray = { pearl: 0, core: 0 };
+    E.tickWarmTank(s);
+    const before = w.tray.pearl + w.tray.core;
+    s.playSeconds += E.WARM_MAKE * 2;
+    E.tickWarmTank(s);
+    assert.equal(w.tray.pearl + w.tray.core, before, 'A cold warm tank makes nothing');
+    // Heat plating: three pearls and a kindling core; it's the way past the great plume.
+    r.learned.push('plating');
+    r.growing = undefined;
+    s.europa.products.pearl = 3;
+    E.kinOf(s).cores = 0;
+    assert.match(E.startGear(s, 'plating'), /kindling core/);
+    E.kinOf(s).cores = 1;
+    assert.equal(E.startGear(s, 'plating'), null);
+    assert.equal(s.europa.products.pearl, 0);
+    assert.ok(E.GLYPHS.some((g) => g.gear === 'plating'), 'Plating is learned from a glyph');
+    const great = T.PLUMES.find((p) => p.great);
+    const oldest = E.GLYPHS.find((g) => g.id === 'plumes');
+    assert.ok(great && oldest.x > great.x, 'The oldest glyph lies past the great plume');
+    // Saves keep it all.
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    s.europa.jar = 'eel';
+    store.set('fathomlight.save.v1', JSON.stringify(s));
+    const loaded = state.loadSave(0, 0).data;
+    assert.equal(loaded.europa.warmTank.creatures.length, 2);
+    assert.equal(loaded.europa.jar, 'eel');
+    assert.deepEqual(loaded.europa.products, s.europa.products);
+    assert.ok(loaded.europa.ray.gear.length >= 0 && loaded.europa.ray.growing?.id === 'plating');
     delete globalThis.localStorage;
   }
 

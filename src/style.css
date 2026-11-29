@@ -7619,3 +7619,6 @@ body.kin-singing #europa-hud { display: none; }
 .eu-cell.weld { opacity: 0.5; background-image: repeating-linear-gradient(45deg, transparent 0 3px, rgba(255, 255, 255, 0.25) 3px 5px); }
 .eu-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; opacity: 0.8; margin: 2px 0 0; }
 .eu-legend .eu-cell { display: inline-block; width: 11px; min-height: 11px; height: 11px; margin-right: 3px; vertical-align: middle; }
+
+/* Europa's animal products (Nov 29, 2026): set apart from the materials. */
+.pw-mat.prod { border-color: rgba(255, 190, 120, 0.55); color: #ffd9b0; }

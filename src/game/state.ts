@@ -836,7 +836,7 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   const o = e as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const st = (o.stores && typeof o.stores === 'object' ? o.stores : {}) as Record<string, unknown>;
-  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator', 'beacon'] as const;
+  const MODS = ['still', 'bell', 'tank', 'pen', 'kiln', 'loom', 'press', 'garden', 'crib', 'pan', 'bigtank', 'resonator', 'beacon', 'warmtank'] as const;
   type Mod = (typeof MODS)[number];
   const isMod = (m: unknown): m is Mod => MODS.includes(m as Mod);
   const mods = (v: unknown) => (Array.isArray(v) ? v.filter(isMod) : []);
@@ -868,7 +868,37 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
         : undefined,
     supply: cleanSupply(o.supply),
     coldTank: cleanColdTank(o.coldTank),
-    jar: o.jar === 'moth' || o.jar === 'glasshorn' || o.jar === 'krill' ? o.jar : undefined,
+    jar: ['moth', 'glasshorn', 'krill', 'bellwing', 'snail', 'eel'].includes(o.jar as string) ? (o.jar as 'moth') : undefined,
+    // The animals' loop (Nov 29, 2026): products, and the warm tank.
+    products: (() => {
+      const p = o.products as Record<string, unknown> | undefined;
+      if (!p || typeof p !== 'object') return undefined;
+      return { scale: num(p.scale), lens: num(p.lens), oil: num(p.oil), pearl: num(p.pearl) };
+    })(),
+    warmTank: (() => {
+      const w = o.warmTank as Record<string, unknown> | undefined;
+      if (!w || typeof w !== 'object') return undefined;
+      const fin = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+      const creatures = (Array.isArray(w.creatures) ? w.creatures : [])
+        .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && ((c as Record<string, unknown>).species === 'snail' || (c as Record<string, unknown>).species === 'eel'))
+        .slice(0, 4)
+        .map((c, i) => ({
+          id: fin(c.id) ?? i + 1,
+          species: c.species as 'snail' | 'eel',
+          born: fin(c.born) ?? 0,
+          growth: Math.max(0, Math.min(1, fin(c.growth) ?? 0)),
+          make: Math.max(0, Math.min(1, fin(c.make) ?? 0)),
+          grown: c.grown === true ? true : undefined,
+        }));
+      const tr = (w.tray && typeof w.tray === 'object' ? w.tray : {}) as Record<string, unknown>;
+      return {
+        creatures,
+        tray: { pearl: Math.min(3, num(tr.pearl)), core: Math.min(3, num(tr.core)) },
+        fedAt: fin(w.fedAt),
+        lastTick: fin(w.lastTick),
+        nextId: Math.max(fin(w.nextId) ?? 1, ...creatures.map((c) => c.id + 1), 1),
+      };
+    })(),
     requestsDone: num(o.requestsDone),
     ...cleanProduction(o, isMod),
     base: cleanBase(o.base),
@@ -939,6 +969,7 @@ function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
       lastMake: fin(c.lastMake) ?? 0,
       growth: fin(c.growth) === undefined ? undefined : Math.max(0, Math.min(1, fin(c.growth)!)),
       make: fin(c.make) === undefined ? undefined : Math.max(0, Math.min(1, fin(c.make)!)),
+      prod: fin(c.prod) === undefined ? undefined : Math.max(0, Math.min(1, fin(c.prod)!)),
       trait: c.trait === 'frost' || c.trait === 'green' || c.trait === 'radiant' ? (c.trait as 'frost' | 'green' | 'radiant') : undefined,
     }));
   const tr = (o.tray && typeof o.tray === 'object' ? o.tray : {}) as Record<string, unknown>;
@@ -957,6 +988,10 @@ function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
       return { moth: f(lp.moth), glasshorn: f(lp.glasshorn), krill: f(lp.krill), bellwing: f(lp.bellwing) };
     })(),
     nextId: Math.max(fin(o.nextId) ?? 1, ...creatures.map((c) => c.id + 1), 1),
+    trayP: (() => {
+      const tp = (o.trayP && typeof o.trayP === 'object' ? o.trayP : {}) as Record<string, unknown>;
+      return { scale: n(tp.scale), lens: n(tp.lens), oil: n(tp.oil) };
+    })(),
   };
 }
 
@@ -982,7 +1017,7 @@ function cleanSupply(v: unknown): import('./europa').SupplyData | undefined {
 function cleanRay(r: unknown): import('./europa').RayData | undefined {
   if (!r || typeof r !== 'object') return undefined;
   const o = r as Record<string, unknown>;
-  const ids = ['saddle', 'bladder', 'crest', 'gland'] as const;
+  const ids = ['saddle', 'bladder', 'crest', 'gland', 'plating'] as const;
   const gear = (v: unknown) => (Array.isArray(v) ? v.filter((g): g is (typeof ids)[number] => ids.includes(g as (typeof ids)[number])) : []);
   const g = o.growing as { id?: unknown; progress?: unknown } | undefined;
   const fin = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);

@@ -84,18 +84,21 @@ export const PLUMES = [
   { id: 'p1', x: 18650, half: 70, phase: 0 },
   { id: 'p2', x: 19500, half: 60, phase: 3.3 },
   { id: 'p3', x: 20350, half: 80, phase: 6.6 },
-  { id: 'p4', x: 21250, half: 60, phase: 1.7 },
+  // The great plume (Nov 29, 2026): it never sleeps. Only a ray in heat plating can pass it.
+  { id: 'p4', x: 21250, half: 60, phase: 1.7, great: true },
 ] as const;
+type Plume = { id: string; x: number; half: number; phase: number; great?: boolean };
 /** Seconds per plume's cycle, and how long of it the plume erupts. */
 export const PLUME_PERIOD = 10;
 export const PLUME_ERUPT = 3.5;
 /** Is this plume erupting at play time t? (0..1 how far into the eruption, or -1.) */
-export function plumeEruption(p: (typeof PLUMES)[number], t: number): number {
+export function plumeEruption(p: Plume, t: number): number {
+  if (p.great) return 0.5;
   const u = (((t + p.phase) % PLUME_PERIOD) + PLUME_PERIOD) % PLUME_PERIOD;
   return u < PLUME_ERUPT ? u / PLUME_ERUPT : -1;
 }
 /** The plume whose column this point is in (between its vent and the open sky), if any. */
-export function plumeAt(x: number, y: number): (typeof PLUMES)[number] | null {
+export function plumeAt(x: number, y: number): Plume | null {
   for (const p of PLUMES) if (Math.abs(x - p.x) < p.half + 40 && y < floorY(x) && y > -40) return p;
   return null;
 }

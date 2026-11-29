@@ -4,6 +4,43 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa's animals' loop: animals → products → gear → progress (Colin, Nov 29, 2026)
+
+Colin: "I want to reinforce the loop of animals, generate resources, unlock gear that allows progression." Before this, every material a tank creature made could also be picked up, and gear came only from glyphs. Now each creature makes a **product only it makes**, which is what the gear for the next stretch is grown from.
+
+**The products:**
+- **Frost scales** (rime moths) grow the **air bladder**: 1, for the passage to the floe field.
+- **Horn lenses** (glasshorns) grow the **glow gland**: 2, for the black water down to the warm deep.
+- **Krill oil** (lantern krill) is fed to the **ray calf**: it grows a quarter of the way at once.
+- **Song shards** now come **only from bellwings** (none lie in the caverns any more).
+- **Vent pearls** (the new **vent snail**) and **kindling cores** (the new **hearth eel**) build **heat plating** for the ray: 3 pearls, 1 core and 2 brine. It's the only way past the **great plume**.
+
+**In the cold tank:** grown, content creatures make their product every 7 minutes (radiant ones half again as fast), into the tray beside their material. "Take the tray" puts products on the hab's shelf (`e.products`), shown in the console beside the stores.
+
+**The warm tank WT-1:**
+- Learned from a glyph at the start of the plume fields, and built in the **moon pool room** (next to the pen).
+- It holds 4: **vent snails** (young by the plumes' chimneys) and **hearth eels** (young by the kin's hearth). Europa's cold would kill them, so they can only be caught once it's built.
+- It burns a brine salt to stay warm. Kept warm, they grow and make (every 6 minutes); cold, they grow slowly and make nothing.
+- Its tray's pearls go to the shelf and its cores to your kindling cores.
+
+**The great plume:** the fourth vent now never sleeps, and throws you back. Its glyph, heat plating, is just before it, and the oldest glyph is now beyond it. A plated ray swims straight through any plume, unscalded.
+
+**Animals in the world:** snails cling to the first three chimneys, and eels wind round the hearth. Both can be scanned and caught young.
+
+**Code:**
+- rules: `ProductId`, `PRODUCT`, `TANK_PRODUCT`, `PRODUCT_EVERY`, `feedCalfOil`, `WarmTank`, `tickWarmTank`, `feedWarmTank`, `takeWarmTray`, `isWarm`, and gear `products`/`cores` in europa.ts;
+- drawing: `src/scene/ventLife.ts` (snail and eel, drawn by code), plus the vent animals in `plumesView.ts`;
+- the console: `warmRow`, product costs, and the krill-oil button.
+
+**Saves:** old saves load with no products. Gear already grown stays, and the save keeps the warm tank, the jar's new species and the plating.
+
+**Art:** code-drawn for now. The prompts are in [europa-animals.md](docs/art/prompts/europa-animals.md).
+
+**Checked:**
+- Typecheck, build and all five test scripts pass. `test-europa.mjs` adds a block for the whole loop: products, gear gates, oil, the warm tank (warm and cold), the great plume, plating and saves.
+- In `vite preview`: the snails on the chimneys, the eels at the hearth, the console's warm tank and oil rows (oil grew the calf), and the great plume throwing an unplated ray back while a plated one held its place.
+- **Not yet:** the pacing model doesn't count the time the animals take to make their products. That will lengthen Europa, which is the point (Colin wants it 4+ hours); it should be re-measured.
+
 ### Europa phase 5: the plume fields (Nov 29, 2026)
 
 Colin: "start phase 5." The roadmap's phase 5: "where Europa's water vents up through the ice to space. Surfacing out on the ice, the Petrel's platform on Europa, and a second landing site." The design details are proposals, easy to change.

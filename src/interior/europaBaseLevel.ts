@@ -7,6 +7,7 @@ import { T, type InteriorAct, type InteriorHooks } from './interior';
 import type { OceanRegistration, OceanSource } from './oceanCapture';
 import { paintedWall } from './detail';
 import { drawBellwing } from '../scene/bellwing';
+import { drawEel, drawSnail } from '../scene/ventLife';
 import { familyDeck } from './baselevel';
 import {
   BASE_CELL,
@@ -181,6 +182,9 @@ export class EuropaBaseHooks implements InteriorHooks {
   private tankBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
   private calfSprite: Sprite | Graphics | null = null;
   private calfBox: { x: number; y: number; w: number } | null = null;
+  /** The warm tank's glass (its snails and eels swim in it). */
+  private warmBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
+  private readonly warmLife = new Container();
   private swimSig = '';
   private readonly extra: Light[] = [];
   /** The ocean outside, seen around the rooms (Colin, Nov 29, 2026: "we need to be able to see the ocean outside the base when you're standing inside"). */
@@ -249,6 +253,13 @@ export class EuropaBaseHooks implements InteriorHooks {
         },
       });
       this.stations.push({ x0: x0 + w * 0.36, x1: x0 + w * 0.8, y, act: () => ({ key: 'eu-pool-out', label: 'Dive out through the moon pool', seconds: 0.6, done: () => this.ctx.exit('moonpool') }) });
+      // The warm tank (Nov 29, 2026), by the far wall.
+      this.stations.push({
+        x0: x0 + w * 0.82,
+        x1: x1,
+        y,
+        act: () => (save().europa?.built.includes('warmtank') ? { key: 'eu-warmtank', label: 'Tend the warm tank (the hab console)', seconds: 0.4, done: () => this.ctx.openConsole() } : this.emptyNote('warmtank')),
+      });
       return;
     }
     if (!holds) return;
@@ -399,7 +410,7 @@ export class EuropaBaseHooks implements InteriorHooks {
 
   /** The fittings (painted, or drawn), the tank's swimmers and the calf. */
   attach(lit: Container): void {
-    lit.addChild(this.hulls, this.hullMask, this.sprites, this.swimmers);
+    lit.addChild(this.hulls, this.hullMask, this.sprites, this.swimmers, this.warmLife);
     this.buildHulls();
     this.buildSprites();
   }
@@ -557,6 +568,7 @@ export class EuropaBaseHooks implements InteriorHooks {
       }
       if (r.kind === 'moonpool') {
         if (e?.built.includes('pen')) this.calfBox = { x: x0 + w * 0.58, y: this.floorY(r) - 8, w: 240 };
+        this.warmBox = put('warmtank', 'warmtank', x0 + w * 0.92, this.floorY(r), w * 0.14, FLOOR_H - 40);
         continue;
       }
       const holds = BASE_KINDS[r.kind].holds ?? [];
@@ -612,6 +624,21 @@ export class EuropaBaseHooks implements InteriorHooks {
         v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
       });
     }
+    // The warm tank's snails crawling on the glass, and its eels winding round inside.
+    const wb = this.warmBox;
+    const wc = wb ? (e?.warmTank?.creatures ?? []) : [];
+    while (this.warmLife.children.length > wc.length) this.warmLife.removeChildAt(this.warmLife.children.length - 1).destroy();
+    while (this.warmLife.children.length < wc.length) this.warmLife.addChild(new Graphics());
+    if (wb)
+      wc.forEach((c, i) => {
+        const g = this.warmLife.children[i] as Graphics;
+        const k = c.grown ? 1 : 0.6;
+        const a = time * 0.5 + i * 1.7;
+        g.clear();
+        if (c.species === 'snail') drawSnail(g, 16 * k);
+        else drawEel(g, 46 * k, time + i);
+        g.position.set((wb.x0 + wb.x1) / 2 + Math.sin(a) * (wb.x1 - wb.x0) * 0.22, wb.y0 + (wb.y1 - wb.y0) * (0.4 + 0.25 * Math.cos(a * 1.3)));
+      });
     // The calf (or its egg case) in the moon pool's water.
     const c = e?.ray?.calf;
     const cb = this.calfBox;

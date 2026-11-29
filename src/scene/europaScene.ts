@@ -3,6 +3,7 @@ import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
 import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, type BasePiece, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, hullRect, pieceRect, windowRect } from '../game/europa';
 import type { SaveData } from '../game/state';
 import { drawBellwing } from './bellwing';
+import { drawEel, drawSnail } from './ventLife';
 import { CavernsView, NOTE_COLOR } from './cavernsView';
 import { PlumesView } from './plumesView';
 import { mulberry32 } from '../rng';
@@ -186,7 +187,7 @@ export class RayView {
     const glow = tex.floe_ray_glow ? mk(tex.floe_ray_glow) : new Sprite();
     this.glow.addChild(glow);
     const gear: Partial<Record<string, Sprite>> = {};
-    for (const [id, key] of [['saddle', 'ray_saddle'], ['bladder', 'ray_bladder'], ['crest', 'ray_crest'], ['gland', 'ray_gland']] as const) {
+    for (const [id, key] of [['saddle', 'ray_saddle'], ['bladder', 'ray_bladder'], ['crest', 'ray_crest'], ['gland', 'ray_gland'], ['plating', 'ray_plating']] as const) {
       const t = tex[key];
       if (!t) continue;
       gear[id] = mk(t);
@@ -270,6 +271,10 @@ export class RayView {
     }
     if (gear.includes('crest')) {
       for (let k = 0; k < 5; k++) g.poly([62 + k * 8, -12, 68 + k * 8, -12, 64 + k * 8, -34 - (k % 2) * 10]).fill({ color: 0xdff4ff }).stroke({ color: 0x8fb4c8, width: 1 });
+    }
+    if (gear.includes('plating')) {
+      // Heat plating: overlapping plates of vent pearl along the back, coppery and bright-edged.
+      for (let k = 0; k < 7; k++) g.ellipse(-60 + k * 20, -18 - Math.sin(k * 0.6) * 4, 13, 7).fill({ color: 0xd88a4a }).stroke({ color: 0xfff0d0, width: 1.2, alpha: 0.8 });
     }
     if (gear.includes('gland')) {
       g.circle(100, -16, 8).fill({ color: 0xcff8ee }).stroke({ color: 0x5e8a80, width: 1.4 });
@@ -424,6 +429,8 @@ export class EuropaScene {
         code.circle(0, 0, 14).fill({ color: GLOW_WHITE, alpha: 0.12 });
         if (spot.species === 'moth') code.ellipse(0, 0, 9, 4).fill({ color: 0xe8f4fa }).ellipse(-6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 }).ellipse(6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 });
         else if (spot.species === 'bellwing') drawBellwing(code, 22);
+        else if (spot.species === 'snail') drawSnail(code, 18);
+        else if (spot.species === 'eel') drawEel(code, 40, 0);
         else if (spot.species === 'glasshorn') code.ellipse(0, 0, 12, 4).fill({ color: 0xcfe6ee, alpha: 0.8 }).circle(10, -3, 2).fill({ color: GLOW_WHITE });
         else for (let k = 0; k < 4; k++) code.circle(-6 + k * 4, Math.sin(k) * 3, 1.6).fill({ color: GLOW_WHITE });
         view.addChild(code);
@@ -481,7 +488,7 @@ export class EuropaScene {
       if (!tex || yv.view.children.length > 1) continue;
       const sp = new Sprite(tex);
       sp.anchor.set(0.5);
-      sp.scale.set((yv.spot.species === 'glasshorn' ? 46 : yv.spot.species === 'moth' ? 30 : yv.spot.species === 'bellwing' ? 28 : 16) / tex.width);
+      sp.scale.set((yv.spot.species === 'glasshorn' ? 46 : yv.spot.species === 'moth' ? 30 : yv.spot.species === 'bellwing' ? 28 : yv.spot.species === 'eel' ? 48 : yv.spot.species === 'snail' ? 24 : 16) / tex.width);
       yv.code.clear().circle(0, 0, 18).fill({ color: GLOW_WHITE, alpha: 0.1 });
       yv.view.addChild(sp);
     }
@@ -1305,7 +1312,12 @@ export class EuropaScene {
       }
     }
     const b = this.caverns.nearestBellwing(x, y, bd);
-    if (b) best = { species: 'bellwing', ...b };
+    if (b) {
+      best = { species: 'bellwing', ...b };
+      bd = Math.hypot(b.x - x, b.y - y);
+    }
+    const v = this.plumes.nearest(x, y, bd);
+    if (v) best = v;
     return best;
   }
 
@@ -1768,6 +1780,13 @@ export class EuropaScene {
   /** The code-drawn fittings (until there's a painting of one). */
   private drawFittingCode(g: Graphics, fit: EuropaModuleId, s: { x: number; y: number; w: number; h: number; cx: number; cy: number }, alpha: number): void {
     const { cx: x, cy: y } = s;
+    if (fit === 'warmtank') {
+      // A round brass-banded tank of steaming warm water, glowing amber.
+      g.roundRect(s.x + 8, s.y + 6, s.w - 16, s.h - 10, 16).fill({ color: 0xffb070, alpha: 0.28 * alpha }).stroke({ color: 0xb8913e, width: 2.5, alpha });
+      for (const yy of [s.y + 6, s.y + s.h - 12]) g.roundRect(s.x + 4, yy, s.w - 8, 7, 3).fill({ color: BRASS, alpha });
+      g.circle(x, y + 6, 4).fill({ color: 0xc8682e, alpha });
+      return;
+    }
     if (fit === 'tank' || fit === 'bigtank') {
       g.roundRect(s.x + 6, s.y + 4, s.w - 12, s.h - 8, 14).fill({ color: 0x9fd6e8, alpha: 0.2 * alpha }).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
       for (const yy of [s.y + 2, s.y + s.h - 10]) g.roundRect(s.x + 2, yy, s.w - 4, 8, 4).fill({ color: BRASS, alpha });
