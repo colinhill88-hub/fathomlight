@@ -81,8 +81,8 @@ function findUrl(globMap: Record<string, string>, prefix: string, key: string): 
  * the revive dome, a hole in the jar and specks in the lantern's nacre ring; art audit, Nov 28, 2026).
  */
 const KEEP_PALE = new Set(['kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows', 'base/revive']);
-/** Only large pockets are background here (the lantern's open centre, not the specks in its nacre). */
-const BIG_POCKETS_ONLY: Record<string, number> = { 'base/lantern': 400 };
+/** Only large pockets are background here (the lantern's open centre, not the specks in its nacre; the filter vat's frame, not a pale patch in its glass). */
+const BIG_POCKETS_ONLY: Record<string, number> = { 'base/lantern': 400, 'interior/filter_vat': 4000 };
 
 async function loadGroup<K extends string>(
   globMap: Record<string, string>,

@@ -31,6 +31,14 @@ by its role (from its file name):
 
 The originals are untouched; the repo gets the prepared copies. Pillow is the only
 dependency.
+
+Enclosed pockets (Nov 29, 2026): flooding from the border can't reach white that a prop
+encloses (between the press's posts, under the console's desk), and inside the base those
+pockets showed as solid white against the painted walls. Props named in POCKETS get them
+cleared (flat, almost pure white only, so painted salt, ice and snow stay). To clear them
+in files already prepared:
+
+    python3 -I scripts/prep-europa-art.py --pockets src/art/europa/press.webp [...]
 """
 import os
 import sys
@@ -194,6 +202,72 @@ def hull(im: Image.Image, name: str) -> Image.Image:
     return out
 
 
+# Props with enclosed background pockets, and how much of a frosted haze to leave (0 = clear;
+# the crib's pocket is its glass case's inside, so a little of the frost stays).
+POCKETS = {'kiln': 0, 'loom': 0, 'press': 0, 'crib': 0.3, 'prop_console': 0, 'prop_hatch': 0, 'prop_bunk': 0}
+
+
+def clear_pockets(im: Image.Image, haze: float = 0, seed: int = 248, grow: int = 212, sat: int = 22, minsize: int = 120) -> Image.Image:
+    """Clear enclosed background-white pockets: regions seeded by almost pure white and grown
+    through pale, unsaturated pixels, kept only if mostly flat white (painted white has texture).
+    Their rim is un-mixed from white so the edge doesn't leave a pale halo."""
+    im = im.convert('RGBA')
+    w, h = im.size
+    px = im.load()
+    mask = bytearray(w * h)
+    seen = bytearray(w * h)
+
+    def pale(x, y, lo):
+        r, g, b, a = px[x, y]
+        return a > 200 and min(r, g, b) >= lo and max(r, g, b) - min(r, g, b) <= sat
+
+    for sy in range(h):
+        for sx in range(w):
+            i = sy * w + sx
+            if seen[i] or not pale(sx, sy, seed):
+                continue
+            comp, q = [], deque([(sx, sy)])
+            seen[i] = 1
+            while q:
+                x, y = q.popleft()
+                comp.append(y * w + x)
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= nx < w and 0 <= ny < h and not seen[ny * w + nx] and pale(nx, ny, grow):
+                        seen[ny * w + nx] = 1
+                        q.append((nx, ny))
+            flat = sum(1 for j in comp if min(px[j % w, j // w][:3]) >= 246) / max(1, len(comp))
+            if len(comp) >= minsize and flat >= 0.55:
+                for j in comp:
+                    mask[j] = 1
+    keep = round(255 * haze)
+    for i, v in enumerate(mask):
+        if v:
+            x, y = i % w, i // w
+            r, g, b, a = px[x, y]
+            px[x, y] = (r, g, b, min(a, keep))
+    # The rim: pale pixels touching a pocket fade by how pale they are.
+    for i, v in enumerate(mask):
+        if not v:
+            continue
+        x0, y0 = i % w, i // w
+        for nx in range(x0 - 2, x0 + 3):
+            for ny in range(y0 - 2, y0 + 3):
+                if not (0 <= nx < w and 0 <= ny < h) or mask[ny * w + nx]:
+                    continue
+                r, g, b, a = px[nx, ny]
+                lo = min(r, g, b)
+                if lo < 170 or a == 0:
+                    continue
+                k = max(0.0, min(1.0, (255 - lo) / 85))
+                na = max(keep, round(a * k))
+                if na < a and na > 0:
+                    un = tuple(max(0, min(255, round((c - (1 - na / 255) * 255) / (na / 255)))) for c in (r, g, b))
+                    px[nx, ny] = (*un, na)
+                elif na < a:
+                    px[nx, ny] = (r, g, b, na)
+    return im
+
+
 def crop(im: Image.Image, pad: int = 3) -> Image.Image:
     box = im.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox()
     if not box:
@@ -218,6 +292,8 @@ def prep(src: str, dst: str, kind: str) -> None:
         name = os.path.splitext(os.path.basename(src))[0]
         tol = 250 if name.startswith('floe') or name in ('brine_pool', 'rime') else 236
         out = crop(flood_white_key(im, tol, 400 if name == 'hab' else 0))
+        if name in POCKETS:
+            out = clear_pockets(out, POCKETS[name])
     elif kind == 'hull':
         out = hull(im, os.path.splitext(os.path.basename(src))[0])
     elif kind == 'creature':
@@ -257,4 +333,10 @@ def main(folders: list) -> None:
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:])
+    if sys.argv[1:2] == ['--pockets']:
+        for f in sys.argv[2:]:
+            name = os.path.splitext(os.path.basename(f))[0]
+            clear_pockets(Image.open(f), POCKETS.get(name, 0)).save(f, 'WEBP', quality=82, method=6)
+            print('pockets cleared:', f)
+    else:
+        main(sys.argv[1:])

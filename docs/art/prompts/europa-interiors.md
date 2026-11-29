@@ -1,6 +1,6 @@
 # Image-generation prompts: inside the Europa base (Nov 28, 2026)
 
-**Status:** all nine are **made and in the game** (Colin, Nov 29, 2026).
+**Status:** the first nine are **made and in the game** (Colin, Nov 29, 2026). Linnea's jar (section 3) is next.
 
 **Why:** Kestrel walks inside the Europa base now (stage 2). Its rooms use Earth's riveted wall, tinted. These paintings give each room its own look. **The code is already wired for them** (`src/interior/europaBaseLevel.ts`): drop the files in and they replace the drawn versions. They go through `scripts/prep-europa-art.py`, as before.
 
@@ -32,5 +32,13 @@ Save as `src/art/europa/inside_<room>.webp`:
 | `prop_console` | 3:2 | *A Victorian brass-and-mahogany control console desk seen from the side and slightly front: a glowing green round screen, rows of brass levers and dials, a speaking tube, a little stack of papers. Isolated on pure white.* |
 | `prop_bunk` | 2:1 | *A narrow fold-down ship's bunk on brass chains against nothing, with a patchwork quilt, a small pillow and a reading lamp clipped to it. Side view. Isolated on pure white.* |
 | `prop_hatch` | 4:1 | *A moon-pool hatch in a ship's floor, seen exactly from the side: a wide, low brass rim around dark blue-green water, short brass railings on each side, a coiled rope beside it. Isolated on pure white.* |
+
+## 3. Linnea's jar (Colin, Nov 29, 2026: "Yes I want the axolotl painted too")
+
+**`src/art/europa/prop_jar.webp`**, about 3:4, **isolated on pure white**. It stands on the floor upstairs in the hab, in place of the drawn jar. Match Linnea's painted head (`src/art/creatures/linnea.webp`): warm coral-peach skin, a soft blush on the cheek, big glossy brown eyes, a cream belly and a gentle smile.
+
+> *A tall, rounded glass specimen jar full of clear, faintly blue water, standing on a small brass tripod stand with a brass screw lid and a little brass name plate, a few pebbles and a sprig of pale water-weed at the bottom. Inside, a small, friendly axolotl floats curled toward the viewer: warm coral-peach skin, three feathery deeper-coral gill fronds on each side of her head, big glossy brown eyes, a cream belly, a soft blush and a gentle smile. Side view. Isolated on pure white.* + style line
+
+**Prep note:** the jar's water is pale, so it isn't in the prep script's `POCKETS` list. Check that the glass keeps its water after keying.
 
 Kestrel's Earth ladders and gratings are used as they are.

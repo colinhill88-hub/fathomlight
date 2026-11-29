@@ -1,5 +1,7 @@
 # Image-generation prompts: variety inside the Earth base (Nov 29, 2026)
 
+**Status:** all nine are **made and in the game** (Colin, Nov 29, 2026).
+
 **Why:** Colin: "Should we have some variety for back walls in the Earth base instead of all the same platform and wall background repeated?" Every Earth room uses one wall painting (`wall_bulkhead`) and one floor strip (`deck_grate`). These paintings give each **kind** of room its own wall and floor, the way the Europa rooms have their own.
 
 **The code is already wired** (`src/interior/baselevel.ts`, `wallFamily` and `familyDeck`): drop the files into `src/art/interior/` and run `python3 -I scripts/prep-europa-art.py <folder>`. Anything not painted yet keeps today's wall and grating. The Europa base uses the floors too: wood in the hab, tread plate in the workshop, and wet plate by the water.
