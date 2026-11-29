@@ -228,6 +228,11 @@ import {
   ventNeeds,
   rekindle,
   KIN_GATES,
+  isWarm,
+  tickWarmTank,
+  feedWarmTank,
+  takeWarmTray,
+  feedCalfOil,
   BEACON_AT,
   HOP_COST,
   hopPetrel,
@@ -5438,6 +5443,28 @@ async function boot(): Promise<void> {
     },
     openTank: () => openColdTank(),
     hop: () => hopTo('beacon'),
+    feedWarm: () => {
+      const why = feedWarmTank(save);
+      if (why) return hud.toast(why, 'warn');
+      sound.toast('item');
+      hud.toast('A brine salt into the warm tank’s burner: the water steams gently.', 'item');
+      persist();
+    },
+    takeWarm: () => {
+      const n = takeWarmTray(save);
+      if (n) {
+        sound.find('bag');
+        hud.toast(`Took ${n} from the warm tank: vent pearls to the hab’s shelf, kindling cores into your pack.`, 'big');
+        persist();
+      }
+    },
+    oilCalf: () => {
+      const why = feedCalfOil(save);
+      if (why) return hud.toast(why, 'warn');
+      sound.toast('item');
+      hud.toast('A cup of krill oil for the calf: it gulps it down, and you can almost see it grow.', 'item');
+      persist();
+    },
     placeBase: (kind: BaseKind, gx: number, gy: number) => {
       const why = placeBase(save, kind, gx, gy);
       if (why) {
@@ -5528,7 +5555,11 @@ async function boot(): Promise<void> {
     }
     const young = releaseToTank(save);
     if (young) {
-      grant(notable('jar', 'Into the cold tank', `Young ${EU_CREATURES[young].name.toLowerCase()}`, 'It will grow up here, make materials, and breed with another of its kind.', 'life'));
+      grant(
+        isWarm(young)
+          ? notable('jar', 'Into the warm tank', `Young ${EU_CREATURES[young].name.toLowerCase()}`, young === 'snail' ? 'It will grow up here and make vent pearls.' : 'It will grow up here and make kindling cores.', 'life')
+          : notable('jar', 'Into the cold tank', `Young ${EU_CREATURES[young].name.toLowerCase()}`, 'It will grow up here, make materials and its own product, and breed with another of its kind.', 'life'),
+      );
       sound.find('bag');
     }
     if (n || young) persist();
@@ -5818,6 +5849,10 @@ async function boot(): Promise<void> {
     for (const sp of tank.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the cold tank has grown up: it will make materials now.`, 'item');
     for (const sp of tank.born) hud.toast(`New young in the cold tank: a ${EU_CREATURES[sp].name.toLowerCase()}.`, 'big');
     if (tank.grew.length || tank.born.length) persist();
+    // The warm tank (Nov 29, 2026).
+    const warm = tickWarmTank(save);
+    for (const sp of warm.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the warm tank has grown up: it will make ${sp === 'snail' ? 'vent pearls' : 'kindling cores'} now.`, 'item');
+    if (warm.grew.length || warm.made.length) persist();
 
     // The supply line: a pod drops down the bore shaft when it is due.
     const landed = tickSupply(save);
@@ -5996,7 +6031,22 @@ async function boot(): Promise<void> {
     {
       const p = plumeAt(at.x, at.y);
       const k = p ? plumeEruption(p, save.playSeconds) : -1;
-      if (p && k >= 0) {
+      // Heat plating (the animals' loop, Nov 29, 2026): a plated ray swims straight through, even the great plume.
+      const plated = ray.riding && hasRayGear(save, 'plating');
+      if (p && k >= 0 && plated) {
+        if (!save.tips.includes('eu-plated')) {
+          save.tips.push('eu-plated');
+          hud.toast('The plume roars round you, and the heat plating shrugs it off: your ray swims straight through.', 'big');
+        }
+      } else if (p && k >= 0) {
+        // The great plume never sleeps: it also throws you back the way you came.
+        if (p.great) {
+          if (ray.riding) {
+            const nx = ray.x - 520 * dt;
+            if (!europaSolid(nx, ray.y)) ray.x = nx;
+            diver.x = ray.x;
+          } else diver.vx = Math.min(diver.vx, -480);
+        }
         if (ray.riding) {
           const ny = ray.y - 620 * dt;
           if (!europaSolid(ray.x, ny)) ray.y = ny;
@@ -6007,7 +6057,14 @@ async function boot(): Promise<void> {
           euScalded = cycle;
           save.suit = Math.max(0.2, save.suit - 0.12);
           sound.clamps(true);
-          hud.toast(ray.riding ? 'The plume erupts under you: your ray is thrown up the column, and the scalding water stings through your suit.' : 'The plume erupts: scalding water throws you up the column! Cross between eruptions.', 'warn');
+          hud.toast(
+            p.great
+              ? 'The great plume never sleeps: its scalding column throws you back. Only plates that shrug off the heat could take you through.'
+              : ray.riding
+                ? 'The plume erupts under you: your ray is thrown up the column, and the scalding water stings through your suit.'
+                : 'The plume erupts: scalding water throws you up the column! Cross between eruptions.',
+            'warn',
+          );
         }
       }
     }
@@ -6338,7 +6395,7 @@ async function boot(): Promise<void> {
           done: () => {
             const why = catchYoung(save, y);
             if (why) return hud.toast(why, 'warn');
-            grant(notable('jar', 'Specimen caught', `Young ${name}`, 'Safe in the specimen jar: take it to the cold tank at the hab.', 'life'));
+            grant(notable('jar', 'Specimen caught', `Young ${name}`, `Safe in the specimen jar: take it to the ${isWarm(y.species) ? 'warm' : 'cold'} tank at the hab.`, 'life'));
             sound.find('bag');
             persist();
           },

@@ -28,6 +28,30 @@ export const EUROPA_MAT: Record<EuropaMat, { name: string; plural: string; kg: n
   // Biome 4 (Nov 29, 2026): grown only in the crystal caverns.
   shard: { name: 'Song shard', plural: 'Song shards', kg: EUROPA_KG.shard, effort: 2, blurb: 'A splinter of the caverns’ singing crystal. It hums when warmed in the hand, and holds a note forever.' },
 };
+/**
+ * Animal products (Colin, Nov 29, 2026: "reinforce the loop of animals, generate resources, unlock
+ * gear that allows progression"). Things only Europa's creatures make, content and grown, in the
+ * cold tank or the warm tank. Each is what the gear for the next stretch of Europa needs.
+ */
+export type ProductId = 'scale' | 'lens' | 'oil' | 'pearl';
+export const PRODUCTS: ProductId[] = ['scale', 'lens', 'oil', 'pearl'];
+export const PRODUCT: Record<ProductId, { name: string; plural: string; blurb: string }> = {
+  scale: { name: 'Frost scale', plural: 'Frost scales', blurb: 'Shed from a rime moth’s wings: a scale of frost that holds air in a skin as thin as soap. The ray’s air bladder is grown on them.' },
+  lens: { name: 'Horn lens', plural: 'Horn lenses', blurb: 'A glasshorn’s shed horn-tip, clear as a lens and still faintly lit. The ray’s glow gland is grown round two.' },
+  oil: { name: 'Krill oil', plural: 'Krill oil', blurb: 'Pressed from what the lantern krill leave in the tank: rich, glowing, and a floe ray calf’s favourite food. It grows fast on it.' },
+  pearl: { name: 'Vent pearl', plural: 'Vent pearls', blurb: 'A vent snail’s pearl, hot to the touch and hard as iron. Fired with a kindling core, they make plates that shrug off a plume’s heat.' },
+};
+export const noProducts = (): Record<ProductId, number> => ({ scale: 0, lens: 0, oil: 0, pearl: 0 });
+export function productsOf(save: SaveData): Record<ProductId, number> {
+  const e = europaOf(save);
+  if (!e.products) e.products = noProducts();
+  return e.products;
+}
+const hasProducts = (save: SaveData, need: Partial<Record<ProductId, number>> | undefined) =>
+  (Object.entries(need ?? {}) as [ProductId, number][]).every(([k, n]) => (save.europa?.products?.[k] ?? 0) >= n);
+const productsText = (need: Partial<Record<ProductId, number>>) =>
+  (Object.entries(need) as [ProductId, number][]).map(([k, n]) => `${n} ${(n > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase()}`).join(', ');
+
 /** An empty store of every Europa material. */
 export const noMats = (): Record<EuropaMat, number> => ({ rime: 0, brine: 0, frond: 0, shard: 0 });
 /** Seconds for a Europa material to grow back (play time). */
@@ -60,15 +84,14 @@ export const EUROPA_SPOTS: EuropaSpot[] = (() => {
   FLOES.filter((f) => !f.thin).forEach((f, i) => s.push({ id: `rime-f${i}`, kind: 'rime', x: f.x + (i % 2 ? 60 : -60), y: f.depth + 14 }));
   [9300, 10500, 10750, 12600, 13800].forEach((x, i) => s.push({ id: `frond-f${i}`, kind: 'frond', x, y: floorY(x) - 10 }));
   [11650, 12150].forEach((x, i) => s.push({ id: `brine-f${i}`, kind: 'brine', x, y: floorY(x) - 8 }));
-  // The crystal caverns (biome 4): song shards on the floor and the roof, behind each seal.
-  [14450, 15150, 16100, 16700, 17450].forEach((x, i) => s.push({ id: `shard-f${i}`, kind: 'shard', x, y: floorY(x) - 12 }));
-  [14650, 16300, 17700].forEach((x, i) => s.push({ id: `shard-c${i}`, kind: 'shard', x, y: ceilY(x) + 18 }));
+  // The crystal caverns (biome 4): song shards come only from bellwings (Colin, Nov 29, 2026: the
+  // animals make what the gear needs), so the caverns have none lying about.
   return s;
 })();
 
 /** The Choir kin's ice glyphs: read one (hold Collect) and the Petrel's core learns a Europa piece. */
 export interface Glyph {
-  id: 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'bladder' | 'crest' | 'gland' | 'echo' | 'gallery' | 'resonator' | 'memory' | 'beacon' | 'plumes';
+  id: 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'bladder' | 'crest' | 'gland' | 'echo' | 'gallery' | 'resonator' | 'memory' | 'beacon' | 'plumes' | 'warmth' | 'plating';
   x: number;
   y: number;
   /** What it teaches: a piece for the hab, or a piece of gear for the floe ray. */
@@ -190,15 +213,31 @@ export const GLYPHS: Glyph[] = [
     module: 'beacon',
     text: 'Rings round a ring of fire: a vent, and above it a small light rising and falling on the plume, again and again, like a lamp on a buoy. The core draws it: a beacon to float in a plume’s crater, where the ice is thin enough for the Petrel to set down beside it. A second landing site, far from the hab.',
   },
+  // The animals' loop (Colin, Nov 29, 2026): the warm tank for the vent's creatures, and heat
+  // plating for the ray (from their products), the only way past the great plume.
   {
-    id: 'plumes',
+    id: 'warmth',
+    x: 18320,
+    y: floorY(18320) - 60,
+    module: 'warmtank',
+    text: 'Rings round a small round chamber full of warm water, and in it, curled on the stones, small shelled creatures and a long red eel. The core draws it: a tank kept warm by the hab’s still, for the creatures that only live by the vents. Europa’s cold would kill them.',
+  },
+  {
+    id: 'plating',
     x: 20850,
     y: floorY(20850) - 60,
+    gear: 'plating',
+    text: 'Before the great plume, which never sleeps, a glyph of a ray in shining plates rising straight up through a roaring column, untouched. The plates, the core shows, are pearls from the vents fired with the heat of a kindling core. A ray wearing them could swim through the great plume.',
+  },
+  {
+    id: 'plumes',
+    x: 21650,
+    y: floorY(21650) - 60,
     text: 'The last glyph in the plume fields is the oldest of all, worn almost smooth by the warm water. Rings rising on a plume, up through the ice, out into the dark, and on and on, toward a small warm blue light. The Choir did not stay. Long ago it rode a plume out of Europa, as seeds of song, and fell a very long way to the warm blue world, and grew there in the deep. The kin stayed behind in the ice to keep a light burning, so the Choir could find its way home. They are still waiting for it to answer.',
   },
 ];
 
-export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank' | 'resonator' | 'beacon';
+export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank' | 'resonator' | 'beacon' | 'warmtank';
 export interface EuropaModuleDef {
   id: EuropaModuleId;
   name: string;
@@ -236,6 +275,16 @@ export const ROOM_STORE_CAP = 40;
 /** The cold tank's size, and with its extension. */
 export const tankSize = (save: SaveData): number => (save.europa?.built.includes('bigtank') ? 10 : TANK_SIZE);
 export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
+  // The animals' loop (Nov 29, 2026): in the moon pool room, warmed by the vent water under its floor.
+  warmtank: {
+    id: 'warmtank',
+    name: 'Warm tank',
+    code: 'WT-1',
+    job: 'A small round tank of warm water beside the moon pool, for the creatures that only live by the vents: vent snails grow pearls, hearth eels cough up kindling cores. Feed it brine salt to keep it warm.',
+    cost: { rime: 3, brine: 4, shard: 2 },
+    parts: { glass: 2 },
+    seconds: 50,
+  },
   // Biome 5 (Nov 29, 2026): welded at the hab, then floated in the third plume's crater.
   beacon: {
     id: 'beacon',
@@ -442,7 +491,7 @@ export const RAY_HOME = { x: 1650, y: 820 };
 /** Frost fronds it must be offered (one at a time) before it lets Kestrel ride. */
 export const RAY_TRUST = 3;
 
-export type RayGearId = 'saddle' | 'bladder' | 'crest' | 'gland';
+export type RayGearId = 'saddle' | 'bladder' | 'crest' | 'gland' | 'plating';
 export interface RayGearDef {
   id: RayGearId;
   name: string;
@@ -450,9 +499,12 @@ export interface RayGearDef {
   cost: Partial<Record<EuropaMat, number>>;
   /** Seconds to grow in the hab's brine vat. */
   seconds: number;
+  /** Animal products it is grown from (Nov 29, 2026), and kindling cores. */
+  products?: Partial<Record<ProductId, number>>;
+  cores?: number;
 }
 /** The order they unlock in: the saddle once the ray trusts Kestrel, then a glyph each. */
-export const RAY_GEAR_ORDER: RayGearId[] = ['saddle', 'bladder', 'crest', 'gland'];
+export const RAY_GEAR_ORDER: RayGearId[] = ['saddle', 'bladder', 'crest', 'gland', 'plating'];
 export const RAY_GEAR: Record<RayGearId, RayGearDef> = {
   saddle: {
     id: 'saddle',
@@ -466,6 +518,7 @@ export const RAY_GEAR: Record<RayGearId, RayGearDef> = {
     name: 'Air bladder',
     job: 'A bladder of air grown on the saddle: Kestrel breathes from it while riding, and the ray will carry him through the cold passage under the wall.',
     cost: { frond: 3, rime: 2, brine: 2 },
+    products: { scale: 1 },
     seconds: 40,
   },
   crest: {
@@ -480,7 +533,17 @@ export const RAY_GEAR: Record<RayGearId, RayGearDef> = {
     name: 'Glow gland',
     job: 'A lantern grown on the ray’s brow, glowing icy blue-green: a wide light ahead of you while riding, for the darkest water.',
     cost: { rime: 3, frond: 3, brine: 1 },
+    products: { lens: 2 },
     seconds: 40,
+  },
+  plating: {
+    id: 'plating',
+    name: 'Heat plating',
+    job: 'Plates of vent pearl fired with a kindling core, grown over the ray’s back and belly: a plume’s heat can’t touch you, and the ray swims straight through even the great plume.',
+    cost: { brine: 2 },
+    products: { pearl: 3 },
+    cores: 1,
+    seconds: 50,
   },
 };
 
@@ -543,6 +606,19 @@ export function feedCalf(save: SaveData): string | null {
   if (!c || c.stage !== 'calf') return c?.stage === 'egg' ? 'The egg case needs no food: wait for it to hatch.' : 'There is no calf to feed.';
   if (!canAfford(save, CALF_FEED_COST)) return 'The calf eats two frost fronds from the hab’s stores.';
   pay(save, CALF_FEED_COST);
+  c.fedAt = save.playSeconds;
+  return null;
+}
+
+/** Feed the calf krill oil (Nov 29, 2026): it gulps it down and grows a quarter of the way at once. */
+export const OIL_GROWTH = 0.25;
+export function feedCalfOil(save: SaveData): string | null {
+  const c = save.europa?.ray?.calf;
+  if (!c || c.stage !== 'calf') return c?.stage === 'egg' ? 'The egg case needs no food: wait for it to hatch.' : 'There is no calf to feed.';
+  const pr = productsOf(save);
+  if (pr.oil < 1) return 'No krill oil: lantern krill in the cold tank make it.';
+  pr.oil--;
+  c.growth = Math.min(0.999, c.growth + OIL_GROWTH);
   c.fedAt = save.playSeconds;
   return null;
 }
@@ -621,7 +697,7 @@ export const FUEL_COST: Partial<Record<EuropaMat, number>> = { brine: 4, rime: 3
 export const FUEL_COST_STILL: Partial<Record<EuropaMat, number>> = { brine: 2, rime: 2 };
 
 /** Europa's two creatures in the first biome (scanned, not yet raised: a cold tank comes later). */
-export type EuropaSpecies = 'moth' | 'glasshorn' | 'krill' | 'floeray' | 'bellwing';
+export type EuropaSpecies = 'moth' | 'glasshorn' | 'krill' | 'floeray' | 'bellwing' | 'snail' | 'eel';
 export const EUROPA_CREATURES: Record<EuropaSpecies, { name: string; where: string; text: string; count: number }> = {
   moth: {
     name: 'Rime moth',
@@ -647,6 +723,18 @@ export const EUROPA_CREATURES: Record<EuropaSpecies, { name: string; where: stri
     count: 4,
     text: 'A bell of clear, living crystal the size of a lantern, drifting among the caverns’ columns on a fringe of glassy threads. Each beat of its bell rings a soft note, and the crystals round it ring back. It feeds on the hum of the song shards, and grows them as it goes.',
   },
+  snail: {
+    name: 'Vent snail',
+    where: 'on the plume fields’ chimneys',
+    count: 5,
+    text: 'A snail the size of a fist, its spiral shell crusted with orange minerals, clinging to the vent chimneys where the water is hottest. Between eruptions it grazes the crust; when a plume roars it pulls in and rides it out. It grows a pearl in its shell, hot to the touch. Europa’s cold would kill it.',
+  },
+  eel: {
+    name: 'Hearth eel',
+    where: 'round the kin’s hearth',
+    count: 3,
+    text: 'A long ribbon of an eel, deep red with a line of ember-orange light down its back, winding through the warm water round the hearth. It swallows the vents’ heat and keeps it: at the hab, in a warm tank, it coughs up little kindling cores, as if it knew what the kin need.',
+  },
   floeray: {
     name: 'Floe ray',
     where: 'near the hab, and the floe field',
@@ -665,6 +753,8 @@ export const EUROPA_LOG: Record<string, { name: string; text: string }> = {
   eu_caverns: { name: 'The crystal caverns', text: 'Past the last floe the ice comes down again, and inside it the kin’s song echoes: caves of clear crystal, every surface ringing faintly as you swim by. Seals of singing ice close the way on. The kin’s glyphs here are tunes.' },
   bellwing: { name: 'Bellwing', text: 'A bell of clear, living crystal the size of a lantern, drifting among the caverns’ columns on a fringe of glassy threads. Each beat of its bell rings a soft note, and the crystals round it ring back. It feeds on the hum of the song shards, and grows them as it goes.' },
   eu_plumes: { name: 'The plume fields', text: 'Past the Memory chamber the ice is thin, and the seabed is hot. Vents in rows throw columns of scalding water up through fissures in the ice, one after another, out into space under Jupiter. Between the eruptions the fissures are calm, and open to the sky. Cross a plume’s column while it sleeps.' },
+  snail: { name: 'Vent snail', text: 'A snail the size of a fist, its spiral shell crusted with orange minerals, clinging to the vent chimneys where the water is hottest. Between eruptions it grazes the crust; when a plume roars it pulls in and rides it out. It grows a pearl in its shell, hot to the touch. Europa’s cold would kill it.' },
+  eel: { name: 'Hearth eel', text: 'A long ribbon of an eel, deep red with a line of ember-orange light down its back, winding through the warm water round the hearth. It swallows the vents’ heat and keeps it: in a warm tank it coughs up little kindling cores, as if it knew what the kin need.' },
   eu_floes: { name: 'The floe field', text: 'Past the wall the ice is broken: floes as big as houses float on open water, with leads of black water between them, and above them a black sky with Jupiter in it, banded and enormous. You can surface here, and breathe.' },
   moth: { name: EUROPA_CREATURES.moth.name, text: EUROPA_CREATURES.moth.text },
   glasshorn: { name: EUROPA_CREATURES.glasshorn.name, text: EUROPA_CREATURES.glasshorn.text },
@@ -701,7 +791,10 @@ export interface EuropaData {
   /** The cold tank's creatures (missing until the first goes in). */
   coldTank?: ColdTank;
   /** A young Europa creature in the specimen jar, on its way to the cold tank. */
-  jar?: TankSpecies;
+  jar?: TankSpecies | WarmSpecies;
+  /** The animals' loop (Nov 29, 2026): animal products in the hab, and the warm tank. */
+  products?: Record<ProductId, number>;
+  warmTank?: WarmTank;
   /** Linnea's requests met (Phase 2). */
   requestsDone?: number;
   /** Biome 4 (Nov 29, 2026): the caverns' seals sung open, and whether the kin's memory has been heard. */
@@ -726,6 +819,9 @@ export type TankSpecies = 'moth' | 'glasshorn' | 'krill' | 'bellwing';
 export const TANK_SPECIES: TankSpecies[] = ['moth', 'glasshorn', 'krill', 'bellwing'];
 /** What each makes once grown. */
 export const TANK_MAKES: Record<TankSpecies, EuropaMat> = { moth: 'rime', glasshorn: 'brine', krill: 'frond', bellwing: 'shard' };
+/** And the products only they make (Nov 29, 2026), more slowly. Bellwings' song shards are already only theirs. */
+export const TANK_PRODUCT: Partial<Record<TankSpecies, ProductId>> = { moth: 'scale', glasshorn: 'lens', krill: 'oil' };
+export const PRODUCT_EVERY = 7 * 60;
 export const TANK_SIZE = 6;
 /** Seconds of play: young to grown, between makes, between lays (with two grown of a kind). */
 export const TANK_GROW = 10 * 60;
@@ -755,6 +851,8 @@ export interface TankCreature {
   growth?: number;
   /** 0..1 towards its next make. */
   make?: number;
+  /** 0..1 towards its next animal product. */
+  prod?: number;
   trait?: TankTrait;
 }
 export interface ColdTank {
@@ -768,6 +866,8 @@ export interface ColdTank {
   lastTick?: number;
   /** 0..1 towards the next young, per kind. */
   layProg?: Partial<Record<TankSpecies, number>>;
+  /** Animal products waiting in the tray (Nov 29, 2026). */
+  trayP?: Partial<Record<ProductId, number>>;
 }
 
 // ---- Cold-tank care (Phase 2, Colin, Nov 28, 2026: care like Earth's) ----
@@ -820,7 +920,7 @@ export function needsOf(save: SaveData, c: TankCreature): TankNeeds {
 export const isContent = (save: SaveData, c: TankCreature): boolean => needsOf(save, c).met >= 2;
 export interface YoungSpot {
   id: string;
-  species: TankSpecies;
+  species: TankSpecies | WarmSpecies;
   x: number;
   y: number;
 }
@@ -834,6 +934,11 @@ export const YOUNG_SPOTS: YoungSpot[] = [
   // Biome 4: young bellwings among the gallery's columns, past the first seal.
   { id: 'bell-a', species: 'bellwing', x: 16250, y: floorY(16250) - 140 },
   { id: 'bell-b', species: 'bellwing', x: 16750, y: ceilY(16750) + 120 },
+  // The warm tank's (Nov 29, 2026): young vent snails by the plumes' chimneys, young hearth eels by the hearth.
+  { id: 'snail-a', species: 'snail', x: 18500, y: floorY(18500) - 30 },
+  { id: 'snail-b', species: 'snail', x: 19700, y: floorY(19700) - 30 },
+  { id: 'eel-a', species: 'eel', x: HEARTH.x + 260, y: HEARTH.y - 90 },
+  { id: 'eel-b', species: 'eel', x: HEARTH.x - 320, y: HEARTH.y - 120 },
 ];
 
 export function coldTankOf(save: SaveData): ColdTank {
@@ -851,6 +956,15 @@ export const youngPresent = (save: SaveData, y: YoungSpot): boolean => {
 export function catchYoung(save: SaveData, y: YoungSpot): string | null {
   const e = europaOf(save);
   if (!youngPresent(save, y)) return 'It has gone.';
+  if (isWarm(y.species)) {
+    if (!e.built.includes('warmtank')) return 'It would die in the cold: it needs a warm tank (a glyph in the plume fields shows one).';
+    if (e.jar) return `Your specimen jar already holds a young ${EUROPA_CREATURES[e.jar].name.toLowerCase()}: take it to the hab first.`;
+    if (save.jar) return 'Your specimen jar holds a creature from Earth. Leave it in a tank at home first.';
+    if (warmTankOf(save).creatures.length >= WARM_SIZE) return `The warm tank is full (${WARM_SIZE}).`;
+    e.taken[`young-${y.id}`] = save.playSeconds;
+    e.jar = y.species;
+    return null;
+  }
   if (!e.built.includes('tank')) return 'Nowhere cold enough to keep it yet: the kin’s glyphs may show a way.';
   if (e.jar) return `Your specimen jar already holds a young ${EUROPA_CREATURES[e.jar].name.toLowerCase()}: take it to the cold tank.`;
   if (save.jar) return 'Your specimen jar holds a creature from Earth: it would freeze. Leave it in a tank at home first.';
@@ -861,12 +975,22 @@ export function catchYoung(save: SaveData, y: YoungSpot): string | null {
 }
 
 /** At the hab: the young in the jar goes into the cold tank. Returns its species, or null. */
-export function releaseToTank(save: SaveData): TankSpecies | null {
+export function releaseToTank(save: SaveData): TankSpecies | WarmSpecies | null {
   const e = europaOf(save);
+  if (e.jar && isWarm(e.jar)) {
+    const w = warmTankOf(save);
+    if (!e.built.includes('warmtank') || w.creatures.length >= WARM_SIZE) return null;
+    const sp = e.jar;
+    w.creatures.push({ id: w.nextId++, species: sp, born: save.playSeconds, growth: 0, make: 0 });
+    w.fedAt ??= save.playSeconds;
+    w.lastTick ??= save.playSeconds;
+    e.jar = undefined;
+    return sp;
+  }
   if (!e.jar || !e.built.includes('tank')) return null;
   const t = coldTankOf(save);
   if (t.creatures.length >= tankSize(save)) return null;
-  const sp = e.jar;
+  const sp = e.jar as TankSpecies;
   t.creatures.push({ id: t.nextId++, species: sp, born: save.playSeconds, lastMake: save.playSeconds, growth: 0, make: 0 });
   // A new tank starts fed and cold.
   t.fedAt ??= save.playSeconds;
@@ -931,6 +1055,18 @@ export function tickColdTank(save: SaveData, rand: () => number = Math.random): 
       // Grown and content: it makes its material (radiant ones half again as fast), up to the tray's limit.
       if (met < 2) continue;
       const m = TANK_MAKES[c.species];
+      // Its product (frost scales, horn lenses, krill oil), slower, up to the tray's limit.
+      const pid = TANK_PRODUCT[c.species];
+      if (pid) {
+        t.trayP ??= {};
+        if ((t.trayP[pid] ?? 0) < TRAY_MAX) {
+          c.prod = (c.prod ?? 0) + (dt / PRODUCT_EVERY) * (c.trait === 'radiant' ? 1.5 : 1);
+          if (c.prod >= 1) {
+            c.prod -= 1;
+            t.trayP[pid] = (t.trayP[pid] ?? 0) + 1;
+          }
+        }
+      }
       if (t.tray[m] >= TRAY_MAX) continue;
       c.make = (c.make ?? 0) + (dt / TANK_MAKE) * (c.trait === 'radiant' ? 1.5 : 1);
       if (c.make >= 1) {
@@ -974,6 +1110,13 @@ export function takeTray(save: SaveData): number {
     europaOf(save).stores[k] += t.tray[k];
     n += t.tray[k];
     t.tray[k] = 0;
+  }
+  const pr = productsOf(save);
+  for (const k of PRODUCTS) {
+    const v = t.trayP?.[k] ?? 0;
+    pr[k] += v;
+    n += v;
+    if (t.trayP) t.trayP[k] = 0;
   }
   return n;
 }
@@ -1279,7 +1422,12 @@ export function startGear(save: SaveData, id: RayGearId): string | null {
   if (r.growing) return `The vat is still growing the ${RAY_GEAR[r.growing.id].name.toLowerCase()}.`;
   const def = RAY_GEAR[id];
   if (!canAfford(save, def.cost)) return `Still needs ${missingText(save, def.cost)}.`;
+  if (def.products && !hasProducts(save, def.products)) return `It is grown from ${productsText(def.products)}: the creatures in your tanks make them.`;
+  if (def.cores && (save.europa?.kin?.cores ?? 0) < def.cores) return `It needs ${def.cores} kindling core${def.cores > 1 ? 's' : ''} (hearth eels make them in the warm tank; the Brine still distils them too).`;
   pay(save, def.cost);
+  const pr = productsOf(save);
+  for (const [k, n] of Object.entries(def.products ?? {}) as [ProductId, number][]) pr[k] -= n;
+  if (def.cores) kinOf(save).cores -= def.cores;
   r.growing = { id, progress: 0 };
   return null;
 }
@@ -1433,7 +1581,7 @@ export const BASE_KINDS: Record<BaseKind, BaseKindDef> = {
   workshop: { name: 'Workshop', code: 'EW', w: 2, h: 1, cost: { rime: 6, brine: 3, frond: 3 }, seconds: 40, job: 'A warm room for the rime kiln, frond loom and brine press.', holds: ['kiln', 'loom', 'press'], learnedBy: ['kiln', 'loom', 'press'] },
   greenhouse: { name: 'Greenhouse', code: 'EG', w: 2, h: 1, cost: { rime: 6, brine: 2, frond: 5 }, seconds: 40, job: 'A glass-roofed room, lit by the hab, for the frond garden, rime crib and salt pan.', holds: ['garden', 'crib', 'pan'], learnedBy: ['garden', 'crib', 'pan'] },
   tankroom: { name: 'Tank room', code: 'ET', w: 1, h: 2, cost: { rime: 5, brine: 3, frond: 3 }, seconds: 40, job: 'A tall, cold room for the cold tank and its extension.', holds: ['tank', 'bigtank'], learnedBy: ['tank'] },
-  moonpool: { name: 'Moon pool', code: 'EM', w: 2, h: 1, cost: { rime: 8, brine: 4, frond: 4 }, seconds: 50, job: 'A room with the ocean in its floor: the ray pen’s home, where the egg case hatches and the calf grows, and the pack ray comes and goes.', holds: ['pen'], learnedBy: ['pen'] },
+  moonpool: { name: 'Moon pool', code: 'EM', w: 2, h: 1, cost: { rime: 8, brine: 4, frond: 4 }, seconds: 50, job: 'A room with the ocean in its floor: the ray pen’s home, where the egg case hatches and the calf grows, and the pack ray comes and goes.', holds: ['pen', 'warmtank'], learnedBy: ['pen', 'warmtank'] },
 };
 export const BASE_ORDER: BaseKind[] = ['corridor', 'workshop', 'greenhouse', 'tankroom', 'moonpool'];
 
@@ -1677,3 +1825,97 @@ export function hopPetrel(save: SaveData): string | null {
 /** Where the crystal gate stands by the hab (built with the resonator), and where it lets out in the caverns. */
 export const CRYSTAL_GATE = { hab: { x: 1700, y: floorY(1700) - 200 }, hall: { x: CAVE_AIR.x - 260, y: floorY(CAVE_AIR.x - 260) - 220 } };
 export { SEALS };
+
+
+// ---- The warm tank (Colin, Nov 29, 2026: animals, resources, gear, progression) ----
+//
+// The vents' creatures die in Europa's cold, so they need a tank of their own, kept warm with
+// brine salt (the still burns it). Vent snails grow vent pearls; hearth eels cough up kindling
+// cores. Both go into heat plating for the ray, the only way past the great plume. No breeding:
+// catch more young (they come back) to keep more.
+export type WarmSpecies = 'snail' | 'eel';
+export const WARM_SPECIES: WarmSpecies[] = ['snail', 'eel'];
+export const isWarm = (sp: string): sp is WarmSpecies => sp === 'snail' || sp === 'eel';
+export const WARM_SIZE = 4;
+export const WARM_MAKE = 6 * 60;
+/** How long a feed of brine keeps it warm, and what it costs. */
+export const WARM_LASTS = 25 * 60;
+export const WARM_FEED_COST: Partial<Record<EuropaMat, number>> = { brine: 1 };
+export interface WarmCreature {
+  id: number;
+  species: WarmSpecies;
+  born: number;
+  growth: number;
+  make: number;
+  grown?: boolean;
+}
+export interface WarmTank {
+  creatures: WarmCreature[];
+  /** Pearls and cores waiting to be taken. */
+  tray: { pearl: number; core: number };
+  fedAt?: number;
+  lastTick?: number;
+  nextId: number;
+}
+export function warmTankOf(save: SaveData): WarmTank {
+  const e = europaOf(save);
+  if (!e.warmTank) e.warmTank = { creatures: [], tray: { pearl: 0, core: 0 }, nextId: 1 };
+  return e.warmTank;
+}
+export const warmLevel = (save: SaveData): number => level(save.europa?.warmTank?.fedAt, WARM_LASTS, save.playSeconds);
+/** Keep it warm (a brine salt into the burner). Returns why not, or null. */
+export function feedWarmTank(save: SaveData): string | null {
+  if (!save.europa?.built.includes('warmtank')) return 'No warm tank yet.';
+  if (!canAfford(save, WARM_FEED_COST)) return 'The warm tank burns a brine salt from the hab’s stores.';
+  pay(save, WARM_FEED_COST);
+  warmTankOf(save).fedAt = save.playSeconds;
+  return null;
+}
+/** Run the warm tank on the play clock: young grow (half speed when it runs cold), grown ones make. */
+export function tickWarmTank(save: SaveData): { grew: WarmSpecies[]; made: ('pearl' | 'core')[] } {
+  const out = { grew: [] as WarmSpecies[], made: [] as ('pearl' | 'core')[] };
+  const w = save.europa?.warmTank;
+  if (!w) return out;
+  const end = save.playSeconds;
+  w.fedAt ??= end;
+  let at = Math.max(w.lastTick ?? end, end - 12 * 3600);
+  const real = save.playSeconds;
+  while (at < end) {
+    const dt = Math.min(30, end - at);
+    at += dt;
+    save.playSeconds = at;
+    const warm = warmLevel(save) > NEED_LOW;
+    for (const c of w.creatures) {
+      if (!c.grown) {
+        c.growth = Math.min(1, c.growth + (dt / TANK_GROW) * (warm ? 1 : 0.4));
+        if (c.growth >= 1) {
+          c.grown = true;
+          out.grew.push(c.species);
+        }
+        continue;
+      }
+      if (!warm) continue;
+      const k = c.species === 'snail' ? 'pearl' : 'core';
+      if (w.tray[k] >= TRAY_MAX) continue;
+      c.make += dt / WARM_MAKE;
+      if (c.make >= 1) {
+        c.make -= 1;
+        w.tray[k]++;
+        out.made.push(k);
+      }
+    }
+  }
+  save.playSeconds = real;
+  w.lastTick = end;
+  return out;
+}
+/** Take the warm tank's tray: pearls to the hab's products, cores to the kindling cores carried. */
+export function takeWarmTray(save: SaveData): number {
+  const w = save.europa?.warmTank;
+  if (!w) return 0;
+  const n = w.tray.pearl + w.tray.core;
+  productsOf(save).pearl += w.tray.pearl;
+  kinOf(save).cores += w.tray.core;
+  w.tray = { pearl: 0, core: 0 };
+  return n;
+}

@@ -1,4 +1,4 @@
-import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, PRODUCT, PRODUCTS, WARM_FEED_COST, WARM_SIZE, warmLevel, type ProductId, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
@@ -22,6 +22,10 @@ export interface EuropaPanelDeps {
   openTank(): void;
   /** Biome 5: hop the Petrel to the landing beacon in the plume fields. */
   hop(): void;
+  /** The animals' loop (Nov 29, 2026): the warm tank, and krill oil for the calf. */
+  feedWarm(): void;
+  takeWarm(): void;
+  oilCalf(): void;
   /** Place a base piece for KD-1 to weld; true if it went down. */
   placeBase(kind: BaseKind, gx: number, gy: number): boolean;
   sendPod(items: Partial<Record<MaterialId, number>>): void;
@@ -31,6 +35,12 @@ const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 const costText = (save: SaveData, cost: Partial<Record<EuropaMat, number>>) =>
   (Object.entries(cost) as [EuropaMat, number][])
     .map(([k, n]) => `<span class="pw-mat${(save.europa?.stores[k] ?? 0) < n ? ' short' : ''}">${n} ${esc((n > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`)
+    .join('');
+
+/** Animal products a thing needs, short ones marked. */
+const productText = (save: SaveData, need: Partial<Record<ProductId, number>>) =>
+  (Object.entries(need) as [ProductId, number][])
+    .map(([k, n]) => `<span class="pw-mat prod${(save.europa?.products?.[k] ?? 0) < n ? ' short' : ''}">${n} ${esc((n > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
     .join('');
 
 const partsText = (save: SaveData, parts: Partial<Record<EuropaPart, number>> | undefined) =>
@@ -76,6 +86,9 @@ export class EuropaPanel {
       if (b.dataset.eu === 'chill') this.deps.chillTank();
       if (b.dataset.eu === 'tank') return this.deps.openTank();
       if (b.dataset.eu === 'hop') return this.deps.hop();
+      if (b.dataset.eu === 'warmfeed') this.deps.feedWarm();
+      if (b.dataset.eu === 'warmtray') this.deps.takeWarm();
+      if (b.dataset.eu === 'oil') this.deps.oilCalf();
       if (b.dataset.eu === 'pick') this.picked = this.picked === b.dataset.id ? null : (b.dataset.id as BaseKind);
       if (b.dataset.eu === 'cell' && this.picked) {
         if (this.deps.placeBase(this.picked, Number(b.dataset.x), Number(b.dataset.y))) this.picked = null;
@@ -181,7 +194,11 @@ export class EuropaPanel {
       return `<p class="pw-why"><strong>${esc(EUROPA_CREATURES[sp].name)}</strong>: ${grown} grown${young.length ? `, ${young.length} young (growing ${growing})` : ''}. Grown, they make ${esc(EUROPA_MAT[TANK_MAKES[sp]].plural.toLowerCase())}${grown >= 2 ? '; two grown breed young.' : grown === 1 ? '; another grown one would let them breed.' : '.'}</p>`;
     }).join('');
     const tray = t ? EUROPA_MATS.filter((k) => t.tray[k] > 0) : [];
-    const trayText = tray.map((k) => `<span class="pw-mat">${t!.tray[k]} ${esc((t!.tray[k] > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`).join('');
+    const trayText =
+      tray.map((k) => `<span class="pw-mat">${t!.tray[k]} ${esc((t!.tray[k] > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`).join('') +
+      PRODUCTS.filter((k) => (t?.trayP?.[k] ?? 0) > 0)
+        .map((k) => `<span class="pw-mat prod">${t!.trayP![k]} ${esc((t!.trayP![k]! > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
+        .join('');
     const fed = Math.round(tankFed(save) * 100);
     const cold = Math.round(tankChill(save) * 100);
     const care = all.length
@@ -190,11 +207,35 @@ export class EuropaPanel {
       : '';
     return `<li class="pw-stage now">
       <div class="pw-stage-head"><strong>Cold tank <span class="pw-code">CT-1</span></strong><span class="pw-parts">${all.length} of ${tankSize(save)}</span></div>${care}
-      ${lines || '<p class="pw-why">Empty. Catch young moths, glasshorns and krill in your specimen jar (they keep near the grown ones) and bring them to the hab.</p>'}
+      ${lines || '<p class="pw-why">Empty. Catch young moths, glasshorns, krill and bellwings in your specimen jar (they keep near the grown ones) and bring them to the hab. Grown and content, each also makes its own product: frost scales, horn lenses, krill oil (bellwings make song shards).</p>'}
       ${e.jar ? `<p class="pw-why">A young ${esc(EUROPA_CREATURES[e.jar].name.toLowerCase())} is in your jar: it goes into the tank as you come in.</p>` : ''}
       <div class="pw-recipe">${trayText || `<span class="pw-mat">The tray is empty (it holds ${TRAY_MAX} of each)</span>`}<button type="button" class="eu-btn" data-eu="tray" ${trayText ? '' : 'disabled'}>Take the tray</button></div>
       <div class="pw-recipe"><button type="button" class="eu-btn" data-eu="tank">Look into the tank</button></div>
     </li>`;
+  }
+
+  /** The warm tank (Nov 29, 2026): vent snails and hearth eels, their warmth, and the tray. */
+  private warmRow(save: SaveData): string {
+    const e = save.europa;
+    if (!e?.built.includes('warmtank')) return '';
+    const w = e.warmTank;
+    const all = w?.creatures ?? [];
+    const lines = (['snail', 'eel'] as const)
+      .map((sp) => {
+        const cs = all.filter((c) => c.species === sp);
+        if (!cs.length) return '';
+        const grown = cs.filter((c) => c.grown).length;
+        const young = cs.filter((c) => !c.grown).map((c) => `${Math.floor(c.growth * 100)}%`);
+        return `<p class="pw-why"><strong>${esc(EUROPA_CREATURES[sp].name)}</strong>: ${grown} grown${young.length ? `, ${young.length} young (growing ${young.join(', ')})` : ''}. Grown, they make ${sp === 'snail' ? 'vent pearls' : 'kindling cores'}.</p>`;
+      })
+      .join('');
+    const warm = Math.round(warmLevel(save) * 100);
+    const tray = w ? [w.tray.pearl ? `<span class="pw-mat">${w.tray.pearl} vent pearl${w.tray.pearl > 1 ? 's' : ''}</span>` : '', w.tray.core ? `<span class="pw-mat">${w.tray.core} kindling core${w.tray.core > 1 ? 's' : ''}</span>` : ''].join('') : '';
+    return `<li class="pw-stage now"><div class="pw-stage-head"><strong>Warm tank <span class="pw-code">WT-1</span></strong><span class="pw-parts">${all.length} of ${WARM_SIZE}</span></div>
+      <p class="pw-why">Warm ${warm}%${warm <= 25 ? ': too cold, they grow slowly and make nothing' : ''}. It burns a brine salt to keep warm.</p>
+      ${lines || '<p class="pw-why">Empty. Catch young vent snails by the plume fields’ chimneys, and young hearth eels by the kin’s hearth, in your specimen jar.</p>'}
+      <div class="pw-recipe">${costText(save, WARM_FEED_COST)}<button type="button" class="eu-btn" data-eu="warmfeed" ${canAfford(save, WARM_FEED_COST) ? '' : 'disabled'}>Warm it</button>
+      ${tray || `<span class="pw-mat">The tray is empty (it holds ${TRAY_MAX} of each)</span>`}<button type="button" class="eu-btn" data-eu="warmtray" ${tray ? '' : 'disabled'}>Take the tray</button></div></li>`;
   }
 
   /** Phase 3: the workshops, their parts, and what they are making. */
@@ -229,7 +270,8 @@ export class EuropaPanel {
     else if (c.stage === 'calf') {
       const fed = Math.round(calfFed(save) * 100);
       body = `<p class="pw-why">A calf, circling the pen: ${Math.floor(c.growth * 100)}% grown. Fed ${fed}%${fed <= 15 ? ': it only grows while fed' : ''}.</p>
-        <div class="pw-recipe">${costText(save, CALF_FEED_COST)}<button type="button" class="eu-btn" data-eu="calf" ${canAfford(save, CALF_FEED_COST) ? '' : 'disabled'}>Feed the calf</button></div>`;
+        <div class="pw-recipe">${costText(save, CALF_FEED_COST)}<button type="button" class="eu-btn" data-eu="calf" ${canAfford(save, CALF_FEED_COST) ? '' : 'disabled'}>Feed the calf</button>
+        ${productText(save, { oil: 1 })}<button type="button" class="eu-btn" data-eu="oil" ${(save.europa?.products?.oil ?? 0) >= 1 ? '' : 'disabled'}>Krill oil (grows fast)</button></div>`;
     } else body = `<p class="pw-why">Grown! Your pack ray follows you about Europa and carries some of the load: the bag holds ${RAY_PACK.max} kg more.</p>`;
     return `<li class="pw-stage ${c?.stage === 'grown' ? 'done' : 'now'}"><div class="pw-stage-head"><strong>Ray pen <span class="pw-code">RP-1</span></strong></div>${body}</li>`;
   }
@@ -295,7 +337,12 @@ export class EuropaPanel {
     if (!card) return;
     const save = this.deps.save();
     const e = europaOf(save);
-    const stores = EUROPA_MATS.map((k) => `<span class="pw-mat">${e.stores[k]} ${esc(EUROPA_MAT[k].plural.toLowerCase())}</span>`).join('');
+    const stores =
+      EUROPA_MATS.map((k) => `<span class="pw-mat">${e.stores[k]} ${esc(EUROPA_MAT[k].plural.toLowerCase())}</span>`).join('') +
+      // Animal products (Nov 29, 2026), once there are any.
+      PRODUCTS.filter((k) => (e.products?.[k] ?? 0) > 0)
+        .map((k) => `<span class="pw-mat prod">${e.products![k]} ${esc((e.products![k] > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
+        .join('');
     // Built pieces are summed up in one compact row (the cold tank and ray pen have rows of their own);
     // only pieces still to build get a full card.
     const shown = e.learned.filter((id) => !e.built.includes(id));
@@ -343,11 +390,13 @@ export class EuropaPanel {
           const d = RAY_GEAR[id];
           const fitted = r.gear.includes(id);
           const growing = r.growing?.id === id;
-          const ok = !fitted && !r.growing && canAfford(save, d.cost);
+          const needP = !d.products || (Object.entries(d.products) as [ProductId, number][]).every(([k, n]) => (e.products?.[k] ?? 0) >= n);
+          const needC = !d.cores || (e.kin?.cores ?? 0) >= d.cores;
+          const ok = !fitted && !r.growing && canAfford(save, d.cost) && needP && needC;
           return `<li class="pw-stage ${fitted ? 'done' : 'now'}">
             <div class="pw-stage-head"><strong>${esc(d.name)}</strong><span class="pw-parts">${fitted ? 'Fitted' : growing ? `Growing · ${Math.round((r.growing?.progress ?? 0) * 100)}%` : ''}</span></div>
             <p class="pw-why">${esc(d.job)}</p>
-            ${fitted || growing ? '' : `<div class="pw-recipe">${costText(save, d.cost)}<button type="button" class="eu-btn" data-eu="grow" data-id="${id}" ${ok ? '' : 'disabled'}>Grow</button></div>`}
+            ${fitted || growing ? '' : `<div class="pw-recipe">${costText(save, d.cost)}${d.products ? productText(save, d.products) : ''}${d.cores ? `<span class="pw-mat${(e.kin?.cores ?? 0) < d.cores ? ' short' : ''}">${d.cores} kindling core</span>` : ''}<button type="button" class="eu-btn" data-eu="grow" data-id="${id}" ${ok ? '' : 'disabled'}>Grow</button></div>`}
           </li>`;
         })
         .join('');
@@ -383,6 +432,7 @@ export class EuropaPanel {
         ${this.wishRow(save)}
         ${this.tankRow(save)}
         ${this.penRow(save)}
+        ${this.warmRow(save)}
         ${rayRows}
         ${this.supplyRow(save)}
         ${e.built.includes('beacon') ? `<li class="pw-stage now"><div class="pw-stage-head"><strong>Landing beacon <span class="pw-code">LB-1</span></strong></div>

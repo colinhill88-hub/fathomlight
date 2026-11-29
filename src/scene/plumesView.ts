@@ -1,9 +1,10 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { EuropaArtKey } from '../art/europaArt';
 import { BEACON_AT } from '../game/europa';
+import { drawEel, drawSnail } from './ventLife';
 import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
-import { floorY, PLUME_ERUPT, PLUME_PERIOD, PLUMES, plumeEruption } from '../world/europaTerrain';
+import { floorY, HEARTH, PLUME_ERUPT, PLUME_PERIOD, PLUMES, plumeEruption } from '../world/europaTerrain';
 
 /**
  * Biome 5, the plume fields, drawn (Nov 29, 2026): each vent's chimney on the seabed, the shimmer
@@ -21,9 +22,32 @@ export class PlumesView {
   private art: Partial<Record<EuropaArtKey, Texture>> | undefined;
   private readonly specks: { p: number; u: number; dx: number; s: number }[] = [];
 
+  /** The vents' creatures (Nov 29, 2026): snails on the chimneys, eels round the kin's hearth. */
+  private readonly snails: { x: number; y: number; view: Container }[] = [];
+  private readonly eels: { x: number; y: number; cx: number; cy: number; phase: number; g: Graphics; glow: Graphics; sprite: Sprite | null }[] = [];
+
   constructor(objects: Container, light: Container) {
     objects.addChild(this.vents, this.columns, this.beacon);
     light.addChild(this.glow, this.beaconGlow);
+    // Snails cling to the sides of the first three chimneys (the great plume's is too hot even for them).
+    for (const [i, p] of PLUMES.filter((q) => !('great' in q && q.great)).entries())
+      for (const side of i === 1 ? [-1] : [-1, 1]) {
+        const view = new Container();
+        view.addChild(drawSnail(new Graphics(), 20));
+        const x = p.x + side * 44;
+        const y = floorY(p.x) - 26;
+        view.position.set(x, y);
+        view.scale.x = side;
+        objects.addChild(view);
+        this.snails.push({ x, y, view });
+      }
+    for (let i = 0; i < 3; i++) {
+      const g = new Graphics();
+      const glow = new Graphics();
+      objects.addChild(g);
+      light.addChild(glow);
+      this.eels.push({ x: 0, y: 0, cx: HEARTH.x + (i - 1) * 180, cy: HEARTH.y - 140 - i * 30, phase: i * 2.1, g, glow, sprite: null });
+    }
     const rand = mulberry32(0x91a7e);
     for (let i = 0; i < 160; i++) this.specks.push({ p: i % PLUMES.length, u: rand(), dx: (rand() - 0.5) * 2, s: 0.6 + rand() * 0.8 });
     this.drawVents();
@@ -68,6 +92,43 @@ export class PlumesView {
   applyArt(art: Partial<Record<EuropaArtKey, Texture>>): void {
     this.art = art;
     this.drawBeacon();
+    if (art.snail)
+      for (const s of this.snails) {
+        for (const c of s.view.removeChildren()) c.destroy();
+        const sp = new Sprite(art.snail);
+        sp.anchor.set(0.5, 0.6);
+        sp.scale.set(30 / art.snail.width);
+        s.view.addChild(sp);
+      }
+    if (art.eel)
+      for (const e of this.eels) {
+        const sp = new Sprite(art.eel);
+        sp.anchor.set(0.5);
+        sp.scale.set(90 / art.eel.width);
+        e.g.parent?.addChild(sp);
+        e.sprite = sp;
+      }
+  }
+
+  /** The nearest vent creature (for scanning). */
+  nearest(x: number, y: number, r: number): { species: 'snail' | 'eel'; x: number; y: number } | null {
+    let best: { species: 'snail' | 'eel'; x: number; y: number } | null = null;
+    let bd = r;
+    for (const s of this.snails) {
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d < bd) {
+        bd = d;
+        best = { species: 'snail', x: s.x, y: s.y };
+      }
+    }
+    for (const e of this.eels) {
+      const d = Math.hypot(e.x - x, e.y - y);
+      if (d < bd) {
+        bd = d;
+        best = { species: 'eel', x: e.x, y: e.y };
+      }
+    }
+    return best;
   }
 
   update(t: number, play: number, save: SaveData): void {
@@ -110,6 +171,26 @@ export class PlumesView {
         const y = fy - u * (fy + 20);
         g.circle(p.x + s.dx * p.half * 0.8 + Math.sin(t * 2 + s.u * 9) * 6, y, 1.6 * s.s).fill({ color: 0xffe2c4, alpha: (k >= 0 ? 0.7 : 0.35) * (1 - u * 0.6) });
       }
+    }
+    // Eels winding slow loops round the hearth, their ember lines glowing.
+    for (const e of this.eels) {
+      const a = t * 0.35 + e.phase;
+      const nx = e.cx + Math.cos(a) * 150;
+      const ny = e.cy + Math.sin(a * 1.7) * 40;
+      const face = -Math.sin(a) >= 0 ? 1 : -1;
+      e.x = nx;
+      e.y = ny;
+      if (e.sprite) {
+        e.sprite.position.set(nx, ny);
+        e.sprite.scale.x = face * Math.abs(e.sprite.scale.y);
+        e.g.clear();
+      } else {
+        drawEel(e.g.clear(), 80, t + e.phase);
+        e.g.position.set(nx, ny);
+        e.g.scale.x = face;
+      }
+      e.glow.clear();
+      for (const [r, a] of [[40, 0.04], [24, 0.07], [12, 0.12]] as const) e.glow.circle(nx, ny, r).fill({ color: 0xff8a40, alpha: a });
     }
     // The beacon, once it's built: bobbing in the crater, its lamp blinking.
     const built = !!save.europa?.built.includes('beacon');
