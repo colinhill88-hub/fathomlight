@@ -237,7 +237,7 @@ export const GLYPHS: Glyph[] = [
   },
 ];
 
-export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank' | 'resonator' | 'beacon' | 'warmtank' | 'warmext' | 'coilworks';
+export type EuropaModuleId = 'still' | 'bell' | 'tank' | 'pen' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan' | 'bigtank' | 'resonator' | 'beacon' | 'warmtank' | 'warmext' | 'coilworks' | 'songcrystal';
 export interface EuropaModuleDef {
   id: EuropaModuleId;
   name: string;
@@ -251,6 +251,8 @@ export interface EuropaModuleDef {
   needs?: EuropaModuleId[];
   /** Phase 6 (Nov 29, 2026): copper coils wound on Earth, brought by the pod. */
   coils?: number;
+  /** Phase 7: animal products (the song crystal takes some of every one). */
+  products?: Partial<Record<ProductId, number>>;
 }
 
 // ---- Phase 3 (Nov 28, 2026): Europa's production chain ----
@@ -277,6 +279,19 @@ export const ROOM_STORE_CAP = 40;
 /** The cold tank's size, and with its extension. */
 export const tankSize = (save: SaveData): number => (save.europa?.built.includes('bigtank') ? 10 : TANK_SIZE);
 export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
+  // Phase 7 (Colin, Nov 29, 2026: the big build): the kin's song, set in a crystal grown from
+  // everything Europa's animals make, Earth's coils and the workshops' parts.
+  songcrystal: {
+    id: 'songcrystal',
+    name: 'Song crystal',
+    code: 'SC-1',
+    job: 'The kin’s song, sung into a great crystal of song shards wrapped in frost weave, bound with salt and ice glass and Earth’s copper, lit by every creature’s gift. It holds the song for the long fall to Earth.',
+    cost: { rime: 6, brine: 6, frond: 6, shard: 8 },
+    parts: { glass: 3, weave: 3, salt: 3 },
+    products: { scale: 2, lens: 2, oil: 2, pearl: 2 },
+    coils: 3,
+    seconds: 120,
+  },
   // Phase 6 (Nov 29, 2026): built with copper coils from Earth (learned when the first coils land).
   warmext: {
     id: 'warmext',
@@ -821,6 +836,8 @@ export interface EuropaData {
   warmTank?: WarmTank;
   /** Linnea's requests met (Phase 2). */
   requestsDone?: number;
+  /** Phase 7 (Nov 29, 2026): the ending, step by step. */
+  finale?: FinaleData;
   /** Phase 6 (Nov 29, 2026): copper coils from Earth at the hab, and what the pods took home. */
   coils?: number;
   home?: HomeData;
@@ -1408,6 +1425,7 @@ export function startModule(save: SaveData, id: EuropaModuleId): string | null {
   const rk = roomKindFor(id);
   if (rk && !roomFor(save, id)) return `Build a ${BASE_KINDS[rk].name.toLowerCase()} on the base first: it goes inside one.`;
   if (!canAfford(save, def.cost)) return `Still needs ${missingText(save, def.cost)}.`;
+  if (def.products && !hasProducts(save, def.products)) return `It takes ${productsText(def.products)}: the creatures in your tanks make them.`;
   if (def.coils && (e.coils ?? 0) < def.coils) return `It needs ${def.coils} copper coils, wound in the Petrel works on Earth: the pod brings them (${e.coils ?? 0} at the hab).`;
   if (!hasParts(save, def.parts)) {
     const short = (Object.entries(def.parts!) as [EuropaPart, number][]).filter(([k, n]) => (e.parts?.[k] ?? 0) < n).map(([k, n]) => `${n - (e.parts?.[k] ?? 0)} more ${EUROPA_PART[k].plural.toLowerCase()}`);
@@ -1416,6 +1434,7 @@ export function startModule(save: SaveData, id: EuropaModuleId): string | null {
   pay(save, def.cost);
   if (def.parts) for (const [k, n] of Object.entries(def.parts) as [EuropaPart, number][]) partsOf(save)[k] -= n;
   if (def.coils) e.coils = (e.coils ?? 0) - def.coils;
+  if (def.products) for (const [k, n] of Object.entries(def.products) as [ProductId, number][]) productsOf(save)[k] -= n;
   e.welding = { id, progress: 0 };
   return null;
 }
@@ -1545,6 +1564,13 @@ export function arrive(save: SaveData): boolean {
 export function linneaEuropa(save: SaveData): string[] {
   const e = europaOf(save);
   const r = e.ray;
+  // Phase 7: the ending, once it has begun, comes first of all.
+  const f = e.finale;
+  if (f?.answered) return ['Two worlds singing. Can you hear them, Kestrel?', 'I think I’ll stay by the porthole a while and listen.'];
+  if (f?.sent) return ['The song’s on its way! It’s a long fall to Earth.', 'Let’s fly home and go down to the Choir. I want to hear it answer.'];
+  if (e.built.includes('songcrystal')) return ['The song crystal is ready. It hums all night.', 'Take it to the great plume on your ray, in its heat plating.'];
+  if (f?.asked) return ['The kin want us to carry their song home!', 'The core has drawn a crystal for it. It takes something from every creature we keep, and Earth’s copper coils too.'];
+  if (e.scans.includes('glyph_plumes')) return ['So the Choir rode a plume all the way to Earth…', 'Go and tell the kin you read it. I think they have something to ask.'];
   // The kin, once found, come first.
   const k = e.kin;
   if (k?.met) {
@@ -2072,3 +2098,61 @@ export function windCoil(save: SaveData): string | null {
   homeOf(save).coils++;
   return null;
 }
+
+
+// ---- Phase 7: Europa's ending (Colin, Nov 29, 2026) ----
+//
+// Colin's choices: "carry the song home" (the kin's song to the Choir on Earth, which answers), a big
+// build as the finale's challenge, credits and then free play, with Linnea, KD-1, the floe ray and
+// the Choir on Earth all in it.
+//  1. With the oldest glyph read, the kin at the hearth ask Kestrel to carry their song home.
+//  2. The core draws the song crystal; KD-1 welds it at the hab from every animal's product, the
+//     workshops' parts and Earth's copper coils.
+//  3. The floe ray, in its heat plating, carries Kestrel and the crystal into the great plume, which
+//     throws the song out into space toward Earth, the way the Choir left.
+//  4. On Earth, in its chamber, the Choir answers. Linnea has the last word; the credits roll; play
+//     carries on, the two worlds singing to each other.
+/** Where the finished song crystal hangs: just past the base grid's east end. */
+export const SONG_CRYSTAL_X = BASE_X0 + BASE_COLS * BASE_CELL + 140;
+export interface FinaleData {
+  asked?: boolean;
+  sent?: boolean;
+  answered?: boolean;
+}
+export function finaleOf(save: SaveData): FinaleData {
+  const e = europaOf(save);
+  if (!e.finale) e.finale = {};
+  return e.finale;
+}
+/** Can the kin ask yet? (The oldest glyph read, and not asked already.) */
+export const kinCanAsk = (save: SaveData): boolean => !!save.europa?.scans.includes('glyph_plumes') && !save.europa?.finale?.asked;
+/** The kin ask Kestrel to carry their song: the core draws the song crystal. */
+export function kinAsk(save: SaveData): boolean {
+  if (!kinCanAsk(save)) return false;
+  const e = europaOf(save);
+  finaleOf(save).asked = true;
+  if (!e.learned.includes('songcrystal')) e.learned.push('songcrystal');
+  return true;
+}
+/** Give the song to the great plume (riding the plated ray, with the crystal built). Returns why not, or null. */
+export function sendSong(save: SaveData): string | null {
+  const e = europaOf(save);
+  const f = finaleOf(save);
+  if (f.sent) return 'The song is already on its way.';
+  if (!e.built.includes('songcrystal')) return 'The song crystal isn’t made yet.';
+  if (!e.ray?.riding || !e.ray.gear.includes('plating')) return 'Only your ray, in its heat plating, can carry the crystal into the great plume.';
+  f.sent = true;
+  return null;
+}
+/** The Choir on Earth answers (in its chamber, once the song has gone). */
+export function choirAnswers(save: SaveData): boolean {
+  const f = save.europa?.finale;
+  if (!f?.sent || f.answered) return false;
+  f.answered = true;
+  return true;
+}
+export const FINALE_TEXT = {
+  ask: 'The kin gather round you at the hearth, brighter than you have ever seen them, and sing the oldest song again: the long fall, the warm blue world, the light they kept burning. Then something new. They have waited long enough for the Choir to answer. Would you carry their song to it? Set it in a crystal, they show you, and give it to the great plume, the way the Choir left. The plume will throw it out into the dark, all the way home.',
+  built: 'KD-1 welds the last brass band round the song crystal and backs away, its torch ticking as it cools. Inside the crystal, very small, the kin’s rings of light turn and turn. Linnea presses her nose to her jar. “It’s singing,” she whispers. “I can hear it from here.”',
+  sent: 'Your ray swims straight into the great plume, plates glowing, and the roar closes round you both. You hold the song crystal up into the column. The plume takes it, and it rises, faster and faster, up through the fissure and out into the black, a small bright note falling toward a small warm blue light. Far below, the kin flare and sing it on its way.',
+};

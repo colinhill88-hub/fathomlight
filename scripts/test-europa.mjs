@@ -865,6 +865,54 @@ export async function runEuropaChecks(server) {
     delete globalThis.localStorage;
   }
 
+  // Phase 7 (Nov 29, 2026): Europa's ending: the kin ask, the song crystal, the great plume, the Choir answers.
+  {
+    const s = fresh();
+    E.arrive(s);
+    assert.equal(E.kinCanAsk(s), false, 'Not before the oldest glyph');
+    s.europa.scans.push('glyph_plumes');
+    assert.equal(E.kinCanAsk(s), true);
+    assert.equal(E.kinAsk(s), true);
+    assert.ok(s.europa.learned.includes('songcrystal'), 'The core draws the song crystal');
+    assert.equal(E.kinAsk(s), false, 'They ask once');
+    assert.match(E.linneaEuropa(s).join(' '), /carry their song/);
+    // The big build: stores, parts, something from every creature, and Earth's coils.
+    s.europa.built.push('kiln', 'loom', 'saltpan');
+    s.europa.stores = { rime: 10, brine: 10, frond: 10, shard: 10 };
+    s.europa.parts = { glass: 5, weave: 5, salt: 5 };
+    s.europa.coils = 3;
+    s.europa.products = { scale: 2, lens: 2, oil: 2, pearl: 1 };
+    assert.ok(E.startModule(s, 'songcrystal'), 'It needs a pearl from every creature');
+    s.europa.products.pearl = 2;
+    s.europa.coils = 2;
+    assert.ok(E.startModule(s, 'songcrystal'), 'And three copper coils');
+    s.europa.coils = 3;
+    assert.equal(E.startModule(s, 'songcrystal'), null);
+    assert.deepEqual(s.europa.products, { scale: 0, lens: 0, oil: 0, pearl: 0 });
+    assert.equal(s.europa.coils, 0);
+    E.tickEuropa(s, E.EUROPA_MODULES.songcrystal.seconds + 1);
+    assert.ok(s.europa.built.includes('songcrystal'));
+    // Only the plated ray can carry it into the great plume.
+    assert.match(E.sendSong(s), /ray/);
+    s.europa.ray = { trust: 5, x: 0, y: 0, riding: true, learned: [], gear: ['bladder'] };
+    assert.match(E.sendSong(s), /plating/);
+    s.europa.ray.gear.push('plating');
+    assert.equal(E.choirAnswers(s), false, 'The Choir can’t answer a song not sent');
+    assert.equal(E.sendSong(s), null);
+    assert.match(E.sendSong(s), /already/);
+    assert.match(E.linneaEuropa(s).join(' '), /Choir/);
+    // The Choir answers once, and saves keep the ending.
+    assert.equal(E.choirAnswers(s), true);
+    assert.equal(E.choirAnswers(s), false);
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    store.set('fathomlight.save.v1', JSON.stringify({ ...s, europa: { ...s.europa, finale: { ...s.europa.finale, bogus: 3 } } }));
+    const loaded = state.loadSave(0, 0).data;
+    assert.deepEqual(loaded.europa.finale, { asked: true, sent: true, answered: true });
+    assert.ok(loaded.europa.built.includes('songcrystal'));
+    delete globalThis.localStorage;
+  }
+
   // Linnea always has something to say.
   {
     const s = fresh();

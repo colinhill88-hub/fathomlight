@@ -53,7 +53,7 @@ def role(name: str, folder: str) -> str:
     base = os.path.splitext(name)[0]
     if base == 'blackwater':
         return 'specks'
-    if folder == 'voyage' or base.endswith('_bg') or base == 'floes_sky':
+    if folder == 'voyage' or base.endswith('_bg') or base == 'floes_sky' or base.startswith('finale_'):
         return 'photo'
     if base.endswith('_mid') or base.endswith('_fg'):
         return 'layer'

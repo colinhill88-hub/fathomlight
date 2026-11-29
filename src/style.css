@@ -7623,3 +7623,38 @@ body.kin-singing #europa-hud { display: none; }
 /* Europa's animal products (Nov 29, 2026): set apart from the materials. */
 .pw-mat.prod { border-color: rgba(255, 190, 120, 0.55); color: #ffd9b0; }
 .pw-mat .pw-icon { height: 1.35em; width: auto; vertical-align: -0.35em; margin-right: 4px; }
+
+/* Europa's ending (phase 7, Nov 29, 2026): the Choir's answer, a page at a time, before the credits. */
+#contact.finale .finale-page {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-58%);
+  width: min(620px, calc(100% - 40px));
+  text-align: center;
+  animation: contact-dark 2s ease both;
+}
+#contact.finale .finale-art {
+  display: block;
+  width: 100%;
+  max-height: 46vh;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  box-shadow: 0 0 40px rgba(180, 140, 255, 0.25);
+}
+#contact.finale .finale-page h2 {
+  font-weight: normal;
+  font-size: 26px;
+  letter-spacing: 0.12em;
+  margin: 0 0 18px;
+  background: linear-gradient(90deg, #5ff0ff, #a27cff, #ff5ad8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+#contact.finale .finale-page p {
+  font-size: 18px;
+  line-height: 1.6;
+  color: #e4e4f8;
+  margin: 0;
+}

@@ -4,6 +4,22 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa phase 7: the ending (Nov 29, 2026)
+
+Colin chose the ending: **carry the song home**, with **a big build** as the last challenge, **credits, then keep playing**, and Linnea, KD-1, the floe ray and the Choir all in it.
+
+**How it plays:**
+1. After reading the oldest glyph (how the Choir left Europa), Linnea says the kin have something to ask. At the hearth, "Tell the kin what the oldest glyph said": they ask Kestrel to carry their song home to the Choir, and the core draws the **song crystal SC-1**.
+2. **The big build**, at the hab's console: 6 each of rime, brine and frond, 8 song shards, 3 each of ice glass, frost weave and salt bricks, **two of every animal product** (frost scales, horn lenses, krill oil, vent pearls) and **three copper coils from Earth**. So it uses every loop in the game. KD-1 welds it beside the base's east end, and Linnea hears it singing.
+3. **The great plume:** riding the floe ray in its heat plating, "Give the song crystal to the great plume". The song rises up the plume and out into space toward Earth.
+4. **Home:** in the Choir's chamber, the Choir answers. Three pages ("The song comes home", "The Choir answers", Linnea's last words), then the credits, then **Keep exploring**: everything carries on.
+
+Linnea has new lines for each step. Each finale page has room for a painting, and the song crystal has its own painting slot. None of them are needed to play ([prompts](docs/art/prompts/europa-ending.md)).
+
+**Saves:** `europa.finale` holds three yes/no steps (asked, sent, answered). Old saves load as before.
+
+**Checked:** typecheck, build, progression and Europa checks, and the whole ending played in a browser from the hearth to "Keep exploring", with no errors.
+
 ### Europa phase 6: the supply line both ways (Nov 29, 2026)
 
 Colin: "continue." The roadmap's phase 6: "pods carry Europa's materials home for new Earth recipes, and Earth's factory makes parts only Europa can use." The design details are proposals, easy to change.

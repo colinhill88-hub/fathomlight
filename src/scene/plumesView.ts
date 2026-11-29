@@ -94,6 +94,14 @@ export class PlumesView {
     this.beacon.addChild(g);
   }
 
+  /** Phase 7: the song crystal's light, rising up the great plume and out into space. */
+  private songT = -1;
+  private readonly song = new Graphics();
+  songRise(): void {
+    this.songT = 0;
+    if (!this.song.parent) this.lightLayer.addChild(this.song);
+  }
+
   applyArt(art: Partial<Record<EuropaArtKey, Texture>>): void {
     this.art = art;
     this.drawBeacon();
@@ -191,6 +199,17 @@ export class PlumesView {
         const y = fy - u * (fy + 20);
         g.circle(p.x + s.dx * p.half * 0.8 + Math.sin(t * 2 + s.u * 9) * 6, y, 1.6 * s.s).fill({ color: 0xffe2c4, alpha: (k >= 0 ? 0.7 : 0.35) * (1 - u * 0.6) });
       }
+    }
+    // The song rising (phase 7): a bright note climbing the great plume, out past the ice, fading into the sky.
+    const sg = this.song.clear();
+    if (this.songT >= 0) {
+      this.songT += 1 / 60;
+      const great = PLUMES.find((q) => 'great' in q && q.great)!;
+      const y = floorY(great.x) - 100 - this.songT * 420;
+      const fade = Math.max(0, 1 - Math.max(0, this.songT - 4) / 3);
+      for (const [r, a] of [[60, 0.12], [30, 0.3], [12, 0.9]] as const) sg.circle(great.x, y, r).fill({ color: 0xf4e8ff, alpha: a * fade });
+      for (let k = 0; k < 4; k++) sg.circle(great.x + Math.sin(t * 3 + k * 1.6) * 30, y + 40 + k * 30, 5).fill({ color: [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0][k], alpha: 0.8 * fade });
+      if (fade <= 0) this.songT = -1;
     }
     // Eels winding slow loops round the hearth, their ember lines glowing.
     for (const e of this.eels) {
