@@ -4,6 +4,13 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The title painting, a minimal control bar and dive watch (Colin, Nov 29, 2026)
+
+- **Colin's title backdrop is in** (`src/art/title_backdrop.webp`, logged in `docs/art/SOURCES.md`). It shows behind the title screen's wordmark, under a soft vignette.
+- **The control bar** is one quiet strip like the panels. Offers read as a key and a label, and the main offer's key is filled. Abilities are small icons over flat keycaps with no boxes, and abilities not found yet are left out instead of shown as dashed "???" slots. The lime sonar sweep, glows, pulses and small caps are gone. Touch buttons, the stick and the scan ring use the same flat style (the "control bar, minimal" rules at the end of `src/style.css`).
+- **The dive watch** (`src/ui/watch.ts`) is a flat dark disc with one thin air ring and the depth in large type. Under it: the dive time while underwater, or the air's seconds once it runs low. Thin inner arcs show suit damage and the bag's load only when they matter. The painted brass bezel, ticks, needle, glass glare and the SURFACE and KESTREL labels are gone; the colours are the UI's off-white, sand and clay.
+- Floating labels over objects use the flat style too.
+
 ### A minimal UI everywhere (Colin, Nov 29, 2026)
 
 Colin asked for "clean, tasteful, purposeful, polish everywhere", then for "total minimalism, Swedish influence". The painted world is now the only ornament; the interface is quiet.

@@ -8394,3 +8394,146 @@ summary:focus-visible {
   border-radius: 4px !important;
   font-weight: 500 !important;
 }
+
+/* ---- The control bar, minimal (Colin, Nov 29, 2026): one quiet strip like the panels.
+   Offers read "key  label"; the abilities are a row of small icons over flat keycaps, with no
+   boxes; abilities not found yet are left out; no sweep, glow, pulse or small caps. ---- */
+#ctl-helper,
+#ctl-helper.skin-sonar {
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  align-items: center !important;
+  gap: 4px 18px !important;
+  padding: 7px 14px !important;
+  border-radius: var(--m-radius) !important;
+  background: var(--m-surface) !important;
+  border: 1px solid var(--m-line) !important;
+  box-shadow: none !important;
+  animation: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-size: clamp(13px, calc(0.8vh + 5px), 17px) !important;
+}
+#ctl-helper .ctl,
+#ctl-helper.skin-sonar .ctl,
+#ctl-helper.skin-sonar .ctl.ctx,
+#ctl-helper.skin-sonar .dash-pod,
+#ctl-helper.skin-sonar .dash-pod.dash-lit {
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+  font-variant: normal !important;
+  letter-spacing: 0 !important;
+  color: var(--m-dim) !important;
+  animation: none !important;
+}
+#ctl-helper.skin-sonar .dash-offers,
+#ctl-helper.skin-sonar .dash-cluster {
+  gap: 14px !important;
+  padding: 0 !important;
+}
+#ctl-helper.skin-sonar .ctl.ctx,
+#ctl-helper.skin-sonar .ctl.ctx .lbl,
+#ctl-helper .lbl {
+  color: var(--m-text) !important;
+  text-shadow: none !important;
+  font-weight: 500;
+}
+#ctl-helper.skin-sonar .dash-pod {
+  gap: 4px !important;
+}
+#ctl-helper.skin-sonar .dash-pod.dash-locked {
+  display: none !important;
+}
+#ctl-helper .dash-ico,
+#ctl-helper.skin-sonar .dash-pod.dash-lit .dash-ico {
+  color: var(--m-dim) !important;
+  filter: none !important;
+}
+#ctl-helper.skin-sonar .ctl.ctx .dash-ico {
+  display: none;
+}
+#ctl-helper kbd,
+#ctl-helper.skin-sonar kbd,
+#ctl-helper.skin-sonar .ctx kbd,
+#ctl-helper.skin-sonar .dash-pod kbd {
+  min-width: 1.6em !important;
+  height: 1.6em !important;
+  padding: 0 0.4em !important;
+  border-radius: 4px !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--m-text) !important;
+  text-shadow: none !important;
+  font-weight: 500 !important;
+}
+#ctl-helper.skin-sonar .ctx kbd {
+  background: var(--m-text) !important;
+  color: #161d20 !important;
+}
+#ctl-helper kbd.f0,
+#ctl-helper kbd.f1,
+#ctl-helper kbd.f2,
+#ctl-helper kbd.f3 {
+  color: var(--m-text) !important;
+}
+#ctl-helper em,
+#ctl-helper.skin-sonar em {
+  color: var(--m-faint) !important;
+  font-size: 0.7em;
+  letter-spacing: 0.04em;
+}
+#ctl-helper .sep {
+  color: var(--m-faint);
+}
+
+/* ---- Touch buttons: flat discs with a hairline ---- */
+#controls button {
+  background: var(--m-surface) !important;
+  border: 1px solid var(--m-line-strong) !important;
+  box-shadow: none !important;
+  color: var(--m-text) !important;
+}
+#btn-scan.ready {
+  color: var(--m-text) !important;
+  border-color: rgba(236, 232, 223, 0.5) !important;
+  background: radial-gradient(circle, var(--m-surface-solid) 60%, transparent 61%),
+    conic-gradient(var(--m-text) calc(var(--p, 0) * 360deg), var(--m-surface-solid) 0) !important;
+}
+#stick-base {
+  border: 1px solid rgba(236, 232, 223, 0.3) !important;
+  background: rgba(18, 24, 26, 0.25) !important;
+}
+#stick-knob {
+  background: rgba(236, 232, 223, 0.4) !important;
+  border: 0 !important;
+}
+#scan-label,
+#collect-label {
+  background: var(--m-surface) !important;
+  border: 1px solid var(--m-line) !important;
+  box-shadow: none !important;
+  color: var(--m-text) !important;
+}
+
+/* ---- The dive watch: the canvas draws it flat; no drop shadow. ---- */
+#watch {
+  filter: none !important;
+}
+#inventory {
+  border-radius: var(--m-radius-sm) !important;
+}
+.tag {
+  border: 1px solid var(--m-line) !important;
+  background: var(--m-surface) !important;
+  color: var(--m-text) !important;
+  font-weight: 500 !important;
+}
+.tag::after {
+  background: rgba(236, 232, 223, 0.35) !important;
+}

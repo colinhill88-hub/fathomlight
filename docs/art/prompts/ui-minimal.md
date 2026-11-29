@@ -1,6 +1,6 @@
 # Image-generation prompts: the minimal UI (Nov 29, 2026)
 
-**Status:** not made yet. The game works without them: the title screen falls back to the live ocean behind a soft vignette.
+**Status:** made by Colin and in the game (Nov 29, 2026), as `src/art/title_backdrop.webp`.
 
 **Why so few:** Colin asked for total minimalism in the UI, with a Swedish influence. The interface is now flat type, hairlines and line icons, and the painted world is the only ornament. So the UI itself needs no art: no frames, corners, textures or painted buttons. The one place a painting helps is **behind the title screen**, where the minimal wordmark and three plain choices need a quiet, beautiful image to sit on.
 
