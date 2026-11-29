@@ -368,6 +368,14 @@ export class EuropaBaseHooks implements InteriorHooks {
     const save = this.ctx.save();
     const e = save.europa;
     const A = this.ctx.art();
+    // So the paintings sit in their rooms rather than on top of them (Colin, Nov 29, 2026): a soft
+    // contact shadow on the floor under each, and a tint toward the room's own light.
+    const shadows = new Graphics();
+    this.sprites.addChild(shadows);
+    const ground = (cx: number, floor: number, w: number) => {
+      for (const [k, a] of [[1, 0.16], [0.75, 0.16], [0.5, 0.18]] as const) shadows.ellipse(cx, floor - 1, (w / 2) * k + 6, 7 * k + 2).fill({ color: 0x0a0806, alpha: a });
+    };
+    let tint = 0xffffff;
     const put = (fit: EuropaModuleId, key: EuropaArtKey, cx: number, floor: number, maxW: number, maxH: number): { x0: number; x1: number; y0: number; y1: number } | null => {
       const has = e?.built.includes(fit);
       const welding = e?.welding?.id === fit;
@@ -379,6 +387,8 @@ export class EuropaBaseHooks implements InteriorHooks {
         sp.scale.set(Math.min(maxW / tex.width, maxH / tex.height));
         sp.position.set(cx, floor);
         sp.alpha = has ? 1 : 0.45;
+        sp.tint = tint;
+        ground(cx, floor, sp.width * 0.9);
         this.sprites.addChild(sp);
         return { x0: cx - sp.width / 2, x1: cx + sp.width / 2, y0: floor - sp.height, y1: floor };
       }
@@ -400,11 +410,15 @@ export class EuropaBaseHooks implements InteriorHooks {
       sp.anchor.set(0.5, 1);
       sp.scale.set(Math.min(maxW / tex.width, maxH / tex.height));
       sp.position.set(cx, floor + sink);
+      sp.tint = tint;
+      if (!sink) ground(cx, floor, sp.width * 0.85);
       this.sprites.addChild(sp);
     };
+    const ROOM_LIGHT: Partial<Record<string, number>> = { hab: 0xf2e4d0, workshop: 0xeedcc4, greenhouse: 0xdcead8, tankroom: 0xd6e4ee, moonpool: 0xd8e6e8 };
     for (const r of this.level.rooms) {
       const { x0, x1 } = this.span(r);
       const w = x1 - x0;
+      tint = ROOM_LIGHT[r.kind] ?? 0xffffff;
       if (r.kind === 'hab') {
         prop('prop_console', x0 + w * 0.22, this.floorY(r), 200, FLOOR_H - 30);
         prop('prop_bunk', x0 + w * 0.3, this.floorY(r, 1), 260, FLOOR_H - 40);
@@ -416,6 +430,7 @@ export class EuropaBaseHooks implements InteriorHooks {
       if (r.kind === 'hab' || r.kind === 'corridor') continue;
       const { x0, x1 } = this.span(r);
       const w = x1 - x0;
+      tint = ROOM_LIGHT[r.kind] ?? 0xffffff;
       if (r.kind === 'tankroom') {
         this.tankBox = put('tank', 'cold_tank', x0 + w * 0.62, this.floorY(r, 1), w * 0.6, FLOOR_H - 20);
         put('bigtank', 'cold_tank', x0 + w * 0.62, this.floorY(r), w * 0.55, FLOOR_H - 50);

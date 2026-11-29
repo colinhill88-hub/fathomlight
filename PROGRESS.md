@@ -4,6 +4,16 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa's fittings blend into their rooms (Colin, Nov 29, 2026)
+
+Colin: "there is white space under the desk … too much white behind the workshop objects. They need to blend better with the new backgrounds, not just look stuck on."
+- **Enclosed white pockets are cleared.** Keying from the picture's border couldn't reach white that a prop encloses: between the press's posts, the loom's sides, under the console's desk, the kiln and the hatch's rails.
+  - `scripts/prep-europa-art.py` now clears them for the props in `POCKETS`. It only takes flat, almost pure white, so the painted salt bricks, ice and snow stay, and it un-mixes the rim so no pale halo is left.
+  - The crib's pocket is the inside of its glass case, so a 30% frosted haze stays there.
+  - `--pockets` runs it on files already prepared.
+- **The fittings sit in their rooms:** each painted fitting and prop has a soft contact shadow on the floor and a tint toward its room's light (warm in the hab and workshop, green in the greenhouse, cold blue in the tank room).
+- **Checked:** typecheck, build and all five test scripts pass. In `vite preview`: the hab and workshop.
+
 ### Painted interiors: Europa's rooms, and variety for Earth's (Colin, Nov 29, 2026)
 
 - **Colin's nine Europa interior paintings are in:** six back walls (hab, corridor, workshop, greenhouse, tank room, moon pool) and three props (the hab console, a fold-down bunk upstairs, and the moon-pool hatch in both moon pools). They're logged in `docs/art/SOURCES.md`.
