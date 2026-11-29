@@ -7,8 +7,6 @@ import {
   FEED_AMOUNT,
   filteredTanks,
   payCost,
-  PLANT_ORDER,
-  PLANTS,
   SPECIES,
   statusLine,
   makeRate,
@@ -105,6 +103,10 @@ export interface CareDeps {
   /** Phase 21: a hand feed (bubbles and a nibble at the glass), and a tank upgraded or redecorated. */
   handFedFx(tankId: number, id: number): void;
   tankChanged(): void;
+  /** Optional redirect when opening from outside (e.g. open Grand Sanctuary Tank directly). Return true if handled. */
+  onOpenRequest?(tankId: number): boolean;
+  /** Fired when the Habitat Console drawer closes. */
+  onClose?(): void;
 }
 
 /** Phase 21: the Habitat console's list filter. */
@@ -154,8 +156,6 @@ export class CareMode {
       if (act === 'pick') this.select(Number(el.dataset.id));
       else if (act === 'feed') this.feed();
       else if (act === 'clean') this.clean();
-      else if (act === 'plant') this.plant(el.dataset.id as keyof typeof PLANTS, 1);
-      else if (act === 'plant2') this.plant(el.dataset.id as keyof typeof PLANTS, 2);
       else if (act === 'take') this.takeOut();
       else if (act === 'deposit' && this.tankId !== null) {
         this.deps.deposit(this.tankId);
@@ -192,7 +192,10 @@ export class CareMode {
       const k = e.key.toLowerCase();
       if (isKey('tend', k)) this.toggle();
       else if (!this.active) return;
-      else if (k === 'escape') this.close();
+      else if (k === 'escape') {
+        e.stopPropagation();
+        this.close();
+      }
       else if (k === 'tab' && !this.deps.livingBases) this.cycle();
       else if (isKey('feed', k)) this.feed();
       else if (isKey('clean', k)) this.clean();
@@ -213,7 +216,10 @@ export class CareMode {
 
   toggle(): void {
     if (this.active) this.close();
-    else if (this.available !== null) this.open(this.available);
+    else if (this.available !== null) {
+      if (this.deps.onOpenRequest?.(this.available)) return;
+      this.open(this.available);
+    }
   }
 
   open(tankId: number): void {
@@ -236,6 +242,7 @@ export class CareMode {
     document.body.classList.remove('caring');
     this.btn.setAttribute('aria-pressed', 'false');
     this.deps.persist();
+    this.deps.onClose?.();
   }
 
   /** The tank's painted stencil code (TANK 2, GT-1), as on its room's sign. */
@@ -288,33 +295,6 @@ export class CareMode {
     this.deps.scrubFx(this.tankId);
     this.deps.toast('Glass scrubbed and filter bed stirred');
     if (this.deps.livingBases) this.deps.persist();
-    this.render(true);
-  }
-
-  private plant(id: keyof typeof PLANTS, slot: 1 | 2): void {
-    const { save } = this.deps;
-    if (this.tankId === null) return;
-    const td = tankDataFor(save, this.tankId);
-    const p = PLANTS[id];
-    if ((slot === 1 ? td.plant : td.plant2) === id) return;
-    if (!save.scans.includes(p.scan)) {
-      this.deps.toast(`Scan ${p.name.toLowerCase()} on the reef first, to know how to grow it`, 'warn');
-      return;
-    }
-    // Milestone 9: a cutting from a Kelp farm plants it for free.
-    const cut = (save.cuttings[id] ?? 0) > 0;
-    if (cut) save.cuttings[id] = (save.cuttings[id] ?? 0) - 1;
-    else if (!payCost(save, p.cost)) {
-      const [k, n] = Object.entries(p.cost)[0] as [keyof typeof MATERIALS, number];
-      this.deps.toast(`Planting ${p.name.toLowerCase()} needs ${n} ${MATERIALS[k].name.toLowerCase()} (or a cutting from a Kelp farm)`, 'warn');
-      return;
-    }
-    if (slot === 1) td.plant = id;
-    else td.plant2 = id;
-    this.deps.changed();
-    this.deps.refreshInventory();
-    this.deps.toast(`Planted ${p.name.toLowerCase()}`);
-    this.deps.persist();
     this.render(true);
   }
 
@@ -580,18 +560,6 @@ export class CareMode {
           piped ? `<li class="good" title="Feed pipe: ${Math.round(td.mash ?? 0)}/${TROUGH_CAP} L of mash in the trough">✓ Pipe ${Math.round(td.mash ?? 0)}/${TROUGH_CAP}L</li>` : ''
         }${livingBases ? '' : trayLine(save, td, false)}${mult > 1 ? `<li class="good" title="${mult - 1} Echo whorl${mult > 2 ? 's' : ''}: ×${mult} output, eats and fouls ×${mult}">✓ ×${mult} whorl</li>` : ''}</ul>`;
     }
-    const planter = (slot: 1 | 2) =>
-      PLANT_ORDER.map((p) => {
-        const known = save.scans.includes(PLANTS[p].scan);
-        const [k, n] = Object.entries(PLANTS[p].cost)[0] as [keyof typeof MATERIALS, number];
-        const cur = slot === 1 ? td.plant : td.plant2;
-        return `<button type="button" data-act="${slot === 1 ? 'plant' : 'plant2'}" data-id="${p}" class="plant plant-${p}${cur === p ? ' on' : ''}${known ? '' : ' locked'}"><i class="p-dot" aria-hidden="true"></i><span class="p-lbl">${
-          known ? PLANTS[p].name : 'Unknown plant'
-        }<small>${cur === p ? 'growing' : (save.cuttings[p] ?? 0) > 0 ? `cutting (${save.cuttings[p]} ready)` : `${n} ${MATERIALS[k].name.toLowerCase()}`}</small></span></button>`;
-      }).join('');
-    // Milestone 7 part 2: a Grand tank has a second planter, so two species can both have their favourite.
-    const grand = layout.pieces.find((q) => q.id === this.tankId)?.kind === 'gtank';
-    const plants = grand ? `${planter(1)}</div><div class="plants"><span>Planter 2:</span>${planter(2)}` : planter(1);
     const armed = Date.now() - this.releaseArmed < 3000;
     const capacity = tankCapacity(layout, this.tankId, save);
     const feed = '<button type="button" class="big" data-act="feed">Feed kelp flakes <small>1 fibre</small></button>';
@@ -634,6 +602,7 @@ export class CareMode {
     const harmBanner = harm.stars > 0
       ? `<div class="harmony-bar"><span class="h-stars" title="Tank Harmony Rating">${starsStr}</span><span class="h-bonus">${harm.rareBonus > 0 ? `+${Math.round(harm.rareBonus * 100)}% rare odds · +${Math.round(harm.yieldBonus * 100)}% yield` : 'Base Harmony'}</span>${harm.nextTip ? `<small class="h-tip">${harm.nextTip}</small>` : '<small class="h-tip max">Max Harmony!</small>'}</div>`
       : '';
+      const decorHtml = this.decorRow();
     const html = `
       <div class="care-head"><b>${livingBases ? `Habitat Console · ${this.code()}` : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${list.length}/${capacity} · ${powered ? 'powered' : 'no power'}</span>
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>
@@ -645,10 +614,7 @@ export class CareMode {
         ${hero}
         ${body}
       </section>
-      <section class="care-sec care-flora">
-        <div class="plants"><span>${grand ? 'Planter 1' : 'Tank Flora'}</span>${plants}</div>
-        ${this.decorRow()}
-      </section>
+      ${decorHtml ? `<section class="care-sec care-flora">${decorHtml}</section>` : ''}
       <div class="acts">
         ${livingBases ? '' : feed + clean + all + upgrade}
         ${c ? `${this.jarButton()}<button type="button" data-act="release" class="${armed ? 'armed' : ''}">${armed ? 'Tap again' : 'Release'}</button>` : ''}

@@ -787,10 +787,17 @@ async function boot(): Promise<void> {
       else sound.clip();
     },
     onOpenClassic: (id) => {
-      care.setAvailable(id);
-      care.open(id);
+      if (care.active) {
+        care.close();
+      } else {
+        care.setAvailable(id);
+        care.open(id);
+      }
+      sanctuary.setConsoleOpen(care.active);
     },
     onClose: () => {
+      if (care.active) care.close();
+      sanctuary.setConsoleOpen(false);
       document.body.classList.remove('sanctuary-open');
     },
   });
@@ -1086,14 +1093,17 @@ async function boot(): Promise<void> {
     fedFx: (id) => {
       tankLife.feed(id);
       baseHooks?.tankLife.feed(id);
+      if (sanctuary.active) sanctuary.sync();
     },
     scrubFx: (id) => {
       tankLife.scrub(id);
       baseHooks?.tankLife.scrub(id);
+      if (sanctuary.active) sanctuary.sync();
     },
     changed: () => {
       tankLife.sync(save, layout);
       baseHooks?.syncTanks();
+      if (sanctuary.active) sanctuary.sync();
     },
     released: (c) => {
       wildlife.release(c.species, c.stage, save);
@@ -1108,10 +1118,23 @@ async function boot(): Promise<void> {
       tankLife.handFeed(id, cid);
       baseHooks?.tankLife.handFeed(id, cid);
       sound.toast('item');
+      if (sanctuary.active) sanctuary.sync();
     },
     tankChanged: () => {
       tankLife.sync(save, layout);
       baseHooks?.syncTanks();
+      if (sanctuary.active) sanctuary.sync();
+    },
+    onOpenRequest: (id) => {
+      if (!sanctuary.active) {
+        document.body.classList.add('sanctuary-open');
+        sanctuary.open(save, layout, id, cssW, cssH);
+        return true;
+      }
+      return false;
+    },
+    onClose: () => {
+      sanctuary.setConsoleOpen(false);
     },
   });
   // Milestone 9: the Hatchery's panel (it shares the care panel's frame).
@@ -2667,8 +2690,11 @@ async function boot(): Promise<void> {
     if (peek && !peek.opened) {
       peek.opened = true;
       if (peek.kind === 'care' && peek.id !== null) {
+        document.body.classList.add('sanctuary-open');
+        sanctuary.open(save, layout, peek.id, cssW, cssH);
         care.setAvailable(peek.id);
         care.open(peek.id);
+        sanctuary.setConsoleOpen(true);
       } else if (peek.kind === 'station' && peek.id !== null) {
         station.setAvailable(peek.id);
         station.open(peek.id);

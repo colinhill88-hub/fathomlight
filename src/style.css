@@ -7415,6 +7415,30 @@ body.intro-playing #scan-bar {
   outline: none;
 }
 
+/* ---- Integrated Habitat Console drawer inside Full-Screen Grand Sanctuary Tank ---- */
+body.sanctuary-open #care-panel {
+  z-index: 48;
+  top: calc(var(--safe-top) + 64px);
+  bottom: calc(var(--safe-bottom) + 78px);
+  right: calc(var(--safe-right) + 12px);
+  max-height: none;
+  background: rgba(9, 24, 30, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 180, 108, 0.36);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+}
+
+@media (max-width: 640px) {
+  body.sanctuary-open #care-panel {
+    left: calc(var(--safe-left) + 8px);
+    right: calc(var(--safe-right) + 8px);
+    width: auto;
+    top: calc(var(--safe-top) + 58px);
+    bottom: calc(var(--safe-bottom) + 72px);
+  }
+}
+
 /* ---- Beyond Earth (Nov 27, 2026): the Petrel works panel ---- */
 #petrel-panel {
   position: fixed;

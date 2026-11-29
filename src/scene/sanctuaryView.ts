@@ -295,7 +295,7 @@ export class SanctuaryView {
           <button type="button" class="sanct-btn" data-act="night" title="Toggle Day / Bioluminescent Night">🌙 Night Glow</button>
           <button type="button" class="sanct-btn" data-act="zen" title="Hide UI for full-screen Zen observation (H)">📷 Zen</button>
           <button type="button" class="sanct-btn" data-act="gather" title="Bring creatures from all tanks into this Sanctuary" hidden>🐠 Gather All</button>
-          <button type="button" class="sanct-btn" data-act="classic" title="Open Roster, Collection Book & Care panel">📋 Roster</button>
+          <button type="button" class="sanct-btn" data-act="classic" title="Toggle Habitat Console (Roster, Harmony, Feed, Jar & Release)">📋 Hab Console</button>
           <button type="button" class="sanct-btn sanct-close" data-act="close" title="Return to base (Esc)">✕ Exit</button>
         </div>
       </div>
@@ -1590,9 +1590,7 @@ export class SanctuaryView {
         return;
       }
       if (act === 'classic') {
-        const id = this.activeTankId;
-        this.close();
-        this.hooks.onOpenClassic(id);
+        this.hooks.onOpenClassic(this.activeTankId);
         return;
       }
       if (act === 'insp-close') {
@@ -1945,6 +1943,7 @@ export class SanctuaryView {
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
       if (e.key === 'Escape') {
+        if (document.body.classList.contains('caring')) return;
         e.preventDefault();
         e.stopPropagation();
         this.close();
@@ -1953,5 +1952,19 @@ export class SanctuaryView {
         this.toggleZen();
       }
     });
+  }
+
+  /** Refresh live Sanctuary contents & HUD after an action in the integrated Hab Console drawer. */
+  sync(): void {
+    if (!this.active) return;
+    this.syncTankContents(true);
+    this.refreshHud();
+  }
+
+  /** Reflect whether the integrated Hab Console drawer is currently open. */
+  setConsoleOpen(open: boolean): void {
+    const btn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="classic"]');
+    btn?.classList.toggle('active', open);
+    btn?.setAttribute('aria-pressed', open ? 'true' : 'false');
   }
 }
