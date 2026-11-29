@@ -1,8 +1,11 @@
 /**
- * Europa pacing model (Nov 28, 2026), the companion to scripts/pacing-model.mjs.
+ * Europa pacing model (Nov 28, 2026; extended Nov 29 to the end of the plume fields), the companion
+ * to scripts/pacing-model.mjs.
  *
- * A simulated, efficient player from landing on Europa to the kin restored, stepped through the
- * route with the game's real numbers: pickup spots and their regrow time, the costs of every
+ * A simulated, efficient player from landing on Europa through the kin restored, the crystal
+ * caverns and the plume fields to the oldest glyph past the great plume, stepped through the route
+ * with the game's real numbers (the base rooms each fitting needs, catching young one jar at a
+ * time, growing up, the animals' products that the gear is grown from, the tanks' feed): pickup spots and their regrow time, the costs of every
  * piece, gear and core, KD-1's weld and the vat's grow times, swim and ray speeds, the fuel home,
  * the dive bag's limit for Earth's vent ore. It answers "how long does Europa take, and what
  * holds it up?".
@@ -31,7 +34,7 @@ try {
   const RAY_SADDLE = 520; // wu/s, riding with the saddle
   const SETTLE = 3; // s to stop and line up on each pickup
   const HAB = terr.LANDER.x;
-  const FLAT = { landing: 1, biome1: 6, passage: 2, floes: 8, deep: 5, song: 2 }; // minutes of finding the way, the song, etc.
+  const FLAT = { landing: 1, biome1: 6, passage: 2, floes: 8, deep: 5, song: 2, caverns: 6, tune: 2, plumes: 5 }; // minutes of finding the way, the song, the tunes, etc.
   const VOYAGE_OUT = 22; // s, the voyage to Europa
   const VOYAGE_HOME = 9; // s
   const EARTH_ORE_TRIP = 6 * 60; // s on Earth: platform to the trench, chip the ore, back to the platform (KS-1 and suit)
@@ -47,7 +50,7 @@ try {
   // ---- The player ----
   let t = 0;
   let x = HAB;
-  const stores = { rime: 0, brine: 0, frond: 0 };
+  const stores = { rime: 0, brine: 0, frond: 0, shard: 0 };
   const has = new Set(); // still, bell, saddle, bladder, crest, gland, met
   const jobs = []; // { id, done } background welds and grows
   const log = [];
@@ -60,7 +63,12 @@ try {
   // The bag's limit, plus the saddle's pouch while riding (taken as always riding once it has one).
   const bagMax = () => state.BAG_MAX_KG + (has.has('saddle') ? state.RAY_POUCH.max : 0);
   let fuelPaid = { rime: 0, brine: 0 };
-  const used = { rime: 0, brine: 0, frond: 0 };
+  const used = { rime: 0, brine: 0, frond: 0, shard: 0 };
+  // The animals (Nov 29, 2026): when each creature in a tank grew up, by species.
+  const grownAt = { moth: [], glasshorn: [], bellwing: [], snail: [] };
+  let coldSince = null; // when the cold tank was first stocked (it needs a frond and a rime now and then)
+  let warmSince = null; // when the warm tank was (a brine now and then)
+  let careBought = { cold: 0, warm: 0 };
   const speed = () => (has.has('saddle') ? RAY_SADDLE : has.has('trust') ? RAY : SWIM);
   const go = (to) => {
     const dt = Math.abs(to - x) / speed();
@@ -85,13 +93,55 @@ try {
     finishJobs();
   };
 
+  /** The time the `n`th product of a kind is made, from when each of its makers grew up. */
+  function productAt(species, every, n) {
+    const times = [];
+    for (const g of grownAt[species]) for (let k = 1; k <= n; k++) times.push(g + k * every);
+    times.sort((a, b) => a - b);
+    return times[n - 1] ?? Infinity;
+  }
+  function waitUntil(at, label) {
+    if (at > t) {
+      waiting += at - t;
+      t = at;
+    }
+    mark(label);
+  }
+  /** Catch a young one (the jar holds one) and bring it to the hab's tank: it grows up there. */
+  function catchYoung(id) {
+    const y = eu.YOUNG_SPOTS.find((q) => q.id === id);
+    go(y.x);
+    t += 1.2;
+    go(HAB);
+    const warm = y.species === 'snail';
+    if (warm) warmSince ??= t;
+    else coldSince ??= t;
+    grownAt[y.species].push(t + eu.TANK_GROW);
+  }
+  function buildRoom(kind) {
+    const d = eu.BASE_KINDS[kind];
+    startAtHab(`room-${kind}`, d.cost, d.seconds, `the ${d.name.toLowerCase()} on the base`);
+  }
+  function build(id) {
+    const d = eu.EUROPA_MODULES[id];
+    startAtHab(id, d.cost, d.seconds, d.name);
+  }
+
   /** Gather until the stores hold `need`, nearest available spot first; wait for regrowth if none. */
   function gather(need) {
     for (;;) {
       finishJobs();
-      const short = Object.keys(need).filter((k) => stores[k] < need[k]);
+      // Song shards don't lie about: they come from the bellwings (counted in as they are made).
+      if (need.shard && stores.shard < need.shard) {
+        const at = productAt('bellwing', eu.TANK_MAKE, used.shard + need.shard);
+        waiting += Math.max(0, at - t);
+        t = Math.max(t, at);
+        stores.shard = need.shard;
+      }
+      const short = Object.keys(need).filter((k) => k !== 'shard' && stores[k] < need[k]);
       if (!short.length) return;
-      const ready = spots.filter((s) => short.includes(s.kind) && s.x <= reach() && t - s.takenAt >= regrow);
+      // (A hair of tolerance: a spot due back exactly now must count as back, or the wait is zero forever.)
+      const ready = spots.filter((s) => short.includes(s.kind) && s.x <= reach() && t - s.takenAt >= regrow - 1e-6);
       if (!ready.length) {
         const next = Math.min(...spots.filter((s) => short.includes(s.kind) && s.x <= reach()).map((s) => s.takenAt + regrow));
         waiting += next - t;
@@ -124,8 +174,23 @@ try {
       used[k] += v;
     }
   }
+  /** The tanks' upkeep due by now (a frond and a rime per feed and chill of the cold tank, a brine per warming of the warm one). */
+  function careDue() {
+    const c = coldSince === null ? 0 : Math.floor((t - coldSince) / eu.FEED_LASTS) + 1 - careBought.cold;
+    const w = warmSince === null ? 0 : Math.floor((t - warmSince) / eu.WARM_LASTS) + 1 - careBought.warm;
+    return { c: Math.max(0, c), w: Math.max(0, w) };
+  }
   /** Start a weld or a grow at the hab's console; it runs while Kestrel gets on with things. */
   function startAtHab(id, cost, secs, label) {
+    const due = careDue();
+    if (due.c || due.w) {
+      cost = { ...cost };
+      cost.frond = (cost.frond ?? 0) + due.c;
+      cost.rime = (cost.rime ?? 0) + Math.ceil(due.c * (eu.FEED_LASTS / eu.CHILL_LASTS));
+      cost.brine = (cost.brine ?? 0) + due.w;
+      careBought.cold += due.c;
+      careBought.warm += due.w;
+    }
     gather(cost);
     go(HAB);
     pay(cost);
@@ -161,9 +226,21 @@ try {
   go(eu.GLYPHS.find((g) => g.id === 'bell').x);
   mark('read the bell glyph');
   startAtHab('bell', eu.EUROPA_MODULES.bell.cost, eu.EUROPA_MODULES.bell.seconds, 'the Air bell');
+  // The cold tank (its glyph by the third pool): a tank room on the base first, then the tank,
+  // then two young moths and two young glasshorns, one jar at a time.
+  go(eu.GLYPHS.find((g) => g.id === 'tank').x);
+  mark('read the cold tank glyph');
+  buildRoom('tankroom');
+  waitFor('room-tankroom');
+  build('tank');
+  waitFor('tank');
+  for (const id of ['moth-a', 'horn-a', 'moth-b', 'horn-b']) catchYoung(id);
+  mark('two moths and two glasshorns in the cold tank');
   // The bladder's glyph at the wall, then the bladder.
   go(eu.GLYPHS.find((g) => g.id === 'bladder').x);
   mark('read the bladder glyph at the wall');
+  // The animals' loop (Nov 29, 2026): the bladder is grown from a moth's frost scale.
+  waitUntil(productAt('moth', eu.PRODUCT_EVERY, eu.RAY_GEAR.bladder.products.scale), 'a frost scale from the moths');
   startAtHab('bladder', eu.RAY_GEAR.bladder.cost, eu.RAY_GEAR.bladder.seconds, 'the air bladder');
   waitFor('saddle');
   waitFor('bladder');
@@ -176,6 +253,7 @@ try {
   startAtHab('crest', eu.RAY_GEAR.crest.cost, eu.RAY_GEAR.crest.seconds, 'the ice-breaker crest');
   go(eu.GLYPHS.find((g) => g.id === 'gland').x);
   mark('read the gland glyph on the abyss lip');
+  waitUntil(productAt('glasshorn', eu.PRODUCT_EVERY, eu.RAY_GEAR.gland.products.lens), 'two horn lenses from the glasshorns');
   startAtHab('gland', eu.RAY_GEAR.gland.cost, eu.RAY_GEAR.gland.seconds, 'the glow gland');
   waitFor('gland');
   go(terr.HEARTH.x);
@@ -235,15 +313,62 @@ try {
     }
   }
   mark('the kin restored');
+  const kinAt = t;
+
+  // ---- Biome 4, the crystal caverns ----
+  go(terr.SEALS[0].x - 80);
+  flat(1, 'singing the kin’s song to the mouth');
+  flat(FLAT.caverns, 'exploring the caverns');
+  flat(FLAT.tune, 'the first tune');
+  // Young bellwings in the gallery, back to the cold tank: their song shards are the only ones.
+  for (const id of ['bell-a', 'bell-b']) catchYoung(id);
+  mark('two young bellwings in the cold tank');
+  go(terr.SEALS[2].x);
+  flat(FLAT.tune, 'the second tune');
+  go(terr.CAVERNS.memory);
+  mark('the kin’s memory heard: the crack opens');
+  const cavernsAt = t;
+
+  // ---- Biome 5, the plume fields ----
+  flat(FLAT.plumes, 'crossing the plume fields between eruptions');
+  go(eu.GLYPHS.find((g) => g.id === 'warmth').x);
+  mark('read the warm tank glyph');
+  // The warm tank needs 2 ice glass: a workshop and the rime kiln (its glyph in biome 1), and the moon pool room.
+  go(eu.GLYPHS.find((g) => g.id === 'kiln').x);
+  buildRoom('workshop');
+  waitFor('room-workshop');
+  build('kiln');
+  waitFor('kiln');
+  const glass = eu.EUROPA_PART.glass;
+  startAtHab('glass', { rime: glass.per * 2 }, glass.seconds * 2, 'two ice glass in the kiln');
+  buildRoom('moonpool');
+  waitFor('room-moonpool');
+  waitFor('glass');
+  build('warmtank');
+  waitFor('warmtank');
+  for (const id of ['snail-a', 'snail-b']) catchYoung(id);
+  mark('two young vent snails in the warm tank');
+  // Heat plating: 3 vent pearls, a kindling core (distilled in the still), its glyph before the great plume.
+  go(eu.GLYPHS.find((g) => g.id === 'plating').x);
+  mark('read the heat plating glyph');
+  gather(eu.CORE_COST);
+  go(HAB);
+  pay(eu.CORE_COST);
+  waitUntil(productAt('snail', eu.WARM_MAKE, eu.RAY_GEAR.plating.products.pearl), 'three vent pearls from the snails');
+  startAtHab('plating', eu.RAY_GEAR.plating.cost, eu.RAY_GEAR.plating.seconds, 'the heat plating');
+  waitFor('plating');
+  go(eu.GLYPHS.find((g) => g.id === 'plumes').x);
+  mark('through the great plume: the oldest glyph');
 
   // ---- Report ----
   const mm = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-  console.log(`Europa pacing model${SUPPLY ? ' (with the supply line)' : ''}: landing to the kin restored\n`);
+  console.log(`Europa pacing model${SUPPLY ? ' (with the supply line)' : ''}: landing to the oldest glyph past the great plume\n`);
   for (const [at, what] of log) console.log(`  ${mm(at).padStart(6)}  ${what}`);
   console.log(`\nTotal: ${mm(t)} (about ${Math.round(t / 60)} minutes)`);
+  console.log(`  landing to the kin restored: ${mm(kinAt)} · the caverns: ${mm(cavernsAt - kinAt)} · the plume fields: ${mm(t - cavernsAt)}`);
   console.log(`  waiting for regrowth or a job: ${mm(waiting)} · travelling: ${mm(travelling)} · gathering: ${mm(gathering)}`);
   console.log(`  trips to the hab to unload a full bag: ${unloads}`);
-  console.log(`  materials used: rime ${used.rime}, brine ${used.brine}, fronds ${used.frond}`);
+  console.log(`  materials used: rime ${used.rime}, brine ${used.brine}, fronds ${used.frond}, song shards ${used.shard} (tank upkeep: ${careBought.cold} feeds and chills, ${careBought.warm} warmings)`);
   console.log(`  spots: rime ${spots.filter((s) => s.kind === 'rime').length} (${spots.filter((s) => s.kind === 'rime' && !s.far).length} before the wall), brine ${spots.filter((s) => s.kind === 'brine').length} (${spots.filter((s) => s.kind === 'brine' && !s.far).length}), fronds ${spots.filter((s) => s.kind === 'frond').length} (${spots.filter((s) => s.kind === 'frond' && !s.far).length}); each regrows in ${regrow / 60} min`);
   console.log(`  trips home for vent ore: ${tripsHome} (the bag holds ${BAG_ORE} at ${ORE_KG} kg each; ${farNeed} needed), fuel paid: rime ${fuelPaid.rime}, brine ${fuelPaid.brine}`);
 } finally {

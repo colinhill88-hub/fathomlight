@@ -26,7 +26,12 @@ export class PlumesView {
   private readonly snails: { x: number; y: number; view: Container }[] = [];
   private readonly eels: { x: number; y: number; cx: number; cy: number; phase: number; g: Graphics; glow: Graphics; sprite: Sprite | null }[] = [];
 
+  private readonly lightLayer: Container;
+  /** The painted eels' glow sheets (added light), following them. */
+  private eelGlows: Sprite[] = [];
+
   constructor(objects: Container, light: Container) {
+    this.lightLayer = light;
     objects.addChild(this.vents, this.columns, this.beacon);
     light.addChild(this.glow, this.beaconGlow);
     // Snails cling to the sides of the first three chimneys (the great plume's is too hot even for them).
@@ -99,6 +104,14 @@ export class PlumesView {
         sp.anchor.set(0.5, 0.6);
         sp.scale.set(30 / art.snail.width);
         s.view.addChild(sp);
+        // Its glow sheet, as added light, lined up with the body.
+        if (art.snail_glow) {
+          const gs = new Sprite(art.snail_glow);
+          gs.anchor.set(0.5, 0.6);
+          gs.scale.set((30 / art.snail_glow.width) * s.view.scale.x, 30 / art.snail_glow.width);
+          gs.position.set(s.x, s.y);
+          this.lightLayer.addChild(gs);
+        }
       }
     if (art.eel)
       for (const e of this.eels) {
@@ -107,6 +120,13 @@ export class PlumesView {
         sp.scale.set(90 / art.eel.width);
         e.g.parent?.addChild(sp);
         e.sprite = sp;
+        if (art.eel_glow) {
+          const gs = new Sprite(art.eel_glow);
+          gs.anchor.set(0.5);
+          gs.scale.set(90 / art.eel_glow.width);
+          this.lightLayer.addChild(gs);
+          this.eelGlows.push(gs);
+        }
       }
   }
 
@@ -190,7 +210,12 @@ export class PlumesView {
         e.g.scale.x = face;
       }
       e.glow.clear();
-      for (const [r, a] of [[40, 0.04], [24, 0.07], [12, 0.12]] as const) e.glow.circle(nx, ny, r).fill({ color: 0xff8a40, alpha: a });
+      const gs = this.eelGlows[this.eels.indexOf(e)];
+      if (gs) {
+        gs.position.set(nx, ny);
+        gs.scale.x = face * Math.abs(gs.scale.y);
+        gs.alpha = 0.75 + 0.25 * Math.sin(t * 2 + e.phase);
+      } else for (const [r, a] of [[40, 0.04], [24, 0.07], [12, 0.12]] as const) e.glow.circle(nx, ny, r).fill({ color: 0xff8a40, alpha: a });
     }
     // The beacon, once it's built: bobbing in the crater, its lamp blinking.
     const built = !!save.europa?.built.includes('beacon');
