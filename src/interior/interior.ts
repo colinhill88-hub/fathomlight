@@ -92,6 +92,8 @@ export interface InteriorHooks {
   powered(zone: number): boolean;
   /** Extra lights (screens, glowing tanks). */
   lights(): Light[];
+  /** The floor's painted strip for a tile (a room's own deck: wood, tread plate, wet), or the default grating. */
+  deckAt?(tx: number, ty: number): Texture | undefined;
   /** Local cutaway scenery behind the player and any ladder rungs. */
   readonly oceanBackdrop?: Container;
   readonly oceanSurround?: Container;
@@ -948,7 +950,7 @@ export class Interior {
             if (outside(1, 0)) g.rect(x + T - 3, y, 3, T + 0.5).fill({ color: 0x14181b });
           }
           // Floors: painted riveted steel deck grate when available, procedural chrome-capped tread otherwise.
-          const deckGrate = getPropArt().interior.deck_grate;
+          const deckGrate = this.hooks?.deckAt?.(tx, ty) ?? getPropArt().interior.deck_grate;
           if (open(0, -1)) {
             if (deckGrate) {
               g.rect(x, y, T + 0.5, 16).fill(materialFill(deckGrate, 0x6a787e, 1, deckRepeat(deckGrate, 18), 18, 0, y));
@@ -980,7 +982,7 @@ export class Interior {
           g.rect(x, y, T + 0.5, T + 0.5).fill({ color: 0x0a2c34 });
           if (!hull(tx, ty - 1) && this.ch(tx, ty - 1) !== 'P') g.rect(x, y, T + 0.5, 3).fill({ color: 0x3aa0a8, alpha: 0.5 });
         } else if (c === '=') {
-          const deckGrate = getPropArt().interior.deck_grate;
+          const deckGrate = this.hooks?.deckAt?.(tx, ty) ?? getPropArt().interior.deck_grate;
           if (deckGrate) {
             g.rect(x, y, T + 0.5, 10).fill(materialFill(deckGrate, 0x6a787e, 1, deckRepeat(deckGrate, 12), 12, 0, y));
             g.rect(x, y + 9, T + 0.5, 2).fill({ color: 0x15191c, alpha: 0.85 });

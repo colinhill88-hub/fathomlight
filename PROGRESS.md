@@ -4,6 +4,19 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Painted interiors: Europa's rooms, and variety for Earth's (Colin, Nov 29, 2026)
+
+- **Colin's nine Europa interior paintings are in:** six back walls (hab, corridor, workshop, greenhouse, tank room, moon pool) and three props (the hab console, a fold-down bunk upstairs, and the moon-pool hatch in both moon pools). They're logged in `docs/art/SOURCES.md`.
+- **Repeats are broken up:** a painted wall is laid once per cell with every other copy mirrored (the walls repeat seamlessly, so mirrored copies still meet edge to edge), and each level is out of step with the one below (`paintedWall` in `src/interior/detail.ts`). Room labels are left off painted walls.
+- **Earth's base, the same idea** (Colin: "Should we have some variety for back walls in the Earth base instead of all the same platform and wall background repeated?"):
+  - each kind of room belongs to one of six wall families (living, passage, works, lab, stores, wet; `wallFamily` in `baselevel.ts`);
+  - floors come in three new strips: wood for living rooms, tread plate for the works and stores, wet plate by the water (`familyDeck`, through a new `deckAt` hook in `interior.ts`). Europa's rooms use the floors too.
+
+  The prompts are in [earth-interiors.md](docs/art/prompts/earth-interiors.md). Until the paintings arrive, rooms keep `wall_bulkhead` and `deck_grate`. `scripts/prep-europa-art.py` prepares them (`wall` role).
+- **Checked:**
+  - Typecheck, build and all five test scripts pass.
+  - In `vite preview`: every Europa room with its painting, and the Earth dome with a temporary test wall and floor (mirroring and placement), which were removed afterwards.
+
 ### The Europa base, stage 3: Colin's painted hulls (Nov 28, 2026)
 
 - **Colin's five hull paintings are in:** the corridor, workshop, greenhouse, tank room and moon pool. They're logged in `docs/art/SOURCES.md`.

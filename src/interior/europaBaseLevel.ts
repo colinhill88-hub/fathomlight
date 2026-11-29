@@ -4,6 +4,8 @@ import type { EuropaArtKey } from '../art/europaArt';
 import { materialFill } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
+import { paintedWall } from './detail';
+import { familyDeck } from './baselevel';
 import {
   BASE_KINDS,
   EUROPA_MAT,
@@ -261,6 +263,13 @@ export class EuropaBaseHooks implements InteriorHooks {
     return null;
   }
 
+  /** The floors: wood in the hab, tread plate in the workshop, wet plates by the water (Earth's decks). */
+  deckAt(tx: number, ty: number): Texture | undefined {
+    const r = this.level.rooms.find((q) => tx >= q.tx0 && tx < q.tx0 + q.tw && ty >= q.ty0 && ty < q.ty0 + q.th);
+    if (!r) return undefined;
+    return familyDeck(r.kind === 'hab' ? 'living' : r.kind === 'workshop' ? 'works' : r.kind === 'tankroom' || r.kind === 'moonpool' ? 'wet' : 'passage');
+  }
+
   powered(): boolean {
     return true;
   }
@@ -299,10 +308,8 @@ export class EuropaBaseHooks implements InteriorHooks {
         for (let j = 0; j < r.h; j++) {
           const top = (r.ty0 + j * CH + (j === 0 ? 1 : 0)) * T;
           const bottom = (r.ty0 + (j + 1) * CH - 1) * T;
-          for (let i = 0; i < r.w; i++) {
-            const cx0 = x0 + (i * w) / r.w;
-            g.rect(cx0, top, w / r.w + 0.5, bottom - top).fill(materialFill(wall, 0xffffff, 1, w / r.w, bottom - top, cx0, top));
-          }
+          // Every other copy mirrored, and each level out of step, so the repeats don't line up.
+          paintedWall(g, wall, x0, top, w, bottom - top, w / r.w, j + r.gx);
         }
       } else if (bulkhead) g.rect(x0, y0, w, h).fill(materialFill(bulkhead, WALLS[r.kind], 0.45, 320, 240));
       // Portholes onto the dark ice-water outside.
@@ -334,6 +341,7 @@ export class EuropaBaseHooks implements InteriorHooks {
         gl.roundRect(cx - 44, fy - 66, 88, 34, 4).fill({ color: 0x8fffc0, alpha: A?.prop_console ? 0.08 : 0.18 });
         if (!A?.prop_console) for (const k of [-30, 0, 30]) g.circle(cx + k, fy - 16, 7).fill({ color: 0xe8c878 }).circle(cx + k, fy - 16, 5).fill({ color: 0x2a2014 });
       }
+      if (wall) continue;
       const label = r.kind === 'hab' ? 'PETREL · HAB' : `${BASE_KINDS[r.kind].name.toUpperCase()} · ${BASE_KINDS[r.kind].code}`;
       const t = new Text({ text: label, style: { fontFamily: 'monospace', fontSize: 12, fontWeight: 'bold', fill: 0xe8c878, letterSpacing: 2 } });
       t.anchor.set(0.5, 0);

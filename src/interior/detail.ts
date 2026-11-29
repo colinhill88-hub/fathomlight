@@ -1,6 +1,6 @@
 import { materialFill } from '../art/worldArt';
 import type { Texture } from 'pixi.js';
-import { Graphics } from 'pixi.js';
+import { Graphics, Matrix } from 'pixi.js';
 
 /**
  * Detail for the walkable base's rooms (interior art pass, after character
@@ -232,4 +232,24 @@ export function flangeRect(g: Graphics, x: number, y: number, w: number, h: numb
   g.roundRect(x + 1, y + 1, w - 2, h - 2, r).stroke({ color: DC.chrome, width: 1, alpha: 0.5 });
   bolts(g, x + 6, y + 4, x + w - 6, y + 4, 28, 1);
   bolts(g, x + 6, y + h - 4, x + w - 6, y + h - 4, 28, 1);
+}
+
+/**
+ * A painted back wall (Colin's room walls, Nov 29, 2026): one copy of the painting per cell,
+ * stretched to the cell, with every other copy mirrored. The paintings repeat seamlessly left to
+ * right, so a mirrored copy still meets its neighbour edge to edge (the same pixels touch), and
+ * a long room no longer shows the same shelf or porthole in the same place every cell.
+ * `flip` starts the row mirrored (pass the level number, so upstairs is out of step with downstairs).
+ */
+export function paintedWall(g: Graphics, tex: Texture, x0: number, y0: number, w: number, h: number, cellW: number, flip = 0): void {
+  const n = Math.max(1, Math.round(w / cellW));
+  const cw = w / n;
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * cw;
+    const mirrored = (i + flip) % 2 === 1;
+    const sx = cw / tex.width;
+    const sy = h / tex.height;
+    const m = mirrored ? new Matrix(-sx, 0, 0, sy, x + cw, y0) : new Matrix(sx, 0, 0, sy, x, y0);
+    g.rect(x, y0, cw + 0.5, h).fill({ texture: tex, textureSpace: 'global', matrix: m });
+  }
 }

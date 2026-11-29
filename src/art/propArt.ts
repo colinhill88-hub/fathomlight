@@ -31,7 +31,10 @@ export type InteriorArtKey =
   | 'lab_bench' | 'workshop_bench' | 'hatch_cradle' | 'hatch_console'
   | 'revive_pool' | 'signal_dish' | 'recomp_chamber' | 'farm_trough' | 'filter_vat' | 'crane_cradle' | 'press_frame' | 'press_ram' | 'feeder_hopper' | 'feeder_mash'
   | 'works_lathe' | 'works_model' | 'works_hoist'
-  | 'wall_bulkhead' | 'deck_grate' | 'ladder_rung' | 'logbook';
+  | 'wall_bulkhead' | 'deck_grate' | 'ladder_rung' | 'logbook'
+  // Room walls and floors by kind of room (Nov 29, 2026); wall_bulkhead and deck_grate stay the default.
+  | 'wall_living' | 'wall_passage' | 'wall_works' | 'wall_lab' | 'wall_stores' | 'wall_wet'
+  | 'deck_wood' | 'deck_plate' | 'deck_wet';
 export type PickupArtKey = 'scrap' | 'copper' | 'quartz' | 'fibre' | 'resin' | 'moss' | 'brass' | 'bloom' | 'ore';
 export type BottomArtKey = 'lily' | 'sponge' | 'worm' | 'star' | 'pen';
 export type LandmarkArtKey = 'sled' | 'beacon' | 'lode' | 'cache' | 'winch' | 'winch_wheel' | 'mooring_buoy' | 'relay_buoy' | 'welder_crate' | 'nursery_crate' | 'probe' | 'shelf_shallows' | 'shelf_kelp' | 'shelf_trench' | 'shelf_sanctum'
@@ -94,9 +97,11 @@ async function loadGroup<K extends string>(
       if (!url) return null;
       try {
         const img = await loadImage(url);
-        if (prefix === 'interior' && (key === 'wall_bulkhead' || key === 'deck_grate')) {
+        if (prefix === 'interior' && (key.startsWith('wall_') || key.startsWith('deck_'))) {
           const tmp = document.createElement('canvas');
-          const sc = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+          // The room walls are seen big, one copy per cell: they keep more detail than the props.
+          const lim = key.startsWith('wall_') && key !== 'wall_bulkhead' ? 1024 : maxDim;
+          const sc = Math.min(1, lim / Math.max(img.naturalWidth, img.naturalHeight));
           const tw = Math.max(1, Math.round(img.naturalWidth * sc));
           const th = Math.max(1, Math.round(img.naturalHeight * sc));
           tmp.width = tw;
@@ -105,7 +110,7 @@ async function loadGroup<K extends string>(
           tctx.drawImage(img, 0, 0, tw, th);
           let y0 = 0;
           let y1 = th - 1;
-          if (key === 'deck_grate') {
+          if (key.startsWith('deck_')) {
             // Trim any pure-white top/bottom margins from horizontal deck strips so they tile cleanly.
             const px = tctx.getImageData(0, 0, tw, th).data;
             const rowIsWhite = (y: number): boolean => {
@@ -163,6 +168,8 @@ const INTERIOR_KEYS: readonly InteriorArtKey[] = [
   'lab_bench', 'workshop_bench', 'hatch_cradle', 'hatch_console',
   'revive_pool', 'signal_dish', 'recomp_chamber', 'farm_trough', 'filter_vat', 'crane_cradle', 'press_frame', 'press_ram', 'feeder_hopper', 'feeder_mash',
   'wall_bulkhead', 'deck_grate', 'ladder_rung', 'logbook',
+  'wall_living', 'wall_passage', 'wall_works', 'wall_lab', 'wall_stores', 'wall_wet',
+  'deck_wood', 'deck_plate', 'deck_wet',
   'works_lathe', 'works_model', 'works_hoist',
 ];
 const DECOR_KEYS: readonly DecorId[] = [
