@@ -283,6 +283,69 @@ export async function runCreatureCareChecks(server) {
     assert.equal(bad.book, undefined);
     delete globalThis.localStorage;
   }
+
+  // ---- Tank refinement (Nov 29, 2026): lure play, special treats with a rest, scrubbed glass ----
+  {
+    const { save } = base();
+    save.playSeconds = 1000;
+    const mk = (species, stage) => {
+      const c = { id: save.nextCreatureId++, species, tank: 2, stage, growth: 0.2, fed: 0.5, comfort: 0.5, sickness: 0, make: 0 };
+      save.creatures.push(c);
+      return c;
+    };
+    const g = mk('glowfin', 'grown');
+    const y = mk('glowfin', 'young');
+    // Play: bond and comfort, then a rest; the fourth play crosses "knows Kestrel".
+    let r = care.playWith(save, g);
+    assert.ok(r && Math.abs(r.bond - care.PLAY_BOND) < 1e-9 && !r.knowsNow);
+    assert.ok(g.comfort > 0.5);
+    assert.equal(care.playWith(save, g), null, 'A creature rests after playing');
+    assert.ok(care.playWait(save, g) > 0);
+    let knew = false;
+    for (let i = 0; i < 4; i++) {
+      save.playSeconds += care.PLAY_COOLDOWN;
+      r = care.playWith(save, g);
+      knew ||= !!r?.knowsNow;
+    }
+    assert.ok(knew && g.bond >= care.KNOWS_KESTREL, 'Play alone can win its trust');
+    // Treats: the special effect once per rest, but they always feed a little.
+    const out0 = save.tankData[2].out?.glow ?? 0;
+    assert.equal(care.eatTreat(save, 2, g, 'mineral'), 'nudged');
+    const fed = g.fed;
+    assert.equal(care.eatTreat(save, 2, g, 'mineral'), null, 'Grit works once per rest');
+    assert.ok(g.fed > fed);
+    let made = 0;
+    for (let i = 0; i < 6; i++) {
+      save.playSeconds += care.TREAT_COOLDOWN;
+      if (care.eatTreat(save, 2, g, 'mineral') === 'made') made++;
+    }
+    assert.ok(made >= 1 && made <= 2, `Grit makes a material every few treats (made ${made})`);
+    assert.ok(Object.values(save.tankData[2].out ?? {}).reduce((a, b) => a + b, 0) > out0);
+    assert.equal(care.eatTreat(save, 2, y, 'growth'), 'grew');
+    assert.equal(care.eatTreat(save, 2, y, 'growth'), null);
+    assert.equal(care.eatTreat(save, 2, g, 'growth'), null, 'Growth pellets only help the young');
+    save.playSeconds += care.TREAT_COOLDOWN;
+    for (let i = 0; i < 10; i++) {
+      save.playSeconds += care.TREAT_COOLDOWN;
+      care.eatTreat(save, 2, y, 'shimmer');
+    }
+    assert.ok(save.tankData[2].tonicUntil <= save.playSeconds + 180, 'Shimmer tonic is capped at three minutes ahead');
+    // Glass: clean water shows no algae; scrubbing to 100% slows the dirt for a while.
+    assert.equal(care.glassDirt(save, 2), 0);
+    save.tankData[2].water = 0.4;
+    assert.ok(care.glassDirt(save, 2) > 0.7);
+    care.sparkleTank(save, 2);
+    assert.equal(save.tankData[2].water, 1);
+    const layout2 = new BaseLayout([{ id: 2, kind: 'gtank', gx: 4, gy: 0, rot: 0 }]);
+    layout2.powered.add(2);
+    care.tickCare(save, layout2, 600);
+    const sparkled = 1 - save.tankData[2].water;
+    save.tankData[2].water = 1;
+    save.tankData[2].sparkleUntil = 0;
+    care.tickCare(save, layout2, 600);
+    const plain = 1 - save.tankData[2].water;
+    assert.ok(Math.abs(sparkled * 2 - plain) < 1e-6, `Sparkling glass halves the dirt (${sparkled} vs ${plain})`);
+  }
 }
 
 // Run on its own: node scripts/test-creature-care.mjs (it also runs inside test-progression.mjs).

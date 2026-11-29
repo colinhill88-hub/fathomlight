@@ -203,6 +203,9 @@ export interface CreatureData {
   bond?: number;
   /** Phase 21: play time of its last hand feed (a treat can be given about once a minute). */
   handFedAt?: number;
+  /** Tank refinement (Nov 29, 2026): play time it last chased Kestrel's lure to the end, and last took a special treat. */
+  playedAt?: number;
+  treatAt?: number;
 }
 
 /** What is in the specimen jar the diver carries (one creature or one egg clutch). */
@@ -240,6 +243,8 @@ export interface TankData {
   sanctuaryDecor?: { id: DecorId; x: number; y: number; flip?: boolean }[];
   /** Research Exchange: playSeconds until Rich Kelp Tonic wears off (faster breeding & boosted rare odds). */
   tonicUntil?: number;
+  /** Tank refinement (Nov 29, 2026): playSeconds until scrubbed glass stops slowing the dirt (Scrub Glass to 100%). */
+  sparkleUntil?: number;
 }
 
 /** Phase 20 + Research Exchange: tank decorations, earned from the book, Linnea, or the Supply Buoy. */

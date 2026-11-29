@@ -5,10 +5,16 @@ import { getPropArt } from '../art/propArt';
 import type { BaseLayout } from '../game/base';
 import {
   breedPairInTank,
-  cleanTank,
   creatureName,
   creaturesIn,
   decorSlots,
+  eatTreat,
+  glassDirt,
+  KNOWS_KESTREL,
+  playWait,
+  playWith,
+  sparkleTank,
+  treatWait,
   feedTank,
   gatherAllIntoSanctuary,
   handFeed,
@@ -98,13 +104,8 @@ interface BubbleRing {
   max: number;
 }
 
-interface SwirlPt {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-}
+/** Seconds a creature must chase close behind the lure before it counts as play. */
+const PLAY_TIME = 2.2;
 
 interface AlgaePatch {
   x: number;
@@ -113,6 +114,8 @@ interface AlgaePatch {
   alpha: number;
   maxAlpha: number;
   color: number;
+  /** Offsets and sizes of the smudges that make up its ragged shape. */
+  blobs: { dx: number; dy: number; r: number }[];
 }
 
 interface BiomeWing {
@@ -175,7 +178,7 @@ interface PlacedDecorItem {
   glow?: Graphics;
 }
 
-type ToolMode = 'play' | 'toy' | 'scrub' | 'breed' | 'decor' | 'flora';
+type ToolMode = 'play' | 'lure' | 'scrub' | 'breed' | 'decor' | 'flora';
 
 interface CourtshipDance {
   idA: number;
@@ -239,7 +242,12 @@ export class SanctuaryView {
   private foods: FoodFlake[] = [];
   private pops: SparklePop[] = [];
   private rings: BubbleRing[] = [];
-  private swirls: SwirlPt[] = [];
+  /** Kestrel's lure (the Play tool): where it hangs, how fast it moves, and each creature's chase so far. */
+  private lure = { x: 0, y: 0, speed: 0, on: false };
+  private chase = new Map<number, number>();
+  private pointerMouse = true;
+  private scrubStartWater = 1;
+  private hintTimer = 0;
   private algae: AlgaePatch[] = [];
   private chimes: ChimeWave[] = [];
   private wings: BiomeWing[] = [];
@@ -249,7 +257,6 @@ export class SanctuaryView {
   private scrubCelebrated = false;
   private parX = 0;
   private parY = 0;
-  private ringCooldown = 0;
   private drops: TankDrop[] = [];
   private backdropSprites: Sprite[] = [];
   private seabedBuiltW = 0;
@@ -307,7 +314,7 @@ export class SanctuaryView {
         <div class="sanct-tray" data-role="tray" hidden></div>
         <div class="sanct-toolbar">
           <button type="button" class="sanct-tool active" data-tool="play">🫧 Feed</button>
-          <button type="button" class="sanct-tool" data-tool="toy">🌀 Bubble Toy</button>
+          <button type="button" class="sanct-tool" data-tool="lure">🎣 Play</button>
           <button type="button" class="sanct-tool" data-tool="scrub">🧽 Scrub Glass</button>
           <button type="button" class="sanct-tool" data-tool="breed">💞 Pair &amp; Breed</button>
           <button type="button" class="sanct-tool" data-tool="decor">⚓ Decor</button>
@@ -351,8 +358,9 @@ export class SanctuaryView {
     this.foods = [];
     this.pops = [];
     this.rings = [];
-    this.swirls = [];
     this.chimes = [];
+    this.chase.clear();
+    this.lure.on = false;
     this.seedAlgae();
     this.view.visible = true;
     this.hudEl.hidden = false;
@@ -977,6 +985,26 @@ export class SanctuaryView {
       }
     }
 
+    // The Play tray's counts change as creatures rest; refresh it now and then.
+    if (this.tool === 'lure' && Math.floor(this.time) !== Math.floor(this.time - dt)) this.renderLureTray();
+    // Kestrel's lure follows the pointer (on touch screens, only while a finger is down).
+    const lureWas = this.lure.on;
+    this.lure.on = this.tool === 'lure' && this.pointer.active && (this.pointer.down || this.pointerMouse);
+    if (this.lure.on) {
+      const tx = this.pointer.x;
+      const ty = Math.min(this.floorY(this.pointer.x) - 20, Math.max(70, this.pointer.y));
+      if (!lureWas) {
+        this.lure.x = tx;
+        this.lure.y = ty;
+      }
+      const k = Math.min(1, dt * 9);
+      const mx = (tx - this.lure.x) * k;
+      const my = (ty - this.lure.y) * k;
+      this.lure.x += mx;
+      this.lure.y += my;
+      this.lure.speed += (Math.hypot(mx, my) / Math.max(dt, 1e-3) - this.lure.speed) * Math.min(1, dt * 6);
+    } else this.lure.speed = 0;
+
     // Update full-detail swimming creatures!
     const w = this.cssW;
     const h = this.cssH;
@@ -1028,7 +1056,33 @@ export class SanctuaryView {
         }
       }
       let curious = 0;
-      if (targetFood) {
+      // Kestrel's lure: creatures with energy to play chase it (shy puffcaps only come to a still one).
+      let lureHere = false;
+      if (!targetFood && this.lure.on && this.save && playWait(this.save, s.data) <= 0) {
+        const ldx = this.lure.x - s.x;
+        const ld = Math.hypot(ldx, this.lure.y - s.y);
+        const shy = s.data.species === 'puffcap';
+        if (ld < 320 && (!shy || this.lure.speed < 45)) {
+          lureHere = true;
+          s.tx = this.lure.x + Math.cos(this.time * 2 + s.phase) * 18;
+          s.ty = zone.floor ? this.floorY(this.lure.x) - 10 : Math.min(this.floorY(this.lure.x) - 28, this.lure.y + 14);
+          s.notice = 1;
+          curious = 1;
+          const close = zone.floor ? Math.abs(ldx) < 70 : ld < 72;
+          const lively = shy ? this.lure.speed < 45 : this.lure.speed > 55;
+          const t = Math.max(0, (this.chase.get(s.data.id) ?? 0) + (close && lively ? dt : -dt * 0.6));
+          this.chase.set(s.data.id, t);
+          if (t >= PLAY_TIME) this.finishPlay(s);
+        }
+      }
+      if (!lureHere && this.chase.has(s.data.id)) {
+        const t = (this.chase.get(s.data.id) ?? 0) - dt * 0.6;
+        if (t <= 0) this.chase.delete(s.data.id);
+        else this.chase.set(s.data.id, t);
+      }
+      if (lureHere) {
+        // (steering set above)
+      } else if (targetFood) {
         s.tx = targetFood.x;
         s.ty = targetFood.y;
         s.notice = 1;
@@ -1036,29 +1090,17 @@ export class SanctuaryView {
           const kind = targetFood.kind;
           targetFood.life = 0;
           s.feeding = 1;
-          s.data.fed = Math.min(1, s.data.fed + 0.16);
-          s.data.comfort = Math.min(1, s.data.comfort + 0.06);
-          if (kind === 'growth' && s.data.stage === 'young') {
-            s.data.growth = Math.min(0.99, s.data.growth + 0.14);
-            this.spawnPops(s.x, s.y - 10, 9, 0x92f4a8);
-          } else if (kind === 'shimmer' && this.save && this.activeTankId !== null) {
-            const td = tankDataFor(this.save, this.activeTankId);
-            td.tonicUntil = Math.max(td.tonicUntil ?? 0, this.save.playSeconds) + 90;
-            this.spawnPops(s.x, s.y - 10, 11, 0xfff0b2);
-          } else if (kind === 'mineral' && this.save && this.activeTankId !== null && s.data.stage === 'grown') {
-            s.data.make = Math.min(1, s.data.make + 0.45);
-            if (s.data.make >= 1) {
-              s.data.make = 0;
-              const td = tankDataFor(this.save, this.activeTankId);
-              const mat = SPECIES[s.data.species].makes;
-              td.out ??= {};
-              td.out[mat] = (td.out[mat] ?? 0) + 1;
-              this.syncTankContents(true);
-            }
-            this.spawnPops(s.x, s.y - 10, 9, 0xffc66e);
-          } else {
-            this.spawnPops(s.x, s.y - 10, 6, 0x9ef5d0);
-          }
+          s.data.comfort = Math.min(1, s.data.comfort + 0.04);
+          // Special treats work once per creature every TREAT_COOLDOWN (creatures.ts); flakes are plain food.
+          const res = kind !== 'flakes' && this.save && this.activeTankId !== null ? eatTreat(this.save, this.activeTankId, s.data, kind) : null;
+          if (kind === 'flakes') s.data.fed = Math.min(1, s.data.fed + 0.16);
+          if (res === 'grew') this.spawnPops(s.x, s.y - 10, 9, 0x92f4a8);
+          else if (res === 'tonic') this.spawnPops(s.x, s.y - 10, 11, 0xfff0b2);
+          else if (res === 'nudged') this.spawnPops(s.x, s.y - 10, 9, 0xffc66e);
+          else if (res === 'made') {
+            this.spawnPops(s.x, s.y - 10, 16, 0xffc66e);
+            this.syncTankContents(true);
+          } else this.spawnPops(s.x, s.y - 10, kind === 'flakes' ? 6 : 3, kind === 'flakes' ? 0x9ef5d0 : 0xc8d4d0);
           this.hooks.onSound('bubble');
         }
       } else if (targetRing) {
@@ -1069,8 +1111,6 @@ export class SanctuaryView {
         curious = 0.9;
         if (Math.hypot(targetRing.x - s.x, targetRing.y - s.y) < targetRing.r + 12) {
           targetRing.life = 0;
-          s.data.comfort = Math.min(1, s.data.comfort + 0.15);
-          if (s.data.stage === 'grown') s.data.make = Math.min(0.99, s.data.make + 0.12);
           this.spawnPops(s.x, s.y, 12, 0xb8f8f0);
           this.hooks.onSound('bubble');
         }
@@ -1094,17 +1134,7 @@ export class SanctuaryView {
         s.notice = Math.max(0, s.notice - dt * 1.5);
       }
 
-      // Surf active current swirl ribbons!
-      for (const sw of this.swirls) {
-        const sd = Math.hypot(sw.x - s.x, sw.y - s.y);
-        if (sd < 95) {
-          const pull = (1 - sd / 95) * 1.6;
-          s.vx += sw.vx * pull * dt;
-          s.vy += sw.vy * pull * dt;
-        }
-      }
-
-      if (!targetFood && !targetRing && (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 28)) {
+      if (!targetFood && !targetRing && !lureHere && (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 28)) {
         // Living Decor behavior: 38% chance to visit a favorite placed decoration!
         const fav = this.favoriteDecorFor(s.data.species);
         if (fav && Math.random() < 0.38) {
@@ -1120,10 +1150,10 @@ export class SanctuaryView {
       const dx = s.tx - s.x;
       const dy = s.ty - s.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const accel = targetFood ? 190 : zone.floor ? 65 : 75;
+      const accel = targetFood || lureHere ? 190 : zone.floor ? 65 : 75;
       s.vx += (dx / dist) * accel * dt;
       s.vy += (dy / dist) * (zone.floor ? 40 : accel * 0.72) * dt;
-      const maxSp = targetFood ? 155 : s.data.species === 'puffcap' ? 42 : zone.floor ? 52 : 85;
+      const maxSp = targetFood ? 155 : lureHere ? (zone.floor ? 95 : 175) : s.data.species === 'puffcap' ? 42 : zone.floor ? 52 : 85;
       const sp = Math.hypot(s.vx, s.vy);
       if (sp > maxSp) {
         s.vx *= maxSp / sp;
@@ -1166,7 +1196,6 @@ export class SanctuaryView {
       fx.circle(bx, by, 1.8 + (i % 3) * 1.1).stroke({ color: 0xdaf8f2, width: 1, alpha: Math.sin(u * Math.PI) * 0.35 });
     }
     // Advance Bubble Rings, Current Swirls, and Resonance Chime Waves!
-    this.ringCooldown = Math.max(0, this.ringCooldown - dt);
     const keptRings: BubbleRing[] = [];
     for (const rg of this.rings) {
       rg.life -= dt;
@@ -1181,17 +1210,6 @@ export class SanctuaryView {
     }
     this.rings = keptRings;
 
-    const keptSwirls: SwirlPt[] = [];
-    for (let i = 0; i < this.swirls.length; i++) {
-      const sw = this.swirls[i];
-      sw.life -= dt;
-      if (sw.life <= 0) continue;
-      sw.x += sw.vx * 0.12 * dt;
-      sw.y += sw.vy * 0.12 * dt;
-      fx.circle(sw.x, sw.y, 4 + sw.life * 8).fill({ color: 0x9ef5e8, alpha: sw.life * 0.24 });
-      keptSwirls.push(sw);
-    }
-    this.swirls = keptSwirls;
 
     const keptChimes: ChimeWave[] = [];
     for (const ch of this.chimes) {
@@ -1223,12 +1241,14 @@ export class SanctuaryView {
     this.chimes = keptChimes;
 
     // Render PowerWash-style organic algae & mineral biofilm smudges (wiped cleanly in Scrub Glass mode!).
+    // Algae on the glass: ragged clusters of small smudges, heavier toward the frame. Only as much as the water is dirty.
+    const vis = this.tool === 'scrub' ? 0.5 : 0.28;
     for (const al of this.algae) {
       if (al.alpha <= 0.02) continue;
-      const vis = this.tool === 'scrub' ? 0.52 : 0.24;
-      fx.circle(al.x, al.y, al.r).fill({ color: al.color, alpha: al.alpha * vis });
-      fx.circle(al.x + al.r * 0.24, al.y - al.r * 0.16, al.r * 0.62).fill({ color: 0x8cc278, alpha: al.alpha * vis * 0.65 });
-      fx.circle(al.x - al.r * 0.22, al.y + al.r * 0.2, al.r * 0.42).fill({ color: 0x3b6844, alpha: al.alpha * vis * 0.55 });
+      for (const b of al.blobs) {
+        fx.circle(al.x + b.dx, al.y + b.dy, b.r).fill({ color: al.color, alpha: al.alpha * vis * 0.55 });
+      }
+      fx.circle(al.x, al.y, al.r * 0.34).fill({ color: 0x2f5a3a, alpha: al.alpha * vis * 0.45 });
     }
     if (this.tool === 'scrub' && this.pointer.active) {
       // PowerWash sponge ring cursor with active foam sheen!
@@ -1271,7 +1291,7 @@ export class SanctuaryView {
         const ready = prog >= 0.75;
         const pulse = 0.6 + 0.4 * Math.sin(this.time * (ready ? 7 : 3.2) + s.phase);
         fx.circle(s.x, s.y, 22).stroke({ color: 0xffe08a, width: 1.5, alpha: 0.25 });
-        fx.arc(s.x, s.y, 22, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2)
+        fx.moveTo(s.x, s.y - 22).arc(s.x, s.y, 22, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2)
           .stroke({ color: ready ? 0x9ef5c8 : 0xffd670, width: 3.2, alpha: 0.72 + 0.28 * pulse, cap: 'round' });
       } else if (this.tool === 'breed' && s.data.stage === 'grown') {
         if (s.data.id === this.breedFirstId) {
@@ -1282,6 +1302,27 @@ export class SanctuaryView {
           fx.circle(s.x, s.y, 26).stroke({ color: 0xffe49c, width: 1.3, alpha: 0.36 });
         }
       }
+    }
+
+    // Kestrel's lure: a brass bob with a glowing glass bead on a fine line from above, and each chaser's progress.
+    if (this.lure.on) {
+      const lx = this.lure.x;
+      const ly = this.lure.y;
+      fx.moveTo(lx + Math.sin(this.time * 1.3) * 6, 0).lineTo(lx, ly - 14).stroke({ color: 0xe8dcb8, width: 1.2, alpha: 0.55 });
+      fx.circle(lx, ly, 30 + Math.sin(this.time * 5) * 4).fill({ color: 0xffe9a8, alpha: 0.12 });
+      fx.circle(lx, ly, 13).fill({ color: 0xffeeb0, alpha: 0.88 }).stroke({ color: 0x8a6424, width: 2.5 });
+      fx.circle(lx - 3.5, ly - 3.5, 4).fill({ color: 0xffffff, alpha: 0.9 });
+      fx.moveTo(lx - 7, ly - 14).lineTo(lx + 7, ly - 14).stroke({ color: 0xb08a3c, width: 4, cap: 'round' });
+      fx.moveTo(lx, ly + 13).bezierCurveTo(lx - 12, ly + 26, lx - 5, ly + 38, lx - 15 + Math.sin(this.time * 6) * 5, ly + 46)
+        .stroke({ color: 0xf2b8c6, width: 3, alpha: 0.8, cap: 'round' });
+    }
+    for (const [id, t] of this.chase) {
+      const sw = this.swimmers.find((q) => q.data.id === id);
+      if (!sw || t <= 0.05) continue;
+      const pr = Math.min(1, t / PLAY_TIME);
+      const ry = sw.y - 34;
+      fx.circle(sw.x, ry, 9).fill({ color: 0x0c1c20, alpha: 0.45 });
+      fx.moveTo(sw.x, ry - 9).arc(sw.x, ry, 9, -Math.PI / 2, -Math.PI / 2 + pr * Math.PI * 2).stroke({ color: 0xffa6be, width: 3, alpha: 0.95, cap: 'round' });
     }
 
     // Render glowing geography snap-sockets whenever Arrange Decor mode is active!
@@ -1380,8 +1421,9 @@ export class SanctuaryView {
     this.scrubCelebrated = false;
     if (!this.save || this.activeTankId === null) return;
     const td = tankDataFor(this.save, this.activeTankId);
-    const dirt = Math.max(0.35, 1 - td.water);
-    const count = Math.round(28 + dirt * 24);
+    this.scrubStartWater = td.water;
+    const dirt = glassDirt(this.save, this.activeTankId);
+    const count = Math.round(dirt * 46);
     const tones = [0x4c7c4e, 0x5d8e56, 0x3e6e58, 0x6a965c];
     for (let i = 0; i < count; i++) {
       const perimeter = i < count * 0.72;
@@ -1396,7 +1438,13 @@ export class SanctuaryView {
         y = 120 + Math.random() * (this.cssH - 250);
       }
       const ma = 0.65 + Math.random() * 0.35;
-      this.algae.push({ x, y, r: 22 + Math.random() * 34, alpha: ma, maxAlpha: ma, color: tones[i % tones.length] });
+      const r = 22 + Math.random() * 34;
+      const blobs = Array.from({ length: 7 + Math.floor(Math.random() * 6) }, () => {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.random() * r * 0.85;
+        return { dx: Math.cos(a) * d, dy: Math.sin(a) * d * 0.8, r: r * (0.16 + Math.random() * 0.26) };
+      });
+      this.algae.push({ x, y, r, alpha: ma, maxAlpha: ma, color: tones[i % tones.length], blobs });
     }
     this.updateScrubMeter();
   }
@@ -1419,7 +1467,7 @@ export class SanctuaryView {
     if (!show) return;
     const pct = this.cleanPercent();
     this.scrubBarEl.innerHTML = `
-      <span>🧽 Glass Cleanliness</span>
+      <span>🧽 ${this.algae.length ? 'Glass Cleanliness' : 'The glass is spotless'}</span>
       <div class="sanct-scrub-track"><i style="width:${pct}%"></i></div>
       <strong>${pct}%</strong>
     `;
@@ -1477,11 +1525,16 @@ export class SanctuaryView {
       hint.textContent = 'Click water to toss treats · Click eggs to warm & hatch · Click chest/bell decor!';
       this.renderTreatTray();
       this.trayEl.hidden = false;
-    } else if (this.tool === 'toy') {
-      hint.textContent = 'Click & drag through the water to swirl currents and blow bubble rings for your fish to play in!';
-      this.trayEl.hidden = true;
+    } else if (this.tool === 'lure') {
+      hint.textContent = this.pointerMouse
+        ? 'Lead the lure through the water. A creature that keeps close behind it for a moment learns to trust Kestrel. Shy puffcaps only come to a still lure.'
+        : 'Drag the lure through the water. A creature that keeps close behind it for a moment learns to trust Kestrel. Shy puffcaps only come to a still lure.';
+      this.renderLureTray();
+      this.trayEl.hidden = false;
     } else if (this.tool === 'scrub') {
-      hint.textContent = 'Hold & sweep your sponge over the algae biofilm until the glass reaches 100% Sparkling Clean!';
+      hint.textContent = this.algae.length
+        ? 'Hold & sweep the sponge over the algae. Scrub it to 100% and the water stays clean twice as long for 10 minutes.'
+        : 'The glass is clean. Algae grows back as the water gets dirty.';
       this.trayEl.hidden = true;
     } else if (this.tool === 'breed') {
       hint.textContent = this.breedFirstId !== null
@@ -1498,6 +1551,39 @@ export class SanctuaryView {
       this.trayEl.hidden = false;
     }
     this.updateScrubMeter();
+    hint.classList.add('flash');
+    window.clearTimeout(this.hintTimer);
+    this.hintTimer = window.setTimeout(() => hint.classList.remove('flash'), 5000);
+  }
+
+  /** The Play tool's tray: who knows Kestrel, and who has the energy to play. */
+  private renderLureTray(): void {
+    if (!this.save || this.activeTankId === null) return;
+    const here = creaturesIn(this.save, this.activeTankId).filter((c) => c.stage !== 'egg');
+    const knows = here.filter((c) => (c.bond ?? 0) >= KNOWS_KESTREL).length;
+    const ready = here.filter((c) => playWait(this.save!, c) <= 0).length;
+    this.trayEl.innerHTML = here.length
+      ? `<span class="sanct-lure-stat">♥ <b>${knows}</b> of ${here.length} know Kestrel</span><span class="sanct-lure-stat">🎣 <b>${ready}</b> ready to play</span>`
+      : '<div class="sanct-tray-empty">No one here to play with yet.</div>';
+  }
+
+  /** A creature chased the lure to the end: bond, a happy leap, and a word about it. */
+  private finishPlay(s: SwimFish): void {
+    this.chase.delete(s.data.id);
+    if (!this.save) return;
+    const res = playWith(this.save, s.data);
+    if (!res) return;
+    s.vy -= 140;
+    this.spawnPops(s.x, s.y - 14, 16, 0xffa6be);
+    this.spawnPops(s.x, s.y - 14, 8, 0xffe490);
+    this.hooks.onSound('pickup');
+    const name = creatureName(s.data);
+    this.hooks.onToast(res.knowsNow
+      ? `♥ ${name} knows Kestrel now! It's more content, and pairs from it get better odds of rare young.`
+      : `♥ ${name} played with the lure (trust ${Math.round(res.bond * 100)}%)`);
+    this.hooks.onSave();
+    if (this.tool === 'lure') this.renderLureTray();
+    if (this.selectedFishId === s.data.id) this.showInspector(s.data);
   }
 
   private renderDecorTray(): void {
@@ -1546,7 +1632,8 @@ export class SanctuaryView {
         <button type="button" class="sanct-insp-x" data-act="insp-close">✕</button>
       </div>
       <div class="sanct-insp-sub">${col}, ${pat}${tr.radiant ? ' · ✨ Radiant' : ''}${tr.choir ? ' · ✦ Choir-touched' : ''}</div>
-      <div class="sanct-insp-bars">Fed ${Math.round(c.fed * 100)}% · Comfort ${Math.round(c.comfort * 100)}%</div>
+      <div class="sanct-insp-bars">Fed ${Math.round(c.fed * 100)}% · Comfort ${Math.round(c.comfort * 100)}% · Trust ${Math.round((c.bond ?? 0) * 100)}%${(c.bond ?? 0) >= KNOWS_KESTREL ? ' ♥' : ''}</div>
+      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">${playWait(this.save, c) > 0 ? `Resting after play (${playWait(this.save, c)} s)` : 'Ready to play'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
       <div class="sanct-insp-btns">
         <button type="button" class="sanct-chip" data-act="treat">🍤 Hand-Feed Treat</button>
       </div>
@@ -1681,10 +1768,9 @@ export class SanctuaryView {
 
     window.addEventListener('pointermove', (e) => {
       if (!this.active) return;
+      this.pointerMouse = e.pointerType === 'mouse';
       const ex = e.clientX / this.zoom;
       const ey = e.clientY / this.zoom;
-      const vx = (ex - this.pointer.x) * 14 * this.zoom;
-      const vy = (ey - this.pointer.y) * 14 * this.zoom;
       this.pointer.px = this.pointer.x;
       this.pointer.py = this.pointer.y;
       this.pointer.x = ex;
@@ -1699,14 +1785,6 @@ export class SanctuaryView {
         this.draggingDecor.ny = y / Math.max(1, this.cssH);
         this.draggingDecor.view.position.set(x, y);
         this.draggingDecor.glow?.position.set(x, y);
-      } else if (this.pointer.down && this.tool === 'toy') {
-        // Swirl shimmering currents & blow rising bubble rings!
-        this.swirls.push({ x: ex, y: ey, vx: Math.max(-220, Math.min(220, vx)), vy: Math.max(-220, Math.min(220, vy)), life: 0.75 });
-        if (this.ringCooldown <= 0 && this.rings.length < 10) {
-          this.ringCooldown = 0.28;
-          this.rings.push({ x: ex, y: ey, r: 16, vy: -34, life: 4.5, max: 4.5 });
-          this.hooks.onSound('bubble');
-        }
       } else if (this.pointer.down && this.tool === 'scrub' && this.save && this.activeTankId !== null) {
         // PowerWash-style tactile glass-scrubbing minigame!
         let wiped = false;
@@ -1725,17 +1803,15 @@ export class SanctuaryView {
         if (wiped) {
           const pct = this.cleanPercent();
           const td = tankDataFor(this.save, this.activeTankId);
-          td.water = Math.max(td.water, pct / 100);
+          td.water = Math.max(td.water, this.scrubStartWater + (1 - this.scrubStartWater) * (pct / 100));
           this.spawnPops(ex, ey, 3, 0xe8fffc);
           this.updateScrubMeter();
           if (pct >= 100 && !this.scrubCelebrated) {
             this.scrubCelebrated = true;
             this.shineSweep = 1;
-            td.water = 1;
-            cleanTank(this.save, this.activeTankId);
-            for (const sw of this.swimmers) sw.data.comfort = Math.min(1, sw.data.comfort + 0.18);
+            sparkleTank(this.save, this.activeTankId);
             this.spawnPops(this.cssW * 0.5, this.cssH * 0.45, 28, 0xffe490);
-            this.hooks.onToast('✨ 100% Sparkling Clean! Your creatures love the crystal-clear water!');
+            this.hooks.onToast('✨ Sparkling clean! The water will stay clean twice as long for 10 minutes.');
             this.hooks.onSound('pickup');
           }
           this.hooks.onSave();
@@ -1772,6 +1848,8 @@ export class SanctuaryView {
       this.pointer.x = x;
       this.pointer.y = y;
       this.pointer.down = true;
+      this.pointer.active = true;
+      this.pointerMouse = e.pointerType === 'mouse';
 
       if (this.tool === 'decor') {
         // Pick up a placed decoration to drag it (right-click flips it!).
@@ -1875,12 +1953,7 @@ export class SanctuaryView {
         }
       }
 
-      if (this.tool === 'toy') {
-        this.rings.push({ x, y, r: 18, vy: -32, life: 4.8, max: 4.8 });
-        this.spawnPops(x, y, 6, 0xb8f8f0);
-        this.hooks.onSound('bubble');
-        return;
-      }
+      if (this.tool === 'lure') return;
       if (this.tool === 'scrub') {
         return;
       }
@@ -1959,6 +2032,12 @@ export class SanctuaryView {
     if (!this.active) return;
     this.syncTankContents(true);
     this.refreshHud();
+  }
+
+  /** The Hab Console picked a creature: ring it in the tank too. */
+  select(id: number | null): void {
+    if (!this.active) return;
+    this.selectedFishId = id;
   }
 
   /** Reflect whether the integrated Hab Console drawer is currently open. */
