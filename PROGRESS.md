@@ -11,6 +11,7 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
 - **Earth's props checked for white or odd outlines.** All 25 were dumped as the game keys them (a `propArt` test hook on `window.__fathom`) and looked at on magenta and on a dark ground:
   - their edges are clean, and the see-through windows (feeder hopper, mash tub, Hatchery globe) are meant to be;
   - the one fault was a pale patch in the filter vat's glass, keyed out as a hole. It now only clears big pockets (`BIG_POCKETS_ONLY`).
+- **Painted walls go without the drawn circuit line and pipe run** that used to run across every Earth wall (the paintings have their own pipes).
 - **Linnea's jar is ready for a painting:** `prop_jar` replaces the drawn jar upstairs in the hab once it's made. The prompt is in [europa-interiors.md](docs/art/prompts/europa-interiors.md), section 3.
 
 ### Europa's fittings blend into their rooms (Colin, Nov 29, 2026)

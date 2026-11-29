@@ -1236,11 +1236,12 @@ export class BaseHooks implements InteriorHooks {
       const dockWindow = this.ocean && r.kind === 'dock';
       const panoramicWall = this.ctx.panorama && (r.kind === 'dome' || r.kind === 'corridor' || r.kind === 'lab' || r.kind === 'workshop');
       const circuitY = f - (tankWindow ? 12 : 92);
-      if (!dockWindow && !panoramicWall) {
+      // (Painted walls have their own pipes and fittings: no drawn circuit line or conduit over them.)
+      if (!dockWindow && !panoramicWall && !painted) {
         circuit.rect(b.ox, circuitY, b.ow, 1.6).fill({ color: COL.gold, alpha: 0.55 });
         for (let x = b.ox + 40; x < b.ox + b.ow - 40; x += 150) trace(circuit, x, circuitY, 90, rand, tankWindow ? 0.18 : 0.45);
       }
-      if (conduit && f - ceil > 180) pipeRun(g, b.ox, b.ox + b.ow, ceil + 66, 3.5, DC.steel, DC.chrome, rand);
+      if (conduit && !painted && f - ceil > 180) pipeRun(g, b.ox, b.ox + b.ow, ceil + 66, 3.5, DC.steel, DC.chrome, rand);
       // Sleek recessed dark-iron ceiling trim when painted walls are active (else legacy grey girder).
       if (getPropArt().interior.wall_bulkhead) {
         g.rect(b.ox, ceil, b.ow, 5).fill({ color: 0x1a2224 });
