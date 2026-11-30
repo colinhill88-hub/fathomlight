@@ -8577,3 +8577,104 @@ summary:focus-visible {
 #station-panel .lab-queue .decode-all small {
   color: rgba(22, 29, 32, 0.6) !important;
 }
+#care-panel .tab.care-tile .tile-tag {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--m-accent);
+  pointer-events: none;
+}
+#care-panel .tab.care-tile {
+  position: relative;
+}
+/* ---- Field kit: Goals (Nov 30, 2026) ---- */
+.fk-goals h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 14px 0 8px;
+}
+.fk-goals h3 span {
+  color: var(--m-dim);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.fk-goal-note {
+  margin: 0 0 8px;
+  color: var(--m-dim);
+  font-size: 13px;
+}
+.fk-goal-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+}
+.fk-goal {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 10px;
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-radius-sm);
+  color: var(--m-dim);
+}
+.fk-goal b {
+  display: block;
+  font-weight: 600;
+  color: var(--m-dim);
+}
+.fk-goal small {
+  display: block;
+  margin-top: 2px;
+  color: var(--m-faint);
+}
+.fk-goal.done b {
+  color: var(--m-text);
+}
+.fk-goal.done small {
+  color: var(--m-dim);
+}
+.fk-goal-mark {
+  flex: 0 0 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--m-line-strong);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: #161d20;
+}
+.fk-goal.done .fk-goal-mark {
+  background: var(--m-good);
+  border-color: var(--m-good);
+}
+/* ---- Text size (Nov 30, 2026): the interface scales as a whole; the game world doesn't. ---- */
+#hud,
+#watch-wrap,
+#toasts,
+#banner,
+#hint,
+#ctl-helper,
+#care-panel,
+#dock-panel,
+#station-panel,
+#field-kit .fk-card,
+#petrel-panel .pw-card,
+#europa-panel .pw-card,
+#exchange-panel .ex-card,
+#zone-map .zm-card,
+#read-panel .read-card,
+#pause-menu .pause-card,
+#save-code .code-card,
+.title-card,
+#sanctuary-hud,
+#coldtank-hud,
+#creature-card,
+#build-ui {
+  zoom: var(--ui-zoom, 1);
+}

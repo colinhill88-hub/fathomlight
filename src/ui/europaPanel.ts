@@ -1,4 +1,4 @@
-import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, COIL_KG, HOME_RECIPES, goodAtHab, goodKg, goodName, homeKg, type HomeGood, type HomeGoods, PRODUCT, PRODUCTS, WARM_FEED_COST, warmSize, warmLevel, type ProductId, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
+import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, canStand, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, COIL_KG, HOME_RECIPES, goodAtHab, goodKg, goodName, homeKg, type HomeGood, type HomeGoods, PRODUCT, PRODUCTS, WARM_FEED_COST, warmSize, warmLevel, type ProductId, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { europaArtUrl } from '../art/europaArt';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
@@ -67,6 +67,8 @@ export class EuropaPanel {
   private draft: Partial<Record<MaterialId, number>> = {};
   /** Phase 6 (Nov 29, 2026): copper coils in the next order, which way the pod is being loaded, and the load for home. */
   private draftCoils = 0;
+  /** Send the next order as a standing order (biggest pod only). */
+  private repeat = false;
   private homeward = false;
   private homeDraft: HomeGoods = {};
   /** The base piece chosen in the planner, waiting for a cell. */
@@ -106,8 +108,17 @@ export class EuropaPanel {
         if (this.deps.placeBase(this.picked, Number(b.dataset.x), Number(b.dataset.y))) this.picked = null;
       }
       if (b.dataset.eu === 'more' || b.dataset.eu === 'less') this.adjust(b.dataset.id as MaterialId, b.dataset.eu === 'more' ? 1 : -1);
+      if (b.dataset.eu === 'repeat') this.repeat = !this.repeat;
+      if (b.dataset.eu === 'stoprepeat') {
+        const sp = this.deps.save().europa?.supply;
+        if (sp) delete sp.standing;
+      }
       if (b.dataset.eu === 'send') {
+        const order = { ...this.draft };
         this.deps.sendPod(this.draft, this.draftCoils);
+        const sp = this.deps.save().europa?.supply;
+        // Late-game automation: a standing order, sent again each time the pod lands.
+        if (sp?.pod && this.repeat && canStand(this.deps.save()) && Object.keys(order).length) sp.standing = order;
         if (this.deps.save().europa?.supply?.pod) {
           this.draft = {};
           this.draftCoils = 0;
@@ -238,7 +249,7 @@ export class EuropaPanel {
     const cold = Math.round(tankChill(save) * 100);
     const care = all.length
       ? `<p class="pw-why">Fed ${fed}% · cold ${cold}%. Content creatures (fed, cold, and with one of their kind: two of the three) grow fast, make materials and breed.</p>
-        <div class="pw-recipe">${costText(save, FEED_COST)}<button type="button" class="eu-btn" data-eu="feed" ${canAfford(save, FEED_COST) ? '' : 'disabled'}>Feed</button>${costText(save, CHILL_COST)}<button type="button" class="eu-btn" data-eu="chill" ${canAfford(save, CHILL_COST) ? '' : 'disabled'}>Chill</button></div>`
+        <div class="pw-recipe">${costText(save, FEED_COST)}<button type="button" class="eu-btn" data-eu="feed" ${canAfford(save, FEED_COST) ? '' : 'disabled'}>Feed</button>${costText(save, CHILL_COST)}<button type="button" class="eu-btn" data-eu="chill" ${canAfford(save, CHILL_COST) ? '' : 'disabled'}>Chill</button></div>${save.europa?.built.includes('bigtank') ? '<p class="pw-why">The extension’s feeder and chiller tend the tank from the hab’s stores whenever it runs low.</p>' : ''}`
       : '';
     return `<li class="pw-stage now">
       <div class="pw-stage-head"><strong>Cold tank <span class="pw-code">CT-1</span></strong><span class="pw-parts">${all.length} of ${tankSize(save)}</span></div>${care}
@@ -341,7 +352,7 @@ export class EuropaPanel {
         body = `<p class="pw-why">The pod is going home to Earth with ${esc(what)}: it lands on the Petrel’s platform in ${clock}, and comes back empty.</p>`;
       } else {
         const what = [...(Object.entries(pod.items) as [MaterialId, number][]).map(([k, n]) => `${n} ${MATERIALS[k].plural.toLowerCase()}`), ...(pod.coils ? [`${pod.coils} copper coil${pod.coils > 1 ? 's' : ''}`] : [])].join(', ');
-        body = `<p class="pw-why">The pod is on its way with ${esc(what)}: it drops down the bore shaft in ${clock}.</p>`;
+        body = `<p class="pw-why">The pod is on its way with ${esc(what)}: it drops down the bore shaft in ${clock}.${sp?.standing ? ' It is a standing order: the same goes out again each time the pod lands.' : ''}</p>${sp?.standing ? '<div class="pw-recipe"><button type="button" class="eu-btn" data-eu="stoprepeat">Stop repeating</button></div>' : ''}`;
       }
     } else if (this.homeward) {
       // Phase 6: Europa's goods for the Petrel works on Earth (two new recipes there).
@@ -390,6 +401,7 @@ export class EuropaPanel {
       body = `<p class="pw-why">A cargo pod shuttles on its own between the Petrel's platform and the hab. Choose what it brings from the base's storage on Earth: it lands ${POD_FLIGHT / 60} minutes after you send for it.</p>
         ${rows}${none}
         ${coilRow}
+        ${canStand(save) ? `<div class="pw-recipe"><button type="button" class="eu-pick${this.repeat ? ' on' : ''}" data-eu="repeat" aria-pressed="${this.repeat}">Repeat this order each time the pod lands</button></div>` : ''}
         <div class="pw-recipe"><span class="pw-mat">${(used + this.draftCoils * COIL_KG).toFixed(1).replace(/\.0$/, '')} of ${cap} kg</span><button type="button" class="eu-btn" data-eu="send" ${used + this.draftCoils > 0 ? '' : 'disabled'}>Send the pod</button></div>`;
     }
     const nextLv = SUPPLY_LEVELS[level];

@@ -490,6 +490,8 @@ export interface SaveData {
   labQueue?: BlueprintId[];
   /** Build all (Nov 30, 2026): gear waiting for a free Workshop, in order. Each is paid for as it starts. */
   shopQueue?: GearId[];
+  /** Goals and achievements announced so far (src/game/achievements.ts), in the order earned. */
+  achieved?: string[];
   /** The old survey boom gate in the notch of the east cliff, opened from the kelp forest side. */
   boomOpen: boolean;
   /** Milestone 7 part 2: lumen moss set on the black chamber's brackets, the kelp wall cut, and air relays. */
@@ -711,6 +713,7 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
       jobs: d.jobs && typeof d.jobs === 'object' ? d.jobs : {},
       labQueue: Array.isArray(d.labQueue) ? d.labQueue.filter((x: unknown) => typeof x === 'string') : undefined,
       shopQueue: Array.isArray(d.shopQueue) ? d.shopQueue.filter((x: unknown) => typeof x === 'string') : undefined,
+      achieved: Array.isArray(d.achieved) ? d.achieved.filter((x: unknown) => typeof x === 'string') : undefined,
       boomOpen: d.boomOpen === true,
       brackets: [0, 1, 2, 3].map((i) => Array.isArray(d.brackets) && d.brackets[i] === true),
       kelpCut: d.kelpCut === true,
@@ -1060,6 +1063,8 @@ function cleanSupply(v: unknown): import('./europa').SupplyData | undefined {
           }
         : undefined,
     cargo: items(o.cargo),
+    // Late-game automation: a standing order, kept only when there is one.
+    ...(Object.keys(items(o.standing)).length ? { standing: items(o.standing) } : {}),
   };
 }
 

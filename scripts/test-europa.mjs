@@ -919,6 +919,43 @@ export async function runEuropaChecks(server) {
     E.arrive(s);
     assert.equal(E.linneaEuropa(s).length, 2);
   }
+
+  // ---- Late-game automation (Nov 30, 2026): the tank extension tends the tank; standing pod orders ----
+  {
+    const s = fresh();
+    const e = E.europaOf(s);
+    const t = E.coldTankOf(s);
+    t.creatures.push({ id: 1, species: 'moth', born: 0, lastMake: 0 });
+    e.stores.frond = 5;
+    e.stores.rime = 5;
+    s.playSeconds = E.FEED_LASTS * 0.9;
+    t.fedAt = 0;
+    t.chillAt = s.playSeconds - E.CHILL_LASTS * 0.8;
+    assert.deepEqual(E.autoTendTank(s), { fed: false, chilled: false }, 'No extension, no tending');
+    e.built.push('bigtank');
+    assert.deepEqual(E.autoTendTank(s), { fed: true, chilled: true }, 'The extension feeds and chills when low');
+    assert.equal(e.stores.frond, 4);
+    assert.equal(e.stores.rime, 4);
+    assert.deepEqual(E.autoTendTank(s), { fed: false, chilled: false }, 'Not again while topped up');
+    // Standing orders: only at the biggest pod; sent again when the pod lands, while Earth has it.
+    const sp = E.supplyOf(s);
+    s.stored.copper = 10;
+    assert.equal(E.canStand(s), false);
+    sp.level = E.SUPPLY_LEVELS.length;
+    assert.equal(E.canStand(s), true);
+    assert.equal(E.sendPod(s, { copper: 3 }), null);
+    sp.standing = { copper: 3 };
+    s.playSeconds = sp.pod.arriveAt;
+    E.tickSupply(s);
+    assert.ok(sp.pod && sp.pod.items.copper === 3, 'The standing order goes out again');
+    assert.equal(s.stored.copper, 4);
+    s.playSeconds = sp.pod.arriveAt;
+    E.tickSupply(s);
+    s.playSeconds = sp.pod.arriveAt;
+    E.tickSupply(s);
+    assert.equal(sp.pod, undefined, 'It stops when Earth runs out');
+    assert.equal(sp.cargo.copper, 9);
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

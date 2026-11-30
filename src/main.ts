@@ -181,6 +181,7 @@ import {
   catchYoung,
   releaseToTank,
   tickColdTank,
+  autoTendTank,
   takeTray as takeColdTray,
   takeTrayOne,
   feedTank,
@@ -306,6 +307,7 @@ import { LinneaActor } from './world/linnea';
 import { LINNEA_TALK_RANGE, linneaGreeting, linneaPlan, markLinneaMet } from './game/linnea';
 import { LinneaSpeech } from './ui/linneaSpeech';
 import { gearReward, kitReward, major, moduleReward, notable, researchReward, tankReward } from './ui/rewardSpecs';
+import { checkAchievements } from './game/achievements';
 
 declare const __BUILD_ID__: string;
 
@@ -418,6 +420,8 @@ async function boot(): Promise<void> {
   if (keeperBeaten(save.corvina.engine) && !save.finds.includes('keepercore') && !save.blueprints.includes('rivet2') && !hasGear(save, 'rivet2')) {
     save.finds.push('keepercore');
   }
+  // Goals (Nov 30, 2026): a save from before goals existed records what it has already earned, quietly.
+  if (save.achieved === undefined) checkAchievements(save);
   if (BENCH) seedBenchSave(save);
 
   const visualMode = (flag: string, approved = 'painted') => (urlq.get(flag) ?? approved) === approved;
@@ -1992,6 +1996,32 @@ async function boot(): Promise<void> {
     },
   });
 
+  // Settings: text size (Nov 30, 2026). The whole interface scales (CSS zoom on its containers, by
+  // --ui-zoom), so layouts keep their shape. Saved on this device.
+  {
+    const KEY = 'fathomlight.textsize';
+    const apply = (v: string) => {
+      document.documentElement.style.setProperty('--ui-zoom', v);
+      for (const b of document.querySelectorAll<HTMLButtonElement>('[data-textsize]')) b.setAttribute('aria-checked', String(b.dataset.textsize === v));
+    };
+    let v = '1';
+    try {
+      v = localStorage.getItem(KEY) ?? '1';
+    } catch {
+      /* private mode: Normal */
+    }
+    apply(['1', '1.15', '1.3'].includes(v) ? v : '1');
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-textsize]'))
+      b.addEventListener('click', () => {
+        apply(b.dataset.textsize!);
+        try {
+          localStorage.setItem(KEY, b.dataset.textsize!);
+        } catch {
+          /* not saved */
+        }
+      });
+  }
+
   // Settings: one tap turns every graphics effect back to its default (they're saved per device,
   // so a switch turned off while comparing stays off). The game is saved, then reloads.
   document.getElementById('fx-reset')?.addEventListener('click', () => {
@@ -2296,6 +2326,12 @@ async function boot(): Promise<void> {
     if (build.active && (drone.welding || build.selected || build.selectedLine !== null) && Math.floor(time * 2) !== Math.floor((time - dt) * 2)) build.refresh();
 
     hud.setJar(jarText());
+
+    // ---- Goals and achievements (Nov 30, 2026): announce each once, a few times a second at most ----
+    if (Math.floor(time / 3) !== Math.floor((time - dt) / 3) && !intro.active) {
+      for (const g of checkAchievements(save))
+        hud.toast(`Goal reached: ${g.name}. ${g.line}`, 'big', { group: 'goal', item: g.name, summary: (it) => `Goals reached: ${it.join(', ')}` });
+    }
 
     // ---- Labs and Workshops (milestone 7) ----
     for (const ev of tickStations(save, layout, dt)) {
@@ -5939,7 +5975,12 @@ async function boot(): Promise<void> {
     }
     if (calf) persist();
 
-    // The cold tank, on the play clock.
+    // The cold tank, on the play clock. With the extension built, the hab tends it from its stores.
+    const tended = autoTendTank(save);
+    if (tended.fed || tended.chilled) {
+      hud.toast(`The hab ${tended.fed && tended.chilled ? 'fed and chilled' : tended.fed ? 'fed' : 'chilled'} the cold tank from its stores.`, 'item');
+      persist();
+    }
     const tank = tickColdTank(save);
     for (const sp of tank.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the cold tank has grown up: it will make materials now.`, 'item');
     for (const sp of tank.born) hud.toast(`New young in the cold tank: a ${EU_CREATURES[sp].name.toLowerCase()}.`, 'big');

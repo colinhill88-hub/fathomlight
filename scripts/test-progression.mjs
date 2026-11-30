@@ -657,6 +657,20 @@ try {
     assert.equal(sv.shopQueue, undefined);
   }
 
+  // ---- Goals and achievements (Nov 30, 2026) ----
+  {
+    const ach = await server.ssrLoadModule('/src/game/achievements.ts');
+    const sv = state.freshSave(0, 0);
+    assert.deepEqual(ach.checkAchievements(sv).map((a) => a.id), [], 'A fresh save has earned nothing');
+    sv.scans.push('forest');
+    const got = ach.checkAchievements(sv).map((a) => a.id);
+    assert.ok(got.includes('first-scan') && got.includes('forest'), `Scanning earns goals (${got})`);
+    assert.deepEqual(ach.checkAchievements(sv), [], 'Each is announced once');
+    assert.equal(new Set(ach.ACHIEVEMENTS.map((a) => a.id)).size, ach.ACHIEVEMENTS.length, 'Achievement ids are unique');
+    assert.equal(ach.afterSong(sv), false, 'The long-game goals wait for the ending');
+    for (const a of ach.ACHIEVEMENTS) assert.doesNotThrow(() => a.test(sv), `${a.id} can be tested on any save`);
+  }
+
   await runCreatureCareChecks(server);
   await runRarityChecks(server);
   // Beyond Earth: the Petrel.

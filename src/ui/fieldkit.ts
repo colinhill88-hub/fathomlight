@@ -16,6 +16,7 @@ import { allKept, creatureName } from '../game/creatures';
 import { COLOURS, PATTERNS, RARE_COLOUR, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
 import type { CreatureData, SpeciesId } from '../game/state';
 import { snapImg } from './creatureSnap';
+import { ACHIEVEMENTS, afterSong } from '../game/achievements';
 
 /*
  * Phase 15: the Field kit (I, the View button, or the kit button by the log).
@@ -68,7 +69,7 @@ export interface FieldKitDeps {
 
 export class FieldKit {
   private el: HTMLDivElement;
-  private tab: 'kit' | 'book' | 'collection' = 'kit';
+  private tab: 'kit' | 'book' | 'collection' | 'goals' = 'kit';
   /** Phase 20: the book's open page and chosen cell. */
   private page: SpeciesId = 'glowfin';
   private cell: { colour: number; pattern: number } | null = null;
@@ -98,7 +99,7 @@ export class FieldKit {
       }
       const act = b.dataset.act;
       if (act === 'close') this.close();
-      else if (act === 'kit' || act === 'collection' || act === 'book') {
+      else if (act === 'kit' || act === 'collection' || act === 'book' || act === 'goals') {
         this.tab = act;
         this.render();
       } else if (act === 'bk-page') {
@@ -215,7 +216,7 @@ export class FieldKit {
 
   private render(): void {
     const s = this.deps.save();
-    const body = this.tab === 'kit' ? this.kitTab(s) : this.tab === 'book' ? this.bookTab(s) : this.collectionTab(s);
+    const body = this.tab === 'kit' ? this.kitTab(s) : this.tab === 'book' ? this.bookTab(s) : this.tab === 'goals' ? this.goalsTab(s) : this.collectionTab(s);
     this.el.innerHTML = `<div class="fk-card">
       <header class="fk-head">
         <h2>Field kit</h2>
@@ -223,6 +224,7 @@ export class FieldKit {
           <button type="button" role="tab" data-act="kit" class="tab${this.tab === 'kit' ? ' on' : ''}" aria-selected="${this.tab === 'kit'}">Kit</button>
           <button type="button" role="tab" data-act="book" class="tab${this.tab === 'book' ? ' on' : ''}" aria-selected="${this.tab === 'book'}">Book</button>
           <button type="button" role="tab" data-act="collection" class="tab${this.tab === 'collection' ? ' on' : ''}" aria-selected="${this.tab === 'collection'}">Collection</button>
+          <button type="button" role="tab" data-act="goals" class="tab${this.tab === 'goals' ? ' on' : ''}" aria-selected="${this.tab === 'goals'}">Goals</button>
         </div>
         <button type="button" class="fk-close" data-act="close" aria-label="Close">✕</button>
       </header>
@@ -422,6 +424,24 @@ export class FieldKit {
         ${earned}
       </section>
     </div>`;
+  }
+
+  /** Goals (Nov 30, 2026): the story's beats, then the long game once the credits have rolled. */
+  private goalsTab(s: SaveData): string {
+    const got = new Set(s.achieved ?? []);
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const row = (a: (typeof ACHIEVEMENTS)[number]) =>
+      `<div class="fk-goal${got.has(a.id) ? ' done' : ''}"><span class="fk-goal-mark" aria-hidden="true">${got.has(a.id) ? '✓' : ''}</span><div><b>${esc(a.name)}</b><small>${esc(a.line)}</small></div></div>`;
+    const story = ACHIEVEMENTS.filter((a) => !a.after);
+    const after = ACHIEVEMENTS.filter((a) => a.after);
+    const n = (list: typeof ACHIEVEMENTS) => list.filter((a) => got.has(a.id)).length;
+    return `<section class="fk-goals">
+      <h3>The story <span>${n(story)} of ${story.length}</span></h3>
+      <div class="fk-goal-list">${story.map(row).join('')}</div>
+      ${afterSong(s)
+        ? `<h3>After the song <span>${n(after)} of ${after.length}</span></h3><p class="fk-goal-note">The ending is reached, but the sea is still full of things to raise and find.</p><div class="fk-goal-list">${after.map(row).join('')}</div>`
+        : ''}
+    </section>`;
   }
 
   private collectionTab(s: SaveData): string {

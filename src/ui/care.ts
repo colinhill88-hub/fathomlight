@@ -542,6 +542,11 @@ export class CareMode {
         const rareCls = tr.choir ? ' r-choir' : tr.heirloom ? ' r-heirloom' : tr.radiant ? ' r-radiant' : tier === 'rare' || tier === 'legendary' ? ' r-rare' : '';
         return `<button type="button" data-act="pick" data-id="${c.id}" class="tab care-tile${c.id === this.selected ? ' on' : ''}${c.sickness > 0.02 ? ' sick' : ''}${rareCls}">
           <span class="tile-pic">${snapImg(c.species, tr, 'tile-snap', c.stage, creatureName(c))}${happy ? `<i class="tile-ring">${happyRing(happy.value, 18)}</i>` : ''}</span>
+          ${(() => {
+            // Rarity in words as well as colour (Nov 30, 2026): for colour-blind players and dim screens.
+            const tag = tr.choir ? 'Choir' : tr.heirloom ? 'Heirloom' : tr.radiant ? 'Radiant' : tier === 'rare' || tier === 'legendary' ? 'Rare' : '';
+            return tag ? `<i class="tile-tag">${tag}</i>` : '';
+          })()}
           <span class="tile-name">${c.stage === 'egg' ? `${SPECIES[c.species].name} eggs` : creatureName(c)}</span>
           <small>${c.stage === 'egg' ? 'clutch' : `${SPECIES[c.species].name.toLowerCase()}${c.stage === 'young' ? ' · young' : ''}`}</small>
         </button>`;
