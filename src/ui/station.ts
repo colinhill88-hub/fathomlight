@@ -1,7 +1,7 @@
 import { BaseLayout, isDone, pieceCode, Placed } from '../game/base';
 import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MaterialId, SaveData } from '../game/state';
-import { FINDS, GEAR, GEAR_ORDER, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, RESEARCH_ORDER, researchBlocker } from '../game/gear';
+import { decodableNow, FINDS, GEAR, GEAR_ORDER, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, queueAllResearch, RESEARCH, RESEARCH_ORDER, researchBlocker, startResearch } from '../game/gear';
 import { payCost } from '../game/creatures';
 import { haveFor, missingText } from '../game/sub';
 import { entry } from '../game/scanner';
@@ -55,6 +55,12 @@ export class StationMode {
       if (!el || (el as HTMLButtonElement).disabled) return;
       const act = el.dataset.act!;
       if (act === 'research') this.research(el.dataset.id!);
+      else if (act === 'decode-all') this.decodeAll();
+      else if (act === 'clear-queue') {
+        delete this.deps.save.labQueue;
+        this.deps.persist();
+        this.render(true);
+      }
       else if (act === 'make') this.make(el.dataset.id!);
       else if (act === 'cancel') this.cancel();
       else if (act === 'close') this.close();
@@ -119,9 +125,28 @@ export class StationMode {
     const why = researchBlocker(save, r);
     if (why) return this.deps.toast(why, 'warn');
     if (jobRunning(save, `research:${r.id}`)) return this.deps.toast('Another Lab is already decoding that', 'warn');
-    save.finds = save.finds.filter((f) => !r.finds.includes(f));
-    save.jobs[String(p.id)] = { id: `research:${r.id}`, progress: 0 };
+    startResearch(save, p, r.id);
+    if (save.labQueue) save.labQueue = save.labQueue.filter((q) => q !== r.id);
     this.deps.toast(`${pieceCode(layout, p)} is decoding the ${r.name.toLowerCase()} (about ${r.seconds} s, while it has power)`, 'big');
+    this.deps.persist();
+    this.render(true);
+  }
+
+  /**
+   * Decode all (Colin, Nov 30, 2026): queue every blueprint that can be decoded now. This Lab starts
+   * the first at once if it's free; free Labs take the rest in turn, each at its own time.
+   */
+  private decodeAll(): void {
+    const { save, layout } = this.deps;
+    const p = this.piece();
+    if (!p) return;
+    if (!layout.powered.has(p.id)) return this.deps.toast('The Lab needs power: join it to a current turbine', 'warn');
+    const added = queueAllResearch(save);
+    if (!added.length) return;
+    if (!jobOf(save, p) && save.labQueue?.length) startResearch(save, p, save.labQueue.shift()!);
+    if (save.labQueue && !save.labQueue.length) delete save.labQueue;
+    const mins = Math.ceil(added.reduce((t, id) => t + RESEARCH[id].seconds, 0) / 60);
+    this.deps.toast(`${added.length} blueprint${added.length === 1 ? '' : 's'} lined up: about ${mins} min of decoding, one after another`, 'big');
     this.deps.persist();
     this.render(true);
   }
@@ -207,6 +232,8 @@ export class StationMode {
           // Milestone 10: the trench's own blueprints stay hidden until you have scanned the trench.
           if (r.scans.includes('trench') && !save.scans.includes('trench')) return '';
           if (jobRunning(save, `research:${id}`)) return `<div class="mod"><div><b>${r.name}</b><small>Decoding now.</small></div></div>`;
+          const qi = save.labQueue?.indexOf(id) ?? -1;
+          if (qi >= 0) return `<div class="mod"><div><b>${r.name}</b><small>In the queue (${qi + 1} of ${save.labQueue!.length}).</small><div class="costs"><span class="cost">${r.seconds} s</span></div></div></div>`;
           const why = researchBlocker(save, r);
           const missingScans = r.scans.filter(scan => !save.scans.includes(scan)).map(scan => entry(scan)?.name ?? scan);
           const instructions = missingScans.length ? `Still need to scan ${missingScans.join(', ')}.` : why ?? r.text;
@@ -214,7 +241,14 @@ export class StationMode {
           return `<div class="mod"><div><b>${r.name}</b><small>${instructions}</small><div class="costs"><span class="cost">${r.seconds} s</span></div></div>
             <button type="button" class="act" data-act="research" data-id="${id}" ${why || busy || !powered ? 'disabled' : ''}>Decode</button></div>`;
         }).join('');
-        body += `<h3>Blueprints</h3>${rows}<p>More blueprints wait out in the deeper zones.</p>`;
+        // Decode all: shown when there's more than one to start, or one waiting while this Lab is busy.
+        const waiting = decodableNow(save).filter((id) => !save.labQueue?.includes(id));
+        const queued = save.labQueue?.length ?? 0;
+        const allBtn = powered && (waiting.length >= 2 || (waiting.length === 1 && !!j))
+          ? `<button type="button" class="act decode-all" data-act="decode-all">Decode all <small>${waiting.length}</small></button>`
+          : '';
+        const clearBtn = queued ? `<button type="button" class="act" data-act="clear-queue">Clear the queue <small>${queued}</small></button>` : '';
+        body += `<h3>Blueprints</h3>${allBtn || clearBtn ? `<div class="lab-queue">${allBtn}${clearBtn}</div>` : ''}${rows}<p>More blueprints wait out in the deeper zones.</p>`;
       } else {
         const rows = GEAR_ORDER.map((id) => {
           const g = GEAR[id];

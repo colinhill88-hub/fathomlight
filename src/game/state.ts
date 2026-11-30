@@ -486,6 +486,8 @@ export interface SaveData {
   blueprints: BlueprintId[];
   finds: FindId[];
   jobs: Record<string, StationJob>;
+  /** Decode all (Colin, Nov 30, 2026): blueprints waiting for a free Lab, in order. Each still takes its own time. */
+  labQueue?: BlueprintId[];
   /** The old survey boom gate in the notch of the east cliff, opened from the kelp forest side. */
   boomOpen: boolean;
   /** Milestone 7 part 2: lumen moss set on the black chamber's brackets, the kelp wall cut, and air relays. */
@@ -705,6 +707,7 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
       blueprints: Array.isArray(d.blueprints) ? d.blueprints : [],
       finds: Array.isArray(d.finds) ? d.finds : [],
       jobs: d.jobs && typeof d.jobs === 'object' ? d.jobs : {},
+      labQueue: Array.isArray(d.labQueue) ? d.labQueue.filter((x: unknown) => typeof x === 'string') : undefined,
       boomOpen: d.boomOpen === true,
       brackets: [0, 1, 2, 3].map((i) => Array.isArray(d.brackets) && d.brackets[i] === true),
       kelpCut: d.kelpCut === true,

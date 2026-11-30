@@ -568,6 +568,58 @@ try {
   }
 
   // Phases 20 and 21: the collection book, care, capacity, requests and restocking.
+  // ---- Decode all (Colin, Nov 30, 2026): queued blueprints take their own time, one after another ----
+  {
+    const g = await server.ssrLoadModule('/src/game/gear.ts');
+    const sv = state.freshSave(0, 0);
+    const pick = g.RESEARCH_ORDER.slice(0, 4);
+    sv.scans = [...new Set(pick.flatMap((id) => g.RESEARCH[id].scans))];
+    sv.finds = [...new Set(pick.flatMap((id) => g.RESEARCH[id].finds))];
+    const ready = g.decodableNow(sv);
+    assert.ok(ready.length >= 2, `Several blueprints ready to decode (${ready.length})`);
+    const lab = new BaseLayout([{ id: 1, kind: 'lab', gx: 0, gy: 0, rot: 0 }]);
+    lab.powered.add(1);
+    lab.powerRate = () => 1; // full power (no turbine in this test)
+    const added = g.queueAllResearch(sv);
+    assert.deepEqual(added, ready);
+    assert.deepEqual(g.queueAllResearch(sv), [], 'Queuing again adds nothing');
+    const total = ready.reduce((t, id) => t + g.RESEARCH[id].seconds, 0);
+    let t = 0;
+    const done = [];
+    while (done.length < ready.length && t < total * 3 + 60) {
+      for (const ev of g.tickStations(sv, lab, 0.5)) if (ev.type === 'decoded') done.push([ev.id, t]);
+      t += 0.5;
+    }
+    assert.deepEqual(done.map(([id]) => id), ready, 'One Lab decodes the queue in order');
+    assert.ok(t >= total - 1, `No time is skipped: ${t} s for ${total} s of decoding`);
+    assert.ok(t <= total + ready.length + 2, `And none is lost between jobs: ${t} s for ${total} s`);
+    assert.equal(sv.labQueue, undefined, 'The queue empties');
+    for (const id of ready) assert.ok(sv.blueprints.includes(id));
+    // Two Labs share the queue and work in parallel.
+    const sv2 = state.freshSave(0, 0);
+    sv2.scans = sv.scans.slice();
+    sv2.finds = [...new Set(pick.flatMap((id) => g.RESEARCH[id].finds))];
+    const two = new BaseLayout([{ id: 1, kind: 'lab', gx: 0, gy: 0, rot: 0 }, { id: 2, kind: 'lab', gx: 4, gy: 0, rot: 0 }]);
+    two.powered.add(1);
+    two.powered.add(2);
+    g.queueAllResearch(sv2);
+    g.tickStations(sv2, two, 0.1);
+    assert.equal(Object.keys(sv2.jobs).length, 2, 'Both Labs take a queued blueprint');
+    // An unpowered Lab doesn't pick anything up.
+    const sv3 = state.freshSave(0, 0);
+    sv3.scans = sv.scans.slice();
+    sv3.finds = [...new Set(pick.flatMap((id) => g.RESEARCH[id].finds))];
+    g.queueAllResearch(sv3);
+    g.tickStations(sv3, new BaseLayout([{ id: 1, kind: 'lab', gx: 0, gy: 0, rot: 0 }]), 1);
+    assert.equal(Object.keys(sv3.jobs).length, 0, 'No power, no decoding');
+    // The queue survives a save and load.
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    store.set('fathomlight.save.v1', JSON.stringify(sv3));
+    assert.deepEqual(state.loadSave(0, 0).data.labQueue, sv3.labQueue, 'The queue is saved');
+    delete globalThis.localStorage;
+  }
+
   await runCreatureCareChecks(server);
   await runRarityChecks(server);
   // Beyond Earth: the Petrel.

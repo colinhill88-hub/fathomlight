@@ -4,6 +4,10 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Decode all in the Lab (Colin, Nov 30, 2026)
+
+Colin found it tedious after the kelp forest and the trench to wait at the Lab and start each blueprint by hand. The Lab now has **Decode all**: it lines up every blueprint that can be decoded now (`queueAllResearch`), the Lab starts the first at once, and free powered Labs take the rest in order (`tickStations`). Each still takes its own time; nothing is faster. Several Labs share the queue and work in parallel. Queued blueprints show "In the queue (n of m)"; **Clear the queue** cancels the rest. The button shows when two or more are ready, or one while the Lab is busy. Saved in the optional `save.labQueue`. Rules in gear.ts (`startResearch`, `decodableNow`, `queueAllResearch`, `tidyQueue`); Node checks in `scripts/test-progression.mjs` (order, no time skipped or lost, two Labs in parallel, no power no decoding, the queue saves).
+
 ### Settings show what's on again, and a "Restore default graphics" button (Nov 30, 2026)
 
 After the minimal restyle, Colin's PC showed no zone paintings: the Settings buttons all looked the same, so a graphics switch turned off on that device (saved per device in `fathomlight.fx`) couldn't be seen. Turning **Zone backdrops** off reproduces his screenshot exactly. Fixed: the chosen Graphics preset and Control helper option, and every effect that is on, show a light fill; effects that are off are dim. A new **Restore default graphics** button (`#fx-reset`) saves the game, clears `fathomlight.fx` and reloads with every effect at its default.
