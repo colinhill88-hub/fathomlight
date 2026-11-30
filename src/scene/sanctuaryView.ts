@@ -67,7 +67,8 @@ export function tankZoom(cssW: number, cssH: number, touch: boolean): number {
 
 export interface SanctuaryHooks {
   onSave(): void;
-  onToast(msg: string): void;
+  /** A message; `merge` folds messages of one group that arrive together into one line (hud.toast). */
+  onToast(msg: string, merge?: { group: string; item: string; summary: (items: string[]) => string }): void;
   onSound(kind: 'feed' | 'pickup' | 'bubble' | 'ui'): void;
   onOpenClassic(tankId: number): void;
   onClose(): void;
@@ -1625,9 +1626,13 @@ export class SanctuaryView {
     this.spawnPops(s.x, s.y - 14, 8, 0xffe490);
     this.hooks.onSound('pickup');
     const name = creatureName(s.data);
-    this.hooks.onToast(res.knowsNow
-      ? `♥ ${name} knows Kestrel now! It's more content, and pairs from it get better odds of rare young.`
-      : `♥ ${name} played with the lure (trust ${Math.round(res.bond * 100)}%)`);
+    if (res.knowsNow) this.hooks.onToast(`♥ ${name} knows Kestrel now! It's more content, and pairs from it get better odds of rare young.`);
+    else
+      this.hooks.onToast(`♥ ${name} played with the lure (trust ${Math.round(res.bond * 100)}%)`, {
+        group: 'play',
+        item: name,
+        summary: (it) => `♥ ${it.slice(0, -1).join(', ')} and ${it[it.length - 1]} played with the lure`,
+      });
     this.hooks.onSave();
     if (this.tool === 'lure') this.renderLureTray();
     if (this.selectedFishId === s.data.id) this.showInspector(s.data);
@@ -1982,7 +1987,15 @@ export class SanctuaryView {
             td.out![dr.mat] = qty - 1;
             if (td.out![dr.mat]! <= 0) delete td.out![dr.mat];
             this.spawnPops(dr.x, dr.y, 14, 0xffe488);
-            this.hooks.onToast(`Collected +1 ${MATERIALS[dr.mat].name} into base storage!`);
+            this.hooks.onToast(`Collected +1 ${MATERIALS[dr.mat].name} into base storage`, {
+              group: 'tank-drops',
+              item: MATERIALS[dr.mat].name,
+              summary: (it) => {
+                const n = new Map<string, number>();
+                for (const m of it) n.set(m, (n.get(m) ?? 0) + 1);
+                return `Collected ${[...n].map(([m, k]) => `+${k} ${m}`).join(', ')} into base storage`;
+              },
+            });
             this.hooks.onSound('pickup');
             this.hooks.onSave();
             this.syncTankContents(true);

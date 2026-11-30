@@ -1,7 +1,7 @@
 import { BaseLayout, isDone, pieceCode, Placed } from '../game/base';
 import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MaterialId, SaveData } from '../game/state';
-import { decodableNow, FINDS, GEAR, GEAR_ORDER, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, queueAllResearch, RESEARCH, RESEARCH_ORDER, researchBlocker, startResearch } from '../game/gear';
+import { buildableNow, decodableNow, FINDS, GEAR, GEAR_ORDER, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, queueAllGear, queueAllResearch, RESEARCH, RESEARCH_ORDER, researchBlocker, startQueuedGear, startResearch } from '../game/gear';
 import { payCost } from '../game/creatures';
 import { haveFor, missingText } from '../game/sub';
 import { entry } from '../game/scanner';
@@ -56,6 +56,12 @@ export class StationMode {
       const act = el.dataset.act!;
       if (act === 'research') this.research(el.dataset.id!);
       else if (act === 'decode-all') this.decodeAll();
+      else if (act === 'build-all') this.buildAll();
+      else if (act === 'clear-shop') {
+        delete this.deps.save.shopQueue;
+        this.deps.persist();
+        this.render(true);
+      }
       else if (act === 'clear-queue') {
         delete this.deps.save.labQueue;
         this.deps.persist();
@@ -151,6 +157,22 @@ export class StationMode {
     this.render(true);
   }
 
+  /** Build all (Nov 30, 2026): queue every piece of gear that can be built; each is paid for as it starts. */
+  private buildAll(): void {
+    const { save, layout } = this.deps;
+    const p = this.piece();
+    if (!p) return;
+    if (!layout.powered.has(p.id)) return this.deps.toast('The Workshop needs power: join it to a current turbine', 'warn');
+    const added = queueAllGear(save);
+    if (!added.length) return;
+    if (!jobOf(save, p)) startQueuedGear(save, p);
+    this.deps.refreshInventory();
+    const mins = Math.ceil(added.reduce((t, id) => t + GEAR[id].seconds, 0) / 60);
+    this.deps.toast(`${added.length} piece${added.length === 1 ? '' : 's'} of gear lined up: about ${mins} min of building. Each is paid for as it starts.`, 'big');
+    this.deps.persist();
+    this.render(true);
+  }
+
   private make(id: string): void {
     const { save, layout } = this.deps;
     const p = this.piece();
@@ -163,6 +185,7 @@ export class StationMode {
     if (jobRunning(save, `build:${g.id}`)) return this.deps.toast('Another Workshop is already building that', 'warn');
     if (!payCost(save, g.cost)) return this.deps.toast(`The ${g.name.toLowerCase()} still needs ${missingText(save, g.cost)}`, 'warn');
     save.jobs[String(p.id)] = { id: `build:${g.id}`, progress: 0 };
+    if (save.shopQueue) save.shopQueue = save.shopQueue.filter((q) => q !== g.id);
     this.deps.refreshInventory();
     this.deps.toast(`${pieceCode(layout, p)} is building the ${g.name.toLowerCase()} ${g.code} (about ${g.seconds} s)`, 'big');
     this.deps.persist();
@@ -256,6 +279,10 @@ export class StationMode {
           if (!save.blueprints.includes(g.blueprint) && id !== 'light') return '';
           const known = save.blueprints.includes(g.blueprint);
           const busy = !!j || jobRunning(save, `build:${id}`);
+          if (jobRunning(save, `build:${id}`)) return `<div class="mod"><div><b>${g.name} ${g.code}</b><small>Building now.</small></div></div>`;
+          const si = save.shopQueue?.indexOf(id) ?? -1;
+          if (si >= 0)
+            return `<div class="mod"><div><b>${g.name} ${g.code}</b><small>In the queue (${si + 1} of ${save.shopQueue!.length})${haveFor(save, g.cost) ? '' : `: waiting for ${missingText(save, g.cost)}`}.</small><div class="costs">${costChips(save, g.cost)}<span class="cost">${g.seconds} s</span></div></div></div>`;
           const block = known ? gearBlocker(save, id) : null;
           const ok = known && !block && haveFor(save, g.cost) && powered && !busy;
           const carried = id === 'relay' ? save.relayKits : id === 'tankkit' ? save.tankKits ?? 0 : id === 'displaykit' ? save.displayKits ?? 0 : 0;
@@ -264,7 +291,14 @@ export class StationMode {
             known ? `<div class="costs">${costChips(save, g.cost)}<span class="cost">${g.seconds} s</span></div>` : ''
           }</div><button type="button" class="act" data-act="make" data-id="${id}" ${ok ? '' : 'disabled'}>Build</button></div>`;
         }).join('');
-        body += `<h3>Gear</h3>${rows}`;
+        // Build all: shown when there's more than one to start, or one waiting while this Workshop is busy.
+        const waiting = buildableNow(save).filter((id) => !save.shopQueue?.includes(id));
+        const queued = save.shopQueue?.length ?? 0;
+        const allBtn = powered && (waiting.length >= 2 || (waiting.length === 1 && !!j))
+          ? `<button type="button" class="act decode-all" data-act="build-all">Build all <small>${waiting.length}</small></button>`
+          : '';
+        const clearBtn = queued ? `<button type="button" class="act" data-act="clear-shop">Clear the queue <small>${queued}</small></button>` : '';
+        body += `<h3>Gear</h3>${allBtn || clearBtn ? `<div class="lab-queue">${allBtn}${clearBtn}</div>` : ''}${rows}`;
       }
       if (!powered) body += '<p class="why">No power: join it to a current turbine to work.</p>';
       else if (layout.powerRate(p.id) < 1) body += `<p class="why">Short of power: the base draws more than it makes, so this ${lab ? 'Lab' : 'Workshop'} works at ${Math.round(layout.powerRate(p.id) * 100)}% speed. Add a power source.</p>`;

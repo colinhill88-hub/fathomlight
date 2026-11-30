@@ -110,7 +110,7 @@ import {
 } from './world/terrain';
 import { DeepHunters } from './actors/deep';
 import { FULMAR_MAP, FULMAR_OPTS, fulmarLayout } from './interior/fulmar';
-import { hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
+import { bredWords, hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
 import { PETREL_STAGES, petrelScald, petrelStatus, tickPetrel } from './game/petrel';
 import { setSolidOverride } from './world/terrain';
 import {
@@ -779,7 +779,7 @@ async function boot(): Promise<void> {
       baseHooks?.syncTanks();
       persist();
     },
-    onToast: (msg) => hud.toast(msg),
+    onToast: (msg, merge) => hud.toast(msg, 'item', merge),
     onSound: (kind) => {
       if (kind === 'pickup') sound.find('bag');
       else if (kind === 'feed') sound.toast('item');
@@ -1032,13 +1032,13 @@ async function boot(): Promise<void> {
   });
   {
     const toast = hud.toast.bind(hud);
-    hud.toast = (text, kind = 'item') => {
+    hud.toast = (text, kind = 'item', merge) => {
       // While a major card holds the screen, its notices wait until it closes (warnings don't).
       if (reward.holding && kind !== 'warn') {
-        reward.whenClear(() => toast(text, kind));
+        reward.whenClear(() => toast(text, kind, merge));
         return;
       }
-      toast(text, kind);
+      toast(text, kind, merge);
       // A reward's own sting already covers the "big" chime.
       if (!(reward.busy && kind === 'big')) sound.toast(kind);
     };
@@ -2301,6 +2301,10 @@ async function boot(): Promise<void> {
     for (const ev of tickStations(save, layout, dt)) {
       // Decode all: a Lab picking up the next queued blueprint needs no fanfare (its finish gets one).
       if (ev.type === 'queued-start') continue;
+      if (ev.type === 'queued-build') {
+        hud.refreshInventory?.();
+        continue;
+      }
       drone.cheer();
       if (ev.type === 'decoded') {
         grant(researchReward(RESEARCH[ev.id].name, PIECE_BLUEPRINTS[ev.id] ? 'A new build card is ready in build mode.' : (OTHER_BLUEPRINTS[ev.id] ?? 'Ready to build in a Workshop.')));
@@ -2309,6 +2313,7 @@ async function boot(): Promise<void> {
             PIECE_BLUEPRINTS[ev.id] ? 'Its build card is in build mode now.' : (OTHER_BLUEPRINTS[ev.id] ?? 'Build it in a Workshop.')
           }`,
           'big',
+          { group: 'decoded', item: RESEARCH[ev.id].name.replace(/ blueprint$/i, ''), summary: (it) => `${it.length} blueprints decoded: ${it.join(', ')}. New build cards are in build mode; gear plans go to a Workshop.` },
         );
         if (!layout.pieces.some((p) => p.kind === 'workshop'))
           setTimeout(() => hud.toast('A Workshop (build card 11) builds gear from blueprints. It takes hull plating from the plate press.', 'big'), 2600);
@@ -2334,6 +2339,7 @@ async function boot(): Promise<void> {
                       ? `${g.name} ${g.code} built and strapped to your forearm! Hold Shoot to fire automatic bursts of heavier, faster rivets — built for the deeper decks of the Fulmar.`
                       : `${g.name} ${g.code} built!`,
           'big',
+          { group: 'built', item: `${g.name} ${g.code}`, summary: (it) => `${it.length} pieces of gear built: ${it.join(', ')}. Check the Field kit for what each one opens.` },
         );
       }
       persist();
@@ -4006,6 +4012,12 @@ async function boot(): Promise<void> {
           drone.cheer();
           grant(notable('fragment', 'Signal found', 'Pattern spool', 'A Signal array could read it.', 'choir'));
           hud.toast(text, 'big');
+          // Streamlining (Colin, Nov 30, 2026): the deepest spools need patterns bred at the base, and a
+          // round of breeding takes over half an hour. Say so with the first spool, not when the array asks.
+          if (!save.tips.includes('breed-early') && bredWords(save) < 2) {
+            save.tips.push('breed-early');
+            setTimeout(() => hud.toast('The deepest spools only answer to glow patterns your base has bred itself, and a round of breeding takes over half an hour. Start now: pick a pair with Pair & breed in the Grand Sanctuary tank.', 'big'), 4200);
+          }
         },
       });
       if (!save.signals.found.includes('sig1') && near({ x: TR_BUOY.x, y: groundY(TR_BUOY.x) - 40 }, 130))

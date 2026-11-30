@@ -4,6 +4,13 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Build all, an early nudge to breed, and fewer repeated messages (Colin, Nov 30, 2026)
+
+- **Build all in the Workshop** (`queueAllGear`, `buildableNow`, `startQueuedGear` in gear.ts; `save.shopQueue`). Like Decode all: every piece of gear that can be built is lined up, and free powered Workshops take them in order. Each is **paid for as it starts**, so materials aren't locked up, and gear you can't afford yet waits ("waiting for …") while the next affordable one goes ahead. Each keeps its own time. Kits (built again and again) are left out. The gear being built now reads "Building now."
+- **Breed early for the trench.** With the first pattern spool, a message says the deepest spools need patterns bred at the base and that a round takes over half an hour, so start pairing now (tip `breed-early`). Linnea adds the same nudge at the trench rim while no creature has been bred yet.
+- **Fewer repeated messages** (`hud.toast`): an identical message already showing gets a count (×2) instead of a copy, and messages of one group that arrive together merge into one line: blueprints decoded, gear built, creatures playing with the lure, and material drops collected in the tank.
+- Node checks for Build all in `scripts/test-progression.mjs` (paid at start, each keeps its time, unaffordable gear waits, starts once the materials are in).
+
 ### Decode all in the Lab (Colin, Nov 30, 2026)
 
 Colin found it tedious after the kelp forest and the trench to wait at the Lab and start each blueprint by hand. The Lab now has **Decode all**: it lines up every blueprint that can be decoded now (`queueAllResearch`), the Lab starts the first at once, and free powered Labs take the rest in order (`tickStations`). Each still takes its own time; nothing is faster. Several Labs share the queue and work in parallel. Queued blueprints show "In the queue (n of m)"; **Clear the queue** cancels the rest. The button shows when two or more are ready, or one while the Lab is busy. Saved in the optional `save.labQueue`. Rules in gear.ts (`startResearch`, `decodableNow`, `queueAllResearch`, `tidyQueue`); Node checks in `scripts/test-progression.mjs` (order, no time skipped or lost, two Labs in parallel, no power no decoding, the queue saves).

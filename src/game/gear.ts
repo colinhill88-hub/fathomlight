@@ -1,5 +1,5 @@
 import { BaseLayout, isDone, Placed } from './base';
-import type { BlueprintId, FindId, GearId, MaterialId, SaveData, StationJob } from './state';
+import { MATERIAL_ORDER, type BlueprintId, type FindId, type GearId, type MaterialId, type SaveData, type StationJob } from './state';
 
 /**
  * Milestone 7: the first gear gate. No drawing here, just the rules.
@@ -631,7 +631,61 @@ function tidyQueue(save: SaveData): void {
   if (!save.labQueue.length) delete save.labQueue;
 }
 
-export type StationEvent = { type: 'decoded'; id: BlueprintId; piece: Placed } | { type: 'built'; id: GearId; piece: Placed } | { type: 'queued-start'; id: BlueprintId; piece: Placed };
+/** Pay a cost from the dive bag first, then storage (as payCost in creatures.ts). False, and nothing taken, if short. */
+function payGear(save: SaveData, cost: Partial<Record<MaterialId, number>>): boolean {
+  for (const k of MATERIAL_ORDER) if (save.bag[k] + save.stored[k] < (cost[k] ?? 0)) return false;
+  for (const k of MATERIAL_ORDER) {
+    let need = cost[k] ?? 0;
+    const fromBag = Math.min(need, save.bag[k]);
+    save.bag[k] -= fromBag;
+    need -= fromBag;
+    save.stored[k] -= need;
+  }
+  return true;
+}
+
+/** Gear a Workshop could build: its blueprint is decoded, it isn't owned (kits excepted), nothing blocks it, and no Workshop is on it. */
+export function buildableNow(save: SaveData): GearId[] {
+  return GEAR_ORDER.filter((id) => {
+    const g = GEAR[id];
+    if (KIT_GEAR.includes(id)) return false;
+    if (save.gear.includes(id) || !save.blueprints.includes(g.blueprint)) return false;
+    return !gearBlocker(save, id) && !jobRunning(save, `build:${id}`);
+  });
+}
+
+/**
+ * Build all (Colin, Nov 30, 2026): queue every piece of gear that can be built. Free, powered
+ * Workshops take them in order (tickStations), paying for each as it starts and taking the next
+ * one they can afford; each still takes its own time. Kits (built again and again) are left out.
+ */
+export function queueAllGear(save: SaveData): GearId[] {
+  const q = (save.shopQueue ??= []);
+  const add = buildableNow(save).filter((id) => !q.includes(id));
+  q.push(...add);
+  if (!q.length) delete save.shopQueue;
+  return add;
+}
+
+/** Start the first queued gear this Workshop can afford, paying for it. True if one started. */
+export function startQueuedGear(save: SaveData, p: Placed): GearId | null {
+  if (!save.shopQueue) return null;
+  save.shopQueue = save.shopQueue.filter((id) => GEAR[id] && !save.gear.includes(id) && !gearBlocker(save, id) && !jobRunning(save, `build:${id}`));
+  const i = save.shopQueue.findIndex((id) => MATERIAL_ORDER.every((k) => save.bag[k] + save.stored[k] >= (GEAR[id].cost[k] ?? 0)));
+  let started: GearId | null = null;
+  if (i >= 0) {
+    const id = save.shopQueue[i];
+    if (payGear(save, GEAR[id].cost)) {
+      save.shopQueue.splice(i, 1);
+      save.jobs[String(p.id)] = { id: `build:${id}`, progress: 0 };
+      started = id;
+    }
+  }
+  if (!save.shopQueue.length) delete save.shopQueue;
+  return started;
+}
+
+export type StationEvent = { type: 'decoded'; id: BlueprintId; piece: Placed } | { type: 'built'; id: GearId; piece: Placed } | { type: 'queued-start'; id: BlueprintId; piece: Placed } | { type: 'queued-build'; id: GearId; piece: Placed };
 
 /** Run the Labs and Workshops forward by dt seconds of play. */
 export function tickStations(save: SaveData, layout: BaseLayout, dt: number): StationEvent[] {
@@ -670,6 +724,15 @@ export function tickStations(save: SaveData, layout: BaseLayout, dt: number): St
       startResearch(save, p, next);
       ev.push({ type: 'queued-start', id: next, piece: p });
       tidyQueue(save);
+    }
+  }
+  // Build all: free, powered Workshops take the next queued gear they can afford.
+  if (save.shopQueue?.length) {
+    for (const p of layout.pieces) {
+      if (!save.shopQueue?.length) break;
+      if (p.kind !== 'workshop' || !isDone(p) || !layout.powered.has(p.id) || save.jobs[String(p.id)]) continue;
+      const id = startQueuedGear(save, p);
+      if (id) ev.push({ type: 'queued-build', id, piece: p });
     }
   }
   return ev;

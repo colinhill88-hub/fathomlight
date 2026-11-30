@@ -230,20 +230,59 @@ export class Hud {
     if (!this.logPanel.hidden) this.renderLog();
   }
 
-  toast(text: string, kind: 'item' | 'scan' | 'big' | 'warn' = 'item'): void {
+  /**
+   * A message at the top of the screen. Streamlining (Colin, Nov 30, 2026): an identical message
+   * already showing gets a count (×2) instead of a copy, and messages with the same `group` that
+   * arrive while one is showing merge into one line (`summary` of every item so far).
+   */
+  toast(
+    text: string,
+    kind: 'item' | 'scan' | 'big' | 'warn' = 'item',
+    merge?: { group: string; item: string; summary: (items: string[]) => string },
+  ): void {
+    const live = [...this.toasts.children].filter((c) => !c.classList.contains('fade')) as HTMLDivElement[];
+    const same = merge
+      ? live.find((c) => c.dataset.group === merge.group)
+      : live.find((c) => c.dataset.text === text);
+    if (same) {
+      if (merge) {
+        const items = [...JSON.parse(same.dataset.items ?? '[]'), merge.item] as string[];
+        same.dataset.items = JSON.stringify(items);
+        same.textContent = merge.summary(items);
+      } else {
+        const n = Number(same.dataset.count ?? '1') + 1;
+        same.dataset.count = String(n);
+        same.textContent = `${text} ×${n}`;
+      }
+      this.lifeToast(same, same.textContent ?? text, kind);
+      return;
+    }
     const el = document.createElement('div');
     el.className = `toast ${kind}`;
     el.textContent = text;
+    el.dataset.text = text;
+    if (merge) {
+      el.dataset.group = merge.group;
+      el.dataset.items = JSON.stringify([merge.item]);
+    }
     this.toasts.appendChild(el);
     while (this.toasts.children.length > 4) this.toasts.firstElementChild!.remove();
+    el.addEventListener('click', () => el.remove());
+    this.lifeToast(el, text, kind);
+  }
+
+  /** (Re)start a message's time on screen: longer messages stay longer, about a quarter of a second a word. */
+  private lifeToast(el: HTMLDivElement, text: string, kind: string): void {
     // After milestone 8 part 2 (Colin: messages vanished too fast): longer messages
     // stay longer, about a quarter of a second a word, and a tap dismisses one.
     const words = text.split(/\s+/).length;
     const base = kind === 'big' ? 4200 : kind === 'scan' ? 3200 : 2200;
     const life = Math.min(14000, Math.max(base, words * (kind === 'big' || kind === 'warn' ? 280 : 200)));
-    setTimeout(() => el.classList.add('fade'), life);
-    setTimeout(() => el.remove(), life + 700);
-    el.addEventListener('click', () => el.remove());
+    window.clearTimeout(Number(el.dataset.fadeT ?? 0));
+    window.clearTimeout(Number(el.dataset.goneT ?? 0));
+    el.classList.remove('fade');
+    el.dataset.fadeT = String(window.setTimeout(() => el.classList.add('fade'), life));
+    el.dataset.goneT = String(window.setTimeout(() => el.remove(), life + 700));
   }
 
   private readEl: HTMLDivElement | null = null;

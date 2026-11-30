@@ -1,5 +1,6 @@
 import type { SaveData } from './state';
 import { currentStage, missingKey } from './petrel';
+import { bredWords } from './signals';
 import { WORLD_X0 } from '../world/terrain';
 
 /**
@@ -124,7 +125,9 @@ export function linneaPlan(save: SaveData): LinneaPlan {
     const grownSnail = [save.jar, save.jar2].some((j) => j?.species === 'snail' && j.stage === 'grown');
     if (grownSnail)
       return { spot: 'rim', hint: 'rim-snail-ready', lines: ['Your snail looks hungry!', 'There\'s a mineral chimney sealing a crack by the vents. I bet it would love a nibble.'] };
-    return { spot: 'rim', hint: 'rim-chimney', lines: ['Down by the warm vents, a crack in the rock is sealed by a mineral chimney.', 'The little cinder snails graze on those. A grown one might clear it...'] };
+    // Streamlining (Nov 30, 2026): once a spool is in hand, a gentle nudge to start breeding early.
+    const breedEarly = save.signals.found.length > 0 && bredWords(save) < 2 && !save.creatures.some((c) => c.parents);
+    return { spot: 'rim', hint: 'rim-chimney', lines: ['Down by the warm vents, a crack in the rock is sealed by a mineral chimney.', 'The little cinder snails graze on those. A grown one might clear it...', ...(breedEarly ? ['Oh, and that spool! The deep ones want patterns your own babies make. Babies take a while, so pair some creatures soon.'] : [])] };
   }
   const resonReady = bp(save, 'resonator') || found(save, 'resonplans') || has(save, 'resonator') || save.signals.found.length >= 4;
   // 7. The trench floor outside the Fulmar, until her resonator plans and spools are found.
