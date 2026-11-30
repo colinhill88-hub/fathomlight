@@ -1992,6 +1992,14 @@ async function boot(): Promise<void> {
     },
   });
 
+  // Settings: one tap turns every graphics effect back to its default (they're saved per device,
+  // so a switch turned off while comparing stays off). The game is saved, then reloads.
+  document.getElementById('fx-reset')?.addEventListener('click', () => {
+    persist();
+    localStorage.removeItem('fathomlight.fx');
+    location.reload();
+  });
+
   // ---- Milestone 12: the title screen, the pause menu and moving a save ----
   const intro = new IntroCutscene();
   let introHoldingWorld = false;
