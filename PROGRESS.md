@@ -4,6 +4,22 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Finds on the map, words for rarity, goals, Steam basics, and fewer Europa chores (Colin, Nov 30, 2026)
+
+- **The zone map marks unfinished places** (`FIND_SITE`, `findLeft` in `src/ui/zonemap.ts`): a ring and "· N to find" beside each known site that still holds data finds (not carried, and their blueprint not decoded or decoding). Finds inside a wreck are counted at the wreck. A new site marker for the trench probe.
+- **Rarity in words, not only colour:** the console's creature tiles carry a small Rare / Radiant / Heirloom / Choir tag (the tank's card and the book already used words).
+- **Goals and achievements** (`src/game/achievements.ts`, Field kit → **Goals**): 14 story beats, then 9 "after the song" goals for the long game once the ending is reached (a full book page, the whole book, 12 bred patterns, a five-star tank, radiant, heirloom and Choir-touched creatures, ten creatures that know Kestrel, every piece of gear). Read from the save; `save.achieved` records which were announced (a save from before goals records what it already has, quietly). Ids are stable for Steam later. A "Goal reached" message merges when several land together.
+- **Steam basics:** PlayStation pads show ✕ ○ □ △ / L1 R1 (`notePad`, `PS_NAMES` in bindings.ts, from the pad's id); **Text size** in Settings (Normal, Large, Largest) scales the whole interface with CSS `zoom` on its containers (`--ui-zoom`, saved per device in `fathomlight.textsize`); floating labels and Linnea's bubble don't scale, so they stay on their targets.
+- **Fewer Europa chores:** the **cold tank extension** (CT-2) now also has a feeder and chiller: the hab feeds and chills the tank from its stores when either runs low (`autoTendTank`). With the **biggest pod**, an order can be set to **repeat each time the pod lands** (`SupplyData.standing`, `canStand`; "Stop repeating" while one is set); it stops by itself when Earth runs out.
+- Checks: goals in `scripts/test-progression.mjs`; tending and standing orders in `scripts/test-europa.mjs`.
+
+### Build all, an early nudge to breed, and fewer repeated messages (Colin, Nov 30, 2026)
+
+- **Build all in the Workshop** (`queueAllGear`, `buildableNow`, `startQueuedGear` in gear.ts; `save.shopQueue`). Like Decode all: every piece of gear that can be built is lined up, and free powered Workshops take them in order. Each is **paid for as it starts**, so materials aren't locked up, and gear you can't afford yet waits ("waiting for …") while the next affordable one goes ahead. Each keeps its own time. Kits (built again and again) are left out. The gear being built now reads "Building now."
+- **Breed early for the trench.** With the first pattern spool, a message says the deepest spools need patterns bred at the base and that a round takes over half an hour, so start pairing now (tip `breed-early`). Linnea adds the same nudge at the trench rim while no creature has been bred yet.
+- **Fewer repeated messages** (`hud.toast`): an identical message already showing gets a count (×2) instead of a copy, and messages of one group that arrive together merge into one line: blueprints decoded, gear built, creatures playing with the lure, and material drops collected in the tank.
+- Node checks for Build all in `scripts/test-progression.mjs` (paid at start, each keeps its time, unaffordable gear waits, starts once the materials are in).
+
 ### Decode all in the Lab (Colin, Nov 30, 2026)
 
 Colin found it tedious after the kelp forest and the trench to wait at the Lab and start each blueprint by hand. The Lab now has **Decode all**: it lines up every blueprint that can be decoded now (`queueAllResearch`), the Lab starts the first at once, and free powered Labs take the rest in order (`tickStations`). Each still takes its own time; nothing is faster. Several Labs share the queue and work in parallel. Queued blueprints show "In the queue (n of m)"; **Clear the queue** cancels the rest. The button shows when two or more are ready, or one while the Lab is busy. Saved in the optional `save.labQueue`. Rules in gear.ts (`startResearch`, `decodableNow`, `queueAllResearch`, `tidyQueue`); Node checks in `scripts/test-progression.mjs` (order, no time skipped or lost, two Labs in parallel, no power no decoding, the queue saves).

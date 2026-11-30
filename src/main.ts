@@ -110,7 +110,7 @@ import {
 } from './world/terrain';
 import { DeepHunters } from './actors/deep';
 import { FULMAR_MAP, FULMAR_OPTS, fulmarLayout } from './interior/fulmar';
-import { hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
+import { bredWords, hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
 import { PETREL_STAGES, petrelScald, petrelStatus, tickPetrel } from './game/petrel';
 import { setSolidOverride } from './world/terrain';
 import {
@@ -181,6 +181,7 @@ import {
   catchYoung,
   releaseToTank,
   tickColdTank,
+  autoTendTank,
   takeTray as takeColdTray,
   takeTrayOne,
   feedTank,
@@ -306,6 +307,7 @@ import { LinneaActor } from './world/linnea';
 import { LINNEA_TALK_RANGE, linneaGreeting, linneaPlan, markLinneaMet } from './game/linnea';
 import { LinneaSpeech } from './ui/linneaSpeech';
 import { gearReward, kitReward, major, moduleReward, notable, researchReward, tankReward } from './ui/rewardSpecs';
+import { checkAchievements } from './game/achievements';
 
 declare const __BUILD_ID__: string;
 
@@ -418,6 +420,8 @@ async function boot(): Promise<void> {
   if (keeperBeaten(save.corvina.engine) && !save.finds.includes('keepercore') && !save.blueprints.includes('rivet2') && !hasGear(save, 'rivet2')) {
     save.finds.push('keepercore');
   }
+  // Goals (Nov 30, 2026): a save from before goals existed records what it has already earned, quietly.
+  if (save.achieved === undefined) checkAchievements(save);
   if (BENCH) seedBenchSave(save);
 
   const visualMode = (flag: string, approved = 'painted') => (urlq.get(flag) ?? approved) === approved;
@@ -779,7 +783,7 @@ async function boot(): Promise<void> {
       baseHooks?.syncTanks();
       persist();
     },
-    onToast: (msg) => hud.toast(msg),
+    onToast: (msg, merge) => hud.toast(msg, 'item', merge),
     onSound: (kind) => {
       if (kind === 'pickup') sound.find('bag');
       else if (kind === 'feed') sound.toast('item');
@@ -1032,13 +1036,13 @@ async function boot(): Promise<void> {
   });
   {
     const toast = hud.toast.bind(hud);
-    hud.toast = (text, kind = 'item') => {
+    hud.toast = (text, kind = 'item', merge) => {
       // While a major card holds the screen, its notices wait until it closes (warnings don't).
       if (reward.holding && kind !== 'warn') {
-        reward.whenClear(() => toast(text, kind));
+        reward.whenClear(() => toast(text, kind, merge));
         return;
       }
-      toast(text, kind);
+      toast(text, kind, merge);
       // A reward's own sting already covers the "big" chime.
       if (!(reward.busy && kind === 'big')) sound.toast(kind);
     };
@@ -1992,6 +1996,32 @@ async function boot(): Promise<void> {
     },
   });
 
+  // Settings: text size (Nov 30, 2026). The whole interface scales (CSS zoom on its containers, by
+  // --ui-zoom), so layouts keep their shape. Saved on this device.
+  {
+    const KEY = 'fathomlight.textsize';
+    const apply = (v: string) => {
+      document.documentElement.style.setProperty('--ui-zoom', v);
+      for (const b of document.querySelectorAll<HTMLButtonElement>('[data-textsize]')) b.setAttribute('aria-checked', String(b.dataset.textsize === v));
+    };
+    let v = '1';
+    try {
+      v = localStorage.getItem(KEY) ?? '1';
+    } catch {
+      /* private mode: Normal */
+    }
+    apply(['1', '1.15', '1.3'].includes(v) ? v : '1');
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-textsize]'))
+      b.addEventListener('click', () => {
+        apply(b.dataset.textsize!);
+        try {
+          localStorage.setItem(KEY, b.dataset.textsize!);
+        } catch {
+          /* not saved */
+        }
+      });
+  }
+
   // Settings: one tap turns every graphics effect back to its default (they're saved per device,
   // so a switch turned off while comparing stays off). The game is saved, then reloads.
   document.getElementById('fx-reset')?.addEventListener('click', () => {
@@ -2297,10 +2327,20 @@ async function boot(): Promise<void> {
 
     hud.setJar(jarText());
 
+    // ---- Goals and achievements (Nov 30, 2026): announce each once, a few times a second at most ----
+    if (Math.floor(time / 3) !== Math.floor((time - dt) / 3) && !intro.active) {
+      for (const g of checkAchievements(save))
+        hud.toast(`Goal reached: ${g.name}. ${g.line}`, 'big', { group: 'goal', item: g.name, summary: (it) => `Goals reached: ${it.join(', ')}` });
+    }
+
     // ---- Labs and Workshops (milestone 7) ----
     for (const ev of tickStations(save, layout, dt)) {
       // Decode all: a Lab picking up the next queued blueprint needs no fanfare (its finish gets one).
       if (ev.type === 'queued-start') continue;
+      if (ev.type === 'queued-build') {
+        hud.refreshInventory?.();
+        continue;
+      }
       drone.cheer();
       if (ev.type === 'decoded') {
         grant(researchReward(RESEARCH[ev.id].name, PIECE_BLUEPRINTS[ev.id] ? 'A new build card is ready in build mode.' : (OTHER_BLUEPRINTS[ev.id] ?? 'Ready to build in a Workshop.')));
@@ -2309,6 +2349,7 @@ async function boot(): Promise<void> {
             PIECE_BLUEPRINTS[ev.id] ? 'Its build card is in build mode now.' : (OTHER_BLUEPRINTS[ev.id] ?? 'Build it in a Workshop.')
           }`,
           'big',
+          { group: 'decoded', item: RESEARCH[ev.id].name.replace(/ blueprint$/i, ''), summary: (it) => `${it.length} blueprints decoded: ${it.join(', ')}. New build cards are in build mode; gear plans go to a Workshop.` },
         );
         if (!layout.pieces.some((p) => p.kind === 'workshop'))
           setTimeout(() => hud.toast('A Workshop (build card 11) builds gear from blueprints. It takes hull plating from the plate press.', 'big'), 2600);
@@ -2334,6 +2375,7 @@ async function boot(): Promise<void> {
                       ? `${g.name} ${g.code} built and strapped to your forearm! Hold Shoot to fire automatic bursts of heavier, faster rivets — built for the deeper decks of the Fulmar.`
                       : `${g.name} ${g.code} built!`,
           'big',
+          { group: 'built', item: `${g.name} ${g.code}`, summary: (it) => `${it.length} pieces of gear built: ${it.join(', ')}. Check the Field kit for what each one opens.` },
         );
       }
       persist();
@@ -4006,6 +4048,12 @@ async function boot(): Promise<void> {
           drone.cheer();
           grant(notable('fragment', 'Signal found', 'Pattern spool', 'A Signal array could read it.', 'choir'));
           hud.toast(text, 'big');
+          // Streamlining (Colin, Nov 30, 2026): the deepest spools need patterns bred at the base, and a
+          // round of breeding takes over half an hour. Say so with the first spool, not when the array asks.
+          if (!save.tips.includes('breed-early') && bredWords(save) < 2) {
+            save.tips.push('breed-early');
+            setTimeout(() => hud.toast('The deepest spools only answer to glow patterns your base has bred itself, and a round of breeding takes over half an hour. Start now: pick a pair with Pair & breed in the Grand Sanctuary tank.', 'big'), 4200);
+          }
         },
       });
       if (!save.signals.found.includes('sig1') && near({ x: TR_BUOY.x, y: groundY(TR_BUOY.x) - 40 }, 130))
@@ -5927,7 +5975,12 @@ async function boot(): Promise<void> {
     }
     if (calf) persist();
 
-    // The cold tank, on the play clock.
+    // The cold tank, on the play clock. With the extension built, the hab tends it from its stores.
+    const tended = autoTendTank(save);
+    if (tended.fed || tended.chilled) {
+      hud.toast(`The hab ${tended.fed && tended.chilled ? 'fed and chilled' : tended.fed ? 'fed' : 'chilled'} the cold tank from its stores.`, 'item');
+      persist();
+    }
     const tank = tickColdTank(save);
     for (const sp of tank.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the cold tank has grown up: it will make materials now.`, 'item');
     for (const sp of tank.born) hud.toast(`New young in the cold tank: a ${EU_CREATURES[sp].name.toLowerCase()}.`, 'big');

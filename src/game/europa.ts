@@ -434,7 +434,7 @@ export const EUROPA_MODULES: Record<EuropaModuleId, EuropaModuleDef> = {
     id: 'bigtank',
     name: 'Cold tank extension',
     code: 'CT-2',
-    job: 'A second glass section bolted under the cold tank: room for 10 creatures instead of 6.',
+    job: 'A second glass section bolted under the cold tank: room for 10 creatures instead of 6, and a feeder and chiller that keep the tank fed and cold from the hab’s stores.',
     cost: {},
     parts: { glass: 4, salt: 2, weave: 2 },
     needs: ['kiln', 'press', 'loom', 'tank'],
@@ -1175,6 +1175,8 @@ export function takeTray(save: SaveData): number {
 export interface SupplyData {
   /** 1 to SUPPLY_LEVELS.length: how much the pod carries. */
   level: number;
+  /** Late-game automation (Nov 30, 2026): at the biggest pod, an order sent again each time the pod lands. */
+  standing?: Partial<Record<MaterialId, number>>;
   /** The pod on its way: what it carries and the play time it lands. Going home (phase 6), `home`
    * holds Europa's goods for Earth; coming out, `coils` are copper coils wound on Earth. */
   pod?: { items: Partial<Record<MaterialId, number>>; arriveAt: number; home?: HomeGoods; coils?: number };
@@ -1243,8 +1245,27 @@ export function tickSupply(save: SaveData): Partial<Record<MaterialId, number>> 
     e.coils = (e.coils ?? 0) + sp.pod.coils;
     for (const id of ['warmext', 'coilworks'] as const) if (!e.learned.includes(id)) e.learned.push(id);
   }
+  const wasHome = !!sp.pod.home;
   sp.pod = undefined;
+  // Late-game automation: a standing order goes out again as soon as the pod is back (if Earth has it).
+  if (!wasHome && sp.standing && sp.level >= SUPPLY_LEVELS.length && Object.keys(sp.standing).length) sendPod(save, sp.standing);
   return items;
+}
+
+/** Whether standing orders are open: the pod is at its biggest. */
+export const canStand = (save: SaveData): boolean => (save.europa?.supply?.level ?? 1) >= SUPPLY_LEVELS.length;
+
+/**
+ * Late-game automation (Colin, Nov 30, 2026): with the tank extension built, the hab keeps the cold
+ * tank fed and chilled from its own stores when either runs low. Returns what it did.
+ */
+export function autoTendTank(save: SaveData): { fed: boolean; chilled: boolean } {
+  const t = save.europa?.coldTank;
+  const out = { fed: false, chilled: false };
+  if (!t || !save.europa?.built.includes('bigtank')) return out;
+  if (t.creatures.length && tankFed(save) < 0.3 && canAfford(save, FEED_COST)) out.fed = feedTank(save) === null;
+  if (tankChill(save) < 0.3 && canAfford(save, CHILL_COST)) out.chilled = chillTank(save) === null;
+  return out;
 }
 
 /** Vent ore Kestrel can use at the vents: in the dive bag, and in the crate the pods filled. */

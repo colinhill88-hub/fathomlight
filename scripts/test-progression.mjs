@@ -620,6 +620,57 @@ try {
     delete globalThis.localStorage;
   }
 
+  // ---- Build all (Nov 30, 2026): queued gear is paid as it starts and keeps its own time ----
+  {
+    const g = await server.ssrLoadModule('/src/game/gear.ts');
+    const sv = state.freshSave(0, 0);
+    const pick = ['light', 'satchel', 'cutter'];
+    sv.blueprints = pick.map((id) => g.GEAR[id].blueprint);
+    const ready = g.buildableNow(sv);
+    assert.deepEqual(ready, pick, `Gear ready to build: ${ready}`);
+    for (const k of state.MATERIAL_ORDER) { sv.bag[k] = 0; sv.stored[k] = 0; }
+    // Enough for the first two only.
+    const need = (id, k) => g.GEAR[id].cost[k] ?? 0;
+    for (const k of state.MATERIAL_ORDER) sv.stored[k] = need('light', k) + need('satchel', k);
+    const shop = new BaseLayout([{ id: 1, kind: 'workshop', gx: 0, gy: 0, rot: 0 }]);
+    shop.powered.add(1);
+    shop.powerRate = () => 1;
+    g.queueAllGear(sv);
+    const before = { ...sv.stored };
+    g.tickStations(sv, shop, 0.1);
+    assert.equal(sv.jobs['1']?.id, 'build:light', 'The first queued gear starts');
+    for (const k of state.MATERIAL_ORDER) assert.equal(sv.stored[k], before[k] - need('light', k), 'Only the started gear is paid for');
+    let t = 0;
+    const built = [];
+    while (built.length < 2 && t < 2000) {
+      for (const ev of g.tickStations(sv, shop, 0.5)) if (ev.type === 'built') built.push(ev.id);
+      t += 0.5;
+    }
+    assert.deepEqual(built, ['light', 'satchel']);
+    const total = g.GEAR.light.seconds + g.GEAR.satchel.seconds;
+    assert.ok(t >= total - 1 && t <= total + 3, `Each keeps its own time: ${t} s for ${total} s`);
+    assert.deepEqual(sv.shopQueue, ['cutter'], 'Gear it cannot afford waits in the queue');
+    assert.equal(sv.jobs['1'], undefined, 'and the Workshop waits too');
+    for (const k of state.MATERIAL_ORDER) sv.stored[k] += need('cutter', k);
+    g.tickStations(sv, shop, 0.1);
+    assert.equal(sv.jobs['1']?.id, 'build:cutter', 'It starts once the materials are in');
+    assert.equal(sv.shopQueue, undefined);
+  }
+
+  // ---- Goals and achievements (Nov 30, 2026) ----
+  {
+    const ach = await server.ssrLoadModule('/src/game/achievements.ts');
+    const sv = state.freshSave(0, 0);
+    assert.deepEqual(ach.checkAchievements(sv).map((a) => a.id), [], 'A fresh save has earned nothing');
+    sv.scans.push('forest');
+    const got = ach.checkAchievements(sv).map((a) => a.id);
+    assert.ok(got.includes('first-scan') && got.includes('forest'), `Scanning earns goals (${got})`);
+    assert.deepEqual(ach.checkAchievements(sv), [], 'Each is announced once');
+    assert.equal(new Set(ach.ACHIEVEMENTS.map((a) => a.id)).size, ach.ACHIEVEMENTS.length, 'Achievement ids are unique');
+    assert.equal(ach.afterSong(sv), false, 'The long-game goals wait for the ending');
+    for (const a of ach.ACHIEVEMENTS) assert.doesNotThrow(() => a.test(sv), `${a.id} can be tested on any save`);
+  }
+
   await runCreatureCareChecks(server);
   await runRarityChecks(server);
   // Beyond Earth: the Petrel.

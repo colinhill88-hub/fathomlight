@@ -205,4 +205,12 @@ const PAD_NAMES: Record<number, string> = {
   14: 'D←',
   15: 'D→',
 };
-export const padName = (i: number): string => PAD_NAMES[i] ?? `B${i}`;
+/** PlayStation pads (Nov 30, 2026): their own symbols, so the prompts match the buttons in hand. */
+const PS_NAMES: Record<number, string> = { 0: '✕', 1: '○', 2: '□', 3: '△', 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2', 8: 'Create', 9: 'Options', 10: 'L3', 11: 'R3' };
+let padStyle: 'xbox' | 'ps' = 'xbox';
+/** Pick the button names from the connected pad's id (Sony's vendor id, or DualShock / DualSense / PlayStation). */
+export function notePad(id: string): void {
+  padStyle = /054c|dualshock|dualsense|playstation|wireless controller/i.test(id) ? 'ps' : 'xbox';
+}
+if (typeof window !== 'undefined') window.addEventListener('gamepadconnected', (e) => notePad((e as GamepadEvent).gamepad.id));
+export const padName = (i: number): string => (padStyle === 'ps' ? PS_NAMES[i] : undefined) ?? PAD_NAMES[i] ?? `B${i}`;

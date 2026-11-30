@@ -1,7 +1,8 @@
 import type { SaveData } from '../game/state';
 import { FRAGMENTS } from '../game/signals';
 import { SCAN_ENTRIES } from '../game/scanner';
-import { BUOY_X, CORVINA, FULMAR, groundY, inSanctum, isSolid, SANCTUM, SLED_X, SITE_MOUTH, TR_BUOY, TRENCH_Y, WORLD_H, WORLD_SPAN, WORLD_W, WORLD_X0, CLEFT } from '../world/terrain';
+import { jobRunning, RESEARCH } from '../game/gear';
+import { TR_PROBE, BUOY_X, CORVINA, FULMAR, groundY, inSanctum, isSolid, SANCTUM, SLED_X, SITE_MOUTH, TR_BUOY, TRENCH_Y, WORLD_H, WORLD_SPAN, WORLD_W, WORLD_X0, CLEFT } from '../world/terrain';
 
 /**
  * Milestone 11: the Signal array's other job (DESIGN.md: "maps zones and
@@ -59,6 +60,32 @@ const WAY: { x: number; y: number }[][] = [
   ],
 ];
 
+/**
+ * Streamlining (Colin, Nov 30, 2026): which site each data find waits at, so the map can show the
+ * places you know of that still hold something (finds inside a wreck are marked at the wreck).
+ */
+const FIND_SITE: Record<string, string> = {
+  recorder: 'Sled',
+  relaylog: 'Kelp caves',
+  weldchip: 'Kelp caves',
+  towcoil: 'Kelp caves',
+  cache: 'Kelp caves',
+  nurserylog: 'Kelp caves',
+  sonardata: 'Corvina',
+  suitplans: 'Corvina',
+  poolplans: 'Corvina',
+  rivetplans: 'Corvina',
+  keepercore: 'Corvina',
+  hulllogs: 'Probe',
+  ps2plans: 'Cleft',
+  resonplans: 'Fulmar',
+};
+/** A find is still out there if it isn't carried and its blueprint isn't decoded or being decoded. */
+export function findLeft(save: SaveData, id: string): boolean {
+  if (save.finds.includes(id as never)) return false;
+  return !Object.values(RESEARCH).some((r) => (r.finds as string[]).includes(id) && (save.blueprints.includes(r.id) || jobRunning(save, `research:${r.id}`)));
+}
+
 export class ZoneMap {
   private el: HTMLDivElement | null = null;
   get open(): boolean {
@@ -88,6 +115,7 @@ export class ZoneMap {
               ? 'The way leads through the door in the trench floor, into the sanctum below.'
               : 'The way ends at a door in the far east end of the trench floor.'
       }</p>
+      ${Object.entries(FIND_SITE).some(([f]) => findLeft(save, f)) ? '<p class="zm-note">A ring marks a place you know of with finds still to collect.</p>' : ''}
       <div class="zm-frags">${frags}</div>
     </div>`;
     const close = () => this.close();
@@ -212,6 +240,7 @@ export class ZoneMap {
       { x: (CORVINA.x0 + CORVINA.x1) / 2, y: 1400, name: 'Corvina', on: has('corvina'), c: '#ffd890' },
       { x: TR_BUOY.x, y: TRENCH_Y.rim - 40, name: 'Relay buoy', on: has('sigbuoy') || save.signals.found.includes('sig1'), c: '#ffd890' },
       { x: CLEFT.x, y: CLEFT.y, name: 'Cleft', on: has('chimney') || save.cleftOpen, c: '#ffb070' },
+      { x: TR_PROBE.x, y: groundY(TR_PROBE.x) - 40, name: 'Probe', on: seen(TR_PROBE.x), c: '#ffd890' },
       { x: (FULMAR.x0 + FULMAR.x1) / 2, y: TRENCH_Y.floor - 120, name: 'Fulmar', on: has('fulmar'), c: '#ffd890' },
       { x: SANCTUM.door.x, y: SANCTUM.door.y, name: 'The door', on: has('sdoor') || save.signals.decoded.length >= 4, c: '#5ff0ff' },
       { x: SANCTUM.heart.x, y: SANCTUM.heart.y - 60, name: 'The heart', on: has('sheart') && save.sanctum.door, c: '#ff5ad8' },
@@ -231,6 +260,9 @@ export class ZoneMap {
       g.fillText(text, lx, ly);
       placed.push({ x0: lx, x1: lx + w, y: ly });
     };
+    // Finds still waiting at sites you know of: a ring around the site and a count beside its name.
+    const left = new Map<string, number>();
+    for (const [f, site] of Object.entries(FIND_SITE)) if (findLeft(save, f)) left.set(site, (left.get(site) ?? 0) + 1);
     for (const s of sites) {
       if (!s.on) continue;
       const px = X(s.x);
@@ -239,8 +271,16 @@ export class ZoneMap {
       g.beginPath();
       g.arc(px, py, 3.2, 0, Math.PI * 2);
       g.fill();
+      const n = left.get(s.name) ?? 0;
+      if (n) {
+        g.strokeStyle = '#ece8df';
+        g.lineWidth = 1.4;
+        g.beginPath();
+        g.arc(px, py, 7, 0, Math.PI * 2);
+        g.stroke();
+      }
       g.fillStyle = '#e4efec';
-      label(s.name, px, py);
+      label(n ? `${s.name} · ${n} to find` : s.name, px, py);
     }
     // The Choir's way: one leg per decoded fragment, dotted, in the Choir's colours.
     const legs = save.signals.decoded.length;
