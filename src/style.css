@@ -8559,3 +8559,21 @@ summary:focus-visible {
   min-height: 40px;
   margin: 10px 0 4px;
 }
+#station-panel .lab-queue {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+#station-panel .lab-queue .act {
+  flex: 1;
+  min-height: 40px;
+}
+#station-panel .lab-queue .decode-all {
+  background: var(--m-text) !important;
+  border-color: var(--m-text) !important;
+  color: #161d20 !important;
+  font-weight: 600;
+}
+#station-panel .lab-queue .decode-all small {
+  color: rgba(22, 29, 32, 0.6) !important;
+}

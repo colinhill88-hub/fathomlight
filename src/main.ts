@@ -2299,6 +2299,8 @@ async function boot(): Promise<void> {
 
     // ---- Labs and Workshops (milestone 7) ----
     for (const ev of tickStations(save, layout, dt)) {
+      // Decode all: a Lab picking up the next queued blueprint needs no fanfare (its finish gets one).
+      if (ev.type === 'queued-start') continue;
       drone.cheer();
       if (ev.type === 'decoded') {
         grant(researchReward(RESEARCH[ev.id].name, PIECE_BLUEPRINTS[ev.id] ? 'A new build card is ready in build mode.' : (OTHER_BLUEPRINTS[ev.id] ?? 'Ready to build in a Workshop.')));

@@ -601,7 +601,37 @@ export function jobRunning(save: SaveData, id: string): boolean {
   return Object.values(save.jobs).some((j) => j.id === id);
 }
 
-export type StationEvent = { type: 'decoded'; id: BlueprintId; piece: Placed } | { type: 'built'; id: GearId; piece: Placed };
+/** Start decoding a blueprint in this Lab: the finds it reads are used up as it starts. */
+export function startResearch(save: SaveData, p: Placed, id: BlueprintId): void {
+  const r = RESEARCH[id];
+  save.finds = save.finds.filter((f) => !r.finds.includes(f));
+  save.jobs[String(p.id)] = { id: `research:${id}`, progress: 0 };
+}
+
+/** Blueprints that could be decoded right now: everything known is in hand, and no Lab is on it. */
+export function decodableNow(save: SaveData): BlueprintId[] {
+  return RESEARCH_ORDER.filter((id) => !researchBlocker(save, RESEARCH[id]) && !jobRunning(save, `research:${id}`));
+}
+
+/**
+ * Decode all (Colin, Nov 30, 2026): queue every blueprint that can be decoded now. Free, powered
+ * Labs take them in order (tickStations), and each still takes its own time. Returns what was added.
+ */
+export function queueAllResearch(save: SaveData): BlueprintId[] {
+  const q = (save.labQueue ??= []);
+  const add = decodableNow(save).filter((id) => !q.includes(id));
+  q.push(...add);
+  return add;
+}
+
+/** Drop queued blueprints that are decoded, running, or can no longer start. */
+function tidyQueue(save: SaveData): void {
+  if (!save.labQueue) return;
+  save.labQueue = save.labQueue.filter((id) => RESEARCH[id] && !save.blueprints.includes(id) && !jobRunning(save, `research:${id}`) && !researchBlocker(save, RESEARCH[id]));
+  if (!save.labQueue.length) delete save.labQueue;
+}
+
+export type StationEvent = { type: 'decoded'; id: BlueprintId; piece: Placed } | { type: 'built'; id: GearId; piece: Placed } | { type: 'queued-start'; id: BlueprintId; piece: Placed };
 
 /** Run the Labs and Workshops forward by dt seconds of play. */
 export function tickStations(save: SaveData, layout: BaseLayout, dt: number): StationEvent[] {
@@ -628,6 +658,18 @@ export function tickStations(save: SaveData, layout: BaseLayout, dt: number): St
     } else {
       if (!save.gear.includes(id as GearId)) save.gear.push(id as GearId);
       ev.push({ type: 'built', id: id as GearId, piece: p });
+    }
+  }
+  // Decode all: free, powered Labs take the next queued blueprint.
+  if (save.labQueue?.length) {
+    tidyQueue(save);
+    for (const p of layout.pieces) {
+      if (!save.labQueue?.length) break;
+      if (p.kind !== 'lab' || !isDone(p) || !layout.powered.has(p.id) || save.jobs[String(p.id)]) continue;
+      const next = save.labQueue.shift()!;
+      startResearch(save, p, next);
+      ev.push({ type: 'queued-start', id: next, piece: p });
+      tidyQueue(save);
     }
   }
   return ev;
