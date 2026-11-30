@@ -8542,3 +8542,20 @@ summary:focus-visible {
 #log-btn {
   display: none !important;
 }
+/* Radio choices (the Graphics preset, the Control helper) show which one is chosen. */
+#settings-panel button[aria-checked='true'],
+#settings-panel button[aria-pressed='true'],
+.title-buttons button[aria-checked='true'] {
+  background: var(--m-select) !important;
+  border-color: rgba(236, 232, 223, 0.55) !important;
+  color: var(--m-text) !important;
+}
+#settings-panel button[aria-pressed='false'] {
+  color: var(--m-dim) !important;
+}
+#fx-reset {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin: 10px 0 4px;
+}
