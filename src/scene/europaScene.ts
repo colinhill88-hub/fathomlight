@@ -166,8 +166,17 @@ export class RayView {
   private readonly lights = new Graphics();
   private gearSig = '-';
   private t = Math.random() * 10;
-  /** Painted (Colin, Nov 28, 2026): the ray, its glow sheet and its gear overlays, all on one canvas. */
-  private painted: { body: Sprite; glow: Sprite; gear: Partial<Record<string, Sprite>> } | null = null;
+  /** Painted (Colin, Nov 28, 2026): the ray, its glow sheet and its gear overlays, all on one canvas.
+   *  When articulated parts (`floe_ray_body`, `floe_ray_wing`, `floe_ray_tail`) are present (Dec 1, 2026),
+   *  the near/far wings beat and the whip tail undulates live! */
+  private painted: {
+    body: Sprite;
+    glow: Sprite;
+    gear: Partial<Record<string, Sprite>>;
+    wingNear?: Sprite;
+    wingFar?: Sprite;
+    tail?: Sprite;
+  } | null = null;
 
   /** Swap the code-drawn ray for the painted one. Every layer shares the ray's canvas, so they are all
    * anchored on the saddle's point on it (512, 148 of 768 × 384), which sits where the code saddle does. */
@@ -182,8 +191,37 @@ export class RayView {
       return sp;
     };
     for (const g of [this.wingFar, this.body, this.gearG, this.wingNear, this.lights]) g.visible = false;
-    const b = mk(body);
-    this.view.addChild(b);
+    let wingFar: Sprite | undefined;
+    let wingNear: Sprite | undefined;
+    let tail: Sprite | undefined;
+    let b: Sprite;
+    if (tex.floe_ray_body && tex.floe_ray_wing && tex.floe_ray_tail) {
+      wingFar = new Sprite(tex.floe_ray_wing);
+      wingFar.anchor.set(0.54, 0.14);
+      wingFar.position.set(-4, -4);
+      wingFar.width = 196;
+      wingFar.height = 96;
+      wingFar.tint = 0xc6d6e2;
+      tail = new Sprite(tex.floe_ray_tail);
+      tail.anchor.set(0.94, 0.48);
+      tail.position.set(-84, 0);
+      tail.width = 164;
+      tail.height = 24;
+      b = new Sprite(tex.floe_ray_body);
+      b.anchor.set(0.5, 0.5);
+      b.position.set(8, -2);
+      b.width = 216;
+      b.height = 68;
+      wingNear = new Sprite(tex.floe_ray_wing);
+      wingNear.anchor.set(0.54, 0.14);
+      wingNear.position.set(-4, 2);
+      wingNear.width = 204;
+      wingNear.height = 104;
+      this.view.addChild(wingFar, tail, b);
+    } else {
+      b = mk(body);
+      this.view.addChild(b);
+    }
     const glow = tex.floe_ray_glow ? mk(tex.floe_ray_glow) : new Sprite();
     this.glow.addChild(glow);
     const gear: Partial<Record<string, Sprite>> = {};
@@ -194,7 +232,8 @@ export class RayView {
       gear[id]!.visible = false;
       this.view.addChild(gear[id]!);
     }
-    this.painted = { body: b, glow, gear };
+    if (wingNear) this.view.addChild(wingNear);
+    this.painted = { body: b, glow, gear, wingNear, wingFar, tail };
     this.gearSig = '-';
   }
 
@@ -238,9 +277,23 @@ export class RayView {
     this.lights.scale.y = this.wingNear.scale.y;
     const sig = look.gear.join(',');
     if (this.painted) {
-      // One painted image can't beat its wings, so it breathes: a slow swell and a slight roll.
-      const k = 1 + 0.05 * flap;
-      for (const sp of [this.painted.body, this.painted.glow, ...Object.values(this.painted.gear)]) sp!.scale.set(400 / 768, (400 / 768) * k);
+      if (this.painted.wingNear && this.painted.wingFar && this.painted.tail) {
+        // Articulated painted Floe Ray: near & far wings beat in counter-phase and the whip tail undulates!
+        const wNearH = 104 * (0.55 + 0.45 * flap);
+        const wFarH = 96 * (0.55 - 0.4 * flap);
+        this.painted.wingNear.height = wNearH;
+        this.painted.wingNear.rotation = flap * 0.11;
+        this.painted.wingFar.height = wFarH;
+        this.painted.wingFar.scale.y = -Math.abs(this.painted.wingFar.scale.y);
+        this.painted.wingFar.rotation = -flap * 0.09;
+        this.painted.tail.rotation = Math.sin(this.t * 2.2 - 0.8) * (0.14 + look.effort * 0.12);
+        const k = 1 + 0.03 * flap;
+        for (const sp of [this.painted.glow, ...Object.values(this.painted.gear)]) sp!.scale.set(400 / 768, (400 / 768) * k);
+      } else {
+        // One painted image can't beat its wings, so it breathes: a slow swell and a slight roll.
+        const k = 1 + 0.05 * flap;
+        for (const sp of [this.painted.body, this.painted.glow, ...Object.values(this.painted.gear)]) sp!.scale.set(400 / 768, (400 / 768) * k);
+      }
       if (sig !== this.gearSig) {
         this.gearSig = sig;
         for (const [id, sp] of Object.entries(this.painted.gear)) sp!.visible = look.gear.includes(id);
@@ -1681,11 +1734,35 @@ export class EuropaScene {
         const ice = ceilY(x);
         if (ice >= r.y - 4) continue;
         const al = built ? 1 : 0.35;
-        g.rect(x - 7, ice - 10, 14, r.y - ice + 16).fill({ color: 0x5a646c, alpha: al }).stroke({ color: INK, width: 1.5, alpha: al });
-        g.rect(x - 5, ice - 10, 3, r.y - ice + 16).fill({ color: 0x9aa6ad, alpha: 0.5 * al });
-        // Brass bands, and a broad foot frozen into the ice.
-        for (let y = ice + 18; y < r.y - 6; y += 26) g.rect(x - 9, y, 18, 5).fill({ color: BRASS, alpha: al });
-        g.roundRect(x - 13, ice - 6, 26, 10, 3).fill({ color: BRASS, alpha: al }).stroke({ color: INK, width: 1, alpha: al });
+        if (A?.ice_anchor_column) {
+          const span = r.y - ice + 14;
+          const tileH = 56;
+          for (let y = ice - 6; y < ice - 6 + span; y += tileH) {
+            const segH = Math.min(tileH, ice - 6 + span - y);
+            const csp = new Sprite(A.ice_anchor_column);
+            csp.anchor.set(0.5, 0);
+            csp.position.set(x, y);
+            csp.width = 18;
+            csp.height = segH + 1;
+            csp.alpha = al;
+            this.modules.addChild(csp);
+          }
+          if (A.ice_anchor_foot) {
+            const fsp = new Sprite(A.ice_anchor_foot);
+            fsp.anchor.set(0.5, 0.25);
+            fsp.position.set(x, ice - 5);
+            fsp.width = 32;
+            fsp.height = 15;
+            fsp.alpha = al;
+            this.modules.addChild(fsp);
+          }
+        } else {
+          g.rect(x - 7, ice - 10, 14, r.y - ice + 16).fill({ color: 0x5a646c, alpha: al }).stroke({ color: INK, width: 1.5, alpha: al });
+          g.rect(x - 5, ice - 10, 3, r.y - ice + 16).fill({ color: 0x9aa6ad, alpha: 0.5 * al });
+          // Brass bands, and a broad foot frozen into the ice.
+          for (let y = ice + 18; y < r.y - 6; y += 26) g.rect(x - 9, y, 18, 5).fill({ color: BRASS, alpha: al });
+          g.roundRect(x - 13, ice - 6, 26, 10, 3).fill({ color: BRASS, alpha: al }).stroke({ color: INK, width: 1, alpha: al });
+        }
       }
     }
     // A short pressure tube wherever a built piece joins the one below it (the hulls only have side collars).
@@ -1699,9 +1776,18 @@ export class EuropaScene {
         if (!below || below === p) continue;
         const { x, y } = cellXY(gx, gy);
         const cx = x + BASE_CELL / 2;
-        g.rect(cx - 13, y - 30, 26, 60).fill({ color: 0x5a646c }).stroke({ color: INK, width: 1.5 });
-        g.rect(cx - 9, y - 30, 4, 60).fill({ color: 0x9aa6ad, alpha: 0.45 });
-        for (const yy of [y - 22, y + 16]) g.roundRect(cx - 16, yy, 32, 7, 2).fill(BRASS).stroke({ color: INK, width: 1 });
+        if (A?.base_connector) {
+          const tsp = new Sprite(A.base_connector);
+          tsp.anchor.set(0.5, 0.5);
+          tsp.position.set(cx, y);
+          tsp.width = 34;
+          tsp.height = 62;
+          this.modules.addChild(tsp);
+        } else {
+          g.rect(cx - 13, y - 30, 26, 60).fill({ color: 0x5a646c }).stroke({ color: INK, width: 1.5 });
+          g.rect(cx - 9, y - 30, 4, 60).fill({ color: 0x9aa6ad, alpha: 0.45 });
+          for (const yy of [y - 22, y + 16]) g.roundRect(cx - 16, yy, 32, 7, 2).fill(BRASS).stroke({ color: INK, width: 1 });
+        }
       }
     }
     for (const p of pieces) {

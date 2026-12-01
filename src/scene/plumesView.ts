@@ -15,6 +15,7 @@ import { floorY, HEARTH, PLUME_ERUPT, PLUME_PERIOD, PLUMES, plumeEruption } from
  */
 export class PlumesView {
   private readonly vents = new Graphics();
+  private readonly ventSprites = new Container();
   private readonly columns = new Graphics();
   private readonly glow = new Graphics();
   private readonly beacon = new Container();
@@ -32,7 +33,7 @@ export class PlumesView {
 
   constructor(objects: Container, light: Container) {
     this.lightLayer = light;
-    objects.addChild(this.vents, this.columns, this.beacon);
+    objects.addChild(this.vents, this.ventSprites, this.columns, this.beacon);
     light.addChild(this.glow, this.beaconGlow);
     // Snails cling to the sides of the first three chimneys (the great plume's is too hot even for them).
     for (const [i, p] of PLUMES.filter((q) => !('great' in q && q.great)).entries())
@@ -62,12 +63,23 @@ export class PlumesView {
   /** The chimneys: crusted mounds of mineral with a dark mouth, and the fissures' water line. */
   private drawVents(): void {
     const g = this.vents.clear();
+    for (const c of this.ventSprites.removeChildren()) c.destroy();
+    const ventTex = this.art?.plume_vent;
     for (const p of PLUMES) {
       const fy = floorY(p.x);
-      g.poly([p.x - 70, fy + 30, p.x - 34, fy - 40, p.x - 18, fy - 62, p.x + 18, fy - 62, p.x + 34, fy - 40, p.x + 70, fy + 30]).fill({ color: 0x3a2f2a }).stroke({ color: 0x1a1412, width: 2 });
-      for (const k of [-1, 1]) g.poly([p.x + k * 34, fy - 40, p.x + k * 56, fy - 6, p.x + k * 44, fy + 10]).fill({ color: 0x6a5446, alpha: 0.8 });
-      g.ellipse(p.x, fy - 62, 18, 6).fill({ color: 0x120c0a });
-      g.ellipse(p.x, fy - 62, 22, 8).stroke({ color: 0xd88a4a, width: 2, alpha: 0.6 });
+      if (ventTex) {
+        const sp = new Sprite(ventTex);
+        sp.anchor.set(0.5, 0.88);
+        sp.position.set(p.x, fy + 20);
+        sp.width = 148;
+        sp.height = 104;
+        this.ventSprites.addChild(sp);
+      } else {
+        g.poly([p.x - 70, fy + 30, p.x - 34, fy - 40, p.x - 18, fy - 62, p.x + 18, fy - 62, p.x + 34, fy - 40, p.x + 70, fy + 30]).fill({ color: 0x3a2f2a }).stroke({ color: 0x1a1412, width: 2 });
+        for (const k of [-1, 1]) g.poly([p.x + k * 34, fy - 40, p.x + k * 56, fy - 6, p.x + k * 44, fy + 10]).fill({ color: 0x6a5446, alpha: 0.8 });
+        g.ellipse(p.x, fy - 62, 18, 6).fill({ color: 0x120c0a });
+        g.ellipse(p.x, fy - 62, 22, 8).stroke({ color: 0xd88a4a, width: 2, alpha: 0.6 });
+      }
       // The fissure's water line, open to the sky.
       g.rect(p.x - p.half, 0, p.half * 2, 4).fill({ color: 0xbfe4f0, alpha: 0.5 });
       g.rect(p.x - p.half, 4, p.half * 2, 26).fill({ color: 0x7fb4c8, alpha: 0.14 });
@@ -104,6 +116,7 @@ export class PlumesView {
 
   applyArt(art: Partial<Record<EuropaArtKey, Texture>>): void {
     this.art = art;
+    this.drawVents();
     this.drawBeacon();
     if (art.snail)
       for (const s of this.snails) {

@@ -416,7 +416,7 @@ export class BaseHooks implements InteriorHooks {
   private spots: Spot[] = [];
   private screens: Light[] = [];
   private tanks: { room: Room; x: number; y: number; w: number; h: number }[] = [];
-  private turbines: { x: number; y: number; r: number; id: number }[] = [];
+  private turbines: { x: number; y: number; r: number; id: number; rotor?: Sprite }[] = [];
   private storageCrates = new Map<number, Container[]>();
   /**
    * Milestone 9 (Colin, after the interior art pass): the tanks indoors show
@@ -2514,6 +2514,7 @@ export class BaseHooks implements InteriorHooks {
       }
     }
     // Turbines: weathered cast-bronze & steel curved impeller blades turning behind recessed glass.
+    const turbineRotorTex = getPropArt().base.turbine_rotor;
     for (const t of this.turbines) {
       const a0 = time * 1.45;
       // Subtle swirling water current arcs inside the cavity.
@@ -2524,30 +2525,43 @@ export class BaseHooks implements InteriorHooks {
           .arc(t.x, t.y, wr, wa, wa + 0.85)
           .stroke({ color: 0x7ac4c4, width: 1.4, alpha: 0.18, cap: 'round' });
       }
-      for (let i = 0; i < 4; i++) {
-        const a = a0 + (i / 4) * Math.PI * 2;
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const P = (u: number, v: number) => [t.x + ca * u - sa * v, t.y + sa * u + ca * v];
-        // Shaded back-face & weathered bronze-gunmetal blade body with crisp dark ink outline.
-        d.poly([...P(13, -7), ...P(t.r * 0.55, -18), ...P(t.r - 5, -9), ...P(t.r - 7, 5), ...P(14, 7)])
-          .fill({ color: 0x5c5540 }).stroke({ color: 0x161c1d, width: 1.8 });
-        // Sunlit tarnished-brass leading bevel.
-        d.poly([...P(15, -6), ...P(t.r * 0.55, -16), ...P(t.r - 7, -8), ...P(t.r * 0.58, -5), ...P(15, -1)])
-          .fill({ color: 0xb69452, alpha: 0.65 });
-        // Shaded trailing lower face.
-        d.poly([...P(14, 0), ...P(t.r - 7, -1), ...P(t.r - 8, 5), ...P(14, 7)])
-          .fill({ color: 0x262e30, alpha: 0.72 });
-      }
-      // Riveted tarnished-brass central spinner hub.
-      d.circle(t.x, t.y, 16.5).fill({ color: 0x2c2414 }).stroke({ color: 0x111718, width: 2 });
-      d.circle(t.x, t.y, 14).fill({ color: 0x8f713a });
-      d.circle(t.x - 2, t.y - 2, 9).fill({ color: 0xc9a85c, alpha: 0.7 });
-      d.circle(t.x, t.y, 6).fill({ color: 0x3b3322 }).stroke({ color: 0x181c1d, width: 1.4 });
-      d.circle(t.x - 1.5, t.y - 1.5, 2.2).fill({ color: 0xf0d998, alpha: 0.85 });
-      for (let i = 0; i < 6; i++) {
-        const ra = a0 + (i / 6) * Math.PI * 2;
-        d.circle(t.x + Math.cos(ra) * 10.5, t.y + Math.sin(ra) * 10.5, 1.3).fill({ color: 0x241d10 });
+      if (turbineRotorTex) {
+        if (!t.rotor && d.parent) {
+          const rsp = new Sprite(turbineRotorTex);
+          rsp.anchor.set(0.5);
+          rsp.position.set(t.x, t.y);
+          rsp.width = t.r * 1.92;
+          rsp.height = t.r * 1.92;
+          d.parent.addChild(rsp);
+          t.rotor = rsp;
+        }
+        if (t.rotor) t.rotor.rotation = a0;
+      } else {
+        for (let i = 0; i < 4; i++) {
+          const a = a0 + (i / 4) * Math.PI * 2;
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          const P = (u: number, v: number) => [t.x + ca * u - sa * v, t.y + sa * u + ca * v];
+          // Shaded back-face & weathered bronze-gunmetal blade body with crisp dark ink outline.
+          d.poly([...P(13, -7), ...P(t.r * 0.55, -18), ...P(t.r - 5, -9), ...P(t.r - 7, 5), ...P(14, 7)])
+            .fill({ color: 0x5c5540 }).stroke({ color: 0x161c1d, width: 1.8 });
+          // Sunlit tarnished-brass leading bevel.
+          d.poly([...P(15, -6), ...P(t.r * 0.55, -16), ...P(t.r - 7, -8), ...P(t.r * 0.58, -5), ...P(15, -1)])
+            .fill({ color: 0xb69452, alpha: 0.65 });
+          // Shaded trailing lower face.
+          d.poly([...P(14, 0), ...P(t.r - 7, -1), ...P(t.r - 8, 5), ...P(14, 7)])
+            .fill({ color: 0x262e30, alpha: 0.72 });
+        }
+        // Riveted tarnished-brass central spinner hub.
+        d.circle(t.x, t.y, 16.5).fill({ color: 0x2c2414 }).stroke({ color: 0x111718, width: 2 });
+        d.circle(t.x, t.y, 14).fill({ color: 0x8f713a });
+        d.circle(t.x - 2, t.y - 2, 9).fill({ color: 0xc9a85c, alpha: 0.7 });
+        d.circle(t.x, t.y, 6).fill({ color: 0x3b3322 }).stroke({ color: 0x181c1d, width: 1.4 });
+        d.circle(t.x - 1.5, t.y - 1.5, 2.2).fill({ color: 0xf0d998, alpha: 0.85 });
+        for (let i = 0; i < 6; i++) {
+          const ra = a0 + (i / 6) * Math.PI * 2;
+          d.circle(t.x + Math.cos(ra) * 10.5, t.y + Math.sin(ra) * 10.5, 1.3).fill({ color: 0x241d10 });
+        }
       }
       // Subtle glass reflection crescent across the upper-left of the porthole.
       const gr = t.r - 5;

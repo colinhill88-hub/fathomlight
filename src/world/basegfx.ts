@@ -1285,13 +1285,22 @@ function drawFilter(n: number, livingBases: boolean): PieceArt {
     spr.position.set(c, c + 4);
     body.addChild(spr);
     const rotor = new Container();
-    const rg = rotor.addChild(new Graphics());
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      rg.poly([Math.cos(a) * 2.5, Math.sin(a) * 2.5, Math.cos(a + 0.5) * 14, Math.sin(a + 0.5) * 14, Math.cos(a + 0.85) * 12, Math.sin(a + 0.85) * 12])
-        .fill({ color: 0x9c8248, alpha: 0.88 }).stroke({ color: 0x1a2022, width: 1 });
+    const filterRotorTex = getPropArt().base.filter_rotor;
+    if (filterRotorTex) {
+      const rsp = new Sprite(filterRotorTex);
+      rsp.anchor.set(0.5);
+      rsp.width = 30;
+      rsp.height = 30;
+      rotor.addChild(rsp);
+    } else {
+      const rg = rotor.addChild(new Graphics());
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        rg.poly([Math.cos(a) * 2.5, Math.sin(a) * 2.5, Math.cos(a + 0.5) * 14, Math.sin(a + 0.5) * 14, Math.cos(a + 0.85) * 12, Math.sin(a + 0.85) * 12])
+          .fill({ color: 0x9c8248, alpha: 0.88 }).stroke({ color: 0x1a2022, width: 1 });
+      }
+      rg.circle(0, 0, 3.8).fill({ color: 0xc9a85c }).stroke({ color: 0x1a2022, width: 1 });
     }
-    rg.circle(0, 0, 3.8).fill({ color: 0xc9a85c }).stroke({ color: 0x1a2022, width: 1 });
     rotor.position.set(c - 12, 53);
     body.addChild(rotor);
     body.addChild(stencil(`FP-${n}`, c + 24, 68, 6, -Math.PI / 2));
@@ -1468,10 +1477,19 @@ function drawPress(n: number): PieceArt {
     spr.position.set(W / 2, H - 4);
     body.addChild(spr);
     const ram = new Container();
-    const rg = ram.addChild(new Graphics());
-    rg.rect(-3, 0, 6, 16).fill({ color: 0x9ca4a2 }).stroke({ color: 0x1a2022, width: 1 });
-    rg.roundRect(-18, 14, 36, 8, 2).fill({ color: 0x3b4444 }).stroke({ color: 0x1a2022, width: 1.2 });
-    rg.rect(-17, 15, 34, 2).fill({ color: 0xc29e52 });
+    const ramTex = getPropArt().interior.press_ram;
+    if (ramTex) {
+      const rsp = new Sprite(ramTex);
+      rsp.anchor.set(0.5, 0.08);
+      rsp.width = 38;
+      rsp.height = 24;
+      ram.addChild(rsp);
+    } else {
+      const rg = ram.addChild(new Graphics());
+      rg.rect(-3, 0, 6, 16).fill({ color: 0x9ca4a2 }).stroke({ color: 0x1a2022, width: 1 });
+      rg.roundRect(-18, 14, 36, 8, 2).fill({ color: 0x3b4444 }).stroke({ color: 0x1a2022, width: 1.2 });
+      rg.rect(-17, 15, 34, 2).fill({ color: 0xc29e52 });
+    }
     ram.position.set(W / 2 - 2, 42);
     const empty = { x: 0, y: 0, w: 0, h: 0 };
     const levels = new Graphics();
@@ -2082,20 +2100,39 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
 
     // Outer heavy support pillars (left of Sub Berth & right of Diver Entry Well).
     for (const [x, s] of [[24, -1], [W - 24, 1]] as const) {
-      g.poly([x - 13, 92, x + 13, 92, x + 13 + s * 7, H - 5, x - 13 + s * 7, H - 5]).fill({ color: PAL.steel });
-      g.moveTo(x, 110).lineTo(x + s * 7, H - 8).stroke({ color: 0xb19a73, alpha: 0.75, width: 2 });
-      g.roundRect(x + s * 7 - 22, H - 10, 44, 10, 3).fill({ color: PAL.steelDark });
+      if (baseArt.dock_pillar) {
+        const psp = new Sprite(baseArt.dock_pillar);
+        psp.anchor.set(0.5, 0);
+        psp.position.set(x + s * 3, 90);
+        psp.width = 44;
+        psp.height = H - 90;
+        if (s > 0) psp.scale.x *= -1;
+        body.addChild(psp);
+      } else {
+        g.poly([x - 13, 92, x + 13, 92, x + 13 + s * 7, H - 5, x - 13 + s * 7, H - 5]).fill({ color: PAL.steel });
+        g.moveTo(x, 110).lineTo(x + s * 7, H - 8).stroke({ color: 0xb19a73, alpha: 0.75, width: 2 });
+        g.roundRect(x + s * 7 - 22, H - 10, 44, 10, 3).fill({ color: PAL.steelDark });
+      }
       for (const y of [152, 194]) {
         windows.roundRect(x - 5, y, 10, 4, 2).fill(0xffbd72);
         windowGlow.ellipse(x, y + 2, 12, 10).fill({ color: 0xffb76e, alpha: 0.35 });
       }
     }
     // Riveted divider pier separating the KS-1 Sub Berth (left) from the Diver Entry Well (right).
-    g.rect(divX - 11, 92, 22, H - 97).fill({ color: PAL.steel });
-    g.rect(divX - 11, 92, 3, H - 97).fill({ color: PAL.steelDeep, alpha: 0.7 });
-    g.rect(divX + 8, 92, 3, H - 97).fill({ color: PAL.steelDeep, alpha: 0.7 });
-    g.moveTo(divX, 108).lineTo(divX, H - 10).stroke({ color: 0xb89347, alpha: 0.8, width: 2 });
-    g.roundRect(divX - 18, H - 10, 36, 10, 3).fill({ color: PAL.steelDark });
+    if (baseArt.dock_pillar) {
+      const dsp = new Sprite(baseArt.dock_pillar);
+      dsp.anchor.set(0.5, 0);
+      dsp.position.set(divX, 90);
+      dsp.width = 36;
+      dsp.height = H - 90;
+      body.addChild(dsp);
+    } else {
+      g.rect(divX - 11, 92, 22, H - 97).fill({ color: PAL.steel });
+      g.rect(divX - 11, 92, 3, H - 97).fill({ color: PAL.steelDeep, alpha: 0.7 });
+      g.rect(divX + 8, 92, 3, H - 97).fill({ color: PAL.steelDeep, alpha: 0.7 });
+      g.moveTo(divX, 108).lineTo(divX, H - 10).stroke({ color: 0xb89347, alpha: 0.8, width: 2 });
+      g.roundRect(divX - 18, H - 10, 36, 10, 3).fill({ color: PAL.steelDark });
+    }
     for (const y of [138, 178]) {
       windows.roundRect(divX - 4, y, 8, 4, 2).fill(0x9ee8c8);
       windowGlow.ellipse(divX, y + 2, 11, 9).fill({ color: 0x7fd8b8, alpha: 0.35 });
@@ -2104,23 +2141,41 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     for (const s of [-1, 1]) {
       if (housingOcean) drawDockBrace(g, subCx, 0, s);
       else g.moveTo(subCx + s * 136, H - 33).lineTo(subCx + s * 96, 105).stroke({ color: 0x3b484a, width: 8 });
-      drawDockClamp(g, subCx, 102, s, 1.18, true, windows);
+      if (baseArt.dock_clamp) {
+        const csp = new Sprite(baseArt.dock_clamp);
+        csp.anchor.set(0.2, 0.12);
+        csp.position.set(subCx + s * 102, 100);
+        csp.width = 48;
+        csp.height = 46;
+        if (s > 0) csp.scale.x *= -1;
+        body.addChild(csp);
+      } else {
+        drawDockClamp(g, subCx, 102, s, 1.18, true, windows);
+      }
     }
 
     // Riveted steel & tarnished-brass Diver Entry Annex on the right segment (x = divX .. W).
-    const annex = body.addChild(new Graphics());
     const ax0 = divX - 8;
     const aw = W - ax0 - 10;
-    annex.roundRect(ax0, 14, aw, CELL - 4, 14).fill({ color: 0x2c3b3d }).stroke({ color: 0x162022, width: 1.8 });
-    annex.roundRect(ax0 + 4, 18, aw - 8, 14, 6).fill({ color: 0x45585a, alpha: 0.55 });
-    annex.rect(ax0, 14, aw, 4).fill({ color: 0xb89347, alpha: 0.85 });
-    annex.rect(ax0, CELL + 4, aw, 5).fill({ color: 0x9e7d3a, alpha: 0.85 });
-    // Illuminated glass observation porthole on the Diver Entry Annex.
-    annex.roundRect(diverCx - 30, 34, 60, 26, 5).fill({ color: 0x12262a }).stroke({ color: 0xb89347, width: 2 });
+    if (baseArt.dock_annex) {
+      const asp = new Sprite(baseArt.dock_annex);
+      asp.anchor.set(0, 0);
+      asp.position.set(ax0, 8);
+      asp.width = aw + 6;
+      asp.height = CELL + 8;
+      body.addChild(asp);
+    } else {
+      const annex = body.addChild(new Graphics());
+      annex.roundRect(ax0, 14, aw, CELL - 4, 14).fill({ color: 0x2c3b3d }).stroke({ color: 0x162022, width: 1.8 });
+      annex.roundRect(ax0 + 4, 18, aw - 8, 14, 6).fill({ color: 0x45585a, alpha: 0.55 });
+      annex.rect(ax0, 14, aw, 4).fill({ color: 0xb89347, alpha: 0.85 });
+      annex.rect(ax0, CELL + 4, aw, 5).fill({ color: 0x9e7d3a, alpha: 0.85 });
+      annex.roundRect(diverCx - 30, 34, 60, 26, 5).fill({ color: 0x12262a }).stroke({ color: 0xb89347, width: 2 });
+      rivets(annex, ax0 + 8, 22, ax0 + aw - 8, 22, 6);
+      rivets(annex, ax0 + 8, CELL + 2, ax0 + aw - 8, CELL + 2, 6);
+    }
     windows.roundRect(diverCx - 26, 38, 52, 18, 3).fill({ color: 0x8be2ce, alpha: 0.35 });
     windowGlow.ellipse(diverCx, 48, 34, 18).fill({ color: 0x7ce6c4, alpha: 0.22 });
-    rivets(annex, ax0 + 8, 22, ax0 + aw - 8, 22, 6);
-    rivets(annex, ax0 + 8, CELL + 2, ax0 + aw - 8, CELL + 2, 6);
 
     // Painted upper moon-pool hall spanning the left Sub Berth cleanly (un-stretched!).
     const spr = new Sprite(baseArt.dock);
@@ -2272,22 +2327,30 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     body.addChild(spr);
     // Live spinning 4-blade tarnished-bronze impeller rotor matching the interior CT-1 turbine!
     const rotor = new Container();
-    const rg = rotor.addChild(new Graphics());
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      const P = (u: number, v: number): [number, number] => [ca * u - sa * v, sa * u + ca * v];
-      rg.poly([P(5, -3), P(14, -8.5), P(24, -4), P(25, 2.5), P(6, 3.5)].flat())
-        .fill({ color: 0x5c5540 }).stroke({ color: 0x161c1d, width: 1.2 });
-      rg.poly([P(6, -2.5), P(14, -7.2), P(23, -3.5), P(14, -1.8), P(6, -0.5)].flat())
-        .fill({ color: 0xb69452, alpha: 0.72 });
-      rg.poly([P(6, 0.5), P(24, 0), P(24, 2.5), P(6, 3.5)].flat())
-        .fill({ color: 0x262e30, alpha: 0.72 });
+    if (baseArt.turbine_rotor) {
+      const rsp = new Sprite(baseArt.turbine_rotor);
+      rsp.anchor.set(0.5);
+      rsp.width = 52;
+      rsp.height = 52;
+      rotor.addChild(rsp);
+    } else {
+      const rg = rotor.addChild(new Graphics());
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const P = (u: number, v: number): [number, number] => [ca * u - sa * v, sa * u + ca * v];
+        rg.poly([P(5, -3), P(14, -8.5), P(24, -4), P(25, 2.5), P(6, 3.5)].flat())
+          .fill({ color: 0x5c5540 }).stroke({ color: 0x161c1d, width: 1.2 });
+        rg.poly([P(6, -2.5), P(14, -7.2), P(23, -3.5), P(14, -1.8), P(6, -0.5)].flat())
+          .fill({ color: 0xb69452, alpha: 0.72 });
+        rg.poly([P(6, 0.5), P(24, 0), P(24, 2.5), P(6, 3.5)].flat())
+          .fill({ color: 0x262e30, alpha: 0.72 });
+      }
+      rg.circle(0, 0, 6.8).fill({ color: 0x8f713a }).stroke({ color: 0x161c1d, width: 1.3 });
+      rg.circle(-1.2, -1.2, 3.2).fill({ color: 0xd6b86e, alpha: 0.78 });
+      rg.circle(0, 0, 2.2).fill({ color: 0x3b3322 });
     }
-    rg.circle(0, 0, 6.8).fill({ color: 0x8f713a }).stroke({ color: 0x161c1d, width: 1.3 });
-    rg.circle(-1.2, -1.2, 3.2).fill({ color: 0xd6b86e, alpha: 0.78 });
-    rg.circle(0, 0, 2.2).fill({ color: 0x3b3322 });
     rotor.position.set(cx, hubY - 8);
     body.addChild(rotor);
     windows.circle(cx, hubY + natH * 0.37, 2.8).fill({ color: 0xffc84a, alpha: 0.85 });
@@ -2638,6 +2701,7 @@ export class BaseView {
 
   private legs = new Graphics();
   private routeLegs = new Graphics();
+  private legSprites = new Container();
   private oceanFrames?: Container;
 
   /** Shares the moonpool and habitat foundations without drawing the solid rooms. */
@@ -2659,7 +2723,7 @@ export class BaseView {
   private sparks: Spark[] = [];
 
   constructor(private readonly livingBases = false, private readonly housingOcean = livingBases, private readonly panorama = false) {
-    this.view.addChild(this.legs, this.routeLegs, this.pieceLayer, this.collarG, this.whorlLayer);
+    this.view.addChild(this.legs, this.routeLegs, this.legSprites, this.pieceLayer, this.collarG, this.whorlLayer);
   }
 
   /** Bring the drawing in line with the layout. `fresh` ids get the assembly animation. */
@@ -2763,6 +2827,11 @@ export class BaseView {
   private drawJoins(layout: BaseLayout): void {
     this.legs.clear();
     this.routeLegs.clear();
+    for (const ch of this.legSprites.removeChildren()) ch.destroy();
+    const baseArt = getPropArt().base;
+    const colTex = baseArt.pier_column;
+    const footTex = baseArt.pier_foot;
+    const girderTex = baseArt.pier_girder;
     rand = mulberry32(WORLD_SEED ^ 0x1e95);
     for (const p of layout.pieces) {
       const route = p.kind === 'dock' || p.kind === 'corridor' || p.kind === 'tank' || p.kind === 'gtank';
@@ -2787,26 +2856,59 @@ export class BaseView {
           g.rect(lx - 5, top, 10, bot - top).fill({ color: 0x141b1d });
           g.rect(lx - 4, top, 8, bot - top).fill({ color: 0x313c3e });
           g.rect(lx - 3.5, top, 2.2, bot - top).fill({ color: 0x707e7c, alpha: 0.45 });
-          for (let y = top + 16; y < bot - 8; y += 26) {
-            g.rect(lx - 5.5, y - 2, 11, 4).fill({ color: 0x7c6334 }).stroke({ color: 0x141b1d, width: 0.9 });
-            g.circle(lx, y, 1.0).fill({ color: 0xd6b86e });
+          if (colTex) {
+            const tileH = 54;
+            for (let y = top; y < bot; y += tileH) {
+              const segH = Math.min(tileH, bot - y);
+              const csp = new Sprite(colTex);
+              csp.anchor.set(0.5, 0);
+              csp.position.set(lx, y);
+              csp.width = 14;
+              csp.height = segH + 1;
+              this.legSprites.addChild(csp);
+            }
+          } else {
+            for (let y = top + 16; y < bot - 8; y += 26) {
+              g.rect(lx - 5.5, y - 2, 11, 4).fill({ color: 0x7c6334 }).stroke({ color: 0x141b1d, width: 0.9 });
+              g.circle(lx, y, 1.0).fill({ color: 0xd6b86e });
+            }
           }
           if (below < 0) {
-            g.roundRect(lx - 12, bot - 7, 24, 8, 2).fill({ color: 0x3b4648 }).stroke({ color: 0x141b1d, width: 1.4 });
-            g.rect(lx - 10, bot - 6, 20, 2).fill({ color: 0x9c7c3e, alpha: 0.8 });
+            if (footTex) {
+              const fsp = new Sprite(footTex);
+              fsp.anchor.set(0.5, 0.85);
+              fsp.position.set(lx, bot + 2);
+              fsp.width = 28;
+              fsp.height = 12;
+              this.legSprites.addChild(fsp);
+            } else {
+              g.roundRect(lx - 12, bot - 7, 24, 8, 2).fill({ color: 0x3b4648 }).stroke({ color: 0x141b1d, width: 1.4 });
+              g.rect(lx - 10, bot - 6, 20, 2).fill({ color: 0x9c7c3e, alpha: 0.8 });
+            }
             dab(g, lx, bot + 1, 16, 4, PAL.sand, 0.8);
           }
-          streaks(g, lx - 3, lx + 3, top + 4, 2, 24);
-          if (bot - top > 30) algaeLine(g, lx - 5, lx + 5, bot - 4, 4);
+          if (!colTex) {
+            streaks(g, lx - 3, lx + 3, top + 4, 2, 24);
+            if (bot - top > 30) algaeLine(g, lx - 5, lx + 5, bot - 4, 4);
+          }
         }
         // Continuous riveted cast-iron & tarnished-brass foundation girder along the underside
         // so every painted module's feet rest solidly on the structural crossbeam.
         if (hasLeg) {
-          g.roundRect(x0 + 4, beamY - 1, CELL - 8, 9, 2).fill({ color: 0x263032 }).stroke({ color: 0x12191b, width: 1.5 });
-          g.rect(x0 + 6, beamY, CELL - 12, 2.2).fill({ color: 0xa68542, alpha: 0.85 });
-          for (let rx = x0 + 14; rx <= x0 + CELL - 14; rx += 22) {
-            g.circle(rx, beamY + 4.5, 1.3).fill({ color: 0x141b1d });
-            g.circle(rx - 0.3, beamY + 4.2, 0.6).fill({ color: 0xd6b86e, alpha: 0.85 });
+          if (girderTex) {
+            const gsp = new Sprite(girderTex);
+            gsp.anchor.set(0, 0.15);
+            gsp.position.set(x0 + 3, beamY - 1);
+            gsp.width = CELL - 6;
+            gsp.height = 12;
+            this.legSprites.addChild(gsp);
+          } else {
+            g.roundRect(x0 + 4, beamY - 1, CELL - 8, 9, 2).fill({ color: 0x263032 }).stroke({ color: 0x12191b, width: 1.5 });
+            g.rect(x0 + 6, beamY, CELL - 12, 2.2).fill({ color: 0xa68542, alpha: 0.85 });
+            for (let rx = x0 + 14; rx <= x0 + CELL - 14; rx += 22) {
+              g.circle(rx, beamY + 4.5, 1.3).fill({ color: 0x141b1d });
+              g.circle(rx - 0.3, beamY + 4.2, 0.6).fill({ color: 0xd6b86e, alpha: 0.85 });
+            }
           }
         }
         // Riveted X-bracing between the two pier columns.

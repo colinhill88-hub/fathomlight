@@ -4,8 +4,11 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
-### Articulated multi-part animal bodies (Colin, Dec 1, 2026)
+### Articulated multi-part animal bodies, base moving parts, sub/drone attachments & Europa parts (Colin, Dec 1, 2026)
 
+- **Earth Base moving fans, columns & Moon Pool (`src/art/base/`, `basegfx.ts`, `baselevel.ts`):** wired `turbine_rotor.webp` (spins live on both exterior `CT-1` and inside the Turbine Room), `filter_rotor.webp` (`FP-1` sight glass), reused `interior/press_ram.webp` on the exterior `PP-1` ram, replaced seabed support legs/feet/girders with `pier_column.webp`, `pier_foot.webp`, and `pier_girder.webp`, and upgraded the Moon Pool Dock (`MP-1`) pillars, Diver Entry Annex, and hydraulic docking clamps with `dock_pillar.webp`, `dock_annex.webp`, and `dock_clamp.webp`.
+- **KS-1 Submersible & KD-1 Build Drone attachments (`src/art/vehicles/`, `sub.ts`, `drone.ts`):** wired all 15 KS-1 attachments & moving parts (`sub_hatch`, `sub_cargo`, `sub_floodlight`, `sub_arm_upper`, `sub_arm_fore`, mirrored `sub_claw_jaw`, `sub_booster`, `sub_ballast`, `sub_tractor`, `sub_sonar_dome`, `sub_habitat`, `sub_drill_base`, `sub_drill_bit`, `sub_plating`, `sub_choir_trim`) and all 3 KD-1 parts (`drone_antenna`, `drone_cradle`, `drone_arm`).
+- **Europa moving parts & structures (`src/art/europa/`, `europaArt.ts`, `europaScene.ts`, `plumesView.ts`):** upgraded the rideable **Floe Ray** (plus calf and wild rays) with beating painted near/far wings and an undulating whip tail (`floe_ray_body`, `floe_ray_wing`, `floe_ray_tail`), replaced Biome 5's polygon vent chimneys with `plume_vent.webp`, and wired Europa base ice-ceiling anchor columns/feet and vertical connectors (`ice_anchor_column`, `ice_anchor_foot`, `base_connector`).
 - **Predators (all 4 live with painted moving parts):** replaced the flat code-drawn moving necks, tails, fins, and spider legs in `src/actors/predatorArt.ts` with pooled, articulated painted WebP sprite chains loaded via `src/art/creatureArt.ts` (preserving `?art=procedural` fallback):
   - **Hooded Lurker (`lurker_seg.webp`):** overlapping armored slate/rust neck segments undulating behind `lurker.webp` as it lunges from its cave.
   - **Lanternjaw Trench Angler (`angler_tail.webp`, `angler_fin.webp`):** swinging tattered caudal tail fin and side ballast fin (with enclosed-white tear cutouts in `ENCLOSED_WHITE_PARTS`) fused cleanly onto `angler.webp`.

@@ -1,5 +1,5 @@
 import { Texture } from 'pixi.js';
-import { loadImage } from './creatureArt';
+import { keyOutWhiteAndCrop, loadImage } from './creatureArt';
 
 /**
  * Beyond Earth (Nov 28, 2026): Colin's painted Europa art (src/art/europa/ and src/art/voyage/;
@@ -31,7 +31,10 @@ export type EuropaArtKey =
   // The animals' loop (Nov 29, 2026): the vent creatures, the warm tank, heat plating and the products.
   | 'snail' | 'snail_glow' | 'eel' | 'eel_glow' | 'warmtank' | 'ray_plating' | 'scale' | 'lens' | 'oil' | 'pearl'
   // Phase 7, Europa's ending (Nov 29, 2026): the great song crystal and the finale's three paintings.
-  | 'song_crystal_great' | 'finale_song' | 'finale_choir' | 'finale_linnea' | 'icon_lining' | 'icon_frame';
+  | 'song_crystal_great' | 'finale_song' | 'finale_choir' | 'finale_linnea' | 'icon_lining' | 'icon_frame'
+  // Articulated Floe Ray parts, Biome 5 plume vent chimney, and ice-ceiling base anchors (Dec 1, 2026).
+  | 'floe_ray_body' | 'floe_ray_wing' | 'floe_ray_tail' | 'plume_vent'
+  | 'ice_anchor_column' | 'ice_anchor_foot' | 'base_connector';
 export type VoyageArtKey = 'dusk' | 'space' | 'moon' | 'ice';
 
 export interface EuropaArt {
@@ -50,6 +53,12 @@ const byName = (files: Record<string, string>) =>
 let loading: Promise<EuropaArt> | null = null;
 let loaded: EuropaArt | null = null;
 
+/** Europa parts exported on white that need runtime 4-corner white cutout & tight crop (keeping pale ice/frost intact). */
+const KEY_WHITE_EUROPA = new Set<string>([
+  'floe_ray_body', 'floe_ray_wing', 'floe_ray_tail', 'plume_vent',
+  'ice_anchor_column', 'ice_anchor_foot', 'base_connector',
+]);
+
 async function loadAll<K extends string>(files: Record<string, string>): Promise<{ tex: Partial<Record<K, Texture>>; img: Partial<Record<K, HTMLImageElement>> }> {
   const tex: Partial<Record<K, Texture>> = {};
   const img: Partial<Record<K, HTMLImageElement>> = {};
@@ -58,7 +67,9 @@ async function loadAll<K extends string>(files: Record<string, string>): Promise
       try {
         const im = await loadImage(url);
         img[name as K] = im;
-        tex[name as K] = Texture.from(im);
+        tex[name as K] = KEY_WHITE_EUROPA.has(name)
+          ? keyOutWhiteAndCrop(im, true, 512, false)
+          : Texture.from(im);
       } catch {
         /* missing or broken: the code-drawn version stays */
       }
