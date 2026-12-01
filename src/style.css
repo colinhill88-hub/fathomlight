@@ -8675,6 +8675,182 @@ summary:focus-visible {
 #sanctuary-hud,
 #coldtank-hud,
 #creature-card,
+#resonator-bar,
 #build-ui {
   zoom: var(--ui-zoom, 1);
+}
+
+/* ---- Playable Alien Resonator Bar & Touch Button ---- */
+#btn-sing {
+  pointer-events: auto;
+  touch-action: none;
+  position: absolute;
+  right: calc(var(--safe-right) + 216px);
+  bottom: calc(var(--safe-bottom) + 196px);
+  min-width: 46px;
+  height: 46px;
+  padding: 0 12px;
+  border-radius: 23px;
+  border: 1px solid rgba(95, 240, 255, 0.45);
+  background: var(--m-surface);
+  color: #dffaff;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+body.touch #btn-sing:not([hidden]) {
+  display: flex;
+}
+#btn-sing.pressed {
+  background: #5ff0ff;
+  color: #10181c;
+}
+
+#resonator-bar {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(6, 12, 16, 0.48);
+  backdrop-filter: blur(4px);
+}
+#resonator-bar[hidden] {
+  display: none;
+}
+#resonator-bar .res-card {
+  width: min(460px, 92vw);
+  padding: 14px 16px;
+  border-radius: var(--m-radius, 10px);
+  border: 1px solid var(--m-line);
+  background: var(--m-surface);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+  color: var(--m-text);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#resonator-bar .res-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#resonator-bar .res-head b {
+  font-size: 14px;
+  font-weight: 600;
+}
+#resonator-bar .res-phrase {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#resonator-bar .res-slot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--m-line-strong);
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+#resonator-bar .res-slot.lit {
+  background: var(--c, #5ff0ff);
+  border-color: var(--c, #5ff0ff);
+  box-shadow: 0 0 10px var(--c, #5ff0ff);
+}
+#resonator-bar .res-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#resonator-bar .res-note {
+  min-height: 60px;
+  padding: 8px 6px;
+  border-radius: var(--m-radius-sm, 8px);
+  border: 1px solid var(--m-line);
+  background: transparent;
+  color: var(--m-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+}
+#resonator-bar .res-note:hover,
+#resonator-bar .res-note:active {
+  border-color: var(--c);
+  background: rgba(255, 255, 255, 0.04);
+}
+#resonator-bar .res-ring {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--c);
+  box-shadow: 0 0 8px var(--c);
+}
+#resonator-bar .res-note b {
+  font-size: 12px;
+  font-weight: 600;
+}
+#resonator-bar .res-note small {
+  font-size: 11px;
+  color: var(--m-dim);
+}
+#resonator-bar .res-songs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#resonator-bar .res-song {
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: var(--m-radius-sm, 8px);
+  border: 1px solid var(--m-line);
+  background: transparent;
+  color: var(--m-text);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+#resonator-bar .res-song:hover:not(:disabled) {
+  border-color: rgba(162, 124, 255, 0.55);
+  background: rgba(255, 255, 255, 0.04);
+}
+#resonator-bar .res-song:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#resonator-bar .res-dots {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+#resonator-bar .res-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: block;
+}
+#resonator-bar .res-name b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+#resonator-bar .res-name small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--m-dim);
+  margin-top: 1px;
+}
+#resonator-bar .res-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--m-dim);
+  text-align: center;
 }

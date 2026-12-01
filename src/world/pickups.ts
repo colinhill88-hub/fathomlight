@@ -744,6 +744,21 @@ export class Pickups {
     return it.spot.kind as ReefMaterial;
   }
 
+  /** Uncollected Echo whorls, air tank upgrades, and kit finds out in the world (for the Song of Echoes). */
+  unfoundRelics(save: SaveData): { id: string; kind: 'tank' | 'whorl' | KitFind; x: number; y: number }[] {
+    const out: { id: string; kind: 'tank' | 'whorl' | KitFind; x: number; y: number }[] = [];
+    for (const s of SPOTS) {
+      if (s.kind === 'whorl') {
+        if (!save.whorls.includes(s.id)) out.push({ id: s.id, kind: 'whorl', x: s.x, y: s.y });
+      } else if (s.kind === 'tank') {
+        if (!save.tanks.includes(s.id)) out.push({ id: s.id, kind: 'tank', x: s.x, y: s.y });
+      } else if (isKit(s.kind)) {
+        if (!kitFound(save, s.kind)) out.push({ id: s.id, kind: s.kind, x: s.x, y: s.y });
+      }
+    }
+    return out;
+  }
+
   static spotsOf(kind: Spot['kind']): { x: number; y: number }[] {
     return SPOTS.filter((s) => s.kind === kind).map((s) => ({ x: s.x, y: s.y }));
   }

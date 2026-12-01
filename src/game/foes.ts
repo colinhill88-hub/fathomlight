@@ -91,6 +91,8 @@ export interface Hero {
   braceAge: number;
   /** Seconds left of the grace after a hit (no new hits land). */
   grace: number;
+  /** Optional vertical stick/key tilt (-1 up .. 1 down) for manual angled aiming when no foe is locked. */
+  aimTilt?: number;
 }
 
 export type FoeCue =
@@ -234,7 +236,8 @@ export class FoeField {
     const rng = this.rapid ? RIVET_MK2.range : RIVET.range;
     let best: Foe | null = null;
     let bestD = rng;
-    let ang = hero.face > 0 ? 0 : Math.PI;
+    const tilt = hero.aimTilt && hero.aimTilt < -0.35 ? -0.52 : hero.aimTilt && hero.aimTilt > 0.35 && !hero.onGround ? 0.45 : 0;
+    let ang = hero.face > 0 ? tilt : Math.PI - tilt;
     for (const f of this.alive) {
       const b = foeBox(f);
       const tx = (b[0] + b[2]) / 2;

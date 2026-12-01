@@ -58,6 +58,8 @@ export interface InputState {
   shoot: boolean;
   /** Held while Shoot is down (for RD-2 full-auto fire). */
   shootHeld: boolean;
+  /** Playable Alien Resonator: one frame when Sing was pressed (P / U, D-pad right, Touch Sing). */
+  sing: boolean;
   /** Which kind of control was used last, so on-screen hints can match it. */
   lastDevice: 'touch' | 'keyboard' | 'mouse' | 'gamepad';
 }
@@ -68,7 +70,7 @@ const STICK_RADIUS = 56;
 const DEADZONE = 0.15;
 
 export class Input {
-  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, board: false, flare: false, dart: false, haul: false, release: false, kit: false, boots: false, shoot: false, shootHeld: false, lastDevice: 'keyboard' };
+  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, board: false, flare: false, dart: false, haul: false, release: false, kit: false, boots: false, shoot: false, shootHeld: false, sing: false, lastDevice: 'keyboard' };
 
   private keys = new Set<string>();
   private boostQueued = false;
@@ -88,6 +90,7 @@ export class Input {
   private bootsQueued = false;
   private shootQueued = false;
   private shootButton = false;
+  private singQueued = false;
 
   // Touch stick.
   private stickId: number | null = null;
@@ -145,6 +148,7 @@ export class Input {
       if (isKey('kit', k)) this.kitQueued = true;
       if (isKey('boots', k)) this.bootsQueued = true;
       if (isKey('shoot', k)) this.shootQueued = true;
+      if (isKey('sing', k)) this.singQueued = true;
       if (k.startsWith('arrow') || k === ' ') e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
@@ -253,6 +257,7 @@ export class Input {
     press('btn-release', () => (this.releaseQueued = true));
     press('kit-btn', () => (this.kitQueued = true));
     press('btn-boots', () => (this.bootsQueued = true));
+    press('btn-sing', () => (this.singQueued = true));
     press('btn-shoot', () => {
       this.shootQueued = true;
       this.shootButton = true;
@@ -377,6 +382,7 @@ export class Input {
       if (pressed('kit')) this.kitQueued = true;
       if (pressed('boots')) this.bootsQueued = true;
       if (pressed('shoot')) this.shootQueued = true;
+      if (pressed('sing')) this.singQueued = true;
       if (btn('shoot')) shootHeld = true;
       if (pressed('lamp')) this.lampQueued = true;
       if (btn('scan')) scan = true;
@@ -414,9 +420,10 @@ export class Input {
     this.state.shoot = this.shootQueued;
     this.state.shootHeld = shootHeld && !this._suspended;
     this.shootQueued = false;
-    // The Field kit toggles even while panels suspend play (so I closes it again).
+    // The Field kit and Resonator toggle even while panels suspend play (so I / P closes them again).
     this.state.kit = this.kitQueued;
-    this.flareQueued = this.dartQueued = this.haulQueued = this.releaseQueued = this.kitQueued = false;
+    this.state.sing = this.singQueued;
+    this.flareQueued = this.dartQueued = this.haulQueued = this.releaseQueued = this.kitQueued = this.singQueued = false;
     this.scanTapQueued = false;
     this.boostQueued = false;
     this.lampQueued = false;

@@ -112,6 +112,8 @@ Five systems make up the game: diving, submersibles, the base, creature care and
 - Subs carry oxygen, so they act as a mobile safe point.
 - Subs are built, repaired and refitted at the Moon pool dock.
 - **Built in milestone 6** (Colin's choices): the sub KS-1 costs 12 hull plating plus quartz, copper and kelp fibre, and the dock 6 plating. It drives heavy and direct (the same stick, with Boost as thrusters), carries 10 minutes of air, and hard knocks against rock dent the hull, which the dock repairs with plating. The first modules are the cargo bay (raises `bagLimits()` while aboard), floodlights and the grabber arm. Sonar and depth plating come with the deeper zones.
+- **Silent running in the Trench (Colin, Nov 30, 2026):** KS-1 is no longer an invincible pass through the Trench. Floodlights, heavy thruster boosting and drilling draw Trench predators onto the hull; cutting the lights and coasting quietly slips past them ("silent running"), and KS-1 can pulse Sonar to drive hunters back.
+- **Major-site climaxes & playable Alien Resonator songs (Colin, Nov 30, 2026):** each of the three Earth dungeons ends with a memorable climax and unlocks a permanent shortcut exit (the Kelp Caves' rushing outflow flume, the Corvina's rising-bilge escape to her seaward bulkhead, and the Fulmar's Array Warden fight and east hydrophone hatch). Once the Alien Resonator is built, each decoded Signal Array fragment teaches a playable three-note Choir song (`Stillness`, `Echoes`, `Kinship`, `Passage`) usable in open water on Earth and Europa.
 
 ### The base
 

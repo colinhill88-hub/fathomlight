@@ -1633,10 +1633,10 @@ export class Interior {
     }
     // ---- Swinging: a pendulum on the line ----
     if (jumpPressed || collectTap) {
-      // Let go: keep the swing's speed, with a little hop when jumping off.
+      // Let go: carry momentum cleanly, with an Ori-style slingshot arc when jumping off.
       if (jumpPressed) {
-        w.vy = Math.min(w.vy, 120) - 240;
-        w.vx *= 1.08;
+        w.vy = Math.min(w.vy, 90) - 305;
+        w.vx = w.vx * 1.15 + inp.moveX * 90;
       }
       this.flingT = 1.1;
       this.releaseLine(g);

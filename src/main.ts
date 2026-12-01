@@ -140,7 +140,7 @@ import { Hud } from './ui/hud';
 import { DiveWatch } from './ui/watch';
 import { BaseLayout, berthOf, cellOpen, GRID_BASE, GRID_X0, GRID_X1, isDone, onSeabed, isStoreKind, isTankKind, pieceCode, PIECES, pieceRect, POWER_MAKE, TURBINE_LIMIT, Placed, shapeOf, SORT_BAY, STORAGE_PER_POD } from './game/base';
 import { Sub } from './actors/sub';
-import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, holdKg, SUB_AIR, SUB_BUILD_TIME, SUB_COST, subDock } from './game/sub';
+import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, holdKg, isSubSilent, SUB_AIR, SUB_BUILD_TIME, SUB_COST, SUB_HUNTER_DENT, subDock } from './game/sub';
 import { DockMode } from './ui/dock';
 import { BaseView, BuildOverlay, storageCapacity } from './world/basegfx';
 import { BuildMode } from './ui/build';
@@ -308,6 +308,9 @@ import { LINNEA_TALK_RANGE, linneaGreeting, linneaPlan, markLinneaMet } from './
 import { LinneaSpeech } from './ui/linneaSpeech';
 import { gearReward, kitReward, major, moduleReward, notable, researchReward, tankReward } from './ui/rewardSpecs';
 import { checkAchievements } from './game/achievements';
+import { CHOIR_NOTE_HZ, SONGS, canSingResonator, type SongDef, type SongId } from './game/songs';
+import { ResonatorBar } from './ui/resonatorBar';
+import { CORVINA_SURGE_SECONDS, FULMAR_EAST_EXIT, KC_FLUME, canOpenKcFlume, corvinaSurgeLevel, fulmarWardenBeaten, triggersCorvinaSurge } from './game/climaxes';
 
 declare const __BUILD_ID__: string;
 
@@ -1269,8 +1272,157 @@ async function boot(): Promise<void> {
       /* storage blocked */
     }
   };
+  const singBtn = document.getElementById('btn-sing') as HTMLButtonElement;
+  const songReadyAt: Partial<Record<SongId, number>> = {};
+  let choirSlipstreamUntil = -99;
+  const inSlipstream = () => save.playSeconds < choirSlipstreamUntil;
+  let flumeRide: { t: number; up: boolean; x0: number; y0: number; x1: number; y1: number } | null = null;
+  let corvinaSurge = 0;
+
+  function playResonatorSong(song: SongDef): void {
+    songReadyAt[song.id] = save.playSeconds + song.cooldown;
+    for (const [i, n] of song.notes.entries()) {
+      audio.bell({ t: i * 0.09, freq: CHOIR_NOTE_HZ[n] * 1.5, gain: 0.14, decay: 2.4, bus: 'sfx' });
+    }
+    diver.singing = 1;
+    if (!onEuropa) bubbles.puff(diver.x, diver.y - 12, 0, -45, 10);
+
+    if (song.id === 'stillness') {
+      let calmed = 0;
+      if (!onEuropa) {
+        for (const l of lurkers.list) {
+          const h = l.head();
+          if (Math.hypot(h.x - diver.x, h.y - diver.y) < 950 && l.scare()) calmed++;
+        }
+        for (const h of hunters.list) {
+          if (Math.hypot(h.x - diver.x, h.y - diver.y) < 1050 && h.scare()) calmed++;
+        }
+      }
+      save.oxygen = Math.min(maxOxygen(save), save.oxygen + 12);
+      hud.toast(
+        calmed > 0
+          ? `Song of Stillness: Choir light ripples out — ${calmed} hunter${calmed === 1 ? '' : 's'} turn back into the dark, and your breathing steadies (+12 s air).`
+          : 'Song of Stillness: warm Choir light steadies your breathing (+12 s air) and quiets the surrounding water.',
+        'big',
+      );
+      return;
+    }
+
+    if (song.id === 'echoes') {
+      if (onEuropa) {
+        const at = rayOf(save).riding ? rayOf(save) : diver;
+        let best: { x: number; y: number; d: number } | null = null;
+        for (const g of GLYPHS) {
+          if (europaOf(save).scans.includes(`glyph_${g.id}`)) continue;
+          const d = Math.hypot(g.x - at.x, g.y - at.y);
+          if (!best || d < best.d) best = { x: g.x, y: g.y, d };
+        }
+        if (best) {
+          const dir = best.x > at.x + 80 ? 'east' : best.x < at.x - 80 ? 'west' : best.y < at.y ? 'above' : 'deeper';
+          hud.toast(`Song of Echoes: an unread Choir glyph sings back ${Math.max(1, Math.round(best.d / 75))} m ${dir}.`, 'big');
+        } else {
+          hud.toast('Song of Echoes: every Choir glyph in Europa’s ice already answers in harmony.', 'big');
+        }
+        return;
+      }
+      if (!save.hiddenOpen && Math.hypot(diver.x - HIDDEN.x, diver.y - HIDDEN.y) < 750) {
+        save.hiddenOpen = true;
+        hidden.open = true;
+        scenery.setHidden(true);
+        drone.cheer();
+        grant(major('gear', 'Passage revealed', 'A hollow in the rock', 'The Choir echo parts the silt.', 'choir'));
+        hud.toast('Song of Echoes: the silt Curtain shivers and parts — a hidden hollow opens in the rock face!', 'big');
+        persist();
+        return;
+      }
+      type RelicTarget = { label: string; x: number; y: number };
+      const targets: RelicTarget[] = pickups.unfoundRelics(save).map((r) => ({
+        label: r.kind === 'whorl' ? 'an Echo whorl' : r.kind === 'tank' ? 'an air tank upgrade' : 'lost Kestrel kit',
+        x: r.x,
+        y: r.y,
+      }));
+      if (recorderOut()) targets.push({ label: 'a survey recorder', x: RECORDER_X, y: groundY(RECORDER_X) - 22 });
+      for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
+        const f = FIND_INFO[k];
+        const got = save.finds.includes(k) || save.blueprints.includes(f.research) || jobRunning(save, `research:${f.research}`);
+        if (!got) targets.push({ label: 'a survey log', x: KC_FINDS[k].x, y: f.y });
+      }
+      if (!save.signals.found.includes('sig1')) targets.push({ label: 'a pattern spool', x: TR_BUOY.x, y: groundY(TR_BUOY.x) - 40 });
+      if (!save.finds.includes('hulllogs') && !save.blueprints.includes('plating') && !jobRunning(save, 'research:plating'))
+        targets.push({ label: 'a deep probe log', x: TR_PROBE.x, y: groundY(TR_PROBE.x) - 60 });
+      if (!save.signals.found.includes('sig2')) targets.push({ label: 'a pattern spool', x: CLEFT_FINDS.spool.x, y: CLEFT.room.y + CLEFT.room.ry - 40 });
+      let nearest: { label: string; x: number; y: number; d: number } | null = null;
+      for (const t of targets) {
+        const d = Math.hypot(t.x - diver.x, t.y - diver.y);
+        if (!nearest || d < nearest.d) nearest = { ...t, d };
+      }
+      if (nearest) {
+        const ew = nearest.x > diver.x + 120 ? 'east' : nearest.x < diver.x - 120 ? 'west' : '';
+        const ud = nearest.y > diver.y + 160 ? 'deeper' : nearest.y < diver.y - 160 ? 'shallower' : '';
+        const where = [ew, ud].filter(Boolean).join(' and ') || 'nearby';
+        hud.toast(`Song of Echoes: ${nearest.label} chimes back ~${Math.max(1, Math.round(nearest.d / WU_PER_METRE))} m ${where}.`, 'big');
+      } else {
+        hud.toast('Song of Echoes: the whole reef answers clear — every whorl, tank, and lost log has been found.', 'big');
+      }
+      return;
+    }
+
+    if (song.id === 'kinship') {
+      choirSlipstreamUntil = save.playSeconds + 20;
+      if (onEuropa && rayTrusts(save) && !rayOf(save).riding) {
+        rayRt.calling = true;
+        hud.toast('Song of Kinship: Choir light braids a 20 s slipstream (+22% swim speed), and your floe ray turns to glide to you!', 'big');
+      } else {
+        hud.toast('Song of Kinship: Choir light braids a 20 s slipstream around your fins (+22% swim speed)!', 'big');
+      }
+      return;
+    }
+
+    if (song.id === 'passage') {
+      if (onEuropa) {
+        const r = rayOf(save);
+        if (r.riding) dismountRay();
+        const to = habSpawn();
+        diver.x = to.x;
+        diver.y = to.y;
+        diver.vx = diver.vy = 0;
+        if (rayTrusts(save)) {
+          r.x = to.x - 150;
+          r.y = to.y + 55;
+        }
+        save.oxygen = maxOxygen(save);
+        camCX = diver.x;
+        camCY = diver.y;
+        shake = Math.min(1, shake + 0.3);
+        persist();
+        hud.toast('Song of Passage: Choir light folds around you and opens beneath the Petrel’s hab.', 'big');
+      } else {
+        diver.x = SANCTUM.homeGate.x + 160;
+        diver.y = SANCTUM.homeGate.y - 120;
+        diver.vx = diver.vy = 0;
+        diver.surfaced = false;
+        camCX = diver.x;
+        camCY = diver.y;
+        shake = Math.min(1, shake + 0.3);
+        persist();
+        hud.toast('Song of Passage: Choir light folds around you and opens on the Kestrel shelf.', 'big');
+      }
+    }
+  }
+
+  const resonatorBar = new ResonatorBar({
+    save: () => save,
+    device: () => input.state.lastDevice,
+    cooldownLeft: (id) => Math.max(0, (songReadyAt[id] ?? 0) - save.playSeconds),
+    onNote: (note) => {
+      audio.bell({ freq: CHOIR_NOTE_HZ[note], gain: 0.16, decay: 1.8, bus: 'sfx' });
+      diver.singing = 1;
+    },
+    onSong: (song) => playResonatorSong(song),
+  });
+
   const zoomFree = () => (!inside || inside === 'base') && !peek && !build.active && !care.active && !sanctuary.active && !dockUI.active &&
-    !station.active && !hatchPanel.active && !contact.active && !hud.reading && !zoneMap.open && !rates.open &&
+    !station.active && !hatchPanel.active && !contact.active && !hud.reading && !zoneMap.open && !rates.open && !resonatorBar.open &&
     !menus.paused && settingsPanel.hidden && logPanel.hidden && !padNav.active;
   const adjustZoom = (factor: number) => {
     if (inside === 'base') interior.adjustBaseZoom(factor);
@@ -2058,7 +2210,7 @@ async function boot(): Promise<void> {
       resetting = true;
     },
     panelOpen: () =>
-      intro.active || build.active || care.active || sanctuary.active || dockUI.active || station.active || hatchPanel.active || contact.active || zoneMap.open || hud.reading || rates.open || fieldKit.open || exchangePanel.open || petrelPanel.open || !settingsPanel.hidden || !logPanel.hidden,
+      intro.active || build.active || care.active || sanctuary.active || dockUI.active || station.active || hatchPanel.active || contact.active || zoneMap.open || hud.reading || rates.open || fieldKit.open || exchangePanel.open || petrelPanel.open || resonatorBar.open || !settingsPanel.hidden || !logPanel.hidden,
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !logPanel.hidden) document.getElementById('log-btn')!.click();
@@ -2386,8 +2538,14 @@ async function boot(): Promise<void> {
       if (ev.type !== 'decoded') continue;
       drone.cheer();
       const n = FRAGMENTS.findIndex((f) => f.id === ev.id) + 1;
-      grant(major('fragment', 'Signal decoded', `Fragment ${n} of ${FRAGMENTS.length}`, 'The Choir’s song comes a little clearer.', 'choir'));
-      hud.toast(`The Signal array decoded fragment ${n}! Read it at the array's console, or in the scanner log.`, 'big');
+      const learned = SONGS.find((sg) => sg.fragment === ev.id);
+      grant(major('fragment', 'Signal decoded', `Fragment ${n} of ${FRAGMENTS.length}`, learned ? `Learned ${learned.name} for the Alien resonator.` : 'The Choir’s song comes a little clearer.', 'choir'));
+      hud.toast(
+        learned
+          ? `The Signal array decoded fragment ${n} — and revealed the ${learned.name} for the Alien resonator!`
+          : `The Signal array decoded fragment ${n}! Read it at the array's console, or in the scanner log.`,
+        'big',
+      );
       persist();
     }
 
@@ -2706,6 +2864,8 @@ async function boot(): Promise<void> {
     // Milestone 12: the gamepad drives whichever panel or menu is on screen.
     padNav.update(dt);
     menus.update();
+    if (resonatorBar.open && (interior.active || save.sub?.aboard || menus.paused || fieldKit.open)) resonatorBar.close();
+    resonatorBar.update();
     helperFrame(dt);
     // The title screen, pause menu, and claymation intro hold the world still.
     if (menus.paused || introHoldingWorld || fieldKit.open || exchangePanel.open || voyage.active) {
@@ -2805,7 +2965,7 @@ async function boot(): Promise<void> {
         'big',
       );
     }
-    input.suspended = build.active || care.active || sanctuary.active || dockUI.active || station.active || petrelPanel.open || padNav.active;
+    input.suspended = build.active || care.active || sanctuary.active || dockUI.active || station.active || petrelPanel.open || resonatorBar.open || padNav.active;
     if (atSite && !save.tips.includes('build') && blackout === 0) {
       save.tips.push('build');
       hud.toast(
@@ -2819,7 +2979,11 @@ async function boot(): Promise<void> {
     input.update();
     const s = input.state;
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
-    const inControl = blackout === 0 && !build.active && !care.active && !dockUI.active && !station.active && !boarding && !(grapple && grapple.phase === 'reel');
+    if (s.sing && !padNav.active && !menus.paused && !save.sub?.aboard && canSingResonator(save)) {
+      if (!resonatorBar.open) resonatorBar.show();
+      else if (s.lastDevice === 'touch') resonatorBar.close();
+    }
+    const inControl = blackout === 0 && !build.active && !care.active && !dockUI.active && !station.active && !resonatorBar.open && !boarding && !flumeRide && !(grapple && grapple.phase === 'reel');
     if (redesigned) {
       diver.visualAction = grapple ? 'grapple' : !inControl || input.suspended || s.collect || s.board || s.flare || s.dart
         ? 'busy' : s.scan ? 'scan' : 'free';
@@ -3146,6 +3310,7 @@ async function boot(): Promise<void> {
       }
     } else if (grapple && !aboard) {
       // The grapple: the hook flies out to the ring, then the line reels the diver in.
+      // Pressing Boost mid-reel unclips early and slingshots Kestrel forward with carried momentum!
       const r = ANCHORS[grapple.to];
       grapple.t += dt;
       if (grapple.phase === 'fly') {
@@ -3160,23 +3325,71 @@ async function boot(): Promise<void> {
         const dx = r.x - diver.x;
         const dy = r.y + 16 - diver.y;
         const d = Math.hypot(dx, dy);
-        const step = Math.min(d, GRAPPLE_REEL * dt);
-        diver.vx = (dx / Math.max(1, d)) * GRAPPLE_REEL * 0.4;
-        diver.vy = (dy / Math.max(1, d)) * GRAPPLE_REEL * 0.4;
-        diver.x += (dx / Math.max(1, d)) * step;
-        diver.y += (dy / Math.max(1, d)) * step;
-        diver.surfaced = false;
-        diver.pose(dt);
-        scenery.setTow(r, { x: diver.x, y: diver.y - 6 });
-        if (d < 40) {
+        const canSlingshot = blackout === 0 && !input.suspended && s.boost && grapple.t > GRAPPLE_FLY + 0.06;
+        if (canSlingshot) {
+          let sx = dx / Math.max(1, d);
+          let sy = dy / Math.max(1, d);
+          if (Math.hypot(s.moveX, s.moveY) > 0.25) {
+            sx = sx * 0.55 + s.moveX * 0.55;
+            sy = sy * 0.55 + s.moveY * 0.55;
+          }
+          const sl = Math.hypot(sx, sy) || 1;
+          diver.vx = (sx / sl) * 680;
+          diver.vy = (sy / sl) * 620;
           grapple = null;
-          diver.vx = diver.vy = 0;
           scenery.setTow(null);
+          dashAt = -99; // Refresh TH-3 dash so Grapple -> Slingshot -> Dash chains cleanly!
+          sound.dash();
+          bubbles.puff(diver.x, diver.y, -diver.vx * 0.18, -35, 10);
+          if (!save.tips.includes('slingshot')) {
+            save.tips.push('slingshot');
+            hud.toast('Grapple slingshot! Press Boost while reeling to launch past the ring with full momentum.');
+          }
+        } else {
+          const step = Math.min(d, GRAPPLE_REEL * dt);
+          diver.vx = (dx / Math.max(1, d)) * GRAPPLE_REEL * 0.6;
+          diver.vy = (dy / Math.max(1, d)) * GRAPPLE_REEL * 0.6;
+          diver.x += (dx / Math.max(1, d)) * step;
+          diver.y += (dy / Math.max(1, d)) * step;
+          diver.surfaced = false;
+          diver.pose(dt);
+          scenery.setTow(r, { x: diver.x, y: diver.y - 6 });
+          if (d < 40) {
+            grapple = null;
+            scenery.setTow(null);
+            // In the Race, releasing the stick shelters safely at the ring; anywhere else (or steering through), carry momentum!
+            const steerThrough = Math.hypot(s.moveX, s.moveY) > 0.3;
+            if (raceHere > 0.25 && !steerThrough) {
+              diver.vx = diver.vy = 0;
+            } else {
+              diver.vx = (dx / Math.max(1, d)) * 330;
+              diver.vy = (dy / Math.max(1, d)) * 280;
+            }
+          }
         }
       }
       if (grapple && (blackout > 0 || grapple.t > 3)) {
         grapple = null;
         scenery.setTow(null);
+      }
+    } else if (flumeRide && !aboard) {
+      flumeRide.t += dt / KC_FLUME.rideSeconds;
+      const u = smooth(Math.min(1, flumeRide.t));
+      const nx = flumeRide.x0 + (flumeRide.x1 - flumeRide.x0) * u;
+      const ny = flumeRide.y0 + (flumeRide.y1 - flumeRide.y0) * u;
+      diver.vx = (nx - diver.x) / Math.max(0.01, dt);
+      diver.vy = (ny - diver.y) / Math.max(0.01, dt);
+      diver.x = nx;
+      diver.y = ny;
+      diver.surfaced = false;
+      diver.pose(dt);
+      save.oxygen = Math.min(maxOxygen(save), save.oxygen + 28 * dt);
+      if (Math.random() < 0.7) bubbles.puff(diver.x, diver.y, 0, flumeRide.up ? -90 : 35, 3);
+      if (flumeRide.t >= 1) {
+        const up = flumeRide.up;
+        flumeRide = null;
+        diver.vx = 0;
+        diver.vy = up ? -220 : 50;
       }
     } else if (!aboard && diver.clamped) {
       // Phase 17b: walking the seabed in clamped mag-boots. Jump (the same key as Boost) hops.
@@ -3192,13 +3405,17 @@ async function boot(): Promise<void> {
       }
       if (w.hopped) siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.25);
     } else if (!aboard) {
-      // The boost needs the hip thruster, found at the survey beacon (before milestone 11).
-      if (inControl && s.boost && save.kit.thruster === 0 && time - noThrusterAt > 6) {
-        noThrusterAt = time;
-        hud.toast('No thruster to boost with yet. A Kestrel survey left a spare hip thruster somewhere near its beacon, at the drop-off.', 'warn');
+      // Without a thruster yet, Boost kicks off nearby rock/seabed; in open water, hint at the thruster.
+      let earlyKick = false;
+      if (inControl && s.boost && save.kit.thruster === 0) {
+        earlyKick = diver.tryWallKick(s.moveX, s.moveY, false);
+        if (!earlyKick && time - noThrusterAt > 6) {
+          noThrusterAt = time;
+          hud.toast('No thruster to boost with yet (press Boost near rock or the seabed to kick off!). A spare hip thruster lies near the drop-off beacon.', 'warn');
+        }
       }
       const freeSwimming = inControl && !input.suspended && !peek && !s.boost && !s.board && !s.scan && !s.collect && !s.flare && !s.dart;
-      const swimBoost = acclimated() ? 1.15 : 1;
+      const swimBoost = (acclimated() ? 1.15 : 1) * (inSlipstream() ? 1.22 : 1);
       const pocketWater = !pool
         ? (AIR_POCKETS.find((a) => inShape(a.shape, diver.x, diver.y, 14) && diver.y <= a.waterY + 75 && !isSolid(diver.x, a.waterY - 12)) ?? null)
         : null;
@@ -3215,6 +3432,11 @@ async function boot(): Promise<void> {
         freeSwimming,
         pool?.y ?? pocketWater?.waterY,
       );
+      if (earlyKick || diver.kickedOff) {
+        const kp = diver.kickedOff ?? { x: diver.x, y: diver.y + 18 };
+        siltPuffs.puff(kp.x, kp.y, 0.32);
+        sound.step(true);
+      }
       // After milestone 12: the TH-3 dash head. A double tap of Boost dashes, every 3 s.
       if (inControl && s.boost && hasGear(save, 'dash')) {
         if (time - boostTapAt < 0.32 && time - dashAt > 3) {
@@ -3344,38 +3566,82 @@ async function boot(): Promise<void> {
         'warn',
       );
     }
-    // ---- The trench (milestone 10): predators ----
-    for (const ev of hunters.update(dt, { x: diver.x, y: diver.y, lampOn: diver.lampOn && diver.lamp > 0.3, speed: Math.hypot(diver.vx, diver.vy) }, !aboard && blackout === 0 && !boarding, camX, camX + lastViewW, camY, camY + viewH, motion)) {
+    // ---- The trench (milestone 10): predators (silent running in KS-1 slips past; floodlights or loud thrusters draw them in) ----
+    const subLightsOn = aboard && !!(S && S.lights && S.modules.includes('lights'));
+    const subSpd = aboard ? Math.hypot(sub.vx, sub.vy) : 0;
+    const subSilent = aboard && isSubSilent({ lightsOn: subLightsOn, thrusting: sub.thrust > 0, drilling: sub.drilling, speed: subSpd });
+    const hunterTarget = blackout === 0 && !boarding && (!aboard || (!!S && S.stage === 'built' && !S.docked));
+    for (const ev of hunters.update(
+      dt,
+      aboard
+        ? { x: sub.x, y: sub.y, lampOn: subLightsOn, speed: subSpd, aboard: true, noisy: !subSilent }
+        : { x: diver.x, y: diver.y, lampOn: diver.lampOn && diver.lamp > 0.3, speed: Math.hypot(diver.vx, diver.vy) },
+      hunterTarget,
+      camX,
+      camX + lastViewW,
+      camY,
+      camY + viewH,
+      motion,
+    )) {
       if (ev.type === 'bite') {
-        if (!consumeSuitShield()) {
-          save.suit = Math.max(0, save.suit - ev.damage);
-          suitCalm = 0;
+        if (aboard && S) {
+          const dent = ev.damage * SUB_HUNTER_DENT;
+          S.hull = Math.max(0, S.hull - dent);
+          shake = Math.min(1, shake + 0.65);
+          const L = Math.max(1, Math.hypot(sub.x - ev.x, sub.y - ev.y));
+          sub.vx += ((sub.x - ev.x) / L) * 260;
+          sub.vy += ((sub.y - ev.y) / L) * 200 - 35;
+          sound.dent(dent * 1.4);
+          sound.bite();
+          subBubbles.puff(sub.x + Math.sign(ev.x - sub.x) * 80, sub.y, 0, -50, 12);
+          if (S.hull <= 0) breach();
+          else {
+            const who = ev.kind === 'lanternjaw' ? 'A lanternjaw slams KS-1' : ev.kind === 'stalker' ? 'The pale stalker rams KS-1' : 'A strider scrapes KS-1\'s hull';
+            hud.toast(`${who}! Hull ${Math.round(S.hull * 100)}%. Cut floodlights and ease off Boost to run silent!`, 'warn');
+          }
+        } else {
+          if (!consumeSuitShield()) {
+            save.suit = Math.max(0, save.suit - ev.damage);
+            suitCalm = 0;
+          }
+          shake = Math.min(1, shake + 0.7);
+          const L = Math.max(1, Math.hypot(diver.x - ev.x, diver.y - ev.y));
+          diver.vx = ((diver.x - ev.x) / L) * 420;
+          diver.vy = ((diver.y - ev.y) / L) * 420 - 60;
+          sound.bite();
+          hud.suitHit();
+          const who = ev.kind === 'lanternjaw' ? 'A lanternjaw snaps at you' : ev.kind === 'stalker' ? 'The pale stalker strikes' : 'The strider\'s legs close on you';
+          hud.toast(save.suit > 0 ? `${who}! Suit integrity ${Math.round(save.suit * 100)}%.` : `${who}! Your suit gives way.`, 'warn');
         }
-        shake = Math.min(1, shake + 0.7);
-        const L = Math.max(1, Math.hypot(diver.x - ev.x, diver.y - ev.y));
-        diver.vx = ((diver.x - ev.x) / L) * 420;
-        diver.vy = ((diver.y - ev.y) / L) * 420 - 60;
-        sound.bite();
-        hud.suitHit();
-        const who = ev.kind === 'lanternjaw' ? 'A lanternjaw snaps at you' : ev.kind === 'stalker' ? 'The pale stalker strikes' : 'The strider\'s legs close on you';
-        hud.toast(save.suit > 0 ? `${who}! Suit integrity ${Math.round(save.suit * 100)}%.` : `${who}! Your suit gives way.`, 'warn');
       } else if (ev.type === 'warn') {
-        sound.lurkWarn(ev.x - diver.x);
-        const tip = 'hunt-' + ev.kind;
-        if (!save.tips.includes(tip)) {
-          save.tips.push(tip);
-          hud.toast(
-            ev.kind === 'lanternjaw'
-              ? 'An amber lure drifts closer: something big hangs behind it, drawn by your lamp. Switch the lamp off and back away, or pulse your sonar.'
-              : ev.kind === 'stalker'
-                ? 'The pale shape turns on you! It strikes when you stop or go dark. Keep moving with your lamp on, or pulse your sonar.'
-                : 'Long legs pick across the ledge towards your lamp: a strider. Lamp off and it loses interest; a sonar pulse sends it off.',
-            'warn',
-          );
+        sound.lurkWarn(ev.x - (aboard ? sub.x : diver.x));
+        if (aboard) {
+          if (!save.tips.includes('hunt-sub')) {
+            save.tips.push('hunt-sub');
+            hud.toast('Something huge locked onto KS-1\'s floodlights and thrusters! Switch off Floodlights and ease off Boost to slip past in silent running — or pulse Sonar.', 'warn');
+          }
+        } else {
+          const tip = 'hunt-' + ev.kind;
+          if (!save.tips.includes(tip)) {
+            save.tips.push(tip);
+            hud.toast(
+              ev.kind === 'lanternjaw'
+                ? 'An amber lure drifts closer: something big hangs behind it, drawn by your lamp. Switch the lamp off and back away, or pulse your sonar.'
+                : ev.kind === 'stalker'
+                  ? 'The pale shape turns on you! It strikes when you stop or go dark. Keep moving with your lamp on, or pulse your sonar.'
+                  : 'Long legs pick across the ledge towards your lamp: a strider. Lamp off and it loses interest; a sonar pulse sends it off.',
+              'warn',
+            );
+          }
         }
-      } else if (ev.type === 'follow' && !save.tips.includes('hunt-follow')) {
-        save.tips.push('hunt-follow');
-        hud.toast('Something pale is following you, just at the edge of your light.', 'warn');
+      } else if (ev.type === 'follow' && !save.tips.includes(aboard ? 'hunt-sub-follow' : 'hunt-follow')) {
+        save.tips.push(aboard ? 'hunt-sub-follow' : 'hunt-follow');
+        hud.toast(
+          aboard
+            ? 'A pale shape is pacing KS-1 in the dark. Switch off Floodlights and coast quietly to lose it.'
+            : 'Something pale is following you, just at the edge of your light.',
+          'warn',
+        );
       }
     }
     if (!aboard && diver.x > TRENCH.x0 + 200 && blackout === 0 && !save.tips.includes('trench')) {
@@ -3435,6 +3701,8 @@ async function boot(): Promise<void> {
           ? 'This habitat is still a frame. The build drone has to finish welding it before there is air inside.'
           : domeHere && !layout.powered.has(domeHere.id)
             ? 'This habitat has no power. Join it to a current turbine (directly or through corridors) to get air here.'
+            : aboard && !subSilent && sub.x > TRENCH.x0 - 200 && hunters.anyHunting(sub.x, sub.y, 820)
+              ? 'Predator tracking KS-1 · switch off Floodlights and ease off Thrusters to run silent'
             : '',
     );
 
@@ -3980,8 +4248,54 @@ async function boot(): Promise<void> {
           };
         else infoAct = 'Sealed hatch, rusted shut: a cutter torch would open it';
       }
-      if (!save.corvina.door && Math.hypot(diver.x - CORVINA.doorX, diver.y - (groundY(CORVINA.doorX) - 90)) < 140)
-        infoAct = "The Corvina's bulkhead is sealed from inside. The service hatch is on deck, above the stern grapple bollard.";
+      if (Math.hypot(diver.x - CORVINA.doorX, diver.y - (groundY(CORVINA.doorX) - 90)) < 140) {
+        if (save.corvina.door)
+          holdAct = {
+            key: 'cvdoorenter',
+            label: 'Go in through the seaward bulkhead',
+            seconds: 0.7,
+            done: () => enterCorvina('door'),
+          };
+        else infoAct = "The Corvina's bulkhead is sealed from inside. The service hatch is on deck, above the stern grapple bollard.";
+      }
+      // Kelp Caves climax & permanent shortcut: the outflow flume beside the survey cache, and its grate on the upper shelf.
+      if (near(KC_FLUME.valve, 125)) {
+        if (canOpenKcFlume(save))
+          holdAct = {
+            key: 'kcflume-open',
+            label: 'Unseal the limestone outflow sluice',
+            seconds: 1.8,
+            done: () => {
+              save.kcFlumeOpen = true;
+              drone.cheer();
+              shake = Math.max(shake, 0.35);
+              grant(major('gear', 'Shortcut opened', 'The outflow flume', 'Rushing cave water launches you straight to the upper shelf.'));
+              hud.toast('The sluice wheel gives way! Rushing water roars up the limestone chimney and carries you to the upper shelf!', 'big');
+              flumeRide = { t: 0, up: true, x0: diver.x, y0: diver.y, x1: KC_FLUME.top.x, y1: KC_FLUME.top.y };
+            },
+          };
+        else if (save.kcFlumeOpen)
+          holdAct = {
+            key: 'kcflume-up',
+            label: 'Ride the outflow flume to the upper shelf',
+            seconds: 0.6,
+            done: () => {
+              sound.release();
+              flumeRide = { t: 0, up: true, x0: diver.x, y0: diver.y, x1: KC_FLUME.top.x, y1: KC_FLUME.top.y };
+            },
+          };
+        else infoAct = 'Sealed outflow sluice: check the survey cache beside it first';
+      } else if (save.kcFlumeOpen && near(KC_FLUME.top, 135)) {
+        holdAct = {
+          key: 'kcflume-down',
+          label: 'Dive down the cave sluice shaft',
+          seconds: 0.7,
+          done: () => {
+            sound.hatchCue(true);
+            flumeRide = { t: 0, up: false, x0: diver.x, y0: diver.y, x1: KC_FLUME.valve.x - 55, y1: KC_FLUME.valve.y };
+          },
+        };
+      }
       // Milestone 7 part 2: the finds in the kelp caves.
       for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
         const f = FIND_INFO[k];
@@ -4123,7 +4437,7 @@ async function boot(): Promise<void> {
         if (!save.signals.found.includes('sig2') && near({ x: CLEFT_FINDS.spool.x, y: fy }, 70))
           holdAct = takeSpool('sig2', 'Take the pattern spool from the pod', 'A second pattern spool, labelled in grease pencil: "FULMAR · ANSWER?" A Signal array could read it.');
       }
-      // The Fulmar's airlock hatch, on top of the station.
+      // The Fulmar's airlock hatch, on top of the station, plus the east hydrophone shortcut hatch.
       if (near({ x: FULMAR_HATCH.x, y: FULMAR_HATCH.y - 50 }, 100)) {
         if (!save.fulmar.open)
           holdAct = {
@@ -4138,6 +4452,15 @@ async function boot(): Promise<void> {
             },
           };
         else holdAct = { key: 'fulmarenter', label: 'Climb down into the Fulmar', seconds: 0.8, done: () => enterFulmar() };
+      } else if (near(FULMAR_EAST_EXIT, 115)) {
+        if (save.fulmarEscape)
+          holdAct = {
+            key: 'fulmareastin',
+            label: 'Climb in through the east hydrophone hatch',
+            seconds: 0.7,
+            done: () => enterFulmar(true),
+          };
+        else infoAct = 'East hydrophone escape hatch: dogged shut from inside the Fulmar';
       }
       // ---- Milestone 11: the sanctum ----
       const hasReson = hasGear(save, 'resonator');
@@ -4430,16 +4753,19 @@ async function boot(): Promise<void> {
       idTimer = 6;
       scanner.pulseIdentify(diver.x, diver.y);
       sound.ping();
-      // Milestone 8 part 2: the sonar pulse (every 6 s).
-      if (hasGear(save, 'sonar') && !aboard && time - sonarAt > 6) {
+      // Milestone 8 part 2: the sonar pulse (every 6 s — works aboard KS-1 too if sonar or sonar dome is fitted).
+      const canSonar = hasGear(save, 'sonar') || !!(aboard && S?.modules.includes('sdome'));
+      const px = aboard ? sub.x : diver.x;
+      const py = aboard ? sub.y : diver.y;
+      if (canSonar && time - sonarAt > 6) {
         sonarAt = time;
         sound.sonar();
         let scared = 0;
-        for (const l of lurkers.list) if (Math.hypot(l.denX - diver.x, l.denY - diver.y) < 700 && l.scare()) scared++;
+        for (const l of lurkers.list) if (Math.hypot(l.denX - px, l.denY - py) < 750 && l.scare()) scared++;
         if (scared) hud.toast(`The sonar pulse rolls out: ${scared === 1 ? 'a lurker shrinks' : `${scared} lurkers shrink`} back into ${scared === 1 ? 'its den' : 'their dens'}.`);
-        const deepScared = hunters.scare(diver.x, diver.y, 800);
+        const deepScared = hunters.scare(px, py, aboard ? 950 : 800);
         if (deepScared) hud.toast(`The sonar pulse rolls out: ${deepScared === 1 ? 'the hunter' : `${deepScared} hunters`} turn away into the dark.`);
-        if (!save.hiddenOpen && Math.hypot(diver.x - HIDDEN.x, diver.y - HIDDEN.y) < 700) {
+        if (!save.hiddenOpen && Math.hypot(px - HIDDEN.x, py - HIDDEN.y) < 700) {
           save.hiddenOpen = true;
           hidden.open = true;
           drone.cheer();
@@ -4850,6 +5176,8 @@ async function boot(): Promise<void> {
     hud.setBagMarker(null, 0, 0);
     hud.setSubMarker(null, 0, 0);
     hud.setLowOxygen(0);
+    singBtn.hidden = true;
+    resonatorBar.close();
     document.body.classList.add('on-foot');
   }
   function backToWater(): void {
@@ -4857,14 +5185,21 @@ async function boot(): Promise<void> {
     document.body.classList.remove('on-foot');
   }
   /**
-   * Phase 19: the welded engine room door in the hold (E). With the Rivet
-   * driver built (and combat switched on) Kestrel forces it; without, it
-   * explains itself, pointing at the bosun's locker beside it.
+   * Phase 19 + Climax pass: the welded engine room door in the hold (E) and
+   * the seaward bulkhead wheel (W) at the west end of the hold.
    */
   const corvinaOpts = {
     ...CORVINA_OPTS,
-    spots: 'E',
+    spots: 'EW',
     spotAct: (ch: string, ev: InteriorEvent[]) => {
+      if (ch === 'W') {
+        return {
+          key: 'cv-bulkhead',
+          label: save.corvina.door ? 'Slip out through the seaward bulkhead' : corvinaSurge > 0 ? 'Spin the seaward bulkhead wheel & escape!' : 'Unseal the seaward bulkhead from inside',
+          seconds: save.corvina.door ? 0.6 : 1.5,
+          done: () => ev.push({ type: 'door', ch: 'W' }),
+        };
+      }
       if (ch !== 'E') return null;
       if (!combatOn()) return 'The engine room door is welded shut';
       if (engineDoorOpen(save))
@@ -4873,22 +5208,41 @@ async function boot(): Promise<void> {
         ? 'Welded shut. Behind it, something scrapes and whirs. Build the Rivet driver first'
         : 'Welded shut. Behind it, something scrapes and whirs. The locker beside it?';
     },
+    animate: (d: Graphics, de: Graphics, t: number) => {
+      const wAt = corvinaSpot('W');
+      d.roundRect(wAt.x - 16, wAt.y - 68, 32, 68, 4).fill({ color: 0x3b4449 }).stroke({ color: 0x67757d, width: 1.6 });
+      d.circle(wAt.x, wAt.y - 34, 9).stroke({ color: 0xb99a62, width: 2.2 });
+      const litCol = save.corvina.door ? 0x6fd09c : corvinaSurge > 0 ? 0xf09b38 : 0x8a5b3c;
+      const pulse = corvinaSurge > 0 ? 0.55 + 0.45 * Math.sin(t * 7) : 0.75;
+      de.circle(wAt.x, wAt.y - 58, 3.2).fill({ color: litCol, alpha: pulse });
+      if (corvinaSurge > 0) {
+        const lvl = corvinaSurgeLevel(corvinaSurge);
+        const topY = 52 * 40 - lvl * 460 + Math.sin(t * 3.4) * 5;
+        d.rect(40, topY, (CORVINA_MAP[0].length - 2) * 40, 54 * 40 - topY).fill({ color: 0x0d2630, alpha: 0.78 });
+        de.moveTo(40, topY).lineTo((CORVINA_MAP[0].length - 1) * 40, topY).stroke({ color: 0x7ab4be, width: 2, alpha: 0.55 });
+      }
+    },
   };
-  /** Where the engine room door is in the Corvina (to come back out by it). */
+  /** Where a spot letter sits in the Corvina (to enter or come back out by it). */
   function corvinaSpot(ch: string): { x: number; y: number } {
     const ty = CORVINA_MAP.findIndex((r) => r.includes(ch));
     return { x: CORVINA_MAP[ty].indexOf(ch) * 40 + 20, y: ty * 40 + 40 };
   }
-  function enterCorvina(fromEngine = false): void {
+  function enterCorvina(mode: 'hatch' | 'engine' | 'door' = 'hatch'): void {
     save.corvina.taken ??= [];
+    if (mode !== 'engine') corvinaSurge = 0;
     interior.enter(CORVINA_MAP, { breakers: save.corvina.breakers, taken: save.corvina.taken }, null, corvinaOpts,
       oceanCapture?.source({ x: CORVINA.x0 - 165, y: CV_HATCH.y - 177, sx: 0.37, sy: 0.42 }));
     inside = 'corvina';
-    if (fromEngine) {
+    if (mode === 'engine') {
       const at = corvinaSpot('E');
       interior.place(at.x, at.y, 1);
       persist();
       return;
+    }
+    if (mode === 'door') {
+      const at = corvinaSpot('W');
+      interior.place(at.x, at.y, 1);
     }
     goOnFoot();
     sound.hatchCue(true);
@@ -4904,14 +5258,22 @@ async function boot(): Promise<void> {
       }, 900);
     persist();
   }
-  function exitCorvina(): void {
+  function exitCorvina(viaDoor = false): void {
+    corvinaSurge = 0;
     interior.leave();
     inside = null;
     backToWater();
-    diver.x = CV_HATCH.x;
-    diver.y = CV_HATCH.y - 70;
-    diver.vx = 0;
-    diver.vy = -60;
+    if (viaDoor) {
+      diver.x = CORVINA.doorX - 36;
+      diver.y = groundY(CORVINA.doorX) - 90;
+      diver.vx = -80;
+      diver.vy = -25;
+    } else {
+      diver.x = CV_HATCH.x;
+      diver.y = CV_HATCH.y - 70;
+      diver.vx = 0;
+      diver.vy = -60;
+    }
     diver.surfaced = false;
     camCX = diver.x;
     camCY = diver.y;
@@ -5012,7 +5374,7 @@ async function boot(): Promise<void> {
     combat = null;
     interior.walker.guard = interior.walker.aiming = 0;
     interior.walker.view.alpha = 1;
-    enterCorvina(true);
+    enterCorvina('engine');
     sound.hatchCue(false);
   }
 
@@ -5020,6 +5382,10 @@ async function boot(): Promise<void> {
   const fulmarLay = fulmarLayout(FULMAR_MAP);
   /** Per-visit repeatable salvage crates taken in the Fulmar (respawn on every fresh visit). */
   let fulmarVisitTaken: string[] = [];
+  function fulmarSpot(ch: string): { x: number; y: number } {
+    const ty = FULMAR_MAP.findIndex((r) => r.includes(ch));
+    return { x: FULMAR_MAP[ty].indexOf(ch) * 40 + 20, y: ty * 40 + 40 };
+  }
   function fulmarHooks(): CombatLayer {
     return new CombatLayer(interior, fulmarLay, () => save.fulmar, {
       cue: (c, x, _y, kind) => {
@@ -5062,43 +5428,108 @@ async function boot(): Promise<void> {
           hud.toast('A safe lamp lights as you pass. If your suit gives way in here, you wake beside the last one you lit, with everything you carry.', 'big');
         }
       },
-      keeperBeaten: () => {},
+      keeperBeaten: () => {
+        if (!save.fulmar.taken.includes(KEEPER_BEATEN)) save.fulmar.taken.push(KEEPER_BEATEN);
+        save.fulmarEscape = true;
+        save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + 90;
+        const gotWhorl = !save.whorls.includes('whorl-fulmar');
+        if (gotWhorl) save.whorls.push('whorl-fulmar');
+        recordContractEvent(save, 'foes', 1);
+        grant(
+          major(
+            gotWhorl ? 'whorl' : 'gear',
+            'Station cleared',
+            'The array warden is down',
+            gotWhorl ? 'An Echo whorl, +90 SC, and the east hydrophone hatch unlocks.' : '+90 SC, and the east hydrophone hatch unlocks.',
+            gotWhorl ? 'choir' : 'kestrel',
+          ),
+        );
+        setTimeout(
+          () =>
+            hud.toast(
+              gotWhorl
+                ? 'The array warden collapses over its heavy shield! Inside its housing glows an Echo whorl (+90 SC), and the east hydrophone escape hatch unlocks.'
+                : 'The array warden collapses over its heavy shield (+90 SC)! The east hydrophone escape hatch unlocks.',
+              'big',
+            ),
+          2200,
+        );
+        persist();
+      },
     });
   }
-  function enterFulmar(): void {
+  function enterFulmar(fromEast = false): void {
     fulmarVisitTaken = [];
+    // Only spawn the heavy Array Warden once Kestrel is armed; unarmed visitors can grab the airlock schematic safely.
+    const hideWarden = !hasGear(save, 'rivet') && !save.fulmar.taken.includes(KEEPER_BEATEN);
     combat = combatOn() ? fulmarHooks() : null;
     if (combat) {
       combat.armed = hasGear(save, 'rivet');
       combat.rapid = hasGear(save, 'rivet2');
     }
-    interior.enter(FULMAR_MAP, { breakers: save.fulmar.breakers, taken: [...save.fulmar.taken] }, null, {
+    const takenView = hideWarden ? [...save.fulmar.taken, KEEPER_BEATEN] : [...save.fulmar.taken];
+    interior.enter(FULMAR_MAP, { breakers: save.fulmar.breakers, taken: takenView }, null, {
       ...FULMAR_OPTS,
+      spots: 'W',
+      spotAct: (ch, ev) => {
+        if (ch !== 'W') return null;
+        if (combatOn() && hasGear(save, 'rivet') && !fulmarWardenBeaten(save)) {
+          return 'East hydrophone hatch locked while the array warden patrols this gallery';
+        }
+        return {
+          key: 'fulmar-east',
+          label: save.fulmarEscape ? 'Climb out the east hydrophone hatch' : 'Unseal the east hydrophone escape hatch',
+          seconds: save.fulmarEscape ? 0.6 : 1.4,
+          done: () => ev.push({ type: 'door', ch: 'W' }),
+        };
+      },
+      animate: (d, de) => {
+        const wAt = fulmarSpot('W');
+        d.roundRect(wAt.x - 16, wAt.y - 68, 32, 68, 4).fill({ color: 0x354046 }).stroke({ color: 0x62737c, width: 1.6 });
+        d.circle(wAt.x, wAt.y - 34, 9).stroke({ color: 0xaab8be, width: 2 });
+        de.circle(wAt.x, wAt.y - 58, 3.2).fill({ color: save.fulmarEscape ? 0x6fd09c : 0xd0894a, alpha: 0.8 });
+      },
       combat: combat ?? undefined,
     },
       oceanCapture?.source({ x: FULMAR.mainX1 - 320, y: FULMAR_HATCH.y - 383, sx: 0.52, sy: 0.78 }));
     inside = 'fulmar';
     knockout = 0;
+    if (fromEast) {
+      const at = fulmarSpot('W');
+      interior.place(at.x, at.y, -1);
+    }
     goOnFoot();
     sound.hatchCue(true);
     if (!save.tips.includes('fulmarin'))
       setTimeout(() => {
         save.tips.push('fulmarin');
-        hud.toast("Inside the Fulmar. Dry, cold, and dark: her power is off, and something skitters in the lower decks. Find her breakers — and keep your Rivet driver ready.", 'big');
+        hud.toast(
+          hasGear(save, 'rivet')
+            ? "Inside the Fulmar. Dry, cold, and dark: her power is off, and something skitters in the lower decks. Find her breakers — and keep your Rivet driver ready."
+            : "Inside the Fulmar. Dry, cold, and dark: her power is off, and something skitters in the lower decks. Check the countermeasure locker beside the airlock if you came unarmed.",
+          'big',
+        );
       }, 900);
     persist();
   }
-  function exitFulmar(): void {
+  function exitFulmar(viaEast = false): void {
     combat = null;
     interior.walker.guard = interior.walker.aiming = 0;
     interior.walker.view.alpha = 1;
     interior.leave();
     inside = null;
     backToWater();
-    diver.x = FULMAR_HATCH.x;
-    diver.y = FULMAR_HATCH.y - 70;
-    diver.vx = 0;
-    diver.vy = -60;
+    if (viaEast) {
+      diver.x = FULMAR_EAST_EXIT.x;
+      diver.y = FULMAR_EAST_EXIT.y;
+      diver.vx = 40;
+      diver.vy = -40;
+    } else {
+      diver.x = FULMAR_HATCH.x;
+      diver.y = FULMAR_HATCH.y - 70;
+      diver.vx = 0;
+      diver.vy = -60;
+    }
     diver.surfaced = false;
     camCX = diver.x;
     camCY = diver.y;
@@ -6043,11 +6474,16 @@ async function boot(): Promise<void> {
 
   function europaFrame(dt: number): void {
     if (coldTankView.active) coldTankView.update(dt, cssW, cssH);
-    input.suspended = padNav.active || europaPanel.open || kinSong.active || coldTankView.active;
+    singBtn.hidden = !canSingResonator(save);
+    input.suspended = padNav.active || europaPanel.open || kinSong.active || coldTankView.active || resonatorBar.open;
     input.update();
     const s = input.state;
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
-    const paused = hud.reading || europaPanel.open || kinSong.active || coldTankView.active;
+    if (s.sing && !padNav.active && !menus.paused && canSingResonator(save)) {
+      if (!resonatorBar.open) resonatorBar.show();
+      else if (s.lastDevice === 'touch') resonatorBar.close();
+    }
+    const paused = hud.reading || europaPanel.open || kinSong.active || coldTankView.active || resonatorBar.open;
     const inControl = !paused;
     // The play clock runs on Europa too (Nov 28, 2026 fix: it used to stand still here, so the
     // workshops, rooms, cold tank, calf and supply pod never moved on while Kestrel was on Europa).
@@ -6097,10 +6533,22 @@ async function boot(): Promise<void> {
     }
 
     if (ray.riding) {
-      const spd = (hasRayGear(save, 'saddle') ? 520 : 400) * (s.boost ? 1.35 : 1);
-      const k = 1 - Math.exp(-2.4 * dt);
+      const rayGlide = ((rayRt as { glide?: number }).glide = Math.max(0, ((rayRt as { glide?: number }).glide ?? 0) - dt));
+      if (inControl && s.boost && rayGlide <= 0.35) {
+        (rayRt as { glide?: number }).glide = 1.25;
+        const bx = Math.hypot(s.moveX, s.moveY) > 0.2 ? s.moveX : rayRt.facing;
+        const by = Math.hypot(s.moveX, s.moveY) > 0.2 ? s.moveY * 0.85 : 0;
+        const bl = Math.hypot(bx, by) || 1;
+        rayRt.vx += (bx / bl) * 210;
+        rayRt.vy += (by / bl) * 180;
+        sound.dash();
+      }
+      const gliding = ((rayRt as { glide?: number }).glide ?? 0) > 0;
+      const spd = (hasRayGear(save, 'saddle') ? 520 : 400) * (gliding ? 1.38 : 1) * (inSlipstream() ? 1.15 : 1);
+      const steerEffort = Math.hypot(s.moveX, s.moveY);
+      const k = 1 - Math.exp(-(steerEffort > 0.12 ? 3.4 : 1.5) * dt);
       let tvx = inControl ? s.moveX * spd : 0;
-      const tvy = inControl ? s.moveY * spd * 0.8 : 0;
+      const tvy = inControl ? s.moveY * spd * 0.82 : 0;
       // The passage's current turns back a ray that can't keep its rider breathing.
       const pushed = inPassage(ray.x) && !canCrossPassage(save);
       if (pushed) tvx -= PASSAGE_CURRENT;
@@ -6142,7 +6590,8 @@ async function boot(): Promise<void> {
       diver.vy = rayRt.vy;
     } else {
       diver.load = bagLoad(save);
-      diver.update(dt, inControl ? s.moveX : 0, inControl ? s.moveY : 0, inControl && s.boost && save.kit.thruster > 0, inControl && s.lamp, inControl && !s.collect && !s.scan);
+      const euSlip = inSlipstream() ? 1.22 : 1;
+      diver.update(dt, inControl ? s.moveX * euSlip : 0, inControl ? s.moveY * euSlip : 0, inControl && s.boost && save.kit.thruster > 0, inControl && s.lamp, inControl && !s.collect && !s.scan);
       // Swimming alone, the passage's current carries Kestrel straight back out.
       if (inPassage(diver.x)) {
         const nx = diver.x - PASSAGE_CURRENT * 0.9 * dt;
@@ -6290,8 +6739,13 @@ async function boot(): Promise<void> {
     // At the surface of open water (a lead, or a broken skylight): Kestrel's head is out, so he breathes.
     const atSurface = diver.surfaced || (!ray.riding && openToSky(diver.x) && diver.y < 64) || (ray.riding && openToSky(ray.x) && ray.y < 60);
     const breathing = habAir(diver.x, diver.y) || EuropaScene.inBell(save, diver.x, diver.y) || caveAir(diver.x, diver.y) || atSurface || (ray.riding && hasRayGear(save, 'bladder'));
-    if (breathing) save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
-    else if (!paused) save.oxygen = Math.max(0, save.oxygen - dt * (1 + 0.2 * Math.min(1.6, diver.load)));
+    if (breathing) {
+      save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
+      diveTime = 0;
+    } else if (!paused) {
+      save.oxygen = Math.max(0, save.oxygen - dt * (1 + 0.2 * Math.min(1.6, diver.load)));
+      diveTime += dt;
+    }
     if (save.oxygen <= 0) {
       if (ray.riding) dismountRay();
       const sp = habSpawn();
@@ -6299,13 +6753,14 @@ async function boot(): Promise<void> {
       diver.y = sp.y;
       diver.vx = diver.vy = 0;
       save.oxygen = maxO2;
+      diveTime = 0;
       camCX = diver.x;
       camCY = diver.y;
       hud.toast('Out of air: everything goes dark… You come to in the hab, Linnea tapping at her jar.', 'warn');
     }
     const ceilHere = ceilY(diver.x);
     const depthM = Math.max(0, (diver.y - (ceilHere === OPEN ? 0 : ceilHere)) / 75);
-    watch.draw(performance.now(), save.oxygen, maxO2, depthM, 0, breathing, { kg: 0, rated: 15, max: 24 }, save.suit);
+    watch.draw(performance.now(), save.oxygen, maxO2, breathing && atSurface ? 0 : depthM, diveTime, breathing, { kg: carriedKg(save), ...bagLimits(save) }, save.suit);
 
     europaTicks(dt);
 
@@ -6816,7 +7271,7 @@ async function boot(): Promise<void> {
   let bootsNear = false;
   let noBootsAt = -99;
   function helperMode(): HelperMode {
-    if (menus.paused || intro.active || blackout > 0 || boarding || hud.reading || zoneMap.open || contact.active || padNav.active) return 'none';
+    if (menus.paused || intro.active || blackout > 0 || boarding || hud.reading || zoneMap.open || contact.active || resonatorBar.open || padNav.active) return 'none';
     if (build.active) return 'build';
     if (care.active || sanctuary.active || dockUI.active || station.active || petrelPanel.open || hatchPanel.active || rates.open || !settingsPanel.hidden || !logPanel.hidden) return 'none';
     if (interior.active) return interior.swinging ? 'swing' : interior.pos.climbing ? 'climb' : 'foot';
@@ -6844,6 +7299,7 @@ async function boot(): Promise<void> {
       haul: !!save.kit.carrier,
       release: outside && !aboard ? jarReleaseLabel() : null,
       sonar: hasGear(save, 'sonar') && !aboard,
+      sing: outside && !aboard && canSingResonator(save),
       lights: aboard ? mods.includes('lights') : true,
       brace: false,
       boots: !outside || aboard || !hasGear(save, 'boots') ? null : bootsNear ? 'offer' : 'own',
@@ -7050,6 +7506,7 @@ async function boot(): Promise<void> {
     if (S) sub.setLook(!!S.plating, !!save.sanctum.contact);
     flareBtn.hidden = !hasGear(save, 'flare') || aboard;
     dartBtn.hidden = !hasGear(save, 'dart') || aboard;
+    singBtn.hidden = aboard || !canSingResonator(save);
   }
   const flareBtn = document.getElementById('btn-flare') as HTMLButtonElement;
   const shootBtn = document.getElementById('btn-shoot') as HTMLButtonElement;
@@ -7252,6 +7709,28 @@ async function boot(): Promise<void> {
       } else if (e.type === 'door' && e.ch === 'E' && inside === 'corvina') {
         enterEngine();
         return;
+      } else if (e.type === 'door' && e.ch === 'W' && inside === 'corvina') {
+        const firstOpen = !save.corvina.door;
+        save.corvina.door = true;
+        cv.door = true;
+        corvinaSurge = 0;
+        if (firstOpen) {
+          drone.cheer();
+          grant(major('gear', 'Escape & shortcut', 'Corvina seaward bulkhead', 'Lower hull shortcut permanently unsealed.'));
+          hud.toast('The heavy dogs slam back and the seaward bulkhead swings wide — you burst out onto the wreck shelf! This lower entrance stays open from now on.', 'big');
+        }
+        exitCorvina(true);
+        return;
+      } else if (e.type === 'door' && e.ch === 'W' && inside === 'fulmar') {
+        const firstOpen = !save.fulmarEscape;
+        save.fulmarEscape = true;
+        if (firstOpen) {
+          drone.cheer();
+          grant(notable('gear', 'Shortcut opened', 'East hydrophone hatch', 'Fast deep-floor shortcut beside the Sanctum.'));
+          hud.toast('The east hydrophone hatch grinds open onto the deep trench floor — a fast way back in and out of the Fulmar!', 'big');
+        }
+        exitFulmar(true);
+        return;
       } else if (e.type === 'find' && inside === 'engine') {
         if (e.id === '1' || e.id === '2' || e.id === '3') {
           // Repeatable Engine Room Salvage Crate: respawns on every visit, feeds directly into EX-1 & base storage.
@@ -7321,6 +7800,7 @@ async function boot(): Promise<void> {
           continue;
         }
         if (!save.fulmar.taken.includes(e.id)) save.fulmar.taken.push(e.id);
+        const needsRivetPlans = e.id === '8' && !save.finds.includes('rivetplans') && !save.blueprints.includes('rivet') && !hasGear(save, 'rivet');
         grant(
           e.id === '4' || e.id === '5'
             ? notable('fragment', 'Signal found', 'Pattern spool', 'A Signal array could read it.', 'choir')
@@ -7328,7 +7808,11 @@ async function boot(): Promise<void> {
               ? notable('blueprint', 'Drawings found', 'Resonator drawings', 'A Lab can decode them.', 'choir')
               : e.id === '7'
                 ? notable('data', 'Log found', 'The Fulmar’s listening log')
-                : notable('piece', 'Salvage', 'A supply locker', 'Vent ore, brass and a glowing bloom.'),
+                : needsRivetPlans
+                  ? notable('blueprint', 'Drawings found', 'Rivet driver drawings', 'Backup station schematic — decode in a Lab.')
+                  : e.id === '8'
+                    ? notable('piece', 'Salvage', 'Airlock countermeasure locker', 'Spare brass fittings and hull plating.')
+                    : notable('piece', 'Salvage', 'A supply locker', 'Vent ore, brass and a glowing bloom.'),
         );
         if (e.id === '4') {
           if (!save.signals.found.includes('sig3')) save.signals.found.push('sig3');
@@ -7347,6 +7831,20 @@ async function boot(): Promise<void> {
           if (!save.scans.includes('fulmarlog')) save.scans.push('fulmarlog');
           const entry = SCAN_ENTRIES.find((x) => x.id === 'fulmarlog')!;
           hud.showReading("The Fulmar's listening log", entry.text, FIND_NOTE);
+        } else if (e.id === '8') {
+          if (needsRivetPlans) {
+            save.finds.push('rivetplans');
+            hud.showReading(
+              'Airlock countermeasure locker',
+              "Sealed in an emergency cylinder beside the Fulmar's airlock: duplicate Kestrel fleet drawings for the RD-1 Rivet Driver and its fold-out guard plate.\n\nA grease-pencil warning on the lid reads: \"Lower reactor & turbine decks overrun by maintenance drones and striders. Do NOT descend without a Rivet driver — decode and build one at your station first.\"",
+              'Taken: decode it in a Lab.',
+            );
+          } else {
+            save.stored.brass = (save.stored.brass ?? 0) + 2;
+            save.stored.plate = (save.stored.plate ?? 0) + 1;
+            hud.refreshInventory();
+            hud.toast('Airlock countermeasure locker: 2 brass fittings and 1 hull plating sent to base storage.', 'big');
+          }
         } else {
           save.bag.ore += 3;
           save.bag.brass += 2;
@@ -7382,7 +7880,19 @@ async function boot(): Promise<void> {
           hud.showReading('Sonar test logs', "Pages of pulse tests from the Corvina's lab: echoes off rock, off silt, off something large that moved between pings.\n\nA Lab can decode these into the sonar pulse: it maps hollows hidden behind silt and rock, and sends hunters back into their dens.", 'Taken: decode it in a Lab.');
         } else if (e.id === '2') {
           if (!save.finds.includes('suitplans') && !save.blueprints.includes('psuit')) save.finds.push('suitplans');
-          hud.showReading('Pressure suit drawings', 'A waterproof roll of drawings: a deep-water suit, brass-ringed and pressure-sealed, safe far below the Kestrel suit.\n\nA Lab can decode them. You will need it for the trench.', 'Taken: decode it in a Lab.');
+          const startSurge = triggersCorvinaSurge('2', save);
+          hud.showReading(
+            'Pressure suit drawings',
+            startSurge
+              ? "A waterproof roll of drawings: a deep-water suit, brass-ringed and pressure-sealed, safe far below the Kestrel suit.\n\nAs you lift the tube from its cradle, a rusted ballast valve groans below deck and cold seawater begins surging into the hold! Race down to the lower hold's west bulkhead wheel to vent and unseal the seaward shortcut!"
+              : 'A waterproof roll of drawings: a deep-water suit, brass-ringed and pressure-sealed, safe far below the Kestrel suit.\n\nA Lab can decode them. You will need it for the trench.',
+            startSurge ? 'Taken! Unseal the seaward bulkhead wheel (lower hold, far left)!' : 'Taken: decode it in a Lab.',
+          );
+          if (startSurge) {
+            corvinaSurge = 0.001;
+            shake = Math.max(shake, 0.35);
+            sound.creak(1);
+          }
         } else if (e.id === '3') {
           if (!save.scans.includes('cvlog')) save.scans.push('cvlog');
           const entry = SCAN_ENTRIES.find((x) => x.id === 'cvlog')!;
@@ -7424,8 +7934,22 @@ async function boot(): Promise<void> {
       else if (e.type === 'jump') sound.step(true);
       else if (e.type === 'land') sound.step(false, e.hard);
     }
+    if (inside === 'corvina' && corvinaSurge > 0 && !paused) {
+      corvinaSurge += dt;
+      if (corvinaSurge >= CORVINA_SURGE_SECONDS) {
+        const safe = corvinaSpot('1');
+        interior.place(safe.x, safe.y, -1);
+        corvinaSurge = 0.001;
+        shake = Math.max(shake, 0.3);
+        hud.toast('Cold bilge water surges through the hold — you haul yourself back up to the survey lab! Drop down and spin the west bulkhead wheel!', 'warn');
+      }
+    }
     hud.setCollect(frozen ? null : interior.label, frozen ? 0 : interior.progress, interior.label === 'Fire the grapple', interior.labelInfo);
-    hud.setBanner(frozen ? '' : interior.banner);
+    const surgeBanner =
+      inside === 'corvina' && corvinaSurge > 0
+        ? `Rising bilge! Drop to the lower hold (west end) and spin the seaward bulkhead wheel · ${Math.max(1, Math.ceil(CORVINA_SURGE_SECONDS - corvinaSurge))} s`
+        : '';
+    hud.setBanner(frozen ? '' : surgeBanner || interior.banner);
     watch.draw(performance.now(), save.oxygen, maxO2, 0, 0, true, { kg: carriedKg(save), ...bagLimits(save) }, save.suit);
     hud.setSuit(save.suit, save.suit < 0.995);
     hud.setSubChip(null);
@@ -7631,6 +8155,7 @@ async function boot(): Promise<void> {
     voyage,
     loadEuropaArt,
     kinSong,
+    resonatorBar,
     enterEuropa: () => enterEuropa(false),
     exitEuropa: () => exitEuropa(),
     startVoyage: (k: VoyageKind) => startVoyage(k),

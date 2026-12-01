@@ -957,6 +957,14 @@ function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEv
       }
       const harm = tankHarmony(save, t.id);
       const power = Math.min(1, carePower(save, pa, pb) + (tonic ? 0.45 : 0) + harm.rareBonus);
+      const contact = !!save.sanctum?.contact;
+      const eggTraits = inherit(ensureTraits(pa), ensureTraits(pb), Math.random, power, {
+        contact,
+        pity: contact ? (save.choirDry ?? 0) : 0,
+      });
+      if (contact) {
+        save.choirDry = eggTraits.choir ? 0 : (save.choirDry ?? 0) + 1;
+      }
       const egg: CreatureData = {
         id: save.nextCreatureId++,
         species: sp,
@@ -968,7 +976,7 @@ function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEv
         sickness: 0,
         make: 0,
         // Phase 21 + Research Exchange: good care & Rich Kelp Tonic raise rare odds.
-        traits: inherit(ensureTraits(pa), ensureTraits(pb), Math.random, power, { contact: !!save.sanctum?.contact }),
+        traits: eggTraits,
         parents: [creatureName(pa), creatureName(pb)],
         from: t.id,
       };

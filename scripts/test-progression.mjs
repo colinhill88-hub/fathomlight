@@ -671,6 +671,91 @@ try {
     for (const a of ach.ACHIEVEMENTS) assert.doesNotThrow(() => a.test(sv), `${a.id} can be tested on any save`);
   }
 
+  // ---- AAA gameplay pass (Nov 30, 2026): Fulmar backup schematic, Choir pity, silent running, Resonator songs & climaxes ----
+  {
+    const traits = await server.ssrLoadModule('/src/game/traits.ts');
+    const subMod = await server.ssrLoadModule('/src/game/sub.ts');
+    const songsMod = await server.ssrLoadModule('/src/game/songs.ts');
+    const climaxes = await server.ssrLoadModule('/src/game/climaxes.ts');
+    const corvina = await server.ssrLoadModule('/src/interior/corvina.ts');
+    const fulmar = await server.ssrLoadModule('/src/interior/fulmar.ts');
+    const terrain = await server.ssrLoadModule('/src/world/terrain.ts');
+    const bindings = await server.ssrLoadModule('/src/controls/bindings.ts');
+
+    // 1. Corvina & Fulmar interior map integrity + backup schematic ('8'), Warden ('k') & shortcut doors ('W').
+    for (const [name, map] of [['Corvina', corvina.CORVINA_MAP], ['Fulmar', fulmar.FULMAR_MAP]]) {
+      const w = map[0].length;
+      map.forEach((row, i) => assert.equal(row.length, w, `${name} row ${i} matches map width ${w}`));
+      const wRow = map.findIndex((r) => r.includes('W'));
+      assert.ok(wRow > 0, `${name} includes shortcut exit 'W'`);
+      const wCol = map[wRow].indexOf('W');
+      assert.ok('#='.includes(map[wRow + 1][wCol]), `${name} 'W' stands over solid footing`);
+    }
+    const fLockRow = fulmar.FULMAR_MAP.findIndex((r) => r.includes('8'));
+    assert.ok(fLockRow > 0, 'Fulmar airlock includes backup schematic locker 8');
+    assert.ok('#='.includes(fulmar.FULMAR_MAP[fLockRow + 1][fulmar.FULMAR_MAP[fLockRow].indexOf('8')]), 'Fulmar locker 8 has solid footing');
+    const fLay = fulmar.fulmarLayout();
+    assert.ok(fLay.spawns.some((s) => s.kind === 'keeper'), 'Fulmar spawns the Array Warden boss');
+
+    // 2. Choir-touched bad-luck protection (zero change at pity 0; scales up to 100% at CHOIR_PITY_GUARANTEE).
+    const baseOdd = traits.choirChance({ colour: 0, pattern: 0 }, { colour: 1, pattern: 1 }, 1, true, 0);
+    assert.equal(baseOdd, traits.CHOIR_ODDS, 'Baseline Choir chance is unchanged when pity is 0');
+    assert.equal(traits.choirChance({ colour: 0, pattern: 0 }, { colour: 1, pattern: 1 }, 1, false, 10), 0, 'No Choir chance before First Contact');
+    const midOdd = traits.choirChance({ colour: 0, pattern: 0 }, { colour: 1, pattern: 1 }, 1, true, traits.CHOIR_PITY_START + 2);
+    assert.ok(midOdd > baseOdd && midOdd < 1, `Choir pity ramps upward (${midOdd})`);
+    const guarOdd = traits.choirChance({ colour: 0, pattern: 0 }, { colour: 1, pattern: 1 }, 1, true, traits.CHOIR_PITY_GUARANTEE);
+    assert.equal(guarOdd, 1, 'Choir-touched is guaranteed at CHOIR_PITY_GUARANTEE');
+    const guarBaby = traits.inherit({ colour: 0, pattern: 0 }, { colour: 1, pattern: 1 }, () => 0.5, 1, { contact: true, pity: traits.CHOIR_PITY_GUARANTEE });
+    assert.equal(guarBaby.choir, true, 'inherit() awards Choir-touched at pity guarantee');
+
+    // 3. Trench silent-running sub rules.
+    assert.equal(subMod.isSubSilent({ lightsOn: false, thrusting: false, drilling: false, speed: 120 }), true, 'Dark, coasting KS-1 runs silent');
+    assert.equal(subMod.isSubSilent({ lightsOn: true, thrusting: false, drilling: false, speed: 0 }), false, 'Floodlights break silent running');
+    assert.equal(subMod.isSubSilent({ lightsOn: false, thrusting: true, drilling: false, speed: 80 }), false, 'Boosting breaks silent running');
+    assert.equal(subMod.isSubSilent({ lightsOn: false, thrusting: false, drilling: true, speed: 0 }), false, 'Drilling breaks silent running');
+    assert.equal(subMod.isSubSilent({ lightsOn: false, thrusting: false, drilling: false, speed: subMod.SILENT_SPEED + 20 }), false, 'High speed breaks silent running');
+
+    // 4. Playable Alien Resonator songs & bindings.
+    assert.ok(bindings.keysFor('sing').length > 0 && bindings.padFor('sing').length > 0, 'sing action lives in bindings.ts');
+    const svSong = state.freshSave(0, 0);
+    assert.equal(songsMod.canSingResonator(svSong), false);
+    svSong.gear.push('resonator');
+    assert.equal(songsMod.canSingResonator(svSong), true);
+    svSong.signals.decoded = ['sig1', 'sig2', 'sig3', 'sig4'];
+    assert.equal(songsMod.knownSongs(svSong).length, 3, 'Song of Passage waits for First Contact');
+    assert.equal(songsMod.matchSong([0, 1, 0], svSong)?.id, 'stillness');
+    assert.equal(songsMod.matchSong([2, 0, 1], svSong), null, 'Passage cannot be sung before First Contact');
+    svSong.sanctum.contact = true;
+    assert.equal(songsMod.knownSongs(svSong).length, 4, 'All 4 songs known after First Contact');
+    assert.equal(songsMod.matchSong([2, 0, 1], svSong)?.id, 'passage');
+
+    // 5. Dungeon climaxes & open-water shortcut positions + save round-trip.
+    const svClim = state.freshSave(0, 0);
+    assert.equal(climaxes.canOpenKcFlume(svClim), false);
+    svClim.finds.push('cache');
+    assert.equal(climaxes.canOpenKcFlume(svClim), true);
+    svClim.kcFlumeOpen = true;
+    assert.equal(climaxes.canOpenKcFlume(svClim), false, 'Already open flume does not re-open');
+    assert.equal(climaxes.triggersCorvinaSurge('2', svClim), true);
+    svClim.corvina.door = true;
+    assert.equal(climaxes.triggersCorvinaSurge('2', svClim), false);
+    assert.equal(climaxes.corvinaSurgeLevel(climaxes.CORVINA_SURGE_SECONDS / 2), 0.5);
+    assert.equal(terrain.isSolid(climaxes.KC_FLUME.valve.x, climaxes.KC_FLUME.valve.y), false, 'KC_FLUME.valve is in open cave water');
+    assert.equal(terrain.isSolid(climaxes.KC_FLUME.top.x, climaxes.KC_FLUME.top.y), false, 'KC_FLUME.top is in open shelf water');
+    assert.equal(terrain.isSolid(climaxes.FULMAR_EAST_EXIT.x, climaxes.FULMAR_EAST_EXIT.y), false, 'FULMAR_EAST_EXIT is in open trench water');
+
+    svClim.choirDry = 5;
+    svClim.fulmarEscape = true;
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    store.set('fathomlight.save.v1', JSON.stringify(svClim));
+    const reloaded = state.loadSave(0, 0).data;
+    assert.equal(reloaded.choirDry, 5);
+    assert.equal(reloaded.kcFlumeOpen, true);
+    assert.equal(reloaded.fulmarEscape, true);
+    delete globalThis.localStorage;
+  }
+
   await runCreatureCareChecks(server);
   await runRarityChecks(server);
   // Beyond Earth: the Petrel.

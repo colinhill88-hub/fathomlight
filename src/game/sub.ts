@@ -199,3 +199,13 @@ export function airClock(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+/** Max speed (wu/s) at which KS-1 stays quiet in the dark when thrusters and drill are off. */
+export const SILENT_SPEED = 175;
+/** Fraction of a Trench predator's diver-bite damage dealt to KS-1's hull when rammed. */
+export const SUB_HUNTER_DENT = 0.5;
+
+/** True when KS-1 is running dark and quiet so Trench predators lose its signature. */
+export function isSubSilent(opts: { lightsOn: boolean; thrusting: boolean; drilling: boolean; speed: number }): boolean {
+  return !opts.lightsOn && !opts.thrusting && !opts.drilling && opts.speed <= SILENT_SPEED;
+}

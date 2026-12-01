@@ -585,6 +585,11 @@ export interface SaveData {
   /** Recompression Chamber RC-1 pre-dive Acclimated buff expiry (playSeconds) and 2-hit pressurized suit seal. */
   acclimatedUntil?: number;
   suitShield?: number;
+  /** Post-contact bad-luck protection: consecutive eggs laid after first contact without Choir light. */
+  choirDry?: number;
+  /** Dungeon climax shortcuts: Kelp Caves outflow flume and Fulmar east escape hatch. */
+  kcFlumeOpen?: boolean;
+  fulmarEscape?: boolean;
   playSeconds: number;
   savedAt: number;
 }
@@ -777,6 +782,9 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
           : undefined,
       europa: cleanEuropa(d.europa),
       defeatedFoes: Array.isArray(d.defeatedFoes) ? d.defeatedFoes : [],
+      choirDry: typeof d.choirDry === 'number' && Number.isFinite(d.choirDry) && d.choirDry >= 0 ? Math.floor(d.choirDry) : undefined,
+      kcFlumeOpen: d.kcFlumeOpen === true ? true : undefined,
+      fulmarEscape: d.fulmarEscape === true ? true : undefined,
       relays: Array.isArray(d.relays) ? d.relays.filter((r: { x?: unknown; y?: unknown }) => typeof r?.x === 'number' && typeof r?.y === 'number') : [],
     } as SaveData;
     // Phase 22: new trait fields are optional; anything malformed is dropped (old creatures stay ordinary).

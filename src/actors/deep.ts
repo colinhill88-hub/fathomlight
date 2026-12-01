@@ -31,6 +31,10 @@ export interface DiverView {
   y: number;
   lampOn: boolean;
   speed: number;
+  /** True while Kestrel is piloting KS-1 (hunters lock onto floodlights and thruster/drill noise; silent running slips past). */
+  aboard?: boolean;
+  /** True while KS-1 is loud (thrusters firing, drilling, or cruising above silent speed). */
+  noisy?: boolean;
 }
 export interface HunterEvent {
   kind: HunterKind;
@@ -115,24 +119,28 @@ class Lanternjaw extends Hunter {
       ax = this.hx - this.x;
       ay = this.hy + Math.sin(this.time * 0.5) * 20 - this.y;
       speed = 20;
-      if (target && ((d.lampOn && dist < 520) || dist < 150)) {
+      const drawn = d.aboard
+        ? (d.lampOn && dist < 640) || (!!d.noisy && dist < 420) || dist < 130
+        : (d.lampOn && dist < 520) || dist < 150;
+      if (target && drawn) {
         this.state = 'drift';
         this.t = 0;
         this.warned = false;
       }
     } else if (this.state === 'drift') {
-      // Drawn towards the light, never far from home.
+      // Drawn towards the light (or a noisy sub), never far from home.
       ax = dx;
       ay = dy;
-      speed = d.lampOn ? 62 : 25;
-      if (!this.warned && dist < 300) {
+      const hot = d.lampOn || (!!d.aboard && !!d.noisy);
+      speed = hot ? (d.aboard ? 78 : 62) : 25;
+      if (!this.warned && dist < (d.aboard ? 380 : 300)) {
         this.warned = true;
         ev = { kind: this.kind, type: 'warn', x: this.x, y: this.y, damage: 0 };
       }
-      if (!target || homeD > 420 || (!d.lampOn && dist > 160) || dist > 700) {
+      if (!target || homeD > 460 || (!hot && dist > (d.aboard ? 175 : 160)) || dist > 720) {
         this.state = 'back';
         this.t = 0;
-      } else if (dist < 120) {
+      } else if (dist < (d.aboard ? 145 : 120)) {
         this.state = 'snap';
         this.t = 0;
         this.aimX = d.x;
@@ -144,7 +152,7 @@ class Lanternjaw extends Hunter {
       ay = this.aimY - this.y;
       speed = 560;
       if (this.t > 0.28) {
-        if (target && dist < 62) ev = { kind: this.kind, type: 'bite', x: this.x, y: this.y, damage: 0.3 };
+        if (target && dist < (d.aboard ? 96 : 62)) ev = { kind: this.kind, type: 'bite', x: this.x, y: this.y, damage: 0.3 };
         this.state = 'back';
         this.t = 0;
       }
@@ -290,7 +298,7 @@ class Stalker extends Hunter {
         this.ty = a.y0 + rand() * (a.y1 - a.y0);
         this.t = 0;
       }
-      if (target && this.near(d) && dist < 900) {
+      if (target && this.near(d) && dist < 900 && (!d.aboard || d.lampOn || !!d.noisy)) {
         this.state = 'follow';
         this.t = 0;
         this.still = 0;
@@ -304,21 +312,37 @@ class Stalker extends Hunter {
       this.tx = d.x + this.side * keep * 0.85;
       this.ty = d.y - keep * 0.45 + Math.sin(this.time * 0.6) * 60;
       speed = 230;
-      this.still = d.speed < 35 ? this.still + dt : Math.max(0, this.still - dt * 2);
-      this.dark = d.lampOn ? 0 : this.dark + dt;
-      if (!target || !this.near(d)) {
-        this.state = 'roam';
-        this.t = 0;
-      } else if (this.still > 2.6 || this.dark > 1.1) {
-        this.state = 'strike';
-        this.t = 0;
-        ev = { kind: this.kind, type: 'warn', x: this.x, y: this.y, damage: 0 };
+      if (d.aboard) {
+        // Against KS-1's iron hull, silent running (lights off + quiet thrusters) shakes the stalker;
+        // staying loud or lit provokes a ram.
+        const silent = !d.lampOn && !d.noisy;
+        this.dark = silent ? this.dark + dt : 0;
+        this.still = silent ? Math.max(0, this.still - dt * 1.5) : this.still + dt;
+        if (!target || !this.near(d) || this.dark > 1.15) {
+          this.state = 'roam';
+          this.t = 0;
+        } else if (this.still > 3.1) {
+          this.state = 'strike';
+          this.t = 0;
+          ev = { kind: this.kind, type: 'warn', x: this.x, y: this.y, damage: 0 };
+        }
+      } else {
+        this.still = d.speed < 35 ? this.still + dt : Math.max(0, this.still - dt * 2);
+        this.dark = d.lampOn ? 0 : this.dark + dt;
+        if (!target || !this.near(d)) {
+          this.state = 'roam';
+          this.t = 0;
+        } else if (this.still > 2.6 || this.dark > 1.1) {
+          this.state = 'strike';
+          this.t = 0;
+          ev = { kind: this.kind, type: 'warn', x: this.x, y: this.y, damage: 0 };
+        }
       }
     } else if (this.state === 'strike') {
       this.tx = d.x;
       this.ty = d.y;
       speed = 540;
-      if (target && dist < 55) {
+      if (target && dist < (d.aboard ? 92 : 55)) {
         ev = { kind: this.kind, type: 'bite', x: this.x, y: this.y, damage: 0.3 };
         this.state = 'flee';
         this.t = -2;
@@ -477,7 +501,8 @@ class Spider extends Hunter {
         this.tx = a.x0 + rand() * (a.x1 - a.x0);
         this.t = 0;
       }
-      if (target && d.lampOn && inRange && dist < 650) {
+      const hot = d.lampOn || (!!d.aboard && !!d.noisy);
+      if (target && hot && inRange && dist < (d.aboard ? 700 : 650)) {
         this.state = 'approach';
         this.t = 0;
         this.bored = 0;
@@ -485,12 +510,13 @@ class Spider extends Hunter {
       }
     } else if (this.state === 'approach') {
       this.tx = Math.max(a.x0 - 120, Math.min(a.x1 + 120, d.x));
-      speed = 78;
-      this.bored = d.lampOn ? 0 : this.bored + dt;
-      if (!target || !inRange || this.bored > 1.6) {
+      speed = d.aboard ? 88 : 78;
+      const hot = d.lampOn || (!!d.aboard && !!d.noisy);
+      this.bored = hot ? 0 : this.bored + dt;
+      if (!target || !inRange || this.bored > (d.aboard ? 1.35 : 1.6)) {
         this.state = 'wander';
         this.t = 0;
-      } else if (dist < 150) {
+      } else if (dist < (d.aboard ? 170 : 150)) {
         this.state = 'grab';
         this.t = 0;
       }
@@ -499,7 +525,7 @@ class Spider extends Hunter {
       this.reach = Math.min(1, this.t / 0.45);
       speed = 0;
       if (this.t > 0.45) {
-        if (target && dist < 135) ev = { kind: this.kind, type: 'bite', x: this.x, y: this.y, damage: 0.25 };
+        if (target && dist < (d.aboard ? 165 : 135)) ev = { kind: this.kind, type: 'bite', x: this.x, y: this.y, damage: 0.25 };
         this.state = 'flee';
         this.t = ev ? -1.5 : 1;
       }
@@ -633,6 +659,17 @@ export class DeepHunters {
     let n = 0;
     for (const h of this.list) if (Math.hypot(h.x - x, h.y - y) < range && h.scare()) n++;
     return n;
+  }
+
+  /** True if any predator within range is actively stalking, drifting toward, or striking the target. */
+  anyHunting(x: number, y: number, range = 880): boolean {
+    for (const h of this.list) {
+      if (Math.hypot(h.x - x, h.y - y) > range) continue;
+      if (h.stirring) return true;
+      if (h instanceof Lanternjaw && h['state'] === 'drift') return true;
+      if (h instanceof Stalker && h['state'] === 'follow') return true;
+    }
+    return false;
   }
 
   update(dt: number, d: DiverView, target: boolean, viewX0: number, viewX1: number, viewY0: number, viewY1: number, water?: WaterMotion): HunterEvent[] {

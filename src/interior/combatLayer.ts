@@ -1,7 +1,7 @@
 import { Container, Sprite, type Graphics } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import type { Walker } from '../actors/walker';
-import { HURT_GRACE, KEEPER, TICK, foesFor, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
+import { HITSTOP, HURT_GRACE, KEEPER, TICK, foesFor, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
 import { FoeField, type Foe, type FoeCue, type FoeEvent, type Hero } from '../game/foes';
 import { drawFoe, drawFoeFx } from './foeArt';
 import { getCreatureArt } from '../art/creatureArt';
@@ -52,6 +52,8 @@ export class CombatLayer implements InteriorCombat {
   armed = true;
   /** True when the upgraded RD-2 Automatic Rivet Carbine is equipped. */
   rapid = false;
+  private hitStop = 0;
+  private lastTilt = 0;
   private lit: boolean[];
   private sparks: Spark[] = [];
   private flashT = 0;
@@ -118,6 +120,7 @@ export class CombatLayer implements InteriorCombat {
 
   steer(inp: InteriorInput, w: Walker, dt: number): InteriorInput {
     this.time += dt;
+    this.lastTilt = inp.moveY;
     const want = this.armed && inp.moveY > 0.5 && w.onGround && !inp.jump;
     if (want && !this.braced) this.braceAge = 0;
     this.braced = want;
@@ -129,11 +132,24 @@ export class CombatLayer implements InteriorCombat {
     return { ...inp, moveX: 0, sprint: false };
   }
 
+  private rumble(ms: number, weak: number, strong: number): void {
+    try {
+      const act = (navigator.getGamepads?.()?.[0] as Gamepad & { vibrationActuator?: { playEffect?: (t: string, p: object) => void } } | null)?.vibrationActuator;
+      act?.playEffect?.('dual-rumble', { duration: ms, weakMagnitude: weak, strongMagnitude: strong });
+    } catch {
+      /* rumble unsupported */
+    }
+  }
+
   step(dt: number, w: Walker, ev: InteriorEvent[]): void {
     void ev;
     this.grace = Math.max(0, this.grace - dt);
     this.flashT = Math.max(0, this.flashT - dt);
-    const hero: Hero = { x: w.x, y: w.y, face: w.face, onGround: w.onGround, braced: this.braced, braceAge: this.braceAge, grace: this.grace };
+    if (this.hitStop > 0) {
+      this.hitStop = Math.max(0, this.hitStop - dt);
+      return;
+    }
+    const hero: Hero = { x: w.x, y: w.y, face: w.face, onGround: w.onGround, braced: this.braced, braceAge: this.braceAge, grace: this.grace, aimTilt: this.lastTilt };
     const fev: FoeEvent[] = [];
     this.field.step(dt, hero, fev);
     // The keeper shoved him aside as it walked into him.
@@ -147,14 +163,25 @@ export class CombatLayer implements InteriorCombat {
           w.vy = -Math.min(380, e.push * 0.75);
           w.onGround = false;
           this.burst(w.x, w.y - 50, 10, RED, 260);
+          this.rumble(140, 0.35, 0.7);
         } else {
           w.vx = dir * e.push;
           this.burst(w.x + w.face * 18, w.y - (this.braced ? 36 : 58), e.result === 'perfect' ? 16 : 8, e.result === 'perfect' ? LIME : GOLD, 320);
+          if (e.result === 'perfect') {
+            this.hitStop = HITSTOP.perfect;
+            this.rumble(90, 0.5, 0.45);
+          } else {
+            this.rumble(55, 0.2, 0.15);
+          }
         }
         this.hooks.hurt(e.attack, e.result);
       } else {
         this.cueFx(e.cue, e.x, e.y, e.kind, w);
         this.hooks.cue(e.cue, e.x, e.y, e.kind);
+        if (e.cue === 'down' || e.cue === 'keeperDown') {
+          this.hitStop = e.cue === 'keeperDown' ? HITSTOP.perfect * 1.4 : HITSTOP.down;
+          this.rumble(e.cue === 'keeperDown' ? 220 : 80, 0.4, e.cue === 'keeperDown' ? 0.85 : 0.35);
+        }
         if (e.cue === 'keeperDown') this.hooks.keeperBeaten();
       }
     }

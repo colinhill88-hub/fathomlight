@@ -1860,6 +1860,39 @@ export class Diver {
     return this.boostTime > 0;
   }
 
+  /** Set for one frame when Kestrel pushes off nearby rock or seabed with his fins. */
+  kickedOff: { x: number; y: number } | null = null;
+  private wallKickCooldown = 0;
+  /** True during a fast dolphin-hop arc above the open ocean surface. */
+  breaching = false;
+
+  /** Probe nearby rock/seabed within reach for an athletic fin kick-off. */
+  private findKickWall(): { nx: number; ny: number; wx: number; wy: number } | null {
+    const reach = Diver.RADIUS + 18;
+    let nx = 0;
+    let ny = 0;
+    let wx = 0;
+    let wy = 0;
+    let hits = 0;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      const px = this.x + dx * reach;
+      const py = this.y + dy * reach * 0.88;
+      if (isSolid(px, py)) {
+        nx -= dx;
+        ny -= dy;
+        wx += px;
+        wy += py;
+        hits++;
+      }
+    }
+    if (!hits) return null;
+    const l = Math.hypot(nx, ny) || 1;
+    return { nx: nx / l, ny: ny / l, wx: wx / hits, wy: wy / hits };
+  }
+
   cancelSurfaceReaction(): void {
     this.surfaceReactionReady = false;
     if (!this.surfaceReactionActive) return;
@@ -1868,12 +1901,47 @@ export class Diver {
     this.eyelid.visible = this.glance.blinking;
   }
 
+  /**
+   * Push off nearby rock or seabed with the fins. Works even before owning a thruster (or while cooling down),
+   * giving swimming an athletic tactile feel in caves and reefs.
+   */
+  tryWallKick(moveX: number, moveY: number, bonusOnly = false): boolean {
+    if (this.surfaced || this.breaching || this.clamped || this.wallKickCooldown > 0) return false;
+    const w = this.findKickWall();
+    if (!w) return false;
+    this.wallKickCooldown = 0.62;
+    let dx = moveX;
+    let dy = moveY;
+    if (Math.hypot(dx, dy) < 0.2) {
+      dx = w.nx * 0.65 + this.face * 0.55;
+      dy = w.ny * 0.65 - 0.15;
+    } else {
+      // Blend input direction with surface normal so you never kick straight into the rock.
+      const into = dx * w.nx + dy * w.ny;
+      if (into < 0.15) {
+        dx += w.nx * (0.35 - into);
+        dy += w.ny * (0.35 - into);
+      }
+    }
+    const l = Math.hypot(dx, dy) || 1;
+    const push = (bonusOnly ? 115 : 235) * (1 - 0.18 * Math.min(1.6, this.load));
+    this.vx += (dx / l) * push;
+    this.vy += (dy / l) * push;
+    this.kick += 1.35;
+    this.kickAmp = Math.max(this.kickAmp, 0.34);
+    this.bubblesDue += 4;
+    this.kickedOff = { x: w.wx, y: w.wy };
+    return true;
+  }
+
   update(dt: number, moveX: number, moveY: number, boost: boolean, toggleLamp: boolean, freeSwimming = false, waterline = 0, bracing = false): void {
     this.time += dt;
+    this.kickedOff = null;
+    this.wallKickCooldown = Math.max(0, this.wallKickCooldown - dt);
     if (toggleLamp) this.lampOn = !this.lampOn;
     this.lampLevel += ((this.lampOn ? 1 : 0) - this.lampLevel) * Math.min(1, dt * 10);
 
-    // Boost: a short burst of hard kicking, then a cooldown.
+    // Boost: a short burst of hard kicking, then a cooldown (plus bonus fin push if near rock).
     this.boostCooldown = Math.max(0, this.boostCooldown - dt);
     this.boostTime = Math.max(0, this.boostTime - dt);
     if (boost && this.boostCooldown <= 0) {
@@ -1889,14 +1957,17 @@ export class Diver {
       const push = (this.kit.thruster === 2 ? 340 : 260) * (1 - 0.2 * Math.min(1.6, this.load));
       this.vx += (bx / l) * push;
       this.vy += (by / l) * push;
+      this.tryWallKick(bx, by, true);
+    } else if (boost) {
+      this.tryWallKick(moveX, moveY, false);
     }
 
-    // Breaking the surface, and ducking back under.
+    // Breaking the surface (including fast dolphin-hop arcs), and ducking back under.
     this.splash = 0;
     this.exhale = false;
     this.diveCooldown = Math.max(0, this.diveCooldown - dt);
     if (this.surfacePersonality) {
-      if (!freeSwimming || this.working || this.boostTime > 0) {
+      if (!freeSwimming || this.working || this.boostTime > 0 || this.breaching) {
         this.cancelSurfaceReaction();
       } else if (!this.surfaced) {
         this.surfaceReactionActive = false;
@@ -1904,14 +1975,50 @@ export class Diver {
         if (this.y >= waterline + 110) this.surfaceReactionReady = true;
       }
     }
+    if (this.breaching) {
+      this.vy += 840 * dt;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      if (this.y >= waterline + 20) {
+        this.breaching = false;
+        if (moveY > 0.25) {
+          // Diving straight back in from a dolphin hop keeps forward momentum!
+          this.vy = Math.max(this.vy * 0.65, 165);
+          this.splash = 0.55;
+          this.diveCooldown = 0.45;
+        } else {
+          this.surfaced = true;
+          this.surfaceTime = 0;
+          this.popStrength = 0.55;
+          this.splash = 0.65;
+          this.breathClock = 0.35;
+          this.breaths = 0;
+          this.visorDrops.alpha = 1;
+        }
+      }
+      this.collide();
+      this.speedNorm = Math.min(1.6, Math.hypot(this.vx, this.vy) / Diver.SPEED);
+      this.animate(dt, moveX, moveY);
+      return;
+    }
     if (this.surfaced) {
       if (moveY > 0.4) {
         this.surfaced = false;
         this.cancelSurfaceReaction();
-        this.vy = 170;
+        this.vy = 185;
+        this.vx += moveX * 60;
         this.splash = 0.35;
-        this.diveCooldown = 0.8;
+        this.diveCooldown = 0.7;
       }
+    } else if (waterline === 0 && this.y <= 34 && this.vy < -215 && (moveY < -0.35 || this.boostTime > 0) && this.diveCooldown <= 0) {
+      // Fast ascent at the open sea: dolphin-hop arc above the waves!
+      this.breaching = true;
+      this.vy = Math.max(-295, this.vy * 0.92);
+      const dir = Math.abs(moveX) > 0.18 ? Math.sign(moveX) : this.face;
+      this.vx += dir * 85;
+      this.splash = 0.8;
+      this.visorDrops.alpha = 1;
+      this.surfaceReactionReady = false;
     } else if (this.y <= waterline + 48 && moveY < 0.25 && this.vy <= 40 && this.diveCooldown <= 0) {
       this.surfaced = true;
       this.surfaceTime = 0;
@@ -1928,7 +2035,7 @@ export class Diver {
       this.surfaceReactionReady = false;
     }
 
-    // Swim physics: accelerate towards the wanted velocity, with water drag.
+    // Swim physics: snappy fin-carving on direction changes, smooth hydrodynamic glide when coasting.
     const top = this.boostTime > 0 ? (this.kit.thruster === 2 ? Diver.BOOST_SPEED_2 : Diver.BOOST_SPEED) : Diver.SPEED;
     // A heavy dive bag: slower everywhere, slower still going up, and a slow sink when not swimming.
     const L = Math.min(1.6, this.load);
@@ -1939,7 +2046,10 @@ export class Diver {
     const climb = moveY < 0 ? 1 - 0.15 * L : 1;
     const sink = this.surfaced || this.working || this.noSink ? 0 : 30 * L * (1 - 0.75 * effort);
     const wantY = bracing ? 16 : this.surfaced ? 0 : moveY * top * slow * climb + sink;
-    const accel = bracing ? 9 : Math.hypot(moveX, moveY) > 0.05 ? 3.2 : 1.4;
+    const curSpd = Math.hypot(this.vx - this.current.x, this.vy - this.current.y);
+    const dot = effort > 0.15 && curSpd > 35 ? ((wantX * (this.vx - this.current.x) + wantY * (this.vy - this.current.y)) / (Math.max(1, Math.hypot(wantX, wantY)) * curSpd)) : 1;
+    const carve = dot < 0.2 ? (0.2 - dot) * 2.1 : 0;
+    const accel = bracing ? 9 : effort > 0.05 ? 3.5 + carve : 1.18;
     const k = 1 - Math.exp(-accel * dt);
     // A current carries the diver: it adds to the speed they swim at.
     this.vx += (wantX + this.current.x - this.vx) * k;
@@ -2529,9 +2639,10 @@ export class Diver {
         this.vy -= ny * vn;
       }
     }
-    // The surface: the helmet can break it but the diver cannot leave the water.
-    if (this.y < 18) {
-      this.y = 18;
+    // The surface: the helmet can break it, and a fast dolphin hop arcs cleanly just above the waves.
+    const minSurfaceY = this.breaching ? -28 : 18;
+    if (this.y < minSurfaceY) {
+      this.y = minSurfaceY;
       if (this.vy < 0) this.vy = 0;
     }
   }
