@@ -1167,6 +1167,8 @@ export class Diver {
   surfaceTime = 0;
   /** Set for one frame: how hard (0..1) the diver hit the surface, or ducked back under. Read by main. */
   splash = 0;
+  /** True when this frame's splash is a downward dive/re-entry into the water (vs bursting upward out of it). */
+  splashEntering = false;
   /** Set for one frame when the diver breathes out above water. */
   exhale = false;
   /** Set while collecting: the diver stays still and works at a spot with the near arm. */
@@ -1962,8 +1964,9 @@ export class Diver {
       this.tryWallKick(moveX, moveY, false);
     }
 
-    // Breaking the surface (including fast dolphin-hop arcs), and ducking back under.
+    // Breaking the surface (including boosted dolphin-breach arcs), and ducking back under.
     this.splash = 0;
+    this.splashEntering = false;
     this.exhale = false;
     this.diveCooldown = Math.max(0, this.diveCooldown - dt);
     if (this.surfacePersonality) {
@@ -1976,24 +1979,30 @@ export class Diver {
       }
     }
     if (this.breaching) {
-      this.vy += 840 * dt;
+      this.vy += 880 * dt;
+      this.vx += moveX * 140 * dt;
+      this.vx *= Math.exp(-0.28 * dt);
       this.x += this.vx * dt;
       this.y += this.vy * dt;
-      if (this.y >= waterline + 20) {
+      if (this.vy > 0 && this.y >= waterline + 16) {
         this.breaching = false;
-        if (moveY > 0.25) {
-          // Diving straight back in from a dolphin hop keeps forward momentum!
-          this.vy = Math.max(this.vy * 0.65, 165);
-          this.splash = 0.55;
-          this.diveCooldown = 0.45;
-        } else {
+        if (moveY < -0.35) {
+          // Pulling up at re-entry catches the surface and treads water.
           this.surfaced = true;
           this.surfaceTime = 0;
           this.popStrength = 0.55;
-          this.splash = 0.65;
+          this.splash = 0.72;
+          this.splashEntering = true;
           this.breathClock = 0.35;
           this.breaths = 0;
           this.visorDrops.alpha = 1;
+        } else {
+          // Dolphin dive cleanly back under the waves with forward + downward momentum!
+          this.vy = Math.max(this.vy * 0.72, 230);
+          this.vx *= 0.94;
+          this.splash = 0.92;
+          this.splashEntering = true;
+          this.diveCooldown = 0.65;
         }
       }
       this.collide();
@@ -2008,15 +2017,18 @@ export class Diver {
         this.vy = 185;
         this.vx += moveX * 60;
         this.splash = 0.35;
+        this.splashEntering = true;
         this.diveCooldown = 0.7;
       }
-    } else if (waterline === 0 && this.y <= 34 && this.vy < -215 && (moveY < -0.35 || this.boostTime > 0) && this.diveCooldown <= 0) {
-      // Fast ascent at the open sea: dolphin-hop arc above the waves!
+    } else if (waterline === 0 && this.y <= 46 && this.vy < -210 && this.boostTime > 0 && this.diveCooldown <= 0) {
+      // High-speed boosted ascent at the open sea: dolphin breach arc above the waves!
+      const tier = this.kit.thruster >= 2 ? 1.16 : 1;
       this.breaching = true;
-      this.vy = Math.max(-295, this.vy * 0.92);
-      const dir = Math.abs(moveX) > 0.18 ? Math.sign(moveX) : this.face;
-      this.vx += dir * 85;
-      this.splash = 0.8;
+      this.vy = Math.max(-580 * tier, Math.min(-430 * tier, this.vy * 1.22 - 110));
+      const dir = Math.abs(moveX) > 0.18 ? Math.sign(moveX) : Math.abs(this.vx) > 35 ? Math.sign(this.vx) : this.face;
+      this.vx = dir * Math.max(Math.abs(this.vx) * 1.06, 265 * tier);
+      this.splash = 1.0;
+      this.splashEntering = false;
       this.visorDrops.alpha = 1;
       this.surfaceReactionReady = false;
     } else if (this.y <= waterline + 48 && moveY < 0.25 && this.vy <= 40 && this.diveCooldown <= 0) {
@@ -2123,7 +2135,8 @@ export class Diver {
     this.armBlend += (swimWant - this.armBlend) * Math.min(1, dt * (swimWant > this.armBlend ? 4.5 : 1.2));
 
     // Breathing underwater: slow and calm when still, quicker when working hard.
-    if (!this.surfaced) {
+    // Suppress underwater regulator bubbles while airborne in a surface breach.
+    if (!this.surfaced && !(this.breaching && this.y < 8)) {
       const period = 4.2 - 1.2 * this.drive - 1.1 * this.boostLvl - 0.4 * L * this.drive;
       const before = this.breathUw;
       this.breathUw += dt / period;
@@ -2150,13 +2163,15 @@ export class Diver {
     const idleAngle = -0.22 + Math.sin(this.time * 0.9) * 0.04;
     let targetPitch = Math.max(-1.15, Math.min(1.15, swimAngle * moving + idleAngle * (1 - moving)));
     targetPitch -= this.turn * 0.14 * (1 - Math.abs(targetPitch)); // the body lifts a little as it comes round
+    // During a boosted surface breach, track the parabolic dolphin arc smoothly: nose-up launch, graceful crest, head-first dive.
+    if (this.breaching) targetPitch = Math.max(-1.26, Math.min(1.26, Math.atan2(this.vy, Math.abs(this.vx) + 15)));
     // Upright and treading water at the surface; the head tips back a little with each breath in.
     if (this.surfaced) targetPitch = -1.08 - this.heave * 0.12 + Math.sin(this.time * 1.3) * 0.04;
     if (this.working) targetPitch = Math.atan2(this.working.y - this.y, Math.abs(this.working.x - this.x) + 30) * 0.8;
     {
       // A slightly soft spring: the body settles with a hint of follow-through, never a snap.
-      const w = this.surfaced ? 9 : 5.5;
-      const z = 0.82;
+      const w = this.breaching ? 11 : this.surfaced ? 9 : 5.5;
+      const z = this.breaching ? 0.86 : 0.82;
       this.pitchS.step(targetPitch, w, z, dt);
     }
 
@@ -2200,7 +2215,8 @@ export class Diver {
     motion.update(dt, this.vx, this.vy, mx, my, this.face, this.boostLvl, this.surfaced, this.surfaceTime,
       this.popStrength, action, this.visualTarget, this.x, this.y, this.pitch);
     // Natural, buoyant scuba posture: gentle spine wave synced to kicks, zero cartoon accordion squash/stretch!
-    const curl = motion.brake * 0.14 + motion.interest * motion.look * 0.12 + motion.relief * 0.12;
+    const apexArch = this.breaching ? -0.18 * Math.cos(Math.min(1, Math.abs(this.vy) / 440) * Math.PI * 0.5) : 0;
+    const curl = motion.brake * 0.14 + motion.interest * motion.look * 0.12 + motion.relief * 0.12 + apexArch;
     const flex = this.chestFlex.step(curl + Math.sin(motion.stroke - 0.5) * (0.025 + motion.power * 0.025)
       - motion.reach * 0.06, 9, 0.86, dt);
     this.chest!.rotation = flex;
@@ -2210,7 +2226,7 @@ export class Diver {
     this.view.scale.x = Math.sign(this.view.scale.x) * Math.max(this.compact ? 0.47 : 0.26, Math.abs(this.view.scale.x));
     this.body.y += Math.sin(this.time * 1.65) * 1.8 * (1 - motion.travel) + Math.sin(motion.stroke * 2 - 0.5) * (1.4 * motion.travel) - motion.relief * 2;
     // Slight natural head-up hover tilt (-12°) flattening cleanly into a streamlined horizontal glide while swimming.
-    const hoverTilt = !this.surfaced ? -0.20 * (1 - motion.travel) : 0;
+    const hoverTilt = !this.surfaced && !this.breaching ? -0.20 * (1 - motion.travel) : 0;
     this.body.rotation += hoverTilt + Math.sin(motion.stroke * 2) * (0.028 * motion.travel + 0.018 * motion.power);
     this.nearArm.upper.position.set(24, 7 + flex * 8);
     this.farArm.upper.position.set(26, 2 + flex * 6);
@@ -2236,6 +2252,24 @@ export class Diver {
       const kneeWave = Math.sin(phase - 0.9);
       const ankleWave = Math.sin(phase - 1.55);
       const tipWave = Math.sin(phase - 2.15);
+      if (this.breaching) {
+        // Dolphin breach & head-first dive pose: legs together with a graceful trailing tail curve,
+        // arms swept sleekly back on the climb and streamlined forward into a diver's plunge on descent.
+        const diveBlend = Math.max(0, Math.min(1, (this.vy + 70) / 280));
+        const dolphinWave = Math.sin(stroke * 0.9) * (0.14 * (1 - diveBlend * 0.65));
+        leg.thigh.rotation = approach(leg.thigh.rotation, Math.PI - 0.06 + dolphinWave + (near ? 0.03 : -0.03), 13, dt);
+        leg.shin.rotation = approach(leg.shin.rotation, 0.14 * (1 - diveBlend * 0.6) + Math.max(0, dolphinWave * 0.5), 13, dt);
+        leg.finAng = approach(leg.finAng, -0.08 - dolphinWave * 0.9, 15, dt);
+        leg.fin.rotation = leg.finAng;
+        leg.tip.rotation = approach(leg.tip.rotation, -dolphinWave * 0.7, 16, dt);
+        // Climb: arms swept back along flanks (upper ~2.05); Dive: arms stretched sleekly forward ahead of helmet (upper ~-0.25).
+        const upperTarget = 2.02 * (1 - diveBlend) + (-0.24) * diveBlend + (near ? 0.04 : -0.04);
+        const elbowTarget = -0.22 * (1 - diveBlend) + (-0.08) * diveBlend;
+        arm.upper.rotation = approach(arm.upper.rotation, upperTarget, 11, dt);
+        arm.fore.rotation = approach(arm.fore.rotation, elbowTarget, 12, dt);
+        arm.hand!.rotation = approach(arm.hand!.rotation, -0.05, 11, dt);
+        continue;
+      }
       // Smooth hip -> soft natural knee (clamped so legs never fold backwards!) -> supple whipping flipper.
       leg.thigh.rotation = Math.PI - hover * (0.24 + i * 0.12) + spread * beat
         - brake * (0.22 + i * 0.08) + trim * 0.18 - relief * 0.12;
@@ -2639,8 +2673,8 @@ export class Diver {
         this.vy -= ny * vn;
       }
     }
-    // The surface: the helmet can break it, and a fast dolphin hop arcs cleanly just above the waves.
-    const minSurfaceY = this.breaching ? -28 : 18;
+    // The surface: the helmet can break it, and a boosted dolphin breach arcs cleanly high above the waves.
+    const minSurfaceY = this.breaching ? -280 : 18;
     if (this.y < minSurfaceY) {
       this.y = minSurfaceY;
       if (this.vy < 0) this.vy = 0;

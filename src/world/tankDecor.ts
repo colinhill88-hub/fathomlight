@@ -1,6 +1,33 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, FillGradient, Graphics, Sprite } from 'pixi.js';
 import type { DecorId } from '../game/state';
 import { getPropArt } from '../art/propArt';
+
+const warmGlow = new FillGradient({
+  type: 'radial',
+  center: { x: 0.5, y: 0.5 },
+  innerRadius: 0,
+  outerCenter: { x: 0.5, y: 0.5 },
+  outerRadius: 0.5,
+  colorStops: [
+    { offset: 0, color: 'rgba(255, 244, 196, 0.55)' },
+    { offset: 0.35, color: 'rgba(255, 212, 126, 0.28)' },
+    { offset: 0.7, color: 'rgba(255, 198, 102, 0.08)' },
+    { offset: 1, color: 'rgba(255, 198, 102, 0)' },
+  ],
+});
+const jarGlow = new FillGradient({
+  type: 'radial',
+  center: { x: 0.5, y: 0.5 },
+  innerRadius: 0,
+  outerCenter: { x: 0.5, y: 0.5 },
+  outerRadius: 0.5,
+  colorStops: [
+    { offset: 0, color: 'rgba(232, 255, 168, 0.50)' },
+    { offset: 0.35, color: 'rgba(196, 248, 122, 0.24)' },
+    { offset: 0.7, color: 'rgba(176, 238, 110, 0.07)' },
+    { offset: 1, color: 'rgba(176, 238, 110, 0)' },
+  ],
+});
 
 /*
  * Phase 20/21: aquarium decorations, drawn in code in the game's painterly way:
@@ -43,10 +70,8 @@ export function drawDecor(id: DecorId): { view: Container; glow?: Graphics } {
     view.addChild(spr);
     if (id === 'lantern' || id === 'kelplantern' || id === 'belljar') {
       glow = new Graphics();
-      const gy = -(painted.height * sc) * 0.45;
-      const col = id === 'belljar' ? 0xd8ff7a : 0xffd078;
-      glow.circle(0, gy, 32).fill({ color: col, alpha: 0.24 });
-      glow.circle(0, gy, 15).fill({ color: 0xfff0b8, alpha: 0.42 });
+      const gy = -(painted.height * sc) * 0.46;
+      glow.circle(0, gy, 44).fill(id === 'belljar' ? jarGlow : warmGlow);
     }
     return { view, glow };
   }

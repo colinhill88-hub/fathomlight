@@ -113,9 +113,11 @@ export const SITE_MOUTH = { x: 14975, y: 1150, rx: 170, ry: 100 };
  */
 export type CaveShape =
   | { kind: 'cap'; x1: number; y1: number; r1: number; x2: number; y2: number; r2: number }
-  | { kind: 'ell'; x: number; y: number; rx: number; ry: number };
+  | { kind: 'ell'; x: number; y: number; rx: number; ry: number }
+  | { kind: 'box'; x: number; y: number; rx: number; ry: number; r: number };
 const cap = (x1: number, y1: number, r1: number, x2: number, y2: number, r2: number): CaveShape & { kind: 'cap' } => ({ kind: 'cap', x1, y1, r1, x2, y2, r2 });
 const ell = (x: number, y: number, rx: number, ry: number): CaveShape & { kind: 'ell' } => ({ kind: 'ell', x, y, rx, ry });
+const box = (x: number, y: number, rx: number, ry: number, r: number): CaveShape & { kind: 'box' } => ({ kind: 'box', x, y, rx, ry, r });
 
 export const KC = {
   /** The first chamber, with an air pocket in its roof. */
@@ -193,17 +195,26 @@ export function capWobble(cx: number, cy: number): number {
 }
 export function inShape(s: CaveShape, x: number, y: number, pad = 0): boolean {
   if (s.kind === 'ell') return ((x - s.x) / (s.rx + pad)) ** 2 + ((y - s.y) / (s.ry + pad)) ** 2 < 1;
+  if (s.kind === 'box') return sdShape(s, x, y) < pad;
   const dx = s.x2 - s.x1;
   const dy = s.y2 - s.y1;
   const t = Math.max(0, Math.min(1, ((x - s.x1) * dx + (y - s.y1) * dy) / (dx * dx + dy * dy)));
   const r = (s.r1 + (s.r2 - s.r1) * t) * capWobble(s.x1 + dx * t, s.y1 + dy * t) + pad;
   return (x - s.x1 - dx * t) ** 2 + (y - s.y1 - dy * t) ** 2 < r * r;
 }
-/** The floor of an ellipse chamber at x. */
-export function ellBottom(e: { x: number; y: number; rx: number; ry: number }, x: number): number {
+/** The floor of an ellipse or rounded-box chamber at x. */
+export function ellBottom(e: { x: number; y: number; rx: number; ry: number; r?: number }, x: number): number {
+  if (e.r !== undefined) {
+    const dx = Math.max(0, Math.abs(x - e.x) - (e.rx - e.r));
+    return e.y + (e.ry - e.r) + Math.sqrt(Math.max(0, e.r * e.r - dx * dx));
+  }
   return e.y + e.ry * Math.sqrt(Math.max(0, 1 - ((x - e.x) / e.rx) ** 2));
 }
-export function ellTop(e: { x: number; y: number; rx: number; ry: number }, x: number): number {
+export function ellTop(e: { x: number; y: number; rx: number; ry: number; r?: number }, x: number): number {
+  if (e.r !== undefined) {
+    const dx = Math.max(0, Math.abs(x - e.x) - (e.rx - e.r));
+    return e.y - (e.ry - e.r) - Math.sqrt(Math.max(0, e.r * e.r - dx * dx));
+  }
   return e.y - e.ry * Math.sqrt(Math.max(0, 1 - ((x - e.x) / e.rx) ** 2));
 }
 /**
@@ -214,6 +225,11 @@ export function ellTop(e: { x: number; y: number; rx: number; ry: number }, x: n
  */
 function sdShape(s: CaveShape, x: number, y: number): number {
   if (s.kind === 'ell') return (Math.hypot((x - s.x) / s.rx, (y - s.y) / s.ry) - 1) * Math.min(s.rx, s.ry);
+  if (s.kind === 'box') {
+    const qx = Math.abs(x - s.x) - (s.rx - s.r);
+    const qy = Math.abs(y - s.y) - (s.ry - s.r);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - s.r;
+  }
   const dx = s.x2 - s.x1;
   const dy = s.y2 - s.y1;
   const t = Math.max(0, Math.min(1, ((x - s.x1) * dx + (y - s.y1) * dy) / (dx * dx + dy * dy)));
@@ -222,7 +238,7 @@ function sdShape(s: CaveShape, x: number, y: number): number {
   return Math.hypot(x - cx, y - cy) - (s.r1 + (s.r2 - s.r1) * t) * capWobble(cx, cy);
 }
 function bboxOf(s: CaveShape): [number, number, number, number] {
-  if (s.kind === 'ell') return [s.x - s.rx, s.y - s.ry, s.x + s.rx, s.y + s.ry];
+  if (s.kind === 'ell' || s.kind === 'box') return [s.x - s.rx, s.y - s.ry, s.x + s.rx, s.y + s.ry];
   const r = Math.max(s.r1, s.r2) * 1.3;
   return [Math.min(s.x1, s.x2) - r, Math.min(s.y1, s.y2) - r, Math.max(s.x1, s.x2) + r, Math.max(s.y1, s.y2) + r];
 }
@@ -523,10 +539,10 @@ export const SANCTUM = {
   ante: ell(32060, 7990, 380, 190),
   /** The narrows from the antechamber to the hall: the first song-lock stands across it. */
   narrows: cap(31760, 8020, 92, 31500, 8070, 88),
-  hall: ell(30860, 8250, 760, 430),
+  hall: box(30860, 8250, 760, 420, 120),
   /** The way down from the hall to the deep pool: the second song-lock stands across it. */
   down: cap(30230, 8500, 84, 29900, 8900, 86),
-  pool: ell(29600, 9120, 540, 300),
+  pool: box(29600, 9120, 540, 290, 95),
   /** The song-locks: discs of light across the narrows (solid until sung open). */
   locks: [
     { x: 31640, y: 8045, r: 104 },

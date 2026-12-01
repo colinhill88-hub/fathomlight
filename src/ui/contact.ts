@@ -411,20 +411,15 @@ export class Contact {
     const roll = document.createElement('div');
     roll.className = 'contact-credits';
     roll.innerHTML = `<div class="roll">
-      <h1>FATHOMLIGHT</h1>
-      <p>First contact</p>
-      <p class="gap">The crew of Outpost Kestrel<br>and the Choir</p>
-      <p class="gap">Designed by Colin Hill</p>
-      <p>Built one slice at a time with Claude Code</p>
-      <p class="gap">Every shape, light, creature and sound<br>is drawn and played by code</p>
-      <p class="gap">For the toy divers in the bathtub</p>
-      <p class="gap">Thank you for diving.</p>
+      <h1>FIRST CONTACT</h1>
+      <p>The Choir has answered.</p>
+      <p class="gap">Far beyond Earth’s ocean, beneath a crust of ice,<br>their kin are still singing.</p>
     </div>
     <button type="button" class="contact-go">Keep exploring</button>`;
     el.appendChild(roll);
-    // The button appears after a moment, so the roll is not skipped by a stray tap.
+    // The button appears after a moment, so the epilogue card is not skipped by a stray tap.
     const go = roll.querySelector<HTMLButtonElement>('.contact-go')!;
-    setTimeout(() => go.classList.add('show'), 3500);
+    setTimeout(() => go.classList.add('show'), 2200);
     go.addEventListener('click', () => this.finish());
     for (let n = 0; n < 6; n++) audio.tone({ t: audio.now + n * 0.5, freq: NOTE_HZ[n % 4] * (n < 4 ? 1 : 2), dur: 3, attack: 0.3, gain: 0.03, type: 'sine', bus: 'music', send: 1 });
   }

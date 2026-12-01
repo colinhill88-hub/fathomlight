@@ -249,14 +249,24 @@ export class TrenchScenery {
       const g = dg(TR_BUOY.x);
       const x = TR_BUOY.x;
       const y = gy(x);
-      g.roundRect(x - 70, y - 44, 140, 40, 18).fill({ color: 0x7a3a2a });
-      g.roundRect(x - 70, y - 44, 140, 10, 8).fill({ color: 0xffffff, alpha: 0.08 });
-      for (const bx of [x - 40, x, x + 40]) g.rect(bx - 4, y - 44, 8, 40).fill({ color: 0xd8d0b8, alpha: 0.55 });
-      g.moveTo(x + 66, y - 28).lineTo(x + 170, y - 60).stroke({ color: 0x4a4440, width: 5 });
-      g.circle(x + 172, y - 61, 8).fill({ color: 0x3a3432 });
-      g.ellipse(x - 76, y - 24, 8, 16).fill({ color: 0x4a4440 });
-      rustStreaks(g, x - 60, x + 60, y - 34, 8, 14);
-      for (let c = 0; c < 10; c++) g.ellipse(x - 90 - c * 8, y - 4 + Math.sin(c) * 2, 4, 2.6).stroke({ color: 0x5a4a3e, width: 1.6 });
+      const buoyTex = getPropArt().landmarks.trench_relay_buoy;
+      if (buoyTex) {
+        const bsp = new Sprite(buoyTex);
+        bsp.anchor.set(0.5, 0.9);
+        bsp.scale.set(255 / Math.max(1, buoyTex.width));
+        bsp.position.set(x + 14, y + 6);
+        this.view.addChild(bsp);
+        this.slices.push({ obj: bsp, x0: x - 600, x1: x + 600 });
+      } else {
+        g.roundRect(x - 70, y - 44, 140, 40, 18).fill({ color: 0x7a3a2a });
+        g.roundRect(x - 70, y - 44, 140, 10, 8).fill({ color: 0xffffff, alpha: 0.08 });
+        for (const bx of [x - 40, x, x + 40]) g.rect(bx - 4, y - 44, 8, 40).fill({ color: 0xd8d0b8, alpha: 0.55 });
+        g.moveTo(x + 66, y - 28).lineTo(x + 170, y - 60).stroke({ color: 0x4a4440, width: 5 });
+        g.circle(x + 172, y - 61, 8).fill({ color: 0x3a3432 });
+        g.ellipse(x - 76, y - 24, 8, 16).fill({ color: 0x4a4440 });
+        rustStreaks(g, x - 60, x + 60, y - 34, 8, 14);
+        for (let c = 0; c < 10; c++) g.ellipse(x - 90 - c * 8, y - 4 + Math.sin(c) * 2, 4, 2.6).stroke({ color: 0x5a4a3e, width: 1.6 });
+      }
       const t = new Text({ text: 'FULMAR RELAY 4', style: { fontFamily: 'monospace', fontSize: 11, fill: 0xd8d0b8, fontWeight: 'bold', letterSpacing: 2 } });
       t.alpha = 0.5;
       t.anchor.set(0.5);
@@ -351,9 +361,18 @@ export class TrenchScenery {
       const rx = x + 48;
       const ry = y - 104;
       const pBody = new Graphics();
-      pBody.roundRect(rx - 13, ry - 18, 26, 30, 5).fill({ color: 0x2e3638 }).stroke({ color: 0xd4a84e, width: 2.2 });
-      pBody.rect(rx - 9, ry - 12, 18, 8).fill({ color: 0x10181a });
-      pBody.moveTo(rx + 6, ry - 18).lineTo(rx + 6, ry - 32).stroke({ color: 0xc29e4c, width: 2.2, cap: 'round' });
+      const recTex = getPropArt().landmarks.probe_recorder;
+      if (recTex) {
+        const rsp = new Sprite(recTex);
+        rsp.anchor.set(0.5, 1);
+        rsp.scale.set(46 / Math.max(1, recTex.height));
+        rsp.position.set(rx, ry + 13);
+        pBody.addChild(rsp);
+      } else {
+        pBody.roundRect(rx - 13, ry - 18, 26, 30, 5).fill({ color: 0x2e3638 }).stroke({ color: 0xd4a84e, width: 2.2 });
+        pBody.rect(rx - 9, ry - 12, 18, 8).fill({ color: 0x10181a });
+        pBody.moveTo(rx + 6, ry - 18).lineTo(rx + 6, ry - 32).stroke({ color: 0xc29e4c, width: 2.2, cap: 'round' });
+      }
       this.view.addChild(pBody);
       this.slices.push({ obj: pBody, x0: x - 600, x1: x + 600 });
 
@@ -438,12 +457,29 @@ export class TrenchScenery {
       // A crashed cargo pod from the station in the chamber: the drawings and a pattern spool are in it.
       const r = CLEFT.room;
       const fy = r.y + r.ry - 14;
-      o.roundRect(CLEFT_FINDS.plans.x - 40, fy - 34, 80, 34, 8).fill({ color: 0x8a7a40 });
-      o.roundRect(CLEFT_FINDS.plans.x - 40, fy - 34, 80, 8, 6).fill({ color: 0xffffff, alpha: 0.1 });
-      o.rect(CLEFT_FINDS.plans.x - 36, fy - 20, 72, 4).fill({ color: 0x7a3a2a });
-      o.roundRect(CLEFT_FINDS.spool.x - 14, fy - 22, 28, 22, 4).fill({ color: 0x4a4e50 });
-      o.circle(CLEFT_FINDS.spool.x, fy - 11, 8).stroke({ color: 0xc9a24a, width: 2 });
-      rustStreaks(o, CLEFT_FINDS.plans.x - 30, CLEFT_FINDS.plans.x + 30, fy - 26, 5, 10);
+      const lm = getPropArt().landmarks;
+      if (lm.cleft_cargo_pod) {
+        const pod = new Sprite(lm.cleft_cargo_pod);
+        pod.anchor.set(0.5, 1);
+        pod.scale.set(96 / Math.max(1, lm.cleft_cargo_pod.width));
+        pod.position.set(CLEFT_FINDS.plans.x, fy + 4);
+        o.addChild(pod);
+      } else {
+        o.roundRect(CLEFT_FINDS.plans.x - 40, fy - 34, 80, 34, 8).fill({ color: 0x8a7a40 });
+        o.roundRect(CLEFT_FINDS.plans.x - 40, fy - 34, 80, 8, 6).fill({ color: 0xffffff, alpha: 0.1 });
+        o.rect(CLEFT_FINDS.plans.x - 36, fy - 20, 72, 4).fill({ color: 0x7a3a2a });
+        rustStreaks(o, CLEFT_FINDS.plans.x - 30, CLEFT_FINDS.plans.x + 30, fy - 26, 5, 10);
+      }
+      if (lm.cleft_spool_case) {
+        const sp = new Sprite(lm.cleft_spool_case);
+        sp.anchor.set(0.5, 1);
+        sp.scale.set(42 / Math.max(1, lm.cleft_spool_case.width));
+        sp.position.set(CLEFT_FINDS.spool.x, fy + 3);
+        o.addChild(sp);
+      } else {
+        o.roundRect(CLEFT_FINDS.spool.x - 14, fy - 22, 28, 22, 4).fill({ color: 0x4a4e50 });
+        o.circle(CLEFT_FINDS.spool.x, fy - 11, 8).stroke({ color: 0xc9a24a, width: 2 });
+      }
       this.slices.push({ obj: o, x0: 28600, x1: 29700 });
       // The chimney: knobbly mineral, hot at its seams.
       const p = this.plug;
@@ -531,14 +567,31 @@ export class TrenchScenery {
       // The airlock hatch on top: a wheel on a raised collar.
       const hx = FULMAR_HATCH.x;
       const hy = FULMAR_HATCH.y;
+      const lmH = getPropArt().landmarks;
       const hs = this.hatchShut;
-      hs.roundRect(hx - 40, hy - 18, 80, 20, 4).fill({ color: 0x5a5650 });
-      hs.circle(hx, hy - 24, 14).stroke({ color: 0xa8402e, width: 3 });
-      hs.moveTo(hx - 14, hy - 24).lineTo(hx + 14, hy - 24).moveTo(hx, hy - 38).lineTo(hx, hy - 10).stroke({ color: 0xa8402e, width: 2 });
+      if (lmH.fulmar_hatch_shut) {
+        const hss = new Sprite(lmH.fulmar_hatch_shut);
+        hss.anchor.set(0.5, 1);
+        hss.scale.set(96 / Math.max(1, lmH.fulmar_hatch_shut.width));
+        hss.position.set(hx, hy + 5);
+        hs.addChild(hss);
+      } else {
+        hs.roundRect(hx - 40, hy - 18, 80, 20, 4).fill({ color: 0x5a5650 });
+        hs.circle(hx, hy - 24, 14).stroke({ color: 0xa8402e, width: 3 });
+        hs.moveTo(hx - 14, hy - 24).lineTo(hx + 14, hy - 24).moveTo(hx, hy - 38).lineTo(hx, hy - 10).stroke({ color: 0xa8402e, width: 2 });
+      }
       const ho = this.hatchOpen;
-      ho.roundRect(hx - 40, hy - 18, 80, 20, 4).fill({ color: 0x5a5650 });
-      ho.roundRect(hx - 28, hy - 18, 56, 10, 3).fill({ color: 0x060a0c });
-      ho.poly([hx + 28, hy - 18, hx + 40, hy - 56, hx + 50, hy - 54, hx + 40, hy - 16]).fill({ color: 0x5a5650 });
+      if (lmH.fulmar_hatch_open) {
+        const hos = new Sprite(lmH.fulmar_hatch_open);
+        hos.anchor.set(0.5, 1);
+        hos.scale.set(96 / Math.max(1, lmH.fulmar_hatch_open.width));
+        hos.position.set(hx, hy + 5);
+        ho.addChild(hos);
+      } else {
+        ho.roundRect(hx - 40, hy - 18, 80, 20, 4).fill({ color: 0x5a5650 });
+        ho.roundRect(hx - 28, hy - 18, 56, 10, 3).fill({ color: 0x060a0c });
+        ho.poly([hx + 28, hy - 18, hx + 40, hy - 56, hx + 50, hy - 54, hx + 40, hy - 16]).fill({ color: 0x5a5650 });
+      }
       ho.visible = false;
       this.view.addChild(hs, ho);
       // One amber emergency lamp still blinking by the hatch.

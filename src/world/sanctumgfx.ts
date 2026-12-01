@@ -205,9 +205,9 @@ export class SanctumScenery {
       const e = new Graphics();
       const h = SANCTUM.hall;
       if (livingBases) {
-        for (const [offset, width, height, lean] of [[-510, 300, 392, 0.09], [30, 614, 702, -0.045], [487, 275, 434, -0.1]]) {
+        for (const [offset, width, height, lean] of [[-470, 300, 392, 0.06], [20, 614, 702, -0.03], [465, 275, 434, -0.06]]) {
           const x = h.x + offset;
-          const floor = ellBottom(h, x) - 12;
+          const floor = ellBottom(h, x) + 6;
           drawNacreVault(g, x, floor, width, height, lean);
           drawNacreVault(g, x + width * 0.04, floor, width * 0.82, height * 0.89, lean);
         }
@@ -254,7 +254,7 @@ export class SanctumScenery {
       const g = new Graphics();
       const e = new Graphics();
       const hx = SANCTUM.heart.x;
-      const fy = SANCTUM.heart.y + 4;
+      const fy = SANCTUM.heart.y + 10;
       // The shell: a spiral dome rising off the pool floor.
       if (livingBases) {
         drawNacreVault(g, hx + 8, fy, 438, 249, 0.085);

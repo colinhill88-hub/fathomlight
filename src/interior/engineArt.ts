@@ -1,5 +1,6 @@
-import { FillGradient, type Graphics } from 'pixi.js';
+import { FillGradient, Sprite, type Graphics } from 'pixi.js';
 import { mulberry32 } from '../rng';
+import { getPropArt } from '../art/propArt';
 
 /**
  * Phase 19: the Corvina's engine room, drawn once behind the tiles. A dark
@@ -104,24 +105,41 @@ export function drawEngineRoom(g: Graphics, e: Graphics, gl: Graphics, T: number
   }
   const conX = 57 * T;
   const conY = floor - 190;
-  g.roundRect(conX - 46, conY, 92, 120, 6).fill({ color: 0x2c2e2e });
-  g.roundRect(conX - 46, conY, 92, 120, 6).stroke({ color: 0x151718, width: 3 });
-  g.roundRect(conX - 34, conY + 14, 68, 40, 4).fill({ color: 0x120a08 });
+  const ia = getPropArt().interior;
+  if (ia.engine_keeper_console) {
+    const cspr = new Sprite(ia.engine_keeper_console);
+    cspr.anchor.set(0.5, 1);
+    cspr.scale.set(124 / Math.max(1, ia.engine_keeper_console.height));
+    cspr.position.set(conX, conY + 122);
+    g.addChild(cspr);
+  } else {
+    g.roundRect(conX - 46, conY, 92, 120, 6).fill({ color: 0x2c2e2e });
+    g.roundRect(conX - 46, conY, 92, 120, 6).stroke({ color: 0x151718, width: 3 });
+    g.roundRect(conX - 34, conY + 14, 68, 40, 4).fill({ color: 0x120a08 });
+    g.rect(conX - 40, conY + 90, 80, 6).fill({ color: 0xa8822e, alpha: 0.7 });
+  }
   e.roundRect(conX - 30, conY + 18, 60, 32, 3).fill({ color: 0x8a1c10, alpha: 0.55 });
   e.circle(conX, conY + 34, 8).fill({ color: 0xff4a2a, alpha: 0.85 });
   gl.circle(conX, conY + 34, 34).fill({ color: 0xc8301c, alpha: 0.35 });
   for (let k = 0; k < 4; k++) e.circle(conX - 24 + k * 16, conY + 72, 3).fill({ color: k === 2 ? 0xd8492e : 0x8a6a2a, alpha: 0.8 });
-  g.rect(conX - 40, conY + 90, 80, 6).fill({ color: 0xa8822e, alpha: 0.7 });
   // Safe lamps (K): a caged work lamp on the wall. Its light comes on as Kestrel passes (drawn by the fight).
   map.forEach((row, ty) => {
     [...row].forEach((c, tx) => {
       if (c !== 'K') return;
       const x = tx * T + T / 2;
       const y = ty * T - 2 * T;
-      g.rect(x - 2, y + 18, 4, 3 * T - 18).fill({ color: 0x2a2c2c });
-      g.roundRect(x - 11, y - 4, 22, 26, 5).fill({ color: 0x3a3c3b });
-      g.roundRect(x - 11, y - 4, 22, 26, 5).stroke({ color: 0xa8822e, width: 2 });
-      for (const k of [-5, 0, 5]) g.moveTo(x + k, y - 2).lineTo(x + k, y + 20).stroke({ color: 0x1c1e1e, width: 1.4 });
+      if (ia.engine_wall_lamp) {
+        const lspr = new Sprite(ia.engine_wall_lamp);
+        lspr.anchor.set(0.5, 1);
+        lspr.scale.set((3 * T + 6) / Math.max(1, ia.engine_wall_lamp.height));
+        lspr.position.set(x, y + 3 * T);
+        g.addChild(lspr);
+      } else {
+        g.rect(x - 2, y + 18, 4, 3 * T - 18).fill({ color: 0x2a2c2c });
+        g.roundRect(x - 11, y - 4, 22, 26, 5).fill({ color: 0x3a3c3b });
+        g.roundRect(x - 11, y - 4, 22, 26, 5).stroke({ color: 0xa8822e, width: 2 });
+        for (const k of [-5, 0, 5]) g.moveTo(x + k, y - 2).lineTo(x + k, y + 20).stroke({ color: 0x1c1e1e, width: 1.4 });
+      }
     });
   });
   // Warning stencil on the first bulkhead.
@@ -136,20 +154,29 @@ export function drawEngineDoor(g: Graphics, e: Graphics, x: number, y: number, T
   const cx = x + T / 2;
   const top = y - T - 20;
   const bottom = y + T;
-  g.roundRect(cx - 34, top - 6, 68, bottom - top + 6, 12).fill({ color: 0x2a2c2c });
-  g.roundRect(cx - 28, top, 56, bottom - top, 10).fill({ color: 0x4a4440 });
-  g.roundRect(cx - 28, top, 56, bottom - top, 10).stroke({ color: 0x151718, width: 3 });
-  for (let k = 0; k < 6; k++) g.circle(cx - 22 + k * 8.8, top + 6, 1.4).fill({ color: 0x8a8478 });
-  // Rust runs and the welded seam down the edge.
-  g.rect(cx - 18, top + 14, 4, 50).fill({ color: 0x7a3e22, alpha: 0.45 });
-  g.rect(cx + 10, top + 30, 3, 40).fill({ color: 0x7a3e22, alpha: 0.35 });
-  for (let k = 0; k < 9; k++) g.circle(cx + 26, top + 10 + k * 10, 3).fill({ color: 0x6a5a48 });
-  // The wheel.
-  g.circle(cx, top + 46, 14).stroke({ color: 0xa8822e, width: 3 });
-  for (let a = 0; a < 4; a++) g.moveTo(cx, top + 46).lineTo(cx + Math.cos(a * Math.PI / 2 + 0.3) * 14, top + 46 + Math.sin(a * Math.PI / 2 + 0.3) * 14).stroke({ color: 0xa8822e, width: 2 });
-  // Stencil plate and a dim red lamp above.
-  g.rect(cx - 22, top + 72, 44, 10).fill({ color: 0xd8d0b8, alpha: 0.7 });
-  for (let k = 0; k < 5; k++) g.rect(cx - 18 + k * 8, top + 74, 5, 6).fill({ color: 0x2a2c2c });
+  const doorTex = getPropArt().interior.engine_door;
+  if (doorTex) {
+    const spr = new Sprite(doorTex);
+    spr.anchor.set(0.5, 1);
+    spr.scale.set((bottom - top + 10) / Math.max(1, doorTex.height));
+    spr.position.set(cx, bottom + 2);
+    g.addChild(spr);
+  } else {
+    g.roundRect(cx - 34, top - 6, 68, bottom - top + 6, 12).fill({ color: 0x2a2c2c });
+    g.roundRect(cx - 28, top, 56, bottom - top, 10).fill({ color: 0x4a4440 });
+    g.roundRect(cx - 28, top, 56, bottom - top, 10).stroke({ color: 0x151718, width: 3 });
+    for (let k = 0; k < 6; k++) g.circle(cx - 22 + k * 8.8, top + 6, 1.4).fill({ color: 0x8a8478 });
+    // Rust runs and the welded seam down the edge.
+    g.rect(cx - 18, top + 14, 4, 50).fill({ color: 0x7a3e22, alpha: 0.45 });
+    g.rect(cx + 10, top + 30, 3, 40).fill({ color: 0x7a3e22, alpha: 0.35 });
+    for (let k = 0; k < 9; k++) g.circle(cx + 26, top + 10 + k * 10, 3).fill({ color: 0x6a5a48 });
+    // The wheel.
+    g.circle(cx, top + 46, 14).stroke({ color: 0xa8822e, width: 3 });
+    for (let a = 0; a < 4; a++) g.moveTo(cx, top + 46).lineTo(cx + Math.cos(a * Math.PI / 2 + 0.3) * 14, top + 46 + Math.sin(a * Math.PI / 2 + 0.3) * 14).stroke({ color: 0xa8822e, width: 2 });
+    // Stencil plate.
+    g.rect(cx - 22, top + 72, 44, 10).fill({ color: 0xd8d0b8, alpha: 0.7 });
+    for (let k = 0; k < 5; k++) g.rect(cx - 18 + k * 8, top + 74, 5, 6).fill({ color: 0x2a2c2c });
+  }
   g.circle(cx, top - 14, 4).fill({ color: 0x3a3c3b });
   e.circle(cx, top - 14, 2.4).fill({ color: 0xd8492e, alpha: 0.9 });
 }

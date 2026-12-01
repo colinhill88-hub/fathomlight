@@ -13,6 +13,7 @@ import { drawPlant, TankLife } from '../world/tanklife';
 import type { TankArt } from '../art/tankArt';
 import { getPropArt } from '../art/propArt';
 import { getCreatureArt } from '../art/creatureArt';
+import { europaArt, loadEuropaArt, type EuropaArt } from '../art/europaArt';
 import { drawHabitatFrame, drawObservationCrown, drawPressureRib } from '../world/habitatFrame';
 import { drawDockClamp } from '../world/moonpool';
 import { HousingOcean } from './housingOcean';
@@ -1385,6 +1386,28 @@ export class BaseHooks implements InteriorHooks {
         if (owned.has('fig_tick')) placeTrinket(propArt.foes.tick, shX + shW - 54, tiers[2], 34);
         // Clever enemy figurine placement #4: Abyssal Spider poised on the upper-left shelf cornice!
         if (owned.has('fig_spider')) placeTrinket(getCreatureArt().spider, shX + 44, shTop + 2, 36);
+
+        // Europa story collectibles along Tier 3 & upper-right cornice (lazy-loaded if Europa art isn't ready yet).
+        const placeEuropaShelf = (eu: EuropaArt['europa']) => {
+          if (fixtures.destroyed) return;
+          if (owned.has('eu_hab')) placeTrinket(eu.hab, shX + 60, tiers[2], 40);
+          if (owned.has('eu_ray')) placeTrinket(eu.floe_ray ?? eu.floe_ray_body, shX + 144, tiers[2], 36);
+          if (owned.has('eu_crystal')) {
+            placeTrinket(eu.song_crystal, shX + 226, tiers[2], 42);
+            gl.circle(shX + 226, tiers[2] - 20, 24).fill({ color: 0x7ef0ff, alpha: 0.22 });
+          }
+          if (owned.has('eu_beacon')) placeTrinket(eu.beacon, shX + 300, tiers[2], 42);
+          if (owned.has('eu_kin')) {
+            placeTrinket(eu.kin, shX + shW - 48, shTop + 2, 40);
+            gl.circle(shX + shW - 48, shTop - 16, 26).fill({ color: 0x9cecff, alpha: 0.24 });
+          }
+        };
+        const hasEuropaDecor = ['eu_hab', 'eu_ray', 'eu_crystal', 'eu_beacon', 'eu_kin'].some((k) => owned.has(k as never));
+        if (hasEuropaDecor) {
+          const loadedEu = europaArt();
+          if (loadedEu) placeEuropaShelf(loadedEu.europa);
+          else loadEuropaArt().then((art) => placeEuropaShelf(art.europa));
+        }
         break;
       }
       case 'dome': {
@@ -2526,13 +2549,13 @@ export class BaseHooks implements InteriorHooks {
           .stroke({ color: 0x7ac4c4, width: 1.4, alpha: 0.18, cap: 'round' });
       }
       if (turbineRotorTex) {
-        if (!t.rotor && d.parent) {
+        if (!t.rotor) {
           const rsp = new Sprite(turbineRotorTex);
           rsp.anchor.set(0.5);
           rsp.position.set(t.x, t.y);
           rsp.width = t.r * 1.92;
           rsp.height = t.r * 1.92;
-          d.parent.addChild(rsp);
+          this.roomFixtures.addChild(rsp);
           t.rotor = rsp;
         }
         if (t.rotor) t.rotor.rotation = a0;
@@ -2593,7 +2616,28 @@ export class BaseHooks implements InteriorHooks {
         const sx = b.ox + b.ow * 0.36;
         const mountY = b.floor(0) + 12;
         const docked = c.subDocked(id);
-        for (const side of [-1, 1]) drawDockClamp(d, sx, mountY, side, 1.65, docked, de);
+        const clampTex = getPropArt().base.dock_clamp;
+        if (clampTex) {
+          const sc = 122 / Math.max(1, clampTex.width);
+          const pawlCol = docked ? 0x6ce89c : 0xffbe55;
+          for (const side of [-1, 1]) {
+            const label = `dock-clamp-${id}-${side}`;
+            let csp = this.roomFixtures.children.find((ch): ch is Sprite => ch instanceof Sprite && ch.label === label);
+            if (!csp) {
+              csp = new Sprite(clampTex);
+              csp.label = label;
+              csp.anchor.set(0.14, 0.22);
+              this.roomFixtures.addChild(csp);
+            }
+            csp.position.set(sx + side * 124, mountY + 2);
+            csp.scale.set(side < 0 ? sc : -sc, sc);
+            const targetRot = docked ? (side < 0 ? 0.10 : -0.10) : (side < 0 ? -0.34 : 0.34);
+            csp.rotation += (targetRot - csp.rotation) * 0.14;
+            de.circle(sx + side * 120, mountY + 6, 3.6).fill({ color: pawlCol, alpha: 0.9 });
+          }
+        } else {
+          for (const side of [-1, 1]) drawDockClamp(d, sx, mountY, side, 1.65, docked, de);
+        }
       }
       if (r.kind === 'dock' && c.subDocked(id)) {
         // KS-1 berthed in the left Sub Berth bay of the 4-wide Moon Pool.

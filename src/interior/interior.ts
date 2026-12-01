@@ -461,7 +461,7 @@ export class Interior {
       this.baseScenery.addChild(this.facilityOcean.root);
     }
     this.focus = null;
-    this.viewNow = this.hooks ? this.viewH * this.baseZoom : this.viewH;
+    this.viewNow = this.viewH * this.baseZoom;
     this.lookAhead = 0;
     this.lampGain = 1;
     this.climbing = false;
@@ -661,6 +661,17 @@ export class Interior {
     this.drawFacilityViews(g, listening ? 'fulmar' : 'corvina');
     const deckGrate = getPropArt().interior.deck_grate;
     const crateTex = getPropArt().interior.crate;
+    const ia = getPropArt().interior;
+    /** A painted fixture sprite on the static layer, sized by height (or width when `byWidth`). */
+    const fixture = (tex: Texture | undefined, x: number, y: number, size: number, ax: number, ay: number, byWidth = false): boolean => {
+      if (!tex) return false;
+      const spr = new Sprite(tex);
+      spr.anchor.set(ax, ay);
+      spr.scale.set(size / Math.max(1, byWidth ? tex.width : tex.height));
+      spr.position.set(x, y);
+      g.addChild(spr);
+      return true;
+    };
     // Tiles retain their exact collision shapes and interaction hardware.
     for (let ty = 0; ty < this.H; ty++) {
       for (let tx = 0; tx < this.W; tx++) {
@@ -712,11 +723,15 @@ export class Interior {
           g.rect(x, y, T + 0.5, T + 0.5).fill({ color: 0x0e2a30 });
           if (this.ch(tx, ty - 1) !== '~') e.rect(x, y, T + 0.5, 3).fill({ color: 0x2a6a70, alpha: 0.6 });
         } else if (c === 'o') {
-          g.rect(x + T / 2 - 3, y, 6, T / 2 - 6).fill({ color: 0x5a554c });
-          g.circle(x + T / 2, y + T / 2, 9).stroke({ color: 0xa8822e, width: 4 });
+          if (!fixture(ia.wreck_anchor_ring, x + T / 2, y - 2, 34, 0.5, 0)) {
+            g.rect(x + T / 2 - 3, y, 6, T / 2 - 6).fill({ color: 0x5a554c });
+            g.circle(x + T / 2, y + T / 2, 9).stroke({ color: 0xa8822e, width: 4 });
+          }
         } else if (c === 'v') {
-          g.roundRect(x + 6, y + T - 10, T - 12, 10, 2).fill({ color: 0x3a3e40 });
-          for (let k = 10; k < T - 8; k += 6) g.rect(x + k, y + T - 8, 3, 6).fill({ color: 0x151a1c });
+          if (!fixture(ia.wreck_vent, x + T / 2, y + T + 1, T - 6, 0.5, 1, true)) {
+            g.roundRect(x + 6, y + T - 10, T - 12, 10, 2).fill({ color: 0x3a3e40 });
+            for (let k = 10; k < T - 8; k += 6) g.rect(x + k, y + T - 8, 3, 6).fill({ color: 0x151a1c });
+          }
         } else if (c === 'S') {
           // The hatch you came down by: a ladder up to the light.
           for (let ly = 0; ly <= ty; ly++) {
@@ -740,26 +755,34 @@ export class Interior {
           g.rect(x + T - 4, y, 4, T + 0.5).fill({ color: 0x6a6e70 });
           if (this.ch(tx, ty - 1) !== 'G') g.rect(x - 2, y - 6, T + 4, 6).fill({ color: 0xc9a24a });
         } else if (c === 'U') {
-          // A call panel beside the gate, with a brass plate.
-          g.roundRect(x + 4, y - 38, 16, 24, 3).fill({ color: 0x3a3e40 });
-          g.rect(x + 4, y - 38, 16, 4).fill({ color: 0xc9a24a });
+          // A call panel beside the gate, with a brass plate (painted: at the lift's live status jewel).
+          if (!fixture(ia.wreck_call_panel, x + 12, y + T - 25, 30, 0.5, 0.5)) {
+            g.roundRect(x + 4, y - 38, 16, 24, 3).fill({ color: 0x3a3e40 });
+            g.rect(x + 4, y - 38, 16, 4).fill({ color: 0xc9a24a });
+          }
           g.roundRect(x - 2, y + T - 8, T + 4, 8, 2).fill({ color: 0x8a8e90 });
         } else if (c === 'B') {
-          g.roundRect(x + 6, y + 4, T - 12, T - 8, 3).fill({ color: 0x4a4e50 });
-          g.rect(x + 6, y + 4, T - 12, 5).fill({ color: 0xc9a24a });
+          if (!fixture(ia.wreck_breaker, x + T / 2, y + T / 2, T - 4, 0.5, 0.5)) {
+            g.roundRect(x + 6, y + 4, T - 12, T - 8, 3).fill({ color: 0x4a4e50 });
+            g.rect(x + 6, y + 4, T - 12, 5).fill({ color: 0xc9a24a });
+          }
         } else if (c === 'H') {
           // Milestone 10: a ladder in a wreck: two rails and rungs.
           g.rect(x + 8, y, 4, T + 0.5).fill({ color: 0x6a6e70 });
           g.rect(x + T - 12, y, 4, T + 0.5).fill({ color: 0x6a6e70 });
           for (let k = 6; k < T; k += 13) g.rect(x + 8, y + k, T - 16, 3).fill({ color: 0x8a8e90 });
         } else if (c >= '1' && c <= '9') {
-          // A desk with something on it.
-          g.rect(x - 14, y + T - 18, T + 28, 6).fill({ color: 0x5a4a38 });
-          g.rect(x - 10, y + T - 12, 5, 12).fill({ color: 0x3a3028 });
-          g.rect(x + T + 5, y + T - 12, 5, 12).fill({ color: 0x3a3028 });
+          // A desk with something on it (its top sits where the finds rest, 18 above the floor).
+          if (!fixture(ia.wreck_desk, x + T / 2, y + T + 1, 20, 0.5, 1)) {
+            g.rect(x - 14, y + T - 18, T + 28, 6).fill({ color: 0x5a4a38 });
+            g.rect(x - 10, y + T - 12, 5, 12).fill({ color: 0x3a3028 });
+            g.rect(x + T + 5, y + T - 12, 5, 12).fill({ color: 0x3a3028 });
+          }
         } else if (c === '$') {
-          g.roundRect(x + 2, y + 10, T - 4, T - 10, 3).fill({ color: 0x6a4a38 });
-          g.rect(x + 2, y + 10, T - 4, 5).fill({ color: 0xa8402e });
+          if (!fixture(ia.wreck_salvage_crate, x + T / 2, y + T + 1, T - 6, 0.5, 1)) {
+            g.roundRect(x + 2, y + 10, T - 4, T - 10, 3).fill({ color: 0x6a4a38 });
+            g.rect(x + 2, y + 10, T - 4, 5).fill({ color: 0xa8402e });
+          }
         } else if (c === 'E') drawEngineDoor(g, e, x, y, T);
       }
     }
@@ -769,7 +792,7 @@ export class Interior {
         if (!this.solidTileStatic(tx, ty - 1) || this.solidTileStatic(tx, ty) || this.map[ty][tx] === '~') continue;
         const x = tx * T + T / 2;
         const y = ty * T + 4;
-        g.roundRect(x - 12, y - 4, 24, 7, 2).fill({ color: 0x3a3e40 });
+        if (!fixture(ia.wreck_lamp, x, y - 5, 30, 0.5, 0, true)) g.roundRect(x - 12, y - 4, 24, 7, 2).fill({ color: 0x3a3e40 });
         const core = new Graphics().roundRect(x - 9, y + 1, 18, 3, 1).fill({ color: 0xfff0c8 });
         const halo = new Graphics().ellipse(x, y + 10, 40, 16).fill({ color: 0xffd890 });
         this.emissiveCam.addChild(core);
@@ -1206,43 +1229,63 @@ export class Interior {
       b.rect(x + T / 2 - 2, y + (on ? 10 : 20), 4, 12).fill({ color: 0xd8d0c0 });
       b.circle(x + T - 11, y + 13, 3).fill({ color: on ? 0x9ae070 : 0xd8492e });
     }
+    for (const ch of this.takenG.removeChildren()) ch.destroy();
     const tk = this.takenG.clear();
+    const ia = getPropArt().interior;
+    const findSpr = (tex: Texture | undefined, fx: number, fy: number, size: number, byWidth = false): boolean => {
+      if (!tex) return false;
+      const spr = new Sprite(tex);
+      spr.anchor.set(0.5, 1);
+      spr.scale.set(size / Math.max(1, byWidth ? tex.width : tex.height));
+      spr.position.set(fx, fy);
+      tk.addChild(spr);
+      return true;
+    };
     for (const s of this.opts.plainFinds ? [] : this.spots) {
       if (!isFind(s.ch) || this.state.taken.includes(s.ch)) continue;
       const x = s.x;
       const y = s.y - 18;
-      if (this.opts.style === 'engine' && (s.ch === '1' || s.ch === '2' || s.ch === '3')) {
-        // Repeatable salvage crate in the Corvina engine room: brass-bound chest with warm glint.
-        tk.roundRect(x - 14, y - 6, 28, 22, 3).fill({ color: 0x4a3c28 });
-        tk.roundRect(x - 14, y - 6, 28, 22, 3).stroke({ color: 0xb68b3a, width: 2 });
-        tk.rect(x - 14, y + 2, 28, 2.5).fill({ color: 0x7c6028 });
-        tk.roundRect(x - 4, y - 1, 8, 9, 1.5).fill({ color: 0xdcb45a });
-        tk.circle(x, y + 3, 1.6).fill({ color: 0x262018 });
-      } else if (s.ch === '1') tk.roundRect(x - 10, y - 10, 20, 14, 2).fill({ color: 0x3a3e40 }).roundRect(x - 7, y - 8, 14, 9, 1).fill({ color: 0x9ab070 });
-      else if (s.ch === '2') tk.roundRect(x - 16, y - 6, 32, 8, 4).fill({ color: 0xd8d0b8 });
-      else if (s.ch === '3' || s.ch === '7') {
-        // Open brass-clasped Ship's Logbook resting on a small nautical reading stand.
-        // Lectern base & brass pedestal.
-        tk.roundRect(x - 14, y + 6, 28, 4, 1.5).fill({ color: 0x3b352e }).stroke({ color: 0x161412, width: 1.2 });
-        tk.rect(x - 3, y - 4, 6, 10).fill({ color: 0x9c7b38 }).stroke({ color: 0x261d0e, width: 1 });
-        // Oxblood leather hardcover boards with brass corner clasps.
-        tk.poly([x - 19, y - 6, x, y - 2, x + 19, y - 6, x + 17, y + 2, x, y + 5, x - 17, y + 2])
-          .fill({ color: 0x6b2820 }).stroke({ color: 0x1d1210, width: 1.6 });
-        for (const cx of [x - 17, x + 17]) tk.circle(cx, y - 4, 2.1).fill({ color: 0xd8b158 });
-        // Splayed cream parchment pages & sepia handwritten log lines.
-        tk.poly([x - 16, y - 7, x - 1, y - 4, x - 1, y + 1, x - 15, y - 1]).fill({ color: 0xf2e6c8 }).stroke({ color: 0x8a7554, width: 0.9 });
-        tk.poly([x + 1, y - 4, x + 16, y - 7, x + 15, y - 1, x + 1, y + 1]).fill({ color: 0xede0be }).stroke({ color: 0x8a7554, width: 0.9 });
-        for (let row = 0; row < 3; row++) {
-          const ly = y - 5.2 + row * 2.1;
-          tk.moveTo(x - 13, ly).lineTo(x - 3.5, ly + 1.2).moveTo(x + 3.5, ly + 1.2).lineTo(x + 13, ly)
-            .stroke({ color: 0x5c4632, width: 0.85, alpha: 0.72 });
+      if ((this.opts.style === 'engine' || this.opts.style === 'fulmar') && (s.ch === '1' || s.ch === '2' || s.ch === '3')) {
+        // Repeatable salvage crate in the Engine Room & Fulmar: brass-bound chest with warm glint.
+        if (!findSpr(ia.wreck_salvage_crate, x, y + 18, 30)) {
+          tk.roundRect(x - 14, y - 6, 28, 22, 3).fill({ color: 0x4a3c28 });
+          tk.roundRect(x - 14, y - 6, 28, 22, 3).stroke({ color: 0xb68b3a, width: 2 });
+          tk.rect(x - 14, y + 2, 28, 2.5).fill({ color: 0x7c6028 });
+          tk.roundRect(x - 4, y - 1, 8, 9, 1.5).fill({ color: 0xdcb45a });
+          tk.circle(x, y + 3, 1.6).fill({ color: 0x262018 });
         }
-        // Frayed crimson silk ribbon bookmark draping over the bottom spine.
-        tk.moveTo(x, y - 2).lineTo(x + 2, y + 8).lineTo(x - 1, y + 6.5).stroke({ color: 0xc2382e, width: 2, cap: 'round' });
-      }
-      else if (s.ch === '4' || s.ch === '5') tk.circle(x, y - 3, 7).stroke({ color: 0xc9a24a, width: 2.4 }).circle(x, y - 3, 2).fill({ color: 0x4a4e50 });
-      else if (s.ch === '6') tk.roundRect(x - 16, y - 6, 32, 8, 4).fill({ color: 0xd8d0b8 });
-      else tk.rect(x - 8, y - 6, 16, 4).fill({ color: 0xa8822e });
+      } else if (s.ch === '1') {
+        if (!findSpr(ia.wreck_terminal, x, y + 4, 24))
+          tk.roundRect(x - 10, y - 10, 20, 14, 2).fill({ color: 0x3a3e40 }).roundRect(x - 7, y - 8, 14, 9, 1).fill({ color: 0x9ab070 });
+      } else if (s.ch === '2') {
+        if (!findSpr(ia.wreck_plans_tube, x, y + 3, 34, true)) tk.roundRect(x - 16, y - 6, 32, 8, 4).fill({ color: 0xd8d0b8 });
+      } else if (s.ch === '3' || s.ch === '7') {
+        // Open brass-clasped Ship's Logbook resting on the desk.
+        if (!findSpr(ia.logbook, x, y + 6, 38, true)) {
+          // Lectern base & brass pedestal.
+          tk.roundRect(x - 14, y + 6, 28, 4, 1.5).fill({ color: 0x3b352e }).stroke({ color: 0x161412, width: 1.2 });
+          tk.rect(x - 3, y - 4, 6, 10).fill({ color: 0x9c7b38 }).stroke({ color: 0x261d0e, width: 1 });
+          // Oxblood leather hardcover boards with brass corner clasps.
+          tk.poly([x - 19, y - 6, x, y - 2, x + 19, y - 6, x + 17, y + 2, x, y + 5, x - 17, y + 2])
+            .fill({ color: 0x6b2820 }).stroke({ color: 0x1d1210, width: 1.6 });
+          for (const cx of [x - 17, x + 17]) tk.circle(cx, y - 4, 2.1).fill({ color: 0xd8b158 });
+          // Splayed cream parchment pages & sepia handwritten log lines.
+          tk.poly([x - 16, y - 7, x - 1, y - 4, x - 1, y + 1, x - 15, y - 1]).fill({ color: 0xf2e6c8 }).stroke({ color: 0x8a7554, width: 0.9 });
+          tk.poly([x + 1, y - 4, x + 16, y - 7, x + 15, y - 1, x + 1, y + 1]).fill({ color: 0xede0be }).stroke({ color: 0x8a7554, width: 0.9 });
+          for (let row = 0; row < 3; row++) {
+            const ly = y - 5.2 + row * 2.1;
+            tk.moveTo(x - 13, ly).lineTo(x - 3.5, ly + 1.2).moveTo(x + 3.5, ly + 1.2).lineTo(x + 13, ly)
+              .stroke({ color: 0x5c4632, width: 0.85, alpha: 0.72 });
+          }
+          // Frayed crimson silk ribbon bookmark draping over the bottom spine.
+          tk.moveTo(x, y - 2).lineTo(x + 2, y + 8).lineTo(x - 1, y + 6.5).stroke({ color: 0xc2382e, width: 2, cap: 'round' });
+        }
+      } else if (s.ch === '4' || s.ch === '5') {
+        if (!findSpr(ia.wreck_pattern_spool, x, y + 4, 22))
+          tk.circle(x, y - 3, 7).stroke({ color: 0xc9a24a, width: 2.4 }).circle(x, y - 3, 2).fill({ color: 0x4a4e50 });
+      } else if (s.ch === '6') {
+        if (!findSpr(ia.wreck_plans_tube, x, y + 3, 34, true)) tk.roundRect(x - 16, y - 6, 32, 8, 4).fill({ color: 0xd8d0b8 });
+      } else tk.rect(x - 8, y - 6, 16, 4).fill({ color: 0xa8822e });
     }
     if (!this.hooks)
       for (const l of this.lamps) {
@@ -1762,17 +1805,34 @@ export class Interior {
         f.moveTo(hand.x, hand.y).quadraticCurveTo(mx, my, tip.x, tip.y).stroke({ color: 0xd8c890, width: 1.6 });
       } else f.moveTo(hand.x, hand.y).lineTo(tip.x, tip.y).stroke({ color: 0xd8c890, width: 2 });
     }
-    // The harpoon's white stock and chrome barrel in the hand, pointing at the ring.
-    const sx = hand.x - cx * 6;
-    const sy = hand.y - cy * 6;
-    f.moveTo(sx - cx * 10, sy - cy * 10).lineTo(sx + cx * 8, sy + cy * 8).stroke({ color: 0xd8dde0, width: 5, cap: 'round' });
-    f.moveTo(sx + cx * 8, sy + cy * 8).lineTo(sx + cx * 18, sy + cy * 18).stroke({ color: 0x4d5d77, width: 2.2 });
+    // The painted harpoon launcher in the hand, pointing at the ring (falls back to procedural stock/barrel).
+    const harpoonTex = getPropArt().kestrel.harpoon;
+    if (harpoonTex) {
+      if (!this.grappleHarpoonSpr) {
+        this.grappleHarpoonSpr = new Sprite(harpoonTex);
+        this.grappleHarpoonSpr.anchor.set(0.36, 0.54);
+        f.addChild(this.grappleHarpoonSpr);
+      } else if (this.grappleHarpoonSpr.texture !== harpoonTex) {
+        this.grappleHarpoonSpr.texture = harpoonTex;
+      }
+      const sc = 46 / Math.max(1, harpoonTex.width);
+      this.grappleHarpoonSpr.scale.set(sc, cx < 0 ? -sc : sc);
+      this.grappleHarpoonSpr.position.set(hand.x, hand.y);
+      this.grappleHarpoonSpr.rotation = ang;
+      this.grappleHarpoonSpr.visible = true;
+    } else {
+      const sx = hand.x - cx * 6;
+      const sy = hand.y - cy * 6;
+      f.moveTo(sx - cx * 10, sy - cy * 10).lineTo(sx + cx * 8, sy + cy * 8).stroke({ color: 0xd8dde0, width: 5, cap: 'round' });
+      f.moveTo(sx + cx * 8, sy + cy * 8).lineTo(sx + cx * 18, sy + cy * 18).stroke({ color: 0x4d5d77, width: 2.2 });
+    }
     // The spear: a chrome shaft and barbed head.
     const back = 16;
     f.moveTo(tip.x - cx * back, tip.y - cy * back).lineTo(tip.x, tip.y).stroke({ color: 0x8e979c, width: 1.6 });
     f.poly([tip.x + cx * 6, tip.y + cy * 6, tip.x - cy * 3.2, tip.y + cx * 3.2, tip.x + cy * 3.2, tip.y - cx * 3.2]).fill({ color: 0xd6e0ee });
   }
   private front = new Graphics();
+  private grappleHarpoonSpr: Sprite | null = null;
   private callFrom = 0;
   /** Ride a lift from where the walker stands to (x, y): the base's lifts (no gates, the car comes to you). */
   startRide(x: number, y: number): void {
@@ -1911,7 +1971,7 @@ export class Interior {
         // Call panel housing + glowing status jewel (green when waiting here, amber when elsewhere).
         const here = this.carY !== null && Math.abs(this.carY - u.y) < 2;
         const lampCol = !this.power ? 0x3a2020 : here ? 0x9ae070 : 0xd8902e;
-        if (!this.sanctum) {
+        if (!this.sanctum && !getPropArt().interior.wreck_call_panel) {
           d.roundRect(u.x - T / 2 + 5, u.y - 36, 14, 22, 2.5).fill({ color: 0x363b3e });
           d.roundRect(u.x - T / 2 + 5, u.y - 36, 14, 22, 2.5).stroke({ color: 0x9e7d3a, width: 1.2 });
           d.circle(u.x - T / 2 + 12, u.y - 19, 2.2).fill({ color: 0xb89448 });
@@ -2068,7 +2128,7 @@ export class Interior {
     const f = this.focus;
     // Milestone 9: tending a tank, the camera eases in on it (beside the care panel).
     const previousH = this.viewNow;
-    const targetH = f?.h ?? (this.hooks ? this.viewH * this.baseZoom : this.viewH);
+    const targetH = f?.h ?? (this.viewH * this.baseZoom);
     this.viewNow += (targetH - previousH) * (1 - Math.exp(-(f ? 4 : 8) * dt));
     const viewH = this.viewNow;
     const zoom = this.cssH / viewH;
@@ -2081,11 +2141,11 @@ export class Interior {
       const moving = this.climbing ? 0 : Math.max(-lead, Math.min(lead, w.vx * 0.35));
       this.lookAhead += (moving - this.lookAhead) * (1 - Math.exp(-5 * dt));
       lx = w.x + this.lookAhead - viewW / 2;
-      // Scaling around the torso keeps the reference point steady as a wheel or panel changes zoom.
-      const scale = viewH / previousH - 1;
-      this.cam.x += (this.cam.x - w.x) * scale;
-      this.cam.y += (this.cam.y - (w.y - HEIGHT / 2)) * scale;
     }
+    // Scaling around the torso keeps the reference point steady as a wheel or panel changes zoom.
+    const scale = viewH / previousH - 1;
+    this.cam.x += (this.cam.x - w.x) * scale;
+    this.cam.y += (this.cam.y - (w.y - HEIGHT / 2)) * scale;
     if (f) {
       lx = f.x - viewW / 2 + f.panelPx / zoom / 2;
       ly = f.y - viewH / 2;
@@ -2095,8 +2155,8 @@ export class Interior {
     this.cam.y += (ly - this.cam.y) * k;
     const maxX = this.W * T - viewW;
     const maxY = this.H * T - viewH;
-    this.cam.x = maxX < 0 && this.hooks ? maxX / 2 : Math.max(0, Math.min(maxX, this.cam.x));
-    this.cam.y = maxY < 0 && this.hooks ? maxY / 2 : Math.max(0, Math.min(maxY, this.cam.y));
+    this.cam.x = maxX < 0 ? maxX / 2 : Math.max(0, Math.min(maxX, this.cam.x));
+    this.cam.y = maxY < 0 ? maxY / 2 : Math.max(0, Math.min(maxY, this.cam.y));
     // Phase 14: where the walker's head is on screen, for reward moments.
     this.heroPx = { x: (w.x - this.cam.x) * zoom, y: (w.y - HEIGHT - this.cam.y) * zoom };
     for (const c of [this.baseExterior, this.litCam, this.emissiveCam, this.glowCam]) {
@@ -2124,6 +2184,7 @@ export class Interior {
       o.circle(a.x, a.y, r).stroke({ color: 0xffc860, width: 2, alpha: 0.9 });
     }
     this.front.clear();
+    if (this.grappleHarpoonSpr) this.grappleHarpoonSpr.visible = false;
     if (this.grapple) this.drawGrapple(this.grapple);
     if (this.sanctum) this.animateSanctum(d, de);
     else if (this.livingBases && !this.hooks && this.power) this.animateWreckInstruments(de, viewW, viewH);

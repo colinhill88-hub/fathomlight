@@ -1349,6 +1349,7 @@ async function boot(): Promise<void> {
       }));
       if (recorderOut()) targets.push({ label: 'a survey recorder', x: RECORDER_X, y: groundY(RECORDER_X) - 22 });
       for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
+        if (k === 'nurserylog') continue;
         const f = FIND_INFO[k];
         const got = save.finds.includes(k) || save.blueprints.includes(f.research) || jobRunning(save, `research:${f.research}`);
         if (!got) targets.push({ label: 'a survey log', x: KC_FINDS[k].x, y: f.y });
@@ -1427,18 +1428,18 @@ async function boot(): Promise<void> {
     onSong: (song) => playResonatorSong(song),
   });
 
-  const zoomFree = () => (!inside || inside === 'base') && !peek && !build.active && !care.active && !sanctuary.active && !dockUI.active &&
+  const zoomFree = () => !peek && !build.active && !care.active && !sanctuary.active && !dockUI.active &&
     !station.active && !hatchPanel.active && !contact.active && !hud.reading && !zoneMap.open && !rates.open && !resonatorBar.open &&
-    !menus.paused && settingsPanel.hidden && logPanel.hidden && !padNav.active;
+    !europaPanel.open && !coldTankView.active && !menus.paused && settingsPanel.hidden && logPanel.hidden && !padNav.active;
   const adjustZoom = (factor: number) => {
-    if (inside === 'base') interior.adjustBaseZoom(factor);
+    if (inside) interior.adjustBaseZoom(factor);
     else setSwimZoom(swimZoom * factor);
   };
   host.addEventListener(
     'wheel',
     (e) => {
       // A trackpad's two-finger scroll zooms the game. Browser pinch remains available indoors.
-      if (e.defaultPrevented || !zoomFree() || (inside === 'base' && e.ctrlKey)) return;
+      if (e.defaultPrevented || !zoomFree() || (inside && e.ctrlKey)) return;
       e.preventDefault();
       const d = e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? cssH : 1);
       adjustZoom(Math.exp(Math.max(-0.4, Math.min(0.4, d * 0.0012))));
@@ -1452,7 +1453,7 @@ async function boot(): Promise<void> {
     const zk = e.key.toLowerCase();
     if (isKey('zoomOut', zk)) adjustZoom(1.15);
     else if (isKey('zoomIn', zk)) adjustZoom(1 / 1.15);
-    else if (isKey('zoomReset', zk) && inside === 'base') interior.resetBaseZoom();
+    else if (isKey('zoomReset', zk) && inside) interior.resetBaseZoom();
     else if (isKey('zoomReset', zk) && e.ctrlKey) setSwimZoom(1);
     else return;
     e.preventDefault();
@@ -3048,7 +3049,17 @@ async function boot(): Promise<void> {
         boost: piloted && s.boost,
         piloted,
         hold: subHold(),
+        canBreach: !onEuropa,
       });
+      if (sub.splash > 0 && !onEuropa) {
+        surfaceFx.splash(sub.x + sub.face * 44, 1.25, time, sub.vx, sub.splashEntering);
+        surfaceFx.splash(sub.x - sub.face * 34, 0.95, time, sub.vx * 0.7, sub.splashEntering);
+        if (sub.splashEntering) {
+          bubbles.puff(sub.x + sub.face * 48, 22, sub.vx * 0.25, 110, 18);
+          bubbles.puff(sub.x - sub.face * 24, 18, sub.vx * 0.15, 80, 12);
+          shake = Math.max(shake, 0.18);
+        }
+      }
       if (aboard) {
         if (piloted && s.lamp) S.lights = !S.lights;
         // The cave through the east cliff is too tight for the sub, from
@@ -3484,13 +3495,14 @@ async function boot(): Promise<void> {
     const [hx, hy] = diver.helmetPoint();
     const activePocket = !pool && !aboard ? (AIR_POCKETS.find((a) => inShape(a.shape, diver.x, diver.y, 18) && diver.y <= a.waterY + 85) ?? null) : null;
     if (diver.splash > 0) {
-      if (pool) poolFx.splash(hx - pool.x, diver.splash * 0.58, time, diver.vx, !diver.surfaced);
+      if (pool) poolFx.splash(hx - pool.x, diver.splash * 0.58, time, diver.vx, diver.splashEntering);
       else if (activePocket) {
         bubbles.puff(hx, activePocket.waterY + 4, diver.vx * 0.25, -45, Math.max(4, Math.round(6 + diver.splash * 8)));
       } else if (surfaceMotion && !aboard) {
-        const strength = Math.min(1.20, diver.splash * 0.67 + Math.max(Math.abs(incomingVY), Math.abs(diver.vy)) / 620 + Math.abs(diver.vx) / 1000);
-        surfaceFx.splash(hx, strength, time, diver.vx, !diver.surfaced);
-      } else surfaceFx.splash(hx, diver.splash, time);
+        const strength = Math.min(1.25, diver.splash * 0.74 + Math.max(Math.abs(incomingVY), Math.abs(diver.vy)) / 580 + Math.abs(diver.vx) / 960);
+        surfaceFx.splash(hx, strength, time, diver.vx, diver.splashEntering);
+        if (diver.splashEntering) bubbles.puff(hx, 14, diver.vx * 0.28, 95, 11);
+      } else surfaceFx.splash(hx, diver.splash, time, diver.vx, diver.splashEntering);
     }
     if (diver.exhale && hy < 0) surfaceFx.breath(hx + (hx > diver.x ? 10 : -10), hy - 4, hx > diver.x ? 1 : -1);
 
@@ -4304,6 +4316,7 @@ async function boot(): Promise<void> {
       }
       // Milestone 7 part 2: the finds in the kelp caves.
       for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
+        if (k === 'nurserylog') continue;
         const f = FIND_INFO[k];
         const got = save.finds.includes(k) || save.blueprints.includes(f.research) || jobRunning(save, `research:${f.research}`);
         if (!got && Math.hypot(diver.x - KC_FINDS[k].x, diver.y - f.y) < 120)
@@ -4879,7 +4892,8 @@ async function boot(): Promise<void> {
       }
       // Keep the camera inside the world, allowing generous sky headroom when zoomed out near the surface.
       camCX = viewW >= WORLD_SPAN ? WORLD_X0 + WORLD_SPAN / 2 : Math.max(WORLD_X0 + viewW / 2, Math.min(WORLD_W - viewW / 2, camCX));
-      const skyAllowance = care.active ? 0 : Math.max(165, viewH * 0.44);
+      const breachingNow = (!aboard && diver.breaching) || (aboard && sub.breaching);
+      const skyAllowance = care.active ? 0 : breachingNow ? Math.max(260, viewH * 0.54) : Math.max(165, viewH * 0.44);
       camCY = Math.max(viewH / 2 - skyAllowance, Math.min(WORLD_H - viewH / 2, camCY));
     }
     // A jolt when the sub hits rock.
@@ -5150,7 +5164,7 @@ async function boot(): Promise<void> {
         presses,
         feeders,
         sub: S ? { x: sub.x, y: sub.y, speed: Math.hypot(sub.vx, sub.vy), thrust: sub.thrust > 0, docked: S.docked, built: S.stage === 'built' } : null,
-        splash: aboard ? 0 : diver.splash,
+        splash: aboard ? sub.splash : diver.splash,
         exhale: !aboard && diver.exhale,
         surge,
         inAir: pocketAir,
@@ -5234,10 +5248,30 @@ async function boot(): Promise<void> {
     const ty = CORVINA_MAP.findIndex((r) => r.includes(ch));
     return { x: CORVINA_MAP[ty].indexOf(ch) * 40 + 20, y: ty * 40 + 40 };
   }
+  /** Peaceful shooting layer for bases and upper Corvina decks: full rivet FX & sound, no enemies or ladder-blocking brace. */
+  function peacefulGunHooks(): CombatLayer {
+    const c = new CombatLayer(
+      interior,
+      { lamps: [], roomStarts: [], spawns: [], door: { x: 0, y: 0 } },
+      () => undefined,
+      {
+        cue: (cue, x) => sound.foe(cue, x - interior.walker.x),
+        hurt: () => {},
+        lamp: () => {},
+        keeperBeaten: () => {},
+      },
+    );
+    c.canBrace = false;
+    c.armed = hasGear(save, 'rivet');
+    c.rapid = hasGear(save, 'rivet2');
+    return c;
+  }
+
   function enterCorvina(mode: 'hatch' | 'engine' | 'door' = 'hatch'): void {
     save.corvina.taken ??= [];
     if (mode !== 'engine') corvinaSurge = 0;
-    interior.enter(CORVINA_MAP, { breakers: save.corvina.breakers, taken: save.corvina.taken }, null, corvinaOpts,
+    combat = peacefulGunHooks();
+    interior.enter(CORVINA_MAP, { breakers: save.corvina.breakers, taken: save.corvina.taken }, null, { ...corvinaOpts, combat },
       oceanCapture?.source({ x: CORVINA.x0 - 165, y: CV_HATCH.y - 177, sx: 0.37, sy: 0.42 }));
     inside = 'corvina';
     if (mode === 'engine') {
@@ -5266,6 +5300,8 @@ async function boot(): Promise<void> {
   }
   function exitCorvina(viaDoor = false): void {
     corvinaSurge = 0;
+    combat = null;
+    interior.walker.guard = interior.walker.aiming = 0;
     interior.leave();
     inside = null;
     backToWater();
@@ -6089,6 +6125,7 @@ async function boot(): Promise<void> {
     loadEuropaArt()
       .then((a) => europaScene.applyArt(a))
       .catch(() => undefined);
+  if (save.europa?.visited || save.roomDecor?.some((id) => id.startsWith('eu_'))) void europaArtReady();
 
   function startVoyage(kind: VoyageKind): void {
     sound.clip();
@@ -6143,7 +6180,8 @@ async function boot(): Promise<void> {
     if (save.europa?.ray?.riding) dismountRay();
     const level = buildEuropaLevel(save);
     euHooks = new EuropaBaseHooks(level, euCtx);
-    interior.enter(level.map, { breakers: [], taken: [] }, euHooks);
+    combat = peacefulGunHooks();
+    interior.enter(level.map, { breakers: [], taken: [] }, euHooks, { combat });
     inside = 'europa';
     const at = euHooks.exitPoint(via);
     if (at) interior.place(at.x + (via === 'hab' ? 70 : -110), at.y, 1);
@@ -6162,6 +6200,9 @@ async function boot(): Promise<void> {
   function exitEuropaBase(via: 'hab' | 'moonpool'): void {
     europaPanel.close();
     diver.lampOn = interior.lampOn;
+    combat = null;
+    interior.walker.guard = interior.walker.aiming = 0;
+    shootBtn.hidden = true;
     interior.leave();
     inside = null;
     euHooks = null;
@@ -6214,6 +6255,12 @@ async function boot(): Promise<void> {
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
     const paused = hud.reading || europaPanel.open || coldTankView.active;
     if (!paused) save.playSeconds += dt;
+    if (combat) {
+      combat.armed = hasGear(save, 'rivet');
+      combat.rapid = hasGear(save, 'rivet2');
+      if ((s.shoot || (combat.rapid && s.shootHeld)) && !paused) combat.shoot();
+    }
+    shootBtn.hidden = !hasGear(save, 'rivet');
     // A piece finished welding while Kestrel is inside: rebuild the rooms around him.
     if (euHooks && euHooks.level.signature !== europaBaseSignature(save)) {
       const level = buildEuropaLevel(save);
@@ -7143,7 +7190,8 @@ async function boot(): Promise<void> {
     const screen = { x: (diver.x - camX) * zoom / cssW, y: (diver.y - camY) * zoom / cssH };
     baseDome = domeId;
     baseHooks = new BaseHooks(level, baseCtx, domeId);
-    interior.enter(level.map, { breakers: [], taken: [] }, baseHooks);
+    combat = peacefulGunHooks();
+    interior.enter(level.map, { breakers: [], taken: [] }, baseHooks, { combat });
     const dsp = viaDock !== null ? baseHooks.dockSpawn(viaDock) : null;
     const ladder = viaPool && viaDock !== null ? baseHooks.moonpoolLadder(viaDock) : null;
     if (ladder) {
@@ -7176,6 +7224,8 @@ async function boot(): Promise<void> {
   function exitBase(domeId: number): void {
     const screen = interior.walkerScreenPosition();
     const height = interior.cameraHeight;
+    combat = null;
+    interior.walker.guard = interior.walker.aiming = 0;
     interior.leave();
     inside = null;
     backToWater();
@@ -7537,7 +7587,7 @@ async function boot(): Promise<void> {
       combat.rapid = hasGear(save, 'rivet2');
       if ((s.shoot || (combat.rapid && s.shootHeld)) && !paused && knockout === 0) combat.shoot();
     }
-    shootBtn.hidden = !((inside === 'engine' || inside === 'fulmar') && hasGear(save, 'rivet'));
+    shootBtn.hidden = !((inside === 'engine' || inside === 'fulmar' || inside === 'corvina' || inside === 'base') && hasGear(save, 'rivet'));
     if (inside === 'base' && baseHooks && baseHooks.level.signature !== baseSignature(layout)) {
       // A piece finished or was taken down while you were inside: rebuild the rooms around you.
       const level = buildBaseLevel(layout, livingBases);
@@ -7755,10 +7805,14 @@ async function boot(): Promise<void> {
             'big',
           );
         } else if (e.id === '7') {
+          save.corvina.engine ??= { taken: [] };
+          if (!save.corvina.engine.taken.includes(e.id)) save.corvina.engine.taken.push(e.id);
           grant(notable('data', 'Log found', 'The chief engineer’s log'));
           if (!save.scans.includes('enginelog')) save.scans.push('enginelog');
           hud.showReading("The chief engineer's log", SCAN_ENTRIES.find((x) => x.id === 'enginelog')!.text, FIND_NOTE);
         } else {
+          save.corvina.engine ??= { taken: [] };
+          if (!save.corvina.engine.taken.includes(e.id)) save.corvina.engine.taken.push(e.id);
           grant(notable('piece', 'Salvage', "The keeper's hoard", 'Brass, copper, quartz and hull plating.'));
           save.bag.brass += 4;
           save.bag.copper += 4;

@@ -1672,6 +1672,15 @@ export class Scenery {
         // Vintage marine cast-iron & tarnished-brass tow-rope winch reel with braided hemp coil.
         const x = KC_FINDS.towcoil.x;
         const y = floor('towcoil');
+        const towTex = getPropArt().landmarks.towcoil;
+        if (towTex) {
+          const sp = new Sprite(towTex);
+          sp.anchor.set(0.5, 1);
+          sp.scale.set(112 / Math.max(1, towTex.width));
+          sp.position.set(x + 8, y + 4);
+          decorLayer.addChild(sp);
+          this.slices.push({ obj: sp, x0: x - 300, x1: x + 300 });
+        } else {
         // Seabed shadow & bolted cast-iron baseplate.
         g.ellipse(x, y + 2, 38, 6).fill({ color: 0x101618, alpha: 0.55 });
         g.roundRect(x - 34, y - 8, 68, 9, 2.5).fill({ color: 0x353b3e });
@@ -1718,25 +1727,6 @@ export class Scenery {
         // Brass eye-splice & shackle at the rope's loose end.
         g.circle(x + 67, y - 3, 4).stroke({ color: 0xc9a24a, width: 1.8 });
         rustStreaks(g, x - 26, x + 26, y - 28, 4, 10);
-      }
-      {
-        // After milestone 12: the nursery log's crate, with a warm egg stencilled on its lid.
-        const x = KC_FINDS.nurserylog.x;
-        const y = floor('nurserylog');
-        const tex = getPropArt().landmarks.nursery_crate;
-        if (tex) {
-          const sp = new Sprite(tex);
-          sp.anchor.set(0.5, 1);
-          sp.scale.set(66 / Math.max(1, tex.width));
-          sp.position.set(x, y + 3);
-          decorLayer.addChild(sp);
-          this.slices.push({ obj: sp, x0: x - 300, x1: x + 300 });
-        } else {
-          g.roundRect(x - 22, y - 20, 44, 20, 3).fill({ color: 0x4a545a });
-          g.rect(x - 22, y - 20, 44, 4).fill({ color: 0xc9a24a });
-          g.ellipse(x, y - 10, 5, 6.5).fill({ color: 0xffd890 });
-          g.ellipse(x - 1, y - 12, 2, 2.4).fill({ color: 0xfff4d0, alpha: 0.8 });
-          rustStreaks(g, x - 18, x + 18, y - 16, 4, 8);
         }
       }
       {
