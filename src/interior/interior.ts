@@ -461,7 +461,7 @@ export class Interior {
       this.baseScenery.addChild(this.facilityOcean.root);
     }
     this.focus = null;
-    this.viewNow = this.hooks ? this.viewH * this.baseZoom : this.viewH;
+    this.viewNow = this.viewH * this.baseZoom;
     this.lookAhead = 0;
     this.lampGain = 1;
     this.climbing = false;
@@ -2068,7 +2068,7 @@ export class Interior {
     const f = this.focus;
     // Milestone 9: tending a tank, the camera eases in on it (beside the care panel).
     const previousH = this.viewNow;
-    const targetH = f?.h ?? (this.hooks ? this.viewH * this.baseZoom : this.viewH);
+    const targetH = f?.h ?? (this.viewH * this.baseZoom);
     this.viewNow += (targetH - previousH) * (1 - Math.exp(-(f ? 4 : 8) * dt));
     const viewH = this.viewNow;
     const zoom = this.cssH / viewH;
@@ -2081,11 +2081,11 @@ export class Interior {
       const moving = this.climbing ? 0 : Math.max(-lead, Math.min(lead, w.vx * 0.35));
       this.lookAhead += (moving - this.lookAhead) * (1 - Math.exp(-5 * dt));
       lx = w.x + this.lookAhead - viewW / 2;
-      // Scaling around the torso keeps the reference point steady as a wheel or panel changes zoom.
-      const scale = viewH / previousH - 1;
-      this.cam.x += (this.cam.x - w.x) * scale;
-      this.cam.y += (this.cam.y - (w.y - HEIGHT / 2)) * scale;
     }
+    // Scaling around the torso keeps the reference point steady as a wheel or panel changes zoom.
+    const scale = viewH / previousH - 1;
+    this.cam.x += (this.cam.x - w.x) * scale;
+    this.cam.y += (this.cam.y - (w.y - HEIGHT / 2)) * scale;
     if (f) {
       lx = f.x - viewW / 2 + f.panelPx / zoom / 2;
       ly = f.y - viewH / 2;
@@ -2095,8 +2095,8 @@ export class Interior {
     this.cam.y += (ly - this.cam.y) * k;
     const maxX = this.W * T - viewW;
     const maxY = this.H * T - viewH;
-    this.cam.x = maxX < 0 && this.hooks ? maxX / 2 : Math.max(0, Math.min(maxX, this.cam.x));
-    this.cam.y = maxY < 0 && this.hooks ? maxY / 2 : Math.max(0, Math.min(maxY, this.cam.y));
+    this.cam.x = maxX < 0 ? maxX / 2 : Math.max(0, Math.min(maxX, this.cam.x));
+    this.cam.y = maxY < 0 ? maxY / 2 : Math.max(0, Math.min(maxY, this.cam.y));
     // Phase 14: where the walker's head is on screen, for reward moments.
     this.heroPx = { x: (w.x - this.cam.x) * zoom, y: (w.y - HEIGHT - this.cam.y) * zoom };
     for (const c of [this.baseExterior, this.litCam, this.emissiveCam, this.glowCam]) {

@@ -1427,18 +1427,18 @@ async function boot(): Promise<void> {
     onSong: (song) => playResonatorSong(song),
   });
 
-  const zoomFree = () => (!inside || inside === 'base') && !peek && !build.active && !care.active && !sanctuary.active && !dockUI.active &&
+  const zoomFree = () => !peek && !build.active && !care.active && !sanctuary.active && !dockUI.active &&
     !station.active && !hatchPanel.active && !contact.active && !hud.reading && !zoneMap.open && !rates.open && !resonatorBar.open &&
-    !menus.paused && settingsPanel.hidden && logPanel.hidden && !padNav.active;
+    !europaPanel.open && !coldTankView.active && !menus.paused && settingsPanel.hidden && logPanel.hidden && !padNav.active;
   const adjustZoom = (factor: number) => {
-    if (inside === 'base') interior.adjustBaseZoom(factor);
+    if (inside) interior.adjustBaseZoom(factor);
     else setSwimZoom(swimZoom * factor);
   };
   host.addEventListener(
     'wheel',
     (e) => {
       // A trackpad's two-finger scroll zooms the game. Browser pinch remains available indoors.
-      if (e.defaultPrevented || !zoomFree() || (inside === 'base' && e.ctrlKey)) return;
+      if (e.defaultPrevented || !zoomFree() || (inside && e.ctrlKey)) return;
       e.preventDefault();
       const d = e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? cssH : 1);
       adjustZoom(Math.exp(Math.max(-0.4, Math.min(0.4, d * 0.0012))));
@@ -1452,7 +1452,7 @@ async function boot(): Promise<void> {
     const zk = e.key.toLowerCase();
     if (isKey('zoomOut', zk)) adjustZoom(1.15);
     else if (isKey('zoomIn', zk)) adjustZoom(1 / 1.15);
-    else if (isKey('zoomReset', zk) && inside === 'base') interior.resetBaseZoom();
+    else if (isKey('zoomReset', zk) && inside) interior.resetBaseZoom();
     else if (isKey('zoomReset', zk) && e.ctrlKey) setSwimZoom(1);
     else return;
     e.preventDefault();
