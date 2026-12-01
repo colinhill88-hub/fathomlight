@@ -469,8 +469,10 @@ export interface SaveData {
   nurseryMash?: number;
   /** Milestone 9: plant cuttings grown in a Kelp farm, used instead of materials when planting. */
   cuttings: Partial<Record<PlantId, number>>;
-  /** Milestone 9: the wreck shelf's rusted locker, picked open by a grown tinker crab. */
+  /** Milestone 9: the west kelp forest's rusted strongbox, picked open by a grown tinker crab. */
   lockerOpen: boolean;
+  /** The kelp wall in the seabed on the west side of the kelp forest (cut with the cutter torch). */
+  forestKelpCut?: boolean;
   /** Conveyors and feed pipes between pieces (milestone 5). */
   lines: SavedLine[];
   nextLineId: number;
@@ -704,6 +706,7 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
       nursery: Array.isArray(d.nursery) ? d.nursery : [],
       cuttings: d.cuttings && typeof d.cuttings === 'object' ? d.cuttings : {},
       lockerOpen: d.lockerOpen === true,
+      forestKelpCut: d.forestKelpCut === true,
       jar: d.jar && typeof d.jar === 'object' ? d.jar : null,
       kit: {
         jar: d.kit?.jar === true,

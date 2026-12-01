@@ -11,7 +11,7 @@ const sites = {
     observation: 'Paired scratches curl around a tiny, rusted keyhole.',
     evidence: 'The scratches look like the marks tinker crabs leave when they tease metal out of the kelp holdfasts.',
     resolved: 'Opened. The Revival pool drawings were inside.',
-    mature: 'Its fine claws can now work a seized lock. Take it in the jar to the salvage strongbox on the wreck shelf.',
+    mature: 'Its fine claws can now work a seized lock. Take it in the jar to the salvage strongbox on the west side of the kelp forest.',
   },
   snail: {
     name: 'The sealed trench cleft',

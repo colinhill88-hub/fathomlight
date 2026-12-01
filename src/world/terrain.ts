@@ -162,6 +162,13 @@ export const BRACKETS = [17660, 17960, 18240, 18520].map((x) => ({ x, y: ellBott
 /** The kelp wall across the side passage (milestone 7 part 2: the cutter torch cuts it). */
 export const KELP_WALL = { x0: 15500, x1: 15690, y0: 1322, y1: 1372 };
 export const kelpWall = { cut: false };
+/** West kelp forest floor pocket: choked by a kelp wall (cutter torch opens it), holding the Revival pool strongbox. */
+export const FOREST_HOLLOW = {
+  tunnel: cap(10360, 1245, 58, 10360, 1455, 56),
+  room: ell(10360, 1515, 130, 74),
+};
+export const FOREST_KELP_WALL = { x0: 10285, x1: 10435, y0: 1272, y1: 1326 };
+export const forestKelpWall = { cut: false };
 
 const CAVE_SHAPES: CaveShape[] = [
   // The way in: it starts in the open forest water, so the mouth flows straight into the tunnel.
@@ -790,6 +797,9 @@ export function isSolid(x: number, y: number): boolean {
   if (x < WORLD_X0 || x > WORLD_W) return true;
   if (!boom.open && Math.abs(x - BOOM_X) < 16 && y < SHELF.floor + 8) return true;
   if (!kelpWall.cut && x > KELP_WALL.x0 && x < KELP_WALL.x1 && y > KELP_WALL.y0 && y < KELP_WALL.y1) return true;
+  if (!forestKelpWall.cut && x > FOREST_KELP_WALL.x0 && x < FOREST_KELP_WALL.x1 && y > FOREST_KELP_WALL.y0 && y < FOREST_KELP_WALL.y1) return true;
+  // West kelp forest sunken pocket behind its floor kelp wall.
+  if (x > 10180 && x < 10540 && y > 1200 && y < 1620 && (inShape(FOREST_HOLLOW.tunnel, x, y) || inShape(FOREST_HOLLOW.room, x, y))) return false;
   // Milestone 8 part 2: the Corvina is solid steel, with rooms inside.
   if (x > 25400) {
     const c = corvinaSolid(x, y);

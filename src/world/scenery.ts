@@ -43,6 +43,8 @@ import {
   KC_FINDS,
   KC_PILLARS,
   KELP_WALL,
+  FOREST_HOLLOW,
+  FOREST_KELP_WALL,
   CORVINA,
   LURKER_DENS,
   RACE,
@@ -2158,6 +2160,7 @@ export class Scenery {
     this.buildHidden();
     this.buildSeam();
     this.setSeam(false);
+    this.buildForestHollow();
     this.buildLocker();
     this.setHidden(false);
     // Heavy salvage: a rusted winch drum, a propeller hub and an engine block, lying in the silt.
@@ -2236,15 +2239,70 @@ export class Scenery {
   setHidden(open: boolean): void {
     this.hiddenOpen.visible = open;
     this.hiddenShut.visible = !open;
-    this.lockerG.visible = open;
   }
 
-  // ---- Milestone 9: the rusted strongbox in the hidden room (a grown tinker crab picks its lock) ----
+  // ---- West kelp forest sunken pocket behind a seabed kelp wall ----
+  private forestKwall = new Graphics();
+  private forestKwallCut = new Graphics();
+  private buildForestHollow(): void {
+    const cave = new Graphics();
+    const fn = (x: number, y: number) => Math.max(shapesField([FOREST_HOLLOW.tunnel, FOREST_HOLLOW.room], x, y), gy(x) + 2 - y);
+    traceField(cave, (x, y) => fn(x, y) - 8, 10180, 10540, 1220, 1615, 5, 0x24342e, 0.78);
+    traceField(cave, fn, 10180, 10540, 1220, 1615, 5, 0x101c19, 1);
+    const walls = this.art?.materials.silt;
+    if (walls) traceField(cave, fn, 10180, 10540, 1220, 1615, 5, materialFill(walls, 0x101c19, 0.52, 620, 375));
+    this.view.addChild(cave);
+
+    const W = FOREST_KELP_WALL;
+    const w = this.forestKwall;
+    const leafCols = [0x3c4f28, 0x4b5e2e, 0x5c6b32, 0x2f4324];
+    // Tangled horizontal & arched kelp mat sealing the seabed mouth.
+    for (let i = 0; i < 28; i++) {
+      const y = R(W.y0 + 2, W.y1 - 2);
+      const x0 = R(W.x0 - 16, W.x0 + 18);
+      const x1 = R(W.x1 - 18, W.x1 + 16);
+      const midX = (x0 + x1) / 2;
+      const arch = R(-14, 14);
+      w.moveTo(x0, y)
+        .quadraticCurveTo(midX, y + arch, x1, y + R(-6, 6))
+        .stroke({ color: leafCols[i % leafCols.length], width: R(3.2, 6.8), alpha: 0.94, cap: 'round' });
+    }
+    // Fronds and amber gas bladders along the top lip so the cuttable kelp wall stands out on the seabed.
+    for (let i = 0; i < 16; i++) {
+      const bx = R(W.x0 + 8, W.x1 - 8);
+      const by = R(W.y0 - 4, W.y1 - 8);
+      const side = i % 2 === 0 ? 1 : -1;
+      w.moveTo(bx, by)
+        .quadraticCurveTo(bx + side * 12, by - 14, bx + side * 22, by - 6)
+        .quadraticCurveTo(bx + side * 10, by - 2, bx, by + 3)
+        .closePath()
+        .fill({ color: leafCols[(i + 1) % leafCols.length], alpha: 0.88 });
+      if (i % 2 === 0) {
+        w.circle(bx, by - 4, R(3.2, 4.8)).fill({ color: 0xc49a38, alpha: 0.92 });
+        w.circle(bx - 1, by - 5.2, 1.4).fill({ color: 0xffe48a, alpha: 0.8 });
+      }
+    }
+    // Cut kelp stumps around the rim once cleared.
+    const c = this.forestKwallCut;
+    for (const sx of [W.x0 + 4, W.x0 + 16, W.x1 - 16, W.x1 - 4]) {
+      c.moveTo(sx, W.y0 + 4)
+        .lineTo(sx + (sx < 10360 ? 14 : -14), W.y0 + 14)
+        .stroke({ color: 0x3b4d28, width: 4.5, alpha: 0.9, cap: 'round' });
+    }
+    this.forestKwallCut.visible = false;
+    this.view.addChild(this.forestKwall, this.forestKwallCut);
+  }
+  setForestKelpCut(cut: boolean): void {
+    this.forestKwall.visible = !cut;
+    this.forestKwallCut.visible = cut;
+  }
+
+  // ---- Milestone 9: the rusted strongbox in the west kelp forest pocket (a grown tinker crab picks its lock) ----
   private lockerG = new Container();
   private lockerShut = new Graphics();
   private lockerOpenG = new Graphics();
   /** Where the strongbox sits. */
-  static readonly LOCKER = { x: 19404, y: 1563 };
+  static readonly LOCKER = { x: 10360, y: 1585 };
   private buildLocker(): void {
     const { x, y } = Scenery.LOCKER;
     const sh = this.lockerShut;
@@ -2270,7 +2328,7 @@ export class Scenery {
     op.roundRect(x + 10, y - 4, 8, 6, 1).fill({ color: 0x8a6a3a });
     this.lockerG.addChild(sh, op);
     this.view.addChild(this.lockerG);
-    this.lockerG.visible = false;
+    this.lockerG.visible = true;
     this.setLocker(false);
   }
   setLocker(open: boolean): void {

@@ -64,6 +64,8 @@ import {
   KC_FINDS,
   KELP_WALL,
   kelpWall,
+  FOREST_KELP_WALL,
+  forestKelpWall,
   smooth,
   CORVINA,
   LURKER_DENS,
@@ -597,7 +599,13 @@ async function boot(): Promise<void> {
     { id: 'airpocket', points: () => scenery.scanPoints.airpocket },
     { id: 'surge', points: () => scenery.scanPoints.surge },
     { id: 'blackwater', points: () => scenery.scanPoints.blackwater },
-    { id: 'kwall', points: () => (kelpWall.cut ? [] : scenery.scanPoints.kwall) },
+    {
+      id: 'kwall',
+      points: () => [
+        ...(kelpWall.cut ? [] : scenery.scanPoints.kwall),
+        ...(forestKelpWall.cut ? [] : [{ x: (FOREST_KELP_WALL.x0 + FOREST_KELP_WALL.x1) / 2, y: FOREST_KELP_WALL.y0 - 6 }]),
+      ],
+    },
     // Milestone 8: the wreck shelf.
     { id: 'wshelf', points: () => scenery.scanPoints.wshelf },
     { id: 'race', points: () => scenery.scanPoints.race },
@@ -607,7 +615,7 @@ async function boot(): Promise<void> {
     { id: 'vane', points: () => scenery.scanPoints.vane },
     { id: 'cvhook', points: () => scenery.scanPoints.cvhook },
     { id: 'hidden', points: () => (save.hiddenOpen ? [] : scenery.scanPoints.hidden) },
-    { id: 'crablock', points: () => save.hiddenOpen ? [{ x: Scenery.LOCKER.x, y: Scenery.LOCKER.y - 24 }] : [] },
+    { id: 'crablock', points: () => (save.forestKelpCut ? [{ x: Scenery.LOCKER.x, y: Scenery.LOCKER.y - 24 }] : []) },
     { id: 'salvage', points: () => scenery.scanPoints.salvage },
     { id: 'lurker', points: () => lurkers.list.map((l) => l.head()) },
     { id: 'crab', points: () => wildlife.scanPoints('crab') },
@@ -1470,6 +1478,7 @@ async function boot(): Promise<void> {
   // Milestone 7 part 2: the kelp caves.
   let kcTime = 0;
   kelpWall.cut = save.kelpCut;
+  forestKelpWall.cut = !!save.forestKelpCut;
   const SURGE_CYCLE = 7.5;
   const FIND_INFO: Record<keyof typeof KC_FINDS, { research: BlueprintId; label: string; toast: string; y: number }> = {
     relaylog: {
@@ -3244,6 +3253,8 @@ async function boot(): Promise<void> {
     scenery.setSeam(seam.open);
     scenery.setCorvina(save.corvina);
     scenery.setHidden(save.hiddenOpen);
+    forestKelpWall.cut = !!save.forestKelpCut;
+    scenery.setForestKelpCut(forestKelpWall.cut);
     scenery.setLocker(save.lockerOpen);
     for (const sv of SALVAGE) if (sv.id in save.salvageTaken && save.playSeconds - save.salvageTaken[sv.id] > SALVAGE_REGROW && save.sub?.salvage !== sv.id) delete save.salvageTaken[sv.id];
     scenery.setSalvage(save.salvageTaken);
@@ -3271,6 +3282,7 @@ async function boot(): Promise<void> {
     if (diver.x > 15800 && diver.x < 17200) scenery.updateKelpCaves(time, surge);
     scenery.setKelpCaves(save.brackets, save.kelpCut);
     kelpWall.cut = save.kelpCut;
+  forestKelpWall.cut = !!save.forestKelpCut;
 
     // The dive bag's weight slows the diver (no sinking through a dome's floor).
     diver.load = bagLoad(save);
@@ -4193,8 +4205,8 @@ async function boot(): Promise<void> {
             hud.toast(`Inside the locker: 3 brass fittings and an Echo whorl (${save.whorls.length}), glowing in colours nothing else on the reef does.`, 'big');
           },
         };
-      // Milestone 9: the rusted strongbox in the hidden room. A grown tinker crab picks its lock.
-      if (save.hiddenOpen && !save.lockerOpen && near({ x: Scenery.LOCKER.x, y: Scenery.LOCKER.y - 24 }, 80)) {
+      // Milestone 9: the rusted strongbox in the west kelp forest pocket. A grown tinker crab picks its lock.
+      if (save.forestKelpCut && !save.lockerOpen && near({ x: Scenery.LOCKER.x, y: Scenery.LOCKER.y - 24 }, 80)) {
         const crabJar = [save.jar, save.jar2].find(c => c?.species === 'crab' && c.stage === 'grown');
         const crabName = crabJar?.keep ? creatureName(crabJar.keep) : 'the tinker crab';
         if (crabJar)
@@ -4352,6 +4364,25 @@ async function boot(): Promise<void> {
           };
         else infoAct = 'Old lamp bracket: bring lumen moss in your bag';
       });
+      // The kelp wall in the seabed on the west side of the kelp forest.
+      const fkw = { x: (FOREST_KELP_WALL.x0 + FOREST_KELP_WALL.x1) / 2, y: (FOREST_KELP_WALL.y0 + FOREST_KELP_WALL.y1) / 2 };
+      if (!save.forestKelpCut && Math.hypot(diver.x - fkw.x, diver.y - fkw.y) < 130) {
+        if (hasGear(save, 'cutter'))
+          holdAct = {
+            key: 'kwall',
+            label: 'Cut through the kelp wall',
+            seconds: 2.6,
+            done: () => {
+              save.forestKelpCut = true;
+              forestKelpWall.cut = true;
+              scenery.setForestKelpCut(true);
+              drone.cheer();
+              grant(notable('cutter', 'Way opened', 'Sunken kelp pocket', 'A rusted strongbox rests below.'));
+              hud.toast('The cutter torch clears the kelp wall. A rusted strongbox sits in the hollow below.', 'big');
+            },
+          };
+        else infoAct = 'Kelp wall in the seabed: far too thick. A cutter torch would cut it.';
+      }
       // The kelp wall across the side passage off the hall.
       const kw = { x: (KELP_WALL.x0 + KELP_WALL.x1) / 2, y: (KELP_WALL.y0 + KELP_WALL.y1) / 2 };
       if (!save.kelpCut && Math.hypot(diver.x - kw.x, diver.y - kw.y) < 140) {

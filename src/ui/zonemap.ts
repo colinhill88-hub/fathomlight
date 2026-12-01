@@ -73,7 +73,7 @@ const FIND_SITE: Record<string, string> = {
   nurserylog: 'Kelp caves',
   sonardata: 'Corvina',
   suitplans: 'Corvina',
-  poolplans: 'Corvina',
+  poolplans: 'Kelp forest',
   rivetplans: 'Corvina',
   keepercore: 'Corvina',
   hulllogs: 'Probe',

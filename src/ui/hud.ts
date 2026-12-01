@@ -499,7 +499,7 @@ export class Hud {
     const jars = [save.jar, save.jar2].filter((j): j is NonNullable<typeof save.jar> => !!j);
     return `${rows ? `<ul class="log">${rows}</ul>` : '<p class="note">No creatures kept yet. Scan a creature, then hold Collect by a young one (or a glowfin egg clutch) to put it in the specimen jar, and bring it to a creature tank.</p>'}${
       jars.length ? `<p class="note">In the specimen jar: ${jars.map((j) => (j.stage === 'egg' ? SPECIES[j.species].eggName : j.stage === 'young' ? SPECIES[j.species].youngName : SPECIES[j.species].name.toLowerCase())).join(' and ')}.</p>` : ''
-    }${dormant ? `<p class="note">Dormant remains in storage: ${dormant}. A Revival pool could wake them (its blueprint is somewhere on the wreck shelf).</p>` : ''}`;
+    }${dormant ? `<p class="note">Dormant remains in storage: ${dormant}. A Revival pool could wake them (its blueprint is in a strongbox on the west side of the kelp forest).</p>` : ''}`;
   }
 
   /** The specimen jar chip under the watch. */
