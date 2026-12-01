@@ -17,6 +17,16 @@ The order below is Colin's agreed phasing. **Phases 20 and 21 (Session A) are bu
 From [gameplay-audit.md](gameplay-audit.md). Built: the tank's Play lure, treat rests, Scrub Glass tied to the water, the console drawer; then (Colin's picks) Pair & Breed taking the breeding time, one happiness ring, pillars under the rock bowls and silt-curtain veils. **Colin's calls:** the creatures' size is fine (the tank will fill up). The console inside the tank no longer repeats Feed or the Harmony stars (Colin, Nov 29).
 - **Europa's late chores:** fold the warm tank into the cold tank's console, or let an upgraded supply line run itself.
 
+## Colin's decisions (Nov 30, 2026): AAA gameplay pass
+
+From the start-to-finish gameplay review, Colin approved all six upgrades (built on `claude/aaa-gameplay-pass`; see [Progress](../PROGRESS.md)):
+- **Backup Rivet Driver schematic inside Fulmar's airlock** so players who reach the Fulmar without opening Corvina's optional bosun's locker are never stranded unarmed.
+- **Choir-touched bad-luck protection** after First Contact (`save.choirDry`: rising odds from egg 3, guaranteed by egg 8) so Petrel Stage 5 never turns into pure 1-in-150 RNG.
+- **Trench silent running in KS-1:** floodlights, boosting and drilling draw Trench predators onto KS-1; running dark and coasting quietly slips past them, and KS-1 can pulse Sonar.
+- **Snappier swimming and movement flow:** faster reverse turns, rock/seabed fin push-offs (even before finding TH-1), fast surface dolphin-hops, grapple slingshots that chain into TH-3 dashes, stronger indoor swing jumps, and rhythmic Floe Ray wingbeat surges.
+- **Dungeon climaxes and permanent shortcuts** at all three Earth dungeons (Kelp Caves outflow flume, Corvina 45 s rising-bilge escape to her seaward bulkhead, Fulmar Array Warden boss + east hydrophone hatch) plus angled Rivet shots, hit-stop, and gamepad rumble.
+- **Playable Alien Resonator songs** in open water on Earth and Europa, learned from the four Signal Array fragments (`Song of Stillness`, `Song of Echoes`, `Song of Kinship`, `Song of Passage`).
+
 ## Colin's decisions (Nov 29, 2026): UI
 
 - **Total minimalism in the UI, with a Swedish influence.** The painted world is the only ornament. Flat, quiet panels; one sans; line icons, never emoji; muted colours; the main action filled, the rest outlined. Built (see PROGRESS.md). Optional art: the title backdrop (`docs/art/prompts/ui-minimal.md`).
@@ -514,26 +524,26 @@ The pacing model (`scripts/pacing-europa.mjs`) should grow with each phase, so t
 
 These came from comparing Fathomlight with Ocarina of Time, Ori and the Will of the Wisps, Hearthstone and Satisfactory. Colin likes all of them. Design each with him before building.
 
-1. **Songs Kestrel can play (the Ocarina idea).** The story is about learning the Choir's light language, and the resonator exists. Decoded fragments could become songs played on it with a short input phrase. The contact scene in `src/ui/contact.ts` already does call and response. Possible songs:
+1. **Songs Kestrel can play (the Ocarina idea): done** (Nov 30, 2026; see PROGRESS.md, `src/game/songs.ts`, `src/ui/resonatorBar.ts`). The story is about learning the Choir's light language, and the resonator exists. Decoded fragments could become songs played on it with a short input phrase. The contact scene in `src/ui/contact.ts` already does call and response. Possible songs:
    - call a grown creature to you;
    - calm a predator;
    - open the Choir gate home;
    - wake a dormant structure.
 
    Open questions: how many songs, how they're input on touch, keyboard and pad, and which existing gates they replace or add to. This is the biggest idea on the list and the strongest fit with the story.
-2. **A climax at each major site (Zelda's bosses, Ori's escape sequences), without combat.** (Update after Phase 16: Colin now allows combat inside wrecks, Phase 19, so a wreck's climax could be a fight; open-water climaxes stay combat-free.) Each major site currently ends with a blueprint in a room. Possible set pieces:
+2. **A climax at each major site (Zelda's bosses, Ori's escape sequences), without combat: done** (Nov 30, 2026; see PROGRESS.md, `src/game/climaxes.ts`). (Update after Phase 16: Colin now allows combat inside wrecks, Phase 19, so a wreck's climax could be a fight; open-water climaxes stay combat-free.) Each major site currently ends with a blueprint in a room. Possible set pieces:
    - the Corvina flooding while you climb out;
    - the trench stalker hunting you while you find the way;
    - a collapsing vent field.
 
    This turns "danger with depth" into something you feel. Open questions: whether failing costs anything, and how to keep the shallows cozy.
-3. **Movement flow (Ori).** Let abilities chain into each other:
+3. **Movement flow (Ori): done** (Nov 30, 2026; see PROGRESS.md, `src/actors/diver.ts`, `src/main.ts`). Let abilities chain into each other:
    - dash out of a grapple;
    - boost off kelp or hull plates;
    - keep momentum through currents.
 
    Add trails and small flourishes when abilities are used. The swimming rig and physics are in `src/actors/diver.ts`. Keep world positions stable.
-4. **Goals you can see (Satisfactory's milestones, Hearthstone's quests).** A goal board at the base with goals like "Grow a tinker crab", "Power the base to 40 W" or "Find 3 whorls", each with a small reward that uses the Phase 14 cards. Add Satisfactory-style production graphs for large bases.
+4. **Goals you can see (Satisfactory's milestones, Hearthstone's quests): done** (Nov 30, 2026; `src/game/achievements.ts`, Field kit → Goals; production rates in `src/ui/rates.ts`). A goal board at the base with goals like "Grow a tinker crab", "Power the base to 40 W" or "Find 3 whorls", each with a small reward that uses the Phase 14 cards. Add Satisfactory-style production graphs for large bases.
 5. **Maps that fill in as you explore each major site,** like Zelda's dungeon maps. They could hang off the existing zone map.
 6. **Quality of life already queued:**
    - a key remapping screen (the storage in `bindings.ts` exists);

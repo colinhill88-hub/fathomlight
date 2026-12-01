@@ -25,7 +25,7 @@ export const FULMAR_MAP: string[] = [
   '#                                =====                                  #   =====               =======                #####',
   '#    cc                                                                 D                                              GLLL#',
   '#    cc          c                      cc                              D               c         d       c            GLLL#',
-  '#    cc     7    cc     v               cc    K S                       D         5     c   6  K     p    c   1       UGLLL#',
+  '#    cc     7    cc     v               cc    K S   8                   D         5     c   6  K     k    c   1   W   UGLLL#',
   '########################################################    #H##########################################################LLL#',
   '#                                                            H                                                         #LLL#',
   '#                              o                             H                                    o                    #LLL#',
@@ -66,12 +66,13 @@ export const FULMAR_OPTS = {
     '5': 'Take the last pattern spool',
     '6': 'Take the resonator drawings',
     '7': 'Read the listening log',
+    '8': 'Open the airlock countermeasure locker',
     $: 'Open the supply locker',
   } as Record<string, string>,
   sign: { ch: '5', text: 'ARRAY ROOM' },
 };
 
-const FULMAR_KINDS: Record<string, FoeKind> = { t: 'tick', d: 'drone', p: 'spider' };
+const FULMAR_KINDS: Record<string, FoeKind> = { t: 'tick', d: 'drone', p: 'spider', k: 'keeper' };
 
 /** Safe lamps, room boundaries, and patrolling machines/spiders inside the Fulmar. */
 export function fulmarLayout(

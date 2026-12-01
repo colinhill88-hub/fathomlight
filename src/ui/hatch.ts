@@ -397,7 +397,8 @@ export class HatchPanel {
     if (a && b) {
       const care = carePower(save, a, b);
       const contact = !!save.sanctum?.contact;
-      const odds = eggOdds(traitsOf(a), traitsOf(b), care, { contact });
+      const pity = contact ? (save.choirDry ?? 0) : 0;
+      const odds = eggOdds(traitsOf(a), traitsOf(b), care, { contact, pity });
       const base = eggOdds(traitsOf(a), traitsOf(b), 1, { contact });
       const ta = traitsOf(a);
       const tb = traitsOf(b);
@@ -416,7 +417,7 @@ export class HatchPanel {
         <ul class="odds-sum">${row('Radiant', odds.radiant, true)}${odds.heirloom > 0 ? row('Heirloom line', odds.heirloom, true) : `<li><span>Heirloom lines appear from the 4th generation (this egg would be the ${nextGen}${nextGen === 2 ? 'nd' : nextGen === 3 ? 'rd' : 'th'})</span></li>`}${contact ? row('Choir-touched', odds.choir, true) : ''}${missing > 0.0005 ? row('A kind your book is missing', missing, true) : '<li><span>Every kind they can make is already in your book</span></li>'}</ul>
         ${(ta.radiant || tb.radiant) ? '<p class="note">Radiance runs in this family.</p>' : ''}
         ${(ta.heirloom || tb.heirloom) ? '<p class="note">An heirloom line: it is passed down often.</p>' : ''}
-        ${(ta.choir || tb.choir) ? '<p class="note">The Choir\'s light runs in this family.</p>' : ''}
+        ${(ta.choir || tb.choir) ? '<p class="note">The Choir\'s light runs in this family.</p>' : pity >= 3 ? '<p class="note">The Choir\'s song lingers over the cradles: rising resonance after recent hatchings.</p>' : ''}
         <p class="note dim">Without the care bonus: rare colour ${oddsText(base.colour[RARE_COLOUR])}, rare shape ${oddsText(base.shape[2])}, radiant ${oddsText(base.radiant)}${base.heirloom > 0 ? `, heirloom ${oddsText(base.heirloom)}` : ''}.</p>
         ${together ? `<p class="note good">They share a tank already. If others of their kind are there too, any two may pair.</p>` : `<button type="button" class="big" data-act="p-pair">Pair them <small>move them into one tank</small></button>`}
       </div>`;

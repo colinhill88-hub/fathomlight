@@ -169,9 +169,14 @@ export function traitsOf(c: { id: number; traits?: Traits }): Traits {
 export const CARE_MAX = 2;
 export const RADIANT_CAP = 0.9;
 
-/** What else the egg depends on: whether the Choir has been met (Choir-touched eggs). */
+/** What else the egg depends on: whether the Choir has been met (Choir-touched eggs), and post-contact bad-luck streak. */
+export const CHOIR_PITY_START = 3;
+export const CHOIR_PITY_GUARANTEE = 8;
+
 export interface InheritOpts {
   contact?: boolean;
+  /** Consecutive post-contact eggs laid without Choir light (bad-luck protection). */
+  pity?: number;
 }
 
 /** An egg's traits from two parents (`care` from carePower in src/game/collection.ts; 1 = the old odds). */
@@ -200,7 +205,7 @@ export function inherit(a: Traits, b: Traits, rand: () => number = Math.random, 
   else if (r2 < (SHAPE_RARE + SHAPE_UNCOMMON) * k) out.shape = 1;
   else if (keep2 && from2.shape) out.shape = from2.shape;
   if (rand() < heirloomChance(a, b, k)) out.heirloom = true;
-  if (rand() < choirChance(a, b, k, !!opts.contact)) out.choir = true;
+  if (rand() < choirChance(a, b, k, !!opts.contact, opts.pity ?? 0)) out.choir = true;
   return out;
 }
 
@@ -212,11 +217,15 @@ export function heirloomChance(a: Traits, b: Traits, care = 1): number {
   return Math.min(RADIANT_CAP, HEIRLOOM_LINE[n] * k);
 }
 
-/** Chance an egg is Choir-touched, with care (none before first contact). */
-export function choirChance(a: Traits, b: Traits, care = 1, contact = false): number {
+/** Chance an egg is Choir-touched, with care and bad-luck protection (none before first contact). */
+export function choirChance(a: Traits, b: Traits, care = 1, contact = false, pity = 0): number {
   if (!contact) return 0;
   const k = Math.max(1, Math.min(CARE_MAX, care));
-  return Math.min(RADIANT_CAP, CHOIR_LINE[(a.choir ? 1 : 0) + (b.choir ? 1 : 0)] * k);
+  const base = Math.min(RADIANT_CAP, CHOIR_LINE[(a.choir ? 1 : 0) + (b.choir ? 1 : 0)] * k);
+  if (pity >= CHOIR_PITY_GUARANTEE) return 1;
+  if (pity < CHOIR_PITY_START) return base;
+  const ramp = (pity - CHOIR_PITY_START + 1) * 0.09 * (0.5 + 0.25 * k);
+  return Math.min(RADIANT_CAP, Math.max(base, base + ramp));
 }
 
 /** Chance an egg of these parents is radiant, with care. */
@@ -267,7 +276,7 @@ export function eggOdds(a: Traits, b: Traits, care = 1, opts: InheritOpts = {}):
   const shape = [1 - s1 - s2, s1, s2];
   return {
     colour, pattern, radiant: radiantChance(a, b, k),
-    tiny, giant, shape, heirloom: heirloomChance(a, b, k), choir: choirChance(a, b, k, !!opts.contact),
+    tiny, giant, shape, heirloom: heirloomChance(a, b, k), choir: choirChance(a, b, k, !!opts.contact, opts.pity ?? 0),
   };
 }
 

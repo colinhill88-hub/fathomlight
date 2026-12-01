@@ -34,8 +34,12 @@ export const RIVET = {
   speed: 1250,
   range: 760,
   /** Soft aim: the nearest foe in front within this angle (radians) of level is aimed at. */
-  aimCone: 0.75,
+  aimCone: 1.0,
   damage: 1,
+};
+export const HITSTOP = {
+  perfect: 0.055,
+  down: 0.045,
 };
 export const RIVET_MK2 = {
   cooldown: 0.145,

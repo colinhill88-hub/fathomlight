@@ -33,6 +33,8 @@ export type Action =
   | 'boots'
   // Phase 19: fire the Rivet driver (on foot, in infested wrecks). Bracing is Down, held.
   | 'shoot'
+  // Playable Alien Resonator songs in open water (P / U, D-pad right, touch Sing).
+  | 'sing'
   | 'build'
   | 'tend'
   | 'dock'
@@ -91,6 +93,7 @@ const DEFAULTS: Record<Action, Binding> = {
   // Phase 19: the stun dart's own keys (X, RT). The dart only works swimming and the Rivet driver only
   // on foot, so the two never compete. Plus the Shoot button on touch once the driver is built.
   shoot: { keys: ['x'], pad: [7] },
+  sing: { keys: ['p', 'u'], pad: [15] },
   build: { keys: ['b'], pad: [] },
   tend: { keys: ['t'], pad: [] },
   dock: { keys: ['g'], pad: [] },

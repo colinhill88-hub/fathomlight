@@ -59,6 +59,8 @@ export interface HelperContext {
   ladder: boolean;
   /** Phase 19: on foot in an infested wreck with the Rivet driver: Shoot and Brace. */
   combat?: boolean;
+  /** Playable Alien Resonator owned (open water). */
+  sing?: boolean;
   /** Zoom works here (open water or the base on foot). */
   zoom: boolean;
   /** The player is giving movement input. */
@@ -97,6 +99,7 @@ function dashIcon(id: string): string {
     case 'boots': case 'unclamp': return s('<path d="M7 5v7l-2 4v3h14v-3l-3-2H12V5z"/>');
     case 'kit': return s('<rect x="4" y="7" width="16" height="13" rx="2.5"/><path d="M9 7V5a3 3 0 0 1 6 0v2M4 12h16"/>');
     case 'shoot': return s('<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>');
+    case 'sing': return s('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/>');
     case 'brace': return s('<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3z"/>');
     case 'ladder': case 'climb': return s('<path d="M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8"/>');
     case 'zoom': case 'bzoom': return s('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2M9 11h4"/>');
@@ -135,6 +138,7 @@ export function helperRows(c: HelperContext): HelperRow[] {
       add({ id: 'flare', keys: ['flare'], label: 'Flare', locked: !c.flare });
       add({ id: 'dart', keys: ['dart'], label: 'Stun dart', locked: !c.dart });
       add({ id: 'boots', keys: ['boots'], label: 'Mag-boots', locked: c.boots !== 'own' && c.boots !== 'offer' });
+      if (c.sing) add({ id: 'sing', keys: ['sing'], label: 'Resonator' });
       if (c.haul) add({ id: 'haul', keys: ['haul'], label: 'Send KD-1 home' });
       if (c.release) add({ id: 'release:' + c.release, keys: ['release'], label: `Release ${c.release}`, context: true });
       add({ id: 'kit', keys: ['kit'], label: 'Field kit' });
