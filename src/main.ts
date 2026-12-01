@@ -7767,10 +7767,14 @@ async function boot(): Promise<void> {
             'big',
           );
         } else if (e.id === '7') {
+          save.corvina.engine ??= { taken: [] };
+          if (!save.corvina.engine.taken.includes(e.id)) save.corvina.engine.taken.push(e.id);
           grant(notable('data', 'Log found', 'The chief engineer’s log'));
           if (!save.scans.includes('enginelog')) save.scans.push('enginelog');
           hud.showReading("The chief engineer's log", SCAN_ENTRIES.find((x) => x.id === 'enginelog')!.text, FIND_NOTE);
         } else {
+          save.corvina.engine ??= { taken: [] };
+          if (!save.corvina.engine.taken.includes(e.id)) save.corvina.engine.taken.push(e.id);
           grant(notable('piece', 'Salvage', "The keeper's hoard", 'Brass, copper, quartz and hull plating.'));
           save.bag.brass += 4;
           save.bag.copper += 4;
