@@ -846,6 +846,8 @@ Wired `src/art/creatureArt.ts` (`loadCreatureArt` with automatic 4-corner white 
 
 ### Kestrel Supply Buoy — Research Exchange & Survey Credits (Colin, Nov 23, 2026)
 
+- **Sell materials:** the Exchange Store can buy individual materials or batches of up to 25 from base storage for Survey Credits. Bag contents stay with Kestrel. Quartz sells for 1 SC each. In the production preview, selling 25 quartz from Colin's save freed 25 shared slots and the sale persisted on reload.
+
 Added an end-to-end creature offloading and reward loop inspired by Dave the Diver's catch-and-sell rhythm, tailored to Fathomlight's cozy research world:
 - **Floating Supply Buoy EX-1 (`src/world/supplyBuoy.ts`):** tethered just east of the base (`x = 2060`, clear of the build grid, Linnea, and the Choir portal), bobbing with a glowing Kestrel-lime beacon. Swim or drive KS-1 up to it and press Collect (`C`) to open the **Research Exchange**.
 - **Dispatching surplus creatures (`src/game/exchange.ts`, `src/ui/exchange.ts`):** send creatures from your **Reserve** or **any tank** to partner marine sanctuaries for **Survey Credits (`SC`)**, scaled by rarity and stage (common adult `15 SC`, uncommon `35 SC`, rare `75 SC`, radiant `120–165 SC`, heirloom `220 SC`, Choir-touched `350 SC`; young pay half). Includes a one-tap **"Send duplicate commons"** button that protects breeding pairs (keeps ≥2 per species and ≥1 of every look) and never touches rare, radiant, heirloom, Choir-touched, or Linnea's requested creatures. Rare/special creatures ask for a second tap before sending.
