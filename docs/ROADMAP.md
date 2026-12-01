@@ -10,6 +10,8 @@ The order below is Colin's agreed phasing. **Phases 20 and 21 (Session A) are bu
 
 ## Creature containment base (Grand Sanctuary tank), Nov 26, 2026
 
+- **Automation scaling:** GT-1 can take feed pipes from multiple feeders and benefit from multiple powered filter pumps. See [Progress](../PROGRESS.md).
+
 - **Mobile tank zoom: done** (see PROGRESS.md). Colin asked for the tank on mobile to look zoomed out "as if on a 2K monitor", keeping the mobile UI and controls the same. Next: Colin to try it on his phone and say whether to zoom more or less (`TANK_VIRTUAL_H` in `src/scene/sanctuaryView.ts`).
 
 ## Gameplay audit follow-ups (Nov 29, 2026)

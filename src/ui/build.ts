@@ -1630,12 +1630,12 @@ export class BuildMode {
           kinds.add(SPECIES[c.species].makes === 'fibre' ? 'kelp fibre' : SPECIES[c.species].makes);
         }
       }
-      const fed = save.lines.some((l) => l.kind === 'pipe' && l.to === p.id);
+      const pipes = save.lines.filter((l) => l.kind === 'pipe' && l.to === p.id).length;
       const belt = save.lines.some((l) => l.kind === 'belt' && l.from === p.id);
       const tray = trayCount(td);
       out.push(
         `<span class="rate">Tank ${tankNumber(layout, p.id)}: ${cs.length} creature${cs.length === 1 ? '' : 's'} · ${
-          fed ? `feed trough ${Math.round(td?.mash ?? 0)}/${TROUGH_CAP} L, eats ${fmt(eat)} L/min` : 'fed by hand (no feed pipe)'
+          pipes ? `${pipes} feed pipe${pipes === 1 ? '' : 's'} · trough ${Math.round(td?.mash ?? 0)}/${TROUGH_CAP} L · needs ${fmt(eat)} L/min` : 'fed by hand (no feed pipe)'
         } · makes ${make > 0 ? `${fmt(make)}/min ${[...kinds].join(' + ')}` : 'nothing yet'}${whorlNote}</span>`,
       );
       out.push(

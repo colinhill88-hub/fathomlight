@@ -292,10 +292,10 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   gtank: {
     kind: 'gtank',
     name: 'Sanctuary tank',
-    job: 'One grand 3×2 living aquarium for all your creatures — no creature cap, full-screen feeding, drag-and-drop aquascaping, and in-tank breeding (only one per base).',
+    job: 'One grand 3×2 living aquarium for all your creatures, with full-screen feeding, aquascaping, and in-tank breeding (only one per base). Connect multiple auto feeders and filter pumps as your collection grows.',
     cost: { scrap: 3, quartz: 4, fibre: 2, copper: 2 },
     buildTime: 30,
-    ports: { pipeIn: 1, beltOut: 2 },
+    ports: { pipeIn: Infinity, beltOut: 2 },
     whorls: true,
     shapes: [
       {

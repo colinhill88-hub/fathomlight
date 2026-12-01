@@ -504,12 +504,11 @@ export function tankNumber(layout: BaseLayout, tankId: number): number {
 }
 
 /**
- * Which tanks have a working filter pump: a finished, powered pump joined to
- * the tank through collars (directly or through other pieces). Each pump
- * keeps its nearest two tanks clean.
+ * Each finished, powered filter serves up to two tanks through connected
+ * collars. The Sanctuary can use several pumps as its population grows.
  */
-export function filteredTanks(layout: BaseLayout): Set<number> {
-  const out = new Set<number>();
+export function tankFilters(layout: BaseLayout): Map<number, number> {
+  const out = new Map<number, number>();
   const done = new Set(layout.pieces.filter(isDone).map((p) => p.id));
   const byId = new Map(layout.pieces.map((p) => [p.id, p]));
   for (const f of layout.pieces) {
@@ -524,8 +523,9 @@ export function filteredTanks(layout: BaseLayout): Set<number> {
           if (seen.has(n) || !done.has(n)) continue;
           seen.add(n);
           next.push(n);
-          if (isTankKind(byId.get(n)?.kind ?? 'dome') && !out.has(n) && served < TANKS_PER_FILTER) {
-            out.add(n);
+          const kind = byId.get(n)?.kind;
+          if (kind && isTankKind(kind) && (kind === 'gtank' || !out.has(n)) && served < TANKS_PER_FILTER) {
+            out.set(n, (out.get(n) ?? 0) + 1);
             served++;
           }
         }
@@ -533,6 +533,10 @@ export function filteredTanks(layout: BaseLayout): Set<number> {
     }
   }
   return out;
+}
+
+export function filteredTanks(layout: BaseLayout): Set<number> {
+  return new Set(tankFilters(layout).keys());
 }
 
 export interface ComfortNote {
@@ -642,15 +646,20 @@ export type CareEvent =
   | { type: 'laid'; c: CreatureData; parents: [CreatureData, CreatureData] }
   | { type: 'nursery-hatched'; c: CreatureData; home?: number | 'reserve' | null };
 
+function mashWanted(fed: number): number {
+  return fed < EAT_BELOW ? (EAT_BELOW + 0.03 - fed) / MASH_FED : 0;
+}
+
 /**
  * Run the needs forward by dt seconds of play.
  */
 export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: (tankId: number, material: MaterialId) => boolean): CareEvent[] {
   const ev: CareEvent[] = [];
-  const filtered = filteredTanks(layout);
+  const filters = tankFilters(layout);
   const thriving = thrivingTanks(save, layout);
   const live = new Set(layout.pieces.filter((p) => isTankKind(p.kind)).map((p) => p.id));
   const sheltered = new Set<number>();
+  const mashShares = new Map<number, number>();
   // Water.
   for (const t of tanks(layout)) {
     const td = tankDataFor(save, t.id);
@@ -663,9 +672,17 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
     const cleaner = here.some((c) => c.species === 'shrimp') ? 1 - SHRIMP_CLEAN_WATER : 1;
     // Echo whorls quicken the whole tank: its creatures foul the water faster too.
     const sparkle = (td.sparkleUntil ?? 0) > save.playSeconds ? SPARKLE_DIRT : 1;
-    td.water -= n * DIRT_RATE * cleaner * sparkle * (shelter ? SHELTER_USE : 1) * whorlMult(save, t.id) * dt;
-    if (filtered.has(t.id)) td.water += FILTER_RATE * dt;
+    const whorl = whorlMult(save, t.id);
+    const exposure = (shelter ? SHELTER_USE : 1) * whorl * dt;
+    td.water -= n * DIRT_RATE * cleaner * sparkle * exposure;
+    td.water += (filters.get(t.id) ?? 0) * FILTER_RATE * dt;
     td.water = Math.max(0, Math.min(1, td.water));
+    const mash = td.mash ?? 0;
+    if (mash > 0) {
+      // Divide scarce mash by hunger so save order doesn't decide who eats.
+      const demand = here.reduce((total, c) => total + mashWanted(Math.max(0, c.fed - HUNGER_RATE * exposure)), 0);
+      if (demand > mash) mashShares.set(t.id, mash / demand);
+    }
   }
   for (const k of Object.keys(save.tankData)) if (!live.has(Number(k))) delete save.tankData[k];
 
@@ -685,7 +702,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
     // auto feeder through a feed pipe) whenever they get peckish.
     const trough = tankDataFor(save, c.tank);
     if (c.fed < EAT_BELOW && (trough.mash ?? 0) > 0) {
-      const eat = Math.min(trough.mash ?? 0, (EAT_BELOW + 0.03 - c.fed) / MASH_FED);
+      const eat = Math.min(trough.mash ?? 0, mashWanted(c.fed) * (mashShares.get(c.tank) ?? 1));
       trough.mash = (trough.mash ?? 0) - eat;
       c.fed = Math.min(1, c.fed + eat * MASH_FED);
     }
