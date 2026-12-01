@@ -377,7 +377,9 @@ export class SkyLife {
   private readonly paintedSun: boolean;
   private readonly paintedMoon: boolean;
   private readonly starFx = new Graphics();
+  private readonly ufoGroup = new Container();
   private readonly ufoSprite: Sprite;
+  private readonly ufoLights = new Graphics();
   private readonly gullLayer = new Container();
   private readonly rainFx = new Graphics();
   private readonly splashFx = new Graphics();
@@ -387,7 +389,7 @@ export class SkyLife {
   private rainSplashes: RainSplash[] = [];
   private nextStarAt = 4;
   private ufoState: { active: boolean; x: number; y: number; vx: number; t: number; nextAt: number } = {
-    active: false, x: 0, y: 0, vx: 0, t: 0, nextAt: 42,
+    active: false, x: 0, y: 0, vx: 0, t: 0, nextAt: 240 + Math.random() * 360,
   };
 
   constructor() {
@@ -403,12 +405,16 @@ export class SkyLife {
     this.moonDisc = new Sprite(skyArt.moon ?? makeMoonTexture());
     this.moonDisc.anchor.set(0.5);
 
-    this.ufoSprite = new Sprite(skyArt.ufo ?? makeUfoTexture());
+    const ufoTex = skyArt.ufo ?? makeUfoTexture();
+    this.ufoSprite = new Sprite(ufoTex);
     this.ufoSprite.anchor.set(0.5);
-    this.ufoSprite.visible = false;
+    const ufoSc = 156 / Math.max(1, ufoTex.width);
+    this.ufoSprite.scale.set(ufoSc);
+    this.ufoGroup.addChild(this.ufoSprite, this.ufoLights);
+    this.ufoGroup.visible = false;
 
     // Sky group (Sun, Moon, stars, UFO, gulls, falling rain) is clipped cleanly above the ocean horizon.
-    this.skyGroup.addChild(this.sunRays, this.sunDisc, this.moonDisc, this.starFx, this.ufoSprite, this.gullLayer, this.rainFx);
+    this.skyGroup.addChild(this.sunRays, this.sunDisc, this.moonDisc, this.starFx, this.ufoGroup, this.gullLayer, this.rainFx);
     this.skyGroup.mask = this.clipMask;
     // Surface rain splashes sit right on top of the waterline (unclipped vertically).
     this.view.addChild(this.clipMask, this.skyGroup, this.splashFx);
@@ -513,17 +519,21 @@ export class SkyLife {
           max: 0.55 + Math.random() * 0.45,
         });
       }
-      // Rare UFO Easter egg cruising smoothly across the distant night sky.
+      // Rare UFO Easter egg cruising smoothly across the distant night sky (a few nights between sightings).
       if (!this.ufoState.active) {
         this.ufoState.nextAt -= dt;
         if (this.ufoState.nextAt <= 0) {
-          const fromLeft = Math.random() < 0.5;
-          this.ufoState.active = true;
-          this.ufoState.t = 0;
-          this.ufoState.x = fromLeft ? -70 : cssW + 70;
-          this.ufoState.y = Math.max(26, horizonScreenY * (0.18 + Math.random() * 0.34));
-          this.ufoState.vx = (fromLeft ? 1 : -1) * (88 + Math.random() * 34);
-          this.ufoState.nextAt = 95 + Math.random() * 110;
+          if (Math.random() < 0.32) {
+            const fromLeft = Math.random() < 0.5;
+            this.ufoState.active = true;
+            this.ufoState.t = 0;
+            this.ufoState.x = fromLeft ? -70 : cssW + 70;
+            this.ufoState.y = Math.max(26, horizonScreenY * (0.18 + Math.random() * 0.34));
+            this.ufoState.vx = (fromLeft ? 1 : -1) * (88 + Math.random() * 34);
+            this.ufoState.nextAt = 360 + Math.random() * 480;
+          } else {
+            this.ufoState.nextAt = 180 + Math.random() * 240;
+          }
         }
       }
     }
@@ -551,23 +561,49 @@ export class SkyLife {
       const zip = this.ufoState.t > 5.5 ? 1 + (this.ufoState.t - 5.5) * 1.4 : 1;
       this.ufoState.x += this.ufoState.vx * zip * dt;
       const uy = this.ufoState.y + Math.sin(this.ufoState.t * 2.6) * 10;
-      this.ufoSprite.visible = nightVis > 0.05;
-      this.ufoSprite.position.set(this.ufoState.x, uy);
-      const sc = Math.max(0.32, Math.min(0.56, cssH / 1600));
-      this.ufoSprite.scale.set(sc);
-      this.ufoSprite.rotation = Math.sin(this.ufoState.t * 2.1) * 0.08 + (zip > 1 ? Math.sign(this.ufoState.vx) * 0.12 : 0);
-      this.ufoSprite.alpha = Math.min(0.92, nightVis * 1.15);
+      const vis = nightVis > 0.05;
+      this.ufoGroup.visible = vis;
+      this.ufoGroup.position.set(this.ufoState.x, uy);
+      const sc = Math.max(0.38, Math.min(0.62, cssH / 1450));
+      this.ufoGroup.scale.set(sc);
+      this.ufoGroup.rotation = Math.sin(this.ufoState.t * 2.1) * 0.08 + (zip > 1 ? Math.sign(this.ufoState.vx) * 0.12 : 0);
+      this.ufoGroup.alpha = Math.min(0.95, nightVis * 1.15);
+      // Spinning rim lights orbiting around the saucer's center equator + pulsing dome glow.
+      const ul = this.ufoLights.clear();
+      if (vis) {
+        const spin = this.ufoState.t * (3.6 + (zip > 1 ? 4.5 : 0));
+        const pulse = 0.72 + 0.28 * Math.sin(this.ufoState.t * 7.5);
+        // Subtle pulsing cupola dome shimmer & underside hover glow.
+        ul.ellipse(0, -14, 18, 10).fill({ color: 0xe6ffd2, alpha: 0.16 * pulse });
+        ul.ellipse(0, 14, 34, 8).fill({ color: 0xd6ff9e, alpha: 0.14 * pulse });
+        const lamps = 7;
+        const rx = 56;
+        const ry = 8.5;
+        for (let i = 0; i < lamps; i++) {
+          const a = spin + (i / lamps) * Math.PI * 2;
+          const depth = Math.sin(a);
+          if (depth < -0.15) continue; // hidden behind the far side of the saucer rim
+          const lx = Math.cos(a) * rx;
+          const ly = 3 + depth * ry;
+          const front = Math.max(0, Math.min(1, (depth + 0.15) / 1.15));
+          const chase = 0.55 + 0.45 * Math.sin(a * 2 + this.ufoState.t * 4);
+          const col = i % 2 === 0 ? 0xffe08a : 0xc8ff94;
+          ul.circle(lx, ly, 7.5 * (0.65 + 0.35 * front)).fill({ color: col, alpha: 0.28 * front * chase });
+          ul.circle(lx, ly, 3.0 * (0.7 + 0.3 * front)).fill({ color: col, alpha: 0.92 * front });
+          ul.circle(lx, ly, 1.3).fill({ color: 0xffffff, alpha: 0.9 * front });
+        }
+      }
       // Soft faint shimmer trail behind the UFO when it zips away.
-      if (zip > 1.05 && this.ufoSprite.visible) {
+      if (zip > 1.05 && vis) {
         sfx.moveTo(this.ufoState.x, uy).lineTo(this.ufoState.x - this.ufoState.vx * 0.35, uy)
           .stroke({ color: 0xc8ffbe, width: 3.2, alpha: 0.32 * nightVis, cap: 'round' });
       }
       if (this.ufoState.x < -140 || this.ufoState.x > cssW + 140 || nightVis <= 0.02) {
         this.ufoState.active = false;
-        this.ufoSprite.visible = false;
+        this.ufoGroup.visible = false;
       }
     } else {
-      this.ufoSprite.visible = false;
+      this.ufoGroup.visible = false;
     }
 
     // 3. Coastal Weather FX: sweeping wind-gust ribbons, wave-crest sea spray, and wind-slanted rain + animated surface splashes!
