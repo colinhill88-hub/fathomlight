@@ -182,6 +182,8 @@ export interface SubUpdate {
   piloted: boolean;
   /** Ease into this spot (a dock's berth) and hold still there. */
   hold: { x: number; y: number } | null;
+  /** False on worlds with an ice ceiling (Europa) so the sub never breaches through solid ice. */
+  canBreach?: boolean;
 }
 
 export class Sub {
@@ -202,6 +204,13 @@ export class Sub {
   thrust = 0;
   /** True while near enough the surface to breathe through the snorkel. */
   surfaced = false;
+  /** True while arcing through the air after a high-speed boosted surface breach. */
+  breaching = false;
+  /** Set for one frame (0..1) when the sub breaches out of the water or plunges back in. */
+  splash = 0;
+  /** True when this frame's splash is the downward dive re-entry into the water. */
+  splashEntering = false;
+  private breachCooldown = 0;
 
   private body = new Container();
   private eBody = new Container();
@@ -1019,16 +1028,35 @@ export class Sub {
    */
   update(dt: number, inp: SubUpdate): number {
     this.time += dt;
+    this.splash = 0;
+    this.splashEntering = false;
+    this.breachCooldown = Math.max(0, this.breachCooldown - dt);
     if (inp.boost && inp.piloted) this.thrust = Sub.BURST * (this.afterburner ? 3 : 1);
     this.thrust = Math.max(0, this.thrust - dt);
     let impact = 0;
     if (inp.hold) {
       // Docking: the clamps draw it into the berth.
+      this.breaching = false;
       const k = 1 - Math.exp(-3 * dt);
       this.x += (inp.hold.x - this.x) * k;
       this.y += (inp.hold.y - this.y) * k;
       this.vx *= 1 - k;
       this.vy *= 1 - k;
+    } else if (this.breaching) {
+      // Mid-air whale/dolphin breach arc: weighty gravity, slight air drag, dramatic nose-up -> crest -> nose-down dive!
+      this.vy += 800 * dt;
+      this.vx *= Math.exp(-0.22 * dt);
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      if (this.vy > 0 && this.y >= 48) {
+        this.breaching = false;
+        this.breachCooldown = 0.85;
+        this.vy = Math.max(this.vy * 0.65, 220);
+        this.vx *= 0.92;
+        this.splash = 1.0;
+        this.splashEntering = true;
+      }
+      impact = this.collide();
     } else {
       const top = this.thrust > 0 ? Sub.BOOST * (this.afterburner ? 1.5 : 1) : Sub.CRUISE;
       const mx = inp.piloted ? inp.moveX : 0;
@@ -1045,6 +1073,16 @@ export class Sub {
       this.vy += Math.sin(this.time * 0.9) * 4 * dt * (1 - push);
       this.x += this.vx * dt;
       this.y += this.vy * dt;
+      // High-speed boosted ascent into open sky: launch into a dolphin breach!
+      if (inp.piloted && inp.canBreach !== false && this.thrust > 0 && this.y <= 78 && this.vy < -170 && this.breachCooldown <= 0) {
+        const ab = this.afterburner ? 1.15 : 1;
+        this.breaching = true;
+        this.vy = Math.max(-540 * ab, Math.min(-390 * ab, this.vy * 1.28 - 95));
+        const dir = Math.abs(mx) > 0.15 ? Math.sign(mx) : Math.abs(this.vx) > 40 ? Math.sign(this.vx) : this.face;
+        this.vx = dir * Math.max(Math.abs(this.vx) * 1.05, 300 * ab);
+        this.splash = 1.0;
+        this.splashEntering = false;
+      }
       impact = this.collide();
     }
     this.surfaced = this.y < 78;
@@ -1052,8 +1090,12 @@ export class Sub {
     else if (this.vx < -40) this.face = -1;
     this.faceAnim += (this.face - this.faceAnim) * Math.min(1, dt * 3.2);
     if (Math.abs(this.faceAnim) < 0.06) this.faceAnim = this.face * 0.06;
-    const want = inp.hold ? 0 : Math.max(-0.32, Math.min(0.32, Math.atan2(this.vy, Math.abs(this.vx) + 120) * 0.7));
-    this.pitch += (want - this.pitch) * Math.min(1, dt * 2.5);
+    const want = inp.hold
+      ? 0
+      : this.breaching
+        ? Math.max(-0.72, Math.min(0.72, Math.atan2(this.vy, Math.abs(this.vx) + 70) * 0.95))
+        : Math.max(-0.32, Math.min(0.32, Math.atan2(this.vy, Math.abs(this.vx) + 120) * 0.7));
+    this.pitch += (want - this.pitch) * Math.min(1, dt * (this.breaching ? 6.5 : 2.5));
     return impact;
   }
 
@@ -1100,9 +1142,10 @@ export class Sub {
         this.vy *= 0.92;
       }
     }
-    // The surface: the dome and snorkel may break it, the hull may not leave the water.
-    if (this.y < 62) {
-      this.y = 62;
+    // The surface: the dome and snorkel may break it; during a boosted breach, the full hull arcs clear of the waves.
+    const minY = this.breaching ? -260 : 62;
+    if (this.y < minY) {
+      this.y = minY;
       if (this.vy < 0) this.vy = 0;
     }
     this.x = Math.max(WORLD_X0 + 140, Math.min(WORLD_W - 140, this.x));
@@ -1199,7 +1242,7 @@ export class Sub {
       }
     }
     // Twin-stream stern bubble wake + seabed sand/silt puffs when skimming low over the ocean floor.
-    if (built) {
+    if (built && this.y > 14) {
       this.wakeClock -= dt;
       if (this.wakeClock <= 0 && (this.burn > 0.12 || speed > 0.08)) {
         this.wakeClock = 0.04 + 0.09 * (1 - Math.min(1, this.burn));

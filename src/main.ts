@@ -3048,7 +3048,17 @@ async function boot(): Promise<void> {
         boost: piloted && s.boost,
         piloted,
         hold: subHold(),
+        canBreach: !onEuropa,
       });
+      if (sub.splash > 0 && !onEuropa) {
+        surfaceFx.splash(sub.x + sub.face * 44, 1.25, time, sub.vx, sub.splashEntering);
+        surfaceFx.splash(sub.x - sub.face * 34, 0.95, time, sub.vx * 0.7, sub.splashEntering);
+        if (sub.splashEntering) {
+          bubbles.puff(sub.x + sub.face * 48, 22, sub.vx * 0.25, 110, 18);
+          bubbles.puff(sub.x - sub.face * 24, 18, sub.vx * 0.15, 80, 12);
+          shake = Math.max(shake, 0.18);
+        }
+      }
       if (aboard) {
         if (piloted && s.lamp) S.lights = !S.lights;
         // The cave through the east cliff is too tight for the sub, from
@@ -3484,13 +3494,14 @@ async function boot(): Promise<void> {
     const [hx, hy] = diver.helmetPoint();
     const activePocket = !pool && !aboard ? (AIR_POCKETS.find((a) => inShape(a.shape, diver.x, diver.y, 18) && diver.y <= a.waterY + 85) ?? null) : null;
     if (diver.splash > 0) {
-      if (pool) poolFx.splash(hx - pool.x, diver.splash * 0.58, time, diver.vx, !diver.surfaced);
+      if (pool) poolFx.splash(hx - pool.x, diver.splash * 0.58, time, diver.vx, diver.splashEntering);
       else if (activePocket) {
         bubbles.puff(hx, activePocket.waterY + 4, diver.vx * 0.25, -45, Math.max(4, Math.round(6 + diver.splash * 8)));
       } else if (surfaceMotion && !aboard) {
-        const strength = Math.min(1.20, diver.splash * 0.67 + Math.max(Math.abs(incomingVY), Math.abs(diver.vy)) / 620 + Math.abs(diver.vx) / 1000);
-        surfaceFx.splash(hx, strength, time, diver.vx, !diver.surfaced);
-      } else surfaceFx.splash(hx, diver.splash, time);
+        const strength = Math.min(1.25, diver.splash * 0.74 + Math.max(Math.abs(incomingVY), Math.abs(diver.vy)) / 580 + Math.abs(diver.vx) / 960);
+        surfaceFx.splash(hx, strength, time, diver.vx, diver.splashEntering);
+        if (diver.splashEntering) bubbles.puff(hx, 14, diver.vx * 0.28, 95, 11);
+      } else surfaceFx.splash(hx, diver.splash, time, diver.vx, diver.splashEntering);
     }
     if (diver.exhale && hy < 0) surfaceFx.breath(hx + (hx > diver.x ? 10 : -10), hy - 4, hx > diver.x ? 1 : -1);
 
@@ -4879,7 +4890,8 @@ async function boot(): Promise<void> {
       }
       // Keep the camera inside the world, allowing generous sky headroom when zoomed out near the surface.
       camCX = viewW >= WORLD_SPAN ? WORLD_X0 + WORLD_SPAN / 2 : Math.max(WORLD_X0 + viewW / 2, Math.min(WORLD_W - viewW / 2, camCX));
-      const skyAllowance = care.active ? 0 : Math.max(165, viewH * 0.44);
+      const breachingNow = (!aboard && diver.breaching) || (aboard && sub.breaching);
+      const skyAllowance = care.active ? 0 : breachingNow ? Math.max(260, viewH * 0.54) : Math.max(165, viewH * 0.44);
       camCY = Math.max(viewH / 2 - skyAllowance, Math.min(WORLD_H - viewH / 2, camCY));
     }
     // A jolt when the sub hits rock.
@@ -5150,7 +5162,7 @@ async function boot(): Promise<void> {
         presses,
         feeders,
         sub: S ? { x: sub.x, y: sub.y, speed: Math.hypot(sub.vx, sub.vy), thrust: sub.thrust > 0, docked: S.docked, built: S.stage === 'built' } : null,
-        splash: aboard ? 0 : diver.splash,
+        splash: aboard ? sub.splash : diver.splash,
         exhale: !aboard && diver.exhale,
         surge,
         inAir: pocketAir,

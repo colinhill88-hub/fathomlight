@@ -4,6 +4,10 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Boosted dolphin surface breach & dive (Colin, Dec 1, 2026)
+
+- **Kestrel & KS-1 Submersible dolphin breach (`src/actors/diver.ts`, `src/actors/sub.ts`, `src/main.ts`):** hitting the open Earth ocean surface at high speed with boosters engaged now launches both Kestrel and KS-1 out of the water in a parabolic dolphin arc with a pitch-up launch, crest arch, and sleek head-first/nose-first dive back under the waves (with wide breach & re-entry splashes, plunge bubbles, splash sound for the sub, and extra camera sky headroom while airborne; disabled on Europa where there is an ice ceiling).
+
 ### Articulated multi-part animal bodies, base moving parts, sub/drone attachments & Europa parts (Colin, Dec 1, 2026)
 
 - **Earth skybox, planted flora, Echo Whorl, relics & KS-1 propeller (`src/art/sky/`, `src/art/landmarks/`, `src/art/vehicles/`):** wired `sun.webp`, `moon.webp`, `ufo.webp`, and articulated flapping `gull_body.webp` + `gull_wing.webp` into `skyLife.ts`; wired `plant_coral.webp`, `plant_grass.webp`, `plant_bladder.webp`, `plant_lumen.webp`, and `sea_fan.webp` into `tanklife.ts` & `scenery.ts`; wired `whorl.webp` (`whorl.ts`), `nacre_vault.webp` (`nacreVault.ts`), `sanctum_plinth.webp` (`interior.ts`), `trench_vent.webp` (`trenchgfx.ts`), and `sub_prop.webp` (`sub.ts`).
