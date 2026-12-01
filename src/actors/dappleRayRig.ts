@@ -38,14 +38,27 @@ export class DappleRayRig {
     this.phase = phase;
     this.segmentLength = young ? 4.9 : 6;
     this.wingReach = young ? 13 : 23;
+    const art = getCreatureArt();
+    const painted = art.ray;
+    const paintedTail = painted ? art.ray_tail : undefined;
     let mount = this.view;
     for (let i = 0; i < 5; i++) {
       const joint = new Container();
-      joint.position.set(i === 0 ? -19 : -this.segmentLength, 0);
-      const w = 2.5 - i * 0.36;
-      joint.addChild(new Graphics().moveTo(0.45, -w / 2)
-        .quadraticCurveTo(-this.segmentLength / 2, -w * 0.56, -this.segmentLength - 0.35, -w * 0.39)
-        .lineTo(-this.segmentLength - 0.35, w * 0.39).lineTo(0.45, w / 2).closePath().fill(0xaa8c65));
+      joint.position.set(i === 0 ? (paintedTail ? -14 : -19) : -this.segmentLength, i === 0 && paintedTail ? -1 : 0);
+      if (paintedTail) {
+        if (i === 0) {
+          const tsp = new Sprite(paintedTail);
+          tsp.anchor.set(0.9, 0.44);
+          tsp.width = young ? 30 : 40;
+          tsp.height = young ? 13 : 17;
+          joint.addChild(tsp);
+        }
+      } else {
+        const w = 2.5 - i * 0.36;
+        joint.addChild(new Graphics().moveTo(0.45, -w / 2)
+          .quadraticCurveTo(-this.segmentLength / 2, -w * 0.56, -this.segmentLength - 0.35, -w * 0.39)
+          .lineTo(-this.segmentLength - 0.35, w * 0.39).lineTo(0.45, w / 2).closePath().fill(0xaa8c65));
+      }
       mount.addChild(joint);
       this.tail.push(joint);
       mount = joint;
@@ -111,7 +124,6 @@ export class DappleRayRig {
         .circle(x + 0.5, y - 0.5, r).fill(0x262c27)
         .circle(x + 1.1, y - 1.1, 0.67).fill(0xece1c2);
     }
-    const painted = getCreatureArt().ray;
     if (painted) {
       const box = new Container();
       const sp = new Sprite(painted);

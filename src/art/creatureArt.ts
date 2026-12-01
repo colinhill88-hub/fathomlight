@@ -12,7 +12,39 @@ import type { SpeciesId } from '../game/state';
  *
  * Missing textures or `?art=procedural` fall back cleanly to the code-drawn rigs.
  */
-export type CreatureArtKey = SpeciesId | 'linnea' | 'lurker' | 'angler' | 'stalker' | 'spider' | 'silverbar';
+export type CreatureArtKey =
+  | SpeciesId
+  | 'linnea'
+  | 'lurker'
+  | 'angler'
+  | 'stalker'
+  | 'spider'
+  | 'silverbar'
+  // Articulated predator parts (multi-piece jointed rigs, Dec 2026)
+  | 'lurker_seg'
+  | 'angler_tail'
+  | 'angler_fin'
+  | 'stalker_seg'
+  | 'stalker_tail'
+  | 'spider_thigh'
+  | 'spider_shin'
+  // Articulated reef, trench, and Linnea parts
+  | 'ray_tail'
+  | 'glowfin_tail'
+  | 'glowfin_fin'
+  | 'silverbar_tail'
+  | 'puffcap_tentacle'
+  | 'crab_claw'
+  | 'crab_leg'
+  | 'shrimp_tail'
+  | 'snail_body'
+  | 'eel_seg'
+  | 'eel_tail'
+  | 'horse_seg'
+  | 'horse_fin'
+  | 'linnea_seg'
+  | 'linnea_tail'
+  | 'linnea_gill';
 export type CreatureArt = Partial<Record<CreatureArtKey, Texture>>;
 
 const webps = import.meta.glob<string>('./creatures/*.webp', { eager: true, import: 'default', query: '?url&no-inline' });
@@ -238,7 +270,14 @@ export function keyOutWhiteAndCrop(img: HTMLImageElement, mipmaps: boolean, maxD
 const SPECIES_FILES: readonly CreatureArtKey[] = [
   'glowfin', 'puffcap', 'ray', 'crab', 'shrimp', 'snail', 'eel', 'horse',
   'linnea', 'lurker', 'angler', 'stalker', 'spider', 'silverbar',
+  'lurker_seg', 'angler_tail', 'angler_fin', 'stalker_seg', 'stalker_tail', 'spider_thigh', 'spider_shin',
+  'ray_tail', 'glowfin_tail', 'glowfin_fin', 'silverbar_tail', 'puffcap_tentacle',
+  'crab_claw', 'crab_leg', 'shrimp_tail', 'snail_body', 'eel_seg', 'eel_tail',
+  'horse_seg', 'horse_fin', 'linnea_seg', 'linnea_tail', 'linnea_gill',
 ];
+
+/** Parts with tattered webbing or loops where enclosed pure-white holes should also become transparent. */
+const ENCLOSED_WHITE_PARTS = new Set<CreatureArtKey>(['angler_tail', 'angler_fin']);
 
 export async function loadCreatureArt(mipmaps = false): Promise<CreatureArt> {
   const entries = await Promise.all(
@@ -247,7 +286,7 @@ export async function loadCreatureArt(mipmaps = false): Promise<CreatureArt> {
       if (!url) return [sp, undefined] as const;
       try {
         const img = await loadImage(url);
-        return [sp, keyOutWhiteAndCrop(img, mipmaps)] as const;
+        return [sp, keyOutWhiteAndCrop(img, mipmaps, TARGET_MAX_DIM, ENCLOSED_WHITE_PARTS.has(sp) ? 6 : false)] as const;
       } catch (err) {
         console.warn(`Creature artwork ${sp} could not be loaded. Using procedural rig.`, err);
         return [sp, undefined] as const;

@@ -118,6 +118,9 @@ export class LinneaRig {
 
   private readonly farLegs = new Container();
   private readonly farGills = new Container();
+  private readonly bodyLayer = new Container();
+  private readonly bodySprites: Sprite[] = [];
+  private readonly tailSprite: Sprite | null = null;
   private readonly body = new Graphics();
   private readonly fins = new Graphics();
   private readonly marks = new Graphics();
@@ -150,11 +153,27 @@ export class LinneaRig {
     for (let i = 0; i < N; i++) this.spineX[i] = NECK_X + (TAIL_X - NECK_X) * (i / (N - 1));
     for (let i = 0; i < 22; i++) this.freckles.push({ s: 0.04 + this.rand() * 0.62, v: -0.85 + this.rand() * 1.1, r: 0.55 + this.rand() * 0.75 });
 
+    const linArt = getCreatureArt();
+    if (linArt.linnea && linArt.linnea_seg) {
+      if (linArt.linnea_tail) {
+        const tsp = new Sprite(linArt.linnea_tail);
+        tsp.anchor.set(0.88, 0.5);
+        this.bodyLayer.addChild(tsp);
+        this.tailSprite = tsp;
+      }
+      for (let i = N - 2; i >= 1; i--) {
+        const seg = new Sprite(linArt.linnea_seg);
+        seg.anchor.set(0.78, 0.5);
+        this.bodyLayer.addChild(seg);
+        this.bodySprites[i] = seg;
+      }
+    }
+
     this.buildLegs();
     this.buildHead();
     this.buildGills();
     // The near gills sit over the head's back; the far gills peek out behind it.
-    this.view.addChild(this.farLegs, this.fins, this.body, this.marks, this.head, this.nearLegs);
+    this.view.addChild(this.farLegs, this.fins, this.body, this.marks, this.bodyLayer, this.head, this.nearLegs);
     this.head.addChildAt(this.farGills, 0);
     this.head.addChild(this.nearGills);
     // Faint: it only shows in dim water (it adds to Kestrel's lamp, so it must not wash her out).
@@ -250,6 +269,8 @@ export class LinneaRig {
       { x: -3.5, y: -5.5, a: -2.62, len: 23 },
       { x: -3, y: 0.5, a: 2.9, len: 18 },
     ];
+    const linArt = getCreatureArt();
+    const gillTex = linArt.linnea ? linArt.linnea_gill : undefined;
     for (const far of [true, false]) {
       specs.forEach((s, i) => {
         const root = new Container();
@@ -257,43 +278,52 @@ export class LinneaRig {
         const tip = new Container();
         tip.x = s.len * 0.52;
         const len = s.len * (far ? 0.9 : 1);
-        const inner = new Graphics();
-        const outer = new Graphics();
-        const frill = far ? 0xb0604f : C.frill;
-        const tipC = far ? 0xc98670 : C.frillTip;
-        const rach = far ? 0x9e4e42 : C.rachis;
-        // The stalk (rachis), tapering from root to tip, split into two joints.
-        const half = len * 0.52;
-        inner.moveTo(0, -1.7).quadraticCurveTo(half * 0.5, -1.4, half + 0.5, -1).lineTo(half + 0.5, 1)
-          .quadraticCurveTo(half * 0.5, 1.4, 0, 1.7).closePath().fill(rach);
-        outer.moveTo(-0.5, -1).quadraticCurveTo((len - half) * 0.5, -0.8, len - half, 0)
-          .quadraticCurveTo((len - half) * 0.5, 0.8, -0.5, 1).closePath().fill(rach);
-        // Feathery frills along both sides, angled towards the tip, darker
-        // underneath and lighter on top; they grow longer towards the middle.
-        const frills = (g: Graphics, from: number, to: number, x0: number) => {
-          const count = Math.max(2, Math.round((to - from) / 2.2));
-          for (let k = 0; k < count; k++) {
-            const u = from + ((to - from) * (k + 0.5)) / count;
-            const along = u / len;
-            const flen = (3.6 + Math.sin(Math.min(1, along * 1.25) * Math.PI) * 4.2) * (i === 2 ? 0.85 : 1);
-            const x = u - x0;
-            for (const side of [-1, 1]) {
-              const a = side * (0.95 - along * 0.3);
-              // Soft rounded lobes: a fuller coral one, a paler one on top, a bright tip.
-              petal(g, x, side * 0.8, a, flen, 1.9, frill, 0.95);
-              petal(g, x + 0.3, side * 1, a * 0.9, flen * 0.7, 1.2, tipC, far ? 0.75 : 0.9);
-              const ex = x + Math.cos(a) * flen * 0.92;
-              const ey = side * 0.8 + Math.sin(a) * flen * 0.92;
-              g.circle(ex, ey, 0.85).fill({ color: tipC, alpha: far ? 0.8 : 1 });
+        if (gillTex) {
+          const gsp = new Sprite(gillTex);
+          gsp.anchor.set(0.08, 0.5);
+          gsp.width = len * 1.15;
+          gsp.height = (i === 2 ? 12 : 15) * (far ? 0.9 : 1);
+          if (far) gsp.tint = 0xc8a49c;
+          root.addChild(gsp, tip);
+        } else {
+          const inner = new Graphics();
+          const outer = new Graphics();
+          const frill = far ? 0xb0604f : C.frill;
+          const tipC = far ? 0xc98670 : C.frillTip;
+          const rach = far ? 0x9e4e42 : C.rachis;
+          // The stalk (rachis), tapering from root to tip, split into two joints.
+          const half = len * 0.52;
+          inner.moveTo(0, -1.7).quadraticCurveTo(half * 0.5, -1.4, half + 0.5, -1).lineTo(half + 0.5, 1)
+            .quadraticCurveTo(half * 0.5, 1.4, 0, 1.7).closePath().fill(rach);
+          outer.moveTo(-0.5, -1).quadraticCurveTo((len - half) * 0.5, -0.8, len - half, 0)
+            .quadraticCurveTo((len - half) * 0.5, 0.8, -0.5, 1).closePath().fill(rach);
+          // Feathery frills along both sides, angled towards the tip, darker
+          // underneath and lighter on top; they grow longer towards the middle.
+          const frills = (g: Graphics, from: number, to: number, x0: number) => {
+            const count = Math.max(2, Math.round((to - from) / 2.2));
+            for (let k = 0; k < count; k++) {
+              const u = from + ((to - from) * (k + 0.5)) / count;
+              const along = u / len;
+              const flen = (3.6 + Math.sin(Math.min(1, along * 1.25) * Math.PI) * 4.2) * (i === 2 ? 0.85 : 1);
+              const x = u - x0;
+              for (const side of [-1, 1]) {
+                const a = side * (0.95 - along * 0.3);
+                // Soft rounded lobes: a fuller coral one, a paler one on top, a bright tip.
+                petal(g, x, side * 0.8, a, flen, 1.9, frill, 0.95);
+                petal(g, x + 0.3, side * 1, a * 0.9, flen * 0.7, 1.2, tipC, far ? 0.75 : 0.9);
+                const ex = x + Math.cos(a) * flen * 0.92;
+                const ey = side * 0.8 + Math.sin(a) * flen * 0.92;
+                g.circle(ex, ey, 0.85).fill({ color: tipC, alpha: far ? 0.8 : 1 });
+              }
             }
-          }
-        };
-        frills(inner, 1.5, half, 0);
-        frills(outer, half, len - 0.8, half);
-        // A tiny round tuft at the end.
-        outer.circle(len - half, 0, 1.7).fill(tipC);
-        root.addChild(inner, tip);
-        tip.addChild(outer);
+          };
+          frills(inner, 1.5, half, 0);
+          frills(outer, half, len - 0.8, half);
+          // A tiny round tuft at the end.
+          outer.circle(len - half, 0, 1.7).fill(tipC);
+          root.addChild(inner, tip);
+          tip.addChild(outer);
+        }
         root.rotation = s.a;
         (far ? this.farGills : this.nearGills).addChild(root);
         this.gills.push({ root, tip, base: s.a, phase: i * 1.7 + (far ? 0.9 : 0), far });
@@ -351,6 +381,29 @@ export class LinneaRig {
     mk.clear();
     const X = this.spineX;
     const Y = this.spineY;
+    if (this.bodySprites.length > 0) {
+      const segStep = (NECK_X - TAIL_X) / (N - 1);
+      for (let i = 1; i < N - 1; i++) {
+        const seg = this.bodySprites[i];
+        if (!seg) continue;
+        const prof = this.profile(i / (N - 1));
+        const dx = X[i - 1] - X[i];
+        const dy = Y[i - 1] - Y[i];
+        seg.position.set(X[i - 1], Y[i - 1]);
+        seg.rotation = Math.atan2(dy, dx);
+        seg.width = segStep * 2.25;
+        seg.height = Math.max(8, (prof.top + prof.bottom + prof.dorsal + prof.ventral) * 1.15);
+      }
+      if (this.tailSprite) {
+        const dx = X[N - 2] - X[N - 1];
+        const dy = Y[N - 2] - Y[N - 1];
+        this.tailSprite.position.set(X[N - 2], Y[N - 2]);
+        this.tailSprite.rotation = Math.atan2(dy, dx);
+        this.tailSprite.width = segStep * 4.2;
+        this.tailSprite.height = 19;
+      }
+      return;
+    }
     const top: number[] = [];
     const bot: number[] = [];
     const finTop: number[] = [];

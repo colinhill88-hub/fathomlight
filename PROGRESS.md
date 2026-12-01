@@ -4,6 +4,18 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Articulated multi-part animal bodies (Colin, Dec 1, 2026)
+
+- **Predators (all 4 live with painted moving parts):** replaced the flat code-drawn moving necks, tails, fins, and spider legs in `src/actors/predatorArt.ts` with pooled, articulated painted sprite chains loaded via `src/art/creatureArt.ts` (preserving `?art=procedural` fallback):
+  - **Hooded Lurker (`lurker_seg.png`):** overlapping armored slate/rust neck segments undulating behind `lurker.webp` as it lunges from its cave.
+  - **Lanternjaw Trench Angler (`angler_tail.png`, `angler_fin.png`):** swinging tattered caudal tail fin and side ballast fin (with enclosed-white tear cutouts in `ENCLOSED_WHITE_PARTS`) fused cleanly onto `angler.webp`.
+  - **Trench Ribbon Stalker (`stalker_seg.png`, `stalker_tail.png`):** overlapping shadowy bronze-soot body segments and tapering whip tail rippling in a full S-wave behind `stalker.webp`.
+  - **Trestle Strider (`spider_thigh.png`, `spider_shin.png`):** 12-part IK painted upper thighs and clawed shins (depth-tinted on far legs) walking smoothly under `spider.webp`.
+- **Keepable creatures & Linnea:**
+  - **Dapple Ray (`ray_tail.png`):** live articulated painted whip tail tucked cleanly into `ray.webp` (`src/actors/dappleRayRig.ts`).
+  - **Pre-wired remaining 9 animals (15 part slots):** `src/art/creatureArt.ts`, `glowfinRig.ts`, `silverbar.ts`, `shoreCreatureRigs.ts`, `deepCreatureRigs.ts`, and `linneaRig.ts` are all pre-wired for `glowfin_tail`, `glowfin_fin`, `silverbar_tail`, `puffcap_tentacle`, `crab_claw`, `crab_leg`, `shrimp_tail`, `snail_body`, `eel_seg`, `eel_tail`, `horse_seg`, `horse_fin`, `linnea_seg`, `linnea_tail`, and `linnea_gill` (matching prompts in `docs/art/prompts/articulated-animal-parts.md`) so dropping any `.png`/`.webp` into `src/art/creatures/` snaps straight into the moving joint with zero code changes.
+- **Checks:** all 8 generated PNGs logged in `docs/art/SOURCES.md`; `tsc --noEmit`, `vite build`, and `node scripts/test-progression.mjs` pass; browser-tested against `vite preview` (`zoo.html` and `?notitle=1`, zero console or network errors).
+
 ### Sanctuary feeding and filtration
 
 - GT-1 accepts feed pipes from multiple auto feeders. Each feeder now makes up to 7.2 L of mash per minute at full power with no whorl, up from 6 L. Hungry tank creatures share limited mash in proportion to need.
