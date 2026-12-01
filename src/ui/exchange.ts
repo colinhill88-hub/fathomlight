@@ -16,12 +16,15 @@ import {
   duplicateCommonIds,
   EXCHANGE_DECOR,
   EXCHANGE_SUPPLIES,
+  MATERIAL_SALE_PRICE,
   MYSTERY_EGG_COST,
   ROOM_DECOR_SHOP,
+  sellStoredMaterial,
   TONIC_COST,
   tonicRemaining,
 } from '../game/exchange';
-import type { CreatureData, DecorId, RoomDecorId, SaveData, SpeciesId } from '../game/state';
+import { MATERIAL_ORDER, MATERIALS } from '../game/state';
+import type { CreatureData, DecorId, MaterialId, RoomDecorId, SaveData, SpeciesId } from '../game/state';
 import { isRare, traitsOf, traitText } from '../game/traits';
 import { snapImg } from './creatureSnap';
 
@@ -46,6 +49,7 @@ export class ExchangePanel {
   private source: SourceFilter = 'reserve';
   private armedId: number | null = null;
   private armedAt = 0;
+  private selling = false;
 
   constructor(private readonly deps: ExchangeDeps) {
     this.el = document.createElement('div');
@@ -82,6 +86,10 @@ export class ExchangePanel {
       else if (act === 'buy-supply') this.buySupply(id as (typeof EXCHANGE_SUPPLIES)[number]['id']);
       else if (act === 'buy-egg') this.buyEgg(id as SpeciesId);
       else if (act === 'claim-contract') this.claim(id);
+      else if (act === 'sell-toggle') {
+        this.selling = !this.selling;
+        this.render();
+      } else if (act === 'sell') this.sellMaterial(id as MaterialId, Number(btn.dataset.quantity));
     });
 
     window.addEventListener('keydown', (e) => {
@@ -98,6 +106,7 @@ export class ExchangePanel {
     syncHarmonyContracts(s, this.deps.layout());
     this.open = true;
     this.armedId = null;
+    this.selling = false;
     this.source = (s.reserve?.length ?? 0) > 0 ? 'reserve' : 'tanks';
     if (readyContractCount(s) > 0) this.tab = 'contracts';
     this.el.hidden = false;
@@ -231,6 +240,35 @@ export class ExchangePanel {
     this.render();
   }
 
+  private sellMaterial(material: MaterialId, quantity: number): void {
+    const earned = sellStoredMaterial(this.deps.save(), material, quantity);
+    if (!earned) {
+      this.deps.toast('That quantity is no longer available in storage.', 'warn');
+    } else {
+      this.deps.refreshInventory();
+      this.deps.persist();
+      this.deps.toast(`Sold ${quantity} ${(quantity === 1 ? MATERIALS[material].name : MATERIALS[material].plural).toLowerCase()} (+${earned} SC).`, 'item');
+    }
+    const scroll = this.el.querySelector('.ex-body')?.scrollTop ?? 0;
+    this.render();
+    const body = this.el.querySelector('.ex-body');
+    if (body) body.scrollTop = scroll;
+  }
+
+  private renderMaterialSales(save: SaveData): string {
+    return MATERIAL_ORDER.filter(material => save.stored[material] > 0).map(material => {
+      const stock = save.stored[material];
+      const price = MATERIAL_SALE_PRICE[material];
+      const batch = Math.min(stock, 25);
+      const saleButton = (quantity: number) =>
+        `<button type="button" class="ex-buy" data-ex="sell" data-id="${material}" data-quantity="${quantity}" aria-label="Sell ${quantity} ${quantity === 1 ? MATERIALS[material].name : MATERIALS[material].plural} for ${quantity * price} Survey Credits">Sell ${quantity} · +${quantity * price} SC</button>`;
+      return `<div class="ex-shop-card ex-sale">
+        <div class="ex-shop-meta"><b>${MATERIALS[material].plural}</b><p>${stock} in base storage · ${price} SC each</p></div>
+        <div class="ex-sale-actions">${saleButton(1)}${batch > 1 ? saleButton(batch) : ''}</div>
+      </div>`;
+    }).join('') || '<p class="ex-empty">Base storage is empty.</p>';
+  }
+
   private renderDispatch(s: SaveData): string {
     const layout = this.deps.layout();
     const dups = duplicateCommonIds(s);
@@ -356,6 +394,10 @@ export class ExchangePanel {
     }).join('');
 
     return `
+      <div class="ex-bar">
+        <button type="button" class="ex-buy" data-ex="sell-toggle" aria-expanded="${this.selling}">Sell materials</button>
+      </div>
+      ${this.selling ? `<p class="ex-note">Sell from base storage for Survey Credits.</p><div class="ex-grid">${this.renderMaterialSales(s)}</div>` : ''}
       <h3 class="ex-sec-title">Crew Quarters · Decor & Collectibles <span>Build Crew Quarters (BR-1) to display shelves, lamps & enemy figurines</span></h3>
       <div class="ex-grid">${roomCards}</div>
       <h3 class="ex-sec-title">Exclusive Tank Decorations <span>Place in any tank at its Habitat console</span></h3>

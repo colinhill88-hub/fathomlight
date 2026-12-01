@@ -6528,6 +6528,16 @@ body.on-foot #btn-dart {
   white-space: nowrap;
 }
 
+.ex-sale,
+.ex-sale-actions {
+  flex-wrap: wrap;
+}
+
+.ex-sale-actions {
+  display: flex;
+  gap: 6px;
+}
+
 .ex-tonic-row,
 .ex-egg-row {
   display: flex;

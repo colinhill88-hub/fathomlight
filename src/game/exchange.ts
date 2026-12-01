@@ -140,6 +140,20 @@ export function spendCredits(save: SaveData, cost: number): boolean {
   return true;
 }
 
+/** Survey Credits per unit sold from base storage. Resale is below the Exchange's purchase prices. */
+export const MATERIAL_SALE_PRICE: Readonly<Record<MaterialId, number>> = {
+  scrap: 1, copper: 2, quartz: 1, fibre: 1, plate: 5, resin: 2, moss: 1, brass: 5, bloom: 8, ore: 4,
+};
+
+export function sellStoredMaterial(save: SaveData, material: MaterialId, quantity: number): number {
+  if (!Object.hasOwn(MATERIAL_SALE_PRICE, material) || !Number.isSafeInteger(quantity) || quantity < 1 ||
+      !(save.stored[material] >= quantity)) return 0;
+  const earned = quantity * MATERIAL_SALE_PRICE[material];
+  save.stored[material] -= quantity;
+  save.credits = creditsOf(save) + earned;
+  return earned;
+}
+
 /** Survey Credits paid when dispatching this creature to partner sanctuaries. */
 export function creatureValue(c: CreatureData): number {
   if (c.stage === 'egg') return 0;

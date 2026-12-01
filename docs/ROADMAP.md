@@ -14,6 +14,8 @@ The order below is Colin's agreed phasing. **Phases 20 and 21 (Session A) are bu
 
 ## Gameplay audit follow-ups (Nov 29, 2026)
 
+- **Exchange surplus:** the Exchange Store now buys excess material from base storage for Survey Credits. See [Progress](../PROGRESS.md).
+
 From [gameplay-audit.md](gameplay-audit.md). Built: the tank's Play lure, treat rests, Scrub Glass tied to the water, the console drawer; then (Colin's picks) Pair & Breed taking the breeding time, one happiness ring, pillars under the rock bowls and silt-curtain veils. **Colin's calls:** the creatures' size is fine (the tank will fill up). The console inside the tank no longer repeats Feed or the Harmony stars (Colin, Nov 29).
 - **Europa's late chores:** fold the warm tank into the cold tank's console, or let an upgraded supply line run itself.
 
