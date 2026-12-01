@@ -11,10 +11,9 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
   - **Lanternjaw Trench Angler (`angler_tail.webp`, `angler_fin.webp`):** swinging tattered caudal tail fin and side ballast fin (with enclosed-white tear cutouts in `ENCLOSED_WHITE_PARTS`) fused cleanly onto `angler.webp`.
   - **Trench Ribbon Stalker (`stalker_seg.webp`, `stalker_tail.webp`):** overlapping shadowy bronze-soot body segments and tapering whip tail rippling in a full S-wave behind `stalker.webp`.
   - **Trestle Strider (`spider_thigh.webp`, `spider_shin.webp`):** 12-part IK painted upper thighs and clawed shins (depth-tinted on far legs) walking smoothly under `spider.webp`.
-- **Keepable creatures & Linnea:**
-  - **Dapple Ray (`ray_tail.webp`):** live articulated painted whip tail tucked cleanly into `ray.webp` (`src/actors/dappleRayRig.ts`).
-  - **Pre-wired remaining 9 animals (15 part slots):** `src/art/creatureArt.ts`, `glowfinRig.ts`, `silverbar.ts`, `shoreCreatureRigs.ts`, `deepCreatureRigs.ts`, and `linneaRig.ts` are all pre-wired for `glowfin_tail`, `glowfin_fin`, `silverbar_tail`, `puffcap_tentacle`, `crab_claw`, `crab_leg`, `shrimp_tail`, `snail_body`, `eel_seg`, `eel_tail`, `horse_seg`, `horse_fin`, `linnea_seg`, `linnea_tail`, and `linnea_gill` (matching prompts in `docs/art/prompts/articulated-animal-parts.md`) so dropping any `.webp` into `src/art/creatures/` snaps straight into the moving joint with zero code changes.
-- **Checks:** all 8 generated WebP sprites (72.8 KB total) logged in `docs/art/SOURCES.md`; `tsc --noEmit`, `vite build`, and `node scripts/test-progression.mjs` pass; browser-tested against `vite preview` (`zoo.html` and `?notitle=1`, zero console or network errors).
+- **Keepable creatures, Silverbar & Linnea (all 10 live with painted moving parts):**
+  - **Dapple Ray (`ray_tail.webp`), Glowfin (`glowfin_tail.webp`, `glowfin_fin.webp`), Silverbar (`silverbar_tail.webp`), Puffcap (`puffcap_tentacle.webp`), Tinker Crab (`crab_claw.webp`, `crab_leg.webp`), Lantern Shrimp (`shrimp_tail.webp`), Cinder Snail (`snail_body.webp`), Kiln Eel (`eel_seg.webp`, `eel_tail.webp`), Chime Seahorse (`horse_seg.webp`, `horse_fin.webp`), and Linnea (`linnea_seg.webp`, `linnea_tail.webp`, `linnea_gill.webp`):** all 15 moving parts converted to compact WebP (`118.8 KB` total) and live across `dappleRayRig.ts`, `glowfinRig.ts`, `silverbar.ts`, `shoreCreatureRigs.ts`, `deepCreatureRigs.ts`, and `linneaRig.ts`.
+- **Checks:** all 23 articulated WebP sprites (`191.6 KB` total) logged in `docs/art/SOURCES.md`; `tsc --noEmit`, `vite build`, and `node scripts/test-progression.mjs` pass; browser-tested against `vite preview` (`zoo.html` and `?notitle=1`, zero console or network errors).
 
 ### Sanctuary feeding and filtration
 
