@@ -230,7 +230,10 @@ export class KilnEelRig extends ShoreRig {
       m.ellipse(tx - 3, ty, 4.4, 3).fill({ color: L.glow, alpha: 0.95 }).ellipse(tx - 3, ty, 2, 1.4).fill({ color: 0xffffff, alpha: 0.8 });
       b.moveTo(tx + 1, ty - 3).quadraticCurveTo(tx - 9, ty - 6, tx - 8, ty).quadraticCurveTo(tx - 9, ty + 6, tx + 1, ty + 3).closePath().fill({ color: L.fin, alpha: 0.85 });
     }
-    this.halo.position.set(0, this.sy[Math.floor(N / 2)] * 0.6);
+    const mid = Math.floor(N / 2);
+    this.halo.position.set(0, this.sy[mid] * 0.6);
+    this.bodyPose.y = this.sy[mid];
+    this.bodyPose.rotation = Math.atan2(this.sy[mid - 2] - this.sy[mid + 2], this.sx[mid - 2] - this.sx[mid + 2]);
     this.eye.x = this.head.x + 6 * Math.cos(this.head.rotation) + 2.4 * Math.sin(this.head.rotation);
     this.eye.y = this.head.y + 6 * Math.sin(this.head.rotation) - 2.4 * Math.cos(this.head.rotation);
     this.stroke.x = this.sx[N - 1];

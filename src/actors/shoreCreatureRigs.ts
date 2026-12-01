@@ -34,6 +34,7 @@ export abstract class ShoreRig {
   readonly halo = new Graphics();
   readonly stroke: Stroke = { x: 0, y: 0, vx: 0, vy: 0, radius: 36, strength: 0 };
   readonly eye = { x: 0, y: 0 };
+  readonly bodyPose = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
   angle = 0;
   offset = 0;
   protected phase: number;
@@ -156,6 +157,8 @@ export class PuffcapRig extends ShoreRig {
     const recover = Math.sin(this.phase * Math.PI);
     this.bell.scale.set(1 - squeeze * 0.28 + recover * 0.07, 1 + squeeze * 0.23);
     this.markings.scale.copyFrom(this.bell.scale);
+    this.bodyPose.scaleX = this.bell.scale.x;
+    this.bodyPose.scaleY = this.bell.scale.y;
     this.eye.x = 5 * this.bell.scale.x;
     this.eye.y = 2 * this.bell.scale.y;
     this.halo.scale.copyFrom(this.bell.scale);
@@ -318,6 +321,7 @@ export class TinkerRig extends ShoreRig {
     const brace = p.notice;
     const bodyY = -Math.abs(Math.sin(this.phase * Math.PI * 2)) * walk * 2 + brace * 2;
     this.shell.y = this.shoulder.y = this.markings.y = this.halo.y = bodyY;
+    this.bodyPose.y = bodyY;
     this.eyes.rotation = -p.curious * 0.24 + Math.sin(p.time * 0.9) * 0.13 + p.flow * 0.13;
     this.eye.x = 16 + 6 * Math.cos(this.eyes.rotation) + Math.sin(this.eyes.rotation);
     this.eye.y = -13 + bodyY + 6 * Math.sin(this.eyes.rotation) - Math.cos(this.eyes.rotation);
@@ -587,6 +591,7 @@ export class CinderRig extends ShoreRig {
     const retract = Math.max(p.notice, Math.max(0, Math.sin(p.time * 0.77)) ** 12 * 0.31);
     this.shell.rotation = Math.sin(wave) * walk * 0.058;
     this.markings.rotation = this.halo.rotation = this.shell.rotation;
+    this.bodyPose.rotation = this.shell.rotation;
     this.foot.scale.x = 1 + Math.sin(wave) * walk * 0.075;
     this.head.scale.x = 1.1 - retract * 0.49;
     this.head.x = 13 - retract * 10;
