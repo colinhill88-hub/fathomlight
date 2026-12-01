@@ -295,7 +295,7 @@ export class RatesPanel {
       const full = tray >= TRAY_CAP;
       const stuck = stuckInTray(save, layout, p.id);
       return `<li class="${full || frame ? 'bad' : 'ok'}"><b>${code}</b> ${cs.length} creature${cs.length === 1 ? '' : 's'}<span>${
-        frame ? 'Still a frame' : full ? `Output tray full: making paused${stuck.length ? ` (no conveyor takes its ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(', ')})` : ''}` : happy.length ? `${happy.length} making ${fmt(make)}/min${w}` : 'Nothing grown and happy yet'
+        frame ? 'Still a frame' : full ? `Output tray full: ${belt ? 'new output can ship if there is room' : 'making paused'}${stuck.length ? ` (no conveyor takes its ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(', ')})` : ''}` : happy.length ? `${happy.length} making ${fmt(make)}/min${w}` : 'Nothing grown and happy yet'
       }</span><small>tray ${tray}/${TRAY_CAP}${belt ? ' (conveyor out)' : ' (no conveyor)'} · ${piped ? `trough ${Math.round(td?.mash ?? 0)}/${TROUGH_CAP} L` : 'fed by hand'}</small></li>`;
     }
     return null;

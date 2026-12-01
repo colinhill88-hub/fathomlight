@@ -4,6 +4,11 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Mixed tank output
+
+- A full tank tray can still send freshly made materials straight onto a powered outgoing conveyor when its destination has room for that material. Blocked items stay in the tray for later transport or manual collection. The conveyor uses its normal speed and checks destination capacity for each delivery.
+- Tested the production preview with Colin's exported save. GT-1 sent scrap to SP-1 while its tray stayed full, then stopped once the seven free scrap slots filled. The regression suite also covers conveyor timing, unpowered destinations, full material bays, and missing belts.
+
 ### Finds on the map, words for rarity, goals, Steam basics, and fewer Europa chores (Colin, Nov 30, 2026)
 
 - **The zone map marks unfinished places** (`FIND_SITE`, `findLeft` in `src/ui/zonemap.ts`): a ring and "· N to find" beside each known site that still holds data finds (not carried, and their blueprint not decoded or decoding). Finds inside a wreck are counted at the wreck. A new site marker for the trench probe.

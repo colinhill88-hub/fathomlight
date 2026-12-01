@@ -1641,7 +1641,7 @@ export class BuildMode {
       out.push(
         `<span class="${tray >= TRAY_CAP ? 'why' : 'rate'}">Output tray ${tray}/${TRAY_CAP}${
           belt ? ' · a conveyor carries it off' : ' · no conveyor out: swim up to take it, or tap Conveyor to…'
-        }${tray >= TRAY_CAP ? ' · full, making paused' : ''}</span>`,
+        }${tray >= TRAY_CAP ? belt ? ' · full, new output can ship if there is room' : ' · full, making paused' : ''}</span>`,
       );
       const stuck = stuckInTray(save, layout, p.id);
       if (stuck.length)
