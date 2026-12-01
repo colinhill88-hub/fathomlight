@@ -80,7 +80,7 @@ export const SPAWN = { x: 900, y: 40 };
  */
 export const START = { x: -2950, y: 40 };
 export const BUOY_X = 900;
-export const BEACON_X = 4990;
+export const BEACON_X = 4785;
 export const SLED_X = 4120;
 /**
  * The SLED 2 recorder (the dive light's data): thrown clear of the sled onto

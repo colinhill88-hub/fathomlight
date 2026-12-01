@@ -1,4 +1,5 @@
-import { FillGradient, type Graphics } from 'pixi.js';
+import { FillGradient, Sprite, type Graphics } from 'pixi.js';
+import { getPropArt } from '../art/propArt';
 
 const nacre = new FillGradient({
   type: 'linear', start: { x: 0.18, y: 0 }, end: { x: 0.67, y: 1 },
@@ -15,6 +16,17 @@ export function traceNacreOpening(g: Graphics, x: number, floor: number, width: 
 }
 
 export function drawNacreVault(g: Graphics, x: number, floor: number, width: number, height: number, lean = 0): void {
+  const tex = getPropArt().landmarks.nacre_vault;
+  if (tex) {
+    const sp = new Sprite(tex);
+    sp.anchor.set(0.5, 1);
+    sp.position.set(x, floor + 2);
+    sp.width = width;
+    sp.height = height;
+    sp.skew.x = -lean * 0.45;
+    g.addChild(sp);
+    return;
+  }
   const X = (u: number) => x + width * u;
   const Y = (v: number) => floor - height * v;
   const crown = X(lean);

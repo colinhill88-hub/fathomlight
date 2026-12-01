@@ -376,35 +376,49 @@ export function drawTrestleStrider(layer: Layers, feet: Point[], offsets: number
       const off = offsets[i];
       const foot = feet[i];
       const front = Math.sign(off) === facing && Math.abs(off) > 70;
-      const fx = foot.x + (front ? (diver.x - foot.x) * reach * 0.8 : 0);
-      const fy = foot.y + (front ? (diver.y - foot.y) * reach * 0.8 : 0);
+      let fx = foot.x + (front ? (diver.x - foot.x) * reach * 0.8 : 0);
+      let fy = foot.y + (front ? (diver.y - foot.y) * reach * 0.8 : 0);
       const hx = x + off * 0.24;
       const hy = bodyY + 2 + Math.abs(off) * 0.04;
-      const kx = hx * 0.32 + fx * 0.68 + off * 0.15;
-      const ky = Math.min(hy, fy) - 16 - Math.abs(off) * 0.19 - (front ? reach * 27 : 0);
+      // Keep every foot inside physical leg reach so steep cliff walls never hyper-stretch limbs.
+      const maxReach = 128;
+      const rdx = fx - hx;
+      const rdy = Math.max(-60, Math.min(108, fy - hy));
+      const rDist = Math.hypot(rdx, rdy);
+      if (rDist > maxReach) {
+        const sc = maxReach / rDist;
+        fx = hx + rdx * sc;
+        fy = hy + rdy * sc;
+      } else {
+        fy = hy + rdy;
+      }
+      const kx = hx * 0.34 + fx * 0.66 + off * 0.14;
+      const ky = Math.min(hy, fy) - 16 - Math.abs(off) * 0.18 - (front ? reach * 24 : 0);
       const far = i % 2 === 0;
       const tint = far ? 0x9aa2a0 : 0xffffff;
 
-      // Upper armored thigh (hip -> knee).
+      // Upper armored thigh (hip -> knee), keeping consistent sleek limb thickness.
       const th = partSprite(layer.view, `spider-thigh-${i}`, thighTex, 0.12, 0.52)!;
-      const tLen = Math.max(18, Math.hypot(kx - hx, ky - hy));
+      const tLen = Math.max(20, Math.min(84, Math.hypot(kx - hx, ky - hy)));
       const tAng = Math.atan2(ky - hy, kx - hx);
       th.position.set(hx, hy);
       th.rotation = tAng;
-      th.width = tLen * 1.24;
-      th.height = Math.max(16, tLen * 0.44);
+      th.width = tLen * 1.22;
+      th.height = Math.max(15, Math.min(25, tLen * 0.36));
       th.scale.y = Math.abs(th.scale.y) * (kx < hx ? -1 : 1);
       th.tint = tint;
       bringToFront(layer.view, th);
 
-      // Lower hooked blade shin (knee -> foot).
+      // Lower hooked blade shin (knee -> foot), anchored to the actual thigh knee tip.
+      const kneeX = hx + Math.cos(tAng) * tLen;
+      const kneeY = hy + Math.sin(tAng) * tLen;
       const sh = partSprite(layer.view, `spider-shin-${i}`, shinTex, 0.14, 0.46)!;
-      const sLen = Math.max(20, Math.hypot(fx - kx, fy - ky));
-      const sAng = Math.atan2(fy - ky, fx - kx);
-      sh.position.set(kx, ky);
+      const sLen = Math.max(22, Math.min(96, Math.hypot(fx - kneeX, fy - kneeY)));
+      const sAng = Math.atan2(fy - kneeY, fx - kneeX);
+      sh.position.set(kneeX, kneeY);
       sh.rotation = sAng;
-      sh.width = sLen * 1.18;
-      sh.height = Math.max(14, sLen * 0.32);
+      sh.width = sLen * 1.16;
+      sh.height = Math.max(13, Math.min(21, sLen * 0.26));
       sh.scale.y = Math.abs(sh.scale.y) * (off < 0 ? -1 : 1);
       sh.tint = tint;
       bringToFront(layer.view, sh);

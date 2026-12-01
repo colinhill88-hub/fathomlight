@@ -1089,8 +1089,18 @@ export class Interior {
           g.roundRect(x - 2, y + T - 8, T + 4, 8, 2).fill({ color: 0xc8cce0 });
         } else if (c >= '1' && c <= '9') {
           // A plinth of pale stone with a ring of light on top.
-          g.roundRect(x - 6, y + T - 26, T + 12, 26, 5).fill({ color: 0x9a9eb8 });
-          g.roundRect(x - 6, y + T - 26, T + 12, 5, 3).fill({ color: 0xc8cce0 });
+          const plinthTex = getPropArt().landmarks.sanctum_plinth;
+          if (plinthTex) {
+            const psp = new Sprite(plinthTex);
+            psp.anchor.set(0.5, 1);
+            psp.position.set(x + T / 2, y + T + 1);
+            psp.width = T + 18;
+            psp.height = 38;
+            g.addChild(psp);
+          } else {
+            g.roundRect(x - 6, y + T - 26, T + 12, 26, 5).fill({ color: 0x9a9eb8 });
+            g.roundRect(x - 6, y + T - 26, T + 12, 5, 3).fill({ color: 0xc8cce0 });
+          }
           e.ellipse(x + T / 2, y + T - 30, 14, 4).stroke({ color: c === '9' ? 0xff5ad8 : 0xa27cff, width: 2 });
           gl.ellipse(x + T / 2, y + T - 34, 30, 16).fill({ color: c === '9' ? 0xff5ad8 : 0xa27cff, alpha: 0.5 });
         }

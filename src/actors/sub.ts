@@ -209,6 +209,7 @@ export class Sub {
   private faceAnim = 1;
   private time = 0;
   private prop = new Graphics();
+  private propSpr?: Sprite;
   private wakeG = new Graphics();
   private wakeClock = 0;
   private wakePuffs: { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number; silt: boolean }[] = [];
@@ -272,6 +273,16 @@ export class Sub {
       const sc = 248 / Math.max(1, painted.width);
       spr.scale.set(sc);
       spr.position.set(0, -4);
+      const propTex = getPropArt().vehicles.sub_prop;
+      if (propTex) {
+        const psp = new Sprite(propTex);
+        psp.anchor.set(0.82, 0.5);
+        psp.position.set(-111, -1);
+        psp.width = 20;
+        psp.height = 28;
+        this.propSpr = psp;
+        this.prop.addChild(psp);
+      }
       this.body.addChild(this.prop, spr);
       // Mount the real painted Kestrel (head + torso) strictly masked inside the glass nose canopy!
       const kArt = getPropArt().kestrel;
@@ -558,10 +569,10 @@ export class Sub {
     const ch = 15;
     if (vArt.sub_cargo) {
       const csp = new Sprite(vArt.sub_cargo);
-      csp.anchor.set(0.5, 0.15);
-      csp.position.set(cx0 + cw / 2, cy0 - 2);
-      csp.width = cw + 6;
-      csp.height = ch + 7;
+      csp.anchor.set(0.5, 0.28);
+      csp.position.set(-28, 30);
+      csp.width = 66;
+      csp.height = 18;
       this.cargoG.addChild(csp);
     } else {
       const c = new Graphics();
@@ -800,9 +811,10 @@ export class Sub {
     if (vArt.sub_plating) {
       const psp = new Sprite(vArt.sub_plating);
       psp.anchor.set(0.5, 0.5);
-      psp.position.set(-18, -8);
-      psp.width = 122;
-      psp.height = 22;
+      psp.position.set(-18, -3);
+      psp.width = 88;
+      psp.height = 16;
+      psp.alpha = 0.92;
       pl.addChild(psp);
     } else {
       for (const [x0, w] of [[-76, 26], [-46, 28], [-14, 28], [18, 24]] as const) {
@@ -818,15 +830,18 @@ export class Sub {
     if (vArt.sub_choir_trim) {
       const csp = new Sprite(vArt.sub_choir_trim);
       csp.anchor.set(0.5, 0.5);
-      csp.position.set(-28, -30);
-      csp.width = 120;
-      csp.height = 16;
+      csp.position.set(-26, -34);
+      csp.width = 92;
+      csp.height = 13;
       ch.addChild(csp);
     } else {
       ch.poly([-86, -22, -46, -34, 0, -33, 30, -28, 0, -29, -46, -30]).fill({ color: 0xc8cce0, alpha: 0.9 });
       ch.poly([-56, 32, 0, 38, 56, 34, 0, 35]).fill({ color: 0xc8cce0, alpha: 0.9 });
     }
-    for (const [x, y, c] of [[-56, -29, 0x5ff0ff], [-28, -31, 0xa27cff], [0, -31, 0xff5ad8], [-18, 35, 0x5ff0ff], [18, 35, 0xa27cff]] as const) {
+    const choirDots: readonly [number, number, number][] = vArt.sub_choir_trim
+      ? [[-52, -33, 0x5ff0ff], [-26, -35, 0xa27cff], [0, -34, 0xff5ad8]]
+      : [[-56, -29, 0x5ff0ff], [-28, -31, 0xa27cff], [0, -31, 0xff5ad8], [-18, 35, 0x5ff0ff], [18, 35, 0xa27cff]];
+    for (const [x, y, c] of choirDots) {
       this.choirE.circle(x, y, 2.2).fill({ color: c, alpha: 0.95 });
       this.choirE.circle(x, y, 6).fill({ color: c, alpha: 0.25 });
     }
@@ -835,10 +850,12 @@ export class Sub {
     if (vArt.sub_booster) {
       const bsp = new Sprite(vArt.sub_booster);
       bsp.anchor.set(0.5, 0.5);
-      bsp.position.set(HX0 + 18, -28);
-      bsp.width = 38;
-      bsp.height = 20;
+      bsp.position.set(-87, -18);
+      bsp.width = 34;
+      bsp.height = 17;
+      bsp.rotation = -0.1;
       b.addChild(bsp);
+      this.boosterE.ellipse(-103, -16, 2.2, 5).stroke({ color: PAL.lime, width: 1.6 });
     } else {
       b.roundRect(HX0 + 2, -36, 32, 16, 6).fill({ color: IRON }).stroke({ color: INK, width: 1.4 });
       b.roundRect(HX0 + 4, -34.5, 28, 4, 2).fill({ color: IRON_HI, alpha: 0.5 });
@@ -846,17 +863,17 @@ export class Sub {
       b.rect(HX0 + 1.5, -36.5, 1.6, 17).fill({ color: BRASS_HI, alpha: 0.65 });
       b.roundRect(HX0 + 20, -36, 4.5, 16, 1.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.9 });
       b.ellipse(HX0 - 1, -28, 3.8, 7.5).fill({ color: 0x0a0e10 });
+      this.boosterE.ellipse(HX0 - 1, -28, 2.8, 6).stroke({ color: PAL.lime, width: 1.8 });
     }
-    this.boosterE.ellipse(HX0 - 1, -28, 2.8, 6).stroke({ color: PAL.lime, width: 1.8 });
     // 3. Ballast trim pod: twin riveted brass-banded pressure cylinders tucked under the lower keel.
     const bl = this.ballastG;
     for (const x0 of [-68, -4]) {
       if (vArt.sub_ballast) {
         const blsp = new Sprite(vArt.sub_ballast);
         blsp.anchor.set(0.5, 0.5);
-        blsp.position.set(x0 + 24, HY1 + 20.5);
-        blsp.width = 50;
-        blsp.height = 15;
+        blsp.position.set(x0 === -68 ? -46 : 4, 34);
+        blsp.width = 44;
+        blsp.height = 13;
         bl.addChild(blsp);
       } else {
         bl.roundRect(x0, HY1 + 15, 48, 11, 5.5).fill({ color: IRON }).stroke({ color: INK, width: 1.3 });
@@ -883,14 +900,14 @@ export class Sub {
     }
     this.tractorE.circle(99, 23.5, 3.6).fill({ color: PAL.lime });
     this.tractorE.circle(99, 23.5, 8.5).fill({ color: PAL.lime, alpha: 0.3 });
-    // 5. Sonar dome: vintage brass-caged glass bathysphere turret on the upper rear hull.
+    // 5. Sonar dome: vintage brass-caged glass bathysphere turret tucked cleanly behind the conning tower.
     const d = this.domeG;
     if (vArt.sub_sonar_dome) {
       const dsp = new Sprite(vArt.sub_sonar_dome);
-      dsp.anchor.set(0.5, 0.85);
-      dsp.position.set(-38, HY0 - 8);
-      dsp.width = 32;
-      dsp.height = 22;
+      dsp.anchor.set(0.5, 0.88);
+      dsp.position.set(-30, -35);
+      dsp.width = 24;
+      dsp.height = 18;
       d.addChild(dsp);
     } else {
       d.roundRect(-52, HY0 - 15, 28, 7, 2.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.3 });
@@ -899,15 +916,19 @@ export class Sub {
       d.moveTo(-49, HY0 - 14).arc(-38, HY0 - 14, 11, Math.PI, 0).stroke({ color: BRASS_M, width: 1.8 });
       d.moveTo(-38, HY0 - 25).lineTo(-38, HY0 - 14).stroke({ color: BRASS_M, width: 1.2, alpha: 0.8 });
     }
-    // 6. Habitat pod: riveted steel & brass dorsal observation cabin with warm brass-rimmed portholes.
+    // 6. Habitat pod: riveted steel & brass dorsal observation cabin seated flush along the rear deck slope.
     const h = this.habitatG;
     if (vArt.sub_habitat) {
       const hsp = new Sprite(vArt.sub_habitat);
-      hsp.anchor.set(0.5, 0.92);
-      hsp.position.set(-55, HY0 - 5);
-      hsp.width = 58;
-      hsp.height = 26;
+      hsp.anchor.set(0.5, 0.88);
+      hsp.position.set(-54, -22);
+      hsp.width = 50;
+      hsp.height = 23;
+      hsp.rotation = -0.14;
       h.addChild(hsp);
+      for (const [px, py] of [[-61, -31], [-45, -33]] as const) {
+        this.habitatE.circle(px, py, 2.4).fill({ color: 0xffd98a, alpha: 0.72 });
+      }
     } else {
       h.roundRect(-82, HY0 - 27, 54, 21, 8).fill({ color: IRON }).stroke({ color: INK, width: 1.5 });
       h.roundRect(-80, HY0 - 25.5, 50, 5, 2.5).fill({ color: IRON_HI, alpha: 0.42 });
@@ -916,10 +937,8 @@ export class Sub {
       for (const px of [-70, -42]) {
         h.circle(px, HY0 - 16, 5.4).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.2 });
         h.circle(px, HY0 - 16, 3.4).fill({ color: 0x0c1012 });
+        this.habitatE.circle(px, HY0 - 16, 3).fill({ color: 0xffd98a, alpha: 0.92 });
       }
-    }
-    for (const px of [-70, -42]) {
-      this.habitatE.circle(px, HY0 - 16, 3).fill({ color: 0xffd98a, alpha: 0.92 });
     }
     // 7. Mineral drill nose: forged gunmetal & brass spiral auger drill head bolted to the lower bow.
     const dr = this.drillG;
@@ -948,7 +967,17 @@ export class Sub {
       dr.poly([HX1 + 3, -6.5, HX1 + 42, 5, HX1 + 10, 2]).fill({ color: 0x9aa6ac, alpha: 0.55 });
     }
     dr.addChild(this.drillSpin);
-    this.body.addChild(pl, ch, b, bl, tr, d, h, dr);
+    // Seat hull-contour modules (booster, habitat, sonar dome, ballast, cargo) behind the painted hull so bases tuck cleanly in.
+    if (vArt.sub) {
+      this.body.addChildAt(this.cargoG, 0);
+      this.body.addChildAt(bl, 0);
+      this.body.addChildAt(b, 0);
+      this.body.addChildAt(h, 0);
+      this.body.addChildAt(d, 0);
+      this.body.addChild(pl, ch, tr, dr);
+    } else {
+      this.body.addChild(pl, ch, b, bl, tr, d, h, dr);
+    }
     this.eBody.addChild(this.choirE, this.boosterE, this.tractorE, this.domeE, this.habitatE);
     this.setLook(false, false);
     for (const g of [b, bl, tr, d, h, dr, this.boosterE, this.tractorE, this.domeE, this.habitatE]) g.visible = false;
@@ -1142,7 +1171,9 @@ export class Sub {
     this.burn += (burn - this.burn) * Math.min(1, dt * 6);
     this.propAngle += dt * (built ? 2 + 26 * this.burn : 0);
     const pg = this.prop.clear();
-    if (getPropArt().vehicles.sub) {
+    if (this.propSpr) {
+      this.propSpr.height = 28 * (0.72 + 0.28 * Math.cos(this.propAngle * 2));
+    } else if (getPropArt().vehicles.sub) {
       // Spinning tarnished-brass stern propeller on the painted KS-1.
       const px = -124;
       const py = -2;
