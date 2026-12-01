@@ -560,9 +560,12 @@ class Spider extends Hunter {
         f.lift += dt / 0.28;
         const t = Math.min(1, f.lift);
         f.x = f.px + (home + Math.sign(this.vx) * 20 - f.px) * t;
-        f.y = groundY(f.x) - Math.sin(t * Math.PI) * 26;
+        const clampedY = Math.max(this.y - 26, Math.min(this.y + Spider.BODY_H + 48, groundY(f.x)));
+        f.y = clampedY - Math.sin(t * Math.PI) * 26;
         if (t >= 1) f.lift = 0;
-      } else f.y = groundY(f.x);
+      } else {
+        f.y = Math.max(this.y - 26, Math.min(this.y + Spider.BODY_H + 48, groundY(f.x)));
+      }
     });
     this.show(visible);
     if (visible) {
