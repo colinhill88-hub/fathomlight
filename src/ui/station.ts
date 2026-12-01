@@ -244,7 +244,7 @@ export class StationMode {
           ${what === 'build' ? `<button type="button" class="act ${armed ? 'armed' : ''}" data-act="cancel">${armed ? 'Tap again to stop' : 'Stop building'}</button>` : ''}`;
       }
       if (lab) {
-        const finds = save.finds.map((f) => `<div class="mod"><div><b>${FINDS[f].name}</b><small>${FINDS[f].text}</small></div></div>`).join('');
+        const finds = save.finds.filter((f) => f !== 'nurserylog').map((f) => `<div class="mod"><div><b>${FINDS[f].name}</b><small>${FINDS[f].text}</small></div></div>`).join('');
         body += `<h3>Data finds carried</h3>${finds || '<p>None. Look for recorders, logs and samples out on the reef: the scanner log hints where.</p>'}`;
         const rows = RESEARCH_ORDER.map((id) => {
           const r = RESEARCH[id];

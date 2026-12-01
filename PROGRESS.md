@@ -4,9 +4,11 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
-### Boosted dolphin surface breach & dive (Colin, Dec 1, 2026)
+### Boosted dolphin surface breach, wreck/cave art & interior polish (Colin, Dec 1, 2026)
 
 - **Kestrel & KS-1 Submersible dolphin breach (`src/actors/diver.ts`, `src/actors/sub.ts`, `src/main.ts`):** hitting the open Earth ocean surface at high speed with boosters engaged now launches both Kestrel and KS-1 out of the water in a parabolic dolphin arc with a pitch-up launch, crest arch, and sleek head-first/nose-first dive back under the waves (with wide breach & re-entry splashes, plunge bubbles, splash sound for the sub, and extra camera sky headroom while airborne; disabled on Europa where there is an ice ceiling).
+- **20 new wreck, trench & cave props (`src/art/interior/`, `src/art/landmarks/`, `propArt.ts`, `interior.ts`, `engineArt.ts`, `trenchgfx.ts`, `scenery.ts`):** wired painted WebPs for the Trench Cleft cargo pod & spool case, toppled Fulmar Relay 4 buoy, DP-2 stress recorder, Fulmar shut/open airlock hatches, Kelp Caves tow-rope winch, wreck grapple anchor rings, bilge vents, lift call panels, breaker boxes, survey desks, salvage crates, desk terminals, rolled chart tubes, open logbooks, pattern spools, ceiling lamps, Engine Room bulkhead door, caged wall lamps, and Hull Keeper console — plus swapped the Moon Pool interior's sub-berth brackets (`baselevel.ts`) to animated `dock_clamp.webp` sprites and wired `harpoon.webp` when firing the grapple indoors.
+- **Interior QoL & bug fixes:** enabled indoor camera zoom across all wrecks, Sanctum, and Europa base; allowed firing the Rivet Driver / RD-2 inside bases and upper Corvina decks; added 5 story-unlocked Europa collectibles to the Crew Quarters display shelf (`exchange.ts`, `baselevel.ts`); fixed the base turbine rotor sprite leaking/doubling across interior visits (`baselevel.ts`); persisted Corvina Engine Room Keeper Store log & hoard as one-time pickups (`main.ts`); moved Fulmar's lower-deck salvage crate `'3'` onto solid floor (`fulmar.ts`); replaced First Contact's end-credits roll with a chapter epilogue card (`contact.ts`); and removed the retired Kestrel nursery log pickup and Lab listing (`scenery.ts`, `main.ts`, `station.ts`).
 
 ### Articulated multi-part animal bodies, base moving parts, sub/drone attachments & Europa parts (Colin, Dec 1, 2026)
 

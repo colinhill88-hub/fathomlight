@@ -1349,6 +1349,7 @@ async function boot(): Promise<void> {
       }));
       if (recorderOut()) targets.push({ label: 'a survey recorder', x: RECORDER_X, y: groundY(RECORDER_X) - 22 });
       for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
+        if (k === 'nurserylog') continue;
         const f = FIND_INFO[k];
         const got = save.finds.includes(k) || save.blueprints.includes(f.research) || jobRunning(save, `research:${f.research}`);
         if (!got) targets.push({ label: 'a survey log', x: KC_FINDS[k].x, y: f.y });
@@ -4315,6 +4316,7 @@ async function boot(): Promise<void> {
       }
       // Milestone 7 part 2: the finds in the kelp caves.
       for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
+        if (k === 'nurserylog') continue;
         const f = FIND_INFO[k];
         const got = save.finds.includes(k) || save.blueprints.includes(f.research) || jobRunning(save, `research:${f.research}`);
         if (!got && Math.hypot(diver.x - KC_FINDS[k].x, diver.y - f.y) < 120)

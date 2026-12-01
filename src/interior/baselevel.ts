@@ -2616,7 +2616,28 @@ export class BaseHooks implements InteriorHooks {
         const sx = b.ox + b.ow * 0.36;
         const mountY = b.floor(0) + 12;
         const docked = c.subDocked(id);
-        for (const side of [-1, 1]) drawDockClamp(d, sx, mountY, side, 1.65, docked, de);
+        const clampTex = getPropArt().base.dock_clamp;
+        if (clampTex) {
+          const sc = 122 / Math.max(1, clampTex.width);
+          const pawlCol = docked ? 0x6ce89c : 0xffbe55;
+          for (const side of [-1, 1]) {
+            const label = `dock-clamp-${id}-${side}`;
+            let csp = this.roomFixtures.children.find((ch): ch is Sprite => ch instanceof Sprite && ch.label === label);
+            if (!csp) {
+              csp = new Sprite(clampTex);
+              csp.label = label;
+              csp.anchor.set(0.14, 0.22);
+              this.roomFixtures.addChild(csp);
+            }
+            csp.position.set(sx + side * 124, mountY + 2);
+            csp.scale.set(side < 0 ? sc : -sc, sc);
+            const targetRot = docked ? (side < 0 ? 0.10 : -0.10) : (side < 0 ? -0.34 : 0.34);
+            csp.rotation += (targetRot - csp.rotation) * 0.14;
+            de.circle(sx + side * 120, mountY + 6, 3.6).fill({ color: pawlCol, alpha: 0.9 });
+          }
+        } else {
+          for (const side of [-1, 1]) drawDockClamp(d, sx, mountY, side, 1.65, docked, de);
+        }
       }
       if (r.kind === 'dock' && c.subDocked(id)) {
         // KS-1 berthed in the left Sub Berth bay of the 4-wide Moon Pool.
