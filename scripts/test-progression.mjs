@@ -50,6 +50,49 @@ try {
   for (let second = 0; second < 820; second++) care.tickCare(habitat, layout, 1);
   assert.equal(snail.stage, 'grown', 'A prepared solitary habitat supports a full growth cycle between visits');
 
+  // A blocked material in a mixed tank cannot stop a different material from shipping.
+  const { Factory, lineRate } = await server.ssrLoadModule('/src/game/factory.ts');
+  const output = state.freshSave(0, 0);
+  const automation = new BaseLayout([
+    { id: 1, kind: 'tank', gx: 0, gy: 0, rot: 0 },
+    { id: 2, kind: 'sorter', gx: 2, gy: 0, rot: 0 },
+  ]);
+  const line = { id: 1, kind: 'belt', from: 1, to: 2 };
+  output.lines.push(line);
+  automation.powered.add(1);
+  automation.powered.add(2);
+  for (const id of [1, 2]) automation.netOf.set(id, { rate: 1 });
+  output.tankData[1] = { water: 1, plant: 'bladder', out: { quartz: 4 } };
+  output.stored.scrap = 5;
+  const crab = care.newCreature(output, 'crab', 'young', 1);
+  Object.assign(crab, { stage: 'grown', growth: 1, fed: 1, comfort: 1, make: 1 });
+  const factory = new Factory();
+  const trip = 60 / lineRate(line);
+  const advance = (dt) => {
+    output.playSeconds += dt;
+    factory.tick(output, automation, dt, k => k === 'scrap' ? 12 - output.stored.scrap : 0,
+      ship => care.tickCare(output, automation, dt, ship));
+  };
+  advance(trip / 2);
+  assert.equal(output.stored.scrap, 5, 'Fresh output waits for conveyor capacity');
+  advance(trip / 2);
+  assert.equal(output.stored.scrap, 6, 'Scrap ships even when the tray is full of quartz');
+  assert.deepEqual(output.tankData[1].out, { quartz: 4 }, 'Blocked materials remain in the tray');
+  assert.equal(factory.flow(line.id).item, 'scrap', 'Fresh deliveries count toward conveyor flow');
+  crab.make = 1;
+  automation.powered.delete(2);
+  advance(trip);
+  assert.equal(output.stored.scrap, 6, 'The destination must have power');
+  automation.powered.add(2);
+  output.stored.scrap = 12;
+  advance(trip);
+  assert.equal(output.stored.scrap, 12, 'The destination must have room for the specific material');
+  output.lines.length = 0;
+  output.stored.scrap = 5;
+  advance(trip);
+  assert.equal(output.stored.scrap, 5, 'The tray has no route without a belt');
+  assert.equal(crab.make, 1, 'Blocked output stays ready');
+
   // A Grand tank is one tall aquarium in living bases: no mezzanine or ladder implies an upper deck.
   const grand = new BaseLayout([
     { id: 1, kind: 'dome', gx: 24, gy: 3, rot: 0 },

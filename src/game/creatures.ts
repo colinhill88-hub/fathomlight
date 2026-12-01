@@ -638,14 +638,14 @@ export type CareEvent =
   | { type: 'sick'; c: CreatureData; why: string }
   | { type: 'better'; c: CreatureData }
   | { type: 'dormant'; c: CreatureData }
-  | { type: 'made'; c: CreatureData; kind: MaterialId; stored: boolean }
+  | { type: 'made'; c: CreatureData; kind: MaterialId; shipped: boolean }
   | { type: 'laid'; c: CreatureData; parents: [CreatureData, CreatureData] }
   | { type: 'nursery-hatched'; c: CreatureData; home?: number | 'reserve' | null };
 
 /**
  * Run the needs forward by dt seconds of play.
  */
-export function tickCare(save: SaveData, layout: BaseLayout, dt: number): CareEvent[] {
+export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: (tankId: number, material: MaterialId) => boolean): CareEvent[] {
   const ev: CareEvent[] = [];
   const filtered = filteredTanks(layout);
   const thriving = thrivingTanks(save, layout);
@@ -720,14 +720,17 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number): CareEv
       c.make += (makeRate(save, layout, c, thriving).perMin / 60) * dt;
       if (c.make >= 1) {
         const kind = SPECIES[c.species].makes;
-        // Milestone 5 part 2: it goes in the tank's output tray, for a
-        // conveyor (or the diver) to take away. A full tray pauses making.
+        // Leave the item for Collect or the conveyor. If the tray is full,
+        // try sending this material on a belt with capacity instead.
         const td = tankDataFor(save, c.tank);
         if (trayCount(td) < TRAY_CAP) {
           td.out ??= {};
           td.out[kind] = (td.out[kind] ?? 0) + 1;
           c.make = 0;
-          ev.push({ type: 'made', c, kind, stored: false });
+          ev.push({ type: 'made', c, kind, shipped: false });
+        } else if (ship?.(c.tank, kind)) {
+          c.make = 0;
+          ev.push({ type: 'made', c, kind, shipped: true });
         } else c.make = 1;
       }
     }

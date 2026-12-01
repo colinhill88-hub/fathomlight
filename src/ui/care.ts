@@ -66,7 +66,7 @@ function trayLine(save: SaveData, td: TankData, living: boolean): string {
   const good = n < TRAY_CAP;
   const full = `Output tray ${n}/${TRAY_CAP}${what ? ` (${what})` : ''}${
     belt ? ': a conveyor carries it away' : n ? (living ? ' · Collect at the amber tray' : ': stop by the tank and tap Collect to take it, or run a conveyor from the tank') : ''
-  }${good ? '' : '. Full: making is paused'}`;
+  }${good ? '' : belt ? '. Full: new output can ship if there is room' : '. Full: making is paused'}`;
   const label = `Tray ${n}/${TRAY_CAP}${good ? (belt ? ' · belt' : '') : ' full'}`;
   return `<li class="${good ? 'good' : 'bad'}" title="${full.replace(/"/g, '&quot;')}">${good ? '✓' : '✗'} ${label}</li>`;
 }
