@@ -2526,13 +2526,13 @@ export class BaseHooks implements InteriorHooks {
           .stroke({ color: 0x7ac4c4, width: 1.4, alpha: 0.18, cap: 'round' });
       }
       if (turbineRotorTex) {
-        if (!t.rotor && d.parent) {
+        if (!t.rotor) {
           const rsp = new Sprite(turbineRotorTex);
           rsp.anchor.set(0.5);
           rsp.position.set(t.x, t.y);
           rsp.width = t.r * 1.92;
           rsp.height = t.r * 1.92;
-          d.parent.addChild(rsp);
+          this.roomFixtures.addChild(rsp);
           t.rotor = rsp;
         }
         if (t.rotor) t.rotor.rotation = a0;
