@@ -231,6 +231,9 @@ export class Sub {
   private upperG = new Container();
   private foreG = new Container();
   private claw = new Graphics();
+  private clawTop?: Sprite;
+  private clawBot?: Sprite;
+  private drillBitSpr?: Sprite;
   private navLens = new Graphics();
   private navHalo = new Graphics();
   private tailLamp = new Graphics();
@@ -341,8 +344,17 @@ export class Sub {
       this.body.addChild(pMask, this.pilot);
       this.eBody.addChild(pEMask, this.pilotE);
       // Hinged brass conning-hatch lid on top of KS-1 (swings up during boarding/exit).
-      this.hatchLid.roundRect(-2, -5, 26, 6, 2.5).fill({ color: 0x3b4347 }).stroke({ color: 0xb89347, width: 1.4 });
-      this.hatchLid.circle(20, -2, 1.8).fill({ color: 0xe6c87a });
+      const hatchTex = getPropArt().vehicles.sub_hatch;
+      if (hatchTex) {
+        const hsp = new Sprite(hatchTex);
+        hsp.anchor.set(0.08, 0.72);
+        hsp.width = 28;
+        hsp.height = 10;
+        this.hatchLid.addChild(hsp);
+      } else {
+        this.hatchLid.roundRect(-2, -5, 26, 6, 2.5).fill({ color: 0x3b4347 }).stroke({ color: 0xb89347, width: 1.4 });
+        this.hatchLid.circle(20, -2, 1.8).fill({ color: 0xe6c87a });
+      }
       this.hatchLid.position.set(-10, -45);
       this.hatchLid.visible = false;
       this.body.addChild(this.hatchLid);
@@ -539,31 +551,41 @@ export class Sub {
     const INK = 0x151b1e;
 
     // 1. Cargo bay: weathered riveted gunmetal & tarnished-brass belly pressure pod tucked cleanly aft of the arm.
-    const c = new Graphics();
+    const vArt = getPropArt().vehicles;
     const cx0 = -64;
     const cy0 = HY1 + 2;
     const cw = 72;
     const ch = 15;
-    // Recessed hull shadow behind the cargo pod.
-    c.roundRect(cx0 - 1, cy0 - 2, cw + 2, ch + 3, 6).fill({ color: INK, alpha: 0.45 });
-    // Riveted gunmetal drum body.
-    c.roundRect(cx0, cy0, cw, ch, 6).fill({ color: IRON }).stroke({ color: INK, width: 1.5 });
-    c.roundRect(cx0 + 2, cy0 + 1.5, cw - 4, 4.5, 2.5).fill({ color: IRON_HI, alpha: 0.42 });
-    c.roundRect(cx0 + 2, cy0 + ch - 4.5, cw - 4, 3, 2).fill({ color: IRON_DARK, alpha: 0.65 });
-    // Tarnished-brass keel clamping straps with bolt heads.
-    for (const sx of [cx0 + 11, cx0 + cw - 17]) {
-      c.roundRect(sx, cy0 - 3, 6.5, ch + 5, 2).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.1 });
-      c.rect(sx + 1.2, cy0 - 2, 1.8, ch + 3).fill({ color: BRASS_HI, alpha: 0.65 });
-      c.circle(sx + 3.2, cy0 + 2.5, 1.1).fill({ color: BRASS_DK });
-      c.circle(sx + 3.2, cy0 + ch - 2.5, 1.1).fill({ color: BRASS_DK });
+    if (vArt.sub_cargo) {
+      const csp = new Sprite(vArt.sub_cargo);
+      csp.anchor.set(0.5, 0.15);
+      csp.position.set(cx0 + cw / 2, cy0 - 2);
+      csp.width = cw + 6;
+      csp.height = ch + 7;
+      this.cargoG.addChild(csp);
+    } else {
+      const c = new Graphics();
+      // Recessed hull shadow behind the cargo pod.
+      c.roundRect(cx0 - 1, cy0 - 2, cw + 2, ch + 3, 6).fill({ color: INK, alpha: 0.45 });
+      // Riveted gunmetal drum body.
+      c.roundRect(cx0, cy0, cw, ch, 6).fill({ color: IRON }).stroke({ color: INK, width: 1.5 });
+      c.roundRect(cx0 + 2, cy0 + 1.5, cw - 4, 4.5, 2.5).fill({ color: IRON_HI, alpha: 0.42 });
+      c.roundRect(cx0 + 2, cy0 + ch - 4.5, cw - 4, 3, 2).fill({ color: IRON_DARK, alpha: 0.65 });
+      // Tarnished-brass keel clamping straps with bolt heads.
+      for (const sx of [cx0 + 11, cx0 + cw - 17]) {
+        c.roundRect(sx, cy0 - 3, 6.5, ch + 5, 2).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.1 });
+        c.rect(sx + 1.2, cy0 - 2, 1.8, ch + 3).fill({ color: BRASS_HI, alpha: 0.65 });
+        c.circle(sx + 3.2, cy0 + 2.5, 1.1).fill({ color: BRASS_DK });
+        c.circle(sx + 3.2, cy0 + ch - 2.5, 1.1).fill({ color: BRASS_DK });
+      }
+      // Recessed side hatch seam & brass latch clasps.
+      c.roundRect(cx0 + 21, cy0 + 3, cw - 42, ch - 6, 2).stroke({ color: IRON_DARK, width: 1.1 });
+      c.rect(cx0 + cw / 2 - 4, cy0 + 5, 8, 5).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.8 });
+      rivets(c, cx0 + 22, cy0 + 2.2, cx0 + cw - 22, cy0 + 2.2, 4);
+      const cs = stencil('CARGO', cx0 + cw / 2, cy0 + ch - 3.6, 3.2);
+      this.stencils.push(cs);
+      this.cargoG.addChild(c, cs);
     }
-    // Recessed side hatch seam & brass latch clasps.
-    c.roundRect(cx0 + 21, cy0 + 3, cw - 42, ch - 6, 2).stroke({ color: IRON_DARK, width: 1.1 });
-    c.rect(cx0 + cw / 2 - 4, cy0 + 5, 8, 5).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.8 });
-    rivets(c, cx0 + 22, cy0 + 2.2, cx0 + cw - 22, cy0 + 2.2, 4);
-    const cs = stencil('CARGO', cx0 + cw / 2, cy0 + ch - 3.6, 3.2);
-    this.stencils.push(cs);
-    this.cargoG.addChild(c, cs);
     this.body.addChild(this.cargoG);
 
     // 2. Floodlights: twin vintage brass-bezel marine searchlight canisters above & below the bow dome.
@@ -572,14 +594,23 @@ export class Sub {
       [52, -35, 5.5],
       [84, 21, 5.2],
     ] as const) {
-      // Bolted iron mounting bracket.
-      f.roundRect(lx - 10, ly - rad * 0.75, 12, rad * 1.5, 2.5).fill({ color: IRON_DARK }).stroke({ color: INK, width: 1.2 });
-      // Tapered gunmetal lamp housing.
-      f.roundRect(lx - 4, ly - rad, 13, rad * 2, 3).fill({ color: IRON }).stroke({ color: INK, width: 1.3 });
-      f.rect(lx - 2, ly - rad + 1.2, 9, 2.2).fill({ color: IRON_HI, alpha: 0.55 });
-      // Tarnished-brass lens bezel ring & guard bars.
-      f.roundRect(lx + 7, ly - rad - 1, 4.5, rad * 2 + 2, 1.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.1 });
-      f.rect(lx + 8, ly - rad, 1.4, rad * 2).fill({ color: BRASS_HI, alpha: 0.7 });
+      if (vArt.sub_floodlight) {
+        const fsp = new Sprite(vArt.sub_floodlight);
+        fsp.anchor.set(0.45, 0.5);
+        fsp.position.set(lx, ly);
+        fsp.width = 24;
+        fsp.height = rad * 2.5;
+        this.lightsG.addChild(fsp);
+      } else {
+        // Bolted iron mounting bracket.
+        f.roundRect(lx - 10, ly - rad * 0.75, 12, rad * 1.5, 2.5).fill({ color: IRON_DARK }).stroke({ color: INK, width: 1.2 });
+        // Tapered gunmetal lamp housing.
+        f.roundRect(lx - 4, ly - rad, 13, rad * 2, 3).fill({ color: IRON }).stroke({ color: INK, width: 1.3 });
+        f.rect(lx - 2, ly - rad + 1.2, 9, 2.2).fill({ color: IRON_HI, alpha: 0.55 });
+        // Tarnished-brass lens bezel ring & guard bars.
+        f.roundRect(lx + 7, ly - rad - 1, 4.5, rad * 2 + 2, 1.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.1 });
+        f.rect(lx + 8, ly - rad, 1.4, rad * 2).fill({ color: BRASS_HI, alpha: 0.7 });
+      }
       this.floodLens.ellipse(lx + 11.5, ly, 2.4, rad * 0.78).fill({ color: 0xfff6d8 });
       this.floodHalo.ellipse(lx + 18, ly, 18, rad * 1.9).fill({ color: 0xffebb0, alpha: 0.65 });
     }
@@ -597,23 +628,53 @@ export class Sub {
     sh.circle(SHOULDER.x, SHOULDER.y, 2.6).fill({ color: IRON_DARK });
     sh.circle(SHOULDER.x - 1.4, SHOULDER.y - 1.4, 1.2).fill({ color: BRASS_HI, alpha: 0.8 });
     // Upper hydraulic boom segment.
-    const up = new Graphics();
-    up.roundRect(-3, -4.5, UPPER + 5, 9, 3.5).fill({ color: IRON }).stroke({ color: INK, width: 1.3 });
-    up.roundRect(-1, -3.5, UPPER + 1, 2.4, 1.2).fill({ color: IRON_HI, alpha: 0.5 });
-    // Parallel brass hydraulic actuator cylinder along the boom.
-    up.roundRect(4, 1.4, UPPER - 9, 3.4, 1.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.9 });
-    up.rect(6, 2.1, UPPER - 13, 1).fill({ color: BRASS_HI, alpha: 0.7 });
-    // Riveted brass elbow joint.
-    up.circle(UPPER, 0, 4.8).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.2 });
-    up.circle(UPPER, 0, 1.8).fill({ color: IRON_DARK });
-    this.upperG.addChild(up);
+    if (vArt.sub_arm_upper) {
+      const usp = new Sprite(vArt.sub_arm_upper);
+      usp.anchor.set(0.12, 0.45);
+      usp.width = UPPER + 10;
+      usp.height = 14;
+      this.upperG.addChild(usp);
+    } else {
+      const up = new Graphics();
+      up.roundRect(-3, -4.5, UPPER + 5, 9, 3.5).fill({ color: IRON }).stroke({ color: INK, width: 1.3 });
+      up.roundRect(-1, -3.5, UPPER + 1, 2.4, 1.2).fill({ color: IRON_HI, alpha: 0.5 });
+      up.roundRect(4, 1.4, UPPER - 9, 3.4, 1.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.9 });
+      up.rect(6, 2.1, UPPER - 13, 1).fill({ color: BRASS_HI, alpha: 0.7 });
+      up.circle(UPPER, 0, 4.8).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.2 });
+      up.circle(UPPER, 0, 1.8).fill({ color: IRON_DARK });
+      this.upperG.addChild(up);
+    }
     // Forearm piston segment.
-    const fo = new Graphics();
-    fo.roundRect(-2, -3.5, FORE + 3, 7, 2.8).fill({ color: IRON }).stroke({ color: INK, width: 1.2 });
-    fo.roundRect(0, -2.5, FORE - 1, 1.8, 0.9).fill({ color: IRON_HI, alpha: 0.48 });
-    fo.roundRect(3, 0.8, FORE - 7, 2.4, 1).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.8 });
-    fo.circle(0, 0, 2.2).fill({ color: IRON_DARK });
-    this.foreG.addChild(fo, this.claw);
+    if (vArt.sub_arm_fore) {
+      const fsp = new Sprite(vArt.sub_arm_fore);
+      fsp.anchor.set(0.08, 0.5);
+      fsp.width = FORE + 8;
+      fsp.height = 11;
+      this.foreG.addChild(fsp, this.claw);
+    } else {
+      const fo = new Graphics();
+      fo.roundRect(-2, -3.5, FORE + 3, 7, 2.8).fill({ color: IRON }).stroke({ color: INK, width: 1.2 });
+      fo.roundRect(0, -2.5, FORE - 1, 1.8, 0.9).fill({ color: IRON_HI, alpha: 0.48 });
+      fo.roundRect(3, 0.8, FORE - 7, 2.4, 1).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.8 });
+      fo.circle(0, 0, 2.2).fill({ color: IRON_DARK });
+      this.foreG.addChild(fo, this.claw);
+    }
+    if (vArt.sub_claw_jaw) {
+      const top = new Sprite(vArt.sub_claw_jaw);
+      top.anchor.set(0.12, 0.3);
+      top.width = 16;
+      top.height = 9;
+      top.position.set(2, -1);
+      const bot = new Sprite(vArt.sub_claw_jaw);
+      bot.anchor.set(0.12, 0.3);
+      bot.width = 16;
+      bot.height = 9;
+      bot.scale.y *= -1;
+      bot.position.set(2, 1);
+      this.clawTop = top;
+      this.clawBot = bot;
+      this.claw.addChild(top, bot);
+    }
     this.claw.position.set(FORE, 0);
     this.drawClaw(0);
     this.upperG.addChild(this.foreG);
@@ -624,11 +685,16 @@ export class Sub {
   }
 
   private drawClaw(open: number): void {
+    const a = 0.28 + open * 0.52;
+    if (this.clawTop && this.clawBot) {
+      this.clawTop.rotation = -a;
+      this.clawBot.rotation = a;
+      return;
+    }
     const g = this.claw.clear();
     // Brass wrist cuff & articulated curved bronze pincer jaws.
     g.roundRect(-3, -4.5, 7, 9, 2.2).fill({ color: 0xb59146 }).stroke({ color: 0x151b1e, width: 1.2 });
     g.circle(1, 0, 1.5).fill({ color: 0x20272a });
-    const a = 0.28 + open * 0.52;
     for (const s of [-1, 1]) {
       const x1 = 4 + Math.cos(a * s) * 8.5;
       const y1 = Math.sin(a * s) * 8.5;
@@ -728,74 +794,159 @@ export class Sub {
     const BRASS_HI = 0xe2c374;
     const INK = 0x151b1e;
 
+    const vArt = getPropArt().vehicles;
     // 1. Deep hull plating: riveted antique-brass armour plates bolted along the hull waist.
     const pl = this.platingG;
-    for (const [x0, w] of [[-76, 26], [-46, 28], [-14, 28], [18, 24]] as const) {
-      pl.roundRect(x0, -16, w, 17, 2.5).fill({ color: 0x866832, alpha: 0.82 }).stroke({ color: INK, width: 1.2 });
-      pl.roundRect(x0 + 1, -15, w - 2, 3, 1.2).fill({ color: BRASS_HI, alpha: 0.45 });
-      pl.roundRect(x0 + 1, -2.5, w - 2, 2.5, 1).fill({ color: 0x3c2c12, alpha: 0.5 });
-      rivets(pl, x0 + 3.5, -12, x0 + w - 3.5, -12, 3);
-      rivets(pl, x0 + 3.5, -3, x0 + w - 3.5, -3, 3);
+    if (vArt.sub_plating) {
+      const psp = new Sprite(vArt.sub_plating);
+      psp.anchor.set(0.5, 0.5);
+      psp.position.set(-18, -8);
+      psp.width = 122;
+      psp.height = 22;
+      pl.addChild(psp);
+    } else {
+      for (const [x0, w] of [[-76, 26], [-46, 28], [-14, 28], [18, 24]] as const) {
+        pl.roundRect(x0, -16, w, 17, 2.5).fill({ color: 0x866832, alpha: 0.82 }).stroke({ color: INK, width: 1.2 });
+        pl.roundRect(x0 + 1, -15, w - 2, 3, 1.2).fill({ color: BRASS_HI, alpha: 0.45 });
+        pl.roundRect(x0 + 1, -2.5, w - 2, 2.5, 1).fill({ color: 0x3c2c12, alpha: 0.5 });
+        rivets(pl, x0 + 3.5, -12, x0 + w - 3.5, -12, 3);
+        rivets(pl, x0 + 3.5, -3, x0 + w - 3.5, -3, 3);
+      }
     }
     // ...and after contact, pale Choir stone along the spine and keel, set with the Choir's colours.
     const ch = this.choirG;
-    ch.poly([-86, -22, -46, -34, 0, -33, 30, -28, 0, -29, -46, -30]).fill({ color: 0xc8cce0, alpha: 0.9 });
-    ch.poly([-56, 32, 0, 38, 56, 34, 0, 35]).fill({ color: 0xc8cce0, alpha: 0.9 });
+    if (vArt.sub_choir_trim) {
+      const csp = new Sprite(vArt.sub_choir_trim);
+      csp.anchor.set(0.5, 0.5);
+      csp.position.set(-28, -30);
+      csp.width = 120;
+      csp.height = 16;
+      ch.addChild(csp);
+    } else {
+      ch.poly([-86, -22, -46, -34, 0, -33, 30, -28, 0, -29, -46, -30]).fill({ color: 0xc8cce0, alpha: 0.9 });
+      ch.poly([-56, 32, 0, 38, 56, 34, 0, 35]).fill({ color: 0xc8cce0, alpha: 0.9 });
+    }
     for (const [x, y, c] of [[-56, -29, 0x5ff0ff], [-28, -31, 0xa27cff], [0, -31, 0xff5ad8], [-18, 35, 0x5ff0ff], [18, 35, 0xa27cff]] as const) {
       this.choirE.circle(x, y, 2.2).fill({ color: c, alpha: 0.95 });
       this.choirE.circle(x, y, 6).fill({ color: c, alpha: 0.25 });
     }
     // 2. Afterburner: riveted gunmetal & brass auxiliary hydro-jet turbine mounted above the stern thruster.
     const b = this.boosterG;
-    b.roundRect(HX0 + 2, -36, 32, 16, 6).fill({ color: IRON }).stroke({ color: INK, width: 1.4 });
-    b.roundRect(HX0 + 4, -34.5, 28, 4, 2).fill({ color: IRON_HI, alpha: 0.5 });
-    b.roundRect(HX0, -38, 6, 20, 2.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.2 });
-    b.rect(HX0 + 1.5, -36.5, 1.6, 17).fill({ color: BRASS_HI, alpha: 0.65 });
-    b.roundRect(HX0 + 20, -36, 4.5, 16, 1.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.9 });
-    b.ellipse(HX0 - 1, -28, 3.8, 7.5).fill({ color: 0x0a0e10 });
+    if (vArt.sub_booster) {
+      const bsp = new Sprite(vArt.sub_booster);
+      bsp.anchor.set(0.5, 0.5);
+      bsp.position.set(HX0 + 18, -28);
+      bsp.width = 38;
+      bsp.height = 20;
+      b.addChild(bsp);
+    } else {
+      b.roundRect(HX0 + 2, -36, 32, 16, 6).fill({ color: IRON }).stroke({ color: INK, width: 1.4 });
+      b.roundRect(HX0 + 4, -34.5, 28, 4, 2).fill({ color: IRON_HI, alpha: 0.5 });
+      b.roundRect(HX0, -38, 6, 20, 2.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.2 });
+      b.rect(HX0 + 1.5, -36.5, 1.6, 17).fill({ color: BRASS_HI, alpha: 0.65 });
+      b.roundRect(HX0 + 20, -36, 4.5, 16, 1.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.9 });
+      b.ellipse(HX0 - 1, -28, 3.8, 7.5).fill({ color: 0x0a0e10 });
+    }
     this.boosterE.ellipse(HX0 - 1, -28, 2.8, 6).stroke({ color: PAL.lime, width: 1.8 });
     // 3. Ballast trim pod: twin riveted brass-banded pressure cylinders tucked under the lower keel.
     const bl = this.ballastG;
     for (const x0 of [-68, -4]) {
-      bl.roundRect(x0, HY1 + 15, 48, 11, 5.5).fill({ color: IRON }).stroke({ color: INK, width: 1.3 });
-      bl.roundRect(x0 + 2, HY1 + 16.5, 44, 3, 1.5).fill({ color: IRON_HI, alpha: 0.45 });
-      for (const sx of [x0 + 9, x0 + 36]) {
-        bl.roundRect(sx, HY1 + 13.5, 4, 14, 1.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.9 });
+      if (vArt.sub_ballast) {
+        const blsp = new Sprite(vArt.sub_ballast);
+        blsp.anchor.set(0.5, 0.5);
+        blsp.position.set(x0 + 24, HY1 + 20.5);
+        blsp.width = 50;
+        blsp.height = 15;
+        bl.addChild(blsp);
+      } else {
+        bl.roundRect(x0, HY1 + 15, 48, 11, 5.5).fill({ color: IRON }).stroke({ color: INK, width: 1.3 });
+        bl.roundRect(x0 + 2, HY1 + 16.5, 44, 3, 1.5).fill({ color: IRON_HI, alpha: 0.45 });
+        for (const sx of [x0 + 9, x0 + 36]) {
+          bl.roundRect(sx, HY1 + 13.5, 4, 14, 1.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.9 });
+        }
+        bl.roundRect(x0 + 20, HY1 + 17.5, 8, 5.5, 1.5).fill({ color: 0x9e3e2c }).stroke({ color: INK, width: 0.8 });
       }
-      bl.roundRect(x0 + 20, HY1 + 17.5, 8, 5.5, 1.5).fill({ color: 0x9e3e2c }).stroke({ color: INK, width: 0.8 });
     }
     // 4. Tractor beam: heavy brass-ringed parabolic emitter bell under the bow chin.
     const tr = this.tractorG;
-    tr.roundRect(76, 17, 22, 13, 4.5).fill({ color: IRON }).stroke({ color: INK, width: 1.3 });
-    tr.roundRect(92, 15.5, 6, 16, 2).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.1 });
-    tr.circle(99, 23.5, 5.5).fill({ color: IRON_DARK }).stroke({ color: BRASS_M, width: 1.6 });
+    if (vArt.sub_tractor) {
+      const tsp = new Sprite(vArt.sub_tractor);
+      tsp.anchor.set(0.5, 0.5);
+      tsp.position.set(88, 23.5);
+      tsp.width = 30;
+      tsp.height = 20;
+      tr.addChild(tsp);
+    } else {
+      tr.roundRect(76, 17, 22, 13, 4.5).fill({ color: IRON }).stroke({ color: INK, width: 1.3 });
+      tr.roundRect(92, 15.5, 6, 16, 2).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.1 });
+      tr.circle(99, 23.5, 5.5).fill({ color: IRON_DARK }).stroke({ color: BRASS_M, width: 1.6 });
+    }
     this.tractorE.circle(99, 23.5, 3.6).fill({ color: PAL.lime });
     this.tractorE.circle(99, 23.5, 8.5).fill({ color: PAL.lime, alpha: 0.3 });
     // 5. Sonar dome: vintage brass-caged glass bathysphere turret on the upper rear hull.
     const d = this.domeG;
-    d.roundRect(-52, HY0 - 15, 28, 7, 2.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.3 });
-    d.rect(-50, HY0 - 14, 24, 2).fill({ color: BRASS_HI, alpha: 0.6 });
-    d.moveTo(-49, HY0 - 14).arc(-38, HY0 - 14, 11, Math.PI, 0).closePath().fill({ color: 0x102224, alpha: 0.92 });
-    d.moveTo(-49, HY0 - 14).arc(-38, HY0 - 14, 11, Math.PI, 0).stroke({ color: BRASS_M, width: 1.8 });
-    d.moveTo(-38, HY0 - 25).lineTo(-38, HY0 - 14).stroke({ color: BRASS_M, width: 1.2, alpha: 0.8 });
+    if (vArt.sub_sonar_dome) {
+      const dsp = new Sprite(vArt.sub_sonar_dome);
+      dsp.anchor.set(0.5, 0.85);
+      dsp.position.set(-38, HY0 - 8);
+      dsp.width = 32;
+      dsp.height = 22;
+      d.addChild(dsp);
+    } else {
+      d.roundRect(-52, HY0 - 15, 28, 7, 2.5).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.3 });
+      d.rect(-50, HY0 - 14, 24, 2).fill({ color: BRASS_HI, alpha: 0.6 });
+      d.moveTo(-49, HY0 - 14).arc(-38, HY0 - 14, 11, Math.PI, 0).closePath().fill({ color: 0x102224, alpha: 0.92 });
+      d.moveTo(-49, HY0 - 14).arc(-38, HY0 - 14, 11, Math.PI, 0).stroke({ color: BRASS_M, width: 1.8 });
+      d.moveTo(-38, HY0 - 25).lineTo(-38, HY0 - 14).stroke({ color: BRASS_M, width: 1.2, alpha: 0.8 });
+    }
     // 6. Habitat pod: riveted steel & brass dorsal observation cabin with warm brass-rimmed portholes.
     const h = this.habitatG;
-    h.roundRect(-82, HY0 - 27, 54, 21, 8).fill({ color: IRON }).stroke({ color: INK, width: 1.5 });
-    h.roundRect(-80, HY0 - 25.5, 50, 5, 2.5).fill({ color: IRON_HI, alpha: 0.42 });
-    h.roundRect(-57, HY0 - 27, 4, 21, 1).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.9 });
-    rivets(h, -76, HY0 - 23, -34, HY0 - 23, 5);
+    if (vArt.sub_habitat) {
+      const hsp = new Sprite(vArt.sub_habitat);
+      hsp.anchor.set(0.5, 0.92);
+      hsp.position.set(-55, HY0 - 5);
+      hsp.width = 58;
+      hsp.height = 26;
+      h.addChild(hsp);
+    } else {
+      h.roundRect(-82, HY0 - 27, 54, 21, 8).fill({ color: IRON }).stroke({ color: INK, width: 1.5 });
+      h.roundRect(-80, HY0 - 25.5, 50, 5, 2.5).fill({ color: IRON_HI, alpha: 0.42 });
+      h.roundRect(-57, HY0 - 27, 4, 21, 1).fill({ color: BRASS_M }).stroke({ color: INK, width: 0.9 });
+      rivets(h, -76, HY0 - 23, -34, HY0 - 23, 5);
+      for (const px of [-70, -42]) {
+        h.circle(px, HY0 - 16, 5.4).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.2 });
+        h.circle(px, HY0 - 16, 3.4).fill({ color: 0x0c1012 });
+      }
+    }
     for (const px of [-70, -42]) {
-      h.circle(px, HY0 - 16, 5.4).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.2 });
-      h.circle(px, HY0 - 16, 3.4).fill({ color: 0x0c1012 });
       this.habitatE.circle(px, HY0 - 16, 3).fill({ color: 0xffd98a, alpha: 0.92 });
     }
     // 7. Mineral drill nose: forged gunmetal & brass spiral auger drill head bolted to the lower bow.
     const dr = this.drillG;
-    dr.roundRect(HX1 - 8, -8, 12, 26, 3.5).fill({ color: IRON_DARK }).stroke({ color: INK, width: 1.4 });
-    dr.roundRect(HX1 - 3, -9, 6, 28, 2).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.2 });
-    dr.rect(HX1 - 1.5, -7.5, 1.8, 25).fill({ color: BRASS_HI, alpha: 0.65 });
-    dr.poly([HX1 + 3, -6.5, HX1 + 42, 5, HX1 + 3, 16.5]).fill({ color: 0x5c686e }).stroke({ color: INK, width: 1.4 });
-    dr.poly([HX1 + 3, -6.5, HX1 + 42, 5, HX1 + 10, 2]).fill({ color: 0x9aa6ac, alpha: 0.55 });
+    if (vArt.sub_drill_base) {
+      const dbsp = new Sprite(vArt.sub_drill_base);
+      dbsp.anchor.set(0.5, 0.5);
+      dbsp.position.set(HX1 - 2, 5);
+      dbsp.width = 18;
+      dbsp.height = 28;
+      dr.addChild(dbsp);
+    } else {
+      dr.roundRect(HX1 - 8, -8, 12, 26, 3.5).fill({ color: IRON_DARK }).stroke({ color: INK, width: 1.4 });
+      dr.roundRect(HX1 - 3, -9, 6, 28, 2).fill({ color: BRASS_M }).stroke({ color: INK, width: 1.2 });
+      dr.rect(HX1 - 1.5, -7.5, 1.8, 25).fill({ color: BRASS_HI, alpha: 0.65 });
+    }
+    if (vArt.sub_drill_bit) {
+      const bit = new Sprite(vArt.sub_drill_bit);
+      bit.anchor.set(0.04, 0.5);
+      bit.position.set(HX1 + 3, 5);
+      bit.width = 42;
+      bit.height = 23;
+      this.drillBitSpr = bit;
+      dr.addChild(bit);
+    } else {
+      dr.poly([HX1 + 3, -6.5, HX1 + 42, 5, HX1 + 3, 16.5]).fill({ color: 0x5c686e }).stroke({ color: INK, width: 1.4 });
+      dr.poly([HX1 + 3, -6.5, HX1 + 42, 5, HX1 + 10, 2]).fill({ color: 0x9aa6ac, alpha: 0.55 });
+    }
     dr.addChild(this.drillSpin);
     this.body.addChild(pl, ch, b, bl, tr, d, h, dr);
     this.eBody.addChild(this.choirE, this.boosterE, this.tractorE, this.domeE, this.habitatE);
@@ -1180,6 +1331,11 @@ export class Sub {
     this.upperG.rotation = this.armAngles.upper;
     this.foreG.rotation = this.armAngles.fore;
     if (o.reach) this.drawClaw(open);
+    if (this.drillBitSpr) {
+      const spin = this.drilling ? Math.sin(this.time * 42) : 0;
+      this.drillBitSpr.position.set(HX1 + 3 + (this.drilling ? Math.sin(this.time * 60) * 1.4 : 0), 5);
+      this.drillBitSpr.height = 23 * (1 + spin * 0.08);
+    }
   }
   private propAngle = 0;
   private burn = 0;

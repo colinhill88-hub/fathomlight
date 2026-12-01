@@ -294,21 +294,51 @@ export class Drone {
     pg.circle(-3, 16.5, 1.6).fill({ color: 0x9f8d66 });
     pg.circle(2.5, 17.5, 1.9).fill({ color: 0x6a5a4c });
     this.cradleG.visible = this.pouchG.visible = false;
-    const painted = getPropArt().vehicles.drone;
+    const vArt = getPropArt().vehicles;
+    const painted = vArt.drone;
     if (painted) {
       const spr = new Sprite(painted);
       spr.anchor.set(0.5, 0.5);
       const sc = 44 / Math.max(1, painted.width);
       spr.scale.set(sc);
       spr.position.set(0, -1);
-      this.armUpper.alpha = 0.01;
+      if (vArt.drone_arm) {
+        this.armUpper.removeChildren();
+        const asp = new Sprite(vArt.drone_arm);
+        asp.anchor.set(0.12, 0.5);
+        asp.width = 16;
+        asp.height = 8;
+        this.armUpper.addChild(asp, this.armFore);
+        this.armFore.removeChildren();
+        this.armUpper.alpha = 1;
+      } else {
+        this.armUpper.alpha = 0.01;
+      }
       // Cute tarnished-brass spring bobble antenna mounted cleanly on top of his dome.
       this.antenna.clear();
-      this.antenna.moveTo(0, 0).lineTo(0, -7.5).stroke({ color: 0x262015, width: 2.2, cap: 'round' });
-      this.antenna.moveTo(0, 0).lineTo(0, -7.5).stroke({ color: 0xb6944e, width: 1.1, cap: 'round' });
-      this.antenna.circle(0, -8.4, 2.2).fill({ color: 0xcba85c }).stroke({ color: 0x262015, width: 1.0 });
-      this.antenna.circle(-0.5, -9.0, 0.7).fill({ color: 0xf4e0a0, alpha: 0.85 });
+      if (vArt.drone_antenna) {
+        const antSpr = new Sprite(vArt.drone_antenna);
+        antSpr.anchor.set(0.5, 0.95);
+        antSpr.width = 7;
+        antSpr.height = 12;
+        this.antenna.addChild(antSpr);
+      } else {
+        this.antenna.moveTo(0, 0).lineTo(0, -7.5).stroke({ color: 0x262015, width: 2.2, cap: 'round' });
+        this.antenna.moveTo(0, 0).lineTo(0, -7.5).stroke({ color: 0xb6944e, width: 1.1, cap: 'round' });
+        this.antenna.circle(0, -8.4, 2.2).fill({ color: 0xcba85c }).stroke({ color: 0x262015, width: 1.0 });
+        this.antenna.circle(-0.5, -9.0, 0.7).fill({ color: 0xf4e0a0, alpha: 0.85 });
+      }
       this.antenna.position.set(1.5, -10.8);
+      if (vArt.drone_cradle) {
+        this.cradleG.clear();
+        this.pouchG.clear();
+        const csp = new Sprite(vArt.drone_cradle);
+        csp.anchor.set(0.5, 0.12);
+        csp.position.set(0, 8.5);
+        csp.width = 24;
+        csp.height = 17;
+        this.pouchG.addChild(csp);
+      }
       // Spinning brass rear propeller sits right on the rear thruster port.
       this.propG.position.set(-20.5, -1);
       this.body.addChild(this.propG, this.antenna, this.armUpper, this.pouchG, this.cradleG, spr);

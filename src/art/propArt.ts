@@ -10,11 +10,18 @@ import { keyOutWhiteAndCrop, loadImage } from './creatureArt';
  * Supports `.webp`, `.jpg`, and `.png`. Missing files or `?art=procedural` fall
  * back cleanly to the code-drawn art.
  */
-export type VehicleArtKey = 'sub' | 'drone' | 'buoy' | 'buoy_anchor';
+export type VehicleArtKey =
+  | 'sub' | 'drone' | 'buoy' | 'buoy_anchor'
+  | 'sub_hatch' | 'sub_cargo' | 'sub_floodlight' | 'sub_arm_upper' | 'sub_arm_fore' | 'sub_claw_jaw'
+  | 'sub_booster' | 'sub_ballast' | 'sub_tractor' | 'sub_sonar_dome' | 'sub_habitat'
+  | 'sub_drill_base' | 'sub_drill_bit' | 'sub_plating' | 'sub_choir_trim'
+  | 'drone_antenna' | 'drone_cradle' | 'drone_arm';
 export type BaseArtKey =
   | 'dome' | 'dock' | 'bedroom' | 'lab' | 'workshop' | 'nursery' | 'turbine' | 'portal'
   | 'corridor' | 'junction' | 'storage' | 'thermal' | 'hatch' | 'farm' | 'revive' | 'signal'
-  | 'filter' | 'feeder' | 'press' | 'sorter' | 'recomp' | 'crane' | 'lantern' | 'works';
+  | 'filter' | 'feeder' | 'press' | 'sorter' | 'recomp' | 'crane' | 'lantern' | 'works'
+  | 'turbine_rotor' | 'filter_rotor' | 'pier_column' | 'pier_foot' | 'pier_girder'
+  | 'dock_pillar' | 'dock_annex' | 'dock_clamp';
 export type FoeArtKey = 'tick' | 'drone' | 'keeper';
 export type KestrelArtKey =
   | 'head' | 'torso' | 'chest' | 'pelvis' | 'pack' | 'pack_single' | 'pack_quad'
@@ -80,7 +87,7 @@ function findUrl(globMap: Record<string, string>, prefix: string, key: string): 
  * there as holes (it punched dark gashes in the pale sanctum and shallows shelves, panes out of
  * the revive dome, a hole in the jar and specks in the lantern's nacre ring; art audit, Nov 28, 2026).
  */
-const KEEP_PALE = new Set(['kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows', 'base/revive']);
+const KEEP_PALE = new Set(['kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows', 'base/revive', 'vehicles/sub_choir_trim']);
 /** Only large pockets are background here (the lantern's open centre, not the specks in its nacre; the filter vat's frame, not a pale patch in its glass). */
 const BIG_POCKETS_ONLY: Record<string, number> = { 'base/lantern': 400, 'interior/filter_vat': 4000 };
 
@@ -155,11 +162,19 @@ const KESTREL_KEYS: readonly KestrelArtKey[] = [
   'rivet', 'rivet_bolt', 'dart', 'stun_dart', 'flare', 'resonator', 'magboots', 'satchel',
   'lamp', 'hose',
 ];
-const VEHICLE_KEYS: readonly VehicleArtKey[] = ['sub', 'drone', 'buoy', 'buoy_anchor'];
+const VEHICLE_KEYS: readonly VehicleArtKey[] = [
+  'sub', 'drone', 'buoy', 'buoy_anchor',
+  'sub_hatch', 'sub_cargo', 'sub_floodlight', 'sub_arm_upper', 'sub_arm_fore', 'sub_claw_jaw',
+  'sub_booster', 'sub_ballast', 'sub_tractor', 'sub_sonar_dome', 'sub_habitat',
+  'sub_drill_base', 'sub_drill_bit', 'sub_plating', 'sub_choir_trim',
+  'drone_antenna', 'drone_cradle', 'drone_arm',
+];
 const BASE_KEYS: readonly BaseArtKey[] = [
   'dome', 'dock', 'bedroom', 'lab', 'workshop', 'nursery', 'turbine', 'portal',
   'corridor', 'junction', 'storage', 'thermal', 'hatch', 'farm', 'revive', 'signal',
   'filter', 'feeder', 'press', 'sorter', 'recomp', 'crane', 'lantern', 'works',
+  'turbine_rotor', 'filter_rotor', 'pier_column', 'pier_foot', 'pier_girder',
+  'dock_pillar', 'dock_annex', 'dock_clamp',
 ];
 const WRECK_KEYS: readonly WreckArtKey[] = ['fulmar', 'corvina', 'barge', 'trawler'];
 const INTERIOR_KEYS: readonly InteriorArtKey[] = [
