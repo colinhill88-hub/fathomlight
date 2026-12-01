@@ -1,4 +1,5 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, Sprite } from 'pixi.js';
+import { getPropArt } from '../art/propArt';
 
 /**
  * The Echo whorl (milestone 5): a thumb-sized spiral of pale nacre with slow
@@ -78,7 +79,16 @@ export class WhorlArt {
   private phase = Math.random() * 6;
 
   constructor(s = 1) {
-    drawWhorlShell(this.shell, s);
+    const tex = getPropArt().landmarks.whorl;
+    if (tex) {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.width = 22 * s;
+      sp.height = 22 * s;
+      this.shell.addChild(sp);
+    } else {
+      drawWhorlShell(this.shell, s);
+    }
     drawWhorlLight(this.thread, s);
     drawWhorlHalo(this.halo, s);
     this.light.addChild(this.thread, this.ring);

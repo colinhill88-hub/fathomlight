@@ -374,25 +374,35 @@ export class TrenchScenery {
     }
 
     // ---- The vent field: mineral chimneys, glowing cracks, scalding plumes ----
+    const ventTex = getPropArt().landmarks.trench_vent;
     for (const [i, v] of TR_VENTS.entries()) {
       const g = dg(v.x);
       const y = gy(v.x) + 4;
       const w = 22 + (v.h % 3) * 4;
-      const pts: number[] = [];
-      for (let k = 0; k <= 10; k++) {
-        const f = k / 10;
-        pts.push(v.x - w * (1 - f * 0.55) + Math.sin(k * 2.1 + i) * 4, y - v.h * f);
+      if (ventTex) {
+        const vsp = new Sprite(ventTex);
+        vsp.anchor.set(0.5, 0.94);
+        vsp.position.set(v.x, y + 6);
+        vsp.width = w * 3.1;
+        vsp.height = v.h + 18;
+        g.addChild(vsp);
+      } else {
+        const pts: number[] = [];
+        for (let k = 0; k <= 10; k++) {
+          const f = k / 10;
+          pts.push(v.x - w * (1 - f * 0.55) + Math.sin(k * 2.1 + i) * 4, y - v.h * f);
+        }
+        for (let k = 10; k >= 0; k--) {
+          const f = k / 10;
+          pts.push(v.x + w * (1 - f * 0.55) + Math.sin(k * 1.7 + i) * 4, y - v.h * f);
+        }
+        g.poly(pts).fill({ color: 0x2e2a28 });
+        const mineral = art?.materials.silt;
+        if (mineral) g.poly(pts).fill(materialFill(mineral, 0x2e2a28, 0.57, 165, 190));
+        for (let k = 0; k < 7; k++) dab(g, v.x + R(-w * 0.6, w * 0.6), y - R(0, v.h), R(4, 10), R(4, 8), this.rand() < 0.5 ? 0x4a3e34 : 0x1e1a18, 0.6);
+        // Little side spires.
+        for (const s of [-1, 1]) g.poly([v.x + s * w * 0.8, y, v.x + s * w * 1.2, y - v.h * 0.35, v.x + s * w * 0.4, y - v.h * 0.2]).fill({ color: 0x3a322c });
       }
-      for (let k = 10; k >= 0; k--) {
-        const f = k / 10;
-        pts.push(v.x + w * (1 - f * 0.55) + Math.sin(k * 1.7 + i) * 4, y - v.h * f);
-      }
-      g.poly(pts).fill({ color: 0x2e2a28 });
-      const mineral = art?.materials.silt;
-      if (mineral) g.poly(pts).fill(materialFill(mineral, 0x2e2a28, 0.57, 165, 190));
-      for (let k = 0; k < 7; k++) dab(g, v.x + R(-w * 0.6, w * 0.6), y - R(0, v.h), R(4, 10), R(4, 8), this.rand() < 0.5 ? 0x4a3e34 : 0x1e1a18, 0.6);
-      // Little side spires.
-      for (const s of [-1, 1]) g.poly([v.x + s * w * 0.8, y, v.x + s * w * 1.2, y - v.h * 0.35, v.x + s * w * 0.4, y - v.h * 0.2]).fill({ color: 0x3a322c });
       // Glowing cracks (warm orange), drawn unlit.
       const core = new Graphics();
       for (let k = 0; k < 4; k++) {

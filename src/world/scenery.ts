@@ -467,32 +467,38 @@ function drawCave(g: Graphics, dark: Graphics, stone?: Texture): void {
 
 /** Branching coral, grown from a seed so every reef looks different. */
 function drawCoral(g: Graphics | undefined, x: number, y: number, color: number, size: number): void {
+  const tex = g ? getPropArt().landmarks.plant_coral : undefined;
+  const drawG = tex ? undefined : g;
   const branch = (bx: number, by: number, angle: number, len: number, w: number, depth: number) => {
     const ex = bx + Math.cos(angle) * len;
     const ey = by + Math.sin(angle) * len;
-    g?.moveTo(bx, by)
+    drawG?.moveTo(bx, by)
       .quadraticCurveTo(bx + Math.cos(angle + 0.3) * len * 0.5, by + Math.sin(angle + 0.3) * len * 0.5, ex, ey)
       .stroke({ color, width: w, cap: 'round' });
     if (depth > 0) {
       const n = rand() < 0.5 ? 2 : 3;
       for (let i = 0; i < n; i++) branch(ex, ey, angle + R(-0.7, 0.7), len * R(0.55, 0.8), w * 0.72, depth - 1);
     } else {
-      g?.circle(ex, ey, w * 0.7).fill({ color: 0xffffff, alpha: 0.25 });
+      drawG?.circle(ex, ey, w * 0.7).fill({ color: 0xffffff, alpha: 0.25 });
     }
   };
   for (let i = 0; i < 3; i++) branch(x + R(-6, 6), y + 4, -Math.PI / 2 + R(-0.6, 0.6), 22 * size, 7 * size, 3);
+  if (g && tex) addReefSprite(g, tex, x, y + 4, 68 * size);
 }
 
 function drawFan(g: Graphics | undefined, x: number, y: number, color: number, size: number): void {
+  const tex = g ? getPropArt().landmarks.sea_fan : undefined;
+  const drawG = tex ? undefined : g;
   for (let i = 0; i < 18; i++) {
     const a = -Math.PI / 2 + R(-0.9, 0.9);
     const l = R(26, 46) * size;
     const controlX = x + Math.cos(a) * l * 0.4 + R(-6, 6);
     const controlY = y + Math.sin(a) * l * 0.6;
-    g?.moveTo(x, y)
+    drawG?.moveTo(x, y)
       .quadraticCurveTo(controlX, controlY, x + Math.cos(a) * l, y + Math.sin(a) * l)
       .stroke({ color, width: 1.6 * size, alpha: 0.85, cap: 'round' });
   }
+  if (g && tex) addReefSprite(g, tex, x, y + 2, 64 * size);
 }
 
 function addReefSprite(layer: Container, texture: Texture, x: number, y: number, size: number): void {

@@ -1,4 +1,5 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { getPropArt } from '../art/propArt';
 import { mulberry32 } from '../rng';
 import { baseWaveHeight, weatherAt } from '../fx/surfaceMotion';
 
@@ -256,7 +257,7 @@ interface RainSplash {
 
 interface Gull {
   root: Container;
-  body: Graphics;
+  body: Container;
   farInner: Container;
   farOuter: Container;
   nearInner: Container;
@@ -276,10 +277,24 @@ interface Gull {
 /** Build an articulated 2-segment coastal Seagull rig (body + far & near hinged wings with black primary tips). */
 function buildGull(): Omit<Gull, 'wx' | 'baseY' | 'vx' | 'scale' | 'phase' | 'flapRate' | 'glideCycle' | 'swoopPhase'> {
   const root = new Container();
+  const skyArt = getPropArt().sky;
+  const bodyTex = skyArt.gull_body;
+  const wingTex = skyArt.gull_wing;
 
   const makeWing = (far: boolean): { inner: Container; outer: Container } => {
     const inner = new Container();
     inner.position.set(far ? 2 : 0, far ? -2.2 : -1.2);
+    const outer = new Container();
+    outer.position.set(12.2, -0.4);
+    if (bodyTex && wingTex) {
+      const wsp = new Sprite(wingTex);
+      wsp.anchor.set(0.84, 0.84);
+      wsp.width = 28;
+      wsp.height = 17;
+      if (far) wsp.tint = 0xc8d4de;
+      inner.addChild(wsp, outer);
+      return { inner, outer };
+    }
     const ig = new Graphics();
     const mantle = far ? 0xa5b4bf : 0xc6d3dc;
     const edge = far ? 0x627380 : 0x7c8f9c;
@@ -295,8 +310,6 @@ function buildGull(): Omit<Gull, 'wx' | 'baseY' | 'vx' | 'scale' | 'phase' | 'fl
     inner.addChild(ig);
 
     // Outer primary wingtip (wrist to tip) with crisp charcoal-black wingtip feathers.
-    const outer = new Container();
-    outer.position.set(12.2, -0.4);
     const og = new Graphics();
     og.moveTo(-1, -1.6)
       .quadraticCurveTo(7, -2.8, 15.5, 0.2)
@@ -320,26 +333,36 @@ function buildGull(): Omit<Gull, 'wx' | 'baseY' | 'vx' | 'scale' | 'phase' | 'fl
   const near = makeWing(false);
 
   // Sleek coastal gull body: white belly, soft slate back, fanned tail, yellow beak.
-  const body = new Graphics();
-  // Tail fan.
-  body.poly([-9, -0.5, -17.5, -2.5, -16.5, 1.6, -9, 1.4]).fill({ color: 0xf4f7f8 });
-  body.moveTo(-15.5, -1.6).lineTo(-15, 1.2).stroke({ color: 0x262e34, width: 1.2, alpha: 0.85 });
-  // Torso & head.
-  body.moveTo(-10, 0)
-    .quadraticCurveTo(-2, -4.4, 7.5, -2.6)
-    .quadraticCurveTo(12.5, -3.4, 14.5, -1.2)
-    .quadraticCurveTo(12.5, 1.8, 7.5, 2.4)
-    .quadraticCurveTo(-1, 3.8, -10, 1.2)
-    .closePath()
-    .fill({ color: 0xf6f8f8 });
-  // Slate mantle cap along the back.
-  body.moveTo(-8, -0.6).quadraticCurveTo(0, -4.2, 7, -2.4).quadraticCurveTo(0, -1.2, -8, -0.6).fill({ color: 0xb9c7d1, alpha: 0.85 });
-  // Subtle belly shadow.
-  body.moveTo(-6, 1.6).quadraticCurveTo(1, 3.4, 8, 1.8).stroke({ color: 0xc2ced6, width: 1.1, alpha: 0.65 });
-  // Hooked golden-yellow gull beak & dark eye.
-  body.poly([14, -1.6, 18.8, -0.6, 17.8, 0.7, 13.8, 0.4]).fill({ color: 0xe6b43c });
-  body.circle(16.6, 0.2, 0.65).fill({ color: 0xc84430 });
-  body.circle(12.2, -1.3, 0.85).fill({ color: 0x161c20 });
+  let body: Container;
+  if (bodyTex && wingTex) {
+    const bsp = new Sprite(bodyTex);
+    bsp.anchor.set(0.5, 0.5);
+    bsp.width = 36;
+    bsp.height = 14;
+    body = bsp;
+  } else {
+    const bg = new Graphics();
+    // Tail fan.
+    bg.poly([-9, -0.5, -17.5, -2.5, -16.5, 1.6, -9, 1.4]).fill({ color: 0xf4f7f8 });
+    bg.moveTo(-15.5, -1.6).lineTo(-15, 1.2).stroke({ color: 0x262e34, width: 1.2, alpha: 0.85 });
+    // Torso & head.
+    bg.moveTo(-10, 0)
+      .quadraticCurveTo(-2, -4.4, 7.5, -2.6)
+      .quadraticCurveTo(12.5, -3.4, 14.5, -1.2)
+      .quadraticCurveTo(12.5, 1.8, 7.5, 2.4)
+      .quadraticCurveTo(-1, 3.8, -10, 1.2)
+      .closePath()
+      .fill({ color: 0xf6f8f8 });
+    // Slate mantle cap along the back.
+    bg.moveTo(-8, -0.6).quadraticCurveTo(0, -4.2, 7, -2.4).quadraticCurveTo(0, -1.2, -8, -0.6).fill({ color: 0xb9c7d1, alpha: 0.85 });
+    // Subtle belly shadow.
+    bg.moveTo(-6, 1.6).quadraticCurveTo(1, 3.4, 8, 1.8).stroke({ color: 0xc2ced6, width: 1.1, alpha: 0.65 });
+    // Hooked golden-yellow gull beak & dark eye.
+    bg.poly([14, -1.6, 18.8, -0.6, 17.8, 0.7, 13.8, 0.4]).fill({ color: 0xe6b43c });
+    bg.circle(16.6, 0.2, 0.65).fill({ color: 0xc84430 });
+    bg.circle(12.2, -1.3, 0.85).fill({ color: 0x161c20 });
+    body = bg;
+  }
 
   root.addChild(far.inner, body, near.inner);
   return { root, body, farInner: far.inner, farOuter: far.outer, nearInner: near.inner, nearOuter: near.outer };
@@ -351,6 +374,8 @@ export class SkyLife {
   private readonly sunRays: Sprite;
   private readonly sunDisc: Sprite;
   private readonly moonDisc: Sprite;
+  private readonly paintedSun: boolean;
+  private readonly paintedMoon: boolean;
   private readonly starFx = new Graphics();
   private readonly ufoSprite: Sprite;
   private readonly gullLayer = new Container();
@@ -366,16 +391,19 @@ export class SkyLife {
   };
 
   constructor() {
+    const skyArt = getPropArt().sky;
     const sunTex = makeSunTextures();
     this.sunRays = new Sprite(sunTex.rays);
     this.sunRays.anchor.set(0.5);
-    this.sunDisc = new Sprite(sunTex.disc);
+    this.paintedSun = Boolean(skyArt.sun);
+    this.paintedMoon = Boolean(skyArt.moon);
+    this.sunDisc = new Sprite(skyArt.sun ?? sunTex.disc);
     this.sunDisc.anchor.set(0.5);
 
-    this.moonDisc = new Sprite(makeMoonTexture());
+    this.moonDisc = new Sprite(skyArt.moon ?? makeMoonTexture());
     this.moonDisc.anchor.set(0.5);
 
-    this.ufoSprite = new Sprite(makeUfoTexture());
+    this.ufoSprite = new Sprite(skyArt.ufo ?? makeUfoTexture());
     this.ufoSprite.anchor.set(0.5);
     this.ufoSprite.visible = false;
 
@@ -440,7 +468,8 @@ export class SkyLife {
     this.sunDisc.visible = this.sunRays.visible = sunVis > 0.01;
     if (this.sunDisc.visible) {
       this.sunDisc.position.set(sunScreenX, sunScreenY);
-      this.sunDisc.width = this.sunDisc.height = sunSize;
+      const discScale = this.paintedSun ? 0.42 : 1;
+      this.sunDisc.width = this.sunDisc.height = sunSize * discScale;
       this.sunDisc.alpha = sunVis;
       this.sunDisc.tint = lerpRgb([255, 250, 232], [255, 198, 130], duskAmt * 0.85);
 
@@ -462,7 +491,8 @@ export class SkyLife {
     this.moonDisc.visible = moonVis > 0.01;
     if (this.moonDisc.visible) {
       this.moonDisc.position.set(moonScreenX, moonScreenY);
-      this.moonDisc.width = this.moonDisc.height = moonSize;
+      const moonScale = this.paintedMoon ? 0.5 : 1;
+      this.moonDisc.width = this.moonDisc.height = moonSize * moonScale;
       this.moonDisc.alpha = moonVis * 0.96;
     }
 

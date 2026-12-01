@@ -209,6 +209,7 @@ export class Sub {
   private faceAnim = 1;
   private time = 0;
   private prop = new Graphics();
+  private propSpr?: Sprite;
   private wakeG = new Graphics();
   private wakeClock = 0;
   private wakePuffs: { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number; silt: boolean }[] = [];
@@ -272,6 +273,16 @@ export class Sub {
       const sc = 248 / Math.max(1, painted.width);
       spr.scale.set(sc);
       spr.position.set(0, -4);
+      const propTex = getPropArt().vehicles.sub_prop;
+      if (propTex) {
+        const psp = new Sprite(propTex);
+        psp.anchor.set(0.82, 0.5);
+        psp.position.set(-118, -2);
+        psp.width = 24;
+        psp.height = 34;
+        this.propSpr = psp;
+        this.prop.addChild(psp);
+      }
       this.body.addChild(this.prop, spr);
       // Mount the real painted Kestrel (head + torso) strictly masked inside the glass nose canopy!
       const kArt = getPropArt().kestrel;
@@ -1142,7 +1153,9 @@ export class Sub {
     this.burn += (burn - this.burn) * Math.min(1, dt * 6);
     this.propAngle += dt * (built ? 2 + 26 * this.burn : 0);
     const pg = this.prop.clear();
-    if (getPropArt().vehicles.sub) {
+    if (this.propSpr) {
+      this.propSpr.height = 34 * (0.72 + 0.28 * Math.cos(this.propAngle * 2));
+    } else if (getPropArt().vehicles.sub) {
       // Spinning tarnished-brass stern propeller on the painted KS-1.
       const px = -124;
       const py = -2;

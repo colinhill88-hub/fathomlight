@@ -14,7 +14,7 @@ export type VehicleArtKey =
   | 'sub' | 'drone' | 'buoy' | 'buoy_anchor'
   | 'sub_hatch' | 'sub_cargo' | 'sub_floodlight' | 'sub_arm_upper' | 'sub_arm_fore' | 'sub_claw_jaw'
   | 'sub_booster' | 'sub_ballast' | 'sub_tractor' | 'sub_sonar_dome' | 'sub_habitat'
-  | 'sub_drill_base' | 'sub_drill_bit' | 'sub_plating' | 'sub_choir_trim'
+  | 'sub_drill_base' | 'sub_drill_bit' | 'sub_plating' | 'sub_choir_trim' | 'sub_prop'
   | 'drone_antenna' | 'drone_cradle' | 'drone_arm';
 export type BaseArtKey =
   | 'dome' | 'dock' | 'bedroom' | 'lab' | 'workshop' | 'nursery' | 'turbine' | 'portal'
@@ -44,8 +44,11 @@ export type InteriorArtKey =
   | 'deck_wood' | 'deck_plate' | 'deck_wet';
 export type PickupArtKey = 'scrap' | 'copper' | 'quartz' | 'fibre' | 'resin' | 'moss' | 'brass' | 'bloom' | 'ore';
 export type BottomArtKey = 'lily' | 'sponge' | 'worm' | 'star' | 'pen';
+export type SkyArtKey = 'sun' | 'moon' | 'ufo' | 'gull_body' | 'gull_wing';
 export type LandmarkArtKey = 'sled' | 'beacon' | 'lode' | 'cache' | 'winch' | 'winch_wheel' | 'mooring_buoy' | 'relay_buoy' | 'welder_crate' | 'nursery_crate' | 'probe' | 'shelf_shallows' | 'shelf_kelp' | 'shelf_trench' | 'shelf_sanctum' | 'ribbon_kelp'
-  | 'petrel_platform' | 'petrel_1' | 'petrel_2' | 'petrel_3' | 'petrel_4' | 'petrel_5';
+  | 'petrel_platform' | 'petrel_1' | 'petrel_2' | 'petrel_3' | 'petrel_4' | 'petrel_5'
+  | 'plant_coral' | 'plant_grass' | 'plant_bladder' | 'plant_lumen' | 'sea_fan'
+  | 'whorl' | 'nacre_vault' | 'sanctum_plinth' | 'trench_vent';
 
 export interface PropArt {
   kestrel: Partial<Record<KestrelArtKey, Texture>>;
@@ -58,6 +61,7 @@ export interface PropArt {
   pickups: Partial<Record<PickupArtKey, Texture>>;
   bottom: Partial<Record<BottomArtKey, Texture>>;
   landmarks: Partial<Record<LandmarkArtKey, Texture>>;
+  sky: Partial<Record<SkyArtKey, Texture>>;
 }
 
 const kestrelFiles = import.meta.glob<string>('./kestrel/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
@@ -70,8 +74,9 @@ const foeFiles = import.meta.glob<string>('./foes/*.{webp,jpg,png}', { eager: tr
 const pickupFiles = import.meta.glob<string>('./pickups/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
 const bottomFiles = import.meta.glob<string>('./bottom/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
 const landmarkFiles = import.meta.glob<string>('./landmarks/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
+const skyFiles = import.meta.glob<string>('./sky/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
 
-let activePropArt: PropArt = { kestrel: {}, vehicles: {}, base: {}, wrecks: {}, interior: {}, decor: {}, foes: {}, pickups: {}, bottom: {}, landmarks: {} };
+let activePropArt: PropArt = { kestrel: {}, vehicles: {}, base: {}, wrecks: {}, interior: {}, decor: {}, foes: {}, pickups: {}, bottom: {}, landmarks: {}, sky: {} };
 
 /** Current loaded painted prop textures (empty when `?art=procedural` is active). */
 export function getPropArt(): PropArt {
@@ -87,9 +92,13 @@ function findUrl(globMap: Record<string, string>, prefix: string, key: string): 
  * there as holes (it punched dark gashes in the pale sanctum and shallows shelves, panes out of
  * the revive dome, a hole in the jar and specks in the lantern's nacre ring; art audit, Nov 28, 2026).
  */
-const KEEP_PALE = new Set(['kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows', 'base/revive', 'vehicles/sub_choir_trim']);
+const KEEP_PALE = new Set([
+  'kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows', 'base/revive',
+  'vehicles/sub_choir_trim', 'sky/sun', 'sky/moon', 'sky/gull_body', 'sky/gull_wing',
+  'landmarks/whorl', 'landmarks/sanctum_plinth',
+]);
 /** Only large pockets are background here (the lantern's open centre, not the specks in its nacre; the filter vat's frame, not a pale patch in its glass). */
-const BIG_POCKETS_ONLY: Record<string, number> = { 'base/lantern': 400, 'interior/filter_vat': 4000 };
+const BIG_POCKETS_ONLY: Record<string, number> = { 'base/lantern': 400, 'interior/filter_vat': 4000, 'landmarks/nacre_vault': 600 };
 
 async function loadGroup<K extends string>(
   globMap: Record<string, string>,
@@ -166,7 +175,7 @@ const VEHICLE_KEYS: readonly VehicleArtKey[] = [
   'sub', 'drone', 'buoy', 'buoy_anchor',
   'sub_hatch', 'sub_cargo', 'sub_floodlight', 'sub_arm_upper', 'sub_arm_fore', 'sub_claw_jaw',
   'sub_booster', 'sub_ballast', 'sub_tractor', 'sub_sonar_dome', 'sub_habitat',
-  'sub_drill_base', 'sub_drill_bit', 'sub_plating', 'sub_choir_trim',
+  'sub_drill_base', 'sub_drill_bit', 'sub_plating', 'sub_choir_trim', 'sub_prop',
   'drone_antenna', 'drone_cradle', 'drone_arm',
 ];
 const BASE_KEYS: readonly BaseArtKey[] = [
@@ -194,10 +203,17 @@ const DECOR_KEYS: readonly DecorId[] = [
 const FOE_KEYS: readonly FoeArtKey[] = ['tick', 'drone', 'keeper'];
 const PICKUP_KEYS: readonly PickupArtKey[] = ['scrap', 'copper', 'quartz', 'fibre', 'resin', 'moss', 'brass', 'bloom', 'ore'];
 const BOTTOM_KEYS: readonly BottomArtKey[] = ['lily', 'sponge', 'worm', 'star', 'pen'];
-const LANDMARK_KEYS: readonly LandmarkArtKey[] = ['sled', 'beacon', 'lode', 'cache', 'winch', 'winch_wheel', 'mooring_buoy', 'relay_buoy', 'welder_crate', 'nursery_crate', 'probe', 'shelf_shallows', 'shelf_kelp', 'shelf_trench', 'shelf_sanctum', 'ribbon_kelp', 'petrel_platform', 'petrel_1', 'petrel_2', 'petrel_3', 'petrel_4', 'petrel_5'];
+const LANDMARK_KEYS: readonly LandmarkArtKey[] = [
+  'sled', 'beacon', 'lode', 'cache', 'winch', 'winch_wheel', 'mooring_buoy', 'relay_buoy', 'welder_crate', 'nursery_crate', 'probe',
+  'shelf_shallows', 'shelf_kelp', 'shelf_trench', 'shelf_sanctum', 'ribbon_kelp',
+  'petrel_platform', 'petrel_1', 'petrel_2', 'petrel_3', 'petrel_4', 'petrel_5',
+  'plant_coral', 'plant_grass', 'plant_bladder', 'plant_lumen', 'sea_fan',
+  'whorl', 'nacre_vault', 'sanctum_plinth', 'trench_vent',
+];
+const SKY_KEYS: readonly SkyArtKey[] = ['sun', 'moon', 'ufo', 'gull_body', 'gull_wing'];
 
 export async function loadPropArt(mipmaps = false): Promise<PropArt> {
-  const [kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks] = await Promise.all([
+  const [kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks, sky] = await Promise.all([
     loadGroup(kestrelFiles, 'kestrel', KESTREL_KEYS, 320, mipmaps),
     loadGroup(vehicleFiles, 'vehicles', VEHICLE_KEYS, 384, mipmaps),
     loadGroup(baseFiles, 'base', BASE_KEYS, 512, mipmaps),
@@ -208,7 +224,8 @@ export async function loadPropArt(mipmaps = false): Promise<PropArt> {
     loadGroup(pickupFiles, 'pickups', PICKUP_KEYS, 180, mipmaps),
     loadGroup(bottomFiles, 'bottom', BOTTOM_KEYS, 200, mipmaps),
     loadGroup(landmarkFiles, 'landmarks', LANDMARK_KEYS, 512, mipmaps),
+    loadGroup(skyFiles, 'sky', SKY_KEYS, 384, mipmaps),
   ]);
-  activePropArt = { kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks };
+  activePropArt = { kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks, sky };
   return activePropArt;
 }
