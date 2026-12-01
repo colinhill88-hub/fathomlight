@@ -52,6 +52,8 @@ export class CombatLayer implements InteriorCombat {
   armed = true;
   /** True when the upgraded RD-2 Automatic Rivet Carbine is equipped. */
   rapid = false;
+  /** False in peaceful interiors (bases, upper Corvina) so holding Down at ladders never braces. */
+  canBrace = true;
   private hitStop = 0;
   private lastTilt = 0;
   private lit: boolean[];
@@ -121,7 +123,7 @@ export class CombatLayer implements InteriorCombat {
   steer(inp: InteriorInput, w: Walker, dt: number): InteriorInput {
     this.time += dt;
     this.lastTilt = inp.moveY;
-    const want = this.armed && inp.moveY > 0.5 && w.onGround && !inp.jump;
+    const want = this.canBrace && this.armed && inp.moveY > 0.5 && w.onGround && !inp.jump;
     if (want && !this.braced) this.braceAge = 0;
     this.braced = want;
     if (want) this.braceAge += dt;

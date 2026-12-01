@@ -5246,10 +5246,30 @@ async function boot(): Promise<void> {
     const ty = CORVINA_MAP.findIndex((r) => r.includes(ch));
     return { x: CORVINA_MAP[ty].indexOf(ch) * 40 + 20, y: ty * 40 + 40 };
   }
+  /** Peaceful shooting layer for bases and upper Corvina decks: full rivet FX & sound, no enemies or ladder-blocking brace. */
+  function peacefulGunHooks(): CombatLayer {
+    const c = new CombatLayer(
+      interior,
+      { lamps: [], roomStarts: [], spawns: [], door: { x: 0, y: 0 } },
+      () => undefined,
+      {
+        cue: (cue, x) => sound.foe(cue, x - interior.walker.x),
+        hurt: () => {},
+        lamp: () => {},
+        keeperBeaten: () => {},
+      },
+    );
+    c.canBrace = false;
+    c.armed = hasGear(save, 'rivet');
+    c.rapid = hasGear(save, 'rivet2');
+    return c;
+  }
+
   function enterCorvina(mode: 'hatch' | 'engine' | 'door' = 'hatch'): void {
     save.corvina.taken ??= [];
     if (mode !== 'engine') corvinaSurge = 0;
-    interior.enter(CORVINA_MAP, { breakers: save.corvina.breakers, taken: save.corvina.taken }, null, corvinaOpts,
+    combat = peacefulGunHooks();
+    interior.enter(CORVINA_MAP, { breakers: save.corvina.breakers, taken: save.corvina.taken }, null, { ...corvinaOpts, combat },
       oceanCapture?.source({ x: CORVINA.x0 - 165, y: CV_HATCH.y - 177, sx: 0.37, sy: 0.42 }));
     inside = 'corvina';
     if (mode === 'engine') {
@@ -5278,6 +5298,8 @@ async function boot(): Promise<void> {
   }
   function exitCorvina(viaDoor = false): void {
     corvinaSurge = 0;
+    combat = null;
+    interior.walker.guard = interior.walker.aiming = 0;
     interior.leave();
     inside = null;
     backToWater();
@@ -6155,7 +6177,8 @@ async function boot(): Promise<void> {
     if (save.europa?.ray?.riding) dismountRay();
     const level = buildEuropaLevel(save);
     euHooks = new EuropaBaseHooks(level, euCtx);
-    interior.enter(level.map, { breakers: [], taken: [] }, euHooks);
+    combat = peacefulGunHooks();
+    interior.enter(level.map, { breakers: [], taken: [] }, euHooks, { combat });
     inside = 'europa';
     const at = euHooks.exitPoint(via);
     if (at) interior.place(at.x + (via === 'hab' ? 70 : -110), at.y, 1);
@@ -6174,6 +6197,9 @@ async function boot(): Promise<void> {
   function exitEuropaBase(via: 'hab' | 'moonpool'): void {
     europaPanel.close();
     diver.lampOn = interior.lampOn;
+    combat = null;
+    interior.walker.guard = interior.walker.aiming = 0;
+    shootBtn.hidden = true;
     interior.leave();
     inside = null;
     euHooks = null;
@@ -6226,6 +6252,12 @@ async function boot(): Promise<void> {
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
     const paused = hud.reading || europaPanel.open || coldTankView.active;
     if (!paused) save.playSeconds += dt;
+    if (combat) {
+      combat.armed = hasGear(save, 'rivet');
+      combat.rapid = hasGear(save, 'rivet2');
+      if ((s.shoot || (combat.rapid && s.shootHeld)) && !paused) combat.shoot();
+    }
+    shootBtn.hidden = !hasGear(save, 'rivet');
     // A piece finished welding while Kestrel is inside: rebuild the rooms around him.
     if (euHooks && euHooks.level.signature !== europaBaseSignature(save)) {
       const level = buildEuropaLevel(save);
@@ -7155,7 +7187,8 @@ async function boot(): Promise<void> {
     const screen = { x: (diver.x - camX) * zoom / cssW, y: (diver.y - camY) * zoom / cssH };
     baseDome = domeId;
     baseHooks = new BaseHooks(level, baseCtx, domeId);
-    interior.enter(level.map, { breakers: [], taken: [] }, baseHooks);
+    combat = peacefulGunHooks();
+    interior.enter(level.map, { breakers: [], taken: [] }, baseHooks, { combat });
     const dsp = viaDock !== null ? baseHooks.dockSpawn(viaDock) : null;
     const ladder = viaPool && viaDock !== null ? baseHooks.moonpoolLadder(viaDock) : null;
     if (ladder) {
@@ -7188,6 +7221,8 @@ async function boot(): Promise<void> {
   function exitBase(domeId: number): void {
     const screen = interior.walkerScreenPosition();
     const height = interior.cameraHeight;
+    combat = null;
+    interior.walker.guard = interior.walker.aiming = 0;
     interior.leave();
     inside = null;
     backToWater();
@@ -7549,7 +7584,7 @@ async function boot(): Promise<void> {
       combat.rapid = hasGear(save, 'rivet2');
       if ((s.shoot || (combat.rapid && s.shootHeld)) && !paused && knockout === 0) combat.shoot();
     }
-    shootBtn.hidden = !((inside === 'engine' || inside === 'fulmar') && hasGear(save, 'rivet'));
+    shootBtn.hidden = !((inside === 'engine' || inside === 'fulmar' || inside === 'corvina' || inside === 'base') && hasGear(save, 'rivet'));
     if (inside === 'base' && baseHooks && baseHooks.level.signature !== baseSignature(layout)) {
       // A piece finished or was taken down while you were inside: rebuild the rooms around you.
       const level = buildBaseLevel(layout, livingBases);
