@@ -552,25 +552,27 @@ function drawBeacon(g: Graphics, x: number, y: number): { lampX: number; lampY: 
     g.ellipse(ex + 2, ey, 6, 3).fill({ color: PAL.algae, alpha: 0.45 });
   }
 
-  // Grounding contact shadow directly under the beacon pedestal
-  g.ellipse(x, y + 2, 34, 8.5).fill({ color: 0x0a1618, alpha: 0.38 });
-  g.ellipse(x, y + 1, 24, 5.5).fill({ color: 0x081214, alpha: 0.45 });
+  // Grounding contact shadow & rock-bedded concrete footing directly under the beacon pedestal
+  const baseY = Math.max(y, gy(x - 18), gy(x + 18));
+  g.ellipse(x, baseY + 3, 34, 8).fill({ color: 0x0a1618, alpha: 0.42 });
+  g.ellipse(x, baseY + 1, 24, 5.5).fill({ color: 0x081214, alpha: 0.5 });
 
   const painted = getPropArt().landmarks.beacon;
   if (painted) {
     const spr = new Sprite(painted);
-    spr.anchor.set(0.5, 0.94);
+    spr.anchor.set(0.5, 0.91);
     const sc = 138 / Math.max(1, painted.height);
     spr.scale.set(sc);
-    spr.position.set(x, y);
+    spr.position.set(x, baseY + 2);
     g.addChild(spr);
-    // Tiny bedded silt & mossy tufts hugging the lower flange so it sits in the rock
+    // Bedded silt & mossy rock skirt hugging the lower flange so it sits firmly in the knoll
     const skirt = new Graphics();
-    skirt.ellipse(x - 16, y + 1, 9, 3.2).fill({ color: 0x2e413d, alpha: 0.65 });
-    skirt.ellipse(x + 15, y + 2, 10, 3.5).fill({ color: 0x2a3c38, alpha: 0.62 });
-    skirt.ellipse(x - 6, y + 2.5, 12, 3).fill({ color: PAL.algae, alpha: 0.35 });
+    skirt.ellipse(x, baseY + 3.5, 25, 4.5).fill({ color: 0x263834, alpha: 0.78 });
+    skirt.ellipse(x - 14, baseY + 2, 10, 3.6).fill({ color: 0x2e413d, alpha: 0.72 });
+    skirt.ellipse(x + 14, baseY + 2.5, 11, 3.8).fill({ color: 0x2a3c38, alpha: 0.72 });
+    skirt.ellipse(x - 4, baseY + 3, 13, 3.2).fill({ color: PAL.algae, alpha: 0.42 });
     g.addChild(skirt);
-    return { lampX: x, lampY: y - 122 };
+    return { lampX: x, lampY: baseY - 118 };
   }
   const h = 120;
   g.roundRect(x - 28, y - 10, 56, 16, 4).fill({ color: 0x5b6467 });
