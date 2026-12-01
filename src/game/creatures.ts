@@ -326,8 +326,8 @@ export const FEED_AMOUNT = 0.6;
  * a full tank fouls about as fast as a full tank did before.)
  */
 export const DIRT_RATE = 1 / 3600;
-/** A filter pump cleans at this rate (much faster than four creatures dirty it). */
-export const FILTER_RATE = 1 / 150;
+/** A filter pump cleans at this rate (scaled for the unified Grand Sanctuary Tank). */
+export const FILTER_RATE = 1 / 80;
 /** One Clean tank scrub. */
 export const CLEAN_AMOUNT = 0.4;
 /** One juvenile with its own plant can weather a full outing between care visits. */
@@ -646,6 +646,10 @@ export type CareEvent =
   | { type: 'laid'; c: CreatureData; parents: [CreatureData, CreatureData] }
   | { type: 'nursery-hatched'; c: CreatureData; home?: number | 'reserve' | null };
 
+function whorlCareMult(save: SaveData, tankId: number): number {
+  return 1 + (whorlMult(save, tankId) - 1) * 0.5;
+}
+
 function mashWanted(fed: number): number {
   return fed < EAT_BELOW ? (EAT_BELOW + 0.03 - fed) / MASH_FED : 0;
 }
@@ -670,9 +674,9 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
       (td.plant === SPECIES[juvenile.species].plant || td.plant2 === SPECIES[juvenile.species].plant);
     if (shelter) sheltered.add(juvenile.id);
     const cleaner = here.some((c) => c.species === 'shrimp') ? 1 - SHRIMP_CLEAN_WATER : 1;
-    // Echo whorls quicken the whole tank: its creatures foul the water faster too.
+    // Echo whorls quicken the whole tank: its creatures eat and foul the water faster too (×1.5 / ×2).
     const sparkle = (td.sparkleUntil ?? 0) > save.playSeconds ? SPARKLE_DIRT : 1;
-    const whorl = whorlMult(save, t.id);
+    const whorl = whorlCareMult(save, t.id);
     const exposure = (shelter ? SHELTER_USE : 1) * whorl * dt;
     td.water -= n * DIRT_RATE * cleaner * sparkle * exposure;
     td.water += (filters.get(t.id) ?? 0) * FILTER_RATE * dt;
@@ -697,7 +701,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
       }
       continue;
     }
-    c.fed = Math.max(0, c.fed - HUNGER_RATE * (sheltered.has(c.id) ? SHELTER_USE : 1) * whorlMult(save, c.tank) * dt);
+    c.fed = Math.max(0, c.fed - HUNGER_RATE * (sheltered.has(c.id) ? SHELTER_USE : 1) * whorlCareMult(save, c.tank) * dt);
     // Milestone 5: creatures eat from the tank's feed trough (filled by an
     // auto feeder through a feed pipe) whenever they get peckish.
     const trough = tankDataFor(save, c.tank);
@@ -882,7 +886,9 @@ export function chosenPair(save: SaveData, tankId: number, sp: SpeciesId): [Crea
 /** How many pairs drive a species' breeding timer in a tank (0: it isn't running). */
 function breedingPairs(save: SaveData, tankId: number, sp: SpeciesId, hatchery: boolean): number {
   const pairs = hatchery ? pairsIn(save, tankId, sp) : 0;
-  return Math.max(pairs, chosenPair(save, tankId, sp) ? 1 : 0);
+  const chosen = chosenPair(save, tankId, sp);
+  const chosenReady = chosen && isHappy(save, chosen[0]) && isHappy(save, chosen[1]) ? 1 : 0;
+  return Math.max(pairs, chosenReady);
 }
 
 /** Minutes until the next egg of a species in a tank, from its chosen pair (or its happy pairs). */

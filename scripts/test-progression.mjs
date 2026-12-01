@@ -126,6 +126,43 @@ try {
   assert.ok(youngFish.fed > 0.5);
   assert.equal(youngFish.fed, secondFish.fed, 'Scarce mash reaches equally hungry creatures evenly');
 
+  // A populated Sanctuary Tank with 50 creatures, 1 Echo Whorl, 2 feeders and 3 filters stays fed and clean.
+  {
+    const big = state.freshSave(0, 0);
+    const bigLayout = new BaseLayout([
+      { id: 1, kind: 'gtank', gx: 20, gy: 8, rot: 0 },
+      { id: 2, kind: 'feeder', gx: 23, gy: 8, rot: 0 },
+      { id: 3, kind: 'feeder', gx: 24, gy: 8, rot: 0 },
+      { id: 4, kind: 'filter', gx: 25, gy: 8, rot: 0 },
+      { id: 5, kind: 'filter', gx: 26, gy: 8, rot: 0 },
+      { id: 6, kind: 'filter', gx: 27, gy: 8, rot: 0 },
+    ]);
+    for (const p of bigLayout.pieces) {
+      bigLayout.powered.add(p.id);
+      bigLayout.netOf.set(p.id, { rate: 1 });
+    }
+    big.fitted = { 1: 1 };
+    big.lines.push({ id: 1, kind: 'pipe', from: 2, to: 1 }, { id: 2, kind: 'pipe', from: 3, to: 1 });
+    big.machines[2] = { fibre: 4, mash: 12, press: 0 };
+    big.machines[3] = { fibre: 4, mash: 12, press: 0 };
+    big.tankData[1] = { water: 1, mash: 12, plant: 'coral' };
+    for (let i = 0; i < 50; i++) {
+      const c = care.newCreature(big, 'glowfin', 'grown', 1);
+      c.fed = 1;
+      c.comfort = 1;
+    }
+    const bigFactory = new Factory();
+    for (let s = 0; s < 3600; s += 10) {
+      big.machines[2].fibre = 4;
+      big.machines[3].fibre = 4;
+      big.playSeconds += 10;
+      bigFactory.tick(big, bigLayout, 10, () => 0, (ship) => care.tickCare(big, bigLayout, 10, ship));
+    }
+    assert.equal(big.creatures.filter((c) => c.stage === 'grown').length, 50, 'All 50 whorled Sanctuary creatures survive an hour with 2 feeders & 3 filters');
+    assert.equal(Object.keys(big.dormant).length, 0, 'No mass dormancy in a well-equipped Sanctuary Tank');
+    assert.ok(big.tankData[1].water > 0.9, `Sanctuary water stays clean (${big.tankData[1].water})`);
+  }
+
   // A Grand tank is one tall aquarium in living bases: no mezzanine or ladder implies an upper deck.
   const grand = new BaseLayout([
     { id: 1, kind: 'dome', gx: 24, gy: 3, rot: 0 },
