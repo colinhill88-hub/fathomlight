@@ -136,7 +136,7 @@ export const FEEDER_MASH_CAP = 24;
 /** Litres a creature tank's feed trough holds. */
 export const TROUGH_CAP = 12;
 /** How much one litre of mash fills a creature's Fed need (1 = full). */
-export const MASH_FED = 0.2;
+export const MASH_FED = 0.5;
 /** Creatures top up from the trough once Fed drops below this. */
 export const EAT_BELOW = 0.95;
 
