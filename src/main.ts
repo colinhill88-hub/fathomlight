@@ -675,6 +675,12 @@ async function boot(): Promise<void> {
     for (const j of MATERIALS_LIST) free += Math.max(0, bay - save.stored[j]);
     return free;
   };
+
+  function tickBaseProduction(dt: number): ReturnType<typeof tickCare> {
+    let events: ReturnType<typeof tickCare> = [];
+    factory.tick(save, layout, dt, storageRoom, ship => { events = tickCare(save, layout, dt, ship); });
+    return events;
+  }
   const linesView = new LinesView();
   linesView.sync(save, layout);
   const readings = {
@@ -2623,8 +2629,8 @@ async function boot(): Promise<void> {
       scenery.setCarried(sv >= 0 && save.sub ? sub.clawPoint() : null, sv);
     }
 
-    // ---- Factory (milestone 5): conveyors, the auto feeder and feed pipes ----
-    factory.tick(save, layout, dt, storageRoom);
+    // Run the factory and care together so a full tank tray can dispatch fresh output.
+    const careEvents = tickBaseProduction(dt);
 
     // ---- Phase 20: the book notices creatures kept from the wild (and anything else new) ----
     bookClock += dt;
@@ -2638,7 +2644,7 @@ async function boot(): Promise<void> {
       }
     }
     // ---- Creature care: needs run on play time ----
-    for (const ev of tickCare(save, layout, dt)) {
+    for (const ev of careEvents) {
       const name = SPECIES[ev.c.species].name;
       // Phase 13: kept creatures are named (hatching eggs are still a clutch).
       const who = ev.c.stage === 'egg' ? `The ${name.toLowerCase()}` : `${creatureName(ev.c)} the ${name.toLowerCase()}`;
@@ -2706,7 +2712,7 @@ async function boot(): Promise<void> {
         );
       else if (ev.type === 'made') {
         const belt = save.lines.some((l) => l.kind === 'belt' && l.from === ev.c.tank);
-        hud.toast(`+1 ${MATERIALS[ev.kind].name} from the ${name.toLowerCase()} (${belt ? 'on the conveyor' : `in ${where}'s output tray`})`);
+        hud.toast(`+1 ${MATERIALS[ev.kind].name} from the ${name.toLowerCase()} (${ev.shipped ? 'sent by conveyor' : `in ${where}'s output tray`})`);
         if (!belt && !save.tips.includes('tray')) {
           save.tips.push('tray');
           setTimeout(
@@ -8075,8 +8081,7 @@ async function boot(): Promise<void> {
     whorlMult: (id: number) => whorlMult(save, id),
     tickFactory: (sec: number) => {
       for (let t = 0; t < sec; t += 0.5) {
-        factory.tick(save, layout, 0.5, storageRoom);
-        tickCare(save, layout, 0.5);
+        tickBaseProduction(0.5);
       }
     },
     sub,

@@ -366,7 +366,13 @@ export class Factory {
    * Run the base's machines and lines forward by dt seconds of play.
    * room() says how many more items fit in the base's storage.
    */
-  tick(save: SaveData, layout: BaseLayout, dt: number, room: (k?: MaterialId) => number = () => 0): void {
+  tick(
+    save: SaveData,
+    layout: BaseLayout,
+    dt: number,
+    room: (k?: MaterialId) => number = () => 0,
+    produce?: (ship: (tankId: number, material: MaterialId) => boolean) => void,
+  ): void {
     if (dt <= 0) return;
     const byId = new Map(layout.pieces.map((p) => [p.id, p]));
     // Lines and fitted whorls whose pieces are gone go too (removing a piece
@@ -426,7 +432,8 @@ export class Factory {
       const src = byId.get(l.from)!;
       const dst = byId.get(l.to)!;
       let pick: MaterialId | null = null;
-      if (on(src) && on(dst)) {
+      const powered = on(src) && on(dst);
+      if (powered) {
         let best = Infinity;
         for (const k of MATERIAL_ORDER) {
           if (!has(src, k)) continue;
@@ -438,11 +445,14 @@ export class Factory {
         }
       }
       fl.busy += ((pick ? 1 : 0) - fl.busy) * Math.min(1, dt / 20);
+      const capacity = powered ? (lineRate(l) / 60) * dt * Math.min(pw(src), pw(dst)) : 0;
       if (!pick) {
-        fl.acc = Math.min(fl.acc, 1);
+        // A belt with a blocked tray can use its next slot for freshly made output.
+        const spare = produce && isTankKind(src.kind) && trayCount(save.tankData[src.id]) >= TRAY_CAP ? capacity : 0;
+        fl.acc = Math.min(fl.acc + spare, 1);
         continue;
       }
-      fl.acc += (lineRate(l) / 60) * dt * Math.min(pw(src), pw(dst));
+      fl.acc += capacity;
       while (fl.acc >= 1 && pick) {
         fl.acc -= 1;
         take(src, pick);
@@ -572,6 +582,24 @@ export class Factory {
       this.pressState.set(p.id, state);
       this.stroke.set(p.id, (this.stroke.get(p.id) ?? 99) + dt);
     }
+
+    // Use the same belt budget and destination checks as tray deliveries.
+    produce?.((tankId, material) => {
+      for (const line of save.lines) {
+        if (line.kind !== 'belt' || line.from !== tankId) continue;
+        const src = byId.get(line.from)!;
+        const dst = byId.get(line.to)!;
+        const flow = this.flow(line.id);
+        if (flow.acc < 1 || !on(src) || !on(dst) || want(dst, material) === null) continue;
+        flow.acc--;
+        give(dst, material);
+        flow.moved++;
+        flow.item = material;
+        flow.busy += (1 - flow.busy) * Math.min(1, dt / 20);
+        return true;
+      }
+      return false;
+    });
 
     for (const l of save.lines) {
       const fl = this.flow(l.id);

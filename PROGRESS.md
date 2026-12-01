@@ -27,6 +27,11 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
   - **Song of Passage** (`sig4` + First Contact): folds Choir light around Kestrel in open water to return to the Kestrel shelf on Earth or the Petrel hab on Europa.
 - **Checks & what Colin should try by hand/ear:** `npm run typecheck`, `npm run build`, and `node scripts/test-progression.mjs` (expanded with unit checks for map widths/footing, Choir pity, silent running, Resonator songs, and climax open-water coordinates) all pass; browser-tested against `vite preview` with real keyboard/pointer input and an imported `FATHOM1.*` save (seabed kick-off, `#resonator-bar` song playback, and Fulmar airlock locker, zero console errors). Headless testing cannot judge audio mix, touch thumb comfort, or controller rumble, so Colin should check: (1) Resonator bell notes on iPhone speaker vs PC headphones, (2) grapple slingshot + fin kick-off timing on touch and gamepad, (3) gamepad rumble during a perfect brace in the Engine Room or Fulmar, and (4) the 45 s Corvina rising-bilge escape pace.
 
+### Mixed tank output
+
+- A full tank tray can still send freshly made materials straight onto a powered outgoing conveyor when its destination has room for that material. Blocked items stay in the tray for later transport or manual collection. The conveyor uses its normal speed and checks destination capacity for each delivery.
+- Tested the production preview with Colin's exported save. GT-1 sent scrap to SP-1 while its tray stayed full, then stopped once the seven free scrap slots filled. The regression suite also covers conveyor timing, unpowered destinations, full material bays, and missing belts.
+
 ### Finds on the map, words for rarity, goals, Steam basics, and fewer Europa chores (Colin, Nov 30, 2026)
 
 - **The zone map marks unfinished places** (`FIND_SITE`, `findLeft` in `src/ui/zonemap.ts`): a ring and "· N to find" beside each known site that still holds data finds (not carried, and their blueprint not decoded or decoding). Finds inside a wreck are counted at the wreck. A new site marker for the trench probe.

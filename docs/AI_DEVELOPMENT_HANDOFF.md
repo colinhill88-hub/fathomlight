@@ -18,6 +18,8 @@ The repository default (live) branch is `claude/underwater-game-m0-0qqajg`. Phas
 
 ## Source map
 
+**Tank output:** `tickBaseProduction()` in [main.ts](../src/main.ts) runs the factory and creature care together. With a full tray, [creature care](../src/game/creatures.ts) can dispatch ready output through a powered belt, using the same material-specific destination capacity and belt timing as [factory](../src/game/factory.ts) tray deliveries. Blocked items remain collectible, and the save format is unchanged.
+
 | Concern | Where to start |
 | --- | --- |
 | Main loop, progression gates, route interactions, saves on state transitions | [main.ts](../src/main.ts), [terrain.ts](../src/world/terrain.ts), [pickups.ts](../src/world/pickups.ts), [state.ts](../src/game/state.ts) |
