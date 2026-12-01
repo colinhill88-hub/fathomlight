@@ -1762,17 +1762,34 @@ export class Interior {
         f.moveTo(hand.x, hand.y).quadraticCurveTo(mx, my, tip.x, tip.y).stroke({ color: 0xd8c890, width: 1.6 });
       } else f.moveTo(hand.x, hand.y).lineTo(tip.x, tip.y).stroke({ color: 0xd8c890, width: 2 });
     }
-    // The harpoon's white stock and chrome barrel in the hand, pointing at the ring.
-    const sx = hand.x - cx * 6;
-    const sy = hand.y - cy * 6;
-    f.moveTo(sx - cx * 10, sy - cy * 10).lineTo(sx + cx * 8, sy + cy * 8).stroke({ color: 0xd8dde0, width: 5, cap: 'round' });
-    f.moveTo(sx + cx * 8, sy + cy * 8).lineTo(sx + cx * 18, sy + cy * 18).stroke({ color: 0x4d5d77, width: 2.2 });
+    // The painted harpoon launcher in the hand, pointing at the ring (falls back to procedural stock/barrel).
+    const harpoonTex = getPropArt().kestrel.harpoon;
+    if (harpoonTex) {
+      if (!this.grappleHarpoonSpr) {
+        this.grappleHarpoonSpr = new Sprite(harpoonTex);
+        this.grappleHarpoonSpr.anchor.set(0.36, 0.54);
+        f.addChild(this.grappleHarpoonSpr);
+      } else if (this.grappleHarpoonSpr.texture !== harpoonTex) {
+        this.grappleHarpoonSpr.texture = harpoonTex;
+      }
+      const sc = 46 / Math.max(1, harpoonTex.width);
+      this.grappleHarpoonSpr.scale.set(sc, cx < 0 ? -sc : sc);
+      this.grappleHarpoonSpr.position.set(hand.x, hand.y);
+      this.grappleHarpoonSpr.rotation = ang;
+      this.grappleHarpoonSpr.visible = true;
+    } else {
+      const sx = hand.x - cx * 6;
+      const sy = hand.y - cy * 6;
+      f.moveTo(sx - cx * 10, sy - cy * 10).lineTo(sx + cx * 8, sy + cy * 8).stroke({ color: 0xd8dde0, width: 5, cap: 'round' });
+      f.moveTo(sx + cx * 8, sy + cy * 8).lineTo(sx + cx * 18, sy + cy * 18).stroke({ color: 0x4d5d77, width: 2.2 });
+    }
     // The spear: a chrome shaft and barbed head.
     const back = 16;
     f.moveTo(tip.x - cx * back, tip.y - cy * back).lineTo(tip.x, tip.y).stroke({ color: 0x8e979c, width: 1.6 });
     f.poly([tip.x + cx * 6, tip.y + cy * 6, tip.x - cy * 3.2, tip.y + cx * 3.2, tip.x + cy * 3.2, tip.y - cx * 3.2]).fill({ color: 0xd6e0ee });
   }
   private front = new Graphics();
+  private grappleHarpoonSpr: Sprite | null = null;
   private callFrom = 0;
   /** Ride a lift from where the walker stands to (x, y): the base's lifts (no gates, the car comes to you). */
   startRide(x: number, y: number): void {
@@ -2124,6 +2141,7 @@ export class Interior {
       o.circle(a.x, a.y, r).stroke({ color: 0xffc860, width: 2, alpha: 0.9 });
     }
     this.front.clear();
+    if (this.grappleHarpoonSpr) this.grappleHarpoonSpr.visible = false;
     if (this.grapple) this.drawGrapple(this.grapple);
     if (this.sanctum) this.animateSanctum(d, de);
     else if (this.livingBases && !this.hooks && this.power) this.animateWreckInstruments(de, viewW, viewH);
