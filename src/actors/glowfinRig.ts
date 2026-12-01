@@ -79,29 +79,56 @@ export class GlowfinRig {
     hull.moveTo(15.3, 5).quadraticCurveTo(19.5, 7, 21.3, 3.6)
       .stroke({ color: color.stripe, width: 1.25, cap: 'round' });
 
-    this.wrist.position.set(back + 1.4, 1.8);
-    this.wrist.addChild(new Graphics().moveTo(2.5, -3.4).lineTo(-5.7, -1.9)
-      .lineTo(-5.7, 2.5).lineTo(2.5, 3.4).closePath().fill(color.fin));
-    this.paddle.x = -5.5;
-    const tail = new Graphics();
-    tail.moveTo(0.8, -1.6).quadraticCurveTo(-finLength * 0.56, -8.5, -finLength, -7.3)
-      .quadraticCurveTo(-finLength - 2.2, -3.5, -finLength + (young ? 0.8 : 3.7), 0)
-      .quadraticCurveTo(-finLength - 2, 5, -finLength + 0.4, 8.6)
-      .quadraticCurveTo(-5.5, 8.5, 0.8, 2.2).closePath().fill(color.fin);
-    tail.moveTo(-1.5, -0.6).quadraticCurveTo(-6.9, -5.1, -finLength + 2, -5.6)
-      .moveTo(-1.4, 1.6).quadraticCurveTo(-7.6, 5, -finLength + 2, 6.2)
-      .stroke({ color: color.belly, width: 0.95, alpha: 0.53, cap: 'round' });
-    this.paddle.addChild(tail);
+    const art = getCreatureArt();
+    const painted = art.glowfin;
+    const tailTex = painted ? art.glowfin_tail : undefined;
+    const finTex = painted ? art.glowfin_fin : undefined;
+
+    this.wrist.position.set(back + (tailTex ? 3.5 : 1.4), 1.8);
+    if (!tailTex) {
+      this.wrist.addChild(new Graphics().moveTo(2.5, -3.4).lineTo(-5.7, -1.9)
+        .lineTo(-5.7, 2.5).lineTo(2.5, 3.4).closePath().fill(color.fin));
+    }
+    this.paddle.x = tailTex ? -2 : -5.5;
+    if (tailTex) {
+      const tsp = new Sprite(tailTex);
+      tsp.anchor.set(0.88, 0.5);
+      tsp.width = finLength + 7;
+      tsp.height = young ? 16 : 22;
+      tsp.tint = color.fin;
+      this.paddle.addChild(tsp);
+    } else {
+      const tail = new Graphics();
+      tail.moveTo(0.8, -1.6).quadraticCurveTo(-finLength * 0.56, -8.5, -finLength, -7.3)
+        .quadraticCurveTo(-finLength - 2.2, -3.5, -finLength + (young ? 0.8 : 3.7), 0)
+        .quadraticCurveTo(-finLength - 2, 5, -finLength + 0.4, 8.6)
+        .quadraticCurveTo(-5.5, 8.5, 0.8, 2.2).closePath().fill(color.fin);
+      tail.moveTo(-1.5, -0.6).quadraticCurveTo(-6.9, -5.1, -finLength + 2, -5.6)
+        .moveTo(-1.4, 1.6).quadraticCurveTo(-7.6, 5, -finLength + 2, 6.2)
+        .stroke({ color: color.belly, width: 0.95, alpha: 0.53, cap: 'round' });
+      this.paddle.addChild(tail);
+    }
     this.wrist.addChild(this.paddle);
     this.near.position.set(5.6, 1.7);
     this.far.position.set(3.8, 0.9);
     const finReach = young ? 13 : 21;
-    const flipper = (dark: boolean) => new Graphics().moveTo(0, -0.8)
-      .bezierCurveTo(-5.8, -2.7, -finReach + 2, 4, -finReach, 13.5)
-      .quadraticCurveTo(-finReach * 0.44, 17.5, -3.4, 10.5).quadraticCurveTo(0.6, 6, 0, -0.8)
-      .closePath().fill({ color: dark ? color.stripe : color.fin, alpha: dark ? 0.83 : 0.95 })
-      .moveTo(-1.4, 1.5).quadraticCurveTo(-finReach * 0.51, 4.3, -finReach + 2, 12)
-      .stroke({ color: color.belly, alpha: 0.7, width: 1.45, cap: 'round' });
+    const flipper = (dark: boolean) => {
+      if (finTex) {
+        const fsp = new Sprite(finTex);
+        fsp.anchor.set(0.86, 0.35);
+        fsp.width = finReach + 3;
+        fsp.height = young ? 13 : 18;
+        fsp.tint = dark ? color.stripe : color.fin;
+        fsp.alpha = dark ? 0.85 : 0.96;
+        return fsp;
+      }
+      return new Graphics().moveTo(0, -0.8)
+        .bezierCurveTo(-5.8, -2.7, -finReach + 2, 4, -finReach, 13.5)
+        .quadraticCurveTo(-finReach * 0.44, 17.5, -3.4, 10.5).quadraticCurveTo(0.6, 6, 0, -0.8)
+        .closePath().fill({ color: dark ? color.stripe : color.fin, alpha: dark ? 0.83 : 0.95 })
+        .moveTo(-1.4, 1.5).quadraticCurveTo(-finReach * 0.51, 4.3, -finReach + 2, 12)
+        .stroke({ color: color.belly, alpha: 0.7, width: 1.45, cap: 'round' });
+    };
     this.near.addChild(flipper(false));
     this.far.addChild(flipper(true));
 
@@ -133,7 +160,6 @@ export class GlowfinRig {
       this.veil.addChild(v);
       this.paddle.addChildAt(this.veil, 0);
     }
-    const painted = getCreatureArt().glowfin;
     let hullNode: Container = hull;
     if (painted) {
       const sp = new Sprite(painted);

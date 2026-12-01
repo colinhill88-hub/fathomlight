@@ -921,6 +921,15 @@ export class Critter {
       this.choirAura.alpha = (0.5 + 0.25 * Math.sin(t * 1.6)) * (0.4 + 0.6 * vig);
       this.choirMarks.alpha = (0.6 + 0.4 * Math.sin(t * 2.3)) * (0.4 + 0.6 * vig);
     }
+    const bp = this.shoreRig?.bodyPose ?? this.rayRig?.bodyPose;
+    if (bp) {
+      for (const m of [this.heirloomMarks, this.choirMarks, this.choirAura, this.parts.sheen, this.aura, this.rayRig ? this.parts.dots : undefined]) {
+        if (!m) continue;
+        m.position.set(bp.x, bp.y);
+        m.rotation = bp.rotation;
+        m.scale.set(bp.scaleX, bp.scaleY);
+      }
+    }
     if (this.traits.radiant && this.stage !== 'egg') this.parts.halo.alpha = Math.min(1, this.parts.halo.alpha * 1.35);
     for (const c of [this.view, this.emissive, this.glow]) {
       c.position.set(x, y + bob);

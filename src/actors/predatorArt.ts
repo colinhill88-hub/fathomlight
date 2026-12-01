@@ -5,23 +5,39 @@ import type { Light } from '../fx/lighting';
 type Point = { x: number; y: number };
 interface Layers { view: Graphics; emissive: Graphics; glow: Graphics; light: Light }
 
-/** Attach or reuse a single painted Sprite child on a predator's Graphics container. */
-function paintedSprite(view: Graphics, tex: Texture | undefined): Sprite | null {
-  let sp = view.children.find((c): c is Sprite => c instanceof Sprite && c.label === 'painted-predator') ?? null;
+/** Attach or reuse a named painted Sprite child on a predator's Graphics container. */
+function partSprite(view: Graphics, label: string, tex: Texture | undefined, anchorX = 0.5, anchorY = 0.5): Sprite | null {
+  let sp = view.children.find((c): c is Sprite => c instanceof Sprite && c.label === label) ?? null;
   if (!tex) {
     if (sp) sp.visible = false;
     return null;
   }
   if (!sp) {
     sp = new Sprite(tex);
-    sp.label = 'painted-predator';
-    sp.anchor.set(0.5, 0.5);
+    sp.label = label;
+    sp.anchor.set(anchorX, anchorY);
     view.addChild(sp);
-  } else if (sp.texture !== tex) {
-    sp.texture = tex;
+  } else {
+    if (sp.texture !== tex) sp.texture = tex;
+    sp.anchor.set(anchorX, anchorY);
   }
   sp.visible = true;
   return sp;
+}
+
+/** Hide any pooled sprites with `prefix` whose index >= `used`. */
+function hideExtraParts(view: Graphics, prefix: string, used: number): void {
+  for (const c of view.children) {
+    if (!(c instanceof Sprite) || !c.label.startsWith(prefix)) continue;
+    const idx = Number(c.label.slice(prefix.length));
+    if (Number.isFinite(idx) && idx >= used) c.visible = false;
+  }
+}
+
+/** Ensure `top` renders in front of earlier sibling sprites on `view`. */
+function bringToFront(view: Graphics, top: Sprite): void {
+  const last = view.children.length - 1;
+  if (view.getChildIndex(top) !== last) view.setChildIndex(top, last);
 }
 
 function origin(g: Graphics, x: number, y: number, ux: number, uy: number, side = 1): Graphics {
@@ -47,31 +63,65 @@ export function drawHoodedLurker(layer: Layers, denX: number, denY: number, head
   const muzzle = warning ? 21 : lunging ? 39 : 31;
   const lower = lunging ? 31 : warning ? 15 : 5;
   const bend = (Math.sin(time * 2.7) * 10 + flow * 9) * (lunging ? 0.24 : 1);
-  const painted = paintedSprite(layer.view, getCreatureArt().lurker);
+  const art = getCreatureArt();
+  const painted = partSprite(layer.view, 'painted-predator', art.lurker);
+  const segTex = painted ? art.lurker_seg : undefined;
   const count = Math.max(3, Math.min(11, Math.ceil(length / 22)));
-  const neckFill = painted ? 0x262924 : 0x3d4850;
-  const segA = painted ? 0x31342c : 0x556765;
-  const segB = painted ? 0x282b25 : 0x596f6c;
-  const segRim = painted ? 0x565a4e : 0x93a29a;
-  g.moveTo(-length - 34, -5).bezierCurveTo(-length * 0.74, -14 + bend, -length * 0.42, -23 - bend, -16, -23)
-    .quadraticCurveTo(7, -19, 8, 8).bezierCurveTo(-length * 0.35, 32 - bend, -length * 0.6, 9 + bend, -length - 34, 8)
-    .closePath().fill(neckFill);
-  for (let i = count - 1; i >= 0; i--) {
-    const u = i / count;
-    const x = -15 - u * length;
-    const s = (1 - u * 0.64) * (warning ? 1.18 : 1);
-    const y = Math.sin(u * 7 + time * 4) * bend * u * (1 - u) * 3;
-    g.moveTo(x + 9, y - 21 * s).lineTo(x - 5, y - 29 * s).lineTo(x - 18, y - 8 * s)
-      .lineTo(x - 14, y + 16 * s).lineTo(x + 5, y + 12 * s).closePath().fill(i % 2 ? segA : segB)
-      .moveTo(x + 9, y - 19 * s).lineTo(x - 4, y - 25 * s).lineTo(x - 14, y - 7 * s)
-      .stroke({ color: segRim, width: 2.0, alpha: painted ? 0.45 : 0.7 });
+  const neckAng = Math.atan2(uy, ux);
+  const nx = -uy * dir;
+  const ny = ux * dir;
+
+  if (painted && segTex) {
+    // Articulated painted neck segments flowing back from head to den, drawn back-to-front.
+    const segCount = Math.max(2, Math.min(12, Math.ceil(length / 20)));
+    for (let i = segCount - 1; i >= 0; i--) {
+      const u = (i + 0.35) / segCount;
+      const dist = 28 + u * Math.max(18, length - 12);
+      const sway = Math.sin(u * 6.4 + time * 3.8) * bend * u * (1 - u * 0.65) * 2.4;
+      const swayNext = Math.sin(((i - 0.5) / segCount) * 6.4 + time * 3.8) * bend * u * (1 - u * 0.65) * 2.4;
+      const sx = head.x - ux * dist + nx * sway;
+      const sy = head.y - uy * dist + ny * sway;
+      const sp = partSprite(layer.view, `lurker-seg-${i}`, segTex, 0.5, 0.5)!;
+      const taper = (1 - u * 0.42) * (warning ? 1.1 : 1);
+      sp.position.set(sx, sy);
+      sp.rotation = neckAng + Math.atan2(swayNext - sway, 22) * dir * 0.55;
+      sp.width = 48 * taper;
+      sp.height = 36 * taper;
+      sp.scale.y = Math.abs(sp.scale.y) * (dir < 0 ? -1 : 1);
+      // Subtly darken deeper segments receding into the den shadow.
+      const shade = Math.round(255 * (1 - u * 0.32));
+      sp.tint = (shade << 16) | (shade << 8) | shade;
+      bringToFront(layer.view, sp);
+    }
+    hideExtraParts(layer.view, 'lurker-seg-', segCount);
+  } else {
+    hideExtraParts(layer.view, 'lurker-seg-', 0);
+    const neckFill = painted ? 0x262924 : 0x3d4850;
+    const segA = painted ? 0x31342c : 0x556765;
+    const segB = painted ? 0x282b25 : 0x596f6c;
+    const segRim = painted ? 0x565a4e : 0x93a29a;
+    g.moveTo(-length - 34, -5).bezierCurveTo(-length * 0.74, -14 + bend, -length * 0.42, -23 - bend, -16, -23)
+      .quadraticCurveTo(7, -19, 8, 8).bezierCurveTo(-length * 0.35, 32 - bend, -length * 0.6, 9 + bend, -length - 34, 8)
+      .closePath().fill(neckFill);
+    for (let i = count - 1; i >= 0; i--) {
+      const u = i / count;
+      const x = -15 - u * length;
+      const s = (1 - u * 0.64) * (warning ? 1.18 : 1);
+      const y = Math.sin(u * 7 + time * 4) * bend * u * (1 - u) * 3;
+      g.moveTo(x + 9, y - 21 * s).lineTo(x - 5, y - 29 * s).lineTo(x - 18, y - 8 * s)
+        .lineTo(x - 14, y + 16 * s).lineTo(x + 5, y + 12 * s).closePath().fill(i % 2 ? segA : segB)
+        .moveTo(x + 9, y - 19 * s).lineTo(x - 4, y - 25 * s).lineTo(x - 14, y - 7 * s)
+        .stroke({ color: segRim, width: 2.0, alpha: painted ? 0.45 : 0.7 });
+    }
   }
+
   if (painted) {
-    painted.position.set(head.x - ux * 18, head.y - uy * 18);
-    painted.rotation = Math.atan2(uy, ux);
-    painted.width = 104;
-    painted.height = 48;
+    painted.position.set(head.x - ux * 16, head.y - uy * 16);
+    painted.rotation = neckAng;
+    painted.width = 108;
+    painted.height = 50 * (warning ? 1.08 : 1);
     painted.scale.y = Math.abs(painted.scale.y) * (dir < 0 ? -1 : 1);
+    bringToFront(layer.view, painted);
   } else {
     g.moveTo(-29, 1).quadraticCurveTo(-34, -29 * hood, -4, -32 * hood).lineTo(15, -21)
       .lineTo(muzzle, -11).lineTo(muzzle + 5, -4).quadraticCurveTo(13, 1, -4, 9).closePath().fill(0x728782)
@@ -110,23 +160,54 @@ export function drawSailJaw(layer: Layers, x: number, y: number, face: number, t
   const gl = origin(layer.glow, x, y, face, 0, face);
   const effort = Math.min(1, speed / 145);
   const wave = Math.sin(t * (2.3 + effort * 2.8)) * (7 + 20 * effort) + flow * 15;
-  const painted = paintedSprite(layer.view, getCreatureArt().angler);
-  const tail = painted ? -86 + 6 * effort : -127 + 13 * effort;
+  const art = getCreatureArt();
+  const painted = partSprite(layer.view, 'painted-predator', art.angler);
+  const tailTex = painted ? art.angler_tail : undefined;
+  const finTex = painted ? art.angler_fin : undefined;
+  const tail = painted ? -98 + 6 * effort : -127 + 13 * effort;
+  const bodyRot = Math.sin(t * 2) * 0.04;
+
   if (painted) {
-    // Tucked dark tail fin flowing directly out of the painted angler's rear tail base.
-    g.moveTo(-64, -10).quadraticCurveTo(-78, -8, tail + 8, wave * 0.45)
-      .quadraticCurveTo(-80, 10, -64, 12).fill(0x232624);
-    g.moveTo(tail + 12, wave * 0.45).quadraticCurveTo(tail - 4, wave * 0.6 - 16, tail - 16, wave * 0.7 - 24 + effort * 6)
-      .lineTo(tail - 11, wave * 0.55).lineTo(tail - 18, wave * 0.7 + 22 - effort * 6)
-      .quadraticCurveTo(tail - 2, wave * 0.6 + 14, tail + 12, wave * 0.45).fill({ color: 0x2c302e, alpha: 0.92 });
+    // Articulated painted caudal tail fin tucked behind the angler's rear peduncle.
+    const tailSp = partSprite(layer.view, 'angler-tail', tailTex, 0.14, 0.5);
+    if (tailSp) {
+      const swing = Math.sin(t * (2.3 + effort * 2.8)) * (0.16 + 0.24 * effort) + flow * 0.14;
+      tailSp.position.set(x - face * 64, y - 6 + Math.sin(bodyRot) * 10);
+      tailSp.width = 66 + effort * 6;
+      tailSp.height = 68 - effort * 6;
+      // Generated tail points right (matching left-facing angler.webp), so flip with face.
+      tailSp.scale.x = Math.abs(tailSp.scale.x) * (face >= 0 ? -1 : 1);
+      tailSp.rotation = bodyRot + swing * face;
+    } else {
+      g.moveTo(-64, -10).quadraticCurveTo(-78, -8, tail + 8, wave * 0.45)
+        .quadraticCurveTo(-80, 10, -64, 12).fill(0x232624);
+      g.moveTo(tail + 12, wave * 0.45).quadraticCurveTo(tail - 4, wave * 0.6 - 16, tail - 16, wave * 0.7 - 24 + effort * 6)
+        .lineTo(tail - 11, wave * 0.55).lineTo(tail - 18, wave * 0.7 + 22 - effort * 6)
+        .quadraticCurveTo(tail - 2, wave * 0.6 + 14, tail + 12, wave * 0.45).fill({ color: 0x2c302e, alpha: 0.92 });
+    }
     // Generated angler artwork faces left, so invert scale.x to match `face`.
     painted.position.set(x + face * 4, y - 8);
-    painted.rotation = Math.sin(t * 2) * 0.04;
+    painted.rotation = bodyRot;
     painted.width = 160;
     painted.height = 98;
     painted.scale.x = Math.abs(painted.scale.x) * (face >= 0 ? -1 : 1);
     painted.scale.y = Math.abs(painted.scale.y) * (1 + jaw * 0.08);
+    bringToFront(layer.view, painted);
+
+    // Articulated painted pectoral ballast fin riding on the angler's flank.
+    const finSp = partSprite(layer.view, 'angler-fin', finTex, 0.16, 0.45);
+    if (finSp) {
+      const scull = Math.sin(t * 3 - 0.7) * (0.16 + effort * 0.22) - effort * 0.14;
+      finSp.position.set(x - face * 8, y + 12);
+      finSp.width = 52;
+      finSp.height = 38;
+      finSp.scale.x = Math.abs(finSp.scale.x) * (face >= 0 ? -1 : 1);
+      finSp.rotation = bodyRot + (0.28 + scull) * (face >= 0 ? -1 : 1);
+      bringToFront(layer.view, finSp);
+    }
   } else {
+    partSprite(layer.view, 'angler-tail', undefined);
+    partSprite(layer.view, 'angler-fin', undefined);
     const mantle = g.moveTo(-36, -17).quadraticCurveTo(-72, -14, tail + 18, wave)
       .quadraticCurveTo(-80, 13, -37, 26).fill(0x46585f);
     mantle.moveTo(tail + 23, wave).quadraticCurveTo(tail + 5, wave - 18, tail - 9, wave - 33 + effort * 8)
@@ -178,31 +259,75 @@ export function drawRibbonStalker(layer: Layers, trail: Point[], t: number,
   const g = layer.view.clear();
   const e = layer.emissive.clear();
   const gl = layer.glow.clear();
-  const painted = paintedSprite(layer.view, getCreatureArt().stalker);
+  const art = getCreatureArt();
+  const painted = partSprite(layer.view, 'painted-predator', art.stalker);
+  const segTex = painted ? art.stalker_seg : undefined;
+  const tailTex = painted ? art.stalker_tail : undefined;
   const step = striking ? 0.49 : 0.63;
-  for (let i = trail.length - 2; i > 0; i--) {
-    const a = trail[i];
-    const b = trail[i - 1];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length = Math.hypot(dx, dy) || 1;
-    const nx = -dy / length;
-    const ny = dx / length;
-    const u = i / (trail.length - 1);
-    const wave = Math.sin(t * (striking ? 7.3 : 3.7) - i * step);
-    const span = (6 + (painted ? 16 : 25) * Math.sin(u * Math.PI)) * (striking ? 0.48 : 1) * (0.78 + 0.25 * wave) + flow * 3;
-    const back = trail[i + 1];
-    const cx = (a.x + b.x) / 2;
-    const cy = (a.y + b.y) / 2;
-    g.moveTo(b.x, b.y).quadraticCurveTo(cx + nx * span, cy + ny * span, a.x + nx * (span + 5), a.y + ny * (span + 5))
-      .quadraticCurveTo(back.x + nx * span * 0.54, back.y + ny * span * 0.54, back.x, back.y)
-      .fill({ color: painted ? (i % 2 ? 0x2e332d : 0x232724) : (i % 2 ? 0xc0c9b6 : 0x839d9b), alpha: painted ? 0.68 : 0.77 });
-    g.moveTo(b.x, b.y).quadraticCurveTo(a.x - nx * (span * 0.67 + 4), a.y - ny * (span * 0.67 + 4), back.x, back.y)
-      .fill({ color: painted ? 0x1e2220 : 0x6b8180, alpha: painted ? 0.68 : 0.76 });
-    g.moveTo(b.x, b.y).lineTo(a.x, a.y).stroke({ color: painted ? 0x454a42 : 0xd1c9ae, width: 2 + (1 - u) * (painted ? 6 : 8), cap: 'round' });
-    if (!painted && i % 3 === 0) g.moveTo(cx + nx * 4, cy + ny * 4).lineTo(a.x + nx * span * 0.75, a.y + ny * span * 0.75)
-      .stroke({ color: 0xe1debf, width: 1.5, alpha: 0.58 });
+
+  if (painted && segTex) {
+    // Articulated painted ribbon body chain along `trail`, drawn back-to-front into `stalker.webp`.
+    const lastIdx = trail.length - 1;
+    const tailTip = partSprite(layer.view, 'stalker-tail', tailTex, 0.88, 0.5);
+    if (tailTip && lastIdx >= 2) {
+      const a = trail[lastIdx];
+      const b = trail[lastIdx - 2];
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const flipY = Math.cos(ang) < 0 ? -1 : 1;
+      tailTip.position.set(b.x, b.y);
+      tailTip.rotation = ang + Math.sin(t * (striking ? 7.3 : 3.7) - lastIdx * step) * 0.14;
+      tailTip.width = 76;
+      tailTip.height = 30;
+      tailTip.scale.y = Math.abs(tailTip.scale.y) * flipY;
+      bringToFront(layer.view, tailTip);
+    }
+    let segUsed = 0;
+    for (let i = lastIdx - 2; i >= 2; i -= 2) {
+      const a = trail[i];
+      const b = trail[Math.max(0, i - 2)];
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const u = i / Math.max(1, lastIdx);
+      const wave = Math.sin(t * (striking ? 7.3 : 3.7) - i * step);
+      const taper = (1 - u * 0.52) * (0.94 + 0.08 * wave);
+      const sp = partSprite(layer.view, `stalker-seg-${segUsed++}`, segTex, 0.5, 0.5)!;
+      sp.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+      sp.rotation = ang;
+      sp.width = 72 * taper;
+      sp.height = 38 * taper * (striking ? 0.84 : 1);
+      sp.scale.y = Math.abs(sp.scale.y) * (Math.cos(ang) < 0 ? -1 : 1);
+      const shade = Math.round(255 * (1 - u * 0.2));
+      sp.tint = (shade << 16) | (shade << 8) | shade;
+      bringToFront(layer.view, sp);
+    }
+    hideExtraParts(layer.view, 'stalker-seg-', segUsed);
+  } else {
+    partSprite(layer.view, 'stalker-tail', undefined);
+    hideExtraParts(layer.view, 'stalker-seg-', 0);
+    for (let i = trail.length - 2; i > 0; i--) {
+      const a = trail[i];
+      const b = trail[i - 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const nx = -dy / length;
+      const ny = dx / length;
+      const u = i / (trail.length - 1);
+      const wave = Math.sin(t * (striking ? 7.3 : 3.7) - i * step);
+      const span = (6 + (painted ? 16 : 25) * Math.sin(u * Math.PI)) * (striking ? 0.48 : 1) * (0.78 + 0.25 * wave) + flow * 3;
+      const back = trail[i + 1];
+      const cx = (a.x + b.x) / 2;
+      const cy = (a.y + b.y) / 2;
+      g.moveTo(b.x, b.y).quadraticCurveTo(cx + nx * span, cy + ny * span, a.x + nx * (span + 5), a.y + ny * (span + 5))
+        .quadraticCurveTo(back.x + nx * span * 0.54, back.y + ny * span * 0.54, back.x, back.y)
+        .fill({ color: painted ? (i % 2 ? 0x2e332d : 0x232724) : (i % 2 ? 0xc0c9b6 : 0x839d9b), alpha: painted ? 0.68 : 0.77 });
+      g.moveTo(b.x, b.y).quadraticCurveTo(a.x - nx * (span * 0.67 + 4), a.y - ny * (span * 0.67 + 4), back.x, back.y)
+        .fill({ color: painted ? 0x1e2220 : 0x6b8180, alpha: painted ? 0.68 : 0.76 });
+      g.moveTo(b.x, b.y).lineTo(a.x, a.y).stroke({ color: painted ? 0x454a42 : 0xd1c9ae, width: 2 + (1 - u) * (painted ? 6 : 8), cap: 'round' });
+      if (!painted && i % 3 === 0) g.moveTo(cx + nx * 4, cy + ny * 4).lineTo(a.x + nx * span * 0.75, a.y + ny * span * 0.75)
+        .stroke({ color: 0xe1debf, width: 1.5, alpha: 0.58 });
+    }
   }
+
   const h = trail[0];
   const neck = trail[2];
   const span = Math.hypot(h.x - neck.x, h.y - neck.y) || 1;
@@ -216,6 +341,7 @@ export function drawRibbonStalker(layer: Layers, trail: Point[], t: number,
     painted.width = 118;
     painted.height = 54;
     painted.scale.y = Math.abs(painted.scale.y) * (ux < 0 ? -1 : 1);
+    bringToFront(layer.view, painted);
   } else {
     g.moveTo(-29, -9).lineTo(-21, -24).quadraticCurveTo(5, -21, 17, -10)
       .lineTo(39, -4).lineTo(34, 0).quadraticCurveTo(14, 4, -1, 12).lineTo(-30, 14).fill(0xb4bfb4)
@@ -237,29 +363,79 @@ export function drawTrestleStrider(layer: Layers, feet: Point[], offsets: number
   const g = layer.view.clear();
   const e = layer.emissive.clear();
   const gl = layer.glow.clear();
-  const painted = paintedSprite(layer.view, getCreatureArt().spider);
+  const art = getCreatureArt();
+  const painted = partSprite(layer.view, 'painted-predator', art.spider);
+  const thighTex = painted ? art.spider_thigh : undefined;
+  const shinTex = painted ? art.spider_shin : undefined;
   const bodyY = y + 7 + Math.sin(time * 1.4) * 3 + reach * 18;
-  for (let i = 0; i < feet.length; i++) {
-    const off = offsets[i];
-    const foot = feet[i];
-    const front = Math.sign(off) === facing && Math.abs(off) > 70;
-    const fx = foot.x + (front ? (diver.x - foot.x) * reach * 0.8 : 0);
-    const fy = foot.y + (front ? (diver.y - foot.y) * reach * 0.8 : 0);
-    const hx = x + off * (painted ? 0.24 : 0.33);
-    const hy = bodyY + Math.abs(off) * 0.04;
-    const kx = hx * 0.32 + fx * 0.68 + off * 0.15;
-    const ky = Math.min(hy, fy) - 15 - Math.abs(off) * 0.19 - (front ? reach * 27 : 0);
-    const dark = i % 2 === 0;
-    const thighCol = painted ? (dark ? 0x1d2022 : 0x2b2f30) : (dark ? 0x714c43 : 0xa57561);
-    const shinCol = painted ? (dark ? 0x242829 : 0x363b3c) : (dark ? 0x8c5d4c : 0xc28d72);
-    const rimCol = painted ? (dark ? 0x454a48 : 0x5d625e) : (dark ? 0xb38568 : 0xebbd97);
-    g.moveTo(hx, hy + 4).quadraticCurveTo(hx + (kx - hx) * 0.4, ky - 13, kx, ky)
-      .stroke({ color: thighCol, width: dark ? 6 : 8, cap: 'round' });
-    g.moveTo(kx - 5, ky - 2).quadraticCurveTo(kx, ky - 14, kx + Math.sign(off) * 10, ky)
-      .quadraticCurveTo(fx + Math.sign(off) * 10, fy - 24, fx, fy)
-      .quadraticCurveTo(fx + Math.sign(off) * 3, fy - 14, kx - 5, ky - 2).fill(shinCol);
-    g.moveTo(kx, ky - 4).quadraticCurveTo((kx + fx) * 0.5 + Math.sign(off) * 10, (ky + fy) * 0.5 - 6, fx, fy)
-      .stroke({ color: rimCol, width: 1.8, alpha: painted ? 0.5 : 0.8 });
+
+  // Draw far legs first, then near legs, then carapace on top (with hip sockets tucked beneath).
+  const order = [...feet.keys()].sort((a, b) => (a % 2) - (b % 2));
+  if (painted && thighTex && shinTex) {
+    for (const i of order) {
+      const off = offsets[i];
+      const foot = feet[i];
+      const front = Math.sign(off) === facing && Math.abs(off) > 70;
+      const fx = foot.x + (front ? (diver.x - foot.x) * reach * 0.8 : 0);
+      const fy = foot.y + (front ? (diver.y - foot.y) * reach * 0.8 : 0);
+      const hx = x + off * 0.24;
+      const hy = bodyY + 2 + Math.abs(off) * 0.04;
+      const kx = hx * 0.32 + fx * 0.68 + off * 0.15;
+      const ky = Math.min(hy, fy) - 16 - Math.abs(off) * 0.19 - (front ? reach * 27 : 0);
+      const far = i % 2 === 0;
+      const tint = far ? 0x9aa2a0 : 0xffffff;
+
+      // Upper armored thigh (hip -> knee).
+      const th = partSprite(layer.view, `spider-thigh-${i}`, thighTex, 0.12, 0.52)!;
+      const tLen = Math.max(18, Math.hypot(kx - hx, ky - hy));
+      const tAng = Math.atan2(ky - hy, kx - hx);
+      th.position.set(hx, hy);
+      th.rotation = tAng;
+      th.width = tLen * 1.24;
+      th.height = Math.max(16, tLen * 0.44);
+      th.scale.y = Math.abs(th.scale.y) * (kx < hx ? -1 : 1);
+      th.tint = tint;
+      bringToFront(layer.view, th);
+
+      // Lower hooked blade shin (knee -> foot).
+      const sh = partSprite(layer.view, `spider-shin-${i}`, shinTex, 0.14, 0.46)!;
+      const sLen = Math.max(20, Math.hypot(fx - kx, fy - ky));
+      const sAng = Math.atan2(fy - ky, fx - kx);
+      sh.position.set(kx, ky);
+      sh.rotation = sAng;
+      sh.width = sLen * 1.18;
+      sh.height = Math.max(14, sLen * 0.32);
+      sh.scale.y = Math.abs(sh.scale.y) * (off < 0 ? -1 : 1);
+      sh.tint = tint;
+      bringToFront(layer.view, sh);
+    }
+    hideExtraParts(layer.view, 'spider-thigh-', feet.length);
+    hideExtraParts(layer.view, 'spider-shin-', feet.length);
+  } else {
+    hideExtraParts(layer.view, 'spider-thigh-', 0);
+    hideExtraParts(layer.view, 'spider-shin-', 0);
+    for (let i = 0; i < feet.length; i++) {
+      const off = offsets[i];
+      const foot = feet[i];
+      const front = Math.sign(off) === facing && Math.abs(off) > 70;
+      const fx = foot.x + (front ? (diver.x - foot.x) * reach * 0.8 : 0);
+      const fy = foot.y + (front ? (diver.y - foot.y) * reach * 0.8 : 0);
+      const hx = x + off * (painted ? 0.24 : 0.33);
+      const hy = bodyY + Math.abs(off) * 0.04;
+      const kx = hx * 0.32 + fx * 0.68 + off * 0.15;
+      const ky = Math.min(hy, fy) - 15 - Math.abs(off) * 0.19 - (front ? reach * 27 : 0);
+      const dark = i % 2 === 0;
+      const thighCol = painted ? (dark ? 0x1d2022 : 0x2b2f30) : (dark ? 0x714c43 : 0xa57561);
+      const shinCol = painted ? (dark ? 0x242829 : 0x363b3c) : (dark ? 0x8c5d4c : 0xc28d72);
+      const rimCol = painted ? (dark ? 0x454a48 : 0x5d625e) : (dark ? 0xb38568 : 0xebbd97);
+      g.moveTo(hx, hy + 4).quadraticCurveTo(hx + (kx - hx) * 0.4, ky - 13, kx, ky)
+        .stroke({ color: thighCol, width: dark ? 6 : 8, cap: 'round' });
+      g.moveTo(kx - 5, ky - 2).quadraticCurveTo(kx, ky - 14, kx + Math.sign(off) * 10, ky)
+        .quadraticCurveTo(fx + Math.sign(off) * 10, fy - 24, fx, fy)
+        .quadraticCurveTo(fx + Math.sign(off) * 3, fy - 14, kx - 5, ky - 2).fill(shinCol);
+      g.moveTo(kx, ky - 4).quadraticCurveTo((kx + fx) * 0.5 + Math.sign(off) * 10, (ky + fy) * 0.5 - 6, fx, fy)
+        .stroke({ color: rimCol, width: 1.8, alpha: painted ? 0.5 : 0.8 });
+    }
   }
   for (const layer of [g, e, gl]) layer.context.setTransform(facing, 0, 0, 1, x, bodyY);
   if (painted) {
@@ -268,6 +444,7 @@ export function drawTrestleStrider(layer: Layers, feet: Point[], offsets: number
     painted.width = 132;
     painted.height = 72;
     painted.scale.x = Math.abs(painted.scale.x) * (facing >= 0 ? 1 : -1);
+    bringToFront(layer.view, painted);
   } else {
     g.moveTo(-63, -4).lineTo(-50, -21).lineTo(-38, -31).lineTo(-21, -29).lineTo(-13, -37)
       .lineTo(10, -29).quadraticCurveTo(36, -24, 45, -6).lineTo(36, 12).lineTo(9, 22)

@@ -25,16 +25,28 @@ export class Silverbar {
 
   constructor(view: Container, phase: number, private readonly size: number) {
     this.phase = phase;
-    this.wrist.position.set(-9.6, 0.8);
-    this.wrist.addChild(new Graphics().moveTo(1, -1.9).lineTo(-4.7, -1.1).lineTo(-5.2, 1.1)
-      .lineTo(1, 1.9).closePath().fill(0x809d8f));
-    this.fork.position.set(-4.4, 0);
-    this.fork.addChild(new Graphics().moveTo(1, -1.15).quadraticCurveTo(-3.7, -4.2, -12.4, -9.1)
-      .lineTo(-8.6, -1.8).lineTo(-4.4, 0).lineTo(-9.7, 3.7).lineTo(-12.5, 10.5)
-      .quadraticCurveTo(-3.7, 5.2, 1, 1.18).closePath().fill(0xd8ac67)
-      .moveTo(-2, 0).lineTo(-10.7, -6.6).moveTo(-2, 0).lineTo(-10.7, 7.8).stroke({ color: 0xeac991, width: 0.93 }));
+    const art = getCreatureArt();
+    const painted = art.silverbar;
+    const tailTex = painted ? art.silverbar_tail : undefined;
+    this.wrist.position.set(tailTex ? -8.4 : -9.6, 0.8);
+    if (!tailTex) {
+      this.wrist.addChild(new Graphics().moveTo(1, -1.9).lineTo(-4.7, -1.1).lineTo(-5.2, 1.1)
+        .lineTo(1, 1.9).closePath().fill(0x809d8f));
+    }
+    this.fork.position.set(tailTex ? -1.4 : -4.4, 0);
+    if (tailTex) {
+      const tsp = new Sprite(tailTex);
+      tsp.anchor.set(0.88, 0.5);
+      tsp.width = 16.5;
+      tsp.height = 20;
+      this.fork.addChild(tsp);
+    } else {
+      this.fork.addChild(new Graphics().moveTo(1, -1.15).quadraticCurveTo(-3.7, -4.2, -12.4, -9.1)
+        .lineTo(-8.6, -1.8).lineTo(-4.4, 0).lineTo(-9.7, 3.7).lineTo(-12.5, 10.5)
+        .quadraticCurveTo(-3.7, 5.2, 1, 1.18).closePath().fill(0xd8ac67)
+        .moveTo(-2, 0).lineTo(-10.7, -6.6).moveTo(-2, 0).lineTo(-10.7, 7.8).stroke({ color: 0xeac991, width: 0.93 }));
+    }
     this.wrist.addChild(this.fork);
-    const painted = getCreatureArt().silverbar;
     if (painted) {
       const spr = new Sprite(painted);
       spr.anchor.set(0.46, 0.54);

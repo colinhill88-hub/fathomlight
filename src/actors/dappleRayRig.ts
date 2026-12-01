@@ -24,11 +24,13 @@ export class DappleRayRig {
   readonly tip = new Point();
   readonly eye = { x: 16.6, y: -6.2 };
   readonly stroke: Stroke = { x: 0, y: 0, vx: -38, vy: 32, radius: 42, strength: 0 };
+  readonly bodyPose = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
   private readonly wings = [new Container(), new Container()];
   private readonly tips = [new Container(), new Container()];
   private readonly paintedBody?: Container;
   private readonly tail: Container[] = [];
   private readonly segmentLength: number;
+  private readonly paintedTailReach: number;
   private readonly wingReach: number;
   private phase: number;
   rest = 0;
@@ -38,23 +40,39 @@ export class DappleRayRig {
     this.phase = phase;
     this.segmentLength = young ? 4.9 : 6;
     this.wingReach = young ? 13 : 23;
+    const art = getCreatureArt();
+    const painted = art.ray;
+    const paintedTail = painted ? art.ray_tail : undefined;
+    const tailW = young ? 30 : 40;
+    this.paintedTailReach = paintedTail ? tailW * 0.87 : 0;
     let mount = this.view;
     for (let i = 0; i < 5; i++) {
       const joint = new Container();
-      joint.position.set(i === 0 ? -19 : -this.segmentLength, 0);
-      const w = 2.5 - i * 0.36;
-      joint.addChild(new Graphics().moveTo(0.45, -w / 2)
-        .quadraticCurveTo(-this.segmentLength / 2, -w * 0.56, -this.segmentLength - 0.35, -w * 0.39)
-        .lineTo(-this.segmentLength - 0.35, w * 0.39).lineTo(0.45, w / 2).closePath().fill(0xaa8c65));
+      joint.position.set(i === 0 ? (paintedTail ? -14 : -19) : -this.segmentLength, i === 0 && paintedTail ? -1 : 0);
+      if (paintedTail) {
+        if (i === 0) {
+          const tsp = new Sprite(paintedTail);
+          tsp.anchor.set(0.9, 0.44);
+          tsp.width = tailW;
+          tsp.height = young ? 13 : 17;
+          joint.addChild(tsp);
+        }
+      } else {
+        const w = 2.5 - i * 0.36;
+        joint.addChild(new Graphics().moveTo(0.45, -w / 2)
+          .quadraticCurveTo(-this.segmentLength / 2, -w * 0.56, -this.segmentLength - 0.35, -w * 0.39)
+          .lineTo(-this.segmentLength - 0.35, w * 0.39).lineTo(0.45, w / 2).closePath().fill(0xaa8c65));
+      }
       mount.addChild(joint);
       this.tail.push(joint);
       mount = joint;
     }
     if (shape === 2) {
       // ...and a little plume at the tail's end.
-      const plume = new Graphics().moveTo(-this.segmentLength, 0).quadraticCurveTo(-this.segmentLength - 6, -6, -this.segmentLength - 11, -3)
-        .quadraticCurveTo(-this.segmentLength - 7, 0, -this.segmentLength - 11, 3).quadraticCurveTo(-this.segmentLength - 6, 6, -this.segmentLength, 0).fill(0xd8be8c);
-      mount.addChild(plume);
+      const plumeX = paintedTail ? -this.paintedTailReach : -this.segmentLength;
+      const plume = new Graphics().moveTo(plumeX, 0).quadraticCurveTo(plumeX - 6, -6, plumeX - 11, -3)
+        .quadraticCurveTo(plumeX - 7, 0, plumeX - 11, 3).quadraticCurveTo(plumeX - 6, 6, plumeX, 0).fill(0xd8be8c);
+      (paintedTail ? this.tail[0] : mount).addChild(plume);
     }
     for (let i = 0; i < 2; i++) {
       const far = i === 0;
@@ -111,7 +129,6 @@ export class DappleRayRig {
         .circle(x + 0.5, y - 0.5, r).fill(0x262c27)
         .circle(x + 1.1, y - 1.1, 0.67).fill(0xece1c2);
     }
-    const painted = getCreatureArt().ray;
     if (painted) {
       const box = new Container();
       const sp = new Sprite(painted);
@@ -148,6 +165,8 @@ export class DappleRayRig {
     if (this.paintedBody) {
       this.paintedBody.scale.y = 1 + stroke * 0.08 * span;
       this.paintedBody.rotation = this.bank * 0.32 + stroke * 0.05 * span;
+      this.bodyPose.scaleY = this.paintedBody.scale.y;
+      this.bodyPose.rotation = this.paintedBody.rotation;
     }
     const near = this.wings[1];
     const outer = this.tips[1];
@@ -156,16 +175,25 @@ export class DappleRayRig {
     this.stroke.x = near.x + tipX * Math.cos(near.rotation) - tipY * Math.sin(near.rotation);
     this.stroke.y = near.y + tipX * Math.sin(near.rotation) + tipY * Math.cos(near.rotation);
     this.stroke.strength = dt > 0 && this.phase < previous && speed > 25 && span > 0.3 ? 0.27 + alarm * 0.15 : 0;
-    let x = -19;
-    let y = 0;
-    let angle = 0;
-    for (let i = 0; i < this.tail.length; i++) {
-      const a = Math.sin(this.phase - i * 0.59 - 0.4) * (0.08 + i * 0.022 + alarm * 0.047) * (1 - this.rest * 0.9);
-      this.tail[i].rotation = a;
-      angle += a;
-      x -= Math.cos(angle) * this.segmentLength;
-      y -= Math.sin(angle) * this.segmentLength;
+    if (this.paintedTailReach > 0) {
+      const a0 = Math.sin(this.phase - 0.5) * (0.13 + alarm * 0.075) * (1 - this.rest * 0.9);
+      this.tail[0].rotation = a0;
+      this.tip.set(
+        this.tail[0].x - Math.cos(a0) * this.paintedTailReach,
+        this.tail[0].y - Math.sin(a0) * this.paintedTailReach,
+      );
+    } else {
+      let x = -19;
+      let y = 0;
+      let angle = 0;
+      for (let i = 0; i < this.tail.length; i++) {
+        const a = Math.sin(this.phase - i * 0.59 - 0.4) * (0.08 + i * 0.022 + alarm * 0.047) * (1 - this.rest * 0.9);
+        this.tail[i].rotation = a;
+        angle += a;
+        x -= Math.cos(angle) * this.segmentLength;
+        y -= Math.sin(angle) * this.segmentLength;
+      }
+      this.tip.set(x, y);
     }
-    this.tip.set(x, y);
   }
 }

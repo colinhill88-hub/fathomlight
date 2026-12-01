@@ -34,6 +34,7 @@ export abstract class ShoreRig {
   readonly halo = new Graphics();
   readonly stroke: Stroke = { x: 0, y: 0, vx: 0, vy: 0, radius: 36, strength: 0 };
   readonly eye = { x: 0, y: 0 };
+  readonly bodyPose = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
   angle = 0;
   offset = 0;
   protected phase: number;
@@ -77,16 +78,32 @@ export class PuffcapRig extends ShoreRig {
     for (const x of [-5, 5]) cup.ellipse(x, 2, young ? 2.9 : 2.4, young ? 2.6 : 2).fill(0x523047);
 
     const count = young ? 3 : 5;
+    const art = getCreatureArt();
+    const tentTex = art.puffcap ? art.puffcap_tentacle : undefined;
     for (let i = 0; i < count; i++) {
       const u = i / (count - 1) * 2 - 1;
       const length = (young ? 19 : 29) + (1 - Math.abs(u)) * (young ? 4 : 11);
       const root = joint(this.view, u * radius * 0.69, 5);
-      root.addChild(new Graphics().moveTo(-4, 0).quadraticCurveTo(4, length * 0.5, -2.8, length + 1)
-        .lineTo(3, length + 1).quadraticCurveTo(10, length * 0.4, 4, 0).fill({ color: 0xd9959f, alpha: 0.87 })
-        .moveTo(0, 1).quadraticCurveTo(6, length * 0.5, 0, length + 2).stroke({ color: 0xffcfb2, width: 1.5, alpha: 0.73 }));
       const tip = joint(root, 0, length);
-      tip.addChild(new Graphics().moveTo(-3, -2).quadraticCurveTo(-5, 11, 7 * u, young ? 12 : 20)
-        .quadraticCurveTo(1, 8, 3, -2).fill({ color: 0xe5ad9d, alpha: 0.75 }));
+      if (tentTex) {
+        const sp1 = new Sprite(tentTex);
+        sp1.anchor.set(0.5, 0.08);
+        sp1.width = young ? 9 : 12;
+        sp1.height = length + 5;
+        root.addChild(sp1);
+        const sp2 = new Sprite(tentTex);
+        sp2.anchor.set(0.5, 0.08);
+        sp2.width = young ? 7 : 9;
+        sp2.height = young ? 14 : 22;
+        sp2.alpha = 0.82;
+        tip.addChild(sp2);
+      } else {
+        root.addChild(new Graphics().moveTo(-4, 0).quadraticCurveTo(4, length * 0.5, -2.8, length + 1)
+          .lineTo(3, length + 1).quadraticCurveTo(10, length * 0.4, 4, 0).fill({ color: 0xd9959f, alpha: 0.87 })
+          .moveTo(0, 1).quadraticCurveTo(6, length * 0.5, 0, length + 2).stroke({ color: 0xffcfb2, width: 1.5, alpha: 0.73 }));
+        tip.addChild(new Graphics().moveTo(-3, -2).quadraticCurveTo(-5, 11, 7 * u, young ? 12 : 20)
+          .quadraticCurveTo(1, 8, 3, -2).fill({ color: 0xe5ad9d, alpha: 0.75 }));
+      }
       this.ribbons.push({ root, tip, baseX: root.x });
     }
     this.view.addChild(this.bell);
@@ -140,6 +157,8 @@ export class PuffcapRig extends ShoreRig {
     const recover = Math.sin(this.phase * Math.PI);
     this.bell.scale.set(1 - squeeze * 0.28 + recover * 0.07, 1 + squeeze * 0.23);
     this.markings.scale.copyFrom(this.bell.scale);
+    this.bodyPose.scaleX = this.bell.scale.x;
+    this.bodyPose.scaleY = this.bell.scale.y;
     this.eye.x = 5 * this.bell.scale.x;
     this.eye.y = 2 * this.bell.scale.y;
     this.halo.scale.copyFrom(this.bell.scale);
@@ -170,17 +189,35 @@ export class TinkerRig extends ShoreRig {
   constructor(young: boolean, pattern: number, phase: number, shape = 0) {
     super(phase);
     const count = young ? 3 : 4;
+    const crabArt = getCreatureArt();
+    const legTex = crabArt.crab ? crabArt.crab_leg : undefined;
+    const clawTex = crabArt.crab ? crabArt.crab_claw : undefined;
     for (const far of [true, false]) {
       for (let i = 0; i < count; i++) {
         const x = -14 + i * 8 + (far ? 3 : 0);
         const limb = joint(this.view, x, -2);
         const shin = joint(limb, 0, 7);
         const foot = joint(shin, 0, 9);
-        limb.addChild(new Graphics().moveTo(-2.3, -1).lineTo(-3.2, 6).lineTo(0, 9).lineTo(3.1, 5).lineTo(2.1, -1)
-          .fill(far ? 0x584354 : 0x975765));
-        shin.addChild(new Graphics().moveTo(-2.35, -1).lineTo(-1.35, 8).lineTo(0.6, 11).lineTo(2, 1)
-          .fill(far ? 0x59454b : 0xb97568));
-        foot.addChild(new Graphics().moveTo(-1.8, -2).lineTo(-4.1, 0).lineTo(1, 0.6).lineTo(1.2, -2).fill(0x4e3442));
+        if (legTex) {
+          const sp1 = new Sprite(legTex);
+          sp1.anchor.set(0.5, 0.15);
+          sp1.width = 7;
+          sp1.height = 10;
+          sp1.tint = far ? 0xa49a9e : 0xffffff;
+          limb.addChild(sp1);
+          const sp2 = new Sprite(legTex);
+          sp2.anchor.set(0.5, 0.15);
+          sp2.width = 5.5;
+          sp2.height = 12;
+          sp2.tint = far ? 0x988f94 : 0xffffff;
+          shin.addChild(sp2);
+        } else {
+          limb.addChild(new Graphics().moveTo(-2.3, -1).lineTo(-3.2, 6).lineTo(0, 9).lineTo(3.1, 5).lineTo(2.1, -1)
+            .fill(far ? 0x584354 : 0x975765));
+          shin.addChild(new Graphics().moveTo(-2.35, -1).lineTo(-1.35, 8).lineTo(0.6, 11).lineTo(2, 1)
+            .fill(far ? 0x59454b : 0xb97568));
+          foot.addChild(new Graphics().moveTo(-1.8, -2).lineTo(-4.1, 0).lineTo(1, 0.6).lineTo(1.2, -2).fill(0x4e3442));
+        }
         this.legs.push({ limb, shin, foot, far });
       }
     }
@@ -238,13 +275,22 @@ export class TinkerRig extends ShoreRig {
       }
     }
     const arm = joint(this.shoulder, 14, -3);
-    arm.addChild(new Graphics().moveTo(-2, -1).lineTo(10, -3).lineTo(14, 0).lineTo(9, 5).lineTo(0, 3).fill(0x9c605f));
-    this.claw = joint(arm, 12, 0);
-    this.claw.addChild(new Graphics().moveTo(-2, 1).quadraticCurveTo(-6, -6, 0, -10).quadraticCurveTo(10, -16, 18, -8)
-      .lineTo(12, -4).lineTo(7, -6).lineTo(5, 0).quadraticCurveTo(1, 5, -2, 1).fill(0xd58c72)
-      .moveTo(-1, -6).quadraticCurveTo(6, -12, 13, -9).stroke({ color: 0xf3bb90, width: 2 }));
-    this.finger = joint(this.claw, 4, 0);
-    this.finger.addChild(new Graphics().moveTo(-3, 0).quadraticCurveTo(8, 6, 14, -4).lineTo(7, -1).lineTo(0, -3).fill(0xb16a62));
+    if (!clawTex) arm.addChild(new Graphics().moveTo(-2, -1).lineTo(10, -3).lineTo(14, 0).lineTo(9, 5).lineTo(0, 3).fill(0x9c605f));
+    this.claw = joint(arm, clawTex ? 6 : 12, 0);
+    if (clawTex) {
+      const csp = new Sprite(clawTex);
+      csp.anchor.set(0.18, 0.55);
+      csp.width = young ? 20 : 26;
+      csp.height = young ? 16 : 20;
+      this.claw.addChild(csp);
+      this.finger = joint(this.claw, 4, 0);
+    } else {
+      this.claw.addChild(new Graphics().moveTo(-2, 1).quadraticCurveTo(-6, -6, 0, -10).quadraticCurveTo(10, -16, 18, -8)
+        .lineTo(12, -4).lineTo(7, -6).lineTo(5, 0).quadraticCurveTo(1, 5, -2, 1).fill(0xd58c72)
+        .moveTo(-1, -6).quadraticCurveTo(6, -12, 13, -9).stroke({ color: 0xf3bb90, width: 2 }));
+      this.finger = joint(this.claw, 4, 0);
+      this.finger.addChild(new Graphics().moveTo(-3, 0).quadraticCurveTo(8, 6, 14, -4).lineTo(7, -1).lineTo(0, -3).fill(0xb16a62));
+    }
     if (pattern === 1) {
       // Soft bioluminescent shell speckles nestled along the carapace dome.
       for (const [x, y, rad] of [
@@ -275,6 +321,7 @@ export class TinkerRig extends ShoreRig {
     const brace = p.notice;
     const bodyY = -Math.abs(Math.sin(this.phase * Math.PI * 2)) * walk * 2 + brace * 2;
     this.shell.y = this.shoulder.y = this.markings.y = this.halo.y = bodyY;
+    this.bodyPose.y = bodyY;
     this.eyes.rotation = -p.curious * 0.24 + Math.sin(p.time * 0.9) * 0.13 + p.flow * 0.13;
     this.eye.x = 16 + 6 * Math.cos(this.eyes.rotation) + Math.sin(this.eyes.rotation);
     this.eye.y = -13 + bodyY + 6 * Math.sin(this.eyes.rotation) - Math.cos(this.eyes.rotation);
@@ -327,9 +374,18 @@ export class LanternShrimpRig extends ShoreRig {
       this.abdomen.push(end);
       end = joint(end, -w + 1, 1);
     }
-    end.addChild(new Graphics().moveTo(1, 0).quadraticCurveTo(-13, -22, -18, -14).quadraticCurveTo(-24, -10, -12, 0)
-      .quadraticCurveTo(-25, 6, -18, 14).quadraticCurveTo(-11, 18, 1, 0).fill(0xc7787e)
-      .moveTo(-2, 0).lineTo(-17, -11).moveTo(-2, 0).lineTo(-16, 11).stroke({ color: 0xffceaa, width: 1.8, alpha: 0.8 }));
+    const tailTex = painted ? getCreatureArt().shrimp_tail : undefined;
+    if (tailTex) {
+      const tsp = new Sprite(tailTex);
+      tsp.anchor.set(0.88, 0.5);
+      tsp.width = young ? 18 : 24;
+      tsp.height = young ? 18 : 24;
+      end.addChild(tsp);
+    } else {
+      end.addChild(new Graphics().moveTo(1, 0).quadraticCurveTo(-13, -22, -18, -14).quadraticCurveTo(-24, -10, -12, 0)
+        .quadraticCurveTo(-25, 6, -18, 14).quadraticCurveTo(-11, 18, 1, 0).fill(0xc7787e)
+        .moveTo(-2, 0).lineTo(-17, -11).moveTo(-2, 0).lineTo(-16, 11).stroke({ color: 0xffceaa, width: 1.8, alpha: 0.8 }));
+    }
     this.abdomen.push(end);
     if (shape === 2) {
       // Plume tail: a feathery fan beyond the tail.
@@ -437,21 +493,36 @@ export class CinderRig extends ShoreRig {
 
   constructor(young: boolean, pattern: number, phase: number, shape = 0) {
     super(phase);
+    const snailArt = getCreatureArt();
+    const painted = snailArt.snail;
+    const bodyTex = painted ? snailArt.snail_body : undefined;
     this.eyeHeight = young ? 10 : 15;
     this.head = joint(this.view, 13, 0);
-    this.head.addChild(new Graphics().moveTo(-5, 3).quadraticCurveTo(3, -9, 15, -9).quadraticCurveTo(24, -4, 17, 4)
-      .lineTo(-4, 6).fill(0x9b7d67).moveTo(4, 0).quadraticCurveTo(11, -7, 17, -4).stroke({ color: 0xcab296, width: 2.4 }));
-    for (const [i, x] of [10, 17].entries()) {
-      const active = joint(this.head, x, -5);
-      const h = young ? 8 + i * 2 : 11 + i * 4;
-      active.addChild(new Graphics().moveTo(0, 0).quadraticCurveTo(2, -h * 0.65, 6, -h).stroke({ color: 0xc49878, width: 2.4 })
-        .circle(6, -h, young ? 2.6 : 2.1).fill(0x4d3a38).circle(6.6, -h - 0.5, 0.9).fill(0xffd896));
-      this.feelers.push(active);
+    if (bodyTex) {
+      const bsp = new Sprite(bodyTex);
+      bsp.anchor.set(0.55, 0.78);
+      bsp.position.set(-10, 6);
+      bsp.width = young ? 46 : 64;
+      bsp.height = young ? 22 : 30;
+      this.head.addChild(bsp);
+      for (const x of [10, 17]) this.feelers.push(joint(this.head, x, -5));
+    } else {
+      this.head.addChild(new Graphics().moveTo(-5, 3).quadraticCurveTo(3, -9, 15, -9).quadraticCurveTo(24, -4, 17, 4)
+        .lineTo(-4, 6).fill(0x9b7d67).moveTo(4, 0).quadraticCurveTo(11, -7, 17, -4).stroke({ color: 0xcab296, width: 2.4 }));
+      for (const [i, x] of [10, 17].entries()) {
+        const active = joint(this.head, x, -5);
+        const h = young ? 8 + i * 2 : 11 + i * 4;
+        active.addChild(new Graphics().moveTo(0, 0).quadraticCurveTo(2, -h * 0.65, 6, -h).stroke({ color: 0xc49878, width: 2.4 })
+          .circle(6, -h, young ? 2.6 : 2.1).fill(0x4d3a38).circle(6.6, -h - 0.5, 0.9).fill(0xffd896));
+        this.feelers.push(active);
+      }
     }
     this.view.addChild(this.foot, this.shell);
-    this.foot.moveTo(-29, 4).quadraticCurveTo(-27, -1, -15, -3).quadraticCurveTo(2, -9, 24, -2)
-      .quadraticCurveTo(37, 5, 21, 6).lineTo(-24, 6).closePath().fill(0x65574f)
-      .moveTo(-25, 4).quadraticCurveTo(1, 0, 24, 4).stroke({ color: 0xbba485, width: 2.3 });
+    if (!bodyTex) {
+      this.foot.moveTo(-29, 4).quadraticCurveTo(-27, -1, -15, -3).quadraticCurveTo(2, -9, 24, -2)
+        .quadraticCurveTo(37, 5, 21, 6).lineTo(-24, 6).closePath().fill(0x65574f)
+        .moveTo(-25, 4).quadraticCurveTo(1, 0, 24, 4).stroke({ color: 0xbba485, width: 2.3 });
+    }
     const h = young ? 23 : 45;
     const edge = new Graphics().moveTo(-25, 2).quadraticCurveTo(-33, -15, -21, -h * 0.62)
       .lineTo(-18, -h + 6).lineTo(-10, -h).lineTo(3, -h + 2).lineTo(0, -h + 14)
@@ -475,7 +546,6 @@ export class CinderRig extends ShoreRig {
       }
       this.shell.addChild(spire);
     }
-    const painted = getCreatureArt().snail;
     if (painted) {
       const sp = new Sprite(painted);
       sp.anchor.set(0.5, 0.5);
@@ -497,10 +567,12 @@ export class CinderRig extends ShoreRig {
       }
       this.shell.addChild(fl);
     }
-    for (let i = 0; i < 5; i++) {
-      const lobe = joint(this.view, -19 + i * 8, 3);
-      lobe.addChild(new Graphics().ellipse(0, 1, 5.2, 2.2).fill(0x96755e));
-      this.frill.push(lobe);
+    if (!bodyTex) {
+      for (let i = 0; i < 5; i++) {
+        const lobe = joint(this.view, -19 + i * 8, 3);
+        lobe.addChild(new Graphics().ellipse(0, 1, 5.2, 2.2).fill(0x96755e));
+        this.frill.push(lobe);
+      }
     }
     this.markings.ellipse(-8, -h + 5, 5.3, 1.9).fill(0xffbc6a);
     for (let i = 0; i < 4; i++) {
@@ -519,6 +591,7 @@ export class CinderRig extends ShoreRig {
     const retract = Math.max(p.notice, Math.max(0, Math.sin(p.time * 0.77)) ** 12 * 0.31);
     this.shell.rotation = Math.sin(wave) * walk * 0.058;
     this.markings.rotation = this.halo.rotation = this.shell.rotation;
+    this.bodyPose.rotation = this.shell.rotation;
     this.foot.scale.x = 1 + Math.sin(wave) * walk * 0.075;
     this.head.scale.x = 1.1 - retract * 0.49;
     this.head.x = 13 - retract * 10;

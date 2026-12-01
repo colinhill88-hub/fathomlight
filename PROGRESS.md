@@ -4,6 +4,17 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Articulated multi-part animal bodies (Colin, Dec 1, 2026)
+
+- **Predators (all 4 live with painted moving parts):** replaced the flat code-drawn moving necks, tails, fins, and spider legs in `src/actors/predatorArt.ts` with pooled, articulated painted WebP sprite chains loaded via `src/art/creatureArt.ts` (preserving `?art=procedural` fallback):
+  - **Hooded Lurker (`lurker_seg.webp`):** overlapping armored slate/rust neck segments undulating behind `lurker.webp` as it lunges from its cave.
+  - **Lanternjaw Trench Angler (`angler_tail.webp`, `angler_fin.webp`):** swinging tattered caudal tail fin and side ballast fin (with enclosed-white tear cutouts in `ENCLOSED_WHITE_PARTS`) fused cleanly onto `angler.webp`.
+  - **Trench Ribbon Stalker (`stalker_seg.webp`, `stalker_tail.webp`):** overlapping shadowy bronze-soot body segments and tapering whip tail rippling in a full S-wave behind `stalker.webp`.
+  - **Trestle Strider (`spider_thigh.webp`, `spider_shin.webp`):** 12-part IK painted upper thighs and clawed shins (depth-tinted on far legs) walking smoothly under `spider.webp`.
+- **Keepable creatures, Silverbar & Linnea (all 10 live with painted moving parts):**
+  - **Dapple Ray (`ray_tail.webp`), Glowfin (`glowfin_tail.webp`, `glowfin_fin.webp`), Silverbar (`silverbar_tail.webp`), Puffcap (`puffcap_tentacle.webp`), Tinker Crab (`crab_claw.webp`, `crab_leg.webp`), Lantern Shrimp (`shrimp_tail.webp`), Cinder Snail (`snail_body.webp`), Kiln Eel (`eel_seg.webp`, `eel_tail.webp`), Chime Seahorse (`horse_seg.webp`, `horse_fin.webp`), and Linnea (`linnea_seg.webp`, `linnea_tail.webp`, `linnea_gill.webp`):** all 15 moving parts converted to compact WebP (`118.8 KB` total) and live across `dappleRayRig.ts`, `glowfinRig.ts`, `silverbar.ts`, `shoreCreatureRigs.ts`, `deepCreatureRigs.ts`, and `linneaRig.ts`.
+- **Checks:** all 23 articulated WebP sprites (`191.6 KB` total) logged in `docs/art/SOURCES.md`; `tsc --noEmit`, `vite build`, and `node scripts/test-progression.mjs` pass; browser-tested against `vite preview` (`zoo.html` and `?notitle=1`, zero console or network errors).
+
 ### Sanctuary feeding and filtration
 
 - GT-1 accepts feed pipes from multiple auto feeders. Each feeder now makes up to 7.2 L of mash per minute at full power with no whorl, up from 6 L. Hungry tank creatures share limited mash in proportion to need.

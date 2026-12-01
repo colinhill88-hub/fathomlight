@@ -52,6 +52,9 @@ const N = 14;
 export class KilnEelRig extends ShoreRig {
   private readonly bodyG = new Graphics();
   private readonly finG = new Graphics();
+  private readonly segLayer = new Container();
+  private readonly segSprites: Sprite[] = [];
+  private readonly tailSprite: Sprite | null = null;
   private readonly head = new Container();
   private readonly jaw: Container;
   private readonly sx = new Float32Array(N);
@@ -66,7 +69,7 @@ export class KilnEelRig extends ShoreRig {
     this.thick = young ? 5 : 7;
     this.pattern = pattern;
     this.shape = shape;
-    this.view.addChild(this.finG, this.bodyG, this.head);
+    this.view.addChild(this.finG, this.bodyG, this.segLayer, this.head);
     const L = look;
     const k = young ? 0.75 : 1;
     // The head: a rounded snout, a big soft eye with an amber ring, a small closed mouth.
@@ -78,7 +81,8 @@ export class KilnEelRig extends ShoreRig {
       .circle(6 * k, -2.4 * k, (young ? 3.6 : 3.2) * 1.25).fill({ color: 0xc8823a, alpha: 0.9 })
       .circle(6 * k, -2.4 * k, young ? 3.6 : 3.2).fill(0x1c1614)
       .circle(7.2 * k, -3.6 * k, 1.2).fill({ color: 0xfff0d8, alpha: 0.95 });
-    const paintedEel = getCreatureArt().eel;
+    const eelArt = getCreatureArt();
+    const paintedEel = eelArt.eel;
     if (paintedEel) {
       const sp = new Sprite(paintedEel);
       sp.anchor.set(0.5, 0.5);
@@ -87,6 +91,23 @@ export class KilnEelRig extends ShoreRig {
       sp.height = 15.5 * k;
       sp.tint = L.body;
       this.head.addChild(sp);
+      if (eelArt.eel_seg) {
+        if (eelArt.eel_tail) {
+          const tsp = new Sprite(eelArt.eel_tail);
+          tsp.anchor.set(0.92, 0.5);
+          tsp.tint = L.body;
+          this.segLayer.addChild(tsp);
+          this.tailSprite = tsp;
+        }
+        // Build overlapping segments back-to-front so front segments layer cleanly over rear ones.
+        for (let i = N - 2; i >= 1; i--) {
+          const seg = new Sprite(eelArt.eel_seg);
+          seg.anchor.set(0.82, 0.5);
+          seg.tint = L.body;
+          this.segLayer.addChild(seg);
+          this.segSprites[i] = seg;
+        }
+      }
     } else {
       this.head.addChild(h);
     }
@@ -121,44 +142,69 @@ export class KilnEelRig extends ShoreRig {
     const L = this.look;
     const b = this.bodyG.clear();
     const f = this.finG.clear();
-    // Outline: top edge head to tail, then the belly back.
-    const top: number[] = [];
-    const bot: number[] = [];
-    for (let i = 0; i < N; i++) {
-      const s = i / (N - 1);
-      const w = this.width(s);
-      top.push(this.sx[i], this.sy[i] - w);
-      bot.unshift(this.sx[i], this.sy[i] + w * 0.92);
+    if (this.segSprites.length > 0) {
+      const segLen = this.len / (N - 1);
+      const crest = this.shape === 1 ? 1.35 : 1;
+      for (let i = 1; i < N - 1; i++) {
+        const seg = this.segSprites[i];
+        if (!seg) continue;
+        const s = i / (N - 1);
+        const w = this.width(s);
+        const dx = this.sx[i - 1] - this.sx[i];
+        const dy = this.sy[i - 1] - this.sy[i];
+        seg.position.set(this.sx[i - 1], this.sy[i - 1]);
+        seg.rotation = Math.atan2(dy, dx);
+        seg.width = segLen * 1.9;
+        seg.height = Math.max(4, w * 2.75 * crest);
+      }
+      if (this.tailSprite) {
+        const dx = this.sx[N - 2] - this.sx[N - 1];
+        const dy = this.sy[N - 2] - this.sy[N - 1];
+        this.tailSprite.position.set(this.sx[N - 2], this.sy[N - 2]);
+        this.tailSprite.rotation = Math.atan2(dy, dx);
+        this.tailSprite.width = segLen * 2.6;
+        this.tailSprite.height = Math.max(5, this.thick * 1.8);
+      }
+    } else {
+      // Outline: top edge head to tail, then the belly back.
+      const top: number[] = [];
+      const bot: number[] = [];
+      for (let i = 0; i < N; i++) {
+        const s = i / (N - 1);
+        const w = this.width(s);
+        top.push(this.sx[i], this.sy[i] - w);
+        bot.unshift(this.sx[i], this.sy[i] + w * 0.92);
+      }
+      b.poly([...top, ...bot]).fill(L.body);
+      // A paler belly band and a soft back highlight.
+      const belly: number[] = [];
+      for (let i = 1; i < N - 1; i++) belly.push(this.sx[i], this.sy[i] + this.width(i / (N - 1)) * 0.35);
+      for (let i = N - 2; i >= 1; i--) belly.push(this.sx[i], this.sy[i] + this.width(i / (N - 1)) * 0.9);
+      b.poly(belly).fill({ color: L.belly, alpha: 0.55 });
+      b.moveTo(this.sx[1], this.sy[1] - this.width(0.08) * 0.6);
+      for (let i = 2; i < N - 2; i++) b.lineTo(this.sx[i], this.sy[i] - this.width(i / (N - 1)) * 0.6);
+      b.stroke({ color: 0xffffff, width: 0.9, alpha: 0.12 });
+      // The ribbon fin along the back (a sail crest for shape 1), rippling behind the wave.
+      const crest = this.shape === 1 ? 2.3 : 1;
+      const fin: number[] = [];
+      for (let i = 2; i < N; i++) {
+        const s = i / (N - 1);
+        const hgt = (this.thick * 0.9 * crest) * Math.sin(Math.min(1, (s - 0.1) / 0.9) * Math.PI) * (0.85 + 0.15 * Math.sin(this.swim * 1.6 - s * 9));
+        fin.push(this.sx[i], this.sy[i] - this.width(s) - hgt);
+      }
+      for (let i = N - 1; i >= 2; i--) fin.push(this.sx[i], this.sy[i] - this.width(i / (N - 1)) + 0.5);
+      f.poly(fin).fill({ color: L.fin, alpha: 0.82 });
+      for (let i = 3; i < N - 1; i += 2) {
+        const s = i / (N - 1);
+        f.moveTo(this.sx[i], this.sy[i] - this.width(s)).lineTo(this.sx[i] - 1.5, this.sy[i] - this.width(s) - this.thick * 0.75 * crest * Math.sin(s * Math.PI))
+          .stroke({ color: L.dark, width: 0.7, alpha: 0.5 });
+      }
+      // The belly fin, a short ribbon underneath near the tail.
+      const under: number[] = [];
+      for (let i = 7; i < N; i++) under.push(this.sx[i], this.sy[i] + this.width(i / (N - 1)) * 0.9 + this.thick * 0.55 * Math.sin(((i - 7) / (N - 7)) * Math.PI));
+      for (let i = N - 1; i >= 7; i--) under.push(this.sx[i], this.sy[i] + this.width(i / (N - 1)) * 0.8);
+      f.poly(under).fill({ color: L.fin, alpha: 0.7 });
     }
-    b.poly([...top, ...bot]).fill(L.body);
-    // A paler belly band and a soft back highlight.
-    const belly: number[] = [];
-    for (let i = 1; i < N - 1; i++) belly.push(this.sx[i], this.sy[i] + this.width(i / (N - 1)) * 0.35);
-    for (let i = N - 2; i >= 1; i--) belly.push(this.sx[i], this.sy[i] + this.width(i / (N - 1)) * 0.9);
-    b.poly(belly).fill({ color: L.belly, alpha: 0.55 });
-    b.moveTo(this.sx[1], this.sy[1] - this.width(0.08) * 0.6);
-    for (let i = 2; i < N - 2; i++) b.lineTo(this.sx[i], this.sy[i] - this.width(i / (N - 1)) * 0.6);
-    b.stroke({ color: 0xffffff, width: 0.9, alpha: 0.12 });
-    // The ribbon fin along the back (a sail crest for shape 1), rippling behind the wave.
-    const crest = this.shape === 1 ? 2.3 : 1;
-    const fin: number[] = [];
-    for (let i = 2; i < N; i++) {
-      const s = i / (N - 1);
-      const hgt = (this.thick * 0.9 * crest) * Math.sin(Math.min(1, (s - 0.1) / 0.9) * Math.PI) * (0.85 + 0.15 * Math.sin(this.swim * 1.6 - s * 9));
-      fin.push(this.sx[i], this.sy[i] - this.width(s) - hgt);
-    }
-    for (let i = N - 1; i >= 2; i--) fin.push(this.sx[i], this.sy[i] - this.width(i / (N - 1)) + 0.5);
-    f.poly(fin).fill({ color: L.fin, alpha: 0.82 });
-    for (let i = 3; i < N - 1; i += 2) {
-      const s = i / (N - 1);
-      f.moveTo(this.sx[i], this.sy[i] - this.width(s)).lineTo(this.sx[i] - 1.5, this.sy[i] - this.width(s) - this.thick * 0.75 * crest * Math.sin(s * Math.PI))
-        .stroke({ color: L.dark, width: 0.7, alpha: 0.5 });
-    }
-    // The belly fin, a short ribbon underneath near the tail.
-    const under: number[] = [];
-    for (let i = 7; i < N; i++) under.push(this.sx[i], this.sy[i] + this.width(i / (N - 1)) * 0.9 + this.thick * 0.55 * Math.sin(((i - 7) / (N - 7)) * Math.PI));
-    for (let i = N - 1; i >= 7; i--) under.push(this.sx[i], this.sy[i] + this.width(i / (N - 1)) * 0.8);
-    f.poly(under).fill({ color: L.fin, alpha: 0.7 });
     // Head follows the front of the spine.
     const ha = Math.atan2(this.sy[0] - this.sy[1], this.sx[0] - this.sx[1]);
     this.head.position.set(this.sx[0], this.sy[0]);
@@ -184,7 +230,10 @@ export class KilnEelRig extends ShoreRig {
       m.ellipse(tx - 3, ty, 4.4, 3).fill({ color: L.glow, alpha: 0.95 }).ellipse(tx - 3, ty, 2, 1.4).fill({ color: 0xffffff, alpha: 0.8 });
       b.moveTo(tx + 1, ty - 3).quadraticCurveTo(tx - 9, ty - 6, tx - 8, ty).quadraticCurveTo(tx - 9, ty + 6, tx + 1, ty + 3).closePath().fill({ color: L.fin, alpha: 0.85 });
     }
-    this.halo.position.set(0, this.sy[Math.floor(N / 2)] * 0.6);
+    const mid = Math.floor(N / 2);
+    this.halo.position.set(0, this.sy[mid] * 0.6);
+    this.bodyPose.y = this.sy[mid];
+    this.bodyPose.rotation = Math.atan2(this.sy[mid - 2] - this.sy[mid + 2], this.sx[mid - 2] - this.sx[mid + 2]);
     this.eye.x = this.head.x + 6 * Math.cos(this.head.rotation) + 2.4 * Math.sin(this.head.rotation);
     this.eye.y = this.head.y + 6 * Math.sin(this.head.rotation) - 2.4 * Math.cos(this.head.rotation);
     this.stroke.x = this.sx[N - 1];
@@ -210,14 +259,26 @@ export class ChimeHorseRig extends ShoreRig {
     this.curl = shape === 0 ? 1 : 0.75;
     this.view.addChild(this.torso);
     // The tail: a chain of joints curling under, tapering, ridged.
+    const horseArt = getCreatureArt();
+    const horseSegTex = horseArt.horse ? horseArt.horse_seg : undefined;
+    const horseFinTex = horseArt.horse ? horseArt.horse_fin : undefined;
     let mount: Container = this.torso;
     const segs = 8;
     for (let i = 0; i < segs; i++) {
       const j = joint(mount, i === 0 ? -1 * k : 0, i === 0 ? 14 * k : 4.6 * k);
       const w = (4.6 - i * 0.48) * k;
-      j.addChild(new Graphics().moveTo(-w, 0).quadraticCurveTo(-w * 1.05, 2.5 * k, -w * 0.9, 5.2 * k).lineTo(w * 0.9, 5.2 * k)
-        .quadraticCurveTo(w * 1.05, 2.5 * k, w, 0).closePath().fill(i % 2 ? L.body : mixWarm(L.body, L.dark, 0.18))
-        .moveTo(-w * 0.95, 0.6).lineTo(w * 0.95, 0.6).stroke({ color: L.dark, width: 0.8, alpha: 0.6 }));
+      if (horseSegTex) {
+        const sp = new Sprite(horseSegTex);
+        sp.anchor.set(0.5, 0.15);
+        sp.width = w * 2.5;
+        sp.height = 7.2 * k;
+        sp.tint = L.body;
+        j.addChild(sp);
+      } else {
+        j.addChild(new Graphics().moveTo(-w, 0).quadraticCurveTo(-w * 1.05, 2.5 * k, -w * 0.9, 5.2 * k).lineTo(w * 0.9, 5.2 * k)
+          .quadraticCurveTo(w * 1.05, 2.5 * k, w, 0).closePath().fill(i % 2 ? L.body : mixWarm(L.body, L.dark, 0.18))
+          .moveTo(-w * 0.95, 0.6).lineTo(w * 0.95, 0.6).stroke({ color: L.dark, width: 0.8, alpha: 0.6 }));
+      }
       this.tail.push(j);
       mount = j;
     }
@@ -233,12 +294,21 @@ export class ChimeHorseRig extends ShoreRig {
     t.moveTo(-5 * k, -13 * k).quadraticCurveTo(-7.5 * k, -2 * k, -5.5 * k, 9 * k).stroke({ color: 0xffffff, width: 1.2, alpha: 0.18 });
     // The back fin: a fan that flutters fast (seahorses scull with it).
     this.fin = joint(this.torso, -7 * k, 2 * k);
-    const fan = new Graphics();
-    fan.moveTo(0, -6 * k);
-    for (let a = 0; a <= 8; a++) fan.lineTo(-Math.sin((a / 8) * Math.PI) * 8 * k, -6 * k + (a / 8) * 13 * k);
-    fan.closePath().fill({ color: L.fin, alpha: 0.75 });
-    for (let a = 1; a < 8; a += 2) fan.moveTo(0, -6 * k + (a / 8) * 13 * k).lineTo(-Math.sin((a / 8) * Math.PI) * 7.5 * k, -6 * k + (a / 8) * 13 * k).stroke({ color: L.dark, width: 0.6, alpha: 0.5 });
-    this.fin.addChild(fan);
+    if (horseFinTex) {
+      const fsp = new Sprite(horseFinTex);
+      fsp.anchor.set(0.88, 0.5);
+      fsp.width = 11 * k;
+      fsp.height = 15 * k;
+      fsp.tint = L.fin;
+      this.fin.addChild(fsp);
+    } else {
+      const fan = new Graphics();
+      fan.moveTo(0, -6 * k);
+      for (let a = 0; a <= 8; a++) fan.lineTo(-Math.sin((a / 8) * Math.PI) * 8 * k, -6 * k + (a / 8) * 13 * k);
+      fan.closePath().fill({ color: L.fin, alpha: 0.75 });
+      for (let a = 1; a < 8; a += 2) fan.moveTo(0, -6 * k + (a / 8) * 13 * k).lineTo(-Math.sin((a / 8) * Math.PI) * 7.5 * k, -6 * k + (a / 8) * 13 * k).stroke({ color: L.dark, width: 0.6, alpha: 0.5 });
+      this.fin.addChild(fan);
+    }
     const paintedHorse = getCreatureArt().horse;
     if (paintedHorse) {
       const sp = new Sprite(paintedHorse);
