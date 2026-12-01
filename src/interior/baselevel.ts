@@ -13,6 +13,7 @@ import { drawPlant, TankLife } from '../world/tanklife';
 import type { TankArt } from '../art/tankArt';
 import { getPropArt } from '../art/propArt';
 import { getCreatureArt } from '../art/creatureArt';
+import { europaArt, loadEuropaArt, type EuropaArt } from '../art/europaArt';
 import { drawHabitatFrame, drawObservationCrown, drawPressureRib } from '../world/habitatFrame';
 import { drawDockClamp } from '../world/moonpool';
 import { HousingOcean } from './housingOcean';
@@ -1385,6 +1386,28 @@ export class BaseHooks implements InteriorHooks {
         if (owned.has('fig_tick')) placeTrinket(propArt.foes.tick, shX + shW - 54, tiers[2], 34);
         // Clever enemy figurine placement #4: Abyssal Spider poised on the upper-left shelf cornice!
         if (owned.has('fig_spider')) placeTrinket(getCreatureArt().spider, shX + 44, shTop + 2, 36);
+
+        // Europa story collectibles along Tier 3 & upper-right cornice (lazy-loaded if Europa art isn't ready yet).
+        const placeEuropaShelf = (eu: EuropaArt['europa']) => {
+          if (fixtures.destroyed) return;
+          if (owned.has('eu_hab')) placeTrinket(eu.hab, shX + 60, tiers[2], 40);
+          if (owned.has('eu_ray')) placeTrinket(eu.floe_ray ?? eu.floe_ray_body, shX + 144, tiers[2], 36);
+          if (owned.has('eu_crystal')) {
+            placeTrinket(eu.song_crystal, shX + 226, tiers[2], 42);
+            gl.circle(shX + 226, tiers[2] - 20, 24).fill({ color: 0x7ef0ff, alpha: 0.22 });
+          }
+          if (owned.has('eu_beacon')) placeTrinket(eu.beacon, shX + 300, tiers[2], 42);
+          if (owned.has('eu_kin')) {
+            placeTrinket(eu.kin, shX + shW - 48, shTop + 2, 40);
+            gl.circle(shX + shW - 48, shTop - 16, 26).fill({ color: 0x9cecff, alpha: 0.24 });
+          }
+        };
+        const hasEuropaDecor = ['eu_hab', 'eu_ray', 'eu_crystal', 'eu_beacon', 'eu_kin'].some((k) => owned.has(k as never));
+        if (hasEuropaDecor) {
+          const loadedEu = europaArt();
+          if (loadedEu) placeEuropaShelf(loadedEu.europa);
+          else loadEuropaArt().then((art) => placeEuropaShelf(art.europa));
+        }
         break;
       }
       case 'dome': {

@@ -6123,6 +6123,7 @@ async function boot(): Promise<void> {
     loadEuropaArt()
       .then((a) => europaScene.applyArt(a))
       .catch(() => undefined);
+  if (save.europa?.visited || save.roomDecor?.some((id) => id.startsWith('eu_'))) void europaArtReady();
 
   function startVoyage(kind: VoyageKind): void {
     sound.clip();

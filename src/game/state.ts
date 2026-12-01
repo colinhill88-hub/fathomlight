@@ -265,7 +265,12 @@ export type RoomDecorId =
   | 'fig_tick'
   | 'fig_drone'
   | 'fig_keeper'
-  | 'fig_spider';
+  | 'fig_spider'
+  | 'eu_hab'
+  | 'eu_ray'
+  | 'eu_crystal'
+  | 'eu_beacon'
+  | 'eu_kin';
 
 /** Supply Buoy EX-1 rotating Field Contract (save-safe, no time limits). */
 export interface FieldContract {

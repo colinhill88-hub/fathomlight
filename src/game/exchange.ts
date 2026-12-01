@@ -100,6 +100,41 @@ export const ROOM_DECOR_SHOP: readonly RoomDecorOffer[] = [
     cost: 95,
     lockHint: (s) => (s.corvina.engine?.taken.includes('k') ? null : 'Defeat the Corvina Hull Keeper first'),
   },
+  {
+    id: 'eu_hab',
+    name: 'Europa Ice Lander Model',
+    line: 'A frost-rimmed scale model of your Europa drop habitat for the lower display tier.',
+    cost: 65,
+    lockHint: (s) => (s.europa?.visited ? null : 'Travel to Europa first'),
+  },
+  {
+    id: 'eu_ray',
+    name: 'Floe Ray Keepsake',
+    line: 'A carved ice-and-brass miniature of Europa’s gentle Floe Ray.',
+    cost: 75,
+    lockHint: (s) => ((s.europa?.ray?.trust ?? 0) >= 3 || s.europa?.ray?.gear?.includes('saddle') ? null : 'Befriend the Floe Ray on Europa'),
+  },
+  {
+    id: 'eu_crystal',
+    name: 'Singing Crystal Prism',
+    line: 'A resonant shard from Europa’s Crystal Caverns that softly hums on your display shelf.',
+    cost: 85,
+    lockHint: (s) => ((s.europa?.caverns?.seals?.length ?? 0) > 0 || s.europa?.caverns?.memory ? null : 'Sing open a seal in Europa’s Crystal Caverns'),
+  },
+  {
+    id: 'eu_beacon',
+    name: 'Plume Beacon Figurine',
+    line: 'A weathered miniature of the thermal plume beacon from Europa’s deep vent fields.',
+    cost: 95,
+    lockHint: (s) => (s.europa?.built?.includes('beacon') || s.europa?.learned?.includes('beacon') ? null : 'Reach Europa’s Plume Fields'),
+  },
+  {
+    id: 'eu_kin',
+    name: 'Choir Kin Relic',
+    line: 'A luminous miniature of the Choir’s kin beneath Europa’s ice, perched on the upper shelf cornice.',
+    cost: 120,
+    lockHint: (s) => (s.europa?.finale?.answered || s.europa?.finale?.sent ? null : 'Carry the Choir’s song on Europa'),
+  },
 ];
 
 export function buyRoomDecor(save: SaveData, id: RoomDecorId): { ok: true; offer: RoomDecorOffer } | { ok: false; why: string } {
