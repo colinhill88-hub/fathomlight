@@ -1,6 +1,6 @@
 # Prompts for Remaining Articulated Animal Parts
 
-All 4 predators (`lurker`, `angler`, `stalker`, `spider`) and the **Dapple Ray** (`ray_tail.png`) already have their articulated moving parts generated and live in `src/art/creatures/`.
+All 4 predators (`lurker`, `angler`, `stalker`, `spider`) and the **Dapple Ray** (`ray_tail.webp`) already have their articulated moving parts generated and live in `src/art/creatures/`.
 
 The remaining **15 moving body parts** below are already pre-wired in `src/art/creatureArt.ts` and every creature rig (`glowfinRig.ts`, `silverbar.ts`, `shoreCreatureRigs.ts`, `deepCreatureRigs.ts`, `linneaRig.ts`). As soon as any `.png` or `.webp` with the matching filename is dropped into `src/art/creatures/`, the game automatically loads it, keys out its `#FFFFFF` background, and snaps it into the moving joint with zero code changes.
 
@@ -8,7 +8,7 @@ The remaining **15 moving body parts** below are already pre-wired in `src/art/c
 - Hand-painted watercolor and gouache illustration, clean 2D side-profile orthographic sprite, subtle baked top-down sunlit shading and cool shaded underside, soft brushwork, **pure solid `#FFFFFF` white background**, no cast shadows, no borders, no text.
 - **Keepable species** (`glowfin`, `puffcap`, `crab`, `shrimp`, `snail`, `eel`, `horse`) MUST be painted in **neutral pale ivory/warm-grey/sand** so PixiJS `sprite.tint` can recolor them into all 4 bred colour variants.
 - **No cyan, violet, or magenta** (those stay strictly the Choir's).
-- Resize to max dimension `360px` PNG (or WebP) and log each added file in [`../SOURCES.md`](../SOURCES.md).
+- Resize to max dimension `360px` WebP (quality 88) and log each added file in [`../SOURCES.md`](../SOURCES.md).
 
 ---
 
