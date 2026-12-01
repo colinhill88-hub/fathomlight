@@ -138,11 +138,11 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     scans: [],
     seconds: 140,
   },
-  // Milestone 9: the locker on the wreck shelf a tinker crab picks open.
+  // Milestone 9: the strongbox on the west side of the kelp forest a tinker crab picks open.
   revive: {
     id: 'revive',
     name: 'Revival pool RP-1 blueprint',
-    text: "Reads the drawings from the shelf's rusted locker: a warm, still pool that wakes a dormant creature with the light of a glowing bloom. Unlocks a build card.",
+    text: "Reads the drawings from the kelp forest's rusted strongbox: a warm, still pool that wakes a dormant creature with the light of a glowing bloom. Unlocks a build card.",
     finds: ['poolplans'],
     scans: [],
     seconds: 90,
@@ -566,7 +566,7 @@ export const FINDS: Record<FindId, { name: string; text: string }> = {
   cache: { name: 'Survey cache cartridge', text: 'The data cartridge from the earlier expedition\'s cache, deep in the kelp caves.' },
   sonardata: { name: 'Corvina sonar logs', text: "Test logs from the Corvina's lab: a pulse sonar her crew were building." },
   suitplans: { name: 'Pressure suit drawings', text: "A waterproof roll of drawings from the Corvina's lab: a deep-water suit." },
-  poolplans: { name: 'Revival pool drawings', text: "Oilcloth drawings from the wreck shelf's rusted locker: a pool that wakes dormant creatures." },
+  poolplans: { name: 'Revival pool drawings', text: "Oilcloth drawings from the kelp forest's rusted strongbox: a pool that wakes dormant creatures." },
   hulllogs: { name: 'Fulmar probe hull logs', text: "The stress recorder from the crushed deep probe on the trench's first ledge: where its hull buckled, and why." },
   ps2plans: { name: 'PS-2 suit drawings', text: "Drawings from a Fulmar cargo pod in the cleft: her divers' deep suit." },
   resonplans: { name: 'Resonator drawings', text: "The Fulmar crew's drawings for a device that sings the Choir's patterns back." },
