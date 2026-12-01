@@ -4,6 +4,11 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Sanctuary feeding and filtration
+
+- GT-1 accepts feed pipes from multiple auto feeders. Each feeder now makes up to 7.2 L of mash per minute at full power with no whorl, up from 6 L. Hungry tank creatures share limited mash in proportion to need.
+- Multiple powered filter pumps can clean the same Sanctuary. In the production preview, connecting AF-2 with an FL-1 pipe kept all 26 creatures in Colin's save, brought the hungriest above 94%, and restored the water to 100% in a 15-minute simulation.
+
 ### AAA gameplay pass: Fulmar backup schematic, Choir bad-luck protection, Trench silent running, movement & swimming flow, dungeon climaxes, and playable Resonator songs (Colin, Nov 30, 2026)
 
 - **Fulmar weapon gap closed** (`FULMAR_MAP` `'8'` in `src/interior/fulmar.ts`, `src/main.ts`): an **Airlock countermeasure locker** sits right inside the Fulmar's airlock. If Kestrel arrives without the Rivet driver or its drawings, it yields a backup set of RD-1 Rivet driver drawings with a crew warning before descending into the infested decks (or spare brass and hull plating if already armed). The Array Warden stays dormant if Kestrel enters unarmed to fetch the schematic, and Europa's dive watch now shows real dive time and bag load instead of placeholder zeros.

@@ -51,7 +51,7 @@ try {
   assert.equal(snail.stage, 'grown', 'A prepared solitary habitat supports a full growth cycle between visits');
 
   // A blocked material in a mixed tank cannot stop a different material from shipping.
-  const { Factory, lineRate } = await server.ssrLoadModule('/src/game/factory.ts');
+  const { Factory, lineRate, linkProblem } = await server.ssrLoadModule('/src/game/factory.ts');
   const output = state.freshSave(0, 0);
   const automation = new BaseLayout([
     { id: 1, kind: 'tank', gx: 0, gy: 0, rot: 0 },
@@ -92,6 +92,39 @@ try {
   advance(trip);
   assert.equal(output.stored.scrap, 5, 'The tray has no route without a belt');
   assert.equal(crab.make, 1, 'Blocked output stays ready');
+
+  const supply = state.freshSave(0, 0);
+  const sanctuary = { id: 1, kind: 'gtank', gx: 20, gy: 8, rot: 0 };
+  const firstFeeder = { id: 2, kind: 'feeder', gx: 23, gy: 8, rot: 0 };
+  const secondFeeder = { id: 3, kind: 'feeder', gx: 24, gy: 8, rot: 0 };
+  const firstFilter = { id: 4, kind: 'filter', gx: 25, gy: 8, rot: 0 };
+  const secondFilter = { id: 5, kind: 'filter', gx: 26, gy: 8, rot: 0 };
+  const feeding = new BaseLayout([sanctuary, firstFeeder, secondFeeder, firstFilter, secondFilter]);
+  for (const p of feeding.pieces) {
+    feeding.powered.add(p.id);
+    feeding.netOf.set(p.id, { rate: 1 });
+  }
+  supply.lines.push({ id: 1, kind: 'pipe', from: 2, to: 1 });
+  assert.equal(linkProblem(supply, feeding, 'pipe', secondFeeder, sanctuary), null);
+  assert.match(linkProblem(supply, feeding, 'pipe', firstFeeder, sanctuary), /already linked/);
+  assert.match(linkProblem(supply, feeding, 'pipe', secondFeeder, { ...sanctuary, kind: 'tank' }), /already has a feed pipe in/);
+  supply.lines.push({ id: 2, kind: 'pipe', from: 3, to: 1 });
+  supply.machines[2] = { fibre: 0, mash: 8, press: 0 };
+  supply.machines[3] = { fibre: 0, mash: 8, press: 0 };
+  supply.tankData[1] = { water: 0.5, plant: 'coral' };
+  assert.equal(care.tankFilters(feeding).get(1), 2, 'Both connected, powered filters reach the Sanctuary');
+  const largeFactory = new Factory();
+  largeFactory.tick(supply, feeding, 6);
+  assert.equal(supply.tankData[1].mash, 2, 'Both pipes contribute to the same trough');
+  largeFactory.tick(supply, feeding, 60);
+  assert.equal(supply.tankData[1].mash, 12, 'Combined delivery respects trough capacity');
+  const youngFish = care.newCreature(supply, 'glowfin', 'young', 1);
+  const secondFish = care.newCreature(supply, 'glowfin', 'young', 1);
+  youngFish.fed = secondFish.fed = 0.5;
+  supply.tankData[1].mash = 0.1;
+  care.tickCare(supply, feeding, 1);
+  assert.ok(youngFish.fed > 0.5);
+  assert.equal(youngFish.fed, secondFish.fed, 'Scarce mash reaches equally hungry creatures evenly');
 
   // A Grand tank is one tall aquarium in living bases: no mezzanine or ladder implies an upper deck.
   const grand = new BaseLayout([

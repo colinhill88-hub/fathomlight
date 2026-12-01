@@ -20,6 +20,8 @@ The repository default (live) branch is `claude/underwater-game-m0-0qqajg`. Phas
 
 **Tank output:** `tickBaseProduction()` in [main.ts](../src/main.ts) runs the factory and creature care together. With a full tray, [creature care](../src/game/creatures.ts) can dispatch ready output through a powered belt, using the same material-specific destination capacity and belt timing as [factory](../src/game/factory.ts) tray deliveries. Blocked items remain collectible, and the save format is unchanged.
 
+**Sanctuary supply:** GT-1 accepts one feed pipe per source feeder. Its shared trough keeps the existing capacity. `tickCare()` shares scarce mash by hunger, and `tankFilters()` counts powered pumps connected through finished collars. Other tank and Hatchery pipe limits stay at one.
+
 | Concern | Where to start |
 | --- | --- |
 | Main loop, progression gates, route interactions, saves on state transitions | [main.ts](../src/main.ts), [terrain.ts](../src/world/terrain.ts), [pickups.ts](../src/world/pickups.ts), [state.ts](../src/game/state.ts) |

@@ -126,7 +126,7 @@ export const MAX_LINE_CELLS = 30;
 
 // ---- The auto feeder ----
 /** Kelp fibre pressed per minute, before Echo whorls. */
-export const FEEDER_RATE = 0.5;
+export const FEEDER_RATE = 0.6;
 /** Litres of feed mash from one kelp fibre. */
 export const MASH_PER_FIBRE = 12;
 /** Kelp fibre the hopper holds. */
