@@ -36,7 +36,7 @@ export type InteriorArtKey =
   | 'console_habitat' | 'tray_collection' | 'crate'
   | 'airlock' | 'bunk' | 'planner' | 'galley'
   | 'lab_bench' | 'workshop_bench' | 'hatch_cradle' | 'hatch_console'
-  | 'revive_pool' | 'signal_dish' | 'recomp_chamber' | 'farm_trough' | 'filter_vat' | 'crane_cradle' | 'press_frame' | 'press_ram' | 'feeder_hopper' | 'feeder_mash'
+  | 'revive_pool' | 'signal_dish' | 'recomp_chamber' | 'farm_trough' | 'filter_vat' | 'crane_cradle' | 'crane_gantry' | 'crane_trolley' | 'crane_hook' | 'press_frame' | 'press_ram' | 'feeder_hopper' | 'feeder_mash'
   | 'works_lathe' | 'works_model' | 'works_hoist'
   | 'wall_bulkhead' | 'deck_grate' | 'ladder_rung' | 'logbook'
   // Room walls and floors by kind of room (Nov 29, 2026); wall_bulkhead and deck_grate stay the default.
@@ -195,7 +195,7 @@ const INTERIOR_KEYS: readonly InteriorArtKey[] = [
   'console_habitat', 'tray_collection', 'crate',
   'airlock', 'bunk', 'planner', 'galley',
   'lab_bench', 'workshop_bench', 'hatch_cradle', 'hatch_console',
-  'revive_pool', 'signal_dish', 'recomp_chamber', 'farm_trough', 'filter_vat', 'crane_cradle', 'press_frame', 'press_ram', 'feeder_hopper', 'feeder_mash',
+  'revive_pool', 'signal_dish', 'recomp_chamber', 'farm_trough', 'filter_vat', 'crane_cradle', 'crane_gantry', 'crane_trolley', 'crane_hook', 'press_frame', 'press_ram', 'feeder_hopper', 'feeder_mash',
   'wall_bulkhead', 'deck_grate', 'ladder_rung', 'logbook',
   'wall_living', 'wall_passage', 'wall_works', 'wall_lab', 'wall_stores', 'wall_wet',
   'deck_wood', 'deck_plate', 'deck_wet',
