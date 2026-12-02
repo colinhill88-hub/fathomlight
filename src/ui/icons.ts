@@ -25,6 +25,8 @@ const PATHS: Record<string, string> = {
   gather: '<path d="M3 12c3-4.5 9-5.5 13-2l4-3v10l-4-3c-4 3.5-10 2.5-13-2z"/><circle cx="8" cy="11" r=".8"/>',
   // Chill: a frost star.
   chill: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M10 5l2 2 2-2M10 19l2-2 2 2"/>',
+  // The specimen jar.
+  jar: '<path d="M8 4h8v3H8z"/><path d="M7 7h10v11a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3z"/><path d="M10 14c1.2-1.3 2.8-1.3 4 0-1.2 1.3-2.8 1.3-4 0z"/>',
   // Close.
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   // Lock (uncharted wings).

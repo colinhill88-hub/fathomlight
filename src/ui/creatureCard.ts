@@ -139,7 +139,7 @@ export class CreatureCard {
     }
     if (save.reserve?.includes(c)) return 'Resting in the reserve';
     if (save.nursery.includes(c)) return 'In a Creature room cradle';
-    if (save.gifts?.includes(c)) return 'A rare egg waiting at the Creature room';
+    if (save.gifts?.includes(c)) return 'A rare egg waiting for a tank: it goes in once one is built';
     if (save.jar?.keep === c || save.jar2?.keep === c) return 'Carried in the specimen jar';
     return '';
   }

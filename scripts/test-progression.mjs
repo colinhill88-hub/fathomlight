@@ -887,6 +887,39 @@ try {
     assert.ok(sellStoredMaterial(order, offer.mat, offer.qty) < offer.cost, 'Resale cannot be used to profit from store orders');
   }
 
+  // ---- Line lanes (Dec 2, 2026): no two conveyor or pipe runs lie on top of each other ----
+  {
+    const F = await server.ssrLoadModule('/src/game/factory.ts');
+    const bench = await server.ssrLoadModule('/src/dev/bench.ts');
+    const sv = state.freshSave(0, 0);
+    bench.seedBenchSave(sv);
+    const lay = new BaseLayout(sv.pieces);
+    // A stress case on top of the bench's lines: many lines between pieces on one level, their runs
+    // sharing long stretches (the overlap Colin saw), both kinds.
+    const row = lay.pieces.filter((p) => p.gy === lay.pieces[0].gy).slice(0, 8);
+    let nid = 1000;
+    for (let i = 0; i < row.length; i++)
+      for (let j = i + 2; j < row.length; j += 2) sv.lines.push({ id: nid++, kind: (i + j) % 2 ? 'pipe' : 'belt', from: row[i].id, to: row[j].id, tier: 1 });
+    assert.ok(sv.lines.length >= 10, `Many lines to keep apart (${sv.lines.length})`);
+    const lanes = F.laneMap(sv, lay);
+    const runs = sv.lines.map((l) => {
+      const a = lay.pieces.find((p) => p.id === l.from);
+      const b = lay.pieces.find((p) => p.id === l.to);
+      const pts = F.lineRoute(a, b, l.kind, lanes.get(l.id)).pts;
+      return { id: l.id, y: pts[1][1], x0: Math.min(pts[1][0], pts[2][0]), x1: Math.max(pts[1][0], pts[2][0]) };
+    });
+    for (let i = 0; i < runs.length; i++)
+      for (let j = i + 1; j < runs.length; j++) {
+        const a = runs[i];
+        const b = runs[j];
+        const share = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 2;
+        assert.ok(!(share && Math.abs(a.y - b.y) < F.LANE_GAP - 0.5), `Lines ${a.id} and ${b.id} keep apart (${a.y} vs ${b.y})`);
+      }
+    // A new line's preview takes a free lane too.
+    const [p1, p2] = [lay.pieces[0], lay.pieces[lay.pieces.length - 1]];
+    assert.ok(F.newLineLane(sv, lay, 'belt', p1, p2) >= 0);
+  }
+
   await runCreatureCareChecks(server);
   await runRarityChecks(server);
   // Beyond Earth: the Petrel.

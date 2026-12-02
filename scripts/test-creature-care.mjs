@@ -379,6 +379,21 @@ export async function runCreatureCareChecks(server) {
     care.tickCare(save, layout, 1);
     assert.equal(save.tankData[2].pairs?.glowfin, undefined);
   }
+
+  // ---- Rare eggs go into the tank (Dec 2, 2026): not a Creature room the player may not have ----
+  {
+    const sv = state.freshSave(0, 0);
+    const egg0 = col.giftEgg(sv, 'glowfin', { colour: 1, pattern: 2 });
+    assert.equal(egg0.tank, -1, 'No tank yet: the egg waits');
+    assert.equal(sv.gifts.length, 1);
+    sv.pieces.push({ id: 7, kind: 'gtank', gx: 0, gy: 0, rot: 0 });
+    assert.equal(col.settleGifts(sv), 1, 'Once a tank is built, it goes in');
+    assert.equal(sv.gifts.length, 0);
+    assert.ok(sv.creatures.some((c) => c.id === egg0.id && c.tank === 7 && c.stage === 'egg'));
+    const egg1 = col.giftEgg(sv, 'crab', { colour: 0, pattern: 1 });
+    assert.equal(egg1.tank, 7, 'With a tank, a new rare egg is laid straight in it');
+    assert.ok(sv.creatures.includes(egg1));
+  }
 }
 
 // Run on its own: node scripts/test-creature-care.mjs (it also runs inside test-progression.mjs).

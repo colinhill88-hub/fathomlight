@@ -56,8 +56,8 @@ export const PETREL_STAGES: PetrelStage[] = [
     id: 'frame',
     name: 'Frame and launch platform',
     part: 'girders',
-    parts: 12,
-    recipe: { scrap: 3, copper: 2, plate: 1 },
+    parts: 3,
+    recipe: { scrap: 18, copper: 12, plate: 6 },
     keys: [{ species: 'crab' }, { species: 'ray' }],
     why: 'Tinker crabs know old metal and dapple rays know copper: together they show the works how to draw girders that flex instead of crack.',
     reward: 'The platform and the Petrel’s frame rise at the surface, and Kestrel HQ sends a survey grant of 150 SC.',
@@ -66,8 +66,8 @@ export const PETREL_STAGES: PetrelStage[] = [
     id: 'shield',
     name: 'Heat shield and engine bells',
     part: 'heat tiles',
-    parts: 12,
-    recipe: { brass: 2, ore: 2, plate: 1 },
+    parts: 3,
+    recipe: { brass: 12, ore: 12, plate: 6 },
     keys: [{ species: 'eel' }, { species: 'snail' }],
     why: 'Kiln eels and cinder snails live beside the vents without burning. Their brass and cooled vent ore make tiles that shrug off fire.',
     reward: 'Spare heat tiles line Kestrel’s suit: vent heat scalds 40% less.',
@@ -76,8 +76,8 @@ export const PETREL_STAGES: PetrelStage[] = [
     id: 'air',
     name: 'Life support',
     part: 'air cartridges',
-    parts: 10,
-    recipe: { fibre: 3, moss: 2, resin: 1 },
+    parts: 3,
+    recipe: { fibre: 15, moss: 10, resin: 5 },
     keys: [{ species: 'puffcap' }, { species: 'shrimp' }],
     why: 'Puffcap threads and lantern-shrimp moss make a living air garden: a sealed loop that keeps breathing on its own.',
     reward: 'A spare air cartridge fits Kestrel’s pack: +20 seconds of air on every dive.',
@@ -86,8 +86,8 @@ export const PETREL_STAGES: PetrelStage[] = [
     id: 'nav',
     name: 'Navigation and viewports',
     part: 'lenses',
-    parts: 10,
-    recipe: { quartz: 3, copper: 1, brass: 1 },
+    parts: 3,
+    recipe: { quartz: 15, copper: 5, brass: 5 },
     keys: [{ species: 'glowfin', count: 3, patterns: 3 }],
     why: 'Glowfins steer by light. Three glowfins with three different patterns teach the works to grind lenses that read the stars.',
     reward: 'The spare lenses focus the tank lamps: every creature makes 10% more.',
@@ -96,8 +96,8 @@ export const PETREL_STAGES: PetrelStage[] = [
     id: 'core',
     name: 'The Choir core',
     part: 'core rings',
-    parts: 8,
-    recipe: { bloom: 2, brass: 2, quartz: 2 },
+    parts: 2,
+    recipe: { bloom: 12, brass: 12, quartz: 12 },
     keys: [{ species: 'horse' }],
     choir: true,
     why: 'Chime seahorses hum the Choir’s pitch, and a Choir-touched creature carries its light. The core is grown, not built: it sings the ship awake.',
@@ -119,11 +119,29 @@ export interface PetrelData {
   parts: number;
   /** 0..1 progress on the part being made. */
   progress: number;
+  /** 2 once its parts are counted in the rebalanced stages (Dec 2, 2026). */
+  v?: number;
+}
+
+/**
+ * Rebalanced (Colin, Dec 2, 2026: less building time, 50% more materials). Each stage now takes 2 or 3
+ * parts instead of 8 to 12, each part a bigger batch: a stage's total materials are half as much
+ * again as before, and the whole ship takes about 17 minutes of works time instead of 65.
+ * The old part counts, to carry a save's progress into the new ones (petrelData.v).
+ */
+const OLD_PARTS = [12, 12, 10, 10, 8];
+/** Carry a save made under the old part counts over: the same fraction of the stage, rounded down. */
+export function fitPetrelParts(save: SaveData): void {
+  const pd = save.petrel;
+  if (!pd || pd.v === 2) return;
+  const stage = PETREL_STAGES[pd.done];
+  if (stage && pd.parts > 0) pd.parts = Math.min(stage.parts - 1, Math.floor((pd.parts / (OLD_PARTS[pd.done] ?? stage.parts)) * stage.parts));
+  pd.v = 2;
 }
 
 /** The ship's progress, created on first use (old saves have none). */
 export function petrelOf(save: SaveData): PetrelData {
-  if (!save.petrel) save.petrel = { done: 0, parts: 0, progress: 0 };
+  if (!save.petrel) save.petrel = { done: 0, parts: 0, progress: 0, v: 2 };
   return save.petrel;
 }
 

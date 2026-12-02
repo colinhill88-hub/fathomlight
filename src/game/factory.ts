@@ -222,29 +222,74 @@ export function portPoint(p: Placed, kind: LineKind, dir: 'in' | 'out'): { x: nu
   return { x: cx + (kind === 'belt' ? -22 : 22), y: r.y + 18 };
 }
 
+/** Room between two lanes: a conveyor is 10 wide and a pipe 9, so runs never touch. */
+export const LANE_GAP = 13;
+/** How far above the higher port the first lane runs. */
+const LANE_RISE = 30;
+
 /**
- * The path of a line: up out of the first piece, across, and down into the
- * second. `slot` spreads lines from the same piece onto separate lanes.
+ * The path of a line: up out of the first piece, across on its lane, and down into the second.
+ * `lane` is 0, 1, 2... (laneOf), each LANE_GAP higher, so runs that share a stretch never overlap.
  */
-export function lineRoute(a: Placed, b: Placed, kind: LineKind, slot = 0): { pts: [number, number][]; cells: number } {
+export function lineRoute(a: Placed, b: Placed, kind: LineKind, lane = 0): { pts: [number, number][]; cells: number } {
   const p = portPoint(a, kind, 'out');
   const q = portPoint(b, kind, 'in');
-  const lane = Math.min(p.y, q.y) - (kind === 'belt' ? 30 : 46) - slot * 12;
+  const y = Math.min(p.y, q.y) - LANE_RISE - lane * LANE_GAP;
   const pts: [number, number][] = [
     [p.x, p.y],
-    [p.x, lane],
-    [q.x, lane],
+    [p.x, y],
+    [q.x, y],
     [q.x, q.y],
   ];
-  const len = Math.abs(lane - p.y) + Math.abs(q.x - p.x) + Math.abs(lane - q.y);
+  const len = Math.abs(y - p.y) + Math.abs(q.x - p.x) + Math.abs(y - q.y);
   return { pts, cells: Math.max(1, Math.ceil(len / CELL)) };
 }
 
-/** Which lane a line uses: lines leaving the same piece take turns. */
-export function lineSlot(save: SaveData, line: { id: number; kind: LineKind; from: number }): number {
-  const same = save.lines.filter((l) => l.from === line.from && l.kind === line.kind).map((l) => l.id);
-  const i = same.indexOf(line.id);
-  return i < 0 ? same.length : i;
+type LaneLine = { id: number; kind: LineKind; from: number; to: number };
+
+/**
+ * Lanes for every line in the base (Colin, Dec 2, 2026: runs on the same level overlapped). Lines take
+ * lanes in the order they were built; each takes the lowest lane on which its horizontal run, and its
+ * climbs, keep clear of every run already placed. `extra` is a line being drawn (not built yet).
+ */
+export function laneMap(save: SaveData, layout: BaseLayout, extra?: LaneLine): Map<number, number> {
+  const byId = new Map(layout.pieces.map((p) => [p.id, p]));
+  const placed: { y: number; x0: number; x1: number }[] = [];
+  const out = new Map<number, number>();
+  const all: LaneLine[] = [...save.lines].sort((a, b) => a.id - b.id);
+  if (extra) all.push(extra);
+  for (const l of all) {
+    const a = byId.get(l.from);
+    const b = byId.get(l.to);
+    if (!a || !b) continue;
+    const p = portPoint(a, l.kind, 'out');
+    const q = portPoint(b, l.kind, 'in');
+    const base = Math.min(p.y, q.y) - LANE_RISE;
+    const x0 = Math.min(p.x, q.x) - 6;
+    const x1 = Math.max(p.x, q.x) + 6;
+    let k = 0;
+    for (; k < 40; k++) {
+      const y = base - k * LANE_GAP;
+      // Two runs on (nearly) the same level that share a stretch would lie on top of each other.
+      // (Lines crossing at right angles are fine: they read as one passing over the other.)
+      const clash = placed.some((o) => Math.abs(o.y - y) < LANE_GAP - 0.5 && o.x0 < x1 && x0 < o.x1);
+      if (!clash) break;
+    }
+    const y = base - k * LANE_GAP;
+    placed.push({ y, x0, x1 });
+    out.set(l.id, k);
+  }
+  return out;
+}
+
+/** A built line's lane. */
+export function lineLane(save: SaveData, layout: BaseLayout, line: LaneLine): number {
+  return laneMap(save, layout).get(line.id) ?? 0;
+}
+
+/** The lane a new line from `from` to `to` would take. */
+export function newLineLane(save: SaveData, layout: BaseLayout, kind: LineKind, from: Placed, to: Placed): number {
+  return laneMap(save, layout, { id: Number.MAX_SAFE_INTEGER, kind, from: from.id, to: to.id }).get(Number.MAX_SAFE_INTEGER) ?? 0;
 }
 
 export function lineCost(kind: LineKind, cells: number, tier = 1): Partial<Record<MaterialId, number>> {
@@ -316,9 +361,8 @@ export function linkProblem(save: SaveData, layout: BaseLayout, kind: LineKind, 
   const ins = save.lines.filter((l) => l.kind === kind && l.to === to.id).length;
   if (outs >= outLimit) return `That ${nameA} already has ${outs === 1 ? 'a' : outs} ${line}${outs === 1 ? '' : 's'} out`;
   if (ins >= inLimit) return `That ${nameB} already has ${ins === 1 ? 'a' : ins} ${line}${ins === 1 ? '' : 's'} in`;
-  const { cells } = lineRoute(from, to, kind, outs);
+  const { cells } = lineRoute(from, to, kind, newLineLane(save, layout, kind, from, to));
   if (cells > MAX_LINE_CELLS) return `Too far: ${cells} cells (a line can be up to ${MAX_LINE_CELLS})`;
-  void layout;
   return null;
 }
 

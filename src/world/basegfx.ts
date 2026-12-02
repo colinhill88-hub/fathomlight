@@ -3281,6 +3281,14 @@ export class BuildOverlay {
     }
     if (link) {
       const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+      // Tap, then tap (Dec 2, 2026): everything the line can't go to fades back, so on a big base
+      // the start and the pieces it can join stand out.
+      const live = new Set([link.from.id, ...link.targets.map((t) => t.id)]);
+      for (const p of layout.pieces) {
+        if (live.has(p.id)) continue;
+        const r = pieceRect(p);
+        lg.rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4).fill({ color: 0x050b0e, alpha: 0.55 });
+      }
       for (const t of link.targets) {
         const r = pieceRect(t);
         if (link.other && link.other.id === t.id) {

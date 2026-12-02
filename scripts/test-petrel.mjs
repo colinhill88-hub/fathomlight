@@ -162,6 +162,36 @@ export async function runPetrelChecks(server) {
     save.petrel = { done: 5, parts: 0, progress: 0 };
     assert.equal(linnea.homePlan(save).hint, 'home-petrel-whole');
   }
+
+  // ---- Rebalance (Dec 2, 2026): fewer, bigger parts; 50% more materials per stage; saves carried over ----
+  {
+    const P = await server.ssrLoadModule('/src/game/petrel.ts');
+    const OLD = [
+      [12, { scrap: 3, copper: 2, plate: 1 }],
+      [12, { brass: 2, ore: 2, plate: 1 }],
+      [10, { fibre: 3, moss: 2, resin: 1 }],
+      [10, { quartz: 3, copper: 1, brass: 1 }],
+      [8, { bloom: 2, brass: 2, quartz: 2 }],
+    ];
+    P.PETREL_STAGES.forEach((st, i) => {
+      assert.ok(st.parts >= 2 && st.parts <= 3, `${st.id}: 2 or 3 parts (${st.parts})`);
+      const [n, rec] = OLD[i];
+      for (const [k, per] of Object.entries(rec)) assert.equal(st.recipe[k] * st.parts, per * n * 1.5, `${st.id} ${k}: half as much again in all`);
+    });
+    const total = P.PETREL_STAGES.reduce((t, st) => t + st.parts, 0) * P.PART_SECONDS;
+    assert.ok(total <= 20 * 60, `The whole ship in about 17 minutes of works time (${total / 60} min)`);
+    const sv = state.freshSave(0, 0);
+    sv.petrel = { done: 1, parts: 7, progress: 0.4 };
+    P.fitPetrelParts(sv);
+    assert.equal(sv.petrel.parts, 1, '7 of the old 12 parts is 1 of the new 3');
+    assert.equal(sv.petrel.v, 2);
+    P.fitPetrelParts(sv);
+    assert.equal(sv.petrel.parts, 1, 'Carried over once only');
+    const late = state.freshSave(0, 0);
+    late.petrel = { done: 0, parts: 11, progress: 0 };
+    P.fitPetrelParts(late);
+    assert.equal(late.petrel.parts, 2, '11 of 12 stays short of finishing the stage (its last part still costs)');
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

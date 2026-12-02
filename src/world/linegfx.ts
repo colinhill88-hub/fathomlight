@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { BaseLayout } from '../game/base';
-import { Factory, lineCode, lineRoute, lineSlot, LineKind, tierOf } from '../game/factory';
+import { Factory, lineCode, lineRoute, lineLane, laneMap, LineKind, tierOf } from '../game/factory';
 import { MaterialId, SaveData } from '../game/state';
 import { mulberry32, WORLD_SEED } from '../rng';
 
@@ -179,11 +179,11 @@ function drawPipe(g: Graphics, pts: [number, number][], tier = 1): void {
 }
 
 /** A path for drawing a line, given the pieces it joins. */
-export function routeFor(save: SaveData, layout: BaseLayout, l: { id: number; kind: LineKind; from: number; to: number }): [number, number][] | null {
+export function routeFor(save: SaveData, layout: BaseLayout, l: { id: number; kind: LineKind; from: number; to: number }, lanes?: Map<number, number>): [number, number][] | null {
   const a = layout.pieces.find((p) => p.id === l.from);
   const b = layout.pieces.find((p) => p.id === l.to);
   if (!a || !b) return null;
-  return lineRoute(a, b, l.kind, lineSlot(save, l)).pts;
+  return lineRoute(a, b, l.kind, lanes?.get(l.id) ?? lineLane(save, layout, l)).pts;
 }
 
 export class LinesView {
@@ -243,8 +243,9 @@ export class LinesView {
     this.still.clear();
     this.routes.clear();
     for (const c of this.labels.removeChildren()) c.destroy({ children: true });
+    const lanes = laneMap(save, layout);
     for (const l of save.lines) {
-      const pts = routeFor(save, layout, l);
+      const pts = routeFor(save, layout, l, lanes);
       if (!pts) continue;
       rand = mulberry32(WORLD_SEED ^ (l.id * 4447 + 0x71e));
       const tier = tierOf(l);

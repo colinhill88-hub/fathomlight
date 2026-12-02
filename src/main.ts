@@ -273,7 +273,7 @@ import { CareMode } from './ui/care';
 import { SanctuaryView } from './scene/sanctuaryView';
 import { CreatureCard } from './ui/creatureCard';
 import { HatchReveal } from './ui/hatchReveal';
-import { an, book, claimBookRewards, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
+import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
 import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
@@ -313,6 +313,8 @@ import { checkAchievements } from './game/achievements';
 import { CHOIR_NOTE_HZ, SONGS, canSingResonator, type SongDef, type SongId } from './game/songs';
 import { ResonatorBar } from './ui/resonatorBar';
 import { CORVINA_SURGE_SECONDS, FULMAR_EAST_EXIT, KC_FLUME, canOpenKcFlume, corvinaSurgeLevel, fulmarWardenBeaten, triggersCorvinaSurge } from './game/climaxes';
+import { crumb, lastCrash, startCrashLog } from './dev/crashlog';
+import { fitPetrelParts } from './game/petrel';
 
 declare const __BUILD_ID__: string;
 
@@ -347,6 +349,8 @@ const VIEW_H_STATION = 400;
 /** The diver breathes when their helmet is at the surface. */
 const SURFACE_Y = 40;
 async function boot(): Promise<void> {
+  // The crash trail: did the last session end without the browser closing it? (src/dev/crashlog.ts)
+  const crashNote = startCrashLog();
   const host = document.getElementById('game')!;
   const urlq = new URLSearchParams(location.search);
   const livingCreatures = urlq.get('creatures') !== 'original';
@@ -427,6 +431,8 @@ async function boot(): Promise<void> {
   }
   // Goals (Nov 30, 2026): a save from before goals existed records what it has already earned, quietly.
   if (save.achieved === undefined) checkAchievements(save);
+  // The Petrel's rebalanced stages (Dec 2, 2026): a save's parts carried over to the new counts.
+  fitPetrelParts(save);
   if (BENCH) seedBenchSave(save);
 
   const visualMode = (flag: string, approved = 'painted') => (urlq.get(flag) ?? approved) === approved;
@@ -687,6 +693,11 @@ async function boot(): Promise<void> {
   function tickBaseProduction(dt: number): ReturnType<typeof tickCare> {
     let events: ReturnType<typeof tickCare> = [];
     factory.tick(save, layout, dt, storageRoom, ship => { events = tickCare(save, layout, dt, ship); });
+    // Rare eggs waiting from before (or bought before a tank was built) go into the tank (Dec 2, 2026).
+    if (save.gifts?.length && settleGifts(save) > 0) {
+      tankLife.sync(save, layout);
+      baseHooks?.syncTanks();
+    }
     return events;
   }
   const linesView = new LinesView();
@@ -806,6 +817,23 @@ async function boot(): Promise<void> {
       else if (kind === 'feed') sound.toast('item');
       else if (kind === 'bubble') sound.release();
       else sound.clip();
+    },
+    jarLabel: () => jarText(),
+    toJar: (c) => {
+      if (!save.kit.jar) return 'You have no specimen jar yet.';
+      if (!jarRoom(save)) return hasGear(save, 'satchel') ? 'The jar and the satchel are both full.' : 'The specimen jar is already full.';
+      save.creatures = save.creatures.filter((x) => x.id !== c.id);
+      putInJar(save, { species: c.species, stage: c.stage, keep: c, traits: c.traits });
+      hud.toast(`${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} is in the specimen jar.`, 'item');
+      hud.setJar(jarText());
+      tankLife.sync(save, layout);
+      baseHooks?.syncTanks();
+      persist();
+      return null;
+    },
+    fromJar: (id) => {
+      depositJar(id);
+      hud.setJar(jarText());
     },
     onOpenClassic: (id) => {
       if (care.active) {
@@ -6159,6 +6187,7 @@ async function boot(): Promise<void> {
   if (save.europa?.visited || save.roomDecor?.some((id) => id.startsWith('eu_'))) void europaArtReady();
 
   function startVoyage(kind: VoyageKind): void {
+    crumb(`voyage ${kind}`);
     sound.clip();
     // Give the paintings a moment to arrive so the voyage opens on them (it plays regardless after 2.5 s).
     void Promise.race([europaArtReady(), new Promise((r) => setTimeout(r, 2500))]).then(() => playVoyage(kind));
@@ -6208,6 +6237,7 @@ async function boot(): Promise<void> {
 
   /** Into the Europa base on foot, by the hab's moon pool or the moon pool room's. */
   function enterEuropaBase(via: 'hab' | 'moonpool'): void {
+    crumb('went into the Europa base');
     if (save.europa?.ray?.riding) dismountRay();
     const level = buildEuropaLevel(save);
     euHooks = new EuropaBaseHooks(level, euCtx);
@@ -6341,6 +6371,7 @@ async function boot(): Promise<void> {
   }
 
   function enterEuropa(fromVoyage: boolean): void {
+    crumb('arrived on Europa');
     void europaArtReady();
     const first = arrive(save);
     onEuropa = true;
@@ -6382,6 +6413,7 @@ async function boot(): Promise<void> {
   }
 
   function exitEuropa(): void {
+    crumb('left Europa');
     // Flying home from the console inside the base: off foot first.
     if (inside === 'europa') {
       interior.leave();
@@ -7216,6 +7248,7 @@ async function boot(): Promise<void> {
   }
 
   function enterBase(domeId: number, waking = false, viaDock: number | null = null, viaPool = false): void {
+    crumb('went into the base');
     const level = buildBaseLevel(layout, livingBases);
     if (!level) return;
     const screen = { x: (diver.x - camX) * zoom / cssW, y: (diver.y - camY) * zoom / cssH };
@@ -8134,6 +8167,51 @@ async function boot(): Promise<void> {
   });
 
   // For automated checks: lets a test drive the diver without real touches.
+  // Touch controls (Colin, Dec 2, 2026: Sing and Boots overlapped on his phone). The pill buttons
+  // that come and go (send the bag home, release, boots, sing) share one row, laid out right to
+  // left by the browser and wrapping upward, so however many show at once none can overlap.
+  {
+    const rail = document.createElement('div');
+    rail.id = 'touch-rail';
+    for (const id of ['btn-haul', 'btn-release', 'btn-boots', 'btn-sing']) {
+      const b = document.getElementById(id);
+      if (b) rail.appendChild(b);
+    }
+    // The scan label rides just above the row, so it can't sit on a pill either.
+    const stack = document.createElement('div');
+    stack.id = 'touch-stack';
+    const label = document.getElementById('scan-label');
+    stack.appendChild(rail);
+    if (label) stack.appendChild(label);
+    document.getElementById('controls')?.appendChild(stack);
+  }
+
+  // The crash trail: note the panels as they open.
+  for (const [what, obj, m] of [
+    ['opened the Petrel works', petrelPanel, 'show'],
+    ['opened the tank', sanctuary, 'open'],
+    ['opened build mode', build, 'open'],
+    ['opened the Field kit', fieldKit, 'show'],
+    ['opened the hab console', europaPanel, 'show'],
+    ['opened a Lab or Workshop', station, 'open'],
+    ['opened a habitat console', care, 'open'],
+  ] as const) {
+    const o = obj as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const orig = o[m].bind(obj);
+    o[m] = (...a: unknown[]) => {
+      crumb(what);
+      return orig(...a);
+    };
+  }
+  if (crashNote) {
+    const when = new Date(crashNote.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    setTimeout(() => hud.toast(`The game closed unexpectedly last time (${when}), just after it ${crashNote.trail[crashNote.trail.length - 1] ?? 'started'}. Settings keeps the details.`, 'warn'), 2500);
+  }
+  {
+    const el = document.getElementById('stat-crash');
+    const c = lastCrash();
+    if (el) el.textContent = c ? `${new Date(c.at).toLocaleString()}: ${c.trail.join(' → ')}${c.error ? ` · error: ${c.error}` : ''}` : 'None';
+  }
   (window as unknown as { __fathom: unknown }).__fathom = {
     propArt: () => getPropArt(),
     finale: () => finale,

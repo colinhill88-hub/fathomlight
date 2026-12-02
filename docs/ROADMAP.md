@@ -31,6 +31,14 @@ From the start-to-finish gameplay review, Colin approved all six upgrades (built
 - **Dungeon climaxes and permanent shortcuts** at all three Earth dungeons (Kelp Caves outflow flume, Corvina 45 s rising-bilge escape to her seaward bulkhead, Fulmar Array Warden boss + east hydrophone hatch) plus angled Rivet shots, hit-stop, and gamepad rumble.
 - **Playable Alien Resonator songs** in open water on Earth and Europa, learned from the four Signal Array fragments (`Song of Stillness`, `Song of Echoes`, `Song of Kinship`, `Song of Passage`).
 
+## Proposed (Dec 2, 2026): connecting conveyors and pipes on a phone
+
+Colin finds the amber and teal port arrows hard to use on a big base on a phone. **Option 1 is built** (Colin's pick, see PROGRESS.md); 2 to 4 are not:
+1. **Tap, then tap (no dragging).** Tap a port or a piece and choose "Conveyor out" or "Pipe in"; the view zooms to fit it and every piece it could join, which pulse while the rest dim; tap one to connect. A list of the valid ends ("Storage ST-2 · 4 cells") sits in the bar for picking without hunting.
+2. **A Lines view.** A toggle that fades the pieces and shows only conveyors and pipes, drawn by shape as well as colour (conveyors as amber chevrons, pipes as teal beads), with the material each carries; tap a line to delete or upgrade it.
+3. **Bigger, calmer ports.** One badge per piece when zoomed out (with how many ports it has), splitting into labelled In and Out ports when zoomed in.
+4. **Connect for me.** On a selected machine, one tap joins it to the nearest storage (or feeder) by the cheapest route, with the cost shown before it is built.
+
 ## Colin's decisions (Nov 29, 2026): UI
 
 - **Total minimalism in the UI, with a Swedish influence.** The painted world is the only ornament. Flat, quiet panels; one sans; line icons, never emoji; muted colours; the main action filled, the rest outlined. Built (see PROGRESS.md). Optional art: the title backdrop (`docs/art/prompts/ui-minimal.md`).
