@@ -388,3 +388,23 @@ Supplied by Colin from the prompts in [`prompts/wreck-and-cave-props.md`](prompt
 | `src/art/interior/engine_door.webp` | Engine Door | OpenAI ImageGen | 2026-12-01 | Heavy rusted bulkhead door, central wheel and cream plate. Victorian industrial maritime watercolor and gouache. | Separated from sheet and cropped, encoded as WebP quality 88 on white. |
 | `src/art/interior/engine_wall_lamp.webp` | Engine Wall Lamp | OpenAI ImageGen | 2026-12-01 | Caged work lamp above a narrow iron conduit. Victorian industrial maritime watercolor and gouache. | Separated from sheet and cropped, encoded as WebP quality 88 on white. |
 | `src/art/interior/engine_keeper_console.webp` | Engine Keeper Console | OpenAI ImageGen | 2026-12-01 | Charcoal console with dark monitor and four unlit indicators. Victorian industrial maritime watercolor and gouache. | Separated from sheet and cropped, encoded as WebP quality 88 on white. |
+
+## Sanctum Heart Elevator & Ledge Props (Dec 1, 2026)
+
+Generated in the pale lavender-grey nacre stonework and bioluminescent cyan Choir style and wired into `src/art/propArt.ts` and `src/interior/interior.ts`.
+
+| File | What | Tool | Date | Prompt (summary) | Edits |
+| --- | --- | --- | --- | --- | --- |
+| `src/art/landmarks/sanctum_lift.png` | Sanctum Lift Platform (`interior.ts`) | Antigravity ImageGen | 2026-12-01 | Floating pale lavender-grey nacre stone elevator disc with carved arches, spiral shell reliefs, and glowing cyan underside rim. | Chroma-keyed transparent cutout, edge-despilled, tight-cropped (440×124); listed in `KEEP_PALE` |
+| `src/art/landmarks/sanctum_callstone.png` | Sanctum Call Stone (`interior.ts`) | Antigravity ImageGen | 2026-12-01 | Carved pale nacre stone call-stone pedestal with spiral-fluted columns and glowing cyan crystal orb in a top niche. | Chroma-keyed transparent cutout, edge-despilled, tight-cropped (184×256); listed in `KEEP_PALE` |
+| `src/art/landmarks/sanctum_ledge.png` | Sanctum Light Ledge (`interior.ts`) | Antigravity ImageGen | 2026-12-01 | Floating carved nacre stone bridge with spiral-scroll end caps and luminous cyan crystal inlays along top and underside. | Chroma-keyed transparent cutout, edge-despilled, tight-cropped (512×96); listed in `KEEP_PALE` |
+
+## Salvage Crane Overhead Hardware (Dec 1, 2026)
+
+Generated in the weathered Victorian industrial iron-and-brass style matching `crane_cradle.webp` and wired into `src/art/propArt.ts` and `src/interior/baselevel.ts`.
+
+| File | What | Tool | Date | Prompt (summary) | Edits |
+| --- | --- | --- | --- | --- | --- |
+| `src/art/interior/crane_gantry.png` | Crane Gantry Truss Beam (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Heavy riveted dark cast-iron and aged brass overhead truss beam with lattice cross-bracing and hazard end brackets. | Chroma-keyed transparent cutout including lattice openings, edge-despilled, tight-cropped (640×68) |
+| `src/art/interior/crane_trolley.png` | Crane Hoist Trolley (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Riveted iron-and-brass overhead hoist trolley carriage with twin roller wheels, cable drum, and brass gear housing. | Chroma-keyed transparent cutout, edge-despilled, tight-cropped (256×184) |
+| `src/art/interior/crane_hook.png` | Crane Pulley Hook Block (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Heavy riveted cast-iron and brass pulley sheave block with hazard stripes and forged steel J-hook. | Chroma-keyed transparent cutout including shackle loop, edge-despilled, tight-cropped (105×200) |

@@ -21,9 +21,9 @@ export function drawNacreVault(g: Graphics, x: number, floor: number, width: num
     const sp = new Sprite(tex);
     sp.anchor.set(0.5, 1);
     sp.position.set(x, floor + 2);
-    sp.width = width;
-    sp.height = height;
-    sp.skew.x = -lean * 0.45;
+    // Preserve the painted arch's natural aspect ratio — never stretch or shear the stone columns.
+    const s = height / Math.max(1, tex.height);
+    sp.scale.set(s);
     g.addChild(sp);
     return;
   }

@@ -1,4 +1,5 @@
 import { Container, Graphics } from 'pixi.js';
+import { softGlowFill } from '../fx/softGlow';
 import { mulberry32 } from '../rng';
 import { isSolid } from '../world/terrain';
 import type { PointLight } from '../world/scenery';
@@ -60,7 +61,7 @@ export class Glowfin {
     } else this.drawOriginal(L);
     this.view.scale.set(1.1);
     this.lure.circle(0, 0, 3).fill({ color: L.lure });
-    this.halo.circle(0, 0, 16).fill({ color: L.lure });
+    this.halo.circle(0, 0, 22).fill(softGlowFill(L.lure, 0.85));
     this.light = { x: this.x, y: this.y, radius: 150, intensity: 0.8, color: L.light };
     this.pickTarget();
   }

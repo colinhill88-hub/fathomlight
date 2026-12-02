@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { getCreatureArt } from '../art/creatureArt';
+import { softGlowFill } from '../fx/softGlow';
 
 export interface Stroke {
   x: number;
@@ -147,7 +148,7 @@ export class PuffcapRig extends ShoreRig {
       if (pattern === 2) this.markings.moveTo(x * 0.8, y).lineTo(x, y + 5).stroke({ color: 0xffd981, width: 1.5 });
       else this.markings.circle(x, y, 1.45).fill(0xffe5a1);
     }
-    this.halo.ellipse(0, -4, radius * 1.1, height * 1.18).fill({ color: 0xffbd87, alpha: 0.48 });
+    this.halo.ellipse(0, -4, radius * 1.35, height * 1.4).fill(softGlowFill(0xffbd87, 0.46));
     Object.assign(this.stroke, { y: 10, vy: 42, radius: young ? 28 : 46 });
   }
 
@@ -310,7 +311,7 @@ export class TinkerRig extends ShoreRig {
         this.markings.circle(x, pattern === 2 ? -12 - Math.abs(i - 2) * 2 : -7, 1.35).fill({ color: 0xffce7f, alpha: 0.85 });
       }
     }
-    this.halo.ellipse(0, -10, 29, 17).fill({ color: 0xffb66e, alpha: 0.25 });
+    this.halo.ellipse(0, -10, 36, 22).fill(softGlowFill(0xffb66e, 0.28));
     Object.assign(this.stroke, { y: 5, vx: -26, vy: -21, radius: 35 });
   }
 
@@ -445,7 +446,7 @@ export class LanternShrimpRig extends ShoreRig {
       if (pattern === 1) this.markings.moveTo(x, 2).lineTo(x + 2, 7 - i).stroke({ color: 0xffd681, width: 1.7 });
       else this.markings.ellipse(x, pattern === 2 ? -3 - i : 5 - i, i === 3 ? 2.8 : 1.8, 1.3).fill(0xffe2a5);
     }
-    this.halo.ellipse(8, 2, 24, 17).fill({ color: 0xffc784, alpha: 0.35 });
+    this.halo.ellipse(8, 2, 30, 22).fill(softGlowFill(0xffc784, 0.36));
     this.eye.x = 24;
     this.eye.y = -12;
     Object.assign(this.stroke, { radius: 44, vx: -58, vy: 18 });
@@ -580,7 +581,7 @@ export class CinderRig extends ShoreRig {
       if (pattern === 2) this.markings.moveTo(-7 - i * 1.6, y).lineTo(i * 2, y + 2.4).stroke({ color: 0xec8a4b, width: 1.5 });
       else this.markings.circle(-8 + i * (pattern ? 3 : 0.5), y, 1.4).fill(0xff9452);
     }
-    this.halo.ellipse(-7, -h + 7, 17, 17).fill({ color: 0xff8744, alpha: 0.48 });
+    this.halo.ellipse(-7, -h + 7, 22, 22).fill(softGlowFill(0xff8744, 0.48));
     Object.assign(this.stroke, { x: -16, y: 2, vx: -15, vy: -18, radius: 26 });
   }
 

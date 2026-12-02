@@ -998,6 +998,7 @@ async function boot(): Promise<void> {
   });
   const padNav = new PadNav();
   let seenClock = 0;
+  let prevPetrelState = '';
   // Saves from before the zone map: map the zones already reached.
   if (!save.mapSeen) {
     const reached = (x0: number, x1: number) => {
@@ -2626,6 +2627,59 @@ async function boot(): Promise<void> {
         'big',
       );
       persist();
+    }
+    // Live Petrel build-progress HUD bar (shown while swimming and walking in the base).
+    {
+      const hasAnyWorks = layout.pieces.some((p) => p.kind === 'works');
+      const showPetrelHud = !onEuropa && !!save.sanctum?.contact && hasAnyWorks && !(save.europa?.visited && (save.petrel?.done ?? 0) >= PETREL_STAGES.length);
+      if (!showPetrelHud) {
+        hud.setPetrel(null);
+      } else {
+        const st = petrelStatus(save, layout);
+        const done = Math.min(PETREL_STAGES.length, save.petrel?.done ?? 0);
+        if (st.state === 'done' || !st.stage) {
+          hud.setPetrel({
+            done: PETREL_STAGES.length,
+            total: PETREL_STAGES.length,
+            stageFrac: 1,
+            title: 'Petrel · Ready',
+            count: '5/5',
+            note: 'Ready to launch on the surface platform',
+            mode: 'ready',
+          });
+        } else {
+          const parts = save.petrel?.parts ?? 0;
+          const prog = save.petrel?.progress ?? 0;
+          const stageFrac = (parts + prog) / st.stage.parts;
+          let note = st.stage.name;
+          let mode: 'running' | 'stalled' = 'running';
+          if (st.state === 'short') {
+            mode = 'stalled';
+            const missing = (Object.entries(st.stage.recipe) as [MaterialId, number][])
+              .filter(([k, n]) => (save.stored[k] ?? 0) < n)
+              .map(([k, n]) => `${n - (save.stored[k] ?? 0)} ${k === 'plate' ? 'plating' : k}`);
+            const bagHelps = (Object.entries(st.stage.recipe) as [MaterialId, number][])
+              .every(([k, n]) => (save.stored[k] ?? 0) + (save.bag[k] ?? 0) >= n);
+            note = `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'unload bag' : 'dive or Exchange'}`;
+            if (prevPetrelState === 'running') {
+              hud.toast(`Petrel stalled: need ${missing.join(', ')} in base storage (dive for more or buy at the Research Exchange).`, 'warn');
+            }
+          } else if (st.state === 'needs-key' || st.state === 'no-works') {
+            mode = 'stalled';
+            note = `⚠ ${st.why}`;
+          }
+          hud.setPetrel({
+            done,
+            total: PETREL_STAGES.length,
+            stageFrac,
+            title: `Petrel · Stage ${done + 1}/${PETREL_STAGES.length}`,
+            count: `${parts}/${st.stage.parts} ${st.stage.part}`,
+            note,
+            mode,
+          });
+        }
+        prevPetrelState = st.state;
+      }
     }
 
     // ---- Salvage cranes (milestone 8 part 2): one piece a minute per crane, into storage ----

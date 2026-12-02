@@ -2423,14 +2423,32 @@ export class BaseHooks implements InteriorHooks {
       case 'crane': {
         // Upper level: the gantry beam and trolley. Lower: the cradle where salvage is broken down.
         const f0 = b.floor(0);
-        g.rect(b.ox + 20, b.oy + 20, b.ow - 40, 22).fill({ color: COL.chrome });
-        for (let x = b.ox + 30; x < b.ox + b.ow - 30; x += 30) g.poly([x, b.oy + 22, x + 15, b.oy + 40, x + 30, b.oy + 22]).stroke({ color: COL.chromeDark, width: 2 });
-        g.roundRect(b.cx - 30, b.oy + 42, 60, 30, 4).fill({ color: COL.wallDark });
-        g.rect(b.cx - 1.5, b.oy + 72, 3, f0 - b.oy - 100).fill({ color: COL.chromeDark });
-        for (const x of [b.cx - 20, b.cx + 20]) g.circle(x, b.oy + 44, 5).fill({ color: COL.chrome });
-        g.rect(b.cx - 26, b.oy + 50, 52, 3).fill({ color: DC.grime, alpha: 0.8 });
-        g.roundRect(b.cx - 10, f0 - 30, 20, 16, 3).fill({ color: COL.chrome });
-        g.arc(b.cx, f0 - 8, 8, 0, Math.PI).stroke({ color: COL.chromeDark, width: 3.5 });
+        const gantryTex = getPropArt().interior.crane_gantry;
+        const trolleyTex = getPropArt().interior.crane_trolley;
+        if (gantryTex) {
+          const gsp = new Sprite(gantryTex);
+          gsp.anchor.set(0.5, 0);
+          gsp.scale.set((b.ow - 36) / Math.max(1, gantryTex.width));
+          gsp.position.set(b.cx, b.oy + 14);
+          g.addChild(gsp);
+        } else {
+          g.rect(b.ox + 20, b.oy + 20, b.ow - 40, 22).fill({ color: COL.chrome });
+          for (let x = b.ox + 30; x < b.ox + b.ow - 30; x += 30) g.poly([x, b.oy + 22, x + 15, b.oy + 40, x + 30, b.oy + 22]).stroke({ color: COL.chromeDark, width: 2 });
+        }
+        if (trolleyTex) {
+          const tsp = new Sprite(trolleyTex);
+          tsp.anchor.set(0.5, 0);
+          tsp.scale.set(78 / Math.max(1, trolleyTex.width));
+          tsp.position.set(b.cx, b.oy + 42);
+          g.addChild(tsp);
+        } else {
+          g.roundRect(b.cx - 30, b.oy + 42, 60, 30, 4).fill({ color: COL.wallDark });
+          g.rect(b.cx - 1.5, b.oy + 72, 3, f0 - b.oy - 100).fill({ color: COL.chromeDark });
+          for (const x of [b.cx - 20, b.cx + 20]) g.circle(x, b.oy + 44, 5).fill({ color: COL.chrome });
+          g.rect(b.cx - 26, b.oy + 50, 52, 3).fill({ color: DC.grime, alpha: 0.8 });
+          g.roundRect(b.cx - 10, f0 - 30, 20, 16, 3).fill({ color: COL.chrome });
+          g.moveTo(b.cx + 8, f0 - 8).arc(b.cx, f0 - 8, 8, 0, Math.PI).stroke({ color: COL.chromeDark, width: 3.5 });
+        }
         const cradleTex = getPropArt().interior.crane_cradle;
         if (cradleTex) {
           const spr = new Sprite(cradleTex);
@@ -2973,8 +2991,29 @@ export class BaseHooks implements InteriorHooks {
       } else if (r.kind === 'crane') {
         const f0 = b.floor(0);
         const sway = Math.sin(time * 0.8) * 6;
-        d.moveTo(b.cx, f0 - 28).lineTo(b.cx + sway, f0 + 20).stroke({ color: COL.chromeDark, width: 2 });
-        d.poly([b.cx + sway - 8, f0 + 20, b.cx + sway + 8, f0 + 20, b.cx + sway, f0 + 34]).fill({ color: COL.chrome });
+        const hookTex = getPropArt().interior.crane_hook;
+        if (hookTex) {
+          const cableTop = b.oy + 94;
+          const hookY = f0 - 6;
+          d.moveTo(b.cx, cableTop).lineTo(b.cx + sway, hookY + 4).stroke({ color: 0x3b4246, width: 3 });
+          d.moveTo(b.cx - 0.6, cableTop).lineTo(b.cx + sway - 0.6, hookY + 4).stroke({ color: 0x8d979c, width: 1 });
+          const label = `crane-hook-${r.piece.id}`;
+          let hsp = this.roomFixtures.children.find((ch): ch is Sprite => ch instanceof Sprite && ch.label === label);
+          if (!hsp) {
+            hsp = new Sprite(hookTex);
+            hsp.label = label;
+            hsp.anchor.set(0.5, 0);
+            this.roomFixtures.addChild(hsp);
+          } else if (hsp.texture !== hookTex) {
+            hsp.texture = hookTex;
+          }
+          hsp.scale.set(46 / Math.max(1, hookTex.height));
+          hsp.position.set(b.cx + sway, hookY);
+          hsp.rotation = -sway * 0.014;
+        } else {
+          d.moveTo(b.cx, f0 - 28).lineTo(b.cx + sway, f0 + 20).stroke({ color: COL.chromeDark, width: 2 });
+          d.poly([b.cx + sway - 8, f0 + 20, b.cx + sway + 8, f0 + 20, b.cx + sway, f0 + 34]).fill({ color: COL.chrome });
+        }
         const q = c.save.craneQueue;
         for (let k = 0; k < Math.min(3, q); k++) d.roundRect(b.cx - 90 + k * 64, bot - 30 - 40, 52, 40, 6).fill({ color: [0x5a4a38, 0x6a5a48, 0x4a4038][k] });
       }

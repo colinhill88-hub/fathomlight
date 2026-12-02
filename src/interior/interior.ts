@@ -1081,9 +1081,25 @@ export class Interior {
             e.stroke({ color: CH[Math.floor(rand() * 3)], width: 1, alpha: 0.6 });
           }
         } else if (c === '=') {
-          // A ledge of solid light.
-          e.roundRect(x, y, T + 0.5, 6, 3).fill({ color: 0xc8f4ff, alpha: 0.85 });
-          gl.rect(x, y - 4, T + 0.5, 14).fill({ color: 0x5ff0ff, alpha: 0.45 });
+          // A ledge of solid light (drawn once per contiguous run using the painted bridge sprite).
+          if (this.ch(tx - 1, ty) !== '=') {
+            let run = 1;
+            while (this.ch(tx + run, ty) === '=') run++;
+            const spanW = run * T;
+            const ledgeTex = getPropArt().landmarks.sanctum_ledge;
+            if (ledgeTex) {
+              const lsp = new Sprite(ledgeTex);
+              lsp.anchor.set(0.5, 0);
+              lsp.position.set(x + spanW / 2, y - 2);
+              const s = (spanW + 12) / Math.max(1, ledgeTex.width);
+              lsp.scale.set(s);
+              g.addChild(lsp);
+              gl.rect(x, y - 4, spanW, 18).fill({ color: 0x5ff0ff, alpha: 0.35 });
+            } else {
+              e.roundRect(x, y, spanW + 0.5, 6, 3).fill({ color: 0xc8f4ff, alpha: 0.85 });
+              gl.rect(x, y - 4, spanW + 0.5, 14).fill({ color: 0x5ff0ff, alpha: 0.45 });
+            }
+          }
         } else if (c === '~') {
           g.rect(x, y, T + 0.5, T + 0.5).fill({ color: 0x2a1a5a });
           if (this.ch(tx, ty - 1) !== '~') {
@@ -1107,9 +1123,20 @@ export class Interior {
         } else if (c === 'G') {
           g.rect(x + 2, y, T - 4, T + 0.5).fill({ color: 0x1c1846 });
         } else if (c === 'U') {
-          // A call stone: a short pillar with a crystal.
-          g.roundRect(x + 8, y + T - 34, 16, 34, 4).fill({ color: 0x9a9eb8 });
-          g.roundRect(x - 2, y + T - 8, T + 4, 8, 2).fill({ color: 0xc8cce0 });
+          // A call stone: a carved pale-nacre pedestal with a glowing cyan crystal.
+          const callTex = getPropArt().landmarks.sanctum_callstone;
+          if (callTex) {
+            const csp = new Sprite(callTex);
+            csp.anchor.set(0.5, 1);
+            csp.position.set(x + T / 2, y + T + 1);
+            const s = 54 / Math.max(1, callTex.height);
+            csp.scale.set(s);
+            g.addChild(csp);
+            gl.circle(x + T / 2, y + T - 38, 18).fill({ color: 0x5ff0ff, alpha: 0.32 });
+          } else {
+            g.roundRect(x + 8, y + T - 34, 16, 34, 4).fill({ color: 0x9a9eb8 });
+            g.roundRect(x - 2, y + T - 8, T + 4, 8, 2).fill({ color: 0xc8cce0 });
+          }
         } else if (c >= '1' && c <= '9') {
           // A plinth of pale stone with a ring of light on top.
           const plinthTex = getPropArt().landmarks.sanctum_plinth;
@@ -1151,20 +1178,18 @@ export class Interior {
     const lowerFloor = 28 * T;
     for (const [tx, w, h, lean] of HEART_UPPER_VAULTS) {
       drawNacreVault(g, tx * T, upperFloor, w, h, lean);
-      drawNacreVault(g, tx * T + w * 0.018, upperFloor, w * 0.79, h * 0.84, lean);
     }
     g.poly([29 * T, upperFloor, 33 * T, upperFloor, 36 * T, 31 * T, 29 * T, 31 * T])
       .fill({ color: 0x242840, alpha: 0.79 });
     g.poly([49 * T, upperFloor, 53 * T, upperFloor, 53 * T, 31 * T, 47 * T, 31 * T])
       .fill({ color: 0x302c4b, alpha: 0.72 });
-    for (const [tx, w, h] of [[10, 780, 628], [17, 645, 542], [37, 470, 620], [45, 400, 542], [65, 569, 350], [77, 395, 350]]) {
-      drawNacreVault(g, tx * T, lowerFloor, w, h, (tx % 5 - 2) * 0.052);
-    }
     // The Choir chamber has a darker central recess around the answering plinth.
     g.moveTo(7 * T, lowerFloor).lineTo(7.9 * T, 20 * T).quadraticCurveTo(11 * T, 13.1 * T, 14 * T, 12.7 * T)
       .quadraticCurveTo(19.2 * T, 13.5 * T, 21 * T, 21.1 * T).lineTo(21 * T, lowerFloor).closePath()
       .fill({ color: 0x17172f, alpha: 0.84 });
-    drawNacreVault(g, 14 * T, lowerFloor, 14.7 * T, 14.4 * T, -0.042);
+    for (const [tx, w, h] of [[7, 420, 540], [14, 460, 620], [21, 420, 540], [37, 470, 620], [45, 400, 542], [65, 360, 350], [77, 360, 350]]) {
+      drawNacreVault(g, tx * T, lowerFloor, w, h, (tx % 5 - 2) * 0.052);
+    }
   }
 
   /** Milestone 11: the sanctum's doors (song-locks) and the pool's shimmer, each frame. */
@@ -1833,6 +1858,7 @@ export class Interior {
   }
   private front = new Graphics();
   private grappleHarpoonSpr: Sprite | null = null;
+  private sanctumLiftSpr: Sprite | null = null;
   private callFrom = 0;
   /** Ride a lift from where the walker stands to (x, y): the base's lifts (no gates, the car comes to you). */
   startRide(x: number, y: number): void {
@@ -1987,9 +2013,24 @@ export class Interior {
     const ch = 3 * T - 10;
     const top = floorY - ch;
     if (this.sanctum) {
-      // The sanctum's lift: a disc of pale stone riding the column of light, with a ring of light round it.
-      d.ellipse(carX, floorY + 2, half + 6, 8).fill({ color: 0x9a9eb8 });
-      f.ellipse(carX, floorY - 1, half + 2, 5).fill({ color: 0xc8cce0 });
+      // The sanctum's lift: a carved disc of pale nacre stone riding the column of light, with a cyan glow ring.
+      const liftTex = getPropArt().landmarks.sanctum_lift;
+      if (liftTex) {
+        if (!this.sanctumLiftSpr) {
+          this.sanctumLiftSpr = new Sprite(liftTex);
+          this.sanctumLiftSpr.anchor.set(0.5, 0);
+          this.front.addChild(this.sanctumLiftSpr);
+        } else if (this.sanctumLiftSpr.texture !== liftTex) {
+          this.sanctumLiftSpr.texture = liftTex;
+        }
+        const s = (width + 14) / Math.max(1, liftTex.width);
+        this.sanctumLiftSpr.scale.set(s);
+        this.sanctumLiftSpr.position.set(carX, floorY - 3);
+        this.sanctumLiftSpr.visible = true;
+      } else {
+        d.ellipse(carX, floorY + 2, half + 6, 8).fill({ color: 0x9a9eb8 });
+        f.ellipse(carX, floorY - 1, half + 2, 5).fill({ color: 0xc8cce0 });
+      }
       de.ellipse(carX, floorY + 6, half, 4).stroke({ color: 0x5ff0ff, width: 2, alpha: 0.9 });
       de.ellipse(carX, floorY - 40, half - 8, 50).stroke({ color: 0xa27cff, width: 1.2, alpha: 0.25 + 0.5 * this.carLit });
       this.carLight.x = carX;
@@ -2185,6 +2226,7 @@ export class Interior {
     }
     this.front.clear();
     if (this.grappleHarpoonSpr) this.grappleHarpoonSpr.visible = false;
+    if (this.sanctumLiftSpr) this.sanctumLiftSpr.visible = false;
     if (this.grapple) this.drawGrapple(this.grapple);
     if (this.sanctum) this.animateSanctum(d, de);
     else if (this.livingBases && !this.hooks && this.power) this.animateWreckInstruments(de, viewW, viewH);

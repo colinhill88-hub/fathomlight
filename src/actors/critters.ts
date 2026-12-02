@@ -1,5 +1,6 @@
 import { Container, FillGradient, Graphics } from 'pixi.js';
 import { getCreatureArt } from '../art/creatureArt';
+import { softGlowFill } from '../fx/softGlow';
 import { mulberry32 } from '../rng';
 import type { SpeciesId } from '../game/state';
 import { SIZE_SCALE, traitsOf, type Traits } from '../game/traits';
@@ -183,9 +184,13 @@ export class Critter {
     if (stage !== 'egg' && living && !getCreatureArt()[species]) this.drawShade();
     if (stage !== 'egg' && (this.traits.heirloom || this.traits.choir)) this.drawMarks();
     if (stage !== 'egg' && this.traits.radiant) {
-      // Radiant: a wider, brighter glow, and a soft aura around the whole body.
-      this.parts.halo.scale.set(1.7);
-      this.aura = new Graphics().ellipse(0, -2, 30, 20).fill({ color: 0xfff0c0, alpha: 0.5 });
+      // Radiant: a wider, brighter glow, and a soft radial aura around the whole body.
+      this.parts.halo.scale.set(1.5);
+      const core = CORE[this.species] ?? { x: 0, y: -2, w: 36, h: 24 };
+      const k = this.stage === 'young' ? 0.7 : 1;
+      const rx = Math.max(30, core.w * k * 1.15);
+      const ry = Math.max(24, core.h * k * 1.15);
+      this.aura = new Graphics().ellipse(core.x * k, core.y * k, rx, ry).fill(softGlowFill(0xfff0c0, 0.45));
       this.glow.addChildAt(this.aura, 0);
     }
   }
@@ -248,7 +253,7 @@ export class Critter {
       this.tint = mulTint(this.tint, 0xfff3e2);
       for (let i = 0; i < 6; i++) g.circle(cx - w * 0.3 + (i * w * 0.6) / 5, cy - h * 0.3 + ((i * 37) % 7) * h * 0.06, 0.8).fill({ color: 0xfff6dc });
       this.emissive.addChild(g);
-      const sheen = new Graphics().ellipse(cx, cy, w * 0.62, h * 0.62).fill({ color: 0xf6e2b0, alpha: 0.32 });
+      const sheen = new Graphics().ellipse(cx, cy, w * 0.85, h * 0.85).fill(softGlowFill(0xf6e2b0, 0.34));
       this.glow.addChildAt(sheen, 0);
       this.parts.sheen = sheen;
     }
@@ -263,7 +268,7 @@ export class Critter {
       for (let i = 0; i < 5; i++) g.circle(cx - w * 0.28 + i * w * 0.14, cy - h * 0.4 + (i % 2) * h * 0.1, 0.9).fill({ color: C[i % 3] });
       this.emissive.addChild(g);
       const aura = (this.choirAura = new Graphics());
-      aura.ellipse(cx, cy, w * 0.75, h * 0.8).fill({ color: 0xffffff, alpha: 0.42 });
+      aura.ellipse(cx, cy, w * 0.95, h * 1.0).fill(softGlowFill(0xffffff, 0.4));
       this.glow.addChildAt(aura, 0);
       // A paler, faintly lilac body, as if lit from inside by the Choir.
       this.tint = mulTint(this.tint, 0xe6dcff);
@@ -359,7 +364,7 @@ export class Critter {
     for (let i = 0; i < 5; i++) dots.circle(-12 + i * 5, 1.5, 0.8).fill({ color: 0xf6f0b0 });
     this.emissive.addChild(lure, dots);
     this.parts.dots = dots;
-    const halo = new Graphics().circle(0, 0, 13).fill({ color: L.lure });
+    const halo = new Graphics().circle(0, 0, 18).fill(softGlowFill(L.lure, 0.85));
     halo.position.copyFrom(lure.position);
     this.glow.addChild(halo);
     this.parts.halo = halo;
@@ -435,7 +440,7 @@ export class Critter {
       dots.circle(x, y, r).fill({ color: 0xfff2c0 });
     this.emissive.addChild(dots);
     this.parts.dots = dots;
-    const halo = new Graphics().ellipse(0, -5, 20, 14).fill({ color: 0xffd9a0, alpha: 0.5 });
+    const halo = new Graphics().ellipse(0, -5, 26, 18).fill(softGlowFill(0xffd9a0, 0.5));
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -455,7 +460,7 @@ export class Critter {
     const tip = new Graphics().circle(0, 0, 1.4).fill({ color: 0xfff0c0 });
     this.emissive.addChild(tip);
     this.parts.tip = tip;
-    const halo = new Graphics().circle(0, 0, 7).fill({ color: 0xffe0a0, alpha: 0.6 });
+    const halo = new Graphics().circle(0, 0, 10).fill(softGlowFill(0xffe0a0, 0.6));
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -575,7 +580,7 @@ export class Critter {
     for (let i = 0; i < 5; i++) dots.circle(9 - i * 4.4, 2 - Math.sin((i / 6) * Math.PI * 0.8) * 3, 0.9).fill({ color: 0xffd070 });
     this.emissive.addChild(dots);
     this.parts.dots = dots;
-    const halo = new Graphics().ellipse(0, 1, 16, 6).fill({ color: 0xffc060, alpha: 0.45 });
+    const halo = new Graphics().ellipse(0, 1, 22, 10).fill(softGlowFill(0xffc060, 0.45));
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -605,7 +610,7 @@ export class Critter {
     dots.arc(-0.8, -9.6, 5.1, 0.4, 3.4).stroke({ color: 0xffa040, width: 0.9 });
     this.emissive.addChild(dots);
     this.parts.dots = dots;
-    const halo = new Graphics().ellipse(-2, -8, 16, 12).fill({ color: 0xff8030, alpha: 0.45 });
+    const halo = new Graphics().ellipse(-2, -8, 22, 16).fill(softGlowFill(0xff8030, 0.45));
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -650,7 +655,7 @@ export class Critter {
     this.body.addChild(g, this.eggs);
     this.emissive.addChild(em);
     this.parts.dots = em;
-    this.parts.halo = new Graphics().ellipse(0, -6, 20, 13).fill({ color: 0xffc788, alpha: 0.48 });
+    this.parts.halo = new Graphics().ellipse(0, -6, 26, 18).fill(softGlowFill(0xffc788, 0.48));
     this.glow.addChild(this.parts.halo);
   }
 
@@ -681,7 +686,7 @@ export class Critter {
     this.body.addChild(g);
     this.emissive.addChild(em);
     this.parts.dots = em;
-    const halo = new Graphics().ellipse(0, -3, 18, 12).fill({ color: 0xf0f6b0, alpha: 0.5 });
+    const halo = new Graphics().ellipse(0, -3, 24, 16).fill(softGlowFill(0xf0f6b0, 0.5));
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -702,7 +707,7 @@ export class Critter {
     this.body.addChild(g);
     this.emissive.addChild(em);
     this.parts.dots = em;
-    const halo = new Graphics().ellipse(0, -5, 18, 10).fill({ color: 0xffe0a0, alpha: 0.4 });
+    const halo = new Graphics().ellipse(0, -5, 24, 14).fill(softGlowFill(0xffe0a0, 0.4));
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -721,7 +726,7 @@ export class Critter {
     this.body.addChild(g);
     this.emissive.addChild(em);
     this.parts.dots = em;
-    const halo = new Graphics().ellipse(0, -12, 14, 10).fill({ color: 0xffd9a0, alpha: 0.45 });
+    const halo = new Graphics().ellipse(0, -12, 20, 14).fill(softGlowFill(0xffd9a0, 0.45));
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
