@@ -7594,15 +7594,26 @@ body.sanctuary-open #care-panel {
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
 }
 body.sanctuary-open #care-panel .filters {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
+  overflow-x: visible;
+  gap: 5px;
 }
-body.sanctuary-open #care-panel .filters::-webkit-scrollbar {
-  display: none;
+body.sanctuary-open #care-panel .filters button {
+  padding: 4px 10px;
+  font-size: 12px;
 }
-body.sanctuary-open #care-panel .filters > * {
-  flex: 0 0 auto;
+@media (hover: none), (pointer: coarse), (max-width: 640px), (max-height: 500px) {
+  body.sanctuary-open #care-panel .filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  body.sanctuary-open #care-panel .filters::-webkit-scrollbar {
+    display: none;
+  }
+  body.sanctuary-open #care-panel .filters > * {
+    flex: 0 0 auto;
+  }
 }
 @media (max-width: 640px), (max-height: 500px) {
   /* Phones: the drawer runs the full height on the right, above the tank's own bars, which step aside. */
