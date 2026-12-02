@@ -7,6 +7,7 @@ import type { Walker } from './walker';
 import { MAG, floorBetween, magClamp, magStep, type MagBody, type MagResult } from '../game/magboots';
 import { KestrelExpression, kestrelFin, kestrelHand, kestrelHelmet, kestrelLimb, kestrelTorso } from './kestrelArt';
 import { KestrelSwimMotion, type KestrelAction } from './kestrelMotion';
+import { Kestrel3D } from './kestrel3d';
 import { getPropArt } from '../art/propArt';
 
 /**
@@ -1203,6 +1204,7 @@ export class Diver {
   visualCurrent = 0;
   private face = 1; // 1 right, -1 left
   private faceCooldown = 0;
+  private model3d: Kestrel3D | null = null;
   /** The facing mirror (a critically damped spring) and the body's angle. */
   private faceS = new Spring(1);
   private pitchS = new Spring(0);
@@ -1497,6 +1499,10 @@ export class Diver {
     this.applyKit();
     this.body.position.set(0, 0);
     this.view.addChild(this.body);
+    if (Kestrel3D.hasModel()) {
+      this.model3d = new Kestrel3D();
+      this.view.addChild(this.model3d.sprite);
+    }
 
     this.lens.circle(0, 0, 2.4).fill({ color: 0xfff3d0 });
     this.lensGlow.circle(0, 0, redesigned ? 9 : 14).fill({ color: 0xffe9b0, alpha: redesigned ? 0.63 : 0.9 });
@@ -2214,6 +2220,27 @@ export class Diver {
     if (this.character && !this.working) this.poseKestrelLimbs(dt, this.character);
     else this.animateLimbs(dt);
     if (this.character) this.placeStrokeWake(this.character);
+
+    // Optional live 3D Kestrel (.glb): renders with true 3D banking turns when src/art/kestrel/kestrel3d.glb exists.
+    if (this.model3d?.ready && !this.clamped) {
+      this.body.visible = false;
+      this.model3d.sprite.visible = true;
+      this.model3d.render(dt, {
+        face: this.face,
+        pitch: this.pitch,
+        swimBlend: this.swimBlend,
+        kick: this.kick,
+        heave: this.heave,
+        surfaced: this.surfaced,
+      });
+      // Neutralize view.scale.x mirroring on the 3D sprite so 3D yaw handles the entire turnaround cleanly.
+      const base = 104 / 256;
+      const vxScale = Math.abs(this.view.scale.x) < 0.05 ? 0.05 * Math.sign(this.view.scale.x || 1) : this.view.scale.x;
+      this.model3d.sprite.scale.set(base / vxScale, base);
+    } else if (this.model3d) {
+      this.model3d.sprite.visible = false;
+      if (!this.clamped) this.body.visible = true;
+    }
   }
 
   private poseKestrel(dt: number, mx: number, my: number): void {

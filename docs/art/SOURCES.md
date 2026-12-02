@@ -408,3 +408,11 @@ Generated in the weathered Victorian industrial iron-and-brass style matching `c
 | `src/art/interior/crane_gantry.png` | Crane Gantry Truss Beam (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Heavy riveted dark cast-iron and aged brass overhead truss beam with lattice cross-bracing and hazard end brackets. | Chroma-keyed transparent cutout including lattice openings, edge-despilled, tight-cropped (640×68) |
 | `src/art/interior/crane_trolley.png` | Crane Hoist Trolley (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Riveted iron-and-brass overhead hoist trolley carriage with twin roller wheels, cable drum, and brass gear housing. | Chroma-keyed transparent cutout, edge-despilled, tight-cropped (256×184) |
 | `src/art/interior/crane_hook.png` | Crane Pulley Hook Block (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Heavy riveted cast-iron and brass pulley sheave block with hazard stripes and forged steel J-hook. | Chroma-keyed transparent cutout including shackle loop, edge-despilled, tight-cropped (105×200) |
+
+## Articulated 3D Kestrel Model (Dec 2, 2026)
+
+Original procedural 3D character built via Python inside Blender 5.3 (`scripts/build_kestrel_blender.py`) and rendered at runtime through Fathomlight's custom WebGL2 watercolor-toon + ink-outline shader (`src/actors/kestrel3d.ts`).
+
+| File | What | Tool | Date | Prompt (summary) | Edits |
+| --- | --- | --- | --- | --- | --- |
+| `src/art/kestrel/kestrel3d.glb` | Articulated 6-part 3D Kestrel diver (`Torso`, `Head`, `ArmL`, `ArmR`, `LegL`, `LegR`) | Blender 5.3 (`scripts/build_kestrel_blender.py`) | 2026-12-02 | Original vintage brass diving helmet with glowing amber porthole, seafoam-teal canvas suit, stitched leather harness & belt pouches, twin yellow tanks, terracotta gloves, brass-trimmed boots, and vintage flippers. | Exported as glTF 2.0 binary (`.glb`), editable source saved at `docs/art/kestrel3d.blend` |
