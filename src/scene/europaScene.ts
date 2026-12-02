@@ -362,6 +362,9 @@ export class EuropaScene {
   private readonly fg = new Graphics();
   private readonly dust = new Graphics();
   private readonly spotViews = new Map<string, Container>();
+  private readonly spotPulls = new Map<string, { sx: number; sy: number; tx: number; ty: number; t: number }>();
+  private readonly pickupBursts: { x: number; y: number; age: number; col: number }[] = [];
+  private readonly burstG = new Graphics();
   private readonly glyphGlow: Graphics[] = [];
   private readonly moths: Moth[] = [];
   private readonly horns: Horn[] = [];
@@ -455,6 +458,7 @@ export class EuropaScene {
       this.krill.push({ x, y: 160, phase: x * 0.01, g });
     }
     this.drawGlyphs();
+    this.light.addChild(this.burstG);
     this.drawSpots();
     this.spawnCreatures();
     this.caverns = new CavernsView(this.objects, this.light);
@@ -1285,8 +1289,11 @@ export class EuropaScene {
   }
 
   private drawSpots(): void {
-    for (const s of EUROPA_SPOTS) {
+    for (const [idx, s] of EUROPA_SPOTS.entries()) {
       const c = new Container();
+      // Pivot at (s.x, s.y) so pull-in & scale animations pivot cleanly around the pickup without moving child art.
+      c.pivot.set(s.x, s.y);
+      c.position.set(s.x, s.y);
       const g = new Graphics();
       if (s.kind === 'rime') {
         for (let i = 0; i < 5; i++) g.poly([s.x - 10 + i * 5, s.y - 16, s.x - 7 + i * 5, s.y - 16, s.x - 8 + i * 5, s.y + 10 + (i % 2) * 8]).fill({ color: 0xdff4ff, alpha: 0.9 });
@@ -1301,14 +1308,35 @@ export class EuropaScene {
         for (let i = 0; i < 4; i++) g.moveTo(s.x - 6 + i * 4, s.y + 10).quadraticCurveTo(s.x - 12 + i * 8, s.y - 14, s.x - 4 + i * 6, s.y - 26).stroke({ color: 0xbfe8e0, width: 2.2, alpha: 0.85 });
       }
       c.addChild(g);
-      // A faint glint, so they read in the dark (icy white).
-      const glint = new Graphics().circle(s.x, s.y - 4, 18).fill({ color: GLOW_WHITE, alpha: 0.12 });
-      this.light.addChild(glint);
-      c.on('removed', () => glint.destroy());
-      (c as Container & { glint?: Graphics }).glint = glint;
+      // Soft ambient glow + crisp Earth-style 4-point twinkling star sparkle so Europa mats catch the eye!
+      const starCol = s.kind === 'shard' ? 0xf2dcff : s.kind === 'frond' ? 0xd8fff2 : 0xf4fcff;
+      const glint = new Graphics().circle(s.x, s.y - 4, 18).fill({ color: starCol, alpha: 0.14 });
+      const star = new Graphics();
+      const sr = 8.5;
+      star.poly([0, -sr, sr * 0.22, 0, 0, sr, -sr * 0.22, 0]).fill({ color: starCol });
+      star.poly([-sr, 0, 0, sr * 0.22, sr, 0, 0, -sr * 0.22]).fill({ color: starCol });
+      star.position.set(s.x + 2, s.y - 8);
+      this.light.addChild(glint, star);
+      c.on('removed', () => {
+        glint.destroy();
+        star.destroy();
+      });
+      const meta = c as Container & { glint?: Graphics; star?: Graphics; phase?: number };
+      meta.glint = glint;
+      meta.star = star;
+      meta.phase = idx * 1.37;
       this.spotLayer.addChild(c);
       this.spotViews.set(s.id, c);
     }
+  }
+
+  /** Play the Earth-style pull-into-bag & radial sparkle burst animation when a Europa material is collected. */
+  collectSpot(id: string, toX: number, toY: number): void {
+    const s = EUROPA_SPOTS.find((q) => q.id === id);
+    if (!s) return;
+    this.spotPulls.set(id, { sx: s.x, sy: s.y, tx: toX, ty: toY, t: 0 });
+    const col = s.kind === 'shard' ? 0xe0b8ff : s.kind === 'frond' ? 0xaaf5dc : 0xdff6ff;
+    this.pickupBursts.push({ x: s.x, y: s.y - 4, age: 0, col });
   }
 
   private spawnCreatures(): void {
@@ -1513,15 +1541,63 @@ export class EuropaScene {
     // Its centre stays a little above the view's middle (never below the horizon line), clipped to the sky.
     this.jupiter.position.set(cam.x * 0.88 + 2000, Math.min(-80, cam.y + 200) + 300);
 
-    // Pickups: hidden while they grow back.
+    // Pickups: twinkling 4-point star sparkles + Earth-style pull-in animation on collection!
     for (const s of EUROPA_SPOTS) {
-      const v = this.spotViews.get(s.id) as (Container & { glint?: Graphics }) | undefined;
+      const v = this.spotViews.get(s.id) as (Container & { glint?: Graphics; star?: Graphics; phase?: number }) | undefined;
       if (!v) continue;
+      const pull = this.spotPulls.get(s.id);
+      if (pull) {
+        pull.t += dt / 0.26;
+        const p = Math.min(1, pull.t);
+        const ease = p * p;
+        v.visible = true;
+        v.position.set(pull.sx + (pull.tx - pull.sx) * ease, pull.sy + (pull.ty - pull.sy) * ease);
+        v.scale.set(1 - ease * 0.8);
+        if (v.glint) v.glint.visible = false;
+        if (v.star) v.star.visible = false;
+        if (p >= 1) {
+          this.spotPulls.delete(s.id);
+          v.visible = false;
+          v.position.set(s.x, s.y);
+          v.scale.set(1);
+        }
+        continue;
+      }
       const here = isPresent(save, s);
       v.visible = here;
+      if (here && v.scale.x !== 1) {
+        v.position.set(s.x, s.y);
+        v.scale.set(1);
+      }
       if (v.glint) {
         v.glint.visible = here;
-        v.glint.alpha = 0.6 + 0.4 * Math.sin(t * 2 + s.x);
+        v.glint.alpha = 0.55 + 0.45 * Math.sin(t * 2 + s.x);
+      }
+      if (v.star) {
+        const beat = (t + (v.phase ?? 0)) % 3.2;
+        const tw = beat < 0.52 ? Math.sin((beat / 0.52) * Math.PI) : 0;
+        v.star.visible = here && tw > 0.02;
+        v.star.alpha = tw;
+        v.star.scale.set(0.5 + tw * 0.85);
+        v.star.rotation = t * 0.85;
+      }
+    }
+    // Render radial sparkle bursts on Europa pickup collection.
+    const bg = this.burstG.clear();
+    for (let i = this.pickupBursts.length - 1; i >= 0; i--) {
+      const b = this.pickupBursts[i];
+      b.age += dt;
+      if (b.age >= 0.42) {
+        this.pickupBursts.splice(i, 1);
+        continue;
+      }
+      const u = b.age / 0.42;
+      const a = (1 - u) * 0.9;
+      bg.circle(b.x, b.y, 6 + u * 26).stroke({ color: b.col, width: 1.6 * (1 - u), alpha: a * 0.65 });
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2 + u * 0.5;
+        const r = 4 + u * 28;
+        bg.circle(b.x + Math.cos(ang) * r, b.y + Math.sin(ang) * r, 2.2 * (1 - u * 0.6)).fill({ color: b.col, alpha: a });
       }
     }
     // Glyphs pulse; once read, they settle to a steady glow.

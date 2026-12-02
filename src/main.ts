@@ -6429,6 +6429,7 @@ async function boot(): Promise<void> {
     void europaArtReady();
     const first = arrive(save);
     onEuropa = true;
+    document.body.classList.add('on-europa');
     // Kestrel always arrives (or wakes) beside the hab, off the ray; it waits where it was left.
     if (save.europa?.ray) save.europa.ray.riding = false;
     setEuropaBroken(!!save.europa?.skylight, save.europa?.brokenFloes ?? [], save.europa?.caverns?.seals ?? []);
@@ -6440,7 +6441,12 @@ async function boot(): Promise<void> {
     for (const l of worldLayers) l.visible = false;
     europaScene.view.visible = true;
     diverLitIndex = litCam.getChildIndex(diver.view);
+    if (wake) {
+      wake.reset();
+      europaScene.actors.addChild(wake.view);
+    }
     europaScene.actors.addChild(diver.view);
+    europaScene.actors.addChild(bubbles.view);
     const at = habSpawn();
     diver.x = at.x;
     diver.y = at.y;
@@ -6477,12 +6483,18 @@ async function boot(): Promise<void> {
       document.body.classList.remove('on-foot');
     }
     onEuropa = false;
+    document.body.classList.remove('on-europa');
     setSolidOverride(null);
     europaScene.view.visible = false;
     europaPanel.close();
     for (const l of worldLayers) l.visible = true;
     if (diverLitIndex >= 0) litCam.addChildAt(diver.view, Math.min(diverLitIndex, litCam.children.length));
     else litCam.addChild(diver.view);
+    litCam.addChild(bubbles.view);
+    if (wake) {
+      wake.reset();
+      emissiveCam.addChildAt(wake.view, 0);
+    }
     diver.x = PETREL_X - 160;
     diver.y = 120;
     diver.vx = diver.vy = 0;
@@ -6881,8 +6893,8 @@ async function boot(): Promise<void> {
       persist();
     }
 
-    // Camera: follow Kestrel (or his ray, a little wider), inside Europa's slice.
-    viewH = ray.riding ? VIEW_H_SUB : VIEW_H;
+    // Camera: follow Kestrel (or his ray, a little wider), respecting player zoom on Europa too!
+    viewH = (ray.riding ? VIEW_H_SUB : VIEW_H) * swimZoom;
     const viewW = viewH * (cssW / cssH);
     const k = 1 - Math.exp(-3.2 * dt);
     const fx = ray.riding ? rayRt.facing : diver.facing;
@@ -6892,6 +6904,17 @@ async function boot(): Promise<void> {
     camX = camCX - viewW / 2;
     camY = camCY - viewH / 2;
     zoom = cssH / viewH;
+    // Water swim animations on Europa: regulator/boost bubbles + fluid swimming slipstream wake & vortex eddies!
+    motion?.advance(time);
+    const [euBx, euBy] = diver.bubblePoint();
+    bubbles.update(dt, euBx, euBy, diver.vx, diver.vy, diver.takeBubbles());
+    if (wake) {
+      const wvx = ray.riding ? rayRt.vx : diver.vx;
+      const wvy = ray.riding ? rayRt.vy : diver.vy;
+      wake.track(dt, at.x, at.y, wvx, wvy, ray.riding ? 74 : 45, !paused, !ray.riding,
+        redesigned && !ray.riding ? diver.strokeWake : undefined);
+      wake.update(dt, time);
+    }
     const gland = ray.riding && hasRayGear(save, 'gland');
     europaScene.update(
       dt,
@@ -7235,6 +7258,7 @@ async function boot(): Promise<void> {
         seconds: m.effort,
         done: () => {
           if (takeSpot(save, sp)) {
+            europaScene.collectSpot(sp.id, at.x, at.y);
             hud.toast(`+1 ${m.name} in your bag (unload it at the hab)`, 'item');
             sound.find('bag');
             refreshEuropaHud();

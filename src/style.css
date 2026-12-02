@@ -7761,11 +7761,14 @@ body.sanctuary-open #care-panel .filters button {
 }
 
 /* Europa's material chips (top left, under the watch, while on Europa). */
+body.on-europa #inventory {
+  display: none !important;
+}
 #europa-hud {
   position: fixed;
-  /* Beside the dive watch, where the Earth inventory tray sits (it is hidden on Europa). */
+  /* Beside the dive watch, where the Earth inventory tray sits (hidden while on Europa). */
   top: calc(var(--safe-top) + 14px);
-  left: calc(var(--safe-left) + 128px);
+  left: calc(var(--safe-left) + var(--watch, 154px) + 22px);
   flex-wrap: wrap;
   max-width: 60vw;
   display: flex;
