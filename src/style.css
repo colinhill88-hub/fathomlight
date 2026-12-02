@@ -8961,3 +8961,67 @@ body.touch *::after {
     font-size: 12px;
   }
 }
+
+/* ---- Lower-left MMO-style activity & material feed (clear of top-center Petrel bar) ---- */
+#toasts {
+  top: auto !important;
+  left: calc(var(--safe-left) + 16px) !important;
+  right: auto !important;
+  bottom: calc(var(--safe-bottom) + 18px) !important;
+  transform: none !important;
+  align-items: flex-start !important;
+  gap: 5px !important;
+  max-width: min(360px, 34vw) !important;
+}
+
+#toasts .toast {
+  max-width: 100% !important;
+  text-align: left !important;
+  font-size: 12.5px !important;
+  line-height: 1.35 !important;
+  padding: 5px 11px !important;
+  background: rgba(10, 20, 24, 0.74) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-left: 2.5px solid rgba(201, 162, 74, 0.72) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32) !important;
+  animation: toast-in-bottom 0.22s ease-out !important;
+}
+
+#toasts .toast.scan {
+  border-left-color: #ffd98a !important;
+}
+
+#toasts .toast.warn {
+  border-left-color: #e86a4a !important;
+}
+
+#toasts .toast.big {
+  font-size: 13px !important;
+  border-left-color: #f4d27a !important;
+  background: rgba(34, 28, 14, 0.84) !important;
+}
+
+@keyframes toast-in-bottom {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Lift above the bottom build card bar while in Build Mode */
+body.building #toasts {
+  bottom: calc(var(--safe-bottom) + 148px) !important;
+}
+
+/* On touch / iPhone, sit cleanly above the left thumbstick so it never overlaps controls */
+body.touch #toasts {
+  bottom: calc(var(--safe-bottom) + 186px) !important;
+  max-width: min(290px, 46vw) !important;
+}
+
+body.touch #toasts .toast {
+  font-size: 11.5px !important;
+  padding: 4px 9px !important;
+}
+
+body.intro-playing #toasts {
+  display: none !important;
+}
