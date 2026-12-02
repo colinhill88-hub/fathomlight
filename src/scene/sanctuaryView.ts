@@ -918,8 +918,8 @@ export class SanctuaryView {
     nextSwimmers.sort((a, b) => a.z - b.z);
     for (const sw of nextSwimmers) {
       this.fishLayer.addChild(sw.critter.view);
-      this.emissiveLayer.addChild(sw.critter.emissive);
-      this.glowLayer.addChild(sw.critter.glow);
+      this.fishEmissive.addChild(sw.critter.emissive);
+      this.fishGlow.addChild(sw.critter.glow);
       sw.critter.view.alpha = 0.84 + sw.z * 0.16;
     }
     for (const stale of existing.values()) {

@@ -138,22 +138,30 @@ void main() {
   float air = 1.0 - smoothstep(-edge, edge, surfaceDistance);
   bool dry = uLivingWater > 0.5 && wp.x > 15420.0 && wp.x < 17440.0 && inDryPocket(wp);
 
-  // Water distortion: nudge where we read the picture by a pixel or so.
-  vec2 wob = vec2(sin(wp.y * 0.05 + uTime * 1.6) + 0.5 * sin(wp.x * 0.031 - uTime * 1.1),
-                  cos(wp.x * 0.043 + uTime * 1.3) + 0.5 * sin(wp.y * 0.027 + uTime * 0.9));
+  // AAA Underwater optical refraction: living multi-frequency liquid shimmer strongest near
+  // the sunlit wave zone, settling to a crisp slow current warp at depth, plus dynamic
+  // slipstream refraction right behind Kestrel and KS-1.
+  float surfEnergy = exp(-max(d, 0.0) / 280.0);
+  vec2 wob = vec2(
+    sin(wp.y * 0.042 + uTime * 1.75) + 0.55 * sin(wp.x * 0.028 - uTime * 1.25),
+    cos(wp.x * 0.036 + uTime * 1.45) + 0.55 * sin(wp.y * 0.025 + uTime * 1.05)
+  );
   if (uLivingWater > 0.5) {
-    // Sheltered water stays sharp. Only the nearby wake/thermal plume adds refraction.
-    wob *= mix(0.58, 0.19, uDetail.z);
+    float liquidAmp = mix(0.55, 1.85, surfEnergy) * mix(1.0, 0.72, uDetail.z);
+    wob *= liquidAmp;
     if (uWaterLocal.z > 0.0) {
       vec2 off = wp - uWaterLocal.xy;
       float r = dot(off, off) / (uWaterLocal.w * uWaterLocal.w);
       if (r < 1.0) {
-        float k = (1.0 - r) * (1.0 - r) * uWaterLocal.z;
-        wob += vec2(sin(off.y * 0.092 - uTime * 3.6), cos(off.x * 0.064 + uTime * 3.1)) * k;
+        float k = (1.0 - r) * (1.0 - r) * uWaterLocal.z * 2.2;
+        wob += vec2(
+          sin(off.y * 0.095 - uTime * 4.2) + 0.45 * cos(off.x * 0.075 + uTime * 3.4),
+          cos(off.x * 0.072 + uTime * 3.6) + 0.45 * sin(off.y * 0.088 - uTime * 3.1)
+        ) * k;
       }
     }
   }
-  else wob *= mix(1.0, 0.47, uDetail.z);
+  else wob *= mix(1.0, 0.55, uDetail.z);
   if (dry) wob = vec2(0.0);
   vec2 uv = vUV + wob * (1.0 - air) * uFlags.y / uResolution;
   vec4 c = texture(uScene, uv);
@@ -252,12 +260,13 @@ void main() {
     // uFlags.w turns the skip off, so it can be compared.
     if (uFlags.w < 0.5 || cK * max(sunCol.r, max(sunCol.g, sunCol.b)) > 0.0025) {
       if (uFlags.x > 0.5) {
-        caus = vec3(caustics(wp + vec2(1.8, 0.6), uTime), caustics(wp, uTime), caustics(wp - vec2(1.8, 0.6), uTime));
+        // Subtle chromatic prism dispersion on sunlit caustic filaments.
+        caus = vec3(caustics(wp + vec2(2.6, 0.9), uTime), caustics(wp, uTime), caustics(wp - vec2(2.6, 0.9), uTime));
       } else {
         caus = vec3(caustics(wp, uTime));
       }
       // Caustics lie on surfaces that face up, not on walls and undersides.
-      caus *= cK * sunCol * mix(1.0, smoothstep(-0.15, 0.45, -nrm.y), uShadowCfg.z);
+      caus *= cK * 1.26 * sunCol * mix(1.0, smoothstep(-0.15, 0.45, -nrm.y), uShadowCfg.z);
     }
 
     vec3 gain = sun * (1.0 + air * 0.15) + ambient + caus + lit * 1.1;

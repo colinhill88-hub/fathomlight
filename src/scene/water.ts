@@ -57,32 +57,37 @@ void main() {
   float overcast = weatherOvercast(uTime);
   float windAmt = weatherWind(uTime);
 
-  // Light shafts: slanted bands that sway slowly and tint warmly during sunrise/sunset.
-  float x = (wp.x * 0.8 + d * 0.42) / 560.0;
+  // Light shafts: slanted bands coupled to the live overhead surface waves so rolling swells & splashes bend the sunbeams!
+  float surfWave = d < 460.0 ? waterline(wp.x + d * 0.22, uTime) : 0.0;
+  float x = (wp.x * 0.8 + d * 0.42 + surfWave * 3.8) / 560.0;
   if (uLivingWater > 0.5) x += 0.09 * sin(wp.x * 0.002 + uTime * 0.22) + 0.12 * sin(d * 0.006 - uTime * 0.47);
   float shafts = 0.0;
   shafts += pow(0.5 + 0.5 * sin(x * 5.0 + uTime * 0.15), 6.0) * 0.55;
   shafts += pow(0.5 + 0.5 * sin(x * 8.3 - uTime * 0.11 + 1.7), 8.0) * 0.40;
   shafts += pow(0.5 + 0.5 * sin(x * 13.1 + uTime * 0.07 + 4.1), 10.0) * 0.25;
   shafts *= 0.6 + 0.4 * noise(vec2(x * 3.0, uTime * 0.2));
-  shafts *= exp(-max(d, 0.0) / 430.0) * vis;
+  shafts *= exp(-max(d, 0.0) / 450.0) * vis;
   vec3 shaftTint = mix(vec3(0.42, 0.62, 0.82), vec3(0.75, 0.92, 0.88), dayAmt);
   shaftTint = mix(shaftTint, vec3(1.0, 0.72, 0.46), duskAmt * 0.82);
-  col += shaftTint * shafts * mix(0.11, 0.26, dayAmt + duskAmt * 0.35) * (1.0 - overcast * 0.48);
+  col += shaftTint * shafts * mix(0.13, 0.30, dayAmt + duskAmt * 0.35) * (1.0 - overcast * 0.45);
 
   // Brightness just under the surface (warm golden-peach at sunrise/sunset, cool silver at night).
   vec3 underGlow = mix(vec3(0.42, 0.58, 0.74), vec3(0.8, 0.95, 0.9), dayAmt);
   underGlow = mix(underGlow, vec3(0.98, 0.72, 0.52), duskAmt * 0.72);
-  col += underGlow * exp(-max(d, 0.0) / 68.0) * mix(0.10, 0.18, dayAmt + duskAmt * 0.3);
+  col += underGlow * exp(-max(d, 0.0) / 72.0) * mix(0.10, 0.19, dayAmt + duskAmt * 0.3);
 
-  // G3: a faint caustic shimmer drifting through the water just under the surface.
-  if (uShimmer > 0.0 && d < 420.0) {
+  // G3: dancing subsurface caustic net + subtle drifting liquid current ribbons through the open water.
+  if (uShimmer > 0.0 && d < 520.0) {
     vec2 q = wp * 0.019;
-    float n1 = abs(sin(q.x * 1.7 + sin(q.y * 1.3 + uTime * 0.6) * 1.4 + uTime * 0.5));
-    float n2 = abs(sin(q.y * 2.1 + sin(q.x * 1.1 - uTime * 0.45) * 1.6 - uTime * 0.4));
-    float net = pow(1.0 - min(n1, n2), 7.0);
-    col += shaftTint * net * uShimmer * exp(-max(d, 0.0) / 190.0) * vis * smoothstep(8.0, 60.0, d) * (0.35 + 0.65 * noise(wp * 0.008 + uTime * 0.05)) * 0.08;
+    float n1 = abs(sin(q.x * 1.7 + sin(q.y * 1.3 + uTime * 0.65) * 1.45 + uTime * 0.55));
+    float n2 = abs(sin(q.y * 2.1 + sin(q.x * 1.1 - uTime * 0.48) * 1.65 - uTime * 0.42));
+    float net = pow(1.0 - min(n1, n2), 6.5);
+    col += shaftTint * net * uShimmer * exp(-max(d, 0.0) / 220.0) * vis * smoothstep(6.0, 52.0, d) * (0.4 + 0.6 * noise(wp * 0.008 + uTime * 0.06)) * 0.135;
   }
+  // Barely-there flowing liquid current silk so the open water itself reads as dense, moving fluid.
+  float curr = noise(vec2(wp.x * 0.0045 - uTime * 0.11, wp.y * 0.018 + sin(wp.x * 0.003 + uTime * 0.35) * 0.6));
+  float currSilk = smoothstep(0.56, 0.86, curr) * exp(-max(d, 0.0) / 980.0) * vis * 0.042;
+  col += shaftTint * currSilk;
 
   // The crisp horizon separating ocean water (below wave) from pure steady open sky (above wave).
   float wave = d > 65.0 ? 0.0 : waterline(wp.x, uTime);
@@ -198,15 +203,30 @@ void main() {
   float rx = (sx - reflX) / reflSpread;
   float glitter = exp(-(rx * rx)) * (0.55 + 0.45 * sin(wp.x * 0.14 + uTime * 3.6));
   vec3 reflCol = sunVis > 0.1 ? mix(vec3(1.0, 0.96, 0.86), vec3(1.0, 0.70, 0.38), duskAmt) : vec3(0.75, 0.86, 1.0);
-  if (uLivingWater > 0.5 && d >= wave && d < 44.0) {
-    float film = exp(-(d - wave) * 0.072) * (0.4 + 0.6 * ripple);
-    col += film * mix(vec3(0.105, 0.18, 0.16), vec3(0.24, 0.16, 0.10), duskAmt * 0.7) * vis;
+  // AAA 3D Liquid Surface Underside ("Snell's Window" & silver-mercury internal reflection ribbon)
+  // directly beneath the moving waterline so the surface reads as thick, undulating liquid rather than a 1px line!
+  if (uLivingWater > 0.5 && d >= wave && d < wave + 56.0) {
+    float subD = d - wave;
+    float wSlope = waterline(wp.x + 5.0, uTime) - waterline(wp.x - 5.0, uTime);
+    float bandH = 20.0 + abs(wSlope) * 3.2 + windAmt * 10.0;
+    float bandMask = 1.0 - smoothstep(0.0, bandH, subD);
+    // Undulating subsurface ripple folds inside the liquid mirror
+    float fold = sin(wp.x * 0.055 - uTime * 2.2 + subD * 0.18 + wSlope * 0.6) * 0.5 + 0.5;
+    float snell = smoothstep(0.28, 0.85, fold * (0.65 + 0.35 * ripple));
+    // Darker emerald-teal internal reflection in the lower trough, luminous silver-sky mirror near the crest
+    vec3 tirDark = vec3(0.03, 0.15, 0.19);
+    vec3 snellBright = mix(vec3(0.45, 0.78, 0.80), reflCol, 0.42 + duskAmt * 0.35);
+    col = mix(col, mix(tirDark, snellBright, snell), bandMask * 0.44 * vis);
+    // Soft luminous surface-tension sheen right beneath the meniscus
+    float film = exp(-subD * 0.068) * (0.45 + 0.55 * ripple);
+    col += film * mix(vec3(0.14, 0.24, 0.22), vec3(0.28, 0.19, 0.12), duskAmt * 0.7) * vis;
   }
-  // Whitecap sea-foam intensifies along tall wind-driven wave crests!
+  // Whitecap sea-foam & crisp surface-tension meniscus highlight along the live wave crest!
   float whitecap = windAmt * smoothstep(-4.0, -14.0, wave) * (0.55 + 0.45 * ripple);
-  col += mix(vec3(0.92, 0.97, 0.96), reflCol, 0.65 - whitecap * 0.45)
-    * (1.0 - smoothstep(0.0, 3.0 + whitecap * 3.5, abs(surfaceDistance)))
-    * (0.28 + 0.42 * glitter * (sunVis + moonVis * 0.55) + whitecap * 0.42);
+  float crestLine = 1.0 - smoothstep(0.0, 3.6 + whitecap * 4.0, abs(surfaceDistance));
+  col += mix(vec3(0.94, 0.98, 0.97), reflCol, 0.62 - whitecap * 0.42)
+    * crestLine
+    * (0.36 + 0.48 * glitter * (sunVis + moonVis * 0.55) + whitecap * 0.46);
 
   // Tiny per-pixel noise hides colour banding on smooth gradients.
   col += (hash(vUV * uResolution + fract(uTime)) - 0.5) / 255.0;

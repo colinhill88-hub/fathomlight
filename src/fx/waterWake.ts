@@ -41,13 +41,13 @@ export class WaterWake {
         const braking = -(ax * dx + ay * dy);
         const across = dx * ay - dy * ax;
         const sharp = Math.max(braking, Math.abs(across) * 1.18);
-        if (sharp > 555 && this.turnWait <= 0) {
-          this.leaveEddy(this.x, this.y, dx, dy, radius, Math.min(1, sharp / 920), Math.sign(across) || Math.sign(dx) || 1);
-          this.brakeWait = 0.85;
-          this.turnWait = 0.85;
-        } else if (braking > 220 && speed > 142 && this.brakeWait <= 0) {
-          this.leaveEddy(this.x, this.y, dx, dy, radius, Math.min(0.55, (braking - 175) / 320), 0);
-          this.brakeWait = 0.85;
+        if (sharp > 340 && this.turnWait <= 0) {
+          this.leaveEddy(this.x, this.y, dx, dy, radius, Math.min(1, sharp / 760), Math.sign(across) || Math.sign(dx) || 1);
+          this.brakeWait = 0.65;
+          this.turnWait = 0.65;
+        } else if (braking > 165 && speed > 118 && this.brakeWait <= 0) {
+          this.leaveEddy(this.x, this.y, dx, dy, radius, Math.min(0.62, (braking - 135) / 280), 0);
+          this.brakeWait = 0.65;
         }
       }
     }
@@ -133,20 +133,20 @@ export class WaterWake {
         g.circle(p.x, p.y, size).stroke({ color: 0xa6e7e3, width: 0.85, alpha: fade * p.signal * 0.57 });
         g.circle(p.x - size * 0.35, p.y - size * 0.5, 0.8).fill({ color: 0xddfaf0, alpha: fade * 0.56 });
       } else {
-        const opacity = fade * p.signal * (0.21 + p.silt * 0.16);
-        const length = 4 + p.signal * (8 + p.phase * 1.8) + p.age * 11;
+        const opacity = fade * p.signal * (0.29 + p.silt * 0.18);
+        const length = 6 + p.signal * (11 + p.phase * 2.2) + p.age * 15;
         const side = p.phase < Math.PI ? -1 : 1;
-        const bend = side * (2.8 + p.spread * p.age * 0.61) + Math.sin(time * 2.6 + p.phase) * 3;
-        const c = p.silt > 0.52 ? 0xb2a689 : 0x9fddd4;
+        const bend = side * (3.6 + p.spread * p.age * 0.72) + Math.sin(time * 2.6 + p.phase) * 3.8;
+        const c = p.silt > 0.52 ? 0xbcb092 : 0xb4ede5;
         const dx = p.nx * length, dy = p.ny * length;
-        if (p.y < 610 && p.silt < 0.4) {
-          g.moveTo(p.x - dx, p.y - dy + 1.4)
-            .quadraticCurveTo(p.x - p.ny * bend, p.y + p.nx * bend + 1.4, p.x + dx * 0.42, p.y + dy * 0.42 + 1.4)
-            .stroke({ color: 0x2c7f88, alpha: opacity * 0.69, width: 1.2, cap: 'round' });
+        if (p.y < 680 && p.silt < 0.45) {
+          g.moveTo(p.x - dx, p.y - dy + 1.8)
+            .quadraticCurveTo(p.x - p.ny * bend, p.y + p.nx * bend + 1.8, p.x + dx * 0.48, p.y + dy * 0.48 + 1.8)
+            .stroke({ color: 0x226e78, alpha: opacity * 0.72, width: 1.6, cap: 'round' });
         }
         g.moveTo(p.x - dx, p.y - dy)
-          .quadraticCurveTo(p.x - p.ny * bend, p.y + p.nx * bend, p.x + dx * 0.42, p.y + dy * 0.42)
-          .stroke({ color: c, alpha: opacity, width: 0.9 + p.signal * 0.93, cap: 'round' });
+          .quadraticCurveTo(p.x - p.ny * bend, p.y + p.nx * bend, p.x + dx * 0.48, p.y + dy * 0.48)
+          .stroke({ color: c, alpha: opacity, width: 1.1 + p.signal * 1.15, cap: 'round' });
         if (p.silt > 0.5) g.circle(p.x + p.ny * 4, p.y - p.nx * 4, 1.3 + p.age * 0.9).fill({ color: c, alpha: opacity * 0.8 });
       }
     }
