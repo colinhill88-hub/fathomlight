@@ -3,6 +3,7 @@ import { mulberry32 } from '../rng';
 import { BRASS, BeltJar, C, drawEchoVisor, drawGuardPlate, drawRivetDriver, choirColour, drawResonatorBracer, drawResonatorHoop, FULL_KIT, JarLook, KitLook, PSUIT2_TINT, PSUIT_TINT, accentBand, buildDiveBag, kitKey, mulColour, playerHelmet, playerPart, buildShoulderLamp, chromeBands, coiledHose, etching, rimEdge, rivets, scratches, segment, suitMaterialLayer } from './diver';
 import { Glance, Spring, approach, batchAll, breathShape, clamp, smoothstep } from './animkit';
 import { KestrelExpression, kestrelFin, kestrelHand, kestrelLimb, kestrelTorso } from './kestrelArt';
+import { Kestrel3D } from './kestrel3d';
 import { getPropArt } from '../art/propArt';
 
 /**
@@ -653,6 +654,8 @@ export class Walker {
   private lastY = 0;
   private lastVx = 0;
   private lastHipY = 0;
+  private readonly model3d: Kestrel3D | null = null;
+  private walk3dPhase = 0;
   private lastHipV = 0;
   private blendPending = false;
   private started = false;
@@ -788,6 +791,11 @@ export class Walker {
       this.nearArm.upper,
     );
     this.view.addChild(this.rig);
+    if (Kestrel3D.hasModel()) {
+      this.model3d = new Kestrel3D();
+      this.model3d.sprite.position.set(0, -58);
+      this.view.addChild(this.model3d.sprite);
+    }
     this.lampDot.circle(0, 0, 2.2).fill({ color: 0xfff6d8 });
     this.nozzleDot.circle(0, 0, 1.8).fill({ color: 0xe6ff80, alpha: 0.8 });
     this.lens.addChild(this.lampDot, this.nozzleDot, this.resonDot);
@@ -1234,6 +1242,33 @@ export class Walker {
     this.placeLegs(dt);
     this.placeArms(dt, mode);
     this.blendPending = false;
+
+    // Mirror Diver's live 3D Kestrel inside the Base, Wrecks, and Mag-Boots walking.
+    if (this.model3d?.ready) {
+      this.rig.visible = false;
+      this.model3d.sprite.visible = true;
+      const moveAmt = mode === 'climb'
+        ? clamp(Math.abs(this.vy) / 90, 0, 1)
+        : clamp(Math.abs(this.vx) / 140, 0, 1);
+      this.walk3dPhase += dt * (mode === 'climb' ? 7.5 * moveAmt : (2.2 + 7.2 * moveAmt));
+      this.model3d.render(dt, {
+        mode: mode === 'climb' ? 'climb' : 'walk',
+        face: this.face,
+        pitch: this.lean.x,
+        swimBlend: moveAmt,
+        kick: this.walk3dPhase,
+        heave: this.heave,
+        surfaced: false,
+        kit: this.kit,
+      });
+      const base = 138 / 256;
+      const vxScale = Math.abs(this.view.scale.x) < 0.05 ? 0.05 * Math.sign(this.view.scale.x || 1) : this.view.scale.x;
+      this.model3d.sprite.scale.set(base / vxScale, base);
+      this.model3d.sprite.position.set(0, -58 + this.hipDrop.x * 0.45);
+    } else if (this.model3d) {
+      this.model3d.sprite.visible = false;
+      this.rig.visible = true;
+    }
   }
 
   /** Changing state: start blending the limbs from where they are. */

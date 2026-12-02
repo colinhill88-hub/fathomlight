@@ -1,4 +1,5 @@
 import { Sprite, Texture } from 'pixi.js';
+import type { KitLook } from './diver';
 
 /**
  * Zero-dependency WebGL2 Painterly 3D GLB Renderer for Kestrel.
@@ -7,13 +8,9 @@ import { Sprite, Texture } from 'pixi.js';
  * (unless `?kestrel3d=off` is in the URL). Renders Kestrel onto a transparent
  * offscreen 256×256 WebGL2 canvas using a custom storybook watercolor-toon +
  * inverted-hull ink-outline shader, then feeds that texture straight into
- * PixiJS's `Diver.view` so Kestrel still receives all real-time underwater
- * caustics, optical refraction, depth fog, helmet lamp shadows, and bloom!
- *
- * Supports both:
- * - Articulated multi-part Blender `.glb` exports (named nodes: `Torso`, `Head`,
- *   `ArmL`, `ArmR`, `LegL`, `LegR`) with live 3D swimming limb animation.
- * - Single-mesh `.glb` exports with gentle procedural swim-wave motion.
+ * PixiJS's `Diver.view` and `Walker.view` so Kestrel looks identical outdoors
+ * and indoors while still receiving all real-time underwater caustics, optical
+ * refraction, depth fog, helmet lamp shadows, and bloom!
  */
 
 const glbFiles = import.meta.glob<string>('../art/kestrel/kestrel3d.glb', {
@@ -78,21 +75,27 @@ interface DrawPrim {
   emissive: [number, number, number];
   nodeMat: Float32Array;
   role: LimbRole;
+  /** Optional `Gear_*` tag from Blender node name (null = core body part always visible). */
+  gearTag: string | null;
 }
 
 export interface Kestrel3DPose {
+  /** 'swim' (default), 'walk' (base / wrecks / mag-boots), or 'climb' (ladder). */
+  mode?: 'swim' | 'walk' | 'climb';
   /** -1 left, +1 right */
   face: number;
-  /** Current pitch angle in radians (from Diver's swim pitch spring) */
+  /** Swim travel pitch in radians (+ down, - up) or walk lean angle */
   pitch: number;
-  /** 0..1 swim travel blend (0 = upright hover/tread, 1 = streamlined horizontal swim) */
+  /** 0..1 movement blend (swim speed or walk speed) */
   swimBlend: number;
-  /** Continuous kick phase (radians) */
+  /** Continuous kick or walk stride phase (radians) */
   kick: number;
   /** Breathing heave (-1..1) */
   heave: number;
   /** True while treading water at the surface */
   surfaced: boolean;
+  /** Equipped upgrades from Diver/Walker so every unlocked 3D gear piece renders live. */
+  kit?: KitLook;
 }
 
 const VERT_BODY = `#version 300 es
@@ -133,21 +136,21 @@ void main() {
   if (albedo.a < 0.1) discard;
   vec3 N = normalize(vNorm);
   // Warm sunlit top-right key light + cool ocean turquoise bounce from below
-  vec3 L = normalize(vec3(0.42, 0.78, 0.54));
+  vec3 L = normalize(vec3(0.40, 0.76, 0.58));
   float ndl = dot(N, L);
   // Soft painterly 3-tone watercolor wrap shading (never harsh plastic specular)
   float wrap = ndl * 0.5 + 0.5;
-  float band = smoothstep(0.22, 0.38, wrap) * 0.45 + smoothstep(0.58, 0.78, wrap) * 0.35 + 0.26;
-  vec3 shadowCol = vec3(0.30, 0.48, 0.54);
-  vec3 midCol = vec3(0.94, 0.96, 0.92);
-  vec3 hiCol = vec3(1.10, 1.05, 0.94);
+  float band = smoothstep(0.20, 0.36, wrap) * 0.44 + smoothstep(0.56, 0.76, wrap) * 0.34 + 0.30;
+  vec3 shadowCol = vec3(0.34, 0.50, 0.56);
+  vec3 midCol = vec3(0.95, 0.96, 0.93);
+  vec3 hiCol = vec3(1.10, 1.05, 0.95);
   vec3 lightCol = mix(shadowCol, mix(midCol, hiCol, smoothstep(0.62, 0.92, wrap)), band);
   // Cool sea-floor bounce on undersides
-  float bounce = max(0.0, -N.y) * 0.22;
-  lightCol += vec3(0.18, 0.52, 0.54) * bounce;
+  float bounce = max(0.0, -N.y) * 0.20;
+  lightCol += vec3(0.18, 0.50, 0.52) * bounce;
   // Soft Fresnel watercolor rim highlight along the silhouette
   vec3 V = vec3(0.0, 0.0, 1.0);
-  float rim = pow(1.0 - max(0.0, dot(N, V)), 2.6) * 0.26;
+  float rim = pow(1.0 - max(0.0, dot(N, V)), 2.8) * 0.24;
   vec3 col = albedo.rgb * lightCol + vec3(0.76, 0.94, 0.92) * rim + uEmissive;
   fragColor = vec4(col, albedo.a);
 }
@@ -177,7 +180,7 @@ const FRAG_OUTLINE = `#version 300 es
 precision highp float;
 out vec4 fragColor;
 void main() {
-  fragColor = vec4(0.08, 0.14, 0.16, 0.92);
+  fragColor = vec4(0.08, 0.14, 0.16, 0.90);
 }
 `;
 
@@ -290,12 +293,51 @@ function transformPoint(m: Float32Array, x: number, y: number, z: number): [numb
 
 function roleFromName(name?: string): LimbRole {
   const n = (name ?? '').toLowerCase();
+  if (n.startsWith('gear_')) return 'body';
   if (n.includes('head') || n.includes('helmet')) return 'head';
   if (n.includes('arml') || n.includes('arm_l') || n.includes('arm.l')) return 'armL';
   if (n.includes('armr') || n.includes('arm_r') || n.includes('arm.r')) return 'armR';
   if (n.includes('legl') || n.includes('leg_l') || n.includes('leg.l')) return 'legL';
   if (n.includes('legr') || n.includes('leg_r') || n.includes('leg.r')) return 'legR';
   return 'body';
+}
+
+function gearTagFromName(name?: string): string | null {
+  if (!name || !name.startsWith('Gear_')) return null;
+  return name;
+}
+
+/** Decide whether a named 3D gear node should be visible for the player's current unlocked KitLook & mode. */
+function isGearVisible(tag: string | null, kit: KitLook | undefined, mode: 'swim' | 'walk' | 'climb'): boolean {
+  if (!tag) return true;
+  if (tag === 'Gear_FinL' || tag === 'Gear_FinR') return mode === 'swim';
+  if (tag === 'Gear_WalkBootL' || tag === 'Gear_WalkBootR') return mode !== 'swim';
+  if (!kit) return tag === 'Gear_Tank1' || tag === 'Gear_Tank2';
+  switch (tag) {
+    case 'Gear_Tank0': return kit.tanks <= 0;
+    case 'Gear_Tank1': return kit.tanks >= 1;
+    case 'Gear_Tank2': return kit.tanks >= 2;
+    case 'Gear_Tank3': return kit.tanks >= 3;
+    case 'Gear_Tank4': return kit.tanks >= 4;
+    case 'Gear_Spear': return !!kit.spear;
+    case 'Gear_Jar': return !!kit.jar;
+    case 'Gear_Satchel': return !!kit.satchel;
+    case 'Gear_Flare': return !!kit.flare;
+    case 'Gear_Thruster1': return kit.thruster === 1;
+    case 'Gear_Thruster2': return kit.thruster >= 2;
+    case 'Gear_PSuit1': return kit.psuit === 1;
+    case 'Gear_PSuit2': return kit.psuit >= 2;
+    case 'Gear_Resonator': return !!kit.resonator;
+    case 'Gear_Dash': return !!kit.dash;
+    case 'Gear_Cowl': return !!kit.cowl;
+    case 'Gear_Visor': return !!kit.visor;
+    case 'Gear_Dart': return !!kit.dart;
+    case 'Gear_Rivet1': return !!kit.rivet && !kit.rivet2;
+    case 'Gear_Rivet2': return !!kit.rivet2;
+    case 'Gear_BootsL':
+    case 'Gear_BootsR': return !!kit.boots;
+    default: return true;
+  }
 }
 
 function numComponents(type: string): number {
@@ -329,9 +371,9 @@ export class Kestrel3D {
   private normScale = 1;
   private articulated = false;
   private _ready = false;
-  /** Smooth 3D yaw angle in radians (+PI/2 facing right, -PI/2 facing left, swings through 0 facing camera!). */
-  private yaw = Math.PI / 2;
-  private smoothPitch = 0;
+  /** Smooth 3D yaw angle in radians (heroic 3/4 view toward viewer so Kestrel's face is always visible!). */
+  private yaw = Math.PI * 0.34;
+  private smoothTilt = 0;
 
   get ready(): boolean {
     return this._ready;
@@ -410,8 +452,8 @@ export class Kestrel3D {
         glTextures.push(t);
       }
 
-      // Build list of (meshIndex, worldMatrix, role) from glTF scene graph nodes.
-      const entries: { meshIdx: number; mat: Float32Array; role: LimbRole }[] = [];
+      // Build list of (meshIndex, worldMatrix, role, gearTag) from glTF scene graph nodes.
+      const entries: { meshIdx: number; mat: Float32Array; role: LimbRole; gearTag: string | null }[] = [];
       if (json.nodes?.length) {
         const childSet = new Set<number>();
         for (const n of json.nodes) for (const c of n.children ?? []) childSet.add(c);
@@ -421,7 +463,8 @@ export class Kestrel3D {
           const world = mat4Mul(parentMat, local);
           const ownRole = roleFromName(n.name);
           const role = ownRole !== 'body' ? ownRole : inheritedRole;
-          if (n.mesh !== undefined) entries.push({ meshIdx: n.mesh, mat: world, role });
+          const gearTag = gearTagFromName(n.name);
+          if (n.mesh !== undefined) entries.push({ meshIdx: n.mesh, mat: world, role, gearTag });
           for (const c of n.children ?? []) visit(c, world, role);
         };
         for (let i = 0; i < json.nodes.length; i++) {
@@ -429,13 +472,13 @@ export class Kestrel3D {
         }
       } else {
         for (let i = 0; i < json.meshes.length; i++) {
-          entries.push({ meshIdx: i, mat: mat4Identity(), role: roleFromName(json.meshes[i].name) });
+          entries.push({ meshIdx: i, mat: mat4Identity(), role: roleFromName(json.meshes[i].name), gearTag: null });
         }
       }
 
       this.articulated = entries.some((e) => e.role !== 'body');
 
-      // Compute full model bounding box across all node-transformed meshes.
+      // Compute bounding box from core body meshes (so unlocking big back gear never shrinks Kestrel!).
       let minX = Infinity, minY = Infinity, minZ = Infinity;
       let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
@@ -445,14 +488,16 @@ export class Kestrel3D {
         for (const prim of mesh.primitives) {
           if (prim.attributes.POSITION === undefined) continue;
           const pos = readFloatAccessor(json, bin, prim.attributes.POSITION);
-          for (let i = 0; i < pos.length; i += 3) {
-            const [wx, wy, wz] = transformPoint(entry.mat, pos[i], pos[i + 1], pos[i + 2]);
-            if (wx < minX) minX = wx;
-            if (wx > maxX) maxX = wx;
-            if (wy < minY) minY = wy;
-            if (wy > maxY) maxY = wy;
-            if (wz < minZ) minZ = wz;
-            if (wz > maxZ) maxZ = wz;
+          if (!entry.gearTag) {
+            for (let i = 0; i < pos.length; i += 3) {
+              const [wx, wy, wz] = transformPoint(entry.mat, pos[i], pos[i + 1], pos[i + 2]);
+              if (wx < minX) minX = wx;
+              if (wx > maxX) maxX = wx;
+              if (wy < minY) minY = wy;
+              if (wy > maxY) maxY = wy;
+              if (wz < minZ) minZ = wz;
+              if (wz > maxZ) maxZ = wz;
+            }
           }
           const norm = prim.attributes.NORMAL !== undefined
             ? readFloatAccessor(json, bin, prim.attributes.NORMAL)
@@ -510,6 +555,7 @@ export class Kestrel3D {
             emissive: [ef[0] ?? 0, ef[1] ?? 0, ef[2] ?? 0],
             nodeMat: entry.mat,
             role: entry.role,
+            gearTag: entry.gearTag,
           });
         }
       }
@@ -518,64 +564,92 @@ export class Kestrel3D {
       const cy = (minY + maxY) * 0.5;
       const cz = (minZ + maxZ) * 0.5;
       const maxSpan = Math.max(0.001, maxX - minX, maxY - minY, maxZ - minZ);
-      this.normScale = 1.44 / maxSpan;
+      this.normScale = 1.48 / maxSpan;
       this.normMat = mat4TranslateScale(-cx, -cy, -cz, this.normScale);
       this._ready = this.prims.length > 0;
       this.sprite.visible = this._ready;
-      // Match Kestrel's compact in-world height (~84 world units).
-      this.sprite.width = 110;
-      this.sprite.height = 110;
+      this.sprite.width = 112;
+      this.sprite.height = 112;
     } catch (err) {
       console.warn('Kestrel3D could not load kestrel3d.glb; staying on 2D Kestrel.', err);
     }
   }
 
-  /** Local articulation transform for each named limb node (pivoted around its own origin!). */
+  /** Local articulation transform for each named limb node (pivoted around its own joint origin). */
   private limbAnimMatrix(role: LimbRole, pose: Kestrel3DPose): Float32Array {
     if (!this.articulated || role === 'body') return mat4Identity();
     const k = pose.kick;
     const sw = pose.swimBlend;
+    const mode = pose.mode ?? 'swim';
+
+    if (mode === 'walk' || mode === 'climb') {
+      if (role === 'head') return mat4RotX(mode === 'climb' ? -0.18 : Math.sin(k * 2) * 0.03 * sw);
+      if (role === 'armL' || role === 'armR') {
+        const phase = role === 'armL' ? Math.PI : 0;
+        if (mode === 'climb') {
+          return mat4RotX(-1.35 + Math.sin(k + phase) * 0.45);
+        }
+        return mat4RotX(Math.sin(k + phase) * 0.42 * sw);
+      }
+      const phase = role === 'legL' ? 0 : Math.PI;
+      return mat4RotX(Math.sin(k + phase) * (mode === 'climb' ? 0.48 : 0.52 * sw));
+    }
+
+    // Swimming mode
     if (role === 'head') {
       // Gently lift chin when swimming horizontally so Kestrel looks ahead along his path.
-      const lookUp = pose.surfaced ? 0.04 : -sw * 0.52 + Math.sin(k * 0.5) * 0.04;
+      const lookUp = pose.surfaced ? 0.04 : -sw * 0.42 + Math.sin(k * 0.5) * 0.03;
       return mat4RotX(lookUp);
     }
     if (role === 'armL' || role === 'armR') {
       const side = role === 'armL' ? 1 : -1;
-      // Gentle underwater sculling / glide: arms sweep back smoothly while swimming, float gently while hovering.
-      const swingX = Math.sin(k * 0.85 + (side > 0 ? 0 : Math.PI)) * (0.24 + sw * 0.28) + sw * 0.35;
-      const flareZ = side * (0.14 + Math.cos(k * 0.85) * 0.08);
+      const swingX = Math.sin(k * 0.85 + (side > 0 ? 0 : Math.PI)) * (0.22 + sw * 0.26) + sw * 0.30;
+      const flareZ = side * (0.12 + Math.cos(k * 0.85) * 0.06);
       return mat4Mul(mat4RotZ(flareZ), mat4RotX(swingX));
     }
     // LegL / LegR: smooth alternating flutter-kick around hip pivot!
     const phase = role === 'legL' ? 0 : Math.PI;
-    const kickAmp = pose.surfaced ? 0.26 : 0.16 + sw * 0.44;
-    const kickX = Math.sin(k + phase) * kickAmp;
-    return mat4RotX(kickX);
+    const kickAmp = pose.surfaced ? 0.28 : 0.16 + sw * 0.46;
+    return mat4RotX(Math.sin(k + phase) * kickAmp);
   }
 
   /** Update 3D orientation & render Kestrel to the PixiJS texture. */
   render(dt: number, pose: Kestrel3DPose): void {
     const gl = this.gl;
     if (!this._ready || !gl || !this.bodyProg || !this.outProg) return;
+    const mode = pose.mode ?? 'swim';
 
-    // Smooth true-3D yaw turn: +PI/2 (facing right) <-> -PI/2 (facing left), swinging chest toward camera through 0!
-    const targetYaw = pose.face >= 0 ? Math.PI * 0.46 : -Math.PI * 0.46;
-    this.yaw += (targetYaw - this.yaw) * Math.min(1, dt * 7.5);
+    // Heroic 3/4 camera-facing yaw (~61°): swings smoothly through 0 (facing viewer!) on turns
+    // and keeps Kestrel's smiling face inside the helmet clearly visible at all times!
+    const targetYaw = mode === 'climb'
+      ? Math.PI * 0.82
+      : pose.face >= 0 ? Math.PI * 0.34 : -Math.PI * 0.34;
+    this.yaw += (targetYaw - this.yaw) * Math.min(1, dt * 8.0);
 
-    // Smooth pitch along swim direction (upright when treading water at the surface, horizontal when swimming).
-    const baseTilt = pose.surfaced ? 0.08 : -pose.swimBlend * 1.12 - pose.pitch * 0.55;
-    this.smoothPitch += (baseTilt - this.smoothPitch) * Math.min(1, dt * 6.5);
+    // Body tilt:
+    // - Walk/climb: upright with subtle forward lean (`-pose.pitch * 0.45`).
+    // - Swim: tracks exact dive/climb velocity vector!
+    //   When facing right, negative Z rotation tilts head (+Y) clockwise toward +X (horizontal)
+    //   and past -PI/2 toward -Y (diving head-first DOWN when pitch > 0!).
+    let targetTilt: number;
+    if (mode === 'walk' || mode === 'climb') {
+      targetTilt = -pose.pitch * 0.45;
+    } else if (pose.surfaced) {
+      targetTilt = -0.14;
+    } else {
+      const cruiseTilt = 0.40 + pose.swimBlend * 1.05; // 0.40 rad hovering -> 1.45 rad (~83°) horizontal swim
+      const diveFollow = pose.pitch * (0.78 + pose.swimBlend * 0.26); // +pitch = diving down -> tilts further head-down!
+      targetTilt = -(cruiseTilt + diveFollow);
+    }
+    this.smoothTilt += (targetTilt - this.smoothTilt) * Math.min(1, dt * 8.5);
 
-    // Compose base model-view-projection matrix (orthographic so scale matches 2D world 1:1).
-    const tiltZ = pose.face >= 0 ? this.smoothPitch : -this.smoothPitch;
-    const rollX = Math.sin(pose.kick) * 0.055 * pose.swimBlend;
+    const tiltZ = pose.face >= 0 ? this.smoothTilt : -this.smoothTilt;
+    const rollX = mode === 'swim' ? Math.sin(pose.kick) * 0.05 * pose.swimBlend : 0;
     const bodyRot = mat4Mul(mat4RotZ(tiltZ), mat4Mul(mat4RotX(rollX), mat4RotY(this.yaw)));
-    const proj = mat4Ortho(-1.18, 1.18, -1.18, 1.18, -4, 4);
+    const proj = mat4Ortho(-1.26, 1.26, -1.26, 1.26, -4, 4);
     const vpBody = mat4Mul(proj, mat4Mul(bodyRot, this.normMat));
     const waveFlag = this.articulated ? 0 : 1;
-    // Scale outline thickness inversely by normScale so it stays consistent in screen space.
-    const outlineThickness = 0.022 / Math.max(0.01, this.normScale);
+    const outlineThickness = 0.020 / Math.max(0.01, this.normScale);
 
     gl.viewport(0, 0, CANVAS_SIZE, CANVAS_SIZE);
     gl.clearColor(0, 0, 0, 0);
@@ -583,12 +657,15 @@ export class Kestrel3D {
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
 
-    // Precompute per-primitive matrices once for both passes.
+    // Filter visible primitives (core body + currently unlocked gear) and compute matrices once.
+    const visiblePrims: DrawPrim[] = [];
     const mvps: Float32Array[] = [];
     const nmats: Float32Array[] = [];
     for (const p of this.prims) {
+      if (!isGearVisible(p.gearTag, pose.kit, mode)) continue;
       const anim = this.limbAnimMatrix(p.role, pose);
       const localNode = mat4Mul(p.nodeMat, anim);
+      visiblePrims.push(p);
       mvps.push(mat4Mul(vpBody, localNode));
       nmats.push(mat3FromMat4(mat4Mul(bodyRot, localNode)));
     }
@@ -601,8 +678,8 @@ export class Kestrel3D {
     gl.uniform1f(gl.getUniformLocation(this.outProg, 'uSwim'), pose.swimBlend);
     gl.uniform1f(gl.getUniformLocation(this.outProg, 'uWave'), waveFlag);
     gl.uniform1f(gl.getUniformLocation(this.outProg, 'uOutline'), outlineThickness);
-    for (let i = 0; i < this.prims.length; i++) {
-      const p = this.prims[i];
+    for (let i = 0; i < visiblePrims.length; i++) {
+      const p = visiblePrims[i];
       gl.uniformMatrix4fv(outMvp, false, mvps[i]);
       gl.bindVertexArray(p.vao);
       if (p.indexed) gl.drawElements(gl.TRIANGLES, p.count, p.indexType, 0);
@@ -622,8 +699,8 @@ export class Kestrel3D {
     const locBase = gl.getUniformLocation(this.bodyProg, 'uBaseColor');
     const locEmissive = gl.getUniformLocation(this.bodyProg, 'uEmissive');
 
-    for (let i = 0; i < this.prims.length; i++) {
-      const p = this.prims[i];
+    for (let i = 0; i < visiblePrims.length; i++) {
+      const p = visiblePrims[i];
       gl.uniformMatrix4fv(bodyMvp, false, mvps[i]);
       gl.uniformMatrix3fv(bodyNorm, false, nmats[i]);
       gl.uniform4fv(locBase, p.baseColor);
@@ -643,7 +720,6 @@ export class Kestrel3D {
 
     gl.bindVertexArray(null);
     this.tex.source.update();
-    // Subtle breathing bob on the PixiJS sprite.
-    this.sprite.y = -pose.heave * 1.4;
+    if (mode === 'swim') this.sprite.y = -pose.heave * 1.4;
   }
 }

@@ -2226,15 +2226,17 @@ export class Diver {
       this.body.visible = false;
       this.model3d.sprite.visible = true;
       this.model3d.render(dt, {
+        mode: 'swim',
         face: this.face,
         pitch: this.pitch,
         swimBlend: this.swimBlend,
         kick: this.kick,
         heave: this.heave,
         surfaced: this.surfaced,
+        kit: this.kit,
       });
       // Neutralize view.scale.x mirroring on the 3D sprite so 3D yaw handles the entire turnaround cleanly.
-      const base = 104 / 256;
+      const base = 112 / 256;
       const vxScale = Math.abs(this.view.scale.x) < 0.05 ? 0.05 * Math.sign(this.view.scale.x || 1) : this.view.scale.x;
       this.model3d.sprite.scale.set(base / vxScale, base);
     } else if (this.model3d) {
