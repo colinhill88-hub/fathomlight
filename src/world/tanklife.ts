@@ -635,11 +635,14 @@ export class TankLife {
     const fitPuffcap = this.opts.livingCreatures && c.species === 'puffcap' && c.stage !== 'egg';
     const maxHeight = c.stage === 'grown' ? 137 : 62;
     const depth = 1 - s.z * 0.28;
-    const size = (fitPuffcap ? Math.min(TANK_SIZE * this.k, (b.h - 14) / maxHeight) : TANK_SIZE * this.k) * depth;
+    // Scale down creatures visible through the exterior tank window as the tank fills up so it stays readable.
+    const crowd = this.opts.clumps ? 1 : Math.max(0.45, Math.min(1, Math.sqrt(10 / Math.max(10, v.swimmers.size))));
+    const baseSize = TANK_SIZE * this.k * crowd;
+    const size = (fitPuffcap ? Math.min(baseSize, (b.h - 14) / maxHeight) : baseSize) * depth;
     // A soft shadow on the sand below it: darker and tighter the nearer the floor.
     const floor = b.y + b.h - 4 * this.k;
     const lift = Math.max(0, Math.min(1, (floor - s.y) / (b.h * 0.8)));
-    const sw = (c.stage === 'egg' ? 10 : 16) * this.k * depth * (1 + (c.traits?.size === 'giant' ? 0.4 : c.traits?.size === 'tiny' ? -0.3 : 0));
+    const sw = (c.stage === 'egg' ? 10 : 16) * this.k * crowd * depth * (1 + (c.traits?.size === 'giant' ? 0.4 : c.traits?.size === 'tiny' ? -0.3 : 0));
     v.shadowG.ellipse(s.x, floor - s.z * 6 * this.k, sw * (1 + lift * 0.6), sw * 0.22).fill({ color: 0x0a1418, alpha: 0.28 * (1 - lift * 0.75) * (1 - s.z * 0.4) });
     const current = v.water?.flow(s.x, s.y, time, v.filtered) ?? 0;
     s.critter.update(dt, time, s.x, s.y, s.vx, s.vy, { vigour: vig, sick, size, current, feeding: s.feeding });
