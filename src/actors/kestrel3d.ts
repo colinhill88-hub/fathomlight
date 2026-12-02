@@ -477,7 +477,7 @@ export class Kestrel3D {
 
           let indexed = false;
           let count = pos.length / 3;
-          let indexType = gl.UNSIGNED_SHORT;
+          let indexType: number = gl.UNSIGNED_SHORT;
           if (prim.indices !== undefined) {
             const acc = json.accessors![prim.indices];
             const bv = json.bufferViews![acc.bufferView!];
