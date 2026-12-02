@@ -117,6 +117,7 @@ uniform float uSwim;
 uniform float uWave;
 out vec3 vNorm;
 out vec2 vUV;
+out vec3 vObjPos;
 void main() {
   vec3 p = aPos;
   if (uWave > 0.5) {
@@ -126,6 +127,7 @@ void main() {
   gl_Position = uMVP * vec4(p, 1.0);
   vNorm = normalize(uNormalMat * aNorm);
   vUV = aUV;
+  vObjPos = aPos;
 }
 `;
 
@@ -133,32 +135,54 @@ const FRAG_BODY = `#version 300 es
 precision highp float;
 in vec3 vNorm;
 in vec2 vUV;
+in vec3 vObjPos;
 uniform sampler2D uTex;
 uniform float uHasTex;
 uniform vec4 uBaseColor;
 uniform vec3 uEmissive;
 out vec4 fragColor;
+float pHash(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float pNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(pHash(i), pHash(i + vec3(1,0,0)), f.x), mix(pHash(i + vec3(0,1,0)), pHash(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(pHash(i + vec3(0,0,1)), pHash(i + vec3(1,0,1)), f.x), mix(pHash(i + vec3(0,1,1)), pHash(i + vec3(1,1,1)), f.x), f.y),
+    f.z
+  );
+}
 void main() {
   vec4 albedo = uHasTex > 0.5 ? texture(uTex, vUV) * uBaseColor : uBaseColor;
   if (albedo.a < 0.1) discard;
   vec3 N = normalize(vNorm);
+  // 3D object-space painterly gouache pigment variation & weathered brass/canvas brushwork
+  float brush = pNoise(vObjPos * 14.0) * 0.65 + pNoise(vObjPos * 34.0) * 0.35;
+  float patina = smoothstep(0.32, 0.72, brush);
+  vec3 painted = mix(albedo.rgb * vec3(0.88, 0.90, 0.92), albedo.rgb * vec3(1.09, 1.06, 0.99), patina);
   // Warm sunlit top-right key light + cool ocean turquoise bounce from below
   vec3 L = normalize(vec3(0.40, 0.76, 0.58));
   float ndl = dot(N, L);
-  // Soft painterly 3-tone watercolor wrap shading (never harsh plastic specular)
-  float wrap = ndl * 0.5 + 0.5;
+  // Soft painterly 3-tone watercolor wrap shading with subtle warm-cool shadow shift
+  float wrap = ndl * 0.5 + 0.5 + (brush - 0.5) * 0.08;
   float band = smoothstep(0.20, 0.36, wrap) * 0.44 + smoothstep(0.56, 0.76, wrap) * 0.34 + 0.30;
-  vec3 shadowCol = vec3(0.34, 0.50, 0.56);
-  vec3 midCol = vec3(0.95, 0.96, 0.93);
-  vec3 hiCol = vec3(1.10, 1.05, 0.95);
+  vec3 shadowCol = vec3(0.33, 0.49, 0.55);
+  vec3 midCol = vec3(0.96, 0.96, 0.92);
+  vec3 hiCol = vec3(1.12, 1.06, 0.94);
   vec3 lightCol = mix(shadowCol, mix(midCol, hiCol, smoothstep(0.62, 0.92, wrap)), band);
+  // Subtle warm painted specular glint on brass/metal highlights
+  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+  float spec = pow(max(0.0, dot(N, H)), 18.0) * 0.18 * patina;
   // Cool sea-floor bounce on undersides
   float bounce = max(0.0, -N.y) * 0.20;
   lightCol += vec3(0.18, 0.50, 0.52) * bounce;
   // Soft Fresnel watercolor rim highlight along the silhouette
   vec3 V = vec3(0.0, 0.0, 1.0);
-  float rim = pow(1.0 - max(0.0, dot(N, V)), 2.8) * 0.24;
-  vec3 col = albedo.rgb * lightCol + vec3(0.76, 0.94, 0.92) * rim + uEmissive;
+  float rim = pow(1.0 - max(0.0, dot(N, V)), 2.7) * 0.24;
+  vec3 col = painted * lightCol + vec3(1.0, 0.95, 0.80) * spec + vec3(0.76, 0.94, 0.92) * rim + uEmissive;
   fragColor = vec4(col, albedo.a);
 }
 `;

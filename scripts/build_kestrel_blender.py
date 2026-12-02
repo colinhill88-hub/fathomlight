@@ -1,9 +1,13 @@
 """
-Build an articulated, storybook-styled 3D Kestrel diver in Blender with:
-  - Expressive boy face visible inside the open riveted brass diving helmet
-  - Streamlined swim flippers pointed along the legs for natural underwater kicking
-  - Every unlockable KitLook gear attachment as separate toggleable glTF nodes
-    parented to their anatomical limb (Torso, Head, ArmL, ArmR, LegL, LegR).
+Build a high-detail, articulated, storybook-styled 3D Kestrel diver in Blender:
+  - Expressive boy face inside an open riveted vintage brass diving helmet
+    (layered chestnut bangs, eyelids, warm amber-brown eyes, hinged porthole latch,
+    3-bar ear grilles, ribbed brass forehead lamp)
+  - Tailored seafoam-teal canvas suit with center seam placket, rolled sleeve cuffs,
+    puffed knee folds, diagonal thigh harness straps, brass D-rings, flap pouches,
+    coiled breathing hose + chest regulator, sculpted 5-finger terracotta gloves,
+    and brass-buckled boots / ankle-pivoted swim flippers
+  - High-detail unlockable KitLook gear attachments parented to their exact limbs.
 
 Exports:
   - docs/art/kestrel3d.blend
@@ -54,7 +58,7 @@ def assign_mat(obj, mat):
     obj.data.materials.append(mat)
 
 
-def add_sphere(name, loc, scale, mat, segs=22, rings=14, rot=(0, 0, 0)):
+def add_sphere(name, loc, scale, mat, segs=18, rings=12, rot=(0, 0, 0)):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=1.0, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
@@ -65,7 +69,7 @@ def add_sphere(name, loc, scale, mat, segs=22, rings=14, rot=(0, 0, 0)):
     return obj
 
 
-def add_cylinder(name, loc, radius, depth, mat, verts=20, rot=(0, 0, 0), scale=(1, 1, 1)):
+def add_cylinder(name, loc, radius, depth, mat, verts=16, rot=(0, 0, 0), scale=(1, 1, 1)):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
@@ -76,7 +80,7 @@ def add_cylinder(name, loc, radius, depth, mat, verts=20, rot=(0, 0, 0), scale=(
     return obj
 
 
-def add_cone(name, loc, r1, r2, depth, mat, verts=20, rot=(0, 0, 0), scale=(1, 1, 1)):
+def add_cone(name, loc, r1, r2, depth, mat, verts=16, rot=(0, 0, 0), scale=(1, 1, 1)):
     bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r1, radius2=r2, depth=depth, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
@@ -87,7 +91,7 @@ def add_cone(name, loc, r1, r2, depth, mat, verts=20, rot=(0, 0, 0), scale=(1, 1
     return obj
 
 
-def add_torus(name, loc, major_r, minor_r, mat, maj_seg=24, min_seg=10, rot=(0, 0, 0), scale=(1, 1, 1)):
+def add_torus(name, loc, major_r, minor_r, mat, maj_seg=22, min_seg=9, rot=(0, 0, 0), scale=(1, 1, 1)):
     bpy.ops.mesh.primitive_torus_add(
         major_radius=major_r,
         minor_radius=minor_r,
@@ -105,7 +109,7 @@ def add_torus(name, loc, major_r, minor_r, mat, maj_seg=24, min_seg=10, rot=(0, 
     return obj
 
 
-def add_capsule(name, p1, p2, r1, r2, mat, segs=18):
+def add_capsule(name, p1, p2, r1, r2, mat, segs=16):
     v1 = Vector(p1)
     v2 = Vector(p2)
     diff = v2 - v1
@@ -120,7 +124,7 @@ def add_capsule(name, p1, p2, r1, r2, mat, segs=18):
     ]
 
 
-def add_rounded_box(name, loc, size, mat, rot=(0, 0, 0), bevel_width=0.012):
+def add_rounded_box(name, loc, size, mat, rot=(0, 0, 0), bevel_width=0.010):
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
@@ -136,7 +140,6 @@ def add_rounded_box(name, loc, size, mat, rot=(0, 0, 0), bevel_width=0.012):
 
 
 def join_with_pivot(name: str, objs, pivot, parent=None):
-    """Join objects into one named mesh whose origin sits at `pivot`, optionally parented."""
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
@@ -156,159 +159,201 @@ def join_with_pivot(name: str, objs, pivot, parent=None):
 def build_kestrel():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    # Storybook Fathomlight palette
-    m_suit = make_mat("SuitCanvas", "#639E92", roughness=0.84)
-    m_suit_dark = make_mat("SuitSeam", "#487B72", roughness=0.88)
-    m_brass = make_mat("AntiqueBrass", "#B6934E", roughness=0.42, metallic=0.35)
-    m_brass_hi = make_mat("PolishedBrass", "#D6B56A", roughness=0.30, metallic=0.45)
-    m_brass_dark = make_mat("PatinaBrass", "#775E32", roughness=0.58, metallic=0.25)
-    m_interior = make_mat("HelmetInterior", "#241E19", roughness=0.92)
+    # Rich storybook Fathomlight material palette
+    m_suit = make_mat("SuitCanvas", "#629C90", roughness=0.84)
+    m_suit_fold = make_mat("SuitFold", "#4E8278", roughness=0.88)
+    m_suit_seam = make_mat("SuitSeam", "#3B655D", roughness=0.90)
+    m_brass = make_mat("AntiqueBrass", "#B6924C", roughness=0.42, metallic=0.35)
+    m_brass_hi = make_mat("PolishedBrass", "#DAB86C", roughness=0.28, metallic=0.48)
+    m_brass_dark = make_mat("PatinaBrass", "#6E552C", roughness=0.58, metallic=0.25)
+    m_interior = make_mat("HelmetInterior", "#241D18", roughness=0.92)
     m_skin = make_mat("KestrelSkin", "#F5C2A0", roughness=0.72)
-    m_blush = make_mat("KestrelBlush", "#E88E7B", roughness=0.76)
-    m_hair = make_mat("KestrelHair", "#6D3B22", roughness=0.80)
-    m_eye_w = make_mat("EyeWhite", "#FBF9F4", roughness=0.25)
-    m_eye_iris = make_mat("EyeIris", "#7E4B22", roughness=0.20)
-    m_eye_dark = make_mat("EyePupil", "#1E1612", roughness=0.18)
-    m_mouth = make_mat("MouthLine", "#8C4A38", roughness=0.70)
-    m_glass_glint = make_mat("GlassGlint", "#FFFDF6", roughness=0.1, emissive_hex="#FFF8E2", emissive_strength=0.45)
-    m_lamp = make_mat("LampBulb", "#FFF0B8", roughness=0.15, emissive_hex="#FFE28A", emissive_strength=0.80)
-    m_leather = make_mat("StitchedLeather", "#854F30", roughness=0.78)
-    m_glove = make_mat("TerracottaGlove", "#C96E42", roughness=0.62)
-    m_tank = make_mat("YellowTank", "#DBB23C", roughness=0.46, metallic=0.18)
+    m_blush = make_mat("KestrelBlush", "#E88D7A", roughness=0.76)
+    m_hair = make_mat("KestrelHair", "#6A381F", roughness=0.80)
+    m_hair_hi = make_mat("KestrelHairHi", "#844B2B", roughness=0.76)
+    m_eye_w = make_mat("EyeWhite", "#FBF9F4", roughness=0.24)
+    m_eye_iris = make_mat("EyeIris", "#865024", roughness=0.20)
+    m_eye_dark = make_mat("EyePupil", "#1C1410", roughness=0.18)
+    m_mouth = make_mat("MouthLine", "#8A4736", roughness=0.70)
+    m_glass_glint = make_mat("GlassGlint", "#FFFDF6", roughness=0.1, emissive_hex="#FFF8E2", emissive_strength=0.48)
+    m_lamp = make_mat("LampBulb", "#FFF0B8", roughness=0.15, emissive_hex="#FFE28A", emissive_strength=0.82)
+    m_leather = make_mat("StitchedLeather", "#864F30", roughness=0.78)
+    m_leather_dk = make_mat("DarkLeather", "#5C351E", roughness=0.82)
+    m_glove = make_mat("TerracottaGlove", "#CA6E42", roughness=0.62)
+    m_glove_cuff = make_mat("GloveCuff", "#AE5932", roughness=0.68)
+    m_hose = make_mat("RubberHose", "#2E383A", roughness=0.75)
+    m_tank = make_mat("YellowTank", "#DBB23C", roughness=0.45, metallic=0.20)
     m_tank_pony = make_mat("PonyTank", "#9FAAB0", roughness=0.42, metallic=0.30)
-    m_boot = make_mat("BootLeather", "#6D5338", roughness=0.76)
-    m_fin = make_mat("FlipperRubber", "#334F57", roughness=0.65)
-    m_steel = make_mat("DiveSteel", "#4B5964", roughness=0.45, metallic=0.38)
+    m_boot = make_mat("BootLeather", "#6D5136", roughness=0.76)
+    m_fin = make_mat("FlipperRubber", "#304D55", roughness=0.65)
+    m_steel = make_mat("DiveSteel", "#4B5964", roughness=0.44, metallic=0.40)
     m_white_stock = make_mat("HarpoonStock", "#D9DFE3", roughness=0.55)
     m_flare = make_mat("FlareRed", "#C84232", roughness=0.55)
-    m_lime = make_mat("LimeSight", "#B8F03E", roughness=0.2, emissive_hex="#A8EA32", emissive_strength=0.65)
-    m_visor_glass = make_mat("EchoVisorGlass", "#2F5C3F", roughness=0.2, emissive_hex="#68B872", emissive_strength=0.25)
-    m_jar_glass = make_mat("JarGlass", "#A9DCE2", roughness=0.18, emissive_hex="#5FA8B2", emissive_strength=0.15)
-    m_choir = make_mat("ChoirCrystal", "#72EEFF", roughness=0.15, emissive_hex="#6AE8FF", emissive_strength=0.85)
-    m_bronze_armor = make_mat("BronzeArmor", "#9B7542", roughness=0.40, metallic=0.42)
-    m_gunmetal = make_mat("AbyssGunmetal", "#3D434A", roughness=0.38, metallic=0.50)
+    m_lime = make_mat("LimeSight", "#B8F03E", roughness=0.2, emissive_hex="#A8EA32", emissive_strength=0.68)
+    m_visor_glass = make_mat("EchoVisorGlass", "#2F5C3F", roughness=0.2, emissive_hex="#68B872", emissive_strength=0.28)
+    m_jar_glass = make_mat("JarGlass", "#A9DCE2", roughness=0.18, emissive_hex="#68B8C2", emissive_strength=0.22)
+    m_choir = make_mat("ChoirCrystal", "#72EEFF", roughness=0.15, emissive_hex="#6AE8FF", emissive_strength=0.88)
+    m_bronze_armor = make_mat("BronzeArmor", "#9B7542", roughness=0.38, metallic=0.44)
+    m_gunmetal = make_mat("AbyssGunmetal", "#3B4249", roughness=0.36, metallic=0.52)
 
     # =========================================================================
-    # 1. TORSO (origin at chest center 0, 0, 0.86)
+    # 1. TORSO — Tailored Canvas Suit, Riveted Brass Corselet, Harness & Hose
     # =========================================================================
     torso_pivot = (0.0, 0.0, 0.86)
     torso_parts = []
-    torso_parts.append(add_sphere("Chest", (0, 0, 0.96), (0.25, 0.175, 0.23), m_suit, segs=24, rings=16))
-    torso_parts.append(add_sphere("Waist", (0, 0, 0.78), (0.21, 0.152, 0.145), m_suit, segs=22, rings=12))
-    torso_parts.append(add_sphere("Pelvis", (0, 0, 0.65), (0.215, 0.158, 0.13), m_suit, segs=22, rings=12))
+    torso_parts.append(add_sphere("Chest", (0, 0, 0.96), (0.248, 0.172, 0.228), m_suit, segs=22, rings=14))
+    torso_parts.append(add_sphere("Waist", (0, 0, 0.78), (0.208, 0.150, 0.142), m_suit, segs=20, rings=12))
+    torso_parts.append(add_sphere("Pelvis", (0, 0, 0.65), (0.212, 0.154, 0.128), m_suit, segs=20, rings=12))
+    # Tailored center front canvas zipper placket & waist seam fold
+    torso_parts.append(add_rounded_box("FrontPlacket", (0, -0.168, 0.89), (0.036, 0.018, 0.30), m_suit_fold, bevel_width=0.005))
+    torso_parts.append(add_rounded_box("CenterSeam", (0, -0.174, 0.89), (0.008, 0.012, 0.29), m_suit_seam, bevel_width=0.002))
+    # Round brass regulator port on chest + coiled rubber breathing hose over left shoulder
+    torso_parts.append(add_cylinder("RegPort", (0.075, -0.175, 1.005), 0.028, 0.024, m_brass_hi, verts=14, rot=(math.pi / 2, 0, 0)))
+    torso_parts.append(add_cylinder("RegCenter", (0.075, -0.188, 1.005), 0.014, 0.012, m_brass_dark, verts=12, rot=(math.pi / 2, 0, 0)))
+    hose_pts = [
+        (0.075, -0.178, 1.015), (0.145, -0.165, 1.075), (0.195, -0.095, 1.135),
+        (0.205, 0.02, 1.155), (0.175, 0.14, 1.145), (0.115, 0.205, 1.12),
+    ]
+    for i in range(len(hose_pts) - 1):
+        torso_parts.extend(add_capsule(f"HoseSeg_{i}", hose_pts[i], hose_pts[i + 1], 0.017, 0.017, m_hose, segs=10))
+        mid = tuple((hose_pts[i][k] + hose_pts[i + 1][k]) * 0.5 for k in range(3))
+        torso_parts.append(add_sphere(f"HoseRib_{i}", mid, (0.021, 0.021, 0.021), m_suit_seam, segs=8, rings=6))
 
-    # Antique brass corselet collar + rivets + nameplate
-    torso_parts.append(add_cone("Corselet", (0, 0, 1.115), 0.25, 0.172, 0.125, m_brass, verts=24, scale=(1.02, 0.84, 1.0)))
-    torso_parts.append(add_torus("NeckRing", (0, 0, 1.18), 0.162, 0.026, m_brass_hi, maj_seg=24, min_seg=10))
-    for i in range(8):
-        ang = (i / 8.0) * math.tau + math.pi / 8.0
-        torso_parts.append(add_sphere(f"Rivet_{i}", (math.cos(ang) * 0.23, math.sin(ang) * 0.188, 1.075), (0.016, 0.016, 0.016), m_brass_hi, segs=8, rings=6))
-    torso_parts.append(add_sphere("Nameplate", (0, -0.19, 1.095), (0.046, 0.014, 0.021), m_brass_dark, segs=12, rings=8))
+    # Antique brass diving corselet collar + lip trim + 10 bolts + oval chest nameplate
+    torso_parts.append(add_cone("Corselet", (0, 0, 1.115), 0.252, 0.172, 0.125, m_brass, verts=24, scale=(1.02, 0.85, 1.0)))
+    torso_parts.append(add_torus("CorseletRim", (0, 0, 1.055), 0.242, 0.015, m_brass_dark, maj_seg=24, min_seg=8, scale=(1.02, 0.85, 1.0)))
+    torso_parts.append(add_torus("NeckRing", (0, 0, 1.18), 0.164, 0.026, m_brass_hi, maj_seg=24, min_seg=10))
+    for i in range(10):
+        ang = (i / 10.0) * math.tau + math.pi / 10.0
+        torso_parts.append(add_sphere(f"Rivet_{i}", (math.cos(ang) * 0.232, math.sin(ang) * 0.190, 1.075), (0.015, 0.015, 0.015), m_brass_hi, segs=8, rings=6))
+    torso_parts.append(add_sphere("Nameplate", (0, -0.194, 1.095), (0.050, 0.014, 0.022), m_brass_dark, segs=12, rings=8))
+    for sx in (-0.068, 0.068):
+        torso_parts.append(add_cylinder(f"CollarStud_{sx}", (sx, -0.178, 1.125), 0.016, 0.022, m_brass_hi, verts=10, rot=(math.pi / 2 - 0.3, 0, 0)))
 
-    # Stitched leather harness & utility belt
+    # Stitched leather harness (vertical straps, chest cross-strap + brass D-rings, diagonal thigh straps!)
     for sx in (-0.112, 0.112):
-        torso_parts.append(add_rounded_box(f"StrapFront_{sx}", (sx, -0.160, 0.90), (0.040, 0.020, 0.30), m_leather, bevel_width=0.007))
-        torso_parts.append(add_rounded_box(f"StrapBack_{sx}", (sx, 0.152, 0.90), (0.040, 0.020, 0.30), m_leather, bevel_width=0.007))
-    torso_parts.append(add_rounded_box("ChestCrossStrap", (0, -0.172, 0.955), (0.255, 0.020, 0.038), m_leather, bevel_width=0.007))
+        torso_parts.append(add_rounded_box(f"StrapFront_{sx}", (sx, -0.160, 0.90), (0.042, 0.020, 0.30), m_leather, bevel_width=0.006))
+        torso_parts.append(add_rounded_box(f"StrapBack_{sx}", (sx, 0.152, 0.90), (0.042, 0.020, 0.30), m_leather, bevel_width=0.006))
+        # Brass D-ring buckles on chest cross-strap
+        torso_parts.append(add_torus(f"ChestDRing_{sx}", (sx, -0.176, 0.955), 0.022, 0.006, m_brass_hi, maj_seg=12, min_seg=6, rot=(math.pi / 2, 0, 0)))
+        # Diagonal leg-harness straps wrapping from waist belt around upper thighs (like the original JPEG!)
+        torso_parts.extend(add_capsule(f"ThighHarness_{sx}", (sx, -0.155, 0.72), (sx * 0.35, -0.145, 0.57), 0.015, 0.015, m_leather, segs=10))
+        torso_parts.extend(add_capsule(f"ThighHarnessOut_{sx}", (sx * 1.45, -0.09, 0.72), (sx * 1.35, -0.12, 0.59), 0.014, 0.014, m_leather_dk, segs=10))
+    torso_parts.append(add_rounded_box("ChestCrossStrap", (0, -0.172, 0.955), (0.255, 0.020, 0.036), m_leather, bevel_width=0.006))
+
+    # Utility belt + detailed frame buckle + 4 lidded leather pouches with brass snaps
     torso_parts.append(add_torus("Belt", (0, 0, 0.74), 0.20, 0.030, m_leather, maj_seg=24, min_seg=10, scale=(1.08, 0.80, 1.15)))
-    torso_parts.append(add_rounded_box("Buckle", (0, -0.180, 0.74), (0.068, 0.026, 0.064), m_brass_hi, bevel_width=0.009))
-    for px, py, rotz in [(-0.138, -0.152, 0.35), (0.138, -0.152, -0.35)]:
-        torso_parts.append(add_rounded_box(f"Pouch_{px}", (px, py, 0.725), (0.064, 0.046, 0.078), m_leather, rot=(0, 0, rotz), bevel_width=0.010))
+    torso_parts.append(add_rounded_box("BuckleFrame", (0, -0.180, 0.74), (0.074, 0.024, 0.066), m_brass_hi, bevel_width=0.008))
+    torso_parts.append(add_rounded_box("BuckleCenter", (0, -0.186, 0.74), (0.044, 0.020, 0.038), m_leather_dk, bevel_width=0.004))
+    torso_parts.append(add_cylinder("BucklePin", (0, -0.194, 0.74), 0.006, 0.044, m_brass_hi, verts=8, rot=(0, math.pi / 2, 0)))
+    for px, py, rotz in [(-0.142, -0.150, 0.35), (0.142, -0.150, -0.35), (-0.218, -0.04, 1.25), (0.218, -0.04, -1.25)]:
+        torso_parts.append(add_rounded_box(f"Pouch_{px}", (px, py, 0.722), (0.064, 0.046, 0.078), m_leather, rot=(0, 0, rotz), bevel_width=0.010))
+        torso_parts.append(add_rounded_box(f"PouchFlap_{px}", (px, py, 0.752), (0.068, 0.052, 0.026), m_leather_dk, rot=(0, 0, rotz), bevel_width=0.007))
+        torso_parts.append(add_sphere(f"PouchSnap_{px}", (px * 1.07, py * 1.14, 0.736), (0.009, 0.009, 0.009), m_brass_hi, segs=8, rings=6))
 
     torso_obj = join_with_pivot("Torso", torso_parts, torso_pivot)
 
     # =========================================================================
-    # 2. HEAD — Open Brass Diving Helmet WITH Kestrel's Boy Face! (origin 0, 0, 1.18)
+    # 2. HEAD — Detailed Vintage Brass Diving Helmet + Kestrel's Boy Face!
     # =========================================================================
     head_pivot = (0.0, 0.0, 1.18)
     head_parts = []
+    head_parts.append(add_sphere("HelmetBack", (0, 0.068, 1.39), (0.242, 0.212, 0.244), m_brass, segs=24, rings=16))
+    head_parts.append(add_cylinder("HelmetNeck", (0, 0.015, 1.215), 0.160, 0.088, m_brass_dark, verts=20))
+    head_parts.append(add_sphere("HelmetInner", (0, -0.025, 1.39), (0.186, 0.145, 0.186), m_interior, segs=18, rings=12))
 
-    # Outer antique brass helmet shell (back/sides/top) — cleanly behind the face opening!
-    head_parts.append(add_sphere("HelmetBack", (0, 0.068, 1.39), (0.242, 0.212, 0.244), m_brass, segs=26, rings=18))
-    head_parts.append(add_cylinder("HelmetNeck", (0, 0.015, 1.215), 0.160, 0.088, m_brass_dark, verts=22))
-    # Dark cozy recessed helmet interior cleanly framing the face
-    head_parts.append(add_sphere("HelmetInner", (0, -0.025, 1.39), (0.186, 0.145, 0.186), m_interior, segs=20, rings=14))
-
-    # Front circular riveted brass porthole bezel framing Kestrel's face!
-    head_parts.append(add_torus("FrontBezel", (0, -0.152, 1.39), 0.162, 0.030, m_brass_hi, maj_seg=28, min_seg=12, rot=(math.pi / 2, 0, 0)))
+    # Front circular riveted brass porthole bezel + hinge pin + left latch + 8 rivets
+    head_parts.append(add_torus("FrontBezel", (0, -0.152, 1.39), 0.162, 0.030, m_brass_hi, maj_seg=26, min_seg=10, rot=(math.pi / 2, 0, 0)))
+    head_parts.append(add_torus("FrontInnerLip", (0, -0.166, 1.39), 0.140, 0.012, m_brass_dark, maj_seg=24, min_seg=8, rot=(math.pi / 2, 0, 0)))
     for i in range(8):
-        ang = (i / 8.0) * math.tau
-        head_parts.append(add_sphere(f"BezelRivet_{i}", (math.cos(ang) * 0.166, -0.180, 1.39 + math.sin(ang) * 0.166), (0.012, 0.012, 0.012), m_brass_dark, segs=8, rings=6))
-    head_parts.append(add_rounded_box("PortholeHinge", (0.182, -0.155, 1.39), (0.032, 0.034, 0.062), m_brass_dark, bevel_width=0.006))
+        ang = (i / 8.0) * math.tau + math.pi / 8.0
+        head_parts.append(add_sphere(f"BezelRivet_{i}", (math.cos(ang) * 0.166, -0.182, 1.39 + math.sin(ang) * 0.166), (0.012, 0.012, 0.012), m_brass_dark, segs=8, rings=6))
+    head_parts.append(add_rounded_box("PortholeHinge", (0.182, -0.155, 1.39), (0.032, 0.034, 0.064), m_brass_dark, bevel_width=0.006))
+    head_parts.append(add_cylinder("HingePin", (0.186, -0.162, 1.39), 0.009, 0.082, m_brass_hi, verts=8))
+    head_parts.append(add_rounded_box("PortholeLatch", (-0.178, -0.158, 1.39), (0.026, 0.028, 0.044), m_brass_hi, bevel_width=0.005))
 
-    # --- KESTREL'S SCULPTED BOY FACE INSIDE THE HELMET ---
-    # Warm round face & chin
-    head_parts.append(add_sphere("FaceHead", (0, -0.075, 1.385), (0.135, 0.125, 0.142), m_skin, segs=24, rings=16))
-    # Little ears peeking slightly inside the helmet
+    # --- KESTREL'S SCULPTED BOY FACE (matching the storybook reference!) ---
+    head_parts.append(add_sphere("FaceHead", (0, -0.075, 1.385), (0.134, 0.124, 0.140), m_skin, segs=22, rings=14))
+    head_parts.append(add_sphere("Chin", (0, -0.145, 1.310), (0.064, 0.052, 0.042), m_skin, segs=12, rings=8))
     for sx in (-1, 1):
         head_parts.append(add_sphere(f"Ear_{sx}", (sx * 0.128, -0.068, 1.378), (0.024, 0.020, 0.034), m_skin, segs=10, rings=8))
-    # Cute rounded button nose
-    head_parts.append(add_sphere("Nose", (0, -0.200, 1.375), (0.022, 0.022, 0.018), m_skin, segs=12, rings=8))
-    # Soft rosy peach cheeks
+    head_parts.append(add_sphere("Nose", (0, -0.199, 1.374), (0.020, 0.020, 0.017), m_skin, segs=10, rings=8))
     for sx in (-1, 1):
-        head_parts.append(add_sphere(f"Cheek_{sx}", (sx * 0.068, -0.175, 1.352), (0.032, 0.016, 0.022), m_blush, segs=12, rings=8))
-    # Expressive big storybook eyes (white sclera + warm brown iris + dark pupil + bright catchlight!)
-    for sx in (-1, 1):
+        head_parts.append(add_sphere(f"Cheek_{sx}", (sx * 0.068, -0.174, 1.352), (0.032, 0.015, 0.022), m_blush, segs=10, rings=8))
         ex = sx * 0.052
-        head_parts.append(add_sphere(f"EyeWhite_{sx}", (ex, -0.184, 1.404), (0.028, 0.016, 0.030), m_eye_w, segs=14, rings=10))
-        head_parts.append(add_sphere(f"EyeIris_{sx}", (ex, -0.194, 1.404), (0.021, 0.013, 0.023), m_eye_iris, segs=14, rings=10))
+        head_parts.append(add_sphere(f"EyeWhite_{sx}", (ex, -0.184, 1.404), (0.028, 0.016, 0.030), m_eye_w, segs=12, rings=8))
+        head_parts.append(add_sphere(f"EyeIris_{sx}", (ex, -0.194, 1.404), (0.021, 0.013, 0.023), m_eye_iris, segs=12, rings=8))
         head_parts.append(add_sphere(f"EyePupil_{sx}", (ex, -0.201, 1.404), (0.012, 0.010, 0.014), m_eye_dark, segs=10, rings=8))
         head_parts.append(add_sphere(f"EyeGlint_{sx}", (ex - 0.007, -0.209, 1.413), (0.006, 0.005, 0.006), m_glass_glint, segs=8, rings=6))
-        # Warm expressive chestnut eyebrows
-        head_parts.append(add_rounded_box(f"Brow_{sx}", (ex, -0.188, 1.442), (0.044, 0.014, 0.013), m_hair, rot=(0, sx * 0.14, 0), bevel_width=0.004))
-    # Friendly curved smile (3 smooth overlapping segments)
-    head_parts.append(add_sphere("SmileMid", (0, -0.192, 1.326), (0.032, 0.010, 0.008), m_mouth, segs=10, rings=6))
+        # Subtle upper lash line + warm arched eyebrow
+        head_parts.append(add_rounded_box(f"Lash_{sx}", (ex, -0.194, 1.428), (0.044, 0.010, 0.008), m_eye_dark, rot=(0, sx * 0.08, 0), bevel_width=0.002))
+        head_parts.append(add_rounded_box(f"Brow_{sx}", (ex, -0.188, 1.446), (0.046, 0.013, 0.012), m_hair, rot=(0, sx * 0.15, 0), bevel_width=0.004))
+    head_parts.append(add_sphere("SmileMid", (0, -0.192, 1.326), (0.030, 0.009, 0.007), m_mouth, segs=10, rings=6))
     for sx in (-1, 1):
-        head_parts.append(add_sphere(f"SmileCorner_{sx}", (sx * 0.028, -0.188, 1.332), (0.014, 0.009, 0.007), m_mouth, segs=8, rings=6))
+        head_parts.append(add_sphere(f"SmileCorner_{sx}", (sx * 0.027, -0.188, 1.332), (0.014, 0.009, 0.006), m_mouth, segs=8, rings=6))
 
-    # Messy storybook chestnut brown hair crown + swooping bangs!
-    head_parts.append(add_sphere("HairCrown", (0, -0.058, 1.448), (0.142, 0.128, 0.105), m_hair, segs=20, rings=14))
+    # Layered chestnut brown hair crown + swooping storybook bangs
+    head_parts.append(add_sphere("HairCrown", (0, -0.056, 1.448), (0.142, 0.126, 0.102), m_hair, segs=18, rings=12))
     bang_tufts = [
-        (-0.075, -0.165, 1.472, (0.045, 0.032, 0.036), (0.2, 0.35, 0.2)),
-        (-0.022, -0.182, 1.478, (0.052, 0.036, 0.038), (0.25, 0.12, 0.08)),
-        (0.036, -0.180, 1.475, (0.048, 0.034, 0.036), (0.22, -0.25, -0.12)),
-        (0.086, -0.158, 1.464, (0.042, 0.032, 0.036), (0.15, -0.42, -0.25)),
-        (-0.115, -0.118, 1.428, (0.032, 0.034, 0.048), (0.0, 0.15, 0.0)),
-        (0.115, -0.118, 1.428, (0.032, 0.034, 0.048), (0.0, -0.15, 0.0)),
+        (-0.088, -0.156, 1.468, (0.040, 0.028, 0.034), (0.2, 0.42, 0.25), m_hair),
+        (-0.048, -0.176, 1.476, (0.044, 0.032, 0.034), (0.25, 0.22, 0.14), m_hair_hi),
+        (-0.004, -0.186, 1.474, (0.046, 0.032, 0.032), (0.28, -0.08, -0.05), m_hair),
+        (0.044, -0.178, 1.476, (0.044, 0.032, 0.034), (0.24, -0.26, -0.16), m_hair_hi),
+        (0.088, -0.154, 1.464, (0.040, 0.028, 0.034), (0.16, -0.44, -0.26), m_hair),
+        (-0.114, -0.118, 1.426, (0.030, 0.032, 0.048), (0.0, 0.15, 0.0), m_hair),
+        (0.114, -0.118, 1.426, (0.030, 0.032, 0.048), (0.0, -0.15, 0.0), m_hair),
     ]
-    for i, (bx, by, bz, bsc, brot) in enumerate(bang_tufts):
-        head_parts.append(add_sphere(f"HairTuft_{i}", (bx, by, bz), bsc, m_hair, segs=12, rings=8, rot=brot))
+    for i, (bx, by, bz, bsc, brot, bmat) in enumerate(bang_tufts):
+        head_parts.append(add_sphere(f"HairTuft_{i}", (bx, by, bz), bsc, bmat, segs=10, rings=8, rot=brot))
+    head_parts.append(add_sphere("GlassShine", (-0.092, -0.178, 1.488), (0.030, 0.008, 0.011), m_glass_glint, segs=8, rings=6, rot=(0, 0.55, 0.15)))
 
-    # Subtle curved glass reflection glint at upper-left of porthole (reads as glass without blocking the face!)
-    head_parts.append(add_sphere("GlassShine", (-0.095, -0.176, 1.488), (0.030, 0.008, 0.012), m_glass_glint, segs=10, rings=6, rot=(0, 0.55, 0.15)))
-
-    # Side ear-viewports with crossbars + top forehead lamp
+    # Side ear-viewports with 3-bar brass grilles + ribbed top forehead lamp
     for sx in (-1, 1):
-        head_parts.append(add_torus(f"SideBezel_{sx}", (sx * 0.238, 0.03, 1.39), 0.064, 0.018, m_brass_hi, maj_seg=18, min_seg=8, rot=(0, math.pi / 2, 0)))
-        head_parts.append(add_cylinder(f"SideBarV_{sx}", (sx * 0.252, 0.03, 1.39), 0.008, 0.12, m_brass_dark, verts=8))
-        head_parts.append(add_cylinder(f"SideBarH_{sx}", (sx * 0.252, 0.03, 1.39), 0.008, 0.12, m_brass_dark, verts=8, rot=(math.pi / 2, 0, 0)))
-    head_parts.append(add_cylinder("TopLampBase", (0, -0.045, 1.63), 0.044, 0.072, m_brass_hi, verts=16, rot=(0.28, 0, 0)))
+        head_parts.append(add_torus(f"SideBezel_{sx}", (sx * 0.238, 0.03, 1.39), 0.066, 0.019, m_brass_hi, maj_seg=18, min_seg=8, rot=(0, math.pi / 2, 0)))
+        head_parts.append(add_cylinder(f"SideBarV_{sx}", (sx * 0.252, 0.03, 1.39), 0.008, 0.125, m_brass_dark, verts=8))
+        head_parts.append(add_cylinder(f"SideBarH_{sx}", (sx * 0.252, 0.03, 1.39), 0.008, 0.125, m_brass_dark, verts=8, rot=(math.pi / 2, 0, 0)))
+        head_parts.append(add_sphere(f"SideBoss_{sx}", (sx * 0.256, 0.03, 1.39), (0.016, 0.016, 0.016), m_brass_hi, segs=8, rings=6))
+    head_parts.append(add_cylinder("TopLampBase", (0, -0.045, 1.63), 0.046, 0.072, m_brass_hi, verts=16, rot=(0.28, 0, 0)))
+    head_parts.append(add_torus("TopLampRim", (0, -0.074, 1.636), 0.038, 0.010, m_brass_dark, maj_seg=16, min_seg=6, rot=(math.pi / 2 + 0.28, 0, 0)))
     head_parts.append(add_sphere("TopLampBulb", (0, -0.082, 1.638), (0.032, 0.022, 0.032), m_lamp, segs=12, rings=8))
 
     head_obj = join_with_pivot("Head", head_parts, head_pivot)
 
     # =========================================================================
-    # 3. ARMS — ArmL & ArmR (pivoted at shoulders ±0.255, 0, 1.05)
+    # 3. ARMS — Rolled Canvas Sleeves + Sculpted 5-Finger Terracotta Gloves
     # =========================================================================
     arm_objs = {}
     for side_name, s in [("ArmL", -1.0), ("ArmR", 1.0)]:
         parts = []
-        sh = (s * 0.255, 0.0, 1.05)
-        el = (s * 0.345, -0.02, 0.85)
-        mid_fore = (s * 0.382, -0.038, 0.755)
-        wr = (s * 0.415, -0.055, 0.67)
-        ha = (s * 0.452, -0.075, 0.56)
+        sh = (s * 0.252, 0.0, 1.05)
+        el = (s * 0.340, -0.02, 0.85)
+        mid_fore = (s * 0.376, -0.038, 0.755)
+        wr = (s * 0.408, -0.055, 0.67)
+        ha = (s * 0.440, -0.072, 0.58)
 
         parts.extend(add_capsule(f"{side_name}_Upper", sh, el, 0.086, 0.072, m_suit, segs=16))
+        # Subtle elbow fabric fold + rolled sleeve cuff above glove
+        parts.append(add_torus(f"{side_name}_ElbowFold", el, 0.070, 0.011, m_suit_fold, maj_seg=16, min_seg=6, rot=(-0.15, -s * 0.34, 0)))
         parts.extend(add_capsule(f"{side_name}_Fore", el, mid_fore, 0.070, 0.062, m_suit, segs=16))
-        parts.extend(add_capsule(f"{side_name}_Cuff", mid_fore, wr, 0.076, 0.064, m_glove, segs=16))
-        parts.append(add_torus(f"{side_name}_CuffRim", mid_fore, 0.072, 0.013, m_glove, maj_seg=18, min_seg=8, rot=(-0.18, -s * 0.34, 0)))
-        parts.append(add_sphere(f"{side_name}_Palm", ha, (0.058, 0.042, 0.070), m_glove, segs=14, rings=10, rot=(0, s * 0.22, 0)))
-        parts.extend(add_capsule(f"{side_name}_Thumb", (s * 0.418, -0.085, 0.60), (s * 0.385, -0.105, 0.545), 0.024, 0.018, m_glove, segs=10))
+        parts.append(add_torus(f"{side_name}_SleeveRoll", mid_fore, 0.068, 0.013, m_suit_fold, maj_seg=16, min_seg=6, rot=(-0.18, -s * 0.34, 0)))
+        # Flared terracotta waterproof rubber gauntlet cuff & sculpted 5-finger hand
+        parts.extend(add_capsule(f"{side_name}_Cuff", mid_fore, wr, 0.076, 0.062, m_glove, segs=16))
+        parts.append(add_torus(f"{side_name}_CuffRim", mid_fore, 0.074, 0.012, m_glove_cuff, maj_seg=16, min_seg=6, rot=(-0.18, -s * 0.34, 0)))
+        parts.append(add_sphere(f"{side_name}_Palm", ha, (0.052, 0.036, 0.056), m_glove, segs=14, rings=10, rot=(0, s * 0.22, 0)))
+        # Sculpted thumb + 4 neatly grouped curved fingers (natural relaxed diver hand!)
+        parts.extend(add_capsule(f"{side_name}_Thumb", (s * 0.415, -0.084, 0.595), (s * 0.392, -0.100, 0.548), 0.018, 0.014, m_glove, segs=8))
+        for fi, (fy, fz_len) in enumerate([(-0.092, 0.052), (-0.078, 0.058), (-0.064, 0.055), (-0.050, 0.045)]):
+            fx0 = s * (0.442 + fi * 0.002)
+            parts.extend(add_capsule(
+                f"{side_name}_Fing{fi}",
+                (fx0, fy, 0.556),
+                (fx0 + s * 0.008, fy - 0.006, 0.556 - fz_len),
+                0.013, 0.010, m_glove, segs=8,
+            ))
         arm_objs[side_name] = join_with_pivot(side_name, parts, sh)
 
     # =========================================================================
-    # 4. LEGS + STREAMLINED POINTED SWIM FLIPPERS — LegL & LegR (pivoted at hips)
+    # 4. LEGS + KNEE FOLDS + ANKLE-PIVOTED FLIPPERS / BUCKLED WALK BOOTS
     # =========================================================================
     leg_objs = {}
     for side_name, s in [("LegL", -1.0), ("LegR", 1.0)]:
@@ -317,213 +362,251 @@ def build_kestrel():
         knee = (s * 0.130, -0.008, 0.40)
         ankle = (s * 0.134, 0.005, 0.18)
 
-        parts.extend(add_capsule(f"{side_name}_Thigh", hip, knee, 0.100, 0.082, m_suit, segs=18))
-        parts.extend(add_capsule(f"{side_name}_Shin", knee, ankle, 0.078, 0.068, m_suit, segs=18))
+        parts.extend(add_capsule(f"{side_name}_Thigh", hip, knee, 0.100, 0.082, m_suit, segs=16))
+        parts.extend(add_capsule(f"{side_name}_Shin", knee, ankle, 0.078, 0.068, m_suit, segs=16))
+        # Canvas knee folds + riveted leather knee pad + dual straps
+        parts.append(add_torus(f"{side_name}_KneeFoldTop", (s * 0.130, -0.006, 0.465), 0.082, 0.012, m_suit_fold, maj_seg=16, min_seg=6))
+        parts.append(add_torus(f"{side_name}_KneeFoldBot", (s * 0.132, -0.004, 0.335), 0.078, 0.011, m_suit_fold, maj_seg=16, min_seg=6))
         parts.append(add_sphere(f"{side_name}_KneePad", (s * 0.130, -0.082, 0.40), (0.064, 0.032, 0.074), m_leather, segs=14, rings=10))
-        parts.append(add_torus(f"{side_name}_KneeStrap", (s * 0.130, -0.005, 0.40), 0.080, 0.014, m_suit_dark, maj_seg=16, min_seg=8))
+        parts.append(add_torus(f"{side_name}_KneeRim", (s * 0.130, -0.078, 0.40), 0.060, 0.009, m_leather_dk, maj_seg=14, min_seg=6, rot=(math.pi / 2, 0, 0), scale=(1.0, 1.12, 1.0)))
+        parts.append(add_torus(f"{side_name}_KneeStrap", (s * 0.130, -0.005, 0.40), 0.080, 0.014, m_leather_dk, maj_seg=16, min_seg=6))
 
-        # Boot ankle shaft & brass cuff (shared by both flippers and walking boots)
+        # Boot ankle shaft + brass collar + dual buckled leather straps
         parts.append(add_cylinder(f"{side_name}_BootShaft", (s * 0.134, 0.005, 0.145), 0.074, 0.11, m_boot, verts=16))
-        parts.append(add_torus(f"{side_name}_BootCuff", (s * 0.134, 0.005, 0.20), 0.074, 0.015, m_brass, maj_seg=18, min_seg=8))
+        parts.append(add_torus(f"{side_name}_BootCuff", (s * 0.134, 0.005, 0.20), 0.075, 0.015, m_brass, maj_seg=16, min_seg=8))
+        parts.append(add_torus(f"{side_name}_BootStrap", (s * 0.134, 0.002, 0.13), 0.077, 0.012, m_leather_dk, maj_seg=16, min_seg=6))
+        parts.append(add_rounded_box(f"{side_name}_BootBuckle", (s * 0.134, -0.078, 0.13), (0.036, 0.016, 0.026), m_brass_hi, bevel_width=0.004))
         leg_objs[side_name] = join_with_pivot(side_name, parts, hip)
 
-        # Swim-only pointed boot + streamlined swim flipper (shown when swimming)
+        # Swim-only pointed boot + ankle-pivoted swim flipper (flips & whips on each kick!)
         fin_parts = [
-            add_sphere(f"{side_name}_SwimFoot", (s * 0.134, -0.025, 0.075), (0.074, 0.078, 0.095), m_boot, segs=16, rings=10, rot=(0.30, 0, 0)),
-            add_sphere(f"{side_name}_SwimToe", (s * 0.134, -0.052, 0.022), (0.064, 0.052, 0.058), m_brass, segs=14, rings=8, rot=(0.30, 0, 0)),
+            add_sphere(f"{side_name}_SwimFoot", (s * 0.134, -0.025, 0.075), (0.074, 0.078, 0.095), m_boot, segs=14, rings=10, rot=(0.30, 0, 0)),
+            add_sphere(f"{side_name}_SwimToe", (s * 0.134, -0.052, 0.022), (0.064, 0.052, 0.058), m_brass, segs=12, rings=8, rot=(0.30, 0, 0)),
             add_rounded_box(
                 f"{side_name}_Flipper",
                 (s * 0.134, -0.072, -0.105),
-                (0.152, 0.024, 0.255),
+                (0.156, 0.024, 0.260),
                 m_fin,
                 rot=(0.24, 0.0, 0.0),
                 bevel_width=0.008,
             ),
+            add_rounded_box(
+                f"{side_name}_FinCenterRib",
+                (s * 0.134, -0.066, -0.090),
+                (0.022, 0.030, 0.210),
+                m_brass_dark,
+                rot=(0.24, 0.0, 0.0),
+                bevel_width=0.005,
+            ),
         ]
-        for rx in (-0.068, 0.068):
+        for rx in (-0.070, 0.070):
             fin_parts.append(add_rounded_box(
                 f"{side_name}_FinRib_{rx}",
                 (s * 0.134 + rx, -0.068, -0.095),
-                (0.018, 0.028, 0.225),
-                m_brass_dark,
+                (0.018, 0.028, 0.230),
+                m_brass,
                 rot=(0.24, 0.0, 0.0),
                 bevel_width=0.005,
             ))
         join_with_pivot(f"Gear_Fin{side_name[-1]}", fin_parts, (s * 0.134, 0.005, 0.14), parent=leg_objs[side_name])
 
-        # Walk-only flat-soled brass-toed diving boot (shown indoors & when Mag-Boots are clamped!)
+        # Walk-only flat-soled brass-toed diving boot (indoors & when Mag-Boots engaged)
         boot_parts = [
-            add_sphere(f"{side_name}_WalkFoot", (s * 0.134, -0.048, 0.058), (0.080, 0.118, 0.060), m_boot, segs=16, rings=10),
-            add_sphere(f"{side_name}_WalkToe", (s * 0.134, -0.115, 0.052), (0.068, 0.058, 0.048), m_brass, segs=14, rings=8),
-            add_rounded_box(f"{side_name}_WalkSole", (s * 0.134, -0.052, 0.016), (0.146, 0.235, 0.032), m_brass_dark, bevel_width=0.008),
+            add_sphere(f"{side_name}_WalkFoot", (s * 0.134, -0.048, 0.058), (0.080, 0.118, 0.060), m_boot, segs=14, rings=10),
+            add_sphere(f"{side_name}_WalkToe", (s * 0.134, -0.115, 0.052), (0.068, 0.058, 0.048), m_brass, segs=12, rings=8),
+            add_rounded_box(f"{side_name}_WalkSole", (s * 0.134, -0.052, 0.016), (0.148, 0.238, 0.032), m_brass_dark, bevel_width=0.008),
+            add_rounded_box(f"{side_name}_WalkStrap", (s * 0.134, -0.082, 0.088), (0.146, 0.032, 0.022), m_leather_dk, bevel_width=0.005),
         ]
         join_with_pivot(f"Gear_WalkBoot{side_name[-1]}", boot_parts, hip, parent=leg_objs[side_name])
 
     # =========================================================================
-    # 5. UNLOCKABLE 3D GEAR ATTACHMENTS (parented to exact anatomical limbs!)
+    # 5. HIGH-DETAIL UNLOCKABLE 3D GEAR ATTACHMENTS
     # =========================================================================
-
-    # --- Air Tanks (0=pony, 1=single, 2=twin, 3=triple, 4=quad) ---
     def make_tank(name, x, y, z, r, h, mat, parent_obj):
         tp = [
-            add_cylinder(f"{name}_c", (x, y, z), r, h, mat, verts=18),
-            add_sphere(f"{name}_t", (x, y, z + h * 0.5), (r, r, r * 0.95), mat, segs=16, rings=10),
-            add_sphere(f"{name}_b", (x, y, z - h * 0.5), (r, r, r * 0.85), mat, segs=16, rings=10),
-            add_cylinder(f"{name}_vs", (x, y, z + h * 0.5 + r + 0.025), 0.018, 0.05, m_brass_dark, verts=12),
-            add_cylinder(f"{name}_vw", (x, y, z + h * 0.5 + r + 0.055), 0.030, 0.016, m_brass_hi, verts=12),
+            add_cylinder(f"{name}_c", (x, y, z), r, h, mat, verts=16),
+            add_sphere(f"{name}_t", (x, y, z + h * 0.5), (r, r, r * 0.95), mat, segs=14, rings=8),
+            add_sphere(f"{name}_b", (x, y, z - h * 0.5), (r, r, r * 0.85), mat, segs=14, rings=8),
+            add_torus(f"{name}_ring1", (x, y, z + h * 0.28), r + 0.004, 0.009, m_brass_dark, maj_seg=16, min_seg=6),
+            add_torus(f"{name}_ring2", (x, y, z - h * 0.28), r + 0.004, 0.009, m_brass_dark, maj_seg=16, min_seg=6),
+            add_cylinder(f"{name}_vs", (x, y, z + h * 0.5 + r + 0.025), 0.018, 0.05, m_brass_dark, verts=10),
+            add_torus(f"{name}_vw", (x, y, z + h * 0.5 + r + 0.055), 0.028, 0.009, m_brass_hi, maj_seg=12, min_seg=6),
         ]
         return join_with_pivot(name, tp, torso_pivot, parent=parent_obj)
 
-    # Gear_Tank0: Compact starter pony bottle (shown when tanks == 0)
     make_tank("Gear_Tank0", 0.0, 0.225, 0.98, 0.055, 0.22, m_tank_pony, torso_obj)
-    # Gear_Tank1: Main center/first yellow tank (tanks >= 1)
     t1_parts = [
-        add_cylinder("T1_c", (-0.095, 0.24, 0.97), 0.072, 0.34, m_tank, verts=18),
-        add_sphere("T1_t", (-0.095, 0.24, 1.14), (0.072, 0.072, 0.068), m_tank, segs=16, rings=10),
-        add_sphere("T1_b", (-0.095, 0.24, 0.80), (0.072, 0.072, 0.062), m_tank, segs=16, rings=10),
-        add_cylinder("T1_vs", (-0.095, 0.24, 1.23), 0.019, 0.055, m_brass_dark, verts=12),
-        add_cylinder("T1_vw", (-0.095, 0.24, 1.26), 0.032, 0.016, m_brass_hi, verts=12),
-        add_rounded_box("T1_band1", (0, 0.235, 0.88), (0.34, 0.155, 0.030), m_leather, bevel_width=0.007),
-        add_rounded_box("T1_band2", (0, 0.235, 1.06), (0.34, 0.155, 0.030), m_leather, bevel_width=0.007),
+        add_cylinder("T1_c", (-0.095, 0.24, 0.97), 0.072, 0.34, m_tank, verts=16),
+        add_sphere("T1_t", (-0.095, 0.24, 1.14), (0.072, 0.072, 0.068), m_tank, segs=14, rings=8),
+        add_sphere("T1_b", (-0.095, 0.24, 0.80), (0.072, 0.072, 0.062), m_tank, segs=14, rings=8),
+        add_torus("T1_r1", (-0.095, 0.24, 1.06), 0.075, 0.010, m_brass_dark, maj_seg=16, min_seg=6),
+        add_torus("T1_r2", (-0.095, 0.24, 0.88), 0.075, 0.010, m_brass_dark, maj_seg=16, min_seg=6),
+        add_cylinder("T1_vs", (-0.095, 0.24, 1.23), 0.019, 0.055, m_brass_dark, verts=10),
+        add_torus("T1_vw", (-0.095, 0.24, 1.26), 0.030, 0.009, m_brass_hi, maj_seg=12, min_seg=6),
+        add_rounded_box("T1_band1", (0, 0.235, 0.88), (0.345, 0.155, 0.030), m_leather, bevel_width=0.007),
+        add_rounded_box("T1_band2", (0, 0.235, 1.06), (0.345, 0.155, 0.030), m_leather, bevel_width=0.007),
     ]
     join_with_pivot("Gear_Tank1", t1_parts, torso_pivot, parent=torso_obj)
-    # Gear_Tank2: Second yellow tank + manifold (tanks >= 2)
+
     t2_parts = [
-        add_cylinder("T2_c", (0.095, 0.24, 0.97), 0.072, 0.34, m_tank, verts=18),
-        add_sphere("T2_t", (0.095, 0.24, 1.14), (0.072, 0.072, 0.068), m_tank, segs=16, rings=10),
-        add_sphere("T2_b", (0.095, 0.24, 0.80), (0.072, 0.072, 0.062), m_tank, segs=16, rings=10),
-        add_cylinder("T2_vs", (0.095, 0.24, 1.23), 0.019, 0.055, m_brass_dark, verts=12),
-        add_cylinder("T2_vw", (0.095, 0.24, 1.26), 0.032, 0.016, m_brass_hi, verts=12),
+        add_cylinder("T2_c", (0.095, 0.24, 0.97), 0.072, 0.34, m_tank, verts=16),
+        add_sphere("T2_t", (0.095, 0.24, 1.14), (0.072, 0.072, 0.068), m_tank, segs=14, rings=8),
+        add_sphere("T2_b", (0.095, 0.24, 0.80), (0.072, 0.072, 0.062), m_tank, segs=14, rings=8),
+        add_torus("T2_r1", (0.095, 0.24, 1.06), 0.075, 0.010, m_brass_dark, maj_seg=16, min_seg=6),
+        add_torus("T2_r2", (0.095, 0.24, 0.88), 0.075, 0.010, m_brass_dark, maj_seg=16, min_seg=6),
+        add_cylinder("T2_vs", (0.095, 0.24, 1.23), 0.019, 0.055, m_brass_dark, verts=10),
+        add_torus("T2_vw", (0.095, 0.24, 1.26), 0.030, 0.009, m_brass_hi, maj_seg=12, min_seg=6),
         add_cylinder("T2_man", (0, 0.24, 1.215), 0.015, 0.19, m_brass_dark, verts=10, rot=(0, math.pi / 2, 0)),
+        add_cylinder("T2_gauge", (0, 0.255, 1.215), 0.026, 0.018, m_brass_hi, verts=12, rot=(math.pi / 2, 0, 0)),
     ]
     join_with_pivot("Gear_Tank2", t2_parts, torso_pivot, parent=torso_obj)
-    # Gear_Tank3 & Gear_Tank4: Outer reserve deep-dive cylinders (tanks >= 3, >= 4)
     make_tank("Gear_Tank3", -0.072, 0.365, 0.96, 0.056, 0.28, m_brass, torso_obj)
     make_tank("Gear_Tank4", 0.072, 0.365, 0.96, 0.056, 0.28, m_brass, torso_obj)
 
-    # --- Gear_Spear: Grapple Harpoon slung diagonally across the back ---
+    # Gear_Spear: Detailed Grapple Harpoon (white stock, spool, chrome barrel, brass bands & barbed tip)
     spear_parts = [
-        add_rounded_box("SpearStock", (-0.12, 0.34, 0.82), (0.065, 0.045, 0.20), m_white_stock, rot=(0, 0.52, 0), bevel_width=0.008),
-        add_cylinder("SpearBarrel", (0.04, 0.35, 1.05), 0.016, 0.56, m_steel, verts=12, rot=(0, 0.52, 0)),
-        add_cone("SpearTip", (0.20, 0.35, 1.32), 0.034, 0.004, 0.11, m_brass_hi, verts=12, rot=(0, 0.52, 0)),
+        add_rounded_box("SpearStock", (-0.12, 0.34, 0.82), (0.068, 0.046, 0.22), m_white_stock, rot=(0, 0.52, 0), bevel_width=0.009),
+        add_cylinder("SpearSpool", (-0.02, 0.35, 0.95), 0.038, 0.045, m_brass, verts=14, rot=(math.pi / 2, 0, 0)),
+        add_cylinder("SpearBarrel", (0.05, 0.35, 1.07), 0.017, 0.58, m_steel, verts=12, rot=(0, 0.52, 0)),
+        add_torus("SpearBand", (0.14, 0.35, 1.22), 0.024, 0.008, m_brass_hi, maj_seg=12, min_seg=6, rot=(0, 0.52, 0)),
+        add_cone("SpearTip", (0.21, 0.35, 1.34), 0.036, 0.004, 0.12, m_brass_hi, verts=12, rot=(0, 0.52, 0)),
+        add_cone("SpearBarbL", (0.16, 0.35, 1.27), 0.026, 0.005, 0.06, m_brass_dark, verts=8, rot=(0, 0.95, 0)),
+        add_cone("SpearBarbR", (0.19, 0.35, 1.25), 0.026, 0.005, 0.06, m_brass_dark, verts=8, rot=(0, 0.10, 0)),
     ]
     join_with_pivot("Gear_Spear", spear_parts, torso_pivot, parent=torso_obj)
 
-    # --- Gear_Jar: Specimen Jar clipped to left hip belt ---
+    # Gear_Jar: Specimen Jar in protective brass cage
     jar_parts = [
-        add_cylinder("JarGlass", (-0.255, -0.03, 0.67), 0.052, 0.11, m_jar_glass, verts=16),
-        add_cylinder("JarLid", (-0.255, -0.03, 0.73), 0.056, 0.026, m_brass_hi, verts=16),
-        add_cylinder("JarBase", (-0.255, -0.03, 0.612), 0.054, 0.018, m_brass_dark, verts=16),
+        add_cylinder("JarGlass", (-0.255, -0.03, 0.67), 0.050, 0.11, m_jar_glass, verts=14),
+        add_cylinder("JarLid", (-0.255, -0.03, 0.73), 0.056, 0.026, m_brass_hi, verts=14),
+        add_cylinder("JarBase", (-0.255, -0.03, 0.612), 0.055, 0.020, m_brass_dark, verts=14),
+        add_torus("JarCage", (-0.255, -0.03, 0.67), 0.054, 0.007, m_brass, maj_seg=14, min_seg=6),
     ]
     join_with_pivot("Gear_Jar", jar_parts, torso_pivot, parent=torso_obj)
 
-    # --- Gear_Satchel: Expanded collector satchel on right hip ---
+    # Gear_Satchel: Detailed leather collector satchel with flap & brass buckle
     satchel_parts = [
-        add_rounded_box("SatchelBody", (0.255, 0.02, 0.675), (0.085, 0.115, 0.125), m_leather, bevel_width=0.014),
-        add_rounded_box("SatchelClasp", (0.30, 0.02, 0.675), (0.016, 0.038, 0.038), m_brass_hi, bevel_width=0.005),
+        add_rounded_box("SatchelBody", (0.255, 0.02, 0.672), (0.085, 0.118, 0.128), m_leather, bevel_width=0.014),
+        add_rounded_box("SatchelFlap", (0.262, 0.02, 0.715), (0.092, 0.124, 0.044), m_leather_dk, bevel_width=0.010),
+        add_rounded_box("SatchelClasp", (0.305, 0.02, 0.682), (0.016, 0.038, 0.038), m_brass_hi, bevel_width=0.005),
     ]
     join_with_pivot("Gear_Satchel", satchel_parts, torso_pivot, parent=torso_obj)
 
-    # --- Gear_Flare: 3 red signal flares clipped to the front-right harness ---
-    flare_parts = []
+    # Gear_Flare: 3 red signal flares in leather clip
+    flare_parts = [add_rounded_box("FlareClip", (0.107, -0.188, 0.855), (0.105, 0.022, 0.032), m_leather_dk, bevel_width=0.005)]
     for i in range(3):
         fx = 0.075 + i * 0.032
-        flare_parts.append(add_cylinder(f"Flare_{i}", (fx, -0.195, 0.855), 0.013, 0.095, m_flare, verts=12))
-        flare_parts.append(add_cylinder(f"FlareCap_{i}", (fx, -0.195, 0.905), 0.014, 0.014, m_brass_hi, verts=12))
+        flare_parts.append(add_cylinder(f"Flare_{i}", (fx, -0.198, 0.855), 0.013, 0.098, m_flare, verts=10))
+        flare_parts.append(add_cylinder(f"FlareCap_{i}", (fx, -0.198, 0.906), 0.014, 0.014, m_brass_hi, verts=10))
     join_with_pivot("Gear_Flare", flare_parts, torso_pivot, parent=torso_obj)
 
-    # --- Gear_Thruster1 & Gear_Thruster2: Hip jet thruster pods ---
+    # Gear_Thruster1 & Gear_Thruster2: Detailed hip thruster pods with brass bands & stabilizer fins
     th1_parts = []
     for sx in (-0.245, 0.245):
-        th1_parts.append(add_cylinder(f"Th1Body_{sx}", (sx, 0.14, 0.74), 0.048, 0.16, m_steel, verts=16, rot=(0.25, 0, 0)))
-        th1_parts.append(add_cone(f"Th1Noz_{sx}", (sx, 0.165, 0.64), 0.056, 0.036, 0.07, m_brass, verts=16, rot=(0.25, 0, 0)))
-        th1_parts.append(add_torus(f"Th1Glow_{sx}", (sx, 0.172, 0.61), 0.040, 0.010, m_lime, maj_seg=16, min_seg=8, rot=(0.25, 0, 0)))
+        th1_parts.append(add_cylinder(f"Th1Body_{sx}", (sx, 0.14, 0.74), 0.048, 0.16, m_steel, verts=14, rot=(0.25, 0, 0)))
+        th1_parts.append(add_torus(f"Th1Band_{sx}", (sx, 0.135, 0.76), 0.052, 0.010, m_brass_hi, maj_seg=14, min_seg=6, rot=(0.25, 0, 0)))
+        th1_parts.append(add_cone(f"Th1Noz_{sx}", (sx, 0.165, 0.64), 0.056, 0.036, 0.07, m_brass, verts=14, rot=(0.25, 0, 0)))
+        th1_parts.append(add_torus(f"Th1Glow_{sx}", (sx, 0.172, 0.61), 0.040, 0.010, m_lime, maj_seg=14, min_seg=6, rot=(0.25, 0, 0)))
     join_with_pivot("Gear_Thruster1", th1_parts, torso_pivot, parent=torso_obj)
 
     th2_parts = []
     for sx in (-0.265, 0.265):
-        th2_parts.append(add_cylinder(f"Th2Body_{sx}", (sx, 0.16, 0.75), 0.062, 0.21, m_gunmetal, verts=18, rot=(0.22, 0, 0)))
-        th2_parts.append(add_cone(f"Th2Noz_{sx}", (sx, 0.19, 0.625), 0.072, 0.046, 0.09, m_brass_hi, verts=18, rot=(0.22, 0, 0)))
-        th2_parts.append(add_torus(f"Th2Glow_{sx}", (sx, 0.20, 0.585), 0.054, 0.013, m_lime, maj_seg=18, min_seg=8, rot=(0.22, 0, 0)))
+        th2_parts.append(add_cylinder(f"Th2Body_{sx}", (sx, 0.16, 0.75), 0.062, 0.21, m_gunmetal, verts=16, rot=(0.22, 0, 0)))
+        th2_parts.append(add_torus(f"Th2Band_{sx}", (sx, 0.155, 0.78), 0.066, 0.012, m_brass_hi, maj_seg=16, min_seg=6, rot=(0.22, 0, 0)))
+        th2_parts.append(add_cone(f"Th2Noz_{sx}", (sx, 0.19, 0.625), 0.072, 0.046, 0.09, m_brass_hi, verts=16, rot=(0.22, 0, 0)))
+        th2_parts.append(add_torus(f"Th2Glow_{sx}", (sx, 0.20, 0.585), 0.054, 0.013, m_lime, maj_seg=16, min_seg=6, rot=(0.22, 0, 0)))
     join_with_pivot("Gear_Thruster2", th2_parts, torso_pivot, parent=torso_obj)
 
-    # --- Gear_PSuit1 & Gear_PSuit2: Pressure Suit bronze / abyssal armor ---
+    # Gear_PSuit1 & Gear_PSuit2: Riveted bronze / abyssal pressure suit armor
     ps1_parts = [
-        add_sphere("PS1_PauldronL", (-0.24, 0.0, 1.075), (0.115, 0.110, 0.085), m_bronze_armor, segs=16, rings=10),
-        add_sphere("PS1_PauldronR", (0.24, 0.0, 1.075), (0.115, 0.110, 0.085), m_bronze_armor, segs=16, rings=10),
-        add_rounded_box("PS1_ChestPlate", (0, -0.175, 0.94), (0.23, 0.045, 0.16), m_bronze_armor, bevel_width=0.014),
+        add_sphere("PS1_PauldronL", (-0.24, 0.0, 1.075), (0.115, 0.110, 0.085), m_bronze_armor, segs=14, rings=10),
+        add_sphere("PS1_PauldronR", (0.24, 0.0, 1.075), (0.115, 0.110, 0.085), m_bronze_armor, segs=14, rings=10),
+        add_rounded_box("PS1_ChestPlate", (0, -0.175, 0.94), (0.225, 0.044, 0.155), m_bronze_armor, bevel_width=0.014),
+        add_torus("PS1_Medallion", (0, -0.198, 0.94), 0.036, 0.008, m_brass_hi, maj_seg=14, min_seg=6, rot=(math.pi / 2, 0, 0)),
     ]
     join_with_pivot("Gear_PSuit1", ps1_parts, torso_pivot, parent=torso_obj)
 
     ps2_parts = [
-        add_sphere("PS2_PauldronL", (-0.255, 0.0, 1.08), (0.130, 0.122, 0.096), m_gunmetal, segs=16, rings=10),
-        add_sphere("PS2_PauldronR", (0.255, 0.0, 1.08), (0.130, 0.122, 0.096), m_gunmetal, segs=16, rings=10),
-        add_rounded_box("PS2_ChestPlate", (0, -0.182, 0.94), (0.25, 0.054, 0.18), m_gunmetal, bevel_width=0.015),
-        add_torus("PS2_CollarRim", (0, 0, 1.155), 0.205, 0.024, m_brass_hi, maj_seg=22, min_seg=8),
+        add_sphere("PS2_PauldronL", (-0.255, 0.0, 1.08), (0.128, 0.120, 0.094), m_gunmetal, segs=14, rings=10),
+        add_sphere("PS2_PauldronR", (0.255, 0.0, 1.08), (0.128, 0.120, 0.094), m_gunmetal, segs=14, rings=10),
+        add_torus("PS2_RimL", (-0.255, 0.0, 1.05), 0.122, 0.012, m_brass_hi, maj_seg=16, min_seg=6),
+        add_torus("PS2_RimR", (0.255, 0.0, 1.05), 0.122, 0.012, m_brass_hi, maj_seg=16, min_seg=6),
+        add_rounded_box("PS2_ChestPlate", (0, -0.182, 0.94), (0.245, 0.052, 0.175), m_gunmetal, bevel_width=0.015),
+        add_torus("PS2_CollarRim", (0, 0, 1.155), 0.205, 0.022, m_brass_hi, maj_seg=20, min_seg=8),
     ]
     join_with_pivot("Gear_PSuit2", ps2_parts, torso_pivot, parent=torso_obj)
 
-    # --- Gear_Resonator: Choir Brass Hoop + Glowing Cyan Crystal above pack ---
+    # Gear_Resonator: Forged brass hoop with 4 spokes, faceted glowing Choir crystal, & swept fins
     res_parts = [
-        add_torus("ResHoop", (0, 0.30, 1.42), 0.135, 0.020, m_brass_hi, maj_seg=24, min_seg=10, rot=(math.pi / 2, 0, 0)),
-        add_sphere("ResCrystal", (0, 0.30, 1.42), (0.042, 0.042, 0.072), m_choir, segs=12, rings=8),
+        add_torus("ResHoop", (0, 0.30, 1.42), 0.135, 0.020, m_brass_hi, maj_seg=22, min_seg=8, rot=(math.pi / 2, 0, 0)),
+        add_cone("ResCrysTop", (0, 0.30, 1.46), 0.044, 0.003, 0.075, m_choir, verts=6),
+        add_cone("ResCrysBot", (0, 0.30, 1.38), 0.003, 0.044, 0.075, m_choir, verts=6),
         add_cylinder("ResMount", (0, 0.28, 1.25), 0.016, 0.14, m_brass_dark, verts=10),
-        add_rounded_box("ResFinL", (-0.14, 0.37, 1.46), (0.024, 0.14, 0.055), m_brass, rot=(0.25, 0, 0.35), bevel_width=0.006),
-        add_rounded_box("ResFinR", (0.14, 0.37, 1.46), (0.024, 0.14, 0.055), m_brass, rot=(0.25, 0, -0.35), bevel_width=0.006),
+        add_rounded_box("ResFinL", (-0.14, 0.37, 1.46), (0.024, 0.15, 0.055), m_brass, rot=(0.25, 0, 0.35), bevel_width=0.006),
+        add_rounded_box("ResFinR", (0.14, 0.37, 1.46), (0.024, 0.15, 0.055), m_brass, rot=(0.25, 0, -0.35), bevel_width=0.006),
     ]
+    for k in range(4):
+        ang = (k / 4.0) * math.tau + math.pi / 4.0
+        res_parts.append(add_cylinder(
+            f"ResSpoke_{k}",
+            (math.cos(ang) * 0.082, 0.30, 1.42 + math.sin(ang) * 0.082),
+            0.007, 0.085, m_brass_dark, verts=6, rot=(0, math.pi / 2 - ang, 0),
+        ))
     join_with_pivot("Gear_Resonator", res_parts, torso_pivot, parent=torso_obj)
 
-    # --- Gear_Dash: Twin dorsal hydro-boost fins on the pack ---
+    # Gear_Dash: Twin dorsal hydro-boost fins
     dash_parts = []
     for sx in (-0.155, 0.155):
         dash_parts.append(add_rounded_box(f"DashFin_{sx}", (sx, 0.34, 1.06), (0.024, 0.15, 0.22), m_brass_hi, rot=(0.35, 0, sx * 1.4), bevel_width=0.007))
     join_with_pivot("Gear_Dash", dash_parts, torso_pivot, parent=torso_obj)
 
-    # --- Gear_Cowl: Streamlined brass hydro-cowl behind the helmet (parented to Head) ---
+    # Gear_Cowl: Streamlined brass hydro-cowl (parented to Head)
     cowl_parts = [
-        add_sphere("CowlHood", (0, 0.125, 1.445), (0.248, 0.225, 0.225), m_brass_dark, segs=20, rings=14),
-        add_rounded_box("CowlCrest", (0, 0.15, 1.62), (0.046, 0.22, 0.068), m_brass_hi, rot=(-0.22, 0, 0), bevel_width=0.012),
+        add_sphere("CowlHood", (0, 0.125, 1.445), (0.248, 0.220, 0.222), m_brass_dark, segs=18, rings=12),
+        add_rounded_box("CowlCrest", (0, 0.15, 1.62), (0.044, 0.22, 0.068), m_brass_hi, rot=(-0.22, 0, 0), bevel_width=0.011),
     ]
     join_with_pivot("Gear_Cowl", cowl_parts, head_pivot, parent=head_obj)
 
-    # --- Gear_Visor: Hinged Echo Visor sonar rangefinder hood on brow (parented to Head) ---
+    # Gear_Visor: Hinged Echo Visor brow hood with ear-boss arms & glowing rangefinder pip
     visor_parts = [
-        add_torus("VisorHood", (0, -0.175, 1.485), 0.155, 0.024, m_brass_hi, maj_seg=22, min_seg=8, rot=(math.pi / 2 - 0.35, 0, 0), scale=(1.05, 0.55, 0.72)),
-        add_rounded_box("VisorLens", (0, -0.225, 1.485), (0.22, 0.032, 0.052), m_visor_glass, rot=(0.25, 0, 0), bevel_width=0.009),
-        add_sphere("VisorPip", (0.115, -0.235, 1.485), (0.018, 0.018, 0.018), m_lime, segs=10, rings=8),
+        add_torus("VisorHood", (0, -0.175, 1.495), 0.155, 0.022, m_brass_hi, maj_seg=20, min_seg=8, rot=(math.pi / 2 - 0.35, 0, 0), scale=(1.05, 0.55, 0.72)),
+        add_rounded_box("VisorLens", (0, -0.225, 1.495), (0.22, 0.030, 0.048), m_visor_glass, rot=(0.25, 0, 0), bevel_width=0.009),
+        add_sphere("VisorPip", (0.115, -0.235, 1.495), (0.018, 0.018, 0.018), m_lime, segs=8, rings=6),
     ]
+    for sx in (-1, 1):
+        visor_parts.extend(add_capsule(f"VisorArm_{sx}", (sx * 0.235, 0.02, 1.39), (sx * 0.155, -0.18, 1.495), 0.011, 0.011, m_brass_hi, segs=8))
     join_with_pivot("Gear_Visor", visor_parts, head_pivot, parent=head_obj)
 
-    # --- Gear_Dart: Stun-dart launcher clipped to left forearm (parented to ArmL) ---
+    # Gear_Dart: Stun-dart launcher on left forearm (parented to ArmL)
     dart_parts = [
-        add_rounded_box("DartBody", (-0.425, -0.055, 0.73), (0.052, 0.062, 0.18), m_steel, rot=(0.2, 0.32, 0), bevel_width=0.008),
-        add_cylinder("DartBarrel", (-0.46, -0.075, 0.62), 0.016, 0.12, m_brass_hi, verts=12, rot=(0.2, 0.32, 0)),
+        add_rounded_box("DartBody", (-0.425, -0.055, 0.73), (0.050, 0.060, 0.18), m_steel, rot=(0.2, 0.32, 0), bevel_width=0.008),
+        add_cylinder("DartBarrel", (-0.46, -0.075, 0.62), 0.016, 0.12, m_brass_hi, verts=10, rot=(0.2, 0.32, 0)),
     ]
-    join_with_pivot("Gear_Dart", dart_parts, (-0.255, 0.0, 1.05), parent=arm_objs["ArmL"])
+    join_with_pivot("Gear_Dart", dart_parts, (-0.252, 0.0, 1.05), parent=arm_objs["ArmL"])
 
-    # --- Gear_Rivet1 & Gear_Rivet2: Rivet Driver RD-1 / RD-2 on right forearm (parented to ArmR) ---
+    # Gear_Rivet1 & Gear_Rivet2: Rivet Driver RD-1 / RD-2 on right forearm (parented to ArmR)
     riv1_parts = [
-        add_rounded_box("Rivet1Body", (0.435, -0.06, 0.72), (0.068, 0.078, 0.21), m_steel, rot=(0.2, -0.32, 0), bevel_width=0.010),
-        add_cylinder("Rivet1Drum", (0.465, -0.095, 0.74), 0.044, 0.058, m_brass, verts=16, rot=(0, math.pi / 2, 0)),
-        add_cylinder("Rivet1Barrel", (0.47, -0.08, 0.59), 0.022, 0.14, m_brass_hi, verts=12, rot=(0.2, -0.32, 0)),
-        add_sphere("Rivet1Sight", (0.47, -0.115, 0.69), (0.016, 0.016, 0.016), m_lime, segs=10, rings=8),
+        add_rounded_box("Rivet1Body", (0.432, -0.06, 0.72), (0.066, 0.076, 0.21), m_steel, rot=(0.2, -0.32, 0), bevel_width=0.010),
+        add_cylinder("Rivet1Drum", (0.462, -0.095, 0.74), 0.044, 0.058, m_brass, verts=14, rot=(0, math.pi / 2, 0)),
+        add_cylinder("Rivet1Barrel", (0.468, -0.08, 0.59), 0.022, 0.14, m_brass_hi, verts=10, rot=(0.2, -0.32, 0)),
+        add_sphere("Rivet1Sight", (0.468, -0.115, 0.69), (0.016, 0.016, 0.016), m_lime, segs=8, rings=6),
     ]
-    join_with_pivot("Gear_Rivet1", riv1_parts, (0.255, 0.0, 1.05), parent=arm_objs["ArmR"])
+    join_with_pivot("Gear_Rivet1", riv1_parts, (0.252, 0.0, 1.05), parent=arm_objs["ArmR"])
 
     riv2_parts = [
-        add_rounded_box("Rivet2Body", (0.445, -0.065, 0.72), (0.084, 0.095, 0.25), m_gunmetal, rot=(0.2, -0.32, 0), bevel_width=0.012),
-        add_cylinder("Rivet2Drum", (0.485, -0.105, 0.74), 0.056, 0.072, m_brass_hi, verts=18, rot=(0, math.pi / 2, 0)),
-        add_cylinder("Rivet2BarrelA", (0.475, -0.095, 0.56), 0.020, 0.18, m_brass_hi, verts=12, rot=(0.2, -0.32, 0)),
-        add_cylinder("Rivet2BarrelB", (0.495, -0.070, 0.56), 0.020, 0.18, m_brass_hi, verts=12, rot=(0.2, -0.32, 0)),
-        add_sphere("Rivet2Sight", (0.485, -0.130, 0.68), (0.020, 0.020, 0.020), m_lime, segs=10, rings=8),
+        add_rounded_box("Rivet2Body", (0.442, -0.065, 0.72), (0.082, 0.092, 0.25), m_gunmetal, rot=(0.2, -0.32, 0), bevel_width=0.012),
+        add_cylinder("Rivet2Drum", (0.482, -0.105, 0.74), 0.056, 0.072, m_brass_hi, verts=16, rot=(0, math.pi / 2, 0)),
+        add_cylinder("Rivet2BarrelA", (0.472, -0.095, 0.56), 0.020, 0.18, m_brass_hi, verts=10, rot=(0.2, -0.32, 0)),
+        add_cylinder("Rivet2BarrelB", (0.492, -0.070, 0.56), 0.020, 0.18, m_brass_hi, verts=10, rot=(0.2, -0.32, 0)),
+        add_sphere("Rivet2Sight", (0.482, -0.130, 0.68), (0.020, 0.020, 0.020), m_lime, segs=8, rings=6),
     ]
-    join_with_pivot("Gear_Rivet2", riv2_parts, (0.255, 0.0, 1.05), parent=arm_objs["ArmR"])
+    join_with_pivot("Gear_Rivet2", riv2_parts, (0.252, 0.0, 1.05), parent=arm_objs["ArmR"])
 
-    # --- Gear_BootsL / Gear_BootsR: Magnetic Boot Clamps (parented to LegL & LegR) ---
+    # Gear_BootsL / Gear_BootsR: Magnetic Boot Clamps
     for side_name, s in [("L", -1.0), ("R", 1.0)]:
         bp = [
-            add_torus(f"MagClamp_{side_name}", (s * 0.134, 0.005, 0.15), 0.086, 0.020, m_gunmetal, maj_seg=18, min_seg=8),
-            add_sphere(f"MagLed_{side_name}", (s * 0.134, -0.088, 0.15), (0.018, 0.018, 0.018), m_lamp, segs=10, rings=8),
+            add_torus(f"MagClamp_{side_name}", (s * 0.134, 0.005, 0.15), 0.086, 0.020, m_gunmetal, maj_seg=16, min_seg=8),
+            add_sphere(f"MagLed_{side_name}", (s * 0.134, -0.088, 0.15), (0.018, 0.018, 0.018), m_lamp, segs=8, rings=6),
         ]
         join_with_pivot(f"Gear_Boots{side_name}", bp, (s * 0.122, 0.0, 0.64), parent=leg_objs[f"Leg{side_name}"])
 
