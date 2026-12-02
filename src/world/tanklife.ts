@@ -356,7 +356,7 @@ export class TankLife {
         const z = c.stage === 'egg' ? 0.2 : (c.id * 0.6180339) % 1;
         critter.fog = z * 0.6;
         v.root.addChildAt(critter.view, v.root.getChildIndex(v.murk));
-        this.emissive.addChild(critter.emissive);
+        v.root.addChildAt(critter.emissive, v.root.getChildIndex(v.murk));
         this.glow.addChild(critter.glow);
         const eggX = v.box.x + v.box.w * (0.45 + ((c.id * 0.17) % 0.3));
         const s: Swimmer = {
@@ -386,13 +386,18 @@ export class TankLife {
         v.swimmers.set(c.id, s);
       }
       // Colin (after Session B): back ones first, so the front ones swim in front of them.
-      // Scale down per-creature glow halos gently in crowded tanks so overlapping puffcaps/fish never flash white.
-      const at = v.root.getChildIndex(v.murk);
+      // Interleave each creature's body + emissive together inside v.root so foreground Puffcaps
+      // cleanly occlude background fish AND their glowing spots/lures (zero poke-through flashing!).
+      // Also tame HDR glow halos in crowded tanks (especially Puffcaps in the bright sunlit top).
       const order = [...v.swimmers.values()].sort((a, b) => b.z - a.z);
-      const crowdGlow = Math.max(0.28, Math.min(1, 12 / Math.max(1, order.length)));
+      const crowdGlow = Math.max(0.14, Math.min(0.60, 8 / Math.max(1, order.length)));
       for (const sw of order) {
-        v.root.setChildIndex(sw.critter.view, Math.min(at, v.root.children.length - 1));
-        sw.critter.glow.alpha = crowdGlow * (1 - sw.z * 0.45);
+        const murkIdx = v.root.getChildIndex(v.murk);
+        v.root.setChildIndex(sw.critter.view, Math.max(0, murkIdx - 1));
+        const murkIdx2 = v.root.getChildIndex(v.murk);
+        v.root.setChildIndex(sw.critter.emissive, Math.max(0, murkIdx2 - 1));
+        const speciesMul = sw.data.species === 'puffcap' ? 0.25 : 0.55;
+        sw.critter.glow.alpha = crowdGlow * speciesMul * (1 - sw.z * 0.45);
         sw.critter.emissive.alpha = 0.72 + (1 - sw.z) * 0.28;
       }
       // Glass goes on top of everything in the tank.
