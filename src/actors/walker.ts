@@ -1246,6 +1246,7 @@ export class Walker {
     // Mirror Diver's live 3D Kestrel inside the Base, Wrecks, and Mag-Boots walking.
     if (this.model3d?.ready) {
       this.rig.visible = false;
+      this.lens.visible = false;
       this.model3d.sprite.visible = true;
       const moveAmt = mode === 'climb'
         ? clamp(Math.abs(this.vy) / 90, 0, 1)

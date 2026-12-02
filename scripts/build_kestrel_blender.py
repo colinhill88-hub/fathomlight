@@ -379,34 +379,34 @@ def build_kestrel():
         shin_parts.append(add_rounded_box(f"Shin{side_name}_BootBuckle", (s * 0.134, -0.078, 0.13), (0.036, 0.016, 0.026), m_brass_hi, bevel_width=0.004))
         shin_objs[side_name] = join_with_pivot(f"Shin{side_name}", shin_parts, knee, parent=thigh_obj)
 
-        # Swim-only pointed boot + ankle-pivoted swim flipper (flips & whips on each kick!)
+        # Swim-only pointed boot + ankle-pivoted swim flipper angled naturally FORWARD from the toes!
         fin_parts = [
-            add_sphere(f"Fin{side_name}_SwimFoot", (s * 0.134, -0.025, 0.075), (0.074, 0.078, 0.095), m_boot, segs=14, rings=10, rot=(0.30, 0, 0)),
-            add_sphere(f"Fin{side_name}_SwimToe", (s * 0.134, -0.052, 0.022), (0.064, 0.052, 0.058), m_brass, segs=12, rings=8, rot=(0.30, 0, 0)),
+            add_sphere(f"Fin{side_name}_SwimFoot", (s * 0.134, -0.036, 0.082), (0.074, 0.088, 0.082), m_boot, segs=14, rings=10, rot=(-0.42, 0, 0)),
+            add_sphere(f"Fin{side_name}_SwimToe", (s * 0.134, -0.085, 0.045), (0.064, 0.056, 0.052), m_brass, segs=12, rings=8, rot=(-0.42, 0, 0)),
             add_rounded_box(
                 f"Fin{side_name}_Flipper",
-                (s * 0.134, -0.072, -0.105),
-                (0.156, 0.024, 0.260),
+                (s * 0.134, -0.148, -0.062),
+                (0.162, 0.024, 0.275),
                 m_fin,
-                rot=(0.24, 0.0, 0.0),
+                rot=(-0.48, 0.0, 0.0),
                 bevel_width=0.008,
             ),
             add_rounded_box(
                 f"Fin{side_name}_FinCenterRib",
-                (s * 0.134, -0.066, -0.090),
-                (0.022, 0.030, 0.210),
+                (s * 0.134, -0.142, -0.052),
+                (0.022, 0.030, 0.220),
                 m_brass_dark,
-                rot=(0.24, 0.0, 0.0),
+                rot=(-0.48, 0.0, 0.0),
                 bevel_width=0.005,
             ),
         ]
-        for rx in (-0.070, 0.070):
+        for rx in (-0.072, 0.072):
             fin_parts.append(add_rounded_box(
                 f"Fin{side_name}_FinRib_{rx}",
-                (s * 0.134 + rx, -0.068, -0.095),
-                (0.018, 0.028, 0.230),
+                (s * 0.134 + rx, -0.145, -0.056),
+                (0.018, 0.028, 0.240),
                 m_brass,
-                rot=(0.24, 0.0, 0.0),
+                rot=(-0.48, 0.0, 0.0),
                 bevel_width=0.005,
             ))
         join_with_pivot(f"Gear_Fin{side_name}", fin_parts, (s * 0.134, 0.005, 0.14), parent=shin_objs[side_name])

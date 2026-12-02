@@ -1624,7 +1624,8 @@ export class Diver {
   /** Milestone 11: the resonator's crystal, lit in the Choir's colours (brighter while it sings). */
   private placeResonator(): void {
     const on = !!this.kit.resonator && this.view.visible;
-    this.resonDot.visible = this.resonGlow.visible = on;
+    const hide2d = !!this.model3d?.ready;
+    this.resonDot.visible = this.resonGlow.visible = on && !hide2d;
     if (!on) return;
     const n = Math.min(4, this.kit.tanks);
     const top = n >= 3 ? -49 : n === 2 ? -38 : -27;
@@ -1643,6 +1644,11 @@ export class Diver {
     this.resonGlow.position.set(x, y);
     this.resonDot.alpha = this.view.alpha;
     this.resonGlow.alpha = this.view.alpha * (0.55 + 0.25 * pulse);
+  }
+
+  /** True when the live 3D Kestrel model is active (suppresses detached 2D overlay dots). */
+  get is3D(): boolean {
+    return !!this.model3d?.ready;
   }
 
   /** Where the resonator's crystal is in the world (the song's rings start here). */
@@ -2225,6 +2231,9 @@ export class Diver {
     // Optional live 3D Kestrel (.glb): renders with true 3D banking turns when src/art/kestrel/kestrel3d.glb exists.
     if (this.model3d?.ready && !this.clamped) {
       this.body.visible = false;
+      // 3D Kestrel renders his own glowing forehead lamp & Choir resonator crystal; hide detached 2D overlay dots.
+      this.lens.alpha = 0;
+      this.lensGlow.alpha = 0;
       this.model3d.sprite.visible = true;
       this.model3d.render(dt, {
         mode: 'swim',

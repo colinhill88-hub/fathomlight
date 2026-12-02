@@ -631,10 +631,10 @@ export class Kestrel3D {
     const sw = pose.swimBlend;
     const mode = pose.mode ?? 'swim';
 
-    // Ankle-pivoted swim flippers: phase-lagged supple water-drag S-wave whip!
+    // Ankle-pivoted swim flippers: natural toe-pointed forward angle + supple water-drag S-wave whip!
     if (gearTag === 'Gear_FinL' || gearTag === 'Gear_FinR') {
       const phase = gearTag === 'Gear_FinL' ? 0 : Math.PI;
-      const whip = -Math.sin(k * 0.85 + phase - 1.55) * (pose.surfaced ? 0.42 : 0.24 + sw * 0.56);
+      const whip = -0.14 - Math.sin(k * 0.85 + phase - 1.55) * (pose.surfaced ? 0.34 : 0.20 + sw * 0.44);
       return mat4RotX(whip);
     }
     if (role === 'body') return mat4Identity();

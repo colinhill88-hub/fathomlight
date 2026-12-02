@@ -3274,7 +3274,7 @@ async function boot(): Promise<void> {
     }
     wasNearSub = nearSub;
     diver.view.visible = !aboard && !peek;
-    diver.lens.visible = diver.lensGlow.visible = !aboard && !peek;
+    diver.lens.visible = diver.lensGlow.visible = !aboard && !peek && !diver.is3D;
 
     // ---- The kelp caves (milestone 7 part 2): the cold surge in the squeeze ----
     kcTime += dt;
