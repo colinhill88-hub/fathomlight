@@ -320,70 +320,71 @@ def build_kestrel():
     head_obj = join_with_pivot("Head", head_parts, head_pivot)
 
     # =========================================================================
-    # 3. ARMS — Rolled Canvas Sleeves + Sculpted 5-Finger Terracotta Gloves
+    # 3. ARMS — Articulated Shoulder (ArmL/R) -> Elbow (ForeL/R) + 5-Finger Gloves
     # =========================================================================
-    arm_objs = {}
-    for side_name, s in [("ArmL", -1.0), ("ArmR", 1.0)]:
-        parts = []
+    fore_objs = {}
+    for side_name, s in [("L", -1.0), ("R", 1.0)]:
         sh = (s * 0.252, 0.0, 1.05)
-        el = (s * 0.340, -0.02, 0.85)
-        mid_fore = (s * 0.376, -0.038, 0.755)
-        wr = (s * 0.408, -0.055, 0.67)
-        ha = (s * 0.440, -0.072, 0.58)
+        el = (s * 0.325, -0.015, 0.85)
+        mid_fore = (s * 0.352, -0.032, 0.755)
+        wr = (s * 0.376, -0.048, 0.67)
+        ha = (s * 0.402, -0.064, 0.58)
 
-        parts.extend(add_capsule(f"{side_name}_Upper", sh, el, 0.086, 0.072, m_suit, segs=16))
-        # Subtle elbow fabric fold + rolled sleeve cuff above glove
-        parts.append(add_torus(f"{side_name}_ElbowFold", el, 0.070, 0.011, m_suit_fold, maj_seg=16, min_seg=6, rot=(-0.15, -s * 0.34, 0)))
-        parts.extend(add_capsule(f"{side_name}_Fore", el, mid_fore, 0.070, 0.062, m_suit, segs=16))
-        parts.append(add_torus(f"{side_name}_SleeveRoll", mid_fore, 0.068, 0.013, m_suit_fold, maj_seg=16, min_seg=6, rot=(-0.18, -s * 0.34, 0)))
+        upper_parts = add_capsule(f"Arm{side_name}_Upper", sh, el, 0.086, 0.070, m_suit, segs=16)
+        upper_obj = join_with_pivot(f"Arm{side_name}", upper_parts, sh)
+
+        fore_parts = []
+        fore_parts.append(add_torus(f"Fore{side_name}_ElbowFold", el, 0.068, 0.011, m_suit_fold, maj_seg=16, min_seg=6, rot=(-0.12, -s * 0.26, 0)))
+        fore_parts.extend(add_capsule(f"Fore{side_name}_Fore", el, mid_fore, 0.068, 0.060, m_suit, segs=16))
+        fore_parts.append(add_torus(f"Fore{side_name}_SleeveRoll", mid_fore, 0.066, 0.013, m_suit_fold, maj_seg=16, min_seg=6, rot=(-0.16, -s * 0.26, 0)))
         # Flared terracotta waterproof rubber gauntlet cuff & sculpted 5-finger hand
-        parts.extend(add_capsule(f"{side_name}_Cuff", mid_fore, wr, 0.076, 0.062, m_glove, segs=16))
-        parts.append(add_torus(f"{side_name}_CuffRim", mid_fore, 0.074, 0.012, m_glove_cuff, maj_seg=16, min_seg=6, rot=(-0.18, -s * 0.34, 0)))
-        parts.append(add_sphere(f"{side_name}_Palm", ha, (0.052, 0.036, 0.056), m_glove, segs=14, rings=10, rot=(0, s * 0.22, 0)))
-        # Sculpted thumb + 4 neatly grouped curved fingers (natural relaxed diver hand!)
-        parts.extend(add_capsule(f"{side_name}_Thumb", (s * 0.415, -0.084, 0.595), (s * 0.392, -0.100, 0.548), 0.018, 0.014, m_glove, segs=8))
-        for fi, (fy, fz_len) in enumerate([(-0.092, 0.052), (-0.078, 0.058), (-0.064, 0.055), (-0.050, 0.045)]):
-            fx0 = s * (0.442 + fi * 0.002)
-            parts.extend(add_capsule(
-                f"{side_name}_Fing{fi}",
+        fore_parts.extend(add_capsule(f"Fore{side_name}_Cuff", mid_fore, wr, 0.074, 0.060, m_glove, segs=16))
+        fore_parts.append(add_torus(f"Fore{side_name}_CuffRim", mid_fore, 0.072, 0.012, m_glove_cuff, maj_seg=16, min_seg=6, rot=(-0.16, -s * 0.26, 0)))
+        fore_parts.append(add_sphere(f"Fore{side_name}_Palm", ha, (0.050, 0.036, 0.054), m_glove, segs=14, rings=10, rot=(0, s * 0.18, 0)))
+        fore_parts.extend(add_capsule(f"Fore{side_name}_Thumb", (s * 0.378, -0.078, 0.595), (s * 0.356, -0.094, 0.548), 0.018, 0.014, m_glove, segs=8))
+        for fi, (fy, fz_len) in enumerate([(-0.084, 0.052), (-0.070, 0.058), (-0.056, 0.055), (-0.042, 0.045)]):
+            fx0 = s * (0.405 + fi * 0.002)
+            fore_parts.extend(add_capsule(
+                f"Fore{side_name}_Fing{fi}",
                 (fx0, fy, 0.556),
-                (fx0 + s * 0.008, fy - 0.006, 0.556 - fz_len),
+                (fx0 + s * 0.006, fy - 0.006, 0.556 - fz_len),
                 0.013, 0.010, m_glove, segs=8,
             ))
-        arm_objs[side_name] = join_with_pivot(side_name, parts, sh)
+        fore_objs[side_name] = join_with_pivot(f"Fore{side_name}", fore_parts, el, parent=upper_obj)
 
     # =========================================================================
-    # 4. LEGS + KNEE FOLDS + ANKLE-PIVOTED FLIPPERS / BUCKLED WALK BOOTS
+    # 4. LEGS — Articulated Hip (LegL/R) -> Knee (ShinL/R) -> Ankle Flippers / Boots
     # =========================================================================
-    leg_objs = {}
-    for side_name, s in [("LegL", -1.0), ("LegR", 1.0)]:
-        parts = []
+    shin_objs = {}
+    for side_name, s in [("L", -1.0), ("R", 1.0)]:
         hip = (s * 0.122, 0.0, 0.64)
         knee = (s * 0.130, -0.008, 0.40)
         ankle = (s * 0.134, 0.005, 0.18)
 
-        parts.extend(add_capsule(f"{side_name}_Thigh", hip, knee, 0.100, 0.082, m_suit, segs=16))
-        parts.extend(add_capsule(f"{side_name}_Shin", knee, ankle, 0.078, 0.068, m_suit, segs=16))
-        # Canvas knee folds + riveted leather knee pad + dual straps
-        parts.append(add_torus(f"{side_name}_KneeFoldTop", (s * 0.130, -0.006, 0.465), 0.082, 0.012, m_suit_fold, maj_seg=16, min_seg=6))
-        parts.append(add_torus(f"{side_name}_KneeFoldBot", (s * 0.132, -0.004, 0.335), 0.078, 0.011, m_suit_fold, maj_seg=16, min_seg=6))
-        parts.append(add_sphere(f"{side_name}_KneePad", (s * 0.130, -0.082, 0.40), (0.064, 0.032, 0.074), m_leather, segs=14, rings=10))
-        parts.append(add_torus(f"{side_name}_KneeRim", (s * 0.130, -0.078, 0.40), 0.060, 0.009, m_leather_dk, maj_seg=14, min_seg=6, rot=(math.pi / 2, 0, 0), scale=(1.0, 1.12, 1.0)))
-        parts.append(add_torus(f"{side_name}_KneeStrap", (s * 0.130, -0.005, 0.40), 0.080, 0.014, m_leather_dk, maj_seg=16, min_seg=6))
+        thigh_parts = add_capsule(f"Leg{side_name}_Thigh", hip, knee, 0.100, 0.080, m_suit, segs=16)
+        thigh_parts.append(add_torus(f"Leg{side_name}_KneeFoldTop", (s * 0.130, -0.006, 0.455), 0.080, 0.012, m_suit_fold, maj_seg=16, min_seg=6))
+        thigh_obj = join_with_pivot(f"Leg{side_name}", thigh_parts, hip)
+
+        shin_parts = []
+        shin_parts.extend(add_capsule(f"Shin{side_name}_Shin", knee, ankle, 0.078, 0.068, m_suit, segs=16))
+        shin_parts.append(add_torus(f"Shin{side_name}_KneeFoldBot", (s * 0.132, -0.004, 0.345), 0.078, 0.011, m_suit_fold, maj_seg=16, min_seg=6))
+        shin_parts.append(add_sphere(f"Shin{side_name}_KneePad", (s * 0.130, -0.082, 0.40), (0.064, 0.032, 0.074), m_leather, segs=14, rings=10))
+        shin_parts.append(add_torus(f"Shin{side_name}_KneeRim", (s * 0.130, -0.078, 0.40), 0.060, 0.009, m_leather_dk, maj_seg=14, min_seg=6, rot=(math.pi / 2, 0, 0), scale=(1.0, 1.12, 1.0)))
+        shin_parts.append(add_torus(f"Shin{side_name}_KneeStrap", (s * 0.130, -0.005, 0.40), 0.080, 0.014, m_leather_dk, maj_seg=16, min_seg=6))
 
         # Boot ankle shaft + brass collar + dual buckled leather straps
-        parts.append(add_cylinder(f"{side_name}_BootShaft", (s * 0.134, 0.005, 0.145), 0.074, 0.11, m_boot, verts=16))
-        parts.append(add_torus(f"{side_name}_BootCuff", (s * 0.134, 0.005, 0.20), 0.075, 0.015, m_brass, maj_seg=16, min_seg=8))
-        parts.append(add_torus(f"{side_name}_BootStrap", (s * 0.134, 0.002, 0.13), 0.077, 0.012, m_leather_dk, maj_seg=16, min_seg=6))
-        parts.append(add_rounded_box(f"{side_name}_BootBuckle", (s * 0.134, -0.078, 0.13), (0.036, 0.016, 0.026), m_brass_hi, bevel_width=0.004))
-        leg_objs[side_name] = join_with_pivot(side_name, parts, hip)
+        shin_parts.append(add_cylinder(f"Shin{side_name}_BootShaft", (s * 0.134, 0.005, 0.145), 0.074, 0.11, m_boot, verts=16))
+        shin_parts.append(add_torus(f"Shin{side_name}_BootCuff", (s * 0.134, 0.005, 0.20), 0.075, 0.015, m_brass, maj_seg=16, min_seg=8))
+        shin_parts.append(add_torus(f"Shin{side_name}_BootStrap", (s * 0.134, 0.002, 0.13), 0.077, 0.012, m_leather_dk, maj_seg=16, min_seg=6))
+        shin_parts.append(add_rounded_box(f"Shin{side_name}_BootBuckle", (s * 0.134, -0.078, 0.13), (0.036, 0.016, 0.026), m_brass_hi, bevel_width=0.004))
+        shin_objs[side_name] = join_with_pivot(f"Shin{side_name}", shin_parts, knee, parent=thigh_obj)
 
         # Swim-only pointed boot + ankle-pivoted swim flipper (flips & whips on each kick!)
         fin_parts = [
-            add_sphere(f"{side_name}_SwimFoot", (s * 0.134, -0.025, 0.075), (0.074, 0.078, 0.095), m_boot, segs=14, rings=10, rot=(0.30, 0, 0)),
-            add_sphere(f"{side_name}_SwimToe", (s * 0.134, -0.052, 0.022), (0.064, 0.052, 0.058), m_brass, segs=12, rings=8, rot=(0.30, 0, 0)),
+            add_sphere(f"Fin{side_name}_SwimFoot", (s * 0.134, -0.025, 0.075), (0.074, 0.078, 0.095), m_boot, segs=14, rings=10, rot=(0.30, 0, 0)),
+            add_sphere(f"Fin{side_name}_SwimToe", (s * 0.134, -0.052, 0.022), (0.064, 0.052, 0.058), m_brass, segs=12, rings=8, rot=(0.30, 0, 0)),
             add_rounded_box(
-                f"{side_name}_Flipper",
+                f"Fin{side_name}_Flipper",
                 (s * 0.134, -0.072, -0.105),
                 (0.156, 0.024, 0.260),
                 m_fin,
@@ -391,7 +392,7 @@ def build_kestrel():
                 bevel_width=0.008,
             ),
             add_rounded_box(
-                f"{side_name}_FinCenterRib",
+                f"Fin{side_name}_FinCenterRib",
                 (s * 0.134, -0.066, -0.090),
                 (0.022, 0.030, 0.210),
                 m_brass_dark,
@@ -401,23 +402,23 @@ def build_kestrel():
         ]
         for rx in (-0.070, 0.070):
             fin_parts.append(add_rounded_box(
-                f"{side_name}_FinRib_{rx}",
+                f"Fin{side_name}_FinRib_{rx}",
                 (s * 0.134 + rx, -0.068, -0.095),
                 (0.018, 0.028, 0.230),
                 m_brass,
                 rot=(0.24, 0.0, 0.0),
                 bevel_width=0.005,
             ))
-        join_with_pivot(f"Gear_Fin{side_name[-1]}", fin_parts, (s * 0.134, 0.005, 0.14), parent=leg_objs[side_name])
+        join_with_pivot(f"Gear_Fin{side_name}", fin_parts, (s * 0.134, 0.005, 0.14), parent=shin_objs[side_name])
 
         # Walk-only flat-soled brass-toed diving boot (indoors & when Mag-Boots engaged)
         boot_parts = [
-            add_sphere(f"{side_name}_WalkFoot", (s * 0.134, -0.048, 0.058), (0.080, 0.118, 0.060), m_boot, segs=14, rings=10),
-            add_sphere(f"{side_name}_WalkToe", (s * 0.134, -0.115, 0.052), (0.068, 0.058, 0.048), m_brass, segs=12, rings=8),
-            add_rounded_box(f"{side_name}_WalkSole", (s * 0.134, -0.052, 0.016), (0.148, 0.238, 0.032), m_brass_dark, bevel_width=0.008),
-            add_rounded_box(f"{side_name}_WalkStrap", (s * 0.134, -0.082, 0.088), (0.146, 0.032, 0.022), m_leather_dk, bevel_width=0.005),
+            add_sphere(f"Boot{side_name}_WalkFoot", (s * 0.134, -0.048, 0.058), (0.080, 0.118, 0.060), m_boot, segs=14, rings=10),
+            add_sphere(f"Boot{side_name}_WalkToe", (s * 0.134, -0.115, 0.052), (0.068, 0.058, 0.048), m_brass, segs=12, rings=8),
+            add_rounded_box(f"Boot{side_name}_WalkSole", (s * 0.134, -0.052, 0.016), (0.148, 0.238, 0.032), m_brass_dark, bevel_width=0.008),
+            add_rounded_box(f"Boot{side_name}_WalkStrap", (s * 0.134, -0.082, 0.088), (0.146, 0.032, 0.022), m_leather_dk, bevel_width=0.005),
         ]
-        join_with_pivot(f"Gear_WalkBoot{side_name[-1]}", boot_parts, hip, parent=leg_objs[side_name])
+        join_with_pivot(f"Gear_WalkBoot{side_name}", boot_parts, knee, parent=shin_objs[side_name])
 
     # =========================================================================
     # 5. HIGH-DETAIL UNLOCKABLE 3D GEAR ATTACHMENTS
@@ -577,38 +578,38 @@ def build_kestrel():
         visor_parts.extend(add_capsule(f"VisorArm_{sx}", (sx * 0.235, 0.02, 1.39), (sx * 0.155, -0.18, 1.495), 0.011, 0.011, m_brass_hi, segs=8))
     join_with_pivot("Gear_Visor", visor_parts, head_pivot, parent=head_obj)
 
-    # Gear_Dart: Stun-dart launcher on left forearm (parented to ArmL)
+    # Gear_Dart: Stun-dart launcher on left forearm (parented to ForeL!)
     dart_parts = [
-        add_rounded_box("DartBody", (-0.425, -0.055, 0.73), (0.050, 0.060, 0.18), m_steel, rot=(0.2, 0.32, 0), bevel_width=0.008),
-        add_cylinder("DartBarrel", (-0.46, -0.075, 0.62), 0.016, 0.12, m_brass_hi, verts=10, rot=(0.2, 0.32, 0)),
+        add_rounded_box("DartBody", (-0.395, -0.050, 0.73), (0.050, 0.060, 0.18), m_steel, rot=(0.16, 0.26, 0), bevel_width=0.008),
+        add_cylinder("DartBarrel", (-0.422, -0.068, 0.62), 0.016, 0.12, m_brass_hi, verts=10, rot=(0.16, 0.26, 0)),
     ]
-    join_with_pivot("Gear_Dart", dart_parts, (-0.252, 0.0, 1.05), parent=arm_objs["ArmL"])
+    join_with_pivot("Gear_Dart", dart_parts, (-0.325, -0.015, 0.85), parent=fore_objs["L"])
 
-    # Gear_Rivet1 & Gear_Rivet2: Rivet Driver RD-1 / RD-2 on right forearm (parented to ArmR)
+    # Gear_Rivet1 & Gear_Rivet2: Rivet Driver RD-1 / RD-2 on right forearm (parented to ForeR!)
     riv1_parts = [
-        add_rounded_box("Rivet1Body", (0.432, -0.06, 0.72), (0.066, 0.076, 0.21), m_steel, rot=(0.2, -0.32, 0), bevel_width=0.010),
-        add_cylinder("Rivet1Drum", (0.462, -0.095, 0.74), 0.044, 0.058, m_brass, verts=14, rot=(0, math.pi / 2, 0)),
-        add_cylinder("Rivet1Barrel", (0.468, -0.08, 0.59), 0.022, 0.14, m_brass_hi, verts=10, rot=(0.2, -0.32, 0)),
-        add_sphere("Rivet1Sight", (0.468, -0.115, 0.69), (0.016, 0.016, 0.016), m_lime, segs=8, rings=6),
+        add_rounded_box("Rivet1Body", (0.398, -0.055, 0.72), (0.066, 0.076, 0.21), m_steel, rot=(0.16, -0.26, 0), bevel_width=0.010),
+        add_cylinder("Rivet1Drum", (0.425, -0.088, 0.74), 0.044, 0.058, m_brass, verts=14, rot=(0, math.pi / 2, 0)),
+        add_cylinder("Rivet1Barrel", (0.432, -0.072, 0.59), 0.022, 0.14, m_brass_hi, verts=10, rot=(0.16, -0.26, 0)),
+        add_sphere("Rivet1Sight", (0.432, -0.108, 0.69), (0.016, 0.016, 0.016), m_lime, segs=8, rings=6),
     ]
-    join_with_pivot("Gear_Rivet1", riv1_parts, (0.252, 0.0, 1.05), parent=arm_objs["ArmR"])
+    join_with_pivot("Gear_Rivet1", riv1_parts, (0.325, -0.015, 0.85), parent=fore_objs["R"])
 
     riv2_parts = [
-        add_rounded_box("Rivet2Body", (0.442, -0.065, 0.72), (0.082, 0.092, 0.25), m_gunmetal, rot=(0.2, -0.32, 0), bevel_width=0.012),
-        add_cylinder("Rivet2Drum", (0.482, -0.105, 0.74), 0.056, 0.072, m_brass_hi, verts=16, rot=(0, math.pi / 2, 0)),
-        add_cylinder("Rivet2BarrelA", (0.472, -0.095, 0.56), 0.020, 0.18, m_brass_hi, verts=10, rot=(0.2, -0.32, 0)),
-        add_cylinder("Rivet2BarrelB", (0.492, -0.070, 0.56), 0.020, 0.18, m_brass_hi, verts=10, rot=(0.2, -0.32, 0)),
-        add_sphere("Rivet2Sight", (0.482, -0.130, 0.68), (0.020, 0.020, 0.020), m_lime, segs=8, rings=6),
+        add_rounded_box("Rivet2Body", (0.406, -0.060, 0.72), (0.082, 0.092, 0.25), m_gunmetal, rot=(0.16, -0.26, 0), bevel_width=0.012),
+        add_cylinder("Rivet2Drum", (0.442, -0.098, 0.74), 0.056, 0.072, m_brass_hi, verts=16, rot=(0, math.pi / 2, 0)),
+        add_cylinder("Rivet2BarrelA", (0.435, -0.088, 0.56), 0.020, 0.18, m_brass_hi, verts=10, rot=(0.16, -0.26, 0)),
+        add_cylinder("Rivet2BarrelB", (0.455, -0.065, 0.56), 0.020, 0.18, m_brass_hi, verts=10, rot=(0.16, -0.26, 0)),
+        add_sphere("Rivet2Sight", (0.445, -0.122, 0.68), (0.020, 0.020, 0.020), m_lime, segs=8, rings=6),
     ]
-    join_with_pivot("Gear_Rivet2", riv2_parts, (0.252, 0.0, 1.05), parent=arm_objs["ArmR"])
+    join_with_pivot("Gear_Rivet2", riv2_parts, (0.325, -0.015, 0.85), parent=fore_objs["R"])
 
-    # Gear_BootsL / Gear_BootsR: Magnetic Boot Clamps
+    # Gear_BootsL / Gear_BootsR: Magnetic Boot Clamps (parented to ShinL / ShinR!)
     for side_name, s in [("L", -1.0), ("R", 1.0)]:
         bp = [
             add_torus(f"MagClamp_{side_name}", (s * 0.134, 0.005, 0.15), 0.086, 0.020, m_gunmetal, maj_seg=16, min_seg=8),
             add_sphere(f"MagLed_{side_name}", (s * 0.134, -0.088, 0.15), (0.018, 0.018, 0.018), m_lamp, segs=8, rings=6),
         ]
-        join_with_pivot(f"Gear_Boots{side_name}", bp, (s * 0.122, 0.0, 0.64), parent=leg_objs[f"Leg{side_name}"])
+        join_with_pivot(f"Gear_Boots{side_name}", bp, (s * 0.130, -0.008, 0.40), parent=shin_objs[side_name])
 
     # Save editable .blend and export clean glTF 2.0 binary (.glb)
     os.makedirs(os.path.dirname(BLEND_OUT), exist_ok=True)
