@@ -59,17 +59,42 @@ const KEY_WHITE_EUROPA = new Set<string>([
   'ice_anchor_column', 'ice_anchor_foot', 'base_connector',
 ]);
 
-async function loadAll<K extends string>(files: Record<string, string>): Promise<{ tex: Partial<Record<K, Texture>>; img: Partial<Record<K, HTMLImageElement>> }> {
+/**
+ * Phones (Dec 2, 2026: memory). iPhone Safari closes a tab that holds too much decoded image data,
+ * and Europa's paintings come on top of Earth's. On touch screens, paintings wider than this are
+ * drawn down to it once (a screen-wide layer on a phone doesn't need more), and only the voyage's
+ * images are kept as images (its 2D scene draws them); the rest live only as textures.
+ */
+const PHONE_MAX = 1280;
+const phone = (): boolean =>
+  typeof document !== 'undefined' && (document.body?.classList.contains('touch') || !!window.matchMedia?.('(pointer: coarse)').matches);
+
+function fitTexture(im: HTMLImageElement, max: number): Texture {
+  const w = im.naturalWidth;
+  const h = im.naturalHeight;
+  const k = max / Math.max(w, h);
+  if (k >= 1) return Texture.from(im);
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k);
+  c.height = Math.round(h * k);
+  c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height);
+  return Texture.from(c);
+}
+
+async function loadAll<K extends string>(files: Record<string, string>, keepImages = true): Promise<{ tex: Partial<Record<K, Texture>>; img: Partial<Record<K, HTMLImageElement>> }> {
   const tex: Partial<Record<K, Texture>> = {};
   const img: Partial<Record<K, HTMLImageElement>> = {};
+  const small = phone();
   await Promise.all(
     Object.entries(byName(files)).map(async ([name, url]) => {
       try {
         const im = await loadImage(url);
-        img[name as K] = im;
+        if (keepImages || !small) img[name as K] = im;
         tex[name as K] = KEY_WHITE_EUROPA.has(name)
           ? keyOutWhiteAndCrop(im, true, 512, false)
-          : Texture.from(im);
+          : small
+            ? fitTexture(im, PHONE_MAX)
+            : Texture.from(im);
       } catch {
         /* missing or broken: the code-drawn version stays */
       }
@@ -81,7 +106,7 @@ async function loadAll<K extends string>(files: Record<string, string>): Promise
 /** Start (or join) loading the Europa art. Safe to call many times. */
 export function loadEuropaArt(): Promise<EuropaArt> {
   if (!loading) {
-    loading = Promise.all([loadAll<EuropaArtKey>(europaFiles), loadAll<VoyageArtKey>(voyageFiles)]).then(([e, v]) => {
+    loading = Promise.all([loadAll<EuropaArtKey>(europaFiles, false), loadAll<VoyageArtKey>(voyageFiles)]).then(([e, v]) => {
       loaded = { europa: e.tex, voyage: v.tex, voyageImg: v.img };
       return loaded;
     });

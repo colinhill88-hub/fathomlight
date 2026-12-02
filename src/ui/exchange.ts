@@ -236,7 +236,7 @@ export class ExchangePanel {
       return;
     }
     this.deps.persist();
-    this.deps.onBuy('egg', `Mystery ${SPECIES[sp].name} egg`, 'Waiting in the Creature room cradles.');
+    this.deps.onBuy('egg', `Mystery ${SPECIES[sp].name} egg`, 'Laid in the Grand Sanctuary tank: it hatches there.');
     this.render();
   }
 
@@ -406,7 +406,7 @@ export class ExchangePanel {
       <div class="ex-tonic-row">${tonicCards}</div>
       <h3 class="ex-sec-title">Base Supplies & Echo Whorls <span>Delivered straight to base storage</span></h3>
       <div class="ex-grid">${supplyCards}</div>
-      <h3 class="ex-sec-title">Mystery Rare Eggs <span>High rare colour, bred-only pattern & radiant odds · delivered to Creature room</span></h3>
+      <h3 class="ex-sec-title">Mystery Rare Eggs <span>High rare colour, bred-only pattern & radiant odds · laid in your tank</span></h3>
       <div class="ex-egg-row">${eggBtns}</div>`;
   }
 

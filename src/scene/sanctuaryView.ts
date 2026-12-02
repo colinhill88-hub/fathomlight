@@ -71,6 +71,12 @@ export interface SanctuaryHooks {
   onToast(msg: string, merge?: { group: string; item: string; summary: (items: string[]) => string }): void;
   onSound(kind: 'feed' | 'pickup' | 'bubble' | 'ui'): void;
   onOpenClassic(tankId: number): void;
+  /** The jar, from the tank's own toolbar (Colin, Dec 2, 2026). What the jar holds ("Vesper, glowfin"), or null. */
+  jarLabel(): string | null;
+  /** Carry this creature in the jar. Null when done, or why not. */
+  toJar(c: CreatureData): string | null;
+  /** Put the jar's creature into this tank. */
+  fromJar(tankId: number): void;
   onClose(): void;
 }
 
@@ -167,7 +173,7 @@ interface PlacedDecorItem {
   glow?: Graphics;
 }
 
-type ToolMode = 'play' | 'lure' | 'scrub' | 'breed' | 'decor' | 'flora';
+type ToolMode = 'play' | 'lure' | 'scrub' | 'breed' | 'decor' | 'flora' | 'jar';
 
 interface CourtshipDance {
   idA: number;
@@ -302,6 +308,7 @@ export class SanctuaryView {
           <button type="button" class="sanct-tool" data-tool="breed">${icon('breed')}<span>Pair &amp; breed</span></button>
           <button type="button" class="sanct-tool" data-tool="decor">${icon('decor')}<span>Decor</span></button>
           <button type="button" class="sanct-tool" data-tool="flora">${icon('flora')}<span>Flora</span></button>
+          <button type="button" class="sanct-tool" data-tool="jar">${icon('jar')}<span>Jar</span></button>
           <span class="sanct-hint" data-role="hint">Click water to toss treats · Click eggs to warm &amp; hatch</span>
         </div>
       </div>
@@ -1577,6 +1584,10 @@ export class SanctuaryView {
         : 'Pick two grown creatures of one species to court';
       this.renderBreedTray();
       this.trayEl.hidden = false;
+    } else if (this.tool === 'jar') {
+      hint.textContent = 'Tap a creature to carry it in the jar';
+      this.renderJarTray();
+      this.trayEl.hidden = false;
     } else if (this.tool === 'decor') {
       hint.textContent = 'Drag decor onto a glowing ledge · right-click to flip';
       this.renderDecorTray();
@@ -1590,6 +1601,14 @@ export class SanctuaryView {
     hint.classList.add('flash');
     window.clearTimeout(this.hintTimer);
     this.hintTimer = window.setTimeout(() => hint.classList.remove('flash'), 5000);
+  }
+
+  /** The Jar tool's tray (Dec 2, 2026): what the jar holds, and putting it into this tank. */
+  private renderJarTray(): void {
+    const held = this.hooks.jarLabel();
+    this.trayEl.innerHTML = held
+      ? `<span class="sanct-lure-stat">${icon('jar')} ${held}</span><button type="button" class="sanct-chip" data-act="from-jar">Put it in the tank</button>`
+      : '<div class="sanct-tray-empty">The jar is empty. Tap a creature to carry it.</div>';
   }
 
   /** The Pair & Breed tray: each courting pair and how long until its egg. */
@@ -1721,6 +1740,13 @@ export class SanctuaryView {
       }
       if (act === 'classic') {
         this.hooks.onOpenClassic(this.activeTankId);
+        return;
+      }
+      if (act === 'from-jar') {
+        this.hooks.fromJar(this.activeTankId);
+        this.syncTankContents(true);
+        this.refreshHud();
+        this.renderJarTray();
         return;
       }
       if (act === 'insp-close') {
@@ -2005,6 +2031,21 @@ export class SanctuaryView {
       }
 
       if (this.tool === 'lure') return;
+      // The Jar tool: tap a creature (not an egg) to carry it.
+      if (this.tool === 'jar') {
+        const sw = this.nearestSwimmer(x, y, this.reach(40), (q) => q.data.stage !== 'egg');
+        if (!sw) return;
+        const why = this.hooks.toJar(sw.data);
+        if (why) this.hooks.onToast(why);
+        else {
+          this.spawnPops(sw.x, sw.y - 8, 12, 0xece8df);
+          this.hooks.onSound('pickup');
+          this.syncTankContents(true);
+          this.refreshHud();
+        }
+        this.renderJarTray();
+        return;
+      }
       if (this.tool === 'scrub') {
         return;
       }

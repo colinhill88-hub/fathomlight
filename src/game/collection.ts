@@ -230,7 +230,11 @@ export function removeDecor(save: SaveData, tankId: number, index: number): bool
 }
 
 // ---- Rewards (rows, pages and requests) ----
-/** A rare egg waits at the Hatchery until it is warmed in a cradle, put in a tank or carried. */
+/**
+ * A rare egg (a reward or a Research Exchange order). Since the unified Grand Sanctuary tank
+ * (Colin, Dec 2, 2026), it goes straight into the base's tank and hatches there like a laid egg;
+ * only a base with no tank yet keeps it waiting (settleGifts moves it in once one is built).
+ */
 export function giftEgg(save: SaveData, species: SpeciesId, t: { colour: number; pattern: number; radiant?: boolean }): CreatureData {
   const egg: CreatureData = {
     id: save.nextCreatureId++,
@@ -244,8 +248,34 @@ export function giftEgg(save: SaveData, species: SpeciesId, t: { colour: number;
     make: 0,
     traits: { colour: t.colour, pattern: t.pattern, radiant: t.radiant || undefined, gen: 2 },
   };
-  (save.gifts ??= []).push(egg);
+  const tank = firstTank(save);
+  if (tank !== null) {
+    egg.tank = tank;
+    egg.from = tank;
+    save.creatures.push(egg);
+  } else (save.gifts ??= []).push(egg);
   return egg;
+}
+
+/** The base's first finished creature tank (the Grand Sanctuary tank), or null if none is built yet. */
+function firstTank(save: SaveData): number | null {
+  const t = save.pieces.find((p) => (p.kind === 'gtank' || p.kind === 'tank') && (p.progress === undefined || p.progress >= 1));
+  return t ? t.id : null;
+}
+
+/** Eggs still waiting from before (or from before a tank was built) go into the tank. Returns how many moved. */
+export function settleGifts(save: SaveData): number {
+  if (!save.gifts?.length) return 0;
+  const tank = firstTank(save);
+  if (tank === null) return 0;
+  const n = save.gifts.length;
+  for (const egg of save.gifts) {
+    egg.tank = tank;
+    egg.from ??= tank;
+    save.creatures.push(egg);
+  }
+  save.gifts = [];
+  return n;
 }
 
 export type Reward = CreatureRequest['reward'];
@@ -261,7 +291,7 @@ export function giveReward(save: SaveData, r: Reward): string {
     return 'Display aquarium plans: the Workshop can build a display refit for a Grand tank';
   }
   giftEgg(save, r.species, r);
-  return `A rare ${SPECIES[r.species].name.toLowerCase()} egg (${kindName(r.species, r.colour, r.pattern, r.radiant)}) waits at the Creature room`;
+  return `A rare ${SPECIES[r.species].name.toLowerCase()} egg (${kindName(r.species, r.colour, r.pattern, r.radiant)}) is laid in the tank`;
 }
 
 export interface BookReward {

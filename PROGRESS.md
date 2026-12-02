@@ -4,6 +4,14 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Phone fixes, the jar in the tank, rare eggs into the tank, and a quicker Petrel (Colin, Dec 2, 2026)
+
+- **No overlapping touch buttons.** The pill buttons that come and go (send the bag home, release, boots, sing) now share one row (`#touch-rail`, built at boot in main.ts), laid out right to left and wrapping upward, with the scan label stacked above it (`#touch-stack`). Checked with every touch control and label forced on at once on four phones: no overlaps (Scan and Shoot share a spot but never show together). The first-dive tip keeps clear of the Board button.
+- **The Petrel console crash on phones.** It couldn't be reproduced off the device (no errors in an emulated iPhone), so: (1) a **crash trail** (`src/dev/crashlog.ts`): the game notes what it is doing, and if the page closes without the browser saying so, the next start says what was happening, and Settings shows "Last unexpected close"; errors are kept too. (2) Less memory on phones: no background blur behind panels on touch screens, and Europa's paintings are drawn down to 1280 px on touch screens and no longer kept twice (`fitTexture`, `PHONE_MAX` in europaArt.ts).
+- **The jar in the tank's own toolbar:** a **Jar** tool. Tap a creature to carry it; the tray shows what the jar holds and **Put it in the tank** (hooks `jarLabel`, `toJar`, `fromJar`).
+- **Rare eggs go into the tank.** Bought (Research Exchange) and reward eggs went to `save.gifts`, "waiting at the Creature room", which only a Creature room could move on. Now `giftEgg` lays them straight in the Grand Sanctuary tank, where they hatch like laid eggs; with no tank yet they wait, and `settleGifts` moves them (and any waiting on older saves) in once one is built.
+- **The Petrel rebalanced** (`PETREL_STAGES` in petrel.ts): each stage takes 2 or 3 parts instead of 8 to 12 (3, 3, 3, 3, 2), each a bigger batch, so a stage needs half as much material again in total, and the whole ship takes about 17 minutes of works time instead of 65. Saves carry over (`fitPetrelParts`: the same fraction of the stage, rounded down, once; `petrel.v` = 2).
+
 ### Boosted dolphin surface breach, wreck/cave art & interior polish (Colin, Dec 1, 2026)
 
 - **Kestrel & KS-1 Submersible dolphin breach (`src/actors/diver.ts`, `src/actors/sub.ts`, `src/main.ts`):** hitting the open Earth ocean surface at high speed with boosters engaged now launches both Kestrel and KS-1 out of the water in a parabolic dolphin arc with a pitch-up launch, crest arch, and sleek head-first/nose-first dive back under the waves (with wide breach & re-entry splashes, plunge bubbles, splash sound for the sub, and extra camera sky headroom while airborne; disabled on Europa where there is an ice ceiling).

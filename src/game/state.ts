@@ -579,7 +579,7 @@ export interface SaveData {
   /** Research Exchange (Supply Buoy): Survey Credits earned by dispatching surplus raised creatures. */
   credits?: number;
   /** Beyond Earth (Nov 27, 2026): the Petrel's build (src/game/petrel.ts). Missing: not started. */
-  petrel?: { done: number; parts: number; progress: number };
+  petrel?: { done: number; parts: number; progress: number; v?: number };
   /** Beyond Earth (Nov 27, 2026): Europa (src/game/europa.ts). Missing: never been. */
   europa?: import('./europa').EuropaData;
   /** Owned Crew Quarters (BR-1) room cosmetics, shelf trinkets & enemy figurines. */
@@ -786,6 +786,7 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
               done: Math.max(0, Math.min(5, Math.floor(Number(d.petrel.done) || 0))),
               parts: Math.max(0, Math.floor(Number(d.petrel.parts) || 0)),
               progress: Math.max(0, Math.min(1, Number(d.petrel.progress) || 0)),
+              ...(d.petrel.v === 2 ? { v: 2 } : {}),
             }
           : undefined,
       europa: cleanEuropa(d.europa),
