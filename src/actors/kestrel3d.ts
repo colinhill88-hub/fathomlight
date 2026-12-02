@@ -19,7 +19,7 @@ const glbFiles = import.meta.glob<string>('../art/kestrel/kestrel3d.glb', {
   query: '?url&no-inline',
 });
 
-const CANVAS_SIZE = 256;
+const CANVAS_SIZE = 384;
 
 interface GltfNode {
   name?: string;
@@ -162,30 +162,55 @@ void main() {
   vec4 albedo = uHasTex > 0.5 ? texture(uTex, vUV) * uBaseColor : uBaseColor;
   if (albedo.a < 0.1) discard;
   vec3 N = normalize(vNorm);
-  // 3D object-space painterly gouache pigment variation & weathered brass/canvas brushwork
-  float brush = pNoise(vObjPos * 14.0) * 0.65 + pNoise(vObjPos * 34.0) * 0.35;
-  float patina = smoothstep(0.32, 0.72, brush);
-  vec3 painted = mix(albedo.rgb * vec3(0.88, 0.90, 0.92), albedo.rgb * vec3(1.09, 1.06, 0.99), patina);
+
+  // Material-aware procedural painted art layer:
+  // 1) Stretched directional gouache brushstrokes + fine canvas weave grain
+  float strokeA = pNoise(vObjPos * vec3(11.0, 22.0, 11.0));
+  float strokeB = pNoise(vObjPos * vec3(32.0, 16.0, 32.0) + 4.3);
+  float grain = pNoise(vObjPos * 68.0);
+  float brush = strokeA * 0.55 + strokeB * 0.30 + grain * 0.15;
+  float patina = smoothstep(0.28, 0.74, brush);
+
+  // Detect warm brass/gold vs teal canvas vs warm skin for tailored painted brushwork!
+  float isBrass = smoothstep(0.08, 0.28, albedo.r - albedo.b) * smoothstep(0.32, 0.65, albedo.g);
+  float isTeal = smoothstep(0.02, 0.18, albedo.g - albedo.r);
+  float isSkin = smoothstep(0.68, 0.85, albedo.r) * smoothstep(0.45, 0.72, albedo.g) * (1.0 - isTeal);
+
+  // Richer hand-painted pigment shift (verdigris patina in brass crevices, woven highlights on canvas)
+  vec3 coolPigment = mix(albedo.rgb * vec3(0.84, 0.88, 0.90), albedo.rgb * vec3(0.62, 0.78, 0.72), isBrass * 0.45);
+  vec3 warmPigment = mix(albedo.rgb * vec3(1.10, 1.06, 0.98), albedo.rgb * vec3(1.18, 1.12, 0.92), isBrass * 0.65);
+  vec3 painted = mix(coolPigment, warmPigment, patina);
+  // Subtle canvas cross-weave texture on teal suit fabric
+  float weave = (sin(vObjPos.x * 165.0) * sin(vObjPos.y * 165.0)) * 0.032 * isTeal;
+  painted += vec3(weave);
+
   // Warm sunlit top-right key light + cool ocean turquoise bounce from below
   vec3 L = normalize(vec3(0.40, 0.76, 0.58));
   float ndl = dot(N, L);
-  // Soft painterly 3-tone watercolor wrap shading with subtle warm-cool shadow shift
-  float wrap = ndl * 0.5 + 0.5 + (brush - 0.5) * 0.08;
-  float band = smoothstep(0.20, 0.36, wrap) * 0.44 + smoothstep(0.56, 0.76, wrap) * 0.34 + 0.30;
-  vec3 shadowCol = vec3(0.33, 0.49, 0.55);
+  // Soft painterly 3-tone watercolor wrap shading (warmer subsurface lift on skin/face!)
+  float wrap = ndl * 0.5 + 0.5 + (brush - 0.5) * 0.10;
+  float band = smoothstep(0.18, 0.35, wrap) * 0.44 + smoothstep(0.54, 0.74, wrap) * 0.34 + 0.32;
+  vec3 shadowCol = mix(vec3(0.32, 0.48, 0.54), vec3(0.76, 0.58, 0.52), isSkin * 0.75);
   vec3 midCol = vec3(0.96, 0.96, 0.92);
-  vec3 hiCol = vec3(1.12, 1.06, 0.94);
-  vec3 lightCol = mix(shadowCol, mix(midCol, hiCol, smoothstep(0.62, 0.92, wrap)), band);
-  // Subtle warm painted specular glint on brass/metal highlights
+  vec3 hiCol = vec3(1.13, 1.07, 0.95);
+  vec3 lightCol = mix(shadowCol, mix(midCol, hiCol, smoothstep(0.60, 0.90, wrap)), band);
+
+  // Warm painted specular brush highlight (brighter on brass/gold helmet & buckles!)
   vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
-  float spec = pow(max(0.0, dot(N, H)), 18.0) * 0.18 * patina;
+  float spec = pow(max(0.0, dot(N, H)), mix(14.0, 26.0, isBrass)) * mix(0.12, 0.42, isBrass) * patina;
   // Cool sea-floor bounce on undersides
   float bounce = max(0.0, -N.y) * 0.20;
   lightCol += vec3(0.18, 0.50, 0.52) * bounce;
-  // Soft Fresnel watercolor rim highlight along the silhouette
+
+  // Storybook inner ink-edge contour + Fresnel watercolor rim light
   vec3 V = vec3(0.0, 0.0, 1.0);
-  float rim = pow(1.0 - max(0.0, dot(N, V)), 2.7) * 0.24;
-  vec3 col = painted * lightCol + vec3(1.0, 0.95, 0.80) * spec + vec3(0.76, 0.94, 0.92) * rim + uEmissive;
+  float ndv = max(0.0, dot(N, V));
+  float innerInk = smoothstep(0.14, 0.34, ndv);
+  float rim = pow(1.0 - ndv, 2.7) * 0.24 * innerInk;
+  vec3 col = painted * lightCol + vec3(1.0, 0.94, 0.78) * spec + vec3(0.76, 0.94, 0.92) * rim + uEmissive;
+  // Subtle hand-inked crevice/edge darkening along grazing angles (never muddy on emissives)
+  float isGlow = clamp(length(uEmissive) * 2.0, 0.0, 1.0);
+  col = mix(col * vec3(0.45, 0.52, 0.54), col, mix(innerInk, 1.0, isGlow));
   fragColor = vec4(col, albedo.a);
 }
 `;

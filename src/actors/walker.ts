@@ -655,7 +655,6 @@ export class Walker {
   private lastVx = 0;
   private lastHipY = 0;
   private readonly model3d: Kestrel3D | null = null;
-  private walk3dPhase = 0;
   private lastHipV = 0;
   private blendPending = false;
   private started = false;
@@ -1248,21 +1247,23 @@ export class Walker {
       this.rig.visible = false;
       this.lens.visible = false;
       this.model3d.sprite.visible = true;
-      const moveAmt = mode === 'climb'
-        ? clamp(Math.abs(this.vy) / 90, 0, 1)
-        : clamp(Math.abs(this.vx) / 140, 0, 1);
-      this.walk3dPhase += dt * (mode === 'climb' ? 7.5 * moveAmt : (2.2 + 7.2 * moveAmt));
+      // Lock 3D stride & climb phases 1:1 to Walker's exact footfall & ladder-rung audio cycles!
+      const isClimb = mode === 'climb';
+      const syncedPhase = isClimb
+        ? (-this.y / CLIMB_STRIDE) * Math.PI * 2
+        : this.phase * Math.PI * 2 - Math.PI * 0.5;
+      const moveAmt = isClimb ? this.climbMove : this.walkAmt;
       this.model3d.render(dt, {
-        mode: mode === 'climb' ? 'climb' : 'walk',
+        mode: isClimb ? 'climb' : 'walk',
         face: this.face,
         pitch: this.lean.x,
         swimBlend: moveAmt,
-        kick: this.walk3dPhase,
+        kick: syncedPhase,
         heave: this.heave,
         surfaced: false,
         kit: this.kit,
       });
-      const base = 138 / 256;
+      const base = 138 / 384;
       const vxScale = Math.abs(this.view.scale.x) < 0.05 ? 0.05 * Math.sign(this.view.scale.x || 1) : this.view.scale.x;
       this.model3d.sprite.scale.set(base / vxScale, base);
       this.model3d.sprite.position.set(0, -41 + this.hipDrop.x * 0.45);

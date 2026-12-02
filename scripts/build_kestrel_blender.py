@@ -204,9 +204,15 @@ def build_kestrel():
     torso_parts.append(add_sphere("Chest", (0, 0, 0.96), (0.248, 0.172, 0.228), m_suit, segs=22, rings=14))
     torso_parts.append(add_sphere("Waist", (0, 0, 0.78), (0.208, 0.150, 0.142), m_suit, segs=20, rings=12))
     torso_parts.append(add_sphere("Pelvis", (0, 0, 0.65), (0.212, 0.154, 0.128), m_suit, segs=20, rings=12))
-    # Tailored center front canvas zipper placket & waist seam fold
+    # Tailored center front canvas zipper placket, chest pocket & waist seam fold
     torso_parts.append(add_rounded_box("FrontPlacket", (0, -0.168, 0.89), (0.036, 0.018, 0.30), m_suit_fold, bevel_width=0.005))
     torso_parts.append(add_rounded_box("CenterSeam", (0, -0.174, 0.89), (0.008, 0.012, 0.29), m_suit_seam, bevel_width=0.002))
+    # Stitched chest pocket with buttoned flap on left chest
+    torso_parts.append(add_rounded_box("ChestPocket", (-0.072, -0.174, 0.875), (0.054, 0.016, 0.064), m_suit_fold, bevel_width=0.005))
+    torso_parts.append(add_rounded_box("ChestPocketFlap", (-0.072, -0.178, 0.902), (0.058, 0.018, 0.020), m_suit_seam, bevel_width=0.004))
+    torso_parts.append(add_sphere("ChestPocketBtn", (-0.072, -0.187, 0.895), (0.007, 0.006, 0.007), m_brass_hi, segs=8, rings=6))
+    # Brass carabiner clip hanging from right belt loop
+    torso_parts.append(add_torus("BeltClip", (0.178, -0.125, 0.695), 0.018, 0.005, m_brass_hi, maj_seg=12, min_seg=6, rot=(0.2, 0.4, 0)))
     # Round brass regulator port on chest + coiled rubber breathing hose over left shoulder
     torso_parts.append(add_cylinder("RegPort", (0.075, -0.175, 1.005), 0.028, 0.024, m_brass_hi, verts=14, rot=(math.pi / 2, 0, 0)))
     torso_parts.append(add_cylinder("RegCenter", (0.075, -0.188, 1.005), 0.014, 0.012, m_brass_dark, verts=12, rot=(math.pi / 2, 0, 0)))
@@ -307,15 +313,19 @@ def build_kestrel():
         head_parts.append(add_sphere(f"HairTuft_{i}", (bx, by, bz), bsc, bmat, segs=10, rings=8, rot=brot))
     head_parts.append(add_sphere("GlassShine", (-0.092, -0.178, 1.488), (0.030, 0.008, 0.011), m_glass_glint, segs=8, rings=6, rot=(0, 0.55, 0.15)))
 
-    # Side ear-viewports with 3-bar brass grilles + ribbed top forehead lamp
+    # Side ear-viewports with 3-bar brass grilles, crown rib, exhaust valve, & ribbed top forehead lamp
+    head_parts.append(add_torus("HelmetCrownRib", (0, 0.055, 1.405), 0.236, 0.014, m_brass_hi, maj_seg=22, min_seg=6, rot=(0, math.pi / 2, 0), scale=(1.0, 0.92, 1.04)))
+    head_parts.append(add_cylinder("ExhaustValve", (0.195, -0.075, 1.275), 0.024, 0.034, m_brass_hi, verts=12, rot=(0, math.pi / 2, -0.35)))
+    head_parts.append(add_torus("ExhaustRim", (0.212, -0.082, 1.275), 0.020, 0.006, m_brass_dark, maj_seg=12, min_seg=6, rot=(0, math.pi / 2, -0.35)))
     for sx in (-1, 1):
         head_parts.append(add_torus(f"SideBezel_{sx}", (sx * 0.238, 0.03, 1.39), 0.066, 0.019, m_brass_hi, maj_seg=18, min_seg=8, rot=(0, math.pi / 2, 0)))
         head_parts.append(add_cylinder(f"SideBarV_{sx}", (sx * 0.252, 0.03, 1.39), 0.008, 0.125, m_brass_dark, verts=8))
         head_parts.append(add_cylinder(f"SideBarH_{sx}", (sx * 0.252, 0.03, 1.39), 0.008, 0.125, m_brass_dark, verts=8, rot=(math.pi / 2, 0, 0)))
         head_parts.append(add_sphere(f"SideBoss_{sx}", (sx * 0.256, 0.03, 1.39), (0.016, 0.016, 0.016), m_brass_hi, segs=8, rings=6))
-    head_parts.append(add_cylinder("TopLampBase", (0, -0.045, 1.63), 0.046, 0.072, m_brass_hi, verts=16, rot=(0.28, 0, 0)))
-    head_parts.append(add_torus("TopLampRim", (0, -0.074, 1.636), 0.038, 0.010, m_brass_dark, maj_seg=16, min_seg=6, rot=(math.pi / 2 + 0.28, 0, 0)))
-    head_parts.append(add_sphere("TopLampBulb", (0, -0.082, 1.638), (0.032, 0.022, 0.032), m_lamp, segs=12, rings=8))
+    head_parts.append(add_cylinder("TopLampBase", (0, -0.045, 1.63), 0.048, 0.074, m_brass_hi, verts=16, rot=(0.28, 0, 0)))
+    head_parts.append(add_torus("TopLampHood", (0, -0.062, 1.634), 0.044, 0.010, m_brass_dark, maj_seg=16, min_seg=6, rot=(math.pi / 2 + 0.28, 0, 0)))
+    head_parts.append(add_torus("TopLampRim", (0, -0.076, 1.637), 0.038, 0.009, m_brass_hi, maj_seg=16, min_seg=6, rot=(math.pi / 2 + 0.28, 0, 0)))
+    head_parts.append(add_sphere("TopLampBulb", (0, -0.084, 1.638), (0.032, 0.022, 0.032), m_lamp, segs=12, rings=8))
 
     head_obj = join_with_pivot("Head", head_parts, head_pivot)
 
@@ -331,12 +341,21 @@ def build_kestrel():
         ha = (s * 0.402, -0.064, 0.58)
 
         upper_parts = add_capsule(f"Arm{side_name}_Upper", sh, el, 0.086, 0.070, m_suit, segs=16)
+        # Round expedition brass-trimmed shoulder patch on left arm
+        if side_name == "L":
+            upper_parts.append(add_cylinder("ShoulderPatch", (-0.335, -0.008, 0.96), 0.036, 0.012, m_brass_dark, verts=14, rot=(0, math.pi / 2 - 0.32, 0)))
+            upper_parts.append(add_cylinder("ShoulderPatchIn", (-0.340, -0.008, 0.96), 0.026, 0.010, m_brass_hi, verts=14, rot=(0, math.pi / 2 - 0.32, 0)))
         upper_obj = join_with_pivot(f"Arm{side_name}", upper_parts, sh)
 
         fore_parts = []
         fore_parts.append(add_torus(f"Fore{side_name}_ElbowFold", el, 0.068, 0.011, m_suit_fold, maj_seg=16, min_seg=6, rot=(-0.12, -s * 0.26, 0)))
         fore_parts.extend(add_capsule(f"Fore{side_name}_Fore", el, mid_fore, 0.068, 0.060, m_suit, segs=16))
         fore_parts.append(add_torus(f"Fore{side_name}_SleeveRoll", mid_fore, 0.066, 0.013, m_suit_fold, maj_seg=16, min_seg=6, rot=(-0.16, -s * 0.26, 0)))
+        # Brass Dive Watch / Depth Gauge strapped to left wrist!
+        if side_name == "L":
+            fore_parts.append(add_torus("WatchStrap", (-0.365, -0.040, 0.71), 0.068, 0.010, m_leather_dk, maj_seg=14, min_seg=6, rot=(-0.16, 0.26, 0)))
+            fore_parts.append(add_cylinder("WatchCase", (-0.422, -0.045, 0.71), 0.026, 0.016, m_brass_hi, verts=12, rot=(0, math.pi / 2 - 0.26, 0)))
+            fore_parts.append(add_cylinder("WatchDial", (-0.430, -0.045, 0.71), 0.019, 0.008, m_jar_glass, verts=12, rot=(0, math.pi / 2 - 0.26, 0)))
         # Flared terracotta waterproof rubber gauntlet cuff & sculpted 5-finger hand
         fore_parts.extend(add_capsule(f"Fore{side_name}_Cuff", mid_fore, wr, 0.074, 0.060, m_glove, segs=16))
         fore_parts.append(add_torus(f"Fore{side_name}_CuffRim", mid_fore, 0.072, 0.012, m_glove_cuff, maj_seg=16, min_seg=6, rot=(-0.16, -s * 0.26, 0)))
@@ -386,36 +405,46 @@ def build_kestrel():
             add_rounded_box(
                 f"Fin{side_name}_Flipper",
                 (s * 0.134, -0.148, -0.062),
-                (0.162, 0.024, 0.275),
+                (0.168, 0.022, 0.285),
                 m_fin,
                 rot=(-0.48, 0.0, 0.0),
                 bevel_width=0.008,
             ),
+            # Sculpted heavy-duty scuba fin hydro-channels & flared trailing edge!
+            add_rounded_box(
+                f"Fin{side_name}_FlipperTip",
+                (s * 0.134, -0.205, -0.170),
+                (0.192, 0.018, 0.068),
+                m_fin,
+                rot=(-0.48, 0.0, 0.0),
+                bevel_width=0.006,
+            ),
             add_rounded_box(
                 f"Fin{side_name}_FinCenterRib",
                 (s * 0.134, -0.142, -0.052),
-                (0.022, 0.030, 0.220),
+                (0.022, 0.030, 0.230),
                 m_brass_dark,
                 rot=(-0.48, 0.0, 0.0),
                 bevel_width=0.005,
             ),
         ]
-        for rx in (-0.072, 0.072):
+        for rx in (-0.076, 0.076):
             fin_parts.append(add_rounded_box(
                 f"Fin{side_name}_FinRib_{rx}",
-                (s * 0.134 + rx, -0.145, -0.056),
-                (0.018, 0.028, 0.240),
+                (s * 0.134 + rx, -0.148, -0.060),
+                (0.020, 0.030, 0.265),
                 m_brass,
                 rot=(-0.48, 0.0, 0.0),
                 bevel_width=0.005,
             ))
         join_with_pivot(f"Gear_Fin{side_name}", fin_parts, (s * 0.134, 0.005, 0.14), parent=shin_objs[side_name])
 
-        # Walk-only flat-soled brass-toed diving boot (indoors & when Mag-Boots engaged)
+        # Walk-only flat-soled brass-toed diving boot with heavy treaded sole & brass heel guard
         boot_parts = [
             add_sphere(f"Boot{side_name}_WalkFoot", (s * 0.134, -0.048, 0.058), (0.080, 0.118, 0.060), m_boot, segs=14, rings=10),
             add_sphere(f"Boot{side_name}_WalkToe", (s * 0.134, -0.115, 0.052), (0.068, 0.058, 0.048), m_brass, segs=12, rings=8),
-            add_rounded_box(f"Boot{side_name}_WalkSole", (s * 0.134, -0.052, 0.016), (0.148, 0.238, 0.032), m_brass_dark, bevel_width=0.008),
+            add_rounded_box(f"Boot{side_name}_WalkSole", (s * 0.134, -0.052, 0.016), (0.150, 0.242, 0.032), m_brass_dark, bevel_width=0.008),
+            add_rounded_box(f"Boot{side_name}_WalkHeel", (s * 0.134, 0.042, 0.042), (0.144, 0.055, 0.050), m_brass, bevel_width=0.008),
             add_rounded_box(f"Boot{side_name}_WalkStrap", (s * 0.134, -0.082, 0.088), (0.146, 0.032, 0.022), m_leather_dk, bevel_width=0.005),
         ]
         join_with_pivot(f"Gear_WalkBoot{side_name}", boot_parts, knee, parent=shin_objs[side_name])

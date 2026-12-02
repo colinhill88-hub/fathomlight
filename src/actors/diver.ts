@@ -2248,7 +2248,7 @@ export class Diver {
         kit: this.kit,
       });
       // Neutralize view.scale.x mirroring on the 3D sprite so 3D yaw handles the entire turnaround cleanly.
-      const base = 112 / 256;
+      const base = 112 / 384;
       const vxScale = Math.abs(this.view.scale.x) < 0.05 ? 0.05 * Math.sign(this.view.scale.x || 1) : this.view.scale.x;
       this.model3d.sprite.scale.set(base / vxScale, base);
     } else if (this.model3d) {
