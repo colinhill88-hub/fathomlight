@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { mulberry32 } from '../rng';
 import { waterColor } from '../fx/shared';
+import { baseWaveHeight, type SurfaceMotion } from '../fx/surfaceMotion';
 import type { WorldArt } from '../art/worldArt';
 import { BASIN_EAST, BASIN_WEST, FOREST, WRECK_SHELF, groundY, smooth } from '../world/terrain';
 
@@ -255,15 +256,28 @@ export class ZoneBackdrop {
   }
 
   /** Camera centre in world units, zoom = CSS px per world unit. Returns painted landscape coverage (0..1). */
-  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number): number {
+  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, time = 0, surfaceMotion?: SurfaceMotion): number {
     const ox = camCX * PARALLAX;
     const oy = REF_DEPTH + (camCY - REF_DEPTH) * PARALLAX;
     const fog = waterColor(camCY + 80);
     if (this.landscapeView && this.waterline) {
-      // Keep plate silhouettes under the water shader's animated surface.
-      const surface = cssH / 2 + (9 - camCY) * zoom;
-      if (surface > 0) {
-        this.waterline.clear().rect(0, surface, cssW, Math.max(0, cssH - surface)).fill(0xffffff);
+      // Follow the exact live wave surface (including wind swells and splash impacts) so there is never a flat line under waves.
+      const baseSurface = cssH / 2 + (0 - camCY) * zoom;
+      if (baseSurface > -80 * zoom) {
+        const g = this.waterline.clear();
+        const step = Math.max(12, Math.round(cssW / 72));
+        const wx0 = camCX - cssW / (2 * zoom);
+        const yAt = (sx: number) => {
+          const wx = wx0 + sx / zoom;
+          const wy = surfaceMotion ? surfaceMotion.height(wx, time) : baseWaveHeight(wx, time);
+          return cssH / 2 + (wy - camCY) * zoom;
+        };
+        g.moveTo(0, cssH);
+        g.lineTo(0, yAt(0));
+        for (let sx = step; sx < cssW; sx += step) g.lineTo(sx, yAt(sx));
+        g.lineTo(cssW, yAt(cssW));
+        g.lineTo(cssW, cssH);
+        g.closePath().fill(0xffffff);
         if (!this.landscapeView.mask) this.landscapeView.mask = this.waterline;
       } else if (this.landscapeView.mask) {
         this.landscapeView.mask = null;

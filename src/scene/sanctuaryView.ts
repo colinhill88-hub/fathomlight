@@ -259,7 +259,9 @@ export class SanctuaryView {
     private readonly hooks: SanctuaryHooks,
   ) {
     this.view.visible = false;
-    this.fishGlow.blendMode = 'add';
+    // 'screen' blend saturates softly instead of clipping to harsh white-out flashes when 35+ glowing creatures overlap!
+    this.fishGlow.blendMode = 'screen';
+    this.fishGlow.alpha = 0.45;
     this.view.addChild(
       this.bgLayer,
       this.midDepthLayer,
@@ -914,13 +916,18 @@ export class SanctuaryView {
         feeding: 0,
       });
     }
-    // Stable depth-lane layering (back-to-front) so 35+ overlapping creatures read as calm 3D depth with zero z-flashing.
+    // Stable depth-lane layering (back-to-front): interleave each creature's body + emissive
+    // together inside fishLayer so foreground fish (like Puffcaps) cleanly occlude background
+    // fish AND their glowing spots/lures with zero bleed-through or flashing!
     nextSwimmers.sort((a, b) => a.z - b.z);
+    const crowdGlow = Math.max(0.30, Math.min(1, 14 / Math.max(1, nextSwimmers.length)));
     for (const sw of nextSwimmers) {
-      this.fishLayer.addChild(sw.critter.view);
-      this.fishEmissive.addChild(sw.critter.emissive);
+      this.fishLayer.addChild(sw.critter.view, sw.critter.emissive);
       this.fishGlow.addChild(sw.critter.glow);
-      sw.critter.view.alpha = 0.84 + sw.z * 0.16;
+      const laneAlpha = 0.86 + sw.z * 0.14;
+      sw.critter.view.alpha = laneAlpha;
+      sw.critter.emissive.alpha = laneAlpha;
+      sw.critter.glow.alpha = crowdGlow * (0.55 + sw.z * 0.45);
     }
     for (const stale of existing.values()) {
       stale.critter.view.destroy({ children: true });

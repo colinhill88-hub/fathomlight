@@ -5171,7 +5171,7 @@ async function boot(): Promise<void> {
     const shallowsCover = shallowsBackdrop ? shallowsBackdrop.update(camCX, camCY, zoom, cssW, cssH) : 0;
     zoneBackdrop.view.visible = fx.zones;
     zoneBackdrop.view.alpha = preset.zoneAlpha;
-    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH) : 0;
+    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion) : 0;
     backdrop.view.alpha = Math.max(0, 1 - Math.max(shallowsCover, zoneCover) * 0.92);
     water.setShimmer(fx.shimmer ? preset.shimmer : 0);
     // Near foreground kelp goes soft (Ultra); nothing to blur once it has faded away.

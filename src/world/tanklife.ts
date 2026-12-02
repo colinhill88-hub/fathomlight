@@ -386,9 +386,15 @@ export class TankLife {
         v.swimmers.set(c.id, s);
       }
       // Colin (after Session B): back ones first, so the front ones swim in front of them.
+      // Scale down per-creature glow halos gently in crowded tanks so overlapping puffcaps/fish never flash white.
       const at = v.root.getChildIndex(v.murk);
       const order = [...v.swimmers.values()].sort((a, b) => b.z - a.z);
-      for (const sw of order) v.root.setChildIndex(sw.critter.view, Math.min(at, v.root.children.length - 1));
+      const crowdGlow = Math.max(0.28, Math.min(1, 12 / Math.max(1, order.length)));
+      for (const sw of order) {
+        v.root.setChildIndex(sw.critter.view, Math.min(at, v.root.children.length - 1));
+        sw.critter.glow.alpha = crowdGlow * (1 - sw.z * 0.45);
+        sw.critter.emissive.alpha = 0.72 + (1 - sw.z) * 0.28;
+      }
       // Glass goes on top of everything in the tank.
       v.root.addChild(v.glass);
     }
