@@ -129,6 +129,8 @@ export class Critter {
   /** Where the creature is pointing (1 right, -1 left). */
   face = 1;
   private faceAnim = 1;
+  private turnCooldown = 0;
+  private smoothRot = 0;
   private phase: number;
   private parts: Record<string, Graphics> = {};
   private body = new Container();
@@ -742,14 +744,27 @@ export class Critter {
     // Phase 22: a tiny or giant one is drawn smaller or bigger (eggs are eggs).
     const s = this.baseScale() * (pose.size ?? 1) * (this.stage !== 'egg' && this.traits.size ? SIZE_SCALE[this.traits.size] : 1);
     const sp = Math.hypot(vx, vy);
-    if (vx > 6) this.face = 1;
-    else if (vx < -6) this.face = -1;
-    this.faceAnim += (this.face - this.faceAnim) * Math.min(1, dt * 6);
-    const fx = Math.abs(this.faceAnim) < 0.1 ? 0.1 * this.face : this.faceAnim;
+    // Turn hysteresis + cooldown: commit to reversing only on intentional horizontal speed,
+    // preventing jitter-flipping when many creatures cruise or slow near targets.
+    if (this.turnCooldown > 0) this.turnCooldown = Math.max(0, this.turnCooldown - dt);
+    const turnThresh = 12;
+    if (this.turnCooldown <= 0) {
+      if (vx > turnThresh && this.face !== 1) {
+        this.face = 1;
+        this.turnCooldown = 0.85;
+      } else if (vx < -turnThresh && this.face !== -1) {
+        this.face = -1;
+        this.turnCooldown = 0.85;
+      }
+    }
+    // Smooth 3D-like banking turn (~0.45s eased squash-through instead of a harsh 2D snap-flip).
+    this.faceAnim += (this.face - this.faceAnim) * Math.min(1, dt * 3.2);
+    const fx = Math.abs(this.faceAnim) < 0.06 ? 0.06 * this.face : this.faceAnim;
+    const bankDip = 1 - (1 - Math.abs(this.faceAnim)) * 0.05;
     let rot = 0;
     let bob = 0;
     let sx = s;
-    let sy = s;
+    let sy = s * bankDip;
     if (this.stage === 'egg') {
       // Eggs only pulse gently.
       sy = s * (1 + Math.sin(t * 1.5) * 0.02);
@@ -935,11 +950,12 @@ export class Critter {
         m.scale.set(bp.scaleX, bp.scaleY);
       }
     }
-    if (this.traits.radiant && this.stage !== 'egg') this.parts.halo.alpha = Math.min(1, this.parts.halo.alpha * 1.35);
+    this.smoothRot += (rot - this.smoothRot) * Math.min(1, dt * 5.2);
+    if (this.traits.radiant && this.stage !== 'egg') this.parts.halo.alpha = Math.min(0.85, this.parts.halo.alpha * 1.15);
     for (const c of [this.view, this.emissive, this.glow]) {
       c.position.set(x, y + bob);
       c.scale.set(sx * (this.stage === 'egg' ? 1 : fx), sy);
-      c.rotation = rot;
+      c.rotation = this.smoothRot;
     }
   }
 

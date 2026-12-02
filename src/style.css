@@ -2112,7 +2112,7 @@ body.docking #petrel-bar {
   flex-direction: column;
   gap: 5px;
   min-width: 228px;
-  max-width: min(320px, calc(100vw - 260px));
+  max-width: min(440px, calc(100vw - 240px));
   padding: 7px 11px 8px;
   border-radius: 11px;
   background: var(--ui-bg);
@@ -2208,9 +2208,9 @@ body.docking #petrel-bar {
 #petrel-bar .pb-note {
   font-size: 10.5px;
   color: rgba(235, 240, 236, 0.8);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.35;
 }
 
 #petrel-bar.stalled .pb-note {

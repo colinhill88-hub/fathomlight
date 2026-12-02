@@ -1091,11 +1091,11 @@ export class Walker {
       this.faceWas = this.face;
       this.turnT = 1;
     }
-    this.turnT = Math.max(0, this.turnT - dt * 3);
-    this.faceS.step(this.face, 17, 1, dt);
+    this.turnT = Math.max(0, this.turnT - dt * 2.2);
+    this.faceS.step(this.face, 9.0, 1, dt);
     const fa = this.faceS.x;
-    // Never thinner than about a third: a person turning shows their front, not an edge.
-    const minTurnWidth = this.compact ? 0.64 : 0.3;
+    // Smooth eased pivot through center instead of popping instantaneously from +0.64 to -0.64.
+    const minTurnWidth = 0.14;
     const sx = Math.abs(fa) < minTurnWidth ? (fa < 0 ? -minTurnWidth : minTurnWidth) : fa;
     this.view.scale.x = sx;
     this.view.position.set(this.x, this.y);

@@ -574,18 +574,23 @@ export class TankLife {
         s.retarget = 0.5;
       } else if (s.rising) {
         // Keep heading up until it breaks the surface.
-      } else if (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 8 * this.k) {
-        s.tx = b.x + pad + Math.random() * (b.w - pad * 2);
+      } else if (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 10 * this.k) {
+        // Choose long horizontal sweeps across the tank so creatures cruise gracefully instead of flipping back and forth.
+        let candX = b.x + pad + Math.random() * (b.w - pad * 2);
+        for (let tries = 0; tries < 4 && Math.abs(candX - s.x) < (b.w - pad * 2) * 0.38; tries++) {
+          candX = b.x + pad + Math.random() * (b.w - pad * 2);
+        }
+        s.tx = candX;
         // Puffcaps drift high, rays keep low, glowfins swim the middle;
         // crabs walk the floor and shrimp keep low-to-middle (milestone 7).
         // Phase 22: kiln eels keep low among the gravel; chime seahorses hang in the middle, by the grass.
         const lo = sp === 'crab' || sp === 'snail' ? 0.9 : sp === 'ray' ? 0.7 : sp === 'eel' ? 0.7 : sp === 'horse' ? 0.4 : sp === 'puffcap' ? 0.2 : sp === 'shrimp' ? 0.45 : 0.3;
         const hi = sp === 'crab' || sp === 'snail' ? 0.9 : sp === 'ray' ? 0.85 : sp === 'eel' ? 0.9 : sp === 'horse' ? 0.7 : sp === 'puffcap' ? 0.55 : sp === 'shrimp' ? 0.8 : 0.75;
         s.ty = b.y + b.h * (lo + Math.random() * (hi - lo));
-        s.retarget = 2 + Math.random() * 4;
-        if (sp === 'ray' && Math.random() < 0.3) s.rest = 2 + Math.random() * 3;
+        s.retarget = 4.5 + Math.random() * 5.5;
+        if (sp === 'ray' && Math.random() < 0.3) s.rest = 2.5 + Math.random() * 3.5;
       }
-      let speed = (sp === 'puffcap' ? 12 : sp === 'crab' ? 16 : sp === 'snail' ? 7 : sp === 'horse' ? 9 : sp === 'eel' ? 24 : 30) * this.k * (0.5 + vig * 0.5) * (1 - sick * 0.6);
+      let speed = (sp === 'puffcap' ? 11 : sp === 'crab' ? 14 : sp === 'snail' ? 7 : sp === 'horse' ? 9 : sp === 'eel' ? 20 : 24) * this.k * (0.5 + vig * 0.5) * (1 - sick * 0.6);
       let ax = s.tx - s.x;
       let ay = s.ty - s.y;
       if (s.rest > 0 && !flake) {
@@ -594,15 +599,14 @@ export class TankLife {
         ay = b.y + b.h - 12 * this.k - s.y;
         speed = 8 * this.k;
       }
-      if (flake) speed *= s.treat ? 2.2 : 1.6;
-      // Phase 21: content creatures are playful (quicker, little loops); unhappy ones sluggish.
-      speed *= 0.65 + 0.6 * s.mood;
+      if (flake) speed *= s.treat ? 2.0 : 1.5;
+      // Phase 21: content creatures glide smoothly with a gentle vertical wave (never tight reversing circles).
+      speed *= 0.72 + 0.38 * s.mood;
       if (s.mood >= 0.85 && !flake && s.rest <= 0) {
-        ax += Math.cos(time * 2.4 + c.id) * 26 * this.k;
-        ay += Math.sin(time * 2.4 + c.id) * 18 * this.k;
+        ay += Math.sin(time * 0.85 + c.id) * 9 * this.k;
       }
       const l = Math.hypot(ax, ay) || 1;
-      const k = 1 - Math.exp(-2 * dt);
+      const k = 1 - Math.exp(-1.4 * dt);
       s.vx += ((ax / l) * speed - s.vx) * k;
       s.vy += ((ay / l) * speed * 0.7 - s.vy) * k;
       // Sick ones sink towards the floor.

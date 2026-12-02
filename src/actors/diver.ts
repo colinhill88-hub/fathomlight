@@ -1202,6 +1202,7 @@ export class Diver {
   visualTarget: { id: string; x: number; y: number } | null = null;
   visualCurrent = 0;
   private face = 1; // 1 right, -1 left
+  private faceCooldown = 0;
   /** The facing mirror (a critically damped spring) and the body's angle. */
   private faceS = new Spring(1);
   private pitchS = new Spring(0);
@@ -2108,14 +2109,20 @@ export class Diver {
     const speed = Math.hypot(this.vx, this.vy);
     const input = this.surfaced || this.working ? 0 : Math.min(1, Math.hypot(moveX, moveY));
 
-    // Facing. Turning around starts a short "coming round" envelope.
+    // Facing. Turning around starts a smooth weighted "coming round" arc with brief hysteresis.
+    if (this.faceCooldown > 0) this.faceCooldown = Math.max(0, this.faceCooldown - dt);
     const prevFace = this.face;
-    if (this.vx > 25) this.face = 1;
-    else if (this.vx < -25) this.face = -1;
-    if (this.face !== prevFace) this.turn = 1;
-    this.turn = Math.max(0, this.turn - dt * 1.6);
-    // A critically damped spring: the turn eases in and out instead of starting at full speed.
-    this.faceS.step(this.face, 13, 1, dt);
+    if (this.faceCooldown <= 0) {
+      if (this.vx > 28 && this.face !== 1) this.face = 1;
+      else if (this.vx < -28 && this.face !== -1) this.face = -1;
+    }
+    if (this.face !== prevFace) {
+      this.turn = 1;
+      this.faceCooldown = 0.22;
+    }
+    this.turn = Math.max(0, this.turn - dt * 1.4);
+    // A weighted critically damped spring (~0.38 s underwater banking turn, never a harsh snap).
+    this.faceS.step(this.face, 6.2, 1, dt);
 
     // Effort and boost, smoothed: kicks build up as the diver gets going and
     // die away slowly after letting go, so the diver glides to a stop.
@@ -2223,7 +2230,9 @@ export class Diver {
     this.chest!.scale.y = 1 + this.heave * 0.025;
     this.helmet.rotation = flex * 0.42 - motion.relief * 0.14 - motion.trim * 0.16;
     this.helmet.position.set((this.compact ? 52 : 57) - motion.brake * 2.5 + motion.reach * 1.5, 16 + flex * 8 - motion.relief * 1.8);
-    this.view.scale.x = Math.sign(this.view.scale.x) * Math.max(this.compact ? 0.47 : 0.26, Math.abs(this.view.scale.x));
+    this.view.scale.x = Math.sign(this.view.scale.x) * Math.max(0.10, Math.abs(this.view.scale.x));
+    const bankDip = 1 - (1 - Math.min(1, Math.abs(this.faceS.x))) * 0.04;
+    this.body.scale.y *= bankDip;
     this.body.y += Math.sin(this.time * 1.65) * 1.8 * (1 - motion.travel) + Math.sin(motion.stroke * 2 - 0.5) * (1.4 * motion.travel) - motion.relief * 2;
     // Slight natural head-up hover tilt (-12°) flattening cleanly into a streamlined horizontal glide while swimming.
     const hoverTilt = !this.surfaced && !this.breaching ? -0.20 * (1 - motion.travel) : 0;

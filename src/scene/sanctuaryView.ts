@@ -903,16 +903,24 @@ export class SanctuaryView {
         critter,
         x,
         y,
-        vx: (Math.random() - 0.5) * 30,
+        vx: (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 18),
         vy: 0,
         tx: x,
         ty: y,
-        retarget: 1 + Math.random() * 4,
+        retarget: 2.5 + Math.random() * 6,
         z,
         phase: c.id * 1.93,
         notice: 0,
         feeding: 0,
       });
+    }
+    // Stable depth-lane layering (back-to-front) so 35+ overlapping creatures read as calm 3D depth with zero z-flashing.
+    nextSwimmers.sort((a, b) => a.z - b.z);
+    for (const sw of nextSwimmers) {
+      this.fishLayer.addChild(sw.critter.view);
+      this.emissiveLayer.addChild(sw.critter.emissive);
+      this.glowLayer.addChild(sw.critter.glow);
+      sw.critter.view.alpha = 0.84 + sw.z * 0.16;
     }
     for (const stale of existing.values()) {
       stale.critter.view.destroy({ children: true });
@@ -1182,15 +1190,16 @@ export class SanctuaryView {
       } else if (this.pointer.active && this.tool === 'play') {
         // 2. Gentle "Tap the Glass" cursor curiosity!
         const pd = Math.hypot(this.pointer.x - s.x, this.pointer.y - s.y);
-        if (pd < 230 && pd > 55) {
-          curious = 1 - pd / 230;
-          s.notice = Math.min(1, s.notice + dt * 3);
+        if (pd < 200 && pd > 70) {
+          curious = (1 - pd / 200) * 0.7;
+          s.notice = Math.min(1, s.notice + dt * 2);
           if (s.data.species === 'puffcap') {
-            s.vx += ((s.x - this.pointer.x) / (pd || 1)) * 55 * dt;
-            s.vy += ((s.y - this.pointer.y) / (pd || 1)) * 45 * dt;
-          } else if (!zone.floor) {
-            s.tx = this.pointer.x + Math.cos(this.time * 1.6 + s.phase) * 75;
-            s.ty = Math.min(this.floorY(this.pointer.x) - 28, this.pointer.y + Math.sin(this.time * 1.3 + s.phase) * 45);
+            s.vx += ((s.x - this.pointer.x) / (pd || 1)) * 32 * dt;
+            s.vy += ((s.y - this.pointer.y) / (pd || 1)) * 28 * dt;
+          } else if (!zone.floor && s.retarget < 1.2) {
+            // Calmly drift toward the glass near the pointer instead of orbiting in tight circles.
+            s.tx = this.pointer.x + Math.cos(s.phase) * 95;
+            s.ty = Math.min(this.floorY(this.pointer.x) - 32, this.pointer.y + Math.sin(s.phase) * 48);
           }
         } else {
           s.notice = Math.max(0, s.notice - dt * 1.5);
@@ -1199,33 +1208,62 @@ export class SanctuaryView {
         s.notice = Math.max(0, s.notice - dt * 1.5);
       }
 
-      if (!targetFood && !lureHere && (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 28)) {
-        // Living Decor behavior: 38% chance to visit a favorite placed decoration!
+      if (!targetFood && !lureHere && (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 36)) {
+        // Living Decor behavior: 30% chance to visit a favorite placed decoration, otherwise long calm cruising sweeps.
         const fav = this.favoriteDecorFor(s.data.species);
-        if (fav && Math.random() < 0.38) {
-          s.tx = fav.view.x + (Math.random() - 0.5) * 58;
+        if (fav && Math.random() < 0.30) {
+          s.tx = fav.view.x + (Math.random() - 0.5) * 68;
           s.ty = zone.floor ? this.floorY(s.tx) - 10 : Math.max(80, fav.view.y - 26 - Math.random() * 44);
         } else {
-          s.tx = w * (zone.x0 + Math.random() * (zone.x1 - zone.x0));
+          // Pick a target comfortably across the zone so fish glide in long, unhurried arcs instead of flipping in place.
+          const zMin = w * zone.x0;
+          const zMax = w * zone.x1;
+          let candX = zMin + Math.random() * (zMax - zMin);
+          for (let tries = 0; tries < 4 && Math.abs(candX - s.x) < Math.min(150, (zMax - zMin) * 0.45); tries++) {
+            candX = zMin + Math.random() * (zMax - zMin);
+          }
+          s.tx = candX;
           s.ty = zone.floor ? this.floorY(s.tx) - 10 : h * (zone.y0 + Math.random() * (zone.y1 - zone.y0));
         }
-        s.retarget = 2.8 + Math.random() * 4.5;
+        s.retarget = 5.5 + Math.random() * 6.5;
       }
 
       const dx = s.tx - s.x;
       const dy = s.ty - s.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const accel = targetFood || lureHere ? 190 : zone.floor ? 65 : 75;
+      const accel = targetFood || lureHere ? 150 : zone.floor ? 42 : 46;
       s.vx += (dx / dist) * accel * dt;
-      s.vy += (dy / dist) * (zone.floor ? 40 : accel * 0.72) * dt;
-      const maxSp = targetFood ? 155 : lureHere ? (zone.floor ? 95 : 175) : s.data.species === 'puffcap' ? 42 : zone.floor ? 52 : 85;
+      s.vy += (dy / dist) * (zone.floor ? 28 : accel * 0.65) * dt;
+
+      // Soft boids-style separation between nearby swimmers on similar depth lanes so 35+ fish fan out gracefully.
+      if (!zone.floor && !targetFood) {
+        let sepX = 0;
+        let sepY = 0;
+        for (const other of this.swimmers) {
+          if (other === s || other.data.stage === 'egg') continue;
+          if (Math.abs(other.z - s.z) > 0.32) continue;
+          const ox = s.x - other.x;
+          const oy = s.y - other.y;
+          const od2 = ox * ox + oy * oy;
+          if (od2 > 1 && od2 < 64 * 64) {
+            const od = Math.sqrt(od2);
+            const push = (1 - od / 64) * 34;
+            sepX += (ox / od) * push;
+            sepY += (oy / od) * push;
+          }
+        }
+        s.vx += sepX * dt;
+        s.vy += sepY * dt;
+      }
+
+      const maxSp = targetFood ? 140 : lureHere ? (zone.floor ? 82 : 145) : s.data.species === 'puffcap' ? 34 : zone.floor ? 42 : 66;
       const sp = Math.hypot(s.vx, s.vy);
       if (sp > maxSp) {
         s.vx *= maxSp / sp;
         s.vy *= maxSp / sp;
       }
-      s.vx *= Math.max(0, 1 - dt * 0.9);
-      s.vy *= Math.max(0, 1 - dt * 0.9);
+      s.vx *= Math.max(0, 1 - dt * 0.65);
+      s.vy *= Math.max(0, 1 - dt * 0.72);
       s.x = Math.max(44, Math.min(w - 44, s.x + s.vx * dt));
       const fy = this.floorY(s.x) - 12;
       if (zone.floor) {
@@ -1240,6 +1278,7 @@ export class SanctuaryView {
         notice: s.notice,
         curious,
         feeding: s.feeding,
+        size: 0.86 + s.z * 0.22,
         floorGap: Math.max(0, fy - s.y),
       });
     }
