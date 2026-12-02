@@ -8911,3 +8911,53 @@ body.touch *::after {
 #touch-rail > button[hidden] {
   display: none !important;
 }
+/* ---- Tap, then tap (Dec 2, 2026): the pieces a line can go to, by name, in the build bar ---- */
+#build-info .link-targets {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  gap: 6px;
+  margin-top: 8px;
+  pointer-events: auto;
+}
+#build-info .link-targets::-webkit-scrollbar {
+  display: none;
+}
+#build-info .link-target {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  pointer-events: auto;
+  padding: 6px 10px;
+  min-height: 34px;
+  border-radius: var(--m-radius-sm);
+  border: 1px solid var(--m-line-strong);
+  background: transparent;
+  color: var(--m-text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+#build-info .link-target.on {
+  background: var(--m-select);
+  border-color: rgba(236, 232, 223, 0.5);
+}
+/* Drawing a line on a short (phone) screen: the card bar steps aside and the info box is compact,
+   so the base shows between them. */
+@media (max-height: 520px) {
+  body.build-linking #build-bar {
+    display: none !important;
+  }
+  body.build-linking #build-info {
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+    padding: 6px 10px !important;
+    max-width: min(62vw, 520px) !important;
+  }
+  body.build-linking #build-info .link-target {
+    min-height: 30px;
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+}

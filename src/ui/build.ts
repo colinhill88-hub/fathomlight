@@ -37,6 +37,8 @@ import {
   lineCost,
   lineRate,
   lineRoute,
+  lineLane,
+  newLineLane,
   portPoint,
   LineKind,
   LINES,
@@ -285,6 +287,14 @@ export class BuildMode {
     private readonly host: HTMLElement,
     private readonly deps: BuildDeps,
   ) {
+    // Tap, then tap: the bar lists the pieces a line can go to; tapping one chooses it.
+    this.info.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement).closest('[data-link-target]')) e.stopPropagation();
+    });
+    this.info.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-link-target]');
+      if (b) this.chooseTarget(Number(b.dataset.linkTarget));
+    });
     // Category tabs (All / Modules / Structure) stand beside a row of cards that scrolls sideways.
     const tabs = document.createElement('div');
     tabs.className = 'bar-tabs';
@@ -442,6 +452,7 @@ export class BuildMode {
     this.selected = null;
     this.selectedLine = null;
     this.link = null;
+    document.body.classList.remove('build-linking');
     this.drag = null;
     this.pan = null;
     this.pinch = null;
@@ -715,11 +726,61 @@ export class BuildMode {
    * which end the selected piece is: 'from' (Conveyor to…) or 'to'
    * (Conveyor from…).
    */
-  startLink(kind: LineKind, anchor: 'from' | 'to' = 'from'): void {
+  startLink(kind: LineKind, anchor: 'from' | 'to' = 'from', fit = true): void {
     const p = this.selected;
     if (!p) return;
     this.link = { kind, from: anchor === 'from' ? p.id : null, to: anchor === 'to' ? p.id : null, anchor, tier: this.bestTier(kind) };
     this.selectedLine = null;
+    if (fit) this.fitLink();
+    this.refresh();
+  }
+
+  /**
+   * Tap, then tap (Colin, Dec 2, 2026: connecting on a phone). When a line starts, the view widens
+   * just enough to show where it starts and every piece it could go to (it never zooms in), so the
+   * far end is a tap away instead of a drag across a big base.
+   */
+  private fitLink(): void {
+    const a = this.linkAnchor();
+    if (!a) return;
+    const rects = [a, ...this.dropTargets().map((t) => t.piece)].map((q) => pieceRect(q));
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const r of rects) {
+      x0 = Math.min(x0, r.x);
+      y0 = Math.min(y0, r.y - 60);
+      x1 = Math.max(x1, r.x + r.w);
+      y1 = Math.max(y1, r.y + r.h);
+    }
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const c = this.cam;
+    // The free band of the screen, between the info box at the top and the build bar at the bottom
+    // (a short phone screen has less of it).
+    const short = H < 520;
+    const top = short ? 0.48 : 0.22;
+    const bot = short ? 0.92 : 0.76;
+    const needH = Math.max((y1 - y0) / (bot - top), ((x1 - x0) / 0.9) * (H / W));
+    const vw = (c.h * W) / H;
+    const inView = x0 >= c.x - vw / 2 && x1 <= c.x + vw / 2 && y0 >= c.y + (top - 0.5) * c.h && y1 <= c.y + (bot - 0.5) * c.h;
+    if (inView) return;
+    c.h = Math.max(c.h, needH);
+    c.x = (x0 + x1) / 2;
+    // The pieces' middle sits in the middle of the free band.
+    c.y = (y0 + y1) / 2 - ((top + bot) / 2 - 0.5) * c.h;
+    this.clampCam();
+  }
+
+  /** Choose the far end of the line being drawn (a tap on a piece, or on its name in the bar). */
+  private chooseTarget(id: number): void {
+    const l = this.link;
+    const a = this.linkAnchor();
+    const t = this.dropTargets().find((q) => q.piece.id === id);
+    if (!l || !a || !t) return;
+    if (t.anchor !== l.anchor) this.link = { ...l, anchor: t.anchor, from: t.anchor === 'from' ? a.id : t.piece.id, to: t.anchor === 'to' ? a.id : t.piece.id };
+    else this.setLinkOther(t.piece.id);
     this.refresh();
   }
 
@@ -1017,7 +1078,7 @@ export class BuildMode {
     if (!l || !anchor) return null;
     const { from, to } = this.linkEnds();
     const { save } = this.deps;
-    const route = from && to ? lineRoute(from, to, l.kind, save.lines.filter((q) => q.kind === l.kind && q.from === from.id).length).pts : null;
+    const route = from && to ? lineRoute(from, to, l.kind, newLineLane(save, this.deps.layout, l.kind, from, to)).pts : null;
     let drag: { x0: number; y0: number; x1: number; y1: number; kind: LineKind } | undefined;
     if (this.dragPoint) {
       const want = l.anchor === 'from' ? 'out' : 'in';
@@ -1042,8 +1103,7 @@ export class BuildMode {
       this.deps.toast(why, 'warn');
       return;
     }
-    const slot = save.lines.filter((q) => q.kind === l.kind && q.from === from.id).length;
-    const cells = lineRoute(from, to, l.kind, slot).cells;
+    const cells = lineRoute(from, to, l.kind, newLineLane(save, layout, l.kind, from, to)).cells;
     const cost = lineCost(l.kind, cells, l.tier);
     if (!payCost(save, cost)) {
       this.deps.toast(`Not enough materials for this ${LINES[l.kind].name.toLowerCase()}`, 'warn');
@@ -1083,7 +1143,7 @@ export class BuildMode {
     }
     const a = this.piece(l.from);
     const b = this.piece(l.to);
-    return a && b ? lineRoute(a, b, l.kind).cells : 1;
+    return a && b ? lineRoute(a, b, l.kind, lineLane(this.deps.save, this.deps.layout, l)).cells : 1;
   }
 
   /** Upgrade the selected line to the next tier (CB-1 → CB-2, FL-1 → FL-2), paying the difference. */
@@ -1288,7 +1348,8 @@ export class BuildMode {
         if (!same) {
           this.selected = m.piece;
           this.selectedLine = null;
-          this.startLink(m.kind, m.out ? 'from' : 'to');
+          // No refitting the view here: this press may become a drag (a tap fits it on release).
+          this.startLink(m.kind, m.out ? 'from' : 'to', false);
         }
         this.setLinkOther(null);
         this.portDrag = { id: e.pointerId, moved: false, sx: e.clientX, sy: e.clientY };
@@ -1394,6 +1455,8 @@ export class BuildMode {
       // tap on the marker, leaves the line waiting for a tap on its far end.
       if (this.linkOther() !== null) this.place();
       else if (pd.moved && why) this.deps.toast(why, 'warn');
+      // A tap on the marker (no drag): show every piece the line can go to, for the second tap.
+      else if (!pd.moved) this.fitLink();
       this.refresh();
       return;
     }
@@ -1658,6 +1721,8 @@ export class BuildMode {
   }
 
   refresh(): void {
+    // While a line is being drawn, phones put the card bar away to show more of the base (style.css).
+    document.body.classList.toggle('build-linking', this.active && !!this.link);
     requestAnimationFrame(() => this.updateArrows());
     const { save, layout, factory } = this.deps;
     if (this.selected && !layout.pieces.includes(this.selected)) this.selected = layout.pieces.find((p) => p.id === this.selected!.id) ?? null;
@@ -1693,8 +1758,7 @@ export class BuildMode {
     let linkCost: Partial<Record<MaterialId, number>> = {};
     let linkCells = 0;
     if (link && linkFrom && linkTo) {
-      const slot = save.lines.filter((q) => q.kind === link.kind && q.from === linkFrom.id).length;
-      linkCells = lineRoute(linkFrom, linkTo, link.kind, slot).cells;
+      linkCells = lineRoute(linkFrom, linkTo, link.kind, newLineLane(save, this.deps.layout, link.kind, linkFrom, linkTo)).cells;
       linkCost = lineCost(link.kind, linkCells, link.tier);
     }
     if (link) {
@@ -1778,6 +1842,26 @@ export class BuildMode {
               : '<span class="ok">Tap ✓ to build it (no welding needed)</span>';
       if ((!linkFrom || !linkTo) && !this.dropTargets().length)
         text += `<span class="why">Nothing here can ${link.anchor === 'from' ? 'take it' : 'feed it'} yet.</span>`;
+      // The pieces it can go to, nearest first, by name: tap one instead of hunting for it.
+      if (!this.portDrag) {
+        const ac = pieceRect(linkAnchor);
+        const chosen = this.linkOther();
+        const chips = this.dropTargets()
+          .map((t) => {
+            const r = pieceRect(t.piece);
+            return { t, d: Math.hypot(r.x + r.w / 2 - (ac.x + ac.w / 2), r.y + r.h / 2 - (ac.y + ac.h / 2)) };
+          })
+          .sort((p, q) => p.d - q.d)
+          .slice(0, 8)
+          .map(({ t }) => {
+            const from = t.anchor === 'from' ? linkAnchor : t.piece;
+            const to = t.anchor === 'from' ? t.piece : linkAnchor;
+            const cells = lineRoute(from, to, link.kind, newLineLane(save, layout, link.kind, from, to)).cells;
+            return `<button type="button" class="link-target${chosen === t.piece.id ? ' on' : ''}" data-link-target="${t.piece.id}">${pieceCode(layout, t.piece)} · ${PIECES[t.piece.kind].name} · ${cells} cell${cells > 1 ? 's' : ''}</button>`;
+          })
+          .join('');
+        if (chips) text += `<div class="link-targets">${chips}</div>`;
+      }
     } else if (g) {
       text = `<b>${PIECES[g.kind].name}</b>: ${PIECES[g.kind].job}${POWER_MAKE[g.kind] ? ` <span class="rate">Makes ${POWER_MAKE[g.kind]} W</span>` : POWER_DRAW[g.kind] ? ` <span class="rate">Draws ${POWER_DRAW[g.kind]} W</span>` : ''}`;
       text += this.reason ? `<span class="why">${this.reason}</span>` : '<span class="ok">Fits here: tap ✓ to place the frame</span>';

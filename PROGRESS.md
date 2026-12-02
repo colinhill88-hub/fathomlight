@@ -4,6 +4,11 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Connecting conveyors and pipes on a phone: tap, then tap; and lines that never overlap (Colin, Dec 2, 2026)
+
+- **Tap, then tap** (Colin chose option 1 of the proposal). Starting a line (a tap on a port arrow, or "Conveyor to…" on a selected piece) now widens the view just enough to show where it starts and every piece it could join (`fitLink` in build.ts; it never zooms in, and a press that becomes a drag doesn't refit). Everything the line can't go to fades back (basegfx.ts), the valid ends pulse as before, and the bar lists them by name and distance, nearest first ("STORE 02 · Storage pod · 4 cells"): tap one to see its route and cost, then ✓ to build (`chooseTarget`). On short (phone) screens the card bar steps aside while a line is drawn and the info box is compact (`body.build-linking`). Dragging still works as before.
+- **Lines never lie on top of each other.** Each line used to run at a fixed height above its pieces, so lines from different pieces at the same height overlapped. Lanes are now assigned across the whole base (`laneMap`, `lineLane`, `newLineLane` in factory.ts): in the order lines were built, each takes the lowest lane on which its run keeps clear of every run it shares a stretch with, `LANE_GAP` (13) apart; a conveyor is 10 wide and a pipe 9. Previews and costs use the same lanes. Lines still cross at right angles where they must. Checked on the test base plus a stress case of many overlapping lines (`scripts/test-progression.mjs`).
+
 ### Phone fixes, the jar in the tank, rare eggs into the tank, and a quicker Petrel (Colin, Dec 2, 2026)
 
 - **No overlapping touch buttons.** The pill buttons that come and go (send the bag home, release, boots, sing) now share one row (`#touch-rail`, built at boot in main.ts), laid out right to left and wrapping upward, with the scan label stacked above it (`#touch-stack`). Checked with every touch control and label forced on at once on four phones: no overlaps (Scan and Shoot share a spot but never show together). The first-dive tip keeps clear of the Board button.
