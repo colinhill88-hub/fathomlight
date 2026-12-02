@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { getCreatureArt } from '../art/creatureArt';
+import { softGlowFill } from '../fx/softGlow';
 import { ShoreRig, type ShorePose } from './shoreCreatureRigs';
 
 /**
@@ -117,7 +118,7 @@ export class KilnEelRig extends ShoreRig {
       // Gill frills behind the head.
       h.moveTo(-1, -3 * k).quadraticCurveTo(-4.5, 0, -1, 3 * k).stroke({ color: L.dark, width: 1.2, alpha: 0.7 });
     }
-    this.halo.ellipse(0, 0, this.len * 0.62, 14).fill({ color: L.glow, alpha: 0.5 });
+    this.halo.ellipse(0, 0, this.len * 0.72, 20).fill(softGlowFill(L.glow, 0.48));
     Object.assign(this.stroke, { x: -this.len * 0.58, y: 0, vx: -30, vy: 0, radius: 34 });
     for (let i = 0; i < N; i++) this.sx[i] = this.len * 0.42 - (i / (N - 1)) * this.len;
     this.update({ dt: 0, time: 0, speed: 0, notice: 0, curious: 0, flow: 0, floor: 0, feeding: 0 });
@@ -351,7 +352,7 @@ export class ChimeHorseRig extends ShoreRig {
     if (pattern === 0) for (const [x, y] of [[-3, -18.5], [-1, -19.5], [1, -18.8]]) m.circle(x * k, y * k, 1.2).fill(L.glow);
     else if (pattern === 1) for (let i = 0; i < 5; i++) m.circle((5.2 - Math.abs(i - 2) * 0.6) * k, (-9 + i * 4.6) * k, 1.1).fill(L.glow);
     else for (const s of [-1, 1]) m.moveTo(s * 2 * k, -11 * k).bezierCurveTo(s * 7 * k, -6 * k, s * 2 * k, 2 * k, s * 5 * k, 10 * k).stroke({ color: L.glow, width: 1.1 });
-    this.halo.ellipse(0, -2 * k, 16 * k, 24 * k).fill({ color: L.glow, alpha: 0.35 });
+    this.halo.ellipse(0, -2 * k, 22 * k, 30 * k).fill(softGlowFill(L.glow, 0.38));
     Object.assign(this.stroke, { x: -8, y: 0, vx: -12, vy: 6, radius: 22 });
     this.update({ dt: 0, time: 0, speed: 0, notice: 0, curious: 0, flow: 0, floor: 0, feeding: 0 });
   }
