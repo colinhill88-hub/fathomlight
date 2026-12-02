@@ -52,7 +52,7 @@ export type SkyArtKey = 'sun' | 'moon' | 'ufo' | 'gull_body' | 'gull_wing';
 export type LandmarkArtKey = 'sled' | 'beacon' | 'lode' | 'cache' | 'winch' | 'winch_wheel' | 'mooring_buoy' | 'relay_buoy' | 'welder_crate' | 'nursery_crate' | 'probe' | 'shelf_shallows' | 'shelf_kelp' | 'shelf_trench' | 'shelf_sanctum' | 'ribbon_kelp'
   | 'petrel_platform' | 'petrel_1' | 'petrel_2' | 'petrel_3' | 'petrel_4' | 'petrel_5'
   | 'plant_coral' | 'plant_grass' | 'plant_bladder' | 'plant_lumen' | 'sea_fan'
-  | 'whorl' | 'nacre_vault' | 'sanctum_plinth' | 'trench_vent'
+  | 'whorl' | 'nacre_vault' | 'sanctum_plinth' | 'sanctum_lift' | 'sanctum_callstone' | 'sanctum_ledge' | 'trench_vent'
   | 'cleft_cargo_pod' | 'cleft_spool_case' | 'trench_relay_buoy' | 'probe_recorder' | 'fulmar_hatch_shut' | 'fulmar_hatch_open' | 'towcoil';
 
 export interface PropArt {
@@ -100,7 +100,7 @@ function findUrl(globMap: Record<string, string>, prefix: string, key: string): 
 const KEEP_PALE = new Set([
   'kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows', 'base/revive',
   'vehicles/sub_choir_trim', 'sky/sun', 'sky/moon', 'sky/gull_body', 'sky/gull_wing',
-  'landmarks/whorl', 'landmarks/sanctum_plinth', 'interior/wreck_plans_tube',
+  'landmarks/whorl', 'landmarks/sanctum_plinth', 'landmarks/sanctum_lift', 'landmarks/sanctum_callstone', 'landmarks/sanctum_ledge', 'interior/wreck_plans_tube',
 ]);
 /** Only large pockets are background here (the lantern's open centre, not the specks in its nacre; the filter vat's frame, not a pale patch in its glass). */
 const BIG_POCKETS_ONLY: Record<string, number> = { 'base/lantern': 400, 'interior/filter_vat': 4000, 'landmarks/nacre_vault': 600, 'interior/wreck_anchor_ring': 300, 'landmarks/fulmar_hatch_open': 300 };
@@ -216,7 +216,7 @@ const LANDMARK_KEYS: readonly LandmarkArtKey[] = [
   'shelf_shallows', 'shelf_kelp', 'shelf_trench', 'shelf_sanctum', 'ribbon_kelp',
   'petrel_platform', 'petrel_1', 'petrel_2', 'petrel_3', 'petrel_4', 'petrel_5',
   'plant_coral', 'plant_grass', 'plant_bladder', 'plant_lumen', 'sea_fan',
-  'whorl', 'nacre_vault', 'sanctum_plinth', 'trench_vent',
+  'whorl', 'nacre_vault', 'sanctum_plinth', 'sanctum_lift', 'sanctum_callstone', 'sanctum_ledge', 'trench_vent',
   'cleft_cargo_pod', 'cleft_spool_case', 'trench_relay_buoy', 'probe_recorder', 'fulmar_hatch_shut', 'fulmar_hatch_open', 'towcoil',
 ];
 const SKY_KEYS: readonly SkyArtKey[] = ['sun', 'moon', 'ufo', 'gull_body', 'gull_wing'];
