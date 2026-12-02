@@ -349,7 +349,7 @@ def build_kestrel():
                 rot=(0.24, 0.0, 0.0),
                 bevel_width=0.005,
             ))
-        join_with_pivot(f"Gear_Fin{side_name[-1]}", fin_parts, hip, parent=leg_objs[side_name])
+        join_with_pivot(f"Gear_Fin{side_name[-1]}", fin_parts, (s * 0.134, 0.005, 0.14), parent=leg_objs[side_name])
 
         # Walk-only flat-soled brass-toed diving boot (shown indoors & when Mag-Boots are clamped!)
         boot_parts = [

@@ -793,7 +793,7 @@ export class Walker {
     this.view.addChild(this.rig);
     if (Kestrel3D.hasModel()) {
       this.model3d = new Kestrel3D();
-      this.model3d.sprite.position.set(0, -58);
+      this.model3d.sprite.position.set(0, -41);
       this.view.addChild(this.model3d.sprite);
     }
     this.lampDot.circle(0, 0, 2.2).fill({ color: 0xfff6d8 });
@@ -1264,7 +1264,7 @@ export class Walker {
       const base = 138 / 256;
       const vxScale = Math.abs(this.view.scale.x) < 0.05 ? 0.05 * Math.sign(this.view.scale.x || 1) : this.view.scale.x;
       this.model3d.sprite.scale.set(base / vxScale, base);
-      this.model3d.sprite.position.set(0, -58 + this.hipDrop.x * 0.45);
+      this.model3d.sprite.position.set(0, -41 + this.hipDrop.x * 0.45);
     } else if (this.model3d) {
       this.model3d.sprite.visible = false;
       this.rig.visible = true;

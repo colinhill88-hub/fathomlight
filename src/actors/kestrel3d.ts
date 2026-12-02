@@ -73,7 +73,10 @@ interface DrawPrim {
   tex: WebGLTexture | null;
   baseColor: [number, number, number, number];
   emissive: [number, number, number];
-  nodeMat: Float32Array;
+  /** Parent limb world matrix (equals nodeMat when unparented). */
+  parentMat: Float32Array;
+  /** Local offset from parent limb pivot (identity except for sub-joints like ankle-pivoted flippers). */
+  localMat: Float32Array;
   role: LimbRole;
   /** Optional `Gear_*` tag from Blender node name (null = core body part always visible). */
   gearTag: string | null;
@@ -94,6 +97,10 @@ export interface Kestrel3DPose {
   heave: number;
   /** True while treading water at the surface */
   surfaced: boolean;
+  /** True while digging/harvesting a material or working at a point */
+  working?: boolean;
+  /** Continuous clock (seconds) for work/dig animations */
+  time?: number;
   /** Equipped upgrades from Diver/Walker so every unlocked 3D gear piece renders live. */
   kit?: KitLook;
 }
@@ -452,8 +459,8 @@ export class Kestrel3D {
         glTextures.push(t);
       }
 
-      // Build list of (meshIndex, worldMatrix, role, gearTag) from glTF scene graph nodes.
-      const entries: { meshIdx: number; mat: Float32Array; role: LimbRole; gearTag: string | null }[] = [];
+      // Build list of (meshIndex, parentMat, localMat, role, gearTag) from glTF scene graph nodes.
+      const entries: { meshIdx: number; parentMat: Float32Array; localMat: Float32Array; worldMat: Float32Array; role: LimbRole; gearTag: string | null }[] = [];
       if (json.nodes?.length) {
         const childSet = new Set<number>();
         for (const n of json.nodes) for (const c of n.children ?? []) childSet.add(c);
@@ -464,7 +471,18 @@ export class Kestrel3D {
           const ownRole = roleFromName(n.name);
           const role = ownRole !== 'body' ? ownRole : inheritedRole;
           const gearTag = gearTagFromName(n.name);
-          if (n.mesh !== undefined) entries.push({ meshIdx: n.mesh, mat: world, role, gearTag });
+          if (n.mesh !== undefined) {
+            // Core limbs animate around their own `world` pivot; child gear animates around `parentMat` + optional `local` sub-joint!
+            const isChildGear = gearTag !== null && inheritedRole !== 'body';
+            entries.push({
+              meshIdx: n.mesh,
+              parentMat: isChildGear ? parentMat : world,
+              localMat: isChildGear ? local : mat4Identity(),
+              worldMat: world,
+              role,
+              gearTag,
+            });
+          }
           for (const c of n.children ?? []) visit(c, world, role);
         };
         for (let i = 0; i < json.nodes.length; i++) {
@@ -472,7 +490,8 @@ export class Kestrel3D {
         }
       } else {
         for (let i = 0; i < json.meshes.length; i++) {
-          entries.push({ meshIdx: i, mat: mat4Identity(), role: roleFromName(json.meshes[i].name), gearTag: null });
+          const id = mat4Identity();
+          entries.push({ meshIdx: i, parentMat: id, localMat: id, worldMat: id, role: roleFromName(json.meshes[i].name), gearTag: null });
         }
       }
 
@@ -490,7 +509,7 @@ export class Kestrel3D {
           const pos = readFloatAccessor(json, bin, prim.attributes.POSITION);
           if (!entry.gearTag) {
             for (let i = 0; i < pos.length; i += 3) {
-              const [wx, wy, wz] = transformPoint(entry.mat, pos[i], pos[i + 1], pos[i + 2]);
+              const [wx, wy, wz] = transformPoint(entry.worldMat, pos[i], pos[i + 1], pos[i + 2]);
               if (wx < minX) minX = wx;
               if (wx > maxX) maxX = wx;
               if (wy < minY) minY = wy;
@@ -553,7 +572,8 @@ export class Kestrel3D {
             tex,
             baseColor: [bf[0] ?? 1, bf[1] ?? 1, bf[2] ?? 1, bf[3] ?? 1],
             emissive: [ef[0] ?? 0, ef[1] ?? 0, ef[2] ?? 0],
-            nodeMat: entry.mat,
+            parentMat: entry.parentMat,
+            localMat: entry.localMat,
             role: entry.role,
             gearTag: entry.gearTag,
           });
@@ -596,21 +616,53 @@ export class Kestrel3D {
     }
 
     // Swimming mode
+    if (pose.working) {
+      const t = pose.time ?? k;
+      if (role === 'head') return mat4RotX(0.24 + Math.sin(t * 5.5) * 0.05);
+      if (role === 'armL' || role === 'armR') {
+        const side = role === 'armL' ? -1 : 1;
+        const digPhase = t * 11.5 + (side < 0 ? 0 : Math.PI);
+        // Lively alternating forward scoop/dig toward the material!
+        const reachX = -1.22 + Math.sin(digPhase) * 0.42;
+        const scoopZ = -side * (0.14 + Math.max(0, Math.cos(digPhase)) * 0.14);
+        return mat4Mul(mat4RotZ(scoopZ), mat4RotX(reachX));
+      }
+      // Gentle stabilizing flutter-kick while digging
+      const phase = role === 'legL' ? 0 : Math.PI;
+      return mat4RotX(Math.sin(k + phase) * 0.22);
+    }
+
     if (role === 'head') {
       // Gently lift chin when swimming horizontally so Kestrel looks ahead along his path.
       const lookUp = pose.surfaced ? 0.04 : -sw * 0.42 + Math.sin(k * 0.5) * 0.03;
       return mat4RotX(lookUp);
     }
     if (role === 'armL' || role === 'armR') {
-      const side = role === 'armL' ? 1 : -1;
-      const swingX = Math.sin(k * 0.85 + (side > 0 ? 0 : Math.PI)) * (0.22 + sw * 0.26) + sw * 0.30;
-      const flareZ = side * (0.12 + Math.cos(k * 0.85) * 0.06);
-      return mat4Mul(mat4RotZ(flareZ), mat4RotX(swingX));
+      const side = role === 'armL' ? -1 : 1;
+      // Graceful symmetric underwater breaststroke:
+      // arms glide narrow forward past the shoulders, then sweep wide & back in a power pull!
+      const b = k * 0.52;
+      const reach = 0.5 + 0.5 * Math.cos(b); // 1 = forward glide, 0 = pulled back
+      const sweep = Math.max(0, Math.sin(b)); // 1 = wide outward pull
+      const pitchX = -(0.25 + sw * (1.35 * reach - 0.55 * (1 - reach))) + (1 - sw) * Math.sin(b) * 0.16;
+      const flareZ = side * (0.06 + sw * (0.72 * sweep + 0.04) + (1 - sw) * (0.14 + 0.08 * Math.sin(b)));
+      const twistY = -side * 0.28 * sweep * sw;
+      return mat4Mul(mat4RotZ(flareZ), mat4Mul(mat4RotX(pitchX), mat4RotY(twistY)));
     }
     // LegL / LegR: smooth alternating flutter-kick around hip pivot!
     const phase = role === 'legL' ? 0 : Math.PI;
-    const kickAmp = pose.surfaced ? 0.28 : 0.16 + sw * 0.46;
+    const kickAmp = pose.surfaced ? 0.28 : 0.16 + sw * 0.44;
     return mat4RotX(Math.sin(k + phase) * kickAmp);
+  }
+
+  /** Ankle flipper whip rotation for `Gear_FinL` / `Gear_FinR` (trails behind the hip kick!). */
+  private subJointAnimMatrix(gearTag: string | null, pose: Kestrel3DPose): Float32Array {
+    if (gearTag !== 'Gear_FinL' && gearTag !== 'Gear_FinR') return mat4Identity();
+    const phase = gearTag === 'Gear_FinL' ? 0 : Math.PI;
+    const sw = pose.swimBlend;
+    // Phase-lagged ankle flex: bends back against the water on each kick stroke!
+    const whip = -Math.sin(pose.kick + phase - 1.15) * (pose.surfaced ? 0.42 : 0.26 + sw * 0.62);
+    return mat4RotX(whip);
   }
 
   /** Update 3D orientation & render Kestrel to the PixiJS texture. */
@@ -664,7 +716,8 @@ export class Kestrel3D {
     for (const p of this.prims) {
       if (!isGearVisible(p.gearTag, pose.kit, mode)) continue;
       const anim = this.limbAnimMatrix(p.role, pose);
-      const localNode = mat4Mul(p.nodeMat, anim);
+      const subAnim = this.subJointAnimMatrix(p.gearTag, pose);
+      const localNode = mat4Mul(p.parentMat, mat4Mul(anim, mat4Mul(p.localMat, subAnim)));
       visiblePrims.push(p);
       mvps.push(mat4Mul(vpBody, localNode));
       nmats.push(mat3FromMat4(mat4Mul(bodyRot, localNode)));

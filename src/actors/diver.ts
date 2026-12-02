@@ -1698,6 +1698,7 @@ export class Diver {
       w.pose = m.onFloor ? 'stand' : 'fall';
       w.arrive();
       this.body.visible = false;
+      if (this.model3d) this.model3d.sprite.visible = false;
       this.walkHost.visible = true;
     } else {
       this.body.visible = true;
@@ -2233,6 +2234,8 @@ export class Diver {
         kick: this.kick,
         heave: this.heave,
         surfaced: this.surfaced,
+        working: !!this.working,
+        time: this.time,
         kit: this.kit,
       });
       // Neutralize view.scale.x mirroring on the 3D sprite so 3D yaw handles the entire turnaround cleanly.
