@@ -152,6 +152,8 @@ export class Hud {
   private tagPool: { el: HTMLElement; name: HTMLElement; text: HTMLElement; key: string }[] = [];
   private chipEls = new Map<MaterialId, { el: HTMLElement; count: HTMLElement; stored: HTMLElement }>();
   private bannerText = '';
+  private petrelBar = document.getElementById('petrel-bar');
+  private petrelKey = '';
   /** Phase 13: the actions on offer this frame, read by the control helper. */
   collectOffer: { label: string; tap: boolean } | null = null;
   scanOffer: string | null = null;
@@ -676,6 +678,42 @@ export class Hud {
     el.classList.add('hit');
     clearTimeout(this.suitHitTimer);
     this.suitHitTimer = window.setTimeout(() => el.classList.remove('hit'), 450);
+  }
+
+  /** Compact live Petrel build-progress bar (visible swimming and indoors while building the ship). */
+  setPetrel(
+    info: {
+      done: number;
+      total: number;
+      stageFrac: number;
+      title: string;
+      count: string;
+      note: string;
+      mode: 'running' | 'stalled' | 'ready';
+    } | null,
+  ): void {
+    const el = this.petrelBar;
+    if (!el) return;
+    if (!info) {
+      if (this.petrelKey !== '') {
+        this.petrelKey = '';
+        el.classList.remove('show', 'stalled', 'ready');
+      }
+      return;
+    }
+    const pct = Math.round(Math.max(0, Math.min(1, info.stageFrac)) * 100);
+    const key = `${info.done}|${info.total}|${pct}|${info.title}|${info.count}|${info.note}|${info.mode}`;
+    if (key === this.petrelKey) return;
+    this.petrelKey = key;
+    const segs = Array.from({ length: info.total }, (_, i) => {
+      const w = i < info.done ? 100 : i === info.done ? pct : 0;
+      const cls = i === info.done && info.mode !== 'ready' ? 'pb-seg active' : 'pb-seg';
+      return `<div class="${cls}"><i style="width:${w}%"></i></div>`;
+    }).join('');
+    el.innerHTML = `<div class="pb-head"><span class="pb-title">${info.title}</span><span class="pb-count">${info.count}</span></div><div class="pb-segs">${segs}</div><div class="pb-note">${info.note}</div>`;
+    el.classList.add('show');
+    el.classList.toggle('stalled', info.mode === 'stalled');
+    el.classList.toggle('ready', info.mode === 'ready');
   }
 
   /** The sub's status chip under the watch (milestone 6), shown while aboard. */
