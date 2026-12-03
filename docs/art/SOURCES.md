@@ -409,6 +409,24 @@ Generated in the weathered Victorian industrial iron-and-brass style matching `c
 | `src/art/interior/crane_trolley.png` | Crane Hoist Trolley (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Riveted iron-and-brass overhead hoist trolley carriage with twin roller wheels, cable drum, and brass gear housing. | Chroma-keyed transparent cutout, edge-despilled, tight-cropped (256×184) |
 | `src/art/interior/crane_hook.png` | Crane Pulley Hook Block (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Heavy riveted cast-iron and brass pulley sheave block with hazard stripes and forged steel J-hook. | Chroma-keyed transparent cutout including shackle loop, edge-despilled, tight-cropped (105×200) |
 
+## 3D creatures, predators and machines (Dec 3, 2026)
+
+These are original procedural models, built entirely by code in Blender 5.3. No generated meshes or bought assets were used.
+- **Code:** the build script is `scripts/build_creatures_hd.py`; the shared toolkit is `scripts/creatures3d/kit.py`; the modelling code is in `earth.py`, `europa.py`, `predators.py` and `robots.py`.
+- **Construction:** each model is made from lofted bodies, thin membranes for fins, wings and bells, tubes, lathed parts, and bevelled boxes.
+- **Colour:** vertex colours are painted by the scripts, with baked ambient occlusion.
+- **Rig:** each model is skinned to a small armature and carries looping animations.
+- **Reference:** each was modelled after the game's own painted plates in `src/art/creatures/`, `src/art/europa/` and `src/art/foes/`, and after the 2D rigs' descriptions.
+- **Not in the game yet:** nothing loads them yet.
+
+| File | What | Tool | Date | Prompt (summary) | Edits |
+| --- | --- | --- | --- | --- | --- |
+| `src/art/creatures3d/{glowfin,puffcap,ray,crab,shrimp,snail,eel,horse}.glb` | The 8 keepable Earth creatures, in trait colour 0 and pattern 0 | Blender 5.3 (`earth.py`) | 2026-12-03 | No prompt: modelled in code | glTF 2.0 binary, quantized (KHR_mesh_quantization); sources in `docs/art/creatures3d/*.blend` |
+| `src/art/creatures3d/europa_{moth,glasshorn,krill,bellwing,snail,eel}.glb` | Europa's rime moth, glasshorn, lantern krill, bellwing, vent snail and hearth eel | Blender 5.3 (`europa.py`) | 2026-12-03 | No prompt: modelled in code | As above |
+| `src/art/creatures3d/{lurker,lanternjaw,stalker,strider}.glb` | The wreck lurker and the trench's three hunters, with hinged jaws | Blender 5.3 (`predators.py`) | 2026-12-03 | No prompt: modelled in code | As above |
+| `src/art/creatures3d/robot_{tick,spider,drone,keeper}.glb` | The hull keeper's machines | Blender 5.3 (`robots.py`) | 2026-12-03 | No prompt: modelled in code | As above |
+| `docs/art/creatures3d/contact_sheet.png` | Preview renders of all 22 | Blender 5.3 Eevee (`scripts/creatures3d/preview.py`) | 2026-12-03 | — | — |
+
 ## High-detail skinned 3D Kestrel and his kit (Dec 3, 2026)
 
 Replaces the Dec 2 model below. Original procedural model built entirely by code in Blender 5.3 (`scripts/build_kestrel_hd.py`; no generated meshes or bought assets). One skinned suit (lofted, voxel-remeshed, sculpted seams and folds, bone-heat weights on a 19-bone skeleton), vertex colours painted by the script (mottling, wear, grime, baked ambient occlusion), and a `Gear_*` mesh for every piece of kit found in the game. Rendered at runtime by `src/actors/kestrel3d.ts`.

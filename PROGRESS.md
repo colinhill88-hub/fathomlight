@@ -4,6 +4,31 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### 3D models of every creature, predator and machine (Colin, Dec 3, 2026)
+
+- **22 new models**, built in code in Blender 5.3. `blender --background --python scripts/build_creatures_hd.py -- [names]` rebuilds them all in about half a minute.
+  - **The 8 keepable Earth creatures:** glowfin, puffcap, dapple ray, tinker crab, lantern shrimp, cinder snail, kiln eel and chime seahorse.
+  - **6 Europa creatures:** rime moth, glasshorn, lantern krill, bellwing, vent snail and hearth eel. The floe ray already had one (`build_floeray_hd.py`).
+  - **The 4 predators:** wreck lurker, lanternjaw, pale stalker and abyssal strider.
+  - **The 4 machines Kestrel fights:** rust tick, spider tick, weld drone and hull keeper.
+- **What each model has:**
+  - a skinned mesh of about 13,000–36,000 triangles, using the same pipeline as the 3D Kestrel;
+  - painted vertex colours (each species' first trait colour and pattern) with baked shadow;
+  - glowing parts on emissive materials, and glass or jelly where the art is see-through;
+  - looping animations:
+    - every model: Swim, Walk, Crawl or Hover, plus Idle;
+    - Lunge, Snap or Strike for the predators;
+    - Tell and Lunge for the ticks, Aim for the drone, and Slam and Charge for the keeper.
+- **Where the files are:**
+  - the game files are `src/art/creatures3d/<name>.glb`, 0.3–1 MB each and about 12 MB in all;
+  - the Blender sources are `docs/art/creatures3d/<name>.blend`;
+  - `docs/art/creatures3d/contact_sheet.png` shows all 22 models.
+- **Not in the game yet:** nothing loads these models yet, so the 2D creatures are unchanged and the bundle doesn't grow. Hooking them up needs a general version of `kestrel3d.ts` that plays each model's own animations.
+- **Checked:**
+  - every model rebuilds from its script and exports with its animations;
+  - preview renders were made for each model, plus attack poses for the keeper's slam and the lanternjaw's snap.
+- **Not checked:** the models in the game itself.
+
 ### A high-detail 3D Kestrel with every piece of kit, moving exactly like the 2D rig (Colin, Dec 3, 2026)
 
 - **A new model** (`scripts/build_kestrel_hd.py`, replacing the Dec 2 `build_kestrel_blender.py`). Colin found the old one "too much like playdough". Kestrel is now:
