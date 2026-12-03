@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { EuropaArtKey } from '../art/europaArt';
 import { BEACON_AT } from '../game/europa';
 import { drawEel, drawSnail } from './ventLife';
+import { Creature3D } from '../actors/creature3d';
 import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
 import { floorY, HEARTH, PLUME_ERUPT, PLUME_PERIOD, PLUMES, plumeEruption } from '../world/europaTerrain';
@@ -24,8 +25,9 @@ export class PlumesView {
   private readonly specks: { p: number; u: number; dx: number; s: number }[] = [];
 
   /** The vents' creatures (Nov 29, 2026): snails on the chimneys, eels round the kin's hearth. */
-  private readonly snails: { x: number; y: number; view: Container }[] = [];
-  private readonly eels: { x: number; y: number; cx: number; cy: number; phase: number; g: Graphics; glow: Graphics; sprite: Sprite | null }[] = [];
+  private readonly snails: { x: number; y: number; view: Container; c3?: Creature3D }[] = [];
+  private readonly eels: { x: number; y: number; cx: number; cy: number; phase: number; g: Graphics; glow: Graphics; sprite: Sprite | null; c3?: Creature3D }[] = [];
+  private lastT = -1;
 
   private readonly lightLayer: Container;
   /** The painted eels' glow sheets (added light), following them. */
@@ -120,7 +122,7 @@ export class PlumesView {
     this.drawBeacon();
     if (art.snail)
       for (const s of this.snails) {
-        for (const c of s.view.removeChildren()) c.destroy();
+        for (const c of [...s.view.children]) if (c !== s.c3?.sprite) c.destroy();
         const sp = new Sprite(art.snail);
         sp.anchor.set(0.5, 0.6);
         sp.scale.set(30 / art.snail.width);
@@ -224,6 +226,13 @@ export class PlumesView {
       for (let k = 0; k < 4; k++) sg.circle(great.x + Math.sin(t * 3 + k * 1.6) * 30, y + 40 + k * 30, 5).fill({ color: [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0][k], alpha: 0.8 * fade });
       if (fade <= 0) this.songT = -1;
     }
+    const dt = this.lastT < 0 ? 0 : Math.max(0, Math.min(0.05, t - this.lastT));
+    this.lastT = t;
+    // The snails in 3D (creature3d.ts), creeping a little on their chimneys.
+    for (const s of this.snails) {
+      s.c3 ??= Creature3D.enabled() ? new Creature3D('europa_snail', { units: 2, tilt: 0.2 }) : undefined;
+      s.c3?.renderIn(s.view, { dt, clip: 'Crawl', rate: 0.25, heading: s.view.scale.x, flip: s.view.scale.x, len: 30, x: 0, y: 2, glow: 0.8 + 0.2 * Math.sin(t * 1.3 + s.x) });
+    }
     // Eels winding slow loops round the hearth, their ember lines glowing.
     for (const e of this.eels) {
       const a = t * 0.35 + e.phase;
@@ -232,7 +241,14 @@ export class PlumesView {
       const face = -Math.sin(a) >= 0 ? 1 : -1;
       e.x = nx;
       e.y = ny;
-      if (e.sprite) {
+      if (!e.c3 && Creature3D.enabled()) {
+        e.c3 = new Creature3D('europa_eel', { units: 2, tilt: 0.12 });
+        e.g.parent?.addChild(e.c3.sprite);
+      }
+      if (e.c3?.render({ dt, clip: 'Swim', rate: 0.9, heading: face, turnRate: 2.5, len: 92, x: nx, y: ny, glow: 0.8 + 0.25 * Math.sin(t * 2 + e.phase) })) {
+        e.g.clear();
+        if (e.sprite) e.sprite.visible = false;
+      } else if (e.sprite) {
         e.sprite.position.set(nx, ny);
         e.sprite.scale.x = face * Math.abs(e.sprite.scale.y);
         e.g.clear();

@@ -4,6 +4,7 @@ import { groundY, isSolid } from '../world/terrain';
 import { mulberry32, WORLD_SEED } from '../rng';
 import type { FlowSample, WaterMotion } from '../scene/waterMotion';
 import { drawRibbonStalker, drawSailJaw, drawTrestleStrider } from './predatorArt';
+import { Creature3D, type Creature3DFrame, type Creature3DOptions, type CreatureModel } from './creature3d';
 
 /**
  * Milestone 10: the trench's predators (Colin: the angler, the stalker, and a
@@ -68,7 +69,28 @@ abstract class Hunter {
   get stirring(): boolean { return false; }
   protected show(v: boolean): void {
     this.view.visible = this.emissive.visible = this.glow.visible = v;
+    this.body3d.visible = false;
     if (!v) this.light.intensity = 0;
+  }
+
+  /** The 3D model (creature3d.ts); while it draws, the 2D body and its crisp lights hide (soft glows stay). */
+  readonly body3d = new Container();
+  private c3?: Creature3D;
+  private h3 = 1;
+  protected use3d(model: CreatureModel, opts: Creature3DOptions): void {
+    if (!Creature3D.enabled()) return;
+    this.c3 = new Creature3D(model, opts);
+    this.body3d.addChild(this.c3.sprite);
+    this.body3d.visible = false;
+  }
+
+  protected draw3d(dt: number, f: Omit<Creature3DFrame, 'dt' | 'heading'>, rotation = 0): void {
+    if (!this.c3 || !this.view.visible) return;
+    this.h3 += (this.face - this.h3) * Math.min(1, dt * 5);
+    const shown = this.c3.render({ ...f, dt, heading: this.h3 });
+    this.c3.sprite.rotation = rotation;
+    this.body3d.visible = shown;
+    if (shown) this.view.visible = this.emissive.visible = false;
   }
 }
 
@@ -95,6 +117,7 @@ class Lanternjaw extends Hunter {
     this.x = hx;
     this.y = hy;
     this.face = rand() < 0.5 ? -1 : 1;
+    this.use3d('lanternjaw', { units: 4, turn: 0.4, tilt: 0.1 });
   }
 
   scare(): boolean {
@@ -189,6 +212,15 @@ class Lanternjaw extends Hunter {
         const bright = this.state === 'rest' ? 0.25 : this.state === 'back' ? 0.4 : 0.75 + 0.25 * Math.sin(this.time * 3);
         this.wake = drawSailJaw(this, this.x, this.y, this.face, this.time, this.jaw, Math.hypot(this.vx, this.vy), bright, this.visualFlow);
       } else this.draw();
+      const sp = Math.hypot(this.vx, this.vy);
+      const snap = this.state === 'snap';
+      this.draw3d(dt, {
+        clip: snap ? 'Snap' : sp > 30 ? 'Swim' : 'Idle',
+        phase: snap ? Math.min(1, this.t / 0.34) : undefined,
+        rate: Math.min(2.2, 0.6 + sp / 90),
+        len: 132, x: this.x - this.face * 6, y: this.y,
+        glow: this.state === 'rest' ? 0.35 : this.state === 'back' ? 0.55 : 1 + 0.25 * Math.sin(this.time * 3) + (snap ? 0.6 : 0),
+      }, Math.max(-0.5, Math.min(0.5, Math.atan2(this.vy, Math.abs(this.vx) + 40))) * this.face);
     }
     return ev;
   }
@@ -269,6 +301,7 @@ class Stalker extends Hunter {
     this.x = this.tx = (area.x0 + area.x1) / 2;
     this.y = this.ty = (area.y0 + area.y1) / 2;
     for (let i = 0; i < 22; i++) this.trail.push({ x: this.x - i * 8, y: this.y });
+    this.use3d('stalker', { units: 4, turn: 0.32, tilt: 0.12 });
   }
 
   scare(): boolean {
@@ -399,6 +432,21 @@ class Stalker extends Hunter {
         drawRibbonStalker(this, tr, this.time, this.state === 'strike', this.state === 'follow', this.visualFlow);
         this.wake = tr[tr.length - 1];
       } else this.draw();
+      // The body lies along its own path: from the head back to the middle of the trail.
+      const mid = tr[Math.floor(tr.length / 2)];
+      const ang = Math.atan2(this.y - mid.y, Math.abs(this.x - mid.x) + 30) * this.face;
+      const strike = this.state === 'strike';
+      const sp = Math.hypot(this.vx, this.vy);
+      const len = 190;
+      this.draw3d(dt, {
+        clip: strike ? 'Strike' : sp > 25 ? 'Swim' : 'Idle',
+        phase: strike ? Math.min(1, this.t / 0.6) : undefined,
+        rate: Math.min(2.4, 0.6 + sp / 110),
+        len,
+        x: this.x - this.face * Math.cos(ang) * len * 0.42,
+        y: this.y - Math.sin(ang * this.face) * len * 0.42,
+        glow: strike ? 1.8 : this.state === 'follow' ? 1.2 : 0.8,
+      }, Math.max(-0.7, Math.min(0.7, ang)));
     }
     return ev;
   }
@@ -477,6 +525,7 @@ class Spider extends Hunter {
     this.x = this.tx = (area.x0 + area.x1) / 2;
     this.y = groundY(this.x) - Spider.BODY_H;
     for (const o of Spider.OFFS) this.feet.push({ x: this.x + o, y: groundY(this.x + o), px: this.x + o, lift: 0 });
+    this.use3d('strider', { units: 4, turn: 0.45, tilt: 0.18 });
   }
 
   scare(): boolean {
@@ -573,6 +622,13 @@ class Spider extends Hunter {
         drawTrestleStrider(this, this.feet, Spider.OFFS, this.x, this.y, this.face, this.reach, this.time, this.state !== 'wander', d, this.visualFlow);
         this.wake = this.feet.find((f) => f.lift > 0.88);
       } else this.draw(d);
+      // Standing on the floor under its body; it rears up when it grabs.
+      this.draw3d(dt, {
+        clip: Math.abs(this.vx) > 8 ? 'Walk' : 'Idle',
+        rate: Math.min(2.2, 0.5 + Math.abs(this.vx) / 45),
+        len: 250, x: this.x, y: groundY(this.x) - this.reach * 26, feet: true,
+        glow: this.state === 'wander' ? 0.6 : 1.3,
+      }, -this.reach * 0.22 * this.face);
     }
     return ev;
   }
@@ -643,7 +699,7 @@ export class DeepHunters {
     for (const s of stalkers) this.list.push(new Stalker(s, living));
     for (const s of spiders) this.list.push(new Spider(s, living));
     for (const h of this.list) {
-      this.view.addChild(h.view);
+      this.view.addChild(h.view, h.body3d);
       this.emissive.addChild(h.emissive);
       this.glow.addChild(h.glow);
     }
@@ -682,7 +738,7 @@ export class DeepHunters {
       const vis = h.x > viewX0 - 400 && h.x < viewX1 + 400 && h.y > viewY0 - 400 && h.y < viewY1 + 400;
       // Far away (more than two screens), they idle without moving to save time.
       if (!vis && Math.hypot(h.x - d.x, h.y - d.y) > 2600) {
-        h.view.visible = h.emissive.visible = h.glow.visible = false;
+        h.view.visible = h.emissive.visible = h.glow.visible = h.body3d.visible = false;
         h.light.intensity = 0;
         continue;
       }

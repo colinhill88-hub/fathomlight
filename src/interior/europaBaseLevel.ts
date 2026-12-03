@@ -9,6 +9,7 @@ import type { OceanRegistration, OceanSource } from './oceanCapture';
 import { paintedWall } from './detail';
 import { drawBellwing } from '../scene/bellwing';
 import { drawEel, drawSnail } from '../scene/ventLife';
+import { Creature3D } from '../actors/creature3d';
 import { familyDeck } from './baselevel';
 import {
   BASE_CELL,
@@ -195,6 +196,11 @@ export class EuropaBaseHooks implements InteriorHooks {
   private linneaSprite: Sprite | null = null;
   private readonly warmLife = new Container();
   private swimSig = '';
+  /** The tanks' creatures in 3D (creature3d.ts), standing in for their paintings once loaded. */
+  private readonly swim3d = new Map<Container, { c3: Creature3D; w: number; walk: boolean }>();
+  private readonly warm3d: Creature3D[] = [];
+  private readonly warm3dLayer = new Container();
+  private warmSig = '';
   private readonly extra: Light[] = [];
   /** The ocean outside, seen around the rooms (Colin, Nov 29, 2026: "we need to be able to see the ocean outside the base when you're standing inside"). */
   readonly oceanSurround?: Sprite;
@@ -417,7 +423,7 @@ export class EuropaBaseHooks implements InteriorHooks {
 
   /** The fittings (painted, or drawn), the tank's swimmers and the calf. */
   attach(lit: Container): void {
-    lit.addChild(this.sprites, this.swimmers, this.warmLife);
+    lit.addChild(this.sprites, this.swimmers, this.warmLife, this.warm3dLayer);
     this.buildSprites();
   }
 
@@ -427,6 +433,10 @@ export class EuropaBaseHooks implements InteriorHooks {
     this.oceanSurround?.destroy();
     this.sprites.parent?.removeChild(this.sprites);
     this.swimmers.parent?.removeChild(this.swimmers);
+    for (const r of this.swim3d.values()) r.c3.destroy();
+    this.swim3d.clear();
+    for (const c of this.warm3d.splice(0)) c.destroy();
+    this.warmSig = '-';
     this.sprites.destroy({ children: true });
     this.swimmers.destroy({ children: true });
   }
@@ -546,7 +556,7 @@ export class EuropaBaseHooks implements InteriorHooks {
     this.oceanSurround.height = rect.h;
   }
 
-  tick(_dt: number, time: number): void {
+  tick(dt: number, time: number): void {
     const save = this.ctx.save();
     const e = save.europa;
     // The tank's swimmers, behind the glass's middle.
@@ -554,18 +564,27 @@ export class EuropaBaseHooks implements InteriorHooks {
     const sig = tank ? tank.creatures.map((c) => c.species[0] + (c.grown ? 'G' : 'y')).join('') : '';
     if (sig !== this.swimSig) {
       this.swimSig = sig;
+      for (const r of this.swim3d.values()) r.c3.destroy();
+      this.swim3d.clear();
       for (const c of this.swimmers.removeChildren()) c.destroy({ children: true });
       const A = this.ctx.art();
       for (const c of tank?.creatures ?? []) {
         const tex = A?.[c.species as TankSpecies];
         const w = (c.species === 'glasshorn' ? 46 : c.species === 'moth' ? 30 : c.species === 'bellwing' ? 26 : 16) * (c.grown ? 1 : 0.6);
+        // Each in its own view, so the 3D model can stand in for its painting.
+        const v = new Container();
         if (tex) {
           const sp = new Sprite(tex);
           sp.anchor.set(0.5);
           sp.scale.set(w / tex.width);
-          this.swimmers.addChild(sp);
-        } else if (c.species === 'bellwing') this.swimmers.addChild(drawBellwing(new Graphics(), w));
-        else this.swimmers.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }));
+          v.addChild(sp);
+        } else if (c.species === 'bellwing') v.addChild(drawBellwing(new Graphics(), w));
+        else v.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }));
+        this.swimmers.addChild(v);
+        if (Creature3D.enabled()) {
+          const sp = c.species as TankSpecies;
+          this.swim3d.set(v, { c3: new Creature3D(`europa_${sp}`, { units: sp === 'krill' ? 1 : 2, tilt: sp === 'moth' ? 0.45 : 0.2 }), w, walk: sp === 'glasshorn' });
+        }
       }
       this.calfSprite = null;
     }
@@ -580,6 +599,8 @@ export class EuropaBaseHooks implements InteriorHooks {
         const a = time * (0.35 + (i % 3) * 0.12) + i * 1.9;
         v.position.set(cx + Math.sin(a) * rx, cy + Math.cos(a * 1.3) * ry);
         v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
+        const r = this.swim3d.get(v as Container);
+        r?.c3.renderIn(v as Container, { dt, clip: r.walk ? 'Walk' : 'Swim', rate: 0.8, heading: Math.cos(a) > 0 ? 1 : -1, flip: v.scale.x, len: r.w, x: 0, y: 0, glow: 1 });
       });
     }
     // Live painted Linnea (full-body axolotl) swimming gracefully inside her transparent glass jar!
@@ -612,6 +633,18 @@ export class EuropaBaseHooks implements InteriorHooks {
     const wc = wb ? (e?.warmTank?.creatures ?? []) : [];
     while (this.warmLife.children.length > wc.length) this.warmLife.removeChildAt(this.warmLife.children.length - 1).destroy();
     while (this.warmLife.children.length < wc.length) this.warmLife.addChild(new Graphics());
+    const wsig = wb ? wc.map((c) => c.species).join(',') : '';
+    if (wsig !== this.warmSig) {
+      this.warmSig = wsig;
+      for (const c of this.warm3d.splice(0)) c.destroy();
+      if (wb && Creature3D.enabled()) {
+        for (const c of wc) {
+          const c3 = new Creature3D(c.species === 'snail' ? 'europa_snail' : 'europa_eel', { units: 2, tilt: 0.15 });
+          this.warm3dLayer.addChild(c3.sprite);
+          this.warm3d.push(c3);
+        }
+      }
+    }
     if (wb)
       wc.forEach((c, i) => {
         const g = this.warmLife.children[i] as Graphics;
@@ -621,6 +654,9 @@ export class EuropaBaseHooks implements InteriorHooks {
         if (c.species === 'snail') drawSnail(g, 16 * k);
         else drawEel(g, 46 * k, time + i);
         g.position.set((wb.x0 + wb.x1) / 2 + Math.sin(a) * (wb.x1 - wb.x0) * 0.22, wb.y0 + (wb.y1 - wb.y0) * (0.4 + 0.25 * Math.cos(a * 1.3)));
+        const snail = c.species === 'snail';
+        const heading = Math.cos(a) >= 0 ? 1 : -1;
+        g.visible = !this.warm3d[i]?.render({ dt, clip: snail ? 'Crawl' : 'Swim', rate: snail ? 0.4 : 0.9, heading, turnRate: 3, len: (snail ? 22 : 50) * k, x: g.x, y: g.y, glow: 1 });
       });
     // The calf (or its egg case) in the moon pool's water.
     const c = e?.ray?.calf;

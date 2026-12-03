@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { icon } from '../ui/icons';
 import { drawBellwing } from './bellwing';
+import { Creature3D } from '../actors/creature3d';
 import { europaArt } from '../art/europaArt';
 import {
   EUROPA_CREATURES,
@@ -61,6 +62,9 @@ interface Swimmer {
   facing: number;
   /** Krill: the little swarm's members. */
   swarm?: Sprite[];
+  /** The 3D model (creature3d.ts), or the krill swarm's models, and the body's size. */
+  c3?: Creature3D[];
+  size: number;
 }
 interface Drop {
   mat: EuropaMat;
@@ -210,6 +214,7 @@ export class ColdTankView {
     this.hud.hidden = true;
     document.body.classList.remove('sanctuary-open', 'coldtank-open');
     for (const s of this.swimmers) {
+      for (const c of s.c3 ?? []) c.destroy();
       s.view.destroy({ children: true });
       s.glow.destroy({ children: true });
     }
@@ -317,6 +322,7 @@ export class ColdTankView {
     this.sig = sig;
     const keep = new Map(this.swimmers.map((s) => [s.id, s]));
     for (const s of this.swimmers) {
+      for (const c of s.c3 ?? []) c.destroy();
       s.view.destroy({ children: true });
       s.glow.destroy({ children: true });
     }
@@ -358,7 +364,10 @@ export class ColdTankView {
       this.glowLayer.addChild(glow);
       const x = old?.x ?? this.w * (0.15 + ((i * 0.37) % 0.7));
       const y = old?.y ?? (c.species === 'glasshorn' ? this.floorY() - size * 0.2 : c.species === 'moth' ? this.h * (0.2 + ((i * 0.13) % 0.3)) : this.h * (0.45 + ((i * 0.11) % 0.2)));
-      this.swimmers.push({ id: c.id, species: c.species, view, glow, x, y, vx: old?.vx ?? (i % 2 ? 30 : -30), vy: 0, phase: old?.phase ?? i * 1.7, facing: old?.facing ?? 1, swarm });
+      const c3 = !Creature3D.enabled() ? undefined
+        : c.species === 'krill' ? Array.from({ length: 7 }, () => new Creature3D('europa_krill', { units: 2, tilt: 0.2 }))
+        : [new Creature3D(`europa_${c.species}`, { units: 4, tilt: c.species === 'moth' ? 0.45 : c.species === 'bellwing' ? 0.3 : 0.18, turn: 0.4 })];
+      this.swimmers.push({ id: c.id, species: c.species, view, glow, x, y, vx: old?.vx ?? (i % 2 ? 30 : -30), vy: 0, phase: old?.phase ?? i * 1.7, facing: old?.facing ?? 1, swarm, c3, size });
     });
   }
 
@@ -486,6 +495,23 @@ export class ColdTankView {
       } else {
         for (const c of s.view.children) c.scale.x = Math.abs(c.scale.y) * flip;
         for (const c of s.glow.children) c.scale.x = Math.abs(c.scale.y) * flip;
+      }
+      // In 3D: the same paths, the models swimming (or walking) them.
+      if (s.swarm || s.species === 'krill') {
+        s.c3?.forEach((c, k) => {
+          const a = s.phase * (1.2 + (k % 3) * 0.3) + k * 0.9;
+          if (c.sprite.parent !== s.view) s.view.addChild(c.sprite);
+          const shown = c.render({ dt, clip: 'Swim', rate: 1.5, heading: -Math.sin(a) >= 0 ? 1 : -1, turnRate: 6, len: s.size * 0.9,
+            x: Math.cos(a) * (14 + k * 4), y: Math.sin(a * 1.3) * (8 + k * 2), glow: 1 });
+          for (const ch of s.view.children) if (ch !== c.sprite && !s.c3!.some((q) => q.sprite === ch)) ch.visible = !shown;
+        });
+      } else if (s.c3?.[0]) {
+        const walk = s.species === 'glasshorn';
+        const sp = Math.hypot(s.vx, s.vy);
+        s.c3[0].renderIn(s.view, {
+          dt, clip: walk ? 'Walk' : 'Swim', rate: walk ? 0.6 : Math.min(2, 0.7 + sp / 120), heading: s.facing, turnRate: 3,
+          len: s.size * (walk ? 0.85 : 0.75), x: 0, y: walk ? 30 : 0, feet: walk, glow: 0.7 + 0.3 * s.glow.alpha,
+        });
       }
       s.glow.alpha = 0.6 + 0.4 * Math.sin(t * 1.5 + s.id);
       // The selected creature wears a soft ring.
