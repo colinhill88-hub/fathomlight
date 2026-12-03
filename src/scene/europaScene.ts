@@ -386,7 +386,7 @@ export class EuropaScene {
   private readonly spotLayer = new Container();
   /** Kestrel's view is moved in here while on Europa. */
   readonly actors = new Container();
-  private readonly light = new Container();
+  readonly light = new Container();
   private readonly lamp = new Container();
   private readonly beam = new Sprite();
   private readonly halo = new Sprite();
@@ -1641,8 +1641,8 @@ export class EuropaScene {
       start: { x: 0, y: 0 },
       end: { x: 0, y: 1 },
       colorStops: [
-        { offset: 0, color: 0x000000, alpha: 0 },
-        { offset: 1, color: 0x000000, alpha: 1 },
+        { offset: 0, color: 'rgba(0, 0, 0, 0)' },
+        { offset: 1, color: 'rgba(0, 0, 0, 1)' },
       ],
     });
     const botFade = new FillGradient({
@@ -1650,8 +1650,8 @@ export class EuropaScene {
       start: { x: 0, y: 0 },
       end: { x: 0, y: 1 },
       colorStops: [
-        { offset: 0, color: 0x000000, alpha: 1 },
-        { offset: 1, color: 0x000000, alpha: 0 },
+        { offset: 0, color: 'rgba(0, 0, 0, 1)' },
+        { offset: 1, color: 'rgba(0, 0, 0, 0)' },
       ],
     });
     b.rect(bx, ABYSS.blackTop - 220, bw, 260).fill(topFade);

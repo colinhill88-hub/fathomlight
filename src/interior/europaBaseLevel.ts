@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { HousingHull } from './housingHull';
 import type { Light } from '../fx/lighting';
-import type { EuropaArtKey } from '../art/europaArt';
+import { europaArt, type EuropaArtKey } from '../art/europaArt';
 import { materialFill } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
