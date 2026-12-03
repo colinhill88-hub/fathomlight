@@ -174,8 +174,8 @@ void main() {
     }
   }
 
-  // Soft painted drifting coastal cloud banks (scud faster in coastal winds & thicken during rain squalls).
-  vec2 cloudUV = vec2(parX * 3.8 + uTime * (0.0045 + windAmt * 0.011 + rainAmt * 0.004), skyH * 4.2);
+  // Soft painted drifting coastal cloud banks (constant time speed so weather transitions never strobe or jump).
+  vec2 cloudUV = vec2(parX * 3.8 + uTime * 0.007, skyH * 4.2);
   float c1 = noise(cloudUV);
   float c2 = noise(cloudUV * 2.3 + vec2(4.2, -1.7));
   float cloudShape = smoothstep(mix(0.46, 0.24, overcast), mix(0.78, 0.66, overcast), c1 * 0.68 + c2 * 0.32) * smoothstep(0.04, 0.24, skyH) * (1.0 - smoothstep(0.74, 0.99, skyH));
@@ -217,11 +217,12 @@ void main() {
     if (d > yHor && d < wave + 2.0) {
       float span = max(5.0, wave - yHor);
       float pz = clamp((wave - d) / span, 0.0, 1.0);
-      // Perspective distance 1/z compresses ripples naturally toward the distant horizon
+      // Perspective distance 1/z compresses ripples naturally toward the distant horizon.
+      // Use constant time speeds (never uTime * windAmt!) so rising wind gusts never cause phase-jump flickering!
       float distZ = 1.0 / max(0.08, 1.0 - pz * 0.88);
-      float ripA = sin(wp.x * 0.022 + distZ * 2.15 - uTime * (1.55 + windAmt * 0.85));
-      float ripB = sin(wp.x * 0.052 - distZ * 4.35 + uTime * 1.15 + ripA * 0.65);
-      float nSlope = (ripA * 0.55 + ripB * 0.45) * (0.45 + windAmt * 0.55);
+      float ripA = sin(wp.x * 0.022 + distZ * 2.15 - uTime * 1.45);
+      float ripB = sin(wp.x * 0.048 - distZ * 3.85 + uTime * 0.95 + ripA * (0.45 + windAmt * 0.35));
+      float nSlope = (ripA * 0.55 + ripB * 0.45) * (0.38 + windAmt * 0.48);
       // Translucent turquoise-teal water visible at steep near angles (pz ~ 0)
       vec3 nearWater = mix(waterColor(18.0) * 1.08 + underGlow * 0.10, cHor * 0.78, pz * 0.45);
       // Wave-distorted analytical reflection of live sky gradient + drifting clouds

@@ -55,19 +55,19 @@ export class Backdrop {
     const step = 12;
     for (let i = 0; i < layerCount; i++) {
       const t = layerCount === 1 ? 1 : i / (layerCount - 1); // 0 = farthest
-      const base = 285 + t * 135;
-      const amp = 135 + t * 85;
+      const base = 360 + t * 125;
+      const amp = 95 + t * 65;
       const shape = ridge(1000 + i * 77, 0.72 + t * 0.55);
       const ruinRand = mulberry32(4200 + i * 131);
-      // Pre-generate distant geological spires & sunken ruin silhouettes for this layer
+      // Pre-generate distant underwater seamount domes & sunken ruin silhouettes (kept strictly below the waterline!)
       const features: { x: number; w: number; h: number; kind: 'spire' | 'arch' | 'monolith' }[] = [];
-      for (let fx = 160; fx < PERIOD - 160; fx += 380 + ruinRand() * 440) {
+      for (let fx = 220; fx < PERIOD - 220; fx += 480 + ruinRand() * 520) {
         const roll = ruinRand();
         features.push({
           x: fx,
-          w: 70 + ruinRand() * 110,
-          h: 85 + ruinRand() * 145,
-          kind: roll < 0.55 ? 'spire' : roll < 0.80 ? 'arch' : 'monolith',
+          w: 110 + ruinRand() * 140,
+          h: 65 + ruinRand() * 95,
+          kind: roll < 0.58 ? 'spire' : roll < 0.82 ? 'arch' : 'monolith',
         });
       }
       const strip = new Container();
@@ -75,50 +75,44 @@ export class Backdrop {
         const g = new Graphics();
         g.moveTo(0, 2400);
         for (let x = 0; x <= PERIOD; x += step) {
-          // Dramatic underwater mountain ridges with sharpened peaks
           const raw = shape(x);
-          const peaked = raw > 0 ? Math.pow(raw, 0.82) : -Math.pow(-raw, 1.05);
-          g.lineTo(x, base - peaked * amp);
+          const peaked = raw > 0 ? Math.pow(raw, 0.88) : -Math.pow(-raw, 1.05);
+          g.lineTo(x, Math.max(210, base - peaked * amp));
         }
         g.lineTo(PERIOD, 2400).closePath().fill({ color: 0xffffff });
-        // Hazy distant geological spires, weathered monoliths, and sunken ruin arches
+        // Soft, organic underwater seamount mounds, weathered monoliths & sunken ruin arches (never poking above water!)
         for (const f of features) {
-          const y0 = base - shape(f.x) * amp + 18;
+          const y0 = Math.max(230, base - shape(f.x) * amp + 24);
+          const topY = Math.max(190, y0 - f.h);
+          const fh = y0 - topY;
+          if (fh < 24) continue;
           if (f.kind === 'spire') {
-            g.moveTo(f.x - f.w * 0.55, y0 + 40)
-              .lineTo(f.x - f.w * 0.14, y0 - f.h * 0.72)
-              .lineTo(f.x + f.w * 0.04, y0 - f.h)
-              .lineTo(f.x + f.w * 0.24, y0 - f.h * 0.58)
-              .lineTo(f.x + f.w * 0.58, y0 + 40)
+            // Soft rounded underwater seamount ridge (no sharp vector triangles)
+            g.moveTo(f.x - f.w * 0.75, y0 + 50)
+              .quadraticCurveTo(f.x - f.w * 0.28, topY + fh * 0.12, f.x, topY)
+              .quadraticCurveTo(f.x + f.w * 0.30, topY + fh * 0.16, f.x + f.w * 0.78, y0 + 50)
               .closePath()
               .fill({ color: 0xffffff });
           } else if (f.kind === 'monolith') {
-            const mw = f.w * 0.28;
-            g.moveTo(f.x - mw, y0 + 35)
-              .lineTo(f.x - mw * 0.82, y0 - f.h * 0.88)
-              .lineTo(f.x + mw * 0.55, y0 - f.h * 0.96)
-              .lineTo(f.x + mw, y0 + 35)
-              .closePath()
-              .fill({ color: 0xffffff });
-            // Companion broken pillar
-            g.moveTo(f.x + mw * 1.6, y0 + 35)
-              .lineTo(f.x + mw * 1.7, y0 - f.h * 0.45)
-              .lineTo(f.x + mw * 2.4, y0 - f.h * 0.36)
-              .lineTo(f.x + mw * 2.5, y0 + 35)
+            const mw = f.w * 0.20;
+            g.moveTo(f.x - mw, y0 + 40)
+              .lineTo(f.x - mw * 0.85, topY + fh * 0.12)
+              .quadraticCurveTo(f.x, topY, f.x + mw * 0.85, topY + fh * 0.14)
+              .lineTo(f.x + mw, y0 + 40)
               .closePath()
               .fill({ color: 0xffffff });
           } else {
             // Sunken geological/ruin arch silhouette
-            const hw = f.w * 0.7;
+            const hw = f.w * 0.62;
             const lw = hw * 0.32;
-            g.moveTo(f.x - hw, y0 + 35)
-              .lineTo(f.x - hw * 0.92, y0 - f.h * 0.65)
-              .quadraticCurveTo(f.x, y0 - f.h * 1.05, f.x + hw * 0.92, y0 - f.h * 0.65)
-              .lineTo(f.x + hw, y0 + 35)
-              .lineTo(f.x + hw - lw, y0 + 35)
-              .lineTo(f.x + hw - lw * 1.1, y0 - f.h * 0.45)
-              .quadraticCurveTo(f.x, y0 - f.h * 0.74, f.x - hw + lw * 1.1, y0 - f.h * 0.45)
-              .lineTo(f.x - hw + lw, y0 + 35)
+            g.moveTo(f.x - hw, y0 + 40)
+              .lineTo(f.x - hw * 0.90, y0 - fh * 0.62)
+              .quadraticCurveTo(f.x, topY, f.x + hw * 0.90, y0 - fh * 0.62)
+              .lineTo(f.x + hw, y0 + 40)
+              .lineTo(f.x + hw - lw, y0 + 40)
+              .lineTo(f.x + hw - lw * 1.08, y0 - fh * 0.42)
+              .quadraticCurveTo(f.x, y0 - fh * 0.70, f.x - hw + lw * 1.08, y0 - fh * 0.42)
+              .lineTo(f.x - hw + lw, y0 + 40)
               .closePath()
               .fill({ color: 0xffffff });
           }
