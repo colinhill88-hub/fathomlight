@@ -149,6 +149,7 @@ export interface RayLook {
   /** 0..1: how hard it is swimming (faster wingbeats). */
   effort: number;
   gear: string[];
+  glandLit?: boolean;
   /** 1 = a grown ray; smaller for a calf. */
   size?: number;
 }
@@ -295,6 +296,7 @@ export class RayView {
         size: Math.round(320 * (look.size ?? 1)),
         time: this.t,
         mods: this.activeMods,
+        unlitMod: look.glandLit ? undefined : 'Mod_Gland',
       });
       return;
     }
@@ -309,7 +311,7 @@ export class RayView {
       c.rotation = look.facing * look.pitch * 0.35;
     }
     this.lights.scale.y = this.wingNear.scale.y;
-    const sig = look.gear.join(',');
+    const sig = `${look.gear.join(',')}:${!!look.glandLit}`;
     if (this.painted) {
       if (this.painted.wingNear && this.painted.wingFar && this.painted.tail) {
         // Articulated painted Floe Ray: near & far wings beat in counter-phase and the whip tail undulates!
@@ -331,18 +333,19 @@ export class RayView {
       if (sig !== this.gearSig) {
         this.gearSig = sig;
         for (const [id, sp] of Object.entries(this.painted.gear)) sp!.visible = look.gear.includes(id);
+        if (this.painted.gear.gland) this.painted.gear.gland.tint = look.glandLit ? 0xffffff : 0x768b90;
       }
       this.painted.glow.alpha = 0.7 + 0.3 * Math.sin(this.t * 1.3);
       return;
     }
     if (sig !== this.gearSig) {
       this.gearSig = sig;
-      this.drawGear(look.gear);
+      this.drawGear(look.gear, !!look.glandLit);
     }
     this.lights.alpha = 0.7 + 0.3 * Math.sin(this.t * 1.3);
   }
 
-  private drawGear(gear: string[]): void {
+  private drawGear(gear: string[], glandLit: boolean): void {
     const g = this.gearG.clear();
     const l = this.lights.clear();
     for (let k = 0; k < 6; k++) l.circle(80 - k * 22, 24 + k * 13, 2.6).fill({ color: GLOW_TEAL });
@@ -363,9 +366,11 @@ export class RayView {
       for (let k = 0; k < 7; k++) g.ellipse(-60 + k * 20, -18 - Math.sin(k * 0.6) * 4, 13, 7).fill({ color: 0xd88a4a }).stroke({ color: 0xfff0d0, width: 1.2, alpha: 0.8 });
     }
     if (gear.includes('gland')) {
-      g.circle(100, -16, 8).fill({ color: 0xcff8ee }).stroke({ color: 0x5e8a80, width: 1.4 });
-      l.circle(100, -16, 6).fill({ color: GLOW_TEAL });
-      l.circle(100, -16, 40).fill({ color: GLOW_TEAL, alpha: 0.25 });
+      g.circle(100, -16, 8).fill({ color: glandLit ? 0xcff8ee : 0x768b90 }).stroke({ color: 0x5e8a80, width: 1.4 });
+      if (glandLit) {
+        l.circle(100, -16, 6).fill({ color: GLOW_TEAL });
+        l.circle(100, -16, 40).fill({ color: GLOW_TEAL, alpha: 0.25 });
+      }
     }
   }
 }
@@ -2249,13 +2254,12 @@ export class EuropaScene {
     const beamLen = gland ? 900 : 560;
     const lampX = diver.lampX ?? (diver.x + f * 24);
     const lampY = diver.lampY ?? (diver.y - 6);
-    this.beam.visible = this.halo.visible = diver.lampOn;
+    this.beam.visible = this.halo.visible = diver.lampOn || gland;
     this.beam.position.set(lampX, lampY);
     this.beam.scale.set((f * beamLen) / 256, (gland ? 560 : 380) / 128);
     this.beam.rotation = f >= 0 ? this.lampAngle : -this.lampAngle;
     this.beam.alpha = 0.36;
     this.beam.tint = gland ? 0xd8fff4 : 0xf6efd8;
-    if (gland) this.beam.visible = true;
     this.halo.position.set(lampX, lampY);
     this.halo.scale.set(320 / 128);
     this.halo.alpha = 0.16;

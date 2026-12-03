@@ -4,6 +4,12 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa lighting and Linnea’s swim (Dec 3, 2026)
+
+- Lamp (L by default) switches the fitted Floe Ray glow gland while mounted. The gland starts dark until switched on. Kestrel’s own lamp setting and the black-water passage rules are preserved.
+- The cold tank uses soft, moving light under the ice. Rime moths still follow the pointer, and taps still give feedback on creatures and tray items.
+- Linnea’s painted tail flexes as she swims around her jar in the Europa hab.
+
 ### 3D models of every creature, predator and machine (Colin, Dec 3, 2026)
 
 - **22 new models**, built in code in Blender 5.3. `blender --background --python scripts/build_creatures_hd.py -- [names]` rebuilds them all in about half a minute.
