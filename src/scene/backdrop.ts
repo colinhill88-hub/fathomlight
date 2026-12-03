@@ -52,23 +52,83 @@ export class Backdrop {
   build(layerCount: number): void {
     this.view.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.layers = [];
-    const step = 10;
+    const step = 12;
     for (let i = 0; i < layerCount; i++) {
       const t = layerCount === 1 ? 1 : i / (layerCount - 1); // 0 = farthest
-      const base = 330 + t * 110;
-      const amp = 90 + t * 60;
-      const shape = ridge(1000 + i * 77, 0.8 + t * 0.6);
+      const base = 285 + t * 135;
+      const amp = 135 + t * 85;
+      const shape = ridge(1000 + i * 77, 0.72 + t * 0.55);
+      const ruinRand = mulberry32(4200 + i * 131);
+      // Pre-generate distant geological spires & sunken ruin silhouettes for this layer
+      const features: { x: number; w: number; h: number; kind: 'spire' | 'arch' | 'monolith' }[] = [];
+      for (let fx = 160; fx < PERIOD - 160; fx += 380 + ruinRand() * 440) {
+        const roll = ruinRand();
+        features.push({
+          x: fx,
+          w: 70 + ruinRand() * 110,
+          h: 85 + ruinRand() * 145,
+          kind: roll < 0.55 ? 'spire' : roll < 0.80 ? 'arch' : 'monolith',
+        });
+      }
       const strip = new Container();
       for (let k = 0; k < 3; k++) {
         const g = new Graphics();
         g.moveTo(0, 2400);
-        for (let x = 0; x <= PERIOD; x += step) g.lineTo(x, base - shape(x) * amp);
+        for (let x = 0; x <= PERIOD; x += step) {
+          // Dramatic underwater mountain ridges with sharpened peaks
+          const raw = shape(x);
+          const peaked = raw > 0 ? Math.pow(raw, 0.82) : -Math.pow(-raw, 1.05);
+          g.lineTo(x, base - peaked * amp);
+        }
         g.lineTo(PERIOD, 2400).closePath().fill({ color: 0xffffff });
+        // Hazy distant geological spires, weathered monoliths, and sunken ruin arches
+        for (const f of features) {
+          const y0 = base - shape(f.x) * amp + 18;
+          if (f.kind === 'spire') {
+            g.moveTo(f.x - f.w * 0.55, y0 + 40)
+              .lineTo(f.x - f.w * 0.14, y0 - f.h * 0.72)
+              .lineTo(f.x + f.w * 0.04, y0 - f.h)
+              .lineTo(f.x + f.w * 0.24, y0 - f.h * 0.58)
+              .lineTo(f.x + f.w * 0.58, y0 + 40)
+              .closePath()
+              .fill({ color: 0xffffff });
+          } else if (f.kind === 'monolith') {
+            const mw = f.w * 0.28;
+            g.moveTo(f.x - mw, y0 + 35)
+              .lineTo(f.x - mw * 0.82, y0 - f.h * 0.88)
+              .lineTo(f.x + mw * 0.55, y0 - f.h * 0.96)
+              .lineTo(f.x + mw, y0 + 35)
+              .closePath()
+              .fill({ color: 0xffffff });
+            // Companion broken pillar
+            g.moveTo(f.x + mw * 1.6, y0 + 35)
+              .lineTo(f.x + mw * 1.7, y0 - f.h * 0.45)
+              .lineTo(f.x + mw * 2.4, y0 - f.h * 0.36)
+              .lineTo(f.x + mw * 2.5, y0 + 35)
+              .closePath()
+              .fill({ color: 0xffffff });
+          } else {
+            // Sunken geological/ruin arch silhouette
+            const hw = f.w * 0.7;
+            const lw = hw * 0.32;
+            g.moveTo(f.x - hw, y0 + 35)
+              .lineTo(f.x - hw * 0.92, y0 - f.h * 0.65)
+              .quadraticCurveTo(f.x, y0 - f.h * 1.05, f.x + hw * 0.92, y0 - f.h * 0.65)
+              .lineTo(f.x + hw, y0 + 35)
+              .lineTo(f.x + hw - lw, y0 + 35)
+              .lineTo(f.x + hw - lw * 1.1, y0 - f.h * 0.45)
+              .quadraticCurveTo(f.x, y0 - f.h * 0.74, f.x - hw + lw * 1.1, y0 - f.h * 0.45)
+              .lineTo(f.x - hw + lw, y0 + 35)
+              .closePath()
+              .fill({ color: 0xffffff });
+          }
+        }
         g.x = k * PERIOD;
         strip.addChild(g);
       }
       this.view.addChild(strip);
-      this.layers.push({ strip, parallax: 0.12 + t * 0.33, strength: 0.14 + t * 0.28 });
+      // True Layer 1 distant environment speed: 0.06x to 0.15x camera speed!
+      this.layers.push({ strip, parallax: 0.06 + t * 0.09, strength: 0.16 + t * 0.24 });
     }
   }
 

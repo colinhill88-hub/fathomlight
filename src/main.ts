@@ -2889,11 +2889,36 @@ async function boot(): Promise<void> {
     const k = zoneEased ? 1 - Math.exp(-2.5 * dt) : 1;
     zoneEased = true;
     for (const z of ['shallows', 'basin', 'forest', 'cave', 'shelf', 'trench', 'sanctum'] as const) zoneNow[z] += (target[z] - zoneNow[z]) * k;
+    const europaGrade = onEuropa && !interior.active ? (() => {
+      const sm = (v: number) => { const u = Math.max(0, Math.min(1, v)); return u * u * (3 - 2 * u); };
+      const deep = sm((camCX - ABYSS.x0) / 360) * (1 - sm((camCX - (ABYSS.x1 - 240)) / 360)) * sm((camCY - ABYSS.blackTop) / 700);
+      const cave = sm((camCX - 13700) / 500) * (1 - sm((camCX - 17500) / 500));
+      const plume = sm((camCX - 17500) / 500);
+      const ice = Math.max(0, 1 - Math.min(1, deep + cave + plume));
+      const norm = Math.max(0.001, ice + deep + cave + plume);
+      const wi = ice / norm, wd = deep / norm, wc = cave / norm, wp = plume / norm;
+      return {
+        tint: [
+          0.91 * wi + 0.98 * wd + 0.98 * wc + 1.08 * wp,
+          1.01 * wi + 0.96 * wd + 0.96 * wc + 1.00 * wp,
+          1.11 * wi + 1.08 * wd + 1.12 * wc + 0.94 * wp,
+        ] as [number, number, number],
+        exposure: 1.04 * wi + 1.02 * wd + 1.07 * wc + 1.05 * wp,
+        sat: 1.12 * wi + 1.06 * wd + 1.18 * wc + 1.14 * wp,
+        contrast: 1.07 * wi + 1.11 * wd + 1.06 * wc + 1.08 * wp,
+        lift: [
+          0.002 * wi + 0.010 * wd + 0.012 * wc + 0.014 * wp,
+          0.012 * wi + 0.006 * wd + 0.008 * wc + 0.008 * wp,
+          0.026 * wi + 0.018 * wd + 0.028 * wc + 0.006 * wp,
+        ] as [number, number, number],
+      };
+    })() : undefined;
     post.update({
       time,
       cssW,
       cssH,
       zone: interior.active || onEuropa ? null : zoneNow,
+      europaGrade,
       // An 8-bit picture can't hold light brighter than white, so there is nothing for the shoulder to roll off
       // (it would only dim the highlights), and bloom has to start lower to catch anything at all.
       tone: fx.tone && post.halfFloat ? preset.toneMap : 0,
@@ -5121,10 +5146,10 @@ async function boot(): Promise<void> {
       c.scale.set(zoom);
       c.position.set(-camX * zoom, -camY * zoom);
     }
-    // Foreground plants are "closer" to us, so they are bigger and move faster.
-    const fz = zoom * 1.25;
+    // Layer 4 Near Foreground (1.38x camera speed): dark kelp, coral silhouettes & foreground rocks sweep past closer to the lens.
+    const fz = zoom * 1.28;
     frontCam.scale.set(fz);
-    frontCam.position.set(cssW / 2 - camCX * 1.3 * fz + FRONT_REF * 0.15 * fz, cssH / 2 - camCY * fz + 40 * zoom);
+    frontCam.position.set(cssW / 2 - camCX * 1.38 * fz + FRONT_REF * 0.15 * fz, cssH / 2 - camCY * 1.08 * fz + 44 * zoom);
     // Far out in build mode the near kelp would fill the screen: fade it away.
     frontCam.alpha = Math.max(0, Math.min(1, (1300 - viewH) / 400));
 
@@ -5232,7 +5257,8 @@ async function boot(): Promise<void> {
     zoneBackdrop.view.visible = fx.zones;
     zoneBackdrop.view.alpha = preset.zoneAlpha;
     const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion) : 0;
-    backdrop.view.alpha = Math.max(0, 1 - Math.max(shallowsCover, zoneCover) * 0.92);
+    // Keep Layer 1 (0.06-0.15x distant mountains & ruins) gently visible behind Layer 2 painted midground plates.
+    backdrop.view.alpha = Math.max(0.36, 1 - Math.max(shallowsCover, zoneCover) * 0.58);
     water.setShimmer(fx.shimmer ? preset.shimmer : 0);
     // Near foreground kelp goes soft (Ultra); subtle distant backdrop DoF when underwater with waterExp.
     dofBlur.strength = preset.dof * zoom;
@@ -6984,7 +7010,7 @@ async function boot(): Promise<void> {
       save,
       { x: camX, y: camY, zoom },
       { w: cssW, h: cssH },
-      { x: diver.x, y: diver.y, facing: diver.facing, lampOn: diver.lampOn },
+      { x: diver.x, y: diver.y, vx: diver.vx, vy: diver.vy, facing: diver.facing, lampOn: diver.lampOn },
       { x: ray.x, y: ray.y, facing: rayRt.facing, pitch: rayRt.pitch, effort: rayRt.effort, gear: ray.gear },
       gland,
     );

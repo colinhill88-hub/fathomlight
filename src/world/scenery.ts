@@ -1090,6 +1090,57 @@ export class Scenery {
       } else addKelp(x, h, this.front, 0x2b4a43);
     }
     this.front.alpha = frontKelp?.length ? 0.92 : 0.72;
+    // Layer 4 Near Foreground (1.2-1.6x parallax): dark foreground rocks, coral silhouettes & extra dark kelp framing the bottom edges.
+    // Uses its own deterministic RNG so existing world spawns & scanner points stay 100% untouched!
+    {
+      const fgRand = mulberry32(0x4f0e7);
+      const fgRocks = new Graphics();
+      for (let fx = -2400; fx < 25200; fx += 780 + fgRand() * 680) {
+        const baseY = gy(fx) + 82;
+        const rw = 110 + fgRand() * 145;
+        const rh = 44 + fgRand() * 68;
+        // Dark sculpted foreground boulder silhouette along the bottom edge
+        fgRocks.moveTo(fx - rw * 0.55, baseY + 60);
+        const segs = 7;
+        for (let s = 0; s <= segs; s++) {
+          const a = Math.PI * (1 - s / segs);
+          const jag = 0.82 + fgRand() * 0.34;
+          fgRocks.lineTo(fx + Math.cos(a) * rw * 0.5 * jag, baseY - Math.sin(a) * rh * jag);
+        }
+        fgRocks.lineTo(fx + rw * 0.55, baseY + 60).closePath().fill({ color: 0x0b1a1f, alpha: 0.88 });
+        // Occasional dark branching coral silhouette sprouting from the foreground rock
+        if (fgRand() < 0.62) {
+          const cx = fx + (fgRand() - 0.5) * rw * 0.45;
+          const cy = baseY - rh * 0.55;
+          const cw = 36 + fgRand() * 44;
+          const ch = 48 + fgRand() * 66;
+          for (let b = 0; b < 5; b++) {
+            const t = (b / 4) * 2 - 1;
+            const bx = cx + t * cw * 0.6;
+            const by = cy - ch * (0.65 + (1 - Math.abs(t)) * 0.35);
+            fgRocks.moveTo(cx - 4, cy + 8)
+              .quadraticCurveTo(cx + t * cw * 0.25, cy - ch * 0.45, bx, by)
+              .quadraticCurveTo(cx + t * cw * 0.25 + 6, cy - ch * 0.45, cx + 4, cy + 8)
+              .closePath()
+              .fill({ color: 0x102429, alpha: 0.84 });
+          }
+        }
+        // Extra dark swaying foreground kelp in Basin, Kelp Forest, and Wreck Shelf
+        if ((fx < 100 || fx > FRONT_REF) && fgRand() < 0.45) {
+          const kh = 240 + fgRand() * 240;
+          if (frontKelp?.length) {
+            const ks = new Sprite(frontKelp[Math.floor(fgRand() * frontKelp.length)]);
+            ks.anchor.set(0.5, 1);
+            ks.scale.set(kh / ks.texture.height);
+            ks.tint = 0x3b5856;
+            ks.position.set(fx + (fgRand() - 0.5) * 80, baseY + 10);
+            this.front.addChild(ks);
+            this.frontSprites.push({ s: ks, phase: fgRand() * 10 });
+          }
+        }
+      }
+      this.front.addChild(fgRocks);
+    }
 
     // Seagrass meadow.
     for (let x = 6880; x < 8330; x += R(14, 34)) {

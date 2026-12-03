@@ -1,4 +1,4 @@
-import { Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import { BlurFilter, Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
 import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, type BasePiece, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, hullRect, pieceRect, windowRect, SONG_CRYSTAL_X } from '../game/europa';
 import type { SaveData } from '../game/state';
@@ -406,6 +406,23 @@ export class EuropaScene {
   private readonly glyphArt: Graphics[] = [];
   private readonly zoneBack = new Container();
   private readonly zoneFront = new Container();
+  private readonly euFar = new Container();
+  private readonly euMid = new Container();
+  private readonly euMidLife = new Container();
+  private readonly euMidFlocks: { g: Graphics; baseX: number; baseY: number; span: number; speed: number; phase: number; dir: number }[] = [];
+  private readonly euNearFg = new Container();
+  private readonly euBokeh = new Graphics();
+  private readonly waterFx = new Graphics();
+  private readonly wakeFx = new Graphics();
+  private readonly causticFx = new Graphics();
+  private readonly wakeTrail: { x: number; y: number; vx: number; vy: number; age: number; r: number }[] = [];
+  private readonly siltPuffs: { x: number; y: number; vx: number; vy: number; age: number; r: number }[] = [];
+  private readonly splashDrops: { x: number; y: number; vx: number; vy: number; age: number; r: number }[] = [];
+  private prevDiverX = 0;
+  private prevDiverY = 0;
+  private wakeEmitClock = 0;
+  private siltEmitClock = 0;
+  private lampAngle = 0;
   private zones: { id: 'ice' | 'passage' | 'floes' | 'deep' | 'caverns' | 'plumes'; bg?: Sprite; mid?: Sprite; fg?: Sprite }[] = [];
   /** Biome 5: the plume fields (Nov 29, 2026). */
   private plumes!: PlumesView;
@@ -427,11 +444,16 @@ export class EuropaScene {
 
   constructor() {
     this.light.blendMode = 'add';
-    this.world.addChild(this.sky, this.jupiter, this.surfaceGlow, this.far, this.terrain, this.objects, this.spotLayer, this.modules, this.actors, this.fg, this.light, this.dust);
+    this.world.addChild(this.sky, this.jupiter, this.surfaceGlow, this.far, this.terrain, this.causticFx, this.objects, this.spotLayer, this.modules, this.wakeFx, this.actors, this.waterFx, this.fg, this.light, this.dust);
     this.view.addChild(this.bg, this.zoneBack, this.world, this.zoneFront);
+    this.euFar.filters = [new BlurFilter({ strength: 1.15, quality: 2 })];
+    this.zoneBack.addChild(this.euFar, this.euMid, this.euMidLife);
+    this.euNearFg.filters = [new BlurFilter({ strength: 1.4, quality: 2 })];
+    this.zoneFront.addChild(this.euNearFg, this.euBokeh);
     this.view.visible = false;
     this.surfaceGlow.alpha = 0.45;
     this.drawStatic();
+    this.buildParallaxLayers();
     this.drawTerrain();
     this.drawLander();
     this.objects.addChild(this.ventArt, this.ventSprites, this.ray.view, this.current);
@@ -683,11 +705,14 @@ export class EuropaScene {
       const bg = T[`${id}_bg` as EuropaArtKey];
       const mid = T[`${id}_mid` as EuropaArtKey];
       const fg = T[`${id}_fg` as EuropaArtKey];
-      if (bg) this.zoneBack.addChild((z.bg = new Sprite(bg)));
+      if (bg) this.zoneBack.addChildAt((z.bg = new Sprite(bg)), 0);
       if (mid) this.zoneBack.addChild((z.mid = new Sprite(mid)));
-      if (fg) this.zoneFront.addChild((z.fg = new Sprite(fg)));
+      if (fg) this.zoneFront.addChildAt((z.fg = new Sprite(fg)), 0);
       this.zones.push(z);
     }
+    // Keep procedural Layer 1 distant silhouettes above z.bg, and Layer 2 midground silhouettes + life above z.mid!
+    this.zoneBack.addChild(this.euMid, this.euMidLife);
+    this.zoneFront.addChild(this.euNearFg, this.euBokeh);
     if (this.zones.some((z) => z.mid)) this.far.visible = false;
     if (this.zones.some((z) => z.fg)) this.fg.visible = false;
     // The floe field's sky, behind Jupiter, standing on the water line.
@@ -839,22 +864,22 @@ export class EuropaScene {
     if (hasPlumes) w.plumes = plume;
     for (const z of this.zones) {
       const a = w[z.id];
+      const [z0, z1] = ZONE_SPAN[z.id];
+      const prog = Math.max(0, Math.min(1, (cx - z0) / (z1 - z0)));
       if (z.bg) {
+        // Layer 1 (0.08x slow parallax drift across the distant background painting)
         const t = z.bg.texture;
-        const k = Math.max(screen.w / t.width, screen.h / t.height) * 1.06;
+        const k = Math.max(screen.w * 1.14 / t.width, screen.h * 1.08 / t.height);
         z.bg.scale.set(k);
-        z.bg.position.set((screen.w - t.width * k) / 2, (screen.h - t.height * k) / 2);
+        z.bg.position.set(-prog * (t.width * k - screen.w), (screen.h - t.height * k) * 0.5);
         z.bg.alpha = a;
         z.bg.visible = a > 0.01;
         z.bg.tint = 0x8a9aa8;
       }
-      // The paintings don't tile, so each layer is one picture wider than the screen that slides
-      // across as you cross its zone: the foreground further than the midground (parallax).
-      const [z0, z1] = ZONE_SPAN[z.id];
-      const prog = Math.max(0, Math.min(1, (cx - z0) / (z1 - z0)));
+      // Layer 2 (midground ~0.35x) and Layer 4 (near foreground ~1.4x) cross-zone parallax sweep
       for (const [layer, wide, alpha] of [
-        [z.mid, 1.25, 0.75],
-        [z.fg, 1.6, 0.9],
+        [z.mid, 1.38, 0.72],
+        [z.fg, 1.85, 0.86],
       ] as const) {
         if (!layer) continue;
         const t = layer.texture;
@@ -863,7 +888,7 @@ export class EuropaScene {
         layer.position.set(-prog * (t.width * k - screen.w), screen.h - t.height * k);
         layer.alpha = a * alpha;
         layer.visible = a > 0.01;
-        layer.tint = layer === z.mid ? 0x9aaab8 : 0x6a7a88;
+        layer.tint = layer === z.mid ? 0x9aaab8 : 0x5c6e7c;
       }
     }
     // Biome 4 borrows the ice shelf's paintings until it has its own: tinted cold violet in the caverns.
@@ -980,6 +1005,389 @@ export class EuropaScene {
       const x = 200 + rand() * (ICE_WALL_X - 400);
       const y = ceilY(x) - 10;
       this.fg.poly([x - 14, y, x + 14, y, x + 2, y + 60 + rand() * 90]).fill({ color: 0x08121a, alpha: 0.55 });
+    }
+  }
+
+  /** Build Europa's 4-layer parallax depth silhouettes (Layer 1: 0.10x, Layer 2: 0.42-0.46x, Layer 4: 1.38x). */
+  private buildParallaxLayers(): void {
+    const r1 = mulberry32(0xe1a1);
+    const REF_Y = 380;
+
+    // Layer 1 — Distant environment (0.10x camera speed): massive icy seamounts, submerged monoliths & ancient kin ruin arches.
+    const farG = new Graphics();
+    const farSpan = EUROPA_W * 0.14 + 2600;
+    farG.moveTo(-600, 2600);
+    for (let x = -600; x <= farSpan; x += 28) {
+      const ridge = Math.sin(x * 0.0024) * 140 + Math.sin(x * 0.0061 + 1.4) * 75 + Math.sin(x * 0.013 + 3.1) * 32;
+      farG.lineTo(x, 420 - ridge);
+    }
+    farG.lineTo(farSpan, 2600).closePath().fill({ color: 0x0e2030, alpha: 0.48 });
+    for (let x = -200; x < farSpan - 200; x += 340 + r1() * 380) {
+      const y0 = 435 - (Math.sin(x * 0.0024) * 140 + Math.sin(x * 0.0061 + 1.4) * 75);
+      const w = 75 + r1() * 110;
+      const h = 95 + r1() * 155;
+      const roll = r1();
+      if (roll < 0.5) {
+        // Jagged ice-seamount spire
+        farG.moveTo(x - w * 0.55, y0 + 50).lineTo(x - w * 0.12, y0 - h * 0.72).lineTo(x + w * 0.06, y0 - h).lineTo(x + w * 0.28, y0 - h * 0.55).lineTo(x + w * 0.58, y0 + 50).closePath().fill({ color: 0x102638, alpha: 0.46 });
+      } else if (roll < 0.78) {
+        // Ancient sunken Choir-kin monolith pair
+        const mw = w * 0.25;
+        farG.moveTo(x - mw, y0 + 45).lineTo(x - mw * 0.8, y0 - h * 0.92).lineTo(x + mw * 0.6, y0 - h).lineTo(x + mw, y0 + 45).closePath().fill({ color: 0x122a3e, alpha: 0.44 });
+        farG.moveTo(x + mw * 1.5, y0 + 45).lineTo(x + mw * 1.65, y0 - h * 0.48).lineTo(x + mw * 2.35, y0 - h * 0.4).lineTo(x + mw * 2.5, y0 + 45).closePath().fill({ color: 0x122a3e, alpha: 0.44 });
+      } else {
+        // Distant sunken ice/stone ruin arch
+        const hw = w * 0.72;
+        const lw = hw * 0.30;
+        farG.moveTo(x - hw, y0 + 45).lineTo(x - hw * 0.92, y0 - h * 0.65).quadraticCurveTo(x, y0 - h * 1.05, x + hw * 0.92, y0 - h * 0.65).lineTo(x + hw, y0 + 45)
+          .lineTo(x + hw - lw, y0 + 45).lineTo(x + hw - lw * 1.1, y0 - h * 0.44).quadraticCurveTo(x, y0 - h * 0.72, x - hw + lw * 1.1, y0 - h * 0.44).lineTo(x - hw + lw, y0 + 45).closePath().fill({ color: 0x122a3e, alpha: 0.44 });
+      }
+    }
+    this.euFar.addChild(farG);
+
+    // Layer 2 — Middle background (0.46x silhouettes & 0.42x distant swimming flocks): ice arches, brine chimneys, abandoned trusses & distant life.
+    const r2 = mulberry32(0xe2a2);
+    const midG = new Graphics();
+    for (let wx = 120; wx < EUROPA_W - 200; wx += 520 + r2() * 540) {
+      const base = floorY(wx) + 30;
+      const mx = wx * 0.46;
+      const my = REF_Y + (base - REF_Y) * 0.46;
+      const w = 95 + r2() * 115;
+      const h = 85 + r2() * 110;
+      const roll = r2();
+      if (roll < 0.45) {
+        // Crystalline brine-coral / chimney fan cluster
+        for (let b = 0; b < 5; b++) {
+          const t = (b / 4) * 2 - 1;
+          const tx = mx + t * w * 0.55;
+          const ty = my - h * (0.62 + (1 - Math.abs(t)) * 0.38);
+          midG.moveTo(mx - 6, my + 12).quadraticCurveTo(mx + t * w * 0.22, my - h * 0.45, tx, ty).quadraticCurveTo(mx + t * w * 0.22 + 8, my - h * 0.45, mx + 6, my + 12).closePath().fill({ color: 0x163144, alpha: 0.36 });
+        }
+      } else if (roll < 0.78) {
+        // Ice-rock arch silhouette
+        const hw = w * 0.85;
+        const lw = hw * 0.32;
+        midG.moveTo(mx - hw, my + 20).lineTo(mx - hw * 0.9, my - h * 0.6).quadraticCurveTo(mx, my - h, mx + hw * 0.9, my - h * 0.6).lineTo(mx + hw, my + 20)
+          .lineTo(mx + hw - lw, my + 20).lineTo(mx + hw - lw * 1.1, my - h * 0.4).quadraticCurveTo(mx, my - h * 0.68, mx - hw + lw * 1.1, my - h * 0.4).lineTo(mx - hw + lw, my + 20).closePath().fill({ color: 0x163144, alpha: 0.34 });
+      } else {
+        // Abandoned survey piling / ice-drill truss silhouette
+        for (let i = 0; i < 3; i++) midG.rect(mx - w * 0.4 + (i / 2) * w * 0.8 - 3, my - h, 6, h + 20).fill({ color: 0x163144, alpha: 0.32 });
+        midG.rect(mx - w * 0.45, my - h * 0.84, w * 0.9, 7).fill({ color: 0x163144, alpha: 0.32 });
+        midG.moveTo(mx - w * 0.4, my - h * 0.8).lineTo(mx, my - h * 0.25).stroke({ color: 0x163144, width: 4, alpha: 0.32 });
+        midG.moveTo(mx + w * 0.4, my - h * 0.8).lineTo(mx, my - h * 0.25).stroke({ color: 0x163144, width: 4, alpha: 0.32 });
+      }
+    }
+    this.euMid.addChild(midG);
+
+    // Distant swimming Europa flocks (0.42x speed)
+    for (let i = 0; i < 18; i++) {
+      const wx = 300 + i * (EUROPA_W / 18) + r2() * 450;
+      const top = ceilY(wx);
+      const bot = floorY(wx);
+      const wy = Math.max(top + 110, Math.min(bot - 110, (top + bot) * 0.5 + (r2() - 0.5) * 260));
+      const dir = r2() < 0.5 ? 1 : -1;
+      const fg = new Graphics();
+      const count = 5 + Math.floor(r2() * 6);
+      for (let k = 0; k < count; k++) {
+        const fx = (r2() - 0.5) * 90;
+        const fy = (r2() - 0.5) * 32;
+        const sz = 4.5 + r2() * 4.0;
+        fg.ellipse(fx, fy, sz, sz * 0.36).fill({ color: 0x8ad0e0, alpha: 0.30 });
+        fg.moveTo(fx - dir * sz * 0.85, fy).lineTo(fx - dir * sz * 1.65, fy - sz * 0.48).lineTo(fx - dir * sz * 1.65, fy + sz * 0.48).closePath().fill({ color: 0x8ad0e0, alpha: 0.26 });
+      }
+      this.euMidLife.addChild(fg);
+      this.euMidFlocks.push({
+        g: fg,
+        baseX: wx * 0.42,
+        baseY: REF_Y + (wy - REF_Y) * 0.42,
+        span: 200 + r2() * 240,
+        speed: 9 + r2() * 11,
+        phase: r2() * Math.PI * 2,
+        dir,
+      });
+    }
+
+    // Layer 4 — Near foreground (1.38x speed, softly blurred): dark foreground ice crags, fronds & overhead icicles.
+    const r4 = mulberry32(0xe4a4);
+    const fgG = new Graphics();
+    for (let fx = 240; fx < EUROPA_W - 240; fx += 760 + r4() * 660) {
+      const bot = floorY(fx) + 84;
+      const rw = 105 + r4() * 135;
+      const rh = 42 + r4() * 64;
+      // Dark foreground ice/basalt boulder along bottom edge
+      fgG.moveTo(fx - rw * 0.55, bot + 60);
+      for (let s = 0; s <= 7; s++) {
+        const a = Math.PI * (1 - s / 7);
+        const jag = 0.82 + r4() * 0.34;
+        fgG.lineTo(fx + Math.cos(a) * rw * 0.5 * jag, bot - Math.sin(a) * rh * jag);
+      }
+      fgG.lineTo(fx + rw * 0.55, bot + 60).closePath().fill({ color: 0x061018, alpha: 0.86 });
+      // Dark crystalline frond / brine coral silhouette beside the foreground rock
+      if (r4() < 0.6) {
+        const cx = fx + (r4() - 0.5) * rw * 0.4;
+        const cy = bot - rh * 0.52;
+        const cw = 36 + r4() * 44;
+        const ch = 48 + r4() * 68;
+        for (let b = 0; b < 5; b++) {
+          const t = (b / 4) * 2 - 1;
+          fgG.moveTo(cx - 4, cy + 8).quadraticCurveTo(cx + t * cw * 0.25, cy - ch * 0.45, cx + t * cw * 0.6, cy - ch * (0.65 + (1 - Math.abs(t)) * 0.35))
+            .quadraticCurveTo(cx + t * cw * 0.25 + 6, cy - ch * 0.45, cx + 4, cy + 8).closePath().fill({ color: 0x0a1c26, alpha: 0.82 });
+        }
+      }
+      // Dark foreground hanging icicle cluster along the upper edge when under the ice shelf
+      const top = ceilY(fx);
+      if (top > 10 && r4() < 0.55) {
+        for (let k = -1; k <= 1; k++) {
+          const ix = fx + k * 28 + (r4() - 0.5) * 14;
+          const il = 48 + r4() * 72;
+          fgG.poly([ix - 12, top - 40, ix + 12, top - 40, ix + 2, top - 40 + il]).fill({ color: 0x061018, alpha: 0.72 });
+        }
+      }
+    }
+    this.euNearFg.addChild(fgG);
+  }
+
+  /** Update Europa's 4-layer parallax, foreground bokeh, 2.5D perspective water surface, light shafts & swim wakes. */
+  private updateParallaxAndWater(
+    dt: number,
+    t: number,
+    cam: { x: number; y: number; zoom: number },
+    screen: { w: number; h: number },
+    diver: { x: number; y: number; vx?: number; vy?: number; facing: number; lampOn: boolean },
+    ray: RayLook | null,
+  ): void {
+    const z = cam.zoom;
+    const vw = screen.w / z;
+    const vh = screen.h / z;
+    const camCX = cam.x + vw * 0.5;
+    const camCY = cam.y + vh * 0.5;
+    const REF_Y = 380;
+
+    // Layer 1 (0.10x), Layer 2 (0.46x / 0.42x), Layer 4 (1.38x)
+    this.euFar.scale.set(z);
+    this.euFar.position.set(screen.w * 0.5 - camCX * 0.10 * z, screen.h * 0.5 - (REF_Y + (camCY - REF_Y) * 0.10) * z);
+
+    this.euMid.scale.set(z);
+    this.euMid.position.set(screen.w * 0.5 - camCX * 0.46 * z, screen.h * 0.5 - (REF_Y + (camCY - REF_Y) * 0.46) * z);
+
+    const fox = camCX * 0.42;
+    const foy = REF_Y + (camCY - REF_Y) * 0.42;
+    this.euMidLife.scale.set(z);
+    this.euMidLife.position.set(screen.w * 0.5 - fox * z, screen.h * 0.5 - foy * z);
+    for (const fl of this.euMidFlocks) {
+      const x = fl.baseX + Math.sin(t * (fl.speed / fl.span) + fl.phase) * fl.span * fl.dir;
+      const y = fl.baseY + Math.sin(t * 0.45 + fl.phase * 1.7) * 14;
+      const vis = Math.abs(x - fox) < vw * 0.9 && Math.abs(y - foy) < vh * 0.9;
+      fl.g.visible = vis;
+      if (vis) fl.g.position.set(x, y);
+    }
+
+    const fz = z * 1.24;
+    this.euNearFg.scale.set(fz);
+    this.euNearFg.position.set(screen.w * 0.5 - camCX * 1.38 * fz, screen.h * 0.5 - camCY * 1.08 * fz + 44 * z);
+    this.euNearFg.alpha = Math.max(0, Math.min(0.88, (1300 - vh) / 400));
+
+    // Layer 4 out-of-focus foreground bokeh ice motes streaming past at 1.55x-1.95x camera speed
+    const bk = this.euBokeh.clear();
+    const bw = screen.w + 80;
+    const bh = screen.h + 80;
+    for (let i = 0; i < 24; i++) {
+      const par = 1.55 + (i % 5) * 0.10;
+      const r = 4.5 + (i % 4) * 3.2;
+      const sx = (((i * 271.7 - camCX * par * z + t * (10 + (i % 4) * 5)) % bw) + bw) % bw - 40;
+      const sy = (((i * 157.3 - camCY * par * 0.65 * z + t * (6 + (i % 3) * 4)) % bh) + bh) % bh - 40;
+      bk.circle(sx, sy, r).fill({ color: 0xcbefff, alpha: 0.055 });
+      bk.circle(sx, sy, r * 0.52).fill({ color: 0xeaf8ff, alpha: 0.065 });
+    }
+
+    // Europa 2.5D Perspective Open-Water Surface + Jupiter Fresnel Glints + Ice-Filtered Volumetric Shafts
+    // Active over the open Floe Field (FLOE_X0..FLOE_X1) and the Skylight when near the surface!
+    const wf = this.waterFx.clear();
+    const viewX0 = cam.x - 80;
+    const viewX1 = cam.x + vw + 80;
+    if (cam.y < 520) {
+      const spans: [number, number][] = [[FLOE_X0 - 40, FLOE_X1 + 40]];
+      if (ceilY(SKYLIGHT.x) < 0) spans.push([SKYLIGHT.x - SKYLIGHT.half, SKYLIGHT.x + SKYLIGHT.half]);
+      const camAbove = Math.max(0, Math.min(1, (260 - camCY) / 300));
+      const planeH = 12 + camAbove * 20;
+      for (const [s0, s1] of spans) {
+        const x0 = Math.max(s0, viewX0);
+        const x1 = Math.min(s1, viewX1);
+        if (x1 <= x0) continue;
+        // 1) Swaying ice-filtered volumetric light shafts descending into Europa's open ocean
+        const shaftStart = Math.floor(x0 / 160) * 160;
+        for (let sx = shaftStart; sx < x1; sx += 160) {
+          const sway = Math.sin(t * 0.45 + sx * 0.008) * 28;
+          const wTop = 36 + (Math.sin(sx * 0.023) * 0.5 + 0.5) * 42;
+          const pulse = 0.032 + 0.024 * Math.sin(t * 0.75 + sx * 0.014);
+          wf.poly([sx, 0, sx + wTop, 0, sx + wTop + 140 + sway, 460, sx + 85 + sway, 460]).fill({ color: 0xa8dcf0, alpha: pulse });
+        }
+        // 2) Slender 2.5D perspective liquid surface plane (calm flat distant horizon + live foreground ripples!)
+        const step = 18;
+        const waveAt = (wx: number) => {
+          let w = Math.sin(wx * 0.022 + t * 1.9) * 2.6 + Math.sin(wx * 0.056 - t * 2.8) * 1.1;
+          const dx = wx - diver.x;
+          if (Math.abs(diver.y) < 95 && Math.abs(dx) < 160) {
+            w += Math.sin(dx * 0.09 - t * 6.5) * 3.8 * Math.exp(-(dx * dx) / 4800);
+          }
+          return w;
+        };
+        const topPts: number[] = [];
+        const botPts: number[] = [];
+        for (let wx = x0; wx <= x1; wx += step) {
+          const farY = -planeH + Math.sin(wx * 0.003 + t * 0.35) * 1.2;
+          topPts.push(wx, farY);
+          botPts.push(wx, waveAt(wx));
+        }
+        const polyPts: number[] = [...topPts];
+        for (let i = botPts.length - 2; i >= 0; i -= 2) polyPts.push(botPts[i], botPts[i + 1]);
+        // Translucent cold-ocean Fresnel top plane
+        wf.poly(polyPts).fill({ color: 0x3a647c, alpha: 0.42 + camAbove * 0.24 });
+        // Shimmering pale-amber Jupiter & icy silver Fresnel micro-glints across the receding surface
+        for (let wx = Math.floor(x0 / 48) * 48; wx < x1; wx += 48) {
+          const wy = -planeH * (0.25 + 0.55 * (0.5 + 0.5 * Math.sin(wx * 0.037 + t * 0.8)));
+          const glint = 0.22 + 0.38 * Math.pow(0.5 + 0.5 * Math.sin(wx * 0.08 + t * 2.6), 4);
+          const col = (Math.floor(wx / 48) % 3 === 0) ? 0xe8c9a0 : 0xcbf0ff;
+          wf.ellipse(wx, wy, 14, 1.8).fill({ color: col, alpha: glint * (0.45 + camAbove * 0.45) });
+        }
+        // Crisp foreground surface-tension meniscus crest
+        wf.moveTo(botPts[0], botPts[1]);
+        for (let i = 2; i < botPts.length; i += 2) wf.lineTo(botPts[i], botPts[i + 1]);
+        wf.stroke({ color: 0xd8f4ff, width: 2.0, alpha: 0.72 });
+      }
+    }
+
+    // Localized optical-style slipstream water wakes behind Kestrel & Floe Ray
+    const dvx = diver.vx ?? (dt > 0.001 ? (diver.x - this.prevDiverX) / dt : 0);
+    const dvy = diver.vy ?? (dt > 0.001 ? (diver.y - this.prevDiverY) / dt : 0);
+    const dSpd = Math.hypot(dvx, dvy);
+    // Open-lead breach / plunge splash spray whenever Kestrel crosses y = 0 in open water!
+    const inOpenLead = (diver.x > FLOE_X0 - 40 && diver.x < FLOE_X1 + 40) || (ceilY(SKYLIGHT.x) < 0 && Math.abs(diver.x - SKYLIGHT.x) < SKYLIGHT.half);
+    if (inOpenLead && ((this.prevDiverY >= 0 && diver.y < 0) || (this.prevDiverY < 0 && diver.y >= 0)) && Math.abs(dvy) > 45) {
+      const nDrops = Math.min(18, 8 + Math.floor(Math.abs(dvy) / 28));
+      for (let i = 0; i < nDrops && this.splashDrops.length < 48; i++) {
+        const spread = (i / Math.max(1, nDrops - 1) - 0.5) * 2.2;
+        this.splashDrops.push({
+          x: diver.x + spread * 16,
+          y: -2,
+          vx: dvx * 0.25 + spread * (55 + (i % 3) * 28),
+          vy: -(95 + Math.min(180, Math.abs(dvy) * 0.55) + (i % 4) * 24),
+          age: 0,
+          r: 1.8 + (i % 3) * 0.9,
+        });
+      }
+    }
+    this.prevDiverX = diver.x;
+    this.prevDiverY = diver.y;
+    this.wakeEmitClock = Math.max(0, this.wakeEmitClock - dt);
+    if (dSpd > 42 && dSpd < 900 && diver.y > 4 && this.wakeEmitClock <= 0 && this.wakeTrail.length < 32) {
+      this.wakeTrail.push({ x: diver.x - (dvx / dSpd) * 20, y: diver.y - (dvy / dSpd) * 20, vx: dvx * 0.14, vy: dvy * 0.14, age: 0, r: 9 + Math.min(10, dSpd * 0.025) });
+      if (ray) {
+        this.wakeTrail.push({ x: ray.x - ray.facing * 52, y: ray.y + 4, vx: -ray.facing * 18, vy: 0, age: 0, r: 16 });
+      }
+      this.wakeEmitClock = 0.075;
+    }
+    // Cold seabed silt puffs when Kestrel or the Floe Ray skims close to the ocean floor!
+    this.siltEmitClock = Math.max(0, this.siltEmitClock - dt);
+    const floorDist = floorY(diver.x) - diver.y;
+    if (floorDist < 72 && floorDist > -20 && dSpd > 48 && this.siltEmitClock <= 0 && this.siltPuffs.length < 28) {
+      for (let i = 0; i < 3; i++) {
+        this.siltPuffs.push({
+          x: diver.x + (i - 1) * 14,
+          y: floorY(diver.x) - 4,
+          vx: -dvx * 0.12 + (i - 1) * 16,
+          vy: -(10 + i * 7),
+          age: 0,
+          r: 8 + i * 4,
+        });
+      }
+      this.siltEmitClock = 0.14;
+    }
+    const wk = this.wakeFx.clear();
+    for (let i = this.wakeTrail.length - 1; i >= 0; i--) {
+      const p = this.wakeTrail[i];
+      p.age += dt;
+      if (p.age >= 0.75) {
+        this.wakeTrail.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt - 4 * dt;
+      const u = p.age / 0.75;
+      const rr = p.r * (1 + u * 1.45);
+      wk.ellipse(p.x, p.y, rr * 1.35, rr * 0.55).stroke({ color: 0xa6e4f2, width: 1.5 * (1 - u), alpha: (1 - u) * 0.28 });
+    }
+    for (let i = this.siltPuffs.length - 1; i >= 0; i--) {
+      const s = this.siltPuffs[i];
+      s.age += dt;
+      if (s.age >= 1.35) {
+        this.siltPuffs.splice(i, 1);
+        continue;
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx *= 1 - Math.min(1, dt * 1.8);
+      s.vy *= 1 - Math.min(1, dt * 1.2);
+      const u = s.age / 1.35;
+      wk.circle(s.x, s.y, s.r * (1 + u * 2.1)).fill({ color: 0x5c7a88, alpha: (1 - u) * 0.22 });
+    }
+    for (let i = this.splashDrops.length - 1; i >= 0; i--) {
+      const d = this.splashDrops[i];
+      d.age += dt;
+      d.vy += 420 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      if (d.age >= 0.9 || d.y > 6) {
+        this.splashDrops.splice(i, 1);
+        continue;
+      }
+      const a = Math.max(0, 1 - d.age / 0.9);
+      wf.circle(d.x, d.y, d.r).fill({ color: 0xe4f8ff, alpha: a * 0.85 });
+    }
+
+    // Dancing icy-cyan caustics (Floe Field & Skylight), warm vent shimmer (Abyss & Plumes), & living Brine Pool haloclines!
+    const cf = this.causticFx.clear();
+    // 1) Living brine pool halocline ripples & rising wisps
+    for (const bp of BRINE_POOLS) {
+      if (bp.x + bp.w < viewX0 || bp.x - bp.w > viewX1) continue;
+      const bx0 = bp.x - bp.w * 0.48;
+      const bx1 = bp.x + bp.w * 0.48;
+      const by = floorY(bp.x) - 3;
+      cf.moveTo(bx0, by);
+      for (let x = bx0 + 12; x <= bx1; x += 12) {
+        cf.lineTo(x, by + Math.sin(x * 0.065 + t * 2.2) * 1.8 + Math.sin(x * 0.14 - t * 3.1) * 0.8);
+      }
+      cf.stroke({ color: 0x9ef0dc, width: 1.8, alpha: 0.48 });
+      // Subtle shimmering halocline sheen & rising brine wisps
+      for (let k = 0; k < 4; k++) {
+        const wx = bx0 + ((k * 0.27 + (t * 0.04) % 1) % 1) * (bx1 - bx0);
+        const rise = ((t * 14 + k * 19) % 34);
+        cf.ellipse(wx + Math.sin(t * 1.8 + k) * 6, by - rise, 10 + rise * 0.25, 2.2).fill({ color: 0x7fd8c8, alpha: (1 - rise / 34) * 0.16 });
+      }
+    }
+    // 2) Ice-refracted cyan caustics dancing along seabed & floe undersides in Floe Field & broken Skylight
+    const cStart = Math.max(FLOE_X0 - 40, Math.floor(viewX0 / 54) * 54);
+    const cEnd = Math.min(FLOE_X1 + 40, viewX1);
+    for (let x = cStart; x < cEnd; x += 54) {
+      const fy = floorY(x);
+      if (fy < cam.y + vh + 40 && fy > cam.y - 40) {
+        const wv = 0.5 + 0.5 * Math.sin(x * 0.045 + t * 2.4 + Math.sin(x * 0.017 - t * 1.1) * 1.8);
+        cf.ellipse(x + Math.sin(t * 1.3 + x * 0.03) * 10, fy - 4, 24 + wv * 18, 4.5).fill({ color: 0xaef0ff, alpha: (0.06 + wv * 0.12) * Math.exp(-Math.max(0, fy) / 1400) });
+      }
+    }
+    for (const fl of FLOES) {
+      if (this.brokenFloes.has(fl.id) || fl.x + fl.w < viewX0 || fl.x - fl.w > viewX1) continue;
+      for (let x = fl.x - fl.w * 0.42; x < fl.x + fl.w * 0.42; x += 44) {
+        const shimmer = 0.5 + 0.5 * Math.sin(x * 0.06 - t * 2.8);
+        cf.ellipse(x, fl.depth - 4, 18, 3.2).fill({ color: 0xc2f4ff, alpha: 0.08 + shimmer * 0.12 });
+      }
+    }
+    // 3) Warm copper-amber geothermal shimmer around Warm Deep vents & Plume Fields
+    for (const v of DEAD_VENTS) {
+      if (v.x < viewX0 - 220 || v.x > viewX1 + 220) continue;
+      const vy = floorY(v.x);
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.2 + v.x * 0.02);
+      cf.ellipse(v.x + Math.sin(t * 1.7 + v.x) * 8, vy - 14, 52 + pulse * 18, 12).fill({ color: 0xffa65c, alpha: 0.07 + pulse * 0.05 });
     }
   }
 
@@ -1415,7 +1823,7 @@ export class EuropaScene {
     save: SaveData,
     cam: { x: number; y: number; zoom: number },
     screen: { w: number; h: number },
-    diver: { x: number; y: number; facing: number; lampOn: boolean },
+    diver: { x: number; y: number; vx?: number; vy?: number; facing: number; lampOn: boolean },
     ray: RayLook | null = null,
     gland = false,
   ): void {
@@ -1534,6 +1942,7 @@ export class EuropaScene {
     this.caverns.update(dt, t, save);
     this.plumes.update(t, save.playSeconds, save);
     this.updateZones(cam, screen);
+    this.updateParallaxAndWater(dt, t, cam, screen, diver, ray);
     this.world.scale.set(cam.zoom);
     this.world.position.set(-cam.x * cam.zoom, -cam.y * cam.zoom);
     this.far.position.set(cam.x * 0.35, cam.y * 0.2);
@@ -1659,12 +2068,18 @@ export class EuropaScene {
       sp.circle(dx, dy + 12, 22).fill({ color: AMBER, alpha: 0.3 });
     }
 
-    // Kestrel's lamp: a soft cone of warm-white light ahead of him, and a halo round him.
+    // Kestrel's lamp: smoothly aimed along his swim angle, with a soft halo around him.
     const f = diver.facing;
+    const targetLamp = Math.max(-0.62, Math.min(0.62, Math.atan2(diver.vy ?? 0, Math.max(90, Math.abs(diver.vx ?? 0)))));
+    this.lampAngle += (targetLamp - this.lampAngle) * Math.min(1, dt * 6.5);
+    const beamLen = gland ? 900 : 560;
+    const lampX = diver.x + f * 18;
+    const lampY = diver.y - 26;
     this.beam.visible = this.halo.visible = diver.lampOn;
-    this.beam.position.set(diver.x + f * 18, diver.y - 26);
-    this.beam.scale.set((f * (gland ? 900 : 560)) / 256, (gland ? 560 : 380) / 128);
-    this.beam.alpha = 0.34;
+    this.beam.position.set(lampX, lampY);
+    this.beam.scale.set((f * beamLen) / 256, (gland ? 560 : 380) / 128);
+    this.beam.rotation = f >= 0 ? this.lampAngle : -this.lampAngle;
+    this.beam.alpha = 0.36;
     this.beam.tint = gland ? 0xd8fff4 : 0xf6efd8;
     if (gland) this.beam.visible = true;
     this.halo.position.set(diver.x, diver.y - 12);
@@ -1674,12 +2089,27 @@ export class EuropaScene {
     this.aura.scale.set(220 / 128);
     this.aura.alpha = 0.12;
 
-    // Drifting motes of ice.
+    // Drifting ice motes that sparkle brightly whenever they pass through Kestrel's aimed headlamp cone!
     const dg = this.dust.clear();
-    for (let i = 0; i < 60; i++) {
-      const x = cam.x + ((i * 173.3 + t * 8) % 1600) - 200;
-      const y = cam.y + ((i * 97.1 + t * (4 + (i % 3))) % 1000);
-      dg.circle(x, y, 1.2).fill({ color: 0xdff4ff, alpha: 0.25 });
+    const bdx = f * Math.cos(this.lampAngle);
+    const bdy = Math.sin(this.lampAngle);
+    const lampLit = diver.lampOn || gland;
+    for (let i = 0; i < 84; i++) {
+      const x = cam.x + ((i * 173.3 + t * (6 + (i % 4) * 2)) % 1680) - 200;
+      const y = cam.y + ((i * 97.1 + t * (3.5 + (i % 3) * 1.5)) % 1040);
+      let boost = 0;
+      if (lampLit) {
+        const dx = x - lampX;
+        const dy = y - lampY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < beamLen * 0.85 && dist > 10) {
+          const align = (dx * bdx + dy * bdy) / dist;
+          if (align > 0.78) boost = ((align - 0.78) / 0.22) * (1 - dist / (beamLen * 0.85));
+        }
+      }
+      const r = (1.1 + (i % 3) * 0.45) * (1 + boost * 0.85);
+      const col = boost > 0.15 ? (gland ? 0xd8fff4 : 0xfff4d6) : 0xdff4ff;
+      dg.circle(x, y, r).fill({ color: col, alpha: 0.22 + boost * 0.65 });
     }
   }
 

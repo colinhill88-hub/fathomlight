@@ -234,7 +234,7 @@ void main() {
 // ---------------------------------------------------------------------------
 // Per-zone grading. Balance, exposure, saturation, contrast and shadow tint.
 
-interface Grade {
+export interface Grade {
   tint: [number, number, number];
   exposure: number;
   sat: number;
@@ -294,6 +294,8 @@ export interface PostOptions {
   cssH: number;
   /** null while on foot indoors. */
   zone: ZoneWeights | null;
+  /** Optional custom per-biome colour grade (used on Europa). */
+  europaGrade?: Grade;
   /** The preset's strengths, already combined with the Settings toggles (0 = off). */
   tone: number;
   grade: number;
@@ -499,7 +501,7 @@ export class PostStack {
     f.uTime = o.time;
     f.uResolution[0] = o.cssW;
     f.uResolution[1] = o.cssH;
-    const g = gradeFor(o.zone);
+    const g = o.europaGrade ?? gradeFor(o.zone);
     const a = o.grade;
     const mix = (x: number, n: number) => n + (x - n) * a;
     f.uFlags[0] = o.tone;

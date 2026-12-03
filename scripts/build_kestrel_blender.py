@@ -183,7 +183,9 @@ def make_mat(name: str, hex_col: str, roughness=0.72, metallic=0.0, emissive_hex
 # =============================================================================
 # 2. BMESH LOFTING & SCULPTED GEOMETRY HELPERS (NO PLAYDOUGH BALLS!)
 # =============================================================================
-def finish_bmesh(name: str, bm: bmesh.types.BMesh, mat, auto_box_uv=True):
+def finish_bmesh(name: str, bm: bmesh.types.BMesh, mat, auto_box_uv=True, recalc_normals=True):
+    if recalc_normals:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name)
     bm.normal_update()
     bm.to_mesh(mesh)
@@ -534,7 +536,7 @@ def build_sculpted_face_mesh(name: str, center, radius, mat):
             for lp in f.loops:
                 lp[uv_layer].uv = uv_for(lp.vert)
 
-    return finish_bmesh(name, bm, mat, auto_box_uv=False)
+    return finish_bmesh(name, bm, mat, auto_box_uv=False, recalc_normals=False)
 
 
 def build_saddle_corselet(name: str, mat):

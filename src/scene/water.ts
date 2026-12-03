@@ -206,39 +206,42 @@ void main() {
   vec3 reflCol = sunVis > 0.1 ? mix(vec3(1.0, 0.96, 0.86), vec3(1.0, 0.70, 0.38), duskAmt) : vec3(0.75, 0.86, 1.0);
 
   // Ori / Luma Pools 2.5D Perspective-Projected Water Plane + Analytical Fresnel Sky/Cloud Reflection
-  // Extends a foreshortened liquid top plane receding toward the distant horizon when near/above water,
-  // collapsing smoothly into Snell's Window as Kestrel dives deeper (0 ms cost at depth!).
+  // Extends a slender foreshortened liquid top plane receding toward a calm, steady distant horizon
+  // (decoupled from foreground splashes so the far horizon never copies Kestrel's breach ripples!).
   if (uWaterExp > 0.5 && d < wave + 4.0) {
     float camAbove = smoothstep(260.0, -40.0, uCam.y + uView.y * 0.5);
-    float planeH = 26.0 + camAbove * 82.0 + windAmt * 14.0;
-    float yHor = wave - planeH;
+    float planeH = 12.0 + camAbove * 22.0 + windAmt * 4.0;
+    // Distant horizon stays flat & calm (tiny far swell only, zero foreground splash echo!)
+    float farSwell = sin(wp.x * 0.0028 + uTime * 0.35) * (1.2 + windAmt * 1.0);
+    float yHor = min(wave - 5.0, -planeH + farSwell);
     if (d > yHor && d < wave + 2.0) {
-      float pz = clamp((wave - d) / max(1.0, planeH), 0.0, 1.0);
-      // Perspective distance 1/z compresses ripples naturally toward the horizon
+      float span = max(5.0, wave - yHor);
+      float pz = clamp((wave - d) / span, 0.0, 1.0);
+      // Perspective distance 1/z compresses ripples naturally toward the distant horizon
       float distZ = 1.0 / max(0.08, 1.0 - pz * 0.88);
       float ripA = sin(wp.x * 0.022 + distZ * 2.15 - uTime * (1.55 + windAmt * 0.85));
       float ripB = sin(wp.x * 0.052 - distZ * 4.35 + uTime * 1.15 + ripA * 0.65);
       float nSlope = (ripA * 0.55 + ripB * 0.45) * (0.45 + windAmt * 0.55);
-      // Translucent sunlit turquoise-teal body water visible at steep near angles (pz ~ 0)
-      vec3 nearWater = mix(waterColor(12.0) * 1.35 + underGlow * 0.18, cHor * 0.82, pz * 0.45);
+      // Translucent turquoise-teal water visible at steep near angles (pz ~ 0)
+      vec3 nearWater = mix(waterColor(18.0) * 1.08 + underGlow * 0.10, cHor * 0.78, pz * 0.45);
       // Wave-distorted analytical reflection of live sky gradient + drifting clouds
       float rSkyH = clamp(pz * 0.55 + nSlope * 0.09, 0.0, 1.0);
       vec3 skyRefl = mix(cHor, cMid, smoothstep(0.0, 0.55, rSkyH));
       float rCloud = smoothstep(0.42, 0.78, noise(vec2(parX * 3.8 + uTime * 0.006 + nSlope * 0.12, rSkyH * 4.2 + distZ * 0.12)));
       skyRefl = mix(skyRefl, cloudCol, rCloud * mix(0.45, 0.72, overcast));
       // Schlick Fresnel: steeper near angles reveal turquoise reef water; grazing horizon mirrors the sky!
-      float fresnel = clamp(0.16 + 0.84 * pow(pz, 1.50) + nSlope * 0.20, 0.0, 1.0);
+      float fresnel = clamp(0.18 + 0.82 * pow(pz, 1.45) + nSlope * 0.18, 0.0, 1.0);
       vec3 surfPlane = mix(nearWater, skyRefl, fresnel);
       // Jewel-like micro-facet specular glints riding along foreshortened wave crests
       float facet = pow(max(0.0, 0.52 + 0.48 * ripB) * max(0.0, 0.5 + 0.5 * ripA), 6.0);
       float sunBand = exp(-(rx * rx) * (1.2 + pz * 1.4));
-      surfPlane += reflCol * facet * (0.18 + 1.15 * sunBand) * (sunVis + moonVis * 0.52) * (1.0 - overcast * 0.68) * (1.0 - pz * 0.35);
+      surfPlane += reflCol * facet * (0.16 + 1.05 * sunBand) * (sunVis + moonVis * 0.52) * (1.0 - overcast * 0.68) * (1.0 - pz * 0.35);
       // Subtle perspective sea-foam streaks during coastal wind gusts
-      float foamBand = windAmt * smoothstep(0.58, 0.92, ripA * 0.5 + 0.5) * (1.0 - pz * 0.7) * 0.24;
+      float foamBand = windAmt * smoothstep(0.58, 0.92, ripA * 0.5 + 0.5) * (1.0 - pz * 0.7) * 0.20;
       surfPlane = mix(surfPlane, vec3(0.92, 0.97, 0.97), foamBand);
       // Feather cleanly into the foreground wave edge and distant horizon mist
-      float planeMask = smoothstep(0.0, 0.06, pz) * (1.0 - smoothstep(0.84, 1.0, pz));
-      col = mix(col, surfPlane, planeMask * mix(0.68, 0.94, camAbove));
+      float planeMask = smoothstep(0.0, 0.08, pz) * (1.0 - smoothstep(0.80, 1.0, pz));
+      col = mix(col, surfPlane, planeMask * mix(0.62, 0.90, camAbove));
     }
   }
   // AAA 3D Liquid Surface Underside ("Snell's Window" & silver-mercury internal reflection ribbon)

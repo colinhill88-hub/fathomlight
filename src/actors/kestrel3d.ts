@@ -213,7 +213,7 @@ void main() {
   // Subtle hand-inked crevice/edge darkening along grazing angles (never muddy on emissives)
   float isGlow = clamp(length(uEmissive) * 2.0, 0.0, 1.0);
   col = mix(col * vec3(0.45, 0.52, 0.54), col, mix(innerInk, 1.0, isGlow));
-  fragColor = vec4(col, albedo.a);
+  fragColor = vec4(col, 1.0);
 }
 `;
 
@@ -241,7 +241,7 @@ const FRAG_OUTLINE = `#version 300 es
 precision highp float;
 out vec4 fragColor;
 void main() {
-  fragColor = vec4(0.08, 0.14, 0.16, 0.90);
+  fragColor = vec4(0.08, 0.14, 0.16, 1.0);
 }
 `;
 
@@ -668,27 +668,31 @@ export class Kestrel3D {
 
     if (mode === 'walk' || mode === 'climb') {
       const run = mode === 'walk' ? (pose.runBlend ?? 0) : 0;
-      if (role === 'head') return mat4RotX(mode === 'climb' ? -0.18 : run * 0.14 + Math.sin(k * 2) * (0.03 + run * 0.04) * sw);
+      if (role === 'head') {
+        // Keep helmet level and looking straight ahead while running (never staring at the floor!)
+        const headLevel = mode === 'climb' ? -0.18 : -run * 0.05 + Math.sin(k * 2) * (0.02 + run * 0.025) * sw;
+        return mat4RotX(headLevel);
+      }
       if (role === 'armL' || role === 'armR') {
         const phase = role === 'armL' ? Math.PI : 0;
         if (mode === 'climb') return mat4RotX(-1.15 + Math.sin(k + phase) * 0.42);
-        // Athletic pumping runner arms vs relaxed walking swing
-        const amp = (0.36 + run * 0.56) * sw;
-        return mat4RotX(Math.sin(k + phase) * amp - run * 0.14);
+        // Crisp, balanced runner arm pump vs relaxed walking swing
+        const amp = (0.34 + run * 0.54) * sw;
+        return mat4RotX(Math.sin(k + phase) * amp - run * 0.08);
       }
       if (role === 'foreL' || role === 'foreR') {
         if (mode === 'climb') return mat4RotX(-0.65);
-        // Elbows bend sharply to ~90° while running, stay relaxed while walking!
-        return mat4RotX(-(0.18 + 0.22 * sw + run * 0.92));
+        // Elbows bend cleanly to ~85° while running, stay relaxed while walking
+        return mat4RotX(-(0.18 + 0.20 * sw + run * 0.85));
       }
       if (role === 'legL' || role === 'legR') {
         const phase = role === 'legL' ? 0 : Math.PI;
-        const amp = mode === 'climb' ? 0.44 : (0.48 + run * 0.42) * sw;
-        return mat4RotX(Math.sin(k + phase) * amp - run * 0.10);
+        const amp = mode === 'climb' ? 0.44 : (0.46 + run * 0.44) * sw;
+        return mat4RotX(Math.sin(k + phase) * amp - run * 0.08);
       }
-      // Knees (shinL / shinR): deep high-knee & heel-kick pump when running!
+      // Knees (shinL / shinR): crisp high-knee & heel-kick pump when running
       const phase = role === 'shinL' ? 0 : Math.PI;
-      const bend = Math.max(0, -Math.sin(k + phase - 0.30)) * (mode === 'climb' ? 0.58 : (0.48 + run * 0.72) * sw);
+      const bend = Math.max(0, -Math.sin(k + phase - 0.30)) * (mode === 'climb' ? 0.58 : (0.46 + run * 0.74) * sw);
       return mat4RotX(bend);
     }
 
@@ -776,7 +780,9 @@ export class Kestrel3D {
     let targetTilt: number;
     if (mode === 'walk' || mode === 'climb') {
       const run = mode === 'walk' ? (pose.runBlend ?? 0) : 0;
-      targetTilt = -pose.pitch * 0.45 - run * 0.24;
+      // Keep running upright & balanced (~5-7° subtle forward lean instead of tipping face-first!)
+      const walkLean = Math.max(-0.06, Math.min(0.11, pose.pitch * 0.18 + run * 0.065));
+      targetTilt = mode === 'climb' ? 0 : -walkLean;
     } else if (pose.surfaced) {
       targetTilt = -0.14;
     } else {

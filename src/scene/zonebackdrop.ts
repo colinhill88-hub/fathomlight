@@ -185,12 +185,53 @@ function hulk(g: Graphics, cx: number, base: number, len: number, h: number, til
   g.moveTo(j0[0] - 4, j0[1]).lineTo(j1[0] - 2, j1[1]).lineTo(j1[0] + 3, j1[1]).lineTo(j0[0] + 5, j0[1]).closePath().fill({ color: 0xffffff });
 }
 
+interface MidSchool {
+  g: Graphics;
+  baseX: number;
+  baseY: number;
+  span: number;
+  speed: number;
+  phase: number;
+  dir: number;
+}
+
+function drawMidCoral(g: Graphics, cx: number, base: number, w: number, h: number, rand: () => number): void {
+  // Branching coral fan silhouette
+  const branches = 4 + Math.floor(rand() * 3);
+  for (let i = 0; i < branches; i++) {
+    const t = branches === 1 ? 0 : (i / (branches - 1)) * 2 - 1;
+    const tx = cx + t * w * 0.55;
+    const ty = base - h * (0.65 + (1 - Math.abs(t)) * 0.35);
+    const bw = 6 + (1 - Math.abs(t)) * 5;
+    g.moveTo(cx - bw * 0.6, base)
+      .quadraticCurveTo(cx + t * w * 0.22, base - h * 0.45, tx, ty)
+      .quadraticCurveTo(cx + t * w * 0.22 + bw, base - h * 0.45, cx + bw * 0.6, base)
+      .closePath()
+      .fill({ color: 0xffffff });
+  }
+}
+
+function drawMidStructure(g: Graphics, cx: number, base: number, w: number, h: number): void {
+  // Weathered abandoned survey pilings & cross-braced frame
+  const legs = 3;
+  for (let i = 0; i < legs; i++) {
+    const x = cx - w * 0.45 + (i / (legs - 1)) * w * 0.9;
+    g.rect(x - 4, base - h, 8, h + 16).fill({ color: 0xffffff });
+  }
+  g.rect(cx - w * 0.5, base - h * 0.85, w, 9).fill({ color: 0xffffff });
+  g.moveTo(cx - w * 0.45, base - h * 0.82).lineTo(cx, base - h * 0.25).stroke({ color: 0xffffff, width: 5 });
+  g.moveTo(cx + w * 0.45, base - h * 0.82).lineTo(cx, base - h * 0.25).stroke({ color: 0xffffff, width: 5 });
+}
+
 export class ZoneBackdrop {
   readonly view = new Container();
   private zones: Zone[] = [];
   private landscapes: { placement: Landscape; sprite: Sprite }[] = [];
   private landscapeView?: Container;
   private waterline?: Graphics;
+  private midDecor?: Container;
+  private midFishLayer?: Container;
+  private midSchools: MidSchool[] = [];
 
   constructor(private readonly forestMidground?: Texture, private readonly shelfMidground?: Texture, private readonly art?: WorldArt) {}
 
@@ -198,8 +239,11 @@ export class ZoneBackdrop {
     this.view.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.zones = [];
     this.landscapes = [];
+    this.midSchools = [];
     this.landscapeView = undefined;
     this.waterline = undefined;
+    this.midDecor = undefined;
+    this.midFishLayer = undefined;
     for (const placement of landscapes) {
       const texture = this.art?.plates[placement.asset];
       if (!texture || (placement.until && this.art?.plates[placement.until])) continue;
@@ -253,6 +297,63 @@ export class ZoneBackdrop {
       }
     });
     if (this.shelfMidground) addPlate(shelf, this.shelfMidground, shelfPlacement);
+
+    // Layer 2 Mid-ground silhouette accents (0.46x): coral formations, rock arches, abandoned structures & distant swimming fish!
+    const midRand = mulberry32(9182);
+    const midDecor = new Container();
+    const midG = new Graphics();
+    for (let wx = -2600; wx < 25800; wx += 480 + midRand() * 540) {
+      const base = groundY(wx) + 34;
+      const mx = wx * 0.46;
+      const my = REF_DEPTH + (base - REF_DEPTH) * 0.46;
+      const roll = midRand();
+      if (wx > WRECK_SHELF.x0 - 400 || roll > 0.78) {
+        drawMidStructure(midG, mx, my, 90 + midRand() * 85, 85 + midRand() * 95);
+      } else if (roll < 0.48) {
+        drawMidCoral(midG, mx, my, 85 + midRand() * 90, 75 + midRand() * 85, midRand);
+      } else {
+        arch(midG, mx, my, 180 + midRand() * 140, 125 + midRand() * 110);
+      }
+    }
+    midDecor.addChild(midG);
+    midDecor.alpha = 0.24;
+    this.view.addChild(midDecor);
+    this.midDecor = midDecor;
+
+    // Distant swimming fish schools gliding calmly across Layer 2 (0.42x parallax)
+    const fishLayer = new Container();
+    for (let i = 0; i < 18; i++) {
+      const wx = -2200 + i * 1550 + midRand() * 700;
+      const floor = groundY(wx);
+      const wy = Math.max(90, floor - 140 - midRand() * Math.min(340, Math.max(80, floor - 180)));
+      const dir = midRand() < 0.5 ? 1 : -1;
+      const fg = new Graphics();
+      const count = 6 + Math.floor(midRand() * 7);
+      for (let k = 0; k < count; k++) {
+        const fx = (midRand() - 0.5) * 95;
+        const fy = (midRand() - 0.5) * 34;
+        const sz = 4.5 + midRand() * 3.8;
+        fg.ellipse(fx, fy, sz, sz * 0.38).fill({ color: 0xffffff });
+        fg.moveTo(fx - dir * sz * 0.85, fy)
+          .lineTo(fx - dir * sz * 1.65, fy - sz * 0.46)
+          .lineTo(fx - dir * sz * 1.65, fy + sz * 0.46)
+          .closePath()
+          .fill({ color: 0xffffff });
+      }
+      fg.alpha = 0.28 + midRand() * 0.14;
+      fishLayer.addChild(fg);
+      this.midSchools.push({
+        g: fg,
+        baseX: wx * 0.42,
+        baseY: REF_DEPTH + (wy - REF_DEPTH) * 0.42,
+        span: 220 + midRand() * 260,
+        speed: 10 + midRand() * 12,
+        phase: midRand() * Math.PI * 2,
+        dir,
+      });
+    }
+    this.view.addChild(fishLayer);
+    this.midFishLayer = fishLayer;
   }
 
   /** Camera centre in world units, zoom = CSS px per world unit. Returns painted landscape coverage (0..1). */
@@ -328,6 +429,30 @@ export class ZoneBackdrop {
         g.alpha = 0.62 * (1 - coverage);
       } else {
         g.alpha = 0.62;
+      }
+    }
+    if (this.midDecor) {
+      const mox = camCX * 0.46;
+      const moy = REF_DEPTH + (camCY - REF_DEPTH) * 0.46;
+      this.midDecor.scale.set(zoom);
+      this.midDecor.position.set(cssW / 2 - mox * zoom, cssH / 2 - moy * zoom);
+      const mc: [number, number, number] = [fog[0] * 0.62, fog[1] * 0.68, fog[2] * 0.74];
+      (this.midDecor.children[0] as Graphics).tint = toHex(mc);
+    }
+    if (this.midFishLayer) {
+      const fox = camCX * 0.42;
+      const foy = REF_DEPTH + (camCY - REF_DEPTH) * 0.42;
+      this.midFishLayer.scale.set(zoom);
+      this.midFishLayer.position.set(cssW / 2 - fox * zoom, cssH / 2 - foy * zoom);
+      const fc = toHex([fog[0] * 0.52, fog[1] * 0.60, fog[2] * 0.68]);
+      for (const s of this.midSchools) {
+        const x = s.baseX + Math.sin(time * (s.speed / s.span) + s.phase) * s.span * s.dir;
+        const y = s.baseY + Math.sin(time * 0.45 + s.phase * 1.7) * 14;
+        const vis = Math.abs(x - fox) < (cssW / zoom) * 0.85 && Math.abs(y - foy) < (cssH / zoom) * 0.85;
+        s.g.visible = vis;
+        if (!vis) continue;
+        s.g.position.set(x, y);
+        s.g.tint = fc;
       }
     }
     return paintedCover;
