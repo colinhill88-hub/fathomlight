@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { HousingHull } from './housingHull';
 import type { Light } from '../fx/lighting';
 import type { EuropaArtKey } from '../art/europaArt';
+import { getCreatureArt } from '../art/creatureArt';
 import { materialFill } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
@@ -190,6 +191,9 @@ export class EuropaBaseHooks implements InteriorHooks {
   private calfBox: { x: number; y: number; w: number } | null = null;
   /** The warm tank's glass (its snails and eels swim in it). */
   private warmBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
+  /** Linnea's jar upstairs in the hab, so the real painted Linnea swims around live inside it! */
+  private jarBox: { x: number; y: number; rx: number; ry: number } | null = null;
+  private linneaSprite: Sprite | null = null;
   private readonly warmLife = new Container();
   private swimSig = '';
   private readonly extra: Light[] = [];
@@ -387,14 +391,11 @@ export class EuropaBaseHooks implements InteriorHooks {
       if (r.kind === 'greenhouse') for (let k = 0; k < 6; k++) gl.rect(x0 + 20 + k * (w - 40) / 5 - 2, y0 + 6, 4, h - 10).fill({ color: 0x9fe8a8, alpha: 0.05 });
       if (r.kind === 'tankroom') gl.rect(x0, y0, w, h).fill({ color: 0x9fd6e8, alpha: 0.05 });
       if (r.kind === 'hab') {
-        // Linnea's jar by the upstairs porthole, glowing a little.
+        // Linnea's jar by the upstairs porthole, glowing a little (painted Linnea swims inside it live!).
         const jx = x0 + w * 0.8;
         const jy = this.floorY(r, 1);
-        // (Painted, from prop_jar: a sprite, see buildSprites.)
-        if (!A?.prop_jar) {
+        if (!A?.prop_jar && !A?.prop_jar_empty) {
           g.roundRect(jx - 26, jy - 70, 52, 70, 12).fill({ color: 0x9fd6e8, alpha: 0.35 }).stroke({ color: 0xb8913e, width: 3 });
-          g.ellipse(jx, jy - 26, 13, 8).fill({ color: 0xf0b49a });
-          g.circle(jx - 9, jy - 31, 6).fill({ color: 0xf5c2ac });
         }
         gl.circle(jx, jy - 34, 46).fill({ color: 0xffd8a0, alpha: 0.08 });
         // The console: a brass desk with gauges and a green screen (painted: a sprite, see buildSprites).
@@ -489,7 +490,14 @@ export class EuropaBaseHooks implements InteriorHooks {
       if (r.kind === 'hab') {
         prop('prop_console', x0 + w * 0.22, this.floorY(r), 200, FLOOR_H - 30);
         prop('prop_bunk', x0 + w * 0.3, this.floorY(r, 1), 260, FLOOR_H - 40);
-        prop('prop_jar', x0 + w * 0.8, this.floorY(r, 1), 120, FLOOR_H - 22);
+        const jarKey: EuropaArtKey = A?.prop_jar_empty ? 'prop_jar_empty' : 'prop_jar';
+        const jx = x0 + w * 0.8;
+        const jy = this.floorY(r, 1);
+        prop(jarKey, jx, jy, 120, FLOOR_H - 22);
+        if (A?.prop_jar_empty) {
+          const jarH = FLOOR_H - 22;
+          this.jarBox = { x: jx, y: jy - jarH * 0.50, rx: 22, ry: jarH * 0.16 };
+        }
         prop('prop_hatch', x0 + w * 0.51, this.floorY(r), 190, 80, 18);
       }
       if (r.kind === 'moonpool') prop('prop_hatch', x0 + w * 0.58, this.floorY(r), 300, 90, 18);
@@ -517,7 +525,20 @@ export class EuropaBaseHooks implements InteriorHooks {
     }
   }
 
-  animate(_d: Graphics, _de: Graphics, time: number, view?: { x0: number; y0: number; x1: number; y1: number }): void {
+  animate(d: Graphics, de: Graphics, time: number, view?: { x0: number; y0: number; x1: number; y1: number }): void {
+    if (this.jarBox) {
+      const { x: jx, y: jy, rx, ry } = this.jarBox;
+      // Soft rising micro-bubbles & curved glass highlight in front of painted Linnea inside her jar.
+      for (let b = 0; b < 4; b++) {
+        const u = ((time * 0.36 + b * 0.25) % 1);
+        const bx = jx - rx * 0.7 + b * (rx * 0.48) + Math.sin(time * 2.1 + b * 2.3) * 3.5;
+        const by = jy + ry * 1.4 - u * (ry * 2.9);
+        de.circle(bx, by, 1.4 + (b % 2) * 0.7).stroke({ color: 0xdff8ff, width: 0.9, alpha: (1 - u) * 0.65 });
+      }
+      d.moveTo(jx - rx * 1.55, jy - ry * 1.35)
+        .quadraticCurveTo(jx - rx * 1.68, jy, jx - rx * 1.52, jy + ry * 1.25)
+        .stroke({ color: 0xffffff, width: 2.2, alpha: 0.20, cap: 'round' });
+    }
     if (!this.surroundSource || !this.oceanSurround || !view) return;
     const { texture, rect } = this.surroundSource({ x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 }, time);
     this.oceanSurround.texture = texture;
@@ -556,11 +577,36 @@ export class EuropaBaseHooks implements InteriorHooks {
       const rx = (b.x1 - b.x0) * 0.26;
       const ry = (b.y1 - b.y0) * 0.24;
       this.swimmers.children.forEach((v, i) => {
-        if (v === this.calfSprite) return;
+        if (v === this.calfSprite || v === this.linneaSprite) return;
         const a = time * (0.35 + (i % 3) * 0.12) + i * 1.9;
         v.position.set(cx + Math.sin(a) * rx, cy + Math.cos(a * 1.3) * ry);
         v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
       });
+    }
+    // Live painted Linnea swimming gracefully inside her empty painted glass jar!
+    if (this.jarBox) {
+      const lTex = getCreatureArt().linnea;
+      if (lTex) {
+        if (!this.linneaSprite || this.linneaSprite.destroyed) {
+          const sp = new Sprite(lTex);
+          sp.anchor.set(0.5);
+          const sc = 68 / Math.max(1, lTex.width);
+          sp.scale.set(sc);
+          this.swimmers.addChild(sp);
+          this.linneaSprite = sp;
+        }
+        const { x: jx, y: jy, rx, ry } = this.jarBox;
+        const ph = time * 0.65;
+        const dx = Math.sin(ph) * rx;
+        const dy = Math.sin(ph * 2.0) * ry + Math.cos(time * 1.7) * 3;
+        const vx = Math.cos(ph) * rx;
+        const vy = Math.cos(ph * 2.0) * ry * 2.0;
+        const baseSc = 68 / Math.max(1, lTex.width);
+        const breath = 1 + Math.sin(time * 3.6) * 0.035;
+        this.linneaSprite.position.set(jx + dx, jy + dy);
+        this.linneaSprite.scale.set((vx >= 0 ? 1 : -1) * baseSc * breath, baseSc / breath);
+        this.linneaSprite.rotation = Math.max(-0.22, Math.min(0.22, (vy / 95) * (vx >= 0 ? 1 : -1)));
+      }
     }
     // The warm tank's snails crawling on the glass, and its eels winding round inside.
     const wb = this.warmBox;

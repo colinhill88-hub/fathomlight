@@ -3,7 +3,8 @@ import { DC, bolts, ceilingBeam, floorGrime, hazard, paintedWall, pipeRun, pipeU
 import type { Light } from '../fx/lighting';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
 import { BaseLayout, CELL, GRID_BASE, GRID_X0, collarsOf, isDone, PieceKind, PIECES, pieceCode, Placed, shapeOf } from '../game/base';
-import type { CreatureData, MaterialId, PlantId, SaveData, SavedLine } from '../game/state';
+import type { CreatureData, MaterialId, PlantId, SaveData, SavedLine, SubModule } from '../game/state';
+import { Vehicle3D } from '../actors/vehicle3d';
 import { Critter } from '../actors/critters';
 import { traitsOf } from '../game/traits';
 import { HATCH_CAP, tankDataFor } from '../game/creatures';
@@ -318,6 +319,19 @@ export interface BaseCtx {
   signalProgress(): number;
 }
 
+const SUB_MOD_TAGS: Record<SubModule, string> = {
+  cargo: 'Mod_Cargo',
+  lights: 'Mod_Lights',
+  grabber: 'Mod_Grabber',
+  booster: 'Mod_Booster',
+  sdome: 'Mod_SDome',
+  tractor: 'Mod_Tractor',
+  ballast: 'Mod_Ballast',
+  habitat: 'Mod_Habitat',
+  drill: 'Mod_Drill',
+};
+let dockedSub3dCache: Vehicle3D | null | undefined;
+
 const COL = {
   wall: 0x2f363b,
   wallLight: 0x3a4247,
@@ -419,6 +433,8 @@ export class BaseHooks implements InteriorHooks {
   private tanks: { room: Room; x: number; y: number; w: number; h: number }[] = [];
   private turbines: { x: number; y: number; r: number; id: number; rotor?: Sprite }[] = [];
   private storageCrates = new Map<number, Container[]>();
+  private dockedSubMods = new Set<string>();
+  private lastAnimTime = 0;
   /**
    * Milestone 9 (Colin, after the interior art pass): the tanks indoors show
    * the very same creatures and plants as the tanks outside, swimming the
@@ -615,6 +631,7 @@ export class BaseHooks implements InteriorHooks {
   detach(): void {
     if (this.detached) return;
     this.detached = true;
+    if (dockedSub3dCache?.sprite.parent) dockedSub3dCache.sprite.parent.removeChild(dockedSub3dCache.sprite);
     this.tankLife.destroy();
     this.roomFixtures.destroy();
     for (const n of this.nest.values()) n.c.destroy();
@@ -1054,6 +1071,9 @@ export class BaseHooks implements InteriorHooks {
       this.roomFixtures.clear();
       for (const child of this.roomFixtures.removeChildren()) child.destroy();
       this.ocean?.clear();
+      if (dockedSub3dCache?.sprite.parent === this.habitatForeground) {
+        this.habitatForeground.removeChild(dockedSub3dCache.sprite);
+      }
       for (const child of this.habitatForeground.removeChildren()) child.destroy();
       for (const r of this.level.rooms) this.drawRoom(r, g, e, gl, addLamp, addText, rand, wallTexture);
       this.groundProps([g, this.roomFixtures, this.habitatForeground, this.extraLit]);
@@ -2472,6 +2492,9 @@ export class BaseHooks implements InteriorHooks {
 
   animate(d: Graphics, de: Graphics, time: number, view?: { x0: number; y0: number; x1: number; y1: number }): void {
     const c = this.ctx;
+    const dt = this.lastAnimTime > 0 ? Math.min(0.05, Math.max(0.001, time - this.lastAnimTime)) : 1 / 60;
+    this.lastAnimTime = time;
+    let sub3dShown = false;
     // Milestone 12: only draw what is near the screen (a big base has many rooms and lines).
     const M = 300;
     const near = (x0: number, y0: number, x1: number, y1: number) => !view || (x1 > view.x0 - M && x0 < view.x1 + M && y1 > view.y0 - M && y0 < view.y1 + M);
@@ -2661,27 +2684,52 @@ export class BaseHooks implements InteriorHooks {
         // KS-1 berthed in the left Sub Berth bay of the 4-wide Moon Pool.
         const sy = bot - 30;
         const sx = b.ox + b.ow * 0.36;
-        const subTex = getPropArt().vehicles.sub;
-        if (subTex) {
-          let subSpr = this.habitatForeground.children.find((ch): ch is Sprite => ch instanceof Sprite && ch.label === `docked-sub-${id}`);
-          if (!subSpr) {
-            subSpr = new Sprite(subTex);
-            subSpr.label = `docked-sub-${id}`;
-            subSpr.anchor.set(0.5, 0.62);
-            this.habitatForeground.addChild(subSpr);
+        if (dockedSub3dCache === undefined) dockedSub3dCache = Vehicle3D.forKS1();
+        if (dockedSub3dCache?.ready) {
+          const oldSpr = this.habitatForeground.children.find((ch) => ch.label === `docked-sub-${id}`);
+          if (oldSpr) oldSpr.visible = false;
+          this.dockedSubMods.clear();
+          const savedSub = c.save.sub;
+          if (savedSub) {
+            for (const m of savedSub.modules) this.dockedSubMods.add(SUB_MOD_TAGS[m]);
+            if (savedSub.plating) this.dockedSubMods.add('Mod_Plating');
           }
-          subSpr.visible = true;
-          subSpr.scale.set(220 / Math.max(1, subTex.width));
-          subSpr.position.set(sx, sy - 14 + Math.sin(time * 1.4) * 2.2);
-          de.circle(sx + 94, sy - 12, 3.6).fill({ color: 0xfff0b0, alpha: 0.85 });
+          if (dockedSub3dCache.sprite.parent !== this.habitatForeground) {
+            this.habitatForeground.addChild(dockedSub3dCache.sprite);
+          }
+          dockedSub3dCache.sprite.visible = true;
+          dockedSub3dCache.sprite.position.set(sx, sy - 26 + Math.sin(time * 1.4) * 2.2);
+          dockedSub3dCache.render(dt, {
+            face: 1,
+            pitch: Math.sin(time * 0.9) * 0.015,
+            size: 268,
+            time,
+            mods: this.dockedSubMods,
+          });
+          sub3dShown = true;
         } else {
-          d.roundRect(sx - 100, sy - 36, 200, 44, 18).fill({ color: 0x2c3236 });
-          d.roundRect(sx - 100, sy - 36, 200, 10, 5).fill({ color: 0x4a545a });
-          d.rect(sx - 70, sy - 14, 140, 2).fill({ color: COL.gold });
-          d.poly([sx - 40, sy - 36, sx - 26, sy - 62, sx + 26, sy - 62, sx + 40, sy - 36]).fill({ color: 0x4a6a14 });
-          d.poly([sx - 30, sy - 36, sx - 20, sy - 56, sx + 6, sy - 56, sx + 2, sy - 36]).fill({ color: COL.lime, alpha: 0.6 });
-          de.circle(sx + 96, sy - 16, 4).fill({ color: 0xfff0b0 });
-          de.circle(sx - 94, sy - 12, 3).fill({ color: COL.red });
+          const subTex = getPropArt().vehicles.sub;
+          if (subTex) {
+            let subSpr = this.habitatForeground.children.find((ch): ch is Sprite => ch instanceof Sprite && ch.label === `docked-sub-${id}`);
+            if (!subSpr) {
+              subSpr = new Sprite(subTex);
+              subSpr.label = `docked-sub-${id}`;
+              subSpr.anchor.set(0.5, 0.62);
+              this.habitatForeground.addChild(subSpr);
+            }
+            subSpr.visible = true;
+            subSpr.scale.set(220 / Math.max(1, subTex.width));
+            subSpr.position.set(sx, sy - 14 + Math.sin(time * 1.4) * 2.2);
+            de.circle(sx + 94, sy - 12, 3.6).fill({ color: 0xfff0b0, alpha: 0.85 });
+          } else {
+            d.roundRect(sx - 100, sy - 36, 200, 44, 18).fill({ color: 0x2c3236 });
+            d.roundRect(sx - 100, sy - 36, 200, 10, 5).fill({ color: 0x4a545a });
+            d.rect(sx - 70, sy - 14, 140, 2).fill({ color: COL.gold });
+            d.poly([sx - 40, sy - 36, sx - 26, sy - 62, sx + 26, sy - 62, sx + 40, sy - 36]).fill({ color: 0x4a6a14 });
+            d.poly([sx - 30, sy - 36, sx - 20, sy - 56, sx + 6, sy - 56, sx + 2, sy - 36]).fill({ color: COL.lime, alpha: 0.6 });
+            de.circle(sx + 96, sy - 16, 4).fill({ color: 0xfff0b0 });
+            de.circle(sx - 94, sy - 12, 3).fill({ color: COL.red });
+          }
         }
       } else if (r.kind === 'dock') {
         const subSpr = this.habitatForeground.children.find((ch) => ch.label === `docked-sub-${id}`);
@@ -3018,6 +3066,7 @@ export class BaseHooks implements InteriorHooks {
         for (let k = 0; k < Math.min(3, q); k++) d.roundRect(b.cx - 90 + k * 64, bot - 30 - 40, 52, 40, 6).fill({ color: [0x5a4a38, 0x6a5a48, 0x4a4038][k] });
       }
     }
+    if (!sub3dShown && dockedSub3dCache) dockedSub3dCache.sprite.visible = false;
   }
 
   private drawTank(r: Room, d: Graphics, de: Graphics, time: number, on: boolean): void {

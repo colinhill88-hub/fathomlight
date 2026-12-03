@@ -294,8 +294,11 @@ export class Vehicle3D {
   private readonly gl: WebGL2RenderingContext | null;
   private readonly tex: Texture;
   private readonly canvasSize: number;
-  /** Base yaw rotation so the vehicle faces right (+X) in a heroic 3/4 view toward the camera. */
-  private readonly baseYaw: number;
+  /** Right-facing & left-facing yaw targets (radians) for true 3D camera-facing turns. */
+  private readonly yawRight: number;
+  private readonly yawLeft: number;
+  private readonly turnSpeed: number;
+  private readonly isBowX: boolean;
   private prog: WebGLProgram | null = null;
   private loc: Record<string, WebGLUniformLocation | null> = {};
   private prims: DrawPrim[] = [];
@@ -308,6 +311,11 @@ export class Vehicle3D {
     return this._ready;
   }
 
+  /** 0..1 how sideways the vehicle currently is (0 = facing camera mid-turn, 1 = full side profile). */
+  get profileFactor(): number {
+    return this.isBowX ? Math.abs(Math.cos(this.smoothYaw)) : Math.abs(Math.sin(this.smoothYaw));
+  }
+
   static has3DEnabled(): boolean {
     return !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('kestrel3d') === 'off');
   }
@@ -315,21 +323,24 @@ export class Vehicle3D {
   static forKD1(): Vehicle3D | null {
     const url = Object.values(kd1Files)[0];
     if (!url || !Vehicle3D.has3DEnabled()) return null;
-    // KD-1 faces +Z in glTF -> rotate +Y by +0.92 rad (~53°) so it faces right & slightly toward the camera!
-    return new Vehicle3D(url, 256, 0.92);
+    // KD-1 front is +Z in glTF -> swings smoothly between +0.92 (right) and -0.92 (left) through 0 (facing camera!).
+    return new Vehicle3D(url, 256, 0.92, -0.92, 5.2, false);
   }
 
   static forKS1(): Vehicle3D | null {
     const url = Object.values(ks1Files)[0];
     if (!url || !Vehicle3D.has3DEnabled()) return null;
-    // KS-1 bow faces +X in glTF -> rotate -0.26 rad (~-15°) so the sleek prow & canopy angle slightly toward the viewer!
-    return new Vehicle3D(url, 512, -0.26);
+    // KS-1 bow is +X in glTF -> slow, weighty 3D turn between -0.26 (right) and -PI+0.26 (left) through -PI/2 (bow toward camera!).
+    return new Vehicle3D(url, 512, -0.26, -Math.PI + 0.26, 2.6, true);
   }
 
-  private constructor(url: string, canvasSize: number, baseYaw: number) {
+  private constructor(url: string, canvasSize: number, yawRight: number, yawLeft: number, turnSpeed: number, isBowX: boolean) {
     this.canvasSize = canvasSize;
-    this.baseYaw = baseYaw;
-    this.smoothYaw = baseYaw;
+    this.yawRight = yawRight;
+    this.yawLeft = yawLeft;
+    this.turnSpeed = turnSpeed;
+    this.isBowX = isBowX;
+    this.smoothYaw = yawRight;
     this.canvas = document.createElement('canvas');
     this.canvas.width = canvasSize;
     this.canvas.height = canvasSize;
@@ -483,18 +494,18 @@ export class Vehicle3D {
     const gl = this.gl;
     if (!this._ready || !gl || !this.prog) return;
 
-    const mirror = pose.face < 0;
-    const af = Math.max(0, Math.min(1, (Math.abs(pose.face) - 0.05) / 0.95));
-    const targetYaw = this.baseYaw * (af * (2 - af));
-    this.smoothYaw += (targetYaw - this.smoothYaw) * Math.min(1, dt * 8);
-    const bobRoll = Math.sin(pose.time * 1.9) * 0.045;
+    // True continuous 3D turn through the camera (no instant X-mirror snap!)
+    const targetYaw = pose.face >= 0 ? this.yawRight : this.yawLeft;
+    const yawDiff = targetYaw - this.smoothYaw;
+    this.smoothYaw += yawDiff * Math.min(1, dt * this.turnSpeed);
+    // Subtle banking roll into turns + gentle underwater buoyancy rock
+    const bankRoll = Math.max(-0.22, Math.min(0.22, yawDiff * 0.14));
+    const bobRoll = Math.sin(pose.time * 1.9) * 0.04 + bankRoll;
+    const screenPitch = this.isBowX ? -pose.pitch * Math.cos(this.smoothYaw) : (pose.face >= 0 ? -pose.pitch : pose.pitch);
 
     const c = this.center;
     const N = mul(scale3(this.normScale, this.normScale, this.normScale), translate(-c[0], -c[1], -c[2]));
-    const view = mul(
-      scale3(mirror ? -1 : 1, 1, 1),
-      mul(rotZ(-pose.pitch), mul(rotX(bobRoll), mul(rotY(this.smoothYaw), N))),
-    );
+    const view = mul(rotZ(screenPitch), mul(rotX(bobRoll), mul(rotY(this.smoothYaw), N)));
     const proj = ortho(1.26, -4, 4);
 
     gl.viewport(0, 0, this.canvasSize, this.canvasSize);
@@ -503,7 +514,7 @@ export class Vehicle3D {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.enable(gl.CULL_FACE);
-    gl.frontFace(mirror ? gl.CW : gl.CCW);
+    gl.frontFace(gl.CCW);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     gl.useProgram(this.prog);

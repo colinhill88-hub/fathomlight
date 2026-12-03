@@ -1079,7 +1079,10 @@ export class Walker {
       this.guardG.position.set(8 + 2 * k, -4 + 5 * k);
     }
     if (this.kick > 0) {
-      this.arms[0].jolt.v -= this.kick;
+      this.arms[0].jolt.v -= this.kick * 1.15;
+      this.arms[1].jolt.v -= this.kick * 0.72;
+      this.lean.v -= this.kick * 0.34;
+      this.hipDrop.v += this.kick * 2.1;
       this.kick = 0;
     }
     // Moved by the game (a lift, back from the bilge): stand again where we are.
@@ -1157,6 +1160,13 @@ export class Walker {
         hipY += this.guard * 15;
         leanT += this.guard * 0.18;
         lookT -= this.guard * 0.06;
+      }
+      // Firing stance: drop hips slightly and lean into a planted brace while raising & firing the rivet driver.
+      if (this.aiming > 0.01) {
+        const ab = smoothstep(this.aiming);
+        hipY += ab * 7;
+        leanT += ab * 0.15;
+        lookT -= ab * 0.05;
       }
     } else if (mode === 'air') {
       const r = this.air(dt, vxL);
@@ -1908,7 +1918,7 @@ export class Walker {
           // Phase 19: braced. The near forearm comes up in front of the chest, the plate out; the far hand steadies it.
           ikx = (i === 0 ? 17 : 13) + this.guard * 2;
           iky = (i === 0 ? -64 : -54) + (1 - this.guard) * 10;
-        } else if (this.working > 0 && i === 0 && !this.gaitOn) {
+        } else if (this.working > 0.08 && i === 0 && !this.gaitOn) {
           // Working at something in front: the near hand reaches out and taps at it.
           ikx = 22;
           iky = -66 + Math.sin(this.time * 9) * 1.2 * this.working;
@@ -1955,18 +1965,24 @@ export class Walker {
           iky = shy + (dy / d) * 29;
         }
       }
-      // Phase 19: shooting. The near arm points the driver along the shot, on the floor or in the air.
-      if (i === 0 && this.aiming > 0.02 && mode !== 'hang' && mode !== 'climb') {
+      // Phase 19: shooting. Smoothly raise the near arm along the shot line and bring the far hand up to brace
+      // underneath the forearm — never snapping in 1 frame from the resting pose!
+      if (this.aiming > 0.01 && mode !== 'hang' && mode !== 'climb') {
         const lx = Math.cos(this.aim) * this.face;
         const ly = Math.sin(this.aim);
-        const ax = shx + lx * 29;
-        const ay = shy + ly * 29;
+        const ax = i === 0 ? shx + lx * 29 : shx + lx * 20 - ly * 3;
+        const ay = i === 0 ? shy + ly * 29 : shy + ly * 20 + lx * 3 + 3;
+        const ab = smoothstep(this.aiming);
         if (Number.isNaN(ikx)) {
-          ikx = ax;
-          iky = ay;
+          const restU = Math.PI / 2 + L - sw;
+          const restF = restU - el;
+          const rx = shx + Math.cos(restU) * UPPER + Math.cos(restF) * FORE;
+          const ry = shy + Math.sin(restU) * UPPER + Math.sin(restF) * FORE;
+          ikx = rx + (ax - rx) * ab;
+          iky = ry + (ay - ry) * ab;
         } else {
-          ikx += (ax - ikx) * this.aiming;
-          iky += (ay - iky) * this.aiming;
+          ikx += (ax - ikx) * ab;
+          iky += (ay - iky) * ab;
         }
       }
       if (!Number.isNaN(ikx)) {

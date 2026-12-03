@@ -38,6 +38,7 @@ const ARM_ADDUCT = 0.36;
 const YAW_SIDE = Math.PI * 0.28;
 const YAW_CLIMB = Math.PI * 0.8;
 const YAW_PRONE = Math.PI * 0.2;
+const YAW_TREAD = Math.PI * 0.18;
 const MAX_JOINTS = 32;
 
 // ---------------------------------------------------------------------------
@@ -98,6 +99,8 @@ export interface Kestrel3DPose {
   far: Kestrel3DSide;
   /** 0..1: the Rivet guard plate folded out on the near forearm. */
   guard?: number;
+  /** 0..1: treading water at the surface (turns slightly toward front-3/4 so both sculling arms show). */
+  treading?: number;
   /** Walker only: plant the legs on these ankle points instead of using the hip/knee angles. */
   feet?: {
     near: Kestrel3DFoot;
@@ -851,7 +854,7 @@ export class Kestrel3D {
       at(`Fin${n2}` as JointName, rotX(s.fin));
       const flare = s.flare ?? 0;
       const twist = s.twist ?? 0;
-      at(`Arm${n2}` as JointName, mul(rotX(s.shoulder), mul(rotZ(sign * (ad - flare)), rotY(-sign * twist))));
+      at(`Arm${n2}` as JointName, mul(rotY(-sign * twist), mul(rotX(s.shoulder), rotZ(sign * (ad - flare)))));
       at(`Fore${n2}` as JointName, armBend(sign, s.elbow));
       at(`Hand${n2}` as JointName, armBend(sign, s.wrist));
     }
@@ -897,7 +900,9 @@ export class Kestrel3D {
     // Three-quarter view; it eases toward facing the camera as the parent turns round.
     // Lying flat to swim, he rolls further toward the camera so the face in the porthole shows.
     const prone = pose.mode === 'swim' ? Math.abs(Math.sin(pose.body)) : 0;
-    const yawT = pose.mode === 'climb' ? YAW_CLIMB : YAW_SIDE + (YAW_PRONE - YAW_SIDE) * prone;
+    const tread = pose.treading ?? 0;
+    const swimYaw = YAW_SIDE + (YAW_PRONE - YAW_SIDE) * prone;
+    const yawT = pose.mode === 'climb' ? YAW_CLIMB : swimYaw + (YAW_TREAD - swimYaw) * tread;
     this.yawMag += (yawT - this.yawMag) * Math.min(1, dt * 7);
     const af = clamp((Math.abs(pose.face) - 0.06) / 0.94, 0, 1);
     const yaw = this.yawMag * (af * (2 - af));

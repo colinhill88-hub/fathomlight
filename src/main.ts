@@ -6506,6 +6506,38 @@ async function boot(): Promise<void> {
     hud.setBanner('');
     watch.draw(performance.now(), save.oxygen, maxO2, 0, 0, true, { kg: carriedKg(save), ...bagLimits(save) }, save.suit);
     refreshEuropaHud();
+    sound.update({
+      dt,
+      x: SANCTUM.heart.x,
+      y: SANCTUM.heart.y - 100,
+      depthM: 25,
+      surfaced: false,
+      aboard: false,
+      inDome: true,
+      blackout: 0,
+      panel: paused ? 'read' : '',
+      speed: Math.abs(interior.walker.vx),
+      boosting: false,
+      lampOn: interior.lampOn,
+      lowAir: 0,
+      freeAir: true,
+      work: interior.progress > 0 ? 'winch' : null,
+      workX: SANCTUM.heart.x,
+      workProgress: interior.progress,
+      indoors: 'base',
+      walk: { speed: interior.walker.vx, ground: interior.walker.onGround },
+      scanning: null,
+      drone: { x: 0, y: 0, welding: false },
+      presses: [],
+      feeders: [],
+      sub: null,
+      splash: 0,
+      exhale: false,
+      surge: 0,
+      inAir: true,
+      race: 0,
+      suit: save.suit,
+    });
     euSaveClock += dt;
     if (euSaveClock > 15) {
       euSaveClock = 0;
@@ -7016,6 +7048,7 @@ async function boot(): Promise<void> {
       gland,
     );
     diver.view.alpha = 1;
+    input.diverScreen = { x: (at.x - camX) * zoom, y: (at.y - camY) * zoom };
 
     // Air: the hab, a built air bell, the surface in the open leads, and the ray's air bladder.
     const maxO2 = maxOxygen(save);
@@ -7369,10 +7402,13 @@ async function boot(): Promise<void> {
         },
       };
     if (act && act.key !== euHold.key) euHold = { key: act.key, progress: 0 };
-    if (act && inControl && s.collect && (ray.riding || Math.hypot(diver.vx, diver.vy) < 90)) {
+    const gatheringNow = !!(act && inControl && s.collect && (ray.riding || Math.hypot(diver.vx, diver.vy) < 90));
+    diver.working = !ray.riding && gatheringNow && bestSpot && act?.key === `spot-${bestSpot.id}` ? { x: bestSpot.x, y: bestSpot.y } : null;
+    if (gatheringNow && act) {
       euHold.progress += dt / act.seconds;
       if (euHold.progress >= 1) {
         euHold = { key: '', progress: 0 };
+        diver.working = null;
         act.done();
         persist();
       }
@@ -7408,6 +7444,39 @@ async function boot(): Promise<void> {
     else hud.setCollect(null, 0);
 
     refreshEuropaHud();
+    // Drive Europa ambient music, underwater swim/exhale audio & gathering work sounds.
+    sound.update({
+      dt,
+      x: inCaverns(at.x) || inWarmDeep(at.x, at.y) ? SANCTUM.heart.x : at.x > FLOE_X0 ? 3500 : -1200,
+      y: Math.max(60, Math.min(3600, at.y + 300)),
+      depthM: breathing && atSurface ? 0 : depthM,
+      surfaced: atSurface,
+      aboard: false,
+      inDome: false,
+      blackout: 0,
+      panel: paused ? 'read' : '',
+      speed: Math.hypot(ray.riding ? rayRt.vx : diver.vx, ray.riding ? rayRt.vy : diver.vy),
+      boosting: !ray.riding && inControl && s.boost && save.kit.thruster > 0,
+      lampOn: diver.lampOn,
+      lowAir: Math.max(0, 1 - save.oxygen / Math.max(1, maxO2 * 0.25)),
+      freeAir: breathing,
+      work: gatheringNow ? 'ore' : null,
+      workX: at.x,
+      workProgress: euHold.progress,
+      indoors: null,
+      walk: null,
+      scanning: scanTarget && inControl && s.scan ? { progress: euScan.progress, x: at.x } : null,
+      drone: { x: 0, y: 0, welding: !!(e.welding || e.base?.pieces.some((p) => p.progress !== undefined)) },
+      presses: [],
+      feeders: [],
+      sub: null,
+      splash: diver.splash,
+      exhale: !ray.riding && diver.exhale,
+      surge: 0,
+      inAir: breathing && atSurface,
+      race: 0,
+      suit: save.suit,
+    });
     euSaveClock += dt;
     if (euSaveClock > 15) {
       euSaveClock = 0;

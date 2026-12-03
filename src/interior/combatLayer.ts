@@ -60,6 +60,8 @@ export class CombatLayer implements InteriorCombat {
   private sparks: Spark[] = [];
   private flashT = 0;
   private flashAt = { x: 0, y: 0 };
+  /** Short anticipation timer while Kestrel raises his arm & braces before the first rivet fires. */
+  private raiseT = 0;
   private time = 0;
   private foeLayer: Container | null = null;
   private foeSprites = new Map<Foe, Sprite>();
@@ -101,6 +103,7 @@ export class CombatLayer implements InteriorCombat {
     this.sparks = [];
     this.grace = 0;
     this.braced = false;
+    this.raiseT = 0;
   }
 
   /** After a blackout: the rooms from the safe lamp on fill again; the ones behind stay as they were. */
@@ -116,8 +119,15 @@ export class CombatLayer implements InteriorCombat {
   }
 
   shoot(): void {
+    if (!this.armed) return;
     this.field.rapid = this.rapid;
-    if (this.armed) this.field.shoot();
+    // If the arm is already raised and braced from a recent shot, fire immediately;
+    // otherwise take a crisp 0.13 s beat to raise the arm and plant into a brace first.
+    if (this.field.aimT < 0.5) {
+      this.field.shoot();
+    } else if (this.raiseT <= 0) {
+      this.raiseT = 0.13;
+    }
   }
 
   steer(inp: InteriorInput, w: Walker, dt: number): InteriorInput {
@@ -150,6 +160,13 @@ export class CombatLayer implements InteriorCombat {
     if (this.hitStop > 0) {
       this.hitStop = Math.max(0, this.hitStop - dt);
       return;
+    }
+    if (this.raiseT > 0) {
+      this.raiseT = Math.max(0, this.raiseT - dt);
+      if (this.raiseT === 0 && this.armed) {
+        this.field.rapid = this.rapid;
+        this.field.shoot();
+      }
     }
     const hero: Hero = { x: w.x, y: w.y, face: w.face, onGround: w.onGround, braced: this.braced, braceAge: this.braceAge, grace: this.grace, aimTilt: this.lastTilt };
     const fev: FoeEvent[] = [];
@@ -194,11 +211,17 @@ export class CombatLayer implements InteriorCombat {
         if (i > 0) this.hooks.lamp(i);
       }
     });
-    // The arm follows the last shot for a moment.
-    const aimingNow = this.field.aimT < 0.35;
-    if (aimingNow) w.aim = this.field.aim;
-    w.aiming += ((aimingNow ? 1 : 0) - w.aiming) * Math.min(1, dt * (aimingNow ? 30 : 8));
-    if (aimingNow) w.face = Math.cos(this.field.aim) >= 0 ? 1 : -1;
+    // The arm raises, braces, and holds the shot line for a moment before smoothly lowering.
+    const raising = this.raiseT > 0;
+    const aimingNow = raising || this.field.aimT < 0.55;
+    if (raising) {
+      const tilt = this.lastTilt < -0.35 ? -0.52 : this.lastTilt > 0.35 && !w.onGround ? 0.45 : 0;
+      w.aim = w.face > 0 ? tilt : Math.PI - tilt;
+    } else if (aimingNow) {
+      w.aim = this.field.aim;
+      w.face = Math.cos(this.field.aim) >= 0 ? 1 : -1;
+    }
+    w.aiming += ((aimingNow ? 1 : 0) - w.aiming) * Math.min(1, dt * (aimingNow ? 18 : 6.5));
     // A flicker while he can't be hit.
     w.view.alpha = this.grace > 0 ? (Math.sin(this.time * 38) > 0 ? 0.45 : 1) : 1;
     // Sparks and scrap.
@@ -239,7 +262,7 @@ export class CombatLayer implements InteriorCombat {
       case 'shot':
         this.flashT = 0.07;
         this.flashAt = { x, y };
-        w.kick = 4;
+        w.kick = 7.5;
         break;
       case 'rivetWall':
         this.burst(x, y, 7, GOLD, 220);

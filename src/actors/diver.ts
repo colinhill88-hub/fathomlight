@@ -1214,6 +1214,8 @@ export class Diver {
   private kick = 0;
   private scubaKick = 0;
   private scubaArm = 0;
+  private treadPhase = 0;
+  private treadBlend = 0;
   private time = 0;
   private boostTime = 0;
   private boostCooldown = 0;
@@ -2188,7 +2190,7 @@ export class Diver {
     // During a boosted surface breach, track the parabolic dolphin arc smoothly: nose-up launch, graceful crest, head-first dive.
     if (this.breaching) targetPitch = Math.max(-1.26, Math.min(1.26, Math.atan2(this.vy, Math.abs(this.vx) + 15)));
     // Upright and treading water at the surface; the head tips back a little with each breath in.
-    if (this.surfaced) targetPitch = -1.08 - this.heave * 0.12 + Math.sin(this.time * 1.3) * 0.04;
+    if (this.surfaced) targetPitch = -1.50 - this.heave * 0.08 + Math.sin(this.time * 1.4) * 0.04;
     if (this.working) targetPitch = Math.atan2(this.working.y - this.y, Math.abs(this.working.x - this.x) + 30) * 0.8;
     {
       // A slightly soft spring: the body settles with a hint of follow-through, never a snap.
@@ -2247,8 +2249,12 @@ export class Diver {
       // Integrate phases over dt (never multiply time * varying speed, which causes wild flipper speedups!).
       this.scubaKick += dt * (this.surfaced ? 2.1 : 1.35 + sw * 2.15);
       this.scubaArm += dt * (this.surfaced ? 1.8 : 1.25 + sw * 1.15);
+      this.treadPhase += dt * 3.1;
+      this.treadBlend += ((this.surfaced ? 1 : 0) - this.treadBlend) * Math.min(1, dt * 6.5);
+      const tb = this.treadBlend;
       const k = this.scubaKick;
       const b = this.scubaArm;
+      const tp = this.treadPhase;
       // Subtle underwater inertia: diving down lets arms trail slightly up, climbing up lets them trail slightly down.
       const velBob = clamp(-this.vy * 0.0013, -0.22, 0.22);
       const side = (leg: Leg, arm: Arm, isNear: boolean): Kestrel3DSide => {
@@ -2256,21 +2262,54 @@ export class Diver {
           const legPhase = isNear ? 0 : Math.PI;
           const armPhase = isNear ? 0 : Math.PI * 0.82;
           // Calm, weighty scuba flutter-kick from hips -> knees -> toe-pointed flippers
-          const kickAmp = this.surfaced ? 0.24 : 0.10 + sw * 0.28;
-          const hip = Math.sin(k + legPhase) * kickAmp + 0.06 * (1 - sw);
+          const kickAmp = 0.10 + sw * 0.28;
+          const swimHip = Math.sin(k + legPhase) * kickAmp + 0.06 * (1 - sw);
           const kneeWave = 0.5 + 0.5 * Math.sin(k + legPhase - 0.85);
-          const knee = (this.surfaced ? 0.24 : 0.22) * (1 - sw) + (0.06 + kneeWave * kneeWave * (0.34 + sw * 0.20)) * sw;
+          const swimKnee = 0.22 * (1 - sw) + (0.06 + kneeWave * kneeWave * (0.34 + sw * 0.20)) * sw;
           const whip = Math.sin(k + legPhase - 1.45) * (0.14 + sw * 0.30);
-          const ankle = 0.42 + whip * 0.42;
-          const fin = 0.30 + whip * 0.56;
+          const swimAnkle = 0.42 + whip * 0.42;
+          const swimFin = 0.30 + whip * 0.56;
           // Natural, buoyant, gently bobbing scuba arms down by his sides with cascading shoulder -> elbow -> wrist drag!
-          const bobAmp = this.surfaced ? 0.18 : 0.14 + sw * 0.10;
-          const shoulder = 0.12 + Math.sin(b + armPhase) * bobAmp + velBob;
-          const elbow = (this.surfaced ? -0.44 : -0.30) - Math.sin(b + armPhase - 0.75) * (0.14 + sw * 0.12) + velBob * 0.4;
-          const wrist = -0.06 - Math.sin(b + armPhase - 1.35) * (0.12 + sw * 0.10);
-          const flare = (this.surfaced ? 0.24 : 0.14) + (0.5 + 0.5 * Math.sin(b + armPhase - 0.45)) * (0.12 + sw * 0.18);
-          const twist = Math.sin(b + armPhase - 0.3) * (0.10 + sw * 0.12);
-          return { hip, knee, ankle, fin, shoulder, elbow, wrist, flare, twist };
+          const bobAmp = 0.14 + sw * 0.10;
+          const swimShoulder = 0.12 + Math.sin(b + armPhase) * bobAmp + velBob;
+          const swimElbow = -0.30 - Math.sin(b + armPhase - 0.75) * (0.14 + sw * 0.12) + velBob * 0.4;
+          const swimWrist = -0.06 - Math.sin(b + armPhase - 1.35) * (0.12 + sw * 0.10);
+          const swimFlare = 0.14 + (0.5 + 0.5 * Math.sin(b + armPhase - 0.45)) * (0.12 + sw * 0.18);
+          const swimTwist = Math.sin(b + armPhase - 0.3) * (0.10 + sw * 0.12);
+
+          if (tb <= 0.002) {
+            return {
+              hip: swimHip, knee: swimKnee, ankle: swimAnkle, fin: swimFin,
+              shoulder: swimShoulder, elbow: swimElbow, wrist: swimWrist, flare: swimFlare, twist: swimTwist,
+            };
+          }
+          // Surface treading water: upright torso, arms spread wide horizontally sculling just under the waterline,
+          // and alternating bicycle kicks beneath him.
+          const lift = 0.5 + 0.5 * Math.sin(tp + legPhase);
+          const treadHip = 0.14 - lift * 0.68;
+          const treadKnee = 0.12 + Math.pow(0.5 + 0.5 * Math.sin(tp + legPhase - 0.55), 1.2) * 1.05;
+          const treadAnkle = 0.28 + Math.sin(tp + legPhase - 1.25) * 0.34;
+          const treadFin = 0.22 + Math.sin(tp + legPhase - 1.55) * 0.42;
+
+          const scullPhase = tp + (isNear ? 0 : Math.PI * 0.35);
+          const treadFlare = 1.22 + Math.sin(scullPhase) * 0.16;
+          const treadTwist = Math.cos(scullPhase) * 0.44;
+          const treadShoulder = -0.08 + Math.sin(scullPhase) * 0.14;
+          const treadElbow = -0.24 - (0.5 + 0.5 * Math.sin(scullPhase - 0.7)) * 0.26;
+          const treadWrist = Math.sin(scullPhase - 1.2) * 0.26;
+
+          const mix = (a: number, v: number) => a + (v - a) * tb;
+          return {
+            hip: mix(swimHip, treadHip),
+            knee: mix(swimKnee, treadKnee),
+            ankle: mix(swimAnkle, treadAnkle),
+            fin: mix(swimFin, treadFin),
+            shoulder: mix(swimShoulder, treadShoulder),
+            elbow: mix(swimElbow, treadElbow),
+            wrist: mix(swimWrist, treadWrist),
+            flare: mix(swimFlare, treadFlare),
+            twist: mix(swimTwist, treadTwist),
+          };
         }
         const foot = Math.PI / 2 + leg.fin.rotation; // 0 in 2D = blade in line with the shin (toes pointed)
         return {
@@ -2294,9 +2333,10 @@ export class Diver {
         lean: 0,
         spine: flex * 0.4,
         chest: flex * 0.6,
-        head: useScubaSwim ? (this.surfaced ? 0.02 : -0.26 * sw) : this.helmet.rotation - flex,
+        head: useScubaSwim ? (0.04 * tb + -0.26 * sw * (1 - tb)) : this.helmet.rotation - flex,
         near: side(this.nearLeg, this.nearArm, true),
         far: side(this.farLeg, this.farArm, false),
+        treading: useScubaSwim ? tb : 0,
         time: this.time,
         kit: this.kit,
       });
@@ -2452,9 +2492,10 @@ export class Diver {
       this.visorFog.alpha = Math.min(0.55, this.visorFog.alpha + (this.breaths < 1 ? 0.45 : 0.18));
       this.breaths++;
     }
-    // Pop up out of the water after a fast breach, overshoot and settle.
+    // Pop up out of the water after a fast breach, overshoot and settle, plus gentle buoyancy bob synced to treading kicks.
     const pop = -30 * Diver.SWIM_K * this.popStrength * Math.exp(-2.6 * t) * Math.cos(5.5 * t);
-    const targetY = waterline + Diver.FLOAT + (Math.sin(this.time * 1.7) * 2.5 - this.heave * 3) * Diver.SWIM_K + pop;
+    const treadBob = Math.sin(this.treadPhase * 2) * 1.8 * Diver.SWIM_K;
+    const targetY = waterline + Diver.FLOAT + (Math.sin(this.time * 1.7) * 2.5 - this.heave * 3) * Diver.SWIM_K + treadBob + pop;
     this.y += (targetY - this.y) * Math.min(1, dt * 9);
     this.vy = 0;
   }

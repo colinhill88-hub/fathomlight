@@ -1319,25 +1319,29 @@ export class Sub {
     }
     const ex = this.exhaust.clear();
     const eg = this.exhaustGlow.clear();
-    this.nozzle.alpha = built ? 0.4 + 0.6 * Math.min(1, this.burn * 1.6) : 0;
-    if (this.burn > 0.02) {
+    const is3d = !!(this.model3d?.ready && frame === null);
+    const exFade = is3d ? Math.max(0, (this.model3d!.profileFactor - 0.35) / 0.65) : 1;
+    this.nozzle.alpha = built && !is3d ? 0.4 + 0.6 * Math.min(1, this.burn * 1.6) : 0;
+    if (this.burn > 0.02 && exFade > 0.02) {
       const flick = 0.85 + 0.15 * Math.sin(this.time * 41) + 0.08 * Math.sin(this.time * 17);
-      for (const [nx, ny, h, len] of [
-        [HX0 - 24, 2, 11, 70],
-        [-108, 36, 5, 40],
-      ] as const) {
+      const nozzles = is3d
+        ? ([[-84, -2, 10, 56], [-54, 24, 5, 32]] as const)
+        : ([[HX0 - 24, 2, 11, 70], [-108, 36, 5, 40]] as const);
+      for (const [nx, ny, h, len] of nozzles) {
         const L = len * (0.3 + this.burn) * flick;
-        ex.poly([nx, ny - h, nx - L, ny, nx, ny + h]).fill({ color: PAL.lime, alpha: 0.55 * this.burn });
-        ex.poly([nx, ny - h * 0.45, nx - L * 0.6, ny, nx, ny + h * 0.45]).fill({ color: 0xf4ffd0, alpha: 0.8 * this.burn });
-        eg.ellipse(nx - L * 0.4, ny, L * 0.6 + 8, h * 1.8).fill({ color: PAL.lime, alpha: 0.45 * this.burn });
+        ex.poly([nx, ny - h, nx - L, ny, nx, ny + h]).fill({ color: PAL.lime, alpha: 0.55 * this.burn * exFade });
+        ex.poly([nx, ny - h * 0.45, nx - L * 0.6, ny, nx, ny + h * 0.45]).fill({ color: 0xf4ffd0, alpha: 0.8 * this.burn * exFade });
+        eg.ellipse(nx - L * 0.4, ny, L * 0.6 + 8, h * 1.8).fill({ color: PAL.lime, alpha: 0.45 * this.burn * exFade });
       }
     }
     // After milestone 12: the afterburner's own plume, the sonar dome's sweep and the drill's flutes.
-    if (this.afterburner && this.burn > 0.02 && this.thrust > 0) {
-      const L = 90 * this.burn * (0.85 + 0.15 * Math.sin(this.time * 37));
-      ex.poly([HX0 - 18, -36, HX0 - 18 - L, -29, HX0 - 18, -22]).fill({ color: PAL.lime, alpha: 0.6 });
-      ex.poly([HX0 - 18, -32, HX0 - 18 - L * 0.6, -29, HX0 - 18, -26]).fill({ color: 0xf4ffd0, alpha: 0.85 });
-      eg.ellipse(HX0 - 18 - L * 0.4, -29, L * 0.6 + 8, 12).fill({ color: PAL.lime, alpha: 0.4 });
+    if (this.afterburner && this.burn > 0.02 && this.thrust > 0 && exFade > 0.02) {
+      const L = (is3d ? 72 : 90) * this.burn * (0.85 + 0.15 * Math.sin(this.time * 37));
+      const bx = is3d ? -80 : HX0 - 18;
+      const by = is3d ? -7 : -29;
+      ex.poly([bx, by - 7, bx - L, by, bx, by + 7]).fill({ color: PAL.lime, alpha: 0.6 * exFade });
+      ex.poly([bx, by - 3, bx - L * 0.6, by, bx, by + 3]).fill({ color: 0xf4ffd0, alpha: 0.85 * exFade });
+      eg.ellipse(bx - L * 0.4, by, L * 0.6 + 8, 12).fill({ color: PAL.lime, alpha: 0.4 * exFade });
     }
     if (this.domeE.visible) {
       const de = this.domeE.clear();
@@ -1399,24 +1403,36 @@ export class Sub {
     this.tailLamp.alpha = frame === null ? blink : 0;
     this.tailHalo.alpha = frame === null ? blink : 0;
 
-    // Live 3D KS-1 (.glb) with all 10 modular upgrades (once built, not a bare welding scaffold).
+    // Live 3D KS-1 (.glb) with all 10 modular upgrades + 3D seated Kestrel pilot inside the canopy!
     if (this.model3d?.ready && frame === null) {
       this.body.visible = false;
+      this.pilotE.visible = false;
+      this.choirE.visible = false;
       this.navLens.alpha = 0;
+      this.navHalo.alpha = 0;
       this.tailLamp.alpha = 0;
+      this.tailHalo.alpha = 0;
       this.screen.alpha = 0;
+      this.screenGlow.alpha = 0;
       this.portLit.alpha = 0;
       this.sideLine.alpha = 0;
+      this.sideGlow.alpha = 0;
       this.finEdge.alpha = 0;
+      this.finGlow.alpha = 0;
+      this.seam.alpha = 0;
+      this.seamGlow.alpha = 0;
       this.nozzle.alpha = 0;
       this.lightsE.alpha = 0;
+      this.lightsGlow.alpha = 0;
       this.domeE.alpha = 0;
       this.boosterE.alpha = 0;
       this.tractorE.alpha = 0;
       this.habitatE.alpha = 0;
+      if (o.occupied) this.activeMods.add('Mod_Pilot');
+      else this.activeMods.delete('Mod_Pilot');
       this.model3d.sprite.visible = true;
       this.model3d.render(dt, {
-        face: this.faceAnim,
+        face: this.face,
         pitch: this.pitch,
         size: 280,
         time: this.time,
@@ -1425,7 +1441,12 @@ export class Sub {
     } else if (this.model3d) {
       this.model3d.sprite.visible = false;
       this.body.visible = true;
+      this.pilotE.visible = o.occupied && frame === null;
+      this.choirE.visible = this.choirG.visible;
+      this.seam.alpha = 1;
+      this.seamGlow.alpha = 1;
       this.lightsE.alpha = 1;
+      this.lightsGlow.alpha = 1;
       this.domeE.alpha = 1;
       this.boosterE.alpha = 1;
       this.tractorE.alpha = 1;

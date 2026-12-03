@@ -206,6 +206,10 @@ PALETTE = {
     "copper":    ("#a85832", 0.34, 0.82, None, 0.0, 1.0),
     "armor":     ("#3a4448", 0.46, 0.76, None, 0.0, 1.0),
     "rubber":    ("#181c1e", 0.78, 0.06, None, 0.0, 1.0),
+    "teal":      ("#3d7d70", 0.68, 0.04, None, 0.0, 1.0),
+    "glove":     ("#c06b42", 0.62, 0.05, None, 0.0, 1.0),
+    "skin":      ("#e8b896", 0.58, 0.02, None, 0.0, 1.0),
+    "hair":      ("#5e351e", 0.72, 0.02, None, 0.0, 1.0),
     "lime":      ("#c6f23c", 0.18, 0.0, "#bcf22e", 3.4, 1.0),
     "amber":     ("#ffba52", 0.18, 0.0, "#ffa832", 3.2, 1.0),
     "cyan":      ("#6ef0e8", 0.18, 0.0, "#50e8e0", 3.2, 1.0),
@@ -586,6 +590,33 @@ def build_ks1():
         rbox(acc("Mod_Plating", "armor"), Mp, 0.34, 0.24, 0.038, 0.010, 2)
         for dx, dz in ((-0.12, -0.07), (0.12, -0.07), (-0.12, 0.07), (0.12, 0.07)):
             hexnut(acc("Mod_Plating", "brass"), Mp @ V(dx, dz, 0.018), V(0.32, sy * 0.94, 0).normalized(), 0.014, 0.010)
+
+    # 11. Mod_Pilot — High-Fidelity 3D Kestrel seated inside the bubble canopy gripping the control sticks!
+    # Positioned squarely in the cockpit seat (x ~ 0.24, z ~ 0.24..0.52) so he sits genuinely inside KS1_Glass!
+    pk = V(0.24, 0.0, 0.27)
+    # Teal diving suit torso & shoulders
+    cyl(acc("Mod_Pilot", "teal"), Matrix.Translation(pk + V(0, 0, 0.02)), 0.095, 0.14, 20, r2=0.088)
+    for sy in (-1, 1):
+        # Arms reaching forward to grip the twin brass control sticks at (0.36, +-0.08, 0.38)
+        tube(acc("Mod_Pilot", "teal"), [pk + V(-0.01, sy * 0.095, 0.06), pk + V(0.06, sy * 0.10, 0.05), V(0.35, sy * 0.08, 0.37)], 0.026, 10)
+        sphere(acc("Mod_Pilot", "glove"), Matrix.Translation(V(0.36, sy * 0.08, 0.375)), 0.027, 12, 8)
+    # Antique-brass collar yoke
+    torus(acc("Mod_Pilot", "brass"), Matrix.Translation(pk + V(0.005, 0, 0.105)), 0.082, 0.020, 24, 8)
+    # Antique-brass diving helmet dome (centered at pk + (0.01, 0, 0.185))
+    hc = pk + V(0.01, 0, 0.185)
+    sphere(acc("Mod_Pilot", "brass"), Matrix.Translation(hc), 0.092, 24, 16)
+    # Helmet forehead lamp & side ear valves
+    cyl(acc("Mod_Pilot", "brass_hi"), frame(hc + V(0.055, 0, 0.072), V(1, 0, 0.35).normalized()), 0.020, 0.030, 14)
+    sphere(acc("Mod_Pilot", "amber"), Matrix.Translation(hc + V(0.072, 0, 0.078)), 0.015, 12, 8)
+    for sy in (-1, 1):
+        cyl(acc("Mod_Pilot", "brass_dk"), frame(hc + V(0, sy * 0.092, 0), V(0, sy, 0)), 0.026, 0.020, 14)
+    # Front porthole bezel facing +X (bow) with warm face & brown hair bangs inside!
+    Mface = frame(hc + V(0.068, 0, -0.004), V(1, 0, 0), V(0, 0, 1))
+    torus(acc("Mod_Pilot", "brass_hi"), Mface, 0.060, 0.012, 24, 8)
+    sphere(acc("Mod_Pilot", "skin"), Matrix.Translation(hc + V(0.042, 0, -0.008)), 0.058, 18, 12)
+    sphere(acc("Mod_Pilot", "hair"), Matrix.Translation(hc + V(0.040, 0, 0.024)), 0.052, 16, 10)
+    for sy in (-0.022, 0.022):
+        sphere(acc("Mod_Pilot", "rubber"), Matrix.Translation(hc + V(0.092, sy, 0.002)), 0.008, 8, 6)
 
     # =========================================================================
     # Finalize Meshes, Bake Cross-Part AO & Vertex Painting, Export!

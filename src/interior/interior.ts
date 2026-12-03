@@ -698,9 +698,10 @@ export class Interior {
         } else if (c === 'c') {
           if (crateTex) {
             const spr = new Sprite(crateTex);
-            spr.anchor.set(0.5, 0.98);
-            const sc = (T - 2) / Math.max(1, Math.max(crateTex.width, crateTex.height));
-            spr.scale.set(sc);
+            spr.anchor.set(0.5, 1);
+            // Match the full T×T solid tile collision box so Kestrel's boots rest flush on the crate top!
+            spr.width = T;
+            spr.height = T;
             spr.position.set(x + T / 2, y + T);
             spr.tint = 0xbaa892;
             g.addChild(spr);
@@ -1475,6 +1476,7 @@ export class Interior {
     const holding = !!act && act.key !== 'grapple' && inp.collect && w.onGround && this.progress > 0;
     w.visorTarget = inp.sealVisor || (holding && leaving) ? 0 : 1;
     w.working += ((holding && !leaving ? 1 : 0) - w.working) * Math.min(1, dt * 10);
+    if (!holding && w.working < 0.005) w.working = 0;
     w.breakerPull = holding && act?.breaker ? this.progress : 0;
     this.label = act ? act.label : info || null;
     this.labelInfo = !act && !!info;

@@ -951,7 +951,7 @@ export class Drone {
       this.tip.visible = false;
       this.model3d.sprite.visible = true;
       this.model3d.render(1 / 60, {
-        face: this.faceAnim,
+        face: this.face,
         pitch: this.rot * this.face + h.spin * this.face,
         size: 62,
         time: this.time,
