@@ -2235,11 +2235,11 @@ export class Diver {
       this.lens.alpha = 0;
       this.lensGlow.alpha = 0;
       this.model3d.sprite.visible = true;
-      // Normal swimming uses a calm, realistic GTA-6-style scuba posture: arms stay relaxed and tucked
-      // along the sides with bent elbows + gentle lateral 3D scull/breaststroke (never sticking stiffly forward),
-      // while weighty flutter-kicks drive propulsion. Working/digging/breaching keep the 2D rig's action pose!
+      // Normal swimming uses a calm, realistic GTA-6-style scuba posture: arms stay relaxed and streamlined
+      // down by his sides with softly bent elbows + gentle lateral 3D scull (never up by his head!),
+      // while weighty flutter-kicks drive propulsion. Working/digging/scanning/breaching keep the 2D rig's action pose!
       const flex = this.chestFlex.x;
-      const useScubaSwim = !this.working && !this.breaching && !this.visualAction;
+      const useScubaSwim = !this.working && !this.breaching && this.visualAction === 'free';
       const spd = Math.hypot(this.vx, this.vy);
       const sw = Math.min(1, spd / 210);
       const k = this.time * (2.5 + sw * 2.4);
@@ -2256,17 +2256,17 @@ export class Diver {
           const whip = Math.sin(k + legPhase - 1.45) * (0.20 + sw * 0.34);
           const ankle = 0.42 + whip * 0.42;
           const fin = 0.32 + whip * 0.58;
-          // Relaxed GTA-6 scuba arms: tucked near ribs/hips with soft bent elbows & wide lateral 3D scull (never pointing straight ahead!)
+          // Relaxed GTA-6 scuba arms: kept streamlined down by his sides/hips (never raised up by his head!)
           const sweep = Math.max(0, Math.sin(b));
-          const hoverSh = 0.08 + Math.sin(this.time * 1.45 + armPhase) * 0.14;
-          const swimSh = -0.18 + (1 - Math.cos(b)) * 0.24; // sweeps cleanly between low-chest (-0.18) and hips (+0.30)
-          const shoulder = this.surfaced ? 0.06 + Math.sin(this.time * 2.0 + armPhase) * 0.16 : hoverSh * (1 - sw) + swimSh * sw;
-          const hoverEl = -0.66 - Math.sin(this.time * 1.45 + armPhase - 0.5) * 0.12;
-          const swimEl = -0.54 - 0.34 * (0.5 - 0.5 * Math.cos(b - 0.45));
-          const elbow = this.surfaced ? -0.62 : hoverEl * (1 - sw) + swimEl * sw;
-          const flare = this.surfaced ? 0.30 + Math.sin(this.time * 2.0 + armPhase) * 0.12 : (0.20 + Math.sin(this.time * 1.45 + armPhase) * 0.10) * (1 - sw) + (0.16 + 0.48 * sweep) * sw;
-          const twist = sw * 0.22 * sweep;
-          return { hip, knee, ankle, fin, shoulder, elbow, wrist: -0.08, flare, twist };
+          const hoverSh = 0.06 + Math.sin(this.time * 1.45 + armPhase) * 0.12;
+          const swimSh = 0.10 + Math.sin(b) * 0.14; // stays neatly down along his sides & hips (+0.0..+0.24)
+          const shoulder = this.surfaced ? 0.06 + Math.sin(this.time * 2.0 + armPhase) * 0.14 : hoverSh * (1 - sw) + swimSh * sw;
+          const hoverEl = -0.34 - Math.sin(this.time * 1.45 + armPhase - 0.5) * 0.10;
+          const swimEl = -0.26 - 0.16 * (0.5 + 0.5 * Math.sin(b - 0.5)); // soft relaxed elbow bend by his waist
+          const elbow = this.surfaced ? -0.44 : hoverEl * (1 - sw) + swimEl * sw;
+          const flare = this.surfaced ? 0.26 + Math.sin(this.time * 2.0 + armPhase) * 0.10 : (0.16 + Math.sin(this.time * 1.45 + armPhase) * 0.08) * (1 - sw) + (0.12 + 0.26 * sweep) * sw;
+          const twist = sw * 0.18 * sweep;
+          return { hip, knee, ankle, fin, shoulder, elbow, wrist: -0.06, flare, twist };
         }
         const foot = Math.PI / 2 + leg.fin.rotation; // 0 in 2D = blade in line with the shin (toes pointed)
         return {
