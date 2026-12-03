@@ -409,9 +409,18 @@ Generated in the weathered Victorian industrial iron-and-brass style matching `c
 | `src/art/interior/crane_trolley.png` | Crane Hoist Trolley (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Riveted iron-and-brass overhead hoist trolley carriage with twin roller wheels, cable drum, and brass gear housing. | Chroma-keyed transparent cutout, edge-despilled, tight-cropped (256×184) |
 | `src/art/interior/crane_hook.png` | Crane Pulley Hook Block (`baselevel.ts`) | Antigravity ImageGen | 2026-12-01 | Heavy riveted cast-iron and brass pulley sheave block with hazard stripes and forged steel J-hook. | Chroma-keyed transparent cutout including shackle loop, edge-despilled, tight-cropped (105×200) |
 
-## Articulated 3D Kestrel Model (Dec 2, 2026)
+## High-detail skinned 3D Kestrel and his kit (Dec 3, 2026)
 
-Original procedural 3D character built via Python inside Blender 5.3 (`scripts/build_kestrel_blender.py`) and rendered at runtime through Fathomlight's custom WebGL2 watercolor-toon + ink-outline shader (`src/actors/kestrel3d.ts`).
+Replaces the Dec 2 model below. Original procedural model built entirely by code in Blender 5.3 (`scripts/build_kestrel_hd.py`; no generated meshes or bought assets). One skinned suit (lofted, voxel-remeshed, sculpted seams and folds, bone-heat weights on a 19-bone skeleton), vertex colours painted by the script (mottling, wear, grime, baked ambient occlusion), and a `Gear_*` mesh for every piece of kit found in the game. Rendered at runtime by `src/actors/kestrel3d.ts`.
+
+| File | What | Tool | Date | Prompt (summary) | Edits |
+| --- | --- | --- | --- | --- | --- |
+| `src/art/kestrel/kestrel3d.glb` | Skinned 3D Kestrel (`Kestrel_Body`, `Kestrel_Face`) plus 23 kit meshes: Tank0–4, Spear, Jar, Satchel, Flare, Dart, Rivet1, Rivet2, RivetGuard, Thruster1, Thruster2, Dash, PSuit1, PSuit2, Resonator, Cowl, Visor, Boots, Fins | Blender 5.3 (`scripts/build_kestrel_hd.py`) | 2026-12-03 | No prompt: modelled in code after the game's own Kestrel art (brass helmet and corselet, teal canvas suit, leather harness, terracotta gloves, brass boots) | glTF 2.0 binary, normals and weights packed to bytes (KHR_mesh_quantization), about 3 MB; editable source `docs/art/kestrel3d.blend` |
+| Face texture inside the `.glb` | Kestrel's face in the porthole | Cropped by the script from `docs/art/kestrel_for_meshy.jpg` | 2026-12-03 | The same face image the Dec 2 model used. **Its own origin is not logged here yet** | Cropped, softened at the edge, packed as WEBP |
+
+## Articulated 3D Kestrel Model (Dec 2, 2026), replaced Dec 3
+
+Original procedural 3D character built via Python inside Blender 5.3 (`scripts/build_kestrel_blender.py`) and rendered at runtime through Fathomlight's custom WebGL2 watercolor-toon + ink-outline shader (`src/actors/kestrel3d.ts`). Superseded by the model above; the script is kept for reference.
 
 | File | What | Tool | Date | Prompt (summary) | Edits |
 | --- | --- | --- | --- | --- | --- |

@@ -1,4 +1,8 @@
 """
+SUPERSEDED (Dec 3, 2026) by scripts/build_kestrel_hd.py, which builds the skinned
+model the game now loads. This script's output no longer matches the renderer in
+src/actors/kestrel3d.ts; it is kept only for reference.
+
 High-fidelity, articulated, textured 3D Kestrel diver built with Blender bmesh.
 
 Upgrades over primitive-sphere modeling:
