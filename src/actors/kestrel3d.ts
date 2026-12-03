@@ -58,6 +58,10 @@ export interface Kestrel3DSide {
   shoulder: number;
   elbow: number;
   wrist: number;
+  /** Optional outward shoulder abduction (radians, positive swings arm out away from ribs). */
+  flare?: number;
+  /** Optional shoulder axial roll/twist (radians). */
+  twist?: number;
 }
 
 /** A foot to plant (Walker): ankle relative to that leg's hip in 2D units, facing right, y down. */
@@ -845,7 +849,9 @@ export class Kestrel3D {
       at(`Shin${n2}` as JointName, rotX(la.knee));
       at(`Foot${n2}` as JointName, rotX(la.ankle));
       at(`Fin${n2}` as JointName, rotX(s.fin));
-      at(`Arm${n2}` as JointName, mul(rotX(s.shoulder), rotZ(sign * ad)));
+      const flare = s.flare ?? 0;
+      const twist = s.twist ?? 0;
+      at(`Arm${n2}` as JointName, mul(rotX(s.shoulder), mul(rotZ(sign * (ad - flare)), rotY(-sign * twist))));
       at(`Fore${n2}` as JointName, armBend(sign, s.elbow));
       at(`Hand${n2}` as JointName, armBend(sign, s.wrist));
     }

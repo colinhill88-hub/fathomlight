@@ -2235,11 +2235,39 @@ export class Diver {
       this.lens.alpha = 0;
       this.lensGlow.alpha = 0;
       this.model3d.sprite.visible = true;
-      // The 3D joints follow the 2D rig's angles exactly (swimming, breaching, digging, scanning...).
-      // The 2D body lies along +x (head first, belly +y): a limb at angle pi lies along the body
-      // toward the feet, which is "hanging straight" for the upright 3D model.
+      // Normal swimming uses a calm, realistic GTA-6-style scuba posture: arms stay relaxed and tucked
+      // along the sides with bent elbows + gentle lateral 3D scull/breaststroke (never sticking stiffly forward),
+      // while weighty flutter-kicks drive propulsion. Working/digging/breaching keep the 2D rig's action pose!
       const flex = this.chestFlex.x;
-      const side = (leg: Leg, arm: Arm): Kestrel3DSide => {
+      const useScubaSwim = !this.working && !this.breaching && !this.visualAction;
+      const spd = Math.hypot(this.vx, this.vy);
+      const sw = Math.min(1, spd / 210);
+      const k = this.time * (2.5 + sw * 2.4);
+      const b = this.time * 1.55;
+      const side = (leg: Leg, arm: Arm, isNear: boolean): Kestrel3DSide => {
+        if (useScubaSwim) {
+          const legPhase = isNear ? 0 : Math.PI;
+          const armPhase = isNear ? 0 : Math.PI * 0.85;
+          // Calm, weighty scuba flutter-kick from hips -> knees -> toe-pointed flippers
+          const kickAmp = this.surfaced ? 0.25 : 0.13 + sw * 0.30;
+          const hip = Math.sin(k + legPhase) * kickAmp + 0.08 * (1 - sw);
+          const kneeWave = 0.5 + 0.5 * Math.sin(k + legPhase - 0.85);
+          const knee = (this.surfaced ? 0.26 : 0.28) * (1 - sw) + (0.08 + kneeWave * kneeWave * (0.38 + sw * 0.20)) * sw;
+          const whip = Math.sin(k + legPhase - 1.45) * (0.20 + sw * 0.34);
+          const ankle = 0.42 + whip * 0.42;
+          const fin = 0.32 + whip * 0.58;
+          // Relaxed GTA-6 scuba arms: tucked near ribs/hips with soft bent elbows & wide lateral 3D scull (never pointing straight ahead!)
+          const sweep = Math.max(0, Math.sin(b));
+          const hoverSh = 0.08 + Math.sin(this.time * 1.45 + armPhase) * 0.14;
+          const swimSh = -0.18 + (1 - Math.cos(b)) * 0.24; // sweeps cleanly between low-chest (-0.18) and hips (+0.30)
+          const shoulder = this.surfaced ? 0.06 + Math.sin(this.time * 2.0 + armPhase) * 0.16 : hoverSh * (1 - sw) + swimSh * sw;
+          const hoverEl = -0.66 - Math.sin(this.time * 1.45 + armPhase - 0.5) * 0.12;
+          const swimEl = -0.54 - 0.34 * (0.5 - 0.5 * Math.cos(b - 0.45));
+          const elbow = this.surfaced ? -0.62 : hoverEl * (1 - sw) + swimEl * sw;
+          const flare = this.surfaced ? 0.30 + Math.sin(this.time * 2.0 + armPhase) * 0.12 : (0.20 + Math.sin(this.time * 1.45 + armPhase) * 0.10) * (1 - sw) + (0.16 + 0.48 * sweep) * sw;
+          const twist = sw * 0.22 * sweep;
+          return { hip, knee, ankle, fin, shoulder, elbow, wrist: -0.08, flare, twist };
+        }
         const foot = Math.PI / 2 + leg.fin.rotation; // 0 in 2D = blade in line with the shin (toes pointed)
         return {
           hip: leg.thigh.rotation - Math.PI,
@@ -2262,9 +2290,9 @@ export class Diver {
         lean: 0,
         spine: flex * 0.4,
         chest: flex * 0.6,
-        head: this.helmet.rotation - flex,
-        near: side(this.nearLeg, this.nearArm),
-        far: side(this.farLeg, this.farArm),
+        head: useScubaSwim ? (this.surfaced ? 0.02 : -0.26 * sw) : this.helmet.rotation - flex,
+        near: side(this.nearLeg, this.nearArm, true),
+        far: side(this.farLeg, this.farArm, false),
         time: this.time,
         kit: this.kit,
       });
