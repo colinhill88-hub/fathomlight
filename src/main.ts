@@ -394,14 +394,19 @@ async function boot(): Promise<void> {
   /** Everything of the world that goes through the post stack. Not on the stage: it is drawn into `post.sceneRT`. */
   const hdrRoot = new Container();
 
+  const waterExp = urlq.get('waterExp') !== 'off';
   const motion = urlq.get('water') === 'original' ? undefined : new WaterMotion();
   const surfaceMotion = motion ? new SurfaceMotion() : undefined;
   const wake = motion ? new WaterWake(motion) : undefined;
   const cameraFlow = { x: 0, y: 0, silt: 0, energy: 0 };
-  const water = new Water(mask, surfaceMotion, fidelity);
+  const water = new Water(mask, surfaceMotion, fidelity, waterExp);
   const backdrop = new Backdrop();
-  // G3: a soft blur for the near foreground kelp (Ultra).
+  // G3: a soft blur for the near foreground kelp (Ultra), plus subtle distant backdrop DoF when waterExp is active.
   const dofBlur = new BlurFilter({ strength: 2, quality: 2 });
+  const bgDofBlur = new BlurFilter({ strength: 1.15, quality: 2 });
+  let prevDroneX = 0;
+  let prevDroneY = 0;
+  let droneWakeWait = 0;
   const lighting = new Lighting(litRT, mask, surfaceMotion);
   const snow = new MarineSnow();
 
@@ -2898,10 +2903,22 @@ async function boot(): Promise<void> {
       grain: fx.grain ? preset.grain : 0,
       bloomThreshold: post.halfFloat ? preset.bloomThreshold : preset.bloomThreshold - 0.18,
       bloomGlowFeed: preset.bloomGlowFeed,
-      // G3: rays only near the surface (they fade out with depth) and only where the sun can reach.
-      rays: fx.rays && !interior.active && !onEuropa ? preset.godRays * Math.exp(-Math.max(0, camCY) / 650) : 0,
-      raySteps: preset.godRaySteps,
-      rayPhase: camCX * 0.0016,
+      // G3: rays only near the surface (they fade out with depth) and synced to water.ts's live 6-min Day/Night sun.
+      ...(() => {
+        const rays = fx.rays && !interior.active && !onEuropa ? preset.godRays * Math.exp(-Math.max(0, camCY) / 650) : 0;
+        if (!waterExp || rays <= 0.01) return { rays, raySteps: preset.godRaySteps, rayPhase: camCX * 0.0016 };
+        const dayPhase = (((time + skyOffset) / 360 + 0.715) % 1 + 1) % 1;
+        const sunAngle = (dayPhase - 0.25) * Math.PI * 2;
+        const sunElev = Math.sin(sunAngle);
+        const dayAmt = Math.max(0, Math.min(1, (sunElev + 0.14) / 0.42));
+        const du = (sunElev - 0.04) / 0.22;
+        const duskAmt = Math.exp(-(du * du));
+        const raySunX = 0.5 - Math.cos(sunAngle) * 0.42;
+        const r = (0.52 + 0.26 * dayAmt) * (1 - duskAmt * 0.65) + 1.0 * duskAmt * 0.65;
+        const g = (0.68 + 0.26 * dayAmt) * (1 - duskAmt * 0.65) + 0.74 * duskAmt * 0.65;
+        const b = (0.86 + 0.04 * dayAmt) * (1 - duskAmt * 0.65) + 0.48 * duskAmt * 0.65;
+        return { rays, raySteps: preset.godRaySteps, rayPhase: camCX * 0.0016, raySunX, rayTint: [r, g, b] as [number, number, number] };
+      })(),
     });
     perf.pass('scene', () => renderer.render({ container: hdrRoot, target: post.sceneRT, clear: true, clearColor: '#0b2a33' }));
     perf.pass('rays', () => post.renderRays());
@@ -5024,8 +5041,51 @@ async function boot(): Promise<void> {
       const flow = motion.sample(camCX, camCY, cameraFlow);
       lighting.setWaterFlow(flow.x, flow.y);
       const plume = ventLensAt(camCX, camCY);
-      if (plume) lighting.setWaterLocal(plume.x, plume.y - 114, 2.6, 185);
-      else lighting.setWaterLocal(source.x - source.vx * 0.24, source.y - source.vy * 0.24, active ? Math.min(0.79, Math.hypot(source.vx, source.vy) / 370) : 0, 108);
+      if (plume) lighting.setWaterLocal(plume.x, plume.y - 114, 2.6, 185, 0);
+      else lighting.setWaterLocal(source.x - source.vx * 0.24, source.y - source.vy * 0.24, active ? Math.min(0.79, Math.hypot(source.vx, source.vy) / 370) : 0, 108, 0);
+      if (waterExp) {
+        // Slot 1: KS-1 thruster refraction when outside piloting Kestrel (or Kestrel when aboard).
+        const other = aboard ? diver : sub;
+        const oSpd = Math.hypot(other.vx, other.vy);
+        if (!aboard && S && !S.docked && oSpd > 24 && !isWaterAir(other.x, other.y)) {
+          lighting.setWaterLocal(other.x - other.vx * 0.22, other.y - other.vy * 0.22, Math.min(0.65, oSpd / 340), 118, 1);
+        } else {
+          lighting.setWaterLocal(0, 0, 0, 1, 1);
+        }
+        // Slot 2: KD-1 propeller optical wake & subtle slipstream emission when moving underwater.
+        const dvx = dt > 0.001 ? (drone.x - prevDroneX) / dt : 0;
+        const dvy = dt > 0.001 ? (drone.y - prevDroneY) / dt : 0;
+        const dSpd = Math.hypot(dvx, dvy);
+        prevDroneX = drone.x;
+        prevDroneY = drone.y;
+        droneWakeWait = Math.max(0, droneWakeWait - dt);
+        if (dSpd > 38 && dSpd < 900 && !isWaterAir(drone.x, drone.y)) {
+          lighting.setWaterLocal(drone.x - dvx * 0.16, drone.y - dvy * 0.16, Math.min(0.42, dSpd / 420), 64, 2);
+          if (droneWakeWait <= 0) {
+            wake.emit(drone.x - (dvx / dSpd) * 18, drone.y - (dvy / dSpd) * 18, dvx / dSpd, dvy / dSpd, Math.min(0.55, dSpd / 280), 12);
+            droneWakeWait = 0.16;
+          }
+        } else {
+          lighting.setWaterLocal(0, 0, 0, 1, 2);
+        }
+        // Slot 3: Nearest active Glowfin wakePoint or nearby school optical disturbance.
+        let bestW: { x: number; y: number; d2: number; strength: number; radius: number } | null = null;
+        for (const f of fish) {
+          const wp = f.wakePoint;
+          if (!wp.x && !wp.y) continue;
+          const d2 = (wp.x - camCX) ** 2 + (wp.y - camCY) ** 2;
+          if (d2 < 460 * 460 && (!bestW || d2 < bestW.d2)) bestW = { x: wp.x, y: wp.y, d2, strength: 0.42, radius: 74 };
+        }
+        if (!bestW) {
+          for (const sc of schools) {
+            const d2 = (sc.cx - camCX) ** 2 + (sc.cy - camCY) ** 2;
+            if (d2 < 460 * 460 && (!bestW || d2 < bestW.d2)) bestW = { x: sc.cx, y: sc.cy, d2, strength: 0.34, radius: 96 };
+          }
+        }
+        if (bestW) lighting.setWaterLocal(bestW.x, bestW.y, bestW.strength, bestW.radius, 3);
+        else lighting.setWaterLocal(0, 0, 0, 1, 3);
+      }
+      lighting.setHeroClarity(diver.x, diver.y, 76, waterExp && !aboard && !interior.active && !onEuropa);
     }
     scenery.update(time, diver.x, diver.y, diver.vx, camX, camX + viewW, motion, dt, diver.vy);
     const storedNow = MATERIALS_LIST.reduce((a, k) => a + save.stored[k], 0);
@@ -5174,9 +5234,12 @@ async function boot(): Promise<void> {
     const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion) : 0;
     backdrop.view.alpha = Math.max(0, 1 - Math.max(shallowsCover, zoneCover) * 0.92);
     water.setShimmer(fx.shimmer ? preset.shimmer : 0);
-    // Near foreground kelp goes soft (Ultra); nothing to blur once it has faded away.
+    // Near foreground kelp goes soft (Ultra); subtle distant backdrop DoF when underwater with waterExp.
     dofBlur.strength = preset.dof * zoom;
     frontCam.filters = fx.dof && preset.dof > 0 && frontCam.alpha > 0.03 ? [dofBlur] : null;
+    const bgDofAmt = waterExp && fx.dof && preset.dof > 0 ? Math.max(0, Math.min(1, (camCY - 80) / 220)) : 0;
+    bgDofBlur.strength = 1.15 * bgDofAmt;
+    zoneBackdrop.view.filters = bgDofAmt > 0.04 && zoneBackdrop.view.visible ? [bgDofBlur] : null;
     // Marine snow catches the brightest lights.
     const snowLamps: SnowLight[] = fx.litSnow
       ? lights

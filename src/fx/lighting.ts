@@ -22,6 +22,7 @@ import { AIR_POCKETS, WORLD_H, WORLD_SPAN, WORLD_X0 } from '../world/terrain';
 
 export const MAX_LIGHTS = 32;
 export const MAX_CONTACTS = 12;
+export const MAX_WAKES = 4;
 
 const fragment = /* glsl */ `
 precision highp float;
@@ -53,7 +54,8 @@ ${GLSL_COMMON}
 ${GLSL_DETAIL}
 ${GLSL_SURFACE_MOTION}
 
-uniform vec4 uWaterLocal;
+uniform vec4 uWaterLocal[${MAX_WAKES}];
+uniform vec4 uHeroPos; // x, y, clarityRadius, enabled (keeps Kestrel razor-sharp while water refracts around him)
 uniform vec2 uWaterFlow;
 
 bool inDryPocket(vec2 wp) {
@@ -149,14 +151,22 @@ void main() {
   if (uLivingWater > 0.5) {
     float liquidAmp = mix(0.55, 1.85, surfEnergy) * mix(1.0, 0.72, uDetail.z);
     wob *= liquidAmp;
-    if (uWaterLocal.z > 0.0) {
-      vec2 off = wp - uWaterLocal.xy;
-      float r = dot(off, off) / (uWaterLocal.w * uWaterLocal.w);
+    // Hero clarity protection: gently calm ambient optical wobble right over Kestrel so 3D face & suit stay crisp.
+    if (uHeroPos.w > 0.5) {
+      float hd = length(wp - uHeroPos.xy);
+      wob *= mix(0.24, 1.0, smoothstep(24.0, max(32.0, uHeroPos.z), hd));
+    }
+    // 4-slot localized optical wake & turbulence refraction (Kestrel, KS-1, KD-1, & nearest large creature/vent).
+    for (int wi = 0; wi < ${MAX_WAKES}; wi++) {
+      vec4 wl = uWaterLocal[wi];
+      if (wl.z <= 0.0) continue;
+      vec2 off = wp - wl.xy;
+      float r = dot(off, off) / max(1.0, wl.w * wl.w);
       if (r < 1.0) {
-        float k = (1.0 - r) * (1.0 - r) * uWaterLocal.z * 2.2;
+        float k = (1.0 - r) * (1.0 - r) * wl.z * 2.2;
         wob += vec2(
-          sin(off.y * 0.095 - uTime * 4.2) + 0.45 * cos(off.x * 0.075 + uTime * 3.4),
-          cos(off.x * 0.072 + uTime * 3.6) + 0.45 * sin(off.y * 0.088 - uTime * 3.1)
+          sin(off.y * 0.095 - uTime * 4.2 + float(wi) * 1.7) + 0.45 * cos(off.x * 0.075 + uTime * 3.4),
+          cos(off.x * 0.072 + uTime * 3.6 - float(wi) * 1.3) + 0.45 * sin(off.y * 0.088 - uTime * 3.1)
         ) * k;
       }
     }
@@ -335,12 +345,19 @@ export class Lighting {
     uFlags: Float32Array;
     uDetail: Float32Array;
     uWaterLocal: Float32Array;
+    uHeroPos: Float32Array;
     uWaterFlow: Float32Array;
   };
   private readonly shader: Shader;
-  setWaterLocal(x: number, y: number, strength: number, radius: number): void {
+  setWaterLocal(x: number, y: number, strength: number, radius: number, slot = 0): void {
+    const i = Math.max(0, Math.min(MAX_WAKES - 1, slot)) * 4;
     const data = this.u.uWaterLocal;
-    data[0] = x; data[1] = y; data[2] = strength; data[3] = radius;
+    data[i] = x; data[i + 1] = y; data[i + 2] = strength; data[i + 3] = radius;
+  }
+
+  setHeroClarity(x: number, y: number, radius: number, enabled: boolean): void {
+    const h = this.u.uHeroPos;
+    h[0] = x; h[1] = y; h[2] = radius; h[3] = enabled ? 1 : 0;
   }
 
   setWaterFlow(x: number, y: number): void {
@@ -379,7 +396,8 @@ export class Lighting {
           uDetail: { value: new Float32Array(3), type: 'vec3<f32>' },
           uLivingWater: { value: surface ? 1 : 0, type: 'f32' },
           uImpacts: { value: surface?.data ?? new Float32Array(16), type: 'vec4<f32>', size: 4 },
-          uWaterLocal: { value: new Float32Array(4), type: 'vec4<f32>' },
+          uWaterLocal: { value: new Float32Array(4 * MAX_WAKES), type: 'vec4<f32>', size: MAX_WAKES },
+          uHeroPos: { value: new Float32Array(4), type: 'vec4<f32>' },
           uWaterFlow: { value: new Float32Array(2), type: 'vec2<f32>' },
         },
         uScene: scene.source,

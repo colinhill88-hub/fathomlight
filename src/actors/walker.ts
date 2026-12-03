@@ -792,7 +792,7 @@ export class Walker {
     this.view.addChild(this.rig);
     if (Kestrel3D.hasModel()) {
       this.model3d = new Kestrel3D();
-      this.model3d.sprite.position.set(0, -41);
+      this.model3d.sprite.position.set(0, -55);
       this.view.addChild(this.model3d.sprite);
     }
     this.lampDot.circle(0, 0, 2.2).fill({ color: 0xfff6d8 });
@@ -1253,20 +1253,24 @@ export class Walker {
         ? (-this.y / CLIMB_STRIDE) * Math.PI * 2
         : this.phase * Math.PI * 2 - Math.PI * 0.5;
       const moveAmt = isClimb ? this.climbMove : this.walkAmt;
+      const runBlend = isClimb ? 0 : clamp((Math.abs(this.vx) - 125) / 135, 0, 1) * this.walkAmt;
       this.model3d.render(dt, {
         mode: isClimb ? 'climb' : 'walk',
         face: this.face,
         pitch: this.lean.x,
         swimBlend: moveAmt,
+        runBlend,
         kick: syncedPhase,
         heave: this.heave,
         surfaced: false,
         kit: this.kit,
       });
-      const base = 138 / 384;
+      // Match 2D Walker's full ~109-unit height (indoors AND on the seabed in Mag-Boots!)
+      const base = 186 / 384;
       const vxScale = Math.abs(this.view.scale.x) < 0.05 ? 0.05 * Math.sign(this.view.scale.x || 1) : this.view.scale.x;
       this.model3d.sprite.scale.set(base / vxScale, base);
-      this.model3d.sprite.position.set(0, -41 + this.hipDrop.x * 0.45);
+      const runBounce = Math.abs(Math.sin(syncedPhase)) * 4.5 * runBlend;
+      this.model3d.sprite.position.set(0, -55 + this.hipDrop.x * 0.45 - runBounce);
     } else if (this.model3d) {
       this.model3d.sprite.visible = false;
       this.rig.visible = true;

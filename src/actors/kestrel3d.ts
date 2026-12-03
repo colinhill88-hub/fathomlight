@@ -94,6 +94,8 @@ export interface Kestrel3DPose {
   pitch: number;
   /** 0..1 movement blend (swim speed or walk speed) */
   swimBlend: number;
+  /** 0..1 sprint/run blend (0 = walk, 1 = full athletic run) */
+  runBlend?: number;
   /** Continuous kick or walk stride phase (radians) */
   kick: number;
   /** Breathing heave (-1..1) */
@@ -665,22 +667,28 @@ export class Kestrel3D {
     if (role === 'body') return mat4Identity();
 
     if (mode === 'walk' || mode === 'climb') {
-      if (role === 'head') return mat4RotX(mode === 'climb' ? -0.18 : Math.sin(k * 2) * 0.03 * sw);
+      const run = mode === 'walk' ? (pose.runBlend ?? 0) : 0;
+      if (role === 'head') return mat4RotX(mode === 'climb' ? -0.18 : run * 0.14 + Math.sin(k * 2) * (0.03 + run * 0.04) * sw);
       if (role === 'armL' || role === 'armR') {
         const phase = role === 'armL' ? Math.PI : 0;
-        return mat4RotX(mode === 'climb' ? -1.15 + Math.sin(k + phase) * 0.42 : Math.sin(k + phase) * 0.36 * sw);
+        if (mode === 'climb') return mat4RotX(-1.15 + Math.sin(k + phase) * 0.42);
+        // Athletic pumping runner arms vs relaxed walking swing
+        const amp = (0.36 + run * 0.56) * sw;
+        return mat4RotX(Math.sin(k + phase) * amp - run * 0.14);
       }
       if (role === 'foreL' || role === 'foreR') {
-        // Natural relaxed forward elbow bend (negative X = forward)
-        return mat4RotX(mode === 'climb' ? -0.65 : -(0.18 + 0.22 * sw));
+        if (mode === 'climb') return mat4RotX(-0.65);
+        // Elbows bend sharply to ~90° while running, stay relaxed while walking!
+        return mat4RotX(-(0.18 + 0.22 * sw + run * 0.92));
       }
       if (role === 'legL' || role === 'legR') {
         const phase = role === 'legL' ? 0 : Math.PI;
-        return mat4RotX(Math.sin(k + phase) * (mode === 'climb' ? 0.44 : 0.48 * sw));
+        const amp = mode === 'climb' ? 0.44 : (0.48 + run * 0.42) * sw;
+        return mat4RotX(Math.sin(k + phase) * amp - run * 0.10);
       }
-      // Knees (shinL / shinR): bend backward (+X) during swing phase!
+      // Knees (shinL / shinR): deep high-knee & heel-kick pump when running!
       const phase = role === 'shinL' ? 0 : Math.PI;
-      const bend = Math.max(0, -Math.sin(k + phase - 0.35)) * (mode === 'climb' ? 0.58 : 0.52 * sw);
+      const bend = Math.max(0, -Math.sin(k + phase - 0.30)) * (mode === 'climb' ? 0.58 : (0.48 + run * 0.72) * sw);
       return mat4RotX(bend);
     }
 
@@ -767,7 +775,8 @@ export class Kestrel3D {
     //   and past -PI/2 toward -Y (diving head-first DOWN when pitch > 0!).
     let targetTilt: number;
     if (mode === 'walk' || mode === 'climb') {
-      targetTilt = -pose.pitch * 0.45;
+      const run = mode === 'walk' ? (pose.runBlend ?? 0) : 0;
+      targetTilt = -pose.pitch * 0.45 - run * 0.24;
     } else if (pose.surfaced) {
       targetTilt = -0.14;
     } else {

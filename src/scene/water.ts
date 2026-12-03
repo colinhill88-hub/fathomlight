@@ -28,6 +28,7 @@ uniform vec2 uOrigin;
 uniform sampler2D uMask;
 uniform float uShimmer;
 uniform float uFidelity;
+uniform float uWaterExp;
 
 ${GLSL_COMMON}
 ${GLSL_SURFACE_MOTION}
@@ -203,6 +204,43 @@ void main() {
   float rx = (sx - reflX) / reflSpread;
   float glitter = exp(-(rx * rx)) * (0.55 + 0.45 * sin(wp.x * 0.14 + uTime * 3.6));
   vec3 reflCol = sunVis > 0.1 ? mix(vec3(1.0, 0.96, 0.86), vec3(1.0, 0.70, 0.38), duskAmt) : vec3(0.75, 0.86, 1.0);
+
+  // Ori / Luma Pools 2.5D Perspective-Projected Water Plane + Analytical Fresnel Sky/Cloud Reflection
+  // Extends a foreshortened liquid top plane receding toward the distant horizon when near/above water,
+  // collapsing smoothly into Snell's Window as Kestrel dives deeper (0 ms cost at depth!).
+  if (uWaterExp > 0.5 && d < wave + 4.0) {
+    float camAbove = smoothstep(260.0, -40.0, uCam.y + uView.y * 0.5);
+    float planeH = 26.0 + camAbove * 82.0 + windAmt * 14.0;
+    float yHor = wave - planeH;
+    if (d > yHor && d < wave + 2.0) {
+      float pz = clamp((wave - d) / max(1.0, planeH), 0.0, 1.0);
+      // Perspective distance 1/z compresses ripples naturally toward the horizon
+      float distZ = 1.0 / max(0.08, 1.0 - pz * 0.88);
+      float ripA = sin(wp.x * 0.022 + distZ * 2.15 - uTime * (1.55 + windAmt * 0.85));
+      float ripB = sin(wp.x * 0.052 - distZ * 4.35 + uTime * 1.15 + ripA * 0.65);
+      float nSlope = (ripA * 0.55 + ripB * 0.45) * (0.45 + windAmt * 0.55);
+      // Translucent sunlit turquoise-teal body water visible at steep near angles (pz ~ 0)
+      vec3 nearWater = mix(waterColor(12.0) * 1.35 + underGlow * 0.18, cHor * 0.82, pz * 0.45);
+      // Wave-distorted analytical reflection of live sky gradient + drifting clouds
+      float rSkyH = clamp(pz * 0.55 + nSlope * 0.09, 0.0, 1.0);
+      vec3 skyRefl = mix(cHor, cMid, smoothstep(0.0, 0.55, rSkyH));
+      float rCloud = smoothstep(0.42, 0.78, noise(vec2(parX * 3.8 + uTime * 0.006 + nSlope * 0.12, rSkyH * 4.2 + distZ * 0.12)));
+      skyRefl = mix(skyRefl, cloudCol, rCloud * mix(0.45, 0.72, overcast));
+      // Schlick Fresnel: steeper near angles reveal turquoise reef water; grazing horizon mirrors the sky!
+      float fresnel = clamp(0.16 + 0.84 * pow(pz, 1.50) + nSlope * 0.20, 0.0, 1.0);
+      vec3 surfPlane = mix(nearWater, skyRefl, fresnel);
+      // Jewel-like micro-facet specular glints riding along foreshortened wave crests
+      float facet = pow(max(0.0, 0.52 + 0.48 * ripB) * max(0.0, 0.5 + 0.5 * ripA), 6.0);
+      float sunBand = exp(-(rx * rx) * (1.2 + pz * 1.4));
+      surfPlane += reflCol * facet * (0.18 + 1.15 * sunBand) * (sunVis + moonVis * 0.52) * (1.0 - overcast * 0.68) * (1.0 - pz * 0.35);
+      // Subtle perspective sea-foam streaks during coastal wind gusts
+      float foamBand = windAmt * smoothstep(0.58, 0.92, ripA * 0.5 + 0.5) * (1.0 - pz * 0.7) * 0.24;
+      surfPlane = mix(surfPlane, vec3(0.92, 0.97, 0.97), foamBand);
+      // Feather cleanly into the foreground wave edge and distant horizon mist
+      float planeMask = smoothstep(0.0, 0.06, pz) * (1.0 - smoothstep(0.84, 1.0, pz));
+      col = mix(col, surfPlane, planeMask * mix(0.68, 0.94, camAbove));
+    }
+  }
   // AAA 3D Liquid Surface Underside ("Snell's Window" & silver-mercury internal reflection ribbon)
   // directly beneath the moving waterline so the surface reads as thick, undulating liquid rather than a 1px line!
   if (uLivingWater > 0.5 && d >= wave && d < wave + 56.0) {
@@ -247,7 +285,7 @@ export class Water {
     uShimmer: number;
   };
 
-  constructor(mask: Texture, surface?: SurfaceMotion, fidelity = false) {
+  constructor(mask: Texture, surface?: SurfaceMotion, fidelity = false, waterExp = true) {
     const geometry = new Geometry({
       attributes: { aPosition: [0, 0, 1, 0, 1, 1, 0, 1] },
       indexBuffer: [0, 1, 2, 0, 2, 3],
@@ -264,6 +302,7 @@ export class Water {
           uOrigin: { value: new Float32Array([WORLD_X0, 0]), type: 'vec2<f32>' },
           uShimmer: { value: 0, type: 'f32' },
           uFidelity: { value: fidelity ? 1 : 0, type: 'f32' },
+          uWaterExp: { value: waterExp ? 1 : 0, type: 'f32' },
           uLivingWater: { value: surface ? 1 : 0, type: 'f32' },
           uImpacts: { value: surface?.data ?? new Float32Array(16), type: 'vec4<f32>', size: 4 },
         },

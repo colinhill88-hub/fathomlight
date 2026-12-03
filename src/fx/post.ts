@@ -171,7 +171,8 @@ void main() {
   }
   acc /= steps * 0.55;
   float ang = atan(vUV.x - uSun.x, vUV.y - uSun.y);
-  float beams = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(ang * 17.0 + uP.z), 3.0) * (0.7 + 0.3 * sin(ang * 41.0 - uP.y * 0.12));
+  float waveLens = 0.84 + 0.16 * sin(ang * 29.0 - uP.y * 1.45 + uP.z * 1.3);
+  float beams = (0.35 + 0.65 * pow(0.5 + 0.5 * sin(ang * 17.0 + uP.z), 3.0) * (0.7 + 0.3 * sin(ang * 41.0 - uP.y * 0.12))) * waveLens;
   finalColor = vec4(vec3(acc * beams * here), 1.0);
 }
 `;
@@ -305,6 +306,10 @@ export interface PostOptions {
   rays: number;
   raySteps: number;
   rayPhase: number;
+  /** Live sun screen-X (0..1) synced to water.ts Day/Night cycle. */
+  raySunX?: number;
+  /** Live god-ray RGB tint (warm amber at sunrise/sunset, aqua-gold at noon, silver at night). */
+  rayTint?: [number, number, number];
 }
 
 function quad(): Geometry {
@@ -512,12 +517,14 @@ export class PostStack {
     f.uLift[2] = g.lift[2] * a;
     this.raysOn = o.rays > 0.01;
     f.uMode[1] = this.raysOn ? 1 : 0;
-    f.uRayCol[0] = 0.78 * o.rays;
-    f.uRayCol[1] = 0.94 * o.rays;
-    f.uRayCol[2] = 0.9 * o.rays;
+    const rt = o.rayTint;
+    f.uRayCol[0] = (rt ? rt[0] : 0.78) * o.rays;
+    f.uRayCol[1] = (rt ? rt[1] : 0.94) * o.rays;
+    f.uRayCol[2] = (rt ? rt[2] : 0.9) * o.rays;
     this.ru.uP[0] = o.raySteps;
     this.ru.uP[1] = o.time;
     this.ru.uP[2] = o.rayPhase;
+    this.ru.uSun[0] = o.raySunX ?? 0.55;
     f.uMode[0] = this.useBloom && this.levels.length > 0 ? 1 : 0;
     // The prefilter's taps are spaced so they still cover every source pixel when the first step is smaller than half.
     const step = 0.5 / this.bloomScale;
