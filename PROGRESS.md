@@ -4,6 +4,39 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The 3D creatures, predators and machines are in the game (Colin, Dec 3, 2026)
+
+- **A new renderer** (`src/actors/creature3d.ts`):
+  - every model draws into one shared offscreen WebGL2 atlas that Pixi uses as sprites;
+  - each model plays its own glTF clips, cross-fading between them;
+  - turning is a real 3D turn rather than a mirror flip;
+  - it uses the ink outline and lighting of the 3D Kestrel;
+  - trait colours recolour the model.
+- **What uses it:**
+  - **Every keepable creature,** in tanks, the Creature room and the wild (`critters.ts`). Walkers walk (crab, snail), swimmers swim, and they idle when still. Trait sizes still scale them. Heirloom and Choir marks and the glowfin halo stay drawn on top.
+  - **The four machines** in wreck combat. Their attack clips are timed to the same tells as before: the tick's lunge, the spider's leap, the drone's aim and the keeper's slam and charge.
+  - **The predators:**
+    - the wreck lurker lunges out of its den;
+    - the lanternjaw snaps;
+    - the stalker strikes along its trail;
+    - the strider walks on the floor and rears up to reach.
+  - **Europa:**
+    - rime moths, glasshorns and krill swarms in the open;
+    - bellwings in the caverns, vent snails and hearth eels at the plumes;
+    - the cold tank and the base's tanks, and the young spots.
+- **Switches:**
+  - `?creatures3d=off` brings back the 2D art;
+  - `?creatures3d=debug` shows the atlas;
+  - `zoo.html?models` shows all 22 models playing every clip.
+  - The 2D art also shows until a model has loaded.
+- **Speed:** 64 animated creatures cost about 0.7 ms a frame on the CPU (on Colin's RTX 5080). Creatures that are off screen aren't drawn.
+- **Checked:**
+  - typecheck, build and the progression test pass;
+  - every model plays every clip in `zoo.html?models`;
+  - the creature zoo and the kelp forest scene run with no console errors.
+- **Not checked:**
+  - the machines, predators and Europa creatures in actual play, rather than on the models page;
+  - phones.
 ### Europa lighting and Linnea’s swim (Dec 3, 2026)
 
 - Lamp (L by default) switches the fitted Floe Ray glow gland while mounted. The gland starts dark until switched on. Kestrel’s own lamp setting and the black-water passage rules are preserved.
@@ -29,7 +62,7 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
   - the game files are `src/art/creatures3d/<name>.glb`, 0.3–1 MB each and about 12 MB in all;
   - the Blender sources are `docs/art/creatures3d/<name>.blend`;
   - `docs/art/creatures3d/contact_sheet.png` shows all 22 models.
-- **Not in the game yet:** nothing loads these models yet, so the 2D creatures are unchanged and the bundle doesn't grow. Hooking them up needs a general version of `kestrel3d.ts` that plays each model's own animations.
+- **In the game since the entry above** (it was not when this entry was written).
 - **Checked:**
   - every model rebuilds from its script and exports with its animations;
   - preview renders were made for each model, plus attack poses for the keeper's slam and the lanternjaw's snap.

@@ -2,6 +2,7 @@ import { Container, Graphics } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import { groundY } from '../world/terrain';
 import { drawHoodedLurker } from './predatorArt';
+import { Creature3D } from './creature3d';
 import type { FlowSample, WaterMotion } from '../scene/waterMotion';
 
 /**
@@ -55,7 +56,19 @@ export class Lurker {
     this.aimX = this.denX + dir * REACH;
     this.aimY = this.denY - 30;
     this.light = { x: this.denX, y: this.denY, radius: 110, intensity: 0.5, color: [1, 0.7, 0.35] };
+    if (Creature3D.enabled()) {
+      this.c3 = new Creature3D('lurker', { units: 4, turn: 0.22, tilt: 0.1 });
+      // Everything behind the den's mouth is inside the den.
+      const m = new Graphics().rect(Math.min(this.denX - dir * 6, this.denX + dir * 700), this.denY - 500, 706, 900).fill(0xffffff);
+      this.body3d.addChild(this.c3.sprite, m);
+      this.body3d.mask = m;
+      this.body3d.visible = false;
+    }
   }
+
+  /** The 3D body (in front of the 2D body's layer; hidden until the model has loaded). */
+  readonly body3d = new Container();
+  private c3?: Creature3D;
 
   /** Milestone 8 part 2: a sonar pulse sends it back into its den to rest for about 10 s. Returns true if it was out. */
   scare(): boolean {
@@ -80,6 +93,40 @@ export class Lurker {
    * Returns 'warn' on the frame it starts warning and 'bite' on the frame its
    * jaws close on the diver.
    */
+  /**
+   * The lurker in 3D (creature3d.ts), its head where the 2D head is and its body running back
+   * into the den. A mask cuts it off at the den's mouth, so the rest of it stays hidden inside.
+   */
+  private draw3d(dt: number): boolean {
+    if (!this.c3) return false;
+    const h = this.head();
+    const L = Math.hypot(h.x - this.denX, h.y - this.denY);
+    const ux = L > 1 ? (h.x - this.denX) / L : this.dir;
+    const uy = L > 1 ? (h.y - this.denY) / L : 0;
+    let clip = 'Idle';
+    let phase: number | undefined;
+    if (this.state === 'warn') {
+      clip = 'Lunge';
+      phase = 0.35 * Math.min(1, this.t / WARN);
+    } else if (this.state === 'lunge') {
+      clip = 'Lunge';
+      phase = 0.35 + 0.2 * Math.min(1, this.t / LUNGE);
+    } else if (this.state === 'retreat') {
+      clip = 'Lunge';
+      phase = 0.55 + 0.45 * Math.min(1, this.t / RETREAT);
+    }
+    const len = 190;
+    const back = len * 0.5 * Math.cos(0.22) - 10;
+    const hunting = this.state === 'warn' || this.state === 'lunge';
+    const shown = this.c3.render({
+      dt, clip, phase, heading: this.dir, len,
+      x: h.x - ux * back, y: h.y - uy * back,
+      glow: hunting ? 1.8 : 0.9 + 0.2 * Math.sin(this.time * 2),
+    });
+    this.c3.sprite.rotation = this.dir > 0 ? Math.atan2(uy, ux) : Math.atan2(-uy, -ux);
+    return shown;
+  }
+
   update(dt: number, dx: number, dy: number, lampOn: boolean, target: boolean, visible: boolean): 'warn' | 'bite' | null {
     this.time += dt;
     this.t += dt;
@@ -139,7 +186,10 @@ export class Lurker {
       else this.draw();
     }
     else this.light.intensity = 0;
-    this.view.visible = this.emissive.visible = this.glow.visible = visible;
+    const shown3d = visible && this.draw3d(dt);
+    this.view.visible = this.emissive.visible = visible && !shown3d;
+    this.glow.visible = visible;
+    this.body3d.visible = shown3d;
     return ev;
   }
 
@@ -226,7 +276,7 @@ export class Lurkers {
   constructor(dens: readonly { x: number; dir: number }[], private readonly living = false) {
     this.list = dens.map((d) => new Lurker(d.x, d.dir, living));
     for (const l of this.list) {
-      this.view.addChild(l.view);
+      this.view.addChild(l.view, l.body3d);
       this.emissive.addChild(l.emissive);
       this.glow.addChild(l.glow);
     }

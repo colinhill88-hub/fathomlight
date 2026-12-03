@@ -1,5 +1,6 @@
 import { Application, BlurFilter, Container, Graphics } from 'pixi.js';
 import { Critter } from '../actors/critters';
+import { Creature3D, type CreatureModel } from '../actors/creature3d';
 import { loadCreatureArt } from '../art/creatureArt';
 import { SPECIES, SPECIES_ORDER } from '../game/creatures';
 import type { SpeciesId } from '../game/state';
@@ -97,9 +98,55 @@ function frame(dt: number): void {
     k.c.update(dt, time, k.x, k.y, vx, Math.sin(time * 0.8 + k.ph) * 6, { vigour: 1, sick: 0, size: zoom });
   }
 }
+/**
+ * ?models: every 3D model (creature3d.ts) in a row, playing each of its clips in turn, facing
+ * right then turning to face left. Labels show the model and the clip.
+ */
+const MODELS: CreatureModel[] = ['glowfin', 'puffcap', 'ray', 'crab', 'shrimp', 'snail', 'eel', 'horse', 'lurker', 'lanternjaw', 'stalker', 'strider',
+  'robot_tick', 'robot_spider', 'robot_drone', 'robot_keeper', 'europa_moth', 'europa_glasshorn', 'europa_krill', 'europa_bellwing', 'europa_snail', 'europa_eel'];
+const models3d: { c: Creature3D; label: HTMLSpanElement; x: number; y: number; len: number }[] = [];
+function layoutModels(): void {
+  for (const m of models3d) m.c.destroy();
+  models3d.length = 0;
+  labels.innerHTML = '';
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  water.clear().rect(0, 0, W, H).fill({ color: 0x0c303a });
+  const cols = 6;
+  const cw = W / cols;
+  const rh = H / Math.ceil(MODELS.length / cols);
+  MODELS.forEach((name, i) => {
+    const c = new Creature3D(name, { units: 4 });
+    lit.addChild(c.sprite);
+    const x = cw * ((i % cols) + 0.5);
+    const y = rh * (Math.floor(i / cols) + 0.45);
+    const label = document.createElement('span');
+    label.style.left = `${x}px`;
+    label.style.top = `${y + rh * 0.36}px`;
+    labels.appendChild(label);
+    models3d.push({ c, label, x, y, len: Math.min(cw, rh) * 0.7 });
+  });
+}
+function frameModels(dt: number): void {
+  time += dt;
+  for (const m of models3d) {
+    const clips = ['Swim', 'Walk', 'Crawl', 'Hover', 'Idle', 'Tell', 'Lunge', 'Snap', 'Strike', 'Aim', 'Slam', 'Charge'].filter((k) => m.c.has(k));
+    if (!clips.length) continue;
+    const k = Math.floor(time / 4) % clips.length;
+    const heading = Math.cos(time * 0.4) > -0.2 ? 1 : -1;
+    m.c.render({ dt, clip: clips[k], heading, turnRate: 3, len: m.len, x: m.x, y: m.y, glow: 1 });
+    m.label.textContent = `${m.c.name} · ${clips[k]}`;
+  }
+}
+if (q.has('models')) {
+  layoutModels();
+  window.addEventListener('resize', layoutModels);
+  app.ticker.add((t) => frameModels(Math.min(0.05, t.deltaMS / 1000)));
+} else {
 layout();
 window.addEventListener('resize', layout);
 const frozen = q.has('frozen');
 if (!frozen) app.ticker.add((t) => frame(Math.min(0.05, t.deltaMS / 1000)));
 else frame(1 / 60);
+}
 (window as unknown as { __zoo: unknown }).__zoo = { step: (s: number) => { for (let i = 0; i < s * 60; i++) frame(1 / 60); app.render(); } };

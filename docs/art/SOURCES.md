@@ -415,6 +415,7 @@ These are original procedural models, built entirely by code in Blender 5.3. No 
 - **Code:** the build script is `scripts/build_creatures_hd.py`; the shared toolkit is `scripts/creatures3d/kit.py`; the modelling code is in `earth.py`, `europa.py`, `predators.py` and `robots.py`.
 - **Construction:** each model is made from lofted bodies, thin membranes for fins, wings and bells, tubes, lathed parts, and bevelled boxes.
 - **Colour:** vertex colours are painted by the scripts, with baked ambient occlusion.
+- **In the game (Dec 3, 2026):** drawn at runtime by `src/actors/creature3d.ts`, which recolours them for the other trait colours. No new art files were added for this.
 - **Rig:** each model is skinned to a small armature and carries looping animations.
 - **Reference:** each was modelled after the game's own painted plates in `src/art/creatures/`, `src/art/europa/` and `src/art/foes/`, and after the 2D rigs' descriptions.
 - **Not in the game yet:** nothing loads them yet.
