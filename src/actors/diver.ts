@@ -1998,6 +1998,14 @@ export class Diver {
         if (this.y >= waterline + 110) this.surfaceReactionReady = true;
       }
     }
+    if (this.ridingRay) {
+      // Mounted on the Floe Ray: never enter solo surface-treading or breach arcs!
+      this.surfaced = false;
+      this.breaching = false;
+      this.speedNorm = Math.min(1.4, Math.hypot(this.vx, this.vy) / Diver.SPEED);
+      this.animate(dt, moveX, moveY);
+      return;
+    }
     if (this.breaching) {
       this.vy += 880 * dt;
       this.vx += moveX * 140 * dt;

@@ -329,7 +329,6 @@ export class ColdTankView {
       const view = new Container();
       const glow = new Container();
       if (c.trait) view.tint = TRAIT_TINT[c.trait];
-      if (c.trait === 'radiant') glow.addChild(new Graphics().circle(0, 0, size * 0.7).fill({ color: GLOW, alpha: 0.16 }));
       const tex = art?.[c.species];
       const gtex = art?.[`${c.species}_glow` as 'moth_glow'];
       let swarm: Sprite[] | undefined;
@@ -351,12 +350,9 @@ export class ColdTankView {
           const sp = one(tex, size, view);
           if (sp) swarm.push(sp);
         }
-        const gl = new Graphics().circle(0, 0, size * 2.2).fill({ color: GLOW, alpha: 0.06 });
-        glow.addChild(gl);
       } else {
         one(tex, size, view);
         if (gtex) one(gtex, size, glow);
-        else glow.addChild(new Graphics().circle(0, 0, size * 0.45).fill({ color: GLOW, alpha: 0.08 }));
       }
       this.fishLayer.addChild(view);
       this.glowLayer.addChild(glow);

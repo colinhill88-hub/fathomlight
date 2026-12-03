@@ -109,6 +109,17 @@ const WARM_GRAD = new FillGradient({
   ],
   textureSpace: 'local',
 });
+const SHAFT_GRAD = new FillGradient({
+  type: 'linear',
+  start: { x: 0, y: 0 },
+  end: { x: 0, y: 1 },
+  colorStops: [
+    { offset: 0, color: 'rgba(168, 220, 240, 0.08)' },
+    { offset: 0.6, color: 'rgba(168, 220, 240, 0.03)' },
+    { offset: 1, color: 'rgba(168, 220, 240, 0)' },
+  ],
+  textureSpace: 'local',
+});
 const SURFACE_GLOW = new FillGradient({
   type: 'linear',
   start: { x: 0, y: 0 },
@@ -1280,13 +1291,12 @@ export class EuropaScene {
         const x0 = Math.max(s0, viewX0);
         const x1 = Math.min(s1, viewX1);
         if (x1 <= x0) continue;
-        // 1) Swaying ice-filtered volumetric light shafts descending into Europa's open ocean
+        // 1) Swaying ice-filtered volumetric light shafts descending into Europa's open ocean (softly fading out at the bottom!)
         const shaftStart = Math.floor(x0 / 160) * 160;
         for (let sx = shaftStart; sx < x1; sx += 160) {
           const sway = Math.sin(t * 0.45 + sx * 0.008) * 28;
           const wTop = 36 + (Math.sin(sx * 0.023) * 0.5 + 0.5) * 42;
-          const pulse = 0.032 + 0.024 * Math.sin(t * 0.75 + sx * 0.014);
-          wf.poly([sx, 0, sx + wTop, 0, sx + wTop + 140 + sway, 460, sx + 85 + sway, 460]).fill({ color: 0xa8dcf0, alpha: pulse });
+          wf.poly([sx, 0, sx + wTop, 0, sx + wTop + 150 + sway, 540, sx + 85 + sway, 540]).fill(SHAFT_GRAD);
         }
         // 2) Slender 2.5D perspective liquid surface plane (calm flat distant horizon + live foreground ripples!)
         const step = 18;
@@ -2431,7 +2441,7 @@ export class EuropaScene {
           for (const yy of [y - 22, y + 16]) g.roundRect(cx - 16, yy, 32, 7, 2).fill(BRASS).stroke({ color: INK, width: 1 });
         }
       }
-      // Horizontal pressure connectors to neighbours on left and right (including the Petrel Hab!).
+      // Crisp riveted horizontal pressure tunnels to neighbours on left and right (including the Petrel Hab!).
       for (let j = 0; j < d.h; j++) {
         for (const side of [-1, 1] as const) {
           const nx = side < 0 ? p.gx - 1 : p.gx + d.w;
@@ -2443,19 +2453,41 @@ export class EuropaScene {
           if (drawnHoriz.has(key)) continue;
           drawnHoriz.add(key);
           const cy = cellXY(p.gx, ny).y + BASE_CELL / 2;
-          if (A?.base_connector) {
-            const hsp = new Sprite(A.base_connector);
-            hsp.anchor.set(0.5, 0.5);
-            hsp.rotation = Math.PI / 2;
-            hsp.position.set(seamX, cy);
-            hsp.width = 36;
-            hsp.height = 72;
-            this.modules.addChild(hsp);
+          const conn = new Graphics();
+          if (nbr === 'hab') {
+            // Connect cleanly from the room's side flange into the Petrel Hab's rounded waist bulkhead!
+            const fromX = seamX - side * 24;
+            const toX = LANDER.x - side * 116;
+            const habY = ceilY(LANDER.x) + 106;
+            const midX = (fromX + toX) * 0.5;
+            // Outer dark outline, riveted gunmetal body, and metallic specular ridge along the curved pressure collar
+            conn.moveTo(fromX, cy).bezierCurveTo(midX, cy, midX, habY, toX, habY)
+              .stroke({ color: INK, width: 28, cap: 'butt' });
+            conn.moveTo(fromX, cy).bezierCurveTo(midX, cy, midX, habY, toX, habY)
+              .stroke({ color: 0x4b565e, width: 23, cap: 'butt' });
+            conn.moveTo(fromX, cy - 4.5).bezierCurveTo(midX, cy - 4.5, midX, habY - 4.5, toX, habY - 4.5)
+              .stroke({ color: 0x8ea0aa, width: 4.5, alpha: 0.55, cap: 'butt' });
+            conn.moveTo(fromX, cy + 6.5).bezierCurveTo(midX, cy + 6.5, midX, habY + 6.5, toX, habY + 6.5)
+              .stroke({ color: 0x1e252a, width: 4, alpha: 0.5, cap: 'butt' });
+            // Crisp riveted brass flange collars at the room end and Hab bulkhead socket
+            for (const [fx, fy] of [[seamX - side * 6, cy], [toX + side * 6, habY]] as const) {
+              conn.roundRect(fx - 4.5, fy - 16, 9, 32, 2.5).fill(BRASS).stroke({ color: INK, width: 1.4 });
+              conn.rect(fx - 2, fy - 14, 2.2, 28).fill({ color: BRASS_HI, alpha: 0.55 });
+              for (const ry of [-10, 0, 10]) conn.circle(fx, fy + ry, 1.5).fill(INK);
+            }
           } else {
-            g.rect(seamX - 36, cy - 14, 72, 28).fill({ color: 0x5a646c }).stroke({ color: INK, width: 1.5 });
-            g.rect(seamX - 36, cy - 10, 72, 4).fill({ color: 0x9aa6ad, alpha: 0.45 });
-            for (const xx of [seamX - 24, seamX + 17]) g.roundRect(xx, cy - 17, 7, 34, 2).fill(BRASS).stroke({ color: INK, width: 1 });
+            // Straight crisp riveted gunmetal-and-brass pressure tunnel between two side-by-side base rooms
+            conn.rect(seamX - 38, cy - 13, 76, 26).fill({ color: 0x4b565e }).stroke({ color: INK, width: 1.8 });
+            conn.rect(seamX - 38, cy - 9, 76, 5).fill({ color: 0x8ea0aa, alpha: 0.5 });
+            conn.rect(seamX - 38, cy + 6, 76, 5).fill({ color: 0x1e252a, alpha: 0.45 });
+            for (const xx of [seamX - 18, seamX + 10]) {
+              conn.roundRect(xx, cy - 16, 8, 32, 2.5).fill(BRASS).stroke({ color: INK, width: 1.4 });
+              conn.rect(xx + 1.5, cy - 14, 2, 28).fill({ color: BRASS_HI, alpha: 0.55 });
+              for (const ry of [-10, 0, 10]) conn.circle(xx + 4, cy + ry, 1.4).fill(INK);
+            }
           }
+          // Add behind all room hulls so the ends tuck cleanly underneath the rooms without clipping windows!
+          this.modules.addChildAt(conn, 0);
         }
       }
     }
