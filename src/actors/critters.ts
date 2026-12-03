@@ -9,6 +9,39 @@ import { DappleRayRig } from './dappleRayRig';
 import { CinderRig, LanternShrimpRig, PuffcapRig, ShoreRig, TinkerRig, type Stroke } from './shoreCreatureRigs';
 import { batchAll } from './animkit';
 import { ChimeHorseRig, EEL_LOOKS, HORSE_LOOKS, KilnEelRig } from './deepCreatureRigs';
+import { Creature3D, type CreatureModel } from './creature3d';
+
+/**
+ * The 3D model for each species (creature3d.ts): its length and middle in rig units (where
+ * the 2D drawing's body was), how far it tilts its back toward the camera, whether it walks
+ * on the floor, and its clips.
+ */
+const MODEL3D: Record<SpeciesId, {
+  len: number; x: number; y: number; tilt: number; turn?: number; floor?: boolean; move: string; units?: 1 | 2;
+  /** Where its soft 2D glow sits on the 3D body, as fractions of `len` from its middle (the lure, the tail light). */
+  halo?: [number, number];
+}> = {
+  glowfin: { len: 50, x: -3, y: 0, tilt: 0.1, move: 'Swim', halo: [0.44, -0.3] },
+  puffcap: { len: 34, x: 0, y: 2, tilt: 0.12, move: 'Swim' },
+  ray: { len: 56, x: -6, y: 0, tilt: 0.36, turn: 0.28, move: 'Swim', halo: [-0.5, 0] },
+  crab: { len: 40, x: 0, y: 9, tilt: 0.36, floor: true, move: 'Walk' },
+  shrimp: { len: 48, x: 0, y: 0, tilt: 0.12, move: 'Swim' },
+  snail: { len: 34, x: 0, y: 4, tilt: 0.2, floor: true, move: 'Crawl' },
+  eel: { len: 64, x: 0, y: 0, tilt: 0.12, move: 'Swim' },
+  horse: { len: 16, x: 0, y: 0, tilt: 0.08, move: 'Swim' },
+};
+
+/** Colour traits on the 3D models: hue shift (radians), saturation and value for looks 0..3. */
+const LOOK3D: Record<SpeciesId, { hue?: number; sat?: number; val?: number }[]> = {
+  glowfin: [{}, { hue: -2.5, sat: 0.85 }, { hue: 0.85, sat: 1.05, val: 1.05 }, { sat: 0.12, val: 1.3 }],
+  puffcap: [{}, { hue: -0.55 }, { hue: 0.45, val: 1.08 }, { hue: 2.4, sat: 0.75 }],
+  ray: [{}, { sat: 0.35, val: 0.92 }, { hue: 0.75 }, { hue: 3.4, sat: 0.55, val: 0.6 }],
+  crab: [{}, { hue: 0.7, sat: 0.85 }, { hue: -0.3, sat: 1.2 }, { hue: 3.3, sat: 0.8 }],
+  shrimp: [{}, { hue: -0.35, sat: 1.2 }, { hue: 3.2, sat: 0.45, val: 1.1 }, { hue: 0.3, sat: 1.2 }],
+  snail: [{}, { hue: 0.25, sat: 1.4, val: 1.1 }, { sat: 0.35 }, { hue: 0.2, sat: 1.4, val: 1.25 }],
+  eel: [{}, { hue: 0.6 }, { hue: -0.6 }, { hue: 2.6, sat: 0.8 }],
+  horse: [{}, { hue: 0.6 }, { hue: -0.6 }, { hue: 2.6, sat: 0.8 }],
+};
 
 /**
  * The keepable creatures of the sunlit shallows, drawn with code
@@ -142,6 +175,10 @@ export class Critter {
   private rayRig?: DappleRayRig;
   private shoreRig?: ShoreRig;
   private eggs?: Container;
+  /** The 3D model, drawn in place of the 2D body once it has loaded (not for eggs). */
+  private c3?: Creature3D;
+  private c3Shown = false;
+  private c3Clip = '';
   readonly stroke: Stroke = { x: 0, y: 0, vx: 0, vy: 0, radius: 0, strength: 0 };
   private readonly eye = { x: 0, y: 0 };
 
@@ -194,6 +231,35 @@ export class Critter {
       const ry = Math.max(24, core.h * k * 1.15);
       this.aura = new Graphics().ellipse(core.x * k, core.y * k, rx, ry).fill(softGlowFill(0xfff0c0, 0.45));
       this.glow.addChildAt(this.aura, 0);
+    }
+    if (stage !== 'egg' && Creature3D.enabled()) {
+      const cfg = MODEL3D[species];
+      this.c3 = new Creature3D(species as CreatureModel, { tilt: cfg.tilt, turn: cfg.turn, look: LOOK3D[species][this.look], units: cfg.units });
+      this.body.addChild(this.c3.sprite);
+    }
+  }
+
+  /** Draw the 3D model for this frame; while it shows, the 2D body and its crisp lights hide. */
+  private render3d(dt: number, speed: number, pose: CritterPose, slow: number, fx: number): void {
+    const c3 = this.c3;
+    if (!c3) return;
+    const cfg = MODEL3D[this.species];
+    // Moving or still (with a little hysteresis so it does not flicker between clips).
+    const moving = this.c3Clip === cfg.move ? speed > 4 : speed > 9;
+    const rest = this.species === 'ray' && pose.resting;
+    const clip = this.species === 'puffcap' ? 'Swim' : moving && !rest ? cfg.move : 'Idle';
+    this.c3Clip = clip;
+    const rate = clip === 'Idle' ? 1 : this.species === 'puffcap' ? 0.8 + speed / 120 : Math.min(2.2, 0.55 + speed / 55);
+    const shown = c3.render({
+      dt, clip, rate: rate * slow * (0.75 + 0.25 * pose.vigour),
+      heading: this.faceAnim, flip: fx, len: cfg.len, x: cfg.x, y: cfg.y, feet: cfg.floor,
+      glow: 0.35 + 0.75 * pose.vigour,
+    });
+    if (shown && cfg.halo && this.parts.halo) this.parts.halo.position.set(cfg.x + cfg.halo[0] * cfg.len, cfg.y + cfg.halo[1] * cfg.len);
+    if (shown !== this.c3Shown || shown) {
+      this.c3Shown = shown;
+      for (const ch of this.body.children) if (ch !== c3.sprite) ch.visible = !shown;
+      for (const ch of this.emissive.children) if (ch !== this.heirloomMarks && ch !== this.choirMarks) ch.visible = !shown;
     }
   }
 
@@ -950,6 +1016,7 @@ export class Critter {
         m.scale.set(bp.scaleX, bp.scaleY);
       }
     }
+    if (this.c3 && this.view.visible) this.render3d(dt, sp, pose, slow, fx);
     this.smoothRot += (rot - this.smoothRot) * Math.min(1, dt * 5.2);
     if (this.traits.radiant && this.stage !== 'egg') this.parts.halo.alpha = Math.min(0.85, this.parts.halo.alpha * 1.15);
     for (const c of [this.view, this.emissive, this.glow]) {
@@ -962,7 +1029,7 @@ export class Critter {
   /** Keep the animated silhouette inside a habitat window while leaving its swim path intact. */
   fitInHabitat(box: { x: number; y: number; w: number; h: number }, inset: number): void {
     const v = this.view;
-    const b = v.getLocalBounds();
+    const b = this.c3Shown && this.c3 ? this.c3.bounds : v.getLocalBounds();
     const cos = Math.cos(v.rotation);
     const sin = Math.sin(v.rotation);
     const ax = cos * v.scale.x;
@@ -1014,6 +1081,7 @@ export class Critter {
   }
 
   destroy(): void {
+    this.c3?.destroy();
     this.view.destroy({ children: true });
     this.emissive.destroy({ children: true });
     this.glow.destroy({ children: true });

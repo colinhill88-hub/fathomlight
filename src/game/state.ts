@@ -1098,6 +1098,7 @@ function cleanRay(r: unknown): import('./europa').RayData | undefined {
     x: fin(o.x, 1650),
     y: fin(o.y, 820),
     riding: false,
+    glandLit: o.glandLit === true,
     learned: gear(o.learned),
     gear: gear(o.gear),
     growing: g && ids.includes(g.id as (typeof ids)[number]) && typeof g.progress === 'number' ? { id: g.id as (typeof ids)[number], progress: Math.max(0, Math.min(1, g.progress)) } : undefined,

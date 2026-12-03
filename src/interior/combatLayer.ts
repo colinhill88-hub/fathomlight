@@ -1,7 +1,8 @@
 import { Container, Sprite, type Graphics } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import type { Walker } from '../actors/walker';
-import { HITSTOP, HURT_GRACE, KEEPER, TICK, foesFor, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
+import { Creature3D, type CreatureModel } from '../actors/creature3d';
+import { DRONE, HITSTOP, HURT_GRACE, KEEPER, SPIDER, TICK, foesFor, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
 import { FoeField, type Foe, type FoeCue, type FoeEvent, type Hero } from '../game/foes';
 import { drawFoe, drawFoeFx } from './foeArt';
 import { getCreatureArt } from '../art/creatureArt';
@@ -65,6 +66,9 @@ export class CombatLayer implements InteriorCombat {
   private time = 0;
   private foeLayer: Container | null = null;
   private foeSprites = new Map<Foe, Sprite>();
+  /** The machines in 3D (creature3d.ts), and which way each is turning. */
+  private foe3d = new Map<Foe, { c: Creature3D; h: number }>();
+  private last3d = -1;
   private shotSprites = new Map<object, Sprite>();
 
   constructor(
@@ -83,6 +87,122 @@ export class CombatLayer implements InteriorCombat {
     this.foeSprites.clear();
     for (const s of this.shotSprites.values()) s.destroy();
     this.shotSprites.clear();
+    for (const r of this.foe3d.values()) r.c.destroy();
+    this.foe3d.clear();
+  }
+
+  /**
+   * A machine in 3D: its clip follows its state (walking, the tick's crouch and lunge, the
+   * drone's aim, the keeper's slam and charge), pinned to the game's own timers so each
+   * tell lines up with the attack. Returns true while the model is drawn (false: the 2D art).
+   */
+  private drawFoe3d(f: Foe, time: number, dt: number, seen: Set<Foe>): boolean {
+    if (f.dead && (f.kind !== 'keeper' || f.deadT > 3.4)) return false;
+    let r = this.foe3d.get(f);
+    if (!r) {
+      const model: Record<FoeKind, CreatureModel> = { tick: 'robot_tick', spider: 'robot_spider', drone: 'robot_drone', keeper: 'robot_keeper' };
+      const c = new Creature3D(model[f.kind], { units: f.kind === 'tick' ? 2 : 4, tilt: f.kind === 'drone' ? 0.18 : 0.26, turn: 0.5 });
+      this.foeLayer!.addChild(c.sprite);
+      r = { c, h: f.face };
+      this.foe3d.set(f, r);
+    }
+    seen.add(f);
+    r.h += (f.face - r.h) * Math.min(1, dt * 9);
+    const c = r.c;
+    let clip = 'Idle';
+    let rate = 1;
+    let phase: number | undefined;
+    let x = f.x;
+    let y = f.y;
+    let rot = 0;
+    let feet = true;
+    let len = 48;
+    let glow = 1;
+    let alpha = 1;
+    if (f.kind === 'tick' || f.kind === 'spider') {
+      const cfg = f.kind === 'spider' ? SPIDER : TICK;
+      len = f.kind === 'spider' ? 64 : 48;
+      if (f.state === 'tell') {
+        clip = 'Tell';
+        phase = Math.min(1, f.t / cfg.tell);
+        glow = 1.3 + phase * 0.7;
+      } else if (f.state === 'lunge') {
+        clip = 'Lunge';
+        phase = Math.min(1, f.t / cfg.lunge);
+        glow = 1.8;
+      } else if (f.state === 'flipped') {
+        // On its back, legs kicking.
+        clip = 'Walk';
+        rate = 2.4;
+        feet = false;
+        y = f.y - 12;
+        rot = Math.PI + Math.sin(time * 16) * 0.08;
+        glow = 0.4;
+      } else if (Math.abs(f.vx) > 20) {
+        clip = 'Walk';
+        rate = Math.min(2.4, Math.abs(f.vx) / 90);
+      }
+    } else if (f.kind === 'drone') {
+      len = 58;
+      feet = false;
+      y = f.y + Math.sin(time * 4.2) * 3;
+      if (f.state === 'aim') {
+        clip = 'Aim';
+        phase = Math.min(1, f.t / (DRONE.track + DRONE.lock));
+        glow = 1 + phase;
+      } else {
+        clip = 'Hover';
+        if (f.state === 'reel') {
+          rate = 2;
+          x += Math.sin(time * 40) * 2.5;
+          rot = Math.sin(time * 24) * 0.18;
+        } else rot = Math.sin(time * 2.1) * 0.04;
+      }
+    } else {
+      // The Hull Keeper: winds up and slams, rears and charges, slumps when open, topples when beaten.
+      len = 158;
+      const windS = f.state === 'windSlam' ? Math.min(1, f.t / KEEPER.windSlam) : 0;
+      const windC = f.state === 'windCharge' ? Math.min(1, f.t / KEEPER.windCharge) : 0;
+      if (f.dead) {
+        const fall = Math.min(1, f.deadT / 1.05);
+        const fallEase = fall * fall * (3 - 2 * fall);
+        rot = fallEase * 1.38 * f.face;
+        y += fallEase * 14;
+        if (f.deadT < 0.7) x += Math.sin(time * 55) * 3.5 * (1 - f.deadT / 0.7);
+        rate = 0;
+        glow = Math.max(0, 1 - f.deadT);
+        alpha = f.deadT > 2.2 ? Math.max(0, 1 - (f.deadT - 2.2) / 1.2) * 0.88 : 1;
+      } else if (f.state === 'windSlam') {
+        clip = 'Slam';
+        phase = windS * 0.5;
+        glow = 1 + windS;
+      } else if (f.state === 'slam') {
+        clip = 'Slam';
+        phase = 0.5 + 0.5 * Math.min(1, f.t / 0.5);
+        glow = 2;
+      } else if (f.state === 'windCharge') {
+        clip = 'Charge';
+        phase = windC * 0.45;
+        x += Math.sin(time * 60) * 1.8 * windC;
+        glow = 1 + windC;
+      } else if (f.state === 'charge') {
+        clip = 'Charge';
+        phase = 0.6;
+        glow = 1.8;
+      } else if (f.state === 'stuck' || f.state === 'stagger') {
+        rate = 0.35;
+        glow = 1.6 + 0.4 * Math.sin(time * 9);
+        if (f.state === 'stagger') x += Math.sin(time * 30) * 2.2;
+      } else if (Math.abs(f.vx) > 5) {
+        clip = 'Walk';
+        rate = Math.min(2, Math.abs(f.vx) / 50);
+      }
+    }
+    const shown = c.render({ dt, clip, rate, phase, heading: r.h, len, x, y, feet, glow: f.dead ? 0 : glow });
+    c.sprite.rotation = rot;
+    c.sprite.alpha = alpha;
+    c.sprite.tint = f.flash > 0 ? 0xffdfa8 : f.dead ? 0x5c5a58 : 0xffffff;
+    return shown;
   }
 
   /** Remove all combat sprites and the overlay container when leaving or switching interior sections. */
@@ -319,7 +439,19 @@ export class CombatLayer implements InteriorCombat {
     }
     const activeFoes = new Set<Foe>();
     const spiderTex = getCreatureArt().spider;
+    const dt3 = this.last3d < 0 ? 0 : Math.max(0, Math.min(0.05, time - this.last3d));
+    this.last3d = time;
+    const seen3d = new Set<Foe>();
     for (const f of this.field.foes) {
+      if (this.foeLayer && Creature3D.enabled() && this.drawFoe3d(f, time, dt3, seen3d)) {
+        const old = this.foeSprites.get(f);
+        if (old) {
+          old.destroy();
+          this.foeSprites.delete(f);
+        }
+        drawFoeFx(f, em, glow, time);
+        continue;
+      }
       const tex = f.kind === 'spider' ? spiderTex : foeArt[f.kind];
       if (tex && this.foeLayer) {
         if (f.dead && (f.kind !== 'keeper' || f.deadT > 3.4)) {
@@ -383,6 +515,12 @@ export class CombatLayer implements InteriorCombat {
       if (!activeFoes.has(f)) {
         spr.destroy();
         this.foeSprites.delete(f);
+      }
+    }
+    for (const [f, r] of this.foe3d) {
+      if (!seen3d.has(f)) {
+        r.c.destroy();
+        this.foe3d.delete(f);
       }
     }
     // Shockwaves: a rolling ridge of dust and a hot line along the floor.

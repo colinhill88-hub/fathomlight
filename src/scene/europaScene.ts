@@ -8,6 +8,7 @@ import { CavernsView, NOTE_COLOR } from './cavernsView';
 import { PlumesView } from './plumesView';
 import { mulberry32 } from '../rng';
 import { Vehicle3D } from '../actors/vehicle3d';
+import { Creature3D } from '../actors/creature3d';
 import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
 
 /**
@@ -129,6 +130,7 @@ interface Moth {
   phase: number;
   view: Container;
   glow: Container;
+  c3?: Creature3D;
 }
 interface Horn {
   x: number;
@@ -137,6 +139,7 @@ interface Horn {
   phase: number;
   view: Container;
   glow: Container;
+  c3?: Creature3D;
 }
 
 /** What the scene needs to draw a floe ray. */
@@ -149,6 +152,7 @@ export interface RayLook {
   /** 0..1: how hard it is swimming (faster wingbeats). */
   effort: number;
   gear: string[];
+  glandLit?: boolean;
   /** 1 = a grown ray; smaller for a calf. */
   size?: number;
 }
@@ -295,6 +299,7 @@ export class RayView {
         size: Math.round(320 * (look.size ?? 1)),
         time: this.t,
         mods: this.activeMods,
+        unlitMod: look.glandLit ? undefined : 'Mod_Gland',
       });
       return;
     }
@@ -309,7 +314,7 @@ export class RayView {
       c.rotation = look.facing * look.pitch * 0.35;
     }
     this.lights.scale.y = this.wingNear.scale.y;
-    const sig = look.gear.join(',');
+    const sig = `${look.gear.join(',')}:${!!look.glandLit}`;
     if (this.painted) {
       if (this.painted.wingNear && this.painted.wingFar && this.painted.tail) {
         // Articulated painted Floe Ray: near & far wings beat in counter-phase and the whip tail undulates!
@@ -331,18 +336,19 @@ export class RayView {
       if (sig !== this.gearSig) {
         this.gearSig = sig;
         for (const [id, sp] of Object.entries(this.painted.gear)) sp!.visible = look.gear.includes(id);
+        if (this.painted.gear.gland) this.painted.gear.gland.tint = look.glandLit ? 0xffffff : 0x768b90;
       }
       this.painted.glow.alpha = 0.7 + 0.3 * Math.sin(this.t * 1.3);
       return;
     }
     if (sig !== this.gearSig) {
       this.gearSig = sig;
-      this.drawGear(look.gear);
+      this.drawGear(look.gear, !!look.glandLit);
     }
     this.lights.alpha = 0.7 + 0.3 * Math.sin(this.t * 1.3);
   }
 
-  private drawGear(gear: string[]): void {
+  private drawGear(gear: string[], glandLit: boolean): void {
     const g = this.gearG.clear();
     const l = this.lights.clear();
     for (let k = 0; k < 6; k++) l.circle(80 - k * 22, 24 + k * 13, 2.6).fill({ color: GLOW_TEAL });
@@ -363,9 +369,11 @@ export class RayView {
       for (let k = 0; k < 7; k++) g.ellipse(-60 + k * 20, -18 - Math.sin(k * 0.6) * 4, 13, 7).fill({ color: 0xd88a4a }).stroke({ color: 0xfff0d0, width: 1.2, alpha: 0.8 });
     }
     if (gear.includes('gland')) {
-      g.circle(100, -16, 8).fill({ color: 0xcff8ee }).stroke({ color: 0x5e8a80, width: 1.4 });
-      l.circle(100, -16, 6).fill({ color: GLOW_TEAL });
-      l.circle(100, -16, 40).fill({ color: GLOW_TEAL, alpha: 0.25 });
+      g.circle(100, -16, 8).fill({ color: glandLit ? 0xcff8ee : 0x768b90 }).stroke({ color: 0x5e8a80, width: 1.4 });
+      if (glandLit) {
+        l.circle(100, -16, 6).fill({ color: GLOW_TEAL });
+        l.circle(100, -16, 40).fill({ color: GLOW_TEAL, alpha: 0.25 });
+      }
     }
   }
 }
@@ -409,7 +417,7 @@ export class EuropaScene {
   private podT = -1;
   private podSprite: Sprite | null = null;
   /** The cold tank's young out in the world, waiting to be caught; and the tank's own swimmers. */
-  private readonly youngViews: { spot: (typeof YOUNG_SPOTS)[number]; view: Container; code: Graphics }[] = [];
+  private readonly youngViews: { spot: (typeof YOUNG_SPOTS)[number]; view: Container; code: Graphics; c3?: Creature3D }[] = [];
   private readonly tankLife = new Container();
   private tankSig = '';
   /** Phase 2: the ray pen's egg case and calf, and the grown pack ray that follows Kestrel. */
@@ -473,6 +481,8 @@ export class EuropaScene {
   private readonly kinSprites: Sprite[] = [];
   private readonly gateSprites: Sprite[] = [];
   private readonly krillSprites: Sprite[][] = [];
+  private readonly krill3d: Creature3D[][] = [];
+  private readonly tank3d = new Map<Container, { c3: Creature3D; w: number; walk: boolean }>();
   private ventsDrawn = false;
   /** A note the kin are singing (0..3), and how bright the flash still is. */
   private kinNote = -1;
@@ -539,7 +549,7 @@ export class EuropaScene {
   }
 
   /** The young (bobbing, glinting, hidden while gone) and the swimmers inside the cold tank. */
-  private updateColdTank(save: SaveData, t: number): void {
+  private updateColdTank(save: SaveData, t: number, dt: number): void {
     if (!this.youngViews.length) {
       for (const spot of YOUNG_SPOTS) {
         const view = new Container();
@@ -560,7 +570,14 @@ export class EuropaScene {
     for (const yv of this.youngViews) {
       const here = youngPresent(save, yv.spot);
       yv.view.visible = here;
-      if (here) yv.view.position.set(yv.spot.x + Math.sin(t * 0.7 + yv.spot.x) * 14, yv.spot.y + Math.sin(t * 1.3 + yv.spot.x) * 6);
+      if (here) {
+        yv.view.position.set(yv.spot.x + Math.sin(t * 0.7 + yv.spot.x) * 14, yv.spot.y + Math.sin(t * 1.3 + yv.spot.x) * 6);
+        // The young in 3D (creature3d.ts), small copies of the grown ones.
+        const sp = yv.spot.species;
+        if (!yv.c3 && Creature3D.enabled()) yv.c3 = new Creature3D(`europa_${sp}`, { units: sp === 'glasshorn' || sp === 'eel' ? 2 : 1, tilt: sp === 'moth' ? 0.45 : 0.2 });
+        const len = sp === 'glasshorn' ? 46 : sp === 'moth' ? 30 : sp === 'bellwing' ? 28 : sp === 'eel' ? 48 : sp === 'snail' ? 24 : 16;
+        yv.c3?.renderIn(yv.view, { dt, clip: sp === 'glasshorn' ? 'Walk' : sp === 'snail' ? 'Crawl' : 'Swim', rate: 0.6, heading: Math.cos(t * 0.7 + yv.spot.x) >= 0 ? 1 : -1, turnRate: 2, len, x: 0, y: 0, glow: 1 });
+      }
     }
     // The tank's swimmers: redrawn when who's in it changes, moved every frame.
     const tank = save.europa?.built.includes('tank') ? save.europa.coldTank : undefined;
@@ -575,25 +592,36 @@ export class EuropaScene {
     else this.tankLife.visible = true;
     if (sig !== this.tankSig) {
       this.tankSig = sig;
+      for (const r of this.tank3d.values()) r.c3.destroy();
+      this.tank3d.clear();
       for (const c of this.tankLife.removeChildren()) c.destroy({ children: true });
       // In front of the tank's glass (the pieces' layer is cleared and rebuilt, so not in it).
       if (!this.tankLife.parent) this.world.addChildAt(this.tankLife, this.world.getChildIndex(this.modules) + 1);
       for (const c of tank?.creatures ?? []) {
         const tex = this.art?.europa[c.species as TankSpecies];
         const w = (c.species === 'glasshorn' ? 28 : c.species === 'moth' ? 18 : c.species === 'bellwing' ? 16 : 10) * (c.grown ? 1 : 0.6);
+        // Each in its own view, so its 3D model (creature3d.ts) can stand in for the painting.
+        const v = new Container();
         if (tex) {
           const sp = new Sprite(tex);
           sp.anchor.set(0.5);
           sp.scale.set(w / tex.width);
-          this.tankLife.addChild(sp);
-        } else if (c.species === 'bellwing') this.tankLife.addChild(drawBellwing(new Graphics(), w));
-        else this.tankLife.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }).circle(w / 3, 0, 1.6).fill({ color: GLOW_WHITE }));
+          v.addChild(sp);
+        } else if (c.species === 'bellwing') v.addChild(drawBellwing(new Graphics(), w));
+        else v.addChild(new Graphics().ellipse(0, 0, w / 2, w / 5).fill({ color: 0xe8f4fa }).circle(w / 3, 0, 1.6).fill({ color: GLOW_WHITE }));
+        this.tankLife.addChild(v);
+        if (Creature3D.enabled()) {
+          const sp = c.species as TankSpecies;
+          this.tank3d.set(v, { c3: new Creature3D(`europa_${sp}`, { units: 1, tilt: sp === 'moth' ? 0.45 : 0.2 }), w, walk: sp === 'glasshorn' });
+        }
       }
     }
     this.tankLife.children.forEach((v, i) => {
       const a = t * (0.35 + (i % 3) * 0.12) + i * 1.9;
       v.position.set(cx + Math.sin(a) * Math.max(4, T.w / 2 - 14), top + T.h / 2 + Math.cos(a * 1.3) * Math.max(4, T.h / 2 - 16));
       v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
+      const r = this.tank3d.get(v as Container);
+      r?.c3.renderIn(v as Container, { dt, clip: r.walk ? 'Walk' : 'Swim', rate: 0.8, heading: Math.cos(a) > 0 ? 1 : -1, flip: v.scale.x, len: r.w, x: 0, y: 0, glow: 1 });
     });
   }
 
@@ -1995,7 +2023,23 @@ export class EuropaScene {
         const r = 10 + (i % 7) * 9;
         g.circle(cx + Math.cos(a) * r * 1.6, cy + Math.sin(a) * r * 0.6, 1.6).fill({ color: GLOW_WHITE, alpha: 0.8 });
       }
-      const ks = this.krillSprites[this.krill.indexOf(k)];
+      const ki = this.krill.indexOf(k);
+      const ks = this.krillSprites[ki];
+      // A few krill of each swarm in 3D (creature3d.ts), swimming the same loops as the painted ones.
+      if (!this.krill3d[ki] && Creature3D.enabled()) {
+        this.krill3d[ki] = [];
+        for (let i = 0; i < 6; i++) {
+          const c = new Creature3D('europa_krill', { units: 1, tilt: 0.2 });
+          this.objects.addChild(c.sprite);
+          this.krill3d[ki].push(c);
+        }
+      }
+      this.krill3d[ki]?.forEach((c, i) => {
+        const a = i * 2.39 + t * (0.6 + (i % 3) * 0.2);
+        const r = 14 + (i % 5) * 10;
+        const shown = c.render({ dt, clip: 'Swim', rate: 1.6, heading: -Math.sin(a) >= 0 ? 1 : -1, turnRate: 6, len: 16, x: cx + Math.cos(a) * r * 1.6, y: cy + Math.sin(a) * r * 0.6, glow: 1 });
+        if (ks?.[i]) ks[i].visible = !shown;
+      });
       if (ks)
         ks.forEach((sp, i) => {
           const a = i * 2.39 + t * (0.6 + (i % 3) * 0.2);
@@ -2078,7 +2122,7 @@ export class EuropaScene {
     }
 
     this.drawPod(dt);
-    this.updateColdTank(save, t);
+    this.updateColdTank(save, t, dt);
     this.caverns.update(dt, t, save);
     this.plumes.update(t, save.playSeconds, save);
     this.updateZones(cam, screen);
@@ -2166,7 +2210,10 @@ export class EuropaScene {
       m.y = Math.max(ceilY(m.x) + 24, Math.min(floorY(m.x) - 30, m.y + m.vy * dt));
       const flap = Math.sin(t * 9 + m.phase);
       m.view.position.set(m.x, m.y);
-      m.view.scale.set(m.vx < 0 ? -1 : 1, 0.75 + 0.25 * flap);
+      m.c3 ??= Creature3D.enabled() ? new Creature3D('europa_moth', { units: 2, tilt: 0.45 }) : undefined;
+      const mothSp = Math.hypot(m.vx, m.vy);
+      if (m.c3?.renderIn(m.view, { dt, clip: 'Swim', rate: Math.min(2, 0.8 + mothSp / 90), heading: m.vx < 0 ? -1 : 1, turnRate: 4, len: 40, x: 0, y: 0, glow: m.glow.alpha })) m.view.scale.set(1);
+      else m.view.scale.set(m.vx < 0 ? -1 : 1, 0.75 + 0.25 * flap);
       m.glow.position.set(m.x, m.y);
       m.glow.scale.set(m.vx < 0 ? -1 : 1, 1);
       m.glow.alpha = 0.7 + 0.3 * Math.sin(t * 2 + m.phase);
@@ -2181,7 +2228,9 @@ export class EuropaScene {
       if (h.x < x0) h.dir = 1;
       const y = floorY(h.x) - 14 + Math.sin(t * 2 + h.phase) * 1.5;
       h.view.position.set(h.x, y);
-      h.view.scale.set(h.dir, 1);
+      h.c3 ??= Creature3D.enabled() ? new Creature3D('europa_glasshorn', { units: 4, tilt: 0.18, turn: 0.4 }) : undefined;
+      if (h.c3?.renderIn(h.view, { dt, clip: 'Walk', rate: 0.45, heading: h.dir, turnRate: 1.2, len: 140, x: 0, y: 14, feet: true, glow: 1 })) h.view.scale.set(1);
+      else h.view.scale.set(h.dir, 1);
       h.glow.position.set(h.x, y);
       h.glow.scale.set(h.dir, 1);
     }
@@ -2249,13 +2298,12 @@ export class EuropaScene {
     const beamLen = gland ? 900 : 560;
     const lampX = diver.lampX ?? (diver.x + f * 24);
     const lampY = diver.lampY ?? (diver.y - 6);
-    this.beam.visible = this.halo.visible = diver.lampOn;
+    this.beam.visible = this.halo.visible = diver.lampOn || gland;
     this.beam.position.set(lampX, lampY);
     this.beam.scale.set((f * beamLen) / 256, (gland ? 560 : 380) / 128);
     this.beam.rotation = f >= 0 ? this.lampAngle : -this.lampAngle;
     this.beam.alpha = 0.36;
     this.beam.tint = gland ? 0xd8fff4 : 0xf6efd8;
-    if (gland) this.beam.visible = true;
     this.halo.position.set(lampX, lampY);
     this.halo.scale.set(320 / 128);
     this.halo.alpha = 0.16;

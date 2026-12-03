@@ -1,5 +1,7 @@
 # Fathomlight roadmap
 
+**Europa visual follow-up implemented for review.** The Floe Ray’s glow gland obeys Lamp while ridden, cold-tank lighting is softer and the cursor ring is gone, and Linnea’s tail moves in the hab jar. See [Progress](../PROGRESS.md).
+
 **Automation follow-up implemented for review.** A full tank tray can ship new output on a powered conveyor if the destination accepts the material and has room. See the mixed tank output entry in [Progress](../PROGRESS.md).
 
 Nov 21, 2026 · planned with Colin after Phase 14 (reward moments, PR #36)
@@ -80,6 +82,7 @@ Colin finds the amber and teal port arrows hard to use on a big base on a phone.
   - **Ledger:** log every generated image in `docs/art/SOURCES.md` with the file, what it is, the tool used, the date and the prompt (or a summary of it). The licence of the tool must allow selling the game (Colin may sell it on Steam). If unsure, ask Colin before using it.
   - **Phone-friendly:** keep files small (prefer `.webp`, sized to how big they are on screen), and keep a procedural fallback wherever the code already has one (`?art=procedural`).
   - **Animated things:** creatures and characters still need to move naturally. Painted textures can dress a jointed code rig (as Kestrel's face and suit materials do), rather than replacing animation with stiff sprites.
+- **3D creatures in the game (Colin, Dec 3, 2026).** Every creature, predator and machine is drawn from its animated 3D model (`src/actors/creature3d.ts`), as Kestrel is. The 2D rigs stay as the fallback and behind `?creatures3d=off`. Not drawn by this renderer: Linnea, the floe ray mount, KD-1 and KS-1, which keep their own art.
 - **Phases 20–23 design answers (Colin, Nov 22, 2026, answered all at once to save tokens; build in two sessions, A and B, below):**
   - **Phase 20:**
     - The collection book is a **new tab in the Field kit**.

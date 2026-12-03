@@ -5,6 +5,7 @@ import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
 import { CAVE_AIR, CAVERNS, ceilY, floorY, SEALS } from '../world/europaTerrain';
 import { drawBellwing } from './bellwing';
+import { Creature3D } from '../actors/creature3d';
 
 /** A colour halfway to white (a crystal's tint). */
 const pastel = (c: number): number => {
@@ -26,7 +27,7 @@ export class CavernsView {
   private readonly deco = new Graphics();
   private readonly seals = new Container();
   private readonly crystals: { view: Container; glow: Graphics; flash: number }[] = [];
-  private readonly bells: { x: number; y: number; home: number; phase: number; view: Container; body: Graphics | null; glow: Container }[] = [];
+  private readonly bells: { x: number; y: number; home: number; phase: number; view: Container; body: Graphics | null; glow: Container; c3?: Creature3D }[] = [];
   private readonly gate = new Container();
   private readonly gateGlow = new Graphics();
   private readonly memoryGlow = new Graphics();
@@ -202,8 +203,14 @@ export class CavernsView {
       const mid = (ceilY(b.x) + floorY(b.x)) / 2;
       b.y = mid + Math.sin(t * 0.4 + b.phase) * 120 - beat * 10;
       b.view.position.set(b.x, b.y);
-      b.view.scale.set(1, 1 - 0.1 * beat);
-      if (b.body) drawBellwing(b.body.clear(), 40, beat);
+      b.c3 ??= Creature3D.enabled() ? new Creature3D('europa_bellwing', { units: 2, tilt: 0.3 }) : undefined;
+      const drift = Math.cos(t * 0.15 + b.phase);
+      if (b.c3?.renderIn(b.view, { dt, clip: 'Swim', rate: 0.9, heading: drift >= 0 ? 1 : -1, turnRate: 1.5, len: 54, x: 0, y: 0, glow: 0.7 + 0.5 * beat })) {
+        b.view.scale.set(1);
+      } else {
+        b.view.scale.set(1, 1 - 0.1 * beat);
+        if (b.body) drawBellwing(b.body.clear(), 40, beat);
+      }
       b.glow.position.set(b.x, b.y);
       b.glow.alpha = 0.6 + 0.4 * beat;
     }

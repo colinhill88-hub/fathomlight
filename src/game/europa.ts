@@ -593,6 +593,8 @@ export interface RayData {
   x: number;
   y: number;
   riding: boolean;
+  /** The fitted brow lamp starts off until the rider toggles it. */
+  glandLit?: boolean;
   learned: RayGearId[];
   gear: RayGearId[];
   growing?: { id: RayGearId; progress: number };
