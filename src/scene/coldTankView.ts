@@ -78,10 +78,31 @@ const GLOW = 0xdff6ff;
 const TEAL = 0x9fe8d8;
 const fmt = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 
+const ICE_LIGHT = [
+  { x: 0.12, width: 0.32, depth: 0.87, angle: -0.24, alpha: 0.09 },
+  { x: 0.36, width: 0.23, depth: 0.69, angle: 0.17, alpha: 0.07 },
+  { x: 0.58, width: 0.42, depth: 1.12, angle: -0.11, alpha: 0.12 },
+  { x: 0.88, width: 0.24, depth: 0.79, angle: 0.24, alpha: 0.08 },
+];
+
+function iceLightTexture(): Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const falloff = ctx.createRadialGradient(64, 64, 0, 64, 64, 63);
+  falloff.addColorStop(0, 'rgba(207,239,255,1)');
+  falloff.addColorStop(0.35, 'rgba(207,239,255,0.67)');
+  falloff.addColorStop(0.72, 'rgba(207,239,255,0.19)');
+  falloff.addColorStop(1, 'rgba(207,239,255,0)');
+  ctx.fillStyle = falloff;
+  ctx.fillRect(0, 0, 128, 128);
+  return Texture.from(canvas);
+}
+
 export class ColdTankView {
   readonly view = new Container();
   private readonly back = new Container();
-  private readonly rays = new Graphics();
+  private readonly shafts: Sprite[];
   private readonly deco = new Container();
   private readonly dropLayer = new Container();
   private readonly fishLayer = new Container();
@@ -119,7 +140,9 @@ export class ColdTankView {
   constructor(private readonly hooks: ColdTankHooks) {
     this.view.visible = false;
     this.glowLayer.blendMode = 'add';
-    this.view.addChild(this.back, this.rays, this.deco, this.dropLayer, this.fishLayer, this.glowLayer, this.fx, this.frost);
+    const light = iceLightTexture();
+    this.shafts = ICE_LIGHT.map(() => new Sprite({ texture: light, anchor: { x: 0.5, y: 0.38 } }));
+    this.view.addChild(this.back, ...this.shafts, this.deco, this.dropLayer, this.fishLayer, this.glowLayer, this.fx, this.frost);
     this.hud = document.createElement('div');
     this.hud.id = 'coldtank-hud';
     this.hud.className = 'sanct-hud-like';
@@ -198,6 +221,7 @@ export class ColdTankView {
   open(cssW: number, cssH: number): void {
     this.open_ = true;
     this.selected = null;
+    this.pointer.on = false;
     this.sig = '-';
     this.dropSig = '-';
     this.hudSig = '';
@@ -417,11 +441,16 @@ export class ColdTankView {
     this.syncDrops(save);
     const { w, h } = this;
     const fy = this.floorY();
-    // Cold light from above, slowly swaying.
-    const r = this.rays.clear();
-    for (let i = 0; i < 5; i++) {
-      const x = w * (0.12 + i * 0.2) + Math.sin(t * 0.2 + i) * 40;
-      r.poly([x - 30, 0, x + 30, 0, x + 140, h, x - 60, h]).fill({ color: 0xcfefff, alpha: 0.035 + 0.015 * Math.sin(t * 0.5 + i * 2) });
+    // Diffuse, overlapping light from the ice ceiling, fading before the tank floor.
+    for (let i = 0; i < ICE_LIGHT.length; i++) {
+      const { x, width, depth, angle, alpha } = ICE_LIGHT[i];
+      const shaft = this.shafts[i];
+      const sway = Math.sin(t * 0.25 + i * 1.7);
+      shaft.position.set(w * (x + 0.018 * sway), h * 0.11);
+      shaft.rotation = angle + 0.035 * sway;
+      shaft.width = w * width;
+      shaft.height = h * depth;
+      shaft.alpha = alpha * (1 + 0.22 * Math.sin(t * 0.52 + i * 2));
     }
     // Drifting specks of ice.
     const fx = this.fx.clear();
@@ -431,8 +460,6 @@ export class ColdTankView {
       if (s.y > h) s.y = 0;
       fx.circle(s.x, s.y, s.s).fill({ color: GLOW, alpha: 0.35 });
     }
-    // The pointer is a little lamp the moths are drawn to.
-    if (this.pointer.on) fx.circle(this.pointer.x, this.pointer.y, 60).fill({ color: 0xffe0a0, alpha: 0.05 }).circle(this.pointer.x, this.pointer.y, 18).fill({ color: 0xffe8b8, alpha: 0.08 });
     for (const p of this.puffs) {
       p.t += dt;
       fx.circle(p.x, p.y, 10 + p.t * 90).stroke({ color: p.c, width: 2, alpha: Math.max(0, 0.6 - p.t) });

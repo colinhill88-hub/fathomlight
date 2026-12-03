@@ -37,6 +37,11 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
 - **Not checked:**
   - the machines, predators and Europa creatures in actual play, rather than on the models page;
   - phones.
+### Europa lighting and Linnea’s swim (Dec 3, 2026)
+
+- Lamp (L by default) switches the fitted Floe Ray glow gland while mounted. The gland starts dark until switched on. Kestrel’s own lamp setting and the black-water passage rules are preserved.
+- The cold tank uses soft, moving light under the ice. Rime moths still follow the pointer, and taps still give feedback on creatures and tray items.
+- Linnea’s painted tail flexes as she swims around her jar in the Europa hab.
 
 ### 3D models of every creature, predator and machine (Colin, Dec 3, 2026)
 

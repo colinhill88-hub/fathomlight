@@ -18,6 +18,8 @@ The repository default (live) branch is `claude/underwater-game-m0-0qqajg`. Phas
 
 ## Source map
 
+For the Europa lighting and swim follow-up, the mounted Lamp action is in `src/main.ts` and its save field is `europa.ray.glandLit`. The ray glow is rendered in `src/scene/europaScene.ts`, the cold-tank light in `src/scene/coldTankView.ts`, and Linnea’s tail bend in `src/interior/europaBaseLevel.ts`.
+
 **Tank output:** `tickBaseProduction()` in [main.ts](../src/main.ts) runs the factory and creature care together. With a full tray, [creature care](../src/game/creatures.ts) can dispatch ready output through a powered belt, using the same material-specific destination capacity and belt timing as [factory](../src/game/factory.ts) tray deliveries. Blocked items remain collectible, and the save format is unchanged.
 
 **Sanctuary supply:** GT-1 accepts one feed pipe per source feeder. Its shared trough keeps the existing capacity. `tickCare()` shares scarce mash by hunger, and `tankFilters()` counts powered pumps connected through finished collars. Other tank and Hatchery pipe limits stay at one.

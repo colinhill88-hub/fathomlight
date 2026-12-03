@@ -108,6 +108,8 @@ export interface Vehicle3DPose {
   time: number;
   /** Active `Mod_*` upgrade prefixes (for KS-1). */
   mods?: ReadonlySet<string>;
+  /** Keep this upgrade fitted while turning off its own emission. */
+  unlitMod?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -542,7 +544,8 @@ export class Vehicle3D {
       for (const p of list) {
         gl.uniformMatrix4fv(L.uWorld, false, p.world);
         gl.uniform4fv(L.uBase, p.baseColor);
-        gl.uniform3fv(L.uEmit, p.emissive);
+        if (p.modTag === pose.unlitMod) gl.uniform3f(L.uEmit, 0, 0, 0);
+        else gl.uniform3fv(L.uEmit, p.emissive);
         gl.uniform1f(L.uMetal, p.metal);
         gl.uniform1f(L.uRough, p.rough);
         gl.bindVertexArray(p.vao);

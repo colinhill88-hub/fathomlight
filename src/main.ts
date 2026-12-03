@@ -6901,7 +6901,12 @@ async function boot(): Promise<void> {
       diver.y = ray.y - 26;
       diver.vx = rayRt.vx;
       diver.vy = rayRt.vy;
-      diver.update(dt, 0, 0, false, inControl && s.lamp, false);
+      const hasGland = hasRayGear(save, 'gland');
+      if (hasGland && inControl && s.lamp) {
+        ray.glandLit = !ray.glandLit;
+        persist();
+      }
+      diver.update(dt, 0, 0, false, !hasGland && inControl && s.lamp, false);
     } else {
       diver.ridingRay = false;
       diver.load = bagLoad(save);
@@ -7036,9 +7041,9 @@ async function boot(): Promise<void> {
       } else if (!inside && was) euCrystalIn.delete(i);
     });
 
-    // Biome 3: the black water. Only the ray's glow gland lights a way through it; anything else turns back up.
-    const glandOn = ray.riding && hasRayGear(save, 'gland');
-    if (!glandOn && inBlackWater(at.x, at.y + 20)) {
+    // The fitted gland grants passage. The lamp switch only changes illumination.
+    const ridingWithGland = ray.riding && hasRayGear(save, 'gland');
+    if (!ridingWithGland && inBlackWater(at.x, at.y + 20)) {
       if (ray.riding) {
         ray.y = Math.min(ray.y, ABYSS.blackTop - 30);
         rayRt.vy = Math.min(0, rayRt.vy);
@@ -7083,15 +7088,15 @@ async function boot(): Promise<void> {
         redesigned && !ray.riding ? diver.strokeWake : undefined);
       wake.update(dt, time);
     }
-    const gland = ray.riding && hasRayGear(save, 'gland');
+    const gland = ridingWithGland && ray.glandLit === true;
     const euLamp = diver.lampPose();
     europaScene.update(
       dt,
       save,
       { x: camX, y: camY, zoom },
       { w: cssW, h: cssH },
-      { x: diver.x, y: diver.y, vx: diver.vx, vy: diver.vy, lampX: euLamp.x, lampY: euLamp.y, facing: diver.facing, lampOn: diver.lampOn },
-      { x: ray.x, y: ray.y, facing: rayRt.facing, pitch: rayRt.pitch, effort: rayRt.effort, gear: ray.gear },
+      { x: diver.x, y: diver.y, vx: diver.vx, vy: diver.vy, lampX: euLamp.x, lampY: euLamp.y, facing: diver.facing, lampOn: !ridingWithGland && diver.lampOn },
+      { x: ray.x, y: ray.y, facing: rayRt.facing, pitch: rayRt.pitch, effort: rayRt.effort, gear: ray.gear, glandLit: gland },
       gland,
     );
     diver.view.alpha = 1;

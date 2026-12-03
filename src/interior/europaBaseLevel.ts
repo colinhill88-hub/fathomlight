@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { Container, Graphics, MeshPlane, Sprite, Text, type Texture } from 'pixi.js';
 import { HousingHull } from './housingHull';
 import type { Light } from '../fx/lighting';
 import { europaArt, type EuropaArtKey } from '../art/europaArt';
@@ -193,7 +193,7 @@ export class EuropaBaseHooks implements InteriorHooks {
   private warmBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
   /** Linnea's jar upstairs in the hab, so the real painted Linnea swims around live inside it! */
   private jarBox: { x: number; y: number; rx: number; ry: number } | null = null;
-  private linneaSprite: Sprite | null = null;
+  private linnea: { mesh: MeshPlane; rest: Float32Array } | null = null;
   private readonly warmLife = new Container();
   private swimSig = '';
   /** The tanks' creatures in 3D (creature3d.ts), standing in for their paintings once loaded. */
@@ -587,6 +587,7 @@ export class EuropaBaseHooks implements InteriorHooks {
         }
       }
       this.calfSprite = null;
+      this.linnea = null;
     }
     const b = this.tankBox;
     if (b) {
@@ -595,7 +596,7 @@ export class EuropaBaseHooks implements InteriorHooks {
       const rx = (b.x1 - b.x0) * 0.26;
       const ry = (b.y1 - b.y0) * 0.24;
       this.swimmers.children.forEach((v, i) => {
-        if (v === this.calfSprite || v === this.linneaSprite) return;
+        if (v === this.calfSprite || v === this.linnea?.mesh) return;
         const a = time * (0.35 + (i % 3) * 0.12) + i * 1.9;
         v.position.set(cx + Math.sin(a) * rx, cy + Math.cos(a * 1.3) * ry);
         v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
@@ -603,18 +604,28 @@ export class EuropaBaseHooks implements InteriorHooks {
         r?.c3.renderIn(v as Container, { dt, clip: r.walk ? 'Walk' : 'Swim', rate: 0.8, heading: Math.cos(a) > 0 ? 1 : -1, flip: v.scale.x, len: r.w, x: 0, y: 0, glow: 1 });
       });
     }
-    // Live painted Linnea (full-body axolotl) swimming gracefully inside her transparent glass jar!
+    // Bend the painted tail in the jar, keeping the face and upper body on their original pose.
     if (this.jarBox) {
       const lTex = europaArt()?.europa.linnea_full;
       if (lTex) {
-        if (!this.linneaSprite || this.linneaSprite.destroyed) {
-          const sp = new Sprite(lTex);
-          sp.anchor.set(0.5);
-          const sc = 48 / Math.max(1, lTex.width);
-          sp.scale.set(sc);
-          this.swimmers.addChild(sp);
-          this.linneaSprite = sp;
+        if (!this.linnea) {
+          const mesh = new MeshPlane({ texture: lTex, verticesX: 17, verticesY: 9 });
+          mesh.pivot.set(lTex.width / 2, lTex.height / 2);
+          const rest = new Float32Array(mesh.geometry.getBuffer('aPosition').data);
+          this.swimmers.addChild(mesh);
+          this.linnea = { mesh, rest };
         }
+        const { mesh, rest } = this.linnea;
+        const positions = mesh.geometry.getBuffer('aPosition');
+        for (let i = 0; i < rest.length; i += 2) {
+          const u = rest[i] / lTex.width;
+          const v = rest[i + 1] / lTex.height;
+          const root = 0.43 + 0.12 * Math.max(0, (v - 0.6) / 0.4);
+          const tail = Math.max(0, Math.min(1, (root - u) / 0.30));
+          const bend = tail * tail * (3 - 2 * tail);
+          positions.data[i + 1] = rest[i + 1] + Math.sin(time * 4.2 - u * 7 + v * 1.8) * lTex.height * 0.15 * bend;
+        }
+        positions.update();
         const { x: jx, y: jy, rx, ry } = this.jarBox;
         const ph = time * 0.65;
         const dx = Math.sin(ph) * rx;
@@ -623,9 +634,9 @@ export class EuropaBaseHooks implements InteriorHooks {
         const vy = Math.cos(ph * 2.0) * ry * 2.0;
         const baseSc = 48 / Math.max(1, lTex.width);
         const breath = 1 + Math.sin(time * 3.6) * 0.035;
-        this.linneaSprite.position.set(jx + dx, jy + dy);
-        this.linneaSprite.scale.set((vx >= 0 ? 1 : -1) * baseSc * breath, baseSc / breath);
-        this.linneaSprite.rotation = Math.max(-0.22, Math.min(0.22, (vy / 95) * (vx >= 0 ? 1 : -1)));
+        mesh.position.set(jx + dx, jy + dy);
+        mesh.scale.set((vx >= 0 ? 1 : -1) * baseSc * breath, baseSc / breath);
+        mesh.rotation = Math.max(-0.22, Math.min(0.22, (vy / 95) * (vx >= 0 ? 1 : -1)));
       }
     }
     // The warm tank's snails crawling on the glass, and its eels winding round inside.
