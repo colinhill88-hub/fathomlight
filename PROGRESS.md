@@ -4,6 +4,22 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### A high-detail 3D Kestrel with every piece of kit, moving exactly like the 2D rig (Colin, Dec 3, 2026)
+
+- **A new model** (`scripts/build_kestrel_hd.py`, replacing the Dec 2 `build_kestrel_blender.py`). Colin found the old one "too much like playdough". Kestrel is now:
+  - one skinned suit that bends at the joints, with sculpted seams and folds;
+  - a riveted brass helmet and corselet with his face in the porthole;
+  - leather harness, belt and pouches, gloves with fingers, knee pads, and boots with straps;
+  - painted wear and baked shadow in the vertex colours.
+- **Every kit piece has a 3D model:** tanks 0–4, spear, jar, satchel, flare, dart, the Rivet driver and carbine with the fold-out guard plate, both thrusters and the dash nozzle, PS-1 and PS-2, the resonator, the cowl and mantle, the visor, mag-boots, and the fins. The file is about 3 MB.
+- **New renderer** (`src/actors/kestrel3d.ts`):
+  - **Skinning and shading:** the suit is skinned, and the shading knows metal from cloth, so brass and chrome shine while canvas stays matte.
+  - **Glass:** it is see-through.
+  - **Facing:** the near side always faces the camera, whichever way he faces.
+  - **Turning round:** he swings through facing the camera.
+- **Smooth animation from the 2D rigs:** the 3D joints copy the Diver's and Walker's own 2D limb angles every frame, so every move they already had carries over, in time with its sounds. That covers swimming, breaching, digging, walking, sprinting, landings, the grapple, ladders, consoles, bracing and aiming. On the ground the 3D legs are solved to the Walker's planted feet, so the boots don't slide (checked against the tile seams in `animlab.html?walker`).
+- **Checked:** typecheck, build and `scripts/test-progression.mjs` pass. In the browser I checked the animation lab's swim and walk scripts with several kits, plus the kelp forest and base-interior bench scenes. Not checked on a phone.
+
 ### Connecting conveyors and pipes on a phone: tap, then tap; and lines that never overlap (Colin, Dec 2, 2026)
 
 - **Tap, then tap** (Colin chose option 1 of the proposal). Starting a line (a tap on a port arrow, or "Conveyor to…" on a selected piece) now widens the view just enough to show where it starts and every piece it could join (`fitLink` in build.ts; it never zooms in, and a press that becomes a drag doesn't refit). Everything the line can't go to fades back (basegfx.ts), the valid ends pulse as before, and the bar lists them by name and distance, nearest first ("STORE 02 · Storage pod · 4 cells"): tap one to see its route and cost, then ✓ to build (`chooseTarget`). On short (phone) screens the card bar steps aside while a line is drawn and the info box is compact (`body.build-linking`). Dragging still works as before.

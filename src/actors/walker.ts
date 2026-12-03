@@ -3,7 +3,7 @@ import { mulberry32 } from '../rng';
 import { BRASS, BeltJar, C, drawEchoVisor, drawGuardPlate, drawRivetDriver, choirColour, drawResonatorBracer, drawResonatorHoop, FULL_KIT, JarLook, KitLook, PSUIT2_TINT, PSUIT_TINT, accentBand, buildDiveBag, kitKey, mulColour, playerHelmet, playerPart, buildShoulderLamp, chromeBands, coiledHose, etching, rimEdge, rivets, scratches, segment, suitMaterialLayer } from './diver';
 import { Glance, Spring, approach, batchAll, breathShape, clamp, smoothstep } from './animkit';
 import { KestrelExpression, kestrelFin, kestrelHand, kestrelLimb, kestrelTorso } from './kestrelArt';
-import { Kestrel3D } from './kestrel3d';
+import { Kestrel3D, type Kestrel3DFoot, type Kestrel3DSide } from './kestrel3d';
 import { getPropArt } from '../art/propArt';
 
 /**
@@ -1247,30 +1247,56 @@ export class Walker {
       this.rig.visible = false;
       this.lens.visible = false;
       this.model3d.sprite.visible = true;
-      // Lock 3D stride & climb phases 1:1 to Walker's exact footfall & ladder-rung audio cycles!
-      const isClimb = mode === 'climb';
-      const syncedPhase = isClimb
-        ? (-this.y / CLIMB_STRIDE) * Math.PI * 2
-        : this.phase * Math.PI * 2 - Math.PI * 0.5;
-      const moveAmt = isClimb ? this.climbMove : this.walkAmt;
-      const runBlend = isClimb ? 0 : clamp((Math.abs(this.vx) - 125) / 135, 0, 1) * this.walkAmt;
+      // The 3D joints follow this 2D rig exactly: same steps, landings, ladder rungs, brace and aim.
+      // 2D angles here are absolute (pi/2 = hanging straight down); the 3D ones are relative
+      // to the parent joint, positive swinging back.
+      const L = this.lean.x;
+      const flex = this.chest ? this.chestFlex.x : 0;
+      const side = (i: number): Kestrel3DSide => {
+        const leg = i === 0 ? this.nearLeg : this.farLeg;
+        const arm = i === 0 ? this.nearArm : this.farArm;
+        const a = this.arms[i];
+        const f = this.feet[i];
+        const a1 = leg.thigh.rotation;
+        const a2 = a1 + leg.shin.rotation;
+        return {
+          hip: a1 - Math.PI / 2 - L,
+          knee: a2 - a1,
+          ankle: f.roll - a2 + Math.PI / 2,
+          fin: f.blade.x,
+          shoulder: a.u - Math.PI / 2 - L - flex,
+          elbow: a.f - a.u,
+          wrist: arm.hand?.rotation ?? 0,
+        };
+      };
+      const foot = (i: number): Kestrel3DFoot => {
+        const f = this.feet[i];
+        return {
+          x: f.ax - (this.px + (i === 0 ? 1 : -1)),
+          y: f.ay - this.py,
+          roll: f.roll,
+          planted: mode === 'ground' && f.planted,
+        };
+      };
       this.model3d.render(dt, {
-        mode: isClimb ? 'climb' : 'walk',
-        face: this.face,
-        pitch: this.lean.x,
-        swimBlend: moveAmt,
-        runBlend,
-        kick: syncedPhase,
-        heave: this.heave,
-        surfaced: false,
+        mode: mode === 'climb' ? 'climb' : 'walk',
+        face: this.view.scale.x,
+        size: 186,
+        x: this.px,
+        y: this.py,
+        anchor: 'hips',
+        body: 0,
+        lean: L,
+        spine: flex * 0.4,
+        chest: flex * 0.6,
+        head: this.helmet.rotation - L - flex + this.headRig.rotation * 0.5,
+        near: side(0),
+        far: side(1),
+        guard: smoothstep(this.guard),
+        feet: { near: foot(0), far: foot(1), standHip: STAND_HIP, ankleH: ANKLE_H },
+        time: this.time,
         kit: this.kit,
       });
-      // Match 2D Walker's full ~109-unit height (indoors AND on the seabed in Mag-Boots!)
-      const base = 186 / 384;
-      const vxScale = Math.abs(this.view.scale.x) < 0.05 ? 0.05 * Math.sign(this.view.scale.x || 1) : this.view.scale.x;
-      this.model3d.sprite.scale.set(base / vxScale, base);
-      const runBounce = Math.abs(Math.sin(syncedPhase)) * 4.5 * runBlend;
-      this.model3d.sprite.position.set(0, -55 + this.hipDrop.x * 0.45 - runBounce);
     } else if (this.model3d) {
       this.model3d.sprite.visible = false;
       this.rig.visible = true;

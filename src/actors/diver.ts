@@ -7,7 +7,7 @@ import type { Walker } from './walker';
 import { MAG, floorBetween, magClamp, magStep, type MagBody, type MagResult } from '../game/magboots';
 import { KestrelExpression, kestrelFin, kestrelHand, kestrelHelmet, kestrelLimb, kestrelTorso } from './kestrelArt';
 import { KestrelSwimMotion, type KestrelAction } from './kestrelMotion';
-import { Kestrel3D } from './kestrel3d';
+import { Kestrel3D, type Kestrel3DSide } from './kestrel3d';
 import { getPropArt } from '../art/propArt';
 
 /**
@@ -2235,22 +2235,39 @@ export class Diver {
       this.lens.alpha = 0;
       this.lensGlow.alpha = 0;
       this.model3d.sprite.visible = true;
+      // The 3D joints follow the 2D rig's angles exactly (swimming, breaching, digging, scanning...).
+      // The 2D body lies along +x (head first, belly +y): a limb at angle pi lies along the body
+      // toward the feet, which is "hanging straight" for the upright 3D model.
+      const flex = this.chestFlex.x;
+      const side = (leg: Leg, arm: Arm): Kestrel3DSide => {
+        const foot = Math.PI / 2 + leg.fin.rotation; // 0 in 2D = blade in line with the shin (toes pointed)
+        return {
+          hip: leg.thigh.rotation - Math.PI,
+          knee: leg.shin.rotation,
+          ankle: foot * 0.62,
+          fin: foot * 0.38 + leg.tip.rotation,
+          shoulder: arm.upper.rotation - Math.PI - flex,
+          elbow: arm.fore.rotation,
+          wrist: arm.hand?.rotation ?? 0,
+        };
+      };
       this.model3d.render(dt, {
         mode: 'swim',
-        face: this.face,
-        pitch: this.pitch,
-        swimBlend: this.swimBlend,
-        kick: this.kick,
-        heave: this.heave,
-        surfaced: this.surfaced,
-        working: !!this.working,
+        face: this.view.scale.x,
+        size: 112,
+        x: this.body.x,
+        y: this.body.y,
+        anchor: 'center',
+        body: this.body.rotation + Math.PI / 2,
+        lean: 0,
+        spine: flex * 0.4,
+        chest: flex * 0.6,
+        head: this.helmet.rotation - flex,
+        near: side(this.nearLeg, this.nearArm),
+        far: side(this.farLeg, this.farArm),
         time: this.time,
         kit: this.kit,
       });
-      // Neutralize view.scale.x mirroring on the 3D sprite so 3D yaw handles the entire turnaround cleanly.
-      const base = 112 / 384;
-      const vxScale = Math.abs(this.view.scale.x) < 0.05 ? 0.05 * Math.sign(this.view.scale.x || 1) : this.view.scale.x;
-      this.model3d.sprite.scale.set(base / vxScale, base);
     } else if (this.model3d) {
       this.model3d.sprite.visible = false;
       if (!this.clamped) this.body.visible = true;
