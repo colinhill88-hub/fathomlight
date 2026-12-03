@@ -28,8 +28,22 @@ export type CreatureModel =
   | 'europa_moth' | 'europa_glasshorn' | 'europa_krill' | 'europa_bellwing' | 'europa_snail' | 'europa_eel';
 
 const UNIT = 64;
-const MAX_SIDE = 2048;
+/** The atlas grows up to this (or the GPU's limit, if smaller). */
+const MAX_SIDE = 4096;
+/** The biggest cell, in units: 1024 px, for a hunter filling the screen. */
+const MAX_UNITS = 16;
 const MAX_JOINTS = 48;
+/** Device pixels per CSS pixel the game draws at (main.ts caps it at 2). */
+const DPR = typeof devicePixelRatio === 'number' ? Math.min(2, Math.max(1, devicePixelRatio)) : 1;
+/** Seconds off screen before a creature gives its cell back. */
+const RELEASE_AFTER = 1;
+
+/** The cell size (units of 64 px) for a model shown `px` device pixels across. */
+function unitsFor(px: number): number {
+  let u = 1;
+  while (u * UNIT < px * 0.9 && u < MAX_UNITS) u *= 2;
+  return u;
+}
 
 const query = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('creatures3d') : null;
 
@@ -439,6 +453,7 @@ class Atlas {
     if (query === 'debug') {
       canvas.style.cssText = 'position:fixed;left:0;bottom:0;width:512px;background:#163b44;z-index:9;pointer-events:none;opacity:0.9';
       document.body.appendChild(canvas);
+      (window as unknown as { __creature3d?: Atlas }).__creature3d = this;
     }
   }
 
@@ -453,6 +468,7 @@ class Atlas {
 
   /** A free square of `units` x `units` cells, growing the canvas when needed. */
   alloc(units: number, owner: Creature3D): Slot | null {
+    const maxSide = Math.min(MAX_SIDE, this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number);
     for (;;) {
       const cols = this.canvas.width / UNIT;
       const rows = this.canvas.height / UNIT;
@@ -472,9 +488,9 @@ class Atlas {
         }
       }
       const w = this.canvas.width, h = this.canvas.height;
-      if (w >= MAX_SIDE && h >= MAX_SIDE) return null;
+      if (w >= maxSide && h >= maxSide) return null;
       if (h < w) this.source.resize(w, h * 2);
-      else this.source.resize(Math.min(MAX_SIDE, w * 2), h);
+      else this.source.resize(Math.min(maxSide, w * 2), h);
       // Growing the canvas clears it: every instance draws again next frame.
       for (const s of this.slots) s.owner.atlasResized();
     }
@@ -686,7 +702,10 @@ export interface Creature3DFrame {
 }
 
 export interface Creature3DOptions {
-  /** Cell size in units of 64 px: 1 tiny (krill), 2 most creatures (the default), 4 big ones. */
+  /**
+   * First guess at the cell size, in units of 64 px (1 tiny, 2 most creatures, 4 big ones). The cell
+   * is then sized to how big the model is on screen, and is only held while it is on screen.
+   */
   units?: 1 | 2 | 4;
   /** How far it turns toward the camera when facing left or right (radians). */
   turn?: number;
@@ -698,8 +717,10 @@ export interface Creature3DOptions {
 
 export class Creature3D {
   readonly sprite: Sprite;
-  private readonly texture: Texture | null = null;
+  private texture: Texture | null = null;
   private slot: Slot | null = null;
+  private readonly guess: number;
+  private offFor = 0;
   private model: Model | null = null;
   private clip = '';
   private clipT = 0;
@@ -710,7 +731,6 @@ export class Creature3D {
   private readonly turn: number;
   private readonly tilt: number;
   private dead = false;
-  private drawn = false;
   private heading = NaN;
   /** Body size in the parent (for fitting in a tank), set by the last render. */
   readonly bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
@@ -728,20 +748,35 @@ export class Creature3D {
     this.sprite = new Sprite(Texture.EMPTY);
     this.sprite.anchor.set(0.5);
     this.sprite.visible = false;
+    this.guess = opts.units ?? 2;
     if (!A) return;
-    this.slot = A.alloc(opts.units ?? 2, this);
-    if (!this.slot) return;
-    const s = this.slot.units * UNIT;
-    this.texture = new Texture({ source: A.source, frame: new Rectangle(this.slot.x * UNIT, this.slot.y * UNIT, s, s) });
-    this.sprite.texture = this.texture;
     void A.model(name).then((m) => {
       if (!this.dead) this.model = m;
     });
   }
 
-  /** True once it can draw (its model has loaded and it has a cell). */
+  /** True once it can draw (its model has loaded). */
   get ready(): boolean {
-    return !!this.model && !!this.slot;
+    return !!this.model && !!atlasMaybe;
+  }
+
+  /** Give the cell back to the atlas (off screen, or before taking one of another size). */
+  private release(): void {
+    if (this.slot) atlasMaybe?.free(this.slot);
+    this.slot = null;
+    this.sprite.texture = Texture.EMPTY;
+    this.texture?.destroy(false);
+    this.texture = null;
+  }
+
+  /** Take a cell of `units` (or the biggest smaller one that fits). */
+  private take(A: Atlas, units: number): void {
+    this.release();
+    for (let u = units; u >= 1 && !this.slot; u /= 2) this.slot = A.alloc(u, this);
+    if (!this.slot) return;
+    const s = this.slot.units * UNIT;
+    this.texture = new Texture({ source: A.source, frame: new Rectangle(this.slot.x * UNIT, this.slot.y * UNIT, s, s) });
+    this.sprite.texture = this.texture;
   }
 
   /** The atlas grew: the cell's place in it is the same, but its UVs change. */
@@ -763,7 +798,7 @@ export class Creature3D {
   render(f: Creature3DFrame): boolean {
     const A = atlasMaybe;
     const m = this.model;
-    if (!A || !m || !this.slot || this.dead) {
+    if (!A || !m || this.dead) {
       this.sprite.visible = false;
       return false;
     }
@@ -800,22 +835,15 @@ export class Creature3D {
     const k = 1 / m.half;
     viewInto(A.view, -phi, tilt, k, m.center);
 
-    const S = this.slot.units * UNIT;
-    // Place the sprite: the model's length is `len` parent units; undo the parent's turn squash.
-    const unitsPerPx = (2 * m.half) / S;
-    const sc = (f.len / Math.max(1e-4, m.lenX)) * unitsPerPx;
-    const flip = f.flip ?? 1;
-    const fx = Math.abs(flip) < 0.05 ? 0.05 * (flip < 0 ? -1 : 1) : flip;
-    this.sprite.scale.set(sc / fx, sc);
+    // The cell's side in parent units (the model fits it whichever way it turns).
+    const cell = (f.len / Math.max(1e-4, m.lenX)) * 2 * m.half;
     let y = f.y;
     if (f.feet) {
       const v = A.view;
       const c = m.center;
       const vy = v[1] * c[0] + v[5] * m.minY + v[9] * c[2] + v[13];
-      y = f.y + vy * (S / 2) * sc;
+      y = f.y + vy * cell * 0.5;
     }
-    this.sprite.position.set(f.x, y);
-    this.sprite.visible = true;
     const halfW = f.len * 0.52;
     const halfH = (f.len * m.lenY) / Math.max(1e-4, m.lenX) * 0.52;
     this.bounds.minX = f.x - halfW;
@@ -823,13 +851,46 @@ export class Creature3D {
     this.bounds.minY = y - halfH;
     this.bounds.maxY = y + halfH;
 
-    // Off screen last frame (by where Pixi last drew it): keep the clocks running, skip the drawing.
-    if (this.drawn && typeof innerWidth === 'number') {
-      const wt = this.sprite.worldTransform;
-      const r = Math.hypot(wt.a, wt.b) * S * 0.75 + 160;
-      if (wt.tx < -r || wt.ty < -r || wt.tx > innerWidth + r || wt.ty > innerHeight + r) return true;
+    // How big it is on screen (by the parent's last transform; its y scale, which the turn squash
+    // leaves alone), and whether it is on screen at all.
+    let devPx: number;
+    let on = true;
+    const wt = this.sprite.parent?.worldTransform;
+    if (wt) {
+      const ps = Math.hypot(wt.c, wt.d);
+      devPx = cell * ps * DPR;
+      if (typeof innerWidth === 'number') {
+        const sx = wt.a * f.x + wt.c * y + wt.tx;
+        const sy = wt.b * f.x + wt.d * y + wt.ty;
+        const r = cell * ps * 0.6 + 160;
+        on = !(sx < -r || sy < -r || sx > innerWidth + r || sy > innerHeight + r) && ps > 1e-4;
+      }
+    } else devPx = this.guess * UNIT;
+
+    // Off screen: keep the clocks running and skip the drawing; after a while give the cell back.
+    if (!on) {
+      this.offFor += f.dt;
+      if (this.offFor > RELEASE_AFTER) this.release();
+      this.sprite.visible = false;
+      return true;
     }
-    this.drawn = true;
+    this.offFor = 0;
+    // Bigger on screen: a bigger cell at once. Smaller: only once it is well under (no flip-flopping).
+    const want = unitsFor(devPx);
+    if (!this.slot || want > this.slot.units || want * 4 <= this.slot.units) this.take(A, want);
+    if (!this.slot) {
+      this.sprite.visible = false;
+      return false;
+    }
+    const S = this.slot.units * UNIT;
+    // Place the sprite: the cell is `cell` parent units across; undo the parent's turn squash.
+    const sc = cell / S;
+    const flip = f.flip ?? 1;
+    const fx = Math.abs(flip) < 0.05 ? 0.05 * (flip < 0 ? -1 : 1) : flip;
+    this.sprite.scale.set(sc / fx, sc);
+    this.sprite.position.set(f.x, y);
+    this.sprite.visible = true;
+
     m.pose(a, this.clipT, b, this.prevT, w);
     const px = this.slot.x * UNIT;
     const py = A.canvas.height - this.slot.y * UNIT - S;
@@ -852,7 +913,8 @@ export class Creature3D {
     // Ink outline, lit surfaces, then the see-through parts (jelly, glass) on top.
     gl.cullFace(gl.FRONT);
     gl.uniform1f(L.uMode, 1);
-    gl.uniform1f(L.uOutline, S >= 256 ? 1.8 : S >= 128 ? 1.4 : 1.0);
+    // About 1.2 device px for small ones up to 3 for a hunter filling the screen, whatever the cell.
+    gl.uniform1f(L.uOutline, Math.min(3, 1.2 + devPx / 450) * (S / Math.max(16, devPx)));
     this.draw(gl, A, m, (p) => p.outline);
     gl.cullFace(gl.BACK);
     gl.uniform1f(L.uOutline, 0);
@@ -910,9 +972,7 @@ export class Creature3D {
 
   destroy(): void {
     this.dead = true;
-    if (this.slot) atlasMaybe?.free(this.slot);
-    this.slot = null;
+    this.release();
     this.sprite.destroy();
-    this.texture?.destroy(false);
   }
 }
