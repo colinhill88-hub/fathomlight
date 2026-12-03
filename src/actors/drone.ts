@@ -5,6 +5,7 @@ import { BaseLayout, CELL, GRID_BASE, GRID_ROWS, GRID_X1, PIECES, pieceRect, Pla
 import type { PointLight } from '../world/scenery';
 import { clearLine, findPath, pathLength } from '../world/navgrid';
 import { getPropArt } from '../art/propArt';
+import { Vehicle3D } from './vehicle3d';
 
 /**
  * The build drone, "KD-1" (milestone 3 follow-up, Colin's idea; made
@@ -229,6 +230,7 @@ export class Drone {
   private look = { x: 0, y: 0 };
   private ant = { a: 0, v: 0 };
   private body = new Container();
+  private model3d: Vehicle3D | null = null;
   private armUpper = new Container();
   private armFore = new Container();
   private antenna = new Graphics();
@@ -346,6 +348,8 @@ export class Drone {
       this.body.addChild(this.antenna, this.armUpper, this.pouchG, this.cradleG, buildBody(), this.fanL, this.fanR, buildGlass());
     }
     this.view.addChild(this.wakeG, this.body);
+    this.model3d = Vehicle3D.forKD1();
+    if (this.model3d) this.view.addChild(this.model3d.sprite);
 
     // Old cable tangled round it in the wreck (gone once it is freed).
     rand = mulberry32(WORLD_SEED ^ 0x7a961e);
@@ -940,6 +944,22 @@ export class Drone {
     this.body.scale.set(this.faceAnim, 1);
     this.body.rotation = this.rot * this.face + h.spin * this.face;
     this.antenna.rotation = Math.max(-0.8, Math.min(0.8, this.ant.a + (running ? Math.sin(this.time * 1.7) * 0.05 : -0.3)));
+    if (this.model3d?.ready) {
+      this.body.visible = false;
+      this.eye.visible = false;
+      this.smile.visible = false;
+      this.tip.visible = false;
+      this.model3d.sprite.visible = true;
+      this.model3d.render(1 / 60, {
+        face: this.faceAnim,
+        pitch: this.rot * this.face + h.spin * this.face,
+        size: 62,
+        time: this.time,
+      });
+    } else if (this.model3d) {
+      this.model3d.sprite.visible = false;
+      this.body.visible = true;
+    }
   }
 
   private burst(x: number, y: number, n: number): void {

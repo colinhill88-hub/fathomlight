@@ -4,6 +4,7 @@ import { groundY, isSolid, WORLD_W, WORLD_X0 } from '../world/terrain';
 import type { Light } from '../fx/lighting';
 import type { SubModule } from '../game/state';
 import { getPropArt } from '../art/propArt';
+import { Vehicle3D } from './vehicle3d';
 
 /**
  * The submersible KS-1 (milestone 6), drawn with code and driven like a
@@ -213,6 +214,8 @@ export class Sub {
   private breachCooldown = 0;
 
   private body = new Container();
+  private model3d: Vehicle3D | null = null;
+  private activeMods = new Set<string>();
   private eBody = new Container();
   private gBody = new Container();
   private faceAnim = 1;
@@ -399,6 +402,8 @@ export class Sub {
     this.drawDamage();
     this.body.addChild(this.frameMask);
     this.view.addChild(this.scaffold);
+    this.model3d = Vehicle3D.forKS1();
+    if (this.model3d) this.view.addChild(this.model3d.sprite);
     this.eBody.addChild(this.navLens, this.tailLamp, this.screen, this.portLit, this.lightsE, this.seam, this.nozzle, this.sideLine, this.finEdge, this.exhaust);
     this.gBody.addChild(this.navHalo, this.tailHalo, this.screenGlow, this.lightsGlow, this.seamGlow, this.sideGlow, this.finGlow, this.exhaustGlow);
     this.lights.push(this.lampLight, this.cabinLight, this.exhaustLight);
@@ -778,12 +783,24 @@ export class Sub {
     this.domeG.visible = this.domeE.visible = mods.includes('sdome');
     this.habitatG.visible = this.habitatE.visible = mods.includes('habitat');
     this.drillG.visible = mods.includes('drill');
+    // Sync 3D KS-1 modular parts (preserving Mod_Plating set by setLook).
+    const hadPlating = this.activeMods.has('Mod_Plating');
+    this.activeMods.clear();
+    if (hadPlating) this.activeMods.add('Mod_Plating');
+    const map: Record<SubModule, string> = {
+      cargo: 'Mod_Cargo', lights: 'Mod_Lights', grabber: 'Mod_Grabber',
+      booster: 'Mod_Booster', sdome: 'Mod_SDome', tractor: 'Mod_Tractor',
+      ballast: 'Mod_Ballast', habitat: 'Mod_Habitat', drill: 'Mod_Drill',
+    };
+    for (const m of mods) this.activeMods.add(map[m]);
   }
 
   /** After milestone 12: hull tiers that show on the hull: brass depth plating, then the Choir's pale stone after contact. */
   setLook(plating: boolean, choir: boolean): void {
     this.platingG.visible = plating;
     this.choirG.visible = this.choirE.visible = choir;
+    if (plating) this.activeMods.add('Mod_Plating');
+    else this.activeMods.delete('Mod_Plating');
   }
 
   /** The drill bit spins while drilling. */
@@ -1381,6 +1398,39 @@ export class Sub {
     const blink = (this.time % 2) < 0.2 ? 1 : 0.15;
     this.tailLamp.alpha = frame === null ? blink : 0;
     this.tailHalo.alpha = frame === null ? blink : 0;
+
+    // Live 3D KS-1 (.glb) with all 10 modular upgrades (once built, not a bare welding scaffold).
+    if (this.model3d?.ready && frame === null) {
+      this.body.visible = false;
+      this.navLens.alpha = 0;
+      this.tailLamp.alpha = 0;
+      this.screen.alpha = 0;
+      this.portLit.alpha = 0;
+      this.sideLine.alpha = 0;
+      this.finEdge.alpha = 0;
+      this.nozzle.alpha = 0;
+      this.lightsE.alpha = 0;
+      this.domeE.alpha = 0;
+      this.boosterE.alpha = 0;
+      this.tractorE.alpha = 0;
+      this.habitatE.alpha = 0;
+      this.model3d.sprite.visible = true;
+      this.model3d.render(dt, {
+        face: this.faceAnim,
+        pitch: this.pitch,
+        size: 280,
+        time: this.time,
+        mods: this.activeMods,
+      });
+    } else if (this.model3d) {
+      this.model3d.sprite.visible = false;
+      this.body.visible = true;
+      this.lightsE.alpha = 1;
+      this.domeE.alpha = 1;
+      this.boosterE.alpha = 1;
+      this.tractorE.alpha = 1;
+      this.habitatE.alpha = 1;
+    }
 
     // Grabber arm: folded under the chin, or reaching for what it is working on.
     let tu = 2.85;

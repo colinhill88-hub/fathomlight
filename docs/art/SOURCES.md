@@ -425,3 +425,6 @@ Original procedural 3D character built via Python inside Blender 5.3 (`scripts/b
 | File | What | Tool | Date | Prompt (summary) | Edits |
 | --- | --- | --- | --- | --- | --- |
 | `src/art/kestrel/kestrel3d.glb` | Articulated 6-part 3D Kestrel diver (`Torso`, `Head`, `ArmL`, `ArmR`, `LegL`, `LegR`) | Blender 5.3 (`scripts/build_kestrel_blender.py`) | 2026-12-02 | Original vintage brass diving helmet with glowing amber porthole, seafoam-teal canvas suit, stitched leather harness & belt pouches, twin yellow tanks, terracotta gloves, brass-trimmed boots, and vintage flippers. | Exported as glTF 2.0 binary (`.glb`), editable source saved at `docs/art/kestrel3d.blend` |
+
+- `src/art/kd1/kd1_hd.glb` (`docs/art/kd1_hd.blend`, built by `scripts/build_kd1_hd.py`): Original procedural Blender 5.3 high-fidelity 3D model of KD-1 companion robot with baked AO vertex painting, glass dome, articulated camera eye, ducted fan thrusters, antenna & folding welding arm.
+- `src/art/ks1/ks1_hd.glb` (`docs/art/ks1_hd.blend`, built by `scripts/build_ks1_hd.py`): Original procedural Blender 5.3 high-fidelity 3D model of KS-1 submersible and all 10 modular upgrade parts (`Mod_Cargo`, `Mod_Lights`, `Mod_Grabber`, `Mod_Booster`, `Mod_SDome`, `Mod_Tractor`, `Mod_Ballast`, `Mod_Habitat`, `Mod_Drill`, `Mod_Plating`) with baked AO vertex painting & lime-tinted bubble canopy.
