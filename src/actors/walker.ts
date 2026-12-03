@@ -1887,8 +1887,8 @@ export class Walker {
       const shy = this.py + sxT * s + syT * c;
       arm.upper.position.set(shx, shy);
       // Swing angles measured from hanging straight down along the body, forward positive.
-      let sw = i === 0 ? 0.12 : -0.06;
-      let el = i === 0 ? 0.3 : 0.38;
+      let sw = i === 0 ? 0.03 : -0.03;
+      let el = i === 0 ? 0.08 : 0.10;
       let ikx = NaN;
       let iky = 0;
       if (mode === 'ground') {
@@ -1898,13 +1898,9 @@ export class Walker {
         const ph = Math.cos(this.phase * Math.PI * 2);
         const swing = (i === 0 ? -1 : 1) * A * ph;
         sw = sw * (1 - this.walkAmt) + swing + (0.06 + 0.1 * spr) * this.walkAmt;
-        el = el + (0.25 + 0.6 * run + 0.45 * spr) * this.walkAmt + Math.max(0, swing) * (0.4 + 0.3 * spr);
-        // Idle: the arms hang and move a little with the breath.
-        sw += (1 - this.walkAmt) * this.heave * 0.03;
-        if (this.chest && this.idleGesture > 0.001) {
-          sw += this.idleGesture * (i === 0 ? 0.73 : 0.32);
-          el += this.idleGesture * (i === 0 ? 0.54 : 0.23);
-        }
+        el = el + (0.28 + 0.6 * run + 0.45 * spr) * this.walkAmt + Math.max(0, swing) * (0.4 + 0.3 * spr);
+        // Idle: arms hang naturally down at his sides and breathe gently.
+        sw += (1 - this.walkAmt) * this.heave * 0.025;
         if (this.compact && this.brace > 0.08 && !this.gaitOn) {
           ikx = (i === 0 ? 23 : 29) - this.pull * 8;
           iky = (i === 0 ? -72 : -60) + this.pull * 10;

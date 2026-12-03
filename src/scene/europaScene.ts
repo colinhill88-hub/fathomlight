@@ -70,11 +70,12 @@ function softGlow(): Texture {
 }
 function softBeam(): Texture {
   beamTex ??= canvasTexture(256, 128, (c) => {
-    // Brightest at the lamp (left), fading along the beam; soft at the edges of the cone.
+    // Softly ramp in over the first 16px (no harsh vertical cutoff bar!), then fade smoothly along the cone.
     for (let x = 0; x < 256; x++) {
       const u = x / 255;
-      const half = 6 + u * 58;
-      const a = Math.pow(1 - u, 1.6);
+      const rampIn = Math.min(1, x / 16);
+      const half = 7 + u * 58;
+      const a = Math.pow(1 - u, 1.65) * rampIn * rampIn;
       const g = c.createLinearGradient(0, 64 - half, 0, 64 + half);
       g.addColorStop(0, 'rgba(255,255,255,0)');
       g.addColorStop(0.5, `rgba(255,255,255,${a})`);
@@ -710,11 +711,18 @@ export class EuropaScene {
       if (fg) this.zoneFront.addChildAt((z.fg = new Sprite(fg)), 0);
       this.zones.push(z);
     }
-    // Keep procedural Layer 1 distant silhouettes above z.bg, and Layer 2 midground silhouettes + life above z.mid!
+    // Keep distant flocks & foreground bokeh; hide procedural vector silhouettes where painted zone layers exist!
     this.zoneBack.addChild(this.euMid, this.euMidLife);
     this.zoneFront.addChild(this.euNearFg, this.euBokeh);
-    if (this.zones.some((z) => z.mid)) this.far.visible = false;
-    if (this.zones.some((z) => z.fg)) this.fg.visible = false;
+    if (this.zones.some((z) => z.bg)) this.euFar.visible = false;
+    if (this.zones.some((z) => z.mid)) {
+      this.far.visible = false;
+      this.euMid.visible = false;
+    }
+    if (this.zones.some((z) => z.fg)) {
+      this.fg.visible = false;
+      this.euNearFg.visible = false;
+    }
     // The floe field's sky, behind Jupiter, standing on the water line.
     if (T.floes_sky) {
       this.skyArt = new Sprite(T.floes_sky);
@@ -749,12 +757,22 @@ export class EuropaScene {
       sp.position.set(x, top - 18);
       this.objects.addChildAt(sp, this.objects.getChildIndex(this.habG) + 1);
       const hl = this.habLights.clear();
-      for (const rx of [-0.17, 0.17]) {
-        const py = top - 18 + h * 0.43;
-        hl.circle(x + rx * w, py, 24).fill({ color: AMBER, alpha: 0.35 });
-        hl.circle(x + rx * w, py, 64).fill({ color: AMBER, alpha: 0.1 });
+      hl.removeChildren().forEach((c) => c.destroy());
+      const addHabGlow = (gx: number, gy: number, sx: number, sy: number, alpha: number) => {
+        const gs = new Sprite(softGlow());
+        gs.anchor.set(0.5);
+        gs.position.set(gx, gy);
+        gs.scale.set(sx / 128, sy / 128);
+        gs.tint = AMBER;
+        gs.alpha = alpha;
+        hl.addChild(gs);
+      };
+      // Soft radial glow dead-center on both painted portholes + soft spill below the moonpool hatch (no hard circles!)
+      for (const rx of [-0.155, 0.165]) {
+        const py = top - 18 + h * 0.56;
+        addHabGlow(x + rx * w, py, 96, 96, 0.42);
       }
-      hl.ellipse(x, top - 18 + h + 30, 120, 60).fill({ color: AMBER, alpha: 0.07 });
+      addHabGlow(x, top - 18 + h * 0.96, 210, 120, 0.22);
     }
     // Glyph pillars.
     GLYPHS.forEach((gl, i) => {
@@ -1823,7 +1841,7 @@ export class EuropaScene {
     save: SaveData,
     cam: { x: number; y: number; zoom: number },
     screen: { w: number; h: number },
-    diver: { x: number; y: number; vx?: number; vy?: number; facing: number; lampOn: boolean },
+    diver: { x: number; y: number; vx?: number; vy?: number; lampX?: number; lampY?: number; facing: number; lampOn: boolean },
     ray: RayLook | null = null,
     gland = false,
   ): void {
@@ -2068,13 +2086,13 @@ export class EuropaScene {
       sp.circle(dx, dy + 12, 22).fill({ color: AMBER, alpha: 0.3 });
     }
 
-    // Kestrel's lamp: smoothly aimed along his swim angle, with a soft halo around him.
+    // Kestrel's lamp: anchored directly to Kestrel's actual helmet lamp position & aimed smoothly along his swim angle.
     const f = diver.facing;
     const targetLamp = Math.max(-0.62, Math.min(0.62, Math.atan2(diver.vy ?? 0, Math.max(90, Math.abs(diver.vx ?? 0)))));
     this.lampAngle += (targetLamp - this.lampAngle) * Math.min(1, dt * 6.5);
     const beamLen = gland ? 900 : 560;
-    const lampX = diver.x + f * 18;
-    const lampY = diver.y - 26;
+    const lampX = diver.lampX ?? (diver.x + f * 24);
+    const lampY = diver.lampY ?? (diver.y - 6);
     this.beam.visible = this.halo.visible = diver.lampOn;
     this.beam.position.set(lampX, lampY);
     this.beam.scale.set((f * beamLen) / 256, (gland ? 560 : 380) / 128);
@@ -2082,11 +2100,11 @@ export class EuropaScene {
     this.beam.alpha = 0.36;
     this.beam.tint = gland ? 0xd8fff4 : 0xf6efd8;
     if (gland) this.beam.visible = true;
-    this.halo.position.set(diver.x, diver.y - 12);
-    this.halo.scale.set(380 / 128);
+    this.halo.position.set(lampX, lampY);
+    this.halo.scale.set(320 / 128);
     this.halo.alpha = 0.16;
-    this.aura.position.set(diver.x, diver.y - 12);
-    this.aura.scale.set(220 / 128);
+    this.aura.position.set(diver.x, diver.y);
+    this.aura.scale.set(210 / 128);
     this.aura.alpha = 0.12;
 
     // Drifting ice motes that sparkle brightly whenever they pass through Kestrel's aimed headlamp cone!

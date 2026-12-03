@@ -7005,12 +7005,13 @@ async function boot(): Promise<void> {
       wake.update(dt, time);
     }
     const gland = ray.riding && hasRayGear(save, 'gland');
+    const euLamp = diver.lampPose();
     europaScene.update(
       dt,
       save,
       { x: camX, y: camY, zoom },
       { w: cssW, h: cssH },
-      { x: diver.x, y: diver.y, vx: diver.vx, vy: diver.vy, facing: diver.facing, lampOn: diver.lampOn },
+      { x: diver.x, y: diver.y, vx: diver.vx, vy: diver.vy, lampX: euLamp.x, lampY: euLamp.y, facing: diver.facing, lampOn: diver.lampOn },
       { x: ray.x, y: ray.y, facing: rayRt.facing, pitch: rayRt.pitch, effort: rayRt.effort, gear: ray.gear },
       gland,
     );
