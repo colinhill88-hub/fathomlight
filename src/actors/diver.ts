@@ -2,7 +2,7 @@ import type { SpeciesId } from '../game/state';
 import { Container, Graphics, Point, Sprite, Text, type Texture } from 'pixi.js';
 import { isSolid } from '../world/terrain';
 import { mulberry32 } from '../rng';
-import { BREATH_OUT, Glance, Spring, approach, batchAll, breathShape } from './animkit';
+import { BREATH_OUT, Glance, Spring, approach, batchAll, breathShape, clamp } from './animkit';
 import type { Walker } from './walker';
 import { MAG, floorBetween, magClamp, magStep, type MagBody, type MagResult } from '../game/magboots';
 import { KestrelExpression, kestrelFin, kestrelHand, kestrelHelmet, kestrelLimb, kestrelTorso } from './kestrelArt';
@@ -1212,6 +1212,8 @@ export class Diver {
     return this.pitchS.x;
   }
   private kick = 0;
+  private scubaKick = 0;
+  private scubaArm = 0;
   private time = 0;
   private boostTime = 0;
   private boostCooldown = 0;
@@ -2235,38 +2237,40 @@ export class Diver {
       this.lens.alpha = 0;
       this.lensGlow.alpha = 0;
       this.model3d.sprite.visible = true;
-      // Normal swimming uses a calm, realistic GTA-6-style scuba posture: arms stay relaxed and streamlined
-      // down by his sides with softly bent elbows + gentle lateral 3D scull (never up by his head!),
-      // while weighty flutter-kicks drive propulsion. Working/digging/scanning/breaching keep the 2D rig's action pose!
+      // Normal swimming uses a calm, realistic GTA-6-style scuba posture: arms stay relaxed down by his sides
+      // and bob/flow gently with his motion (with natural elbow/wrist water-drag lag and vertical velocity inertia),
+      // while a smoothly integrated, weighty flutter-kick drives propulsion (never twitching when speed changes!).
       const flex = this.chestFlex.x;
       const useScubaSwim = !this.working && !this.breaching && this.visualAction === 'free';
       const spd = Math.hypot(this.vx, this.vy);
-      const sw = Math.min(1, spd / 210);
-      const k = this.time * (2.5 + sw * 2.4);
-      const b = this.time * 1.55;
+      const sw = Math.min(1, spd / 220);
+      // Integrate phases over dt (never multiply time * varying speed, which causes wild flipper speedups!).
+      this.scubaKick += dt * (this.surfaced ? 2.1 : 1.35 + sw * 2.15);
+      this.scubaArm += dt * (this.surfaced ? 1.8 : 1.25 + sw * 1.15);
+      const k = this.scubaKick;
+      const b = this.scubaArm;
+      // Subtle underwater inertia: diving down lets arms trail slightly up, climbing up lets them trail slightly down.
+      const velBob = clamp(-this.vy * 0.0013, -0.22, 0.22);
       const side = (leg: Leg, arm: Arm, isNear: boolean): Kestrel3DSide => {
         if (useScubaSwim) {
           const legPhase = isNear ? 0 : Math.PI;
-          const armPhase = isNear ? 0 : Math.PI * 0.85;
+          const armPhase = isNear ? 0 : Math.PI * 0.82;
           // Calm, weighty scuba flutter-kick from hips -> knees -> toe-pointed flippers
-          const kickAmp = this.surfaced ? 0.25 : 0.13 + sw * 0.30;
-          const hip = Math.sin(k + legPhase) * kickAmp + 0.08 * (1 - sw);
+          const kickAmp = this.surfaced ? 0.24 : 0.10 + sw * 0.28;
+          const hip = Math.sin(k + legPhase) * kickAmp + 0.06 * (1 - sw);
           const kneeWave = 0.5 + 0.5 * Math.sin(k + legPhase - 0.85);
-          const knee = (this.surfaced ? 0.26 : 0.28) * (1 - sw) + (0.08 + kneeWave * kneeWave * (0.38 + sw * 0.20)) * sw;
-          const whip = Math.sin(k + legPhase - 1.45) * (0.20 + sw * 0.34);
+          const knee = (this.surfaced ? 0.24 : 0.22) * (1 - sw) + (0.06 + kneeWave * kneeWave * (0.34 + sw * 0.20)) * sw;
+          const whip = Math.sin(k + legPhase - 1.45) * (0.14 + sw * 0.30);
           const ankle = 0.42 + whip * 0.42;
-          const fin = 0.32 + whip * 0.58;
-          // Relaxed GTA-6 scuba arms: kept streamlined down by his sides/hips (never raised up by his head!)
-          const sweep = Math.max(0, Math.sin(b));
-          const hoverSh = 0.06 + Math.sin(this.time * 1.45 + armPhase) * 0.12;
-          const swimSh = 0.10 + Math.sin(b) * 0.14; // stays neatly down along his sides & hips (+0.0..+0.24)
-          const shoulder = this.surfaced ? 0.06 + Math.sin(this.time * 2.0 + armPhase) * 0.14 : hoverSh * (1 - sw) + swimSh * sw;
-          const hoverEl = -0.34 - Math.sin(this.time * 1.45 + armPhase - 0.5) * 0.10;
-          const swimEl = -0.26 - 0.16 * (0.5 + 0.5 * Math.sin(b - 0.5)); // soft relaxed elbow bend by his waist
-          const elbow = this.surfaced ? -0.44 : hoverEl * (1 - sw) + swimEl * sw;
-          const flare = this.surfaced ? 0.26 + Math.sin(this.time * 2.0 + armPhase) * 0.10 : (0.16 + Math.sin(this.time * 1.45 + armPhase) * 0.08) * (1 - sw) + (0.12 + 0.26 * sweep) * sw;
-          const twist = sw * 0.18 * sweep;
-          return { hip, knee, ankle, fin, shoulder, elbow, wrist: -0.06, flare, twist };
+          const fin = 0.30 + whip * 0.56;
+          // Natural, buoyant, gently bobbing scuba arms down by his sides with cascading shoulder -> elbow -> wrist drag!
+          const bobAmp = this.surfaced ? 0.18 : 0.14 + sw * 0.10;
+          const shoulder = 0.12 + Math.sin(b + armPhase) * bobAmp + velBob;
+          const elbow = (this.surfaced ? -0.44 : -0.30) - Math.sin(b + armPhase - 0.75) * (0.14 + sw * 0.12) + velBob * 0.4;
+          const wrist = -0.06 - Math.sin(b + armPhase - 1.35) * (0.12 + sw * 0.10);
+          const flare = (this.surfaced ? 0.24 : 0.14) + (0.5 + 0.5 * Math.sin(b + armPhase - 0.45)) * (0.12 + sw * 0.18);
+          const twist = Math.sin(b + armPhase - 0.3) * (0.10 + sw * 0.12);
+          return { hip, knee, ankle, fin, shoulder, elbow, wrist, flare, twist };
         }
         const foot = Math.PI / 2 + leg.fin.rotation; // 0 in 2D = blade in line with the shin (toes pointed)
         return {
