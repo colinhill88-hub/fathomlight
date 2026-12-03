@@ -2261,7 +2261,7 @@ async function boot(): Promise<void> {
       resetting = true;
     },
     panelOpen: () =>
-      intro.active || build.active || care.active || sanctuary.active || dockUI.active || station.active || hatchPanel.active || contact.active || zoneMap.open || hud.reading || rates.open || fieldKit.open || exchangePanel.open || petrelPanel.open || resonatorBar.open || !settingsPanel.hidden || !logPanel.hidden,
+      intro.active || build.active || care.active || sanctuary.active || dockUI.active || station.active || hatchPanel.active || contact.active || zoneMap.open || hud.reading || rates.open || fieldKit.open || exchangePanel.open || petrelPanel.open || europaPanel.open || coldTankView.active || resonatorBar.open || !settingsPanel.hidden || !logPanel.hidden,
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !logPanel.hidden) document.getElementById('log-btn')!.click();
@@ -6893,15 +6893,15 @@ async function boot(): Promise<void> {
         save.tips.push('eu-current');
         hud.toast('The current pours out of the passage, freezing. Your ray turns back: it won’t carry you through without air for you.', 'warn');
       }
-      // Kestrel sits mounted on the Floe Ray's back/saddle, leaning into its glide!
+      // Kestrel sits rock-solid on the Floe Ray's back/saddle (positioned BEFORE diver.update so there is zero 1-frame lag!).
       diver.ridingRay = true;
       diver.visualAction = 'free';
-      diver.update(dt, 0, 0, false, inControl && s.lamp, false);
       diver.setFacing(rayRt.facing);
       diver.x = ray.x - rayRt.facing * 6;
       diver.y = ray.y - 26;
       diver.vx = rayRt.vx;
       diver.vy = rayRt.vy;
+      diver.update(dt, 0, 0, false, inControl && s.lamp, false);
     } else {
       diver.ridingRay = false;
       diver.load = bagLoad(save);

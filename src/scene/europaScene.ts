@@ -109,24 +109,14 @@ const WARM_GRAD = new FillGradient({
   ],
   textureSpace: 'local',
 });
-const SHAFT_GRAD = new FillGradient({
-  type: 'linear',
-  start: { x: 0, y: 0 },
-  end: { x: 0, y: 1 },
-  colorStops: [
-    { offset: 0, color: 'rgba(168, 220, 240, 0.08)' },
-    { offset: 0.6, color: 'rgba(168, 220, 240, 0.03)' },
-    { offset: 1, color: 'rgba(168, 220, 240, 0)' },
-  ],
-  textureSpace: 'local',
-});
 const SURFACE_GLOW = new FillGradient({
   type: 'linear',
   start: { x: 0, y: 0 },
   end: { x: 0, y: 1 },
   colorStops: [
-    { offset: 0, color: 0x6a90a8 },
-    { offset: 1, color: 0x0d2433 },
+    { offset: 0, color: 'rgba(106, 144, 168, 0.55)' },
+    { offset: 0.65, color: 'rgba(60, 102, 128, 0.16)' },
+    { offset: 1, color: 'rgba(13, 36, 51, 0)' },
   ],
   textureSpace: 'local',
 });
@@ -460,6 +450,8 @@ export class EuropaScene {
   private readonly euNearFg = new Container();
   private readonly euBokeh = new Graphics();
   private readonly waterFx = new Graphics();
+  private readonly shaftPool: Sprite[] = [];
+  private readonly shaftLayer = new Container();
   private readonly wakeFx = new Graphics();
   private readonly causticFx = new Graphics();
   private readonly wakeTrail: { x: number; y: number; vx: number; vy: number; age: number; r: number }[] = [];
@@ -491,7 +483,8 @@ export class EuropaScene {
 
   constructor() {
     this.light.blendMode = 'add';
-    this.world.addChild(this.sky, this.jupiter, this.surfaceGlow, this.far, this.terrain, this.causticFx, this.objects, this.spotLayer, this.modules, this.wakeFx, this.actors, this.waterFx, this.fg, this.light, this.dust);
+    this.world.addChild(this.sky, this.jupiter, this.surfaceGlow, this.far, this.terrain, this.causticFx, this.shaftLayer, this.objects, this.spotLayer, this.modules, this.wakeFx, this.actors, this.waterFx, this.fg, this.light, this.dust);
+    this.shaftLayer.blendMode = 'add';
     this.view.addChild(this.bg, this.zoneBack, this.world, this.zoneFront);
     this.euFar.filters = [new BlurFilter({ strength: 1.15, quality: 2 })];
     this.zoneBack.addChild(this.euFar, this.euMid, this.euMidLife);
@@ -780,8 +773,8 @@ export class EuropaScene {
       this.jupiter.addChild(j);
     }
     if (T.blackwater) {
-      this.blackSpecks = new TilingSprite({ texture: T.blackwater, width: ABYSS.x1 - ABYSS.x0 - 200, height: ABYSS.blackBottom - ABYSS.blackTop + 200 });
-      this.blackSpecks.position.set(ABYSS.x0 + 100, ABYSS.blackTop - 100);
+      this.blackSpecks = new TilingSprite({ texture: T.blackwater, width: ABYSS.x1 - ABYSS.x0 + 240, height: ABYSS.blackBottom - ABYSS.blackTop + 200 });
+      this.blackSpecks.position.set(ABYSS.x0 - 120, ABYSS.blackTop - 100);
       this.blackSpecks.blendMode = 'add';
       this.blackSpecks.alpha = 0.6;
       this.world.addChildAt(this.blackSpecks, this.world.getChildIndex(this.blackWater) + 1);
@@ -818,20 +811,16 @@ export class EuropaScene {
       }
       addHabGlow(x, top - 18 + h * 0.96, 210, 120, 0.22);
     }
-    // Painted Layer 4 foreground ice-boulder & crystal ridge framing the bottom edge!
+    // Painted midground ice-boulder & crystal ridge layered cleanly BEHIND Kestrel & the seabed!
     if (T.fg_ice_ridge && !this.fgRidge) {
       const ridge = new TilingSprite({
         texture: T.fg_ice_ridge,
-        width: EUROPA_W * 1.42 + 2400,
-        height: 290,
+        width: 2400,
+        height: 260,
       });
-      ridge.tileScale.set(290 / Math.max(1, T.fg_ice_ridge.height));
-      ridge.alpha = 0.88;
-      ridge.position.set(-1000, 680);
+      ridge.alpha = 0.78;
       this.fgRidge = ridge;
-      this.euNearFg.removeChildren().forEach((ch) => ch.destroy());
-      this.euNearFg.addChild(ridge);
-      this.euNearFg.visible = true;
+      this.zoneBack.addChild(ridge);
     }
     // Glyph pillars.
     GLYPHS.forEach((gl, i) => {
@@ -1259,6 +1248,15 @@ export class EuropaScene {
       if (vis) fl.g.position.set(x, y);
     }
 
+    if (this.fgRidge) {
+      const rh = Math.round(screen.h * 0.36);
+      const sc = rh / Math.max(1, this.fgRidge.texture.height);
+      this.fgRidge.width = screen.w + 4;
+      this.fgRidge.height = rh;
+      this.fgRidge.tileScale.set(sc);
+      this.fgRidge.tilePosition.x = -camCX * 0.52 * z;
+      this.fgRidge.position.set(-2, screen.h - rh + 2);
+    }
     const fz = z * 1.24;
     this.euNearFg.scale.set(fz);
     this.euNearFg.position.set(screen.w * 0.5 - camCX * 1.38 * fz, screen.h * 0.5 - camCY * 1.08 * fz + 44 * z);
@@ -1282,6 +1280,8 @@ export class EuropaScene {
     const wf = this.waterFx.clear();
     const viewX0 = cam.x - 80;
     const viewX1 = cam.x + vw + 80;
+    for (const sp of this.shaftPool) sp.visible = false;
+    let shaftIdx = 0;
     if (cam.y < 520) {
       const spans: [number, number][] = [[FLOE_X0 - 40, FLOE_X1 + 40]];
       if (ceilY(SKYLIGHT.x) < 0) spans.push([SKYLIGHT.x - SKYLIGHT.half, SKYLIGHT.x + SKYLIGHT.half]);
@@ -1291,12 +1291,31 @@ export class EuropaScene {
         const x0 = Math.max(s0, viewX0);
         const x1 = Math.min(s1, viewX1);
         if (x1 <= x0) continue;
-        // 1) Swaying ice-filtered volumetric light shafts descending into Europa's open ocean (softly fading out at the bottom!)
-        const shaftStart = Math.floor(x0 / 160) * 160;
-        for (let sx = shaftStart; sx < x1; sx += 160) {
-          const sway = Math.sin(t * 0.45 + sx * 0.008) * 28;
-          const wTop = 36 + (Math.sin(sx * 0.023) * 0.5 + 0.5) * 42;
-          wf.poly([sx, 0, sx + wTop, 0, sx + wTop + 150 + sway, 540, sx + 85 + sway, 540]).fill(SHAFT_GRAD);
+        // 1) Organic, feathered volumetric light shafts (soft radial glow stretched & tilted — zero hard polygon edges!)
+        const startSlot = Math.floor(x0 / 230);
+        const endSlot = Math.ceil(x1 / 230);
+        for (let slot = startSlot; slot <= endSlot; slot++) {
+          const jitter = Math.sin(slot * 12.9898) * 78;
+          const sx = slot * 230 + jitter;
+          if (sx < s0 + 20 || sx > s1 - 20) continue;
+          let sp = this.shaftPool[shaftIdx];
+          if (!sp) {
+            sp = new Sprite(softGlow());
+            sp.anchor.set(0.5, 0.14);
+            this.shaftLayer.addChild(sp);
+            this.shaftPool.push(sp);
+          }
+          shaftIdx++;
+          const sway = Math.sin(t * 0.38 + slot * 1.73) * 0.045;
+          const wScale = (0.75 + 0.65 * (0.5 + 0.5 * Math.sin(slot * 4.17))) * 1.5;
+          const hScale = (2.8 + 1.4 * (0.5 + 0.5 * Math.cos(slot * 2.91))) * 1.35;
+          const pulse = 0.055 + 0.038 * Math.sin(t * 0.65 + slot * 2.13);
+          sp.visible = true;
+          sp.position.set(sx + Math.sin(t * 0.3 + slot) * 18, -10);
+          sp.rotation = -0.24 + sway + Math.sin(slot * 7.1) * 0.05;
+          sp.scale.set(wScale, hScale);
+          sp.tint = slot % 3 === 0 ? 0xd2e8f6 : 0x9cd4ea;
+          sp.alpha = pulse;
         }
         // 2) Slender 2.5D perspective liquid surface plane (calm flat distant horizon + live foreground ripples!)
         const step = 18;
@@ -1451,13 +1470,6 @@ export class EuropaScene {
         cf.ellipse(x + Math.sin(t * 1.3 + x * 0.03) * 10, fy - 4, 24 + wv * 18, 4.5).fill({ color: 0xaef0ff, alpha: (0.06 + wv * 0.12) * Math.exp(-Math.max(0, fy) / 1400) });
       }
     }
-    for (const fl of FLOES) {
-      if (this.brokenFloes.has(fl.id) || fl.x + fl.w < viewX0 || fl.x - fl.w > viewX1) continue;
-      for (let x = fl.x - fl.w * 0.42; x < fl.x + fl.w * 0.42; x += 44) {
-        const shimmer = 0.5 + 0.5 * Math.sin(x * 0.06 - t * 2.8);
-        cf.ellipse(x, fl.depth - 4, 18, 3.2).fill({ color: 0xc2f4ff, alpha: 0.08 + shimmer * 0.12 });
-      }
-    }
     // 3) Warm copper-amber geothermal shimmer around Warm Deep vents & Plume Fields
     for (const v of DEAD_VENTS) {
       if (v.x < viewX0 - 220 || v.x > viewX1 + 220) continue;
@@ -1560,8 +1572,15 @@ export class EuropaScene {
       if (f.thin && this.brokenFloes.has(f.id)) continue;
       const ft = f.thin ? A?.floe_thin : A?.floe;
       if (ft) {
-        // The painting's waterline sits on the water (half-way down a floe, a third on a thin sheet).
-        paint(ft, f.x, 0, f.w * 1.12, f.thin ? 0.36 : 0.5);
+        // Fit the painted iceberg's underwater keel right down to f.depth so rime crystals & collision align seamlessly!
+        const ay = f.thin ? 0.36 : 0.5;
+        const sp = new Sprite(ft);
+        sp.anchor.set(0.5, ay);
+        const sx = (f.w * 1.12) / Math.max(1, ft.width);
+        const sy = Math.max(sx, ((f.depth + 10) / (1 - ay)) / Math.max(1, ft.height));
+        sp.scale.set(sx, sy);
+        sp.position.set(f.x, 0);
+        g.addChild(sp);
         continue;
       }
       const x0 = f.x - f.w / 2;
@@ -1596,17 +1615,27 @@ export class EuropaScene {
       const strata = new TilingSprite({
         texture: A.seabed_tile,
         width: EUROPA_W + 1200,
-        height: ABYSS.floor + 1500,
+        height: ABYSS.floor + 1800,
       });
-      strata.position.set(-600, 320);
+      strata.position.set(-600, 0);
       strata.tileScale.set(0.85, 0.85);
       strata.mask = mask;
       g.addChild(mask, strata);
-      // Natural snowy-blue rime frost rim hugging the seabed contour so painted props & brine pools seat organically.
-      for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x) + 1).lineTo(x + STEP, floorY(x + STEP) + 1);
-      g.stroke({ color: 0x7ea8c0, width: 7, alpha: 0.42, cap: 'round' });
-      for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x) - 1).lineTo(x + STEP, floorY(x + STEP) - 1);
-      g.stroke({ color: 0xbfe2f2, width: 2.5, alpha: 0.48, cap: 'round' });
+      // Natural snowy-blue rime frost rim hugging ONLY the top seabed contour (skipping near-vertical cliff drops!).
+      for (let x = 0; x < EUROPA_W; x += STEP) {
+        const y0 = floorY(x);
+        const y1 = floorY(x + STEP);
+        if (Math.abs(y1 - y0) > 24) continue;
+        g.moveTo(x, y0 + 2).lineTo(x + STEP, y1 + 2);
+      }
+      g.stroke({ color: 0x6c96b0, width: 10, alpha: 0.52, cap: 'round' });
+      for (let x = 0; x < EUROPA_W; x += STEP) {
+        const y0 = floorY(x);
+        const y1 = floorY(x + STEP);
+        if (Math.abs(y1 - y0) > 24) continue;
+        g.moveTo(x, y0).lineTo(x + STEP, y1);
+      }
+      g.stroke({ color: 0xbce0f2, width: 4, alpha: 0.62, cap: 'round' });
     } else {
       for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x)).lineTo(x + STEP, floorY(x + STEP));
       g.stroke({ color: SILT_HI, width: 5, alpha: 0.8 });
@@ -1643,9 +1672,9 @@ export class EuropaScene {
     warm.alpha = 0.55;
     this.surfaceGlow.addChild(warm);
     const b = this.blackWater;
-    // Silky-smooth vertical gradients above and below the abyssal black-water core (zero horizontal banding!).
-    const bx = ABYSS.x0 + 100;
-    const bw = ABYSS.x1 - ABYSS.x0 - 200;
+    // Silky-smooth vertical gradients tucked behind the abyss cliffs (zero horizontal OR vertical edge lines!).
+    const bx = ABYSS.x0 - 120;
+    const bw = ABYSS.x1 - ABYSS.x0 + 240;
     const topFade = new FillGradient({
       type: 'linear',
       start: { x: 0, y: 0 },
