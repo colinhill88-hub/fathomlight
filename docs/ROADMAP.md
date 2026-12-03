@@ -1,5 +1,7 @@
 # Fathomlight roadmap
 
+**Europa visual follow-up implemented for review.** The Floe Ray’s glow gland obeys Lamp while ridden, cold-tank lighting is softer and the cursor ring is gone, and Linnea’s tail moves in the hab jar. See [Progress](../PROGRESS.md).
+
 **Automation follow-up implemented for review.** A full tank tray can ship new output on a powered conveyor if the destination accepts the material and has room. See the mixed tank output entry in [Progress](../PROGRESS.md).
 
 Nov 21, 2026 · planned with Colin after Phase 14 (reward moments, PR #36)
