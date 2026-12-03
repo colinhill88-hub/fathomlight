@@ -2,7 +2,6 @@ import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { HousingHull } from './housingHull';
 import type { Light } from '../fx/lighting';
 import type { EuropaArtKey } from '../art/europaArt';
-import { getCreatureArt } from '../art/creatureArt';
 import { materialFill } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
@@ -583,14 +582,14 @@ export class EuropaBaseHooks implements InteriorHooks {
         v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
       });
     }
-    // Live painted Linnea swimming gracefully inside her empty painted glass jar!
+    // Live painted Linnea (full-body axolotl) swimming gracefully inside her transparent glass jar!
     if (this.jarBox) {
-      const lTex = getCreatureArt().linnea;
+      const lTex = europaArt()?.europa.linnea_full;
       if (lTex) {
         if (!this.linneaSprite || this.linneaSprite.destroyed) {
           const sp = new Sprite(lTex);
           sp.anchor.set(0.5);
-          const sc = 68 / Math.max(1, lTex.width);
+          const sc = 48 / Math.max(1, lTex.width);
           sp.scale.set(sc);
           this.swimmers.addChild(sp);
           this.linneaSprite = sp;
@@ -598,10 +597,10 @@ export class EuropaBaseHooks implements InteriorHooks {
         const { x: jx, y: jy, rx, ry } = this.jarBox;
         const ph = time * 0.65;
         const dx = Math.sin(ph) * rx;
-        const dy = Math.sin(ph * 2.0) * ry + Math.cos(time * 1.7) * 3;
+        const dy = Math.sin(ph * 2.0) * ry + Math.cos(time * 1.7) * 2.5;
         const vx = Math.cos(ph) * rx;
         const vy = Math.cos(ph * 2.0) * ry * 2.0;
-        const baseSc = 68 / Math.max(1, lTex.width);
+        const baseSc = 48 / Math.max(1, lTex.width);
         const breath = 1 + Math.sin(time * 3.6) * 0.035;
         this.linneaSprite.position.set(jx + dx, jy + dy);
         this.linneaSprite.scale.set((vx >= 0 ? 1 : -1) * baseSc * breath, baseSc / breath);

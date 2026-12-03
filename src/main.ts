@@ -248,6 +248,7 @@ import {
   feedWarmTank,
   takeWarmTray,
   feedCalfOil,
+  BELL_AT,
   BEACON_AT,
   HOP_COST,
   hopPetrel,
@@ -6568,11 +6569,13 @@ async function boot(): Promise<void> {
     }
     europaScene.actors.addChild(diver.view);
     europaScene.actors.addChild(bubbles.view);
+    europaScene.light.addChild(gearFx.emissive);
     const at = habSpawn();
     diver.x = at.x;
     diver.y = at.y;
     diver.vx = diver.vy = 0;
     diver.surfaced = false;
+    diver.ridingRay = false;
     if (diver.clamped) diver.setClamped(false);
     diver.lampOn = true;
     save.oxygen = maxOxygen(save);
@@ -6612,6 +6615,9 @@ async function boot(): Promise<void> {
     if (diverLitIndex >= 0) litCam.addChildAt(diver.view, Math.min(diverLitIndex, litCam.children.length));
     else litCam.addChild(diver.view);
     litCam.addChild(bubbles.view);
+    emissiveCam.addChildAt(gearFx.emissive, 0);
+    diver.ridingRay = false;
+    if (diver.clamped) diver.setClamped(false);
     if (wake) {
       wake.reset();
       emissiveCam.addChildAt(wake.view, 0);
@@ -6639,7 +6645,9 @@ async function boot(): Promise<void> {
     ray.riding = true;
     rayRt.calling = false;
     rayRt.vx = rayRt.vy = 0;
-    sound.clip();
+    if (diver.clamped) diver.setClamped(false);
+    diver.ridingRay = true;
+    sound.rayMount(true);
     if (!save.tips.includes('eu-ride')) {
       save.tips.push('eu-ride');
       hud.toast('Riding! Steer as you swim, Boost for speed. Board (or hold Collect) to slide off.', 'big');
@@ -6648,12 +6656,13 @@ async function boot(): Promise<void> {
   function dismountRay(): void {
     const ray = rayOf(save);
     ray.riding = false;
+    diver.ridingRay = false;
     diver.x = ray.x;
     diver.y = ray.y - 70;
     if (europaSolid(diver.x, diver.y)) diver.y = ray.y + 60;
     diver.vx = diver.vy = 0;
     rayRt.vx = rayRt.vy = 0;
-    sound.clip();
+    sound.rayMount(false);
   }
   /** The ice-breaker crest: rising fast into thin ice breaks it. */
   function rayRam(): void {
@@ -6884,19 +6893,41 @@ async function boot(): Promise<void> {
         save.tips.push('eu-current');
         hud.toast('The current pours out of the passage, freezing. Your ray turns back: it won’t carry you through without air for you.', 'warn');
       }
-      // Kestrel sits on its back (his own idle swim animation, held in place).
+      // Kestrel sits mounted on the Floe Ray's back/saddle, leaning into its glide!
+      diver.ridingRay = true;
+      diver.visualAction = 'free';
       diver.update(dt, 0, 0, false, inControl && s.lamp, false);
       diver.setFacing(rayRt.facing);
-      diver.x = ray.x - rayRt.facing * 10;
-      diver.y = ray.y - 52;
+      diver.x = ray.x - rayRt.facing * 6;
+      diver.y = ray.y - 26;
       diver.vx = rayRt.vx;
       diver.vy = rayRt.vy;
     } else {
+      diver.ridingRay = false;
       diver.load = bagLoad(save);
-      const euSlip = inSlipstream() ? 1.22 : 1;
-      diver.update(dt, inControl ? s.moveX * euSlip : 0, inControl ? s.moveY * euSlip : 0, inControl && s.boost && save.kit.thruster > 0, inControl && s.lamp, inControl && !s.collect && !s.scan);
+      if (redesigned) {
+        diver.visualAction = !inControl || input.suspended || s.collect || s.board || s.flare
+          ? 'busy' : s.scan ? 'scan' : 'free';
+      }
+      // Mag-boots on Europa: clamp onto the seabed and walk!
+      const euBootsOwned = hasGear(save, 'boots');
+      if (diver.clamped && !euBootsOwned) diver.setClamped(false);
+      if (s.boots && inControl && !input.suspended && euBootsOwned) {
+        diver.setClamped(!diver.clamped);
+        sound.magClamp(diver.clamped);
+      }
+      const inBellNow = EuropaScene.inBell(save, diver.x, diver.y);
+      const euWaterline = inBellNow ? BELL_AT.y + 42 : 0;
+      if (diver.clamped) {
+        const w = diver.walkFrame(dt, inControl ? s.moveX : 0, inControl && s.boost, inControl && s.lamp);
+        if (w.step) sound.magStep(Math.min(1, Math.abs(diver.vx) / 95));
+      } else {
+        const euSlip = inSlipstream() ? 1.22 : 1;
+        diver.update(dt, inControl ? s.moveX * euSlip : 0, inControl ? s.moveY * euSlip : 0, inControl && s.boost && save.kit.thruster > 0, inControl && s.lamp, inControl && !s.collect && !s.scan, euWaterline);
+        if (diver.splash > 0) europaScene.splash(diver.x, euWaterline, diver.splash);
+      }
       // Swimming alone, the passage's current carries Kestrel straight back out.
-      if (inPassage(diver.x)) {
+      if (inPassage(diver.x) && !diver.clamped) {
         const nx = diver.x - PASSAGE_CURRENT * 0.9 * dt;
         if (!europaSolid(nx, diver.y)) diver.x = nx;
         if (!save.tips.includes('eu-current-swim')) {
@@ -6905,6 +6936,19 @@ async function boot(): Promise<void> {
         }
       }
     }
+    // Flares & touch buttons on Europa: keep Mag-Boots and Flares usable here too!
+    if (s.flare && inControl && !input.suspended && !ray.riding && hasGear(save, 'flare')) {
+      const lp = diver.lampPose();
+      gearFx.fireFlare(lp.x, lp.y, diver.facing);
+      sound.flare();
+    }
+    gearFx.update(dt, time, [], null, zoom);
+    bootsBtn.hidden = ray.riding || !hasGear(save, 'boots');
+    if (bootsBtn.classList.contains('on') !== diver.clamped) {
+      bootsBtn.classList.toggle('on', diver.clamped);
+      bootsBtn.setAttribute('aria-pressed', String(diver.clamped));
+    }
+    flareBtn.hidden = ray.riding || !hasGear(save, 'flare');
     // First time out into the floe field.
     const at = ray.riding ? ray : diver;
     if (at.x > FLOE_X0 && !e.scans.includes('eu_floes')) {
@@ -7028,7 +7072,10 @@ async function boot(): Promise<void> {
     // Water swim animations on Europa: regulator/boost bubbles + fluid swimming slipstream wake & vortex eddies!
     motion?.advance(time);
     const [euBx, euBy] = diver.bubblePoint();
-    bubbles.update(dt, euBx, euBy, diver.vx, diver.vy, diver.takeBubbles());
+    bubbles.update(dt, euBx, euBy, diver.vx, diver.vy, diver.takeBubbles(), (x) => {
+      const c = ceilY(x);
+      return c === OPEN ? 0 : c;
+    });
     if (wake) {
       const wvx = ray.riding ? rayRt.vx : diver.vx;
       const wvy = ray.riding ? rayRt.vy : diver.vy;
@@ -7403,7 +7450,8 @@ async function boot(): Promise<void> {
       };
     if (act && act.key !== euHold.key) euHold = { key: act.key, progress: 0 };
     const gatheringNow = !!(act && inControl && s.collect && (ray.riding || Math.hypot(diver.vx, diver.vy) < 90));
-    diver.working = !ray.riding && gatheringNow && bestSpot && act?.key === `spot-${bestSpot.id}` ? { x: bestSpot.x, y: bestSpot.y } : null;
+    const isGatherSpot = !!(gatheringNow && bestSpot && act?.key === `spot-${bestSpot.id}`);
+    diver.working = !ray.riding && isGatherSpot && bestSpot ? { x: bestSpot.x, y: bestSpot.y } : null;
     if (gatheringNow && act) {
       euHold.progress += dt / act.seconds;
       if (euHold.progress >= 1) {
@@ -7460,7 +7508,7 @@ async function boot(): Promise<void> {
       lampOn: diver.lampOn,
       lowAir: Math.max(0, 1 - save.oxygen / Math.max(1, maxO2 * 0.25)),
       freeAir: breathing,
-      work: gatheringNow ? 'ore' : null,
+      work: isGatherSpot ? 'ore' : null,
       workX: at.x,
       workProgress: euHold.progress,
       indoors: null,

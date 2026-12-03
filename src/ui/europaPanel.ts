@@ -529,10 +529,17 @@ export class EuropaPanel {
           <div class="pw-recipe">${costText(save, fuel)}<button type="button" class="eu-btn" data-eu="home" ${canGo ? '' : 'disabled'}>Fuel up and fly home</button></div>
         </li>
       </ol>`;
-    // Only redraw when something changed, so a tap is never lost to a redraw under the finger.
+    // Only redraw when something changed, and preserve scroll position so live % ticks never jump back to top!
     if (html !== this.lastHtml) {
+      const prevStagesScroll = card.querySelector<HTMLElement>('.pw-stages')?.scrollTop ?? 0;
+      const prevCardScroll = card.scrollTop;
+      const prevElScroll = this.el.scrollTop;
       this.lastHtml = html;
       card.innerHTML = html;
+      const nextStages = card.querySelector<HTMLElement>('.pw-stages');
+      if (nextStages && prevStagesScroll > 0) nextStages.scrollTop = prevStagesScroll;
+      if (prevCardScroll > 0) card.scrollTop = prevCardScroll;
+      if (prevElScroll > 0) this.el.scrollTop = prevElScroll;
     }
   }
 }

@@ -1164,6 +1164,8 @@ export class Diver {
 
   /** True while treading water with the head above the surface. */
   surfaced = false;
+  /** True while mounted on the Floe Ray on Europa (seated forward, hands gripping the saddle/back). */
+  ridingRay = false;
   /** Seconds since breaking the surface (for the oxygen refill to start after the first breath). */
   surfaceTime = 0;
   /** Set for one frame: how hard (0..1) the diver hit the surface, or ducked back under. Read by main. */
@@ -2054,7 +2056,7 @@ export class Diver {
       this.surfaceTime = 0;
       const hit = Math.max(0, -this.vy) / 300;
       this.popStrength = Math.min(1, 0.3 + hit);
-      this.splash = hit > 0.12 ? Math.min(1, 0.3 + hit) : 0;
+      this.splash = Math.max(0.28, Math.min(1, 0.3 + hit));
       this.breathClock = 0.35; // first gasp straight away
       this.breaths = 0;
       if (this.splash > 0) this.visorDrops.alpha = 1;
@@ -2191,6 +2193,7 @@ export class Diver {
     if (this.breaching) targetPitch = Math.max(-1.26, Math.min(1.26, Math.atan2(this.vy, Math.abs(this.vx) + 15)));
     // Upright and treading water at the surface; the head tips back a little with each breath in.
     if (this.surfaced) targetPitch = -1.50 - this.heave * 0.08 + Math.sin(this.time * 1.4) * 0.04;
+    if (this.ridingRay) targetPitch = clamp(Math.atan2(this.vy, Math.max(120, Math.abs(this.vx))) * 0.55 - 0.58, -1.05, -0.2);
     if (this.working) targetPitch = Math.atan2(this.working.y - this.y, Math.abs(this.working.x - this.x) + 30) * 0.8;
     {
       // A slightly soft spring: the body settles with a hint of follow-through, never a snap.
@@ -2258,6 +2261,22 @@ export class Diver {
       // Subtle underwater inertia: diving down lets arms trail slightly up, climbing up lets them trail slightly down.
       const velBob = clamp(-this.vy * 0.0013, -0.22, 0.22);
       const side = (leg: Leg, arm: Arm, isNear: boolean): Kestrel3DSide => {
+        if (this.ridingRay) {
+          // Mounted on the Floe Ray: seated forward over its back, knees bent gripping the saddle,
+          // hands reaching forward/down onto the harness/fins, gently rocking with the ray's glide!
+          const rideBob = Math.sin(this.time * 3.2 + (isNear ? 0 : 0.4)) * 0.05;
+          return {
+            hip: -0.68 + rideBob * 0.4,
+            knee: 1.08 - rideBob * 0.3,
+            ankle: 0.42,
+            fin: 0.28 + Math.sin(this.time * 2.8 + (isNear ? 0 : Math.PI)) * 0.06,
+            shoulder: -0.92 + rideBob,
+            elbow: -0.42 - rideBob * 0.5,
+            wrist: 0.18,
+            flare: 0.26,
+            twist: 0.12,
+          };
+        }
         if (useScubaSwim) {
           const legPhase = isNear ? 0 : Math.PI;
           const armPhase = isNear ? 0 : Math.PI * 0.82;
@@ -2333,10 +2352,10 @@ export class Diver {
         lean: 0,
         spine: flex * 0.4,
         chest: flex * 0.6,
-        head: useScubaSwim ? (0.04 * tb + -0.26 * sw * (1 - tb)) : this.helmet.rotation - flex,
+        head: this.ridingRay ? -0.32 : useScubaSwim ? (0.04 * tb + -0.26 * sw * (1 - tb)) : this.helmet.rotation - flex,
         near: side(this.nearLeg, this.nearArm, true),
         far: side(this.farLeg, this.farArm, false),
-        treading: useScubaSwim ? tb : 0,
+        treading: !this.ridingRay && useScubaSwim ? tb : 0,
         time: this.time,
         kit: this.kit,
       });

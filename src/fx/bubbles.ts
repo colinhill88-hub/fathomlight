@@ -61,9 +61,10 @@ export class Bubbles {
    * breathed out this frame (Diver.takeBubbles: a burst at the start of each
    * breath out, then a short trickle, quicker when working hard).
    */
-  update(dt: number, emitX: number, emitY: number, diverVX: number, diverVY: number, out: number): void {
-    // Only breathe out bubbles underwater; at the surface the diver breathes air.
-    if (out > 0 && emitY > 8) for (let i = 0; i < out; i++) this.spawn(emitX, emitY - i * 4, diverVX, diverVY);
+  update(dt: number, emitX: number, emitY: number, diverVX: number, diverVY: number, out: number, ceilingAt?: (x: number) => number): void {
+    // Only breathe out bubbles underwater; at the surface (or under an ice ceiling) the diver breathes air.
+    const emitCeil = ceilingAt ? ceilingAt(emitX) : 0;
+    if (out > 0 && emitY > emitCeil + 8) for (let i = 0; i < out; i++) this.spawn(emitX, emitY - i * 4, diverVX, diverVY);
     for (const b of this.pool) {
       if (!b.alive) continue;
       const p = b.p;
@@ -75,7 +76,8 @@ export class Bubbles {
       b.size = Math.min(0.55, b.size + dt * 0.02);
       p.scaleX = b.size * (1 + Math.sin(b.phase * 1.3) * 0.08);
       p.scaleY = b.size * (1 - Math.sin(b.phase * 1.3) * 0.08);
-      if (p.y < 6) {
+      const ceil = ceilingAt ? ceilingAt(p.x) : 0;
+      if (p.y < ceil + 6) {
         b.alive = false;
         p.alpha = 0;
       }

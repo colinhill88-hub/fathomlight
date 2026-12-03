@@ -1119,6 +1119,21 @@ export class SoundDirector {
     audio.hiss({ t, dur: 0.45, gain: 0.14, freq: 500, to: 1600, q: 0.7, brown: true });
     audio.bubbles({ t, n: 14, spread: 0.5, gain: 0.05, low: 300, high: 1200 });
   }
+  /** Mounting or sliding off the Floe Ray on Europa: buoyant water glide + soft aquatic ray chirp. */
+  rayMount(mounting: boolean): void {
+    if (!audio.running) return;
+    const t = audio.now;
+    if (mounting) {
+      audio.hiss({ t, dur: 0.32, gain: 0.08, freq: 320, to: 780, q: 0.9, brown: true, send: 0.35 });
+      audio.tone({ t: t + 0.04, freq: 290, to: 440, dur: 0.28, attack: 0.04, gain: 0.06, type: 'sine', lp: 1200, send: 0.45 });
+      audio.tone({ t: t + 0.12, freq: 440, to: 587, dur: 0.24, attack: 0.03, gain: 0.045, type: 'triangle', lp: 1400, send: 0.5 });
+      audio.bubbles({ t: t + 0.02, n: 7, spread: 0.35, gain: 0.03, low: 360, high: 980 });
+    } else {
+      audio.hiss({ t, dur: 0.26, gain: 0.07, freq: 680, to: 260, q: 0.8, brown: true, send: 0.3 });
+      audio.tone({ t: t + 0.03, freq: 420, to: 260, dur: 0.26, attack: 0.03, gain: 0.05, type: 'sine', lp: 1000, send: 0.4 });
+      audio.bubbles({ t: t + 0.04, n: 8, spread: 0.32, gain: 0.035, low: 280, high: 880 });
+    }
+  }
   /**
    * The tractor beam drawing a material in. Phase 16: anticipation (a rising,
    * shimmering hum while it travels the beam), then the catch: a soft magnetic

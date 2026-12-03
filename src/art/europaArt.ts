@@ -23,7 +23,8 @@ export type EuropaArtKey =
   | 'supply_pod' | 'cold_tank' | 'kiln' | 'loom' | 'press' | 'garden' | 'crib' | 'pan'
   | 'base_corridor' | 'base_workshop' | 'base_greenhouse' | 'base_tankroom' | 'base_moonpool'
   | 'inside_hab' | 'inside_corridor' | 'inside_workshop' | 'inside_greenhouse' | 'inside_tankroom' | 'inside_moonpool'
-  | 'prop_console' | 'prop_bunk' | 'prop_hatch' | 'prop_jar' | 'prop_jar_empty'
+  | 'prop_console' | 'prop_bunk' | 'prop_hatch' | 'prop_jar' | 'prop_jar_empty' | 'linnea_full'
+  | 'seabed_tile' | 'fg_ice_ridge'
   // Biome 4, the crystal caverns (Nov 29, 2026).
   | 'caverns_bg' | 'caverns_mid' | 'caverns_fg' | 'bellwing' | 'bellwing_glow' | 'shard' | 'song_crystal' | 'song_seal' | 'resonator'
   // Biome 5, the plume fields (Nov 29, 2026).
@@ -56,7 +57,7 @@ let loaded: EuropaArt | null = null;
 /** Europa parts exported on white that need runtime 4-corner white cutout & tight crop (keeping pale ice/frost intact). */
 const KEY_WHITE_EUROPA = new Set<string>([
   'floe_ray_body', 'floe_ray_wing', 'floe_ray_tail', 'plume_vent',
-  'ice_anchor_column', 'ice_anchor_foot', 'base_connector', 'prop_jar_empty',
+  'ice_anchor_column', 'ice_anchor_foot', 'base_connector',
 ]);
 
 /**

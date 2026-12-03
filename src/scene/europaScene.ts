@@ -7,6 +7,7 @@ import { drawEel, drawSnail } from './ventLife';
 import { CavernsView, NOTE_COLOR } from './cavernsView';
 import { PlumesView } from './plumesView';
 import { mulberry32 } from '../rng';
+import { Vehicle3D } from '../actors/vehicle3d';
 import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
 
 /**
@@ -178,6 +179,8 @@ export class RayView {
     wingFar?: Sprite;
     tail?: Sprite;
   } | null = null;
+  private model3d: Vehicle3D | null = null;
+  private readonly activeMods = new Set<string>();
 
   /** Swap the code-drawn ray for the painted one. Every layer shares the ray's canvas, so they are all
    * anchored on the saddle's point on it (512, 148 of 768 × 384), which sits where the code saddle does. */
@@ -238,9 +241,13 @@ export class RayView {
     this.gearSig = '-';
   }
 
-  constructor() {
+  constructor(use3d = false) {
     this.view.addChild(this.wingFar, this.body, this.gearG, this.wingNear);
     this.glow.addChild(this.lights);
+    if (use3d) {
+      this.model3d = Vehicle3D.forFloeRay();
+      if (this.model3d) this.view.addChild(this.model3d.sprite);
+    }
     // The wings: one broad diamond seen a little from above, slate on top with a pale underside
     // showing along the lower edge. They flex (scale y) as it swims. The far half sits behind the body.
     const up = this.wingFar;
@@ -266,6 +273,31 @@ export class RayView {
   update(dt: number, look: RayLook): void {
     this.t += dt * (1.2 + look.effort * 2.4);
     const flap = Math.sin(this.t * 2.2);
+    if (this.model3d?.ready) {
+      for (const ch of this.view.children) ch.visible = ch === this.model3d.sprite;
+      this.glow.visible = false;
+      this.view.position.set(look.x, look.y);
+      this.view.scale.set(1, 1);
+      this.view.rotation = 0;
+      this.activeMods.clear();
+      const map: Record<string, string> = {
+        saddle: 'Mod_Saddle',
+        bladder: 'Mod_Bladder',
+        crest: 'Mod_Crest',
+        gland: 'Mod_Gland',
+        plating: 'Mod_Plating',
+      };
+      for (const g of look.gear) if (map[g]) this.activeMods.add(map[g]);
+      this.model3d.render(dt, {
+        face: look.facing,
+        pitch: -look.pitch * 0.35 + flap * 0.045,
+        size: Math.round(320 * (look.size ?? 1)),
+        time: this.t,
+        mods: this.activeMods,
+      });
+      return;
+    }
+    if (this.model3d) this.model3d.sprite.visible = false;
     // Wingbeats: the wings flex in turn, the near one a little more (it is closer to us).
     this.wingNear.scale.y = 0.55 + 0.45 * flap;
     this.wingFar.scale.y = 0.55 - 0.4 * flap;
@@ -313,7 +345,6 @@ export class RayView {
     const g = this.gearG.clear();
     const l = this.lights.clear();
     for (let k = 0; k < 6; k++) l.circle(80 - k * 22, 24 + k * 13, 2.6).fill({ color: GLOW_TEAL });
-    l.circle(0, 10, 90).fill({ color: GLOW_TEAL, alpha: 0.05 });
     if (gear.includes('saddle')) {
       g.roundRect(-30, -30, 60, 18, 8).fill({ color: 0xbfe0d4 }).stroke({ color: 0x5e7a6e, width: 1.6 });
       for (let x = -24; x <= 24; x += 8) g.moveTo(x, -30).lineTo(x + 4, -12).stroke({ color: 0x7fa898, width: 1.2 });
@@ -386,11 +417,15 @@ export class EuropaScene {
   private calfPos = { x: 0, y: 0, facing: 1 };
   private readonly modules = new Container();
   private readonly weldSpark = new Graphics();
+  /** Live 3D KD-1 robot accompanying Kestrel on Europa and physically welding base pieces. */
+  private kd13d: Vehicle3D | null = null;
+  private kd1Pos = { x: LANDER.x + 110, y: 280, facing: 1 };
+  private fgRidge: TilingSprite | null = null;
   private modSig = '';
   private brokenSig = '';
   private brokenFloes = new Set<string>();
-  /** Kestrel's floe ray, and two wild ones gliding in the floe field. */
-  readonly ray = new RayView();
+  /** Kestrel's floe ray (live 3D!), and two wild ones gliding in the floe field. */
+  readonly ray = new RayView(true);
   private readonly wildRays: { view: RayView; x: number; y: number; dir: number; phase: number }[] = [];
   private readonly krill: { x: number; y: number; phase: number; g: Graphics }[] = [];
   private readonly current = new Graphics();
@@ -505,8 +540,6 @@ export class EuropaScene {
       for (const spot of YOUNG_SPOTS) {
         const view = new Container();
         const code = new Graphics();
-        // A small body and a ring of light, so a young one is easy to spot.
-        code.circle(0, 0, 14).fill({ color: GLOW_WHITE, alpha: 0.12 });
         if (spot.species === 'moth') code.ellipse(0, 0, 9, 4).fill({ color: 0xe8f4fa }).ellipse(-6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 }).ellipse(6, -3, 5, 2).fill({ color: 0xffffff, alpha: 0.7 });
         else if (spot.species === 'bellwing') drawBellwing(code, 22);
         else if (spot.species === 'snail') drawSnail(code, 18);
@@ -569,7 +602,7 @@ export class EuropaScene {
       const sp = new Sprite(tex);
       sp.anchor.set(0.5);
       sp.scale.set((yv.spot.species === 'glasshorn' ? 46 : yv.spot.species === 'moth' ? 30 : yv.spot.species === 'bellwing' ? 28 : yv.spot.species === 'eel' ? 48 : yv.spot.species === 'snail' ? 24 : 16) / tex.width);
-      yv.code.clear().circle(0, 0, 18).fill({ color: GLOW_WHITE, alpha: 0.1 });
+      yv.code.clear();
       yv.view.addChild(sp);
     }
     this.tankSig = '-';
@@ -773,6 +806,21 @@ export class EuropaScene {
         addHabGlow(x + rx * w, py, 96, 96, 0.42);
       }
       addHabGlow(x, top - 18 + h * 0.96, 210, 120, 0.22);
+    }
+    // Painted Layer 4 foreground ice-boulder & crystal ridge framing the bottom edge!
+    if (T.fg_ice_ridge && !this.fgRidge) {
+      const ridge = new TilingSprite({
+        texture: T.fg_ice_ridge,
+        width: EUROPA_W * 1.42 + 2400,
+        height: 290,
+      });
+      ridge.tileScale.set(290 / Math.max(1, T.fg_ice_ridge.height));
+      ridge.alpha = 0.88;
+      ridge.position.set(-1000, 680);
+      this.fgRidge = ridge;
+      this.euNearFg.removeChildren().forEach((ch) => ch.destroy());
+      this.euNearFg.addChild(ridge);
+      this.euNearFg.visible = true;
     }
     // Glyph pillars.
     GLYPHS.forEach((gl, i) => {
@@ -1528,16 +1576,34 @@ export class EuropaScene {
       if (f.thin) for (let k = 0; k < 4; k++) g.moveTo(x0 + 30 + k * 70, f.depth * 0.7).lineTo(x0 + 50 + k * 70, 0).stroke({ color: 0xffffff, width: 1.2, alpha: 0.5 });
       else g.ellipse(f.x - f.w * 0.15, f.depth * 0.45, f.w * 0.22, f.depth * 0.18).fill({ color: ICE_HI, alpha: 0.12 });
     }
-    // The seabed: cold silt, with a lighter crust and pebbles.
+    // The seabed: painted icy basalt strata & snowy rime-ice crust when loaded, with code-drawn fallback.
     const floorPts: number[] = [-600, ABYSS.floor + 1500];
     for (let x = -600; x <= EUROPA_W + 600; x += STEP) floorPts.push(x, floorY(Math.max(0, Math.min(EUROPA_W, x))));
     floorPts.push(EUROPA_W + 600, ABYSS.floor + 1500);
     g.poly(floorPts).fill(SILT);
-    for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x)).lineTo(x + STEP, floorY(x + STEP));
-    g.stroke({ color: SILT_HI, width: 5, alpha: 0.8 });
-    for (let i = 0; i < 300; i++) {
-      const x = rand() * EUROPA_W;
-      g.ellipse(x, floorY(x) + 6 + rand() * 30, 3 + rand() * 7, 2 + rand() * 3).fill({ color: SILT_HI, alpha: 0.5 });
+    if (A?.seabed_tile) {
+      const mask = new Graphics().poly(floorPts).fill(0xffffff);
+      const strata = new TilingSprite({
+        texture: A.seabed_tile,
+        width: EUROPA_W + 1200,
+        height: ABYSS.floor + 1500,
+      });
+      strata.position.set(-600, 320);
+      strata.tileScale.set(0.85, 0.85);
+      strata.mask = mask;
+      g.addChild(mask, strata);
+      // Natural snowy-blue rime frost rim hugging the seabed contour so painted props & brine pools seat organically.
+      for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x) + 1).lineTo(x + STEP, floorY(x + STEP) + 1);
+      g.stroke({ color: 0x7ea8c0, width: 7, alpha: 0.42, cap: 'round' });
+      for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x) - 1).lineTo(x + STEP, floorY(x + STEP) - 1);
+      g.stroke({ color: 0xbfe2f2, width: 2.5, alpha: 0.48, cap: 'round' });
+    } else {
+      for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x)).lineTo(x + STEP, floorY(x + STEP));
+      g.stroke({ color: SILT_HI, width: 5, alpha: 0.8 });
+      for (let i = 0; i < 300; i++) {
+        const x = rand() * EUROPA_W;
+        g.ellipse(x, floorY(x) + 6 + rand() * 30, 3 + rand() * 7, 2 + rand() * 3).fill({ color: SILT_HI, alpha: 0.5 });
+      }
     }
     // The far shore of the floe field: ice rising out of the water.
     // Brine pools: a flat, glassy surface lying in the hollow.
@@ -1567,13 +1633,30 @@ export class EuropaScene {
     warm.alpha = 0.55;
     this.surfaceGlow.addChild(warm);
     const b = this.blackWater;
-    // Soft-edged: a solid core with fading bands above and below.
-    for (let i = 0; i < 6; i++) {
-      const e = i * 40;
-      b.rect(ABYSS.x0 + 100, ABYSS.blackTop - 200 + e, ABYSS.x1 - ABYSS.x0 - 200, 40).fill({ color: 0x000000, alpha: (i + 1) / 7 });
-      b.rect(ABYSS.x0 + 100, ABYSS.blackBottom + 160 - e, ABYSS.x1 - ABYSS.x0 - 200, 40).fill({ color: 0x000000, alpha: (i + 1) / 7 });
-    }
-    b.rect(ABYSS.x0 + 100, ABYSS.blackTop + 40, ABYSS.x1 - ABYSS.x0 - 200, ABYSS.blackBottom - ABYSS.blackTop + 120).fill({ color: 0x000000 });
+    // Silky-smooth vertical gradients above and below the abyssal black-water core (zero horizontal banding!).
+    const bx = ABYSS.x0 + 100;
+    const bw = ABYSS.x1 - ABYSS.x0 - 200;
+    const topFade = new FillGradient({
+      type: 'linear',
+      start: { x: 0, y: 0 },
+      end: { x: 0, y: 1 },
+      colorStops: [
+        { offset: 0, color: 0x000000, alpha: 0 },
+        { offset: 1, color: 0x000000, alpha: 1 },
+      ],
+    });
+    const botFade = new FillGradient({
+      type: 'linear',
+      start: { x: 0, y: 0 },
+      end: { x: 0, y: 1 },
+      colorStops: [
+        { offset: 0, color: 0x000000, alpha: 1 },
+        { offset: 1, color: 0x000000, alpha: 0 },
+      ],
+    });
+    b.rect(bx, ABYSS.blackTop - 220, bw, 260).fill(topFade);
+    b.rect(bx, ABYSS.blackTop + 40, bw, ABYSS.blackBottom - ABYSS.blackTop + 120).fill({ color: 0x000000 });
+    b.rect(bx, ABYSS.blackBottom + 160, bw, 240).fill(botFade);
   }
 
   /** The vents: cold grey chimneys, or rekindled ones glowing amber; the hearth always faintly warm. */
@@ -1706,7 +1789,6 @@ export class EuropaScene {
       const glow = new Graphics();
       glow.ellipse(gl.x, gl.y, 16, 7).stroke({ color: 0x6ff3ff, width: 2, alpha: 0.8 });
       glow.ellipse(gl.x, gl.y, 7, 16).stroke({ color: 0xb07cff, width: 1.6, alpha: 0.7 });
-      glow.circle(gl.x, gl.y, 40).fill({ color: 0x9fe8ff, alpha: 0.12 });
       // Biome 4: a tune glyph shows its notes as rings of colour, top to bottom.
       if (gl.tune) gl.tune.notes.forEach((n, k) => glow.circle(gl.x, gl.y - 40 + k * 20, 7).fill({ color: NOTE_COLOR[n] }).circle(gl.x, gl.y - 40 + k * 20, 13).fill({ color: NOTE_COLOR[n], alpha: 0.3 }));
       this.light.addChild(glow);
@@ -1734,9 +1816,14 @@ export class EuropaScene {
         for (let i = 0; i < 4; i++) g.moveTo(s.x - 6 + i * 4, s.y + 10).quadraticCurveTo(s.x - 12 + i * 8, s.y - 14, s.x - 4 + i * 6, s.y - 26).stroke({ color: 0xbfe8e0, width: 2.2, alpha: 0.85 });
       }
       c.addChild(g);
-      // Soft ambient glow + crisp Earth-style 4-point twinkling star sparkle so Europa mats catch the eye!
+      // Soft radial ambient glow + crisp Earth-style 4-point twinkling star sparkle (no hard circles!).
       const starCol = s.kind === 'shard' ? 0xf2dcff : s.kind === 'frond' ? 0xd8fff2 : 0xf4fcff;
-      const glint = new Graphics().circle(s.x, s.y - 4, 18).fill({ color: starCol, alpha: 0.14 });
+      const glint = new Sprite(softGlow());
+      glint.anchor.set(0.5);
+      glint.position.set(s.x, s.y - 4);
+      glint.scale.set(0.28);
+      glint.tint = starCol;
+      glint.alpha = 0.18;
       const star = new Graphics();
       const sr = 8.5;
       star.poly([0, -sr, sr * 0.22, 0, 0, sr, -sr * 0.22, 0]).fill({ color: starCol });
@@ -1747,7 +1834,7 @@ export class EuropaScene {
         glint.destroy();
         star.destroy();
       });
-      const meta = c as Container & { glint?: Graphics; star?: Graphics; phase?: number };
+      const meta = c as Container & { glint?: Sprite; star?: Graphics; phase?: number };
       meta.glint = glint;
       meta.star = star;
       meta.phase = idx * 1.37;
@@ -1778,14 +1865,11 @@ export class EuropaScene {
           body.ellipse(4, s * 6, 7, 4).fill({ color: 0xf2fbff, alpha: 0.55 });
         }
         for (const s of [-1, 1]) for (const k of [-6, -1, 4]) glow.circle(k, s * 7, 1.6).fill({ color: GLOW_TEAL });
-        glow.circle(0, 0, 16).fill({ color: GLOW_TEAL, alpha: 0.18 });
       } else {
         body.ellipse(0, 0, 34, 9).fill({ color: 0xcfe6ee, alpha: 0.45 }).stroke({ color: 0xeaf8ff, width: 1.2, alpha: 0.6 });
         for (let k = -26; k <= 26; k += 6) body.moveTo(k, 6).lineTo(k - 3, 16).stroke({ color: 0xdcecf2, width: 1, alpha: 0.6 });
         body.poly([30, -4, 52, -16, 34, 2]).fill({ color: 0xf2fbff, alpha: 0.8 });
         glow.circle(48, -13, 4).fill({ color: GLOW_WHITE });
-        glow.circle(48, -13, 26).fill({ color: GLOW_WHITE, alpha: 0.2 });
-        glow.ellipse(0, 0, 40, 14).fill({ color: GLOW_TEAL, alpha: 0.08 });
       }
       view.addChild(body);
       this.objects.addChild(view);
@@ -1872,7 +1956,6 @@ export class EuropaScene {
         const r = 10 + (i % 7) * 9;
         g.circle(cx + Math.cos(a) * r * 1.6, cy + Math.sin(a) * r * 0.6, 1.6).fill({ color: GLOW_WHITE, alpha: 0.8 });
       }
-      g.circle(cx, cy, 70).fill({ color: GLOW_WHITE, alpha: 0.05 });
       const ks = this.krillSprites[this.krill.indexOf(k)];
       if (ks)
         ks.forEach((sp, i) => {
@@ -1970,7 +2053,7 @@ export class EuropaScene {
 
     // Pickups: twinkling 4-point star sparkles + Earth-style pull-in animation on collection!
     for (const s of EUROPA_SPOTS) {
-      const v = this.spotViews.get(s.id) as (Container & { glint?: Graphics; star?: Graphics; phase?: number }) | undefined;
+      const v = this.spotViews.get(s.id) as (Container & { glint?: Sprite; star?: Graphics; phase?: number }) | undefined;
       if (!v) continue;
       const pull = this.spotPulls.get(s.id);
       if (pull) {
@@ -1998,7 +2081,7 @@ export class EuropaScene {
       }
       if (v.glint) {
         v.glint.visible = here;
-        v.glint.alpha = 0.55 + 0.45 * Math.sin(t * 2 + s.x);
+        v.glint.alpha = 0.14 + 0.10 * Math.sin(t * 2 + s.x);
       }
       if (v.star) {
         const beat = (t + (v.phase ?? 0)) % 3.2;
@@ -2073,17 +2156,51 @@ export class EuropaScene {
     }
     const sp = this.weldSpark.clear();
     const framing = e?.base?.pieces.find((p) => p.progress !== undefined);
-    if (e?.welding || framing) {
-      // At the piece KD-1 is on: a base frame, a fitting in its room, the bell, or the hab itself.
+    const isWelding = !!(e?.welding || framing);
+    if (!this.kd13d) {
+      this.kd13d = Vehicle3D.forKD1();
+      if (this.kd13d) this.actors.addChild(this.kd13d.sprite);
+    }
+    let kdTargetX = diver.x - diver.facing * 64;
+    let kdTargetY = diver.y - 44 + Math.sin(t * 2.1) * 7;
+    if (isWelding) {
       const fr = framing ? pieceRect(framing) : null;
       const spot = e?.welding ? fittingSpot(save, e.welding.id) : null;
       const at = fr ? { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 } : e!.welding!.id === 'bell' ? BELL_AT : e!.welding!.id === 'songcrystal' ? { x: SONG_CRYSTAL_X, y: ceilY(SONG_CRYSTAL_X) + 190 } : spot ? { x: spot.cx, y: spot.cy } : { x: LANDER.x + 150, y: ceilY(LANDER.x) + 100 };
-      // KD-1 at work: a small brass drone with a torch spark.
-      const dx = at.x + Math.sin(t * 2) * 30;
-      const dy = at.y - 40 + Math.cos(t * 3) * 10;
-      sp.circle(dx, dy, 9).fill({ color: BRASS, alpha: 0.9 });
-      sp.circle(dx, dy + 12, 3 + Math.random() * 3).fill({ color: 0xfff0c0 });
-      sp.circle(dx, dy + 12, 22).fill({ color: AMBER, alpha: 0.3 });
+      kdTargetX = at.x + Math.sin(t * 2.0) * 34;
+      kdTargetY = at.y - 26 + Math.cos(t * 2.9) * 14;
+    }
+    const kdBlend = 1 - Math.exp(-(isWelding ? 3.8 : 2.6) * dt);
+    const prevKdX = this.kd1Pos.x;
+    this.kd1Pos.x += (kdTargetX - this.kd1Pos.x) * kdBlend;
+    this.kd1Pos.y += (kdTargetY - this.kd1Pos.y) * kdBlend;
+    const kdDx = this.kd1Pos.x - prevKdX;
+    if (Math.abs(kdDx) > 0.4) this.kd1Pos.facing = kdDx > 0 ? 1 : -1;
+    else if (!isWelding) this.kd1Pos.facing = diver.facing;
+    if (this.kd13d?.ready) {
+      this.kd13d.sprite.visible = true;
+      this.kd13d.sprite.position.set(this.kd1Pos.x, this.kd1Pos.y);
+      this.kd13d.render(dt, {
+        face: this.kd1Pos.facing,
+        pitch: Math.max(-0.25, Math.min(0.25, (kdTargetY - this.kd1Pos.y) * 0.004)),
+        size: 62,
+        time: t,
+        mods: isWelding ? new Set(['Mod_WeldArm']) : undefined,
+      });
+    } else if (isWelding) {
+      sp.circle(this.kd1Pos.x, this.kd1Pos.y, 8).fill({ color: BRASS, alpha: 0.9 });
+    }
+    if (isWelding) {
+      // Crisp tiny golden welding arc + spark streaks from KD-1's torch (no giant yellow circle!).
+      const sx = this.kd1Pos.x + this.kd1Pos.facing * 14;
+      const sy = this.kd1Pos.y + 10;
+      const flick = 0.65 + 0.35 * Math.sin(t * 47);
+      sp.circle(sx, sy, 2.5 + flick * 2).fill({ color: 0xfff6d4, alpha: 0.95 });
+      for (let k = 0; k < 5; k++) {
+        const ang = ((t * 17 + k * 1.43) % (Math.PI * 2));
+        const len = 5 + ((k * 7 + t * 29) % 10);
+        sp.moveTo(sx, sy).lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len).stroke({ color: k % 2 ? 0xffe498 : 0xffaa44, width: 1.3, alpha: 0.85 * flick });
+      }
     }
 
     // Kestrel's lamp: anchored directly to Kestrel's actual helmet lamp position & aimed smoothly along his swim angle.
@@ -2289,7 +2406,8 @@ export class EuropaScene {
         }
       }
     }
-    // A short pressure tube wherever a built piece joins the one below it (the hulls only have side collars).
+    // Riveted pressure tunnels connecting every built piece both vertically AND horizontally (including to the Petrel Hab!).
+    const drawnHoriz = new Set<string>();
     for (const p of pieces) {
       if (p.progress !== undefined) continue;
       const d = BASE_KINDS[p.kind];
@@ -2311,6 +2429,33 @@ export class EuropaScene {
           g.rect(cx - 13, y - 30, 26, 60).fill({ color: 0x5a646c }).stroke({ color: INK, width: 1.5 });
           g.rect(cx - 9, y - 30, 4, 60).fill({ color: 0x9aa6ad, alpha: 0.45 });
           for (const yy of [y - 22, y + 16]) g.roundRect(cx - 16, yy, 32, 7, 2).fill(BRASS).stroke({ color: INK, width: 1 });
+        }
+      }
+      // Horizontal pressure connectors to neighbours on left and right (including the Petrel Hab!).
+      for (let j = 0; j < d.h; j++) {
+        for (const side of [-1, 1] as const) {
+          const nx = side < 0 ? p.gx - 1 : p.gx + d.w;
+          const ny = p.gy + j;
+          const nbr = filled(nx, ny);
+          if (!nbr || nbr === p) continue;
+          const seamX = side < 0 ? cellXY(p.gx, ny).x : cellXY(nx, ny).x;
+          const key = `${Math.round(seamX)},${ny}`;
+          if (drawnHoriz.has(key)) continue;
+          drawnHoriz.add(key);
+          const cy = cellXY(p.gx, ny).y + BASE_CELL / 2;
+          if (A?.base_connector) {
+            const hsp = new Sprite(A.base_connector);
+            hsp.anchor.set(0.5, 0.5);
+            hsp.rotation = Math.PI / 2;
+            hsp.position.set(seamX, cy);
+            hsp.width = 36;
+            hsp.height = 72;
+            this.modules.addChild(hsp);
+          } else {
+            g.rect(seamX - 36, cy - 14, 72, 28).fill({ color: 0x5a646c }).stroke({ color: INK, width: 1.5 });
+            g.rect(seamX - 36, cy - 10, 72, 4).fill({ color: 0x9aa6ad, alpha: 0.45 });
+            for (const xx of [seamX - 24, seamX + 17]) g.roundRect(xx, cy - 17, 7, 34, 2).fill(BRASS).stroke({ color: INK, width: 1 });
+          }
         }
       }
     }
@@ -2448,6 +2593,23 @@ export class EuropaScene {
       for (let k = 0; k < 5; k++) g.poly([x - 24 + k * 10, y - 22, x - 18 + k * 10, y - 22, x - 21 + k * 10, y + 4 - (k % 3) * 6]).fill({ color: ICE_HI, alpha: 0.85 * alpha });
     } else if (fit === 'pan') {
       for (let k = 0; k < 3; k++) g.roundRect(x - 24, y - 22 + k * 16, 48, 9, 4).fill({ color: 0xe8e4d8, alpha: 0.8 * alpha }).stroke({ color: INK, width: 1.5, alpha });
+    }
+  }
+
+  /** Spawn a crisp fountain of icy water droplets when Kestrel surfaces on Europa (open leads or inside the Air Bell). */
+  splash(x: number, y: number, power = 0.6): void {
+    const count = Math.max(8, Math.round(14 * power));
+    for (let i = 0; i < count; i++) {
+      const spread = (i / (count - 1) - 0.5) * 2.1 + (Math.random() - 0.5) * 0.35;
+      const spd = (90 + Math.random() * 140) * (0.65 + power * 0.55);
+      this.splashDrops.push({
+        x: x + spread * 14,
+        y: y + 2,
+        vx: spread * spd * 0.72,
+        vy: -spd * (0.75 + Math.random() * 0.45),
+        age: 0,
+        r: 1.8 + Math.random() * 2.4,
+      });
     }
   }
 

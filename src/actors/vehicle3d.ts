@@ -23,6 +23,12 @@ const ks1Files = import.meta.glob<string>('../art/ks1/ks1_hd.glb', {
   query: '?url&no-inline',
 });
 
+const floerayFiles = import.meta.glob<string>('../art/europa/floeray_hd.glb', {
+  eager: true,
+  import: 'default',
+  query: '?url&no-inline',
+});
+
 type M4 = Float32Array;
 
 interface GltfJson {
@@ -332,6 +338,13 @@ export class Vehicle3D {
     if (!url || !Vehicle3D.has3DEnabled()) return null;
     // KS-1 bow is +X in glTF -> slow, weighty 3D turn between -0.26 (right) and -PI+0.26 (left) through -PI/2 (bow toward camera!).
     return new Vehicle3D(url, 512, -0.26, -Math.PI + 0.26, 2.6, true);
+  }
+
+  static forFloeRay(): Vehicle3D | null {
+    const url = Object.values(floerayFiles)[0];
+    if (!url || !Vehicle3D.has3DEnabled()) return null;
+    // Floe Ray bow is +X in glTF -> graceful 3D manta turn between -0.24 (right) and -PI+0.24 (left) through -PI/2 (facing camera!).
+    return new Vehicle3D(url, 384, -0.24, -Math.PI + 0.24, 3.0, true);
   }
 
   private constructor(url: string, canvasSize: number, yawRight: number, yawLeft: number, turnSpeed: number, isBowX: boolean) {
