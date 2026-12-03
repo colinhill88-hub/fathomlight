@@ -6,6 +6,21 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
 
 ### The 3D creatures, predators and machines are in the game (Colin, Dec 3, 2026)
 
+- **Follow-up after Colin's first look:** "the larger 3d models look a little pixelated" (the strider, the big puffcap outside), and "the creatures inside the tank on earth are not using the new models".
+  - **Cause:**
+    - every model took a fixed-size space in the shared 3D image when it was created, and kept it for good;
+    - the big ones were drawn larger on screen than that space, so they looked pixelated;
+    - the wild creatures and hunters filled every space before the tanks' creatures were made, so those stayed 2D.
+  - **Fix:**
+    - a model now takes a space only while it is on screen, and gives it back after a second off screen;
+    - the space is sized to how big the model is on screen, from 64 px up to 1024 px, at the screen's pixel density;
+    - the 3D image grows to 4096 px (or the GPU's limit) when it needs to;
+    - the ink outline stays about the same width on screen at any size.
+  - **Checked:**
+    - creatures in an Earth tank, both outside the base and in the Creature room, draw in 3D (in the test scene, with creatures added);
+    - in the zoo at 3x zoom, giants get 512 px spaces and draw sharp.
+  - **Not checked:** the strider and the hunters in actual play.
+
 - **A new renderer** (`src/actors/creature3d.ts`):
   - every model draws into one shared offscreen WebGL2 atlas that Pixi uses as sprites;
   - each model plays its own glTF clips, cross-fading between them;
