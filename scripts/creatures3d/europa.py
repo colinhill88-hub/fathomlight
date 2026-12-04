@@ -2,7 +2,8 @@
 Europa's creatures (src/game/europa.ts, EUROPA_CREATURES): the rime moth, the
 glasshorn, lantern krill, the bellwing, the vent snail and the hearth eel.
 Cold things glow ice-white and blue-green; the vent and hearth creatures glow
-ember-orange. (The floe ray already has its own HD model: build_floeray_hd.py.)
+ember-orange. Kestrel's own floe ray has its rigid HD model with gear (build_floeray_hd.py);
+the wild rays and the calf use europa_floeray below, whose wings beat.
 """
 
 import math
@@ -273,5 +274,131 @@ def hearth_eel():
                      iris="#2a0e0a", fin_h=1.35, head_k=0.82)
 
 
+# =============================================================================
+# Floe ray (the wild ones and the calf; Colin, Dec 4, 2026): a manta with long,
+# pointed, swept-back wings, slate-blue and marbled on top, cream underneath, a
+# small smiling head with two curled horn-fins, a long whip tail, and pale
+# lights along the wings' trailing edges. After src/art/europa/floe_ray.webp.
+# (Kestrel's own ray, with its gear, is floeray_hd.glb from build_floeray_hd.py,
+# which is rigid; this one beats its wings.)
+# =============================================================================
+def floeray():
+    m = Model("europa_floeray", 1.0)
+    TOP, TOP_D, MARBLE = hexc("#6f8399"), hexc("#3f5064"), hexc("#a9b9c9")
+    BELLY, EDGE, LIGHT = hexc("#eef1ea"), hexc("#d6e0e8"), hexc("#bff6ff")
+    S = 0.74
+
+    def plan(u, v):
+        y = lerp(S, -S, u)
+        s = abs(y) / S
+        xf = 0.24 * (1 - s) - 0.27 * s ** 1.2 + 0.06 * math.sin(math.pi * s)
+        xb = -0.27 + 0.12 * math.sin(math.pi * min(1.0, s * 1.05)) ** 1.1 * (1 - s ** 6)
+        x = lerp(xf, xb, v)
+        z = 0.075 * s ** 2.2 + 0.01 * math.sin(v * math.pi) * (1 - s)
+        return V(x, y, z), s
+
+    def body_th(p, s):
+        e = 1 - (p.y / 0.17) ** 2 - ((p.x - 0.0) / 0.25) ** 2
+        return 0.085 * math.sqrt(max(0.0, e)) + 0.012 * max(0.0, 1 - s) ** 1.6 + 0.0035
+
+    def F(u, v):
+        return plan(clamp(u), clamp(v))[0]
+
+    def th(u, v):
+        p, s = plan(clamp(u), clamp(v))
+        return body_th(p, s) * (1 - 0.6 * sstep(0.0, 0.03, -v + 0.03))
+
+    def col(u, v, p, side):
+        s = abs(p.y) / S
+        if side < 0:
+            return mix(BELLY, EDGE, sstep(0.75, 1.0, s) * 0.5)
+        c = mix(TOP, TOP_D, clamp(fbm(p, 5, 3) * 1.4 + 0.45))
+        c = mix(c, MARBLE, clamp(fbm(p, 9, 3, (3, 7, 1)) * 2.2 - 0.25) * 0.55)
+        c = mix(c, EDGE, sstep(0.08, 0.0, v) * 0.35 + sstep(0.9, 1.0, s) * 0.3)
+        return c
+
+    def F_off(u, v):
+        p = F(u, v)
+        s = abs(p.y) / S
+        return p + V(0, 0, body_th(p, s) * 0.22)
+    body = m.part("skin", None)
+    sheet(body, F_off, 80, 34, th, col, orient=lambda p: V(0, 0, 1))
+
+    # The head: a rounded snout ahead of the wings, cream below, with a smile and two dark eyes.
+    head = m.part("skin", "Head")
+    hc = V(0.215, 0, 0.022)
+
+    def head_col(p, k=0):
+        below = sstep(0.01, -0.02, p.z - hc.z)
+        return mix(mix(TOP, MARBLE, clamp(fbm(p, 14, 2) + 0.3) * 0.4), BELLY, below)
+    sphere(head, hc, 0.07, scale=(1.25, 1.0, 0.62), segs=28, rings=16, colfn=lambda p, k: head_col(p))
+    smile = m.part("skin", "Head")
+    pts = [hc + V(0.068 * math.cos(a), 0.062 * math.sin(a), -0.012 - 0.006 * math.cos(a * 2)) for a in
+           [lerp(-0.85, 0.85, i / 12) for i in range(13)]]
+    tube(smile, pts, 0.0032, segs=6, color=hexc("#2b3440"))
+    eyes = m.part("eye", "Head")
+    for sy in (-1, 1):
+        c = hc + V(0.035, sy * 0.058, 0.012)
+        eye(eyes, c, V(0.45, sy * 0.85, 0.15), 0.016, iris=hexc("#2a2230"), pupil=hexc("#06060a"), iris_frac=0.95,
+            pupil_frac=0.7)
+    # The horn-fins: broad at the root, curling up and back into a loop (cephalic lobes).
+    horns = m.part("membrane", "Head")
+    for sy in (-1, 1):
+        root = hc + V(0.005, sy * 0.05, 0.03)
+        spiral = []
+        for i in range(14):
+            t = i / 13
+            a = t * 1.65 * math.pi
+            r = 0.066 * (1 - 0.55 * t)
+            spiral.append(root + V(-r * math.sin(a) + 0.02 * t, sy * 0.025 * t, r * (1 - math.cos(a)) * 0.95))
+        tube(horns, spiral, lambda t: lerp(0.024, 0.007, t), segs=10, flat=0.4, up=V(0, sy, 0),
+             colfn=lambda t, a, p: mix(EDGE, TOP, 0.35 + 0.3 * math.sin(a)))
+
+    # The whip tail, with a small dorsal finlet at its root.
+    tail_pts = [V(-0.18, 0, 0.025), V(-0.36, 0, 0.03), V(-0.56, 0, 0.03), V(-0.78, 0, 0.022), V(-1.0, 0, 0.012)]
+    tl = m.part("skin", ["Tail0", "Tail1", "Tail2", "Tail3"])
+    tube(tl, tail_pts, lambda t: lerp(0.022, 0.003, t ** 0.7), segs=10,
+         colfn=lambda t, a, p: mix(TOP_D, EDGE, sstep(0.0, -0.8, math.sin(a)) * 0.6), flat=0.8)
+    fins = m.part("membrane", ["Tail0"])
+    fin(fins, V(-0.2, 0, 0.04), V(-0.3, 0, 0.035), lambda u: V(-0.2 - 0.1 * u - 0.035, 0, 0.04 + 0.04 * math.sin(math.pi * (1 - u) ** 0.7)),
+        thick=0.006, normal=V(0, 1, 0), color=TOP, nu=8, nv=5)
+
+    # Pale lights along the trailing edges of the wings.
+    lights = m.part("glow_ice", None)
+    for k in range(9):
+        u = 0.08 + k * 0.042
+        for uu in (u, 1 - u):
+            q, n = surf_at(F_off, uu, 0.93)
+            n = n if n.z > 0 else -n
+            p, s = plan(uu, 0.93)
+            dot_light(lights, q + n * body_th(p, s) * 0.5, n, 0.0085, LIGHT)
+
+    m.bone("Body", V(-0.16, 0, 0), V(0.16, 0, 0))
+    m.bone("Head", V(0.16, 0, 0.02), V(0.3, 0, 0.02), "Body")
+    m.bone("WingL0", V(-0.02, -0.15, 0), V(-0.05, -0.40, 0.02), "Body")
+    m.bone("WingL1", V(-0.05, -0.40, 0.02), V(-0.17, -0.74, 0.08), "WingL0")
+    m.bone("WingR0", V(-0.02, 0.15, 0), V(-0.05, 0.40, 0.02), "Body")
+    m.bone("WingR1", V(-0.05, 0.40, 0.02), V(-0.17, 0.74, 0.08), "WingR0")
+    for i in range(4):
+        m.bone(f"Tail{i}", tail_pts[i], tail_pts[i + 1], "Body" if i == 0 else f"Tail{i - 1}")
+    # Wing weights only from the wing bones and the body (not the head or tail).
+    body.bind = ["Body", "WingL0", "WingL1", "WingR0", "WingR1"]
+    lights.bind = ["WingL0", "WingL1", "WingR0", "WingR1"]
+
+    def beat(ph, amp=0.42, bob=0.025):
+        s0, s1 = math.sin(TAU * ph), math.sin(TAU * ph - 1.0)
+        pose = {
+            "Body": ((0.03 * math.sin(TAU * ph + 0.4), 0.05 * math.sin(TAU * ph + 0.6), 0), (0, 0, -bob * s0)),
+            "Head": (0, -0.05 * math.sin(TAU * ph + 0.9), 0),
+            "WingL0": (-amp * s0 * 0.6, 0, 0), "WingL1": (-amp * s1, 0, 0),
+            "WingR0": (amp * s0 * 0.6, 0, 0), "WingR1": (amp * s1, 0, 0),
+        }
+        pose.update(swim_wave(["Tail0", "Tail1", "Tail2", "Tail3"], ph, amp=0.1, lag=0.8, axis=2))
+        return pose
+    m.anim("Swim", beat, 60)
+    m.anim("Idle", lambda ph: beat(ph, 0.16, 0.012), 96)
+    return m
+
+
 REGISTRY = {"europa_moth": moth, "europa_glasshorn": glasshorn, "europa_krill": krill, "europa_bellwing": bellwing,
-            "europa_snail": vent_snail, "europa_eel": hearth_eel}
+            "europa_snail": vent_snail, "europa_eel": hearth_eel, "europa_floeray": floeray}

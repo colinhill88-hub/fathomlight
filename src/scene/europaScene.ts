@@ -186,6 +186,10 @@ export class RayView {
     tail?: Sprite;
   } | null = null;
   private model3d: Vehicle3D | null = null;
+  /** The wild rays and the calf in 3D (Dec 4, 2026): an animated model whose wings beat
+   *  (scripts/creatures3d/europa.py, europa_floeray). Kestrel's own ray keeps model3d, which carries her gear. */
+  private wild3d: Creature3D | null = null;
+  private glowHidden = false;
   private readonly activeMods = new Set<string>();
 
   /** Swap the code-drawn ray for the painted one. Every layer shares the ray's canvas, so they are all
@@ -253,7 +257,7 @@ export class RayView {
     if (use3d) {
       this.model3d = Vehicle3D.forFloeRay();
       if (this.model3d) this.view.addChild(this.model3d.sprite);
-    }
+    } else if (Creature3D.enabled()) this.wild3d = new Creature3D('europa_floeray', { units: 4, turn: 0.35, tilt: 0.45 });
     // The wings: one broad diamond seen a little from above, slate on top with a pale underside
     // showing along the lower edge. They flex (scale y) as it swims. The far half sits behind the body.
     const up = this.wingFar;
@@ -279,6 +283,33 @@ export class RayView {
   update(dt: number, look: RayLook): void {
     this.t += dt * (1.2 + look.effort * 2.4);
     const flap = Math.sin(this.t * 2.2);
+    if (this.wild3d) {
+      this.view.position.set(look.x, look.y);
+      this.view.scale.set(1, 1);
+      this.view.rotation = look.facing * look.pitch * 0.35;
+      const shown = this.wild3d.renderIn(this.view, {
+        dt,
+        clip: 'Swim',
+        rate: 0.55 + look.effort * 1.4,
+        heading: look.facing,
+        turnRate: 2.5,
+        len: 330 * (look.size ?? 1),
+        x: 0,
+        y: 0,
+      });
+      if (shown) {
+        // The model's own edge lights stand in for the glow sheet.
+        if (this.glow.visible) {
+          this.glow.visible = false;
+          this.glowHidden = true;
+        }
+        return;
+      }
+      if (this.glowHidden) {
+        this.glow.visible = true;
+        this.glowHidden = false;
+      }
+    }
     if (this.model3d?.ready) {
       for (const ch of this.view.children) ch.visible = ch === this.model3d.sprite;
       this.glow.visible = false;
