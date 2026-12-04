@@ -44,6 +44,8 @@ export interface ColdTankHooks {
   /** Feed or chill the tank; true if it happened (it costs from the hab's stores). */
   feed(): boolean;
   chill(): boolean;
+  /** Let this creature go back into the sea (Dec 4, 2026), freeing its place. */
+  letGo(id: number): void;
   onClose(): void;
 }
 /** Tints for a bred young's look (on Colin's painted creatures). */
@@ -123,6 +125,8 @@ export class ColdTankView {
   private sig = '';
   private dropSig = '';
   private selected: number | null = null;
+  /** The creature whose "Let it go" waits for its second click. */
+  private letGoAsk: number | null = null;
   private pointer = { x: -999, y: -999, on: false };
   private specks: { x: number; y: number; s: number; v: number }[] = [];
   /** Food drifting down after a feed, and the frost bursting from the chiller after a chill. */
@@ -173,6 +177,16 @@ export class ColdTankView {
       if (b.dataset.act === 'feed' && this.hooks.feed()) this.startFeed();
       if (b.dataset.act === 'chill' && this.hooks.chill()) this.startChill();
       if (b.dataset.act === 'insp-x') this.selected = null;
+      const ask = this.letGoAsk;
+      this.letGoAsk = null;
+      if (b.dataset.act === 'letgo' && this.selected !== null) {
+        if (ask === this.selected) {
+          this.hooks.letGo(this.selected);
+          const s = this.swimmers.find((q) => q.id === this.selected);
+          if (s) this.puff(s.x, s.y, GLOW);
+          this.selected = null;
+        } else this.letGoAsk = this.selected;
+      }
       this.hudSig = '';
     });
     window.addEventListener('keydown', (e) => {
@@ -209,6 +223,7 @@ export class ColdTankView {
         return;
       }
       this.selected = best ? best.id : null;
+      this.letGoAsk = null;
       if (best) this.puff(best.x, best.y, GLOW);
       this.hudSig = '';
     });
@@ -608,6 +623,7 @@ export class ColdTankView {
     const look = c.trait ? `<div class="sanct-insp-bars">${TANK_TRAITS[c.trait].name}: ${TANK_TRAITS[c.trait].text}</div>` : '';
     return `<div class="sanct-insp-head"><strong>${def.name}</strong><span>${c.trait ? `${TANK_TRAITS[c.trait].name.toLowerCase()} · ` : ''}${grown ? 'grown' : 'young'}</span><button type="button" class="sanct-insp-x" data-act="insp-x" aria-label="Close">✕</button></div>
       <div class="sanct-insp-sub">${needs}</div>
-      <div class="sanct-insp-sub">${line}</div>${look}<div class="sanct-insp-bars">${breed}</div>`;
+      <div class="sanct-insp-sub">${line}</div>${look}<div class="sanct-insp-bars">${breed}</div>
+      <div class="sanct-insp-sub"><button type="button" class="sanct-btn sanct-letgo${this.letGoAsk === c.id ? ' sure' : ''}" data-act="letgo">${this.letGoAsk === c.id ? 'Sure? Let it go' : 'Let it go'}</button></div>`;
   }
 }

@@ -249,6 +249,10 @@ import {
   tickWarmTank,
   feedWarmTank,
   takeWarmTray,
+  letGoCold,
+  letGoWarm,
+  type TankSpecies,
+  type WarmSpecies,
   feedCalfOil,
   BELL_AT,
   BEACON_AT,
@@ -6183,8 +6187,22 @@ async function boot(): Promise<void> {
     persist();
     return true;
   };
+  // Letting a creature go (Colin, Dec 4, 2026): it frees a place in a full tank.
+  const letGoTank = (c: { species: TankSpecies | WarmSpecies; grown?: boolean } | null, tank: 'cold' | 'warm') => {
+    if (!c) return;
+    sound.toast('item');
+    const name = EUROPA_CREATURES[c.species].name.toLowerCase();
+    hud.toast(
+      tank === 'warm'
+        ? `You let a ${c.grown ? '' : 'young '}${name} go by the vents: it drifts down into the warm water. A place is free in the warm tank.`
+        : `You let a ${c.grown ? '' : 'young '}${name} go through the hab’s lock: it slips away into the dark. A place is free in the cold tank.`,
+      'item',
+    );
+    persist();
+  };
   // Europa's cold tank, full screen (Colin, Nov 28, 2026), like the sanctuary tank on Earth.
   const coldTankView = new ColdTankView({
+    letGo: (id) => letGoTank(letGoCold(save, { id }), 'cold'),
     feed: () => doFeedTank(),
     chill: () => doChillTank(),
     save: () => save,
@@ -6269,6 +6287,10 @@ async function boot(): Promise<void> {
         hud.toast(`Took ${n} from the warm tank: vent pearls to the hab’s shelf, kindling cores into your pack.`, 'big');
         persist();
       }
+    },
+    letGo: (tank, sp) => {
+      if (tank === 'warm') letGoTank(letGoWarm(save, sp as WarmSpecies), 'warm');
+      else letGoTank(letGoCold(save, { species: sp as TankSpecies }), 'cold');
     },
     oilCalf: () => {
       const why = feedCalfOil(save);

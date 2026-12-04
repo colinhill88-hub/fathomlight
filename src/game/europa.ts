@@ -1046,7 +1046,34 @@ export function releaseToTank(save: SaveData): TankSpecies | WarmSpecies | null 
   return sp;
 }
 
-export const isGrown = (_save: SaveData, c: TankCreature): boolean => !!c.grown;
+/**
+ * Let a creature go back into the sea to free a place in its tank. Give an id to let that one go,
+ * or a species to let go the youngest of that kind. Returns the creature, or null if none.
+ */
+export function letGoCold(save: SaveData, which: { id?: number; species?: TankSpecies }): TankCreature | null {
+  const t = save.europa?.coldTank;
+  if (!t) return null;
+  let c: TankCreature | undefined;
+  if (which.id !== undefined) c = t.creatures.find((q) => q.id === which.id);
+  else if (which.species) {
+    const kin = t.creatures.filter((q) => q.species === which.species);
+    c = kin.sort((a, b) => growthOf(save, a) - growthOf(save, b))[0];
+  }
+  if (!c) return null;
+  t.creatures = t.creatures.filter((q) => q !== c);
+  return c;
+}
+/** The warm tank's: lets the youngest of a species go back to the vents. */
+export function letGoWarm(save: SaveData, species: WarmSpecies): WarmCreature | null {
+  const w = save.europa?.warmTank;
+  if (!w) return null;
+  const c = w.creatures.filter((q) => q.species === species).sort((a, b) => (a.grown ? 1 : a.growth) - (b.grown ? 1 : b.growth))[0];
+  if (!c) return null;
+  w.creatures = w.creatures.filter((q) => q !== c);
+  return c;
+}
+
+export const isGrown =(_save: SaveData, c: TankCreature): boolean => !!c.grown;
 /** 0..1 grown (older saves without growth work it out from when it was born). */
 export const growthOf = (save: SaveData, c: TankCreature): number => (c.grown ? 1 : c.growth ?? Math.min(1, (save.playSeconds - c.born) / TANK_GROW));
 

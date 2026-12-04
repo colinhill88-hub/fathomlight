@@ -451,7 +451,8 @@ Proposed phases (each one or more sessions; check the order with Colin):
    - feeding and comfort (**built Nov 28**: fed, cold and company);
    - traits worth breeding for (**built Nov 28**: frost-blue, sea-green, radiant);
    - **floe ray calves** (**built Nov 28**: a ray pen; courting a wild ray; the calf grows into a pack ray that carries 12 kg);
-   - Linnea's requests on Europa (**built Nov 28**: seven wishes, each paying Europa materials).
+   - Linnea's requests on Europa (**built Nov 28**: seven wishes, each paying Europa materials);
+   - letting a creature go from the cold or warm tank to free a place, and Europa's creatures in the Field kit's Collection tab (**built Dec 4**, Colin's playtest).
 
    **Phase 2 is done.**
 **The Europa base (Colin, Nov 28, 2026).** The fittings must sit inside a real base, not hang on struts. Colin chose a grid build mode like Earth's, walkable interiors, the ray pen in a moon-pool room, and prompts for him to paint. **Stage 1 is built:** the grid, five pieces (corridor, workshop, greenhouse, tank room, moon pool), the planner on the console, and the rooms' outsides. **Stage 2 is built:** walking inside, with each fitting in its room. **Stage 3, his hull paintings, is in** ([prompts](art/prompts/europa-base.md)). His interior paintings are in too (Nov 29). **Earth's base has the same variety now:** six painted wall families and three floors (Nov 29). Linnea's painted jar is next ([prompt](art/prompts/europa-interiors.md)).

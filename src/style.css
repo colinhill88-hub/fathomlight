@@ -7818,6 +7818,11 @@ body.on-europa #inventory {
   cursor: pointer;
 }
 .eu-btn:disabled { opacity: 0.45; cursor: default; }
+/* "Let one go" (Dec 4, 2026): quieter than the care buttons; the theme's warning colour when it asks "Sure?". */
+#europa-panel .eu-btn.eu-letgo { margin: 6px 0 0 8px; padding: 0 12px; font-size: 12.5px; background: transparent; }
+.sanct-btn.sanct-letgo { margin-top: 4px; }
+#coldtank-hud .sanct-btn.sanct-letgo.sure,
+#europa-panel .eu-btn.eu-letgo.sure { border-color: var(--m-bad) !important; color: var(--m-bad) !important; }
 /* The supply line's order: a material per row, with − and + (44 px targets for touch). */
 .eu-order {
   display: flex;
