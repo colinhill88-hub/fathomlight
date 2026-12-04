@@ -4,6 +4,23 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Depth underwater, and Europa's water in 3D (Colin, Dec 4, 2026)
+
+- **Colin asked** for the next level of 3D water (depth underwater), and for Europa's water to get the same treatment as Earth's.
+- **Already in the game:** marine snow at many depths with a near layer of out-of-focus specks (`src/scene/particles.ts`), and the lighting pass's caustics and depth fog, which fall on the 3D creatures and Kestrel too (`src/fx/lighting.ts`). So the new work is the light shafts.
+- **Light shafts as volumes** (`src/scene/shafts3d.ts`, Earth):
+  - beams in perspective: they fan out from the sun's side, far above the surface, so they spread as they go down and lean with the time of day;
+  - they slide by slower than the world as the camera moves (parallax), break up along their length and flicker with the waves overhead;
+  - they fade with depth and in overcast weather, are dimmer at night, and stop where rock shades the water (the water mask).
+  - Added light only, over the painted backdrops and under the lit scene; the water shader's flat bands are still there underneath.
+- **Europa's open water in 3D** (`src/scene/europaSea3d.ts`), over the floe field and a broken skylight:
+  - from above, a plane running back to the horizon that mirrors the black sky, with an amber glitter path under Jupiter and starlight on the crests;
+  - from below, the underside mirrors the cold water, with dark windows to the sky where the waves tilt, edged in silver;
+  - it replaces the old flat plane and glints in `europaScene.ts` and sits behind the floes, the ice and Kestrel.
+- **Switches:** both are small shaders of their own (the lesson from `sea3d.ts`), and both are off with `?water3d=off` (or `?waterExp=off`). The Earth shafts follow the god-rays toggle.
+- **Checked:** typecheck, build and the progression test. In the browser: the Earth beams in the shallows at the buoy, next to `?water3d=off`, and none in the grotto; Europa's water from above at the floe field, next to `?water3d=off`, with the floes in front. No console errors; WebGL stayed on.
+- **Not checked:** Europa's underside up close, and the skylight; speed on phones; dusk, night and storms.
+
 ### Linnea in 3D (Colin, Dec 4, 2026)
 
 - **Colin asked** for a Blender model of Linnea, used on Earth and in her jar on Europa. She had none: on Earth she was the 2D code rig (`src/actors/linneaRig.ts`), and in the jar a painting.
