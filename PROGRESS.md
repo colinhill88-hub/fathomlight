@@ -4,6 +4,12 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa lights and KD-1 deliveries (Dec 4, 2026)
+
+- Singing crystals use a soft colored glow that brightens when rung. Erupting vents and sprays use feathered plumes that spread and drift.
+- Kestrel's Europa swim lamp uses Earth's lens position, aim, and gear profile. The ray's gland stays a separate light.
+- Send (H, D-pad down, or the touch button) lets KD-1 take Europa's dive bag to the hab. Trip time scales with distance, cargo stays in transit across reloads, and the freed bag can be filled again while KD-1 is away.
+
 ### Wild floe rays in 3D (Colin, Dec 4, 2026)
 
 - **Colin noticed** the floe rays that swim around on their own were still the painting (only the one Kestrel rides was 3D, and that model is rigid).

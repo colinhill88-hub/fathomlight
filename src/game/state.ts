@@ -875,15 +875,23 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
   type Mod = (typeof MODS)[number];
   const isMod = (m: unknown): m is Mod => MODS.includes(m as Mod);
   const mods = (v: unknown) => (Array.isArray(v) ? v.filter(isMod) : []);
+  const cleanMats = (v: unknown) => {
+    const b = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+    return { rime: num(b.rime), brine: num(b.brine), frond: num(b.frond), shard: num(b.shard) };
+  };
+  const h = o.haul as Record<string, unknown> | undefined;
+  const seconds = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+  const sentAt = seconds(h?.sentAt);
+  const dropAt = seconds(h?.dropAt);
+  const homeAt = seconds(h?.homeAt);
   const w = o.welding as { id?: unknown; progress?: unknown } | undefined;
   return {
     visited: o.visited === true,
     here: o.here === true,
     stores: { rime: num(st.rime), brine: num(st.brine), frond: num(st.frond), shard: num(st.shard) },
-    bag: (() => {
-      const b = (o.bag && typeof o.bag === 'object' ? o.bag : {}) as Record<string, unknown>;
-      return { rime: num(b.rime), brine: num(b.brine), frond: num(b.frond), shard: num(b.shard) };
-    })(),
+    bag: cleanMats(o.bag),
+    haul: sentAt !== undefined && dropAt !== undefined && homeAt !== undefined && sentAt < dropAt && dropAt < homeAt
+      ? { cargo: cleanMats(h?.cargo), sentAt, dropAt, homeAt } : undefined,
     taken: o.taken && typeof o.taken === 'object' ? (Object.fromEntries(Object.entries(o.taken).filter(([, v]) => typeof v === 'number')) as Record<string, number>) : {},
     scans: Array.isArray(o.scans) ? o.scans.filter((x): x is string => typeof x === 'string') : [],
     learned: mods(o.learned),

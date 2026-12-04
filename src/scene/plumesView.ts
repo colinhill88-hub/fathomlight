@@ -5,7 +5,30 @@ import { drawEel, drawSnail } from './ventLife';
 import { Creature3D } from '../actors/creature3d';
 import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
+import { canvasTexture, softGlow } from './softLight';
 import { floorY, HEARTH, PLUME_ERUPT, PLUME_PERIOD, PLUMES, plumeEruption } from '../world/europaTerrain';
+
+/** A continuous plume that fans out, drifts sideways and fades into the water or sky. */
+function jetTexture(aboveIce: boolean): Texture {
+  return canvasTexture(96, 256, (ctx) => {
+    const pixels = ctx.createImageData(96, 256);
+    for (let y = 0; y < 256; y++) {
+      const u = 1 - y / 255;
+      const spread = 0.11 + (aboveIce ? u * 0.64 : Math.pow(u, 0.7) * 0.42);
+      const drift = u * (0.27 * Math.sin(u * 9) + 0.07 * Math.sin(u * 27));
+      const lengthFade = Math.min(1, (1 - u) * 9) * (aboveIce ? 1 : Math.min(1, u * 28 + 0.5));
+      for (let x = 0; x < 96; x++) {
+        const side = Math.abs((x / 95) * 2 - 1 - drift) / spread;
+        const turbulence = 0.81 + 0.12 * Math.sin(u * 33 + x * 0.17) + 0.07 * Math.sin(u * 85 - x * 0.13);
+        const alpha = Math.pow(Math.max(0, 1 - side), 1.6) * lengthFade * turbulence;
+        const i = (y * 96 + x) * 4;
+        pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = 255;
+        pixels.data[i + 3] = 255 * alpha;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+  });
+}
 
 /**
  * Biome 5, the plume fields, drawn (Nov 29, 2026): each vent's chimney on the seabed, the shimmer
@@ -18,7 +41,7 @@ export class PlumesView {
   private readonly vents = new Graphics();
   private readonly ventSprites = new Container();
   private readonly columns = new Graphics();
-  private readonly glow = new Graphics();
+  private readonly jets: { water: Sprite; spray: Sprite; heat: Sprite }[] = [];
   private readonly beacon = new Container();
   private readonly beaconGlow = new Graphics();
   private art: Partial<Record<EuropaArtKey, Texture>> | undefined;
@@ -36,7 +59,26 @@ export class PlumesView {
   constructor(objects: Container, light: Container) {
     this.lightLayer = light;
     objects.addChild(this.vents, this.ventSprites, this.columns, this.beacon);
-    light.addChild(this.glow, this.beaconGlow);
+    const waterTex = jetTexture(false);
+    const sprayTex = jetTexture(true);
+    for (const p of PLUMES) {
+      const water = new Sprite(waterTex);
+      const spray = new Sprite(sprayTex);
+      const heat = new Sprite(softGlow());
+      for (const jet of [water, spray]) {
+        jet.anchor.set(0.5, 1);
+        jet.tint = 0xd8f5ff;
+        jet.position.set(p.x, jet === water ? floorY(p.x) - 62 : 0);
+        jet.visible = false;
+        objects.addChildAt(jet, objects.getChildIndex(this.columns));
+      }
+      heat.anchor.set(0.5);
+      heat.tint = 0xffa052;
+      heat.position.set(p.x, floorY(p.x) - 62);
+      light.addChild(heat);
+      this.jets.push({ water, spray, heat });
+    }
+    light.addChild(this.beaconGlow);
     // Snails cling to the sides of the first three chimneys (the great plume's is too hot even for them).
     for (const [i, p] of PLUMES.filter((q) => !('great' in q && q.great)).entries())
       for (const side of i === 1 ? [-1] : [-1, 1]) {
@@ -176,30 +218,25 @@ export class PlumesView {
 
   update(t: number, play: number, save: SaveData): void {
     const g = this.columns.clear();
-    const gl = this.glow.clear();
     for (const [i, p] of PLUMES.entries()) {
       const k = plumeEruption(p, play);
       const fy = floorY(p.x) - 62;
       // How soon it erupts again (0..1 over the last 1.5 s): the vent glows and the water shivers.
       const until = PLUME_PERIOD - (((play + p.phase) % PLUME_PERIOD) + PLUME_PERIOD) % PLUME_PERIOD;
       const warn = k < 0 ? Math.max(0, 1 - until / 1.5) : 0;
-      const heat = 0.05 + warn * 0.12 + (k >= 0 ? 0.12 : 0);
-      for (const [r, a] of [[70 + warn * 30, 0.35], [44, 0.6], [22, 1]] as const) gl.circle(p.x, fy, r).fill({ color: 0xff9a4a, alpha: heat * a });
+      const { water, spray, heat } = this.jets[i];
+      heat.alpha = 0.15 + warn * 0.26 + (k >= 0 ? 0.24 : 0);
+      heat.scale.set(1 + warn * 0.35);
+      water.visible = spray.visible = k >= 0;
       if (k >= 0) {
-        // Erupting: a roaring white column from the vent to the sky, widest in the middle.
         const fade = Math.min(1, k * 6, (1 - k) * 4);
-        for (const [w, a] of [[p.half * 1.6, 0.12], [p.half * 1.1, 0.2], [p.half * 0.55, 0.35]] as const)
-          g.rect(p.x - w / 2 + Math.sin(t * 9 + w) * 4, -40, w, fy + 40).fill({ color: 0xeaf6fa, alpha: a * fade });
-        gl.rect(p.x - p.half * 0.5, -40, p.half, fy + 40).fill({ color: 0xbfeaff, alpha: 0.18 * fade });
-        // The geyser: a tall spout thrown up out of the fissure into space, fanning out and fading,
-        // and spray falling back as frost.
-        const H = 620 * fade;
-        for (let k2 = 0; k2 < 12; k2++) {
-          const y0 = -(k2 / 12) * H;
-          const w = p.half * (1.1 + k2 * 0.22) + Math.sin(t * 7 + k2) * 6;
-          g.rect(p.x - w / 2, y0 - H / 12, w, H / 12 + 1).fill({ color: 0xf2faff, alpha: 0.5 * fade * (1 - k2 / 12) });
-        }
-        gl.rect(p.x - p.half, -H, p.half * 2, H).fill({ color: 0xbfeaff, alpha: 0.1 * fade });
+        const swell = 1 + Math.sin(t * 5 + i) * 0.12;
+        water.width = p.half * 3.2 * swell;
+        water.height = fy + 12;
+        water.alpha = fade * 0.68;
+        spray.width = p.half * 4 * swell;
+        spray.height = Math.max(1, fade * 620);
+        spray.alpha = 0.64 * fade;
         for (let n = 0; n < 60; n++) {
           const a = -Math.PI / 2 + Math.sin(n * 1.7) * 0.5;
           const r = (40 + ((n * 37 + t * 320) % 700)) * fade;

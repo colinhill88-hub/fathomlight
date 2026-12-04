@@ -205,6 +205,8 @@ import {
   euBagHasRoom,
   europaBag,
   unloadEuropa,
+  sendEuropaHaul,
+  tickEuropaHaul,
   tickEuropa,
   tickBase,
   pieceRect as euPieceRect,
@@ -6465,6 +6467,7 @@ async function boot(): Promise<void> {
 
   /** The Europa base on foot: the walker, the rooms, and Europa's clocks running on. */
   function europaInsideFrame(dt: number): void {
+    haulBtn.hidden = true;
     if (coldTankView.active) coldTankView.update(dt, cssW, cssH);
     input.suspended = padNav.active || europaPanel.open || coldTankView.active;
     input.update();
@@ -6703,6 +6706,13 @@ async function boot(): Promise<void> {
   /** Europa's clocks: ray gear, workshops and rooms, the calf, the cold tank, the supply pod and KD-1's welding (outside and indoors). */
   function europaTicks(dt: number): void {
     const e = europaOf(save);
+    const haul = tickEuropaHaul(save);
+    if (haul.delivered) hud.toast(`KD-1 deposited ${haul.delivered} materials at the hab. Heading back.`, 'item');
+    if (haul.returned) hud.toast('KD-1 is back from the hab.', 'item');
+    if (haul.delivered || haul.returned) {
+      refreshEuropaHud();
+      persist();
+    }
     // The hab's brine vat: ray gear grows, then fits itself.
     const grown = tickRayGear(save, dt);
     if (grown) {
@@ -6767,7 +6777,7 @@ async function boot(): Promise<void> {
     }
 
     // KD-1 welding the base's frames (one at a time, before the fittings).
-    const framed = tickBase(save, dt);
+    const framed = e.haul ? null : tickBase(save, dt);
     if (framed) {
       const d = BASE_KINDS[framed.kind];
       if (framed.kind === 'corridor') hud.toast('Corridor welded and sealed.', 'item');
@@ -6780,7 +6790,7 @@ async function boot(): Promise<void> {
 
     // KD-1's welding on the hab.
     const learnedBefore = e.learned.length;
-    const finished = tickEuropa(save, dt);
+    const finished = e.haul ? null : tickEuropa(save, dt);
     if (finished) {
       const d = EUROPA_MODULES[finished];
       grant(major('piece', 'Europa piece', d.name, d.job, 'kestrel', d.code));
@@ -6815,6 +6825,20 @@ async function boot(): Promise<void> {
     const e = europaOf(save);
     const ray = rayOf(save);
     const trusted = rayTrusts(save);
+    if (inControl && s.haul && !input.suspended) {
+      const hab = habSpawn();
+      const reason = sendEuropaHaul(save, Math.hypot(diver.x - hab.x, diver.y - hab.y));
+      if (reason) hud.toast(reason, 'warn');
+      else {
+        const eta = Math.ceil(e.haul!.homeAt - save.playSeconds);
+        hud.toast(`KD-1 is taking the Europa dive bag to the hab. Back in about ${eta} s.`, 'item');
+        sound.find('bag');
+        refreshEuropaHud();
+        persist();
+      }
+    }
+    haulBtn.hidden = false;
+    haulBtn.classList.toggle('away', !!e.haul);
     setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
     rayRt.time += dt;
 
@@ -7102,12 +7126,16 @@ async function boot(): Promise<void> {
     }
     const gland = ridingWithGland && ray.glandLit === true;
     const euLamp = diver.lampPose();
+    const euLampSpec = hasGear(save, 'light') ? DIVE_LIGHT : LAMP;
     europaScene.update(
       dt,
       save,
       { x: camX, y: camY, zoom },
       { w: cssW, h: cssH },
-      { x: diver.x, y: diver.y, vx: diver.vx, vy: diver.vy, lampX: euLamp.x, lampY: euLamp.y, facing: diver.facing, lampOn: !ridingWithGland && diver.lampOn },
+      {
+        x: diver.x, y: diver.y, vx: diver.vx, vy: diver.vy, facing: diver.facing, lampOn: !ridingWithGland && diver.lampOn,
+        lamp: { ...euLamp, ...euLampSpec, intensity: ridingWithGland ? 0 : euLampSpec.intensity * diver.lamp },
+      },
       { x: ray.x, y: ray.y, facing: rayRt.facing, pitch: rayRt.pitch, effort: rayRt.effort, gear: ray.gear, glandLit: gland },
       gland,
     );
@@ -7717,7 +7745,7 @@ async function boot(): Promise<void> {
       lab: outside && station.available !== null && !station.active,
       flare: hasGear(save, 'flare') && !aboard,
       dart: hasGear(save, 'dart') && !aboard,
-      haul: !!save.kit.carrier,
+      haul: onEuropa ? outside : !!save.kit.carrier,
       release: outside && !aboard ? jarReleaseLabel() : null,
       sonar: hasGear(save, 'sonar') && !aboard,
       sing: outside && !aboard && canSingResonator(save),
