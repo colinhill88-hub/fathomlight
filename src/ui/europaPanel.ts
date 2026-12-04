@@ -27,6 +27,8 @@ export interface EuropaPanelDeps {
   feedWarm(): void;
   takeWarm(): void;
   oilCalf(): void;
+  /** Let a creature go from the cold or warm tank (the youngest of that species). */
+  letGo(tank: 'cold' | 'warm', species: string): void;
   /** Place a base piece for KD-1 to weld; true if it went down. */
   placeBase(kind: BaseKind, gx: number, gy: number): boolean;
   sendPod(items: Partial<Record<MaterialId, number>>, coils: number): void;
@@ -73,6 +75,8 @@ export class EuropaPanel {
   private homeDraft: HomeGoods = {};
   /** The base piece chosen in the planner, waiting for a cell. */
   private picked: BaseKind | null = null;
+  /** A "let one go" waiting for its second click ("cold:moth"), so a creature is never let go by one slip. */
+  private letGoAsk: string | null = null;
 
   constructor(private readonly deps: EuropaPanelDeps) {
     this.el = document.createElement('div');
@@ -87,6 +91,13 @@ export class EuropaPanel {
       if (t === this.el || t.closest('[data-eu="close"]')) return this.close();
       const b = t.closest<HTMLElement>('[data-eu]');
       if (!b) return;
+      const ask = this.letGoAsk;
+      this.letGoAsk = null;
+      if (b.dataset.eu === 'letgo') {
+        const key = `${b.dataset.tank}:${b.dataset.id}`;
+        if (ask === key) this.deps.letGo(b.dataset.tank as 'cold' | 'warm', b.dataset.id!);
+        else this.letGoAsk = key;
+      }
       if (b.dataset.eu === 'build') this.deps.build(b.dataset.id as EuropaModuleId);
       if (b.dataset.eu === 'grow') this.deps.growGear(b.dataset.id as RayGearId);
       if (b.dataset.eu === 'core') this.deps.makeCore();
@@ -153,6 +164,7 @@ export class EuropaPanel {
   close(): void {
     if (!this.open) return;
     this.open = false;
+    this.letGoAsk = null;
     this.el.hidden = true;
     window.clearInterval(this.timer);
   }
@@ -225,6 +237,13 @@ export class EuropaPanel {
       <p class="eu-legend"><span class="eu-cell hab"></span>Hab <span class="eu-cell k-corridor"></span>Corridor <span class="eu-cell k-workshop"></span>Workshop <span class="eu-cell k-greenhouse"></span>Greenhouse <span class="eu-cell k-tankroom"></span>Tank room <span class="eu-cell k-moonpool"></span>Moon pool</p></li>`;
   }
 
+  /** "Let one go" (Dec 4, 2026): frees a place in a full tank. It takes two clicks, and lets the youngest go. */
+  private letGoBtn(tank: 'cold' | 'warm', sp: string, hasYoung: boolean): string {
+    const sure = this.letGoAsk === `${tank}:${sp}`;
+    const which = hasYoung ? 'the youngest' : 'a grown one';
+    return `<button type="button" class="eu-btn eu-letgo${sure ? ' sure' : ''}" data-eu="letgo" data-tank="${tank}" data-id="${sp}">${sure ? `Sure? Let ${which} go` : 'Let one go'}</button>`;
+  }
+
   /** The cold tank: who is in it, how they're growing, and the tray of what they've made. */
   private tankRow(save: SaveData): string {
     const e = save.europa;
@@ -237,7 +256,7 @@ export class EuropaPanel {
       const grown = cs.filter((c) => isGrown(save, c)).length;
       const young = cs.filter((c) => !isGrown(save, c));
       const growing = young.map((c) => `${Math.min(99, Math.floor(growthOf(save, c) * 100))}%`).join(', ');
-      return `<p class="pw-why"><strong>${esc(EUROPA_CREATURES[sp].name)}</strong>: ${grown} grown${young.length ? `, ${young.length} young (growing ${growing})` : ''}. Grown, they make ${esc(EUROPA_MAT[TANK_MAKES[sp]].plural.toLowerCase())}${grown >= 2 ? '; two grown breed young.' : grown === 1 ? '; another grown one would let them breed.' : '.'}</p>`;
+      return `<p class="pw-why"><strong>${esc(EUROPA_CREATURES[sp].name)}</strong>: ${grown} grown${young.length ? `, ${young.length} young (growing ${growing})` : ''}. Grown, they make ${esc(EUROPA_MAT[TANK_MAKES[sp]].plural.toLowerCase())}${grown >= 2 ? '; two grown breed young.' : grown === 1 ? '; another grown one would let them breed.' : '.'} ${this.letGoBtn('cold', sp, young.length > 0)}</p>`;
     }).join('');
     const tray = t ? EUROPA_MATS.filter((k) => t.tray[k] > 0) : [];
     const trayText =
@@ -272,7 +291,7 @@ export class EuropaPanel {
         if (!cs.length) return '';
         const grown = cs.filter((c) => c.grown).length;
         const young = cs.filter((c) => !c.grown).map((c) => `${Math.floor(c.growth * 100)}%`);
-        return `<p class="pw-why"><strong>${esc(EUROPA_CREATURES[sp].name)}</strong>: ${grown} grown${young.length ? `, ${young.length} young (growing ${young.join(', ')})` : ''}. Grown, they make ${sp === 'snail' ? 'vent pearls' : 'kindling cores'}.</p>`;
+        return `<p class="pw-why"><strong>${esc(EUROPA_CREATURES[sp].name)}</strong>: ${grown} grown${young.length ? `, ${young.length} young (growing ${young.join(', ')})` : ''}. Grown, they make ${sp === 'snail' ? 'vent pearls' : 'kindling cores'}. ${this.letGoBtn('warm', sp, young.length > 0)}</p>`;
       })
       .join('');
     const warm = Math.round(warmLevel(save) * 100);

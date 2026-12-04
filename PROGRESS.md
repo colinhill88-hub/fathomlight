@@ -4,6 +4,18 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Letting tank creatures go, and Europa in the Collection (Colin, Dec 4, 2026)
+
+- **Colin asked** for a way out of a full tank (a bellwing he couldn't catch with the cold tank full), and noticed the Field kit's Collection tab listed only Earth's creatures.
+- **Letting go** (`letGoCold` and `letGoWarm` in `src/game/europa.ts`): a creature leaves its tank for good, freeing its place.
+  - In the hab console (`src/ui/europaPanel.ts`), each species in the cold and warm tanks has a **Let one go** button. It lets the youngest of that species go (the least grown), so grown makers and radiant ones stay unless they are the only one.
+  - In the cold tank (`src/scene/coldTankView.ts`), tapping a creature opens its card, which now has **Let it go** for that one creature.
+  - Both take two clicks: the first turns the button into "Sure? …" in the warning colour; any other click cancels it. A toast says where it went.
+- **Collection tab** (`src/ui/fieldkit.ts`): once Kestrel has been to Europa, a **Europa** section lists its seven creatures (scanned ones by name, the rest "???"): how many are in the cold or warm tank, how many grown, and the cold-tank looks (frost-blue, sea-green, radiant). The floe ray shows wild or befriended, and the egg case, calf or pack ray in the pen.
+- **Saves:** nothing new is stored.
+- **Checked:** typecheck, build and the progression test. In the browser, on a test save: letting a young rime moth and a young hearth eel go from the console, and a bellwing from its card in the tank; the Collection tab's Europa section.
+- **Not checked:** phones.
+
 ### Europa lights and KD-1 deliveries (Dec 4, 2026)
 
 - Singing crystals use a soft colored glow that brightens when rung. Erupting vents and sprays use feathered plumes that spread and drift.

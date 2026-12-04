@@ -17,6 +17,7 @@ import { COLOURS, PATTERNS, RARE_COLOUR, traitsOf, WILD_PATTERNS, type Traits } 
 import type { CreatureData, SpeciesId } from '../game/state';
 import { snapImg } from './creatureSnap';
 import { ACHIEVEMENTS, afterSong } from '../game/achievements';
+import { EUROPA_CREATURES, isWarm, RAY_TRUST, TANK_TRAITS, type EuropaSpecies, type TankTrait } from '../game/europa';
 
 /*
  * Phase 15: the Field kit (I, the View button, or the kit button by the log).
@@ -460,6 +461,7 @@ export class FieldKit {
         }</small></div>
       </div>`;
     }).join('');
+    const europa = this.europaCreatures(s);
     const scans = SCAN_ENTRIES.filter((e) => s.scans.includes(e.id)).length;
     const lodes = LODES.filter((l) => (s.lodeNotes ?? []).includes(l.id)).length;
     const found = s.signals.found.length;
@@ -473,7 +475,7 @@ export class FieldKit {
     </div>`;
     return `<div class="fk-collection">
       <h3>Creatures</h3>
-      <div class="fk-grid">${rows}</div>
+      <div class="fk-grid">${rows}</div>${europa}
       <h3>Finds</h3>
       <div class="fk-stats">
         ${stat('tank', 'Air tank upgrades', s.tanks.length, TOTAL_AIR_TANKS, `${BASE_OXYGEN} s base, +${TANK_BONUS} s each`)}
@@ -487,5 +489,36 @@ export class FieldKit {
         ${stat('fragment', 'Fragments decoded', decoded, FRAGMENTS.length, next ? `Next needs ${next.need} glow patterns${next.bred ? ` (${next.bred} bred)` : ''} · tanks show ${vocab}` : 'Every fragment is read', true)}
       </div>
     </div>`;
+  }
+
+  /** Europa's creatures (Colin, Dec 4, 2026), once Kestrel has been there: what's scanned, kept and grown. */
+  private europaCreatures(s: SaveData): string {
+    const e = s.europa;
+    if (!e?.visited) return '';
+    const cold = e.coldTank?.creatures ?? [];
+    const warm = e.warmTank?.creatures ?? [];
+    const slots = (Object.keys(EUROPA_CREATURES) as EuropaSpecies[]).map((sp) => {
+      const known = e.scans.includes(sp);
+      let line = 'Not scanned yet';
+      if (known && sp === 'floeray') {
+        const ray = e.ray;
+        const calf = ray?.calf;
+        line = [ray && ray.trust >= RAY_TRUST ? 'Befriended' : 'Wild', calf ? (calf.stage === 'egg' ? 'an egg case in the pen' : calf.stage === 'calf' ? 'a calf in the pen' : 'a grown pack ray') : ''].filter(Boolean).join(' · ');
+      } else if (known && isWarm(sp)) {
+        const kept = warm.filter((c) => c.species === sp);
+        line = `${kept.length} in the warm tank · ${kept.filter((c) => c.grown).length} grown`;
+      } else if (known) {
+        const kept = cold.filter((c) => c.species === sp);
+        const looks = [...new Set(kept.map((c) => c.trait).filter((x): x is TankTrait => !!x))].map((k) => TANK_TRAITS[k].name.toLowerCase());
+        line = `${kept.length} in the cold tank · ${kept.filter((c) => c.grown).length} grown${looks.length ? ` · ${looks.join(', ')}` : ''}`;
+      }
+      return `<div class="fk-slot${known ? '' : ' unknown'}">
+        <div class="fk-icon">${emblemSvg('creature')}</div>
+        <div class="fk-text"><b>${known ? EUROPA_CREATURES[sp].name : '???'}</b><small>${line}</small></div>
+      </div>`;
+    });
+    const scanned = (Object.keys(EUROPA_CREATURES) as EuropaSpecies[]).filter((sp) => e.scans.includes(sp)).length;
+    return `<h3>Europa <span>${scanned} of ${slots.length} scanned</span></h3>
+      <div class="fk-grid">${slots.join('')}</div>`;
   }
 }
