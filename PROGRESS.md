@@ -4,6 +4,25 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The Petrel and the UFO in 3D (Colin, Dec 4, 2026)
+
+- **Colin asked** for 3D models of the UFO and the ship (the Petrel), with every build stage covered, lights moving round the UFO's rim, and the UFO a little smaller.
+- **The models** (`scripts/creatures3d/vehicles.py`, built by `scripts/build_creatures_hd.py`), after the painted `petrel_1..5` and `ufo` images:
+  - `petrel_1`: the bare lattice cage with its spire, standing in the cradle on a ring of struts;
+  - `petrel_2`: terracotta heat tiles and four engine bells, the cage still open above;
+  - `petrel_3`: the riveted mid hull, a ring of amber portholes, side vents and an empty heart window, with an open lattice ring where the nose goes;
+  - `petrel_4`: the nose with its amber cupola, the spire, the brass star-telescope and three fins, with dark glass in the heart window;
+  - `petrel_5`: the Choir core turning behind the heart window;
+  - `ufo`: a pewter saucer with a brass belt of amber portholes, a cream glass cupola, a warm glow underneath, and a ring of gold, red and white chase lights under the rim that runs round the perimeter (a lap every 8 s).
+  - All five stages share one size and origin, so each swaps in place when a stage is finished.
+- **On the platform** (`src/world/petrelView.ts`): the model for the finished stage stands in the cradle in place of the painting, as tall as it was. The painted platform stays. While a stage is being built, the last finished stage shows, as before.
+- **In the voyage cutscene** (`src/ui/voyageCutscene.ts`): the finished Petrel is drawn from her 3D model (`Creature3D.drawTo`), with the cutscene's own flames.
+- **In the night sky** (`src/scene/skyLife.ts`): the UFO is the 3D model, three quarters of its old size (the painting shrinks too, for the fallback); its lights run faster when it zips away.
+- **Renderer** (`src/actors/creature3d.ts`): new frame options `scale` and `origin` (a fixed size and anchor, for models that swap in place) and `screenPx`, plus `drawTo` for 2D canvases.
+- **Fallback:** the paintings stay until the models load, and for good with `?creatures3d=off` or without WebGL2.
+- **Checked:** typecheck, build and the progression test. In the browser: all five stages on the platform; the UFO in the sky with its lights moving (by forcing night and the UFO in a test copy of the sky); the cutscene's drawing into a test canvas at the painting's size and place. No console errors.
+- **Not checked:** the full voyage cutscene played through; the UFO over a real night sky; phones. The gantry's swing arms stop a little short of the 3D hull, which is slimmer than the painting.
+
 ### Depth underwater, and Europa's water in 3D (Colin, Dec 4, 2026)
 
 - **Colin asked** for the next level of 3D water (depth underwater), and for Europa's water to get the same treatment as Earth's.

@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
+import { Creature3D } from '../actors/creature3d';
 import { mulberry32 } from '../rng';
 import { baseWaveHeight, weatherAt } from '../fx/surfaceMotion';
 
@@ -378,6 +379,9 @@ export class SkyLife {
   private readonly paintedMoon: boolean;
   private readonly starFx = new Graphics();
   private readonly ufoSprite: Sprite;
+  /** The UFO (its painting, or its 3D model with lights running round the rim, Dec 4, 2026). */
+  private readonly ufoView = new Container();
+  private readonly ufo3d = Creature3D.enabled() ? new Creature3D('ufo', { units: 2, turn: 0, tilt: 0.24 }) : null;
   private readonly gullLayer = new Container();
   private readonly rainFx = new Graphics();
   private readonly splashFx = new Graphics();
@@ -405,10 +409,11 @@ export class SkyLife {
 
     this.ufoSprite = new Sprite(skyArt.ufo ?? makeUfoTexture());
     this.ufoSprite.anchor.set(0.5);
-    this.ufoSprite.visible = false;
+    this.ufoView.addChild(this.ufoSprite);
+    this.ufoView.visible = false;
 
     // Sky group (Sun, Moon, stars, UFO, gulls, falling rain) is clipped cleanly above the ocean horizon.
-    this.skyGroup.addChild(this.sunRays, this.sunDisc, this.moonDisc, this.starFx, this.ufoSprite, this.gullLayer, this.rainFx);
+    this.skyGroup.addChild(this.sunRays, this.sunDisc, this.moonDisc, this.starFx, this.ufoView, this.gullLayer, this.rainFx);
     this.skyGroup.mask = this.clipMask;
     // Surface rain splashes sit right on top of the waterline (unclipped vertically).
     this.view.addChild(this.clipMask, this.skyGroup, this.splashFx);
@@ -551,23 +556,28 @@ export class SkyLife {
       const zip = this.ufoState.t > 5.5 ? 1 + (this.ufoState.t - 5.5) * 1.4 : 1;
       this.ufoState.x += this.ufoState.vx * zip * dt;
       const uy = this.ufoState.y + Math.sin(this.ufoState.t * 2.6) * 10;
-      this.ufoSprite.visible = nightVis > 0.05;
-      this.ufoSprite.position.set(this.ufoState.x, uy);
-      const sc = Math.max(0.32, Math.min(0.56, cssH / 1600));
+      this.ufoView.visible = nightVis > 0.05;
+      this.ufoView.position.set(this.ufoState.x, uy);
+      // A little smaller than it was (Colin, Dec 4, 2026): about three quarters.
+      const sc = Math.max(0.32, Math.min(0.56, cssH / 1600)) * 0.75;
       this.ufoSprite.scale.set(sc);
-      this.ufoSprite.rotation = Math.sin(this.ufoState.t * 2.1) * 0.08 + (zip > 1 ? Math.sign(this.ufoState.vx) * 0.12 : 0);
-      this.ufoSprite.alpha = Math.min(0.92, nightVis * 1.15);
+      this.ufoView.rotation = Math.sin(this.ufoState.t * 2.1) * 0.08 + (zip > 1 ? Math.sign(this.ufoState.vx) * 0.12 : 0);
+      this.ufoView.alpha = Math.min(0.92, nightVis * 1.15);
+      if (this.ufoView.visible) {
+        // As wide as the painting would be; it banks into the zip, and its rim lights chase round.
+        this.ufo3d?.renderIn(this.ufoView, { dt, clip: 'Fly', rate: zip > 1 ? 1.8 : 1, heading: 1, len: this.ufoSprite.texture.width * sc, x: 0, y: 0, glow: 1.4 });
+      }
       // Soft faint shimmer trail behind the UFO when it zips away.
-      if (zip > 1.05 && this.ufoSprite.visible) {
+      if (zip > 1.05 && this.ufoView.visible) {
         sfx.moveTo(this.ufoState.x, uy).lineTo(this.ufoState.x - this.ufoState.vx * 0.35, uy)
           .stroke({ color: 0xc8ffbe, width: 3.2, alpha: 0.32 * nightVis, cap: 'round' });
       }
       if (this.ufoState.x < -140 || this.ufoState.x > cssW + 140 || nightVis <= 0.02) {
         this.ufoState.active = false;
-        this.ufoSprite.visible = false;
+        this.ufoView.visible = false;
       }
     } else {
-      this.ufoSprite.visible = false;
+      this.ufoView.visible = false;
     }
 
     // 3. Coastal Weather FX: sweeping wind-gust ribbons, wave-crest sea spray, and wind-slanted rain + animated surface splashes!

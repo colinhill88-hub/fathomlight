@@ -26,7 +26,8 @@ export type CreatureModel =
   | 'lurker' | 'lanternjaw' | 'stalker' | 'strider'
   | 'robot_tick' | 'robot_spider' | 'robot_drone' | 'robot_keeper'
   | 'europa_moth' | 'europa_glasshorn' | 'europa_krill' | 'europa_bellwing' | 'europa_snail' | 'europa_eel'
-  | 'linnea';
+  | 'linnea'
+  | 'ufo' | 'petrel_1' | 'petrel_2' | 'petrel_3' | 'petrel_4' | 'petrel_5';
 
 const UNIT = 64;
 /** The atlas grows up to this (or the GPU's limit, if smaller). */
@@ -700,6 +701,15 @@ export interface Creature3DFrame {
   tilt?: number;
   /** Ease toward `heading` at this rate (per second) instead of taking it as it is (for callers that flip at once). */
   turnRate?: number;
+  /**
+   * Parent units per model unit, instead of fitting `len` (for models that swap in place, like the
+   * Petrel's stages, which must keep one size whatever their own bounds).
+   */
+  scale?: number;
+  /** Put the model's own origin (not its middle) at x, y (with `scale`, for models that swap in place). */
+  origin?: boolean;
+  /** How many CSS pixels across it shows, when it has no Pixi parent (drawn with drawTo). */
+  screenPx?: number;
 }
 
 export interface Creature3DOptions {
@@ -837,18 +847,24 @@ export class Creature3D {
     viewInto(A.view, -phi, tilt, k, m.center);
 
     // The cell's side in parent units (the model fits it whichever way it turns).
-    const cell = (f.len / Math.max(1e-4, m.lenX)) * 2 * m.half;
+    const cell = f.scale !== undefined ? f.scale * 2 * m.half : (f.len / Math.max(1e-4, m.lenX)) * 2 * m.half;
+    let x = f.x;
     let y = f.y;
-    if (f.feet) {
+    if (f.origin) {
+      // The model's origin lands on (x, y): move the cell's middle by where the origin is in it.
+      x = f.x - A.view[12] * cell * 0.5;
+      y = f.y + A.view[13] * cell * 0.5;
+    } else if (f.feet) {
       const v = A.view;
       const c = m.center;
       const vy = v[1] * c[0] + v[5] * m.minY + v[9] * c[2] + v[13];
       y = f.y + vy * cell * 0.5;
     }
-    const halfW = f.len * 0.52;
-    const halfH = (f.len * m.lenY) / Math.max(1e-4, m.lenX) * 0.52;
-    this.bounds.minX = f.x - halfW;
-    this.bounds.maxX = f.x + halfW;
+    const len = f.scale !== undefined ? f.scale * m.lenX : f.len;
+    const halfW = len * 0.52;
+    const halfH = (len * m.lenY) / Math.max(1e-4, m.lenX) * 0.52;
+    this.bounds.minX = x - halfW;
+    this.bounds.maxX = x + halfW;
     this.bounds.minY = y - halfH;
     this.bounds.maxY = y + halfH;
 
@@ -861,12 +877,12 @@ export class Creature3D {
       const ps = Math.hypot(wt.c, wt.d);
       devPx = cell * ps * DPR;
       if (typeof innerWidth === 'number') {
-        const sx = wt.a * f.x + wt.c * y + wt.tx;
-        const sy = wt.b * f.x + wt.d * y + wt.ty;
+        const sx = wt.a * x + wt.c * y + wt.tx;
+        const sy = wt.b * x + wt.d * y + wt.ty;
         const r = cell * ps * 0.6 + 160;
         on = !(sx < -r || sy < -r || sx > innerWidth + r || sy > innerHeight + r) && ps > 1e-4;
       }
-    } else devPx = this.guess * UNIT;
+    } else devPx = f.screenPx !== undefined ? f.screenPx * DPR : this.guess * UNIT;
 
     // Off screen: keep the clocks running and skip the drawing; after a while give the cell back.
     if (!on) {
@@ -889,7 +905,7 @@ export class Creature3D {
     const flip = f.flip ?? 1;
     const fx = Math.abs(flip) < 0.05 ? 0.05 * (flip < 0 ? -1 : 1) : flip;
     this.sprite.scale.set(sc / fx, sc);
-    this.sprite.position.set(f.x, y);
+    this.sprite.position.set(x, y);
     this.sprite.visible = true;
 
     m.pose(a, this.clipT, b, this.prevT, w);
@@ -956,6 +972,21 @@ export class Creature3D {
       this.hidden = [];
     }
     return shown;
+  }
+
+  /**
+   * Draw into a 2D canvas (the voyage cutscene) instead of a Pixi view: renders as `render` does
+   * (in the context's current transform, with `screenPx` for its size), then copies its cell over.
+   * Returns false when it cannot draw yet, so the caller can fall back to its own art.
+   */
+  drawTo(ctx: CanvasRenderingContext2D, f: Creature3DFrame): boolean {
+    if (this.sprite.parent) this.sprite.removeFromParent();
+    if (!this.render(f) || !this.slot || !atlasMaybe) return false;
+    const S = this.slot.units * UNIT;
+    const cell = this.sprite.scale.y * S;
+    ctx.drawImage(atlasMaybe.canvas, this.slot.x * UNIT, this.slot.y * UNIT, S, S,
+      this.sprite.x - cell / 2, this.sprite.y - cell / 2, cell, cell);
+    return true;
   }
 
   private draw(gl: WebGL2RenderingContext, A: Atlas, m: Model, pick: (p: Prim) => boolean): void {
