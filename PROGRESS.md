@@ -4,6 +4,15 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Wild floe rays in 3D (Colin, Dec 4, 2026)
+
+- **Colin noticed** the floe rays that swim around on their own were still the painting (only the one Kestrel rides was 3D, and that model is rigid).
+- **The model** (`europa_floeray` in `scripts/creatures3d/europa.py`), after `src/art/europa/floe_ray.webp`: long pointed swept-back wings, slate-blue and marbled on top, cream underneath, a small smiling head with two curled horn-fins, a whip tail, and pale lights along the wings' trailing edges. Animations: Swim (wingbeats, the tail rippling) and Idle (slower).
+- **In the game** (`RayView` in `src/scene/europaScene.ts`): the two wild rays in the floe field and the calf use it; their wings beat faster as they work harder. Kestrel's own ray keeps `floeray_hd.glb`, which carries her gear.
+- **Fallback:** the painting stays until the model loads, and for good with `?creatures3d=off` or without WebGL2.
+- **Checked:** typecheck, build and the progression test. In the browser: a wild ray in the floe field, beating its wings. No console errors.
+- **Not checked:** the calf in the moon pool; phones.
+
 ### The Petrel and the UFO in 3D (Colin, Dec 4, 2026)
 
 - **Colin asked** for 3D models of the UFO and the ship (the Petrel), with every build stage covered, lights moving round the UFO's rim, and the UFO a little smaller.

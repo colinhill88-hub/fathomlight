@@ -427,6 +427,7 @@ These are original procedural models, built entirely by code in Blender 5.3. No 
 | `src/art/creatures3d/{lurker,lanternjaw,stalker,strider}.glb` | The wreck lurker and the trench's three hunters, with hinged jaws | Blender 5.3 (`predators.py`) | 2026-12-03 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/robot_{tick,spider,drone,keeper}.glb` | The hull keeper's machines | Blender 5.3 (`robots.py`) | 2026-12-03 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/linnea.glb` | Linnea, the axolotl guide (Idle, Swim, Walk, Talk), matching her 2D rig and paintings | Blender 5.3 (`linnea.py`) | 2026-12-04 | No prompt: modelled in code | As above |
+| `src/art/creatures3d/europa_floeray.glb` | The wild floe rays and the calf (Swim, Idle), with beating wings, matching the painted `floe_ray` | Blender 5.3 (`europa.py`) | 2026-12-04 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/petrel_{1,2,3,4,5}.glb` | The Petrel after each of her five build stages (frame, shield, life support, nav, Choir core), matching the painted `petrel_1..5` | Blender 5.3 (`vehicles.py`) | 2026-12-04 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/ufo.glb` | The night-sky UFO, with chase lights running round its rim (Fly), matching the painted `ufo` | Blender 5.3 (`vehicles.py`) | 2026-12-04 | No prompt: modelled in code | As above |
 | `docs/art/creatures3d/contact_sheet.png` | Preview renders of all 22 | Blender 5.3 Eevee (`scripts/creatures3d/preview.py`) | 2026-12-03 | — | — |
