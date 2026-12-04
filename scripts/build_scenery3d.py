@@ -33,8 +33,8 @@ import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
 from kit import (  # noqa: E402
-    ROOT, TAU, V, bake_ao, clamp, compact_glb, fbm, frame, hexc, lathe, mix, nz, sheet, spline, sphere, sstep, to_lin,
-    tube,
+    ROOT, TAU, V, bake_ao, clamp, compact_glb, fbm, frame, hexc, lathe, mix, moss, nz, rbox, rust, sheet, spline, sphere,
+    sstep, to_lin, torus, tube,
 )
 
 GLB_DIR = os.path.join(ROOT, "src", "art", "scenery3d")
@@ -59,6 +59,18 @@ class Prop:
             return self.bm.faces.new(vs)
         except ValueError:
             return None
+
+    def merge(self, src, M=None, color=None, colfn=None):
+        """Copy another bmesh in (for kit.rbox)."""
+        src.verts.index_update()
+        vm = []
+        for v in src.verts:
+            p = M @ v.co if M is not None else v.co.copy()
+            c = colfn(p) if colfn is not None else (color if color is not None else (0.8, 0.8, 0.8))
+            vm.append(self.vert(p, c))
+        for f in src.faces:
+            self.face([vm[v.index] for v in f.verts])
+        return vm
 
 
 # =============================================================================
@@ -379,16 +391,283 @@ def fish():
     return p
 
 
-PROPS = [rock_round, rock_slab, rock_basalt, rock_spire, arch, coral_branch, coral_brain, coral_table, sea_fan,
-         sponge_tubes, seagrass, lambda: kelp("kelp_a", 1, 22), lambda: kelp("kelp_b", 2, 16, lean=-0.1), fish]
+SHALLOWS = [rock_round, rock_slab, rock_basalt, rock_spire, arch, coral_branch, coral_brain, coral_table, sea_fan,
+            sponge_tubes, seagrass, lambda: kelp("kelp_a", 1, 22), lambda: kelp("kelp_b", 2, 16, lean=-0.1), fish]
 
 
-def build():
+# =============================================================================
+# The deep kit (Dec 4, 2026): the wreck shelf, the trench and the abyss
+# =============================================================================
+IRON = hexc("#3a3836")
+SILT = hexc("#6c6a5e")
+CONCRETE = hexc("#7d7b72")
+BONE = hexc("#d8d2bf")
+WORM_RED = hexc("#c0392b")
+WHIP = hexc("#d07a2a")
+
+
+def iron_col(q, n=None, amount=0.6):
+    c = rust(q, IRON, 5.0, amount)
+    if n is not None:
+        c = moss(c, q, n, 0.25)
+    # Silt settles on what faces up.
+    if n is not None and n.z > 0.6:
+        c = mix(c, SILT, 0.35)
+    return c
+
+
+def wreck_hull():
+    """Half a ship's hull lying on its side in the silt, broken open: plating over the stern
+    half, bare ribs over the bow. About 2 long and 0.7 tall."""
+    p = Prop("wreck_hull")
+    L = 2.0
+
+    def w(u):  # half-beam along the length (u = 0 stern, 1 bow)
+        return 0.42 * (1 - sstep(0.55, 1.0, u) * 0.85) * (0.75 + 0.25 * sstep(0.0, 0.15, u))
+
+    def section(u, v):  # v: 0 port gunwale, 0.5 keel, 1 starboard gunwale
+        a = math.pi * v
+        return V((u - 0.5) * L, math.cos(a) * w(u), 0.62 - math.sin(a) * 0.55 * (1 - 0.3 * sstep(0.6, 1.0, u)))
+
+    # Plating over the stern 55%, with a ragged broken edge.
+    def F(u, v):
+        return section(u * 0.55, v)
+
+    sheet(p, F, 22, 16, lambda u, v: 0.025, lambda u, v, q, s: iron_col(q, V(0, 0, 1) if s > 0 else V(0, 0, -1)),
+          disp=lambda u, v: 0.012 * math.sin(u * 60) * sstep(0.8, 1.0, u))
+    # Ribs and a keel over the bow.
+    for i in range(9):
+        u = 0.56 + 0.44 * i / 8
+        top = 1.0 - 0.35 * ((i * 37) % 5) / 5
+        pts = [section(u, 0.5 - 0.5 * top * k / 6) for k in range(7)][::-1] + [section(u, 0.5 + 0.5 * top * k / 6) for k in range(1, 7)]
+        tube(p, pts, 0.022, segs=6, colfn=lambda t, a, q: iron_col(q))
+    tube(p, [section(u / 10, 0.5) for u in range(11)], 0.035, segs=6, colfn=lambda t, a, q: iron_col(q))
+    # The stern's rudder post and a stump of mast.
+    tube(p, [section(0.0, 0.5), section(0.0, 0.5) + V(-0.05, 0, 0.6)], 0.03, segs=6, colfn=lambda t, a, q: iron_col(q))
+    tube(p, [V(-0.3, 0, 0.55), V(-0.25, 0.02, 1.05), V(-0.22, 0.05, 1.18)], 0.03, segs=6, colfn=lambda t, a, q: iron_col(q))
+    # Lie it over on its side and sink it into the floor.
+    M = Matrix.Translation(V(0, 0, -0.12)) @ Matrix.Rotation(0.5, 4, "X")
+    for v in p.bm.verts:
+        v.co = M @ v.co
+    return p
+
+
+def ship_ribs():
+    """A hull rotted down to its keel and ribs, half buried, like the painting's skeletons."""
+    p = Prop("ship_ribs")
+    rng = random.Random(21)
+    tube(p, [V(-1.0, 0, 0.02), V(0, 0, 0.0), V(1.0, 0, 0.05)], 0.04, segs=6, colfn=lambda t, a, q: iron_col(q, None, 0.8))
+    for i in range(11):
+        x = -0.9 + 1.8 * i / 10
+        for side in (-1, 1):
+            h = rng.uniform(0.35, 0.95) * (1 - 0.35 * abs(x))
+            pts = [V(x, side * 0.05, 0), V(x + 0.02, side * 0.32, h * 0.35), V(x + 0.03, side * 0.36, h * 0.7), V(x + 0.05, side * 0.3, h)]
+            tube(p, pts, lambda t: 0.03 * (1 - t * 0.5), segs=6, colfn=lambda t, a, q: iron_col(q, None, 0.8))
+    for v in p.bm.verts:
+        v.co.z -= 0.06
+    return p
+
+
+def gantry():
+    """A collapsed offshore gantry: two lattice towers on concrete footings and a sagging deck
+    with railings. 2.4 long, 1.5 tall."""
+    p = Prop("gantry")
+    for cx in (-0.95, 0.95):
+        rbox(p, Matrix.Translation(V(cx, 0, 0.18)), 0.42, 0.42, 0.36, bevel=0.02, colfn=lambda q: mix(CONCRETE, SILT, 0.5 + 0.5 * nz(q, 6.0)))
+        top = 1.35 if cx < 0 else 1.2
+        legs = [V(cx + sx * 0.16, sy * 0.16, 0.36) for sx in (-1, 1) for sy in (-1, 1)]
+        for lg in legs:
+            tube(p, [lg, V(lg.x * 0.98 + cx * 0.02, lg.y * 0.8, top)], 0.025, segs=6, colfn=lambda t, a, q: iron_col(q))
+        # X bracing on the two broad faces.
+        for k in range(3):
+            z0 = 0.36 + (top - 0.36) * k / 3
+            z1 = 0.36 + (top - 0.36) * (k + 1) / 3
+            for sy in (-1, 1):
+                tube(p, [V(cx - 0.16, sy * 0.15, z0), V(cx + 0.16, sy * 0.15, z1)], 0.012, segs=5, colfn=lambda t, a, q: iron_col(q))
+                tube(p, [V(cx + 0.16, sy * 0.15, z0), V(cx - 0.16, sy * 0.15, z1)], 0.012, segs=5, colfn=lambda t, a, q: iron_col(q))
+    # The deck: a box girder sagging between the towers, and its railing.
+    pts = [V(-1.2, 0, 1.4), V(-0.4, 0, 1.33), V(0.4, 0, 1.2), V(1.2, 0, 1.24)]
+    deck = spline(pts)
+    for t in range(16):
+        a = deck(t / 16)
+        b = deck((t + 1) / 16)
+        mid = (a + b) * 0.5
+        d = (b - a)
+        M = Matrix.Translation(mid) @ Matrix.Rotation(math.atan2(d.z, d.x), 4, "Y").inverted()
+        rbox(p, M, d.length + 0.005, 0.3, 0.1, bevel=0.0, colfn=lambda q: iron_col(q, V(0, 0, 1)))
+    for sy in (-0.14, 0.14):
+        rail = [deck(t / 10) + V(0, sy, 0.17) for t in range(11)]
+        tube(p, rail, 0.008, segs=5, colfn=lambda t, a, q: iron_col(q))
+        for t in range(11):
+            b = deck(t / 10) + V(0, sy, 0.05)
+            tube(p, [b, b + V(0, 0, 0.12)], 0.007, segs=4, colfn=lambda t, a, q: iron_col(q))
+    # Hanging growth (the painting's icicle-like drips).
+    rng = random.Random(4)
+    for _ in range(10):
+        a = deck(rng.uniform(0.05, 0.95)) + V(0, rng.uniform(-0.12, 0.12), -0.05)
+        tube(p, [a, a + V(0, 0, -rng.uniform(0.12, 0.35))], lambda t: 0.025 * (1 - t), segs=5, color=SILT)
+    return p
+
+
+def anchor():
+    """A big ship's anchor lying on the floor."""
+    p = Prop("anchor")
+    sh = [V(-0.05, 0, 0.06), V(0.6, 0, 0.12)]
+    tube(p, sh, 0.035, segs=8, colfn=lambda t, a, q: iron_col(q, None, 0.8))
+    tube(p, [V(-0.1, 0, 0.1), V(-0.05, 0.25, 0.05), V(0.0, 0.4, 0.15), V(0.12, 0.45, 0.3)], lambda t: 0.04 * (1 - t * 0.5), segs=8,
+         colfn=lambda t, a, q: iron_col(q, None, 0.8))
+    tube(p, [V(-0.1, 0, 0.1), V(-0.05, -0.25, 0.05), V(0.0, -0.4, 0.0), V(0.12, -0.45, 0.02)], lambda t: 0.04 * (1 - t * 0.5), segs=8,
+         colfn=lambda t, a, q: iron_col(q, None, 0.8))
+    tube(p, [V(0.55, -0.3, 0.1), V(0.55, 0.3, 0.16)], 0.025, segs=8, colfn=lambda t, a, q: iron_col(q, None, 0.8))
+    torus(p, Matrix.Translation(V(0.66, 0, 0.13)) @ Matrix.Rotation(math.pi / 2, 4, "X"), 0.06, 0.015, segs=14, rsegs=6, color=rust(V(0.6, 0, 0.1)))
+    return p
+
+
+def debris():
+    """Barrels, a crate and bent plating, half sunk."""
+    p = Prop("debris")
+    rng = random.Random(8)
+    for i in range(3):
+        M = Matrix.Translation(V(rng.uniform(-0.4, 0.4), rng.uniform(-0.3, 0.3), 0.12)) @ Matrix.Rotation(rng.uniform(0.3, 1.5), 4, "X") \
+            @ Matrix.Rotation(rng.uniform(0, TAU), 4, "Z")
+        lathe(p, M @ Matrix.Translation(V(0, 0, -0.17)), [(0, 0), (0.12, 0), (0.13, 0.03), (0.14, 0.17), (0.13, 0.31), (0.12, 0.34), (0, 0.34)], 12,
+              colfn=lambda q, k: iron_col(q, None, 0.9))
+    rbox(p, Matrix.Translation(V(0.15, 0.1, 0.1)) @ Matrix.Rotation(0.4, 4, "Z") @ Matrix.Rotation(0.2, 4, "Y"), 0.36, 0.3, 0.26, bevel=0.01,
+         colfn=lambda q: mix(hexc("#5a4a36"), SILT, 0.4 + 0.3 * nz(q, 9.0)))
+
+    def F(u, v):
+        return V(-0.6 + u * 0.7, -0.2 + v * 0.5, 0.02 + 0.18 * math.sin(u * 2.5) * v + 0.04 * math.sin(v * 7))
+
+    sheet(p, F, 10, 8, lambda u, v: 0.02, lambda u, v, q, s: iron_col(q, V(0, 0, s)))
+    for v in p.bm.verts:
+        v.co.z -= 0.04
+    return p
+
+
+def basalt_columns():
+    """A cluster of hexagonal basalt columns, stepped, the tops a little paler."""
+    p = Prop("basalt_columns")
+    rng = random.Random(13)
+    cells = []
+    for i in range(-3, 4):
+        for j in range(-2, 3):
+            x = i * 0.17 + (j % 2) * 0.085
+            y = j * 0.15
+            if x * x / 0.3 + y * y / 0.12 > 1.0:
+                continue
+            cells.append((x, y))
+    for x, y in cells:
+        h = (1.0 - 0.55 * math.hypot(x / 0.55, y / 0.35)) * rng.uniform(0.55, 1.05)
+        h = max(0.12, h)
+        r = 0.098
+
+        def colfn(q, k, h=h):
+            c = mix(hexc("#2d3033"), BASALT, 0.4 + 0.4 * nz(q, 7.0))
+            return mix(c, hexc("#6a6c66"), 0.5) if k >= 3 else c
+
+        lathe(p, Matrix.Translation(V(x, y, -0.05)) @ Matrix.Rotation(math.pi / 6, 4, "Z"),
+              [(0, 0), (r, 0), (r, h * 0.98), (r * 0.94, h), (0, h)], 6, colfn=colfn)
+    return p
+
+
+def cliff_block():
+    """A massive terraced rock: broad, stepped and fractured, the trench walls' building block."""
+    p = Prop("cliff_block")
+
+    def colfn(q, n):
+        c = stone_col(q, n, hexc("#4a4c4c"), hexc("#262829"), 0.15)
+        return c
+
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
+    o = (2.1, 5.3, 1.7)
+    for v in bm.verts:
+        d = v.co.normalized()
+        r = 1.0 + 0.2 * fbm(d, 1.4, 4, o) + 0.25 * (abs(nz(d, 2.0, o)) - 0.35)
+        q = d * r
+        z = max(q.z, -0.2)
+        # Terraces: snap heights towards steps.
+        step = 0.22
+        zt = math.floor(z / step) * step + step * sstep(0.7, 1.0, (z / step) % 1.0)
+        z = z + (zt - z) * 0.7
+        v.co = V(q.x * 1.0, q.y * 0.7, (z + 0.2) * 0.75)
+    bm.normal_update()
+    vm = [p.vert(v.co, colfn(v.co, v.normal)) for v in bm.verts]
+    for f in bm.faces:
+        p.face([vm[v.index] for v in f.verts])
+    bm.free()
+    return p
+
+
+def vent_chimney():
+    """A black smoker: a lumpy mineral chimney with knobs, sulphur ochre near its mouth."""
+    p = Prop("vent_chimney")
+    rng = random.Random(17)
+
+    def colfn(q, k):
+        c = mix(hexc("#1f1f1f"), hexc("#3b352e"), 0.5 + 0.5 * nz(q, 8.0))
+        if q.z > 0.85:
+            c = mix(c, hexc("#8a6a2a"), 0.5)
+        if q.z < 0.12:
+            c = mix(c, hexc("#7a5a2a"), 0.4)
+        return c
+
+    prof = []
+    for k in range(14):
+        z = k / 13
+        r = 0.12 * (1.4 - z * 0.7) * (1 + 0.25 * math.sin(z * 17 + 1.3)) + (0.1 if k == 0 else 0)
+        prof.append((r, z))
+    prof.append((0.06, 1.0))
+    prof.append((0.0, 0.97))
+    lathe(p, Matrix(), prof, 12, colfn=colfn)
+    for _ in range(4):
+        z = rng.uniform(0.2, 0.8)
+        a = rng.uniform(0, TAU)
+        r = 0.12 * (1.4 - z * 0.7)
+        sphere(p, V(math.cos(a) * r, math.sin(a) * r, z), rng.uniform(0.05, 0.09), segs=8, rings=6, colfn=lambda q, k: colfn(q, k))
+    return p
+
+
+def tube_worms():
+    """A thicket of white tube worms with red plumes."""
+    p = Prop("tube_worms")
+    rng = random.Random(19)
+    for _ in range(18):
+        a = rng.uniform(0, TAU)
+        d = rng.uniform(0, 0.25)
+        b = V(math.cos(a) * d, math.sin(a) * d, -0.02)
+        h = rng.uniform(0.4, 1.0)
+        lean = V(rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1), 0)
+        tip = b + V(0, 0, h) + lean
+        tube(p, [b, b + V(0, 0, h * 0.5) + lean * 0.3, tip], 0.022, segs=6, colfn=lambda t, a, q: mix(hexc("#b9b4a2"), BONE, t))
+        sphere(p, tip + V(0, 0, 0.03), 0.04, segs=8, rings=5, scale=(1, 1, 1.4), color=WORM_RED)
+    return p
+
+
+def sea_whip():
+    """Whip coral: a few long, thin, orange stalks from one holdfast."""
+    p = Prop("sea_whip")
+    rng = random.Random(23)
+    for _ in range(6):
+        a = rng.uniform(0, TAU)
+        lean = V(math.cos(a), math.sin(a), 0) * rng.uniform(0.08, 0.3)
+        h = rng.uniform(0.6, 1.0)
+        pts = [V(0, 0, 0), lean * 0.2 + V(0, 0, h * 0.35), lean * 0.6 + V(0, 0, h * 0.7), lean + V(0, 0, h)]
+        tube(p, pts, lambda t: 0.012 * (1 - t * 0.6), segs=5, colfn=lambda t, a, q: mix(hexc("#8a4a20"), WHIP, t))
+    return p
+
+
+DEEP = [wreck_hull, ship_ribs, gantry, anchor, debris, basalt_columns, cliff_block, vent_chimney, tube_worms, sea_whip]
+
+KITS = {"shallows_kit": SHALLOWS, "deep_kit": DEEP}
+
+
+def build(kit_name, props):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mat = bpy.data.materials.new("scenery")
     sc = bpy.context.scene
     x = 0.0
-    for fn in PROPS:
+    for fn in props:
         prop = fn()
         bm = prop.bm
         bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
@@ -418,8 +697,8 @@ def build():
     os.makedirs(GLB_DIR, exist_ok=True)
     os.makedirs(BLEND_DIR, exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BLEND_DIR, "shallows_kit.blend"))
-    glb = os.path.join(GLB_DIR, "shallows_kit.glb")
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BLEND_DIR, kit_name + ".blend"))
+    glb = os.path.join(GLB_DIR, kit_name + ".glb")
     bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", export_yup=True, export_apply=False,
                               export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False,
                               export_animations=False, export_skins=False)
@@ -428,4 +707,7 @@ def build():
     print(f"SUCCESS {glb} ({before / 1e3:.0f} kB -> {os.path.getsize(glb) / 1e3:.0f} kB)")
 
 
-build()
+# Which kits: all by default, or the names after "--" (e.g. -- deep_kit).
+_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+for _name in (_args or list(KITS)):
+    build(_name, KITS[_name])

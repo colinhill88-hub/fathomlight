@@ -23,6 +23,13 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
   - Now the seabed d units behind the playfield is never higher than the deepest 2D ground within ±(0.8·d + 60) (`seabedY`). It runs back from the edge of the land in front and slopes gently down into the deep.
   - Big rocks and spires standing up from the seabed further back (the outcrops in `scatter`) keep the distance layered.
   - Checked near the island at the default zoom and zoomed out, and in the coral garden, the basin, the drop-off and the kelp forest.
+- **All of Earth (Colin: "do this everywhere", same day):**
+  - **The seabed edge:** its stair-step edges are smoothed.
+  - **The near foreground is gone:** the code-drawn boulders, coral and blurred dark kelp in front of the playfield (`scenery.front`) fade out wherever the 3D shows.
+  - **The deep kit:** a second Blender kit, `deep_kit.glb` (`build_scenery3d.py -- deep_kit`), has wrecks, ship ribs, a gantry ruin, anchors, debris, basalt columns, cliff blocks, vent chimneys, tube worms and sea whips.
+  - **The wreck shelf, trench and abyss** are now in the 3D background, so it covers the whole Earth map.
+  - **Fog:** distant 3D now fades into the game's own water layer, so it matches the depth, shading and weather.
+  - **Not done:** Europa, which uses its own scene and painted zones. The deep trench and abyss are mostly dark, and not checked on Colin's PC.
 - **Switch:** `?scenery3d=off` turns it off; without WebGL2 the old layers stay.
 - **Saves:** nothing new is stored.
 - **Checked:** typecheck, build and the progression test. In the browser: the basin, the coral garden, the drop-off, the meadow, the island, the kelp forest and the reef top near x 19300.
