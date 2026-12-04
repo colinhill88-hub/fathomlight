@@ -4,6 +4,12 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Signal Array, KS-1 and wreck shelf follow-up (Dec 4, 2026)
+
+- Centered SA-1's decoder rings and glow on the painted screen.
+- KS-1 can fit all nine unlocked modules at once. The dock lists fitted and available modules, and depth plating remains a separate refit.
+- Removed the drawn den holes and plates, shifted the obstructed wreck lurker positions, and let the full 3D models show. Their modeled lures replace the floating fallback glow.
+
 ### Depth underwater, and Europa's water in 3D (Colin, Dec 4, 2026)
 
 - **Colin asked** for the next level of 3D water (depth underwater), and for Europa's water to get the same treatment as Earth's.

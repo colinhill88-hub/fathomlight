@@ -360,6 +360,13 @@ const workBayWall = new FillGradient({
     { offset: 0.72, color: 0x526e68 }, { offset: 1, color: 0x253839 }],
 });
 
+const SIGNAL_DISH_HEIGHT = 248;
+
+function signalScreenY(top: number, bottom: number, painted: boolean): number {
+  // The glass is centered 62% of the painted sprite's height above its foot.
+  return painted ? bottom - SIGNAL_DISH_HEIGHT * 0.62 : top + (bottom - top) * 0.42;
+}
+
 function sign(text: string, x: number, y: number, size = 13, color = 0xd8dde0, alpha = 0.7): Text {
   const t = new Text({
     text,
@@ -2403,12 +2410,12 @@ export class BaseHooks implements InteriorHooks {
       }
       case 'signal': {
         // Milestone 10: the decoder: a big round pattern screen in a brass ring, receiver racks either side.
-        const sy = b.oy + (bot - b.oy) * 0.42;
         const signalTex = getPropArt().interior.signal_dish;
+        const sy = signalScreenY(b.oy, bot, !!signalTex);
         if (signalTex) {
           const spr = new Sprite(signalTex);
           spr.anchor.set(0.5, 1);
-          spr.scale.set(248 / Math.max(1, signalTex.height));
+          spr.scale.set(SIGNAL_DISH_HEIGHT / Math.max(1, signalTex.height));
           spr.position.set(b.cx, bot);
           g.addChild(spr);
         } else {
@@ -2737,7 +2744,7 @@ export class BaseHooks implements InteriorHooks {
       }
       if (r.kind === 'signal' && on) {
         // The pattern screen: slow rings while listening, the Choir's own colours while a fragment decodes.
-        const sy = b.oy + (bot - b.oy) * 0.42;
+        const sy = signalScreenY(b.oy, bot, !!getPropArt().interior.signal_dish);
         const pr = c.signalProgress();
         for (let k = 0; k < 4; k++) {
           const u = (time * (pr >= 0 ? 0.35 : 0.12) + k / 4) % 1;

@@ -361,7 +361,7 @@ export interface SubData {
   docked: boolean;
   /** The diver is piloting it. */
   aboard: boolean;
-  /** Fitted modules, one per slot. */
+  /** Fitted modules, one of each type. */
   modules: SubModule[];
   /** Cargo left in the cargo bay when the diver climbed out. */
   hold: Partial<Record<MaterialId, number>>;

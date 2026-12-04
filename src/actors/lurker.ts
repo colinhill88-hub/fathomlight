@@ -7,8 +7,8 @@ import type { FlowSample, WaterMotion } from '../scene/waterMotion';
 
 /**
  * Milestone 8: the wreck lurker, the first predator (Colin: unsettling, but
- * avoidable). A long, mottled eel-like hunter that waits in a den under
- * wreckage with only its head and a warm glowing lure showing.
+ * avoidable). A long, mottled eel-like hunter that waits near wreckage
+ * with a warm glowing lure.
  *
  * It never chases. Swim close in front of its den and it warns you first: the
  * lure flares, its eyes catch your light and it draws back. Then it lunges out
@@ -52,16 +52,13 @@ export class Lurker {
     private readonly living = false,
   ) {
     this.denX = x + dir * 10;
-    this.denY = groundY(x) - 22;
+    this.denY = groundY(x) - 42;
     this.aimX = this.denX + dir * REACH;
     this.aimY = this.denY - 30;
     this.light = { x: this.denX, y: this.denY, radius: 110, intensity: 0.5, color: [1, 0.7, 0.35] };
     if (Creature3D.enabled()) {
       this.c3 = new Creature3D('lurker', { units: 4, turn: 0.22, tilt: 0.1 });
-      // Everything behind the den's mouth is inside the den.
-      const m = new Graphics().rect(Math.min(this.denX - dir * 6, this.denX + dir * 700), this.denY - 500, 706, 900).fill(0xffffff);
-      this.body3d.addChild(this.c3.sprite, m);
-      this.body3d.mask = m;
+      this.body3d.addChild(this.c3.sprite);
       this.body3d.visible = false;
     }
   }
@@ -94,8 +91,7 @@ export class Lurker {
    * jaws close on the diver.
    */
   /**
-   * The lurker in 3D (creature3d.ts), its head where the 2D head is and its body running back
-   * into the den. A mask cuts it off at the den's mouth, so the rest of it stays hidden inside.
+   * Anchor the 3D model's head to the same point used for scanning and bites.
    */
   private draw3d(dt: number): boolean {
     if (!this.c3) return false;
@@ -124,6 +120,11 @@ export class Lurker {
       glow: hunting ? 1.8 : 0.9 + 0.2 * Math.sin(this.time * 2),
     });
     this.c3.sprite.rotation = this.dir > 0 ? Math.atan2(uy, ux) : Math.atan2(-uy, -ux);
+    if (shown) {
+      // The modeled lure hangs under the jaw. The fallback rig's lure sits above it.
+      this.light.x = h.x - this.dir * 8;
+      this.light.y = h.y + 18;
+    }
     return shown;
   }
 
@@ -188,7 +189,7 @@ export class Lurker {
     else this.light.intensity = 0;
     const shown3d = visible && this.draw3d(dt);
     this.view.visible = this.emissive.visible = visible && !shown3d;
-    this.glow.visible = visible;
+    this.glow.visible = visible && !shown3d;
     this.body3d.visible = shown3d;
     return ev;
   }
