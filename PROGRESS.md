@@ -17,6 +17,7 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
   - the underside runs away from you to an eye-level horizon below the waterline;
   - mostly it mirrors the water, with bright patches where a wave tilts enough to see the sky through it (Snell's window).
   - It is drawn as a second, see-through pass (`Water.overlay`) over the painted scenery, which otherwise covers it.
+  - That pass has its own small shader (`undersideFragment`). The first try reused the whole water shader for it; compiling that big shader twice stalled the GPU on Windows, and the browser reset it until WebGL was turned off.
 - **Switch:** `?water3d=off` brings back the old surface (so does `?waterExp=off`).
 - **Checked:**
   - typecheck, build and the progression test pass;
