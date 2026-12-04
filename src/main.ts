@@ -12,6 +12,7 @@ import { Bench, BENCH, BENCH_SCENES, STILL, scenePos, seedBenchSave } from './de
 import { FxToggles, loadChoice, loadFx, pixelRatioFor, renderBoost, renderScale, RENDER_SCALE_MIN, Preset, PresetChoice, resolveChoice, saveChoice, saveFx } from './presets';
 import { Water } from './scene/water';
 import { Sea3D } from './scene/sea3d';
+import { Shafts3D } from './scene/shafts3d';
 import { SkyLife } from './scene/skyLife';
 import { isWaterAir, ventLensAt, WaterMotion } from './scene/waterMotion';
 import { SurfaceMotion } from './fx/surfaceMotion';
@@ -405,6 +406,8 @@ async function boot(): Promise<void> {
   const water3d = waterExp && urlq.get('water3d') !== 'off';
   const water = new Water(mask, surfaceMotion, fidelity, waterExp);
   const sea3d = water3d && surfaceMotion ? new Sea3D(mask, surfaceMotion, fidelity) : null;
+  // Depth underwater (Dec 4, 2026): light shafts as volumes, in perspective and parallax.
+  const shafts3d = water3d && surfaceMotion ? new Shafts3D(mask, surfaceMotion) : null;
   const backdrop = new Backdrop();
   // G3: a soft blur for the near foreground kelp (Ultra), plus subtle distant backdrop DoF when waterExp is active.
   const dofBlur = new BlurFilter({ strength: 2, quality: 2 });
@@ -813,6 +816,7 @@ async function boot(): Promise<void> {
   if (shallowsBackdrop) worldLayers.push(shallowsBackdrop.view);
   // The 3D water's underside goes over the painted scenery (Dec 4, 2026 prototype).
   if (sea3d) worldLayers.push(sea3d.below);
+  if (shafts3d) worldLayers.push(shafts3d.view);
   worldLayers.push(lighting.view, emissiveCam, glowSprite, snow.view);
   hdrRoot.addChild(...worldLayers);
   // On the stage after the post pass, so the scanner, the build grid and the collect rings stay crisp.
@@ -5259,6 +5263,7 @@ async function boot(): Promise<void> {
     });
     water.update(time + skyOffset, camX, camY, viewW, viewH, app.canvas.width, app.canvas.height);
     sea3d?.update(time + skyOffset, camX, camY, viewW, viewH, app.canvas.width, app.canvas.height);
+    shafts3d?.update(time + skyOffset, camX, camY, viewW, viewH, fx.rays && !interior.active && !onEuropa ? 1 : 0);
     skyLife.update(dt, time + skyOffset, camX, camY, viewW, viewH, cssW, cssH);
     backdrop.update(camCX, camCY, zoom, cssW, cssH);
     const shallowsCover = shallowsBackdrop ? shallowsBackdrop.update(camCX, camCY, zoom, cssW, cssH) : 0;

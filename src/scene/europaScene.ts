@@ -9,6 +9,7 @@ import { PlumesView } from './plumesView';
 import { mulberry32 } from '../rng';
 import { Vehicle3D } from '../actors/vehicle3d';
 import { Creature3D } from '../actors/creature3d';
+import { EuropaSea3D, europaSea3dEnabled } from './europaSea3d';
 import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
 
 /**
@@ -458,6 +459,8 @@ export class EuropaScene {
   private readonly euNearFg = new Container();
   private readonly euBokeh = new Graphics();
   private readonly waterFx = new Graphics();
+  /** The open water in 3D (Dec 4, 2026); null with ?water3d=off. */
+  private readonly sea3d = europaSea3dEnabled() ? new EuropaSea3D() : null;
   private readonly shaftPool: Sprite[] = [];
   private readonly shaftLayer = new Container();
   private readonly wakeFx = new Graphics();
@@ -495,6 +498,9 @@ export class EuropaScene {
     this.light.blendMode = 'add';
     this.world.addChild(this.sky, this.jupiter, this.surfaceGlow, this.far, this.terrain, this.causticFx, this.shaftLayer, this.objects, this.spotLayer, this.modules, this.wakeFx, this.actors, this.waterFx, this.fg, this.light, this.dust);
     this.shaftLayer.blendMode = 'add';
+    // The 3D water: over the far layers, behind the floes, the ice, the scenery and Kestrel.
+    if (this.sea3d) this.world.addChildAt(this.sea3d.above, this.world.getChildIndex(this.terrain));
+    if (this.sea3d) this.world.addChildAt(this.sea3d.below, this.world.getChildIndex(this.terrain));
     this.view.addChild(this.bg, this.zoneBack, this.world, this.zoneFront);
     this.euFar.filters = [new BlurFilter({ strength: 1.15, quality: 2 })];
     this.zoneBack.addChild(this.euFar, this.euMid, this.euMidLife);
@@ -1310,9 +1316,12 @@ export class EuropaScene {
     const viewX1 = cam.x + vw + 80;
     for (const sp of this.shaftPool) sp.visible = false;
     let shaftIdx = 0;
+    const openSpans: [number, number][] = [[FLOE_X0 - 40, FLOE_X1 + 40]];
+    if (ceilY(SKYLIGHT.x) < 0) openSpans.push([SKYLIGHT.x - SKYLIGHT.half, SKYLIGHT.x + SKYLIGHT.half]);
+    const dpr = typeof devicePixelRatio === 'number' ? Math.min(2, Math.max(1, devicePixelRatio)) : 1;
+    this.sea3d?.update(t, cam.x, cam.y, vw, vh, screen.w * dpr, screen.h * dpr, openSpans, cam.x * 0.88 + 2000);
     if (cam.y < 520) {
-      const spans: [number, number][] = [[FLOE_X0 - 40, FLOE_X1 + 40]];
-      if (ceilY(SKYLIGHT.x) < 0) spans.push([SKYLIGHT.x - SKYLIGHT.half, SKYLIGHT.x + SKYLIGHT.half]);
+      const spans = openSpans;
       const camAbove = Math.max(0, Math.min(1, (260 - camCY) / 300));
       const planeH = 12 + camAbove * 20;
       for (const [s0, s1] of spans) {
@@ -1364,10 +1373,10 @@ export class EuropaScene {
         }
         const polyPts: number[] = [...topPts];
         for (let i = botPts.length - 2; i >= 0; i -= 2) polyPts.push(botPts[i], botPts[i + 1]);
-        // Translucent cold-ocean Fresnel top plane
-        wf.poly(polyPts).fill({ color: 0x3a647c, alpha: 0.42 + camAbove * 0.24 });
+        // Translucent cold-ocean Fresnel top plane (the 3D water draws its own, and its own glints).
+        if (!this.sea3d) wf.poly(polyPts).fill({ color: 0x3a647c, alpha: 0.42 + camAbove * 0.24 });
         // Shimmering pale-amber Jupiter & icy silver Fresnel micro-glints across the receding surface
-        for (let wx = Math.floor(x0 / 48) * 48; wx < x1; wx += 48) {
+        for (let wx = Math.floor(x0 / 48) * 48; wx < x1 && !this.sea3d; wx += 48) {
           const wy = -planeH * (0.25 + 0.55 * (0.5 + 0.5 * Math.sin(wx * 0.037 + t * 0.8)));
           const glint = 0.22 + 0.38 * Math.pow(0.5 + 0.5 * Math.sin(wx * 0.08 + t * 2.6), 4);
           const col = (Math.floor(wx / 48) % 3 === 0) ? 0xe8c9a0 : 0xcbf0ff;
