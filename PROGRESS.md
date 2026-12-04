@@ -9,6 +9,24 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
 - Narrowed and dimmed Kestrel's Europa swim beam and tapered it back to the helmet lens. The ocean plane fades into Jupiter's sky near the horizon.
 - The first launch and later trips out play a short clay-style film of the intro child flying a toy Petrel from the bathtub to Europa. Skip and the existing canvas fallback are available.
 
+### A real 3D background for the first two biomes (Colin, Dec 4, 2026)
+
+- **Colin asked** to try the Sunlit shallows and the Kelp forest and caves (x -5600 to 19300) in real 3D, because mixing code-drawn layers with paintings behind the playfield looked busy.
+- **The models** (`scripts/build_scenery3d.py` in Blender 5.3 → `src/art/scenery3d/shallows_kit.glb`, source `docs/art/scenery3d/shallows_kit.blend`): 14 props with vertex colours and baked shading. There are three rocks, a spire, an arch, branching, brain and table coral, a sea fan, tube sponges, seagrass, two kelps and a fish.
+- **The renderer** (`src/scene/backdrop3d.ts`) is our own small WebGL2 renderer, with no new library.
+  - It draws a perspective seabed with hills rising toward the back. Several thousand props sit on it, scattered by region: the basin, the coral garden, the drop-off, the meadow, the island, the kelp forest and the reef top. There are also 22 fish schools.
+  - The camera matches the 2D camera exactly, so the background shows real parallax as Kestrel moves.
+  - It has fog toward the water colour at each depth, sunlight that fades with depth, caustics on up-facing surfaces, swaying kelp and grass, and beating fish tails. It is masked at the waterline as the zone backdrops are.
+- **The old layers** (the code-drawn ridges, the zone plate paintings and the shallows backdrop) fade out over 900 px wherever the 3D background shows. They come back past x 19300.
+- **Still 2D:** the playfield (terrain, caves, the painted front kelp, creatures and Kestrel). The caves' 2D rock covers the 3D background, so nothing shows through.
+- **Switch:** `?scenery3d=off` turns it off; without WebGL2 the old layers stay.
+- **Saves:** nothing new is stored.
+- **Checked:** typecheck, build and the progression test. In the browser: the basin, the coral garden, the drop-off, the meadow, the island, the kelp forest and the reef top near x 19300.
+- **Not checked:**
+  - the frame rate on Colin's PC (the test browser renders in software);
+  - phones;
+  - inside the cave tunnels.
+
 ### Letting tank creatures go, and Europa in the Collection (Colin, Dec 4, 2026)
 
 - **Colin asked** for a way out of a full tank (a bellwing he couldn't catch with the cold tank full), and noticed the Field kit's Collection tab listed only Earth's creatures.
