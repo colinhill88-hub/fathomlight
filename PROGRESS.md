@@ -6,24 +6,26 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
 
 ### Prototype: a 3D-looking sea surface (Colin, Dec 4, 2026)
 
-- **Colin asked** what 3D water would take. Truly 3D water would mean rebuilding the side-view world in 3D, so this is the cheap level: the surface drawn as if seen in 3D, all in the water shader (`src/scene/water.ts`).
-- **Above the water:**
+- **Colin asked** what 3D water would take. Truly 3D water would mean rebuilding the side-view world in 3D, so this is the cheap level: the surface drawn as if seen in 3D, by a new small shader (`src/scene/sea3d.ts`). `water.ts` is unchanged.
+- **Above the water** (`Sea3D.above`, drawn just over the water shader):
   - the flat strip of sea is now a plane running back to the horizon in perspective;
   - six crossing waves give it real slopes, so ripples shrink toward the horizon and fine ones fade instead of shimmering;
   - each pixel reflects the sky and clouds by its slope, mirror-like toward the horizon and see-through near us;
   - the sun or moon lays a glitter path on the waves under it;
   - light shines through the wave tops, and wind brings white foam and bigger swells.
-- **Below the water:**
+- **Below the water** (`Sea3D.below`, drawn see-through over the painted scenery, which otherwise covers the water):
   - the underside runs away from you to an eye-level horizon below the waterline;
   - mostly it mirrors the water, with bright patches where a wave tilts enough to see the sky through it (Snell's window).
-  - It is drawn as a second, see-through pass (`Water.overlay`) over the painted scenery, which otherwise covers it.
-  - That pass has its own small shader (`undersideFragment`). The first try reused the whole water shader for it; compiling that big shader twice stalled the GPU on Windows, and the browser reset it until WebGL was turned off.
-- **Switch:** `?water3d=off` brings back the old surface (so does `?waterExp=off`).
+- **Why a separate shader:**
+  - the first version put this code inside the big water shader, which then failed to link on Windows (Chrome's ANGLE on Direct3D 11);
+  - each failure reset the GPU, and after a few the browser turned WebGL off;
+  - the new shader is small and keeps a simpler copy of the sky (one sunrise and sunset palette).
+- **Switch:** `?water3d=off` brings back the old surface (so does `?waterExp=off`). With it off, the game runs exactly the old water code.
 - **Checked:**
   - typecheck, build and the progression test pass;
-  - the surface above the water was seen in the browser at the buoy, next to `?water3d=off`.
+  - the first version's surface above the water was seen in the browser at the buoy, next to `?water3d=off`.
 - **Not checked:**
-  - the underside pass: the browser pane turned WebGL off before I could see it;
+  - this version in the browser, including the underside: the pane's WebGL was off again;
   - speed, phones, other zones, and night, wind and storm weather.
 
 ### The 3D creatures, predators and machines are in the game (Colin, Dec 3, 2026)
