@@ -11,6 +11,7 @@ import { mulberry32 } from '../rng';
 import { Vehicle3D } from '../actors/vehicle3d';
 import { Creature3D } from '../actors/creature3d';
 import { EuropaSea3D, europaSea3dEnabled } from './europaSea3d';
+import { Backdrop3D, EUROPA_SPEC } from './backdrop3d';
 import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
 
 /**
@@ -476,6 +477,8 @@ export class EuropaScene {
   private readonly waterFx = new Graphics();
   /** The open water in 3D (Dec 4, 2026); null with ?water3d=off. */
   private readonly sea3d = europaSea3dEnabled() ? new EuropaSea3D() : null;
+  /** The real 3D background (ice overhead, seabed, ice props), seamless with the 2D ice and rock; it replaces the painted zone layers. */
+  private readonly backdrop3d = Backdrop3D.create(EUROPA_SPEC);
   private readonly shaftPool: Sprite[] = [];
   private readonly shaftLayer = new Container();
   private readonly wakeFx = new Graphics();
@@ -516,6 +519,7 @@ export class EuropaScene {
     if (this.sea3d) this.world.addChildAt(this.sea3d.above, this.world.getChildIndex(this.terrain));
     if (this.sea3d) this.world.addChildAt(this.sea3d.below, this.world.getChildIndex(this.terrain));
     this.view.addChild(this.bg, this.zoneBack, this.world, this.zoneFront);
+    if (this.backdrop3d) this.view.addChildAt(this.backdrop3d.view, this.view.getChildIndex(this.zoneBack) + 1);
     this.euFar.filters = [new BlurFilter({ strength: 1.15, quality: 2 })];
     this.zoneBack.addChild(this.euFar, this.euMid, this.euMidLife);
     this.euNearFg.filters = [new BlurFilter({ strength: 1.4, quality: 2 })];
@@ -2150,6 +2154,18 @@ export class EuropaScene {
     this.plumes.update(t, save.playSeconds, save);
     this.updateZones(cam, screen);
     this.updateParallaxAndWater(dt, t, cam, screen, diver, ray);
+    if (this.backdrop3d) {
+      // Where the 3D background shows, the painted layers and the code-drawn silhouettes, flocks
+      // and motes fade out (Colin, Dec 4, 2026).
+      const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+      const camCX = cam.x + screen.w / (2 * cam.zoom);
+      const camCY = cam.y + screen.h / (2 * cam.zoom);
+      const cover = this.view.visible ? this.backdrop3d.update(t, camCX, camCY, cam.zoom, screen.w, screen.h, dpr) : 0;
+      this.zoneBack.alpha = 1 - cover;
+      this.zoneFront.alpha = 1 - cover;
+      this.zoneBack.visible = this.zoneBack.alpha > 0.01;
+      this.zoneFront.visible = this.zoneFront.alpha > 0.01;
+    }
     this.world.scale.set(cam.zoom);
     this.world.position.set(-cam.x * cam.zoom, -cam.y * cam.zoom);
     this.far.position.set(cam.x * 0.35, cam.y * 0.2);
