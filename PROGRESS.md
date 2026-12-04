@@ -19,6 +19,10 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
   - It has fog toward the water colour at each depth, sunlight that fades with depth, caustics on up-facing surfaces, swaying kelp and grass, and beating fish tails. It is masked at the waterline as the zone backdrops are.
 - **The old layers** (the code-drawn ridges, the zone plate paintings and the shallows backdrop) fade out over 900 px wherever the 3D background shows. They come back past x 19300.
 - **Still 2D:** the playfield (terrain, caves, the painted front kelp, creatures and Kestrel). The caves' 2D rock covers the 3D background, so nothing shows through.
+- **Seamless with the land (Colin's follow-up, same day):** his screenshot near the island showed the 3D seabed as a shelf floating in the water. The back hills, and the seabed behind the island, rose above the camera, so he saw them from below.
+  - Now the seabed d units behind the playfield is never higher than the deepest 2D ground within ±(0.8·d + 60) (`seabedY`). It runs back from the edge of the land in front and slopes gently down into the deep.
+  - Big rocks and spires standing up from the seabed further back (the outcrops in `scatter`) keep the distance layered.
+  - Checked near the island at the default zoom and zoomed out, and in the coral garden, the basin, the drop-off and the kelp forest.
 - **Switch:** `?scenery3d=off` turns it off; without WebGL2 the old layers stay.
 - **Saves:** nothing new is stored.
 - **Checked:** typecheck, build and the progression test. In the browser: the basin, the coral garden, the drop-off, the meadow, the island, the kelp forest and the reef top near x 19300.
