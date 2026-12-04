@@ -48,7 +48,7 @@ vec3 seaWave(vec2 p, float t, float fp, float ang, float len, float amp, float p
   float k = 6.2831853 / len;
   // Deep-water waves: longer ones run faster (gravity softened for a calm, readable sea).
   float omega = sqrt(380.0 * k);
-  float a = amp * exp(-k * k * fp * fp * 0.35);
+  float a = amp * exp(-k * k * fp * fp * 0.9);
   float ph = dot(dir, p) * k - omega * t + phase;
   float c = cos(ph);
   return vec3(a * sin(ph), a * k * dir.x * c, a * k * dir.y * c);
@@ -129,9 +129,9 @@ void main() {
     R.y = abs(R.y);
     // Fresnel: see-through looking down near us, a mirror of the sky toward the horizon.
     float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
-    float rH = clamp(R.y * 2.4, 0.0, 1.0);
-    vec3 skyR = mix(cHor, cMid, smoothstep(0.0, 0.42, rH));
-    skyR = mix(skyR, cZen, smoothstep(0.32, 1.0, rH));
+    // Mostly the low sky near the horizon (keeps the Choir's violet and magenta out of the sea).
+    float rH = clamp(R.y * 1.3, 0.0, 1.0);
+    vec3 skyR = mix(cHor, mix(cHor, cMid, 0.45), smoothstep(0.0, 0.6, rH));
     float parX = vUV.x + uCam.x * 0.000018;
     float rc = noise(vec2(parX * 3.8 + uTime * 0.007 + R.x * 0.6, rH * 4.2));
     skyR = mix(skyR, cloudCol, smoothstep(mix(0.46, 0.24, overcast), mix(0.78, 0.66, overcast), rc) * smoothstep(0.04, 0.24, rH) * mix(0.5, 0.8, overcast));
@@ -167,12 +167,13 @@ void main() {
     vec3 N = normalize(vec3(-H.y, 1.0, -H.z));
     vec3 V = normalize(vec3(P.x - cx, planeU, Z));
     float cosI = dot(V, N);
-    float win = smoothstep(0.58, 0.74, cosI);
+    // Softer than the real critical angle (cos 0.66), so these gentle waves still open windows.
+    float win = smoothstep(0.44, 0.56, cosI);
     vec3 mirror = mix(waterColor(max(d, 0.0) + 60.0) * 1.15, underGlow, 0.22);
     vec3 skyIn = mix(underGlow * 1.5, mix(cHor, cMid, 0.3), 0.55) + reflCol * 0.12 * (sunVis + moonVis * 0.4);
     vec3 under = mix(mirror, skyIn, win);
     // Silver at the edge of each window, as real wave undersides glint.
-    under += vec3(0.30, 0.42, 0.42) * smoothstep(0.50, 0.60, cosI) * (1.0 - win) * 0.5;
+    under += vec3(0.30, 0.42, 0.42) * smoothstep(0.36, 0.44, cosI) * (1.0 - win) * 0.5;
     float far = 1.0 - exp(-(Z - f) / (f * 2.5));
     float a = (1.0 - above) * (1.0 - far) * mix(0.45, 0.7, vis);
     // A thin bright film just under the meniscus (added light).

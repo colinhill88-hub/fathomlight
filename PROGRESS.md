@@ -23,9 +23,9 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
 - **Switch:** `?water3d=off` brings back the old surface (so does `?waterExp=off`). With it off, the game runs exactly the old water code.
 - **Checked:**
   - typecheck, build and the progression test pass;
-  - the first version's surface above the water was seen in the browser at the buoy, next to `?water3d=off`.
+  - this version was seen in the browser at the buoy at sunset, from above and below the surface, next to `?water3d=off`: ripples run back to the horizon, the reflections stay in the warm horizon colours, and the underside shows as a pale, rippled band;
+  - the shader compiles with no console errors and WebGL stays up.
 - **Not checked:**
-  - this version in the browser, including the underside: the pane's WebGL was off again;
   - speed, phones, other zones, and night, wind and storm weather.
 
 ### The 3D creatures, predators and machines are in the game (Colin, Dec 3, 2026)
