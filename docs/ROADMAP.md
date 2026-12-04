@@ -87,6 +87,10 @@ Colin finds the amber and teal port arrows hard to use on a big base on a phone.
   - **Phone-friendly:** keep files small (prefer `.webp`, sized to how big they are on screen), and keep a procedural fallback wherever the code already has one (`?art=procedural`).
   - **Animated things:** creatures and characters still need to move naturally. Painted textures can dress a jointed code rig (as Kestrel's face and suit materials do), rather than replacing animation with stiff sprites.
 - **3D creatures in the game (Colin, Dec 3, 2026).** Every creature, predator and machine is drawn from its animated 3D model (`src/actors/creature3d.ts`), as Kestrel is. The 2D rigs stay as the fallback and behind `?creatures3d=off`. Linnea joined them on Dec 4, 2026 (on Earth and in her Europa jar), and so did the Petrel (one model per build stage, on her platform and in the voyage cutscene) and the night-sky UFO, and the wild floe rays and the calf. Not drawn by this renderer: the floe ray mount (its own rigid model, with gear), KD-1 and KS-1, which keep their own art.
+- **3D backgrounds, first test (Colin, Dec 4, 2026).** Colin found that mixing code-drawn and painted layers behind the playfield is visually distracting. As a test, the first two biomes (x -5600 to 19300) now have a real-time 3D background (`src/scene/backdrop3d.ts`, models from `scripts/build_scenery3d.py`). It replaces the code ridges, zone plates and shallows backdrop there; `?scenery3d=off` brings them back. If Colin likes it, the next steps are:
+  - the remaining Earth biomes, each with its own kit;
+  - Europa;
+  - possibly the front kelp layer.
 - **Phases 20–23 design answers (Colin, Nov 22, 2026, answered all at once to save tokens; build in two sessions, A and B, below):**
   - **Phase 20:**
     - The collection book is a **new tab in the Field kit**.

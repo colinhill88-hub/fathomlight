@@ -430,6 +430,7 @@ These are original procedural models, built entirely by code in Blender 5.3. No 
 | `src/art/creatures3d/europa_floeray.glb` | The wild floe rays and the calf (Swim, Idle), with beating wings, matching the painted `floe_ray` | Blender 5.3 (`europa.py`) | 2026-12-04 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/petrel_{1,2,3,4,5}.glb` | The Petrel after each of her five build stages (frame, shield, life support, nav, Choir core), matching the painted `petrel_1..5` | Blender 5.3 (`vehicles.py`) | 2026-12-04 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/ufo.glb` | The night-sky UFO, with chase lights running round its rim (Fly), matching the painted `ufo` | Blender 5.3 (`vehicles.py`) | 2026-12-04 | No prompt: modelled in code | As above |
+| `src/art/scenery3d/shallows_kit.glb` | The 3D background kit for the Sunlit shallows and the Kelp forest: rocks, spire, arch, corals, sea fan, sponges, seagrass, two kelps and a fish | Blender 5.3 (`scripts/build_scenery3d.py`) | 2026-12-04 | No prompt: modelled in code | glTF 2.0 binary, vertex colours with baked AO; source in `docs/art/scenery3d/shallows_kit.blend` |
 | `docs/art/creatures3d/contact_sheet.png` | Preview renders of all 22 | Blender 5.3 Eevee (`scripts/creatures3d/preview.py`) | 2026-12-03 | — | — |
 
 ## High-detail skinned 3D Kestrel and his kit (Dec 3, 2026)

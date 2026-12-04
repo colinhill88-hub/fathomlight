@@ -22,6 +22,7 @@ import { Backdrop } from './scene/backdrop';
 import { MarineSnow, SnowLight } from './scene/particles';
 import { ZoneBackdrop } from './scene/zonebackdrop';
 import { loadShallowsArt, loadShallowsFrontKelp, loadShallowsKelp, loadShallowsSeabed, ShallowsBackdrop } from './art/shallows';
+import { Backdrop3D } from './scene/backdrop3d';
 import { loadPaintedDiver } from './art/paintedDiver';
 import { loadPaintedSuit } from './art/paintedSuit';
 import { loadForestMidground, loadForestOutcrop } from './art/forest';
@@ -478,6 +479,8 @@ async function boot(): Promise<void> {
   const zoneBackdrop = new ZoneBackdrop(forestMidground, shelfMidground, worldArt);
   zoneBackdrop.build();
   const shallowsBackdrop = shallowsArt ? new ShallowsBackdrop(shallowsArt) : null;
+  // The first two biomes in live 3D (Colin, Dec 4, 2026): replaces the 2D backdrop layers there once loaded.
+  const backdrop3d = Backdrop3D.create();
   let scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases, frontKelp);
   const pickups = new Pickups();
   const diver = new Diver(paintedFace, paintedSuit?.swimmer, visualMode('personality', 'surface'), redesigned, compact, fidelity);
@@ -820,6 +823,7 @@ async function boot(): Promise<void> {
   let skyOffset = 0;
   const worldLayers = [water.view, ...(sea3d ? [sea3d.above] : []), skyLife.view, backdrop.view, zoneBackdrop.view];
   if (shallowsBackdrop) worldLayers.push(shallowsBackdrop.view);
+  if (backdrop3d) worldLayers.push(backdrop3d.view);
   // The 3D water's underside goes over the painted scenery (Dec 4, 2026 prototype).
   if (sea3d) worldLayers.push(sea3d.below);
   if (shafts3d) worldLayers.push(shafts3d.view);
@@ -5278,6 +5282,13 @@ async function boot(): Promise<void> {
     const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion) : 0;
     // Keep Layer 1 (0.06-0.15x distant mountains & ruins) gently visible behind Layer 2 painted midground plates.
     backdrop.view.alpha = Math.max(0.36, 1 - Math.max(shallowsCover, zoneCover) * 0.58);
+    // Where the 3D backdrop covers, the 2D layers behind the playfield step aside.
+    const cover3d = backdrop3d ? backdrop3d.update(time, camCX, camCY, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW), surfaceMotion) : 0;
+    if (cover3d > 0) {
+      backdrop.view.alpha *= 1 - cover3d;
+      zoneBackdrop.view.alpha *= 1 - cover3d;
+      if (shallowsBackdrop) shallowsBackdrop.view.alpha *= 1 - cover3d;
+    }
     water.setShimmer(fx.shimmer ? preset.shimmer : 0);
     // Near foreground kelp goes soft (Ultra); subtle distant backdrop DoF when underwater with waterExp.
     dofBlur.strength = preset.dof * zoom;
