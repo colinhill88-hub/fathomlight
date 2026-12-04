@@ -400,7 +400,9 @@ async function boot(): Promise<void> {
   const surfaceMotion = motion ? new SurfaceMotion() : undefined;
   const wake = motion ? new WaterWake(motion) : undefined;
   const cameraFlow = { x: 0, y: 0, silt: 0, energy: 0 };
-  const water = new Water(mask, surfaceMotion, fidelity, waterExp);
+  // Dec 4, 2026 prototype: a 3D-looking sea surface (?water3d=off for the flat one).
+  const water3d = waterExp && urlq.get('water3d') !== 'off';
+  const water = new Water(mask, surfaceMotion, fidelity, waterExp, water3d);
   const backdrop = new Backdrop();
   // G3: a soft blur for the near foreground kelp (Ultra), plus subtle distant backdrop DoF when waterExp is active.
   const dofBlur = new BlurFilter({ strength: 2, quality: 2 });
@@ -807,6 +809,8 @@ async function boot(): Promise<void> {
   let skyOffset = 0;
   const worldLayers = [water.view, skyLife.view, backdrop.view, zoneBackdrop.view];
   if (shallowsBackdrop) worldLayers.push(shallowsBackdrop.view);
+  // The 3D water's underside goes over the painted scenery (Dec 4, 2026 prototype).
+  worldLayers.push(water.overlay);
   worldLayers.push(lighting.view, emissiveCam, glowSprite, snow.view);
   hdrRoot.addChild(...worldLayers);
   // On the stage after the post pass, so the scanner, the build grid and the collect rings stay crisp.

@@ -4,6 +4,27 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Prototype: a 3D-looking sea surface (Colin, Dec 4, 2026)
+
+- **Colin asked** what 3D water would take. Truly 3D water would mean rebuilding the side-view world in 3D, so this is the cheap level: the surface drawn as if seen in 3D, all in the water shader (`src/scene/water.ts`).
+- **Above the water:**
+  - the flat strip of sea is now a plane running back to the horizon in perspective;
+  - six crossing waves give it real slopes, so ripples shrink toward the horizon and fine ones fade instead of shimmering;
+  - each pixel reflects the sky and clouds by its slope, mirror-like toward the horizon and see-through near us;
+  - the sun or moon lays a glitter path on the waves under it;
+  - light shines through the wave tops, and wind brings white foam and bigger swells.
+- **Below the water:**
+  - the underside runs away from you to an eye-level horizon below the waterline;
+  - mostly it mirrors the water, with bright patches where a wave tilts enough to see the sky through it (Snell's window).
+  - It is drawn as a second, see-through pass (`Water.overlay`) over the painted scenery, which otherwise covers it.
+- **Switch:** `?water3d=off` brings back the old surface (so does `?waterExp=off`).
+- **Checked:**
+  - typecheck, build and the progression test pass;
+  - the surface above the water was seen in the browser at the buoy, next to `?water3d=off`.
+- **Not checked:**
+  - the underside pass: the browser pane turned WebGL off before I could see it;
+  - speed, phones, other zones, and night, wind and storm weather.
+
 ### The 3D creatures, predators and machines are in the game (Colin, Dec 3, 2026)
 
 - **Follow-up after Colin's first look:** "the larger 3d models look a little pixelated" (the strider, the big puffcap outside), and "the creatures inside the tank on earth are not using the new models".

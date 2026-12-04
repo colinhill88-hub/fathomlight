@@ -1,5 +1,5 @@
 import { GLSL_SURFACE_MOTION, type SurfaceMotion } from '../fx/surfaceMotion';
-import { Geometry, Mesh, Shader, Texture } from 'pixi.js';
+import { Geometry, Mesh, Shader, Texture, UniformGroup } from 'pixi.js';
 import { RT_VERTEX, GLSL_COMMON } from '../fx/shared';
 import { WORLD_H, WORLD_SPAN, WORLD_X0 } from '../world/terrain';
 
@@ -29,13 +29,55 @@ uniform sampler2D uMask;
 uniform float uShimmer;
 uniform float uFidelity;
 uniform float uWaterExp;
+uniform float uWater3d;
+// 1 for the overlay pass: only the 3D underside, see-through, drawn over the painted scenery.
+uniform float uOverlay;
 
 ${GLSL_COMMON}
 ${GLSL_SURFACE_MOTION}
 
+// ---- 3D sea surface (Dec 4, 2026 prototype) ----
+// The open sea behind the scene is a plane seen in perspective: a point on screen between the
+// waterline (the scene's own distance) and the horizon is a point on that plane further away.
+// Its height is a field of crossing waves; the slopes give each pixel a normal to light with.
+
+// Height and slopes (x across, z away) of the sea at plane point p. fp: how much plane one pixel
+// covers, so ripples too fine to draw fade out instead of shimmering.
+// One wave: angle of travel (0 = straight away from us), wavelength and height in world units
+// (75 per metre), how much wind builds it, and a phase offset.
+vec3 seaWave(vec2 p, float t, float fp, float ang, float len, float amp, float phase) {
+  vec2 dir = vec2(sin(ang), cos(ang));
+  float k = 6.2831853 / len;
+  // Deep-water waves: longer ones run faster (gravity softened for a calm, readable sea).
+  float omega = sqrt(380.0 * k);
+  float a = amp * exp(-k * k * fp * fp * 0.35);
+  float ph = dot(dir, p) * k - omega * t + phase;
+  float c = cos(ph);
+  return vec3(a * sin(ph), a * k * dir.x * c, a * k * dir.y * c);
+}
+
+vec3 seaWaves(vec2 p, float t, float wind, float fp) {
+  float big = 1.0 + wind * 1.8;
+  float small = 1.0 + wind * 0.7;
+  return seaWave(p, t, fp, 0.25, 96.0, 2.4 * big, 0.0)
+    + seaWave(p, t, fp, -0.65, 58.0, 1.4 * big, 1.7)
+    + seaWave(p, t, fp, 1.15, 35.0, 0.85 * small, 3.4)
+    + seaWave(p, t, fp, -1.3, 22.0, 0.5 * small, 5.1)
+    + seaWave(p, t, fp, 0.7, 13.0, 0.28 * small, 6.8)
+    + seaWave(p, t, fp, -0.2, 8.0, 0.16 * small, 8.5);
+}
+
 void main() {
   vec2 wp = uCam + vUV * uView;
   float d = wp.y;
+  if (uOverlay > 0.5) {
+    // The overlay only draws the band under the surface: everywhere else, nothing (and quickly).
+    float w0 = d > 65.0 ? 0.0 : waterline(wp.x, uTime);
+    if (uWater3d < 0.5 || uLivingWater < 0.5 || d < w0 - 3.0 || d > w0 + 70.0) {
+      finalColor = vec4(0.0);
+      return;
+    }
+  }
   vec3 col = waterColor(d);
 
   // Daylight reaching this spot (rock above casts a soft shadow).
@@ -208,7 +250,53 @@ void main() {
   // Ori / Luma Pools 2.5D Perspective-Projected Water Plane + Analytical Fresnel Sky/Cloud Reflection
   // Extends a slender foreshortened liquid top plane receding toward a calm, steady distant horizon
   // (decoupled from foreground splashes so the far horizon never copies Kestrel's breach ripples!).
-  if (uWaterExp > 0.5 && d < wave + 4.0) {
+  float cx = uCam.x + uView.x * 0.5;
+  float wpp = uView.y / uResolution.y;
+  if (uWater3d > 0.5 && d < wave + edge * 2.0) {
+    // The sea seen from just above it: taller when the camera is up at the surface.
+    float camAbove = smoothstep(260.0, -40.0, uCam.y + uView.y * 0.5);
+    float planeH = mix(30.0, 74.0, camAbove) + windAmt * 6.0;
+    float yHor = -planeH + sin(wp.x * 0.0028 + uTime * 0.35) * 0.8;
+    if (d > yHor) {
+      // 1 at the waterline, toward 0 at the horizon; Z is the distance to that bit of sea.
+      float tP = clamp((d - yHor) / max(4.0, wave - yHor), 0.002, 1.0);
+      float f = planeH * 4.0;
+      float Z = f / tP;
+      vec2 P = vec2(cx + (wp.x - cx) / tP, Z - f);
+      float fp = max(f / (planeH * tP * tP), 1.0 / tP) * wpp;
+      vec3 H = seaWaves(P, uTime, windAmt, fp);
+      vec3 N = normalize(vec3(-H.y, 1.0, -H.z));
+      vec3 V = normalize(vec3(P.x - cx, -planeH, Z));
+      vec3 R = reflect(V, N);
+      R.y = abs(R.y);
+      // Fresnel: looking down into it near us, a mirror of the sky toward the horizon.
+      float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
+      float rH = clamp(R.y * 2.4, 0.0, 1.0);
+      vec3 skyR = mix(cHor, cMid, smoothstep(0.0, 0.42, rH));
+      skyR = mix(skyR, cZen, smoothstep(0.32, 1.0, rH));
+      float rc = noise(vec2(parX * 3.8 + uTime * 0.007 + R.x * 0.6, rH * 4.2));
+      skyR = mix(skyR, cloudCol, smoothstep(mix(0.46, 0.24, overcast), mix(0.78, 0.66, overcast), rc) * smoothstep(0.04, 0.24, rH) * mix(0.5, 0.8, overcast));
+      vec3 body = waterColor(14.0) * 1.05 + underGlow * 0.12;
+      // Light coming through the thin tops of the waves.
+      float crest = smoothstep(0.0, 3.0 * (1.0 + windAmt), H.x);
+      body += vec3(0.10, 0.30, 0.26) * crest * 0.8;
+      vec3 sea = mix(body, skyR, F);
+      // The sun's (or moon's) glitter path, lying on the waves under it.
+      vec3 sunD = normalize(vec3(sunX * uView.y / f, mix(0.04, 0.7, clamp(sunY, 0.0, 1.0)), 1.0));
+      vec3 moonD = normalize(vec3(moonX * uView.y / f, mix(0.04, 0.7, clamp(moonY, 0.0, 1.0)), 1.0));
+      float sd = max(dot(R, sunD), 0.0);
+      float md = max(dot(R, moonD), 0.0);
+      float clearSky = 1.0 - overcast * 0.7;
+      sea += reflCol * (pow(sd, 900.0) * 3.0 + pow(sd, 60.0) * 0.3) * sunVis * clearSky;
+      sea += vec3(0.75, 0.86, 1.0) * (pow(md, 900.0) * 1.6 + pow(md, 60.0) * 0.16) * moonVis * clearSky;
+      // Wind: white horses on the crests.
+      float foam = windAmt * smoothstep(1.5, 4.5, H.x) * smoothstep(0.35, 0.7, noise(P * vec2(0.05, 0.08) + uTime * 0.3));
+      sea = mix(sea, vec3(0.92, 0.97, 0.96), foam * 0.7);
+      // Haze toward the horizon.
+      sea = mix(sea, cHor, (1.0 - exp(-(Z - f) / (f * 9.0))) * 0.75);
+      col = mix(col, sea, above * smoothstep(yHor, yHor + edge * 2.0, d));
+    }
+  } else if (uWaterExp > 0.5 && d < wave + 4.0) {
     float camAbove = smoothstep(260.0, -40.0, uCam.y + uView.y * 0.5);
     float planeH = 12.0 + camAbove * 22.0 + windAmt * 4.0;
     // Distant horizon stays flat & calm (tiny far swell only, zero foreground splash echo!)
@@ -247,7 +335,33 @@ void main() {
   }
   // AAA 3D Liquid Surface Underside ("Snell's Window" & silver-mercury internal reflection ribbon)
   // directly beneath the moving waterline so the surface reads as thick, undulating liquid rather than a 1px line!
-  if (uLivingWater > 0.5 && d >= wave && d < wave + 56.0) {
+  float planeU = 52.0 + windAmt * 8.0;
+  if (uOverlay > 0.5 && d > wave - edge * 2.0 && d < wave + planeU) {
+    // The underside, seen from below: the surface runs away from us to the eye-level horizon
+    // under the waterline. Mostly it mirrors the water (total internal reflection); where a wave
+    // tilts toward us we see out through it (Snell's window), bright with the sky.
+    float tU = clamp(1.0 - max(d - wave, 0.0) / planeU, 0.002, 1.0);
+    float f = planeU * 2.5;
+    float Z = f / tU;
+    vec2 P = vec2(cx + (wp.x - cx) / tU, Z - f);
+    float fp = max(f / (planeU * tU * tU), 1.0 / tU) * wpp;
+    vec3 H = seaWaves(P, uTime, windAmt, fp);
+    vec3 N = normalize(vec3(-H.y, 1.0, -H.z));
+    vec3 V = normalize(vec3(P.x - cx, planeU, Z));
+    float cosI = dot(V, N);
+    float win = smoothstep(0.58, 0.74, cosI);
+    vec3 mirror = mix(waterColor(max(d, 0.0) + 60.0) * 1.15, underGlow, 0.22);
+    vec3 skyIn = mix(underGlow * 1.5, mix(cHor, cMid, 0.3), 0.55) + reflCol * 0.12 * (sunVis + moonVis * 0.4);
+    vec3 under = mix(mirror, skyIn, win);
+    // Silver where the slope is steepest (the edge of the window), as real wave undersides glint.
+    under += vec3(0.30, 0.42, 0.42) * smoothstep(0.50, 0.60, cosI) * (1.0 - win) * 0.5;
+    float far = 1.0 - exp(-(Z - f) / (f * 2.5));
+    float mU = (1.0 - above) * (1.0 - far) * mix(0.45, 0.7, vis);
+    // Thin bright film just under the meniscus (added light).
+    vec3 film = vec3(0.16, 0.24, 0.22) * exp(-max(d - wave, 0.0) * 0.12) * vis * (1.0 - above);
+    finalColor = vec4(under * mU + film, mU);
+    return;
+  } else if (uWater3d < 0.5 && uLivingWater > 0.5 && d >= wave && d < wave + 56.0) {
     float subD = d - wave;
     float wSlope = waterline(wp.x + 5.0, uTime) - waterline(wp.x - 5.0, uTime);
     float bandH = 20.0 + abs(wSlope) * 3.2 + windAmt * 10.0;
@@ -273,12 +387,21 @@ void main() {
   // Tiny per-pixel noise hides colour banding on smooth gradients.
   col += (hash(vUV * uResolution + fract(uTime)) - 0.5) / 255.0;
 
+  if (uOverlay > 0.5) {
+    finalColor = vec4(0.0);
+    return;
+  }
   finalColor = vec4(col, 1.0);
 }
 `;
 
 export class Water {
   readonly view: Mesh<Geometry, Shader>;
+  /**
+   * Dec 4, 2026 prototype: the 3D underside of the surface, drawn see-through over the painted
+   * scenery (which covers the water behind it). Hidden when 3D water is off.
+   */
+  readonly overlay: Mesh<Geometry, Shader>;
   private readonly u: {
     uTime: number;
     uResolution: Float32Array;
@@ -289,32 +412,37 @@ export class Water {
     uShimmer: number;
   };
 
-  constructor(mask: Texture, surface?: SurfaceMotion, fidelity = false, waterExp = true) {
+  constructor(mask: Texture, surface?: SurfaceMotion, fidelity = false, waterExp = true, water3d = false) {
     const geometry = new Geometry({
       attributes: { aPosition: [0, 0, 1, 0, 1, 1, 0, 1] },
       indexBuffer: [0, 1, 2, 0, 2, 3],
     });
-    const shader = Shader.from({
-      gl: { vertex: RT_VERTEX, fragment, name: 'fathomlight-water' },
+    const uniforms = new UniformGroup({
+      uTime: { value: 0, type: 'f32' },
+      uResolution: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
+      uCam: { value: new Float32Array([0, 0]), type: 'vec2<f32>' },
+      uView: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
+      uWorld: { value: new Float32Array([WORLD_SPAN, WORLD_H]), type: 'vec2<f32>' },
+      uOrigin: { value: new Float32Array([WORLD_X0, 0]), type: 'vec2<f32>' },
+      uShimmer: { value: 0, type: 'f32' },
+      uFidelity: { value: fidelity ? 1 : 0, type: 'f32' },
+      uWaterExp: { value: waterExp ? 1 : 0, type: 'f32' },
+      uWater3d: { value: water3d ? 1 : 0, type: 'f32' },
+      uLivingWater: { value: surface ? 1 : 0, type: 'f32' },
+      uImpacts: { value: surface?.data ?? new Float32Array(16), type: 'vec4<f32>', size: 4 },
+    });
+    const make = (overlay: number) => Shader.from({
+      gl: { vertex: RT_VERTEX, fragment, name: overlay ? 'fathomlight-water-underside' : 'fathomlight-water' },
       resources: {
-        waterUniforms: {
-          uTime: { value: 0, type: 'f32' },
-          uResolution: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
-          uCam: { value: new Float32Array([0, 0]), type: 'vec2<f32>' },
-          uView: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
-          uWorld: { value: new Float32Array([WORLD_SPAN, WORLD_H]), type: 'vec2<f32>' },
-          uOrigin: { value: new Float32Array([WORLD_X0, 0]), type: 'vec2<f32>' },
-          uShimmer: { value: 0, type: 'f32' },
-          uFidelity: { value: fidelity ? 1 : 0, type: 'f32' },
-          uWaterExp: { value: waterExp ? 1 : 0, type: 'f32' },
-          uLivingWater: { value: surface ? 1 : 0, type: 'f32' },
-          uImpacts: { value: surface?.data ?? new Float32Array(16), type: 'vec4<f32>', size: 4 },
-        },
+        waterUniforms: uniforms,
+        passUniforms: { uOverlay: { value: overlay, type: 'f32' } },
         uMask: mask.source,
       },
     });
-    this.u = shader.resources.waterUniforms.uniforms;
-    this.view = new Mesh({ geometry, shader });
+    this.u = uniforms.uniforms as Water['u'];
+    this.view = new Mesh({ geometry, shader: make(0) });
+    this.overlay = new Mesh({ geometry, shader: make(1) });
+    this.overlay.visible = water3d && !!surface;
   }
 
   /** G3: strength of the caustic shimmer in the water near the surface (0 = off). */
