@@ -4,6 +4,30 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Prototype: a 3D-looking sea surface (Colin, Dec 4, 2026)
+
+- **Colin asked** what 3D water would take. Truly 3D water would mean rebuilding the side-view world in 3D, so this is the cheap level: the surface drawn as if seen in 3D, by a new small shader (`src/scene/sea3d.ts`). `water.ts` is unchanged.
+- **Above the water** (`Sea3D.above`, drawn just over the water shader):
+  - the flat strip of sea is now a plane running back to the horizon in perspective;
+  - six crossing waves give it real slopes, so ripples shrink toward the horizon and fine ones fade instead of shimmering;
+  - each pixel reflects the sky and clouds by its slope, mirror-like toward the horizon and see-through near us;
+  - the sun or moon lays a glitter path on the waves under it;
+  - light shines through the wave tops, and wind brings white foam and bigger swells.
+- **Below the water** (`Sea3D.below`, drawn see-through over the painted scenery, which otherwise covers the water):
+  - the underside runs away from you to an eye-level horizon below the waterline;
+  - mostly it mirrors the water, with bright patches where a wave tilts enough to see the sky through it (Snell's window).
+- **Why a separate shader:**
+  - the first version put this code inside the big water shader, which then failed to link on Windows (Chrome's ANGLE on Direct3D 11);
+  - each failure reset the GPU, and after a few the browser turned WebGL off;
+  - the new shader is small and keeps a simpler copy of the sky (one sunrise and sunset palette).
+- **Switch:** `?water3d=off` brings back the old surface (so does `?waterExp=off`). With it off, the game runs exactly the old water code.
+- **Checked:**
+  - typecheck, build and the progression test pass;
+  - this version was seen in the browser at the buoy at sunset, from above and below the surface, next to `?water3d=off`: ripples run back to the horizon, the reflections stay in the warm horizon colours, and the underside shows as a pale, rippled band;
+  - the shader compiles with no console errors and WebGL stays up.
+- **Not checked:**
+  - speed, phones, other zones, and night, wind and storm weather.
+
 ### The 3D creatures, predators and machines are in the game (Colin, Dec 3, 2026)
 
 - **Follow-up after Colin's first look:** "the larger 3d models look a little pixelated" (the strider, the big puffcap outside), and "the creatures inside the tank on earth are not using the new models".
