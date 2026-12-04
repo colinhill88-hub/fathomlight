@@ -4,6 +4,20 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Linnea in 3D (Colin, Dec 4, 2026)
+
+- **Colin asked** for a Blender model of Linnea, used on Earth and in her jar on Europa. She had none: on Earth she was the 2D code rig (`src/actors/linneaRig.ts`), and in the jar a painting.
+- **The model** (`scripts/creatures3d/linnea.py`, built with the other creatures by `scripts/build_creatures_hd.py`):
+  - a coral-peach axolotl with a cream throat and belly, a wide flat head, small dark eyes, rosy cheeks, freckles and a smile;
+  - three feathery gill stalks a side, four short legs with fingers and toes, and a soft fin along her back and round the tail;
+  - animations: Idle, Swim (legs tucked), Walk (a slow paddle) and Talk (bobbing, gills fanned).
+  - Files: `src/art/creatures3d/linnea.glb` and `docs/art/creatures3d/linnea.blend`.
+- **On Earth** (`src/world/linnea.ts`) the model stands in for the 2D rig: Talk while she talks, Walk while she drifts, Idle otherwise, turning to face Kestrel. The rig still runs underneath for her head point and halo.
+- **On Europa** (`src/interior/europaBaseLevel.ts`) the model swims in the hab's jar in place of the painting.
+- **Fallback:** the 2D rig and the painting stay until the model loads, and for good with `?creatures3d=off` or without WebGL2.
+- **Checked:** typecheck, build and the progression test. In the browser she showed at her cliff spot on Earth, turning toward the diver, and swimming in the Europa hab's jar.
+- **Not checked:** her mouth no longer opens with each chirp, and her eyes no longer blink (the model has no jaw or lids); her curious head tilt is not shown; phones; the tiny Linnea painted in the lander's porthole on Europa's exterior is unchanged.
+
 ### Prototype: a 3D-looking sea surface (Colin, Dec 4, 2026)
 
 - **Colin asked** what 3D water would take. Truly 3D water would mean rebuilding the side-view world in 3D, so this is the cheap level: the surface drawn as if seen in 3D, by a new small shader (`src/scene/sea3d.ts`). `water.ts` is unchanged.

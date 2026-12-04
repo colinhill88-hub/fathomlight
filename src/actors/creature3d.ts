@@ -25,7 +25,8 @@ export type CreatureModel =
   | 'glowfin' | 'puffcap' | 'ray' | 'crab' | 'shrimp' | 'snail' | 'eel' | 'horse'
   | 'lurker' | 'lanternjaw' | 'stalker' | 'strider'
   | 'robot_tick' | 'robot_spider' | 'robot_drone' | 'robot_keeper'
-  | 'europa_moth' | 'europa_glasshorn' | 'europa_krill' | 'europa_bellwing' | 'europa_snail' | 'europa_eel';
+  | 'europa_moth' | 'europa_glasshorn' | 'europa_krill' | 'europa_bellwing' | 'europa_snail' | 'europa_eel'
+  | 'linnea';
 
 const UNIT = 64;
 /** The atlas grows up to this (or the GPU's limit, if smaller). */
