@@ -7745,6 +7745,13 @@ body.sanctuary-open #care-panel .filters button {
   -webkit-user-select: none;
 }
 #voyage-cutscene canvas { position: absolute; inset: 0; }
+#voyage-cutscene .voyage-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 .voyage-caption {
   position: absolute;
   left: 50%;

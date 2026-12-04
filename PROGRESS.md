@@ -4,6 +4,11 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Europa lamp, horizon and Petrel film (Dec 4, 2026)
+
+- Narrowed and dimmed Kestrel's Europa swim beam and tapered it back to the helmet lens. The ocean plane fades into Jupiter's sky near the horizon.
+- The first launch and later trips out play a short clay-style film of the intro child flying a toy Petrel from the bathtub to Europa. Skip and the existing canvas fallback are available.
+
 ### Letting tank creatures go, and Europa in the Collection (Colin, Dec 4, 2026)
 
 - **Colin asked** for a way out of a full tank (a bellwing he couldn't catch with the cold tank full), and noticed the Field kit's Collection tab listed only Earth's creatures.

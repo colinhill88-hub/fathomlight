@@ -18,6 +18,8 @@ The repository default (live) branch is `claude/underwater-game-m0-0qqajg`. Phas
 
 ## Source map
 
+The outbound Petrel film is `src/art/voyage/petrel-clay.mp4`, played inline by `voyageCutscene.ts`. The canvas voyage covers playback failures and the return to Earth. Europa's sea horizon fades in `europaSea3d.ts`, and the swim beam is shaped in `europaScene.ts`.
+
 Europa's swim lamp gets its pose from `Diver.lampPose()` and uses the same gear settings as Earth. The crystal and vent visuals are in `cavernsView.ts` and `plumesView.ts`. KD-1's Europa cargo and play-clock timestamps live in `europa.haul`, with delivery rules in `sendEuropaHaul()` and `tickEuropaHaul()`.
 
 SA-1's painted screen and animated rings share `signalScreenY()` in `src/interior/baselevel.ts`. The dock in `src/ui/dock.ts` supports all unlocked KS-1 modules together. Wreck lurker positions are in `LURKER_DENS` in `src/world/terrain.ts`, with their 3D presentation in `src/actors/lurker.ts`.

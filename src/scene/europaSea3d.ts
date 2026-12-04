@@ -74,7 +74,7 @@ void main() {
   float camAbove = smoothstep(260.0, -40.0, uCam.y + uView.y * 0.5);
   float planeH = mix(30.0, 70.0, camAbove);
   float planeU = 50.0;
-  if (uPass < 0.5 ? (d < -planeH - 2.0 || s > edge * 2.0) : (s < -edge * 2.0 || s > planeU)) return;
+  if (uPass < 0.5 ? (d < -planeH - 4.0 || s > edge * 2.0) : (s < -edge * 2.0 || s > planeU)) return;
 
   float cx = uCam.x + uView.x * 0.5;
   float wpp = uView.y / uResolution.y;
@@ -88,7 +88,8 @@ void main() {
   vec3 lit = vec3(0.20, 0.42, 0.50);
 
   if (uPass < 0.5) {
-    float yHor = -planeH + sin(wp.x * 0.0028 + uTime * 0.25) * 0.8;
+    float swell = sin(wp.x * 0.007 + uTime * 0.35) * 2.6 + sin(wp.x * 0.019 - uTime * 0.22) * 1.2;
+    float yHor = -planeH + swell;
     float tP = clamp((d - yHor) / max(4.0, wave - yHor), 0.002, 1.0);
     float f = planeH * 4.0;
     float Z = f / tP;
@@ -111,7 +112,9 @@ void main() {
     // Starlight sparkles on the crests.
     sea += vec3(0.7, 0.85, 1.0) * pow(max(dot(R, normalize(vec3(sin(P.x * 0.37), 0.6, 1.0))), 0.0), 220.0) * 0.6;
     sea = mix(sea, cHor, (1.0 - exp(-(Z - f) / (f * 9.0))) * 0.7);
-    float a = above * smoothstep(yHor, yHor + edge * 2.0, d) * open;
+    // Let the distant plane dissolve into the painted sky and Jupiter.
+    float horizonFade = smoothstep(0.0, 0.58, tP);
+    float a = above * horizonFade * open;
     finalColor = vec4(sea * a, a);
   } else {
     float tU = clamp(1.0 - max(s, 0.0) / planeU, 0.002, 1.0);
