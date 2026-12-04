@@ -5288,7 +5288,10 @@ async function boot(): Promise<void> {
       backdrop.view.alpha *= 1 - cover3d;
       zoneBackdrop.view.alpha *= 1 - cover3d;
       if (shallowsBackdrop) shallowsBackdrop.view.alpha *= 1 - cover3d;
+      // So does the code-drawn near foreground (dark boulders, coral and blurred kelp): Colin, Dec 4, 2026.
+      frontCam.alpha *= 1 - cover3d;
     }
+    frontCam.visible = frontCam.alpha > 0.01;
     water.setShimmer(fx.shimmer ? preset.shimmer : 0);
     // Near foreground kelp goes soft (Ultra); subtle distant backdrop DoF when underwater with waterExp.
     dofBlur.strength = preset.dof * zoom;
@@ -8660,6 +8663,7 @@ async function boot(): Promise<void> {
     audioPeak: () => audio.peak(),
     audioRunning: () => audio.running,
     cam: () => ({ camX, camY, camCX, camCY, viewH, zoom }),
+    backdrop3d,
     snap: () => {
       camCX = diver.x;
       camCY = diver.y;

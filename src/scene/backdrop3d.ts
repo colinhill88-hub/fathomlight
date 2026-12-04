@@ -29,7 +29,7 @@ import { FOREST, groundY, KC_BOUNDS, WORLD_W, WORLD_X0 } from '../world/terrain'
  * the screen. The playfield is the plane Z = 0, and everything here is behind it (Z < 0).
  */
 
-const kitFiles = import.meta.glob<string>('../art/scenery3d/shallows_kit.glb', {
+const kitFiles = import.meta.glob<string>('../art/scenery3d/*_kit.glb', {
   eager: true,
   import: 'default',
   query: '?url&no-inline',
@@ -38,8 +38,11 @@ const kitFiles = import.meta.glob<string>('../art/scenery3d/shallows_kit.glb', {
 const query = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('scenery3d') : null;
 export const SCENERY3D_ENABLED = query !== 'off' && query !== '0';
 
-/** Where the 3D backdrop covers: the first two biomes, faded at the east end (the wreck shelf keeps its layers). */
-export const BACKDROP3D_X1 = 19300;
+/**
+ * Where the 3D backdrop covers. Dec 4, 2026: the first two biomes, then (Colin: "do this
+ * everywhere") all of Earth, so the east edge is past the world's end and nothing fades.
+ */
+export const BACKDROP3D_X1 = WORLD_W + 2000;
 const FADE_X = 900;
 /** The camera's distance from the playfield plane, in world units (fixed, so parallax doesn't change with zoom). */
 const EYE_D = 1400;
@@ -47,7 +50,7 @@ const NEAR = 80;
 const FAR = 16000;
 /** The seabed's extent: wider than the biomes, because the far rows are seen across a wide view. */
 const TX0 = -12000;
-const TX1 = 27000;
+const TX1 = 38000;
 const TZ_NEAR = -4;
 const TZ_FAR = -9400;
 const TSTEP = 50;
@@ -252,19 +255,23 @@ void main() {
   vec3 sun = vec3(1.0, 0.95, 0.84) * absorb(depth) * sky;
   float caus = caustic(vWorld.xz * 0.0065 + vec2(vWorld.y * 0.003, 0.0), uTime) * smoothstep(0.15, 0.85, N.y)
              * (1.0 - smoothstep(150.0, 1300.0, depth)) * sky;
-  vec3 amb = mix(vec3(0.07, 0.13, 0.15), vec3(0.36, 0.5, 0.5), N.y * 0.5 + 0.5) * mix(1.0, 0.45, smoothstep(300.0, 1600.0, depth));
+  // Ambient light is the water's own light at this depth (dim from below, brighter from above), so
+  // deep down rock stays darker than the water around it and reads as a silhouette, as in the paintings.
+  vec3 amb = waterColor(depth) * mix(0.3, 1.1, N.y * 0.5 + 0.5);
   amb *= mix(0.35, 1.0, sky);
   vec3 col = alb * (sun * (wrap * 0.95 + caus) + amb);
 
-  // Fog: toward the water colour this pixel shows on the playfield plane, then dissolve into it.
+  // Fog (Dec 4, 2026): fade into the game's own water layer drawn behind this one, rather than
+  // toward a colour, so the haze matches it exactly: its depth, the shade under rock, the shafts
+  // and the weather. Some haze even right behind the playfield, so nothing here reads as rock you
+  // could swim on; far away it dissolves completely.
   float dist = max(0.0, -vWorld.z);
-  // Some haze even right behind the playfield, so nothing here reads as rock you could swim on.
   float f = 1.0 - exp(-(dist + 900.0) / uFog.x);
+  // A little of the water's tint on the rock too, the light scattered in between.
   float cssY = (uRes.x - gl_FragCoord.y) * uRes.y;
   float wy = uCam.y + (cssY - uCam.w * 0.5) / uCam.z;
-  vec3 fogc = waterColor(max(wy + 80.0, 0.0));
-  col = mix(col, fogc, f * 0.88);
-  float a = 1.0 - smoothstep(uFog.y, uFog.y + 3200.0, dist);
+  col = mix(col, waterColor(max(wy + 80.0, 0.0)) * 0.8, f * 0.35);
+  float a = (1.0 - f * 0.9) * (1.0 - smoothstep(uFog.y, uFog.y + 3200.0, dist));
   fragColor = vec4(col * a, a);
 }
 `;
@@ -363,8 +370,21 @@ function deepest(xa: number, xb: number): number {
  * whatever would be higher falls inside the 2D rock and is hidden. Relief only ever goes down.
  */
 export function seabedY(x: number, d: number): number {
-  const r = 60 + d * 0.8;
-  let y = deepest(x - r, x + r);
+  const r0 = 60 + d * 0.8;
+  // A plain maximum steps from plateau to plateau (jagged edges along the land). Average the
+  // maxima over windows shifted by up to ±s: each still covers ±r0 around x, so the result is
+  // never higher than the guarantee needs, but it now slopes smoothly between plateaus.
+  const s = 40 + r0 * 0.5;
+  const r = r0 + s;
+  let y = 0;
+  let wsum = 0;
+  for (let i = -4; i <= 4; i++) {
+    const w = 5 - Math.abs(i);
+    const o = (i / 4) * s;
+    y += deepest(x + o - r, x + o + r) * w;
+    wsum += w;
+  }
+  y /= wsum;
   const w = smooth(d / 2400);
   // Rolling relief, always deeper than the land in front, and a gentle slope away into the deep.
   y += (0.55 + 0.45 * fbm(x * 0.0011, d * 0.0011)) * (12 + 170 * w);
@@ -491,7 +511,10 @@ function meshVao(gl: WebGL2RenderingContext, pos: Float32Array, norm: Float32Arr
 
 type PropName =
   | 'rock_round' | 'rock_slab' | 'rock_basalt' | 'rock_spire' | 'arch' | 'coral_branch' | 'coral_brain' | 'coral_table'
-  | 'sea_fan' | 'sponge_tubes' | 'seagrass' | 'kelp_a' | 'kelp_b' | 'fish';
+  | 'sea_fan' | 'sponge_tubes' | 'seagrass' | 'kelp_a' | 'kelp_b' | 'fish'
+  // The deep kit: the wreck shelf, the trench and the abyss.
+  | 'wreck_hull' | 'ship_ribs' | 'gantry' | 'anchor' | 'debris' | 'basalt_columns' | 'cliff_block' | 'vent_chimney'
+  | 'tube_worms' | 'sea_whip';
 
 interface PropSpec {
   kind: 0 | 1 | 2;
@@ -520,6 +543,16 @@ const SPECS: Record<PropName, PropSpec> = {
   kelp_a: { kind: 1, sway: 0.09, size: [170, 260], tint: [1, 1, 1], tintVar: 0.12 },
   kelp_b: { kind: 1, sway: 0.1, size: [160, 240], tint: [1, 1, 1], tintVar: 0.12 },
   fish: { kind: 2, sway: 0, size: [22, 38], tint: [1, 1, 1], tintVar: 0.1 },
+  wreck_hull: { kind: 0, sway: 0, size: [240, 380], tint: [1, 1, 1], tintVar: 0.1 },
+  ship_ribs: { kind: 0, sway: 0, size: [220, 340], tint: [1, 1, 1], tintVar: 0.1 },
+  gantry: { kind: 0, sway: 0, size: [300, 420], facing: true, tint: [1, 1, 1], tintVar: 0.08 },
+  anchor: { kind: 0, sway: 0, size: [80, 140], tint: [1, 1, 1], tintVar: 0.1 },
+  debris: { kind: 0, sway: 0, size: [70, 130], tint: [1, 1, 1], tintVar: 0.15 },
+  basalt_columns: { kind: 0, sway: 0, size: [160, 320], tint: [1, 1, 1], tintVar: 0.1 },
+  cliff_block: { kind: 0, sway: 0, size: [260, 520], tint: [1, 1, 1], tintVar: 0.1 },
+  vent_chimney: { kind: 0, sway: 0, size: [90, 180], tall: 1.6, tint: [1, 1, 1], tintVar: 0.1 },
+  tube_worms: { kind: 1, sway: 0.03, size: [50, 90], tint: [1, 1, 1], tintVar: 0.1 },
+  sea_whip: { kind: 1, sway: 0.06, size: [80, 160], tint: [1, 1, 1], tintVar: 0.15 },
 };
 
 interface Region {
@@ -528,6 +561,10 @@ interface Region {
   /** How far back things are scattered. */
   zMax: number;
   items: [PropName, number][];
+  /** The outcrops standing up from the deeper seabed behind (weights); rocks by default. */
+  outcrops?: [PropName, number][];
+  /** Outcrops per 1000 units of x (default 9). */
+  outcropDensity?: number;
 }
 const REGIONS: Region[] = [
   // The Kestrel basin: a deep sandy floor, boulders, arches, fans and sponges.
@@ -543,7 +580,25 @@ const REGIONS: Region[] = [
   // The kelp forest: kelp in deep ranks, back into the distance.
   { x0: 10050, x1: 14800, zMax: 7200, items: [['kelp_a', 260], ['kelp_b', 200], ['rock_round', 70], ['rock_basalt', 30], ['seagrass', 120], ['sponge_tubes', 30], ['sea_fan', 20]] },
   // The reef top over the kelp caves, and on toward the wreck shelf.
-  { x0: 14800, x1: 21500, zMax: 6200, items: [['coral_branch', 80], ['coral_brain', 60], ['coral_table', 40], ['sea_fan', 50], ['rock_round', 80], ['rock_slab', 40], ['rock_spire', 20], ['kelp_a', 80], ['kelp_b', 60], ['seagrass', 80]] },
+  { x0: 14800, x1: 19500, zMax: 6200, items: [['coral_branch', 60], ['coral_brain', 45], ['coral_table', 30], ['sea_fan', 36], ['rock_round', 60], ['rock_slab', 30], ['rock_spire', 15], ['kelp_a', 60], ['kelp_b', 45], ['seagrass', 60]] },
+  // The wreck shelf: a silty plain of wrecks, ribs, a fallen gantry, anchors and debris.
+  {
+    x0: 19500, x1: 27000, zMax: 6400,
+    items: [['wreck_hull', 16], ['ship_ribs', 16], ['gantry', 5], ['anchor', 10], ['debris', 50], ['rock_round', 60], ['rock_slab', 40], ['sea_whip', 70], ['sea_fan', 25], ['sponge_tubes', 15]],
+    outcrops: [['rock_round', 3], ['rock_slab', 3], ['cliff_block', 2], ['rock_basalt', 2]],
+  },
+  // The trench: stepped ledges falling away, walls of basalt columns and terraced cliffs.
+  {
+    x0: 27000, x1: 30600, zMax: 7200,
+    items: [['basalt_columns', 60], ['cliff_block', 40], ['rock_basalt', 50], ['sea_whip', 25], ['vent_chimney', 8]],
+    outcrops: [['cliff_block', 5], ['basalt_columns', 4], ['rock_basalt', 1]], outcropDensity: 14,
+  },
+  // The abyss and the drowned Fulmar station: vent chimneys, tube worms, black rock.
+  {
+    x0: 30600, x1: 36000, zMax: 6400,
+    items: [['vent_chimney', 40], ['tube_worms', 50], ['basalt_columns', 20], ['cliff_block', 15], ['rock_basalt', 30]],
+    outcrops: [['cliff_block', 5], ['basalt_columns', 3], ['vent_chimney', 2]], outcropDensity: 10,
+  },
 ];
 
 interface Placed {
@@ -593,10 +648,11 @@ function scatter(kit: Map<string, MeshData>): Placed[] {
     // Outcrops: big rocks and spires standing up from the deeper seabed further back, some rising
     // about as high as the land in front, so the distance has layers. Solid from the floor up,
     // they can't read as a shelf floating in the water.
-    const outcrops: [PropName, number][] = [['rock_spire', 3], ['rock_round', 3], ['rock_basalt', 2], ['rock_slab', 2]];
-    const total = Math.round(((reg.x1 - reg.x0) / 1000) * (reg.x0 >= FOREST.x0 && reg.x1 <= FOREST.x1 ? 4 : 9));
+    const outcrops: [PropName, number][] = reg.outcrops ?? [['rock_spire', 3], ['rock_round', 3], ['rock_basalt', 2], ['rock_slab', 2]];
+    const wsum = outcrops.reduce((s, [, w]) => s + w, 0);
+    const total = Math.round(((reg.x1 - reg.x0) / 1000) * (reg.x0 >= FOREST.x0 && reg.x1 <= FOREST.x1 ? 4 : reg.outcropDensity ?? 9));
     for (let n = 0; n < total; n++) {
-      let pick = rand() * 10;
+      let pick = rand() * wsum;
       let name: PropName = 'rock_round';
       for (const [nm, w] of outcrops) {
         if ((pick -= w) < 0) {
@@ -611,9 +667,11 @@ function scatter(kit: Map<string, MeshData>): Placed[] {
       const d = 1300 + Math.pow(rand(), 0.8) * (reg.zMax - 1300);
       const floor = seabedY(x, d);
       const land = ground(x);
-      const rise = Math.max(160, (floor - Math.max(land, 120)) * (0.45 + rand() * 0.6) + 60);
+      // Capped: over the trench the seabed behind can be thousands of units down, and an outcrop
+      // that tall would be a wall the width of the screen.
+      const rise = Math.min(1300, Math.max(160, (floor - Math.max(land, 120)) * (0.45 + rand() * 0.6) + 60));
       const sy = rise / mesh.height;
-      const wide = name === 'rock_spire' ? 0.5 + rand() * 0.25 : 0.75 + rand() * 0.5;
+      const wide = name === 'rock_spire' || name === 'vent_chimney' ? 0.5 + rand() * 0.25 : name === 'cliff_block' ? 0.35 + rand() * 0.25 : 0.75 + rand() * 0.5;
       const sx = sy * wide * (0.85 + rand() * 0.3);
       const sz = sy * wide * (0.85 + rand() * 0.3);
       const yaw = rand() * Math.PI * 2;
@@ -640,7 +698,8 @@ function makeSchools(): School[] {
   const rand = mulberry32(0xf15c);
   const out: School[] = [];
   for (let i = 0; i < 22; i++) {
-    const x0 = -5200 + (i + rand() * 0.8) * ((BACKDROP3D_X1 + 400 + 5200) / 22);
+    // Schools stay in the sunlit water, west of the wreck shelf.
+    const x0 = -5200 + (i + rand() * 0.8) * ((19700 + 5200) / 22);
     const d = 380 + rand() * 2600;
     const floor = seabedY(x0, d);
     if (floor < 160) continue;
@@ -684,14 +743,14 @@ export class Backdrop3D {
 
   static create(): Backdrop3D | null {
     if (!SCENERY3D_ENABLED) return null;
-    const url = kitFiles['../art/scenery3d/shallows_kit.glb'];
-    if (!url) return null;
+    const urls = Object.values(kitFiles);
+    if (!urls.length) return null;
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true });
     if (!gl) return null;
     try {
       const b = new Backdrop3D(canvas, gl);
-      void b.load(url);
+      void b.load(urls);
       return b;
     } catch (e) {
       console.warn('The 3D backdrop could not start; the 2D layers stay.', e);
@@ -718,9 +777,11 @@ export class Backdrop3D {
     this.view.visible = false;
   }
 
-  private async load(url: string): Promise<void> {
+  private async load(urls: string[]): Promise<void> {
     try {
-      const kit = await loadKit(url);
+      // Every kit's props in one map (the shallows kit and the deep kit).
+      const kit = new Map<string, MeshData>();
+      for (const part of await Promise.all(urls.map((u) => loadKit(u)))) for (const [k, v] of part) kit.set(k, v);
       const gl = this.gl;
       this.chunks = buildSeabed(gl);
       const placed = scatter(kit);
