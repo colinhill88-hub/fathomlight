@@ -15,7 +15,6 @@ import {
   SUB_AIR,
   SUB_BUILD_TIME,
   SUB_COST,
-  SUB_SLOTS,
 } from '../game/sub';
 import { MATERIAL_ICONS } from './hud';
 import { CRUSH } from '../world/terrain';
@@ -29,8 +28,7 @@ import type { SubModule } from '../game/state';
  * and a panel on the right shows the submersible:
  *  - no sub yet: what it costs, and Build (the drone welds it in the berth);
  *  - a frame: how far the welding has got;
- *  - berthed here: hull and air, Repair (hull plating), and the three
- *    module slots, with modules to fit or take off;
+ *  - berthed here: hull and air, Repair (hull plating), and fitted and available modules;
  *  - out on the reef: where it is.
  * Keyboard: G opens and closes, Esc closes, R repairs.
  */
@@ -174,8 +172,7 @@ export class DockMode {
 
   private fit(m: SubModule): void {
     const s = this.berthed();
-    if (!s || s.modules.includes(m)) return;
-    if (s.modules.length >= SUB_SLOTS) return this.deps.toast('All three slots are full. Take a module off first.', 'warn');
+    if (!s || !MODULE_ORDER.includes(m) || s.modules.includes(m) || !moduleKnown(this.deps.save, m)) return;
     if (!payFor(this.deps.save, MODULES[m].cost)) return this.deps.toast(`${MODULES[m].name} still needs ${missingText(this.deps.save, MODULES[m].cost)}`, 'warn');
     s.modules.push(m);
     this.deps.subChanged();
@@ -247,7 +244,7 @@ export class DockMode {
       const ok = haveFor(save, SUB_COST);
       const reason = !powered ? 'The dock needs power: join it to a current turbine.' : !this.deps.droneReady() ? 'The build drone has to weld the sub. Repair it first.' : !ok ? `Still need ${missingText(save, SUB_COST)}.` : '';
       body = `<h3>Submersible KS-1</h3>
-        <p>A two-person survey sub with a glass dome cockpit and three module slots. It carries ${SUB_AIR / 60} minutes of air, so it is a safe point you take with you: breathe aboard, and after a blackout the crew can bring you back to it.</p>
+        <p>A two-person survey sub with a glass dome cockpit. It carries ${SUB_AIR / 60} minutes of air, so it is a safe point you take with you: breathe aboard, and after a blackout the crew can bring you back to it.</p>
         <div class="costs">${costChips(save, SUB_COST)}<span class="cost">${SUB_BUILD_TIME} s weld</span></div>
         ${reason ? `<p class="why">${reason}</p>` : ''}
         <button type="button" class="act big" data-act="build" ${reason ? 'disabled' : ''}>Build the sub here</button>`;
@@ -265,15 +262,13 @@ export class DockMode {
     } else {
       const rc = repairCost(s.hull);
       const armed = (m: SubModule) => this.removeArmed.m === m && Date.now() - this.removeArmed.at < 3000;
-      const slots = Array.from({ length: SUB_SLOTS }, (_, i) => {
-        const m = s.modules[i];
-        if (!m) return `<div class="mod empty"><div><b>Slot ${i + 1}: empty</b><small>Fit a module from the list below.</small></div></div>`;
+      const fitted = MODULE_ORDER.filter((m) => s.modules.includes(m)).map((m) => {
         return `<div class="mod"><div><b>${MODULES[m].name}</b> <small>${MODULES[m].code} · ${MODULES[m].job}</small></div><button type="button" class="act ${armed(m) ? 'armed' : ''}" data-act="unfit" data-id="${m}">${armed(m) ? 'Tap again' : 'Take off'}</button></div>`;
       }).join('');
       const spare = MODULE_ORDER.filter((m) => !s.modules.includes(m) && moduleKnown(save, m));
       const fits = spare
         .map((m) => {
-          const ok = haveFor(save, MODULES[m].cost) && s.modules.length < SUB_SLOTS;
+          const ok = haveFor(save, MODULES[m].cost);
           return `<div class="mod"><div><b>${MODULES[m].name}</b><small>${MODULES[m].job}</small><div class="costs">${costChips(save, MODULES[m].cost)}</div></div><button type="button" class="act" data-act="fit" data-id="${m}" ${ok ? '' : 'disabled'}>Fit</button></div>`;
         })
         .join('');
@@ -286,15 +281,15 @@ export class DockMode {
             : '<p class="ok">Hull sound. Air refills while berthed.</p>'
         }
         ${s.hull <= 0 ? '<p class="why">The hull is breached: it must be repaired before anyone can take it out.</p>' : ''}
-        <h3>Module slots (${s.modules.length}/${SUB_SLOTS})</h3>
-        ${slots}
+        <h3>Fitted modules</h3>
+        ${fitted || '<p>No modules fitted yet.</p>'}
         ${fits ? `<h3>Modules to fit</h3>${fits}` : '<p class="ok">Every module available so far is fitted.</p>'}
         <h3>Hull refit</h3>
         ${
           s.plating
             ? `<div class="mod"><div><b>Depth plating</b> <small>DP-S · fitted: rated to ${CRUSH.plated} m</small></div></div>`
             : save.blueprints.includes('plating')
-              ? `<div class="mod"><div><b>Depth plating</b><small>DP-S · a bolted second skin of plate and vent ore. Takes KS-1 from ${CRUSH.sub} m to ${CRUSH.plated} m. Uses no slot.</small><div class="costs">${costChips(save, DEPTH_PLATING_COST)}</div></div><button type="button" class="act" data-act="plating" ${haveFor(save, DEPTH_PLATING_COST) ? '' : 'disabled'}>Fit</button></div>`
+              ? `<div class="mod"><div><b>Depth plating</b><small>DP-S · a bolted second skin of plate and vent ore. Takes KS-1 from ${CRUSH.sub} m to ${CRUSH.plated} m.</small><div class="costs">${costChips(save, DEPTH_PLATING_COST)}</div></div><button type="button" class="act" data-act="plating" ${haveFor(save, DEPTH_PLATING_COST) ? '' : 'disabled'}>Fit</button></div>`
               : `<p>KS-1's hull is rated to ${CRUSH.sub} m. Depth plating would take it deeper: its design is somewhere in the trench.</p>`
         }
         <p>${s.aboard ? 'You are aboard: tap Exit (V) to climb out, or drive off.' : 'Swim up to the sub and tap Board (V) to take it out.'}</p>`;

@@ -11,7 +11,7 @@ import { BlueprintId, MATERIAL_ORDER, MaterialId, MATERIALS, SaveData, SubData, 
  * aboard, the diver breathes from the sub's reserve, and after a blackout
  * the crew can bring the diver back to the sub instead of the dome. Hard
  * knocks against rock dent the hull; the dock repairs it with hull plating.
- * Modules go in its three slots at the dock.
+ * Any unlocked module can be fitted at the dock alongside the others.
  */
 
 /** What the sub costs to build (Colin chose the medium cost: about 20 plating with the dock). */
@@ -20,9 +20,6 @@ export const SUB_COST: Partial<Record<MaterialId, number>> = { plate: 12, quartz
 export const SUB_BUILD_TIME = 60;
 /** Seconds of air in a full reserve (10 minutes). */
 export const SUB_AIR = 600;
-/** Module slots on the hull. */
-/** After milestone 12: four slots (there are nine modules now, so the fit is a choice). */
-export const SUB_SLOTS = 4;
 /** Hull plating per quarter of the hull repaired. */
 export const REPAIR_PLATE_PER_QUARTER = 1;
 /**

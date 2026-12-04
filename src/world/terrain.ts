@@ -457,12 +457,12 @@ export const SALVAGE = [
 ];
 /** Salvage comes back (more settles out of the wrecks) after this much play time. */
 export const SALVAGE_REGROW = 15 * 60;
-/** Wreck lurker dens: x, and which way the den opens (1 = right, -1 = left). */
+/** Wreck lurker ambush spots in the gaps between hulls and large debris. */
 export const LURKER_DENS = [
   { x: 22320, dir: 1 },
-  { x: 22790, dir: -1 },
-  { x: 23560, dir: 1 },
-  { x: 24620, dir: -1 },
+  { x: 22555, dir: 1 },
+  { x: 23720, dir: 1 },
+  { x: 24940, dir: -1 },
   { x: 25330, dir: 1 },
 ];
 

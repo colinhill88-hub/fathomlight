@@ -46,7 +46,6 @@ import {
   FOREST_HOLLOW,
   FOREST_KELP_WALL,
   CORVINA,
-  LURKER_DENS,
   RACE,
   RINGS,
   VANE,
@@ -2126,16 +2125,6 @@ export class Scenery {
     // Place Race scan points at the calm west & east approaches right beside the current so scanning isn't blown off-target.
     this.scanPoints.race.push({ x: 19380, y: 1220 }, { x: 21980, y: 1320 }, { x: 20600, y: 1300 });
     this.scanPoints.wshelf.push({ x: 22200, y: 1400 }, { x: 24000, y: 1350 });
-
-    // Lurker dens: dark holes under a rusted plate or a rock lip.
-    for (const d of LURKER_DENS) {
-      const g = dg(d.x);
-      const y = gy(d.x) - 22;
-      g.ellipse(d.x, y, 30, 20).fill({ color: 0x0a0e10 });
-      g.ellipse(d.x + d.dir * 6, y + 2, 20, 13).fill({ color: 0x000000 });
-      g.poly([d.x - 52, y - 16, d.x + 54, y - 22, d.x + 48, y - 34, d.x - 46, y - 30]).fill({ color: 0x5a4a40 });
-      rustStreaks(g, d.x - 40, d.x + 40, y - 26, 5, 14);
-    }
 
     // The two small sealed wrecks and the great wreck of the Corvina.
     this.drawTrawler(dg(WRECKS[0].x0), WRECKS[0], decorLayer);
