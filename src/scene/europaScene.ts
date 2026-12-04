@@ -57,12 +57,14 @@ function softBeam(): Texture {
     // Keep the short fade-in at the lens so the beam reads as attached.
     for (let x = 0; x < 256; x++) {
       const u = x / 255;
-      const rampIn = Math.min(1, (x + 1) / 4);
-      const half = 7 + u * 58;
+      const rampIn = Math.min(1, x / 12);
+      const half = 0.9 + u * 62;
       const a = Math.pow(1 - u, 1.65) * rampIn * rampIn;
       const g = c.createLinearGradient(0, 64 - half, 0, 64 + half);
       g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.3, `rgba(255,255,255,${0.24 * a})`);
       g.addColorStop(0.5, `rgba(255,255,255,${a})`);
+      g.addColorStop(0.7, `rgba(255,255,255,${0.24 * a})`);
       g.addColorStop(1, 'rgba(255,255,255,0)');
       c.fillStyle = g;
       c.fillRect(x, 64 - half, 1, half * 2);
@@ -2335,10 +2337,10 @@ export class EuropaScene {
     const lampY = gland && ray ? ray.y - 16 : lamp.y;
     const bdx = gland ? rayFacing * Math.cos(rayPitch) : lamp.dirX;
     const bdy = gland ? Math.sin(rayPitch) : lamp.dirY;
-    const beamLen = gland ? 900 : lamp.radius;
-    const coneCos = gland ? 0.78 : lamp.coneCos;
+    const beamLen = gland ? 900 : lamp.radius * 0.82;
+    const coneCos = gland ? 0.78 : Math.cos(Math.acos(lamp.coneCos) * 0.56);
     const lampLit = gland || lamp.intensity > 0.01;
-    const strength = gland ? 0.42 : lamp.intensity * 0.24;
+    const strength = gland ? 0.42 : lamp.intensity * 0.16;
     this.beam.visible = this.halo.visible = lampLit;
     this.beam.position.set(lampX, lampY);
     this.beam.width = beamLen;
@@ -2347,8 +2349,8 @@ export class EuropaScene {
     this.beam.alpha = strength;
     this.beam.tint = gland ? 0xd8fff4 : 0xffebc7;
     this.halo.position.set(lampX, lampY);
-    this.halo.scale.set(210 / 128);
-    this.halo.alpha = strength * 0.45;
+    this.halo.scale.set((gland ? 210 : 96) / 128);
+    this.halo.alpha = strength * 0.32;
     this.aura.position.set(diver.x, diver.y);
     this.aura.scale.set(210 / 128);
     this.aura.alpha = 0.12;

@@ -1,5 +1,7 @@
 # Fathomlight roadmap
 
+**Europa lamp, horizon and Petrel film implemented for review.** See [Progress](../PROGRESS.md).
+
 **Europa lighting and KD-1 deliveries implemented for review.** See [Progress](../PROGRESS.md).
 
 **Signal Array, KS-1 and wreck shelf follow-up implemented for review.** See [Progress](../PROGRESS.md).

@@ -2,9 +2,11 @@ import { audio } from '../audio/engine';
 import { getPropArt } from '../art/propArt';
 import { Creature3D } from '../actors/creature3d';
 import { europaArt, type VoyageArtKey } from '../art/europaArt';
+import clayVoyageUrl from '../art/voyage/petrel-clay.mp4?url';
 
 /**
- * Beyond Earth (Nov 27, 2026): the Petrel's voyages, drawn in code on a canvas.
+ * The Petrel's outbound trips play the clay-style film. The return trip and
+ * outbound fallback use the original canvas sequences.
  *
  *  'launch'  the first time (about 22 s): the Petrel on her platform at dusk, the countdown,
  *            lift-off over the sea, the Earth falling away into black, the cold moon growing,
@@ -32,6 +34,8 @@ export class VoyageCutscene {
   active = false;
   private root: HTMLDivElement | null = null;
   private raf = 0;
+  private video: HTMLVideoElement | null = null;
+  private videoWatchdog = 0;
   private onDone: (() => void) | null = null;
   private stars: { x: number; y: number; r: number; tw: number }[] = [];
   /** The finished Petrel in 3D (Dec 4, 2026), loaded when a voyage starts; the painting until then. */
@@ -73,7 +77,7 @@ export class VoyageCutscene {
     window.addEventListener('keydown', this.keyHandler, true);
     const ctx = canvas.getContext('2d')!;
     const total = LENGTH[kind];
-    const start = performance.now();
+    let start = performance.now();
     const sounds = new Set<string>();
     const once = (id: string, fn: () => void) => {
       if (sounds.has(id)) return;
@@ -108,13 +112,60 @@ export class VoyageCutscene {
       }
       this.raf = requestAnimationFrame(tick);
     };
-    this.raf = requestAnimationFrame(tick);
+    if (kind === 'home') this.raf = requestAnimationFrame(tick);
+    else {
+      const video = document.createElement('video');
+      this.video = video;
+      video.className = 'voyage-film';
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute('aria-label', 'The child flies a toy Petrel from the bathtub to Europa.');
+      const fallback = () => {
+        if (!this.active || this.video !== video) return;
+        this.clearFilm();
+        caption.textContent = '';
+        caption.style.opacity = '0';
+        start = performance.now();
+        this.raf = requestAnimationFrame(tick);
+      };
+      const watch = () => {
+        window.clearTimeout(this.videoWatchdog);
+        this.videoWatchdog = window.setTimeout(fallback, 4000);
+      };
+      video.addEventListener('waiting', watch);
+      video.addEventListener('playing', () => window.clearTimeout(this.videoWatchdog));
+      video.addEventListener('error', fallback, { once: true });
+      video.addEventListener('ended', () => this.finish(), { once: true });
+      video.addEventListener('timeupdate', () => {
+        const t = video.currentTime;
+        if (t >= 0.3) once('toy', () => audio.bell({ freq: 392, gain: 0.07, decay: 2, bus: 'sfx' }));
+        if (t >= 4.8) once('moon', () => audio.bell({ freq: 523, gain: 0.09, decay: 2.8, bus: 'sfx' }));
+        caption.textContent = t >= 6.8 ? 'Europa · Under the ice' : '';
+        caption.style.opacity = caption.textContent ? '1' : '0';
+      });
+      root.insertBefore(video, caption);
+      video.src = clayVoyageUrl;
+      watch();
+      void video.play().catch(fallback);
+    }
+  }
+
+  private clearFilm(): void {
+    window.clearTimeout(this.videoWatchdog);
+    if (!this.video) return;
+    const video = this.video;
+    this.video = null;
+    video.pause();
+    video.remove();
+    video.removeAttribute('src');
+    video.load();
   }
 
   private finish(): void {
     if (!this.active) return;
     this.active = false;
     cancelAnimationFrame(this.raf);
+    this.clearFilm();
     window.removeEventListener('keydown', this.keyHandler, true);
     this.root?.remove();
     this.root = null;
