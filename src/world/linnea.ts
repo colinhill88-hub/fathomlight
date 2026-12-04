@@ -1,5 +1,6 @@
 import { Container } from 'pixi.js';
 import { LinneaRig } from '../actors/linneaRig';
+import { Creature3D } from '../actors/creature3d';
 import { approach, clamp } from '../actors/animkit';
 import { LINNEA_NOTICE_RANGE, LINNEA_SPOTS, type LinneaSpotId } from '../game/linnea';
 import { groundY } from './terrain';
@@ -14,6 +15,8 @@ import type { PointLight } from './scenery';
  */
 
 const SCALE = 0.95;
+/** Her 3D model's length, nose to tail tip, in the rig's units (the 2D rig is about this long). */
+const LEN_3D = 122;
 
 export class LinneaActor {
   readonly view = new Container();
@@ -21,6 +24,8 @@ export class LinneaActor {
   /** A small warm light so she can be seen in dim water. */
   readonly light: PointLight = { x: 0, y: 0, radius: 120, intensity: 0, color: [1, 0.72, 0.55] };
   readonly rig = new LinneaRig(5);
+  /** Her 3D model (Dec 4, 2026); the 2D rig stays until it loads, and for good without WebGL2. */
+  private readonly model3d = Creature3D.enabled() ? new Creature3D('linnea', { units: 2, turn: 0.5, tilt: 0.16 }) : null;
   spot: LinneaSpotId | null = null;
   x = 0;
   y = 0;
@@ -137,6 +142,18 @@ export class LinneaActor {
     this.mouth = approach(this.mouth, open, 30, dt);
 
     this.rig.update({ dt, time, near: this.near, talk: this.talkAmt, mouth: this.mouth, face: this.face, speed: Math.abs(this.vx) });
+    // The 3D model stands in for the 2D rig: talking, paddling while she drifts, or hovering.
+    const sp = Math.abs(this.vx);
+    this.model3d?.renderIn(this.view, {
+      dt,
+      clip: this.talkAmt > 0.3 ? 'Talk' : sp > 6 ? 'Walk' : 'Idle',
+      rate: sp > 6 ? clamp(sp / 14, 0.6, 1.4) : 1,
+      heading: this.face,
+      turnRate: 6,
+      len: LEN_3D,
+      x: -12 * this.face,
+      y: 2,
+    });
     this.view.position.set(this.x, this.y);
     this.glow.position.set(this.x, this.y);
     this.view.alpha = this.alpha;

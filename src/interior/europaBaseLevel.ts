@@ -193,7 +193,7 @@ export class EuropaBaseHooks implements InteriorHooks {
   private warmBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
   /** Linnea's jar upstairs in the hab, so the real painted Linnea swims around live inside it! */
   private jarBox: { x: number; y: number; rx: number; ry: number } | null = null;
-  private linnea: { mesh: MeshPlane; rest: Float32Array } | null = null;
+  private linnea: { box: Container; mesh: MeshPlane; rest: Float32Array; c3: Creature3D | null } | null = null;
   private readonly warmLife = new Container();
   private swimSig = '';
   /** The tanks' creatures in 3D (creature3d.ts), standing in for their paintings once loaded. */
@@ -587,6 +587,7 @@ export class EuropaBaseHooks implements InteriorHooks {
         }
       }
       this.calfSprite = null;
+      this.linnea?.c3?.destroy();
       this.linnea = null;
     }
     const b = this.tankBox;
@@ -596,7 +597,7 @@ export class EuropaBaseHooks implements InteriorHooks {
       const rx = (b.x1 - b.x0) * 0.26;
       const ry = (b.y1 - b.y0) * 0.24;
       this.swimmers.children.forEach((v, i) => {
-        if (v === this.calfSprite || v === this.linnea?.mesh) return;
+        if (v === this.calfSprite || v === this.linnea?.box) return;
         const a = time * (0.35 + (i % 3) * 0.12) + i * 1.9;
         v.position.set(cx + Math.sin(a) * rx, cy + Math.cos(a * 1.3) * ry);
         v.scale.x = (Math.cos(a) > 0 ? -1 : 1) * Math.abs(v.scale.y);
@@ -612,10 +613,13 @@ export class EuropaBaseHooks implements InteriorHooks {
           const mesh = new MeshPlane({ texture: lTex, verticesX: 17, verticesY: 9 });
           mesh.pivot.set(lTex.width / 2, lTex.height / 2);
           const rest = new Float32Array(mesh.geometry.getBuffer('aPosition').data);
-          this.swimmers.addChild(mesh);
-          this.linnea = { mesh, rest };
+          // Her 3D model (Dec 4, 2026) stands in for the painting once it loads.
+          const box = new Container();
+          box.addChild(mesh);
+          this.swimmers.addChild(box);
+          this.linnea = { box, mesh, rest, c3: Creature3D.enabled() ? new Creature3D('linnea', { units: 1, turn: 0.5, tilt: 0.2 }) : null };
         }
-        const { mesh, rest } = this.linnea;
+        const { box, mesh, rest, c3 } = this.linnea;
         const positions = mesh.geometry.getBuffer('aPosition');
         for (let i = 0; i < rest.length; i += 2) {
           const u = rest[i] / lTex.width;
@@ -634,9 +638,11 @@ export class EuropaBaseHooks implements InteriorHooks {
         const vy = Math.cos(ph * 2.0) * ry * 2.0;
         const baseSc = 48 / Math.max(1, lTex.width);
         const breath = 1 + Math.sin(time * 3.6) * 0.035;
-        mesh.position.set(jx + dx, jy + dy);
+        box.position.set(jx + dx, jy + dy);
         mesh.scale.set((vx >= 0 ? 1 : -1) * baseSc * breath, baseSc / breath);
         mesh.rotation = Math.max(-0.22, Math.min(0.22, (vy / 95) * (vx >= 0 ? 1 : -1)));
+        c3?.renderIn(box, { dt, clip: 'Swim', rate: 0.55, heading: vx >= 0 ? 1 : -1, turnRate: 3, len: 50, x: 0, y: 0 });
+        if (c3?.ready) box.rotation = mesh.rotation * 0.7;
       }
     }
     // The warm tank's snails crawling on the glass, and its eels winding round inside.

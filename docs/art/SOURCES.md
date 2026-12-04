@@ -412,7 +412,7 @@ Generated in the weathered Victorian industrial iron-and-brass style matching `c
 ## 3D creatures, predators and machines (Dec 3, 2026)
 
 These are original procedural models, built entirely by code in Blender 5.3. No generated meshes or bought assets were used.
-- **Code:** the build script is `scripts/build_creatures_hd.py`; the shared toolkit is `scripts/creatures3d/kit.py`; the modelling code is in `earth.py`, `europa.py`, `predators.py` and `robots.py`.
+- **Code:** the build script is `scripts/build_creatures_hd.py`; the shared toolkit is `scripts/creatures3d/kit.py`; the modelling code is in `earth.py`, `europa.py`, `predators.py`, `robots.py` and `linnea.py`.
 - **Construction:** each model is made from lofted bodies, thin membranes for fins, wings and bells, tubes, lathed parts, and bevelled boxes.
 - **Colour:** vertex colours are painted by the scripts, with baked ambient occlusion.
 - **In the game (Dec 3, 2026):** drawn at runtime by `src/actors/creature3d.ts`, which recolours them for the other trait colours. No new art files were added for this.
@@ -426,6 +426,7 @@ These are original procedural models, built entirely by code in Blender 5.3. No 
 | `src/art/creatures3d/europa_{moth,glasshorn,krill,bellwing,snail,eel}.glb` | Europa's rime moth, glasshorn, lantern krill, bellwing, vent snail and hearth eel | Blender 5.3 (`europa.py`) | 2026-12-03 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/{lurker,lanternjaw,stalker,strider}.glb` | The wreck lurker and the trench's three hunters, with hinged jaws | Blender 5.3 (`predators.py`) | 2026-12-03 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/robot_{tick,spider,drone,keeper}.glb` | The hull keeper's machines | Blender 5.3 (`robots.py`) | 2026-12-03 | No prompt: modelled in code | As above |
+| `src/art/creatures3d/linnea.glb` | Linnea, the axolotl guide (Idle, Swim, Walk, Talk), matching her 2D rig and paintings | Blender 5.3 (`linnea.py`) | 2026-12-04 | No prompt: modelled in code | As above |
 | `docs/art/creatures3d/contact_sheet.png` | Preview renders of all 22 | Blender 5.3 Eevee (`scripts/creatures3d/preview.py`) | 2026-12-03 | — | — |
 
 ## High-detail skinned 3D Kestrel and his kit (Dec 3, 2026)
