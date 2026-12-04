@@ -1,5 +1,6 @@
 import { audio } from '../audio/engine';
 import { getPropArt } from '../art/propArt';
+import { Creature3D } from '../actors/creature3d';
 import { europaArt, type VoyageArtKey } from '../art/europaArt';
 
 /**
@@ -33,6 +34,9 @@ export class VoyageCutscene {
   private raf = 0;
   private onDone: (() => void) | null = null;
   private stars: { x: number; y: number; r: number; tw: number }[] = [];
+  /** The finished Petrel in 3D (Dec 4, 2026), loaded when a voyage starts; the painting until then. */
+  private ship3d: Creature3D | null = null;
+  private shipClock = 0;
   private keyHandler = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -48,6 +52,7 @@ export class VoyageCutscene {
     if (this.active) return;
     this.active = true;
     this.onDone = onDone;
+    if (!this.ship3d && Creature3D.enabled()) this.ship3d = new Creature3D('petrel_5', { units: 4, turn: 0, tilt: 0.05 });
     const root = document.createElement('div');
     root.id = 'voyage-cutscene';
     const canvas = document.createElement('canvas');
@@ -113,6 +118,8 @@ export class VoyageCutscene {
     window.removeEventListener('keydown', this.keyHandler, true);
     this.root?.remove();
     this.root = null;
+    this.ship3d?.destroy();
+    this.ship3d = null;
     const done = this.onDone;
     this.onDone = null;
     done?.();
@@ -178,6 +185,14 @@ export class VoyageCutscene {
         ctx.quadraticCurveTo(fx, len, fx + 10, 8);
         ctx.fill();
       }
+    }
+    // The finished Petrel in 3D (feet at the flame's root, as tall as the painting), when it has loaded.
+    const now = performance.now() / 1000;
+    const dt = this.shipClock ? Math.min(0.1, now - this.shipClock) : 0;
+    this.shipClock = now;
+    if (this.ship3d?.drawTo(ctx, { dt, clip: 'Idle', heading: 1, len: 0, scale: 380, origin: true, x: 0, y: 14, screenPx: 380 * 1.15 * s })) {
+      ctx.restore();
+      return;
     }
     // The painted finished Petrel (src/art/landmarks/petrel_5), when there is one.
     const painted = getPropArt().landmarks.petrel_5?.source?.resource as (CanvasImageSource & { width: number; height: number }) | undefined;

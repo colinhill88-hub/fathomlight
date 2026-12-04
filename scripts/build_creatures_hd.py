@@ -25,7 +25,7 @@ if HERE not in sys.path:
 import importlib  # noqa: E402
 
 REG = {}
-for mod_name in ("earth", "europa", "predators", "robots", "linnea"):
+for mod_name in ("earth", "europa", "predators", "robots", "linnea", "vehicles"):
     try:
         mod = importlib.import_module(mod_name)
     except ModuleNotFoundError as e:

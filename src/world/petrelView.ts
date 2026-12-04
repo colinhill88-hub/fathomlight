@@ -1,4 +1,5 @@
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { Creature3D, type CreatureModel } from '../actors/creature3d';
 import { getPropArt } from '../art/propArt';
 import { baseWaveHeight } from '../fx/surfaceMotion';
 import { PETREL_STAGES, petrelDone } from '../game/petrel';
@@ -17,6 +18,11 @@ import { groundY } from './terrain';
  *   petrel_platform  the empty platform and its gantry;
  *   petrel_1..5      the ship as she stands after each stage.
  * Until those land, this file draws everything.
+ *
+ * In 3D (Dec 4, 2026): the ship is a model per finished stage (src/art/creatures3d/petrel_1..5,
+ * built by scripts/creatures3d/vehicles.py), standing in the cradle in place of the painting; the
+ * painted platform stays. The painting (or the drawing) shows until the model loads, and for good
+ * without WebGL2 or with ?creatures3d=off.
  */
 
 /** Where the platform floats (world x), between the base and Linnea's home spot. */
@@ -37,6 +43,9 @@ const PAINTED_PLATFORM_ASPECT = 497 / 978;
 const PAINTED_SHIP_H = 400;
 /** The Choir core window in petrel_5, as a fraction of the ship's height up from its base. */
 const PAINTED_CORE_Y = 0.5;
+/** The 3D models stand with the bells' feet at their origin and the spire's tip 1 unit up; the core
+ * window is this high (scripts/creatures3d/vehicles.py, Z_HEART). */
+const MODEL_CORE_Y = 0.555;
 /** The painted platform's lamps (gantry top first), as fractions of its cropped size. */
 const PAINTED_LAMPS: [number, number][] = [
   [0.12, 0.03],
@@ -71,6 +80,11 @@ export class PetrelView {
   private readonly glowBody = new Container();
   private readonly coreGlow = new Graphics();
   private readonly beacon = new Graphics();
+  /** The ship alone (painted, drawn or 3D), so the 3D model can stand in for it. */
+  private readonly shipBox = new Container();
+  private ship3d: Creature3D | null = null;
+  private shipStage = 0;
+  private lastTime = 0;
   private readonly floorY: number;
   private sig = '';
   private visible = false;
@@ -98,14 +112,24 @@ export class PetrelView {
     this.view.visible = this.emissive.visible = this.glow.visible = show;
     // The beacon and the core glow are kept and re-added; everything else is redrawn.
     for (const c of [this.body, this.emBody, this.glowBody])
-      for (const ch of c.removeChildren()) if (ch !== this.beacon && ch !== this.coreGlow) ch.destroy({ children: true });
+      for (const ch of c.removeChildren()) if (ch !== this.beacon && ch !== this.coreGlow && ch !== this.shipBox) ch.destroy({ children: true });
     if (!show) return;
     this.hasCore = done >= 5;
     this.draw(done, frac);
+    // The 3D ship for this stage (a new model only when a stage is finished).
+    if (done !== this.shipStage) {
+      this.ship3d?.destroy();
+      this.ship3d = done > 0 && Creature3D.enabled() ? new Creature3D(`petrel_${done}` as CreatureModel, { units: 4, turn: 0, tilt: 0.05 }) : null;
+      this.shipStage = done;
+    }
   }
 
   update(time: number): void {
+    const dt = this.lastTime ? Math.min(0.1, Math.max(0, time - this.lastTime)) : 0;
+    this.lastTime = time;
     if (!this.visible) return;
+    // The 3D ship: feet in the cradle, as tall as the painting.
+    this.ship3d?.renderIn(this.shipBox, { dt, clip: 'Idle', heading: 1, len: 0, scale: PAINTED_SHIP_H, origin: true, x: 0, y: 8 });
     const bob = baseWaveHeight(this.x, time) * 0.35 + Math.sin(time * 0.9) * 1.6;
     const tilt = Math.sin(time * 0.6) * 0.012;
     this.y = DECK_Y + bob;
@@ -134,6 +158,7 @@ export class PetrelView {
     const shipTex = done > 0 ? art[`petrel_${done}` as PetrelTexKey] : undefined;
     const platformTex = art.petrel_platform;
 
+    for (const ch of this.shipBox.removeChildren()) if (ch !== this.ship3d?.sprite) ch.destroy();
     // Before the first girder: only a marker buoy where the platform will float.
     if (done === 0 && frac <= 0) {
       this.drawMarker();
@@ -156,17 +181,19 @@ export class PetrelView {
       spr.anchor.set(0.5, 1);
       spr.scale.set(PAINTED_SHIP_H / Math.max(1, shipTex.height));
       spr.position.set(0, 8);
-      this.body.addChild(spr);
+      this.shipBox.addChild(spr);
+      this.body.addChild(this.shipBox);
       // The finished ship's Choir core breathes with light.
       if (done >= 5) {
         this.hasCore = true;
-        const cy = 8 - PAINTED_SHIP_H * PAINTED_CORE_Y;
+        const cy = 8 - PAINTED_SHIP_H * (Creature3D.enabled() ? MODEL_CORE_Y : PAINTED_CORE_Y);
         this.coreGlow.clear().circle(0, cy, 46).fill({ color: 0x8ad8ff, alpha: 0.3 }).circle(0, cy, 22).fill({ color: 0xd8b0ff, alpha: 0.35 });
         this.glowBody.addChild(this.coreGlow);
       }
     } else {
       const g = new Graphics();
-      this.body.addChild(g);
+      this.shipBox.addChild(g);
+      this.body.addChild(this.shipBox);
       const frameFrac = done > 0 ? 1 : Math.max(0, frac * 2 - 1);
       if (frameFrac > 0) this.drawFrame(g, frameFrac);
       if (done >= 1) this.drawShield(g, done > 1 ? 1 : frac);
