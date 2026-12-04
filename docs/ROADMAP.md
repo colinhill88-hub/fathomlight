@@ -1,5 +1,7 @@
 # Fathomlight roadmap
 
+**Europa lighting and KD-1 deliveries implemented for review.** See [Progress](../PROGRESS.md).
+
 **Signal Array, KS-1 and wreck shelf follow-up implemented for review.** See [Progress](../PROGRESS.md).
 
 **Europa visual follow-up implemented for review.** The Floe Ray’s glow gland obeys Lamp while ridden, cold-tank lighting is softer and the cursor ring is gone, and Linnea’s tail moves in the hab jar. See [Progress](../PROGRESS.md).

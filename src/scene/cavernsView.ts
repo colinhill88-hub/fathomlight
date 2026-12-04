@@ -6,6 +6,7 @@ import { mulberry32 } from '../rng';
 import { CAVE_AIR, CAVERNS, ceilY, floorY, SEALS } from '../world/europaTerrain';
 import { drawBellwing } from './bellwing';
 import { Creature3D } from '../actors/creature3d';
+import { softGlow } from './softLight';
 
 /** A colour halfway to white (a crystal's tint). */
 const pastel = (c: number): number => {
@@ -26,7 +27,7 @@ export const NOTE_COLOR = [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0];
 export class CavernsView {
   private readonly deco = new Graphics();
   private readonly seals = new Container();
-  private readonly crystals: { view: Container; glow: Graphics; flash: number }[] = [];
+  private readonly crystals: { view: Container; glow: Sprite; flash: number }[] = [];
   private readonly bells: { x: number; y: number; home: number; phase: number; view: Container; body: Graphics | null; glow: Container; c3?: Creature3D }[] = [];
   private readonly gate = new Container();
   private readonly gateGlow = new Graphics();
@@ -43,7 +44,10 @@ export class CavernsView {
       view.position.set(c.x, c.y);
       view.addChild(this.crystalShape(c.note));
       objects.addChild(view);
-      const glow = new Graphics().circle(0, 0, 70).fill({ color: NOTE_COLOR[c.note], alpha: 0.16 }).circle(0, 0, 26).fill({ color: NOTE_COLOR[c.note], alpha: 0.3 });
+      const glow = new Sprite(softGlow());
+      glow.anchor.set(0.5);
+      glow.tint = NOTE_COLOR[c.note];
+      glow.blendMode = 'add';
       glow.position.set(c.x, c.y);
       light.addChild(glow);
       this.crystals.push({ view, glow, flash: 0 });
@@ -192,7 +196,7 @@ export class CavernsView {
     // The singing crystals: a slow breath of light, and a flare when rung.
     this.crystals.forEach((c, i) => {
       c.flash = Math.max(0, c.flash - dt * 1.4);
-      c.glow.alpha = 0.55 + 0.25 * Math.sin(t * 1.3 + i) + c.flash * 1.6;
+      c.glow.alpha = 0.26 + 0.06 * Math.sin(t * 1.3 + i) + c.flash * 0.6;
       c.glow.scale.set(1 + c.flash * 0.6);
       c.view.scale.set(1 + c.flash * 0.08);
     });

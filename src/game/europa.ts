@@ -809,6 +809,12 @@ export interface EuropaData {
   stores: Record<EuropaMat, number>;
   /** Europa materials in Kestrel's dive bag, not yet unloaded at the hab (Colin, Nov 28, 2026). */
   bag?: Record<EuropaMat, number>;
+  haul?: {
+    cargo: Record<EuropaMat, number>;
+    sentAt: number;
+    dropAt: number;
+    homeAt: number;
+  };
   /** Spot id -> play time it was taken. */
   taken: Record<string, number>;
   /** Europa log entries and glyphs read. */
@@ -1389,6 +1395,35 @@ export function takeSpot(save: SaveData, spot: EuropaSpot): boolean {
   e.taken[spot.id] = save.playSeconds;
   europaBag(save)[spot.kind]++;
   return true;
+}
+
+/** KD-1 takes Europa's bag to the hab, then returns. Times use the play clock. */
+export function sendEuropaHaul(save: SaveData, distance: number): string | null {
+  const e = europaOf(save);
+  if (e.haul) return `KD-1 is delivering to the hab. Back in about ${Math.max(1, Math.ceil(e.haul.homeAt - save.playSeconds))} s.`;
+  if (e.welding || e.base?.pieces.some((p) => p.progress !== undefined)) return 'KD-1 is welding. Send it after the build finishes.';
+  const bag = europaBag(save);
+  if (!EUROPA_MATS.some((k) => bag[k] > 0)) return 'Your Europa dive bag is empty.';
+  const sentAt = save.playSeconds;
+  const oneWay = 2 + Math.max(0, distance) / 600;
+  e.haul = { cargo: { ...bag }, sentAt, dropAt: sentAt + oneWay, homeAt: sentAt + oneWay * 2 };
+  for (const k of EUROPA_MATS) bag[k] = 0;
+  return null;
+}
+
+export function tickEuropaHaul(save: SaveData): { delivered: number; returned: boolean } {
+  const e = save.europa;
+  const haul = e?.haul;
+  if (!e || !haul || save.playSeconds < haul.dropAt) return { delivered: 0, returned: false };
+  let delivered = 0;
+  for (const k of EUROPA_MATS) {
+    delivered += haul.cargo[k];
+    e.stores[k] += haul.cargo[k];
+    haul.cargo[k] = 0;
+  }
+  const returned = save.playSeconds >= haul.homeAt;
+  if (returned) delete e.haul;
+  return { delivered, returned };
 }
 
 /** Unload the dive bag's Europa materials into the hab's stores. Returns how many. */

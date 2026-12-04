@@ -4,6 +4,7 @@ import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, 
 import type { SaveData } from '../game/state';
 import { drawBellwing } from './bellwing';
 import { drawEel, drawSnail } from './ventLife';
+import { canvasTexture, softGlow } from './softLight';
 import { CavernsView, NOTE_COLOR } from './cavernsView';
 import { PlumesView } from './plumesView';
 import { mulberry32 } from '../rng';
@@ -50,33 +51,13 @@ const BG_GRAD = new FillGradient({
   textureSpace: 'local',
 });
 
-/** Soft light textures, drawn once on a canvas: a round glow and a lamp beam that fades along its length and to its edges. */
-function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): Texture {
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  draw(cv.getContext('2d')!);
-  return Texture.from(cv);
-}
-let glowTex: Texture | null = null;
 let beamTex: Texture | null = null;
-function softGlow(): Texture {
-  glowTex ??= canvasTexture(128, 128, (c) => {
-    const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, 128, 128);
-  });
-  return glowTex;
-}
 function softBeam(): Texture {
   beamTex ??= canvasTexture(256, 128, (c) => {
-    // Softly ramp in over the first 16px (no harsh vertical cutoff bar!), then fade smoothly along the cone.
+    // Keep the short fade-in at the lens so the beam reads as attached.
     for (let x = 0; x < 256; x++) {
       const u = x / 255;
-      const rampIn = Math.min(1, x / 16);
+      const rampIn = Math.min(1, (x + 1) / 4);
       const half = 7 + u * 58;
       const a = Math.pow(1 - u, 1.65) * rampIn * rampIn;
       const g = c.createLinearGradient(0, 64 - half, 0, 64 + half);
@@ -460,6 +441,7 @@ export class EuropaScene {
   private readonly weldSpark = new Graphics();
   /** Live 3D KD-1 robot accompanying Kestrel on Europa and physically welding base pieces. */
   private kd13d: Vehicle3D | null = null;
+  private kd1Away = false;
   private kd1Pos = { x: LANDER.x + 110, y: 280, facing: 1 };
   private fgRidge: TilingSprite | null = null;
   private modSig = '';
@@ -503,7 +485,6 @@ export class EuropaScene {
   private prevDiverY = 0;
   private wakeEmitClock = 0;
   private siltEmitClock = 0;
-  private lampAngle = 0;
   private zones: { id: 'ice' | 'passage' | 'floes' | 'deep' | 'caverns' | 'plumes'; bg?: Sprite; mid?: Sprite; fg?: Sprite }[] = [];
   /** Biome 5: the plume fields (Nov 29, 2026). */
   private plumes!: PlumesView;
@@ -2032,7 +2013,7 @@ export class EuropaScene {
     save: SaveData,
     cam: { x: number; y: number; zoom: number },
     screen: { w: number; h: number },
-    diver: { x: number; y: number; vx?: number; vy?: number; lampX?: number; lampY?: number; facing: number; lampOn: boolean },
+    diver: { x: number; y: number; vx?: number; vy?: number; lamp: { x: number; y: number; dirX: number; dirY: number; radius: number; intensity: number; coneCos: number }; facing: number; lampOn: boolean },
     ray: RayLook | null = null,
     gland = false,
   ): void {
@@ -2284,7 +2265,8 @@ export class EuropaScene {
     }
     const sp = this.weldSpark.clear();
     const framing = e?.base?.pieces.find((p) => p.progress !== undefined);
-    const isWelding = !!(e?.welding || framing);
+    const haul = e?.haul;
+    const isWelding = !haul && !!(e?.welding || framing);
     if (!this.kd13d) {
       this.kd13d = Vehicle3D.forKD1();
       if (this.kd13d) this.actors.addChild(this.kd13d.sprite);
@@ -2298,6 +2280,19 @@ export class EuropaScene {
       kdTargetX = at.x + Math.sin(t * 2.0) * 34;
       kdTargetY = at.y - 26 + Math.cos(t * 2.9) * 14;
     }
+    let kdAlpha = 1;
+    if (haul) {
+      const toHab = Math.sign(LANDER.x - diver.x) || 1;
+      const outbound = Math.min(1, Math.max(0, save.playSeconds - haul.sentAt));
+      const inbound = Math.min(1, Math.max(0, 1 - (haul.homeAt - save.playSeconds)));
+      kdAlpha = Math.max(1 - outbound, inbound);
+      kdTargetX += toHab * 340 * (1 - inbound);
+      if (this.kd1Away && inbound > 0) {
+        this.kd1Pos.x = kdTargetX;
+        this.kd1Pos.y = kdTargetY;
+      }
+    }
+    this.kd1Away = kdAlpha === 0;
     const kdBlend = 1 - Math.exp(-(isWelding ? 3.8 : 2.6) * dt);
     const prevKdX = this.kd1Pos.x;
     this.kd1Pos.x += (kdTargetX - this.kd1Pos.x) * kdBlend;
@@ -2306,7 +2301,8 @@ export class EuropaScene {
     if (Math.abs(kdDx) > 0.4) this.kd1Pos.facing = kdDx > 0 ? 1 : -1;
     else if (!isWelding) this.kd1Pos.facing = diver.facing;
     if (this.kd13d?.ready) {
-      this.kd13d.sprite.visible = true;
+      this.kd13d.sprite.visible = kdAlpha > 0;
+      this.kd13d.sprite.alpha = kdAlpha;
       this.kd13d.sprite.position.set(this.kd1Pos.x, this.kd1Pos.y);
       this.kd13d.render(dt, {
         face: this.kd1Pos.facing,
@@ -2331,31 +2327,34 @@ export class EuropaScene {
       }
     }
 
-    // Kestrel's lamp: anchored directly to Kestrel's actual helmet lamp position & aimed smoothly along his swim angle.
-    const f = diver.facing;
-    const targetLamp = Math.max(-0.62, Math.min(0.62, Math.atan2(diver.vy ?? 0, Math.max(90, Math.abs(diver.vx ?? 0)))));
-    this.lampAngle += (targetLamp - this.lampAngle) * Math.min(1, dt * 6.5);
-    const beamLen = gland ? 900 : 560;
-    const lampX = diver.lampX ?? (diver.x + f * 24);
-    const lampY = diver.lampY ?? (diver.y - 6);
-    this.beam.visible = this.halo.visible = diver.lampOn || gland;
+    // Use the same helmet pose and gear profile as the Earth swim frame.
+    const lamp = diver.lamp;
+    const rayPitch = ray?.pitch ?? 0;
+    const rayFacing = ray?.facing ?? diver.facing;
+    const lampX = gland && ray ? ray.x + 100 * rayFacing : lamp.x;
+    const lampY = gland && ray ? ray.y - 16 : lamp.y;
+    const bdx = gland ? rayFacing * Math.cos(rayPitch) : lamp.dirX;
+    const bdy = gland ? Math.sin(rayPitch) : lamp.dirY;
+    const beamLen = gland ? 900 : lamp.radius;
+    const coneCos = gland ? 0.78 : lamp.coneCos;
+    const lampLit = gland || lamp.intensity > 0.01;
+    const strength = gland ? 0.42 : lamp.intensity * 0.24;
+    this.beam.visible = this.halo.visible = lampLit;
     this.beam.position.set(lampX, lampY);
-    this.beam.scale.set((f * beamLen) / 256, (gland ? 560 : 380) / 128);
-    this.beam.rotation = f >= 0 ? this.lampAngle : -this.lampAngle;
-    this.beam.alpha = 0.36;
-    this.beam.tint = gland ? 0xd8fff4 : 0xf6efd8;
+    this.beam.width = beamLen;
+    this.beam.height = 2 * beamLen * Math.tan(Math.acos(coneCos));
+    this.beam.rotation = Math.atan2(bdy, bdx);
+    this.beam.alpha = strength;
+    this.beam.tint = gland ? 0xd8fff4 : 0xffebc7;
     this.halo.position.set(lampX, lampY);
-    this.halo.scale.set(320 / 128);
-    this.halo.alpha = 0.16;
+    this.halo.scale.set(210 / 128);
+    this.halo.alpha = strength * 0.45;
     this.aura.position.set(diver.x, diver.y);
     this.aura.scale.set(210 / 128);
     this.aura.alpha = 0.12;
 
-    // Drifting ice motes that sparkle brightly whenever they pass through Kestrel's aimed headlamp cone!
+    // Drifting ice motes pick up the same cone as the beam.
     const dg = this.dust.clear();
-    const bdx = f * Math.cos(this.lampAngle);
-    const bdy = Math.sin(this.lampAngle);
-    const lampLit = diver.lampOn || gland;
     for (let i = 0; i < 84; i++) {
       const x = cam.x + ((i * 173.3 + t * (6 + (i % 4) * 2)) % 1680) - 200;
       const y = cam.y + ((i * 97.1 + t * (3.5 + (i % 3) * 1.5)) % 1040);
@@ -2366,7 +2365,7 @@ export class EuropaScene {
         const dist = Math.hypot(dx, dy);
         if (dist < beamLen * 0.85 && dist > 10) {
           const align = (dx * bdx + dy * bdy) / dist;
-          if (align > 0.78) boost = ((align - 0.78) / 0.22) * (1 - dist / (beamLen * 0.85));
+          if (align > coneCos) boost = ((align - coneCos) / (1 - coneCos)) * (1 - dist / (beamLen * 0.85));
         }
       }
       const r = (1.1 + (i % 3) * 0.45) * (1 + boost * 0.85);

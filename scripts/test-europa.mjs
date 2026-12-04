@@ -29,6 +29,28 @@ export async function runEuropaChecks(server) {
   for (const s of E.EUROPA_SPOTS) assert.ok(!T.europaSolid(s.x, s.y + (s.kind === 'rime' ? 8 : -6)), `${s.id} can be reached`);
   for (const g of E.GLYPHS) assert.ok(!T.europaSolid(g.x, g.y), `Glyph ${g.id} is in open water`);
 
+  // KD-1 keeps the old load separate from anything Kestrel gathers during the delivery.
+  {
+    const s = fresh();
+    s.playSeconds = 20.5;
+    const bag = E.europaBag(s);
+    bag.rime = 3;
+    bag.shard = 1;
+    assert.equal(E.sendEuropaHaul(s, 1200), null);
+    assert.equal(bag.rime, 0);
+    assert.match(E.sendEuropaHaul(s, 1200), /back in/i);
+    assert.deepEqual(E.tickEuropaHaul(s), { delivered: 0, returned: false });
+    bag.rime = 1;
+    s.playSeconds += 4;
+    assert.deepEqual(E.tickEuropaHaul(s), { delivered: 4, returned: false });
+    assert.equal(s.europa.stores.rime, 3);
+    assert.equal(bag.rime, 1);
+    assert.deepEqual(E.tickEuropaHaul(s), { delivered: 0, returned: false });
+    s.playSeconds += 4;
+    assert.deepEqual(E.tickEuropaHaul(s), { delivered: 0, returned: true });
+    assert.equal(s.europa.haul, undefined);
+  }
+
   // The solidity hook: while set, isSolid() is Europa's; cleared, Earth's again.
   const earthAt = terrain.isSolid(sp.x, sp.y);
   terrain.setSolidOverride(T.europaSolid);
