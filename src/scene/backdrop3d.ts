@@ -12,8 +12,8 @@ import { FOREST, groundY, KC_BOUNDS, WORLD_W, WORLD_X0 } from '../world/terrain'
  * the code-drawn ridges, silhouettes and fish there, and the painted plates.
  *
  *  - The seabed is built here from the game's own ground line (`groundY`): right behind the
- *    playfield it follows the ground you swim over, and further back it rolls and rises into
- *    reef crests and hills.
+ *    playfield it runs on from the ground you swim over, and further back it rolls away into the
+ *    deep. It never rises above the land in front, so it is never seen from below (see seabedY).
  *  - Rocks, arches, coral, fans, sponges, seagrass, kelp and fish come from a Blender kit
  *    (`scripts/build_scenery3d.py` → `src/art/scenery3d/shallows_kit.glb`), scattered by region.
  *    Kelp, seagrass and fans sway by height in the shader; the fish swim in schools.
@@ -48,7 +48,7 @@ const FAR = 16000;
 /** The seabed's extent: wider than the biomes, because the far rows are seen across a wide view. */
 const TX0 = -12000;
 const TX1 = 27000;
-const TZ_NEAR = -40;
+const TZ_NEAR = -4;
 const TZ_FAR = -9400;
 const TSTEP = 50;
 const TROWS = 64;
@@ -321,26 +321,55 @@ const lin = (c: number) => Math.pow(c, 2.2);
 // ---------------------------------------------------------------------------
 
 const ground = (x: number) => groundY(Math.max(WORLD_X0, Math.min(WORLD_W, x)));
-function groundAvg(x: number, r: number): number {
-  if (r < 8) return ground(x);
-  return (ground(x - r) + ground(x - r / 2) * 2 + ground(x) * 2 + ground(x + r / 2) * 2 + ground(x + r)) / 8;
-}
 /** Under rock (the kelp caves' roof): less sunlight on the back wall there. */
 const roofed = (x: number) => smooth((x - KC_BOUNDS.x0) / 300) * smooth((KC_BOUNDS.x1 - x) / 300);
 
-/** The seabed's world y (down is +) at x, a distance d behind the playfield. */
+/**
+ * The deepest 2D ground between two x, from a sparse table of maxima (ground sampled every G_STEP).
+ * Built on first use, as `groundY` reads the terrain.
+ */
+const G_STEP = 25;
+let deepTable: Float32Array[] | null = null;
+function deepest(xa: number, xb: number): number {
+  if (!deepTable) {
+    const n = Math.ceil((TX1 - TX0) / G_STEP) + 1;
+    const base = new Float32Array(n);
+    for (let i = 0; i < n; i++) base[i] = ground(TX0 + i * G_STEP);
+    deepTable = [base];
+    for (let k = 1; 1 << k <= n; k++) {
+      const prev = deepTable[k - 1];
+      const half = 1 << (k - 1);
+      const cur = new Float32Array(n - (1 << k) + 1);
+      for (let i = 0; i < cur.length; i++) cur[i] = Math.max(prev[i], prev[i + half]);
+      deepTable.push(cur);
+    }
+  }
+  const n = deepTable[0].length;
+  const i0 = Math.max(0, Math.min(n - 1, Math.floor((xa - TX0) / G_STEP)));
+  const i1 = Math.max(i0, Math.min(n - 1, Math.ceil((xb - TX0) / G_STEP)));
+  const k = Math.floor(Math.log2(i1 - i0 + 1));
+  const L = deepTable[k];
+  return Math.max(L[i0], L[i1 - (1 << k) + 1]);
+}
+
+/**
+ * The seabed's world y (down is +) at x, a distance d behind the playfield.
+ *
+ * Seamless with the 2D land (Colin, Dec 4, 2026): a point d behind the playfield shows on screen
+ * at a column up to about 0.45·d (more when zoomed out) nearer the camera's centre than its own x.
+ * If the seabed there were higher than the 2D ground in that column, it would be seen from below,
+ * as a shelf floating in the water. So at each d the seabed is never higher than the deepest 2D
+ * ground within ±(0.8·d + 60): seen from above, it runs back from the edge of the land in front;
+ * whatever would be higher falls inside the 2D rock and is hidden. Relief only ever goes down.
+ */
 export function seabedY(x: number, d: number): number {
+  const r = 60 + d * 0.8;
+  let y = deepest(x - r, x + r);
   const w = smooth(d / 2400);
-  const near = groundAvg(x, 24 + d * 0.09);
-  const regional = groundAvg(x, 1100);
-  // The island's top stands out of the water; behind the playfield the seabed only rises to just under it.
-  let y = near * (1 - w) + regional * w;
-  y -= fbm(x * 0.0011, d * 0.0011) * (30 + 190 * w);
-  // Reef crests and hills rise toward the back, more where the floor is deep.
-  const hills = smooth((d - 1500) / 4800);
-  const crest = 0.55 + 0.45 * fbm(x * 0.00045 + 3.1, d * 0.00035 + 1.7, 3);
-  y -= hills * crest * Math.max(0, regional - 140) * 0.78;
-  return Math.max(y, d < 400 ? -260 : 70);
+  // Rolling relief, always deeper than the land in front, and a gentle slope away into the deep.
+  y += (0.55 + 0.45 * fbm(x * 0.0011, d * 0.0011)) * (12 + 170 * w);
+  y += d * 0.035;
+  return y;
 }
 
 interface Chunk {
@@ -560,6 +589,38 @@ function scatter(kit: Map<string, MeshData>): Placed[] {
         const data = new Float32Array([x, -floor - (kelp ? 0 : sy * 0.02), -d, yaw, sx, sy, sz, rand(), spec.tint[0] * tv, spec.tint[1] * tv, spec.tint[2] * tv, sky]);
         out.push({ name, data, x, z: -d, r: Math.max(sx, sy, sz) * 1.5 });
       }
+    }
+    // Outcrops: big rocks and spires standing up from the deeper seabed further back, some rising
+    // about as high as the land in front, so the distance has layers. Solid from the floor up,
+    // they can't read as a shelf floating in the water.
+    const outcrops: [PropName, number][] = [['rock_spire', 3], ['rock_round', 3], ['rock_basalt', 2], ['rock_slab', 2]];
+    const total = Math.round(((reg.x1 - reg.x0) / 1000) * (reg.x0 >= FOREST.x0 && reg.x1 <= FOREST.x1 ? 4 : 9));
+    for (let n = 0; n < total; n++) {
+      let pick = rand() * 10;
+      let name: PropName = 'rock_round';
+      for (const [nm, w] of outcrops) {
+        if ((pick -= w) < 0) {
+          name = nm;
+          break;
+        }
+      }
+      const mesh = kit.get(name);
+      if (!mesh) continue;
+      const spec = SPECS[name];
+      const x = reg.x0 + rand() * (reg.x1 - reg.x0);
+      const d = 1300 + Math.pow(rand(), 0.8) * (reg.zMax - 1300);
+      const floor = seabedY(x, d);
+      const land = ground(x);
+      const rise = Math.max(160, (floor - Math.max(land, 120)) * (0.45 + rand() * 0.6) + 60);
+      const sy = rise / mesh.height;
+      const wide = name === 'rock_spire' ? 0.5 + rand() * 0.25 : 0.75 + rand() * 0.5;
+      const sx = sy * wide * (0.85 + rand() * 0.3);
+      const sz = sy * wide * (0.85 + rand() * 0.3);
+      const yaw = rand() * Math.PI * 2;
+      const tv = 1 + (rand() - 0.5) * 2 * spec.tintVar;
+      const sky = 1 - 0.75 * roofed(x) * smooth((floor - 900) / 200);
+      const data = new Float32Array([x, -floor - sy * 0.04, -d, yaw, sx, sy, sz, rand(), tv, tv, tv, sky]);
+      out.push({ name, data, x, z: -d, r: Math.max(sx, sy, sz) * 1.5 });
     }
   }
   return out;
