@@ -6500,6 +6500,10 @@ async function boot(): Promise<void> {
   europaOcean.setHighQuality(true);
   const euCtx = {
     oceanSurround: (registration: OceanRegistration) => europaOcean.source(registration),
+    base3d: () => {
+      europaScene.syncBase3D(save);
+      return europaScene.base3d;
+    },
     save: () => save,
     art: () => europaScene.art?.europa,
     openConsole: () => openHab(),

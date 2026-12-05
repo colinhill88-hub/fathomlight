@@ -4,6 +4,49 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The Europa base in 3D, outside and in (Colin, Dec 5, 2026; branch `claude/europa-base-3d`)
+
+- **What Colin asked:** "take a pass on the europa buildings next. outside and inside. use the art as reference. make sure you account for modular pieces", and "make sure the connectors between buildings integrate with the 3d models. and work seamlessly inside and out". His choices: a Blender kit, a 3D cutaway inside, and the real 3D inside seen through the windows.
+- **One model for both views:** `src/world/baseMesh.ts` builds the whole base from the grid each time the layout changes: the hab and every built piece. Outside and inside draw that same model, so a doorway or hatch is in the same place in both.
+- **The hulls are made in code**, so the openings fit any layout. Each room's shell has:
+  - rounded corners;
+  - window holes in the front;
+  - an inner skin with the doorways and hatches cut where the interior has them (door rows 2–4 of 6, ladders at tile 4 of 8);
+  - grating floors on the upper levels;
+  - its `inside_<kind>` painting as the back wall.
+- **The Blender kit** (`scripts/build_europa_base_kit.py` → `src/art/scenery3d/europa_base_kit.glb`) gives the painted look's detail:
+  - brass window frames, bands, vents, lamps and rivets per kind, matched to Colin's hull paintings;
+  - the hab's nameplate, its struts up to the ice and its moon pool ring;
+  - frost and icicles on the roofs that have nothing above them;
+  - the connectors: a collar with flanges for a doorway (`joint_h`) and one for a ladder shaft (`joint_v`), each with an inside version;
+  - the anchors up to the ice.
+- **The connectors are picked from the neighbours**, with the interior's own rule: a room to the east gives a doorway collar, a room below gives a ladder collar. Their flanges cover the edges of the holes in the shells.
+- **Outside** (`src/scene/base3d.ts`, in `europaScene.ts`):
+  - the insides go under the fittings' paintings and the hulls over them, so the fittings stand in lit rooms seen through the windows;
+  - the rooms are lit warm from within, and the hulls by Europa's cold light;
+  - surfaces seen from behind are left out, so the windows look into the rooms;
+  - when the kit has loaded, the hab painting, its porthole glows, the drawn tunnels, the anchors and the painted hulls step aside;
+  - frames KD-1 is still welding stay 2D.
+- **Inside** (`europaBaseLevel.ts`, a new `backdrop3d`/`render3d` hook in `interior.ts`):
+  - the same model's insides, with everything in front of the walking plane cut away;
+  - it sits between the drawn hull and the tiles, so the walker, decks, ladders, stations and props are as before;
+  - the painted back walls, passage fills, jambs and drawn portholes are skipped;
+  - one Base3D is shared: inside borrows its layer, and outside takes it back on the way out.
+- **Switch:** `?base3d=off` (or `?scenery3d=off`) keeps the paintings. Until the kit loads, the paintings stay. The choice inside is made on the way in.
+- **Saves:** nothing new is stored.
+- **Checked:** typecheck, build, the progression test and the seam test. In the browser, with seven test pieces put on the grid by hand (the injected pieces were taken out of the save again afterwards):
+  - outside, next to `?base3d=off`;
+  - inside the hab, the moon pool room and a corridor, and back out again;
+  - no console errors.
+- **Not checked:**
+  - a base built in a real playthrough;
+  - the welding frames next to the 3D rooms;
+  - the frame rate on Colin's PC;
+  - phones.
+- **Rough edges:**
+  - the hab is a rounded box, not the painting's drum: a rounder hull would put the side doors and the floor hatch on the curve;
+  - the hull's steel is plainer than the paintings' rust and grime.
+
 ### Europa lamp, horizon and Petrel film (Dec 4, 2026)
 
 - Narrowed and dimmed Kestrel's Europa swim beam and tapered it back to the helmet lens. The ocean plane fades into Jupiter's sky near the horizon.

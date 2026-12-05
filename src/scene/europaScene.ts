@@ -13,6 +13,8 @@ import { Creature3D } from '../actors/creature3d';
 import { EuropaSea3D, europaSea3dEnabled } from './europaSea3d';
 import { Backdrop3D, EUROPA_SPEC } from './backdrop3d';
 import { EUROPA_TERRAIN3D, Terrain3D } from './terrain3d';
+import { Base3D } from './base3d';
+import { baseLayout } from '../world/baseMesh';
 import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
 
 /**
@@ -486,6 +488,14 @@ export class EuropaScene {
    * brine pools stay 2D, drawn over it.
    */
   private readonly terrain3d = Terrain3D.create(EUROPA_TERRAIN3D);
+  /**
+   * The base in 3D (base3d.ts; Colin, Dec 5, 2026): the hab, the rooms and corridors, their collars
+   * and anchors, from one model shared with the inside. Null with ?base3d=off; until its kit loads,
+   * the paintings stay.
+   */
+  readonly base3d = Base3D.create();
+  private base3dShown = false;
+  private habSprite: Sprite | null = null;
   private readonly shaftPool: Sprite[] = [];
   private readonly shaftLayer = new Container();
   private readonly wakeFx = new Graphics();
@@ -856,6 +866,7 @@ export class EuropaScene {
       sp.scale.set(w / T.hab.width);
       sp.position.set(x, top - 18);
       this.objects.addChildAt(sp, this.objects.getChildIndex(this.habG) + 1);
+      this.habSprite = sp;
       const hl = this.habLights.clear();
       hl.removeChildren().forEach((c) => c.destroy());
       const addHabGlow = (gx: number, gy: number, sx: number, sy: number, alpha: number) => {
@@ -2190,6 +2201,7 @@ export class EuropaScene {
       const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
       this.terrain3d.update(t, cam.x + screen.w / (2 * cam.zoom), cam.y + screen.h / (2 * cam.zoom), cam.zoom, screen.w, screen.h, dpr);
     }
+    this.updateBase3D(save, cam, screen);
     this.world.scale.set(cam.zoom);
     this.world.position.set(-cam.x * cam.zoom, -cam.y * cam.zoom);
     this.far.position.set(cam.x * 0.35, cam.y * 0.2);
@@ -2416,7 +2428,48 @@ export class EuropaScene {
     }
   }
 
+  /**
+   * The 3D base (base3d.ts): rebuild its model when the layout changes, and draw it for this frame.
+   * The paintings it stands for (the hab, the hulls, collars and anchors) step aside once it shows.
+   */
+  /** Keep the 3D base's model up to date with the base (also from inside, where the rooms draw it). */
+  syncBase3D(save: SaveData): void {
+    const o = cellXY(0, 0);
+    this.base3d?.setLayout(baseLayout(save.europa?.base?.pieces ?? []), (gx) => (ceilY(o.x + gx * BASE_CELL) - o.y) / BASE_CELL);
+  }
+
+  private updateBase3D(save: SaveData, cam: { x: number; y: number; zoom: number }, screen: { w: number; h: number }): void {
+    const b3 = this.base3d;
+    if (!b3) return;
+    this.syncBase3D(save);
+    const o = cellXY(0, 0);
+    const shown = b3.ready;
+    // (Back from inside, where the rooms borrowed its layer: redraw, which takes it back.)
+    if (shown !== this.base3dShown || (shown && this.view.visible && b3.inner.parent !== this.modules)) {
+      this.base3dShown = shown;
+      this.modSig = '';
+      if (this.habSprite) this.habSprite.visible = !shown;
+      this.habLights.visible = !shown;
+      if (this.habG) for (const c of this.habG.children) c.visible = !shown && !this.habSprite;
+    }
+    if (!shown || !this.view.visible) return;
+    const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+    b3.render(
+      { ox: o.x, oy: o.y, sx: BASE_CELL, sy: BASE_CELL, sz: BASE_CELL },
+      cam.x + screen.w / (2 * cam.zoom),
+      cam.y + screen.h / (2 * cam.zoom),
+      cam.zoom,
+      screen.w,
+      screen.h,
+      dpr,
+      false,
+    );
+  }
+
   private drawModules(save: SaveData): void {
+    // (The 3D base's two layers are kept, not destroyed.)
+    this.base3d?.inner.removeFromParent();
+    this.base3d?.outer.removeFromParent();
     for (const c of this.modules.removeChildren()) c.destroy({ children: true });
     this.baseLights.clear();
     const e = save.europa;
@@ -2500,7 +2553,15 @@ export class EuropaScene {
   private drawBase(save: SaveData, g: Graphics, paint: (t: Texture, x: number, y: number, h: number, ay: number, alpha: number) => void): void {
     const e = save.europa!;
     const pieces = e.base?.pieces ?? [];
-    if (!pieces.length) return;
+    // In 3D (base3d.ts), the model is the hulls, collars, anchors and the rooms' insides: the
+    // insides go under the fittings' paintings and the hulls over them, so the fittings stand in
+    // the rooms. Only the frames KD-1 is still welding are drawn here.
+    const b3 = this.base3d?.ready ? this.base3d : null;
+    if (b3) this.modules.addChild(b3.inner);
+    if (!pieces.length) {
+      if (b3) this.modules.addChild(b3.outer);
+      return;
+    }
     const A = this.art?.europa;
     // The hulls go behind the paintings of the fittings (which paint() adds after this).
     g = new Graphics();
@@ -2537,7 +2598,7 @@ export class EuropaScene {
     for (const p of pieces) {
       const r = pieceRect(p);
       const built = p.progress === undefined;
-      if (p.gy !== 0) continue;
+      if (p.gy !== 0 || (b3 && built)) continue;
       for (const fx of BASE_KINDS[p.kind].w > 1 ? [0.22, 0.78] : [0.5]) {
         const x = r.x + r.w * fx;
         const ice = ceilY(x);
@@ -2577,7 +2638,7 @@ export class EuropaScene {
     // Riveted pressure tunnels connecting every built piece both vertically AND horizontally (including to the Petrel Hab!).
     const drawnHoriz = new Set<string>();
     for (const p of pieces) {
-      if (p.progress !== undefined) continue;
+      if (p.progress !== undefined || b3) continue;
       const d = BASE_KINDS[p.kind];
       for (let i = 0; i < d.w; i++) {
         const gx = p.gx + i;
@@ -2667,6 +2728,10 @@ export class EuropaScene {
         label(`${d.code} · ${Math.round(k * 100)}%`, r.x + r.w / 2, r.y + r.h + 10, 0.9);
         continue;
       }
+      if (p.kind === 'corridor' && b3) {
+        this.baseLights.circle(r.x + r.w / 2, r.y + r.h / 2, 12).fill({ color: AMBER, alpha: 0.3 });
+        continue;
+      }
       if (p.kind === 'corridor') {
         // A tube from the middle out to each joined side (a junction where several join).
         const cx = r.x + r.w / 2;
@@ -2701,7 +2766,9 @@ export class EuropaScene {
       }
       // A room: Colin's painted hull, or a drawn riveted gunmetal hull with brass bands and a big window.
       const hullTex = A?.[`base_${p.kind}` as EuropaArtKey];
-      if (hullTex) hullSprite(hullTex, p);
+      if (b3) {
+        /* the 3D hull */
+      } else if (hullTex) hullSprite(hullTex, p);
       else {
       g.roundRect(r.x, r.y, r.w, r.h, 22).fill(STEEL).stroke({ color: INK, width: 3 });
       g.roundRect(r.x + 8, r.y + 6, r.w - 16, 14, 7).fill({ color: STEEL_LIGHT, alpha: 0.45 });
@@ -2723,13 +2790,15 @@ export class EuropaScene {
       const w = windowRect(p);
       // Inside: warm lamplight (cool blue for the tank room, sea water in the moon pool's floor).
       const inside = p.kind === 'tankroom' ? 0x1c3a48 : p.kind === 'greenhouse' ? 0x2a4a30 : p.kind === 'moonpool' ? 0x16323e : 0x4a3418;
-      if (hullTex) {
+      if (b3) {
+        /* the 3D room's inside shows through */
+      } else if (hullTex) {
         // Behind the painted window: the room's back wall, lit, with a floor line.
         g.rect(w.x - 4, w.y - 4, w.w + 8, w.h + 8).fill(inside);
         g.rect(w.x - 4, w.y + w.h - 5, w.w + 8, 9).fill({ color: 0x1a1612 });
         for (let k = 1; k < 4; k++) g.rect(w.x + (w.w * k) / 4 - 1, w.y - 4, 2, w.h).fill({ color: 0x000000, alpha: 0.18 });
       } else g.roundRect(w.x, w.y, w.w, w.h, 14).fill(inside).stroke({ color: BRASS, width: 4 });
-      if (p.kind === 'greenhouse') for (let k = 1; k < 4; k++) g.moveTo(w.x + (w.w * k) / 4, w.y).lineTo(w.x + (w.w * k) / 4, w.y + w.h).stroke({ color: BRASS, width: 1.5, alpha: 0.6 });
+      if (p.kind === 'greenhouse' && !b3) for (let k = 1; k < 4; k++) g.moveTo(w.x + (w.w * k) / 4, w.y).lineTo(w.x + (w.w * k) / 4, w.y + w.h).stroke({ color: BRASS, width: 1.5, alpha: 0.6 });
       if (p.kind === 'moonpool' && !hullTex) {
         g.ellipse(w.x + w.w / 2, w.y + w.h - 8, w.w / 2 - 10, 9).fill({ color: 0x0a2430 }).stroke({ color: 0x9fd6e8, width: 2, alpha: 0.6 });
       }
@@ -2750,9 +2819,10 @@ export class EuropaScene {
           paint(tex, spot.cx, spot.y + spot.h - 2 - tex.height * scale, tex.height * scale, 0, alpha);
         } else this.drawFittingCode(g, fit, spot, alpha);
       }
-      if (!hullTex) label(d.code, r.x + r.w / 2, r.y + r.h + 10, 1);
+      if (!hullTex && !b3) label(d.code, r.x + r.w / 2, r.y + r.h + 10, 1);
     }
     for (const sp of tops) this.modules.addChild(sp);
+    if (b3) this.modules.addChild(b3.outer);
   }
 
   /** The code-drawn fittings (until there's a painting of one). */

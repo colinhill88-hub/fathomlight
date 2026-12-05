@@ -108,6 +108,12 @@ export interface InteriorHooks {
   detach?(): void;
   /** Move the actors, every frame (x0..x1: the camera's view in level units). */
   tick?(dt: number, time: number, x0: number, x1: number): void;
+  /**
+   * Scenery over the hull's shell, under the tiles (the rooms in 3D, base3d.ts), and a call each
+   * frame with the camera: its centre and zoom (CSS px per level unit) and the view's CSS size.
+   */
+  readonly backdrop3d?: Container;
+  render3d?(cx: number, cy: number, zoom: number, cssW: number, cssH: number): void;
 }
 
 /** Milestone 9: the camera holds on something (a tank being tended), beside a panel on the right. */
@@ -441,12 +447,16 @@ export class Interior {
     else this.opts = {};
     if (this.hooks && this.hooks !== hooks) {
       this.baseSkin.mask = null;
+      // (Shared with the scene outside, so taken away, not destroyed.)
+      this.hooks.backdrop3d?.removeFromParent();
       this.hooks.detach?.();
     }
     this.hooks = hooks;
     hooks?.attach?.(this.actorLit, this.actorEm, this.actorGlow);
     if (hooks?.oceanBackdrop) this.baseScenery.addChild(hooks.oceanBackdrop);
     if (hooks?.oceanSurround) this.baseExterior.addChild(hooks.oceanSurround);
+    // (Over the hull's shell, which the next lines put under it, and under the tiles.)
+    if (hooks?.backdrop3d) this.baseSkin.addChildAt(hooks.backdrop3d, 0);
     if (hooks?.housingHull) {
       const hull = hooks.housingHull;
       this.baseExterior.addChild(hull.waterLight);
@@ -2266,6 +2276,7 @@ export class Interior {
       // Pass `d` for both lit and indicator overlays so moving base gauges/lights stay behind Kestrel.
       this.hooks.animate(d, d, this.time, { x0: this.cam.x, y0: this.cam.y, x1: this.cam.x + viewW, y1: this.cam.y + viewH });
       this.hooks.tick?.(dt, this.time, this.cam.x, this.cam.x + viewW);
+      this.hooks.render3d?.(this.cam.x + viewW / 2, this.cam.y + viewH / 2, zoom, viewW * zoom, viewH * zoom);
     }
     this.drawLift(d, de, this.front);
     // Wet wreck footstep droplets kicking up behind Kestrel's boots inside Fulmar & Corvina.

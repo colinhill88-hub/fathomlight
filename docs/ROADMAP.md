@@ -96,6 +96,7 @@ Colin finds the amber and teal port arrows hard to use on a big base on a phone.
   - more detail: new rock shapes and coral on Earth, more ice on Europa (done, Dec 4);
   - the terrain itself in 3D on Earth, with a slight camera tilt (done, Dec 4, on a branch until Colin merges it; plan and status in `docs/TERRAIN_3D_PLAN.md`);
   - Europa's terrain in 3D (phase 4, Dec 5, 2026, on `claude/terrain3d-europa`): the ice shelf and seabed, with props by zone. The floes and icicles stay 2D;
+  - the Europa base in 3D, outside and inside (Dec 5, 2026, on `claude/europa-base-3d`): one model from the grid, with a Blender kit for its brass, frost, anchors and connectors; a cutaway of the same model inside;
   - next: one shared GL context (phase 5 of the plan), then 3D floes and icicles;
   - still open: possibly the front kelp layer.
 - **Phases 20–23 design answers (Colin, Nov 22, 2026, answered all at once to save tokens; build in two sessions, A and B, below):**
