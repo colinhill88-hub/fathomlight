@@ -11,6 +11,7 @@ import { drawBellwing } from '../scene/bellwing';
 import { drawEel, drawSnail } from '../scene/ventLife';
 import { Creature3D } from '../actors/creature3d';
 import { familyDeck } from './baselevel';
+import type { Base3D } from '../scene/base3d';
 import {
   BASE_CELL,
   BASE_KINDS,
@@ -155,6 +156,8 @@ export interface EuropaBaseCtx {
   exit(via: 'hab' | 'moonpool'): void;
   /** The ocean around the hull, captured from the Europa scene (as Earth's base does). */
   oceanSurround?: (registration: OceanRegistration) => OceanSource;
+  /** The base in 3D (base3d.ts), shared with the scene outside, its model brought up to date. */
+  base3d?: () => Base3D | null;
 }
 
 interface Station {
@@ -206,8 +209,19 @@ export class EuropaBaseHooks implements InteriorHooks {
   readonly oceanSurround?: Sprite;
   private readonly surroundSource?: OceanSource;
 
+  /**
+   * The rooms in 3D (Colin, Dec 5, 2026: "work seamlessly inside and out"): the same model as
+   * outside, its near half cut away, so the doorways are its collars and the ladders run up its
+   * hatches. Decided on the way in (the walls are drawn once): until the kit has loaded, the
+   * paintings stay.
+   */
+  readonly backdrop3d?: Container;
+  private readonly use3d: boolean;
+
   constructor(readonly level: EuropaLevel, private readonly ctx: EuropaBaseCtx) {
     this.spawn = level.spawn;
+    this.use3d = !!ctx.base3d?.()?.ready;
+    if (this.use3d) this.backdrop3d = new Container({ label: 'the rooms in 3D' });
     this.surroundSource = ctx.oceanSurround?.(level.exterior);
     if (this.surroundSource) this.oceanSurround = new Sprite({ label: 'Europa outside the hull' });
     this.housingHull = HousingHull.forRooms(level.rooms, level.doors, level.ladders, T);
@@ -330,6 +344,26 @@ export class EuropaBaseHooks implements InteriorHooks {
   decorate(g: Graphics, _e: Graphics, gl: Graphics, addLamp: (x: number, y: number, zone: number) => void, addText: (t: Text) => void, phase: 'back' | 'front'): void {
     const bulkhead = getPropArt().interior.wall_bulkhead;
     const A = this.ctx.art();
+    if (this.use3d) {
+      // The model is the walls, the passages and the windows: only the lamps and glows here.
+      if (phase === 'front') return;
+      for (const r of this.level.rooms) {
+        const x0 = (r.tx0 + 1) * T;
+        const y0 = (r.ty0 + 1) * T;
+        const w = (r.tw - 2) * T;
+        const h = (r.th - 2) * T;
+        for (let i = 0; i < r.w; i++) for (let j = 0; j < r.h; j++) addLamp(x0 + (i + 0.5) * (w / r.w), (r.ty0 + j * CH + 1) * T + 2, 0);
+        if (r.kind === 'greenhouse') for (let k = 0; k < 6; k++) gl.rect(x0 + 20 + k * (w - 40) / 5 - 2, y0 + 6, 4, h - 10).fill({ color: 0x9fe8a8, alpha: 0.05 });
+        if (r.kind === 'tankroom') gl.rect(x0, y0, w, h).fill({ color: 0x9fd6e8, alpha: 0.05 });
+        if (r.kind === 'hab') {
+          gl.circle(x0 + w * 0.8, this.floorY(r, 1) - 34, 46).fill({ color: 0xffd8a0, alpha: 0.08 });
+          const cx = x0 + w * 0.22;
+          const fy = this.floorY(r);
+          gl.roundRect(cx - 44, fy - 66, 88, 34, 4).fill({ color: 0x8fffc0, alpha: 0.08 });
+        }
+      }
+      return;
+    }
     if (phase === 'back') {
       // The doorways between rooms (open tiles outside every room's inside): a short passage, with
       // the corridor's wall in it and a brass frame round the opening.
@@ -419,6 +453,16 @@ export class EuropaBaseHooks implements InteriorHooks {
       t.alpha = 0.75;
       addText(t);
     }
+  }
+
+  render3d(cx: number, cy: number, zoom: number, cssW: number, cssH: number): void {
+    const b3 = this.use3d && this.backdrop3d ? this.ctx.base3d?.() : null;
+    if (!b3) return;
+    // (Borrowed from the scene outside, which takes it back when Kestrel leaves.)
+    if (b3.inner.parent !== this.backdrop3d) this.backdrop3d!.addChild(b3.inner);
+    const r = this.level.rooms[0];
+    const map = { ox: (r.tx0 - r.gx * CW) * T, oy: (r.ty0 - r.gy * CH) * T, sx: CW * T, sy: CH * T, sz: CW * T };
+    b3.render(map, cx, cy, zoom, cssW, cssH, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, true);
   }
 
   /** The fittings (painted, or drawn), the tank's swimmers and the calf. */
