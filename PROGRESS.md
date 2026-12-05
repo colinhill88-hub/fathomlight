@@ -4,6 +4,28 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### The Earth base in 3D, inside and out (Colin, Dec 5, 2026; branch `claude/earth-base-3d`)
+
+Colin: "do the earth base next. all the parts, inside and out, plus the supports and connectors. make it look good."
+
+- **Every piece keeps its painting and gains depth** (`src/scene/earthBase3d.ts`, wired in `src/world/basegfx.ts`).
+  - Once a piece is finished, its painting is baked to a texture (`renderer.extract.pixels`). The texture is laid on a relief built from the piece's own outline: the front face on the playfield plane, its edges rounded over, and walls running half a cell back.
+  - The bevel is rounder on corridors, shafts, the dome and the tanks.
+  - The relief catches the light from above, with the painting's brushwork raised a little. Its top and sides show and shift with the tilted camera.
+  - Parts that move or light up stay 2D on the front plane, where they line up exactly: rotors, the press ram and levels, the scan bars and arms, lit windows, lamps and whorls.
+  - Frames still being welded stay 2D, scaffold and all.
+- **Supports are real geometry:**
+  - Riveted pier columns in front and back pairs, wrapped with the `pier_column` painting, with brass bands.
+  - Lathed cast feet with brass bolts.
+  - The girder under each cell, with `pier_girder` on its face.
+  - Ties between front and back, and X-braces with brass bosses on both planes.
+- **Connectors:** chrome flanges bolted back to back where two pieces join, each with ten bolts. Where a collar is open, it has a rust-red blanking cap with a brass hand wheel.
+- **Inside, every room stands back in the hull** (`src/interior/baselevel.ts`):
+  - Each room's walls are drawn apart and baked per deck. They stand 250 units back (`buildRoom`), with the deck's painted plating, the ceiling and the sides running back to them from the cut the walker stands in.
+  - Corners sit in shadow.
+  - Machines and fittings stay in front, where they were.
+  - One WebGL canvas is shared by every visit inside.
+- `?base3d=off` (or `?scenery3d=off`, or no WebGL2) keeps the paintings.
 ### Terrain seams, sea fans, Europa's pools and pillars in 3D, and the base's character (Colin, Dec 5, 2026; branch `claude/terrain-europa-polish`)
 
 Colin: "some of the terrain shapes aren't fitting seamlessly with the background now", "the kelp fans look very plastic-y", the painted Europa pieces "should be 3d", and the 3D base is "a little too uniform looking and loses some of the character in the previous outside art images".

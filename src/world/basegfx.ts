@@ -1,4 +1,5 @@
-import { Container, FillGradient, Graphics, Sprite, Text } from 'pixi.js';
+import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, type Renderer } from 'pixi.js';
+import { EarthBase3D } from '../scene/earthBase3d';
 import { MATERIAL_ORDER } from '../game/state';
 import { getPropArt } from '../art/propArt';
 import { mulberry32, WORLD_SEED } from '../rng';
@@ -2659,6 +2660,8 @@ interface Live {
   whorls: WhorlArt[];
   /** Last drawn feeder levels. */
   levelKey: string;
+  /** Given depth in the 3D base (earthBase3d.ts): its painting baked, its still parts hidden here. */
+  baked?: boolean;
 }
 
 /** A steel scaffold drawn over a frame until the drone finishes welding it. */
@@ -2726,6 +2729,66 @@ export class BaseView {
     this.view.addChild(this.legs, this.routeLegs, this.legSprites, this.pieceLayer, this.collarG, this.whorlLayer);
   }
 
+  /** The base in 3D (earthBase3d.ts), when WebGL2 allows; null keeps the paintings. */
+  private e3d: EarthBase3D | null = null;
+  private renderer: Renderer | null = null;
+  private lastLayout: BaseLayout | null = null;
+
+  /** Give the base depth (earthBase3d.ts). The renderer bakes each piece's painting. */
+  use3d(renderer: Renderer): void {
+    if (this.e3d) return;
+    this.e3d = EarthBase3D.create();
+    if (!this.e3d) return;
+    this.renderer = renderer;
+    this.view.addChildAt(this.e3d.sprite, 0);
+    if (this.lastLayout) this.drawJoins(this.lastLayout);
+  }
+
+  /** Bake a finished piece's painting into the 3D base and hide its still parts here. */
+  private bake(l: Live): void {
+    const e = this.e3d;
+    const renderer = this.renderer;
+    if (!e || !renderer) return;
+    l.baked = true;
+    const a = l.art;
+    // The parts that move or change stay 2D, on top.
+    const dyn = new Set<Container>(
+      [a.rotor, a.levels?.g, a.press?.g, a.press?.ram, a.station?.arm, a.station?.bar].filter((c): c is Container => !!c),
+    );
+    const shown = [...dyn].map((c) => c.visible);
+    for (const c of dyn) c.visible = false;
+    const r = pieceRect(l.placed);
+    const PAD = 14;
+    const RES = 2;
+    try {
+      const out = renderer.extract.pixels({ target: a.body, frame: new Rectangle(-PAD, -PAD, r.w + PAD * 2, r.h + PAD * 2), resolution: RES, antialias: true });
+      e.setPiece(l.placed.id, l.placed.kind, out.pixels, out.width, out.height, RES, r.x - PAD, r.y - PAD);
+    } catch (err) {
+      console.warn('A base piece could not be baked for 3D; its painting stays.', err);
+      [...dyn].forEach((c, i) => (c.visible = shown[i]));
+      return;
+    }
+    [...dyn].forEach((c, i) => (c.visible = shown[i]));
+    const holds = (c: Container): boolean => dyn.has(c) || c.children.some(holds);
+    const hide = (c: Container): void => {
+      for (const ch of c.children) {
+        if (dyn.has(ch)) continue;
+        if (ch.children.length && holds(ch)) hide(ch);
+        else ch.renderable = false;
+      }
+    };
+    hide(a.body);
+  }
+
+  /** Draw the 3D base for this frame (the 2D camera's centre and zoom). */
+  render3d(cx: number, cy: number, zoom: number, cssW: number, cssH: number, pxPerCss: number): void {
+    const e = this.e3d;
+    if (!e) return;
+    e.render(cx, cy, zoom, cssW, cssH, pxPerCss, this.view.visible);
+    const flat = !e.ready;
+    this.legs.visible = this.routeLegs.visible = this.legSprites.visible = this.collarG.visible = flat;
+  }
+
   /** Bring the drawing in line with the layout. `fresh` ids get the assembly animation. */
   sync(layout: BaseLayout, fresh: number[] = []): void {
     const ids = new Set(layout.pieces.map((p) => p.id));
@@ -2738,6 +2801,7 @@ export class BaseView {
       l.frame?.seam.destroy();
       l.frame?.seamGlow.destroy();
       for (const w of l.whorls) this.dropWhorl(w);
+      this.e3d?.removePiece(id);
       this.live.delete(id);
     }
     const counts: Record<PieceKind, number> = { works: 0, dome: 0, bedroom: 0, corridor: 0, turbine: 0, storage: 0, tank: 0, filter: 0, feeder: 0, press: 0, dock: 0, lab: 0, workshop: 0, gtank: 0, sorter: 0, recomp: 0, crane: 0, hatch: 0, farm: 0, revive: 0, shaft: 0, junction: 0, bracket: 0, signal: 0, lantern: 0, thermal: 0 };
@@ -2934,6 +2998,11 @@ export class BaseView {
         if (k.dir === 'D' && onSeabed(k.gx, k.gy)) continue;
         drawCollar(c, k, layout.isJoined(k));
       }
+    this.lastLayout = layout;
+    if (this.e3d) {
+      this.e3d.setPierArt(colTex, girderTex);
+      this.e3d.setKit(layout);
+    }
   }
 
   private dropWhorl(w: WhorlArt): void {
@@ -3001,6 +3070,14 @@ export class BaseView {
   ): void {
     const visible = viewX1 > GRID_X0 - 300 && viewX0 < GRID_X0 + GRID_COLS * CELL + 300;
     this.view.visible = this.front.visible = visible;
+    // Give finished pieces depth (a few a frame, so a big base does not stall the first one).
+    let bakes = visible ? 3 : 0;
+    for (const l of this.live.values()) {
+      if (bakes <= 0 || !this.e3d) break;
+      if (l.baked || l.frame || l.build < 1) continue;
+      this.bake(l);
+      bakes--;
+    }
     for (const l of this.live.values()) {
       if (readings) {
         const n = l.frame ? 0 : readings.whorls(l.placed.id);
