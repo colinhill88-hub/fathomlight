@@ -58,6 +58,35 @@ The painted shallows seabed, the reef sprites and the 2D kelp would go wherever 
 - **In the browser:** every biome at the default zoom and zoomed out, every cave and tunnel, and the dark zones with the lamp on and off.
 - **On Colin's PC:** frame time before and after. The preview pane here renders on the CPU, so its timings don't count.
 
+## Status (Dec 4, 2026)
+
+Colin asked for all of Earth in one pass. Phases 0 to 3 are built together on `claude/terrain3d-earth`:
+
+- **The mesh:** `src/world/terrainMesh.ts` (pure data; tiles of 1024 units).
+- **The renderer:** `src/scene/terrain3d.ts`.
+- **The shared camera:** `src/scene/view3d.ts`.
+- **The seam test:** `scripts/test-terrain-seam.mjs`.
+
+Where it differs from the plan above:
+
+- **Light:** the terrain's picture is drawn into the lit layer in place of the painted ground, so the existing 2D lighting (lamp, lights, shadows, shade) lights it directly. There are no lamp uniforms and no normals pass; the renderer only adds a soft overhead light for shape. That was phase 2.
+- **No join seam to manage:** the sides simply end 720 units back. The backdrop's seabed carries on behind.
+- **Ground props:** coral and the like stand on the terrain, drawn in the terrain's own pass, because the backdrop is composited behind the lit layer and couldn't overlap it.
+- **The switch** is `?terrain3d=off` (or `?scenery3d=off`).
+
+Still to do:
+
+- phase 4 (Europa);
+- phase 5 (one GL context, workers, LOD);
+- a richer cut face.
+
+The answers to the questions below:
+
+1. **The lip:** a low, rounded lip on open seabed only, sloping down so it never rises above the ground line.
+2. **Caves:** stay cut away, with 3D back walls.
+3. **The painted seabed and reef:** replaced fully.
+4. **The camera:** a slight downward tilt, done as a raised eye with a shifted lens (about 9°). `?tilt=0` turns it off.
+
 ## Questions for Colin before phase 0
 
 1. **The lip:** a rounded front edge to the ground (more 3D), or the cut face flat at Z = 0 everywhere (closest to today's look)?

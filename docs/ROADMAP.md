@@ -94,7 +94,8 @@ Colin finds the amber and teal port arrows hard to use on a big base on a phone.
   - Europa, with its own ice kit and the ice overhead in 3D (done, Dec 4, on a branch until Colin merges it);
   - full 3D water: the sea's surface in the same 3D camera, from above and below (done, Dec 4);
   - more detail: new rock shapes and coral on Earth, more ice on Europa (done, Dec 4);
-  - next: the terrain itself in 3D (plan in `docs/TERRAIN_3D_PLAN.md`);
+  - the terrain itself in 3D on Earth, with a slight camera tilt (done, Dec 4, on a branch until Colin merges it; plan and status in `docs/TERRAIN_3D_PLAN.md`);
+  - next: Europa's terrain in 3D, then one shared GL context (phases 4 and 5 of the plan);
   - still open: possibly the front kelp layer.
 - **Phases 20–23 design answers (Colin, Nov 22, 2026, answered all at once to save tokens; build in two sessions, A and B, below):**
   - **Phase 20:**

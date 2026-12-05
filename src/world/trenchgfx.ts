@@ -68,6 +68,11 @@ export class TrenchScenery {
   private hatchOpen = new Graphics();
   private specks: { g: Graphics; x0: number; x1: number }[] = [];
   private rand: () => number;
+  /** The painted rock walls and ledges (the 3D terrain replaces them). */
+  private rock!: Container;
+  hideRock(): void {
+    this.rock.renderable = false;
+  }
   private readonly plumeFlow = { x: 0, y: 0, silt: 0, energy: 0 };
   private readonly animals: BottomAnimal[] = [];
 
@@ -75,6 +80,7 @@ export class TrenchScenery {
     this.rand = mulberry32(WORLD_SEED ^ 0x7e3c);
     const R = (a: number, b: number) => a + this.rand() * (b - a);
     const rock = new Container();
+    this.rock = rock;
     const decorL = new Container();
     this.view.addChild(rock, this.cleftOpen, decorL);
 

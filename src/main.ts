@@ -23,6 +23,7 @@ import { MarineSnow, SnowLight } from './scene/particles';
 import { ZoneBackdrop } from './scene/zonebackdrop';
 import { loadShallowsArt, loadShallowsFrontKelp, loadShallowsKelp, loadShallowsSeabed, ShallowsBackdrop } from './art/shallows';
 import { Backdrop3D } from './scene/backdrop3d';
+import { Terrain3D } from './scene/terrain3d';
 import { loadPaintedDiver } from './art/paintedDiver';
 import { loadPaintedSuit } from './art/paintedSuit';
 import { loadForestMidground, loadForestOutcrop } from './art/forest';
@@ -482,6 +483,12 @@ async function boot(): Promise<void> {
   // The first two biomes in live 3D (Colin, Dec 4, 2026): replaces the 2D backdrop layers there once loaded.
   const backdrop3d = Backdrop3D.create();
   let scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases, frontKelp);
+  // Earth's terrain in 3D (Colin, Dec 4, 2026): in place of the painted ground, lit by the 2D lighting.
+  const terrain3d = Terrain3D.create();
+  if (terrain3d) {
+    scenery.useTerrain3d(terrain3d.view);
+    terrain3d.grow(scenery.scanPoints.coral.map((p) => p.x), scenery.scanPoints.fan.map((p) => p.x));
+  }
   const pickups = new Pickups();
   const diver = new Diver(paintedFace, paintedSuit?.swimmer, visualMode('personality', 'surface'), redesigned, compact, fidelity);
   diver.x = save.x;
@@ -2121,8 +2128,10 @@ async function boot(): Promise<void> {
     backdrop.build(preset.parallaxLayers);
     snow.build(renderer, preset.particleDensity, cssW, cssH, fx.litSnow ? preset.bokeh : 0);
     if (builtDetail !== preset.detail) {
+      if (terrain3d) scenery.view.removeChild(terrain3d.view);
       scenery.view.destroy({ children: true });
       scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases, frontKelp);
+      if (terrain3d) scenery.useTerrain3d(terrain3d.view);
       builtDetail = preset.detail;
       populate();
     }
@@ -5167,6 +5176,8 @@ async function boot(): Promise<void> {
       c.scale.set(zoom);
       c.position.set(-camX * zoom, -camY * zoom);
     }
+    // The 3D terrain, drawn for exactly this camera (shake included) before the lighting reads it.
+    if (terrain3d && !onEuropa && !interior.active) terrain3d.update(time, camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
     // Layer 4 Near Foreground (1.38x camera speed): dark kelp, coral silhouettes & foreground rocks sweep past closer to the lens.
     const fz = zoom * 1.28;
     frontCam.scale.set(fz);
@@ -8667,6 +8678,7 @@ async function boot(): Promise<void> {
     audioRunning: () => audio.running,
     cam: () => ({ camX, camY, camCX, camCY, viewH, zoom }),
     backdrop3d,
+    terrain3d,
     snap: () => {
       camCX = diver.x;
       camCY = diver.y;
