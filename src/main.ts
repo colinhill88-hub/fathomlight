@@ -695,6 +695,8 @@ async function boot(): Promise<void> {
   if (oceanSupports) oceanSupports.visible = false;
   const oceanFoundations = surroundHousing ? baseView.oceanFoundations(modularHousing) : undefined;
   if (oceanFoundations) oceanFoundations.visible = false;
+  // The base in 3D (earthBase3d.ts): each piece's painting given depth, real piers and collars.
+  baseView.use3d(renderer);
   baseView.sync(layout);
   tankLife.sync(save, layout);
   const buildOverlay = new BuildOverlay(livingBases, housingOcean, panorama);
@@ -5178,6 +5180,7 @@ async function boot(): Promise<void> {
     }
     // The 3D terrain, drawn for exactly this camera (shake included) before the lighting reads it.
     if (terrain3d && !onEuropa && !interior.active) terrain3d.update(time, camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
+    if (!onEuropa && !interior.active) baseView.render3d(camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
     // Layer 4 Near Foreground (1.38x camera speed): dark kelp, coral silhouettes & foreground rocks sweep past closer to the lens.
     const fz = zoom * 1.28;
     frontCam.scale.set(fz);
@@ -5953,6 +5956,7 @@ async function boot(): Promise<void> {
     livingBases,
     housingOcean,
     modularHousing,
+    renderer,
     basinBackdrop: worldArt?.plates.basin,
     tankArt,
     // The whole route shares one downward-facing sightline. The foundations and

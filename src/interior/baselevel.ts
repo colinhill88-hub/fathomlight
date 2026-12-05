@@ -1,4 +1,5 @@
-import { Container, FillGradient, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, type Renderer, type Texture } from 'pixi.js';
+import { EarthBase3D } from '../scene/earthBase3d';
 import { DC, bolts, ceilingBeam, floorGrime, hazard, paintedWall, pipeRun, pipeUp, rivet, skirting, wallPanels } from './detail';
 import type { Light } from '../fx/lighting';
 import { T, type InteriorAct, type InteriorHooks } from './interior';
@@ -267,6 +268,8 @@ export interface BaseCtx {
   panorama?: (registration: OceanRegistration) => OceanSource;
   oceanSurround?: (registration: OceanRegistration) => OceanSource;
   modularHousing: boolean;
+  /** For the rooms in 3D (earthBase3d.ts): bakes each room's painted wall. */
+  renderer?: Renderer;
   carried(): number;
   storageText(): string;
   unload(pieceId: number): void;
@@ -412,8 +415,19 @@ interface Spot {
   up?: boolean;
 }
 
+/** The rooms in 3D: one WebGL canvas, shared by every visit inside (browsers allow only a few). */
+let rooms3dShared: EarthBase3D | null | undefined;
+
 export class BaseHooks implements InteriorHooks {
   readonly style = 'base' as const;
+  /**
+   * The rooms in 3D (Colin, Dec 5, 2026: "do the earth base next. all the parts, inside and out"):
+   * each room's painted wall stands back in the hull, with its deck, ceiling and sides running back
+   * to it from the cut the walker stands in (earthBase3d.ts buildRoom). Null without WebGL2 or with
+   * `?base3d=off`: the walls stay painted flat.
+   */
+  readonly backdrop3d?: Container;
+  private readonly rooms3d: EarthBase3D | null = null;
   private readonly ocean?: HousingOcean;
   private readonly surroundSource?: OceanSource;
   readonly oceanSurround?: Sprite;
@@ -461,6 +475,16 @@ export class BaseHooks implements InteriorHooks {
     this.surroundSource = ctx.oceanSurround?.(level.exterior);
     if (this.surroundSource) this.oceanSurround = new Sprite({ label: 'Exterior ocean around housing' });
     if (ctx.modularHousing) this.housingHull = new HousingHull(level, ctx.layout, T);
+    if (ctx.renderer) {
+      if (rooms3dShared === undefined) rooms3dShared = EarthBase3D.create();
+      this.rooms3d = rooms3dShared;
+      if (this.rooms3d) {
+        this.rooms3d.clear();
+        this.backdrop3d = new Container({ label: 'the rooms in 3D' });
+        this.rooms3d.sprite.removeFromParent();
+        this.backdrop3d.addChild(this.rooms3d.sprite);
+      }
+    }
     const habitat = level.rooms.find((r) => r.kind === 'tank' || r.kind === 'gtank');
     const dock = level.rooms.find((r) => r.kind === 'dock');
     this.routeLookDown = this.seabedSightline(habitat ?? dock ?? level.rooms[0]);
@@ -1082,7 +1106,15 @@ export class BaseHooks implements InteriorHooks {
         this.habitatForeground.removeChild(dockedSub3dCache.sprite);
       }
       for (const child of this.habitatForeground.removeChildren()) child.destroy();
-      for (const r of this.level.rooms) this.drawRoom(r, g, e, gl, addLamp, addText, rand, wallTexture);
+      if (this.rooms3d && this.ctx.renderer) {
+        // In 3D, the rooms' walls are drawn apart, baked and stood back in the hull (earthBase3d.ts).
+        const walls = new Graphics();
+        for (const r of this.level.rooms) this.drawRoom(r, walls, e, gl, addLamp, addText, rand, wallTexture);
+        // (The machines and fittings hung on the walls stay where they were, in front.)
+        for (const c of [...walls.children]) g.addChild(c);
+        this.bakeRooms(walls, this.ctx.renderer, this.rooms3d);
+        walls.destroy();
+      } else for (const r of this.level.rooms) this.drawRoom(r, g, e, gl, addLamp, addText, rand, wallTexture);
       this.groundProps([g, this.roomFixtures, this.habitatForeground, this.extraLit]);
       return;
     }
@@ -1216,6 +1248,39 @@ export class BaseHooks implements InteriorHooks {
         g.rect(px - 9, py + 31, 18, 2).fill({ color: 0xb6944e, alpha: 0.78 });
       }
     }
+  }
+
+  /** Each room's decks (or its one tall space): the openings the 3D rooms stand behind. */
+  private decks(r: Room): { top: number; bottom: number }[] {
+    const b = this.box(r);
+    const tall = (this.ctx.livingBases && (r.kind === 'tank' || r.kind === 'gtank' || r.kind === 'dock')) || r.h === 1;
+    if (tall) return [{ top: b.oy, bottom: b.bottom }];
+    const out: { top: number; bottom: number }[] = [];
+    for (let k = 0; k < r.h; k++) out.push({ top: k === 0 ? b.oy : b.floor(k - 1) + T, bottom: b.floor(k) });
+    return out;
+  }
+
+  /** Bake each room's walls (drawn apart, in `walls`) and stand them back in the 3D rooms. */
+  private bakeRooms(walls: Graphics, renderer: Renderer, rooms: EarthBase3D): void {
+    const RES = 1.5;
+    let n = 0;
+    for (const r of this.level.rooms) {
+      const b = this.box(r);
+      const deck = familyDeck(wallFamily(r.kind));
+      for (const d of this.decks(r)) {
+        try {
+          const out = renderer.extract.pixels({ target: walls, frame: new Rectangle(b.ox, d.top, b.ow, d.bottom - d.top), resolution: RES });
+          rooms.setRoom(n++, b.ox, b.ox + b.ow, d.top, d.bottom, out.pixels, out.width, out.height, deck);
+        } catch (err) {
+          console.warn('A room could not be baked for 3D.', err);
+        }
+      }
+    }
+  }
+
+  render3d(cx: number, cy: number, zoom: number, cssW: number, cssH: number): void {
+    if (this.detached || !this.rooms3d) return;
+    this.rooms3d.render(cx, cy, zoom, cssW, cssH, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, true, true);
   }
 
   private drawRoom(r: Room, g: Graphics, e: Graphics, gl: Graphics, addLamp: (x: number, y: number, zone: number) => void, addText: (t: Text) => void, rand: () => number, wallTexture?: Texture): void {
