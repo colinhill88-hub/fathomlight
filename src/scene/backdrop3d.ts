@@ -190,13 +190,16 @@ uniform float uTime;
 uniform float uKind;   // 0 still, 1 sways with height, 2 a swimming fish
 uniform float uSway;   // how far it sways (model units at the top)
 uniform float uHeight; // the model's height, for the sway
+uniform float uShear;  // the 3D terrain's oblique view (terrain3d.ts VERT); 0 here in the backdrop
 out vec3 vWorld;
 out vec3 vN;
 out vec4 vCol;
 out vec3 vTint;
+out vec3 vLocal; // the model's own position (the terrain's sea fans cut their lattice in it)
 void main() {
   vec3 p = aPos;
   vec3 n = aNorm;
+  vLocal = aPos;
   float ph = iScale.w * 6.2832;
   if (uKind > 1.5) {
     // Tail beat: the back half swings across (glTF +Z faces the camera; the tail is at -X).
@@ -221,6 +224,12 @@ void main() {
   vCol = aCol;
   vTint = iTint.rgb;
   vCol.a *= iTint.a;
+  float d = -w.z;
+  if (uShear > 0.0 && d > 0.0) {
+    // Shown where the terrain under it is shown.
+    float k = uEye.z / (uEye.z + d);
+    w.xy = uEye.xy + (vec2(w.x, w.y + uShear * d) - uEye.xy) / k;
+  }
   gl_Position = uProj * vec4(w - uEye, 1.0);
 }
 `;

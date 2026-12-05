@@ -64,7 +64,16 @@ uniform sampler2D uTex;
 uniform float uTexOn;
 uniform float uCull;   // outside: no surface seen from behind (so the windows see into the rooms)
 
+uniform sampler2D uPlate; // the hab's nameplate, lettered
+uniform float uPlateOn;
+
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
 
 void main() {
   if (vZ > uCut) discard;
@@ -79,15 +88,78 @@ void main() {
     alb = pow(max(vCol.rgb, 0.0), vec3(1.0 / 2.2));
   }
   bool inner = kind > 1.5;
+  // Which room it belongs to (baseMesh.ts tags the hull and its brass): the room's corner and kind.
+  bool tagged = fract(vUv.y) > 0.25;
+  vec2 org = vec2(floor(vUv.x), floor(vUv.y));
+  float rk = floor(fract(vUv.x) * 10.0);
+  // Room-local, in cells, y down from the room's top.
+  vec2 lc = vec2(vCell.x - org.x, -vCell.y - org.y);
+  float roomH = (rk < 0.5 || abs(rk - 4.0) < 0.5) ? 2.0 : 1.0;
   if (kind < 0.5) {
-    // The hull's plates: seams every quarter cell, with a rivet row along them (as painted).
+    // The hull's plates, with the paintings' wear (Colin, Dec 5, 2026: the 3D base is "a little too
+    // uniform looking and loses some of the character in the previous outside art images"): seams
+    // every quarter cell with rivets along them, each plate its own shade of mottled steel, rust
+    // weeping down from the seams and rivets, grime low down, and rime on what faces up.
     vec2 p = abs(N.z) > 0.6 ? vCell.xy : abs(N.y) > 0.6 ? vCell.xz : vCell.zy;
-    vec2 f = abs(fract(p * 4.0) - 0.5);
-    float seam = smoothstep(0.485, 0.497, max(f.x, f.y * 1.0));
-    vec2 rq = fract(p * 16.0) - 0.5;
-    float rivet = (max(f.x, f.y) > 0.44) ? smoothstep(0.2, 0.12, length(rq)) : 0.0;
-    alb *= 1.0 - 0.35 * seam;
-    alb = mix(alb, alb * 1.35 + 0.04, rivet * 0.6);
+    // Plates in staggered courses, as riveted plating is laid (not a grid of tiles): 0.4 of a cell
+    // long, a third high, every other course shifted half a plate.
+    vec2 ps = vec2(2.5, 3.0);
+    float course = floor(p.y * ps.y);
+    vec2 pp = vec2(p.x * ps.x + 0.5 * mod(course, 2.0), p.y * ps.y);
+    vec2 f = abs(fract(pp) - 0.5);
+    float seam = smoothstep(0.485, 0.497, max(f.x * 0.75 + 0.125, f.y));
+    // Rivets in a row along every seam.
+    vec2 rq = vec2(fract(p.x * 18.0) - 0.5, fract(p.y * 18.0) - 0.5);
+    float nearSeam = max(smoothstep(0.38, 0.44, f.y), smoothstep(0.4, 0.45, f.x));
+    float rivet = nearSeam * smoothstep(0.24, 0.13, length(rq));
+    vec2 plate = floor(pp);
+    float tone = hash(plate + org * 7.31);
+    float mott = vnoise(p * 6.0) * 0.5 + vnoise(p * 19.0 + 4.1) * 0.3 + vnoise(p * 53.0 + 9.7) * 0.2;
+    alb *= (0.9 + 0.14 * tone) * (0.72 + 0.46 * mott);
+    // A cooler or a browner plate here and there, as painted.
+    alb *= mix(vec3(1.0), tone > 0.5 ? vec3(0.94, 0.99, 1.06) : vec3(1.06, 0.98, 0.88), abs(tone - 0.5) * 1.2);
+    if (abs(N.y) < 0.6) {
+      // Rust: streaks weeping down from the seams and rivets above (y up here), strongest just
+      // under them, and blooms where the plating is old.
+      float under = 1.0 - fract(p.y * ps.y);
+      float streak = smoothstep(0.5, 0.9, vnoise(vec2(p.x * 30.0 + course * 17.0, course * 0.37)));
+      streak *= exp(-under * (1.6 + 2.6 * vnoise(vec2(p.x * 7.0, course + 3.0))));
+      float rusty = smoothstep(0.4, 0.75, vnoise(p * 3.5 + org * 3.0));
+      float bloom = smoothstep(0.66, 0.9, vnoise(p * 11.0 + org)) * rusty;
+      float rust = clamp(streak * (0.35 + 0.8 * rusty) + rivet * 0.5 * rusty + seam * 0.4 * rusty + bloom * 0.6, 0.0, 1.0);
+      alb = mix(alb, vec3(0.45, 0.24, 0.1) * (0.75 + 0.5 * mott), rust * 0.75);
+    }
+    alb *= 1.0 - 0.45 * seam;
+    alb = mix(alb, alb * 1.4 + 0.05, rivet * 0.7);
+    if (tagged) {
+      // Grime and wet darkening toward the bottom of the room.
+      float low = smoothstep(roomH * 0.55, roomH, lc.y);
+      alb *= 1.0 - 0.28 * low * (0.6 + 0.4 * mott);
+      // Darker toward the hull's edges, so its front reads rounded, like the painted capsules.
+      float roomW = rk < 0.5 ? 3.0 : (abs(rk - 1.0) < 0.5 || abs(rk - 4.0) < 0.5) ? 1.0 : 2.0;
+      float edge = min(min(lc.x, roomW - lc.x), min(lc.y, roomH - lc.y));
+      if (N.z > 0.6) alb *= mix(0.68, 1.0, smoothstep(0.08, 0.42, edge));
+      // Rime along the top edge of the front.
+      float top = smoothstep(0.24, 0.06, lc.y) * smoothstep(0.35, 0.75, vnoise(p * 30.0));
+      alb = mix(alb, vec3(0.8, 0.86, 0.9), top * 0.55);
+    }
+    // Rime on what faces up.
+    float up = smoothstep(0.35, 0.8, N.y) * smoothstep(0.3, 0.7, vnoise(p * 18.0) * 0.7 + 0.3);
+    alb = mix(alb, vec3(0.82, 0.88, 0.92), up * 0.6);
+  } else if (kind < 1.5) {
+    // The brass and the fittings: tarnish and wear, not new metal.
+    vec2 p = vCell.xy + vCell.zz;
+    float mott = vnoise(p * 19.0) * 0.6 + vnoise(p * 57.0) * 0.4;
+    if (dot(alb, vec3(0.333)) < 0.7) {
+      // (Not the frost.)
+      alb *= 0.78 + 0.36 * mott;
+      alb = mix(alb, alb * vec3(0.75, 0.85, 0.72), smoothstep(0.62, 0.9, vnoise(p * 6.0 + 2.0)) * 0.5);
+    }
+    // The hab's nameplate, lettered (under its portholes, on its front).
+    if (tagged && rk < 0.5 && uPlateOn > 0.5 && N.z > 0.6) {
+      vec2 pu = (lc - vec2(1.25, 1.465)) / vec2(0.5, 0.11);
+      if (all(greaterThan(pu, vec2(0.0))) && all(lessThan(pu, vec2(1.0)))) alb = texture(uPlate, pu).rgb;
+    }
   }
   float wrap;
   vec3 col;
@@ -108,6 +180,9 @@ void main() {
     wrap = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
     float rim = pow(1.0 - abs(N.z), 3.0) * 0.12;
     col = alb * (0.4 + 0.9 * wrap) * vec3(0.94, 0.97, 1.02) + rim * vec3(0.5, 0.62, 0.72);
+    // Metal catches the light: a soft sheen on the steel, a brighter glint on the brass.
+    float spec = pow(max(dot(reflect(-L, N), normalize(vV)), 0.0), kind < 0.5 ? 14.0 : 28.0);
+    col += spec * (kind < 0.5 ? vec3(0.16, 0.18, 0.2) : alb * 0.7);
   }
   fragColor = vec4(col, 1.0);
 }
@@ -188,10 +263,79 @@ export class Base3D {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Base3D link: ${gl.getProgramInfoLog(p)}`);
     this.prog = p;
-    for (const n of ['uProj', 'uEye', 'uMap', 'uSz', 'uInside', 'uCut', 'uTex', 'uTexOn', 'uCull']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uProj', 'uEye', 'uMap', 'uSz', 'uInside', 'uCut', 'uTex', 'uTexOn', 'uCull', 'uPlate', 'uPlateOn']) this.u[n] = gl.getUniformLocation(p, n);
+    this.plate = this.makePlate();
     this.inner.label = 'base3d inner';
     this.outer.label = 'base3d outer';
     this.inner.visible = this.outer.visible = false;
+  }
+
+  private readonly plate: WebGLTexture | null;
+
+  /** The hab's nameplate, as painted: "PETREL · HAB." stamped dark into worn pale brass. */
+  private makePlate(): WebGLTexture | null {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 112;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const grad = g.createLinearGradient(0, 0, 0, c.height);
+    grad.addColorStop(0, '#d9d2bf');
+    grad.addColorStop(1, '#a9a18c');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, c.width, c.height);
+    // Wear: soft darker patches and a rust bloom at the bottom corners.
+    for (let i = 0; i < 70; i++) {
+      const x = Math.random() * c.width;
+      const y = Math.random() * c.height;
+      g.fillStyle = `rgba(80, 64, 44, ${0.03 + Math.random() * 0.06})`;
+      g.beginPath();
+      g.ellipse(x, y, 6 + Math.random() * 30, 3 + Math.random() * 12, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    for (const x of [18, c.width - 18]) {
+      g.fillStyle = 'rgba(120, 62, 26, 0.35)';
+      g.beginPath();
+      g.ellipse(x, c.height - 14, 26, 14, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // A bevelled border and four screws.
+    g.strokeStyle = 'rgba(60, 50, 36, 0.75)';
+    g.lineWidth = 5;
+    g.strokeRect(5, 5, c.width - 10, c.height - 10);
+    g.strokeStyle = 'rgba(255, 250, 235, 0.45)';
+    g.lineWidth = 2;
+    g.strokeRect(10, 10, c.width - 20, c.height - 20);
+    for (const [x, y] of [[22, 22], [c.width - 22, 22], [22, c.height - 22], [c.width - 22, c.height - 22]]) {
+      g.fillStyle = '#5e5442';
+      g.beginPath();
+      g.arc(x, y, 7, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#d8cfb8';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(x - 5, y);
+      g.lineTo(x + 5, y);
+      g.stroke();
+    }
+    // The letters, stamped: a light edge under the dark.
+    g.font = '600 56px Georgia, "Times New Roman", serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(255, 250, 236, 0.55)';
+    g.fillText('PETREL · HAB.', c.width / 2 + 1, c.height / 2 + 4);
+    g.fillStyle = '#2f2a22';
+    g.fillText('PETREL · HAB.', c.width / 2, c.height / 2 + 2);
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    // (The canvas's rows are top first; the plate's v runs down, as it does on the hull.)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
   }
 
   /** Has the kit loaded (so the 3D base is drawn, and the paintings can step aside)? */
@@ -315,6 +459,12 @@ export class Base3D {
     gl.uniform1f(this.u.uCut, inside ? 0.02 : 99);
     gl.uniform1f(this.u.uCull, inside ? 0 : 1);
     gl.uniform1i(this.u.uTex, 0);
+    gl.uniform1i(this.u.uPlate, 1);
+    gl.uniform1f(this.u.uPlateOn, this.plate ? 1 : 0);
+    if (this.plate) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.plate);
+    }
     const draw = (g: Gpu) => {
       gl.bindVertexArray(g.vao);
       gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0);

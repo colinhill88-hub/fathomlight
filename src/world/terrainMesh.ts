@@ -36,7 +36,7 @@ const DEPTHS = [0, 14, 40, 85, 150, 240, 360, 520, SIDE_DEPTH];
 /** How deep the lip comes forward on open seabed. */
 const LIP = 86;
 /** Extra columns on each side of a tile (for the back wall's blur and normals). */
-const MARGIN = 6;
+const MARGIN = 13;
 /** How far above a water cell rock still counts as its roof (cells). */
 const ROOF_LOOK = 32;
 const ABOVE = ROOF_LOOK + MARGIN;
@@ -53,8 +53,12 @@ export interface TileMesh {
   norm: Float32Array;
   /** r, g, b (display values, 0..1) and the kind. */
   col: Float32Array;
-  /** Per vertex: where a side's vertex started on the outline at the playfield (3D x, y); the vertex itself for the other kinds. */
-  front: Float32Array;
+  /**
+   * Per vertex, for the oblique view (terrain3d.ts): which way it rises with depth (x, y in 3D, per
+   * unit of the view's rise) and how far at most (world units). Walls and ceilings rise no further
+   * than their own rock goes, so the cut face in front always covers them.
+   */
+  rise: Float32Array;
   index: Uint32Array;
 }
 
@@ -244,26 +248,26 @@ function surfaceColour(world: TerrainWorld, x: number, y: number, up: number): R
 // Building
 // ---------------------------------------------------------------------------
 
-class Builder {
+/** Collects a mesh's vertices and triangles (also used for the extra pieces, europaFeatures3d.ts). */
+export class Builder {
   pos: number[] = [];
   norm: number[] = [];
   col: number[] = [];
-  front: number[] = [];
+  rise: number[] = [];
   index: number[] = [];
-  /** front: where a side's vertex started on the outline (3D x, y); itself for anything else. */
-  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: RGB, kind: number, front?: [number, number]): number {
+  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: RGB, kind: number, rise: [number, number, number] = [0, 1, NO_CAP]): number {
     const i = this.pos.length / 3;
     this.pos.push(x, y, z);
     this.norm.push(nx, ny, nz);
     this.col.push(c[0], c[1], c[2], kind);
-    this.front.push(front ? front[0] : x, front ? front[1] : y);
+    this.rise.push(rise[0], rise[1], rise[2]);
     return i;
   }
   tri(a: number, b: number, c: number): void {
     this.index.push(a, b, c);
   }
   done(): TileMesh {
-    return { pos: new Float32Array(this.pos), norm: new Float32Array(this.norm), col: new Float32Array(this.col), front: new Float32Array(this.front), index: new Uint32Array(this.index) };
+    return { pos: new Float32Array(this.pos), norm: new Float32Array(this.norm), col: new Float32Array(this.col), rise: new Float32Array(this.rise), index: new Uint32Array(this.index) };
   }
 }
 
@@ -289,6 +293,39 @@ function outlineNormal(world: TerrainWorld, x: number, y: number, fx: number, fy
 }
 
 /** How far the side has leaned into the rock at depth d (0 at the playfield). */
+/** No limit on a vertex's rise. */
+const NO_CAP = 1e5;
+/** The most the oblique view rises per unit of depth (terrain3d.ts holdShear, with the tilt). */
+const MAX_RISE = 0.14;
+
+/**
+ * How a side's vertex rises in the oblique view (terrain3d.ts): straight up, except that a steep
+ * face looking a little upward slides along its outline instead of out past it. Ground up to
+ * openFloor's steepest rises freely: its top shows behind the ground line, with the props on it.
+ * Walls and ceilings rise only as far as their own rock goes from (x, y) (world, y down), so they
+ * never show past the outline, even at a corner where a ceiling meets a slanting wall.
+ * (nx, ny): the outward normal, world axes.
+ */
+function riseOf(world: TerrainWorld, x: number, y: number, nx: number, ny: number, d: number): [number, number, number] {
+  const up = -ny;
+  const e = smooth((up - 0.35) / 0.27);
+  const slide = Math.max(up, 0) * (1 - e);
+  // In 3D axes (Y up): (0, 1) less the outward part.
+  const rx = -nx * slide;
+  const ry = 1 - up * slide;
+  if (up >= 0.5 || d <= 0) return [rx, ry, NO_CAP];
+  const len = Math.hypot(rx, ry);
+  const most = MAX_RISE * d * len;
+  const ux = rx / len;
+  const uy = -ry / len; // world y is down
+  let cap = 0;
+  for (let s = 4; s <= most + 4; s += 4) {
+    if (!world.solid(x + ux * s, y + uy * s)) break;
+    cap = s;
+  }
+  return [rx, ry, cap >= most ? NO_CAP : Math.max(0, cap - 2)];
+}
+
 function lean(x: number, y: number, up: number, d: number): number {
   if (d <= 0) return 0;
   const k = 0.05 + 0.08 * (1 - smooth((up - 0.4) / 0.4));
@@ -364,7 +401,7 @@ export function buildTile(ti: number, tj: number, world: TerrainWorld = EARTH_TE
       Ny /= l;
       Nz /= l;
       const dark = 1 - 0.25 * smooth(d / SIDE_DEPTH);
-      ids.push(b.vert(X, Y, -d, Nx, Ny, Nz, [c[0] * dark, c[1] * dark, c[2] * dark], KIND_SIDE, [p[0], -p[1]]));
+      ids.push(b.vert(X, Y, -d, Nx, Ny, Nz, [c[0] * dark, c[1] * dark, c[2] * dark], KIND_SIDE, riseOf(world, X, -Y, nx, ny, d)));
     }
     sideCache.set(key, ids);
     return ids;
@@ -459,10 +496,11 @@ export function buildTile(ti: number, tj: number, world: TerrainWorld = EARTH_TE
       else if (j - last <= ROOF_LOOK) roof[j * NX + i] = 1;
     }
   }
-  // Soften it (a tent blur, 4 cells each way), so it falls back smoothly at the mouths.
-  const R = 4;
+  // Soften it (a tent blur), so it falls back smoothly at the mouths. Wider across: under the tip of
+  // an overhang every column is roofed down to the floor, which left a hard upright edge (Colin,
+  // Dec 5, 2026: "some of the terrain shapes aren't fitting seamlessly with the background now").
   const tmp = new Float32Array(NX * NY);
-  const blur = (src: Float32Array, dst: Float32Array, dx: number, dy: number) => {
+  const blur = (src: Float32Array, dst: Float32Array, dx: number, dy: number, R: number) => {
     for (let j = 0; j < NY; j++) {
       for (let i = 0; i < NX; i++) {
         let s = 0;
@@ -480,8 +518,8 @@ export function buildTile(ti: number, tj: number, world: TerrainWorld = EARTH_TE
     }
   };
   const rb = new Float32Array(NX * NY);
-  blur(roof, tmp, 1, 0);
-  blur(tmp, rb, 0, 1);
+  blur(roof, tmp, 1, 0, MARGIN - 1);
+  blur(tmp, rb, 0, 1, 4);
   const backZ = (i: number, j: number) => {
     const x = sx(i);
     const y = sy(j);
@@ -507,7 +545,8 @@ export function buildTile(ti: number, tj: number, world: TerrainWorld = EARTH_TE
     nz /= l;
     const [rock] = world.material(x, y);
     const k = 0.72 * (0.85 + 0.3 * fbm(x * 0.02 + 9.1, y * 0.02));
-    backIds[at] = b.vert(x, -y, z, nx, ny, nz, [rock[0] * k, rock[1] * k, rock[2] * k], KIND_BACK);
+    // The kind carries how roofed it is in its fraction (0 to 0.45), for the fade at its edges.
+    backIds[at] = b.vert(x, -y, z, nx, ny, nz, [rock[0] * k, rock[1] * k, rock[2] * k], KIND_BACK + 0.45 * rb[at]);
     return backIds[at];
   };
   for (let j = ABOVE; j < ABOVE + N; j++) {
