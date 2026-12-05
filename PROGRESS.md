@@ -30,6 +30,14 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
   - **The wreck shelf, trench and abyss** are now in the 3D background, so it covers the whole Earth map.
   - **Fog:** distant 3D now fades into the game's own water layer, so it matches the depth, shading and weather.
   - **Not done:** Europa, which uses its own scene and painted zones. The deep trench and abyss are mostly dark, and not checked on Colin's PC.
+- **Europa (Colin: "Yes, do Europa", same day):**
+  - **Per world:** the renderer now takes a world spec (`EARTH_SPEC`, `EUROPA_SPEC`). Europa's has its seabed and, mirrored, its ice overhead: the 3D ice is never lower than the 2D ice nearby, so it is only ever seen from below and runs back from the edge of the ice in front.
+  - **The Europa kit:** a third Blender kit, `europa_kit.glb` (`build_scenery3d.py -- europa_kit`), has ice stalactites, icicle fringes, brinicles, floes, ice boulders, rime-furred rocks, ice spikes and ice crystals. The ice is pale and grey-blue, not cyan.
+  - **Where:** stalactites and icicles hang from the ice shelf, thickest in the icicle forest. Floes float in the open water of the floe field. The warm deep reuses the vent chimneys, tube worms and basalt from the deep kit. Crystals stand in the caverns and the plume field.
+  - **Light:** Europa has no sun. Cold light glows down through the ice and fades into black with depth. Nothing above the water is drawn, so the sky and Jupiter stay as they were.
+  - **The painted zone layers** (the paintings, the code-drawn silhouettes, flocks and motes) fade out where the 3D shows, as on Earth.
+  - **Checked** in the browser: the start under the lander, the icicle forest, the floe field, the abyss, the crystal caverns and the plume field.
+  - **Not checked:** zoomed out on Europa, and on Colin's PC.
 - **Switch:** `?scenery3d=off` turns it off; without WebGL2 the old layers stay.
 - **Saves:** nothing new is stored.
 - **Checked:** typecheck, build and the progression test. In the browser: the basin, the coral garden, the drop-off, the meadow, the island, the kelp forest and the reef top near x 19300.

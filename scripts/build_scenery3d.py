@@ -659,7 +659,183 @@ def sea_whip():
 
 DEEP = [wreck_hull, ship_ribs, gantry, anchor, debris, basalt_columns, cliff_block, vent_chimney, tube_worms, sea_whip]
 
-KITS = {"shallows_kit": SHALLOWS, "deep_kit": DEEP}
+
+# =============================================================================
+# Europa (Colin, Dec 4, 2026: "Yes, do Europa")
+#
+# The props that hang from the ice (ice_stalactite, icicle_cluster, brinicle) and the floe that
+# floats at the surface are built downward from their origin, toward -Z: the game hangs them
+# from the 3D ice ceiling or the water's surface. Ice is pale and grey-blue, never cyan: the
+# glowing colours are the Choir's.
+# =============================================================================
+ICE = hexc("#cdd7da")
+ICE_DK = hexc("#8495a0")
+ICE_DEEP = hexc("#5a6d78")
+RIME = hexc("#eef1ee")
+EROCK = hexc("#3d4145")
+EROCK_DK = hexc("#222528")
+
+
+def ice_col(q, shade=0.0):
+    """Ice with streaks: pale where thin, grey-blue where thick, darker with shade."""
+    k = 0.5 + 0.5 * fbm(q, 3.5, 3, (2, 7, 1))
+    streak = 0.5 + 0.5 * math.sin(q.x * 30.0 + q.y * 11.0 + nz(q, 5.0) * 4.0)
+    c = mix(ICE_DK, ICE, k * 0.75 + streak * 0.25)
+    return mix(c, ICE_DEEP, clamp(shade, 0.0, 1.0))
+
+
+def hanging(p, base, length, r0, lean, seed, nt=24, na=14):
+    """One icicle from base down: a broad root in the ice, tapering to a fine tip."""
+    from kit import Loft
+
+    def path(t):
+        return base + V(0, 0, -length * t) + lean * t * t
+
+    def r(t):
+        return r0 * (1 - t) ** 1.3 + r0 * 0.55 * math.exp(-t * 10) + 0.006
+
+    lo = Loft(path, r, r, nt=nt, na=na, cap0=False, up=V(1, 0, 0),
+              disp=lambda t, a, q: r0 * 0.25 * fbm(q, 6.0, 3, (seed, 1, 2)) * (1 - t * 0.7))
+    # Darker where it joins the ice, paler toward the tip, with ripples.
+    lo.build(p, lambda t, a, q: mix(ice_col(q, 0.55 * (1 - t)), RIME, sstep(0.75, 1.0, t) * 0.5
+                                    + 0.15 * sstep(0.6, 1.0, math.sin(t * length * 40.0))))
+
+
+def ice_stalactite():
+    """A big icicle hanging from the ice shelf, 1 long."""
+    p = Prop("ice_stalactite")
+    hanging(p, V(0, 0, 0.02), 1.0, 0.2, V(0.06, 0.03, 0), 3, nt=30, na=16)
+    return p
+
+
+def icicle_cluster():
+    """A fringe of icicles of different lengths along a crack in the ice."""
+    p = Prop("icicle_cluster")
+    rng = random.Random(29)
+    for i in range(9):
+        x = -0.5 + i / 8 + rng.uniform(-0.05, 0.05)
+        y = rng.uniform(-0.2, 0.2)
+        ln = rng.uniform(0.3, 1.0) * (1 - 0.4 * abs(x))
+        hanging(p, V(x, y, 0.02), ln, rng.uniform(0.04, 0.08), V(rng.uniform(-0.05, 0.05), rng.uniform(-0.05, 0.05), 0), 10 + i,
+                nt=16, na=9)
+    return p
+
+
+def brinicle():
+    """A brine icicle: a long, thin, knobbly frost tube reaching down into the dark."""
+    p = Prop("brinicle")
+    rng = random.Random(31)
+
+    def make(base, length, r0, seed, branch):
+        pts = [base]
+        for k in range(1, 6):
+            t = k / 5
+            pts.append(base + V(rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03), -length * t))
+
+        def r(t):
+            return r0 * (1.0 + 0.6 * t) + r0 * 1.5 * math.exp(-t * 14)
+
+        tube(p, pts, r, segs=9, nt=36, cap0=False, up=V(1, 0, 0),
+             disp=lambda t, a, q: r0 * 0.55 * fbm(q, 18.0, 3, (seed, 3, 1)),
+             colfn=lambda t, a, q: mix(mix(ICE, RIME, 0.5 + 0.5 * nz(q, 14.0)), ICE_DK, 0.35 * (1 - t)))
+        if branch:
+            for _ in range(2):
+                t0 = rng.uniform(0.3, 0.7)
+                b = base + V(0, 0, -length * t0)
+                make(b, length * rng.uniform(0.2, 0.35), r0 * 0.6, seed + 7, False)
+
+    make(V(0, 0, 0.02), 1.0, 0.03, 4, True)
+    return p
+
+
+def ice_floe():
+    """A floe: a flat, rough slab of ice, its top at the waterline and most of it below."""
+    p = Prop("ice_floe")
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
+    o = (4.3, 1.1, 2.9)
+    for v in bm.verts:
+        d = v.co.normalized()
+        r = 1.0 + 0.18 * fbm(d, 1.8, 4, o) + 0.2 * (abs(nz(d, 2.4, o)) - 0.35)
+        q = d * r
+        z = q.z * 0.2
+        # Flat on top (cut at the waterline), ridged underneath.
+        z = min(z, 0.05) if z > 0 else z * (1.0 + 0.5 * fbm(q, 4.0, 2, o))
+        v.co = V(q.x, q.y * 0.75, z - 0.0)
+    bm.normal_update()
+
+    def colfn(q, n):
+        if q.z > 0.04:
+            return RIME
+        return ice_col(q, 0.25 + 0.5 * sstep(-0.05, -0.3, q.z))
+
+    vm = [p.vert(v.co, colfn(v.co, v.normal)) for v in bm.verts]
+    for f in bm.faces:
+        p.face([vm[v.index] for v in f.verts])
+    bm.free()
+    return p
+
+
+def ice_boulder():
+    """A block of ice fallen from the shelf, rounded and faceted, resting on the silt."""
+    p = Prop("ice_boulder")
+    blob(p, (1.0, 0.8, 0.9), 0.75, 0.2, 7, lambda q, n: mix(ice_col(q, 0.15 + 0.4 * sstep(0.2, -0.6, n.z)), RIME,
+                                                             sstep(0.6, 0.95, n.z) * 0.6), angular=0.55)
+    return p
+
+
+def rime_rock():
+    """A dark rock furred with white rime on top."""
+    p = Prop("rime_rock")
+
+    def colfn(q, n):
+        c = mix(EROCK_DK, EROCK, 0.5 + 0.5 * fbm(q, 3.0, 3))
+        frost = sstep(0.25, 0.75, n.z) * (0.6 + 0.4 * nz(q, 9.0))
+        return mix(c, RIME, clamp(frost, 0.0, 0.9))
+
+    blob(p, (1.0, 0.85, 0.85), 0.7, 0.26, 8, colfn, angular=0.3)
+    return p
+
+
+def ice_spike():
+    """A tall, faceted spike of ice standing up from the floor."""
+    p = Prop("ice_spike")
+    from kit import Loft
+    lean = V(0.1, -0.04, 0)
+
+    def r(t):
+        return 0.22 * (1 - t) ** 1.1 + 0.01
+
+    lo = Loft(lambda t: V(0, 0, t - 0.04) + lean * t * t, r, r, nt=16, na=6, cap0=False, up=V(1, 0, 0),
+              disp=lambda t, a, q: 0.03 * fbm(q, 5.0, 2, (6, 2, 1)) * (1 - t))
+    lo.build(p, lambda t, a, q: mix(ice_col(q, 0.35 * (1 - t)), RIME, sstep(0.7, 1.0, t) * 0.5))
+    return p
+
+
+def ice_crystals():
+    """A cluster of hexagonal ice crystals pointing up and out."""
+    p = Prop("ice_crystals")
+    rng = random.Random(37)
+    for i in range(11):
+        a = rng.uniform(0, TAU)
+        tilt = rng.uniform(0.0, 0.6) if i else 0.05
+        h = rng.uniform(0.35, 1.0) * (1 - tilt * 0.6)
+        r = h * rng.uniform(0.09, 0.14)
+        off = V(math.cos(a), math.sin(a), 0) * rng.uniform(0.0, 0.18)
+        M = (Matrix.Translation(off + V(0, 0, -0.05)) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Rotation(tilt, 4, "Y")
+             @ Matrix.Rotation(rng.uniform(0, 1), 4, "Z"))
+
+        def colfn(q, k, h=h):
+            c = mix(ICE_DK, ICE, 0.45 + 0.4 * nz(q, 6.0))
+            return mix(c, RIME, 0.55) if k >= 3 else c
+
+        lathe(p, M, [(0, 0), (r, 0), (r, h * 0.82), (0, h)], 6, colfn=colfn)
+    return p
+
+
+EUROPA = [ice_stalactite, icicle_cluster, brinicle, ice_floe, ice_boulder, rime_rock, ice_spike, ice_crystals]
+
+KITS = {"shallows_kit": SHALLOWS, "deep_kit": DEEP, "europa_kit": EUROPA}
 
 
 def build(kit_name, props):
