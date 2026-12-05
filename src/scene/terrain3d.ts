@@ -1,12 +1,14 @@
-import { Container, Sprite, Texture } from 'pixi.js';
+import { CanvasSource, Container, Sprite, Texture } from 'pixi.js';
 import { mulberry32 } from '../rng';
-import { cleft, hidden, seam, WORLD_W, WORLD_X0 } from '../world/terrain';
-import { buildLip, buildTile, floorTop, openFloor, TILE, TILE_I0, TILE_I1, TILE_J0, TILE_J1, type TileMesh } from '../world/terrainMesh';
+import { ceilY, OPEN, SKYLIGHT } from '../world/europaTerrain';
+import { cleft, hidden, seam } from '../world/terrain';
+import { buildLip, buildTile, EARTH_TERRAIN, EUROPA_TERRAIN, floorTop, openFloor, TILE, type TerrainWorld, type TileMesh } from '../world/terrainMesh';
 import { kitUrl, loadKit, meshVao, PROP_VERT, SPECS, type MeshData, type PropName } from './backdrop3d';
 import { tiltFor, view3d } from './view3d';
 
 /**
- * Earth's terrain in 3D (Colin, Dec 4, 2026: "I want to do all earth's terrain in one big pass").
+ * The terrain in 3D: Earth's (Colin, Dec 4, 2026: "I want to do all earth's terrain in one big pass"),
+ * then Europa's ("start on europa now").
  * Draws the slab built by src/world/terrainMesh.ts (the rock's cut face at the playfield, its sides
  * running back into the screen, the cave back walls and the lip of the seabed) with the same camera
  * as the 3D backdrop (view3d.ts), into its own WebGL2 canvas.
@@ -15,6 +17,9 @@ import { tiltFor, view3d } from './view3d';
  * the painted ground used to be, so the game's 2D lighting lights it like everything else (sunlight
  * by depth, the shade under rock, caustics, the diver's lamp and the other lights, and their
  * shadows). Here it only gets its colours and a soft shape from an overhead light, so its form reads.
+ *
+ * Europa has no 2D lighting pass (its scene is flat colours and additive lamps), so there the spec's
+ * `selfLit` has the shader do a little more: deeper water and distance fade it toward the sea's dark.
  *
  * Off with `?terrain3d=off` (or `?scenery3d=off`, or without WebGL2): the painted 2D terrain stays.
  */
@@ -46,6 +51,8 @@ in vec3 vWorld;
 in vec3 vN;
 in vec4 vCol;
 out vec4 fragColor;
+// x: 1 where the scene has no lighting pass of its own (Europa); yzw: the colour far water fades to.
+uniform vec4 uFog;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -85,6 +92,11 @@ void main() {
   // Further back is darker (less of the light reaches in); the back walls fade out with distance.
   float dist = max(0.0, -vWorld.z);
   col *= mix(1.0, 0.42, smoothstep(0.0, 1300.0, dist));
+  if (uFog.x > 0.5) {
+    // No lighting pass here: deeper down is darker, and the far sides fade into the water.
+    col *= mix(1.0, 0.62, smoothstep(300.0, 4600.0, -vWorld.y));
+    col = mix(col, uFog.yzw, 0.55 * smoothstep(60.0, 900.0, dist));
+  }
   float a = 1.0;
   if (kind == 2.0) a = 1.0 - smoothstep(900.0, 1580.0, dist);
   if (a <= 0.003) discard;
@@ -113,8 +125,9 @@ void main() {
 `;
 
 type Pick = [PropName, number];
-/** What stands on the open seabed, biome by biome: from x, average spacing, and the mix. */
-const GROWTH: [number, number, Pick[]][] = [
+type Growth = [number, number, Pick[]][];
+/** What stands on Earth's open seabed, biome by biome: from x, average spacing, and the mix. */
+const GROWTH: Growth = [
   [-99999, 150, [['rock_round', 3], ['rock_slab', 2], ['sponge_tubes', 1], ['urchins', 1], ['seagrass', 1]]],
   [0, 48, [['coral_branch', 2], ['coral_brain', 2], ['coral_table', 1], ['coral_plates', 2], ['coral_pillar', 1], ['soft_coral', 2], ['anemone', 2], ['urchins', 2], ['sea_fan', 1], ['seagrass', 3], ['rock_round', 2]]],
   [5000, 85, [['rock_round', 2], ['sponge_tubes', 2], ['anemone', 2], ['soft_coral', 1], ['urchins', 1]]],
@@ -130,7 +143,50 @@ const HEIGHT: Partial<Record<PropName, [number, number]>> = {
   rock_round: [22, 64], rock_slab: [18, 46], rock_basalt: [28, 76], coral_branch: [45, 92], coral_brain: [34, 70],
   coral_table: [36, 72], coral_plates: [40, 80], coral_pillar: [50, 96], soft_coral: [40, 82], anemone: [22, 40],
   urchins: [12, 22], sea_fan: [52, 96], seagrass: [26, 62], sponge_tubes: [34, 72], debris: [24, 54], sea_whip: [46, 92],
-  tube_worms: [24, 46],
+  tube_worms: [24, 46], rime_rock: [24, 70], ice_boulder: [22, 64], frost_flowers: [14, 30], ice_crystals: [30, 84],
+  ice_shards: [20, 50], ice_spike: [28, 66],
+};
+
+/** Europa's seabed: rime and ice under the shelf, vents in the abyss, crystals in the caverns. */
+const EUROPA_GROWTH: Growth = [
+  [-99999, 130, [['rime_rock', 3], ['ice_boulder', 2], ['ice_shards', 2], ['frost_flowers', 3]]],
+  [8600, 120, [['rime_rock', 3], ['ice_boulder', 2], ['ice_spike', 1], ['ice_shards', 2], ['frost_flowers', 2]]],
+  [11150, 90, [['tube_worms', 3], ['rock_basalt', 3], ['rime_rock', 1]]],
+  [13600, 120, [['rime_rock', 3], ['ice_boulder', 2], ['frost_flowers', 2]]],
+  [13900, 85, [['ice_crystals', 4], ['ice_shards', 3], ['ice_spike', 1], ['frost_flowers', 2], ['ice_boulder', 1]]],
+  [17900, 110, [['rock_basalt', 3], ['rime_rock', 2], ['tube_worms', 2], ['frost_flowers', 1]]],
+];
+
+/** One world's 3D terrain. */
+export interface Terrain3DSpec {
+  world: TerrainWorld;
+  /** The backdrop kits its props come from. */
+  kits: string[];
+  growth: Growth;
+  /** The progress that changes the rock: tiles built for another state are rebuilt. */
+  state: () => string;
+  /** Earth's camera tilt (view3d.ts). */
+  tilt: boolean;
+  /** Set where it lights itself (no 2D lighting pass): the colour far water fades to. */
+  selfLit: [number, number, number] | null;
+}
+
+export const EARTH_TERRAIN3D: Terrain3DSpec = {
+  world: EARTH_TERRAIN,
+  kits: ['shallows_kit', 'deep_kit'],
+  growth: GROWTH,
+  state: () => `${hidden.open ? 1 : 0}${seam.open ? 1 : 0}${cleft.open ? 1 : 0}`,
+  tilt: true,
+  selfLit: null,
+};
+
+export const EUROPA_TERRAIN3D: Terrain3DSpec = {
+  world: EUROPA_TERRAIN,
+  kits: ['deep_kit', 'europa_kit'],
+  growth: EUROPA_GROWTH,
+  state: () => (ceilY(SKYLIGHT.x) === OPEN ? 'sky' : 'shut'),
+  tilt: false,
+  selfLit: [0.03, 0.07, 0.11],
 };
 
 interface PropGpu {
@@ -181,24 +237,28 @@ export class Terrain3D {
   private readonly gl: WebGL2RenderingContext;
   private readonly prog: WebGLProgram;
   private readonly u: Record<string, WebGLUniformLocation | null> = {};
-  private readonly tex: Texture;
+  /**
+   * Made on the first draw, not here: Europa's scene is built before Pixi's renderer starts, and a
+   * texture of this canvas made that early never uploads its pixels.
+   */
+  private tex: Texture | null = null;
   private readonly tiles = new Map<string, Gpu>();
   private readonly lips = new Map<number, Gpu>();
 
-  static create(): Terrain3D | null {
+  static create(spec: Terrain3DSpec = EARTH_TERRAIN3D): Terrain3D | null {
     if (!TERRAIN3D_ENABLED || typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true });
     if (!gl) return null;
     try {
-      return new Terrain3D(canvas, gl);
+      return new Terrain3D(spec, canvas, gl);
     } catch (e) {
       console.warn('The 3D terrain could not start; the 2D terrain stays.', e);
       return null;
     }
   }
 
-  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  private constructor(readonly spec: Terrain3DSpec, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.canvas = canvas;
     this.gl = gl;
     canvas.width = 4;
@@ -209,9 +269,8 @@ export class Terrain3D {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Terrain3D link: ${gl.getProgramInfoLog(p)}`);
     this.prog = p;
-    for (const n of ['uProj', 'uEye']) this.u[n] = gl.getUniformLocation(p, n);
-    this.tex = Texture.from(canvas);
-    this.sprite = new Sprite(this.tex);
+    for (const n of ['uProj', 'uEye', 'uFog']) this.u[n] = gl.getUniformLocation(p, n);
+    this.sprite = new Sprite(Texture.EMPTY);
     this.sprite.label = 'terrain3d';
     this.view.addChild(this.sprite);
     const pp = gl.createProgram()!;
@@ -237,7 +296,7 @@ export class Terrain3D {
   grow(coral: number[], fans: number[]): void {
     if (this.propsAsked) return;
     this.propsAsked = true;
-    const urls = ['shallows_kit', 'deep_kit'].map(kitUrl).filter((u): u is string => !!u);
+    const urls = this.spec.kits.map(kitUrl).filter((u): u is string => !!u);
     void Promise.all(urls.map((u) => loadKit(u)))
       .then((parts) => {
         const kit = new Map<string, MeshData>();
@@ -255,7 +314,7 @@ export class Terrain3D {
       const mesh = kit.get(name);
       const hr = HEIGHT[name];
       if (!mesh || !hr) return;
-      if (openFloor(x) < 0.6) return;
+      if (openFloor(x, this.spec.world) < 0.6) return;
       const spec = SPECS[name];
       const H = R(hr[0], hr[1]);
       const sy = H / mesh.height;
@@ -265,7 +324,7 @@ export class Terrain3D {
       const s = Math.min(sy * R(0.85, 1.2), (H * (name.startsWith('rock') ? 1.3 : 0.8)) / reach);
       const yaw = spec.facing ? R(-0.5, 0.5) : R(0, Math.PI * 2);
       const tv = 1 + (rand() - 0.5) * 2 * spec.tintVar;
-      const y = floorTop(x, d) + H * 0.03;
+      const y = floorTop(x, d, this.spec.world) + H * 0.03;
       const list = placed.get(name) ?? [];
       list.push([x, -y, -d, yaw, s, sy, s * R(0.85, 1.15), rand(), tv, tv, tv, 1]);
       placed.set(name, list);
@@ -274,11 +333,12 @@ export class Terrain3D {
     const coralKinds: PropName[] = ['coral_branch', 'coral_brain', 'coral_table', 'coral_plates', 'coral_pillar', 'soft_coral'];
     for (const x of coral) put(shallow(x) ? coralKinds[Math.floor(rand() * coralKinds.length)] : rand() < 0.5 ? 'soft_coral' : 'sponge_tubes', x, R(30, 90));
     for (const x of fans) put('sea_fan', x, R(34, 100));
-    for (let b = 0; b < GROWTH.length; b++) {
-      const [from, step, mix] = GROWTH[b];
-      const to = b + 1 < GROWTH.length ? GROWTH[b + 1][0] : WORLD_W;
+    const { growth, world } = this.spec;
+    for (let b = 0; b < growth.length; b++) {
+      const [from, step, mix] = growth[b];
+      const to = b + 1 < growth.length ? growth[b + 1][0] : world.x1;
       const wsum = mix.reduce((s, [, w]) => s + w, 0);
-      for (let x = Math.max(WORLD_X0 + 40, from) + R(0, step); x < to; x += step * R(0.4, 1.6)) {
+      for (let x = Math.max(world.x0 + 40, from) + R(0, step); x < to; x += step * R(0.4, 1.6)) {
         let pick = rand() * wsum;
         let name = mix[0][0];
         for (const [n, w] of mix) {
@@ -364,11 +424,6 @@ export class Terrain3D {
     for (const b of g.bufs) this.gl.deleteBuffer(b);
   }
 
-  /** The progress that changes the rock (a tunnel opening): tiles built for another state are rebuilt. */
-  private static state(): string {
-    return `${hidden.open ? 1 : 0}${seam.open ? 1 : 0}${cleft.open ? 1 : 0}`;
-  }
-
   /**
    * Draw for this frame. (cx, cy): the 2D camera's centre (with any shake) in world units; zoom:
    * CSS px per world unit; pxPerCss: the renderer's pixels per CSS pixel.
@@ -378,15 +433,17 @@ export class Terrain3D {
     const viewW = cssW / zoom;
     const viewH = cssH / zoom;
     // ---- Build what's missing or out of date: everything on screen now, then the margin over a few frames ----
-    const state = Terrain3D.state();
+    const state = this.spec.state();
+    const world = this.spec.world;
+    const T = world.tiles;
     // Rock off the screen's edge still shows: its sides run back toward the middle of the view (a
     // point 720 back is drawn at 0.66 of its distance from the eye's line).
     const pad = 0.65;
     const want = (x0: number, x1: number, y0: number, y1: number) => ({
-      i0: Math.max(TILE_I0, Math.floor(x0 / TILE)),
-      i1: Math.min(TILE_I1, Math.floor(x1 / TILE)),
-      j0: Math.max(TILE_J0, Math.floor(y0 / TILE)),
-      j1: Math.min(TILE_J1, Math.floor(y1 / TILE)),
+      i0: Math.max(T.i0, Math.floor(x0 / TILE)),
+      i1: Math.min(T.i1, Math.floor(x1 / TILE)),
+      j0: Math.max(T.j0, Math.floor(y0 / TILE)),
+      j1: Math.min(T.j1, Math.floor(y1 / TILE)),
     });
     const now = want(cx - viewW * 0.55, cx + viewW * 0.55, cy - viewH * 0.55, cy + viewH * 0.55);
     const near = want(cx - viewW * (0.5 + pad) - 500, cx + viewW * (0.5 + pad) + 500, cy - viewH * (0.5 + pad) - 300, cy + viewH * (0.5 + pad) + 300);
@@ -407,10 +464,10 @@ export class Terrain3D {
     if (++this.frames % 240 === 0) this.trim(cx);
     for (const job of jobs) {
       if (!job.must && performance.now() - t0 > 6) break;
-      if (job.lip) this.lips.set(job.i, this.upload(buildLip(job.i), state, this.lips.get(job.i)));
+      if (job.lip) this.lips.set(job.i, this.upload(buildLip(job.i, world), state, this.lips.get(job.i)));
       else {
         const key = `${job.i},${job.j}`;
-        this.tiles.set(key, this.upload(buildTile(job.i, job.j), state, this.tiles.get(key)));
+        this.tiles.set(key, this.upload(buildTile(job.i, job.j, world), state, this.tiles.get(key)));
       }
     }
 
@@ -429,7 +486,9 @@ export class Terrain3D {
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     gl.useProgram(this.prog);
-    const v = view3d(cx, cy, zoom, cssW, cssH, tiltFor(cy, true));
+    const v = view3d(cx, cy, zoom, cssW, cssH, tiltFor(cy, this.spec.tilt));
+    const fog = this.spec.selfLit;
+    gl.uniform4f(this.u.uFog, fog ? 1 : 0, fog?.[0] ?? 0, fog?.[1] ?? 0, fog?.[2] ?? 0);
     gl.uniformMatrix4fv(this.u.uProj, false, v.P);
     gl.uniform3f(this.u.uEye, v.eye[0], v.eye[1], v.eye[2]);
     // Nearest first, so the depth test throws away most of what's behind.
@@ -449,6 +508,10 @@ export class Terrain3D {
     const half = viewW * 0.5 * 1.55 + 200;
     this.drawProps(time, v.P, v.eye, cx - half, cx + half);
     gl.bindVertexArray(null);
+    if (!this.tex) {
+      this.tex = new Texture({ source: new CanvasSource({ resource: this.canvas }) });
+      this.sprite.texture = this.tex;
+    }
     this.tex.source.update();
     this.sprite.position.set(cx - viewW / 2, cy - viewH / 2);
     this.sprite.width = viewW;

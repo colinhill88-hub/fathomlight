@@ -9,6 +9,40 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
 - Narrowed and dimmed Kestrel's Europa swim beam and tapered it back to the helmet lens. The ocean plane fades into Jupiter's sky near the horizon.
 - The first launch and later trips out play a short clay-style film of the intro child flying a toy Petrel from the bathtub to Europa. Skip and the existing canvas fallback are available.
 
+### Europa's terrain in 3D (Colin, Dec 5, 2026: "start on europa now"; branch `claude/terrain3d-europa`)
+
+- **The same builder, per world:** `terrainMesh.ts` now takes a `TerrainWorld` (its collision, ground line, colours, cut-face colour, tiles, and whether it has back walls). `EARTH_TERRAIN` is what Earth already had. `EUROPA_TERRAIN` is built from `europaRock`: Europa's collision (`europaSolid`) without the song seals and the floes, and nothing above the ice's top.
+- **What it looks like:**
+  - the ice shelf has a cut face that is pale grey-blue at its underside and darkens deeper into the ice (never cyan). Its underside runs back into the screen;
+  - the thin ice over the plume fields is a slab with a pale top;
+  - the seabed is dark basalt, with rime on its flats.
+- **No back walls on Europa:** its hollows open onto the 3D background's own ice and seabed behind.
+- **Lighting:** Europa has no 2D lighting pass, so the terrain lights itself there. It uses the same soft overhead light, a little darker with depth, and its far sides fade into the sea's dark. The lamp and the glows are additive layers drawn over it, as before.
+- **On the seabed:** 3D props from the Europa and deep kits, by zone:
+  - rime rocks, ice boulders, ice shards and frost flowers under the shelf and in the floe field;
+  - tube worms and basalt in the abyss;
+  - ice crystals in the caverns;
+  - basalt and tube worms in the plume fields.
+- **Removed in 3D:** the painted ice fill, its edge and cracks, the snow on the thin ice, and the painted seabed and its rime rim.
+- **Kept in 2D:** the icicles, floes, waterlines, skylight cracks, brine pools, the plumes, the caverns' scenery and everything else.
+- **Progress:** when the crest breaks the skylight, its tiles are rebuilt.
+- **A fix that matters on both worlds:** Europa's scene is built before Pixi's renderer starts, and a texture of the 3D canvas made that early never showed its pixels. The texture is now made on the first draw. Earth was checked again afterwards.
+- **Seam test:** now covers Europa too, with the skylight whole and broken. It checks `europaRock` against `europaSolid` outside the seals and floes. It now runs 2.54 million samples over 155 tiles with edges; 5 samples in sub-grid notches are smoothed over.
+- **Switch:** `?terrain3d=off` turns off both worlds' 3D terrain.
+- **Saves:** nothing new is stored.
+- **Checked:** typecheck, build, the progression test and the seam test. In the browser:
+  - the hab, the icicle forest, the passage under the wall, the floe field, the caverns and the plume fields;
+  - Earth's coral garden again (`?bench&scene=0`), with no console errors.
+- **Not checked:**
+  - the abyss (the black water hides everything there unless you have the gland);
+  - the skylight breaking in a real playthrough;
+  - the frame rate on Colin's PC;
+  - phones.
+- **Rough edges:**
+  - no icicles or stalactites in 3D under the ice (the 2D icicles stay);
+  - the floes are still 2D;
+  - the rime on the seabed reads a little bright in the passage.
+
 ### Earth's terrain in 3D (Colin, Dec 4, 2026; branch `claude/terrain3d-earth`)
 
 - **Colin asked** for all of Earth's terrain in 3D in one pass, open to camera changes if they make gameplay better. His four questions were answered as recommended:
@@ -41,8 +75,7 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
   - the tunnels opening in a real playthrough (the rebuild was only reasoned through, not seen).
 - **Known rough edges:**
   - the cut face is a plain dark section with faint strata;
-  - large rock faces show their facets in the trench;
-  - Europa's terrain is still 2D.
+  - large rock faces show their facets in the trench.
 
 ### A real 3D background for the first two biomes (Colin, Dec 4, 2026)
 

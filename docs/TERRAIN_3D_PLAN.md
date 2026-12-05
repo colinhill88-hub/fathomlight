@@ -74,9 +74,15 @@ Where it differs from the plan above:
 - **Ground props:** coral and the like stand on the terrain, drawn in the terrain's own pass, because the backdrop is composited behind the lit layer and couldn't overlap it.
 - **The switch** is `?terrain3d=off` (or `?scenery3d=off`).
 
+Phase 4 (Europa) followed on Dec 5, 2026, on `claude/terrain3d-europa`. The builder takes a `TerrainWorld`, and Europa's is `EUROPA_TERRAIN`, built from `europaRock`. It differs from the plan in three ways:
+
+- there are no back walls (the 3D background's ice shows behind);
+- the floes and the icicles stay 2D;
+- the terrain lights itself, because Europa has no lighting pass.
+
 Still to do:
 
-- phase 4 (Europa);
+- 3D floes and icicles on Europa;
 - phase 5 (one GL context, workers, LOD);
 - a richer cut face.
 

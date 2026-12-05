@@ -1,3 +1,4 @@
+import { ABYSS, ceilY, EUROPA_W, floorY, OPEN, PLUME_FIELD } from './europaTerrain';
 import { groundY, rockSolid, WORLD_H, WORLD_W, WORLD_X0 } from './terrain';
 
 /**
@@ -130,14 +131,107 @@ function biome(x: number): [RGB, RGB] {
   const mix = (a: RGB, b: RGB): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   return [mix(r0, next[1]), mix(f0, next[2])];
 }
-// Blend from the previous biome too (x just after a boundary).
-function material(x: number): [RGB, RGB] {
-  return biome(x);
+const mixRGB = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/**
+ * A world's terrain, for building: what is solid, where its seabed is (for the lip and what stands
+ * on it), its colours, and whether its hollows get back walls.
+ */
+export interface TerrainWorld {
+  id: 'earth' | 'europa';
+  solid: (x: number, y: number) => boolean;
+  /** The seabed line (world y) at x. */
+  ground: (x: number) => number;
+  /** The colours of rock (walls, ceilings) and of floor (what faces up) at a point. */
+  material: (x: number, y: number) => [RGB, RGB];
+  /** The colour of the cut face (the cross-section at the playfield). */
+  cutColour: (x: number, y: number) => RGB;
+  /** Close the hollows (water with rock above it) behind the playfield. */
+  backWalls: boolean;
+  x0: number;
+  x1: number;
+  /** Which tiles exist (tile indices). */
+  tiles: { i0: number; i1: number; j0: number; j1: number };
 }
 
+export const EARTH_TERRAIN: TerrainWorld = {
+  id: 'earth',
+  solid: rockSolid,
+  ground: gy,
+  material: (x) => biome(x),
+  cutColour: (x, y) => {
+    const [rock] = biome(x);
+    // Strata: faint bands, broken up.
+    const band = 0.92 + 0.08 * Math.sin(y * 0.045 + fbm(x * 0.004, y * 0.004) * 6);
+    const k = 0.78 * band * (0.92 + 0.16 * fbm(x * 0.017, y * 0.017));
+    return [rock[0] * k, rock[1] * k, rock[2] * k];
+  },
+  backWalls: true,
+  x0: WORLD_X0,
+  x1: WORLD_W,
+  tiles: { i0: TILE_I0, i1: TILE_I1, j0: TILE_J0, j1: TILE_J1 },
+};
+
+// ---- Europa (Colin, Dec 4, 2026: "start on europa now") ----
+
+/** The top of Europa's ice: kilometres up, except the thin, snowy ice over the plume fields. */
+const iceTop = (x: number) => (x > PLUME_FIELD.x0 - 60 ? -70 + Math.sin(x * 0.013) * 8 : -3000);
+const euCeil = (x: number) => ceilY(Math.max(0, Math.min(EUROPA_W, x)));
+const euFloor = (x: number) => floorY(Math.max(0, Math.min(EUROPA_W, x)));
+
+/** Europa's ice and rock: europaSolid without the song seals and the floes (drawn on their own), and nothing above the ice's top. */
+export function europaRock(x: number, y: number): boolean {
+  if (y < iceTop(x)) return false;
+  if (x < 60 || x > EUROPA_W - 60 || x > PLUME_FIELD.x1 + 40) return true;
+  const c = ceilY(x);
+  if (c !== OPEN && y < c) return true;
+  return y > floorY(x);
+}
+
+/** Is this point (in or by the solid) ice, rather than the seabed's rock? */
+function isIce(x: number, y: number): boolean {
+  const c = euCeil(x);
+  const f = euFloor(x);
+  if (c === OPEN) return y < 0;
+  return y < (c + f) / 2;
+}
+
+// Pale grey-blue ice (never cyan: that's the Choir's) and dark basalt with rime on its flats.
+const ICE_WALL: RGB = [0.27, 0.42, 0.53];
+const ICE_TOP: RGB = [0.82, 0.88, 0.92];
+const ICE_DARK: RGB = [0.04, 0.09, 0.14];
+const BASALT: RGB = [0.17, 0.21, 0.25];
+const RIME: RGB = [0.36, 0.44, 0.5];
+const BASALT_DARK: RGB = [0.07, 0.09, 0.11];
+
+export const EUROPA_TERRAIN: TerrainWorld = {
+  id: 'europa',
+  solid: europaRock,
+  ground: euFloor,
+  material: (x, y) => (isIce(x, y) ? [ICE_WALL, ICE_TOP] : [BASALT, RIME]),
+  cutColour: (x, y) => {
+    const n = 0.9 + 0.2 * fbm(x * 0.015, y * 0.015);
+    if (isIce(x, y)) {
+      // Clear at the underside, darker deeper into the ice, as the painted ice was.
+      const c = euCeil(x);
+      const into = c === OPEN ? 400 : c - y;
+      const band = 0.94 + 0.06 * Math.sin(y * 0.03 + fbm(x * 0.003, y * 0.003) * 5);
+      return mixRGB(ICE_WALL, ICE_DARK, smooth(into / 380)).map((v) => v * n * band) as RGB;
+    }
+    const into = y - euFloor(x);
+    const band = 0.9 + 0.1 * Math.sin(y * 0.05 + fbm(x * 0.004, y * 0.004) * 6);
+    return mixRGB([0.15, 0.19, 0.23], BASALT_DARK, smooth(into / 320)).map((v) => v * n * band) as RGB;
+  },
+  // Its hollows open into the 3D background's own ice and seabed behind.
+  backWalls: false,
+  x0: 0,
+  x1: EUROPA_W,
+  tiles: { i0: -1, i1: Math.floor((EUROPA_W + 200) / TILE), j0: Math.floor(-3100 / TILE), j1: Math.floor((ABYSS.floor + 900) / TILE) },
+};
+
 /** Colour of rock at (x, y) whose surface faces up by `up` (-1..1). */
-function surfaceColour(x: number, y: number, up: number): RGB {
-  const [rock, floor] = material(x);
+function surfaceColour(world: TerrainWorld, x: number, y: number, up: number): RGB {
+  const [rock, floor] = world.material(x, y);
   const n = fbm(x * 0.006, y * 0.006);
   const f = smooth((up - 0.45) / 0.3) * (0.85 + 0.15 * n);
   const k = 0.9 + 0.2 * fbm(x * 0.021 + 3.1, y * 0.021);
@@ -169,7 +263,7 @@ class Builder {
 }
 
 /** The outward normal (into the water) at a point on the outline, from the rock around it. */
-function outlineNormal(x: number, y: number, fx: number, fy: number): [number, number] {
+function outlineNormal(world: TerrainWorld, x: number, y: number, fx: number, fy: number): [number, number] {
   let nx = 0;
   let ny = 0;
   for (const r of [7, 18, 34]) {
@@ -178,7 +272,7 @@ function outlineNormal(x: number, y: number, fx: number, fy: number): [number, n
       const a = (k / 12) * Math.PI * 2 + 0.13;
       const ux = Math.cos(a);
       const uy = Math.sin(a);
-      if (!rockSolid(x + ux * r, y + uy * r)) {
+      if (!world.solid(x + ux * r, y + uy * r)) {
         nx += ux * w;
         ny += uy * w;
       }
@@ -201,7 +295,7 @@ function lean(x: number, y: number, up: number, d: number): number {
  * One tile of the terrain: the cut face, the sides and the back walls in [x0, x0 + TILE) ×
  * [y0, y0 + TILE).
  */
-export function buildTile(ti: number, tj: number): TileMesh {
+export function buildTile(ti: number, tj: number, world: TerrainWorld = EARTH_TERRAIN): TileMesh {
   const x0 = ti * TILE;
   const y0 = tj * TILE;
   const NX = N + 2 * MARGIN + 1;
@@ -211,7 +305,7 @@ export function buildTile(ti: number, tj: number): TileMesh {
   const solid = new Uint8Array(NX * NY);
   for (let j = 0; j < NY; j++) {
     const y = sy(j);
-    for (let i = 0; i < NX; i++) solid[j * NX + i] = rockSolid(sx(i), y) ? 1 : 0;
+    for (let i = 0; i < NX; i++) solid[j * NX + i] = world.solid(sx(i), y) ? 1 : 0;
   }
   const S = (i: number, j: number) => solid[j * NX + i] === 1;
   const b = new Builder();
@@ -232,7 +326,7 @@ export function buildTile(ti: number, tj: number): TileMesh {
     for (let k = 0; k < 5; k++) {
       const mx = (ax + bx) / 2;
       const my = (ay + by) / 2;
-      if (rockSolid(mx, my)) [ax, ay] = [mx, my];
+      if (world.solid(mx, my)) [ax, ay] = [mx, my];
       else [bx, by] = [mx, my];
     }
     p = [(ax + bx) / 2, (ay + by) / 2];
@@ -246,9 +340,9 @@ export function buildTile(ti: number, tj: number): TileMesh {
     const key = `${p[0]},${p[1]}`;
     const hit = sideCache.get(key);
     if (hit) return hit;
-    const [nx, ny] = outlineNormal(p[0], p[1], fn[0], fn[1]);
+    const [nx, ny] = outlineNormal(world, p[0], p[1], fn[0], fn[1]);
     const up = -ny;
-    const c = surfaceColour(p[0], p[1], up);
+    const c = surfaceColour(world, p[0], p[1], up);
     const ids: number[] = [];
     for (const d of DEPTHS) {
       const o = lean(p[0], p[1], up, d);
@@ -283,14 +377,7 @@ export function buildTile(ti: number, tj: number): TileMesh {
       b.tri(C[k], C[k + 1], A[k + 1]);
     }
   };
-  const cutCol = (x: number, y: number): RGB => {
-    const [rock] = material(x);
-    // Strata: faint bands, broken up.
-    const band = 0.92 + 0.08 * Math.sin(y * 0.045 + fbm(x * 0.004, y * 0.004) * 6);
-    const k = 0.78 * band * (0.92 + 0.16 * fbm(x * 0.017, y * 0.017));
-    return [rock[0] * k, rock[1] * k, rock[2] * k];
-  };
-  const cutVert = (x: number, y: number) => b.vert(x, -y, 0, 0, 0, 1, cutCol(x, y), KIND_CUT);
+  const cutVert = (x: number, y: number) => b.vert(x, -y, 0, 0, 0, 1, world.cutColour(x, y), KIND_CUT);
 
   for (let j = ABOVE; j < ABOVE + N; j++) {
     let run = -1;
@@ -358,6 +445,7 @@ export function buildTile(ti: number, tj: number): TileMesh {
   }
 
   // ---- Back walls: where the water has rock above it ----
+  if (!world.backWalls) return b.done();
   const roof = new Float32Array(NX * NY);
   for (let i = 0; i < NX; i++) {
     let last = -1e9;
@@ -412,7 +500,7 @@ export function buildTile(ti: number, tj: number): TileMesh {
     nx /= l;
     ny /= l;
     nz /= l;
-    const [rock] = material(x);
+    const [rock] = world.material(x, y);
     const k = 0.72 * (0.85 + 0.3 * fbm(x * 0.02 + 9.1, y * 0.02));
     backIds[at] = b.vert(x, -y, z, nx, ny, nz, [rock[0] * k, rock[1] * k, rock[2] * k], KIND_BACK);
     return backIds[at];
@@ -442,7 +530,8 @@ export function buildTile(ti: number, tj: number): TileMesh {
  * The world y of the top of the ground at x, a distance d behind the playfield (on open floor: the
  * side that the ground line becomes), for standing things on it.
  */
-export function floorTop(x: number, d: number): number {
+export function floorTop(x: number, d: number, world: TerrainWorld = EARTH_TERRAIN): number {
+  const gy = world.ground;
   const g = gy(x);
   const slope = (gy(x + 12) - gy(x - 12)) / 24;
   const up = 1 / Math.hypot(1, slope);
@@ -450,22 +539,24 @@ export function floorTop(x: number, d: number): number {
 }
 
 /** 1 where the seabed at x is open floor (rock under it, open water above, not a cliff). */
-export function openFloor(x: number): number {
-  if (x < WORLD_X0 + 20 || x > WORLD_W - 20) return 0;
+export function openFloor(x: number, world: TerrainWorld = EARTH_TERRAIN): number {
+  if (x < world.x0 + 20 || x > world.x1 - 20) return 0;
+  const gy = world.ground;
   const g = gy(x);
-  if (!rockSolid(x, g + 6)) return 0;
-  for (const up of [40, 140, 300]) if (rockSolid(x, g - up)) return 0;
+  if (!world.solid(x, g + 6)) return 0;
+  for (const up of [40, 140, 300]) if (world.solid(x, g - up)) return 0;
   const slope = Math.abs(gy(x + 24) - gy(x - 24)) / 48;
   return 1 - smooth((slope - 0.6) / 0.9);
 }
 
 /** The lip of the seabed for x in [ti·TILE, (ti + 1)·TILE]. */
-export function buildLip(ti: number): TileMesh {
+export function buildLip(ti: number, world: TerrainWorld = EARTH_TERRAIN): TileMesh {
+  const gy = world.ground;
   const x0 = ti * TILE;
   const W = 6;
   const cols = N + 1;
   const raw = new Float32Array(cols + 2 * W + 2);
-  for (let k = 0; k < raw.length; k++) raw[k] = openFloor(x0 + (k - W - 1) * CELL);
+  for (let k = 0; k < raw.length; k++) raw[k] = openFloor(x0 + (k - W - 1) * CELL, world);
   // Each column: the profile from the ground line forward, over the edge and down the front.
   const PROF: [number, number][] = [[0, 0], [0.38, 2], [0.66, 7], [0.85, 15], [0.96, 26], [1, 40]];
   const columns: { x: number; pts: [number, number, number][]; w: number }[] = [];
@@ -483,7 +574,7 @@ export function buildLip(ti: number): TileMesh {
     // Down the front only as far as the rock goes (never in front of a cave under the floor).
     let bot = g + 420;
     for (let y = g + 8; y < g + 420; y += 8) {
-      if (!rockSolid(x, y)) {
+      if (!world.solid(x, y)) {
         bot = y - 6;
         break;
       }
@@ -524,8 +615,8 @@ export function buildLip(ti: number): TileMesh {
       const l = Math.hypot(nx, ny, nz) || 1;
       const g = -y;
       const front = smooth((k - 3.5) / 2.5);
-      const c0 = surfaceColour(x, g, 1);
-      const [rock] = material(x);
+      const c0 = surfaceColour(world, x, g, 1);
+      const [rock] = world.material(x, g);
       const k2 = 0.85 + 0.15 * fbm(x * 0.03, k * 0.7);
       const cc: RGB = [
         (c0[0] + (rock[0] * 0.8 - c0[0]) * front) * k2,
