@@ -4,6 +4,26 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Terrain seams, sea fans, Europa's pools and pillars in 3D, and the base's character (Colin, Dec 5, 2026; branch `claude/terrain-europa-polish`)
+
+Colin: "some of the terrain shapes aren't fitting seamlessly with the background now", "the kelp fans look very plastic-y", the painted Europa pieces "should be 3d", and the 3D base is "a little too uniform looking and loses some of the character in the previous outside art images".
+
+- **Earth's terrain in an oblique view** (`src/scene/terrain3d.ts`, `src/world/terrainMesh.ts`). What's behind the playfield now shows straight above where it is, raised with its depth, never off to the side. That fixes the flat planks running out sideways from rock tops.
+  - Walls and ceilings rise only as far as their own rock goes (`TileMesh.rise`, `riseOf`), so nothing shows past the outline over open water, even at a corner under an overhang. Checked with the collision outline drawn over the game at x 8424.
+  - The props rise the same way (`uShear`).
+- **Cave back walls:** blurred wider across, and faded by how roofed they are. They no longer end in an upright edge under an overhang's tip (checked at x 5650).
+- **Sea fans:** the terrain's fans are an open net of branches, thicker near the base, with polyp specks and a little light through them (`PROP_FRAG`, `uFan`).
+- **Europa's brine pools and glyph pillars in 3D** (`src/scene/europaFeatures3d.ts`, drawn with Europa's terrain):
+  - A pool is a glassy oval of brine lying in its hollow, with slow ripples and a sheen. It fades at its rim, and its section at the playfield darkens toward the bottom.
+  - Each glyph is a faceted ice pillar with four rings cut round it, standing or hanging.
+  - The painted pools and pillars step aside. The glyphs' cyan and violet glow stays.
+- **The 3D base's character** (`src/scene/base3d.ts`, `src/world/baseMesh.ts`), from the paintings:
+  - staggered riveted plates, each its own shade of mottled steel;
+  - rust weeping down from seams and rivets, grime low down, and darker toward the hull's edges so the fronts read rounded;
+  - rime along the top, tarnished brass and a metal sheen;
+  - the hab's nameplate lettered "PETREL · HAB." as painted.
+- **Tested:** type check, build, progression and seam tests. In the browser with saving blocked: Earth at x 8424, 9300, 11200 and 5650 and the reef's fans, Europa's pools at x 2150 and 3700, the hanging glyph at 4500, and the base outside with four test pieces. **Not tested:** inside the base after the weathering change (only the outside shader changed), and on Colin's PC.
+
 ### Earth's 3D terrain: the collision lines up, and no floating grass (Colin, Dec 5, 2026; branch `claude/terrain3d-earth-fixes`)
 
 - **What Colin said:** "check the terrain on earth. I think the collision doesn't line up with the character. also some of the grass is floating".

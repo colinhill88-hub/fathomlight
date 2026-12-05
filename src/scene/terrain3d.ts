@@ -4,7 +4,8 @@ import { ceilY, OPEN, SKYLIGHT } from '../world/europaTerrain';
 import { cleft, hidden, seam } from '../world/terrain';
 import { buildLip, buildTile, EARTH_TERRAIN, EUROPA_TERRAIN, floorTop, openFloor, TILE, type TerrainWorld, type TileMesh } from '../world/terrainMesh';
 import { kitUrl, loadKit, meshVao, PROP_VERT, SPECS, type MeshData, type PropName } from './backdrop3d';
-import { tiltFor, view3d } from './view3d';
+import { buildEuropaFeatures } from './europaFeatures3d';
+import { EYE_D, tiltFor, view3d } from './view3d';
 
 /**
  * The terrain in 3D: Earth's (Colin, Dec 4, 2026: "I want to do all earth's terrain in one big pass"),
@@ -32,44 +33,39 @@ precision highp float;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNorm;
 layout(location = 2) in vec4 aCol;
-layout(location = 3) in vec2 aFront;
+layout(location = 3) in vec3 aRise;
 uniform mat4 uProj;
 uniform vec3 uEye;
+// 0: plain perspective. Otherwise the rise per unit of depth of the oblique view below.
 uniform float uHold;
 out vec3 vWorld;
 out vec3 vN;
 out vec4 vCol;
-// How far (world units on the playfield) a wall's or a ceiling's side may show outside its outline.
-const float BEVEL = 7.0;
 void main() {
   vec3 p = aPos;
   float kind = floor(aCol.a + 0.5);
-  if (uHold > 0.5 && kind == 0.0 && p.z < -0.5) {
-    // A side seen from in front of its outline shows past it, in perspective, over water the diver
-    // can swim in (Colin, Dec 5, 2026: "the collision doesn't line up with the character"). Walls
-    // and ceilings are pulled in so they show at most BEVEL past the outline; floors keep their
-    // tops, which read as the ground behind Kestrel's feet.
-    // Kept within BEVEL of where it starts, every way: at a corner a side receding into the rock
-    // can still show past the next face along.
-    vec2 n = normalize(aNorm.xy + vec2(1e-6, 0.0));
-    // (Up to the steepest slope props stand on, openFloor's, it stays ground: props stay rooted.)
-    float wall = 1.0 - smoothstep(0.35, 0.62, n.y);
-    float k = uEye.z / (uEye.z - p.z);
-    vec2 seen = uEye.xy + (p.xy - uEye.xy) * k;
-    vec2 off = seen - aFront;
-    float len = length(off);
-    if (len > BEVEL && wall > 0.0) {
-      vec2 held = mix(seen, aFront + off * (BEVEL / len), wall);
-      p.xy = uEye.xy + (held - uEye.xy) / k;
-    }
+  float d = -p.z;
+  if (uHold > 0.0 && d > 0.0) {
+    // An oblique view: what lies d behind the playfield shows straight above where it is, raised by
+    // uHold * d, never off to the side. In perspective a wall's side showed past its outline over
+    // water the diver can swim in (Colin, Dec 5, 2026: "the collision doesn't line up with the
+    // character"), and holding it there left a rock's top running out sideways as a flat plank
+    // ("some of the terrain shapes aren't fitting seamlessly with the background now"). Here a
+    // ceiling's side goes up into its own rock, a wall's side up along the wall, and a floor's top
+    // shows behind the ground line as the seabed running back. The depth stays as it is, for the
+    // depth test. Back walls rise no more than at 250 (their depth inside a cave), so they stay
+    // over their cave's water.
+    float dd = kind == 2.0 ? min(d, 250.0) : d;
+    // Sides: the way each rises and how far at most (terrainMesh.ts riseOf), so walls and ceilings
+    // stay inside their own rock, behind the cut face.
+    vec2 rise = aRise.xy * (uHold * dd);
+    float len = length(rise);
+    if (len > aRise.z) rise *= aRise.z / len;
+    vec2 q = p.xy + rise;
+    float k = uEye.z / (uEye.z + d);
+    p.xy = uEye.xy + (q - uEye.xy) / k;
   }
-  if (uHold > 0.5 && kind == 2.0) {
-    // A cave's back wall shows right where its water is, as a backdrop would: deep behind the
-    // playfield, in perspective it slid out past the cave's mouth into open water.
-    float k = uEye.z / (uEye.z - p.z);
-    p.xy = uEye.xy + (p.xy - uEye.xy) / k;
-  }
-  vWorld = p;
+  vWorld = aPos;
   vN = aNorm;
   vCol = aCol;
   gl_Position = uProj * vec4(p - uEye, 1.0);
@@ -84,6 +80,8 @@ in vec4 vCol;
 out vec4 fragColor;
 // x: 1 where the scene has no lighting pass of its own (Europa); yzw: the colour far water fades to.
 uniform vec4 uFog;
+uniform vec3 uEye;
+uniform float uTime;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -110,7 +108,8 @@ void main() {
   float hy = noise((uv + vec2(0.0, e)) * 0.09) - noise((uv - vec2(0.0, e)) * 0.09);
   vec3 T = abs(N.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N));
   vec3 B = cross(N, T);
-  if (kind != 1.0) N = normalize(N - (T * hx + B * hy) * 1.6);
+  if (kind == 0.0 || kind == 2.0 || kind == 3.0) N = normalize(N - (T * hx + B * hy) * 1.6);
+  if (kind == 6.0) N = normalize(N - (T * hx + B * hy) * 0.35);
 
   vec3 alb = vCol.rgb * (0.84 + 0.3 * grain);
   // Light from above and a little in front, so tops are bright, ceilings dark and the form reads.
@@ -120,6 +119,26 @@ void main() {
   float shade = 0.48 + 0.64 * wrap;
   if (kind == 1.0) shade = 0.86;
   vec3 col = alb * shade;
+  vec3 V = normalize(uEye - vWorld);
+  if (kind == 4.0) {
+    // Brine (europaFeatures3d.ts): heavy, glassy water lying in its hollow. Slow ripples, and the
+    // light above caught in it, more at a grazing look.
+    vec2 rp = vWorld.xz * 0.045 + vec2(uTime * 0.05, uTime * 0.03);
+    vec3 n = normalize(vec3((noise(rp) - 0.5) * 0.25, 1.0, (noise(rp + 3.7) - 0.5) * 0.25));
+    float fres = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0);
+    float glint = pow(clamp(dot(reflect(-V, n), L), 0.0, 1.0), 24.0);
+    col = vCol.rgb * 0.7 + vec3(0.62, 0.72, 0.78) * (0.07 + 0.42 * fres) + vec3(0.85, 0.9, 0.92) * glint * 0.5;
+  }
+  if (kind == 5.0) {
+    // The pool's section: clearer near its surface, dense and dark below (a halocline; the colours
+    // are set top and bottom), with a little cloudiness.
+    col = vCol.rgb * (0.88 + 0.24 * grain);
+  }
+  if (kind == 6.0) {
+    // Ice: lit through at the edges, a little cold light held inside.
+    float rim = pow(1.0 - abs(dot(N, V)), 2.0);
+    col = alb * (0.55 + 0.5 * wrap) + vec3(0.7, 0.8, 0.86) * rim * 0.45;
+  }
   // Further back is darker (less of the light reaches in); the back walls fade out with distance.
   float dist = max(0.0, -vWorld.z);
   col *= mix(1.0, 0.42, smoothstep(0.0, 1300.0, dist));
@@ -129,7 +148,11 @@ void main() {
     col = mix(col, uFog.yzw, 0.55 * smoothstep(60.0, 900.0, dist));
   }
   float a = 1.0;
-  if (kind == 2.0) a = 1.0 - smoothstep(900.0, 1580.0, dist);
+  // A cave's back wall fades out over the whole of its soft edge (how roofed it is, terrainMesh.ts),
+  // not just where it falls back: that left a hard upright edge against open water.
+  if (kind == 2.0) a = smoothstep(0.12, 0.9, clamp((vCol.a - 2.0) / 0.45, 0.0, 1.0));
+  // A brine pool's surface fades at its rim the same way (europaFeatures3d.ts).
+  if (kind == 4.0) a = smoothstep(0.0, 1.0, clamp((vCol.a - 4.0) / 0.45, 0.0, 1.0));
   if (a <= 0.003) discard;
   fragColor = vec4(col * a, a);}
 `;
@@ -141,14 +164,65 @@ in vec3 vWorld;
 in vec3 vN;
 in vec4 vCol;
 in vec3 vTint;
+in vec3 vLocal;
 out vec4 fragColor;
+// 1 for the sea fans: a gorgonian's open net of branches, not a solid sheet (Colin, Dec 5, 2026:
+// "the kelp fans look very plastic-y").
+uniform float uFan;
+
+vec2 hash2(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+// The net: how far inside its hole a point is (0 on a branch), and the hole's own random value.
+vec2 net(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  float id = 0.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      vec2 h = hash2(i + g);
+      vec2 o = g + 0.15 + 0.7 * h - f;
+      float d = dot(o, o);
+      if (d < d1) { d2 = d1; d1 = d; id = h.x; }
+      else if (d < d2) d2 = d;
+    }
+  }
+  return vec2(sqrt(d2) - sqrt(d1), id);
+}
+
 void main() {
   vec3 N = normalize(vN);
   if (!gl_FrontFacing) N = -N;
   vec3 alb = pow(max(vCol.rgb, 0.0), vec3(1.0 / 2.2)) * vTint;
+  float glow = 0.0;
+  if (uFan > 0.5 && vLocal.y > 0.14) {
+    // Fan space: out from the holdfast, and around it (the sheet is a half disc, model units ~0.7).
+    vec2 c = vLocal.xy - vec2(0.0, 0.1);
+    float r = length(c);
+    float a = atan(c.x, c.y);
+    // Holes finer toward the rim, stretched along the branches, which run outward.
+    vec2 q = vec2(a * (5.0 + r * 9.0), r * 15.0);
+    vec2 h = net(q);
+    // Thicker branches near the base, the main ones thicker still; open holes everywhere else.
+    float main = smoothstep(0.75, 0.97, abs(sin(a * 4.5 + sin(r * 6.0) * 0.4)));
+    float w = mix(0.1, 0.24, smoothstep(0.55, 0.12, r)) + main * 0.14;
+    if (h.x > w && r > 0.11) discard;
+    float onBranch = 1.0 - smoothstep(0.0, w, h.x);
+    // Darker, browner deep in; the rim and the polyps brighter.
+    alb *= mix(0.62, 1.1, smoothstep(0.1, 0.6, r)) * (0.85 + 0.3 * h.y);
+    alb = mix(alb, alb * vec3(1.2, 0.9, 0.75), 0.35 * main);
+    float polyp = step(0.82, fract(h.y * 37.0)) * onBranch;
+    alb = mix(alb, vec3(1.0, 0.86, 0.66), 0.35 * polyp);
+    // Light through it: the thin net glows a little where the light comes from behind.
+    glow = 0.22 * (0.6 + 0.4 * onBranch);
+  }
   vec3 L = normalize(vec3(0.25, 1.0, 0.55));
   float wrap = clamp((dot(N, L) + 0.4) / 1.4, 0.0, 1.0);
-  vec3 col = alb * (0.5 + 0.62 * wrap);
+  vec3 col = alb * (0.5 + 0.62 * wrap + glow);
   col *= mix(1.0, 0.42, smoothstep(0.0, 1300.0, max(0.0, -vWorld.z)));
   fragColor = vec4(col, 1.0);
 }
@@ -187,6 +261,14 @@ const EUROPA_GROWTH: Growth = [
   [17900, 110, [['rock_basalt', 3], ['rime_rock', 2], ['tube_worms', 2], ['frost_flowers', 1]]],
 ];
 
+/**
+ * The rise per unit of depth of the oblique view (VERT): about what perspective showed with the
+ * camera's tilt (a floor 720 back about 90 units up), and a little where there is no tilt.
+ */
+function holdShear(tiltH: number): number {
+  return 0.05 + (0.5 * tiltH) / EYE_D;
+}
+
 /** One world's 3D terrain. */
 export interface Terrain3DSpec {
   world: TerrainWorld;
@@ -201,6 +283,8 @@ export interface Terrain3DSpec {
   selfLit: [number, number, number] | null;
   /** Hold walls and ceilings to their outline on screen (in the vertex shader), so the rock shows where the collision is. */
   holdSides: boolean;
+  /** Pieces that aren't rock, built once and drawn with it (Europa's brine pools and glyph pillars). */
+  extras?: () => TileMesh;
 }
 
 export const EARTH_TERRAIN3D: Terrain3DSpec = {
@@ -222,6 +306,7 @@ export const EUROPA_TERRAIN3D: Terrain3DSpec = {
   selfLit: [0.03, 0.07, 0.11],
   // (The ice shelf's underside running back into the screen is Europa's look; not asked to change.)
   holdSides: false,
+  extras: buildEuropaFeatures,
 };
 
 interface PropGpu {
@@ -304,7 +389,7 @@ export class Terrain3D {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Terrain3D link: ${gl.getProgramInfoLog(p)}`);
     this.prog = p;
-    for (const n of ['uProj', 'uEye', 'uFog', 'uHold']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uProj', 'uEye', 'uFog', 'uHold', 'uTime']) this.u[n] = gl.getUniformLocation(p, n);
     this.sprite = new Sprite(Texture.EMPTY);
     this.sprite.label = 'terrain3d';
     this.view.addChild(this.sprite);
@@ -314,9 +399,10 @@ export class Terrain3D {
     gl.linkProgram(pp);
     if (!gl.getProgramParameter(pp, gl.LINK_STATUS)) throw new Error(`Terrain3D props link: ${gl.getProgramInfoLog(pp)}`);
     this.propProg = pp;
-    for (const n of ['uProj', 'uEye', 'uTime', 'uKind', 'uSway', 'uHeight']) this.pu[n] = gl.getUniformLocation(pp, n);
+    for (const n of ['uProj', 'uEye', 'uTime', 'uKind', 'uSway', 'uHeight', 'uShear', 'uFan']) this.pu[n] = gl.getUniformLocation(pp, n);
   }
 
+  private extras: Gpu | null = null;
   private readonly propProg: WebGLProgram;
   private readonly pu: Record<string, WebGLUniformLocation | null> = {};
   private props: PropGpu[] = [];
@@ -398,10 +484,11 @@ export class Terrain3D {
     }
   }
 
-  private drawProps(time: number, P: Float32Array, eye: [number, number, number], x0: number, x1: number): void {
+  private drawProps(time: number, P: Float32Array, eye: [number, number, number], x0: number, x1: number, shear: number): void {
     if (!this.props.length) return;
     const gl = this.gl;
     gl.useProgram(this.propProg);
+    gl.uniform1f(this.pu.uShear, shear);
     gl.uniformMatrix4fv(this.pu.uProj, false, P);
     gl.uniform3f(this.pu.uEye, eye[0], eye[1], eye[2]);
     gl.uniform1f(this.pu.uTime, time);
@@ -422,6 +509,7 @@ export class Terrain3D {
       gl.bindBuffer(gl.ARRAY_BUFFER, p.inst);
       gl.bufferData(gl.ARRAY_BUFFER, p.data.subarray(lo * 12, end * 12), gl.STREAM_DRAW);
       gl.uniform1f(this.pu.uKind, spec.kind);
+      gl.uniform1f(this.pu.uFan, p.name === 'sea_fan' ? 1 : 0);
       gl.uniform1f(this.pu.uSway, spec.sway);
       gl.uniform1f(this.pu.uHeight, p.height);
       gl.bindVertexArray(p.vao);
@@ -446,7 +534,7 @@ export class Terrain3D {
     attr(0, m.pos, 3);
     attr(1, m.norm, 3);
     attr(2, m.col, 4);
-    attr(3, m.front, 2);
+    attr(3, m.rise, 3);
     const ib = gl.createBuffer()!;
     bufs.push(ib);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
@@ -525,7 +613,9 @@ export class Terrain3D {
     const v = view3d(cx, cy, zoom, cssW, cssH, tiltFor(cy, this.spec.tilt));
     const fog = this.spec.selfLit;
     gl.uniform4f(this.u.uFog, fog ? 1 : 0, fog?.[0] ?? 0, fog?.[1] ?? 0, fog?.[2] ?? 0);
-    gl.uniform1f(this.u.uHold, this.spec.holdSides ? 1 : 0);
+    const shear = this.spec.holdSides ? holdShear(tiltFor(cy, this.spec.tilt)) : 0;
+    gl.uniform1f(this.u.uHold, shear);
+    gl.uniform1f(this.u.uTime, time);
     gl.uniformMatrix4fv(this.u.uProj, false, v.P);
     gl.uniform3f(this.u.uEye, v.eye[0], v.eye[1], v.eye[2]);
     // Nearest first, so the depth test throws away most of what's behind.
@@ -542,8 +632,17 @@ export class Terrain3D {
         gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0);
       }
     }
+    if (this.spec.extras && !this.extras) this.extras = this.upload(this.spec.extras(), '');
+    if (this.extras) {
+      // Blended (premultiplied): a pool's rim fades into the rock under it.
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(this.extras.vao);
+      gl.drawElements(gl.TRIANGLES, this.extras.count, gl.UNSIGNED_INT, 0);
+      gl.disable(gl.BLEND);
+    }
     const half = viewW * 0.5 * 1.55 + 200;
-    this.drawProps(time, v.P, v.eye, cx - half, cx + half);
+    this.drawProps(time, v.P, v.eye, cx - half, cx + half, shear);
     gl.bindVertexArray(null);
     if (!this.tex) {
       this.tex = new Texture({ source: new CanvasSource({ resource: this.canvas }) });

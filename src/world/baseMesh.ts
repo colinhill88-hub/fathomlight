@@ -48,6 +48,9 @@ export const ROOM3D: Record<RoomKind3D, { w: number; h: number; r: number; windo
   hab: { w: 3, h: 2, r: 0.5, windows: [['circle', 0.88, 0.95, 0.3], ['circle', 2.12, 0.95, 0.3]] },
 };
 
+/** The kinds' order in the hull's room tag (base3d.ts reads it). */
+export const ROOM_ORDER: RoomKind3D[] = ['hab', 'corridor', 'workshop', 'greenhouse', 'tankroom', 'moonpool'];
+
 export interface Room3D {
   kind: RoomKind3D;
   gx: number;
@@ -428,9 +431,17 @@ export function buildBase(layout: BaseLayout, kit: Map<string, KitMesh>, iceY: (
   for (const r of layout.rooms) {
     let b = back.get(r.kind);
     if (!b) back.set(r.kind, (b = new Geo()));
+    const from = out.count;
     room(r, layout, out, inn, b);
     const dress = kit.get(`dress_${r.kind}`);
     if (dress) placeKit(out, dress, r.gx, r.gy, K_KIT);
+    // The hull and its brass know their room (for the weathering and the nameplate, base3d.ts):
+    // u = gx + kind / 10 + 0.05, v = gy + 0.5. (Untagged vertices have v = 0.)
+    const tu = r.gx + ROOM_ORDER.indexOf(r.kind) / 10 + 0.05;
+    for (let i = from; i < out.count; i++) {
+      out.uv[i * 2] = tu;
+      out.uv[i * 2 + 1] = r.gy + 0.5;
+    }
     const d = ROOM3D[r.kind];
     // Frost where nothing sits on top.
     let open = true;

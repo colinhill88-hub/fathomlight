@@ -84,11 +84,20 @@ Fixes on Earth (Dec 5, 2026, on `claude/terrain3d-earth-fixes`):
 
 - **The sides lined up with the collision.** Colin said the collision didn't line up with the character. In perspective, a wall's or a ceiling's side behind the playfield showed past its outline, by up to about 100 px, over water the diver can swim in. Cave back walls did the same past their mouths.
   - Now the vertex shader holds wall and ceiling sides within 7 units of their outline on screen, in every direction. A side looking back from a corner could still show past the next face, so a pull along its own normal alone was not enough.
-  - Each side vertex carries its start on the outline (`TileMesh.front`) for this.
+  - Each side vertex carries its start on the outline (`TileMesh.front`) for this. (Replaced the same day by an oblique view: see below.)
   - Back walls show right where their cave's water is.
   - Ground up to openFloor's steepest slope keeps its receding top, so props stay rooted.
   - This is Earth only (`holdSides`). Europa's ice underside still runs back into the screen.
 - **Floating props:** `floorTop` now follows the mesh. It uses the same outline normal, lean taken at the same depth rings and blended linearly between them, and the ring followed sideways on slopes. Before, it read the lean's noise in between the rings. Checked against the mesh in 650 samples, the median difference is 0.3 units and 90% are within 1.8.
+
+Polish (Dec 5, 2026, on `claude/terrain-europa-polish`). Colin: "some of the terrain shapes aren't fitting seamlessly with the background now".
+
+- **An oblique view in place of the hold.** Holding the sides to their outline left a rock's top running out sideways as a flat plank. Now everything behind the playfield shows straight above where it is, raised in proportion to its depth (about 0.13 a unit with the tilt). There is no sideways shift at all.
+  - Each side vertex knows which way it rises and how far it may go (`TileMesh.rise`, replacing `front`). Walls and ceilings stop inside their own rock, so the cut face covers them. That matters at a corner where a ceiling meets a slanting wall.
+  - The props rise the same way (`uShear`).
+- **Cave back walls** no longer end in an upright edge under an overhang's tip. They are blurred 12 cells across and fade out by how roofed they are, not by depth.
+- **Sea fans:** the terrain's fans are an open net of branches now (`uFan` in the prop shader), not a solid sheet.
+- **Europa:** the brine pools and the glyph pillars are 3D, drawn with the terrain (`europaFeatures3d.ts`).
 
 Still to do:
 

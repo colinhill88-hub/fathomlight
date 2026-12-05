@@ -900,7 +900,8 @@ export class EuropaScene {
     GLYPHS.forEach((gl, i) => {
       const hang = gl.id === 'bell';
       const t = hang ? T.glyph_hang : T.glyph_stand;
-      if (!t) return;
+      // (In 3D, drawn with the terrain: europaFeatures3d.ts.)
+      if (!t || this.terrain3d) return;
       this.glyphArt[i].visible = false;
       const sp = sprite(t, 0.5, hang ? 0 : 1);
       sp.scale.set(140 / t.height);
@@ -1738,6 +1739,8 @@ export class EuropaScene {
         if (fy > top) pts.push(x, Math.max(top, Math.min(fy, top + 400)));
       }
       if (pts.length < 6) continue;
+      // In 3D (europaFeatures3d.ts), drawn with the terrain.
+      if (this.terrain3d) continue;
       if (A?.brine_pool) {
         paint(A.brine_pool, p.x, top - 6, p.w + 140, 0.14);
         continue;
@@ -1907,6 +1910,8 @@ export class EuropaScene {
       if (up) g.poly([gl.x - 30, gl.y - 60, gl.x + 30, gl.y - 60, gl.x + 16, gl.y + 50, gl.x - 16, gl.y + 50]).fill({ color: ICE, alpha: 0.95 });
       else g.poly([gl.x - 22, gl.y + 70, gl.x + 22, gl.y + 70, gl.x + 30, gl.y - 50, gl.x - 30, gl.y - 50]).fill({ color: ICE, alpha: 0.95 });
       g.poly(up ? [gl.x - 30, gl.y - 60, gl.x - 10, gl.y - 60, gl.x - 6, gl.y + 50, gl.x - 16, gl.y + 50] : [gl.x - 22, gl.y + 70, gl.x - 8, gl.y + 70, gl.x - 10, gl.y - 50, gl.x - 30, gl.y - 50]).fill({ color: ICE_HI, alpha: 0.3 });
+      // (In 3D, the pillar is drawn with the terrain: europaFeatures3d.ts. Its glow stays.)
+      g.visible = !this.terrain3d;
       this.objects.addChild(g);
       this.glyphArt.push(g);
       const glow = new Graphics();
