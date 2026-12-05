@@ -92,6 +92,9 @@ Colin finds the amber and teal port arrows hard to use on a big base on a phone.
 - **3D backgrounds, first test (Colin, Dec 4, 2026).** Colin found that mixing code-drawn and painted layers behind the playfield is visually distracting. As a test, the first two biomes (x -5600 to 19300) now have a real-time 3D background (`src/scene/backdrop3d.ts`, models from `scripts/build_scenery3d.py`). It replaces the code ridges, zone plates and shallows backdrop there; `?scenery3d=off` brings them back. Colin liked it, so it now covers:
   - all of Earth, with a second kit for the deep (done, Dec 4);
   - Europa, with its own ice kit and the ice overhead in 3D (done, Dec 4, on a branch until Colin merges it);
+  - full 3D water: the sea's surface in the same 3D camera, from above and below (done, Dec 4);
+  - more detail: new rock shapes and coral on Earth, more ice on Europa (done, Dec 4);
+  - next: the terrain itself in 3D (plan in `docs/TERRAIN_3D_PLAN.md`);
   - still open: possibly the front kelp layer.
 - **Phases 20–23 design answers (Colin, Nov 22, 2026, answered all at once to save tokens; build in two sessions, A and B, below):**
   - **Phase 20:**

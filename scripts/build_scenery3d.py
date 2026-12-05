@@ -391,8 +391,238 @@ def fish():
     return p
 
 
+# =============================================================================
+# More detail (Colin, Dec 4, 2026: "more detail like coral in the shallows, different shapes like
+# arches"): taller arches, a rock window, sea stacks, coral heads crusted with coral, pillar and
+# plate coral, anemones, soft coral and urchins. Same palette: no cyan, violet or magenta.
+# =============================================================================
+def stone_n(a, q, top=0.95):
+    return V(0, 0, 1) if q.z > top else V(math.cos(a), 0, math.sin(a))
+
+
+def arch_tall():
+    """A tall, narrow sea gate: two thick legs and a high span, 1.2 wide and 1.6 tall."""
+    p = Prop("arch_tall")
+    from kit import Loft
+    pts = []
+    for i in range(15):
+        a = math.pi * i / 14
+        pts.append(V(-math.cos(a) * 0.6, 0.04 * math.sin(a * 3), math.sin(a) ** 0.7 * 1.5 - 0.05))
+    path = spline(pts)
+
+    def r(t):
+        return 0.16 + 0.2 * (abs(t - 0.5) * 2) ** 1.6
+
+    lo = Loft(path, r, lambda t: r(t) * 0.9, nt=44, na=18, up=V(0, 1, 0),
+              disp=lambda t, a, q: 0.07 * fbm(q, 3.0, 3, (4, 1, 6)), cap0=False, cap1=False)
+    lo.build(p, lambda t, a, q: stone_col(q, stone_n(a, q, 1.4), hexc("#93876f"), hexc("#4c463d")))
+    for x, s in ((-0.6, 9), (0.6, 10)):
+        tmp = Prop("tmp")
+        blob(tmp, (0.4, 0.38, 0.45), 0.8, 0.25, s, stone_col)
+        merge(p, tmp, Matrix.Translation(V(x, 0, -0.05)))
+        tmp.bm.free()
+    return p
+
+
+def rock_window():
+    """A standing ring of rock: a window worn through a boulder."""
+    p = Prop("rock_window")
+    from kit import Loft
+
+    def path(t):
+        a = TAU * t
+        return V(math.cos(a) * 0.5, 0, 0.72 + math.sin(a) * 0.55)
+
+    def r(t):
+        s = math.sin(TAU * t)
+        return 0.24 + 0.06 * math.sin(TAU * t * 3 + 0.7) + 0.2 * max(0.0, -s) ** 2
+
+    lo = Loft(path, r, lambda t: r(t) * 0.75, nt=56, na=18, up=V(0, 1, 0),
+              disp=lambda t, a, q: 0.06 * fbm(q, 3.2, 3, (8, 3, 1)), cap0=False, cap1=False)
+    lo.build(p, lambda t, a, q: stone_col(q, stone_n(a, q, 1.15), hexc("#8a8070"), hexc("#4a453e")))
+    tmp = Prop("tmp")
+    blob(tmp, (0.75, 0.5, 0.35), 0.8, 0.22, 12, stone_col)
+    merge(p, tmp, Matrix())
+    tmp.bm.free()
+    return p
+
+
+def sea_stack():
+    """A pillar of stacked, weathered blocks, each a little smaller, leaning as it goes."""
+    p = Prop("sea_stack")
+    levels = [((0.55, 0.5, 0.42), 0.0, 0.0), ((0.46, 0.42, 0.38), 0.3, 0.05), ((0.4, 0.36, 0.34), 0.58, 0.09),
+              ((0.32, 0.3, 0.3), 0.84, 0.12), ((0.22, 0.2, 0.2), 1.05, 0.14)]
+    for i, (rad, z, dx) in enumerate(levels):
+        tmp = Prop("tmp")
+        blob(tmp, rad, 0.9, 0.24, 20 + i, lambda q, n: stone_col(q, n, hexc("#8f8471"), hexc("#4d483f"), 0.5), angular=0.4)
+        merge(p, tmp, Matrix.Translation(V(dx, 0, z)))
+        tmp.bm.free()
+    return p
+
+
+def mini_coral(p, at, up, rng):
+    """A small coral growing on a surface: a brain dome, a staghorn sprig, a sponge or a polyp tuft."""
+    kind = rng.randrange(4)
+    s = rng.uniform(0.7, 1.3)
+    if kind == 0:
+        c = mix(MUSTARD, hexc("#8f7a2a"), rng.random() * 0.5)
+        sphere(p, at, 0.09 * s, segs=8, rings=5, scale=(1, 1, 0.6), colfn=lambda q, k, c=c: mix(c, hexc("#6b5a20"), 0.3 * abs(math.sin(q.x * 90))))
+    elif kind == 1:
+        for _ in range(3):
+            d = (up + V(rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6), 0)).normalized()
+            tube(p, [at, at + d * 0.1 * s, at + d * 0.2 * s], lambda t: 0.018 * s * (1 - t * 0.5), segs=5, nt=4,
+                 colfn=lambda t, a, q: mix(OCHRE, CREAM, t))
+    elif kind == 2:
+        c = mix(SPONGE, OCHRE, rng.random())
+        r = 0.04 * s
+        h = 0.14 * s
+        lathe(p, frame(at, up), [(0, 0), (r, 0), (r * 1.1, h), (r * 0.75, h * 0.97), (r * 0.6, h * 0.6)], 10,
+              colfn=lambda q, k, c=c: mix(c, hexc("#6d5320"), 0.6) if k >= 3 else c)
+    else:
+        c = mix(CORAL, SALMON, rng.random())
+        for j in range(7):
+            a = TAU * j / 7
+            d = (up * 1.4 + V(math.cos(a), math.sin(a), 0)).normalized()
+            tube(p, [at, at + d * 0.08 * s], lambda t: 0.01 * s * (1 - t * 0.6), segs=4, nt=2,
+                 colfn=lambda t, a, q, c=c: mix(c, CREAM, t * 0.8))
+
+
+def coral_mound():
+    """A coral head: a big rounded rock crusted all over with small corals and sponges."""
+    p = Prop("coral_mound")
+    rng = random.Random(41)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0)
+    o = (1.3, 4.4, 2.2)
+    for v in bm.verts:
+        d = v.co.normalized()
+        r = 1.0 + 0.12 * fbm(d, 1.8, 3, o)
+        v.co = V(d.x * r, d.y * r * 0.8, max(d.z, -0.15) * r * 0.6)
+    bm.normal_update()
+    vm = [p.vert(v.co, stone_col(v.co, v.normal, hexc("#8a7f6a"), hexc("#4f4a40"), 0.7)) for v in bm.verts]
+    for f in bm.faces:
+        p.face([vm[v.index] for v in f.verts])
+    bm.free()
+    # Corals all over it, more on top.
+    for _ in range(24):
+        a = rng.uniform(0, TAU)
+        e = math.asin(rng.uniform(0.05, 0.98))
+        d = V(math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e))
+        at = V(d.x * 0.97, d.y * 0.97 * 0.8, d.z * 0.97 * 0.6)
+        up = V(d.x * 0.6, d.y * 0.75, d.z / 0.6).normalized()
+        mini_coral(p, at, up, rng)
+    return p
+
+
+def coral_pillar():
+    """Pillar coral: a cluster of upright cream fingers with rounded tips."""
+    p = Prop("coral_pillar")
+    rng = random.Random(43)
+    for i in range(9):
+        a = rng.uniform(0, TAU)
+        d = 0 if i == 0 else rng.uniform(0.08, 0.28)
+        h = rng.uniform(0.45, 1.0) * (1 - d)
+        r = rng.uniform(0.05, 0.08)
+        lean = V(math.cos(a), math.sin(a), 0) * d * 0.25
+        M = frame(V(math.cos(a) * d, math.sin(a) * d, -0.02), V(0, 0, 1) + lean)
+        prof = [(0, 0), (r * 1.15, 0)]
+        for k in range(1, 6):
+            prof.append((r * (1 + 0.08 * math.sin(k * 2.1 + i)), h * k / 6))
+        prof += [(r * 0.8, h * 0.98), (0, h + r * 0.4)]
+        lathe(p, M, prof, 10, colfn=lambda q, k: mix(hexc("#cdbf98"), CREAM, sstep(0.2, 1.0, q.z) * 0.8 + 0.1 * nz(q, 20.0)))
+    return p
+
+
+def coral_plates():
+    """Plate coral in tiers: wavy shelves stacked up a low mound."""
+    p = Prop("coral_plates")
+    rng = random.Random(47)
+    tmp = Prop("tmp")
+    blob(tmp, (0.4, 0.35, 0.35), 0.8, 0.2, 31, stone_col)
+    merge(p, tmp, Matrix())
+    tmp.bm.free()
+    for i in range(6):
+        a0 = rng.uniform(0, TAU)
+        cx, cy = math.cos(a0) * rng.uniform(0.0, 0.25), math.sin(a0) * rng.uniform(0.0, 0.2)
+        z = 0.12 + i * 0.11
+        R = 0.5 - i * 0.05 + rng.uniform(-0.05, 0.05)
+        span = rng.uniform(0.45, 0.8)
+        c0 = [MUSTARD, OCHRE, SALMON, hexc("#b9a05a")][i % 4]
+
+        def F(u, v, cx=cx, cy=cy, z=z, R=R, span=span, a0=a0):
+            a = a0 + (u - 0.5) * TAU * span
+            r = 0.06 + v * R
+            return V(cx + math.cos(a) * r, cy + math.sin(a) * r, z + v * 0.06 - v * v * 0.05 + 0.025 * math.sin(a * 6) * v)
+
+        sheet(p, F, 18, 6, lambda u, v: 0.03 * (1 - v * 0.6),
+              lambda u, v, q, s, c0=c0: mix(c0, CREAM, v * 0.5) if s > 0 else mix(RUST, c0, 0.5), orient=lambda q: V(0, 0, 1))
+    return p
+
+
+def anemone():
+    """A sea anemone: a short column and a crown of swaying tentacles, coral pink to cream."""
+    p = Prop("anemone")
+    rng = random.Random(53)
+    lathe(p, Matrix(), [(0, -0.02), (0.16, -0.02), (0.13, 0.15), (0.15, 0.3), (0.17, 0.34), (0.0, 0.33)], 16,
+          colfn=lambda q, k: mix(hexc("#a8553a"), CORAL, sstep(0.0, 0.32, q.z)))
+    for i in range(44):
+        a = TAU * i / 44 + rng.uniform(-0.05, 0.05)
+        ring = 0.06 + 0.1 * ((i * 7) % 5) / 4
+        base = V(math.cos(a) * ring, math.sin(a) * ring, 0.33)
+        out = V(math.cos(a), math.sin(a), 0)
+        L = rng.uniform(0.3, 0.5)
+        pts = [base, base + out * L * 0.35 + V(0, 0, L * 0.35), base + out * L * 0.75 + V(0, 0, L * 0.55),
+               base + out * L * 1.0 + V(0, 0, L * 0.45)]
+        tube(p, pts, lambda t: 0.016 * (1 - t * 0.6), segs=5, nt=8,
+             colfn=lambda t, a, q: mix(SALMON, CREAM, sstep(0.55, 1.0, t)))
+    return p
+
+
+def soft_coral():
+    """A soft coral tree: a pale trunk branching into clusters of ochre and rust polyps."""
+    p = Prop("soft_coral")
+    rng = random.Random(59)
+
+    def grow(base, d, length, r, depth):
+        tip = base + d * length
+        tube(p, [base, base + d * length * 0.5 + V(rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), 0), tip],
+             lambda t: r * (1 - t * 0.4), segs=7, colfn=lambda t, a, q: mix(hexc("#d9c9a8"), hexc("#e8d8b8"), t))
+        if depth == 0:
+            c = mix(OCHRE, RUST, rng.random())
+            for _ in range(5):
+                q = tip + V(rng.uniform(-0.06, 0.06), rng.uniform(-0.06, 0.06), rng.uniform(-0.02, 0.06))
+                sphere(p, q, rng.uniform(0.035, 0.05), segs=8, rings=5, color=c)
+            return
+        for _ in range(3):
+            nd = (d + V(rng.uniform(-0.8, 0.8), rng.uniform(-0.8, 0.8), rng.uniform(0.1, 0.5))).normalized()
+            grow(tip, nd, length * 0.7, r * 0.65, depth - 1)
+
+    grow(V(0, 0, -0.02), V(0, 0, 1), 0.38, 0.06, 2)
+    return p
+
+
+def urchins():
+    """A few dark sea urchins in a cluster, all spines."""
+    p = Prop("urchins")
+    rng = random.Random(61)
+    for i in range(5):
+        a = rng.uniform(0, TAU)
+        d = 0 if i == 0 else rng.uniform(0.25, 0.5)
+        c = V(math.cos(a) * d, math.sin(a) * d, 0.12)
+        r = rng.uniform(0.11, 0.15)
+        sphere(p, c, r, segs=10, rings=7, scale=(1, 1, 0.8), color=hexc("#2e2724"))
+        for j in range(26):
+            u = rng.uniform(-0.2, 1.0)
+            b = rng.uniform(0, TAU)
+            n = V(math.cos(b) * math.sqrt(1 - u * u), math.sin(b) * math.sqrt(1 - u * u), u)
+            tube(p, [c + n * r * 0.9, c + n * (r + rng.uniform(0.12, 0.2))], lambda t: 0.009 * (1 - t), segs=3, nt=1,
+                 color=mix(hexc("#3a302b"), hexc("#6a4a3a"), rng.random()), cap0=False)
+    return p
+
+
 SHALLOWS = [rock_round, rock_slab, rock_basalt, rock_spire, arch, coral_branch, coral_brain, coral_table, sea_fan,
-            sponge_tubes, seagrass, lambda: kelp("kelp_a", 1, 22), lambda: kelp("kelp_b", 2, 16, lean=-0.1), fish]
+            sponge_tubes, seagrass, lambda: kelp("kelp_a", 1, 22), lambda: kelp("kelp_b", 2, 16, lean=-0.1), fish,
+            arch_tall, rock_window, sea_stack, coral_mound, coral_pillar, coral_plates, anemone, soft_coral, urchins]
 
 
 # =============================================================================
@@ -833,7 +1063,95 @@ def ice_crystals():
     return p
 
 
-EUROPA = [ice_stalactite, icicle_cluster, brinicle, ice_floe, ice_boulder, rime_rock, ice_spike, ice_crystals]
+def ice_curtain():
+    """A draped curtain of ice hanging from the shelf, folded like cloth, its hem ragged with icicles."""
+    p = Prop("ice_curtain")
+    rng = random.Random(67)
+
+    def hem(u):
+        return 0.55 + 0.3 * (0.5 + 0.5 * math.sin(u * 17.0 + 1.1)) * (0.6 + 0.4 * math.sin(u * 5.3))
+
+    def F(u, v):
+        x = (u - 0.5) * 1.6
+        return V(x, 0.12 * math.sin(u * 19.0) * (0.4 + v), -v * hem(u))
+
+    sheet(p, F, 48, 10, lambda u, v: 0.05 * (1 - v * 0.6),
+          lambda u, v, q, s: mix(ice_col(q, 0.5 * (1 - v)), RIME, sstep(0.7, 1.0, v) * 0.5))
+    for i in range(12):
+        u = rng.uniform(0.03, 0.97)
+        b = F(u, 1.0) + V(0, 0, 0.03)
+        hanging(p, b, rng.uniform(0.12, 0.35), rng.uniform(0.02, 0.04), V(0, 0, 0), 70 + i, nt=10, na=7)
+    return p
+
+
+def ice_ridge():
+    """A pressure ridge: a long heap of broken, tilted ice blocks."""
+    p = Prop("ice_ridge")
+    rng = random.Random(71)
+    for i in range(14):
+        x = rng.uniform(-0.9, 0.9)
+        y = rng.uniform(-0.25, 0.25)
+        h = (1 - abs(x) * 0.7) * rng.uniform(0.25, 0.55)
+        sx, sy, sz = rng.uniform(0.12, 0.26), rng.uniform(0.08, 0.18), h
+        M = (Matrix.Translation(V(x, y, sz * 0.35)) @ Matrix.Rotation(rng.uniform(-0.6, 0.6), 4, "Y")
+             @ Matrix.Rotation(rng.uniform(-0.4, 0.4), 4, "X") @ Matrix.Rotation(rng.uniform(0, TAU), 4, "Z"))
+        rbox(p, M, sx * 2, sy * 2, sz, bevel=0.015, colfn=lambda q: mix(ice_col(q, 0.25), RIME, sstep(0.25, 0.5, q.z) * 0.4))
+    return p
+
+
+def ice_arch():
+    """An arch of ice standing on the seabed, worn smooth."""
+    p = Prop("ice_arch")
+    from kit import Loft
+    pts = []
+    for i in range(13):
+        a = math.pi * i / 12
+        pts.append(V(-math.cos(a) * 0.8, 0, math.sin(a) * 1.05 - 0.05))
+
+    def r(t):
+        return 0.14 + 0.14 * (abs(t - 0.5) * 2) ** 2
+
+    lo = Loft(spline(pts), r, lambda t: r(t) * 0.8, nt=40, na=16, up=V(0, 1, 0),
+              disp=lambda t, a, q: 0.04 * fbm(q, 4.0, 2, (9, 2, 5)), cap0=False, cap1=False)
+    lo.build(p, lambda t, a, q: mix(ice_col(q, 0.3), RIME, sstep(0.9, 1.05, q.z) * 0.6))
+    return p
+
+
+def ice_shards():
+    """Shards of ice jutting up from the silt at angles, like broken glass."""
+    p = Prop("ice_shards")
+    rng = random.Random(73)
+    for i in range(7):
+        a = rng.uniform(0, TAU)
+        d = rng.uniform(0, 0.3)
+        h = rng.uniform(0.4, 1.0)
+        w = rng.uniform(0.12, 0.22)
+        M = (Matrix.Translation(V(math.cos(a) * d, math.sin(a) * d, -0.05)) @ Matrix.Rotation(a, 4, "Z")
+             @ Matrix.Rotation(rng.uniform(-0.5, 0.5), 4, "Y"))
+        lathe(p, M, [(0, 0), (w, 0), (w * 0.7, h * 0.7), (0, h)], 4,
+              colfn=lambda q, k: mix(ice_col(q, 0.2), RIME, 0.5) if k >= 2 else ice_col(q, 0.35))
+    return p
+
+
+def frost_flowers():
+    """A patch of frost flowers: little feathery fans of ice on the seabed."""
+    p = Prop("frost_flowers")
+    rng = random.Random(79)
+    for i in range(14):
+        a = rng.uniform(0, TAU)
+        d = rng.uniform(0, 0.5)
+        b = V(math.cos(a) * d, math.sin(a) * d, -0.01)
+        h = rng.uniform(0.15, 0.35)
+        for j in range(5):
+            e = a + (j - 2) * 0.35
+            tip = b + V(math.cos(e) * h * 0.45, math.sin(e) * h * 0.45, h)
+            tube(p, [b, b + (tip - b) * 0.5 + V(0, 0, 0.02), tip], lambda t: 0.012 * (1 - t * 0.7), segs=4, nt=4,
+                 colfn=lambda t, a, q: mix(ICE, RIME, t))
+    return p
+
+
+EUROPA = [ice_stalactite, icicle_cluster, brinicle, ice_floe, ice_boulder, rime_rock, ice_spike, ice_crystals,
+          ice_curtain, ice_ridge, ice_arch, ice_shards, frost_flowers]
 
 KITS = {"shallows_kit": SHALLOWS, "deep_kit": DEEP, "europa_kit": EUROPA}
 

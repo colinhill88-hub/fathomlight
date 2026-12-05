@@ -1,0 +1,66 @@
+# Plan: the terrain in 3D
+
+Colin, Dec 4, 2026: "after you do that, let's make a plan to change the terrain into 3d as well."
+
+The background behind the playfield and the sea's surface are now real 3D (`src/scene/backdrop3d.ts`). The terrain you swim over, the rock and the caves, is still 2D. It is drawn by `src/world/scenery.ts` and the painted seabed, and lit by the 2D lighting with relief maps. This plan makes that terrain 3D too, so the ground in front runs straight into the 3D seabed behind it.
+
+## What stays the same
+
+- **Gameplay stays 2D.** Collision and navigation keep using the same functions: `isSolid`, `groundY`, `caveField`, `caveShapes` and the Corvina, Fulmar and sanctum shapes in `src/world/terrain.ts`, and `floorY`/`ceilY` in `europaTerrain.ts`. The 3D terrain is built *from* these functions, so what you see and what you bump into can't drift apart.
+- **Saves:** nothing new is stored. Terrain that changes with progress (the boom gate, the kelp walls, the hidden tunnel, the seam, the cleft, the sanctum door, broken floes, the skylight) is rebuilt from the save when it changes, as `drawTerrain()` does now.
+- **Fallback:** `?scenery3d=off`, or no WebGL2, keeps today's 2D terrain.
+
+## The idea: a slab with a cut face
+
+The playfield is the plane Z = 0. The 3D terrain is a thick slab of rock built around that plane:
+
+- **The cut face** (the side facing the camera) is the 2D cross-section: wherever `isSolid` is true at Z = 0, the slab is there. It is shaded like rock and shows strata and a dark cut-away inside caves. This is the part that has to match the collision exactly.
+- **Top surfaces** (the seabed you swim over, ledges, reef tops) run back from the edge into Z < 0 and join the backdrop's seabed. The seamless rule from the backdrop applies: never higher than the ground in front.
+- **A shallow lip in front** (Z > 0, about 40 to 120 units) only on open seabed, so the ground has a rounded front edge and real depth. In caves and tunnels there is no lip (it would hide the tunnel), so the cut face sits at Z = 0.
+- **Overhangs and cave roofs** come for free: the slab follows the 2D solid shape, so a cave is a hollow through it, seen in section.
+
+## How it's built
+
+1. **Sample the solid field** on a grid of about 12 to 16 units, chunk by chunk. Use `isSolid`, with a smooth distance from `caveField` and `groundY` where that's available, so the edges aren't stair-stepped.
+2. **Marching squares** turn the samples into outline polygons at Z = 0 (the cut face) and give the boundary normals.
+3. **Extrude** the outlines back to Z = −D (about 300) with a rounded bevel, then add the lip in front on open floors. Displace with noise for rock detail, but only *into* the rock and never at Z = 0, so the playable line doesn't move by more than a couple of units.
+4. **Join to the backdrop:** at Z = −D the top surface hands over to the backdrop's `Line` seabed, which already starts from the same ground line.
+5. **Vertex colour and material** by biome, as the backdrop does: sand, reef rock with coral crust, kelp-forest rock, silt, basalt, the trench's terraces, and ice and rimed rock on Europa. A little triplanar noise adds grain.
+6. **Chunks** about 1000 units wide, built at load (later in a worker) and rebuilt when the progress-dependent shapes above change.
+
+## Rendering and light
+
+This is the hard part, because the 2D terrain is lit by the game's lighting: the diver's lamp, the moss glows and brackets, shadows and the relief maps.
+
+- **Phase 1:** draw the 3D terrain into the lit layer with an ambient, sun and caustics model matching the backdrop. Pass the lamp and the strongest few point lights to its shader as uniforms, so the lamp still lights the rock. Shadows are left out at first.
+- **Phase 2:** write the terrain's normals into the buffer the 2D lighting reads (the relief map), so the existing lights and shadows work on it unchanged.
+- **One GL context:** the backdrop now draws into its own canvas and is uploaded to Pixi as a texture every frame. That upload is wasted, and doubles with a second 3D layer. Move both into Pixi's own WebGL2 context, with a custom render pipe and a shared depth buffer if possible. The backdrop, terrain and sea then also share one depth test, so the sea's underside and the rocks overlap correctly at the waterline.
+
+## The painted art
+
+The painted shallows seabed, the reef sprites and the 2D kelp would go wherever the 3D terrain covers, as the zone paintings went for the backdrop. The front kelp layer (the soft dark kelp in front of the diver) can stay; it's a separate decision.
+
+## Phases
+
+| Phase | What | Done when |
+|---|---|---|
+| 0, spike | The Sunlit shallows only (no caves): slab, lip, join to the backdrop, simple light | Colin compares it side by side with 2D (`?terrain3d=on`) and the seam test passes |
+| 1, caves | The kelp caves and the cave under the island: cut-away faces, no lip, roofs | Swimming through every tunnel shows no rock covering the way |
+| 2, light | Lamp and point lights, then normals into the 2D lighting, then shadows | Dark caves read as they do now; the lamp lights rock |
+| 3, all of Earth | The kelp forest, the wreck shelf, Corvina's hull, the trench ledges, the Fulmar station and the sanctum; terrain that changes with progress | The whole map, with the 2D terrain art fading out where 3D covers |
+| 4, Europa | Ice ceilings as slabs from above, the ice wall, floes (rebuilt as they break), caverns, plumes | The same on Europa |
+| 5, cleanup | One GL context, workers for building, LOD, remove the dead 2D terrain art | Frame time on Colin's PC no worse than now |
+
+## Checks
+
+- **Seam test (automatic, in `scripts/`):** sample the 3D cut face at Z = 0 along the whole map and compare with `isSolid`/`groundY`. Fail if they differ by more than 3 units anywhere you can swim.
+- **Progression test:** unchanged, since collision doesn't change.
+- **In the browser:** every biome at the default zoom and zoomed out, every cave and tunnel, and the dark zones with the lamp on and off.
+- **On Colin's PC:** frame time before and after. The preview pane here renders on the CPU, so its timings don't count.
+
+## Questions for Colin before phase 0
+
+1. **The lip:** a rounded front edge to the ground (more 3D), or the cut face flat at Z = 0 everywhere (closest to today's look)?
+2. **Caves:** shown as a cut-away section (as now), or with the rock in front made see-through near the diver?
+3. **The painted seabed and reef sprites:** replace them fully, or keep some painted detail on top of the 3D?
+4. **Camera:** keep today's fixed perspective (eye 1400 units back), or try a slightly lower, tilted eye to show more of the ground's top?
