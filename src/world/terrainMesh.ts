@@ -53,6 +53,8 @@ export interface TileMesh {
   norm: Float32Array;
   /** r, g, b (display values, 0..1) and the kind. */
   col: Float32Array;
+  /** Per vertex: where a side's vertex started on the outline at the playfield (3D x, y); the vertex itself for the other kinds. */
+  front: Float32Array;
   index: Uint32Array;
 }
 
@@ -246,19 +248,22 @@ class Builder {
   pos: number[] = [];
   norm: number[] = [];
   col: number[] = [];
+  front: number[] = [];
   index: number[] = [];
-  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: RGB, kind: number): number {
+  /** front: where a side's vertex started on the outline (3D x, y); itself for anything else. */
+  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: RGB, kind: number, front?: [number, number]): number {
     const i = this.pos.length / 3;
     this.pos.push(x, y, z);
     this.norm.push(nx, ny, nz);
     this.col.push(c[0], c[1], c[2], kind);
+    this.front.push(front ? front[0] : x, front ? front[1] : y);
     return i;
   }
   tri(a: number, b: number, c: number): void {
     this.index.push(a, b, c);
   }
   done(): TileMesh {
-    return { pos: new Float32Array(this.pos), norm: new Float32Array(this.norm), col: new Float32Array(this.col), index: new Uint32Array(this.index) };
+    return { pos: new Float32Array(this.pos), norm: new Float32Array(this.norm), col: new Float32Array(this.col), front: new Float32Array(this.front), index: new Uint32Array(this.index) };
   }
 }
 
@@ -359,7 +364,7 @@ export function buildTile(ti: number, tj: number, world: TerrainWorld = EARTH_TE
       Ny /= l;
       Nz /= l;
       const dark = 1 - 0.25 * smooth(d / SIDE_DEPTH);
-      ids.push(b.vert(X, Y, -d, Nx, Ny, Nz, [c[0] * dark, c[1] * dark, c[2] * dark], KIND_SIDE));
+      ids.push(b.vert(X, Y, -d, Nx, Ny, Nz, [c[0] * dark, c[1] * dark, c[2] * dark], KIND_SIDE, [p[0], -p[1]]));
     }
     sideCache.set(key, ids);
     return ids;
@@ -531,11 +536,36 @@ export function buildTile(ti: number, tj: number, world: TerrainWorld = EARTH_TE
  * side that the ground line becomes), for standing things on it.
  */
 export function floorTop(x: number, d: number, world: TerrainWorld = EARTH_TERRAIN): number {
+  // Where the mesh really is (Colin, Dec 5, 2026: "some of the grass is floating"): the same
+  // outline normal as the sides, the lean taken at the same depth rings and blended in straight
+  // lines between them as the triangles are, and the ring followed sideways on a slope (a ring
+  // point leans in along the normal, so the one that lands at x starts a little uphill).
   const gy = world.ground;
-  const g = gy(x);
   const slope = (gy(x + 12) - gy(x - 12)) / 24;
-  const up = 1 / Math.hypot(1, slope);
-  return g + lean(x, g, up, d) * up;
+  const fl = Math.hypot(1, slope);
+  const fn: [number, number] = [slope / fl, -1 / fl];
+  let px = x;
+  let y = gy(x);
+  for (let it = 0; it < 3; it++) {
+    const py = gy(px);
+    const [nx, ny] = outlineNormal(world, px, py, fn[0], fn[1]);
+    const o = ringLean(px, py, -ny, d);
+    y = py - ny * o;
+    px = x + nx * o;
+  }
+  return y;
+}
+
+/** lean() as the side's triangles carry it: exact at each of DEPTHS, straight between. */
+function ringLean(x: number, y: number, up: number, d: number): number {
+  if (d <= 0) return 0;
+  if (d >= SIDE_DEPTH) return lean(x, y, up, SIDE_DEPTH);
+  let k = 0;
+  while (DEPTHS[k + 1] < d) k++;
+  const a = DEPTHS[k];
+  const b = DEPTHS[k + 1];
+  const t = (d - a) / (b - a);
+  return lean(x, y, up, a) * (1 - t) + lean(x, y, up, b) * t;
 }
 
 /** 1 where the seabed at x is open floor (rock under it, open water above, not a cliff). */

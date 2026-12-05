@@ -32,16 +32,47 @@ precision highp float;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNorm;
 layout(location = 2) in vec4 aCol;
+layout(location = 3) in vec2 aFront;
 uniform mat4 uProj;
 uniform vec3 uEye;
+uniform float uHold;
 out vec3 vWorld;
 out vec3 vN;
 out vec4 vCol;
+// How far (world units on the playfield) a wall's or a ceiling's side may show outside its outline.
+const float BEVEL = 7.0;
 void main() {
-  vWorld = aPos;
+  vec3 p = aPos;
+  float kind = floor(aCol.a + 0.5);
+  if (uHold > 0.5 && kind == 0.0 && p.z < -0.5) {
+    // A side seen from in front of its outline shows past it, in perspective, over water the diver
+    // can swim in (Colin, Dec 5, 2026: "the collision doesn't line up with the character"). Walls
+    // and ceilings are pulled in so they show at most BEVEL past the outline; floors keep their
+    // tops, which read as the ground behind Kestrel's feet.
+    // Kept within BEVEL of where it starts, every way: at a corner a side receding into the rock
+    // can still show past the next face along.
+    vec2 n = normalize(aNorm.xy + vec2(1e-6, 0.0));
+    // (Up to the steepest slope props stand on, openFloor's, it stays ground: props stay rooted.)
+    float wall = 1.0 - smoothstep(0.35, 0.62, n.y);
+    float k = uEye.z / (uEye.z - p.z);
+    vec2 seen = uEye.xy + (p.xy - uEye.xy) * k;
+    vec2 off = seen - aFront;
+    float len = length(off);
+    if (len > BEVEL && wall > 0.0) {
+      vec2 held = mix(seen, aFront + off * (BEVEL / len), wall);
+      p.xy = uEye.xy + (held - uEye.xy) / k;
+    }
+  }
+  if (uHold > 0.5 && kind == 2.0) {
+    // A cave's back wall shows right where its water is, as a backdrop would: deep behind the
+    // playfield, in perspective it slid out past the cave's mouth into open water.
+    float k = uEye.z / (uEye.z - p.z);
+    p.xy = uEye.xy + (p.xy - uEye.xy) / k;
+  }
+  vWorld = p;
   vN = aNorm;
   vCol = aCol;
-  gl_Position = uProj * vec4(aPos - uEye, 1.0);
+  gl_Position = uProj * vec4(p - uEye, 1.0);
 }
 `;
 
@@ -100,8 +131,7 @@ void main() {
   float a = 1.0;
   if (kind == 2.0) a = 1.0 - smoothstep(900.0, 1580.0, dist);
   if (a <= 0.003) discard;
-  fragColor = vec4(col * a, a);
-}
+  fragColor = vec4(col * a, a);}
 `;
 
 /** The props on the ground (coral, fans, rocks, grass): their colours and the same overhead light. */
@@ -169,6 +199,8 @@ export interface Terrain3DSpec {
   tilt: boolean;
   /** Set where it lights itself (no 2D lighting pass): the colour far water fades to. */
   selfLit: [number, number, number] | null;
+  /** Hold walls and ceilings to their outline on screen (in the vertex shader), so the rock shows where the collision is. */
+  holdSides: boolean;
 }
 
 export const EARTH_TERRAIN3D: Terrain3DSpec = {
@@ -178,6 +210,7 @@ export const EARTH_TERRAIN3D: Terrain3DSpec = {
   state: () => `${hidden.open ? 1 : 0}${seam.open ? 1 : 0}${cleft.open ? 1 : 0}`,
   tilt: true,
   selfLit: null,
+  holdSides: true,
 };
 
 export const EUROPA_TERRAIN3D: Terrain3DSpec = {
@@ -187,6 +220,8 @@ export const EUROPA_TERRAIN3D: Terrain3DSpec = {
   state: () => (ceilY(SKYLIGHT.x) === OPEN ? 'sky' : 'shut'),
   tilt: false,
   selfLit: [0.03, 0.07, 0.11],
+  // (The ice shelf's underside running back into the screen is Europa's look; not asked to change.)
+  holdSides: false,
 };
 
 interface PropGpu {
@@ -269,7 +304,7 @@ export class Terrain3D {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Terrain3D link: ${gl.getProgramInfoLog(p)}`);
     this.prog = p;
-    for (const n of ['uProj', 'uEye', 'uFog']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uProj', 'uEye', 'uFog', 'uHold']) this.u[n] = gl.getUniformLocation(p, n);
     this.sprite = new Sprite(Texture.EMPTY);
     this.sprite.label = 'terrain3d';
     this.view.addChild(this.sprite);
@@ -411,6 +446,7 @@ export class Terrain3D {
     attr(0, m.pos, 3);
     attr(1, m.norm, 3);
     attr(2, m.col, 4);
+    attr(3, m.front, 2);
     const ib = gl.createBuffer()!;
     bufs.push(ib);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
@@ -489,6 +525,7 @@ export class Terrain3D {
     const v = view3d(cx, cy, zoom, cssW, cssH, tiltFor(cy, this.spec.tilt));
     const fog = this.spec.selfLit;
     gl.uniform4f(this.u.uFog, fog ? 1 : 0, fog?.[0] ?? 0, fog?.[1] ?? 0, fog?.[2] ?? 0);
+    gl.uniform1f(this.u.uHold, this.spec.holdSides ? 1 : 0);
     gl.uniformMatrix4fv(this.u.uProj, false, v.P);
     gl.uniform3f(this.u.uEye, v.eye[0], v.eye[1], v.eye[2]);
     // Nearest first, so the depth test throws away most of what's behind.
