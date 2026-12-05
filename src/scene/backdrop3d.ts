@@ -1,6 +1,6 @@
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import { GLSL_COMMON } from '../fx/shared';
-import { baseWaveHeight, type SurfaceMotion } from '../fx/surfaceMotion';
+import { GLSL_SURFACE_MOTION, type SurfaceMotion } from '../fx/surfaceMotion';
 import { mulberry32 } from '../rng';
 import { ceilY as europaCeilY, EUROPA_W, floorY as europaFloorY, OPEN as EUROPA_OPEN } from '../world/europaTerrain';
 import { FOREST, groundY, KC_BOUNDS, WORLD_W, WORLD_X0 } from '../world/terrain';
@@ -48,6 +48,8 @@ const FADE_X = 900;
 /** The camera's distance from the playfield plane, in world units (fixed, so parallax doesn't change with zoom). */
 const EYE_D = 1400;
 const NEAR = 80;
+/** Props smaller than this on screen (CSS px across their biggest half-size) aren't drawn. */
+const MIN_PX = 7;
 const FAR = 16000;
 /** The seabed's extent: wider than the biomes, because the far rows are seen across a wide view. */
 const TX0 = -12000;
@@ -267,9 +269,13 @@ void main() {
   vec3 amb = waterColor(depth) * mix(0.3, 1.1, N.y * 0.5 + 0.5);
   amb *= mix(0.35, 1.0, sky);
   vec3 col = alb * (sun * (wrap * 0.95 + caus) + amb);
+  // In the shallows the reef keeps some of its own colour (coral, sponges, fans), as in the
+  // painted foreground, instead of all going to the water's teal.
+  col = mix(col, alb * (0.5 + 0.5 * wrap) * sky, 0.4 * (1.0 - smoothstep(150.0, 1400.0, depth)));
+  // Nothing above the water: the 3D sea's surface (WATER_FRAG) takes over there, and on Europa
+  // the world's own sky. (A floe's top pokes out a little.)
+  if (vWorld.y > (uEuropa > 0.5 ? 20.0 : 1.0)) discard;
   if (uEuropa > 0.5) {
-    // Nothing above the water: the world's sky and Jupiter are drawn over it.
-    if (vWorld.y > 20.0) discard;
     // Europa: no sun. Cold light seeps down through the ice, so whatever faces up (or is ice,
     // seen from below) is a little lit, and it dims with depth into the black.
     vec3 cold = mix(vec3(0.22, 0.36, 0.44), vec3(0.04, 0.07, 0.10), smoothstep(300.0, 3800.0, depth));
@@ -281,12 +287,185 @@ void main() {
   // and the weather. Some haze even right behind the playfield, so nothing here reads as rock you
   // could swim on; far away it dissolves completely.
   float dist = max(0.0, -vWorld.z);
-  float f = 1.0 - exp(-(dist + 900.0) / uFog.x);
+  float f = 1.0 - exp(-(dist + 500.0) / uFog.x);
   // A little of the water's tint on the rock too, the light scattered in between.
   float cssY = (uRes.x - gl_FragCoord.y) * uRes.y;
   float wy = uCam.y + (cssY - uCam.w * 0.5) / uCam.z;
   col = mix(col, waterColor(max(wy + 80.0, 0.0)) * 0.8, f * 0.35);
   float a = (1.0 - f * 0.9) * (1.0 - smoothstep(uFog.y, uFog.y + 3200.0, dist));
+  fragColor = vec4(col * a, a);
+}
+`;
+
+/**
+ * The sea's surface in 3D (Colin, Dec 4, 2026: "let's do full 3d water next"). One screen-sized
+ * triangle; every pixel casts a ray from the same eye as the seabed and finds where it meets the
+ * surface behind the playfield, so the sea runs back to a real horizon at eye level and everything
+ * in the 3D scene sits in it correctly (it writes its depth).
+ *  - From above (the eye over the water): the sea from the waterline to the horizon, the sky in it
+ *    by Fresnel, the sun's or moon's glitter path, light through the crests, foam in wind, haze.
+ *  - From below: the underside, a mirror of the water (total internal reflection) opening into
+ *    windows of sky where the waves tilt toward you, fading into the water with distance.
+ * Right behind the playfield its height is the game's own waterline (with the splashes), so the
+ * edge of the 3D sea is exactly the 2D surface; further back, crossing waves. It replaces the
+ * flat-shader sea (sea3d.ts), which stays when the 3D is off.
+ */
+const WATER_VERT = /* glsl */ `#version 300 es
+out vec2 vNdc;
+void main() {
+  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  vNdc = p;
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+`;
+
+const WATER_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vNdc;
+uniform vec3 uEye;
+uniform vec3 uLens;     // focal length, aspect, canvas height in pixels
+uniform vec2 uNearFar;
+uniform float uTime;    // the sky's clock (water.ts's)
+uniform float uEuropa;
+out vec4 fragColor;
+${GLSL_COMMON}
+${GLSL_SURFACE_MOTION}
+
+vec3 seaWave(vec2 p, float t, float fp, float ang, float len, float amp, float phase) {
+  vec2 dir = vec2(sin(ang), cos(ang));
+  float k = 6.2831853 / len;
+  float omega = sqrt(380.0 * k);
+  float a = amp * exp(-k * k * fp * fp * 0.9);
+  float ph = dot(dir, p) * k - omega * t + phase;
+  float c = cos(ph);
+  return vec3(a * sin(ph), a * k * dir.x * c, a * k * dir.y * c);
+}
+
+// Height and slopes (across, away) of the open sea; p = (x, distance behind the playfield).
+vec3 seaWaves(vec2 p, float t, float wind, float fp) {
+  float big = 1.0 + wind * 1.8;
+  float small = 1.0 + wind * 0.7;
+  return seaWave(p, t, fp, 0.25, 96.0, 2.4 * big, 0.0)
+    + seaWave(p, t, fp, -0.65, 58.0, 1.4 * big, 1.7)
+    + seaWave(p, t, fp, 1.15, 35.0, 0.85 * small, 3.4)
+    + seaWave(p, t, fp, -1.3, 22.0, 0.5 * small, 5.1)
+    + seaWave(p, t, fp, 0.7, 13.0, 0.28 * small, 6.8)
+    + seaWave(p, t, fp, -0.2, 8.0, 0.16 * small, 8.5)
+    // The long swell, so the far sea isn't a flat sheen.
+    + seaWave(p, t, fp, 0.45, 420.0, 3.0 * big, 2.2)
+    + seaWave(p, t, fp, -0.55, 260.0, 2.0 * big, 4.4);
+}
+
+// The surface's height (3D y) right behind the playfield follows the 2D waterline.
+float nearHeight(float x, float d) {
+  if (uEuropa > 0.5) return 0.0;
+  return -waterline(x, uTime) * exp(-d / 220.0);
+}
+
+void main() {
+  vec3 dir = vec3(vNdc.x * uLens.y / uLens.x, vNdc.y / uLens.x, -1.0);
+  vec3 eye = uEye;
+  bool below = eye.y < 0.0;
+  if (below ? dir.y <= 0.0 : dir.y >= 0.0) discard;
+  // Where the ray meets the surface (twice more for the waves near the playfield).
+  float t = -eye.y / dir.y;
+  vec3 P = eye + dir * t;
+  for (int i = 0; i < 2; i++) {
+    float h = nearHeight(P.x, max(0.0, -P.z));
+    t = (h - eye.y) / dir.y;
+    P = eye + dir * t;
+  }
+  if (t <= 0.0 || P.z > 0.0) discard;
+  float d = -P.z;
+  // On Europa the world's own sky covers the water from above (europaSea3d draws that side).
+  if (uEuropa > 0.5 && !below) discard;
+
+  float windAmt = uEuropa > 0.5 ? 0.0 : weatherWind(uTime);
+  vec3 V = normalize(dir);
+  // How much sea one pixel covers there, so waves too fine to draw fade instead of shimmering.
+  float fp = t * 2.0 / (uLens.x * uLens.z) / max(abs(V.y), 0.03);
+  vec3 H = seaWaves(vec2(P.x, d), uTime, windAmt, fp);
+  float near = exp(-d / 220.0);
+  float wlx = uEuropa > 0.5 ? 0.0 : (waterline(P.x + 3.0, uTime) - waterline(P.x - 3.0, uTime)) / 6.0 * near;
+  // Normal of y = h(x, away): (-dh/dx, 1, dh/daway), with the waterline's slope near the front.
+  vec3 N = normalize(vec3(-H.y + wlx, 1.0, H.z));
+
+  // The light of the day, on water.ts's clock (as sea3d.ts).
+  float dayPhase = fract(uTime / 360.0 + 0.715);
+  float sunAngle = (dayPhase - 0.25) * 6.2831853;
+  float sunElev = sin(sunAngle);
+  float dayAmt = smoothstep(-0.14, 0.28, sunElev);
+  float du = (sunElev - 0.04) / 0.22;
+  float duskAmt = exp(-(du * du));
+  float sunsetSide = smoothstep(0.45, 0.55, dayPhase);
+  float overcast = weatherOvercast(uTime);
+  float dusk = duskAmt * (1.0 - overcast * 0.55);
+  vec3 cHor = mix(mix(vec3(0.10, 0.16, 0.26), vec3(0.84, 0.92, 0.92), dayAmt), mix(vec3(1.00, 0.72, 0.42), vec3(0.98, 0.54, 0.36), sunsetSide), dusk);
+  vec3 cMid = mix(mix(vec3(0.06, 0.10, 0.19), vec3(0.54, 0.77, 0.89), dayAmt), mix(vec3(0.84, 0.50, 0.52), vec3(0.68, 0.38, 0.54), sunsetSide), dusk);
+  cHor = mix(cHor, mix(vec3(0.12, 0.17, 0.22), vec3(0.52, 0.60, 0.64), dayAmt), overcast * 0.78);
+  cMid = mix(cMid, mix(vec3(0.08, 0.11, 0.16), vec3(0.34, 0.42, 0.48), dayAmt), overcast * 0.82);
+  vec3 cloudCol = mix(mix(vec3(0.24, 0.32, 0.44), vec3(0.97, 0.97, 0.94), dayAmt), vec3(0.80, 0.56, 0.46), duskAmt * 0.9);
+  cloudCol = mix(cloudCol, mix(vec3(0.14, 0.18, 0.24), vec3(0.36, 0.42, 0.48), dayAmt), overcast * 0.82);
+  float sunX = -cos(sunAngle) * 0.56;
+  float sunY = clamp(sunElev * 0.84 + 0.10, -0.25, 0.90);
+  float sunVis = smoothstep(-0.18, 0.02, sunElev);
+  float moonX = cos(sunAngle) * 0.48;
+  float moonY = clamp(-sunElev * 0.80 + 0.12, -0.2, 0.88);
+  float moonVis = smoothstep(-0.08, 0.14, -sunElev);
+  vec3 reflCol = sunVis > 0.1 ? mix(vec3(1.0, 0.96, 0.86), vec3(1.0, 0.70, 0.38), duskAmt) : vec3(0.75, 0.86, 1.0);
+  vec3 underGlow = mix(vec3(0.42, 0.58, 0.74), vec3(0.8, 0.95, 0.9), dayAmt);
+  underGlow = mix(underGlow, vec3(0.98, 0.72, 0.52), duskAmt * 0.72);
+
+  vec3 col;
+  float a;
+  if (!below) {
+    vec3 R = reflect(V, N);
+    R.y = abs(R.y);
+    float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
+    float rH = clamp(R.y * 1.3, 0.0, 1.0);
+    vec3 skyR = mix(cHor, mix(cHor, cMid, 0.45), smoothstep(0.0, 0.6, rH));
+    float rc = noise(vec2(R.x * 2.2 + uTime * 0.007 + uEye.x * 0.00004, rH * 4.2));
+    skyR = mix(skyR, cloudCol, smoothstep(mix(0.46, 0.24, overcast), mix(0.78, 0.66, overcast), rc) * smoothstep(0.04, 0.24, rH) * mix(0.5, 0.8, overcast));
+    vec3 body = waterColor(14.0) * 1.05 + underGlow * 0.12;
+    body += vec3(0.08, 0.24, 0.21) * smoothstep(0.0, 3.0 * (1.0 + windAmt), H.x);
+    col = mix(body, skyR, F);
+    // The glitter path: the sun's direction as the 2D sky places it (x across, up, away).
+    vec3 sunD = normalize(vec3(sunX * 0.9, mix(0.04, 0.7, clamp(sunY, 0.0, 1.0)), -1.0));
+    vec3 moonD = normalize(vec3(moonX * 0.9, mix(0.04, 0.7, clamp(moonY, 0.0, 1.0)), -1.0));
+    float sd = max(dot(R, sunD), 0.0);
+    float md = max(dot(R, moonD), 0.0);
+    float sd8 = sd * sd; sd8 *= sd8; sd8 *= sd8;
+    float md8 = md * md; md8 *= md8; md8 *= md8;
+    float clearSky = 1.0 - overcast * 0.7;
+    col += reflCol * (pow(sd8, 110.0) * 3.0 + pow(sd8, 7.5) * 0.3) * sunVis * clearSky;
+    col += vec3(0.75, 0.86, 1.0) * (pow(md8, 110.0) * 1.6 + pow(md8, 7.5) * 0.16) * moonVis * clearSky;
+    float foam = windAmt * smoothstep(1.5, 4.5, H.x) * smoothstep(0.35, 0.7, noise(vec2(P.x, d) * vec2(0.05, 0.08) + uTime * 0.3));
+    col = mix(col, vec3(0.92, 0.97, 0.96), foam * 0.7);
+    // Haze toward the horizon, into the sky's own horizon colour.
+    col = mix(col, cHor, (1.0 - exp(-d / 7000.0)) * 0.8);
+    a = 1.0;
+  } else {
+    float cosI = dot(V, N);
+    // Softer than the real critical angle, so gentle waves still open windows.
+    float win = smoothstep(0.44, 0.56, cosI);
+    vec3 mirror;
+    vec3 skyIn;
+    if (uEuropa > 0.5) {
+      mirror = vec3(0.05, 0.10, 0.13);
+      skyIn = vec3(0.10, 0.09, 0.08);
+    } else {
+      mirror = mix(waterColor(60.0) * 1.15, underGlow, 0.22);
+      skyIn = mix(underGlow * 1.5, mix(cHor, cMid, 0.3), 0.55) + reflCol * 0.12 * (sunVis + moonVis * 0.4);
+    }
+    col = mix(mirror, skyIn, win);
+    col += vec3(0.30, 0.42, 0.42) * smoothstep(0.36, 0.44, cosI) * (1.0 - win) * 0.5 * (1.0 - uEuropa);
+    // Seen from below it fades into the water with distance, as the seabed does.
+    a = 0.7 * exp(-d / 2200.0);
+  }
+  // Its depth, so the seabed, the props and the sea overlap as they should.
+  float nf = 1.0 / (uNearFar.x - uNearFar.y);
+  float zc = (uNearFar.y + uNearFar.x) * nf * (-t) + 2.0 * uNearFar.y * uNearFar.x * nf;
+  gl_FragDepth = clamp((zc / t) * 0.5 + 0.5, 0.0, 0.99999);
   fragColor = vec4(col * a, a);
 }
 `;
@@ -571,11 +750,14 @@ function meshVao(gl: WebGL2RenderingContext, pos: Float32Array, norm: Float32Arr
 type PropName =
   | 'rock_round' | 'rock_slab' | 'rock_basalt' | 'rock_spire' | 'arch' | 'coral_branch' | 'coral_brain' | 'coral_table'
   | 'sea_fan' | 'sponge_tubes' | 'seagrass' | 'kelp_a' | 'kelp_b' | 'fish'
+  // More detail (Dec 4, 2026): rock shapes and more coral.
+  | 'arch_tall' | 'rock_window' | 'sea_stack' | 'coral_mound' | 'coral_pillar' | 'coral_plates' | 'anemone' | 'soft_coral' | 'urchins'
   // The deep kit: the wreck shelf, the trench and the abyss.
   | 'wreck_hull' | 'ship_ribs' | 'gantry' | 'anchor' | 'debris' | 'basalt_columns' | 'cliff_block' | 'vent_chimney'
   | 'tube_worms' | 'sea_whip'
   // The Europa kit: ice that hangs from the ceiling, floats at the surface or stands on the seabed.
-  | 'ice_stalactite' | 'icicle_cluster' | 'brinicle' | 'ice_floe' | 'ice_boulder' | 'rime_rock' | 'ice_spike' | 'ice_crystals';
+  | 'ice_stalactite' | 'icicle_cluster' | 'brinicle' | 'ice_floe' | 'ice_boulder' | 'rime_rock' | 'ice_spike' | 'ice_crystals'
+  | 'ice_curtain' | 'ice_ridge' | 'ice_arch' | 'ice_shards' | 'frost_flowers';
 
 interface PropSpec {
   /** Where it goes: on the floor (default), hanging from the ceiling, or floating at the surface (its model hangs down from its origin). */
@@ -597,15 +779,24 @@ const SPECS: Record<PropName, PropSpec> = {
   rock_basalt: { kind: 0, sway: 0, size: [40, 140], tint: [1, 1, 1], tintVar: 0.1 },
   rock_spire: { kind: 0, sway: 0, size: [110, 230], tall: 1.7, tint: [1, 1, 1], tintVar: 0.1 },
   arch: { kind: 0, sway: 0, size: [90, 190], facing: true, tint: [1, 1, 1], tintVar: 0.1 },
-  coral_branch: { kind: 0, sway: 0, size: [70, 160], tint: [1, 1, 1], tintVar: 0.18 },
-  coral_brain: { kind: 0, sway: 0, size: [40, 100], tint: [1, 1, 1], tintVar: 0.15 },
-  coral_table: { kind: 0, sway: 0, size: [50, 115], tint: [1, 1, 1], tintVar: 0.15 },
+  coral_branch: { kind: 0, sway: 0, size: [90, 200], tint: [1, 1, 1], tintVar: 0.18 },
+  coral_brain: { kind: 0, sway: 0, size: [60, 140], tint: [1, 1, 1], tintVar: 0.15 },
+  coral_table: { kind: 0, sway: 0, size: [70, 150], tint: [1, 1, 1], tintVar: 0.15 },
   sea_fan: { kind: 1, sway: 0.05, size: [70, 165], facing: true, tint: [1, 1, 1], tintVar: 0.15 },
   sponge_tubes: { kind: 0, sway: 0, size: [70, 150], tint: [1, 1, 1], tintVar: 0.18 },
   seagrass: { kind: 1, sway: 0.12, size: [40, 95], tint: [1, 1, 1], tintVar: 0.15 },
   kelp_a: { kind: 1, sway: 0.09, size: [170, 260], tint: [1, 1, 1], tintVar: 0.12 },
   kelp_b: { kind: 1, sway: 0.1, size: [160, 240], tint: [1, 1, 1], tintVar: 0.12 },
   fish: { kind: 2, sway: 0, size: [22, 38], tint: [1, 1, 1], tintVar: 0.1 },
+  arch_tall: { kind: 0, sway: 0, size: [110, 210], facing: true, tint: [1, 1, 1], tintVar: 0.1 },
+  rock_window: { kind: 0, sway: 0, size: [90, 180], facing: true, tint: [1, 1, 1], tintVar: 0.1 },
+  sea_stack: { kind: 0, sway: 0, size: [110, 230], tall: 1.2, tint: [1, 1, 1], tintVar: 0.1 },
+  coral_mound: { kind: 0, sway: 0, size: [140, 280], tint: [1, 1, 1], tintVar: 0.12 },
+  coral_pillar: { kind: 0, sway: 0, size: [80, 170], tint: [1, 1, 1], tintVar: 0.12 },
+  coral_plates: { kind: 0, sway: 0, size: [90, 180], tint: [1, 1, 1], tintVar: 0.15 },
+  anemone: { kind: 1, sway: 0.07, size: [50, 100], tint: [1, 1, 1], tintVar: 0.15 },
+  soft_coral: { kind: 1, sway: 0.04, size: [80, 160], tint: [1, 1, 1], tintVar: 0.15 },
+  urchins: { kind: 0, sway: 0, size: [35, 70], tint: [1, 1, 1], tintVar: 0.1 },
   wreck_hull: { kind: 0, sway: 0, size: [240, 380], tint: [1, 1, 1], tintVar: 0.1 },
   ship_ribs: { kind: 0, sway: 0, size: [220, 340], tint: [1, 1, 1], tintVar: 0.1 },
   gantry: { kind: 0, sway: 0, size: [300, 420], facing: true, tint: [1, 1, 1], tintVar: 0.08 },
@@ -624,6 +815,11 @@ const SPECS: Record<PropName, PropSpec> = {
   rime_rock: { kind: 0, sway: 0, size: [50, 180], tint: [1, 1, 1], tintVar: 0.1 },
   ice_spike: { kind: 0, sway: 0, size: [60, 160], tall: 1.5, tint: [1, 1, 1], tintVar: 0.08 },
   ice_crystals: { kind: 0, sway: 0, size: [60, 170], tint: [1, 1, 1], tintVar: 0.08 },
+  ice_curtain: { at: 'ceil', kind: 0, sway: 0, size: [120, 280], facing: true, tint: [1, 1, 1], tintVar: 0.08 },
+  ice_ridge: { kind: 0, sway: 0, size: [120, 300], facing: true, tint: [1, 1, 1], tintVar: 0.08 },
+  ice_arch: { kind: 0, sway: 0, size: [100, 220], facing: true, tint: [1, 1, 1], tintVar: 0.08 },
+  ice_shards: { kind: 0, sway: 0, size: [60, 160], tint: [1, 1, 1], tintVar: 0.08 },
+  frost_flowers: { kind: 0, sway: 0, size: [40, 90], tint: [1, 1, 1], tintVar: 0.06 },
 };
 
 interface Region {
@@ -639,19 +835,19 @@ interface Region {
 }
 const EARTH_REGIONS: Region[] = [
   // The Kestrel basin: a deep sandy floor, boulders, arches, fans and sponges.
-  { x0: -9000, x1: 300, zMax: 6200, items: [['rock_round', 70], ['rock_slab', 50], ['rock_spire', 18], ['arch', 5], ['sea_fan', 40], ['sponge_tubes', 40], ['kelp_a', 40], ['kelp_b', 30], ['seagrass', 60], ['coral_brain', 20]] },
+  { x0: -9000, x1: 300, zMax: 6200, items: [['rock_round', 70], ['rock_slab', 50], ['rock_spire', 18], ['arch', 5], ['sea_fan', 40], ['sponge_tubes', 40], ['kelp_a', 40], ['kelp_b', 30], ['seagrass', 60], ['coral_brain', 20], ['arch_tall', 4], ['rock_window', 4], ['sea_stack', 8], ['coral_mound', 10], ['anemone', 40], ['soft_coral', 30], ['urchins', 40], ['coral_plates', 15]], outcrops: [['rock_spire', 3], ['rock_round', 3], ['rock_basalt', 2], ['rock_slab', 2], ['sea_stack', 2], ['arch_tall', 1], ['rock_window', 1]] },
   // The coral garden and the sand channel up to the beacon's knoll.
-  { x0: 300, x1: 5000, zMax: 5600, items: [['coral_branch', 170], ['coral_brain', 120], ['coral_table', 80], ['sea_fan', 70], ['sponge_tubes', 70], ['seagrass', 150], ['rock_round', 70], ['rock_slab', 50], ['kelp_a', 25], ['kelp_b', 20]] },
+  { x0: 300, x1: 5000, zMax: 5600, items: [['coral_branch', 170], ['coral_brain', 120], ['coral_table', 80], ['sea_fan', 70], ['sponge_tubes', 70], ['seagrass', 150], ['rock_round', 25], ['rock_slab', 15], ['kelp_a', 25], ['kelp_b', 20], ['coral_mound', 45], ['coral_pillar', 90], ['coral_plates', 70], ['anemone', 110], ['soft_coral', 80], ['urchins', 80], ['arch_tall', 3], ['rock_window', 4]], outcrops: [['rock_round', 2], ['rock_slab', 2], ['sea_stack', 2], ['arch_tall', 1], ['rock_window', 1], ['rock_spire', 1]] },
   // The drop-off and the grotto: spires, arches and fans on the rock.
-  { x0: 5000, x1: 6900, zMax: 5800, items: [['rock_spire', 30], ['rock_round', 30], ['rock_slab', 30], ['arch', 3], ['sea_fan', 40], ['sponge_tubes', 30], ['kelp_a', 18], ['kelp_b', 14]] },
+  { x0: 5000, x1: 6900, zMax: 5800, items: [['rock_spire', 30], ['rock_round', 30], ['rock_slab', 30], ['arch', 3], ['sea_fan', 40], ['sponge_tubes', 30], ['kelp_a', 18], ['kelp_b', 14], ['arch_tall', 5], ['rock_window', 5], ['sea_stack', 12], ['soft_coral', 40], ['anemone', 40], ['coral_plates', 25]], outcrops: [['rock_spire', 3], ['sea_stack', 3], ['arch_tall', 2], ['rock_window', 1], ['rock_round', 2]] },
   // The seagrass meadow.
-  { x0: 6900, x1: 8400, zMax: 5400, items: [['seagrass', 240], ['rock_round', 25], ['kelp_a', 24], ['kelp_b', 18], ['coral_brain', 15]] },
+  { x0: 6900, x1: 8400, zMax: 5400, items: [['seagrass', 240], ['rock_round', 25], ['kelp_a', 24], ['kelp_b', 18], ['coral_brain', 15], ['anemone', 30], ['urchins', 30], ['coral_mound', 6]] },
   // The island's flanks.
-  { x0: 8400, x1: 10050, zMax: 5600, items: [['rock_round', 50], ['rock_basalt', 40], ['rock_spire', 20], ['rock_slab', 25], ['kelp_a', 16], ['sea_fan', 20]] },
+  { x0: 8400, x1: 10050, zMax: 5600, items: [['rock_round', 50], ['rock_basalt', 40], ['rock_spire', 20], ['rock_slab', 25], ['kelp_a', 16], ['sea_fan', 20], ['sea_stack', 10], ['arch_tall', 3], ['rock_window', 3], ['urchins', 30], ['anemone', 20]], outcrops: [['rock_spire', 2], ['rock_round', 3], ['rock_basalt', 2], ['sea_stack', 3], ['arch_tall', 1]] },
   // The kelp forest: kelp in deep ranks, back into the distance.
-  { x0: 10050, x1: 14800, zMax: 7200, outcropDensity: 4, items: [['kelp_a', 260], ['kelp_b', 200], ['rock_round', 70], ['rock_basalt', 30], ['seagrass', 120], ['sponge_tubes', 30], ['sea_fan', 20]] },
+  { x0: 10050, x1: 14800, zMax: 7200, outcropDensity: 4, items: [['kelp_a', 260], ['kelp_b', 200], ['rock_round', 70], ['rock_basalt', 30], ['seagrass', 120], ['sponge_tubes', 30], ['sea_fan', 20], ['urchins', 50], ['anemone', 40], ['soft_coral', 20]] },
   // The reef top over the kelp caves, and on toward the wreck shelf.
-  { x0: 14800, x1: 19500, zMax: 6200, items: [['coral_branch', 60], ['coral_brain', 45], ['coral_table', 30], ['sea_fan', 36], ['rock_round', 60], ['rock_slab', 30], ['rock_spire', 15], ['kelp_a', 60], ['kelp_b', 45], ['seagrass', 60]] },
+  { x0: 14800, x1: 19500, zMax: 6200, items: [['coral_branch', 60], ['coral_brain', 45], ['coral_table', 30], ['sea_fan', 36], ['rock_round', 30], ['rock_slab', 15], ['rock_spire', 15], ['kelp_a', 60], ['kelp_b', 45], ['seagrass', 60], ['coral_mound', 30], ['coral_pillar', 40], ['coral_plates', 35], ['anemone', 60], ['soft_coral', 45], ['urchins', 50], ['arch_tall', 3], ['rock_window', 3], ['sea_stack', 6]] },
   // The wreck shelf: a silty plain of wrecks, ribs, a fallen gantry, anchors and debris.
   {
     x0: 19500, x1: 27000, zMax: 6400,
@@ -677,21 +873,21 @@ const EUROPA_REGIONS: Region[] = [
   // Under the ice: stalactites and icicles from the shelf, rimed rock and ice boulders below.
   {
     x0: -3000, x1: 6200, zMax: 6000,
-    items: [['ice_stalactite', 90], ['icicle_cluster', 70], ['brinicle', 24], ['rime_rock', 70], ['ice_boulder', 45], ['ice_spike', 30]],
-    outcrops: [['rime_rock', 4], ['ice_boulder', 3], ['ice_spike', 3]],
+    items: [['ice_stalactite', 130], ['icicle_cluster', 100], ['brinicle', 30], ['ice_curtain', 45], ['rime_rock', 70], ['ice_boulder', 45], ['ice_spike', 30], ['ice_shards', 40], ['frost_flowers', 60], ['ice_ridge', 15], ['ice_arch', 5]],
+    outcrops: [['rime_rock', 3], ['ice_boulder', 3], ['ice_spike', 3], ['ice_ridge', 2], ['ice_arch', 1]],
   },
   // The icicle forest, where the ceiling hangs low.
-  { x0: 3900, x1: 5100, zMax: 5000, items: [['ice_stalactite', 60], ['icicle_cluster', 50], ['brinicle', 20]], outcropDensity: 0 },
+  { x0: 3900, x1: 5100, zMax: 5000, items: [['ice_stalactite', 80], ['icicle_cluster', 70], ['brinicle', 26], ['ice_curtain', 30]], outcropDensity: 0 },
   // The passage under the thick-ice wall.
   {
     x0: 6200, x1: 8600, zMax: 5600,
-    items: [['ice_stalactite', 60], ['icicle_cluster', 40], ['ice_boulder', 35], ['rime_rock', 35]],
+    items: [['ice_stalactite', 90], ['icicle_cluster', 60], ['ice_curtain', 30], ['ice_boulder', 35], ['rime_rock', 35], ['ice_shards', 30], ['frost_flowers', 40], ['ice_ridge', 10]],
     outcrops: [['ice_boulder', 4], ['rime_rock', 4], ['ice_spike', 2]],
   },
   // The floe field: floes on the open water, a rimed seabed far below.
   {
     x0: 8600, x1: 13900, zMax: 6400,
-    items: [['ice_floe', 70], ['brinicle', 14], ['rime_rock', 60], ['ice_spike', 25], ['ice_boulder', 30]],
+    items: [['ice_floe', 110], ['brinicle', 14], ['rime_rock', 60], ['ice_spike', 25], ['ice_boulder', 30], ['ice_shards', 30], ['frost_flowers', 40], ['ice_ridge', 14]],
     outcrops: [['rime_rock', 4], ['cliff_block', 3], ['ice_spike', 3]],
   },
   // The warm deep in the abyss: dead and living vents, tube worms, black rock.
@@ -699,13 +895,13 @@ const EUROPA_REGIONS: Region[] = [
   // The crystal caverns: crystals, spikes and hanging ice.
   {
     x0: 13900, x1: 17900, zMax: 5400,
-    items: [['ice_crystals', 110], ['ice_stalactite', 70], ['icicle_cluster', 50], ['ice_spike', 45], ['ice_boulder', 30]],
+    items: [['ice_crystals', 140], ['ice_stalactite', 90], ['icicle_cluster', 60], ['ice_curtain', 30], ['ice_spike', 45], ['ice_boulder', 30], ['ice_shards', 50], ['frost_flowers', 50], ['ice_arch', 8]],
     outcrops: [['ice_crystals', 4], ['ice_spike', 3], ['ice_boulder', 3]],
   },
   // The plume fields: vents under thin ice, hanging ice between them.
   {
     x0: 17900, x1: 26000, zMax: 5800,
-    items: [['vent_chimney', 40], ['rime_rock', 45], ['basalt_columns', 20], ['ice_stalactite', 55], ['icicle_cluster', 30], ['tube_worms', 20]],
+    items: [['vent_chimney', 40], ['rime_rock', 45], ['basalt_columns', 20], ['ice_stalactite', 80], ['icicle_cluster', 45], ['ice_curtain', 25], ['tube_worms', 20], ['ice_shards', 30], ['frost_flowers', 30]],
     outcrops: [['basalt_columns', 3], ['rime_rock', 4], ['vent_chimney', 3]],
   },
 ];
@@ -905,10 +1101,13 @@ interface PropGpu {
 }
 
 export class Backdrop3D {
-  /** Add to the world layers; holds the 3D picture, masked below the waterline. */
+  /** Add to the world layers; holds the 3D picture (the seabed, its props and the sea's surface). */
   readonly view = new Container();
   private readonly sprite: Sprite;
-  private readonly waterline = new Graphics();
+  private readonly waterProg: WebGLProgram;
+  private readonly wu: Record<string, WebGLUniformLocation | null> = {};
+  private readonly noImpacts = new Float32Array(16);
+  private readonly emptyVao: WebGLVertexArrayObject;
   private readonly canvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
   private readonly prog: WebGLProgram;
@@ -953,7 +1152,15 @@ export class Backdrop3D {
     this.tex = Texture.from(canvas);
     this.sprite = new Sprite(this.tex);
     this.sprite.label = 'backdrop3d';
-    this.view.addChild(this.sprite, this.waterline);
+    this.view.addChild(this.sprite);
+    const wp = gl.createProgram()!;
+    gl.attachShader(wp, compile(gl, gl.VERTEX_SHADER, WATER_VERT));
+    gl.attachShader(wp, compile(gl, gl.FRAGMENT_SHADER, WATER_FRAG));
+    gl.linkProgram(wp);
+    if (!gl.getProgramParameter(wp, gl.LINK_STATUS)) throw new Error(`Backdrop3D water link: ${gl.getProgramInfoLog(wp)}`);
+    this.waterProg = wp;
+    this.emptyVao = gl.createVertexArray()!;
+    for (const n of ['uEye', 'uLens', 'uNearFar', 'uTime', 'uEuropa', 'uLivingWater', 'uImpacts']) this.wu[n] = gl.getUniformLocation(wp, n);
     this.view.visible = false;
   }
 
@@ -1029,7 +1236,7 @@ export class Backdrop3D {
     gl.uniform1f(this.u.uTime, time);
     gl.uniform4f(this.u.uCam, camCX, camCY, zoom, cssH);
     gl.uniform2f(this.u.uRes, h, cssH / h);
-    gl.uniform2f(this.u.uFog, 2600, 5600);
+    gl.uniform2f(this.u.uFog, 3200, 5600);
     gl.uniform1f(this.u.uEuropa, this.world.europa ? 1 : 0);
 
     // Half the view's width at a distance d behind the playfield.
@@ -1047,7 +1254,8 @@ export class Backdrop3D {
       gl.drawElements(gl.TRIANGLES, c.count, gl.UNSIGNED_INT, 0);
     }
 
-    // The props: only those in view.
+    // The props: only those in view. (q.r is 1.5 times the biggest half-size, in world units.)
+    const pxPerUnit = zoom / 1.5;
     for (const p of this.props) {
       let n = 0;
       const lo = camCX - reach - 600;
@@ -1058,6 +1266,8 @@ export class Backdrop3D {
         const q = p.placed[i];
         if (q.x > hi) break;
         if (Math.abs(q.x - camCX) > halfW(-q.z) + q.r) continue;
+        // Too small on screen to see (a few pixels): skip it. Most of the far crowd is that.
+        if (q.r * pxPerUnit * (EYE_D / (EYE_D - q.z)) < MIN_PX) continue;
         p.scratch.set(q.data, n * 12);
         n++;
       }
@@ -1090,33 +1300,32 @@ export class Backdrop3D {
       }
       if (n) this.drawInstances(fg, n);
     }
+
+    // The sea's surface, last: it tests against the scene's depth and blends over it.
+    gl.useProgram(this.waterProg);
+    const wu = this.wu;
+    gl.uniform3f(wu.uEye, eye[0], eye[1], eye[2]);
+    gl.uniform3f(wu.uLens, f, aspect, h);
+    gl.uniform2f(wu.uNearFar, NEAR, FAR);
+    gl.uniform1f(wu.uTime, time);
+    gl.uniform1f(wu.uEuropa, this.world.europa ? 1 : 0);
+    gl.uniform1f(wu.uLivingWater, 1);
+    gl.uniform4fv(wu.uImpacts, surfaceMotion ? surfaceMotion.data : this.noImpacts);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.bindVertexArray(this.emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     this.tex.source.update();
 
     this.sprite.width = cssW;
     this.sprite.height = cssH;
     this.view.alpha = cover;
-
-    // Only under the water: mask to the live wave surface when it's on screen. (On Europa the
-    // shader drops everything above the water, and the world's own sky and ice cover the rest.)
-    const baseSurface = cssH / 2 + (0 - camCY) * zoom;
-    if (!this.world.europa && baseSurface > -80 * zoom) {
-      const g = this.waterline.clear();
-      const step = Math.max(12, Math.round(cssW / 72));
-      const wx0 = camCX - cssW / (2 * zoom);
-      const yAt = (sx: number) => {
-        const wx = wx0 + sx / zoom;
-        const wy = surfaceMotion ? surfaceMotion.height(wx, time) : baseWaveHeight(wx, time);
-        return cssH / 2 + (wy - camCY) * zoom;
-      };
-      g.moveTo(0, cssH).lineTo(0, yAt(0));
-      for (let sx = step; sx < cssW; sx += step) g.lineTo(sx, yAt(sx));
-      g.lineTo(cssW, yAt(cssW)).lineTo(cssW, cssH).closePath().fill(0xffffff);
-      if (!this.sprite.mask) this.sprite.mask = this.waterline;
-    } else if (this.sprite.mask) {
-      this.sprite.mask = null;
-      this.waterline.clear();
-    }
+    // (No waterline mask any more: the shader drops the scene above the water, and the 3D sea's
+    // surface meets the 2D waterline exactly.)
     return cover;
   }
 

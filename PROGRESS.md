@@ -38,6 +38,17 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
   - **The painted zone layers** (the paintings, the code-drawn silhouettes, flocks and motes) fade out where the 3D shows, as on Earth.
   - **Checked** in the browser: the start under the lander, the icicle forest, the floe field, the abyss, the crystal caverns and the plume field.
   - **Not checked:** zoomed out on Europa, and on Colin's PC.
+- **Full 3D water and more detail (Colin: "let's do full 3d water next... increase the fidelity of the 3d backgrounds", same day):**
+  - **The sea's surface is now real 3D** (`WATER_FRAG` in `backdrop3d.ts`). Every pixel casts a ray from the same eye as the 3D seabed, finds the surface behind the playfield and writes its depth, so the sea and everything in the 3D scene overlap correctly.
+    - From above, the sea runs back from the waterline to a horizon at eye level, with the sky reflected in it, the sun's or moon's glitter path, light through the crests, foam in wind and haze.
+    - From below, its underside is a mirror of the water with windows of sky where the waves tilt toward you, fading into the water with distance.
+    - Right behind the playfield its height is the game's own waterline (splashes included), so its edge meets the 2D surface exactly. The old waterline mask is gone, and the flat-shader sea (`sea3d.ts`) fades out where the 3D shows.
+    - On Europa it draws the underside only; `europaSea3d` still draws the sea from above, under the world's sky.
+  - **More shapes and coral on Earth** (`shallows_kit`): a tall sea gate, a rock window, sea stacks, coral heads crusted with small corals and sponges, pillar coral, tiered plate coral, anemones, soft coral trees and urchins. The coral garden and the reef top have fewer plain boulders and bigger corals. Sea stacks, gates and windows also stand among the outcrops further back.
+  - **More ice on Europa** (`europa_kit`): draped ice curtains with ragged icicle hems, pressure ridges of tilted blocks, ice arches, ice shards and frost flowers. There are many more stalactites and icicles under the shelf and in the caverns, and more floes.
+  - **Colour:** in the shallows the reef keeps some of its own colour, and the fog starts a little further back.
+  - **Cost:** props too small to see (under 7 px) are skipped. In the preview's software renderer the props cost about 1.8 times what they did before; not measured on a real GPU.
+  - **Checked** in the browser: the sea from above and below at Earth's surface, the coral garden, the drop-off, the icicle forest and the floe field. **Not checked** on Colin's PC.
 - **Switch:** `?scenery3d=off` turns it off; without WebGL2 the old layers stay.
 - **Saves:** nothing new is stored.
 - **Checked:** typecheck, build and the progression test. In the browser: the basin, the coral garden, the drop-off, the meadow, the island, the kelp forest and the reef top near x 19300.

@@ -2161,6 +2161,8 @@ export class EuropaScene {
       const camCX = cam.x + screen.w / (2 * cam.zoom);
       const camCY = cam.y + screen.h / (2 * cam.zoom);
       const cover = this.view.visible ? this.backdrop3d.update(t, camCX, camCY, cam.zoom, screen.w, screen.h, dpr) : 0;
+      // Its sea's underside replaces europaSea3d's (which still draws the sea from above, under the sky).
+      if (this.sea3d) this.sea3d.below.alpha = 1 - cover;
       this.zoneBack.alpha = 1 - cover;
       this.zoneFront.alpha = 1 - cover;
       this.zoneBack.visible = this.zoneBack.alpha > 0.01;
