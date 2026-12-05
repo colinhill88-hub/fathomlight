@@ -80,6 +80,16 @@ Phase 4 (Europa) followed on Dec 5, 2026, on `claude/terrain3d-europa`. The buil
 - the floes and the icicles stay 2D;
 - the terrain lights itself, because Europa has no lighting pass.
 
+Fixes on Earth (Dec 5, 2026, on `claude/terrain3d-earth-fixes`):
+
+- **The sides lined up with the collision.** Colin said the collision didn't line up with the character. In perspective, a wall's or a ceiling's side behind the playfield showed past its outline, by up to about 100 px, over water the diver can swim in. Cave back walls did the same past their mouths.
+  - Now the vertex shader holds wall and ceiling sides within 7 units of their outline on screen, in every direction. A side looking back from a corner could still show past the next face, so a pull along its own normal alone was not enough.
+  - Each side vertex carries its start on the outline (`TileMesh.front`) for this.
+  - Back walls show right where their cave's water is.
+  - Ground up to openFloor's steepest slope keeps its receding top, so props stay rooted.
+  - This is Earth only (`holdSides`). Europa's ice underside still runs back into the screen.
+- **Floating props:** `floorTop` now follows the mesh. It uses the same outline normal, lean taken at the same depth rings and blended linearly between them, and the ring followed sideways on slopes. Before, it read the lean's noise in between the rings. Checked against the mesh in 650 samples, the median difference is 0.3 units and 90% are within 1.8.
+
 Still to do:
 
 - 3D floes and icicles on Europa;

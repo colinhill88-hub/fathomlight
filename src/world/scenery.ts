@@ -821,9 +821,12 @@ function grassClump(x: number, y: number, size: number): Graphics {
     const bx = R(-14, 14) * size;
     const h = R(28, 62) * size;
     const lean = R(-8, 8);
-    g.moveTo(bx - 2, 0)
-      .quadraticCurveTo(bx + lean * 0.3, -h * 0.6, bx + lean, -h)
-      .quadraticCurveTo(bx + lean * 0.3 + 3, -h * 0.6, bx + 2, 0)
+    // Each blade rooted on the ground under it (Colin, Dec 5, 2026: "some of the grass is
+    // floating"): on a slope the clump's outer blades hung in the water at its middle's height.
+    const by = gy(x + bx) - y;
+    g.moveTo(bx - 2, by)
+      .quadraticCurveTo(bx + lean * 0.3, by - h * 0.6, bx + lean, by - h)
+      .quadraticCurveTo(bx + lean * 0.3 + 3, by - h * 0.6, bx + 2, by)
       .closePath()
       .fill({ color: greens[Math.floor(rand() * greens.length)], alpha: 0.95 });
   }

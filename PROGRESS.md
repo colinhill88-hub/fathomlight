@@ -4,6 +4,25 @@ The live branch includes the Fulmar foothold, Codex Phases 1–11D the Phase 12 
 
 Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successful deploy 2026-11-14)
 
+### Earth's 3D terrain: the collision lines up, and no floating grass (Colin, Dec 5, 2026; branch `claude/terrain3d-earth-fixes`)
+
+- **What Colin said:** "check the terrain on earth. I think the collision doesn't line up with the character. also some of the grass is floating".
+- **What was wrong with the collision:** it matched the cut face exactly, but in perspective the rock's sides behind the playfield showed past it. Beside a rock wall or under an overhang, Kestrel looked to be swimming inside rock, by up to about 100 px at one big overhang (x ≈ 8424). Cave back walls also slid out past their mouths.
+- **The fix** (`terrain3d.ts` vertex shader; `TileMesh.front` in `terrainMesh.ts`):
+  - walls and ceilings are held within a 7-unit bevel of their outline on screen;
+  - back walls show right where their cave's water is;
+  - the ground's top still recedes behind Kestrel's feet, as before;
+  - this is Earth only (`holdSides`): Europa's ice underside is unchanged.
+- **Floating grass, two causes:**
+  - the 3D props were stood on a guess of the ground behind (`floorTop`) that missed the mesh between its depth rings. Now it follows the mesh to within 2 units in 90% of samples;
+  - the 2D seagrass clumps rooted every blade at the clump's middle, so on slopes the outer blades hung in the water. Now each blade is rooted on the ground under it.
+- **Checked:**
+  - typecheck, build, the progression test and the seam test;
+  - in the browser, with a live outline of the collision drawn over the game: the big overhang, the meadow and the crevice;
+  - Europa's ice is unchanged, and there were no console errors.
+- **Not checked:** the kelp caves, the trench and the Fulmar's surroundings, the frame rate on Colin's PC, and phones.
+- **Saves:** nothing new is stored.
+
 ### The Europa base in 3D, outside and in (Colin, Dec 5, 2026; branch `claude/europa-base-3d`)
 
 - **What Colin asked:** "take a pass on the europa buildings next. outside and inside. use the art as reference. make sure you account for modular pieces", and "make sure the connectors between buildings integrate with the 3d models. and work seamlessly inside and out". His choices: a Blender kit, a 3D cutaway inside, and the real 3D inside seen through the windows.
