@@ -9,6 +9,41 @@ Play link: https://colinhill88-hub.github.io/fathomlight/ (live; first successfu
 - Narrowed and dimmed Kestrel's Europa swim beam and tapered it back to the helmet lens. The ocean plane fades into Jupiter's sky near the horizon.
 - The first launch and later trips out play a short clay-style film of the intro child flying a toy Petrel from the bathtub to Europa. Skip and the existing canvas fallback are available.
 
+### Earth's terrain in 3D (Colin, Dec 4, 2026; branch `claude/terrain3d-earth`)
+
+- **Colin asked** for all of Earth's terrain in 3D in one pass, open to camera changes if they make gameplay better. His four questions were answered as recommended:
+  - a low front lip on open seabed only;
+  - caves stay cut away, with 3D back walls;
+  - the painted seabed and reef are replaced fully;
+  - a slight downward tilt.
+- **The terrain** (`src/world/terrainMesh.ts`, drawn by `src/scene/terrain3d.ts`) is built from `rockSolid`, the collision without the boom gate, the kelp walls, the Corvina, the Fulmar and the sanctum's doors, so what you see is what you bump into. It is built in 1024-unit tiles near the camera, 4 to 14 ms each. Each tile has:
+  - **the cut face:** the rock's cross-section at the playfield, traced on a 16-unit grid with every edge refined to half a unit;
+  - **the sides:** every outline runs back 720 units into the screen, leaning into the rock (more on walls and ceilings than on floors) and roughened with noise. Floors become ground you see the top of; cave roofs and the ledge are seen from below;
+  - **back walls:** wherever water has rock above it (the caves, tunnels, the grotto under the ledge), a wall closes the hollow behind. At a cave's mouth it falls back and fades, so there is no hard edge;
+  - **the lip:** on open seabed only, a rounded edge of ground up to 86 units in front of the playfield that slopes down. It never rises above the ground line, and it never covers a cave under the floor.
+- **Lighting:** the terrain's picture sits in the scenery where the painted ground was, so the game's 2D lighting lights it like everything else: depth, the shade under rock, caustics, the lamp, the other lights and their shadows. It only adds its colours by biome and a soft overhead light, so its shape reads.
+- **On the ground:** 3D coral, fans, rocks, sponges, urchins, anemones, seagrass, debris, sea whips and tube worms stand on the top of the ground, by biome. The coral and fans the scanner knows stand right behind the playfield where they always were. They come from the backdrop's kits; nothing new was modelled.
+- **The camera tilt** (`src/scene/view3d.ts`, shared with the 3D background): the 3D eye is raised 220 units, about 9°, with the lens shifted to match. Everything on the playfield stays exactly where the 2D camera puts it, and you see more of the top of the ground. It eases off near the surface, so the eye never rises out of the water. Earth only. `?tilt=0` turns it off to compare; `?tilt=<units>` sets the rise.
+- **Removed where the 3D covers:** the painted ground, rock, cave interiors, the painted shallows seabed, the painted reef sprites and the trench's painted rock.
+- **Kept:** the plants, kelp, front kelp, pickups, creatures, the wrecks, the Fulmar, the sanctum's hall, the 2D tunnel interiors (the hidden passage, the drill seam, the cleft, the forest hollow) and the cave's black throat.
+- **Progress:** when the hidden passage, the drill seam or the cleft opens, the tiles are rebuilt; the old ones stay drawn until then.
+- **Seam test** (`scripts/test-terrain-seam.mjs`, new): 1.26 million samples of the cut face against `rockSolid`, with the tunnels shut and open. It also checks that `rockSolid` is `isSolid` outside the objects drawn on their own. All are within 3 units of the rock's edge, except 2 samples in notches narrower than the grid (about 8 units), which are smoothed over and too small to swim into.
+- **Switch:** `?terrain3d=off` (or `?scenery3d=off`, or no WebGL2) keeps the painted 2D terrain.
+- **Saves:** nothing new is stored.
+- **Checked:** typecheck, build, the progression test and the seam test. In the browser, next to `?terrain3d=off`:
+  - the coral garden, the grotto and its ledge, the island tunnel, the kelp forest and the kelp caves;
+  - the wreck shelf, the trench rim and the deep trench.
+- **Not checked:**
+  - the frame rate on Colin's PC (the test browser renders in software);
+  - phones;
+  - zoomed out;
+  - the sanctum's hall, and Corvina's surroundings, up close;
+  - the tunnels opening in a real playthrough (the rebuild was only reasoned through, not seen).
+- **Known rough edges:**
+  - the cut face is a plain dark section with faint strata;
+  - large rock faces show their facets in the trench;
+  - Europa's terrain is still 2D.
+
 ### A real 3D background for the first two biomes (Colin, Dec 4, 2026)
 
 - **Colin asked** to try the Sunlit shallows and the Kelp forest and caves (x -5600 to 19300) in real 3D, because mixing code-drawn layers with paintings behind the playfield looked busy.

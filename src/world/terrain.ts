@@ -824,6 +824,28 @@ export function isSolid(x: number, y: number): boolean {
   return false;
 }
 
+/**
+ * Rock and sand only (Dec 4, 2026, the 3D terrain): isSolid without the things drawn as objects of
+ * their own (the boom gate, the kelp walls, the Corvina's steel, the Fulmar station and the
+ * sanctum's doors). The 3D terrain (src/world/terrainMesh.ts) is built from this, and the seam test
+ * checks it against isSolid.
+ */
+export function rockSolid(x: number, y: number): boolean {
+  // (Always Earth's, even while Kestrel is on Europa: the 3D terrain may still be loading then.)
+  if (x < WORLD_X0 || x > WORLD_W) return true;
+  if (x > 10180 && x < 10540 && y > 1200 && y < 1620 && (inShape(FOREST_HOLLOW.tunnel, x, y) || inShape(FOREST_HOLLOW.room, x, y))) return false;
+  if (x > 29000 && x < 32500 && y > 7250 && inSanctum(x, y)) return false;
+  if (x > 28700 && x < 29520 && y > 3920 && y < 4200) {
+    if (!cleft.open && x > CLEFT.plug.x0 && x < CLEFT.plug.x1 && y > CLEFT.plug.y0 && y < CLEFT.plug.y1) return true;
+    if (inShape(CLEFT.tunnel, x, y) || inShape(CLEFT.room, x, y)) return false;
+  }
+  if (seam.open && x > 26600 && x < 27500 && y > 2000 && y < 2320 && (inShape(SEAM.tunnel, x, y) || inShape(SEAM.room, x, y))) return false;
+  if (hidden.open && x > 19370 && x < 19840 && y > 1460 && (inShape(HIDDEN.tunnel, x, y) || inShape(HIDDEN.room, x, y))) return false;
+  if (y >= groundY(x)) return !inCave(x, y) && !inKelpCaves(x, y);
+  if (y > 540 && y < 780 && x > 5690 && x < 6880 && inPolygon(x, y, LEDGE)) return true;
+  return false;
+}
+
 /** Is the point inside the cave tunnel (the dark part)? */
 export function inCaveTunnel(x: number, y: number): boolean {
   return x > CAVE.x0 + 40 && inCave(x, y) && y >= groundY(x);

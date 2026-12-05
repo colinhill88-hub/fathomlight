@@ -890,6 +890,9 @@ export class Scenery {
   };
   /** The cave's black throat (milestone 7: the dive light thins it). */
   caveDark!: Graphics;
+  /** The painted ground and rock (and the painted reef on it), which the 3D terrain replaces. */
+  private ground!: Container;
+  private readonly paintedReef: Container[] = [];
   /** The survey boom gate on the cliff-top shelf and its winch (milestone 7). */
   private boomGate = new Container();
   private winch = new Graphics();
@@ -936,6 +939,7 @@ export class Scenery {
     const decorLayer = new Container();
     const kelpFront = new Container();
     this.view.addChild(kelpBack, groundLayer, decorLayer, kelpFront);
+    this.ground = groundLayer;
 
     const SLICE = 1000;
     const nSlices = Math.ceil(WORLD_W / SLICE);
@@ -1009,7 +1013,9 @@ export class Scenery {
       addReefSprite(reefLayer, reef.rock[1], 2740, gy(2740) + 4, 48);
     }
     const outerReefLayer = this.art?.reef.some(Boolean) ? new Container() : undefined;
+    if (reefLayer) this.paintedReef.push(reefLayer);
     if (outerReefLayer) {
+      this.paintedReef.push(outerReefLayer);
       decorLayer.addChildAt(outerReefLayer, 0);
       this.slices.push({ obj: outerReefLayer, x0: ANCHOR_X - 80, x1: 8400 });
     }
@@ -1335,6 +1341,19 @@ export class Scenery {
     this.glow.addChild(this.sanctum.glow);
     this.lights.push(...this.sanctum.lights);
     rand = keep;
+  }
+
+  /**
+   * The 3D terrain (Dec 4, 2026) takes the place of the painted ground, rock and reef: `terrain` goes
+   * where they were, under the plants and everything else, and the trench's painted rock goes too.
+   * Without it, the painted terrain stays.
+   */
+  useTerrain3d(terrain: Container): void {
+    const at = this.view.getChildIndex(this.ground);
+    this.ground.renderable = false;
+    for (const r of this.paintedReef) r.renderable = false;
+    this.trench.hideRock();
+    this.view.addChildAt(terrain, at);
   }
 
   /**

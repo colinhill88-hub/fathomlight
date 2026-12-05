@@ -2,6 +2,7 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import { GLSL_COMMON } from '../fx/shared';
 import { GLSL_SURFACE_MOTION, type SurfaceMotion } from '../fx/surfaceMotion';
 import { mulberry32 } from '../rng';
+import { EYE_D, FAR, NEAR, tiltFor, view3d } from './view3d';
 import { ceilY as europaCeilY, EUROPA_W, floorY as europaFloorY, OPEN as EUROPA_OPEN } from '../world/europaTerrain';
 import { FOREST, groundY, KC_BOUNDS, WORLD_W, WORLD_X0 } from '../world/terrain';
 
@@ -36,6 +37,11 @@ const kitFiles = import.meta.glob<string>('../art/scenery3d/*_kit.glb', {
   query: '?url&no-inline',
 });
 
+/** The URL of a scenery kit (e.g. 'shallows_kit'), if it was built. */
+export function kitUrl(name: string): string | undefined {
+  return kitFiles[`../art/scenery3d/${name}.glb`];
+}
+
 const query = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('scenery3d') : null;
 export const SCENERY3D_ENABLED = query !== 'off' && query !== '0';
 
@@ -45,12 +51,8 @@ export const SCENERY3D_ENABLED = query !== 'off' && query !== '0';
  */
 export const BACKDROP3D_X1 = WORLD_W + 2000;
 const FADE_X = 900;
-/** The camera's distance from the playfield plane, in world units (fixed, so parallax doesn't change with zoom). */
-const EYE_D = 1400;
-const NEAR = 80;
 /** Props smaller than this on screen (CSS px across their biggest half-size) aren't drawn. */
 const MIN_PX = 7;
-const FAR = 16000;
 /** The seabed's extent: wider than the biomes, because the far rows are seen across a wide view. */
 const TX0 = -12000;
 const TX1 = 38000;
@@ -100,7 +102,7 @@ function readAccessor(J: GltfJson, B: Uint8Array, idx: number): Float32Array {
   return out;
 }
 
-interface MeshData {
+export interface MeshData {
   pos: Float32Array;
   norm: Float32Array;
   col: Float32Array;
@@ -108,7 +110,7 @@ interface MeshData {
   height: number;
 }
 
-async function loadKit(url: string): Promise<Map<string, MeshData>> {
+export async function loadKit(url: string): Promise<Map<string, MeshData>> {
   const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
   const dv = new DataView(buf.buffer);
   let off = 12;
@@ -174,7 +176,7 @@ async function loadKit(url: string): Promise<Map<string, MeshData>> {
 // Shaders
 // ---------------------------------------------------------------------------
 
-const VERT = /* glsl */ `#version 300 es
+export const PROP_VERT = /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNorm;
@@ -324,6 +326,7 @@ precision highp float;
 in vec2 vNdc;
 uniform vec3 uEye;
 uniform vec3 uLens;     // focal length, aspect, canvas height in pixels
+uniform float uShift;   // the lens shift (view3d.ts): NDC y of the line straight ahead
 uniform vec2 uNearFar;
 uniform float uTime;    // the sky's clock (water.ts's)
 uniform float uEuropa;
@@ -363,7 +366,7 @@ float nearHeight(float x, float d) {
 }
 
 void main() {
-  vec3 dir = vec3(vNdc.x * uLens.y / uLens.x, vNdc.y / uLens.x, -1.0);
+  vec3 dir = vec3(vNdc.x * uLens.y / uLens.x, (vNdc.y - uShift) / uLens.x, -1.0);
   vec3 eye = uEye;
   bool below = eye.y < 0.0;
   if (below ? dir.y <= 0.0 : dir.y >= 0.0) discard;
@@ -715,7 +718,7 @@ const europaCeilColour: SurfaceColour = (x, d, _depth, slope) => {
   return [r_, g_, b_, 1];
 };
 
-function meshVao(gl: WebGL2RenderingContext, pos: Float32Array, norm: Float32Array, col: Float32Array, index: Uint32Array, inst?: WebGLBuffer): WebGLVertexArrayObject {
+export function meshVao(gl: WebGL2RenderingContext, pos: Float32Array, norm: Float32Array, col: Float32Array, index: Uint32Array, inst?: WebGLBuffer): WebGLVertexArrayObject {
   const vao = gl.createVertexArray()!;
   gl.bindVertexArray(vao);
   const attr = (loc: number, data: Float32Array, size: number) => {
@@ -747,7 +750,7 @@ function meshVao(gl: WebGL2RenderingContext, pos: Float32Array, norm: Float32Arr
 // Where things grow
 // ---------------------------------------------------------------------------
 
-type PropName =
+export type PropName =
   | 'rock_round' | 'rock_slab' | 'rock_basalt' | 'rock_spire' | 'arch' | 'coral_branch' | 'coral_brain' | 'coral_table'
   | 'sea_fan' | 'sponge_tubes' | 'seagrass' | 'kelp_a' | 'kelp_b' | 'fish'
   // More detail (Dec 4, 2026): rock shapes and more coral.
@@ -759,7 +762,7 @@ type PropName =
   | 'ice_stalactite' | 'icicle_cluster' | 'brinicle' | 'ice_floe' | 'ice_boulder' | 'rime_rock' | 'ice_spike' | 'ice_crystals'
   | 'ice_curtain' | 'ice_ridge' | 'ice_arch' | 'ice_shards' | 'frost_flowers';
 
-interface PropSpec {
+export interface PropSpec {
   /** Where it goes: on the floor (default), hanging from the ceiling, or floating at the surface (its model hangs down from its origin). */
   at?: 'ceil' | 'surface';
   kind: 0 | 1 | 2;
@@ -773,7 +776,7 @@ interface PropSpec {
   tint: [number, number, number];
   tintVar: number;
 }
-const SPECS: Record<PropName, PropSpec> = {
+export const SPECS: Record<PropName, PropSpec> = {
   rock_round: { kind: 0, sway: 0, size: [45, 170], tint: [1, 1, 1], tintVar: 0.12 },
   rock_slab: { kind: 0, sway: 0, size: [45, 160], tint: [1, 1, 1], tintVar: 0.12 },
   rock_basalt: { kind: 0, sway: 0, size: [40, 140], tint: [1, 1, 1], tintVar: 0.1 },
@@ -1143,7 +1146,7 @@ export class Backdrop3D {
     canvas.width = 4;
     canvas.height = 4;
     const p = gl.createProgram()!;
-    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, PROP_VERT));
     gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, FRAG));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Backdrop3D link: ${gl.getProgramInfoLog(p)}`);
@@ -1160,7 +1163,7 @@ export class Backdrop3D {
     if (!gl.getProgramParameter(wp, gl.LINK_STATUS)) throw new Error(`Backdrop3D water link: ${gl.getProgramInfoLog(wp)}`);
     this.waterProg = wp;
     this.emptyVao = gl.createVertexArray()!;
-    for (const n of ['uEye', 'uLens', 'uNearFar', 'uTime', 'uEuropa', 'uLivingWater', 'uImpacts']) this.wu[n] = gl.getUniformLocation(wp, n);
+    for (const n of ['uEye', 'uLens', 'uShift', 'uNearFar', 'uTime', 'uEuropa', 'uLivingWater', 'uImpacts']) this.wu[n] = gl.getUniformLocation(wp, n);
     this.view.visible = false;
   }
 
@@ -1224,13 +1227,9 @@ export class Backdrop3D {
     gl.disable(gl.BLEND);
     gl.useProgram(this.prog);
 
-    // The camera: on the playfield plane (Z = 0) it shows exactly what the 2D camera shows.
-    const viewH = cssH / zoom;
-    const f = (2 * EYE_D) / viewH;
-    const aspect = cssW / cssH;
-    const nf = 1 / (NEAR - FAR);
-    const P = new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (FAR + NEAR) * nf, -1, 0, 0, 2 * FAR * NEAR * nf, 0]);
-    const eye: [number, number, number] = [camCX, -camCY, EYE_D];
+    // The camera: on the playfield plane (Z = 0) it shows exactly what the 2D camera shows (with
+    // the eye raised a little on Earth: see view3d.ts).
+    const { P, eye, f, aspect, shift } = view3d(camCX, camCY, zoom, cssW, cssH, tiltFor(camCY, !this.world.europa));
     gl.uniformMatrix4fv(this.u.uProj, false, P);
     gl.uniform3f(this.u.uEye, eye[0], eye[1], eye[2]);
     gl.uniform1f(this.u.uTime, time);
@@ -1306,6 +1305,7 @@ export class Backdrop3D {
     const wu = this.wu;
     gl.uniform3f(wu.uEye, eye[0], eye[1], eye[2]);
     gl.uniform3f(wu.uLens, f, aspect, h);
+    gl.uniform1f(wu.uShift, shift);
     gl.uniform2f(wu.uNearFar, NEAR, FAR);
     gl.uniform1f(wu.uTime, time);
     gl.uniform1f(wu.uEuropa, this.world.europa ? 1 : 0);
