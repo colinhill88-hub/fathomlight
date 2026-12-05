@@ -12,6 +12,7 @@ import { Vehicle3D } from '../actors/vehicle3d';
 import { Creature3D } from '../actors/creature3d';
 import { EuropaSea3D, europaSea3dEnabled } from './europaSea3d';
 import { Backdrop3D, EUROPA_SPEC } from './backdrop3d';
+import { EUROPA_TERRAIN3D, Terrain3D } from './terrain3d';
 import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
 
 /**
@@ -479,6 +480,12 @@ export class EuropaScene {
   private readonly sea3d = europaSea3dEnabled() ? new EuropaSea3D() : null;
   /** The real 3D background (ice overhead, seabed, ice props), seamless with the 2D ice and rock; it replaces the painted zone layers. */
   private readonly backdrop3d = Backdrop3D.create(EUROPA_SPEC);
+  /**
+   * The ice and seabed in 3D (terrain3d.ts; Colin, Dec 4, 2026: "start on europa now"); null with
+   * ?terrain3d=off. It replaces the painted ice and seabed fills; the icicles, floes, waterlines and
+   * brine pools stay 2D, drawn over it.
+   */
+  private readonly terrain3d = Terrain3D.create(EUROPA_TERRAIN3D);
   private readonly shaftPool: Sprite[] = [];
   private readonly shaftLayer = new Container();
   private readonly wakeFx = new Graphics();
@@ -518,6 +525,10 @@ export class EuropaScene {
     // The 3D water: over the far layers, behind the floes, the ice, the scenery and Kestrel.
     if (this.sea3d) this.world.addChildAt(this.sea3d.above, this.world.getChildIndex(this.terrain));
     if (this.sea3d) this.world.addChildAt(this.sea3d.below, this.world.getChildIndex(this.terrain));
+    if (this.terrain3d) {
+      this.world.addChildAt(this.terrain3d.view, this.world.getChildIndex(this.terrain));
+      this.terrain3d.grow([], []);
+    }
     this.view.addChild(this.bg, this.zoneBack, this.world, this.zoneFront);
     if (this.backdrop3d) this.view.addChildAt(this.backdrop3d.view, this.view.getChildIndex(this.zoneBack) + 1);
     this.euFar.filters = [new BlurFilter({ strength: 1.15, quality: 2 })];
@@ -1555,7 +1566,8 @@ export class EuropaScene {
     const at = (x: number) => ceilY(Math.max(0, Math.min(EUROPA_W, x)));
     let run: number[] = [];
     const flush = (_x: number) => {
-      if (run.length >= 4) {
+      // (In 3D the mesh is the ice: its face, its top and its snow.)
+      if (run.length >= 4 && !this.terrain3d) {
         // The ice's top: kilometres up, except over the plume fields (biome 5), where the ice is thin
         // and its snowy top lies just above the water, under the open sky.
         const top = (px: number) => (px > PLUME_FIELD.x0 - 60 ? -70 + Math.sin(px * 0.013) * 8 : -3000);
@@ -1594,7 +1606,10 @@ export class EuropaScene {
       const x = rand() * ICE_WALL_X;
       const y = ceilY(x);
       if (y === OPEN) continue;
-      g.moveTo(x, y - 4).lineTo(x + (rand() - 0.5) * 40, y - 40 - rand() * 80).stroke({ color: ICE_HI, width: 1, alpha: 0.18 });
+      // (The same draws either way, so the icicles below land in the same places.)
+      const x2 = x + (rand() - 0.5) * 40;
+      const y2 = y - 40 - rand() * 80;
+      if (!this.terrain3d) g.moveTo(x, y - 4).lineTo(x2, y2).stroke({ color: ICE_HI, width: 1, alpha: 0.18 });
     }
     // The thin patch over biome 1 (lighter, cracked) until the crest breaks it; then a shaft up to the sky.
     if (ceilY(SKYLIGHT.x) !== OPEN) {
@@ -1664,8 +1679,10 @@ export class EuropaScene {
     const floorPts: number[] = [-600, ABYSS.floor + 1500];
     for (let x = -600; x <= EUROPA_W + 600; x += STEP) floorPts.push(x, floorY(Math.max(0, Math.min(EUROPA_W, x))));
     floorPts.push(EUROPA_W + 600, ABYSS.floor + 1500);
-    g.poly(floorPts).fill(SILT);
-    if (A?.seabed_tile) {
+    if (this.terrain3d) {
+      // The 3D seabed is the rock and its rime.
+    } else if (A?.seabed_tile) {
+      g.poly(floorPts).fill(SILT);
       const mask = new Graphics().poly(floorPts).fill(0xffffff);
       const strata = new TilingSprite({
         texture: A.seabed_tile,
@@ -1692,6 +1709,7 @@ export class EuropaScene {
       }
       g.stroke({ color: 0xbce0f2, width: 4, alpha: 0.62, cap: 'round' });
     } else {
+      g.poly(floorPts).fill(SILT);
       for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x)).lineTo(x + STEP, floorY(x + STEP));
       g.stroke({ color: SILT_HI, width: 5, alpha: 0.8 });
       for (let i = 0; i < 300; i++) {
@@ -2167,6 +2185,10 @@ export class EuropaScene {
       this.zoneFront.alpha = 1 - cover;
       this.zoneBack.visible = this.zoneBack.alpha > 0.01;
       this.zoneFront.visible = this.zoneFront.alpha > 0.01;
+    }
+    if (this.terrain3d && this.view.visible) {
+      const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+      this.terrain3d.update(t, cam.x + screen.w / (2 * cam.zoom), cam.y + screen.h / (2 * cam.zoom), cam.zoom, screen.w, screen.h, dpr);
     }
     this.world.scale.set(cam.zoom);
     this.world.position.set(-cam.x * cam.zoom, -cam.y * cam.zoom);
