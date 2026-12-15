@@ -1,3 +1,4 @@
+import { sceneryEnabled } from '../presets';
 import { CanvasSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import { CELL, collarPoint, collarsOf, GRID_BASE, onSeabed, pieceRect, shapeOf, type BaseLayout, type PieceKind } from '../game/base';
 import { groundY, WORLD_W, WORLD_X0 } from '../world/terrain';
@@ -25,8 +26,7 @@ import { tiltFor, view3d } from './view3d';
  * `?scenery3d=off`.
  */
 
-const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-export const EARTH_BASE3D = !['off', '0'].includes(q?.get('base3d') ?? '') && !['off', '0'].includes(q?.get('scenery3d') ?? '');
+export const EARTH_BASE3D = sceneryEnabled('base3d');
 
 /** How far back a piece runs (world units, half a cell). */
 export const DEPTH = 56;

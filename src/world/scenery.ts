@@ -1058,7 +1058,8 @@ export class Scenery {
       const points = Array.from({ length: n }, (_, i) => new Point(x, baseY - (height * i) / (n - 1)));
       // Use the existing anchor to choose a texture without advancing the placement RNG.
       const forest = x >= 9880 && x <= FOREST.x1 ? this.art?.forestKelp : undefined;
-      const ribbons = x >= BUOY_X && x <= ANCHOR_X ? kelp : forest;
+      // Extend Colin's painted Shallows kelp through the adjacent sand channel up to the beacon knoll.
+      const ribbons = x >= BUOY_X && x <= BEACON_X ? kelp : forest;
       const painted = layer !== this.front && ribbons?.length ? ribbons[Math.floor(x) % ribbons.length] : undefined;
       const rope = new MeshRope({ texture: painted ?? tex, points, textureScale: 0 });
       rope.tint = painted ? 0xffffff : tint;

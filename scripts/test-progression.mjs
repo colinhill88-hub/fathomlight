@@ -24,6 +24,58 @@ try {
   assert.equal(terrain.isSolid(lock.x, lock.y), false);
   assert.equal(terrain.isSolid(terrain.FULMAR_HATCH.x, terrain.FULMAR_HATCH.y + 20), true, 'Fulmar remains solid at deck depth');
 
+  // P07: the first-dive cue follows the save, in any order, and ends with the first resident.
+  const { firstDiveCue, JAR_SPOT } = await server.ssrLoadModule('/src/game/firstdive.ts');
+  const dive = state.freshSave(terrain.START.x, terrain.START.y);
+  assert.equal(firstDiveCue(dive, terrain.START.x), null, 'no cue before the first scan');
+  dive.scans.push('coral');
+  assert.match(firstDiveCue(dive, terrain.START.x).text, /jar.*east/);
+  assert.equal(firstDiveCue(dive, JAR_SPOT.x + 3000).dir, -1, 'points back west when past it');
+  assert.equal(firstDiveCue(dive, JAR_SPOT.x).dir, 0);
+  dive.kit.jar = true;
+  assert.equal(firstDiveCue(dive, 0).id, 'drone', 'the base waits on the drone');
+  assert.equal(firstDiveCue(dive, 4500).dir, 0);
+  dive.drone = 'active';
+  assert.equal(firstDiveCue(dive, 0).id, 'catch', 'jar found before any scan order matters');
+  dive.jar = { species: 'puffcap', stage: 'young' };
+  assert.equal(firstDiveCue(dive, 0).id, 'home');
+  dive.oxygen = 10;
+  assert.equal(firstDiveCue(dive, 0).id, 'air');
+  dive.oxygen = 75;
+  dive.jar = null;
+  dive.dropped = { x: 3200, y: 510, items: { scrap: 2 } };
+  assert.equal(firstDiveCue(dive, 0).id, 'bag');
+  dive.dropped = null;
+  dive.scans.push('ray');
+  assert.match(firstDiveCue(dive, 0).text, /^Hold Collect.*dapple ray/);
+  dive.scans.push('puffcap');
+  assert.match(firstDiveCue(dive, 0).text, /^Hold Collect.*puffcap/);
+  dive.pieces.push({ kind: 'dome', gx: 47, gy: 11, id: 1, rot: 0 });
+  dive.jar = { species: 'puffcap', stage: 'young' };
+  assert.match(firstDiveCue(dive, 0).text, /turbine/);
+  dive.pieces.push({ kind: 'turbine', gx: 46, gy: 11, id: 2, rot: 0 });
+  assert.match(firstDiveCue(dive, 0).text, /connect a creature tank/);
+  dive.pieces.push({ kind: 'tank', gx: 49, gy: 11, id: 3, rot: 0, progress: 0 });
+  assert.match(firstDiveCue(dive, 0).text, /building your creature tank/);
+  delete dive.pieces[2].progress;
+  dive.jar = null;
+  assert.equal(firstDiveCue(dive, 0).id, 'catch', 'empty tank before catch');
+  dive.jar = { species: 'puffcap', stage: 'young' };
+  assert.match(firstDiveCue(dive, 0).text, /airlock/);
+  assert.match(firstDiveCue(dive, 0, true).text, /Habitat Console/);
+  assert.match(firstDiveCue(dive, 0, true, 0, false).text, /Walk to the tank/);
+  const arrival = care.takeFromJar(dive);
+  const resident = care.newCreature(dive, arrival.species, arrival.stage, 3);
+  dive.tips.push('care');
+  assert.equal(firstDiveCue(dive, 0), null, 'older saves stay quiet');
+  dive.tips.push('first-meal-pending');
+  assert.equal(firstDiveCue(JSON.parse(JSON.stringify(dive)), 0).id, 'care');
+  assert.ok(care.feedTank(dive, 3), 'empty bag cannot feed the tank');
+  assert.equal(firstDiveCue(dive, 0).id, 'care');
+  assert.equal(care.handFeed(dive, resident), null);
+  assert.ok(resident.bond > 0);
+  assert.equal(firstDiveCue(dive, 0), null, 'first successful feed ends guidance');
+
   const save = state.freshSave(0, 0);
   assert.match(discovery.creatureSiteHint(save, 'snail'), /Scan it/);
   save.scans.push('chimney');
@@ -52,6 +104,50 @@ try {
 
   // A blocked material in a mixed tank cannot stop a different material from shipping.
   const { Factory, lineRate, linkProblem } = await server.ssrLoadModule('/src/game/factory.ts');
+  // P08. A spare turbine on the right cannot help the five presses until the bridge is finished.
+  {
+    const piece = (id, kind, gx) => ({ id, kind, gx, gy: 3, rot: 0 });
+    const left = [piece(1, 'turbine', 10), ...Array.from({ length: 5 }, (_, i) => piece(2 + i, 'press', 11 + i * 2))];
+    const right = piece(7, 'turbine', 22);
+    const islands = [...left, right];
+    const grid = new BaseLayout(islands);
+    assert.equal(grid.nets.length, 2);
+    assert.equal(grid.powerRate(2), 12 / 15);
+    assert.equal(grid.powerRate(7), 1);
+    const bridge = piece(8, 'corridor', 21);
+    const forecast = grid.placementPower(bridge, 8);
+    assert.deepEqual(forecast.joins.map(j => j.other.id), [6, 7]);
+    assert.equal(forecast.margin, 9);
+    assert.equal(grid.placementPower({ ...bridge, rot: 1 }, 8).joins.length, 0);
+    assert.equal(grid.nets.length, 2, 'preview cannot energize the actual base');
+    grid.set([...islands, { ...bridge, progress: 0.9 }]);
+    assert.equal(grid.powerRate(2), 0.8);
+    grid.set([...islands, bridge]);
+    assert.equal(grid.nets.length, 1);
+    assert.equal(grid.powerRate(2), 1);
+    assert.equal(grid.netFor(2).make - grid.netFor(2).draw, forecast.margin);
+    const fourth = piece(10, 'turbine', 31);
+    grid.set([...islands, piece(9, 'turbine', 26), piece(11, 'storage', 32)]);
+    assert.equal(grid.placementPower(fourth, 10).margin, -1);
+    assert.equal(grid.placementPower(fourth, 10).idle, true);
+    grid.set([...grid.pieces, fourth]);
+    assert.equal(grid.powered.has(11), false);
+    grid.set(grid.pieces.filter(p => p.id !== 9));
+    assert.equal(grid.powerRate(11), 1);
+    const route = state.freshSave(0, 0);
+    route.pieces = [piece(1, 'turbine', 10), piece(2, 'farm', 11), piece(3, 'feeder', 13), piece(4, 'tank', 14)];
+    grid.set(route.pieces);
+    for (const [kind, from, to] of [['belt', 2, 3], ['pipe', 3, 4]]) {
+      const check = () => linkProblem(route, grid, kind, route.pieces[from - 1], route.pieces[to - 1]);
+      assert.equal(check(), null);
+      route.lines.push({ id: from, kind, from, to, tier: 1 });
+      assert.match(check(), /already linked/);
+    }
+    const loop = new Factory();
+    // First crop (150 s), belt (15 s), then pressing (100 s), plus tick rounding.
+    for (let i = 0; i < 540; i++) loop.tick(route, grid, 0.5);
+    assert.ok(route.tankData['4'].mash > 0, 'farm fibre reaches the tank as mash');
+  }
   const output = state.freshSave(0, 0);
   const automation = new BaseLayout([
     { id: 1, kind: 'tank', gx: 0, gy: 0, rot: 0 },

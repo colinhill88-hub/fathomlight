@@ -266,6 +266,20 @@ export function detectPreset(): PresetId {
   return coarse || iOS ? 'high' : 'ultra';
 }
 
+// Compare both paths on one device without changing saved settings.
+const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+const mobile = params.get('mobile');
+export const mobileProfile = mobile === '1' ||
+  (mobile !== '0' && typeof window !== 'undefined' && detectPreset() === 'high');
+
+export function sceneryEnabled(layer?: 'terrain3d' | 'base3d'): boolean {
+  const all = params.get('scenery3d');
+  const specific = layer && params.get(layer);
+  const off = (value?: string | null) => value === 'off' || value === '0';
+  if (off(all) || off(specific)) return false;
+  return !mobileProfile || ['on', '1'].includes(specific ?? all ?? '');
+}
+
 export function loadChoice(): PresetChoice {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
@@ -301,7 +315,7 @@ export const renderScale = { v: 1 };
 export const RENDER_SCALE_MIN = 0.7;
 
 export function pixelRatioFor(preset: Preset, cssW: number, cssH: number): number {
-  let r = Math.min(window.devicePixelRatio || 1, preset.maxPixelRatio) * renderBoost.v * renderScale.v;
+  let r = Math.min(window.devicePixelRatio || 1, mobileProfile ? 1.5 : preset.maxPixelRatio) * renderBoost.v * renderScale.v;
   const pixels = cssW * cssH * r * r;
   if (pixels > preset.maxBackbufferPixels) r *= Math.sqrt(preset.maxBackbufferPixels / pixels);
   return Math.max(1, r);

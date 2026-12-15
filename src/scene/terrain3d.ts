@@ -1,3 +1,4 @@
+import { sceneryEnabled } from '../presets';
 import { CanvasSource, Container, Sprite, Texture } from 'pixi.js';
 import { mulberry32 } from '../rng';
 import { ceilY, OPEN, SKYLIGHT } from '../world/europaTerrain';
@@ -25,8 +26,7 @@ import { EYE_D, tiltFor, view3d } from './view3d';
  * Off with `?terrain3d=off` (or `?scenery3d=off`, or without WebGL2): the painted 2D terrain stays.
  */
 
-const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-export const TERRAIN3D_ENABLED = !['off', '0'].includes(q?.get('terrain3d') ?? '') && !['off', '0'].includes(q?.get('scenery3d') ?? '');
+export const TERRAIN3D_ENABLED = sceneryEnabled('terrain3d');
 
 const VERT = /* glsl */ `#version 300 es
 precision highp float;

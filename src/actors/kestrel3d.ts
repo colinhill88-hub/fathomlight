@@ -463,7 +463,8 @@ function isGearVisible(tag: string | null, kit: KitLook | undefined, mode: Kestr
     case 'Gear_Rivet1': return !!kit.rivet && !kit.rivet2;
     case 'Gear_Rivet2': return !!kit.rivet2;
     case 'Gear_RivetGuard': return !!kit.rivet || !!kit.rivet2;
-    case 'Gear_Boots': return !!kit.boots && mode !== 'swim';
+    // Mag-boots stay on under the strapped-on fins, so the upgrade shows in every pose.
+    case 'Gear_Boots': return !!kit.boots;
     default: return true;
   }
 }

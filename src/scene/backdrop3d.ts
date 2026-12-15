@@ -1,3 +1,4 @@
+import { sceneryEnabled } from '../presets';
 import { Container, Sprite, Texture } from 'pixi.js';
 import { GLSL_COMMON } from '../fx/shared';
 import { GLSL_SURFACE_MOTION, type SurfaceMotion } from '../fx/surfaceMotion';
@@ -42,8 +43,7 @@ export function kitUrl(name: string): string | undefined {
   return kitFiles[`../art/scenery3d/${name}.glb`];
 }
 
-const query = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('scenery3d') : null;
-export const SCENERY3D_ENABLED = query !== 'off' && query !== '0';
+export const SCENERY3D_ENABLED = sceneryEnabled();
 
 /**
  * Where the 3D backdrop covers. Dec 4, 2026: the first two biomes, then (Colin: "do this

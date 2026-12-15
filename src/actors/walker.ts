@@ -50,6 +50,8 @@ function sprintOf(speed: number): number {
 }
 /** The hands on the grapple line, above the feet (the interior's GRIP). */
 const SWING_GRIP = 100;
+/** The height the body turns about while it rights itself after swimming (about the belt). */
+const TIP_PIVOT = 50;
 /** Hip height standing (knees a little soft). */
 const STAND_HIP = -49.5;
 /** Torso space: origin at the pelvis, up is -y. */
@@ -602,6 +604,8 @@ export class Walker {
    * not on a flat line through the body. Null indoors (flat decks).
    */
   floorAt: ((wx: number) => number) | null = null;
+  /** Radians the whole body still leans from swimming, just after the boots clamp. Dies away by itself. */
+  tip = 0;
 
   // ---- Animation state (plain numbers and springs; nothing is made per frame) ----
   private time = 0;
@@ -1003,6 +1007,7 @@ export class Walker {
    */
   arrive(crouch = 0): void {
     this.started = true;
+    this.tip = 0;
     this.lastX = this.x;
     this.lastY = this.y;
     this.lastVx = this.vx;
@@ -1116,7 +1121,13 @@ export class Walker {
       const th = this.swingRot;
       this.view.rotation = th;
       this.view.position.set(this.x - SWING_GRIP * Math.sin(th), this.y - SWING_GRIP + SWING_GRIP * Math.cos(th));
-    } else this.view.rotation = 0;
+    } else {
+      // Turned about his middle, so the feet swing down under him.
+      this.tip = this.tip > 0.002 ? this.tip * Math.exp(-dt * 11) : 0;
+      const th = this.tip * (sx < 0 ? -1 : 1);
+      this.view.rotation = th;
+      if (th) this.view.position.set(this.x - TIP_PIVOT * Math.sin(th), this.y - TIP_PIVOT + TIP_PIVOT * Math.cos(th));
+    }
     this.sxw = Math.abs(sx) < 0.35 ? (sx < 0 ? -0.35 : 0.35) : sx;
     const axL = ax * this.face;
     const vxL = this.vx * this.face;

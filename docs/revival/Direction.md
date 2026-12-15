@@ -1,0 +1,29 @@
+# Direction and technical decisions
+
+[Start](Start.md) · [Board](Board.md)
+
+## Earth scenery (P06a)
+
+Earth defaults to painted backgrounds and terrain on both profiles when available. Compare the 3D version with ?scenery3d=on. Base rendering, the diver and Europa retain their own settings. Keep the upper ledge visible at the Shallows arch (1700, 185).
+
+## One world, two ways to play
+
+PC browser is Colin’s preferred experience. Preserve rich scenery, lighting, sharp text and detailed equipment. Aim for smooth 60 fps or better on the reference PC where practical. On iPhone 16 Pro aim for sustained, evenly paced 30 fps with responsive touch. Faster is welcome. Keep simulation, content, rewards and saves identical. Do not force desktop to use phone quality.
+
+Move a save already supports code and file transfer with a destination backup. Validate this first. Between devices, transfer the latest copy before continuing and avoid advancing two independent copies. A backup is not conflict resolution. For automatic continuation, make a separate decision on account identity, hosting, privacy and operating cost. Require offline local play, revision checks, explicit conflict choice and recoverable previous versions before enabling remote writes.
+
+## Keep the game, replace specific parts
+
+The large src/main.ts coordinates more than one world. Its size signals coupling, not the cost of starting over. A blank project would have to reproduce saves, touch controls, progression, discovery, gear, creature genetics and Europa before a comparison was credible.
+
+1. Capture a reproducible behavior in the existing build. Keep the existing save boundary and controls.
+2. Move a calculation out only when it helps the current feature. Start with character pose inputs and joint output. Keep motion, animation and rendering separable.
+3. Share actions and water responses between worlds. Pass environment inputs such as current, surface height and local abilities explicitly. Keep themed art and exceptional rules local.
+4. Replace a subsystem in isolation if repeated changes still require parallel fixes or measurements show it misses budget. Compare on identical fixtures and remove the obsolete path after parity. Retain legacy save readers.
+5. Reconsider an engine rewrite only if a measured constraint survives an isolated prototype and a migration test preserves an advanced world.
+
+## Earth first
+
+Explore → scan or rescue → return home → improve a habitat or craft gear → reach somewhere new. Give every trip one memorable discovery and a visible homecoming payoff. Preserve free exploration. Progress from safe air and the reef through a living Sanctuary, industry, wrecks, deep expeditions, Choir contact and the Petrel. Keep Europa playable for regression tests until Earth is accepted.
+
+Use Colin’s archway as the visual reference. Prioritize overlapping silhouettes, light falloff, useful landmarks and swimming space. Keep a modular Blender diver. Use layered paintings or pre-rendered architecture where profiling supports it. The Sanctuary should visibly reward habitat choices and affection while automation makes long expeditions safe.

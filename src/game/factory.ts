@@ -662,11 +662,11 @@ export function feederStatus(state: MachineState | undefined): string {
     case 'no-power':
       return 'No power: join it to a current turbine';
     case 'no-belt':
-      return 'Needs kelp fibre: run a conveyor to it from a storage pod or a puffcap tank';
+      return 'Connect a conveyor from a kelp farm, storage pod or puffcap tank';
     case 'no-input':
-      return 'Waiting for kelp fibre (is there any in storage?)';
+      return 'Waiting for fibre. Check the source and its power.';
     case 'full':
-      return 'Mash tank full: the tanks are fed';
+      return 'Mash reservoir full. Check the feed pipe and tank demand.';
     default:
       return 'Pressing kelp fibre into feed mash';
   }

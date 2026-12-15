@@ -1,0 +1,115 @@
+# Earth revival board
+
+[Start](Start.md) · [Direction](Direction.md) · [Fieldwork](Fieldwork.md)
+
+Work in milestone order unless Colin assigns a separate checkout. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
+
+| Prompt | Outcome | Lead | Status |
+|---|---|---|---|
+| [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
+| [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
+| [P03](Movement.md#p03) | Continue the same world across devices | Codex | Accepted |
+| [P04](Movement.md#p04) | Connect swimming, walking and gear | Sonnet | Accepted |
+| [P04a](Movement.md#p04a) | Shorten agent startup and preserve historical decisions | Codex | Integrated |
+| [P05](Movement.md#p05) | Share diver and water behavior across planets | Opus | Accepted |
+| [P06](Home.md#p06) | Set the Shallows quality benchmark | Neon | Accepted |
+| P06a | Restore the upper ledge and preserve seeded scenery | Codex | Accepted |
+| [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Accepted |
+| P07a | Guide the first resident through deposit and care | Codex | Accepted |
+| [P08](Home.md#p08) | Make the base understandable | Codex | Accepted |
+| [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon | Planned |
+| [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Planned |
+| [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
+| [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
+| [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
+| [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
+
+## Local trials
+
+[Copy one prompt](Local.md) · [Shallows benchmark](reference/shallows.png)
+
+| When | Owner | Assignment |
+|---|---|---|
+| Accepted | Qwen 4 in OpenCode | Q1 moved the moon pool sign clear of the ladder. Verified both facings and gear sets in a disposable browser profile. |
+| Integrated | Qwen 4 in OpenCode | Q2 save grammar verified on Node 22 |
+| Complete | Qwen 4 in OpenCode | Q3 findings included in P05 |
+| P06 | Neon | [A1 Shallows extension](reference/shallows-extension-2048x1024.png) saved for review |
+| P12 | Gemini | Colin prefers A2 [Variant B, raised stern](reference/a2-wreck-2.png). Compare with [Variant A](reference/a2-wreck-1.png) in motion before adoption. |
+| P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
+
+## Suggested handoffs
+
+- Codex owns movement continuity, touch construction and final integration. Keep P02 with P01 to preserve the approved swim.
+- Claude Sonnet handles bounded changes with explicit checks, including save transfers, gear, onboarding and manufacturing.
+- Claude Opus handles cross-system decisions for planet reuse, care economics and campaign dependencies.
+- Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
+
+Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P08 accepted
+
+- Placement lists connected collar sides and neighbors, including frames. The forecast uses the current local grid with the proposed piece finished. Other unfinished frames cannot carry power. A fourth turbine cannot start a separate grid.
+- Seeded Chrome production preview, mouse 1280×720 and touch emulation 844×390. A five-press grid ran at 80% beside an independent turbine. The corridor predicted 9 W spare. Placing the frame cost 2 scrap and 1 fibre. The grids stayed separate until simulated weld completion, then ran at full speed with 9 W spare.
+- Rotated and cancelled a corridor on both profiles. Dragged farm → feeder → tank, retried the belt and reloaded. Both lines survived. Total cost was 2 scrap, 3 copper and 1 fibre, unchanged on duplicate attempt. Cancelling a touch drag built nothing. Simulated 270 seconds in the progression suite and confirmed mash reached the tank.
+- Node 22 typecheck, production build, progression and Europa checks passed. Used disposable saves and seeded layouts. Physical iPhone performance remains unverified.
+- Opus finished the pass. Unpowered tanks and storage pods keep their contents readout; only farms, feeders and presses defer to the power note. Rechecked at 844×390 with the touch layout: the corridor readout, the overloaded press and toasts clear the build buttons. Node 22.24 checks passed again.
+
+## P07 and P07a accepted
+
+- Fresh desktop run by Sonnet, intro skipped. First scan around 10 s, surface refill from 64 to 75 in about 3 s, jar around 88 s and first wild catch around 130 s. The first catch was lost to blackout. Drone repair was separately seeded.
+- Codex tested a production preview in disposable desktop Chrome at 1280×720. Seeded a repaired drone, caught puffcap and 7 scrap, 6 copper, 4 fibre and 7 quartz. Invoked Build placement for dome, current turbine and tank. Skipped welding time, reloaded and positioned the diver at the airlock and walker at the console. Held Collect for entry and console access. Clicked deposit and the free treat. Reload retained the resident and feeding. Copper at the door took priority on the first hold.
+- Forced low oxygen near x=3200. A blackout released the wild catch and dropped two scrap. Moving to the bag recovered both and restored the catch cue. No blackout rules changed.
+- Node 22 typecheck, build, progression and Europa checks passed. Full unseeded time to first care, the 30-minute goal and physical iPhone play remain unverified.
+
+## P06 and P06a review
+
+Accepted on top of `caf8be5`. Located Colin's exact painted arch viewpoint at `x = 1700, y = 185` (`ShallowsBackdrop` on `?mobile=0&scenery3d=off` and `?mobile=1`). Compared [shallows.png](reference/shallows.png) with the [A1 Shallows extension](reference/shallows-extension-2048x1024.png) concept: the extension matches luminosity, mossy olive ledges, clear central swim clearance and three-depth silhouette stepping, but remains a flat full-frame concept draft (no alpha sky separation yet), so runtime composition uses existing loaded art first.
+
+- Preserved: the ledge at the original arch viewpoint is restored; accepted P01–P05 movement, saves, bindings, collision silhouettes, RNG determinism and optional desktop 3D detail (`?mobile=0&scenery3d=on`) are intact; `src/presets.ts` was left untouched after measuring headroom.
+- Improved adjacent stretch (`x = 2860..4785`, anchor through sand channel and survey sled):
+  - `src/art/shallows.ts`: added per-layer crossfade windows and mirrored existing `reef-far.png` (0.15x) + `reef-mid.png` (0.36x, lighter/hazier tint) across `x = 2520..5050` so the adjacent stretch carries a distant silhouette, lighter middle arch and clear swim lane with no anchor seam.
+  - `src/scene/zonebackdrop.ts`: kept the meadow at the arch and faded it out from x=2160 to 2680 and back in from 3100 to 3530 to prevent its left cliff intruding into the anchor transition, and skipped procedural vector `midDecor` arches/scaffolding across `x = 2800..4900` when painted art is loaded (procedural fallback intact).
+  - `src/world/scenery.ts`: extended painted Shallows `MeshRope` kelp from `ANCHOR_X` to `BEACON_X`, replacing flat procedural stalks across the adjacent stretch on desktop 3D, desktop painted and mobile paths.
+- P06a verified all 39 seeded positions and the next random draw against caf8be5 with and without painted layers. Node 22.24 typecheck, build, progression and Europa passed. Keyboard D/A across the anchor on a fresh Chrome profile at port 4296 matched the P06 median and p95 below on all three paths. Desktop painted is now the default. Use ?mobile=0&scenery3d=on for 3D. Mobile is emulated.
+- Original P06 verification (Node 22.24.0, `npm run typecheck`, `npm run build`, `node scripts/test-progression.mjs`, production `vite preview` on `127.0.0.1:4192`, headless Chrome disposable profile, real keyboard pan east/west across `x = 2400 → 2920 → 2480`):
+  - Desktop 3D (`?mobile=0`, 1280×720, DPR 1): 8.30 ms median / 8.40 ms p95 (unchanged from 8.30 / 8.40 baseline).
+  - Desktop painted (`?mobile=0&scenery3d=off`, 1280×720, DPR 1): 8.30 ms median / 8.40 ms p95 (unchanged).
+  - Emulated mobile (`?mobile=1`, 844×390, DPR 2, desktop Chrome emulation): 8.30 ms median / 8.40 ms p95 (unchanged).
+- Still unverified: physical iPhone 16 Pro Safari frame timing and 20-minute sustained thermal run (desktop emulation only).
+
+## P05 review
+
+Accepted on top of ff5f5a6. `src/actors/swimInputs.ts` holds the shared swim drive, free-swim gate, pose action, visual current and the `SWIM` tuning. Earth (`earthSwim`) and Europa (`euSwim`) pass only their own overrides. Earth keeps acclimation, dart, peek, grapple and the pool and air-pocket waterlines. Europa keeps the bell waterline. The Floe Ray, ice, the passage push and Earth-only abilities are unchanged. Both planets also share one wake call, `trackWake`.
+
+- Fixed: Earth's water current used to follow Kestrel to Europa. At ff5f5a6, leaving from the race (current −356) meant 454 units of westward drift in 2 s with no input on Europa, swimming right went backwards and she couldn't reach the bell. Now travel clears current, target and action in both directions, Europa sets zero body current every frame, and the race leg causes no drift.
+- Fixed: on return to Earth the first frame kept the pre-trip "ring" scan target. Earth's scan and wildlife targets are now cleared on exit.
+- New on Europa: the visual current comes from the passage (±1 into the flow either way, 0 outside), not a stale Earth value. Scans look and reach toward Europa's own target. The free-swim gate also respects menus, Board, Flare and Boost. There's no swim wake in the bell's air.
+- Unchanged: Earth swim, coast, scan, turn, surface and dive match ff5f5a6 to 0.1 unit. Europa now swims the same distance as Earth (398.1 in 2 s, 132.3 coasting).
+- One edit reaches both planets: in a scratch build `SWIM.currentFull` 65 → 650 changed Europa's passage value to ±0.58 and shrank Earth's, with travel distances unchanged. The value is back at 65.
+
+Fixed 30 Hz steps, keyboard events, `vite preview` production builds on fresh origins (built-in browser pane, desktop, no emulation), Node 22.24. The fixture is a fresh save sent to Europa via `__fathom.enterEuropa`, with the bell added and oxygen held full. Isolated mount, gland and dismount checks passed. Still unverified are live riding and dismount with a trusted ray, a matched visual frame strip, phone performance.
+
+## P04 review
+
+Colin accepted the changes from 22a90ca.
+
+- Mag-boots stay visible while swimming and treading. They used to vanish under the fins.
+- Walking into a base keeps Kestrel's on-screen size and facing, then the view eases in. They used to grow about 1.4x at once, and the airlock could flip them.
+- Leaving through the airlock or moon pool starts upright and rolls into the swim. Mag-boot clamp and release turn the same way.
+- The top of a ladder no longer bounces (affects every ladder).
+
+Swimming speed, keys and the save format are unchanged. Headless Chrome 1280x720, stepped at 30 Hz, disposable profile, seeded base with an added moon pool dock, starter and late gear. Passed: the gear drawn matches the save when swimming, treading, climbing, standing, walking and mag-walking; one Kestrel on screen; a boot stays within 4 units of the floor; both doors line up; gear survives reload; `?kestrel3d=off` still gets in and out. Local comparisons `local-evidence/P04/P04-starter.mp4` and `P04-late.mp4` are outside Git.
+
+Physical iPhone 16 Pro performance remains unverified. Europa and wreck entries and exits are not changed. The "Diver entry" floor sign still draws over Kestrel on the pool ladder, as before.
+
+## P01 review
+
+At a fixed 50 ms simulation step the starter keyboard and upgraded simulated touch runs both covered 860 world units over four seconds and coasted 171 more in two seconds, unchanged from baseline. Start at (5300, 175). The diagonal leg was shortened to 1.5 seconds to avoid the floor. Touch used a tier 2 thruster with pressure suit and light in a disposable profile. Local comparison P01.mp4 is outside Git. Physical iPhone timing and Colin’s visual acceptance remain open.
+
+## P02 review
+
+Compared with 029bc1f at fixed 30 Hz in a disposable browser profile. Positioned Kestrel for a moving scan, scrap collection and interrupted KD-1 repair with seeded repair materials. KD-1 performs base welding. Checked a rear target and pause menu. Cruise pitch excursion fell from 5.9 to 0.6 degrees over the same 50 frames. Local P02.mp4 is outside Git. Accepted by Colin.
+
+## P03 review
+
+Edge desktop and touch emulation in separate temporary profiles. Seeded a 31-piece base, named Glowfin, scans, materials and a story flag. Imported by code, positioned the diver at the TH-1 pickup, waited for autosave, reloaded and returned by file. Compared layout, inventory, resident identity, scans, kit, gear and Sanctum flags. Tested changed input, damaged code, cancel, stale warning and two backup swaps. Physical Safari and automatic sync are outside this test.
