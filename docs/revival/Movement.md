@@ -70,6 +70,19 @@ Show one uninterrupted swim, surface, enter, walk, exit and dive with starter an
 Implement and verify in this pass. Use the relevant Fieldwork route. Return the result, evidence and any unverified point briefly. No separate planning response.
 ```
 
+## P04a
+
+**Reduce startup reading and keep history searchable**
+
+```text
+Fathomlight PixiJS / P04a / Documentation efficiency
+Follow AGENTS.md and docs/revival/Start.md. Use an isolated branch if P04 is active. Preserve the latest P04 status on integration. Keep changes to Markdown. Leave gameplay, dependencies, saves and running previews untouched.
+
+Keep routine reading to the agent rules, Start, one board row and one prompt. Keep a short map for targeted lookups. Preserve previous decisions and history with working links. Keep Codex, Claude and Gemini aligned.
+
+Verify relative links, milestone anchors, referenced source paths and archive fidelity. Measure the reading set in bytes and distinguish that from measured session tokens. Record any remaining duplication. Leave code extraction for the relevant gameplay milestone.
+```
+
 ## P05
 
 **Share diver and water behavior across planets**

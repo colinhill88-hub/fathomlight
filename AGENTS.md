@@ -1,19 +1,9 @@
-# Instructions for AI coding agents
+# Fathomlight · PixiJS
 
-Fathomlight is developed with AI coding tools (Claude Code, OpenAI Codex/GPT and others), and Colin may switch between them. Before you change anything, read:
+Start with [Start](docs/revival/Start.md), the assigned row of the [board](docs/revival/Board.md) and that prompt only. If Colin supplied the prompt, use it directly. The [source map](docs/AI_DEVELOPMENT_HANDOFF.md) is for lookup. Search relevant symbols before reading whole files. Load history only for a specific question.
 
-1. [docs/AI_DEVELOPMENT_HANDOFF.md](docs/AI_DEVELOPMENT_HANDOFF.md): the source map, working rules, testing and branch workflow.
-2. [docs/ROADMAP.md](docs/ROADMAP.md): what to build next and Colin's latest decisions.
-3. [DESIGN.md](DESIGN.md) and the top of [PROGRESS.md](PROGRESS.md).
-
-The essentials:
-- Use Node 22.
-- Run `npm ci`, `npm run typecheck`, `npm run build` and `node scripts/test-progression.mjs` before finishing.
-- Browser-test against `vite preview`, not `vite dev`.
-- Art may be drawn by code or made with image generation (Colin, Nov 22, 2026): original work only, in the game's painterly style, logged in `docs/art/SOURCES.md`. See the roadmap's "Colin's decisions".
-- Audio may use public-domain or CC0 files, logged in `public/audio/CREDITS.md`.
-- Never break saves (`fathomlight.save.v1`).
-- Bindings live only in `src/controls/bindings.ts`.
-- Work on a branch and open a pull request. Merging deploys the live game, so merge only when Colin asks.
-- Update PROGRESS.md, ROADMAP.md and the handoff when you ship.
-- Explain things to Colin in plain language.
+- Verify the checkout, branch, HEAD and local changes. Preserve others’ work. Use the assigned feature branch. Keep review work local until authorized. Use a PR for integration. Merging deploys to GitHub Pages and requires Colin’s request.
+- Preserve `fathomlight.save.v1`. Add optional fields with safe defaults. Use disposable test profiles. Never print save codes. Define bindings only in `src/controls/bindings.ts`. Route new rewards through `grant(...)` in `src/main.ts`.
+- Original painterly art only, drawn in code or generated. Reserve cyan, violet and magenta for the Choir. Keep procedural fallbacks, optimize for phones and log art in `docs/art/SOURCES.md`. Bundle only public-domain or CC0 audio and log it in `public/audio/CREDITS.md`.
+- For implementation use Node 22, `npm ci`, `npm run typecheck`, `npm run build`, `node scripts/test-progression.mjs`. Test real controls against `vite preview`. For Markdown alone check links, instructions and diff. Keep checks in your own checkout.
+- Speak plainly. Ask Colin about unresolved design choices. Update the board for status, the map for changed ownership and the direction for lasting decisions. Avoid duplicate session logs.
