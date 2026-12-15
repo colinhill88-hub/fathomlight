@@ -286,7 +286,8 @@ import { SanctuaryView } from './scene/sanctuaryView';
 import { CreatureCard } from './ui/creatureCard';
 import { HatchReveal } from './ui/hatchReveal';
 import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
-import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
+import { firstDiveCue } from './game/firstdive';
+import { finishFirstMeal, keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
@@ -1190,6 +1191,7 @@ async function boot(): Promise<void> {
     persist: () => persist(),
     // Milestone 9: tending happens indoors too, so effects go to both views of the tank.
     fedFx: (id) => {
+      finishFirstMeal(save);
       tankLife.feed(id);
       baseHooks?.tankLife.feed(id);
       if (sanctuary.active) sanctuary.sync();
@@ -1724,7 +1726,11 @@ async function boot(): Promise<void> {
     baseHooks?.syncTanks();
     drone.cheer();
     const sp = SPECIES[j.species];
-    hud.toast(`${j.stage === 'egg' ? `The ${sp.eggName} is` : `The ${sp.name.toLowerCase()} is`} in tank ${tankNumber(layout, tankId)}. ${livingBases ? 'Use the Habitat Console for care.' : 'Tap Tend to look after it.'}`, 'big');
+    const first = !save.tips.includes('care') && save.creatures.length === 1;
+    if (first && j.stage !== 'egg') {
+      save.tips.push('first-meal-pending');
+      if (!sanctuary.active) hud.toast(`Welcome home! Your ${sp.name.toLowerCase()} is the first resident of Kestrel. Try a free hand-feed.`, 'big');
+    } else hud.toast(`${j.stage === 'egg' ? `The ${sp.eggName} is` : `The ${sp.name.toLowerCase()} is`} in tank ${tankNumber(layout, tankId)}. ${livingBases ? 'Use the Habitat Console for care.' : 'Tap Tend to look after it.'}`, 'big');
     if (!save.tips.includes('care')) {
       save.tips.push('care');
       setTimeout(
@@ -2063,6 +2069,10 @@ async function boot(): Promise<void> {
   const watch = new DiveWatch(document.getElementById('watch') as HTMLCanvasElement);
   const hintEl = document.getElementById('hint')!;
   const touchHint = hintEl.querySelector<HTMLElement>('.touch-only')!;
+  const cueEl = document.createElement('div');
+  cueEl.id = 'first-cue';
+  cueEl.setAttribute('role', 'status');
+  document.body.appendChild(cueEl);
   let hintTimer = 0;
 
   // ---- Saving ----
@@ -3054,6 +3064,16 @@ async function boot(): Promise<void> {
     if (resonatorBar.open && (interior.active || save.sub?.aboard || menus.paused || fieldKit.open)) resonatorBar.close();
     resonatorBar.update();
     helperFrame(dt);
+    // Update before early returns so old directions never follow Kestrel through a doorway.
+    {
+      const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open && !voyage.active &&
+        !onEuropa && (!interior.active || inside === 'base') && !peek && !save.sub?.aboard &&
+        blackout === 0 && !input.suspended && !sanctuary.active && !care.active && !build.active && !hud.reading;
+      const cue = show ? firstDiveCue(save, diver.x, interior.active, diver.y, livingBases) : null;
+      const text = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
+      if (cueEl.textContent !== text) cueEl.textContent = text;
+      cueEl.classList.toggle('on', !!cue);
+    }
     // The title screen, pause menu, and claymation intro hold the world still.
     if (menus.paused || introHoldingWorld || fieldKit.open || exchangePanel.open || voyage.active) {
       diver.cancelSurfaceReaction();
@@ -5025,6 +5045,7 @@ async function boot(): Promise<void> {
         : 'Swim closer to a plant or creature';
       if (touchHint.textContent !== next) touchHint.textContent = next;
     }
+
     if (hintTimer > 0) {
       hintTimer += dt;
       if (hintTimer > (mobileProfile ? 8 : 2.5)) hintEl.classList.add('gone');

@@ -1136,6 +1136,12 @@ export function carePower(save: SaveData, a: CreatureData, b: CreatureData): num
   return 1 + Math.max(0, Math.min(1, (q - CARE_LOW) / (CARE_HIGH - CARE_LOW)));
 }
 
+/** Retire the welcome cue only after a successful feeding. */
+export function finishFirstMeal(save: SaveData): void {
+  const index = save.tips.indexOf('first-meal-pending');
+  if (index >= 0) save.tips.splice(index, 1);
+}
+
 /** Hand-feed one creature at the glass. Null when done, or why not. Free: a treat from Kestrel's pocket. */
 export function handFeed(save: SaveData, c: CreatureData): string | null {
   if (c.stage === 'egg') return 'Eggs do not eat yet';
@@ -1144,6 +1150,7 @@ export function handFeed(save: SaveData, c: CreatureData): string | null {
   c.fed = Math.min(1, c.fed + HAND_FEED_FOOD);
   c.bond = Math.min(1, (c.bond ?? 0) + BOND_PER_FEED);
   c.handFedAt = save.playSeconds;
+  finishFirstMeal(save);
   return null;
 }
 // ---- Tank refinement (Colin, Nov 29, 2026): play, special treats and scrubbed glass ----
@@ -1293,6 +1300,7 @@ export function careForAll(save: SaveData, layout: BaseLayout): { fed: number; c
       continue;
     }
     for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
+    finishFirstMeal(save);
     fed++;
   }
   return { fed, cleaned, short };
@@ -1308,6 +1316,7 @@ export function feedTank(save: SaveData, tankId: number): string | null {
   if (!eaters.some((c) => c.fed < 0.95)) return 'They have all eaten';
   if (!payCost(save, { fibre: 1 })) return 'Feeding takes 1 kelp fibre';
   for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
+  finishFirstMeal(save);
   return null;
 }
 /** ...and scrub one tank's water. Null when done, or why not. */

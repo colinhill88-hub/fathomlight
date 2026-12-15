@@ -14,7 +14,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P05](Movement.md#p05) | Share diver and water behavior across planets | Opus | Accepted |
 | [P06](Home.md#p06) | Set the Shallows quality benchmark | Neon | Accepted |
 | P06a | Restore the upper ledge and preserve seeded scenery | Codex | Accepted |
-| [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Planned |
+| [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Accepted |
+| P07a | Guide the first resident through deposit and care | Codex | Accepted |
 | [P08](Home.md#p08) | Make the base understandable | Codex | Planned |
 | [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon | Planned |
 | [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Planned |
@@ -44,6 +45,13 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 - Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
 
 Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P07 and P07a accepted
+
+- Fresh desktop run by Sonnet, intro skipped. First scan around 10 s, surface refill from 64 to 75 in about 3 s, jar around 88 s and first wild catch around 130 s. The first catch was lost to blackout. Drone repair was separately seeded.
+- Codex tested a production preview in disposable desktop Chrome at 1280×720. Seeded a repaired drone, caught puffcap and 7 scrap, 6 copper, 4 fibre and 7 quartz. Invoked Build placement for dome, current turbine and tank. Skipped welding time, reloaded and positioned the diver at the airlock and walker at the console. Held Collect for entry and console access. Clicked deposit and the free treat. Reload retained the resident and feeding. Copper at the door took priority on the first hold.
+- Forced low oxygen near x=3200. A blackout released the wild catch and dropped two scrap. Moving to the bag recovered both and restored the catch cue. No blackout rules changed.
+- Node 22 typecheck, build, progression and Europa checks passed. Full unseeded time to first care, the 30-minute goal and physical iPhone play remain unverified.
 
 ## P06 and P06a review
 

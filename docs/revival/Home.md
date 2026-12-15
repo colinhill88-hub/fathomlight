@@ -62,6 +62,8 @@ Fathomlight PixiJS / P09 / Make the Sanctuary feel alive
 Work in the Pixi revival checkout. Follow AGENTS.md and docs/revival/Start.md. Preserve existing edits, saves and bindings. PC browser is primary. Target playable 30 fps on iPhone 16 Pro. No deployment.
 
 Start with src/game/creatures.ts, src/ui/care.ts, Sanctuary view.
+Start close on the first resident and its surroundings. Widen the view smoothly as the collection grows, without chasing every turn. Keep the resident visible beside the welcome card and preserve accurate tap targets. Compare one resident, a small group and a crowded legacy tank on desktop and phone, including after reload. Check deposit, hand-feeding and decor placement at each zoom level.
+
 Keep one shared Grand Sanctuary. Prototype one shelter and one open swimming area using existing plants, rocks and species preferences. Show an animal using its preferred space and reacting to the player. Reconcile visible legacy capacity text with actual rules. Preserve old residents and avoid imposing a new cap.
 
 Acceptance

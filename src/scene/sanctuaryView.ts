@@ -340,7 +340,7 @@ export class SanctuaryView {
     this.applyZoom(cssW, cssH);
     cssW = this.cssW;
     cssH = this.cssH;
-    this.tool = 'play';
+    this.tool = save.jar && !save.creatures.length && !save.tips.includes('care') ? 'jar' : 'play';
     this.zenMode = false;
     this.hudEl.classList.remove('zen');
     this.selectedFishId = null;
@@ -1631,7 +1631,6 @@ export class SanctuaryView {
       this.renderBreedTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'jar') {
-      hint.textContent = 'Tap a creature to carry it in the jar';
       this.renderJarTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'decor') {
@@ -1652,6 +1651,8 @@ export class SanctuaryView {
   /** The Jar tool's tray (Dec 2, 2026): what the jar holds, and putting it into this tank. */
   private renderJarTray(): void {
     const held = this.hooks.jarLabel();
+    this.hudEl.querySelector<HTMLElement>('[data-role="hint"]')!.textContent = held
+      ? 'Choose “Put it in the tank” to settle your catch.' : 'Tap a creature to carry it in the jar';
     this.trayEl.innerHTML = held
       ? `<span class="sanct-lure-stat">${icon('jar')} ${held}</span><button type="button" class="sanct-chip" data-act="from-jar">Put it in the tank</button>`
       : '<div class="sanct-tray-empty">The jar is empty. Tap a creature to carry it.</div>';
@@ -1735,15 +1736,17 @@ export class SanctuaryView {
     }).join('');
   }
 
-  private showInspector(c: CreatureData): void {
+  private showInspector(c: CreatureData, firstTreat = false): void {
     this.selectedFishId = c.id;
     const sp = SPECIES[c.species];
     const tr = traitsOf(c);
     const col = COLOURS[c.species][tr.colour];
     const pat = PATTERNS[c.species][tr.pattern];
     const mood = this.save && c.stage !== 'egg' ? contentment(this.save, c) : null;
+    const welcome = this.save?.tips.includes('first-meal-pending') && c.stage !== 'egg';
     this.inspectorEl.hidden = false;
     this.inspectorEl.innerHTML = `
+      ${welcome ? '<strong class="sanct-welcome">Kestrel’s first resident</strong>' : firstTreat ? '<strong class="sanct-welcome">Treat accepted ♥</strong>' : ''}
       <div class="sanct-insp-head">
         <strong>${creatureName(c)}</strong>
         <span>${sp.name} · ${c.stage}</span>
@@ -1753,7 +1756,7 @@ export class SanctuaryView {
       ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
       ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">${playWait(this.save, c) > 0 ? `Resting after play (${playWait(this.save, c)} s)` : 'Ready to play'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
       <div class="sanct-insp-btns">
-        <button type="button" class="sanct-chip" data-act="treat">${icon('treat')}<span>Hand-feed a treat</span></button>
+        <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat">${icon('treat')}<span>${welcome ? 'Hand-feed a free treat' : 'Hand-feed a treat'}</span></button>
       </div>
     `;
   }
@@ -1789,10 +1792,17 @@ export class SanctuaryView {
         return;
       }
       if (act === 'from-jar') {
+        const first = !this.save.tips.includes('care') && this.save.creatures.length === 0;
         this.hooks.fromJar(this.activeTankId);
         this.syncTankContents(true);
         this.refreshHud();
-        this.renderJarTray();
+        const resident = first && this.save.creatures.find(c => c.tank === this.activeTankId);
+        if (resident) {
+          // Leave the capture tool before inviting a tap on the new arrival.
+          this.tool = 'play';
+          this.syncToolbar();
+          if (resident.stage !== 'egg') this.showInspector(resident);
+        } else this.renderJarTray();
         return;
       }
       if (act === 'insp-close') {
@@ -1803,6 +1813,7 @@ export class SanctuaryView {
       if (act === 'treat' && this.selectedFishId !== null) {
         const c = this.save.creatures.find((x) => x.id === this.selectedFishId);
         if (c) {
+          const firstTreat = this.save.tips.includes('first-meal-pending');
           const err = handFeed(this.save, c);
           if (err) this.hooks.onToast(err);
           else {
@@ -1813,7 +1824,7 @@ export class SanctuaryView {
             }
             this.hooks.onSound('feed');
             this.hooks.onSave();
-            this.showInspector(c);
+            this.showInspector(c, firstTreat);
           }
         }
         return;
@@ -2109,7 +2120,11 @@ export class SanctuaryView {
       // 3. Otherwise: drop a shower of the selected specialty treat right where you clicked!
       this.selectedFishId = null;
       this.inspectorEl.hidden = true;
-      feedTank(this.save, this.activeTankId);
+      const failure = feedTank(this.save, this.activeTankId);
+      if (failure && this.treat === 'flakes' && this.save.tips.includes('first-meal-pending')) {
+        this.hooks.onToast(failure + '. Select your resident for a free hand-feed.');
+        return;
+      }
       const sinkVy = this.treat === 'mineral' ? 54 : this.treat === 'growth' ? 36 : this.treat === 'shimmer' ? 14 : 24;
       const popCol = this.treat === 'growth' ? 0x7cf09e : this.treat === 'shimmer' ? 0xfff2b8 : this.treat === 'mineral' ? 0xe89c4c : 0xffe290;
       for (let k = 0; k < 7; k++) {

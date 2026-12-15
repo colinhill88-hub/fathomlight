@@ -14,6 +14,7 @@ Use this page for navigation. Search for the symbol or file you need. Paths belo
 | Where are input and discovery handled? | `input.ts`, `controls/bindings.ts`, `game/scanner.ts` | `world/pickups.ts` and `world/wildlife.ts` |
 | What persists between devices? | `game/state.ts` functions `loadSave`, `importSave`, `restoreBackup` | `ui/menu.ts` method `openCode`. Transfers use a code or file. |
 | Why is a station idle? | `game/base.ts` class `BaseLayout`, `game/factory.ts` | `ui/build.ts`, `ui/station.ts` |
+| What guides the first rescue? | `game/firstdive.ts` derives the cue from the save | `main.ts` deposit, `scene/sanctuaryView.ts` welcome, `game/creatures.ts` first meal |
 | What drives the Sanctuary? | `game/creatures.ts` functions `tickCare`, `comfortTarget` | `scene/sanctuaryView.ts`, `ui/care.ts` |
 | How does Earth progression unlock travel? | `game/gear.ts`, `game/sub.ts`, `game/signals.ts` | `game/petrel.ts` and `ui/petrelPanel.ts` |
 
