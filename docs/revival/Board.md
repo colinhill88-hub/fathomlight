@@ -11,7 +11,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P03](Movement.md#p03) | Continue the same world across devices | Codex | Accepted |
 | [P04](Movement.md#p04) | Connect swimming, walking and gear | Sonnet | Accepted |
 | [P04a](Movement.md#p04a) | Shorten agent startup and preserve historical decisions | Codex | Integrated |
-| [P05](Movement.md#p05) | Share diver and water behavior across planets | Opus | Planned |
+| [P05](Movement.md#p05) | Share diver and water behavior across planets | Opus | Accepted |
 | [P06](Home.md#p06) | Set the Shallows quality benchmark | Neon | Planned |
 | [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Planned |
 | [P08](Home.md#p08) | Make the base understandable | Codex | Planned |
@@ -43,6 +43,18 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 - Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
 
 Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P05 review
+
+Accepted on top of ff5f5a6. `src/actors/swimInputs.ts` holds the shared swim drive, free-swim gate, pose action, visual current and the `SWIM` tuning. Earth (`earthSwim`) and Europa (`euSwim`) pass only their own overrides. Earth keeps acclimation, dart, peek, grapple and the pool and air-pocket waterlines. Europa keeps the bell waterline. The Floe Ray, ice, the passage push and Earth-only abilities are unchanged. Both planets also share one wake call, `trackWake`.
+
+- Fixed: Earth's water current used to follow Kestrel to Europa. At ff5f5a6, leaving from the race (current −356) meant 454 units of westward drift in 2 s with no input on Europa, swimming right went backwards and she couldn't reach the bell. Now travel clears current, target and action in both directions, Europa sets zero body current every frame, and the race leg causes no drift.
+- Fixed: on return to Earth the first frame kept the pre-trip "ring" scan target. Earth's scan and wildlife targets are now cleared on exit.
+- New on Europa: the visual current comes from the passage (±1 into the flow either way, 0 outside), not a stale Earth value. Scans look and reach toward Europa's own target. The free-swim gate also respects menus, Board, Flare and Boost. There's no swim wake in the bell's air.
+- Unchanged: Earth swim, coast, scan, turn, surface and dive match ff5f5a6 to 0.1 unit. Europa now swims the same distance as Earth (398.1 in 2 s, 132.3 coasting).
+- One edit reaches both planets: in a scratch build `SWIM.currentFull` 65 → 650 changed Europa's passage value to ±0.58 and shrank Earth's, with travel distances unchanged. The value is back at 65.
+
+Fixed 30 Hz steps, keyboard events, `vite preview` production builds on fresh origins (built-in browser pane, desktop, no emulation), Node 22.24. The fixture is a fresh save sent to Europa via `__fathom.enterEuropa`, with the bell added and oxygen held full. Isolated mount, gland and dismount checks passed. Still unverified are live riding and dismount with a trusted ray, a matched visual frame strip, phone performance.
 
 ## P04 review
 

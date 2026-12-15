@@ -8,7 +8,7 @@ Use this page for navigation. Search for the symbol or file you need. Paths belo
 |---|---|---|
 | How does the diver move? | `actors/diver.ts` and `actors/kestrelMotion.ts` | Search `visualAction`, `working`, `diver.update` in `main.ts` |
 | How does the rig change inside? | `actors/kestrel3d.ts`, `actors/walker.ts` | `interior/interior.ts`, `game/gear.ts` |
-| What differs across planets? | `scene/europaScene.ts`, `game/europa.ts` | Compare the two sets of diver inputs in `main.ts` |
+| What differs across planets? | `actors/swimInputs.ts` (shared swim drive, action, visual current, travel reset, `SWIM` tuning), then `scene/europaScene.ts`, `game/europa.ts` | Search `earthSwim`, `euSwim`, `trackWake` in `main.ts` for each planet's explicit overrides |
 | Where is water drawn? | `scene/water.ts`, `scene/sea3d.ts`, `scene/europaSea3d.ts` | Trace `surfaceMotion` and `sea3d` |
 | Why does a phone look different? | `presets.ts` functions `sceneryEnabled` and `pixelRatioFor` | `scene/backdrop3d.ts`, `scene/terrain3d.ts`, `art/shallows.ts` |
 | Where are input and discovery handled? | `input.ts`, `controls/bindings.ts`, `game/scanner.ts` | `world/pickups.ts` and `world/wildlife.ts` |

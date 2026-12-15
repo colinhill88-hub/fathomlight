@@ -32,6 +32,7 @@ import { loadWorldArt } from './art/worldArt';
 import { initSettingsUI } from './ui';
 import { Input } from './input';
 import { Diver, type KitLook } from './actors/diver';
+import { SWIM, type SwimContext, resetWaterState, swimAction, swimDrive, visualCurrentOf } from './actors/swimInputs';
 import { MAG } from './game/magboots';
 import { Walker } from './actors/walker';
 import { SiltPuffs } from './fx/siltPuffs';
@@ -458,6 +459,16 @@ async function boot(): Promise<void> {
 
   const visualMode = (flag: string, approved = 'painted') => (urlq.get(flag) ?? approved) === approved;
   const redesigned = urlq.get('character') !== 'original';
+  /**
+   * P05: the swim wake, shared by Earth and Europa. A mount (KS-1, Floe Ray) passes its wider
+   * radius and leaves no fin stroke; Kestrel alone trails her stroke wake.
+   */
+  const trackWake = (dt: number, src: { x: number; y: number; vx: number; vy: number }, mountRadius: number | null, active: boolean, now: number): void => {
+    if (!wake) return;
+    const mounted = mountRadius !== null;
+    wake.track(dt, src.x, src.y, src.vx, src.vy, mountRadius ?? 45, active, !mounted, redesigned && !mounted ? diver.strokeWake : undefined);
+    wake.update(dt, now);
+  };
   const compact = redesigned && urlq.get('character') !== 'phase9';
   // art=procedural still switches the whole Shallows pilot back to procedural art.
   const useShallowsArt = visualMode('art', 'shallows');
@@ -3157,11 +3168,16 @@ async function boot(): Promise<void> {
       else if (s.lastDevice === 'touch') resonatorBar.close();
     }
     const inControl = blackout === 0 && !build.active && !care.active && !dockUI.active && !station.active && !resonatorBar.open && !boarding && !flumeRide && !(grapple && grapple.phase === 'reel');
+    // P05: shared swim context. Earth overrides: acclimation speed, dart keeps the diver busy, peek holds free swim.
+    // Read at each use: peek, menus and boosts can change between the pose and the swim below.
+    const earthSwim = (): SwimContext => ({
+      inControl, suspended: input.suspended, s, thruster: save.kit.thruster, slipstream: inSlipstream(),
+      speed: acclimated() ? SWIM.acclimated : 1, busy: s.dart, hold: !!peek,
+    });
     if (redesigned) {
-      diver.visualAction = grapple ? 'grapple' : !inControl || input.suspended || s.collect || s.board || s.flare || s.dart
-        ? 'busy' : s.scan ? 'scan' : 'free';
+      diver.visualAction = swimAction(earthSwim(), !!grapple);
       diver.visualTarget = s.scan ? scanner.target : wildlife.target ?? scanner.target;
-      diver.visualCurrent = motion ? Math.max(-1, Math.min(1, motion.sample(diver.x, diver.y, cameraFlow, true).x * diver.facing / 65)) : 0;
+      diver.visualCurrent = motion ? visualCurrentOf(motion.sample(diver.x, diver.y, cameraFlow, true).x, diver.facing) : 0;
     }
 
     // ---- The submersible (milestone 6) ----
@@ -3600,8 +3616,7 @@ async function boot(): Promise<void> {
           hud.toast('No thruster to boost with yet (press Boost near rock or the seabed to kick off!). A spare hip thruster lies near the drop-off beacon.', 'warn');
         }
       }
-      const freeSwimming = inControl && !input.suspended && !peek && !s.boost && !s.board && !s.scan && !s.collect && !s.flare && !s.dart;
-      const swimBoost = (acclimated() ? 1.15 : 1) * (inSlipstream() ? 1.22 : 1);
+      const drive = swimDrive(earthSwim());
       const pocketWater = !pool
         ? (AIR_POCKETS.find((a) => inShape(a.shape, diver.x, diver.y, 14) && diver.y <= a.waterY + 75 && !isSolid(diver.x, a.waterY - 12)) ?? null)
         : null;
@@ -3609,15 +3624,8 @@ async function boot(): Promise<void> {
         diver.surfaced = false;
         diver.cancelSurfaceReaction();
       }
-      diver.update(
-        dt,
-        inControl ? s.moveX * swimBoost : 0,
-        inControl ? s.moveY * swimBoost : 0,
-        inControl && s.boost && save.kit.thruster > 0,
-        inControl && s.lamp,
-        freeSwimming,
-        pool?.y ?? pocketWater?.waterY,
-      );
+      // Earth waterline override: the moon pool, then an air pocket, else the open surface.
+      diver.update(dt, drive.moveX, drive.moveY, drive.boost, drive.lamp, drive.freeSwimming, pool?.y ?? pocketWater?.waterY);
       if (earlyKick || diver.kickedOff) {
         const kp = diver.kickedOff ?? { x: diver.x, y: diver.y + 18 };
         siltPuffs.puff(kp.x, kp.y, 0.32);
@@ -5100,9 +5108,7 @@ async function boot(): Promise<void> {
     if (wake && motion) {
       const source = aboard ? sub : diver;
       const active = blackout === 0 && !peek && !isWaterAir(source.x, source.y) && (aboard ? !S?.docked : !diver.surfaced && !pocketAir);
-      wake.track(dt, source.x, source.y, source.vx, source.vy, aboard ? 83 : 45, active, !aboard,
-        redesigned && !aboard ? diver.strokeWake : undefined);
-      wake.update(dt, time);
+      trackWake(dt, source, aboard ? 83 : null, active, time);
       const flow = motion.sample(camCX, camCY, cameraFlow);
       lighting.setWaterFlow(flow.x, flow.y);
       const plume = ventLensAt(camCX, camCY);
@@ -6204,6 +6210,8 @@ async function boot(): Promise<void> {
   let diverLitIndex = -1;
   let euHold = { key: '', progress: 0 };
   let euScan = { key: '', progress: 0 };
+  /** P05: where Kestrel looks and reaches when scanning on Europa (last frame's local scan target). */
+  let euLook: { id: string; x: number; y: number } | null = null;
   let euSaveClock = 0;
   const kinSong = new KinSong();
   // Cold-tank care (Phase 2): feeding (a frost frond) and chilling (a rime crystal), from the console or the tank.
@@ -6657,6 +6665,8 @@ async function boot(): Promise<void> {
     diver.vx = diver.vy = 0;
     diver.surfaced = false;
     diver.ridingRay = false;
+    resetWaterState(diver);
+    euLook = null;
     if (diver.clamped) diver.setClamped(false);
     diver.lampOn = true;
     save.oxygen = maxOxygen(save);
@@ -6698,6 +6708,10 @@ async function boot(): Promise<void> {
     litCam.addChild(bubbles.view);
     emissiveCam.addChildAt(gearFx.emissive, 0);
     diver.ridingRay = false;
+    resetWaterState(diver);
+    // Earth's scan and wildlife targets are from before the trip: refreshed on Earth's next scan pass.
+    scanner.target = null;
+    wildlife.target = null;
     if (diver.clamped) diver.setClamped(false);
     if (wake) {
       wake.reset();
@@ -6998,6 +7012,7 @@ async function boot(): Promise<void> {
       // Kestrel sits rock-solid on the Floe Ray's back/saddle (positioned BEFORE diver.update so there is zero 1-frame lag!).
       diver.ridingRay = true;
       diver.visualAction = 'free';
+      diver.visualTarget = null; // Riding keeps its own pose: no scan glances from the saddle.
       diver.setFacing(rayRt.facing);
       diver.x = ray.x - rayRt.facing * 6;
       diver.y = ray.y - 26;
@@ -7012,10 +7027,14 @@ async function boot(): Promise<void> {
     } else {
       diver.ridingRay = false;
       diver.load = bagLoad(save);
+      // P05: shared swim context. Europa overrides: no acclimation or dart; no body current (the passage
+      // nudges position below), so its visual current comes from the passage alone.
+      const euSwim: SwimContext = { inControl, suspended: input.suspended, s, thruster: save.kit.thruster, slipstream: inSlipstream() };
+      diver.current.x = diver.current.y = 0;
       if (redesigned) {
-        diver.visualTarget = null; // Europa uses its own scan candidates.
-        diver.visualAction = !inControl || input.suspended || s.collect || s.board || s.flare
-          ? 'busy' : s.scan ? 'scan' : 'free';
+        diver.visualTarget = euLook; // Europa's own scan candidates.
+        diver.visualAction = swimAction(euSwim);
+        diver.visualCurrent = inPassage(diver.x) && !diver.clamped ? visualCurrentOf(-PASSAGE_CURRENT * 0.9, diver.facing) : 0;
       }
       // Mag-boots on Europa: clamp onto the seabed and walk!
       const euBootsOwned = hasGear(save, 'boots');
@@ -7030,8 +7049,9 @@ async function boot(): Promise<void> {
         const w = diver.walkFrame(dt, inControl ? s.moveX : 0, inControl && s.boost, inControl && s.lamp);
         if (w.step) sound.magStep(Math.min(1, Math.abs(diver.vx) / 95));
       } else {
-        const euSlip = inSlipstream() ? 1.22 : 1;
-        diver.update(dt, inControl ? s.moveX * euSlip : 0, inControl ? s.moveY * euSlip : 0, inControl && s.boost && save.kit.thruster > 0, inControl && s.lamp, inControl && !s.collect && !s.scan, euWaterline);
+        const drive = swimDrive(euSwim);
+        // Europa waterline override: the bell's air, else the default.
+        diver.update(dt, drive.moveX, drive.moveY, drive.boost, drive.lamp, drive.freeSwimming, euWaterline);
         if (diver.splash > 0) europaScene.splash(diver.x, euWaterline, diver.splash);
       }
       // Swimming alone, the passage's current carries Kestrel straight back out.
@@ -7184,12 +7204,11 @@ async function boot(): Promise<void> {
       const c = ceilY(x);
       return c === OPEN ? 0 : c;
     });
-    if (wake) {
+    {
       const wvx = ray.riding ? rayRt.vx : diver.vx;
       const wvy = ray.riding ? rayRt.vy : diver.vy;
-      wake.track(dt, at.x, at.y, wvx, wvy, ray.riding ? 74 : 45, !paused, !ray.riding,
-        redesigned && !ray.riding ? diver.strokeWake : undefined);
-      wake.update(dt, time);
+      // As on Earth, no swim wake while Kestrel treads in air (the bell).
+      trackWake(dt, { x: at.x, y: at.y, vx: wvx, vy: wvy }, ray.riding ? 74 : null, !paused && (ray.riding || !diver.surfaced), time);
     }
     const gland = ridingWithGland && ray.glandLit === true;
     const euLamp = diver.lampPose();
@@ -7584,6 +7603,16 @@ async function boot(): Promise<void> {
     else if (c && !e.scans.includes(c.species)) scanTarget = { key: c.species, name: EUROPA_CREATURES[c.species].name, text: EUROPA_CREATURES[c.species].text };
     else if (!e.scans.includes('eu_brine') && BRINE_POOLS.some((p) => near(p.x, floorY(p.x) - 30, 260))) scanTarget = { key: 'eu_brine', ...EUROPA_LOG.eu_brine };
     else if (!e.scans.includes('eu_wall') && diver.x > ICE_WALL_X - 380) scanTarget = { key: 'eu_wall', ...EUROPA_LOG.eu_wall };
+    // P05: the same look-and-reach Earth scans use, aimed at Europa's local target (read next frame).
+    euLook = null;
+    if (scanTarget) {
+      const k = scanTarget.key;
+      const pool = k === 'eu_brine' ? BRINE_POOLS.find((p) => near(p.x, floorY(p.x) - 30, 260)) : undefined;
+      const krillX = k === 'krill' ? [9250, 10250, 11500, 12300].find((x) => near(x, 160, 320)) : undefined;
+      const spot = k === 'floeray' ? ray : c && k === c.species ? c : pool ? { x: pool.x, y: floorY(pool.x) - 30 }
+        : krillX !== undefined ? { x: krillX, y: 160 } : k === 'eu_wall' ? { x: ICE_WALL_X, y: diver.y } : null;
+      if (spot) euLook = { id: k, x: spot.x, y: spot.y };
+    }
     if (scanTarget && scanTarget.key !== euScan.key) euScan = { key: scanTarget.key, progress: 0 };
     if (scanTarget && inControl && s.scan) {
       euScan.progress += dt / 1.4;
