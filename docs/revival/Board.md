@@ -16,7 +16,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P06a | Restore the upper ledge and preserve seeded scenery | Codex | Accepted |
 | [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Accepted |
 | P07a | Guide the first resident through deposit and care | Codex | Accepted |
-| [P08](Home.md#p08) | Make the base understandable | Codex | Ready for review |
+| [P08](Home.md#p08) | Make the base understandable | Codex | Accepted |
 | [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon | Planned |
 | [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Planned |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
@@ -46,7 +46,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 
 Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
 
-## P08 review
+## P08 accepted
 
 - Placement lists connected collar sides and neighbors, including frames. The forecast uses the current local grid with the proposed piece finished. Other unfinished frames cannot carry power. A fourth turbine cannot start a separate grid.
 - Seeded Chrome production preview, mouse 1280×720 and touch emulation 844×390. A five-press grid ran at 80% beside an independent turbine. The corridor predicted 9 W spare. Placing the frame cost 2 scrap and 1 fibre. The grids stayed separate until simulated weld completion, then ran at full speed with 9 W spare.
