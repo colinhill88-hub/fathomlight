@@ -7655,10 +7655,14 @@ async function boot(): Promise<void> {
     const dsp = viaDock !== null ? baseHooks.dockSpawn(viaDock) : null;
     const ladder = viaPool && viaDock !== null ? baseHooks.moonpoolLadder(viaDock) : null;
     if (ladder) {
-      interior.mountLadder(ladder.x, ladder.y, diver.facing, screen, viewH);
+      interior.mountLadder(ladder.x, ladder.y, diver.facing, screen, viewH / Diver.WALK_K);
       interior.lampOn = diver.lampOn;
     } else if (dsp) interior.place(dsp.x, dsp.y, -1);
-    else if (!waking) interior.frameWalker(screen, viewH);
+    else if (!waking) {
+      // Through the airlock: same facing, and the same size on screen before the camera pushes in.
+      interior.turnWalker(diver.facing);
+      interior.frameWalker(screen, viewH / Diver.WALK_K);
+    }
     swimmingPool = null;
     inside = 'base';
     goOnFoot();
@@ -7684,6 +7688,7 @@ async function boot(): Promise<void> {
   function exitBase(domeId: number): void {
     const screen = interior.walkerScreenPosition();
     const height = interior.cameraHeight;
+    const facing = interior.walker.face;
     combat = null;
     interior.walker.guard = interior.walker.aiming = 0;
     interior.leave();
@@ -7696,6 +7701,7 @@ async function boot(): Promise<void> {
     diver.vx = 0;
     diver.vy = 30;
     diver.surfaced = false;
+    diver.emerge('upright', facing);
     frameExteriorEntrance(screen, height);
     sound.hatchCue(false);
     persist();
@@ -7706,6 +7712,7 @@ async function boot(): Promise<void> {
     const screen = interior.walkerScreenPosition();
     const height = interior.cameraHeight;
     diver.lampOn = interior.lampOn;
+    const facing = interior.walker.face;
     interior.leave();
     inside = null;
     backToWater();
@@ -7716,7 +7723,7 @@ async function boot(): Promise<void> {
     diver.vy = 48;
     diver.surfaced = true;
     diver.surfaceTime = 0;
-    diver.cancelSurfaceReaction();
+    diver.emerge('pool', facing);
     frameExteriorEntrance(screen, height);
     poolFx.reset();
     poolFx.splash(pool.ladder - pool.x, 0.34, time, 0, true);
@@ -7725,7 +7732,8 @@ async function boot(): Promise<void> {
 
   /** Keep the subject in roughly the same part of the screen across the cut. */
   function frameExteriorEntrance(screen: { x: number; y: number }, height: number): void {
-    viewH = Math.max(VIEW_H * SWIM_ZOOM_MIN, Math.min(VIEW_H * SWIM_ZOOM_MAX, height));
+    // The swimmer is drawn smaller than the indoor walker: start close enough that he doesn't shrink, then ease out.
+    viewH = Math.max(VIEW_H * SWIM_ZOOM_MIN * Diver.WALK_K, Math.min(VIEW_H * SWIM_ZOOM_MAX, height * Diver.WALK_K));
     const width = viewH * cssW / cssH;
     camCX = diver.x + (0.5 - Math.max(0.16, Math.min(0.84, screen.x))) * width;
     camCY = diver.y + (0.5 - Math.max(0.20, Math.min(0.84, screen.y))) * viewH;

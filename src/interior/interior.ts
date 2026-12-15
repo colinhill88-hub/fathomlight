@@ -282,6 +282,8 @@ export class Interior {
   private cam = { x: 0, y: 0 };
   private viewH = 560;
   private viewNow = 560;
+  /** Seconds left of the gentler push-in after stepping through from the water. */
+  private settling = 0;
   private baseZoom = 1;
   private lookAhead = 0;
   /** Milestone 9: hold the camera on something while a panel is open (tending a tank). */
@@ -566,9 +568,17 @@ export class Interior {
     this.frameWalker(screen, previousView);
   }
 
+  /** Just in from the water: keep facing the way Kestrel swam in, still rising from the crouch. */
+  turnWalker(face: number): void {
+    this.walker.face = face < 0 ? -1 : 1;
+    this.walker.arrive(9);
+  }
+
   /** Seed the new room at the subject's screen position before easing into its usual framing. */
   frameWalker(screen: { x: number; y: number }, previousView?: number): void {
+    this.settling = 0;
     if (previousView !== undefined) {
+      this.settling = 0.7;
       this.viewNow = Math.max(this.viewH * BASE_ZOOM_MIN, Math.min(this.viewH * BASE_ZOOM_MAX, previousView));
     }
     const { x, y } = this.walker;
@@ -1648,6 +1658,7 @@ export class Interior {
       const topTy = Math.floor((w.y - 1) / T);
       if (this.ladderTop(tx, topTy) && ny <= topTy * T) {
         w.y = topTy * T;
+        w.vy = 0;
         this.climbing = false;
         w.onGround = true;
         w.pose = 'stand';
@@ -1666,7 +1677,8 @@ export class Interior {
       w.y = ny;
     }
     // Climbed off the bottom of the ladder into open air: let go.
-    if (!this.ladder(tx, Math.floor((w.y - 10) / T)) && !this.ladder(tx, Math.floor((w.y - 50) / T))) {
+    // (Feet still on the top rung are not open air: the step-off above finishes the climb.)
+    if (!this.ladder(tx, Math.floor((w.y - 1) / T)) && !this.ladder(tx, Math.floor((w.y - 10) / T)) && !this.ladder(tx, Math.floor((w.y - 50) / T))) {
       this.climbing = false;
       this.fallFrom = w.y;
     }
@@ -2182,7 +2194,7 @@ export class Interior {
     // Milestone 9: tending a tank, the camera eases in on it (beside the care panel).
     const previousH = this.viewNow;
     const targetH = f?.h ?? (this.viewH * this.baseZoom);
-    this.viewNow += (targetH - previousH) * (1 - Math.exp(-(f ? 4 : 8) * dt));
+    this.viewNow += (targetH - previousH) * (1 - Math.exp(-(f ? 4 : this.settling > 0 ? 5 : 8) * dt));
     const viewH = this.viewNow;
     const zoom = this.cssH / viewH;
     const viewW = this.cssW / zoom;
@@ -2208,8 +2220,11 @@ export class Interior {
     this.cam.y += (ly - this.cam.y) * k;
     const maxX = this.W * T - viewW;
     const maxY = this.H * T - viewH;
-    this.cam.x = maxX < 0 ? maxX / 2 : Math.max(0, Math.min(maxX, this.cam.x));
-    this.cam.y = maxY < 0 ? maxY / 2 : Math.max(0, Math.min(maxY, this.cam.y));
+    // Just in from the water, the level's edges take hold gradually, so Kestrel doesn't jump on screen.
+    const hold = 1 - this.settling / 0.7;
+    this.settling = Math.max(0, this.settling - dt);
+    this.cam.x += ((maxX < 0 ? maxX / 2 : Math.max(0, Math.min(maxX, this.cam.x))) - this.cam.x) * hold * hold;
+    this.cam.y += ((maxY < 0 ? maxY / 2 : Math.max(0, Math.min(maxY, this.cam.y))) - this.cam.y) * hold * hold;
     // Phase 14: where the walker's head is on screen, for reward moments.
     this.heroPx = { x: (w.x - this.cam.x) * zoom, y: (w.y - HEIGHT - this.cam.y) * zoom };
     for (const c of [this.baseExterior, this.litCam, this.emissiveCam, this.glowCam]) {

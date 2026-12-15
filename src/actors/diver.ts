@@ -1688,6 +1688,26 @@ export class Diver {
     this.view.addChild(this.walkHost);
   }
 
+  /**
+   * Picking up the swimming body again after it was off screen (a door, the
+   * moon pool, clamped boots), so it starts from the pose Kestrel was just in
+   * and not from a stale one. 'pool' is treading water; 'upright' is stepping
+   * off his feet, and the body then rolls into the swim. Looks only.
+   */
+  emerge(from: 'pool' | 'upright', facing: number): void {
+    this.cancelSurfaceReaction();
+    this.face = facing < 0 ? -1 : 1;
+    this.faceS.set(this.face);
+    this.faceCooldown = 0;
+    this.turn = 0;
+    this.pitchS.set(from === 'pool' ? -1.5 : -1.35);
+    this.treadBlend = from === 'pool' ? 1 : 0;
+    this.drive = this.swimBlend = this.armBlend = 0;
+    this.finEffort = this.finBrake = 0;
+    this.reachWeight = this.toolBend = 0;
+    this.boostTime = this.boostLvl = 0;
+  }
+
   /** Clamp the boots on (Kestrel drops to the seabed) or let go (swimming at once). The position never moves. */
   setClamped(on: boolean): void {
     if (on === this.clamped || (on && !this.walkRig)) return;
@@ -1714,6 +1734,8 @@ export class Diver {
       w.onGround = m.onFloor;
       w.pose = m.onFloor ? 'stand' : 'fall';
       w.arrive();
+      // Swing the feet down from the angle he was swimming at, instead of snapping upright.
+      w.tip = clamp(this.pitch + Math.PI / 2, 0, 2.6);
       this.body.visible = false;
       if (this.model3d) this.model3d.sprite.visible = false;
       this.walkHost.visible = true;
@@ -1721,8 +1743,8 @@ export class Diver {
       this.body.visible = true;
       this.walkHost.visible = false;
       this.resonDot.visible = this.resonGlow.visible = false;
-      // Swimming picks up from the walk: the facing and speed carry over.
-      this.faceS.set(this.face);
+      // Swimming picks up from the walk: the facing and speed carry over, and he rolls off his feet.
+      this.emerge('upright', this.face);
     }
   }
 
