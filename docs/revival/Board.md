@@ -8,7 +8,7 @@ Suggested order below. P03 can run independently. P12 repeats per region. P14 wa
 |---|---|---|---|
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
 | [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
-| [P03](Movement.md#p03) | Continue the same world across devices | Sonnet | Planned |
+| [P03](Movement.md#p03) | Continue the same world across devices | Codex | Accepted |
 | [P04](Movement.md#p04) | Connect swimming, walking and gear | Sonnet | Planned |
 | [P05](Movement.md#p05) | Share diver and water behavior across planets | Opus | Planned |
 | [P06](Home.md#p06) | Set the Shallows quality benchmark | Neon | Planned |
@@ -37,3 +37,7 @@ At a fixed 50 ms simulation step the starter keyboard and upgraded simulated tou
 ## P02 review
 
 Compared with 029bc1f at fixed 30 Hz in a disposable browser profile. Positioned Kestrel for a moving scan, scrap collection and interrupted KD-1 repair with seeded repair materials. KD-1 performs base welding. Checked a rear target and pause menu. Cruise pitch excursion fell from 5.9 to 0.6 degrees over the same 50 frames. Local P02.mp4 is outside Git. Accepted by Colin.
+
+## P03 review
+
+Edge desktop and touch emulation in separate temporary profiles. Seeded a 31-piece base, named Glowfin, scans, materials and a story flag. Imported by code, positioned the diver at the TH-1 pickup, waited for autosave, reloaded and returned by file. Compared layout, inventory, resident identity, scans, kit, gear and Sanctum flags. Tested changed input, damaged code, cancel, stale warning and two backup swaps. Physical Safari and automatic sync are outside this test.

@@ -1174,7 +1174,10 @@ export function describeSave(d: Partial<SaveData>): string {
   const creatures = Array.isArray(d.creatures) ? d.creatures.length : 0;
   const scans = Array.isArray(d.scans) ? d.scans.length : 0;
   const when = d.savedAt ? new Date(d.savedAt).toLocaleString() : 'unknown time';
-  return `Saved ${when} · ${pieces} base piece${pieces === 1 ? '' : 's'} · ${creatures} creature${creatures === 1 ? '' : 's'} · ${scans} scanner entr${scans === 1 ? 'y' : 'ies'}`;
+  const seconds = Math.floor(d.playSeconds ?? 0);
+  const time = Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds / 60) % 60 + 'm';
+  const gear = Array.isArray(d.gear) ? d.gear.length : 0;
+  return `Saved ${when} · ${time} played · ${gear} gear upgrades · Thruster ${d.kit?.thruster ?? 0} · ${pieces} base piece${pieces === 1 ? '' : 's'} · ${creatures} creature${creatures === 1 ? '' : 's'} · ${scans} scanner entr${scans === 1 ? 'y' : 'ies'}`;
 }
 
 /** Read a save code. Throws a plain-language Error if it is not one. */
@@ -1197,6 +1200,12 @@ export async function readSaveCode(code: string): Promise<Partial<SaveData>> {
     throw new Error('The code is damaged or cut short. Copy the whole code and try again.');
   }
   if (!d || typeof d !== 'object' || d.v !== 1) throw new Error('This code is from a version of Fathomlight this one cannot read.');
+  if (!Number.isFinite(d.playSeconds) || d.playSeconds! < 0 || !d.bag || typeof d.bag !== 'object' ||
+      !Array.isArray(d.scans) || (d.gear !== undefined && !Array.isArray(d.gear)) ||
+      [d.pieces, d.creatures].some(list => list !== undefined &&
+        (!Array.isArray(list) || list.some(item => !item || typeof item !== 'object')))) {
+    throw new Error('This save is incomplete or damaged. Export it again on the other device.');
+  }
   return d;
 }
 

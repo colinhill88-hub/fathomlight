@@ -214,8 +214,9 @@ export class Menus {
 
   async openCode(): Promise<void> {
     if (this.code) return;
-    this.deps.persist();
     const save = this.deps.getSave();
+    const previousTime = save.savedAt; // persist refreshes the timestamp even on the title screen.
+    this.deps.persist();
     const canShare = typeof navigator.share === 'function';
     const c = el(`<div id="save-code" role="dialog" aria-label="Move a save">
       <div class="code-card">
@@ -233,17 +234,26 @@ export class Menus {
         <p class="note">Paste a code here, or open a save file. It replaces the progress on this device (this device's save is kept as a backup).</p>
         <textarea class="code-in" rows="3" spellcheck="false" placeholder="FATHOM1.…"></textarea>
         <div class="row">
-          <button type="button" data-c="load">Load this code</button>
+          <button type="button" data-c="load">Review save</button>
           <button type="button" data-c="open">Open a file…</button>
           ${hasBackup() ? '<button type="button" data-c="undo">Put the backup back</button>' : ''}
         </div>
-        <p class="code-msg" aria-live="polite"></p>
+        <div class="save-review" hidden>
+          <p class="note current"></p>
+          <p class="note incoming"></p>
+          <p class="code-msg bad warning"></p>
+          <div class="row">
+            <button type="button" data-c="cancel">Cancel</button>
+            <button type="button" data-c="replace">Replace local save</button>
+          </div>
+        </div>
+        <p class="code-msg status" aria-live="polite"></p>
         <input type="file" accept=".txt,.fathom,text/plain" hidden />
       </div>
     </div>`);
     const out = c.querySelector<HTMLTextAreaElement>('.code-out')!;
     const inp = c.querySelector<HTMLTextAreaElement>('.code-in')!;
-    const msg = c.querySelector<HTMLParagraphElement>('.code-msg')!;
+    const msg = c.querySelector<HTMLParagraphElement>('.code-msg.status')!;
     const file = c.querySelector<HTMLInputElement>('input[type=file]')!;
     const say = (t: string, bad = false) => {
       msg.textContent = t;
@@ -256,23 +266,43 @@ export class Menus {
         out.value = k;
       })
       .catch(() => (out.value = 'Could not make a code on this device.'));
-    let armed = 0;
-    const tryLoad = async (text: string) => {
+    const review = c.querySelector<HTMLElement>('.save-review')!;
+    const warning = review.querySelector<HTMLElement>('.warning')!;
+    let pending: Partial<SaveData> | null = null;
+    let generation = 0;
+    let restarting = false;
+    const cancel = () => {
+      generation++;
+      pending = null;
+      review.hidden = true;
+      say('');
+    };
+    inp.addEventListener('input', cancel);
+    const preview = async (source: string | File) => {
+      cancel();
+      const request = generation;
       try {
+        const text = typeof source === 'string' ? source : (await source.text()).trim();
+        if (request !== generation || !c.isConnected) return;
+        inp.value = text;
         const d = await readSaveCode(text);
-        if (Date.now() - armed > 5000) {
-          armed = Date.now();
-          say(`${describeSave(d)}. Tap Load again to replace this device's progress with it.`);
-          return;
-        }
-        if (!importSave(d)) return say('This device would not store the save (storage is blocked).', true);
-        this.deps.beforeReload?.();
-        say('Loaded. Starting from the new save…');
-        this.deps.onPause(true);
-        setTimeout(() => location.reload(), 400);
+        if (request !== generation || !c.isConnected) return;
+        const older = (d.playSeconds ?? 0) < save.playSeconds ||
+          (previousTime > 0 && !!d.savedAt && d.savedAt < previousTime);
+        const missing = save.scans.some(id => !d.scans?.includes(id)) ||
+          save.gear.some(id => !d.gear?.includes(id)) || save.kit.thruster > (d.kit?.thruster ?? 0) ||
+          (save.sanctum.contact && !d.sanctum?.contact);
+        review.querySelector('.current')!.textContent = 'This device · ' + describeSave({ ...save, savedAt: previousTime });
+        review.querySelector('.incoming')!.textContent = 'Incoming · ' + describeSave(d);
+        warning.textContent = older || missing
+          ? 'This may be an older or different world. Replacing will overwrite local progress.'
+          : 'Replacing keeps one backup. The two worlds will not merge.';
+        warning.classList.toggle('bad', older || missing);
+        pending = d;
+        review.hidden = false;
+        review.scrollIntoView({ block: 'nearest' });
       } catch (err) {
-        armed = 0;
-        say((err as Error).message, true);
+        if (request === generation) say((err as Error).message, true);
       }
     };
     c.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -280,7 +310,7 @@ export class Menus {
     c.addEventListener('click', async (e) => {
       const b = (e.target as HTMLElement).closest('button');
       const act = b?.dataset.c;
-      if (!act) return;
+      if (!act || restarting) return;
       if (act === 'close') this.closeCode();
       else if (act === 'copy') {
         if (!code) return;
@@ -312,10 +342,22 @@ export class Menus {
           a.remove();
         }, 1000);
         say('Saved as a file.');
-      } else if (act === 'load') tryLoad(inp.value);
-      else if (act === 'open') file.click();
+      } else if (act === 'load') await preview(inp.value);
+      else if (act === 'cancel') cancel();
+      else if (act === 'replace' && pending) {
+        if (!importSave(pending)) return say('This device could not store the save. Check available storage.', true);
+        restarting = true;
+        cancel();
+        this.deps.beforeReload?.();
+        say('Loaded. Starting from the new save…');
+        this.deps.onPause(true);
+        setTimeout(() => location.reload(), 400);
+      }
+      else if (act === 'open') { cancel(); file.click(); }
       else if (act === 'undo') {
         if (restoreBackup()) {
+          restarting = true;
+          cancel();
           this.deps.beforeReload?.();
           say('The backup is back. Restarting…');
           setTimeout(() => location.reload(), 400);
@@ -325,9 +367,8 @@ export class Menus {
     file.addEventListener('change', async () => {
       const f = file.files?.[0];
       if (!f) return;
-      inp.value = (await f.text()).trim();
-      armed = 0;
-      tryLoad(inp.value);
+      file.value = '';
+      await preview(f);
     });
     document.body.appendChild(c);
     this.code = c;
