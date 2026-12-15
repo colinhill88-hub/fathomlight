@@ -2225,7 +2225,7 @@ export class BaseHooks implements InteriorHooks {
           }
           addText(sign('DOCK CONTROLS', dockConX, f0 - 92, 10, 0xe5c397, 0.9));
           addText(sign('KS-1 SUB BERTH', subX, f0 - 49, 10, 0xe5c397, 0.86));
-          addText(sign('↓ DIVER ENTRY', ladder + T / 2, f0 - 15, 9.5, 0x9ef5d8, 0.95));
+          addText(sign('↙ DIVER ENTRY', ladder + 3 * T, f0 - 38, 9.5, 0x9ef5d8, 0.95));
           break;
         }
         g.rect(b.ox, f0 - 40, b.ow, 4).fill({ color: COL.chrome });

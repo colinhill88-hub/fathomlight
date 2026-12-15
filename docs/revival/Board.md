@@ -28,7 +28,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 
 | When | Owner | Assignment |
 |---|---|---|
-| After P04a | Qwen 4 in OpenCode | Q1 check and clear the moon pool sign, Q2 fix save summary grammar in a separate pass |
+| Accepted | Qwen 4 in OpenCode | Q1 moved the moon pool sign clear of the ladder. Verified both facings and gear sets in a disposable browser profile. |
+| Next | Qwen 4 in OpenCode | Q2 fix save summary grammar |
 | Before P05 | Qwen 4 in OpenCode | Q3 compare swim inputs for Opus, read only |
 | P06 and P12 | Qwen 2.1 | A1 and A2 draft environment concepts locally, Neon reviews finalists in motion |
 | P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
