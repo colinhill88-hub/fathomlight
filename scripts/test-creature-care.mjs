@@ -394,6 +394,54 @@ export async function runCreatureCareChecks(server) {
     assert.equal(egg1.tank, 7, 'With a tank, a new rare egg is laid straight in it');
     assert.ok(sv.creatures.includes(egg1));
   }
+
+  // ---- P09: habitat preferences, open-cap formatting, and crowded legacy tank simulation ----
+  {
+    const { save, layout } = base();
+    save.tankData[2] = { water: 1, plant: null };
+    const gf = care.newCreature(save, 'glowfin', 'young', 2);
+    gf.name = 'Vesper';
+    const before = care.comfortTarget(save, layout, gf);
+    assert.equal(before.target, 0.5, 'Unimproved shelter species starts at 50% comfort target');
+    assert.ok(before.notes.some((n) => !n.good && /shelter/i.test(n.text)), 'Comfort feedback explains missing shelter flora');
+
+    // Improve habitat via Sanctuary flora & decor (sanctuaryPlants + sanctuaryDecor).
+    save.tankData[2].sanctuaryPlants = ['coral'];
+    save.tankData[2].sanctuaryDecor = [{ id: 'arch', x: 0.14, y: 0.72 }];
+    const after = care.comfortTarget(save, layout, gf);
+    assert.equal(after.target, 0.8, 'Preferred shelter flora raises comfort target to 80%');
+    assert.ok(after.notes.some((n) => n.good && /shelter/i.test(n.text)), 'Comfort feedback confirms shelter flora');
+    assert.ok(care.contentment(save, gf).notes.some((n) => n.good && /decoration/i.test(n.text)), 'Sanctuary decor counts toward contentment');
+
+    const pf = care.newCreature(save, 'puffcap', 'young', 2);
+    const pfBefore = care.comfortTarget(save, layout, pf);
+    assert.ok(pfBefore.notes.some((n) => !n.good && /open swim lane/i.test(n.text)), 'Open-water species feedback names the open swim lane');
+    save.tankData[2].sanctuaryPlants.push('kelp');
+    const pfAfter = care.comfortTarget(save, layout, pf);
+    assert.ok(pfAfter.notes.some((n) => n.good && /open swim lane/i.test(n.text)), 'Planting ribbon kelp satisfies open-water species');
+
+    // Open-cap display text never leaks "/999".
+    assert.equal(care.formatTankRoom(1, care.tankCapacity(layout, 2, save)), '1 here');
+    assert.equal(care.formatTankRoom(60, care.tankCapacity(layout, 2, save)), '60 here');
+    assert.equal(care.formatTankRoom(3, 12), '3/12');
+
+    // Crowded legacy tank (60 residents): preserves all residents, no cap, fast O(N) simulation.
+    const crowded = state.freshSave(0, 0);
+    const crowdedLayout = new BaseLayout([{ id: 1, kind: 'gtank', gx: 0, gy: 0, rot: 0 }]);
+    crowdedLayout.powered.add(1);
+    crowded.tankData[1] = { water: 1, plant: 'coral', sanctuaryPlants: ['coral', 'kelp', 'grass', 'bladder', 'lumen'] };
+    const spp = care.SPECIES_ORDER;
+    for (let i = 0; i < 60; i++) {
+      const c = care.newCreature(crowded, spp[i % spp.length], i % 5 === 0 ? 'young' : 'grown', 1);
+      c.fed = 0.9;
+      c.comfort = 0.9;
+    }
+    assert.equal(crowded.creatures.length, 60, 'Crowded legacy tank preserves all 60 residents');
+    const t0 = performance.now();
+    for (let step = 0; step < 300; step++) care.tickCare(crowded, crowdedLayout, 1 / 30);
+    const simMs = performance.now() - t0;
+    assert.ok(simMs < 1500, `300 ticks of 60-creature Sanctuary care simulation stayed fast (${simMs.toFixed(2)} ms total, ${(simMs / 300).toFixed(3)} ms/tick)`);
+  }
 }
 
 // Run on its own: node scripts/test-creature-care.mjs (it also runs inside test-progression.mjs).

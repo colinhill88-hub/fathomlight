@@ -14,6 +14,7 @@ import {
   tankHarmony,
   tankNumber,
   tankCapacity,
+  formatTankRoom,
   breedNote,
   creatureName,
   jarRoom,
@@ -48,8 +49,9 @@ function shortNote(text: string): string {
   const mEgg = text.match(/next egg in about (\d+\s*\w+)/i);
   if (mEgg) return `Egg ~${mEgg[1]}`;
   if (/ready to breed/i.test(text)) return 'Ready to breed';
-  if (/to shelter in/i.test(text)) return text.replace(/\s*to shelter in/i, '');
-  if (/wants /i.test(text)) return text.replace(/^Wants\s+/i, 'Needs ').replace(/\s*in the tank/i, '');
+  if (/to shelter in/i.test(text)) return text.replace(/\s*to shelter in/i, ' shelter');
+  if (/along the open swim lane/i.test(text)) return text.replace(/\s*along the open swim lane/i, ' · open lane');
+  if (/wants /i.test(text)) return text.replace(/^Wants\s+/i, 'Needs ').replace(/\s*(in the tank|for shelter|by the open swim lane)/i, '');
   if (/room to drift/i.test(text)) return 'Room to drift';
   if (/crowded/i.test(text)) return 'Crowded';
   if (/tank-mate|company|own kind|shoal/i.test(text)) return text.length > 26 ? `${text.slice(0, 24)}…` : text;
@@ -408,7 +410,7 @@ export class CareMode {
       .map((t) => {
         const n = creaturesIn(save, t.id).length;
         const cap = tankCapacity(layout, t.id, save);
-        return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${n}/${cap})</option>`;
+        return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${formatTankRoom(n, cap)})</option>`;
       })
       .join('');
     const res = reserveOpen(layout) ? `<option value="reserve" ${(save.reserve?.length ?? 0) >= RESERVE_CAP ? 'disabled' : ''}>Reserve (${save.reserve?.length ?? 0}/${RESERVE_CAP})</option>` : '';
@@ -631,7 +633,7 @@ export class CareMode {
       : '';
       const decorHtml = this.decorRow();
     const html = `
-      <div class="care-head"><b>${livingBases ? 'Habitat console' : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${livingBases ? `${this.code()} · ` : ''}${capacity >= 999 ? `${list.length} here` : `${list.length}/${capacity}`}${powered ? '' : ' · no power'}</span>
+      <div class="care-head"><b>${livingBases ? 'Habitat console' : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${livingBases ? `${this.code()} · ` : ''}${formatTankRoom(list.length, capacity)}${powered ? '' : ' · no power'}</span>
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>
       ${inTank ? '' : harmBanner}
       ${overview}

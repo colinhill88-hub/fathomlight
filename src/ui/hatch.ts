@@ -1,6 +1,6 @@
 import { BaseLayout, pieceCode } from '../game/base';
 import { careForAll, cleanTank, crowding, feedTank, PLANTS, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
-import { BREED_SECONDS, carePower, contentment, creatureName, creaturesIn, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
+import { BREED_SECONDS, carePower, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
 import { CreatureData, SaveData, SpeciesId } from '../game/state';
 import { COLOURS, eggOdds, formText, genText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
 import { book, kindKey } from '../game/collection';
@@ -299,7 +299,7 @@ export class HatchPanel {
         .map((t) => {
           const n = creaturesIn(save, t.id).length;
           const cap = tankCapacity(layout, t.id, save);
-          return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${n}/${cap})</option>`;
+          return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${formatTankRoom(n, cap)})</option>`;
         })
         .join('');
       const res = reserveOpen(layout) ? `<option value="reserve" ${(save.reserve?.length ?? 0) >= RESERVE_CAP ? 'disabled' : ''}>Reserve (${save.reserve?.length ?? 0}/${RESERVE_CAP})</option>` : '';
@@ -315,9 +315,10 @@ export class HatchPanel {
         const unhappy = eaters.filter((c) => worstNeed(save, c).value < 0.5 || c.sickness > 0).length;
         const pairs = SPECIES_ORDER.map((sp) => [sp, pairsIn(save, t.id, sp)] as const).filter(([, n]) => n > 0);
         const crowd = crowding(here.length, cap);
+        const plantList = [...new Set([td.plant, td.plant2, ...(td.sanctuaryPlants ?? [])].filter((p): p is NonNullable<typeof p> => !!p))];
         const notes = [
           `water ${pct(td.water)}`,
-          td.plant ? PLANTS[td.plant].name.toLowerCase() : 'no plant',
+          plantList.length ? plantList.map((p) => PLANTS[p].name.toLowerCase()).join(', ') : 'no plant',
           hungry ? `<em class="bad">${hungry} hungry</em>` : '',
           unhappy ? `<em class="bad">${unhappy} need care</em>` : '',
           pairs.length ? `laying: ${pairs.map(([sp, n]) => `${n} ${SPECIES[sp].name.toLowerCase()} pair${n > 1 ? 's' : ''}`).join(', ')}${crowd < 1 ? ' (slowed: crowded)' : ''}` : '',
@@ -336,7 +337,7 @@ export class HatchPanel {
           : '';
         const harm = tankHarmony(save, t.id);
         const starTag = harm.stars > 0 ? `<span class="h-stars" title="${harm.nextTip ?? 'Max Harmony (+40% rare odds)'}">${'★'.repeat(harm.stars)}${'☆'.repeat(5 - harm.stars)}</span>` : '';
-        return `<div class="tblock"><div class="thead"><b>${pieceCode(layout, t)}</b>${starTag}<span>${here.length}/${cap}</span><button type="button" data-act="t-feed" data-id="${t.id}" ${eaters.length ? '' : 'disabled title="Nobody here eats yet"'}>Feed</button><button type="button" data-act="t-clean" data-id="${t.id}" ${td.water >= 0.99 ? 'disabled title="The water is clean"' : ''}>Clean</button></div>
+        return `<div class="tblock"><div class="thead"><b>${pieceCode(layout, t)}</b>${starTag}<span>${formatTankRoom(here.length, cap)}</span><button type="button" data-act="t-feed" data-id="${t.id}" ${eaters.length ? '' : 'disabled title="Nobody here eats yet"'}>Feed</button><button type="button" data-act="t-clean" data-id="${t.id}" ${td.water >= 0.99 ? 'disabled title="The water is clean"' : ''}>Clean</button></div>
           <p class="tnote">${notes}</p>${chips ? `<div class="tchips">${chips}</div>` : '<p class="note">Empty.</p>'}${acts}</div>`;
       })
       .join('');
@@ -356,7 +357,7 @@ export class HatchPanel {
         .map((t) => {
           const n = creaturesIn(save, t.id).length;
           const cap = tankCapacity(layout, t.id, save);
-          return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${n}/${cap})</option>`;
+          return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${formatTankRoom(n, cap)})</option>`;
         })
         .join('')}</select>`;
     const rows = list
@@ -463,8 +464,8 @@ export class HatchPanel {
             const code = pieceCode(layout, tk);
             const cap = tankCapacity(layout, tk.id, save);
             return `<button type="button" data-act="h-tank" data-id="${c.id}" data-tank="${tk.id}"${
-              full ? ` disabled title="${code} is full (${n}/${cap})"` : ` title="Move it into ${code}"`
-            }>${code} <small>${full ? 'full' : `${n}/${cap}`}</small></button>`;
+              full ? ` disabled title="${code} is full (${formatTankRoom(n, cap)})"` : ` title="Move it into ${code}"`
+            }>${code} <small>${full ? 'full' : formatTankRoom(n, cap)}</small></button>`;
           })
           .join('');
         const warm = gift ? `<button type="button" data-act="h-warm" data-id="${c.id}" ${nurseryRoom(save, layout) > 0 ? '' : 'disabled title="Every cradle is taken"'}>Warm in a cradle</button>` : '';

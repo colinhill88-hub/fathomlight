@@ -469,3 +469,7 @@ Original procedural 3D character built via Python inside Blender 5.3 (`scripts/b
 [Shallows extension](../revival/reference/shallows-extension-2048x1024.png) · A1 supplied by Colin, 2026-12-15. Original PNG retained for P06 review only. Generator unconfirmed. No runtime import.
 
 A2 wreck [low hull](../revival/reference/a2-wreck-1.png) and [raised stern](../revival/reference/a2-wreck-2.png) · Gemini images supplied by Colin, 2026-12-15. Original PNGs for P12 comparison only. No runtime import.
+
+### Grand Sanctuary P09a
+
+Existing Fathomlight paintings reused in the tank. The floor uses src/art/sunlit-shallows/seabed-strip.png, rock formations use src/art/kelp-forest/central-outcrop.png and the shelter uses src/art/decor/arch.webp. No new external artwork.

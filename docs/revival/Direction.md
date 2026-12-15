@@ -2,6 +2,10 @@
 
 [Start](Start.md) · [Board](Board.md)
 
+## Grand Sanctuary art
+
+Colin wants entirely painted Grand Tank assets. Use separate original painted layers and sprites. Code handles placement, animation, interaction and UI. Replace missing visual assets with painted alternatives. Avoid procedural shape substitutes. See [A4](A4.md) for remaining artwork.
+
 ## Earth scenery (P06a)
 
 Earth defaults to painted backgrounds and terrain on both profiles when available. Compare the 3D version with ?scenery3d=on. Base rendering, the diver and Europa retain their own settings. Keep the upper ledge visible at the Shallows arch (1700, 185).

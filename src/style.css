@@ -294,11 +294,34 @@ body.touch #btn-scan {
   opacity: 0;
 }
 
-/* Keep the first swimmer visible in the leftmost wing during the welcome. */
-#sanctuary-hud .sanct-inspector:has(.sanct-welcome) {
+/* Keep the first swimmer (or any left-side inspected resident) visible beside the inspector card. */
+#sanctuary-hud .sanct-inspector:has(.sanct-welcome),
+#sanctuary-hud .sanct-inspector.insp-right {
   align-self: flex-end;
 }
-#sanctuary-hud:has(.sanct-inspector:not([hidden]) .sanct-welcome) .sanct-locks {
+#sanctuary-hud .sanct-insp-habitat {
+  max-height: 140px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (max-height: 480px) {
+  #sanctuary-hud .sanct-inspector {
+    margin-top: 0;
+    padding: 5px 10px;
+  }
+  #sanctuary-hud .sanct-insp-habitat {
+    max-height: 58px;
+    margin: 3px 0;
+    padding: 3px 6px;
+  }
+  #sanctuary-hud .sanct-insp-bars,
+  #sanctuary-hud .sanct-insp-sub,
+  #sanctuary-hud .sanct-insp-btns,
+  #sanctuary-hud .sanct-insp-happy,
+  #sanctuary-hud .sanct-welcome { margin: 2px 0; }
+  #sanctuary-hud:has(.sanct-inspector:not([hidden])) .sanct-tray { display: none; }
+}
+#sanctuary-hud:has(.sanct-inspector:not([hidden])) .sanct-locks {
   visibility: hidden;
 }
 .sanct-welcome {
@@ -7070,6 +7093,35 @@ body.coldtank-open #hint { display: none !important; }
   font-size: 12px;
   color: #a9cfc4;
   margin-bottom: 8px;
+}
+.sanct-insp-habitat {
+  margin: 6px 0 7px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(170, 206, 178, 0.3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.sanct-insp-habitat.good {
+  border-color: rgba(169, 199, 161, 0.45);
+  color: #c8e3bf;
+}
+.sanct-insp-habitat.need {
+  border-color: rgba(232, 184, 114, 0.48);
+  color: #f0cf92;
+}
+.sanct-insp-habitat > span {
+  display: block;
+}
+.sanct-insp-habitat .insp-need {
+  color: #f0cf92;
+}
+.sanct-insp-habitat small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: rgba(214, 232, 224, 0.82);
 }
 .sanct-bottom {
   display: flex;

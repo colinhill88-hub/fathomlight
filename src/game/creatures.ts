@@ -34,6 +34,8 @@ export interface SpeciesDef {
   eggName: string;
   /** Where it lives in the wild. */
   home: string;
+  /** Preferred micro-habitat inside the Grand Sanctuary: rocky shelter cove or sunlit open water. */
+  habitat: 'shelter' | 'open';
   plant: PlantId;
   /**
    * 'same': likes others of its kind. 'any': likes any tank-mate. 'space':
@@ -56,6 +58,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'glowfin fry',
     eggName: 'glowfin egg clutch',
     home: 'the dark grotto under the ledge',
+    habitat: 'shelter',
     plant: 'coral',
     company: 'same',
     dislikes: [],
@@ -69,6 +72,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young puffcap',
     eggName: 'puffcap polyp',
     home: 'the open water over the drop-off',
+    habitat: 'open',
     plant: 'kelp',
     company: 'any',
     dislikes: [],
@@ -82,6 +86,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young dapple ray',
     eggName: 'dapple ray egg case',
     home: 'the seagrass meadow on the east plateau',
+    habitat: 'open',
     plant: 'grass',
     company: 'any',
     dislikes: [],
@@ -96,6 +101,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young tinker crab',
     eggName: 'tinker crab egg sponge',
     home: 'the holdfasts of the kelp forest',
+    habitat: 'shelter',
     plant: 'bladder',
     company: 'any',
     dislikes: [],
@@ -109,6 +115,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young lantern shrimp',
     eggName: 'lantern shrimp eggs',
     home: 'the shaded rock of the kelp forest',
+    habitat: 'shelter',
     plant: 'lumen',
     company: 'clients',
     dislikes: [],
@@ -123,6 +130,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young cinder snail',
     eggName: 'cinder snail egg capsules',
     home: 'the vent field in the trench',
+    habitat: 'shelter',
     plant: 'lumen',
     company: 'same',
     dislikes: [],
@@ -137,6 +145,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young kiln eel',
     eggName: 'kiln eel egg string',
     home: "the trench floor's east end, past the Fulmar's stern",
+    habitat: 'shelter',
     plant: 'lumen',
     company: 'any',
     dislikes: [],
@@ -151,6 +160,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young chime seahorse',
     eggName: 'chime seahorse brood pouch',
     home: "the antechamber at the sanctum's edge",
+    habitat: 'open',
     plant: 'grass',
     company: 'same',
     dislikes: [],
@@ -275,6 +285,10 @@ export function tankLevel(save: SaveData | undefined, id: number): number {
 /** How many creatures (and eggs) the Grand Sanctuary Tank holds (open cap, Colin Nov 25, 2026). */
 export function tankCapacity(_layout: BaseLayout, _id: number, _save?: SaveData): number {
   return 999;
+}
+/** Human-readable occupancy text that respects the Sanctuary's open cap. */
+export function formatTankRoom(count: number, capacity: number): string {
+  return capacity >= 999 ? `${count} here` : `${count}/${capacity}`;
 }
 /** Is this the display aquarium? Always true for the unified Grand Sanctuary Tank. */
 export function isDisplay(save: SaveData, layout: BaseLayout, id: number): boolean {
@@ -430,8 +444,8 @@ export function gatherAllIntoSanctuary(save: SaveData, layout: BaseLayout, targe
   return moved;
 }
 
-export function tankHarmony(save: SaveData, tankId: number): TankHarmony {
-  const here = creaturesIn(save, tankId).filter((c) => c.stage !== 'egg');
+export function tankHarmony(save: SaveData, tankId: number, precomputedAll?: CreatureData[]): TankHarmony {
+  const here = (precomputedAll ?? creaturesIn(save, tankId)).filter((c) => c.stage !== 'egg');
   if (!here.length) {
     return { stars: 0, rareBonus: 0, yieldBonus: 0, flora: false, decor: false, thriving: false, showcase: false, nextTip: 'Add a creature to start building Harmony.' };
   }
@@ -467,15 +481,18 @@ export function makeRate(
   layout: BaseLayout,
   c: CreatureData,
   thriving = thrivingTanks(save, layout),
+  precomputedAll?: CreatureData[],
+  precomputedHarmony?: TankHarmony,
 ): { perMin: number; shoal: number; reef: number; whorl: number; clean: number; radiant: number; harmony: number } {
-  const happyMates = creaturesIn(save, c.tank).filter((m) => m.id !== c.id && isHappy(save, m));
+  const inTank = precomputedAll ?? creaturesIn(save, c.tank);
+  const happyMates = inTank.filter((m) => m.id !== c.id && isHappy(save, m));
   const mates = happyMates.length;
   const shoal = Math.min(SHOAL_MAX, SHOAL_BONUS * mates);
   // Milestone 7: lantern shrimp clean their tank-mates of other species.
   const clean = c.species === 'shrimp' ? 0 : CLEAN_BONUS * happyMates.filter((m) => m.species === 'shrimp').length;
   const reef = Math.min(REEF_MAX, REEF_BONUS * (thriving.size - (thriving.has(c.tank) ? 1 : 0)));
   const whorl = whorlMult(save, c.tank);
-  const harmony = tankHarmony(save, c.tank).yieldBonus;
+  const harmony = (precomputedHarmony ?? tankHarmony(save, c.tank, inTank)).yieldBonus;
   const base = c.stage === 'grown' && isHappy(save, c) ? 60 / MAKE_SECONDS : 0;
   // Milestone 9: a radiant creature makes a quarter more.
   const radiant = traitsOf(c).radiant ? RADIANT_MAKE : 1;
@@ -545,17 +562,26 @@ export interface ComfortNote {
 }
 
 /** What comfort this creature would settle at in its tank, and why. */
-export function comfortTarget(save: SaveData, layout: BaseLayout, c: CreatureData): { target: number; notes: ComfortNote[] } {
+export function comfortTarget(save: SaveData, layout: BaseLayout, c: CreatureData, precomputedAll?: CreatureData[]): { target: number; notes: ComfortNote[] } {
   const sp = SPECIES[c.species];
   const td = tankDataFor(save, c.tank);
-  const mates = creaturesIn(save, c.tank).filter((m) => m.id !== c.id && m.stage !== 'egg');
-  const all = creaturesIn(save, c.tank);
+  const all = precomputedAll ?? creaturesIn(save, c.tank);
+  const mates = all.filter((m) => m.id !== c.id && m.stage !== 'egg');
   const notes: ComfortNote[] = [];
   let t = 0.5;
+  const plantLabel = PLANTS[sp.plant].name;
   if (tankHasPlant(td, sp.plant)) {
     t += 0.3;
-    notes.push({ text: `${PLANTS[sp.plant].name} to shelter in`, good: true });
-  } else notes.push({ text: `Wants ${PLANTS[sp.plant].name.toLowerCase()} in the tank`, good: false });
+    notes.push({
+      text: sp.habitat === 'shelter' ? `${plantLabel} to shelter in` : `${plantLabel} along the open swim lane`,
+      good: true,
+    });
+  } else {
+    notes.push({
+      text: sp.habitat === 'shelter' ? `Wants ${plantLabel.toLowerCase()} for shelter` : `Wants ${plantLabel.toLowerCase()} by the open swim lane`,
+      good: false,
+    });
+  }
   if (sp.company === 'same') {
     const same = mates.some((m) => m.species === c.species);
     if (same) t += 0.2;
@@ -664,14 +690,25 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
   const live = new Set(layout.pieces.filter((p) => isTankKind(p.kind)).map((p) => p.id));
   const sheltered = new Set<number>();
   const mashShares = new Map<number, number>();
+  const byTank = new Map<number, CreatureData[]>();
+  for (const c of save.creatures) {
+    let arr = byTank.get(c.tank);
+    if (!arr) {
+      arr = [];
+      byTank.set(c.tank, arr);
+    }
+    arr.push(c);
+  }
+  const harmonyByTank = new Map<number, TankHarmony>();
   // Water.
   for (const t of tanks(layout)) {
     const td = tankDataFor(save, t.id);
-    const here = creaturesIn(save, t.id).filter((c) => c.stage !== 'egg');
+    const allInTank = byTank.get(t.id) ?? [];
+    harmonyByTank.set(t.id, tankHarmony(save, t.id, allInTank));
+    const here = allInTank.filter((c) => c.stage !== 'egg');
     const n = here.length;
     const juvenile = here[0];
-    const shelter = n === 1 && juvenile.stage === 'young' &&
-      (td.plant === SPECIES[juvenile.species].plant || td.plant2 === SPECIES[juvenile.species].plant);
+    const shelter = n === 1 && juvenile.stage === 'young' && tankHasPlant(td, SPECIES[juvenile.species].plant);
     if (shelter) sheltered.add(juvenile.id);
     const cleaner = here.some((c) => c.species === 'shrimp') ? 1 - SHRIMP_CLEAN_WATER : 1;
     // Echo whorls quicken the whole tank: its creatures eat and foul the water faster too (×1.5 / ×2).
@@ -710,7 +747,8 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
       trough.mash = (trough.mash ?? 0) - eat;
       c.fed = Math.min(1, c.fed + eat * MASH_FED);
     }
-    const { target } = comfortTarget(save, layout, c);
+    const inTank = byTank.get(c.tank) ?? [];
+    const { target } = comfortTarget(save, layout, c, inTank);
     c.comfort += (target - c.comfort) * Math.min(1, dt / 40);
     const w = worstNeed(save, c);
     if (w.value < SICK_BELOW) {
@@ -738,7 +776,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
         ev.push({ type: 'grown', c });
       }
     } else if (c.stage === 'grown' && happy) {
-      c.make += (makeRate(save, layout, c, thriving).perMin / 60) * dt;
+      c.make += (makeRate(save, layout, c, thriving, byTank.get(c.tank), harmonyByTank.get(c.tank)).perMin / 60) * dt;
       if (c.make >= 1) {
         const kind = SPECIES[c.species].makes;
         // Leave the item for Collect or the conveyor. If the tray is full,
@@ -1118,7 +1156,8 @@ export function contentment(save: SaveData, c: CreatureData): Contentment {
   if (c.stage === 'egg') return { value: 0.7, label: 'Settled', notes: [] };
   const water = c.tank >= 0 ? tankDataFor(save, c.tank).water : 1;
   const needs = (c.fed + c.comfort + water) / 3;
-  const decor = c.tank >= 0 ? Math.min(2, save.tankData[String(c.tank)]?.decor?.length ?? 0) : 0;
+  const td = c.tank >= 0 ? save.tankData[String(c.tank)] : undefined;
+  const decor = td ? Math.min(2, Math.max(td.decor?.length ?? 0, td.sanctuaryDecor?.length ?? 0)) : 0;
   const bond = Math.min(1, c.bond ?? 0);
   const value = Math.max(0, Math.min(1, needs * 0.8 + 0.05 * decor + 0.1 * bond - c.sickness * 0.5));
   const notes: ComfortNote[] = [

@@ -17,7 +17,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Accepted |
 | P07a | Guide the first resident through deposit and care | Codex | Accepted |
 | [P08](Home.md#p08) | Make the base understandable | Codex | Accepted |
-| [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon | Planned |
+| [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon + Opus | Accepted |
+| P09a | Sanctuary clarity, cove reservations and painted terrain | Codex | Integrated |
 | [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Planned |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
@@ -36,6 +37,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P06 | Neon | [A1 Shallows extension](reference/shallows-extension-2048x1024.png) saved for review |
 | P12 | Gemini | Colin prefers A2 [Variant B, raised stern](reference/a2-wreck-2.png). Compare with [Variant A](reference/a2-wreck-1.png) in motion before adoption. |
 | P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
+| P09a | Gemini | [A4 painted Grand Tank](A4.md) ready for concept work |
 
 ## Suggested handoffs
 
@@ -45,6 +47,19 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 - Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
 
 Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P09 and P09a
+
+Implemented on top of `eba8812` (`codex/mobile-revival`).
+
+- Adaptive Sanctuary framing (`src/scene/sanctuaryView.ts`, `sanctuaryTargetScale`): starts close on the first resident and its surroundings (`1.85×` desktop, `2.15×` touch) and widens smoothly to `1.00×` as the collection grows (`1.55×` / `1.75×` for 4 residents, `1.00×` for 14+). Anchors on habitat zones with a wide deadzone so the camera does not chase every turn (`0.0` px drift over 1.2 s). All pointer, tap, scrub, decor-drag, and uncharted-wing plaque coordinates convert through `screenToTank` / `tankToScreen`, preserving exact tap targets at every zoom level. Inspector cards auto-dock opposite left-side residents so the first resident stays unobstructed beside the welcome card.
+- Shared Grand Sanctuary micro-habitats (`src/game/creatures.ts`, `src/scene/sanctuaryView.ts`, `src/style.css`): prototyped one mossy-olive Reef Shelter cove (matching `docs/revival/reference/shallows.png`, reserving cyan/violet/magenta for the Choir) and one sunlit Open Swimming Area using existing plants, rock ledges, and `SpeciesDef.habitat` (`shelter` vs `open`). Shelter flora clusters around the cove; open-water flora frames the swim lane. Swimmers use their preferred space once improved, react to the cursor and hand-feeding, and include soft boundary steering plus a stuck-swimmer watchdog (no trapped swimmers). The Sanctuary inspector shows live comfort and habitat behavior feedback.
+- Legacy capacity & performance (`src/game/creatures.ts`, `src/game/base.ts`, `src/game/gear.ts`, `src/ui/care.ts`, `src/ui/hatch.ts`): reconciled legacy `4`/`8`/`20` and `/999` capacity text to the open-cap Sanctuary readout (`formatTankRoom`: `N here`) without imposing a new cap or dropping old residents. Optimized `tickCare` to `O(N)` per tick by caching per-tank rosters and harmony, and aligned juvenile shelter / contentment decor checks with `sanctuaryPlants` / `sanctuaryDecor`.
+- Verification (`npm run typecheck`, `npm run build`, `node scripts/test-progression.mjs`, headless Chrome production `vite preview` in disposable profiles, `?mobile=0` at 1280×720 and `?mobile=1` touch emulation at 844×390):
+  - Same named resident (`Vesper`, Glowfin) before vs. after planting Branch coral and placing decor: `roaming` / `50%` (`✗ Wants branch coral for shelter`) → `shelter` / `80%` (`✓ Branch coral to shelter in · Resting in the reef shelter`), cursor curiosity verified, deposit/hand-feed/decor placement and reload persistence verified on both profiles.
+  - Small group (4 residents, shelter + open-water species) and crowded legacy `tank` (60 residents, all preserved, Console shows `60 here` with no `/999`): `60/60` moved freely in 2.5 s; `tickCare` 60-creature simulation averaged `0.122 ms` median / `0.154 ms` p95 per tick (`38.59 ms` for 300 ticks); crowded Chrome preview ran at `8.3 ms` median / `8.4 ms` p95 frame interval on both desktop and emulated phone.
+- P09a reserves shelter destinations during travel. Six is a resting target, with free passage for swimmers. Inspect actual coordinates against debugSnapshot().shelterBox over time, since behavior labels also include other shelter locations. Inspectors hide wing plaques until closed, list all unmet comfort notes and prioritize power. Previous dive notifications clear on entry.
+- Reused painted Shallows sand, Forest rock and decor arch. A4 covers bespoke architecture and remaining assets. Physical iPhone timing and sustained thermal performance remain unverified.
 
 ## P08 accepted
 

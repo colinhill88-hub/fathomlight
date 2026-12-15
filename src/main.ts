@@ -899,7 +899,7 @@ async function boot(): Promise<void> {
       sanctuary.setConsoleOpen(false);
       document.body.classList.remove('sanctuary-open');
     },
-  });
+  }, { sand: shallowsSeabed ?? undefined, rock: forestOutcrop });
   app.stage.addChild(sanctuary.view);
   // After milestone 8 part 2: dry interiors on foot, drawn over the (hidden) world.
   const interior = new Interior(renderer, paintedFace, paintedSuit?.walker, worldArt, redesigned, compact, livingBases, fidelity);
