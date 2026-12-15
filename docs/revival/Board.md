@@ -2,14 +2,15 @@
 
 [Start](Start.md) · [Direction](Direction.md) · [Fieldwork](Fieldwork.md)
 
-Suggested order below. P03 can run independently. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
+Work in milestone order unless Colin assigns a separate checkout. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
 
 | Prompt | Outcome | Lead | Status |
 |---|---|---|---|
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
 | [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
 | [P03](Movement.md#p03) | Continue the same world across devices | Codex | Accepted |
-| [P04](Movement.md#p04) | Connect swimming, walking and gear | Sonnet | Planned |
+| [P04](Movement.md#p04) | Connect swimming, walking and gear | Sonnet | Accepted |
+| [P04a](Movement.md#p04a) | Shorten agent startup and preserve historical decisions | Codex | Integrated |
 | [P05](Movement.md#p05) | Share diver and water behavior across planets | Opus | Planned |
 | [P06](Home.md#p06) | Set the Shallows quality benchmark | Neon | Planned |
 | [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Planned |
@@ -21,6 +22,17 @@ Suggested order below. P03 can run independently. P12 repeats per region. P14 wa
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
 
+## Local trials
+
+[Copy one prompt](Local.md) · [Shallows benchmark](reference/shallows.png)
+
+| When | Owner | Assignment |
+|---|---|---|
+| After P04a | Qwen 4 in OpenCode | Q1 check and clear the moon pool sign, Q2 fix save summary grammar in a separate pass |
+| Before P05 | Qwen 4 in OpenCode | Q3 compare swim inputs for Opus, read only |
+| P06 and P12 | Qwen 2.1 | A1 and A2 draft environment concepts locally, Neon reviews finalists in motion |
+| P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
+
 ## Suggested handoffs
 
 - Codex owns movement continuity, touch construction and final integration. Keep P02 with P01 to preserve the approved swim.
@@ -29,6 +41,19 @@ Suggested order below. P03 can run independently. P12 repeats per region. P14 wa
 - Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
 
 Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P04 review
+
+Colin accepted the changes from 22a90ca.
+
+- Mag-boots stay visible while swimming and treading. They used to vanish under the fins.
+- Walking into a base keeps Kestrel's on-screen size and facing, then the view eases in. They used to grow about 1.4x at once, and the airlock could flip them.
+- Leaving through the airlock or moon pool starts upright and rolls into the swim. Mag-boot clamp and release turn the same way.
+- The top of a ladder no longer bounces (affects every ladder).
+
+Swimming speed, keys and the save format are unchanged. Headless Chrome 1280x720, stepped at 30 Hz, disposable profile, seeded base with an added moon pool dock, starter and late gear. Passed: the gear drawn matches the save when swimming, treading, climbing, standing, walking and mag-walking; one Kestrel on screen; a boot stays within 4 units of the floor; both doors line up; gear survives reload; `?kestrel3d=off` still gets in and out. Local comparisons `local-evidence/P04/P04-starter.mp4` and `P04-late.mp4` are outside Git.
+
+Physical iPhone 16 Pro performance remains unverified. Europa and wreck entries and exits are not changed. The "Diver entry" floor sign still draws over Kestrel on the pool ladder, as before.
 
 ## P01 review
 
