@@ -32,7 +32,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | Integrated | Qwen 4 in OpenCode | Q2 save grammar verified on Node 22 |
 | Complete | Qwen 4 in OpenCode | Q3 findings included in P05 |
 | P06 | Neon | [A1 Shallows extension](reference/shallows-extension-2048x1024.png) saved for review |
-| P12 | Qwen 2.1 | A2 wreck concept for Neon to review in motion |
+| P12 | Gemini | A2 wreck [low hull](reference/a2-wreck-1.png) and [raised stern](reference/a2-wreck-2.png) saved for Neon to compare in motion |
 | P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
 
 ## Suggested handoffs

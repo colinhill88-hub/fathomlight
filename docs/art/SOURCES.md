@@ -467,3 +467,5 @@ Original procedural 3D character built via Python inside Blender 5.3 (`scripts/b
 ## Earth revival concept references
 
 [Shallows extension](../revival/reference/shallows-extension-2048x1024.png) · A1 supplied by Colin, 2026-12-15. Original PNG retained for P06 review only. Generator unconfirmed. No runtime import.
+
+A2 wreck [low hull](../revival/reference/a2-wreck-1.png) and [raised stern](../revival/reference/a2-wreck-2.png) · Gemini images supplied by Colin, 2026-12-15. Original PNGs for P12 comparison only. No runtime import.
