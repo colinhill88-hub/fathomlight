@@ -19,7 +19,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P08](Home.md#p08) | Make the base understandable | Codex | Accepted |
 | [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon + Opus | Accepted |
 | P09a | Sanctuary clarity, cove reservations and painted terrain | Codex | Integrated |
-| [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Planned |
+| [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Accepted |
+| P10.1 | Permanent trust, treat limits and accurate power feedback | Codex | Integrated |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -47,6 +48,15 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 - Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
 
 Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P10 and P10.1
+
+- Exploit closed. The water tap called `feedTank`, ignored its refusal after onboarding, then spawned flakes worth +0.16 fed and +0.04 comfort per bite. Special treats also fed +0.08 per bite, and scrubbing spawned edible flakes. Now `dropFood` in `creatures.ts` checks and pays first. Kelp flakes and each special treat cost 1 kelp fibre. Flakes give every eater +0.6 once. A treat applies its effect once to each creature it works on and never feeds. Particles are visual only. Refusals (no fibre, all fed, eggs only, treat cooldown, wrong stage) spawn nothing and toast the reason and a recovery step. The console Feed and Care for all use the same rules, and Care for all drops flakes only in tanks it paid for.
+- Hand-feeding stays free on its 45 s cooldown and gives +25% trust. The first meal is a full meal (+0.6). Later treats only top hunger up to 50%, so growth needs fibre or a feeder. Hand-feeding gets the lure's leap and pops once a creature knows Kestrel, plus a trust toast. The inspector shows trust, a free or countdown hand-feed button and one paused-growth explanation from `careExplain`, which the console also shows. Hungry swimmers forage the sand, dirty water sends them to the surface and their glow follows `vigour`.
+- Node 22.24 checks for the combined changes included typecheck, build and `node scripts/test-progression.mjs` passed, including the new `scripts/test-care-economy.mjs`. All simulated in 1 s steps. The hand-fed juvenile never sickened, reached 100% trust and grew 35% from its arrival food, then stalled from minute 15. The automated juvenile got mash at 269 s and grew up at 791 s. With hand-feeding added it also grew at 791 s, with contentment 0.83 against 0.73. After a power cut growth stalled in 6 s, was explained as no power and resumed 83 s after restore without sickness. Without the belt hunger returned at 467 s and was fixed 120 s after the belt returned. On a 2 h expedition the egg hatched at 91 s and grew, nobody got sick and 4 materials were made. In the scarcity test 1 fibre fed 3 creatures once, they got sick at 846 s and a meal plus free scrubs cured them. Long neglect made 3 dormant, and they can still be revived. Reloading changed no resident.
+- Built preview in the browser pane on a fresh origin, cleared afterwards. Mouse at 1280×720 `?mobile=0` and 844×390 `?mobile=1` (size emulation, no touch emulation). At 0 fibre, flake and growth-pellet taps spawned no food and changed no inventory or resident. With fibre, a tap took exactly 1 and gave +0.60 to each resident. A hand-feed was free, capped fed at 0.50 and added 25% trust. The narrow tray stays one row.
+- P10.1 keeps partial and full trust permanently on each resident. The two-hour simulation held 100% trust. Growth pellets stop at 99%, grit respects remaining tray slots, and shimmer respects the shared three-minute cap. Only beneficiaries take cooldowns. Power loss warns immediately and reports a stall once care conditions fail.
+- Browser audit with desktop mouse and emulated phone touch confirmed foraging, feeding, a single nutrition gain and surface gasping. Physical iPhone timing remains unverified.
 
 ## P09 and P09a
 

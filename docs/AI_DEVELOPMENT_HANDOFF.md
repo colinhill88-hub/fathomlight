@@ -16,6 +16,7 @@ Use this page for navigation. Search for the symbol or file you need. Paths belo
 | Why is a station idle? | `game/base.ts` class `BaseLayout` and `placementPower`, `game/factory.ts` | `ui/build.ts`, `ui/station.ts` |
 | What guides the first rescue? | `game/firstdive.ts` derives the cue from the save | `main.ts` deposit, `scene/sanctuaryView.ts` welcome, `game/creatures.ts` first meal |
 | What drives the Sanctuary? | `game/creatures.ts` functions `tickCare`, `comfortTarget` | `scene/sanctuaryView.ts`, `ui/care.ts` |
+| What does feeding cost and do? | `game/creatures.ts` functions `dropFood` (flakes and treats, paid before any effect), `handFeed`, `careExplain` | `scripts/test-care-economy.mjs`; Sanctuary food particles are visual only |
 | How does Earth progression unlock travel? | `game/gear.ts`, `game/sub.ts`, `game/signals.ts` | `game/petrel.ts` and `ui/petrelPanel.ts` |
 
 ## Historical references

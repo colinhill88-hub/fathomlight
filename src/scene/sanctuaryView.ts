@@ -15,14 +15,21 @@ import {
   creatureName,
   creaturesIn,
   decorSlots,
-  eatTreat,
+  careExplain,
+  dropFood,
+  FOOD_LABEL,
+  type FoodKind,
+  type TreatResult,
   glassDirt,
+  handFeedWait,
+  BOND_PER_FEED,
   KNOWS_KESTREL,
   playWait,
   playWith,
   sparkleTank,
   treatWait,
-  feedTank,
+  treatRecipients,
+  vigour,
   gatherAllIntoSanctuary,
   handFeed,
   PLANTS,
@@ -93,7 +100,9 @@ export interface SanctuaryHooks {
   onClose(): void;
 }
 
-type SwimmerBehavior = 'shelter' | 'open' | 'curious' | 'feeding' | 'play' | 'roaming';
+type SwimmerBehavior = 'shelter' | 'open' | 'curious' | 'feeding' | 'play' | 'roaming' | 'foraging' | 'gasping';
+/** P10: below this a need shows in how a creature swims (hungry: foraging the sand; dirty water: gulping at the surface). */
+const NEED_SHOWS_BELOW = 0.45;
 
 interface SwimFish {
   data: CreatureData;
@@ -117,7 +126,7 @@ interface SwimFish {
   lastCheckY: number;
 }
 
-type TreatKind = 'flakes' | 'growth' | 'shimmer' | 'mineral';
+type TreatKind = FoodKind;
 
 interface FoodFlake {
   x: number;
@@ -128,6 +137,9 @@ interface FoodFlake {
   size: number;
   wob: number;
   kind: TreatKind;
+  /** P10: a treat morsel meant for one creature (its effect was applied when it was paid for). */
+  for?: number;
+  res?: TreatResult;
 }
 
 /** Seconds a creature must chase close behind the lure before it counts as play. */
@@ -271,6 +283,8 @@ export class SanctuaryView {
   private kelpStalks: { spr: Sprite; baseX: number; baseY: number; phase: number; amp: number }[] = [];
   private plantNodes: { node: Container; phase: number }[] = [];
   private foods: FoodFlake[] = [];
+  /** P10: the last water tap's outcome, for automated checks. */
+  private lastDrop: { ok: boolean; kind?: FoodKind; reason?: string } | null = null;
   private pops: SparklePop[] = [];
   /** Kestrel's lure (the Play tool): where it hangs, how fast it moves, and each creature's chase so far. */
   private lure = { x: 0, y: 0, speed: 0, on: false };
@@ -1233,6 +1247,7 @@ export class SanctuaryView {
     if (Math.floor(this.time / 2) !== Math.floor((this.time - dt) / 2)) {
       if (this.tool === 'lure') this.renderLureTray();
       else if (this.tool === 'breed') this.renderBreedTray();
+      else if (this.tool === 'play') this.renderTreatTray();
     }
     // Kestrel's lure follows the pointer (on touch screens, only while a finger is down).
     const lureWas = this.lure.on;
@@ -1298,12 +1313,15 @@ export class SanctuaryView {
       let targetFood: FoodFlake | null = null;
       let bestFd = 320;
       for (const fl of this.foods) {
-        const d = Math.hypot(fl.x - s.x, fl.y - s.y);
+        // A treat morsel is for the creature it was paid for; that one finds it from anywhere.
+        if (fl.for !== undefined && fl.for !== s.data.id) continue;
+        const d = Math.hypot(fl.x - s.x, fl.y - s.y) - (fl.for !== undefined ? 10000 : 0);
         if (d < bestFd) {
           bestFd = d;
           targetFood = fl;
         }
       }
+      if (targetFood) bestFd = Math.hypot(targetFood.x - s.x, targetFood.y - s.y);
       let curious = 0;
       // Kestrel's lure: creatures with energy to play chase it (shy puffcaps only come to a still one).
       let lureHere = false;
@@ -1344,17 +1362,13 @@ export class SanctuaryView {
           const kind = targetFood.kind;
           targetFood.life = 0;
           s.feeding = 1;
-          s.data.comfort = Math.min(1, s.data.comfort + 0.04);
-          // Special treats work once per creature every TREAT_COOLDOWN (creatures.ts); flakes are plain food.
-          const res = kind !== 'flakes' && this.save && this.activeTankId !== null ? eatTreat(this.save, this.activeTankId, s.data, kind) : null;
-          if (kind === 'flakes') s.data.fed = Math.min(1, s.data.fed + 0.16);
+          // P10: bites are only for show. dropFood already charged the drop and applied its one
+          // effect, so a bite never adds food, comfort or a second treat effect.
+          const res = targetFood.res;
           if (res === 'grew') this.spawnPops(s.x, s.y - 10, 9, 0x92f4a8);
           else if (res === 'tonic') this.spawnPops(s.x, s.y - 10, 11, 0xfff0b2);
-          else if (res === 'nudged') this.spawnPops(s.x, s.y - 10, 9, 0xffc66e);
-          else if (res === 'made') {
-            this.spawnPops(s.x, s.y - 10, 16, 0xffc66e);
-            this.syncTankContents(true);
-          } else this.spawnPops(s.x, s.y - 10, kind === 'flakes' ? 6 : 3, kind === 'flakes' ? 0x9ef5d0 : 0xc8d4d0);
+          else if (res === 'nudged' || res === 'made') this.spawnPops(s.x, s.y - 10, res === 'made' ? 16 : 9, 0xffc66e);
+          else this.spawnPops(s.x, s.y - 10, kind === 'flakes' ? 6 : 3, kind === 'flakes' ? 0x9ef5d0 : 0xc8d4d0);
           this.hooks.onSound('bubble');
         }
       } else if (this.pointer.active && this.tool === 'play') {
@@ -1400,7 +1414,22 @@ export class SanctuaryView {
         const roll = Math.random();
         const reserved = inShelterNow || inCove(s.tx, s.ty);
         const coveRoom = reserved ? coveCount <= SHELTER_ROOM : coveCount < SHELTER_ROOM;
-        if (hasPrefPlant && spDef.habitat === 'shelter' && coveRoom && roll < 0.68) {
+        const waterNow = tdNow?.water ?? 1;
+        if (s.data.fed < NEED_SHOWS_BELOW && s.data.fed <= waterNow) {
+          // Hungry: noses along the sand for scraps, in short slow casts.
+          s.tx = Math.max(60, Math.min(w - 60, s.x + (Math.random() - 0.5) * 220));
+          s.ty = this.floorY(s.tx) - (zone.floor ? 10 : 26);
+          s.behavior = 'foraging';
+          s.restTimer = 0;
+          s.retarget = 2.2 + Math.random() * 1.8;
+        } else if (waterNow < NEED_SHOWS_BELOW && !zone.floor) {
+          // Dirty water: hangs near the surface, gulping.
+          s.tx = Math.max(60, Math.min(w - 60, s.x + (Math.random() - 0.5) * 160));
+          s.ty = 82 + Math.random() * 26;
+          s.behavior = 'gasping';
+          s.restTimer = 0;
+          s.retarget = 3 + Math.random() * 2.5;
+        } else if (hasPrefPlant && spDef.habitat === 'shelter' && coveRoom && roll < 0.68) {
           s.tx = sb.x0 + 18 + Math.random() * Math.max(24, sb.x1 - sb.x0 - 36);
           s.ty = zone.floor ? this.floorY(s.tx) - 10 : sb.y0 + 14 + Math.random() * Math.max(24, sb.y1 - sb.y0 - 24);
           s.behavior = 'shelter';
@@ -1444,7 +1473,9 @@ export class SanctuaryView {
           } else if (!reserved) coveCount++;
         }
       } else if (!targetFood && !lureHere && !playerNear && s.feeding <= 0.05) {
-        if (hasPrefPlant && spDef.habitat === 'shelter' && inShelterNow) s.behavior = 'shelter';
+        if (s.behavior === 'foraging' || s.behavior === 'gasping') {
+          // Keep showing the need until the next cast; it clears once fed or the water is clean.
+        } else if (hasPrefPlant && spDef.habitat === 'shelter' && inShelterNow) s.behavior = 'shelter';
         else if (hasPrefPlant && spDef.habitat === 'open' && inOpenNow) s.behavior = 'open';
         else if (!hasPrefPlant) s.behavior = 'roaming';
       }
@@ -1495,7 +1526,8 @@ export class SanctuaryView {
         s.vy += sepY * dt;
       }
 
-      const maxSp = targetFood ? 140 : lureHere ? (zone.floor ? 82 : 145) : resting ? 20 : s.data.species === 'puffcap' ? 34 : zone.floor ? 42 : 66;
+      const needy = s.behavior === 'foraging' || s.behavior === 'gasping';
+      const maxSp = targetFood ? 140 : lureHere ? (zone.floor ? 82 : 145) : resting ? 20 : needy ? 30 : s.data.species === 'puffcap' ? 34 : zone.floor ? 42 : 66;
       const sp = Math.hypot(s.vx, s.vy);
       if (sp > maxSp) {
         s.vx *= maxSp / sp;
@@ -1535,8 +1567,10 @@ export class SanctuaryView {
       }
 
       const comfortVigour = Math.max(0.35, Math.min(1, s.data.fed * 0.55 + s.data.comfort * 0.45));
+      // P10: dirty water and sickness dim it too (creatures.vigour), not only hunger and comfort.
+      const glow = this.save ? Math.min(comfortVigour, vigour(this.save, s.data) / (s.data.stage === 'grown' ? 1 : 0.8)) : comfortVigour;
       s.critter.update(dt, this.time, s.x, s.y, s.vx, s.vy, {
-        vigour: comfortVigour,
+        vigour: Math.max(0.3, glow),
         sick: s.data.sickness > 0 ? 0.6 : 0,
         notice: s.notice,
         curious,
@@ -1852,14 +1886,19 @@ export class SanctuaryView {
 
   private renderTreatTray(): void {
     const opts: { id: TreatKind; icon: string; label: string; tip: string }[] = [
-      { id: 'flakes', icon: 'flakes', label: 'Kelp flakes', tip: 'The everyday meal' },
+      { id: 'flakes', icon: 'flakes', label: 'Kelp flakes', tip: 'The everyday meal: feeds everyone in the tank once' },
       { id: 'growth', icon: 'growth', label: 'Growth pellets', tip: 'Young creatures grow faster (once every 90 s each)' },
       { id: 'shimmer', icon: 'shimmer', label: 'Shimmer spores', tip: 'Better odds of rare young for a while (once every 90 s each)' },
       { id: 'mineral', icon: 'grit', label: 'Mineral grit', tip: 'Grown creatures make their next material sooner (once every 90 s each)' },
     ];
-    this.trayEl.innerHTML = opts.map((o) =>
-      `<button type="button" class="sanct-chip ${this.treat === o.id ? 'on' : ''}" data-treat="${o.id}" title="${o.tip}">${icon(o.icon)}<span>${o.label}</span></button>`
-    ).join('');
+    // P10: every drop costs 1 kelp fibre, shown up front with how many it would help right now.
+    const fibre = this.save ? this.save.bag.fibre + this.save.stored.fibre : 0;
+    const here = this.save && this.activeTankId !== null ? creaturesIn(this.save, this.activeTankId).filter((c) => c.stage !== 'egg') : [];
+    const helps = (k: TreatKind) => k === 'flakes' ? here.filter((c) => c.fed < 0.95).length : treatRecipients(this.save!, this.activeTankId!, here, k).length;
+    this.trayEl.innerHTML = `<span class="sanct-lure-stat" title="Each drop costs 1 kelp fibre">${icon('flakes')} <b>${fibre}</b> fibre · 1 per drop</span>` + opts.map((o) => {
+      const n = helps(o.id);
+      return `<button type="button" class="sanct-chip ${this.treat === o.id ? 'on' : ''}${n && fibre ? '' : ' dim'}" data-treat="${o.id}" title="${o.tip} · 1 kelp fibre">${icon(o.icon)}<span>${o.label} <small>1 fibre · ${n ? `${n} ready` : 'none ready'}</small></span></button>`;
+    }).join('');
   }
 
   private syncToolbar(): void {
@@ -1868,7 +1907,7 @@ export class SanctuaryView {
     });
     const hint = this.hudEl.querySelector<HTMLElement>('[data-role="hint"]')!;
     if (this.tool === 'play') {
-      hint.textContent = 'Tap the water to feed · tap a creature to see it';
+      hint.textContent = 'Tap the water to drop food (1 kelp fibre) · tap a creature to hand-feed it free';
       this.renderTreatTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'lure') {
@@ -2009,6 +2048,8 @@ export class SanctuaryView {
     // Power is the last diagnostic added by comfortTarget and affects the whole tank.
     if (needs.length && this.layout && !this.layout.powered.has(c.tank)) needs.unshift(needs.pop()!);
     const habitGood = ct ? ct.target >= COMFORT_HAPPY : true;
+    const why = this.save && this.layout ? careExplain(this.save, this.layout, c) : null;
+    const handWait = this.save ? handFeedWait(this.save, c) : 0;
     const behaviorText = sw
       ? {
           shelter: 'Resting in the reef shelter',
@@ -2017,6 +2058,8 @@ export class SanctuaryView {
           feeding: 'Darting in for a treat',
           play: 'Chasing Kestrel’s lure',
           roaming: habitGood ? 'Cruising the Sanctuary' : `Unsettled — wants ${PLANTS[sp.plant].name.toLowerCase()}`,
+          foraging: 'Hungry: nosing the sand for scraps',
+          gasping: 'Gulping at the surface: the water is dirty',
         }[sw.behavior]
       : '';
     this.inspectorEl.hidden = false;
@@ -2035,10 +2078,11 @@ export class SanctuaryView {
       <div class="sanct-insp-sub">${col}, ${pat}${tr.radiant ? ' · ✨ Radiant' : ''}${tr.choir ? ' · ✦ Choir-touched' : ''}</div>
       ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
       ${ct ? `<div data-resident="${c.id}" class="sanct-insp-habitat ${habitGood ? 'good' : 'need'}"><span>${floraNote ? (floraNote.good ? '✓ ' : '✗ ') + floraNote.text : ''}</span>${needs.map(n => `<span class="insp-need">✗ ${n.text}</span>`).join('')}<small>Comfort ${comfortPct}%${targetPct !== comfortPct ? ` → ${targetPct}%` : ''} · ${behaviorText}</small></div>` : ''}
-      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">${playWait(this.save, c) > 0 ? `Resting after play (${playWait(this.save, c)} s)` : 'Ready to play'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
-      <div class="sanct-insp-btns">
-        <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat">${icon('treat')}<span>${welcome ? 'Hand-feed a free treat' : 'Hand-feed a treat'}</span></button>
-      </div>
+      ${why ? `<div class="sanct-care-why">⏸ ${why.text}<small>${why.fix}</small></div>` : ''}
+      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `resting after play (${playWait(this.save, c)} s)` : 'ready to play'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
+      ${c.stage !== 'egg' ? `<div class="sanct-insp-btns">
+        <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat"${handWait ? ` disabled title="Still nibbling the last treat"` : ''}>${icon('treat')}<span>${welcome ? 'Hand-feed a free first meal' : handWait ? `Hand-feed again in ${handWait} s` : 'Hand-feed a treat'} <small>${welcome ? 'free' : (c.bond ?? 0) >= 1 ? 'free · full trust' : `free · trust +${Math.round(Math.min(BOND_PER_FEED, 1 - (c.bond ?? 0)) * 100)}%`}</small></span></button>
+      </div>` : ''}
     `;
     if (scrollTop) this.inspectorEl.querySelector('.sanct-insp-habitat')?.scrollTo(0, scrollTop);
   }
@@ -2097,20 +2141,38 @@ export class SanctuaryView {
         const c = this.save.creatures.find((x) => x.id === this.selectedFishId);
         if (c) {
           const firstTreat = this.save.tips.includes('first-meal-pending');
+          const bondBefore = c.bond ?? 0;
           const err = handFeed(this.save, c);
-          if (err) this.hooks.onToast(err);
+          if (err) this.hooks.onToast(`${err}. Play with the lure meanwhile to build trust.`);
           else {
+            const bond = c.bond ?? 0;
+            const knowsNow = bondBefore < KNOWS_KESTREL && bond >= KNOWS_KESTREL;
             const sw = this.swimmers.find((x) => x.data.id === c.id);
             if (sw) {
+              // P10 bond response, with the existing swim and pops: it darts to the glass to take the
+              // treat, then (once it trusts Kestrel) leaps as it does after chasing the lure.
               sw.feeding = 1;
               sw.notice = 1;
               sw.behavior = 'feeding';
               sw.restTimer = 0;
+              sw.greetCooldown = 0;
               sw.tx = Math.max(52, Math.min(this.cssW - 52, sw.x + (this.camX - sw.x) * 0.25));
               sw.ty = Math.max(76, Math.min(this.floorY(sw.tx) - 24, sw.y - 16));
               this.spawnPops(sw.x, sw.y - 12, 10, 0xffe488);
+              if (bond >= KNOWS_KESTREL) {
+                sw.vy -= knowsNow ? 140 : 70;
+                this.spawnPops(sw.x, sw.y - 14, knowsNow ? 16 : 6, 0xffa6be);
+              }
             }
-            this.hooks.onSound('feed');
+            const name = creatureName(c);
+            this.hooks.onToast(
+              firstTreat
+                ? `${name} takes its first meal from Kestrel's glove (free) · trust ${Math.round(bond * 100)}%`
+                : knowsNow
+                  ? `♥ ${name} knows Kestrel now! It will swim over to greet him, it's more content, and pairs from it get better odds of rare young.`
+                  : `♥ ${name} takes the treat · trust ${Math.round(bond * 100)}%`,
+            );
+            this.hooks.onSound(knowsNow ? 'pickup' : 'feed');
             this.hooks.onSave();
             this.showInspector(c, firstTreat);
           }
@@ -2416,31 +2478,45 @@ export class SanctuaryView {
         }
       }
 
-      // 3. Otherwise: drop a shower of the selected specialty treat right where you clicked!
-      this.selectedFishId = null;
-      this.inspectorEl.hidden = true;
-      const failure = feedTank(this.save, this.activeTankId);
-      if (failure && this.treat === 'flakes' && this.save.tips.includes('first-meal-pending')) {
-        this.hooks.onToast(failure + '. Select your resident for a free hand-feed.');
+      // 3. Otherwise: drop the selected food where you tapped. P10: it is paid for and its effect
+      // applied first (dropFood); a refused drop spawns nothing and only explains what to do.
+      const drop = dropFood(this.save, this.activeTankId, this.treat);
+      this.lastDrop = drop.ok ? { ok: true, kind: drop.kind } : { ok: false, reason: drop.reason };
+      if (!drop.ok) {
+        this.hooks.onToast(`${drop.reason}. ${drop.recovery}`);
+        this.hooks.onSound('ui');
+        this.renderTreatTray();
         return;
       }
+      this.selectedFishId = null;
+      this.inspectorEl.hidden = true;
       const sinkVy = this.treat === 'mineral' ? 54 : this.treat === 'growth' ? 36 : this.treat === 'shimmer' ? 14 : 24;
       const popCol = this.treat === 'growth' ? 0x7cf09e : this.treat === 'shimmer' ? 0xfff2b8 : this.treat === 'mineral' ? 0xe89c4c : 0xffe290;
-      for (let k = 0; k < 7; k++) {
+      // Flakes: a loose shower anyone may nibble. Treats: one morsel for each creature it worked on.
+      const morsels: (number | undefined)[] = drop.kind === 'flakes' ? Array.from({ length: 7 }, () => undefined) : drop.treats.map((t) => t.id);
+      for (const id of morsels) {
         this.foods.push({
           x: x + (Math.random() - 0.5) * 32,
           y: y + (Math.random() - 0.5) * 16,
           vx: (Math.random() - 0.5) * 28,
           vy: sinkVy + Math.random() * 18,
-          life: 15,
+          life: id === undefined ? 15 : 24,
           size: this.treat === 'mineral' ? 3.2 : 2.6 + Math.random() * 1.6,
           wob: Math.random() * 10,
           kind: this.treat,
+          for: id,
+          res: id === undefined ? undefined : drop.treats.find((t) => t.id === id)?.res,
         });
       }
       this.spawnPops(x, y, 6, popCol);
       this.hooks.onSound('feed');
+      if (drop.kind !== 'flakes') {
+        const made = drop.treats.filter((t) => t.res === 'made').length;
+        this.hooks.onToast(`${FOOD_LABEL[drop.kind]}: −1 kelp fibre · worked on ${drop.treats.length}${made ? ` · ${made} material${made === 1 ? '' : 's'} ready` : ''}`);
+        if (made) this.syncTankContents(true);
+      } else this.hooks.onToast(`Kelp flakes: −1 kelp fibre · ${drop.fed.length} fed`);
       this.hooks.onSave();
+      this.renderTreatTray();
       this.refreshHud();
     });
 
@@ -2497,6 +2573,8 @@ export class SanctuaryView {
       decorCount: this.placedDecor.length,
       shelterBox: this.shelterBounds(),
       openBox: this.openBounds(),
+      foods: this.foods.length,
+      lastDrop: this.lastDrop,
       swimmers: this.swimmers.map((s) => {
         const pt = this.tankToScreen(s.x, s.y);
         return {

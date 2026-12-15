@@ -2,11 +2,11 @@ import { BaseLayout, pieceCode } from '../game/base';
 import { isKey } from '../controls/bindings';
 import {
   CLEAN_AMOUNT,
+  careExplain,
   comfortTarget,
   creaturesIn,
-  FEED_AMOUNT,
+  dropFood,
   filteredTanks,
-  payCost,
   SPECIES,
   statusLine,
   makeRate,
@@ -281,17 +281,14 @@ export class CareMode {
 
   private feed(): void {
     const { save } = this.deps;
-    const eaters = this.here().filter((c) => c.stage !== 'egg');
-    if (!eaters.length) {
-      this.deps.toast(this.here().length ? 'Eggs do not eat yet' : 'Nobody in this tank to feed', 'warn');
+    if (this.tankId === null) return;
+    // P10: the same rules as kelp flakes in the Sanctuary: checked and paid before any effect.
+    const r = dropFood(save, this.tankId, 'flakes');
+    if (!r.ok) {
+      this.deps.toast(`${r.reason}. ${r.recovery}`, 'warn');
       return;
     }
-    if (!payCost(save, { fibre: 1 })) {
-      this.deps.toast('Feeding needs 1 kelp fibre (ground into flakes). Cut some from a kelp holdfast.', 'warn');
-      return;
-    }
-    for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
-    this.deps.fedFx(this.tankId!);
+    this.deps.fedFx(this.tankId);
     this.deps.refreshInventory();
     this.deps.toast('Kelp flakes in: −1 kelp fibre');
     this.deps.persist();
@@ -313,11 +310,20 @@ export class CareMode {
   private feedByHand(): void {
     const c = this.here().find((x) => x.id === this.selected);
     if (!c) return;
+    const before = c.bond ?? 0;
+    const first = this.deps.save.tips.includes('first-meal-pending');
     const why = handFeed(this.deps.save, c);
     if (why) return this.deps.toast(why, 'warn');
     this.deps.handFedFx(this.tankId!, c.id);
     const b = c.bond ?? 0;
-    this.deps.toast(b >= 0.5 ? `${creatureName(c)} takes the treat from your glove and nuzzles it` : `${creatureName(c)} darts in for the treat`);
+    const trust = `trust ${Math.round(b * 100)}%`;
+    this.deps.toast(
+      first
+        ? `${creatureName(c)} takes its first meal from your glove (free) · ${trust}`
+        : before < KNOWS_KESTREL && b >= KNOWS_KESTREL
+          ? `♥ ${creatureName(c)} knows Kestrel now and will swim over to greet him`
+          : b >= KNOWS_KESTREL ? `${creatureName(c)} takes the treat from your glove and nuzzles it · ${trust}` : `${creatureName(c)} darts in for the treat · ${trust}`,
+    );
     this.deps.persist();
     this.render(true);
   }
@@ -326,9 +332,8 @@ export class CareMode {
   private careAll(): void {
     const { save, layout } = this.deps;
     const r = careForAll(save, layout);
-    for (const t of tanks(layout)) {
-      this.deps.fedFx(t.id);
-    }
+    // P10: flakes fall only in the tanks that were actually paid for and fed.
+    for (const id of r.fedTanks) this.deps.fedFx(id);
     this.deps.refreshInventory();
     if (!r.fed && !r.cleaned) this.deps.toast(r.short ? 'Not enough kelp fibre to feed anyone' : 'Every tank is fed and clean already', r.short ? 'warn' : 'item');
     else this.deps.toast(`Cared for all: fed ${r.fed} tank${r.fed === 1 ? '' : 's'}, scrubbed ${r.cleaned}${r.short ? `. ${r.short} still hungry: no kelp fibre left` : ''}`, r.short ? 'warn' : 'item');
@@ -568,7 +573,9 @@ export class CareMode {
       // Breeding isn't part of happiness, so it stays in Details.
       const notes = [...ct.notes, ...happy.notes] as { text: string; good: boolean }[];
       const help = [...new Set(notes.filter((n) => !n.good).map((n) => shortNote(n.text)))].slice(0, 3);
+      const why = careExplain(save, layout, c);
       body = `<p class="status${c.sickness > 0.02 ? ' sick' : ''}">${statusLine(save, c)}</p>
+        ${why ? `<p class="note care-why">⏸ ${why.text}. ${why.fix}</p>` : ''}
         ${help.length ? `<ul class="notes note-pills care-help">${help.map((t) => `<li class="bad">${t}</li>`).join('')}</ul>` : ''}
         ${this.creatureActs(c)}
         <details class="care-more"${this.detailsOpen ? ' open' : ''}><summary>Details</summary>

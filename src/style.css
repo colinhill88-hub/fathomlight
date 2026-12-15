@@ -329,6 +329,34 @@ body.touch #btn-scan {
   color: #f2d488;
   margin-bottom: 6px;
 }
+/* P10: food cost and readiness on each chip, and the one reason growth is paused. */
+#sanctuary-hud .sanct-chip small {
+  font-weight: 500;
+  opacity: 0.78;
+  margin-left: 4px;
+}
+#sanctuary-hud .sanct-chip.dim:not(.on) {
+  opacity: 0.6;
+}
+.sanct-care-why {
+  margin: 4px 0 6px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(232, 184, 114, 0.5);
+  background: rgba(232, 184, 114, 0.08);
+  color: #f0cf92;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.sanct-care-why small {
+  display: block;
+  color: rgba(234, 226, 204, 0.86);
+  font-size: 11px;
+}
+@media (max-height: 480px) {
+  #sanctuary-hud .sanct-chip small { display: none; }
+  .sanct-care-why { margin: 2px 0; padding: 3px 6px; }
+}
 
 /* First-dive directions stay clear of the controls. */
 #first-cue {

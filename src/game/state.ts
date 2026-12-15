@@ -199,7 +199,7 @@ export interface CreatureData {
   name?: string;
   /** Phase 20: its parents' names, set when the egg is laid. */
   parents?: [string, string];
-  /** Phase 21: 0..1, how well it knows Kestrel (hand-feeding raises it; it fades slowly). */
+  /** Phase 21: 0..1, how well it knows Kestrel (permanent trust from hand-feeding and play). */
   bond?: number;
   /** Phase 21: play time of its last hand feed (a treat can be given about once a minute). */
   handFedAt?: number;

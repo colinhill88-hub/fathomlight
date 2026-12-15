@@ -287,7 +287,7 @@ import { CreatureCard } from './ui/creatureCard';
 import { HatchReveal } from './ui/hatchReveal';
 import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
 import { firstDiveCue } from './game/firstdive';
-import { finishFirstMeal, keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
+import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
@@ -1190,8 +1190,8 @@ async function boot(): Promise<void> {
     refreshInventory: () => hud.refreshInventory(),
     persist: () => persist(),
     // Milestone 9: tending happens indoors too, so effects go to both views of the tank.
+    // Only called after a paid feed (dropFood / careForAll), which already ends the welcome meal.
     fedFx: (id) => {
-      finishFirstMeal(save);
       tankLife.feed(id);
       baseHooks?.tankLife.feed(id);
       if (sanctuary.active) sanctuary.sync();

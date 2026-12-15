@@ -87,10 +87,10 @@ export async function runCreatureCareChecks(server) {
     assert.equal(care.handFeed(save, c), null, 'Ready again after the cooldown');
     const egg = care.newCreature(save, 'glowfin', 'egg', 2);
     assert.ok(care.handFeed(save, egg), 'Eggs are not hand-fed');
-    // The bond fades without care.
+    // Earned trust persists between visits.
     const before = c.bond;
     care.tickCare(save, layout, 60);
-    assert.ok(c.bond < before, 'A bond fades slowly');
+    assert.equal(c.bond, before, 'Partial trust persists');
     // Breeding stores the parents' names on the egg.
     save.creatures = save.creatures.filter((x) => x.tank === 1);
     // Long enough for one lay at the current breeding time (slowed to BREED_SECONDS on Nov 25, 2026), with margin.
@@ -162,7 +162,8 @@ export async function runCreatureCareChecks(server) {
     save.tankData[2].water = 0.5;
     save.stored.fibre = 1;
     const res = care.careForAll(save, layout);
-    assert.deepEqual(res, { fed: 1, cleaned: 2, short: 1 }, 'Feeds what it can afford and says how many it could not');
+    assert.deepEqual({ fed: res.fed, cleaned: res.cleaned, short: res.short }, { fed: 1, cleaned: 2, short: 1 }, 'Feeds what it can afford and says how many it could not');
+    assert.equal(res.fedTanks.length, 1, 'and names only the tank it fed');
     assert.equal(save.stored.fibre, 0);
   }
 
@@ -308,12 +309,12 @@ export async function runCreatureCareChecks(server) {
       knew ||= !!r?.knowsNow;
     }
     assert.ok(knew && g.bond >= care.KNOWS_KESTREL, 'Play alone can win its trust');
-    // Treats: the special effect once per rest, but they always feed a little.
+    // Treats: the special effect once per rest. P10: treats are not meals, so they add no food.
     const out0 = save.tankData[2].out?.glow ?? 0;
-    assert.equal(care.eatTreat(save, 2, g, 'mineral'), 'nudged');
     const fed = g.fed;
+    assert.equal(care.eatTreat(save, 2, g, 'mineral'), 'nudged');
     assert.equal(care.eatTreat(save, 2, g, 'mineral'), null, 'Grit works once per rest');
-    assert.ok(g.fed > fed);
+    assert.equal(g.fed, fed, 'Treats add no food');
     let made = 0;
     for (let i = 0; i < 6; i++) {
       save.playSeconds += care.TREAT_COOLDOWN;
@@ -338,10 +339,14 @@ export async function runCreatureCareChecks(server) {
     assert.equal(save.tankData[2].water, 1);
     const layout2 = new BaseLayout([{ id: 2, kind: 'gtank', gx: 4, gy: 0, rot: 0 }]);
     layout2.powered.add(2);
+    // Keep them fed for the comparison (P10: treats no longer feed, and a dormant creature fouls nothing).
+    const wellFed = () => { for (const x of save.creatures) Object.assign(x, { fed: 1, sickness: 0 }); };
+    wellFed();
     care.tickCare(save, layout2, 600);
     const sparkled = 1 - save.tankData[2].water;
     save.tankData[2].water = 1;
     save.tankData[2].sparkleUntil = 0;
+    wellFed();
     care.tickCare(save, layout2, 600);
     const plain = 1 - save.tankData[2].water;
     assert.ok(Math.abs(sparkled * 2 - plain) < 1e-6, `Sparkling glass halves the dirt (${sparkled} vs ${plain})`);

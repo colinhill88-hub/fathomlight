@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { runCreatureCareChecks } from './test-creature-care.mjs';
+import { runCareEconomyChecks } from './test-care-economy.mjs';
 import { runRarityChecks } from './test-rarity.mjs';
 import { runPetrelChecks } from './test-petrel.mjs';
 import { runEuropaChecks } from './test-europa.mjs';
@@ -1017,6 +1018,7 @@ try {
   }
 
   await runCreatureCareChecks(server);
+  await runCareEconomyChecks(server);
   await runRarityChecks(server);
   // Beyond Earth: the Petrel.
   await runPetrelChecks(server);
