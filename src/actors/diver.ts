@@ -1217,6 +1217,9 @@ export class Diver {
   private scubaKick = 0;
   private finEffort = 0;
   private finBrake = 0;
+  private reachWeight = 0;
+  private reachAngle = 0;
+  private toolBend = 0;
   private scubaArm = 0;
   private treadPhase = 0;
   private treadBlend = 0;
@@ -2254,7 +2257,29 @@ export class Diver {
       this.model3d.sprite.visible = true;
       // Keep the propulsive stroke independent of camera motion and controller physics.
       const flex = this.chestFlex.x;
-      const useScubaSwim = !this.working && !this.breaching && this.visualAction === 'free';
+      const useScubaSwim = !this.breaching && this.visualAction !== 'grapple';
+      // A busy UI or an empty Collect press has no work point. Only reach
+      // while a tool is active, and lower the hand as the target passes behind.
+      const scanning = this.visualAction === 'scan';
+      const target = this.working ?? (scanning ? this.visualTarget : null);
+      let reach = scanning ? 0.88 : 0;
+      if (target) {
+        const dx = (target.x - this.x) * this.face;
+        const dy = target.y - this.y;
+        const c = Math.cos(this.body.rotation);
+        const s = Math.sin(this.body.rotation);
+        const forward = dx * c + dy * s;
+        const down = dy * c - dx * s;
+        reach = clamp((forward + 14) / 36, 0, 1);
+        const angle = clamp(Math.atan2(down, Math.max(12, forward)), -0.42, 0.85);
+        this.reachAngle += (angle - this.reachAngle) * (1 - Math.exp(-10 * dt));
+      } else if (scanning) {
+        this.reachAngle *= Math.exp(-10 * dt);
+      }
+      if (!useScubaSwim || this.ridingRay) reach = 0;
+      const blend = 1 - Math.exp(-9 * dt);
+      this.reachWeight += (reach - this.reachWeight) * blend;
+      if (reach > 0) this.toolBend += ((scanning ? 1 : 0) - this.toolBend) * blend;
       const waterX = this.vx - this.current.x;
       const waterY = this.vy - this.current.y;
       const spd = Math.hypot(waterX, waterY);
@@ -2312,12 +2337,21 @@ export class Diver {
           const swimFin = 0.34 - hover * 0.14 - this.finBrake * 0.27
             + sweep * 0.92 * Math.sin(phase - 2.08);
           const bobAmp = 0.055 + hover * 0.08;
-          const swimShoulder = 0.12 + Math.sin(b + armPhase) * bobAmp + velBob;
-          const swimElbow = -0.30 - Math.sin(b + armPhase - 0.75) * (0.07 + hover * 0.09) + velBob * 0.4;
-          const swimWrist = -0.06 - Math.sin(b + armPhase - 1.35) * (0.06 + hover * 0.07);
+          let swimShoulder = 0.12 + Math.sin(b + armPhase) * bobAmp + velBob;
+          let swimElbow = -0.30 - Math.sin(b + armPhase - 0.75) * (0.07 + hover * 0.09) + velBob * 0.4;
+          let swimWrist = -0.06 - Math.sin(b + armPhase - 1.35) * (0.06 + hover * 0.07);
           const swimFlare = 0.1 + 0.26 * this.finBrake + hover * (0.16 + 0.08 * Math.sin(b + armPhase - 0.45));
           const swimTwist = Math.sin(b + armPhase - 0.3) * (0.10 + sw * 0.12);
 
+          // The swim camera sees the right glove clear of the helmet.
+          if (!isNear) {
+            // Negative shoulder angles bring the arm forward. Keep the elbow
+            // bent for scanning, with more extension for close manual work.
+            const shoulder = -1.88 + this.reachAngle * 0.66 + this.toolBend * 0.24;
+            swimShoulder += (shoulder - swimShoulder) * this.reachWeight;
+            swimElbow += (-0.52 - this.toolBend * 0.38 - swimElbow) * this.reachWeight;
+            swimWrist += (0.12 - swimWrist) * this.reachWeight;
+          }
           if (tb <= 0.002) {
             return {
               hip: swimHip, knee: swimKnee, ankle: swimAnkle, fin: swimFin,
@@ -2404,10 +2438,17 @@ export class Diver {
     this.view.scale.x = Math.sign(this.view.scale.x) * Math.max(0.10, Math.abs(this.view.scale.x));
     const bankDip = 1 - (1 - Math.min(1, Math.abs(this.faceS.x))) * 0.04;
     this.body.scale.y *= bankDip;
-    this.body.y += Math.sin(this.time * 1.65) * 1.8 * (1 - motion.travel) + Math.sin(motion.stroke * 2 - 0.5) * (1.4 * motion.travel) - motion.relief * 2;
     // Slight natural head-up hover tilt (-12°) flattening cleanly into a streamlined horizontal glide while swimming.
     const hoverTilt = !this.surfaced && !this.breaching ? -0.20 * (1 - motion.travel) : 0;
-    this.body.rotation += hoverTilt + Math.sin(motion.stroke * 2) * (0.028 * motion.travel + 0.018 * motion.power);
+    if (this.model3d?.ready && !this.clamped && !this.breaching && !this.ridingRay && this.visualAction !== 'grapple') {
+      // The sprite rig's two kick clocks are independent of the 3D fins.
+      // Keep pitch, buoyancy and a single subtle follow-through on the swim rig.
+      this.body.rotation = this.pitch + hoverTilt + 0.005 * this.finEffort * Math.sin(this.scubaKick);
+      this.body.y = -this.heave * (1 - motion.travel) + 0.22 * this.finEffort * Math.sin(this.scubaKick - 0.6);
+    } else {
+      this.body.y += Math.sin(this.time * 1.65) * 1.8 * (1 - motion.travel) + Math.sin(motion.stroke * 2 - 0.5) * (1.4 * motion.travel) - motion.relief * 2;
+      this.body.rotation += hoverTilt + Math.sin(motion.stroke * 2) * (0.028 * motion.travel + 0.018 * motion.power);
+    }
     this.nearArm.upper.position.set(24, 7 + flex * 8);
     this.farArm.upper.position.set(26, 2 + flex * 6);
     this.nearLeg.thigh.position.set(-25, 6);

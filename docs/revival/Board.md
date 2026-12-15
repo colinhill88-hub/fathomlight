@@ -7,7 +7,7 @@ Suggested order below. P03 can run independently. P12 repeats per region. P14 wa
 | Prompt | Outcome | Lead | Status |
 |---|---|---|---|
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
-| [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Planned |
+| [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
 | [P03](Movement.md#p03) | Continue the same world across devices | Sonnet | Planned |
 | [P04](Movement.md#p04) | Connect swimming, walking and gear | Sonnet | Planned |
 | [P05](Movement.md#p05) | Share diver and water behavior across planets | Opus | Planned |
@@ -33,3 +33,7 @@ Run one owner at a time in the same Pixi checkout. Before switching tools, verif
 ## P01 review
 
 At a fixed 50 ms simulation step the starter keyboard and upgraded simulated touch runs both covered 860 world units over four seconds and coasted 171 more in two seconds, unchanged from baseline. Start at (5300, 175). The diagonal leg was shortened to 1.5 seconds to avoid the floor. Touch used a tier 2 thruster with pressure suit and light in a disposable profile. Local comparison P01.mp4 is outside Git. Physical iPhone timing and Colin’s visual acceptance remain open.
+
+## P02 review
+
+Compared with 029bc1f at fixed 30 Hz in a disposable browser profile. Positioned Kestrel for a moving scan, scrap collection and interrupted KD-1 repair with seeded repair materials. KD-1 performs base welding. Checked a rear target and pause menu. Cruise pitch excursion fell from 5.9 to 0.6 degrees over the same 50 frames. Local P02.mp4 is outside Git. Accepted by Colin.

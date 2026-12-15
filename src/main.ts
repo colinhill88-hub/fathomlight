@@ -7013,6 +7013,7 @@ async function boot(): Promise<void> {
       diver.ridingRay = false;
       diver.load = bagLoad(save);
       if (redesigned) {
+        diver.visualTarget = null; // Europa uses its own scan candidates.
         diver.visualAction = !inControl || input.suspended || s.collect || s.board || s.flare
           ? 'busy' : s.scan ? 'scan' : 'free';
       }
