@@ -9,7 +9,7 @@ import { ControlHelper, type HelperMode, type HelperPref } from './ui/controlHel
 import { perf, PerfOverlay } from './dev/perf';
 import { PostStack, ZoneWeights } from './fx/post';
 import { Bench, BENCH, BENCH_SCENES, STILL, scenePos, seedBenchSave } from './dev/bench';
-import { FxToggles, loadChoice, loadFx, pixelRatioFor, renderBoost, renderScale, RENDER_SCALE_MIN, Preset, PresetChoice, resolveChoice, saveChoice, saveFx } from './presets';
+import { mobileProfile, FxToggles, loadChoice, loadFx, pixelRatioFor, renderBoost, renderScale, RENDER_SCALE_MIN, Preset, PresetChoice, resolveChoice, saveChoice, saveFx } from './presets';
 import { Water } from './scene/water';
 import { Sea3D } from './scene/sea3d';
 import { Shafts3D } from './scene/shafts3d';
@@ -2048,6 +2048,7 @@ async function boot(): Promise<void> {
   let crushing: 'diver' | 'sub' | null = null;
   const watch = new DiveWatch(document.getElementById('watch') as HTMLCanvasElement);
   const hintEl = document.getElementById('hint')!;
+  const touchHint = hintEl.querySelector<HTMLElement>('.touch-only')!;
   let hintTimer = 0;
 
   // ---- Saving ----
@@ -2079,7 +2080,7 @@ async function boot(): Promise<void> {
   const BLACK_HOLD = 2.6;
   const BLACK_OUT = 1.2;
 
-  if (!loaded.loaded && !BENCH && urlq.has('notitle')) {
+  if (!mobileProfile && !loaded.loaded && !BENCH && urlq.has('notitle')) {
     setTimeout(() => hud.toast('Explore the shallows: scan new things and gather materials for the base', 'big'), 1500);
   } else if (save.oxygen <= 0) {
     save.oxygen = maxOxygen(save);
@@ -2338,7 +2339,7 @@ async function boot(): Promise<void> {
       },
       onFinish: () => {
         introHoldingWorld = false;
-        if (isNewGame) {
+        if (isNewGame && !mobileProfile) {
           setTimeout(() => hud.toast('Explore the shallows: scan new things and gather materials for the base', 'big'), 900);
         }
       },
@@ -3138,7 +3139,7 @@ async function boot(): Promise<void> {
       );
     }
     input.suspended = build.active || care.active || sanctuary.active || dockUI.active || station.active || petrelPanel.open || resonatorBar.open || padNav.active;
-    if (atSite && !save.tips.includes('build') && blackout === 0) {
+    if (atSite && (!mobileProfile || save.playSeconds > 30) && !save.tips.includes('build') && blackout === 0) {
       save.tips.push('build');
       hud.toast(
         input.state.lastDevice === 'touch'
@@ -5006,9 +5007,16 @@ async function boot(): Promise<void> {
     siltPuffs.update(dt);
 
     if (Math.hypot(s.moveX, s.moveY) > 0.2 && hintTimer === 0) hintTimer = 0.001;
+    if (mobileProfile && hintTimer <= 8) {
+      const next = !hintTimer ? 'Drag on the left to swim'
+        : save.scans.length ? 'Stop near materials and hold Collect'
+        : scanner.target ? 'Hold the crosshair button to scan'
+        : 'Swim closer to a plant or creature';
+      if (touchHint.textContent !== next) touchHint.textContent = next;
+    }
     if (hintTimer > 0) {
       hintTimer += dt;
-      if (hintTimer > 2.5) hintEl.classList.add('gone');
+      if (hintTimer > (mobileProfile ? 8 : 2.5)) hintEl.classList.add('gone');
     }
 
     // Zoom out while building (the build camera is steered by pan and pinch).

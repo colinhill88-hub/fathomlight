@@ -1,0 +1,35 @@
+# Earth revival board
+
+[Start](Start.md) · [Direction](Direction.md) · [Fieldwork](Fieldwork.md)
+
+Suggested order below. P03 can run independently. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
+
+| Prompt | Outcome | Lead | Status |
+|---|---|---|---|
+| [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
+| [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Planned |
+| [P03](Movement.md#p03) | Continue the same world across devices | Sonnet | Planned |
+| [P04](Movement.md#p04) | Connect swimming, walking and gear | Sonnet | Planned |
+| [P05](Movement.md#p05) | Share diver and water behavior across planets | Opus | Planned |
+| [P06](Home.md#p06) | Set the Shallows quality benchmark | Neon | Planned |
+| [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Planned |
+| [P08](Home.md#p08) | Make the base understandable | Codex | Planned |
+| [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon | Planned |
+| [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Planned |
+| [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
+| [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
+| [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
+| [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
+
+## Suggested handoffs
+
+- Codex owns movement continuity, touch construction and final integration. Keep P02 with P01 to preserve the approved swim.
+- Claude Sonnet handles bounded changes with explicit checks, including save transfers, gear, onboarding and manufacturing.
+- Claude Opus handles cross-system decisions for planet reuse, care economics and campaign dependencies.
+- Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
+
+Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P01 review
+
+At a fixed 50 ms simulation step the starter keyboard and upgraded simulated touch runs both covered 860 world units over four seconds and coasted 171 more in two seconds, unchanged from baseline. Start at (5300, 175). The diagonal leg was shortened to 1.5 seconds to avoid the floor. Touch used a tier 2 thruster with pressure suit and light in a disposable profile. Local comparison P01.mp4 is outside Git. Physical iPhone timing and Colin’s visual acceptance remain open.

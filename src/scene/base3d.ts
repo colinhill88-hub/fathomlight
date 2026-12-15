@@ -1,3 +1,4 @@
+import { sceneryEnabled } from '../presets';
 import { CanvasSource, Container, Rectangle, Sprite, Texture } from 'pixi.js';
 import { europaArtUrl, type EuropaArtKey } from '../art/europaArt';
 import { buildBase, Geo, type BaseGeometry, type BaseLayout, type KitMesh, type RoomKind3D } from '../world/baseMesh';
@@ -18,8 +19,7 @@ import { view3d } from './view3d';
  * Off with `?base3d=off` (or `?scenery3d=off`, or without WebGL2): the paintings stay.
  */
 
-const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-export const BASE3D_ENABLED = !['off', '0'].includes(q?.get('base3d') ?? '') && !['off', '0'].includes(q?.get('scenery3d') ?? '');
+export const BASE3D_ENABLED = sceneryEnabled('base3d');
 
 const VERT = /* glsl */ `#version 300 es
 precision highp float;

@@ -1215,6 +1215,8 @@ export class Diver {
   }
   private kick = 0;
   private scubaKick = 0;
+  private finEffort = 0;
+  private finBrake = 0;
   private scubaArm = 0;
   private treadPhase = 0;
   private treadBlend = 0;
@@ -2250,15 +2252,23 @@ export class Diver {
       this.lens.alpha = 0;
       this.lensGlow.alpha = 0;
       this.model3d.sprite.visible = true;
-      // Normal swimming uses a calm, realistic GTA-6-style scuba posture: arms stay relaxed down by his sides
-      // and bob/flow gently with his motion (with natural elbow/wrist water-drag lag and vertical velocity inertia),
-      // while a smoothly integrated, weighty flutter-kick drives propulsion (never twitching when speed changes!).
+      // Keep the propulsive stroke independent of camera motion and controller physics.
       const flex = this.chestFlex.x;
       const useScubaSwim = !this.working && !this.breaching && this.visualAction === 'free';
-      const spd = Math.hypot(this.vx, this.vy);
-      const sw = Math.min(1, spd / 220);
-      // Integrate phases over dt (never multiply time * varying speed, which causes wild flipper speedups!).
-      this.scubaKick += dt * (this.surfaced ? 2.1 : 1.35 + sw * 2.15);
+      const waterX = this.vx - this.current.x;
+      const waterY = this.vy - this.current.y;
+      const spd = Math.hypot(waterX, waterY);
+      const sw = Math.min(1, spd / Diver.SPEED);
+      // On release, streamline while the water carries us. Counter-steering
+      // catches the water with the fins before the body rolls into the turn.
+      const opposing = Math.max(0, -(moveX * waterX + moveY * waterY) / Math.max(1, spd));
+      const brake = Math.min(1, opposing * sw * 2 + this.turn * 0.54 * input);
+      this.finBrake += (brake - this.finBrake) * (1 - Math.exp(-dt * (brake > this.finBrake ? 18 : 5)));
+      const effort = input * (0.78 + 0.22 * sw) * (1 - this.boostLvl * 0.42);
+      this.finEffort += (effort - this.finEffort) * (1 - Math.exp(-dt * (effort > this.finEffort ? 7 : 5)));
+      const stroke = this.finEffort * (1 - this.finBrake * 0.55);
+      const hover = (1 - sw) * (1 - stroke);
+      this.scubaKick += dt * (this.surfaced ? 2.1 : 1.45 + 3.85 * stroke + 0.55 * this.boostLvl);
       this.scubaArm += dt * (this.surfaced ? 1.8 : 1.25 + sw * 1.15);
       this.treadPhase += dt * 3.1;
       this.treadBlend += ((this.surfaced ? 1 : 0) - this.treadBlend) * Math.min(1, dt * 6.5);
@@ -2288,20 +2298,24 @@ export class Diver {
         if (useScubaSwim) {
           const legPhase = isNear ? 0 : Math.PI;
           const armPhase = isNear ? 0 : Math.PI * 0.82;
-          // Calm, weighty scuba flutter-kick from hips -> knees -> toe-pointed flippers
-          const kickAmp = 0.10 + sw * 0.28;
-          const swimHip = Math.sin(k + legPhase) * kickAmp + 0.06 * (1 - sw);
-          const kneeWave = 0.5 + 0.5 * Math.sin(k + legPhase - 0.85);
-          const swimKnee = 0.22 * (1 - sw) + (0.06 + kneeWave * kneeWave * (0.34 + sw * 0.20)) * sw;
-          const whip = Math.sin(k + legPhase - 1.45) * (0.14 + sw * 0.30);
-          const swimAnkle = 0.42 + whip * 0.42;
-          const swimFin = 0.30 + whip * 0.56;
-          // Natural, buoyant, gently bobbing scuba arms down by his sides with cascading shoulder -> elbow -> wrist drag!
-          const bobAmp = 0.14 + sw * 0.10;
+          // The knee folds on recovery. The ankle follows, then the blade
+          // reverses under water resistance after the foot changes direction.
+          const phase = k + legPhase;
+          const hold = hover * (0.065 + 0.035 * Math.sin(b * 0.53));
+          const sweep = hold + stroke * 0.32;
+          const recovery = 0.5 + 0.5 * Math.sin(phase - 0.78);
+          const swimHip = 0.11 * hover + sweep * Math.sin(phase) + 0.22 * this.finBrake;
+          const swimKnee = 0.065 + 0.28 * hover + 0.42 * this.finBrake
+            + (hold + stroke * 0.43) * recovery * recovery;
+          const swimAnkle = 0.51 - hover * 0.18 - this.finBrake * 0.32
+            + sweep * 0.55 * Math.sin(phase - 1.36);
+          const swimFin = 0.34 - hover * 0.14 - this.finBrake * 0.27
+            + sweep * 0.92 * Math.sin(phase - 2.08);
+          const bobAmp = 0.055 + hover * 0.08;
           const swimShoulder = 0.12 + Math.sin(b + armPhase) * bobAmp + velBob;
-          const swimElbow = -0.30 - Math.sin(b + armPhase - 0.75) * (0.14 + sw * 0.12) + velBob * 0.4;
-          const swimWrist = -0.06 - Math.sin(b + armPhase - 1.35) * (0.12 + sw * 0.10);
-          const swimFlare = 0.14 + (0.5 + 0.5 * Math.sin(b + armPhase - 0.45)) * (0.12 + sw * 0.18);
+          const swimElbow = -0.30 - Math.sin(b + armPhase - 0.75) * (0.07 + hover * 0.09) + velBob * 0.4;
+          const swimWrist = -0.06 - Math.sin(b + armPhase - 1.35) * (0.06 + hover * 0.07);
+          const swimFlare = 0.1 + 0.26 * this.finBrake + hover * (0.16 + 0.08 * Math.sin(b + armPhase - 0.45));
           const swimTwist = Math.sin(b + armPhase - 0.3) * (0.10 + sw * 0.12);
 
           if (tb <= 0.002) {
