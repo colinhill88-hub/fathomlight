@@ -94,6 +94,13 @@ Work in the Pixi revival checkout. Follow AGENTS.md and docs/revival/Start.md. P
 Start with src/main.ts Earth and Europa update paths, src/scene/sea3d.ts, src/scene/europaSea3d.ts.
 Trace one duplicated action or water input at a time. Centralize common diver action, target, current and waterline inputs. Make planet-specific overrides explicit. Share a surface or wake calculation where equivalent. Keep ice, local chemistry, ray riding and Earth-only abilities separate. Avoid replacing both renderers.
 
+Q3 findings at e59d633 in src/main.ts
+- Earth 3603–3620 and Europa 7033–7034 both pass seven inputs. Share the 1.22 slipstream multiplier and thruster gating. Preserve Earth's 1.15 acclimation multiplier, pool and air-pocket levels, and Europa's bell and default waterline.
+- Earth freeSwimming excludes suspended controls, peek, boost, boarding, scan, collection, flare and dart. Europa checks control, collection and scan. This gates surface reactions in Diver.update. Test interrupted ascents before deciding which exclusions to share.
+- Earth 3161–3164 supplies action, target and visualCurrent. Europa 7015–7019 clears the target, handles different actions and does not explicitly refresh visualCurrent. Preserve Earth grapple and dart handling. Check Europa scanning against local targets.
+- Test physical diver.current separately. Earth 3359–3374 sets race, squeeze and vent forces. Travel with nonzero prior currents and a target, then check both directions for stale state. Treat carryover as an unconfirmed risk. Preserve local flow.
+- Keep Floe Ray riding 6998–7011 separate. Position before update, force free pose, suppress solo swim and respect gland lamp routing. Test dismount. Preserve P01–P04 swimming, quiet torso, arm reaches, fins and gear.
+
 Acceptance
 Replay swim, scan, turn, surface and resume on both planets with fixtures. Check stale Earth targets and currents after travel. Show one common tuning change reaches both without duplicated edits, then restore it. Preserve Earth footage.
 

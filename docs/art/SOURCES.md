@@ -463,3 +463,7 @@ Original procedural 3D character built via Python inside Blender 5.3 (`scripts/b
 - `src/art/europa/fg_ice_ridge.webp`: Original image-generated Layer 4 Europa foreground ice-boulder & crystal silhouette strip (RGBA alpha-keyed, 1024×572).
 - `src/art/europa/floeray_hd.glb` (`docs/art/floeray_hd.blend`, built by `scripts/build_floeray_hd.py`): Original procedural Blender 5.3 high-fidelity 3D model of the Europa Floe Ray mount with baked AO vertex painting, sweeping manta wings, cephalic horn fins, whip tail, bioluminescent spots, and all 5 modular upgrades (`Mod_Saddle`, `Mod_Bladder`, `Mod_Crest`, `Mod_Gland`, `Mod_Plating`).
 - Petrel outbound film (`src/art/voyage/petrel-clay.mp4`, Dec 4, 2026): three original image-generated clay-style shots based on the game's bathtub intro, Petrel model art and Jupiter painting. Edited with stepped 12 fps camera movement and encoded to H.264 for inline mobile playback.
+
+## Earth revival concept references
+
+[Shallows extension](../revival/reference/shallows-extension-2048x1024.png) · A1 supplied by Colin, 2026-12-15. Original PNG retained for P06 review only. Generator unconfirmed. No runtime import.

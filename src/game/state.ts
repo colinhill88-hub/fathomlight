@@ -1177,7 +1177,7 @@ export function describeSave(d: Partial<SaveData>): string {
   const seconds = Math.floor(d.playSeconds ?? 0);
   const time = Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds / 60) % 60 + 'm';
   const gear = Array.isArray(d.gear) ? d.gear.length : 0;
-  return `Saved ${when} · ${time} played · ${gear} gear upgrades · Thruster ${d.kit?.thruster ?? 0} · ${pieces} base piece${pieces === 1 ? '' : 's'} · ${creatures} creature${creatures === 1 ? '' : 's'} · ${scans} scanner entr${scans === 1 ? 'y' : 'ies'}`;
+  return `Saved ${when} · ${time} played · ${gear} gear upgrade${gear === 1 ? '' : 's'} · Thruster ${d.kit?.thruster ?? 0} · ${pieces} base piece${pieces === 1 ? '' : 's'} · ${creatures} creature${creatures === 1 ? '' : 's'} · ${scans} scanner entr${scans === 1 ? 'y' : 'ies'}`;
 }
 
 /** Read a save code. Throws a plain-language Error if it is not one. */

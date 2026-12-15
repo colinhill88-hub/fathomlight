@@ -29,9 +29,10 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | When | Owner | Assignment |
 |---|---|---|
 | Accepted | Qwen 4 in OpenCode | Q1 moved the moon pool sign clear of the ladder. Verified both facings and gear sets in a disposable browser profile. |
-| Next | Qwen 4 in OpenCode | Q2 fix save summary grammar |
-| Before P05 | Qwen 4 in OpenCode | Q3 compare swim inputs for Opus, read only |
-| P06 and P12 | Qwen 2.1 | A1 and A2 draft environment concepts locally, Neon reviews finalists in motion |
+| Integrated | Qwen 4 in OpenCode | Q2 save grammar verified on Node 22 |
+| Complete | Qwen 4 in OpenCode | Q3 findings included in P05 |
+| P06 | Neon | [A1 Shallows extension](reference/shallows-extension-2048x1024.png) saved for review |
+| P12 | Qwen 2.1 | A2 wreck concept for Neon to review in motion |
 | P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
 
 ## Suggested handoffs

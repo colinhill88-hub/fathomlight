@@ -11,7 +11,7 @@ Fathomlight PixiJS / P06 / Set the Shallows quality benchmark
 Work in the Pixi revival checkout. Follow AGENTS.md and docs/revival/Start.md. Preserve existing edits, saves and bindings. PC browser is primary. Target playable 30 fps on iPhone 16 Pro. No deployment.
 
 Start with src/art/shallows.ts, src/scene/backdrop3d.ts, src/presets.ts.
-Locate the painted arch viewpoint from Colin’s reference. Compare current desktop, painted and mobile paths there. Compose one stretch with a distant silhouette, lighter middle arch, darker near reef, moving kelp and clear swim space. Use existing art first. Preserve desktop detail. Measure before changing phone effects.
+Compare docs/revival/reference/shallows.png with docs/revival/reference/shallows-extension-2048x1024.png. The extension is a concept for an adjacent stretch. Preserve the original arch. Check luminosity, pillar clearance and parallax on both profiles before runtime adoption. Locate the painted arch viewpoint from Colin’s reference. Compare current desktop, painted and mobile paths there. Compose one stretch with a distant silhouette, lighter middle arch, darker near reef, moving kelp and clear swim space. Use existing art first. Preserve desktop detail. Measure before changing phone effects.
 
 Acceptance
 Pan across the same stretch both ways at desktop and phone aspect ratios. Check parallax seams, landmark readability, collision silhouettes, character contrast and frame times. If the exact arch is unavailable, identify the closest match explicitly.
