@@ -1,4 +1,5 @@
 import { Container, MeshSimple, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
+import { loadNursery, paintNursery, paintVista, type Nursery } from '../art/nursery';
 import { Critter } from '../actors/critters';
 import type { WorldArt } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
@@ -222,6 +223,9 @@ interface CourtshipDance {
 export class SanctuaryView {
   readonly view = new Container();
   private readonly worldContainer = new Container();
+  private nursery?: Nursery;
+  private loadingNursery = false;
+  private blades: ReturnType<typeof paintNursery> = [];
   private readonly bgLayer = new Container();
   private readonly midDepthLayer = new Container();
   private readonly rayLayer = new Graphics();
@@ -235,6 +239,7 @@ export class SanctuaryView {
   private readonly fishEmissive = new Container();
   private readonly fishGlow = new Container();
   private readonly fgDepthLayer = new Container();
+  private veils: FillGradient[] = [];
   private readonly veilLayer = new Graphics();
   private readonly fxLayer = new Graphics();
   private readonly vignetteLayer = new Graphics();
@@ -406,6 +411,14 @@ export class SanctuaryView {
     this.chase.clear();
     this.lure.on = false;
     this.seedAlgae();
+    if (!this.nursery && !this.loadingNursery) {
+      this.loadingNursery = true;
+      void loadNursery().then(art => {
+        this.nursery = art;
+        this.seabedBuiltW = 0;
+      }).catch(err => console.warn('Using original Sanctuary paintings', err))
+        .finally(() => { this.loadingNursery = false; });
+    }
     this.view.visible = true;
     // Discard only notifications queued before entering the tank.
     document.querySelectorAll('#toasts .toast').forEach(el => el.remove());
@@ -680,8 +693,11 @@ export class SanctuaryView {
     const bgRect = new Graphics().rect(-40, -20, w + 80, h + 40).fill(grad);
     this.bgLayer.addChild(bgRect);
 
+    for (const old of this.midDepthLayer.removeChildren()) old.destroy();
+    if (this.nursery) paintVista(this.nursery, this.bgLayer, this.midDepthLayer, w, h);
     // 2. Layered hand-painted watercolor world vistas for all 4 biome wings!
     for (const wing of this.wings) {
+      if (this.nursery && wing.id === 'shallows') continue;
       const cx = w * ((wing.u0 + wing.u1) / 2);
       const wingW = w * (wing.u1 - wing.u0) + 120;
       const tex = wing.plates.map((k) => this.worldArt?.plates[k]).find(Boolean);
@@ -691,15 +707,15 @@ export class SanctuaryView {
       const sc = Math.max(wingW / Math.max(1, tex.width), (h * 0.96) / Math.max(1, tex.height));
       spr.scale.set(sc);
       spr.position.set(cx, h * 0.48);
-      spr.alpha = wing.unlocked ? 0.56 : 0.22;
+      spr.alpha = this.nursery ? (wing.unlocked ? 0.34 : 0.1) : (wing.unlocked ? 0.56 : 0.22);
       this.bgLayer.addChild(spr);
       this.backdropSprites.push(spr);
     }
 
-    for (const old of this.midDepthLayer.removeChildren()) old.destroy();
     const rock = this.terrain.rock;
     if (rock) {
       for (const [u, height] of [[0.18, 0.37], [0.48, 0.28], [0.72, 0.43], [0.93, 0.31]]) {
+        if (this.nursery && u < 0.6) continue;
         const ridge = new Sprite(rock);
         ridge.anchor.set(0.5, 0.83);
         ridge.position.set(w * u, this.floorY(w * u) + 16);
@@ -717,6 +733,7 @@ export class SanctuaryView {
       const spots = [0.04, 0.11, 0.21, 0.30, 0.37, 0.44, 0.50, 0.84, 0.94];
       for (const [i, u] of spots.entries()) {
         const wing = this.wings.find((wg) => u >= wg.u0 && u <= wg.u1);
+        if (this.nursery && u < 0.34) continue;
         const tex = kelpTexs[i % kelpTexs.length];
         const spr = new Sprite(tex);
         spr.anchor.set(0, 0.5);
@@ -740,6 +757,7 @@ export class SanctuaryView {
     for (let i = 0; i < 10; i++) {
       const u = 0.06 + (i / 9) * 0.88;
       const wing = this.wings.find((wg) => u >= wg.u0 && u <= wg.u1);
+      if (this.nursery && u < 0.32) continue;
       const bx = w * u;
       const by = this.floorY(bx) + 6;
       const rTex = reefTexs[i % Math.max(1, reefTexs.length)];
@@ -767,7 +785,7 @@ export class SanctuaryView {
 
     // Follow the same floor as swimmers and sockets with a single painted strip.
     for (const old of this.seabed.removeChildren()) old.destroy();
-    const texture = this.terrain.sand ?? this.worldArt?.materials.silt;
+    const texture = this.nursery?.sand ?? this.terrain.sand ?? this.worldArt?.materials.silt;
     if (texture) {
       const spans = 64;
       const vertices = new Float32Array((spans + 1) * 4);
@@ -776,21 +794,26 @@ export class SanctuaryView {
       for (let i = 0; i <= spans; i++) {
         const u = i / spans;
         const x = u * (w + 80) - 40;
-        vertices.set([x, this.floorY(x), x, h + 20], i * 4);
-        uvs.set([u, 0, u, 1], i * 4);
+        // Run the sand behind the inner arch feet. Keep the contact line for crawlers unchanged.
+        const rise = this.nursery ? 0.039 * h * Math.exp(-(((x / w - 0.104) / 0.066) ** 2)) : 0;
+        vertices.set([x, this.floorY(x) - rise, x, h + 20], i * 4);
+        uvs.set([u, this.nursery ? 0.105 : 0, u, 1], i * 4);
         const k = i * 2;
         if (i < spans) indices.set([k, k + 2, k + 1, k + 2, k + 3, k + 1], i * 6);
       }
       const bed = new MeshSimple({ texture, vertices, uvs, indices });
       bed.autoUpdate = false;
-      bed.tint = 0x83b8ae;
+      bed.tint = this.nursery ? 0xd5e7d8 : 0x83b8ae;
       const geometry = bed.geometry;
       bed.once('destroyed', () => geometry.destroy(true));
       this.seabed.addChild(bed);
     }
 
     // 4a-0. Prototype Reef Shelter cove (warm mossy-olive rock arch matching docs/revival/reference/shallows.png; no cyan/violet/magenta).
-    this.buildReefShelter(w);
+    if (this.nursery) {
+      for (const old of this.shelterArt.removeChildren()) old.destroy();
+      this.blades = paintNursery(this.nursery, this.shelterArt, this.fgDepthLayer, w, h, x => this.floorY(x));
+    } else this.buildReefShelter(w);
 
     // 4a. Tiered biome rock ledges & grounded snap sockets (3 tiers per biome: Upper Ledge, Mid Terrace, Seabed Floor)!
     const wingBy = new Map(this.wings.map((wg) => [wg.id, wg]));
@@ -823,7 +846,7 @@ export class SanctuaryView {
       const x = w * d.nx;
       const y = d.ny !== undefined ? h * d.ny : this.floorY(x) - 2;
       const unlocked = !!wingBy.get(d.wing)?.unlocked;
-      if (d.tier !== 'floor') {
+      if (d.tier !== 'floor' && !(this.nursery && d.wing === 'shallows')) {
         const tex = shelfArt[shelfKeyByWing[d.wing]];
         if (rock) {
           const support = new Sprite(rock);
@@ -851,7 +874,7 @@ export class SanctuaryView {
     });
 
     // 4b. Soft-focus foreground framing kelp & corner rock overhangs for rich 3D parallax depth!
-    if (kelpTexs.length) {
+    if (!this.nursery && kelpTexs.length) {
       for (const u of [0.02, 0.98]) {
         const spr = new Sprite(kelpTexs[0]);
         spr.anchor.set(0, 0.5);
@@ -867,6 +890,8 @@ export class SanctuaryView {
 
     // 4c. Misty greyed-out unexplored biome veils + engraved brass plaques for locked wings!
     const vl = this.veilLayer.clear();
+    for (const haze of this.veils) haze.destroy();
+    this.veils = [];
     const plaques: string[] = [];
     for (const wing of this.wings) {
       if (wing.unlocked) continue;
@@ -875,28 +900,20 @@ export class SanctuaryView {
       // A curtain of drifting silt (Colin, Nov 29, 2026: prettier than a flat dark box). Feathered
       // edges where it meets the open water, lit from above, deepening toward the seabed.
       const open = (u: number) => this.wings.some((o) => o.unlocked && (Math.abs(o.u1 - u) < 1e-6 || Math.abs(o.u0 - u) < 1e-6));
-      const featherL = open(wing.u0) ? 90 : 0;
-      const featherR = open(wing.u1) ? 90 : 0;
-      const bands = 18;
-      for (let i = 0; i < bands; i++) {
-        const t = i / (bands - 1);
-        const yy = Math.round((h * i) / bands);
-        const bh = Math.round((h * (i + 1)) / bands) - yy;
-        const col = this.lerpHex(0x3f6a6a, 0x16242a, t);
-        const a = 0.5 + t * 0.24;
-        const strips = 9;
-        for (let k = 0; k < strips; k++) {
-          // The curtain thins toward any edge that meets open water.
-          const fl = featherL * (1 - k / strips);
-          const fr = featherR * (1 - k / strips);
-          vl.rect(x0 + fl, yy, ww - fl - fr, bh).fill({ color: col, alpha: (a / strips) * 1.6 });
-        }
-      }
-      // Soft folds in the silt, like light through a hanging veil.
-      for (let k = 0; k < 5; k++) {
-        const fx0 = x0 + featherL + ((ww - featherL - featherR) * (k + 0.5)) / 5;
-        vl.moveTo(fx0, 0).bezierCurveTo(fx0 + 18, h * 0.3, fx0 - 22, h * 0.6, fx0 + 8, h).stroke({ color: 0x9cc4c0, width: 14, alpha: 0.035 });
-      }
+      const featherL = open(wing.u0);
+      const featherR = open(wing.u1);
+      const haze = new FillGradient({
+        type: 'linear', textureSpace: 'local',
+        start: { x: 0, y: 0 }, end: { x: 1, y: 0 },
+        colorStops: [
+          ...(featherL ? [{ offset: 0, color: 'rgba(26,59,63,0)' }] : []),
+          { offset: featherL ? 0.32 : 0, color: 'rgba(26,59,63,0.64)' },
+          { offset: featherR ? 0.68 : 1, color: 'rgba(26,59,63,0.64)' },
+          ...(featherR ? [{ offset: 1, color: 'rgba(26,59,63,0)' }] : []),
+        ],
+      });
+      this.veils.push(haze);
+      vl.rect(x0, 0, ww, h).fill(haze);
       const midU = (wing.u0 + wing.u1) / 2;
       const leftPct = midU * 100;
       plaques.push(`
@@ -1205,6 +1222,9 @@ export class SanctuaryView {
         .fill({ color: rayCol, alpha: rayAlpha * (0.65 + 0.35 * Math.sin(this.time * 0.7 + i * 2.1)) });
     }
     // Gentle swaying kelp & planted biome flora.
+    for (const blade of this.blades) {
+      blade.spr.rotation = blade.lean + Math.sin(this.time * 0.91 + blade.phase) * 0.065;
+    }
     for (const k of this.kelpStalks) {
       k.spr.rotation = -Math.PI / 2 + Math.sin(this.time * 1.15 + k.phase) * k.amp;
     }
@@ -1756,15 +1776,6 @@ export class SanctuaryView {
       const v = 25 + Math.random() * 65;
       this.pops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: 0.55 + Math.random() * 0.4, max: 0.95, color, size: 2.2 + Math.random() * 2.2 });
     }
-  }
-
-  private lerpHex(a: number, b: number, t: number): number {
-    const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
-    const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
-    const r = Math.round(ar + (br - ar) * t);
-    const g = Math.round(ag + (bg - ag) * t);
-    const bl = Math.round(ab + (bb - ab) * t);
-    return (r << 16) | (g << 8) | bl;
   }
 
   private refreshHud(): void {
@@ -2571,6 +2582,7 @@ export class SanctuaryView {
       cssH: this.cssH,
       count: this.swimmers.length,
       decorCount: this.placedDecor.length,
+      nurseryReady: !!this.nursery && this.blades.length > 0,
       shelterBox: this.shelterBounds(),
       openBox: this.openBounds(),
       foods: this.foods.length,

@@ -38,7 +38,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P06 | Neon | [A1 Shallows extension](reference/shallows-extension-2048x1024.png) saved for review |
 | P12 | Gemini | Colin prefers A2 [Variant B, raised stern](reference/a2-wreck-2.png). Compare with [Variant A](reference/a2-wreck-1.png) in motion before adoption. |
 | P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
-| P09a | Gemini | [A4 painted Grand Tank](A4.md) ready for concept work |
+| P10b | Gemini + Codex | [A4a Sunlit Reef nursery](A4.md) integrated locally for review |
 
 ## Suggested handoffs
 
