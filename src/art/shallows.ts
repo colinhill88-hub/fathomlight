@@ -134,21 +134,59 @@ const REF_DEPTH = 260;
 const FADE_IN = 760;
 const FADE_OUT = 640;
 
+interface BackdropPlate {
+  sprite: Sprite;
+  baseAlpha: number;
+  parallax: number;
+  centerX: number;
+  top: number;
+  width: number;
+  flipX?: boolean;
+  x0: number;
+  x1: number;
+  fadeIn: number;
+  fadeOut: number;
+}
+
 /** Decorative plates in the backdrop pass, behind the lit world. */
 export class ShallowsBackdrop {
   readonly view = new Container();
-  private readonly layers: { sprite: Sprite; parallax: number; centerX: number; top: number; width: number }[];
+  private readonly layers: BackdropPlate[];
 
   constructor(art: ShallowsArt) {
     this.layers = [
+      // Original arch stretch (BUOY_X..ANCHOR_X): preserved verbatim for Colin's reference viewpoint.
       // Lift the actual painted crests out from behind the terrain. The far
       // plate is hazier, with the mid reef's ledges carrying stronger values.
-      { sprite: new Sprite({ texture: art.far, alpha: 0.66, tint: 0xd6e8ea }), parallax: 0.12, centerX: 1780, top: -152, width: 2100 },
-      { sprite: new Sprite({ texture: art.mid, alpha: 0.88, tint: 0xa7c4c3 }), parallax: 0.42, centerX: 2020, top: -98, width: 1940 },
+      {
+        sprite: new Sprite({ texture: art.far, alpha: 0.66, tint: 0xd6e8ea }),
+        baseAlpha: 0.66, parallax: 0.12, centerX: 1780, top: -152, width: 2100,
+        x0: BUOY_X - FADE_IN, x1: ANCHOR_X + FADE_OUT, fadeIn: FADE_IN, fadeOut: FADE_OUT,
+      },
+      {
+        sprite: new Sprite({ texture: art.mid, alpha: 0.88, tint: 0xa7c4c3 }),
+        baseAlpha: 0.88, parallax: 0.42, centerX: 2020, top: -98, width: 1940,
+        x0: BUOY_X - FADE_IN, x1: ANCHOR_X + FADE_OUT, fadeIn: FADE_IN, fadeOut: FADE_OUT,
+      },
+      // P06 adjacent Shallows stretch (ANCHOR_X..BEACON_X): compose a neighboring stretch using
+      // existing painted plates (mirrored horizontally, hazier distant silhouette + lighter middle
+      // arch) so the sand channel and sled keep painterly depth and a clear swim lane without
+      // touching the original arch viewpoint.
+      {
+        sprite: new Sprite({ texture: art.far, alpha: 0.58, tint: 0xd9eceb }),
+        baseAlpha: 0.58, parallax: 0.15, centerX: 3920, top: -148, width: 2140, flipX: true,
+        x0: 2520, x1: 5050, fadeIn: 680, fadeOut: 680,
+      },
+      {
+        sprite: new Sprite({ texture: art.mid, alpha: 0.74, tint: 0xbcd6d4 }),
+        baseAlpha: 0.74, parallax: 0.36, centerX: 3980, top: -86, width: 1960, flipX: true,
+        x0: 2560, x1: 4980, fadeIn: 660, fadeOut: 660,
+      },
     ];
-    for (const { sprite, width } of this.layers) {
+    for (const { sprite, width, flipX } of this.layers) {
       sprite.width = width;
       sprite.height = width / 2;
+      if (flipX) sprite.scale.x = -Math.abs(sprite.scale.x);
       sprite.anchor.x = 0.5;
       this.view.addChild(sprite);
     }
@@ -157,18 +195,24 @@ export class ShallowsBackdrop {
 
   /** The procedural ridges fade with the same coverage as the painted layer. */
   update(camX: number, camY: number, zoom: number, width: number, height: number): number {
-    const edge = Math.min((camX - (BUOY_X - FADE_IN)) / FADE_IN, (ANCHOR_X + FADE_OUT - camX) / FADE_OUT);
-    const coverage = smooth(edge) * smooth((1400 - height / zoom) / 440);
-    this.view.visible = coverage > 0;
-    if (!this.view.visible) return 0;
-    this.view.alpha = coverage;
-    this.view.scale.set(zoom);
-    for (const { sprite, parallax, centerX, top } of this.layers) {
+    const zoomFade = smooth((1400 - height / zoom) / 440);
+    let maxCover = 0;
+    for (const { sprite, baseAlpha, parallax, centerX, top, x0, x1, fadeIn, fadeOut } of this.layers) {
+      const edge = Math.min((camX - x0) / fadeIn, (x1 - camX) / fadeOut);
+      const layerCover = smooth(edge) * zoomFade;
+      sprite.visible = layerCover > 0;
+      if (!sprite.visible) continue;
+      if (layerCover > maxCover) maxCover = layerCover;
+      sprite.alpha = baseAlpha * layerCover;
       sprite.position.set(
         width / (2 * zoom) + (centerX - camX) * parallax,
         height / (2 * zoom) + top - REF_DEPTH + (REF_DEPTH - camY) * parallax,
       );
     }
-    return coverage;
+    this.view.visible = maxCover > 0;
+    if (!this.view.visible) return 0;
+    this.view.alpha = 1;
+    this.view.scale.set(zoom);
+    return maxCover;
   }
 }

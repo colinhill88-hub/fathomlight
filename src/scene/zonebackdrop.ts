@@ -63,6 +63,7 @@ interface Landscape {
   width: number;
   depth: number;
   opacity: number;
+  shallowsGap?: boolean;
   /** A stand-in, shown only until this painting exists. */
   until?: keyof WorldArt['plates'];
 }
@@ -71,7 +72,7 @@ const landscapes: Landscape[] = [
   { asset: 'basin', x: [-5700, 2950], y: [-260, 1780], center: [-1550, 790], width: 3800, depth: 0.26, opacity: 0.86 },
   // Colin's bridge from the dark basin into the sunlit reef (prompt: docs/art/prompts/earth-polish.md, 1).
   { asset: 'basin-east', x: [-1200, 3200], y: [-300, 1700], center: [900, 640], width: 3360, depth: 0.3, opacity: 0.82 },
-  { asset: 'meadow', x: [1200, 9500], y: [-450, 1180], center: [5450, 408], width: 3450, depth: 0.32, opacity: 0.84 },
+  { asset: 'meadow', shallowsGap: true, x: [1200, 9500], y: [-450, 1180], center: [5450, 408], width: 3450, depth: 0.32, opacity: 0.84 },
   { asset: 'grotto-mid', x: [4100, 9900], y: [-180, 1480], center: [6850, 560], width: 3150, depth: 0.44, opacity: 0.72 },
   { asset: 'cliff', x: [4900, 11700], y: [-300, 1650], center: [8250, 660], width: 3050, depth: 0.42, opacity: 0.78 },
   { asset: 'forest-east', x: [9900, 15900], y: [240, 1620], center: [13350, 1080], width: 2680, depth: 0.38, opacity: 0.80 },
@@ -233,7 +234,7 @@ export class ZoneBackdrop {
   private midFishLayer?: Container;
   private midSchools: MidSchool[] = [];
 
-  constructor(private readonly forestMidground?: Texture, private readonly shelfMidground?: Texture, private readonly art?: WorldArt) {}
+  constructor(private readonly forestMidground?: Texture, private readonly shelfMidground?: Texture, private readonly art?: WorldArt, private readonly paintedShallows = false) {}
 
   build(): void {
     this.view.removeChildren().forEach((c) => c.destroy({ children: true }));
@@ -307,12 +308,22 @@ export class ZoneBackdrop {
       const mx = wx * 0.46;
       const my = REF_DEPTH + (base - REF_DEPTH) * 0.46;
       const roll = midRand();
+      // Keep procedural vector arches/scaffolding clear of the painted adjacent Shallows stretch
+      // while consuming the same RNG values so all other zones stay identical.
+      const skipPaintedShallows = this.paintedShallows && wx >= 2800 && wx <= 4900;
       if (wx > WRECK_SHELF.x0 - 400 || roll > 0.78) {
-        drawMidStructure(midG, mx, my, 90 + midRand() * 85, 85 + midRand() * 95);
+        const sw = 90 + midRand() * 85;
+        const sh = 85 + midRand() * 95;
+        if (!skipPaintedShallows) drawMidStructure(midG, mx, my, sw, sh);
       } else if (roll < 0.48) {
-        drawMidCoral(midG, mx, my, 85 + midRand() * 90, 75 + midRand() * 85, midRand);
+        const cw = 85 + midRand() * 90;
+        const ch = 75 + midRand() * 85;
+        if (!skipPaintedShallows) drawMidCoral(midG, mx, my, cw, ch, midRand);
+        else midRand(); // One branch-count draw in drawMidCoral.
       } else {
-        arch(midG, mx, my, 180 + midRand() * 140, 125 + midRand() * 110);
+        const aw = 180 + midRand() * 140;
+        const ah = 125 + midRand() * 110;
+        if (!skipPaintedShallows) arch(midG, mx, my, aw, ah);
       }
     }
     midDecor.addChild(midG);
@@ -390,7 +401,11 @@ export class ZoneBackdrop {
       const { x, y, center, width, depth, opacity } = placement;
       const edgeX = Math.min(camCX - x[0], x[1] - camCX);
       const edgeY = Math.min(camCY - y[0], y[1] - camCY);
-      const coverage = smooth(edgeX / 430) * smooth(edgeY / 260);
+      // Keep the high ledge behind the original arch, then clear the anchor transition.
+      const ledge = placement.shallowsGap && this.paintedShallows
+        ? smooth((2680 - camCX) / 520) + smooth((camCX - 3100) / 430)
+        : 1;
+      const coverage = smooth(edgeX / 430) * smooth(edgeY / 260) * ledge;
       if (coverage > paintedCover) paintedCover = coverage;
       sprite.visible = coverage > 0;
       if (!sprite.visible) continue;

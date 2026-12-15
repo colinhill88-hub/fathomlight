@@ -12,7 +12,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P04](Movement.md#p04) | Connect swimming, walking and gear | Sonnet | Accepted |
 | [P04a](Movement.md#p04a) | Shorten agent startup and preserve historical decisions | Codex | Integrated |
 | [P05](Movement.md#p05) | Share diver and water behavior across planets | Opus | Accepted |
-| [P06](Home.md#p06) | Set the Shallows quality benchmark | Neon | Planned |
+| [P06](Home.md#p06) | Set the Shallows quality benchmark | Neon | Accepted |
+| P06a | Restore the upper ledge and preserve seeded scenery | Codex | Accepted |
 | [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Planned |
 | [P08](Home.md#p08) | Make the base understandable | Codex | Planned |
 | [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon | Planned |
@@ -32,7 +33,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | Integrated | Qwen 4 in OpenCode | Q2 save grammar verified on Node 22 |
 | Complete | Qwen 4 in OpenCode | Q3 findings included in P05 |
 | P06 | Neon | [A1 Shallows extension](reference/shallows-extension-2048x1024.png) saved for review |
-| P12 | Gemini | A2 wreck [low hull](reference/a2-wreck-1.png) and [raised stern](reference/a2-wreck-2.png) saved for Neon to compare in motion |
+| P12 | Gemini | Colin prefers A2 [Variant B, raised stern](reference/a2-wreck-2.png). Compare with [Variant A](reference/a2-wreck-1.png) in motion before adoption. |
 | P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
 
 ## Suggested handoffs
@@ -43,6 +44,22 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 - Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
 
 Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P06 and P06a review
+
+Accepted on top of `caf8be5`. Located Colin's exact painted arch viewpoint at `x = 1700, y = 185` (`ShallowsBackdrop` on `?mobile=0&scenery3d=off` and `?mobile=1`). Compared [shallows.png](reference/shallows.png) with the [A1 Shallows extension](reference/shallows-extension-2048x1024.png) concept: the extension matches luminosity, mossy olive ledges, clear central swim clearance and three-depth silhouette stepping, but remains a flat full-frame concept draft (no alpha sky separation yet), so runtime composition uses existing loaded art first.
+
+- Preserved: the ledge at the original arch viewpoint is restored; accepted P01–P05 movement, saves, bindings, collision silhouettes, RNG determinism and optional desktop 3D detail (`?mobile=0&scenery3d=on`) are intact; `src/presets.ts` was left untouched after measuring headroom.
+- Improved adjacent stretch (`x = 2860..4785`, anchor through sand channel and survey sled):
+  - `src/art/shallows.ts`: added per-layer crossfade windows and mirrored existing `reef-far.png` (0.15x) + `reef-mid.png` (0.36x, lighter/hazier tint) across `x = 2520..5050` so the adjacent stretch carries a distant silhouette, lighter middle arch and clear swim lane with no anchor seam.
+  - `src/scene/zonebackdrop.ts`: kept the meadow at the arch and faded it out from x=2160 to 2680 and back in from 3100 to 3530 to prevent its left cliff intruding into the anchor transition, and skipped procedural vector `midDecor` arches/scaffolding across `x = 2800..4900` when painted art is loaded (procedural fallback intact).
+  - `src/world/scenery.ts`: extended painted Shallows `MeshRope` kelp from `ANCHOR_X` to `BEACON_X`, replacing flat procedural stalks across the adjacent stretch on desktop 3D, desktop painted and mobile paths.
+- P06a verified all 39 seeded positions and the next random draw against caf8be5 with and without painted layers. Node 22.24 typecheck, build, progression and Europa passed. Keyboard D/A across the anchor on a fresh Chrome profile at port 4296 matched the P06 median and p95 below on all three paths. Desktop painted is now the default. Use ?mobile=0&scenery3d=on for 3D. Mobile is emulated.
+- Original P06 verification (Node 22.24.0, `npm run typecheck`, `npm run build`, `node scripts/test-progression.mjs`, production `vite preview` on `127.0.0.1:4192`, headless Chrome disposable profile, real keyboard pan east/west across `x = 2400 → 2920 → 2480`):
+  - Desktop 3D (`?mobile=0`, 1280×720, DPR 1): 8.30 ms median / 8.40 ms p95 (unchanged from 8.30 / 8.40 baseline).
+  - Desktop painted (`?mobile=0&scenery3d=off`, 1280×720, DPR 1): 8.30 ms median / 8.40 ms p95 (unchanged).
+  - Emulated mobile (`?mobile=1`, 844×390, DPR 2, desktop Chrome emulation): 8.30 ms median / 8.40 ms p95 (unchanged).
+- Still unverified: physical iPhone 16 Pro Safari frame timing and 20-minute sustained thermal run (desktop emulation only).
 
 ## P05 review
 

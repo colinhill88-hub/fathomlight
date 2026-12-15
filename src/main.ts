@@ -488,14 +488,17 @@ async function boot(): Promise<void> {
     useShallowsArt && visualMode('worldArt') ? loadPropArt(fidelity) : undefined,
   ]);
   const frontKelp = (await frontKelpLoad) ?? undefined;
-  const zoneBackdrop = new ZoneBackdrop(forestMidground, shelfMidground, worldArt);
+  const zoneBackdrop = new ZoneBackdrop(forestMidground, shelfMidground, worldArt, !!shallowsArt);
   zoneBackdrop.build();
   const shallowsBackdrop = shallowsArt ? new ShallowsBackdrop(shallowsArt) : null;
   // The first two biomes in live 3D (Colin, Dec 4, 2026): replaces the 2D backdrop layers there once loaded.
-  const backdrop3d = Backdrop3D.create();
+  // Earth uses painted scenery by default. Keep bases, actors and Europa independent.
+  const fullScenery = ['on', '1'].includes(urlq.get('scenery3d') ?? '');
+  const backdrop3d = fullScenery || !shallowsArt ? Backdrop3D.create() : null;
   let scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases, frontKelp);
   // Earth's terrain in 3D (Colin, Dec 4, 2026): in place of the painted ground, lit by the 2D lighting.
-  const terrain3d = Terrain3D.create();
+  const terrain3d = fullScenery || !shallowsSeabed || ['on', '1'].includes(urlq.get('terrain3d') ?? '')
+    ? Terrain3D.create() : null;
   if (terrain3d) {
     scenery.useTerrain3d(terrain3d.view);
     terrain3d.grow(scenery.scanPoints.coral.map((p) => p.x), scenery.scanPoints.fan.map((p) => p.x));

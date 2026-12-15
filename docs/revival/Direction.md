@@ -2,6 +2,10 @@
 
 [Start](Start.md) · [Board](Board.md)
 
+## Earth scenery (P06a)
+
+Earth defaults to painted backgrounds and terrain on both profiles when available. Compare the 3D version with ?scenery3d=on. Base rendering, the diver and Europa retain their own settings. Keep the upper ledge visible at the Shallows arch (1700, 185).
+
 ## One world, two ways to play
 
 PC browser is Colin’s preferred experience. Preserve rich scenery, lighting, sharp text and detailed equipment. Aim for smooth 60 fps or better on the reference PC where practical. On iPhone 16 Pro aim for sustained, evenly paced 30 fps with responsive touch. Faster is welcome. Keep simulation, content, rewards and saves identical. Do not force desktop to use phone quality.
