@@ -9200,9 +9200,11 @@ body.touch *::after {
 }
 
 /* Lift above the bottom build card bar while in Build Mode */
-body.sanctuary-open:not(.touch) #toasts,
-body.building #toasts {
+body.sanctuary-open:not(.touch) #toasts {
   bottom: calc(var(--safe-bottom) + 148px) !important;
+}
+body.building #toasts {
+  bottom: calc(var(--safe-bottom) + 198px) !important;
 }
 
 /* On touch / iPhone, sit cleanly above the left thumbstick so it never overlaps controls */
@@ -9214,6 +9216,23 @@ body.touch #toasts {
 body.touch #toasts .toast {
   font-size: 11.5px !important;
   padding: 4px 9px !important;
+}
+
+/* Leave the central power and placement readout unobstructed on landscape phones. */
+@media (max-height: 540px) and (orientation: landscape) {
+  body.touch.building #toasts {
+    max-width: min(22vw, 200px) !important;
+    bottom: calc(var(--safe-bottom) + 172px) !important;
+    max-height: 34vh;
+    overflow: hidden;
+  }
+  body.touch.building #build-info {
+    top: calc(var(--safe-top) + 48px);
+    line-height: 1.2;
+    width: 49vw;
+    padding: 4px 7px;
+    font-size: 12px;
+  }
 }
 
 body.intro-playing #toasts {

@@ -644,7 +644,10 @@ export class BaseLayout {
     // Frames still being welded neither work nor pass power on.
     this.powered.clear();
     const done = new Set(pieces.filter(isDone).map((p) => p.id));
-    const queue = pieces.filter((p) => POWER_MAKE[p.kind] && done.has(p.id)).map((p) => p.id);
+    // An idle turbine still conducts power but cannot energize an isolated grid.
+    const liveTurbines = new Set(pieces.filter(p => p.kind === 'turbine' && done.has(p.id))
+      .sort((a, b) => a.id - b.id).slice(0, TURBINE_LIMIT).map(p => p.id));
+    const queue = pieces.filter(p => done.has(p.id) && (p.kind === 'turbine' ? liveTurbines.has(p.id) : POWER_MAKE[p.kind])).map(p => p.id);
     for (const id of queue) this.powered.add(id);
     while (queue.length) {
       const id = queue.shift()!;
@@ -659,8 +662,6 @@ export class BaseLayout {
     this.nets = [];
     this.netOf.clear();
     const byId = new Map(pieces.map((p) => [p.id, p]));
-    // Turbines past the limit (in build order) stand idle.
-    const liveTurbines = new Set(pieces.filter((p) => p.kind === 'turbine' && done.has(p.id)).sort((a, b) => a.id - b.id).slice(0, TURBINE_LIMIT).map((p) => p.id));
     for (const start of [...this.powered].sort((a, b) => a - b)) {
       if (this.netOf.has(start)) continue;
       const net: PowerNet = { make: 0, draw: 0, rate: 1, ids: [] };
@@ -670,7 +671,7 @@ export class BaseLayout {
         const id = q.pop()!;
         net.ids.push(id);
         const p = byId.get(id)!;
-        net.make += p.kind === 'turbine' ? (liveTurbines.has(id) ? 12 : 0) : POWER_MAKE[p.kind] ?? 0;
+        if (p.kind !== 'turbine' || liveTurbines.has(id)) net.make += POWER_MAKE[p.kind] ?? 0;
         net.draw += POWER_DRAW[p.kind];
         for (const n of this.links.get(id) ?? []) {
           if (!this.powered.has(n) || this.netOf.has(n)) continue;
@@ -691,6 +692,32 @@ export class BaseLayout {
   /** The network this piece is on, if it has power. */
   netFor(id: number): PowerNet | undefined {
     return this.netOf.get(id);
+  }
+
+  /** Forecast one completed placement against the current grid. Other frames stay open circuits. */
+  placementPower(ghost: Omit<Placed, 'id'>, id: number) {
+    const piece = { ...ghost, id };
+    const joins = collarsOf(piece).flatMap(c => {
+      const other = this.collarPartner(c);
+      return other ? [{ dir: c.dir, other }] : [];
+    });
+    // Reuse the live solver so a bridge merges both networks and a loop counts each load once.
+    const future = new BaseLayout([...this.pieces, piece]);
+    const net = future.netFor(id);
+    let draw = net?.draw ?? 0;
+    if (!net) {
+      // Unpowered components have no PowerNet, but their demand still matters.
+      const byId = new Map(future.pieces.map(p => [p.id, p]));
+      const connected = new Set([id]);
+      for (const key of connected) {
+        const p = byId.get(key)!;
+        if (!isDone(p)) continue;
+        draw += POWER_DRAW[p.kind];
+        for (const n of future.links.get(key) ?? []) connected.add(n);
+      }
+    }
+    const make = net?.make ?? 0;
+    return { joins, make, draw, margin: make - draw, idle: future.idleTurbine(piece) };
   }
 
   /** The whole base's watts (all networks together). */

@@ -104,6 +104,50 @@ try {
 
   // A blocked material in a mixed tank cannot stop a different material from shipping.
   const { Factory, lineRate, linkProblem } = await server.ssrLoadModule('/src/game/factory.ts');
+  // P08. A spare turbine on the right cannot help the five presses until the bridge is finished.
+  {
+    const piece = (id, kind, gx) => ({ id, kind, gx, gy: 3, rot: 0 });
+    const left = [piece(1, 'turbine', 10), ...Array.from({ length: 5 }, (_, i) => piece(2 + i, 'press', 11 + i * 2))];
+    const right = piece(7, 'turbine', 22);
+    const islands = [...left, right];
+    const grid = new BaseLayout(islands);
+    assert.equal(grid.nets.length, 2);
+    assert.equal(grid.powerRate(2), 12 / 15);
+    assert.equal(grid.powerRate(7), 1);
+    const bridge = piece(8, 'corridor', 21);
+    const forecast = grid.placementPower(bridge, 8);
+    assert.deepEqual(forecast.joins.map(j => j.other.id), [6, 7]);
+    assert.equal(forecast.margin, 9);
+    assert.equal(grid.placementPower({ ...bridge, rot: 1 }, 8).joins.length, 0);
+    assert.equal(grid.nets.length, 2, 'preview cannot energize the actual base');
+    grid.set([...islands, { ...bridge, progress: 0.9 }]);
+    assert.equal(grid.powerRate(2), 0.8);
+    grid.set([...islands, bridge]);
+    assert.equal(grid.nets.length, 1);
+    assert.equal(grid.powerRate(2), 1);
+    assert.equal(grid.netFor(2).make - grid.netFor(2).draw, forecast.margin);
+    const fourth = piece(10, 'turbine', 31);
+    grid.set([...islands, piece(9, 'turbine', 26), piece(11, 'storage', 32)]);
+    assert.equal(grid.placementPower(fourth, 10).margin, -1);
+    assert.equal(grid.placementPower(fourth, 10).idle, true);
+    grid.set([...grid.pieces, fourth]);
+    assert.equal(grid.powered.has(11), false);
+    grid.set(grid.pieces.filter(p => p.id !== 9));
+    assert.equal(grid.powerRate(11), 1);
+    const route = state.freshSave(0, 0);
+    route.pieces = [piece(1, 'turbine', 10), piece(2, 'farm', 11), piece(3, 'feeder', 13), piece(4, 'tank', 14)];
+    grid.set(route.pieces);
+    for (const [kind, from, to] of [['belt', 2, 3], ['pipe', 3, 4]]) {
+      const check = () => linkProblem(route, grid, kind, route.pieces[from - 1], route.pieces[to - 1]);
+      assert.equal(check(), null);
+      route.lines.push({ id: from, kind, from, to, tier: 1 });
+      assert.match(check(), /already linked/);
+    }
+    const loop = new Factory();
+    // First crop (150 s), belt (15 s), then pressing (100 s), plus tick rounding.
+    for (let i = 0; i < 540; i++) loop.tick(route, grid, 0.5);
+    assert.ok(route.tankData['4'].mash > 0, 'farm fibre reaches the tank as mash');
+  }
   const output = state.freshSave(0, 0);
   const automation = new BaseLayout([
     { id: 1, kind: 'tank', gx: 0, gy: 0, rot: 0 },
