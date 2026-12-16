@@ -287,7 +287,8 @@ import { CreatureCard } from './ui/creatureCard';
 import { HatchReveal } from './ui/hatchReveal';
 import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
 import { firstDiveCue } from './game/firstdive';
-import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
+import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
+import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
@@ -318,6 +319,9 @@ import { GearFx } from './world/gearfx';
 import { initSoundUI } from './ui/sound';
 import { Rewards, type RewardSpec } from './ui/reward';
 import { FieldKit } from './ui/fieldkit';
+import { ReleaseLatch } from './controls/latch';
+import { discardFromBag, fullBagText, kgShort } from './game/bag';
+import { gatherBrake } from './game/reach';
 import { LinneaActor } from './world/linnea';
 import { LINNEA_TALK_RANGE, linneaGreeting, linneaPlan, markLinneaMet } from './game/linnea';
 import { LinneaSpeech } from './ui/linneaSpeech';
@@ -981,6 +985,7 @@ async function boot(): Promise<void> {
   book(save);
   // Phase 20: names suggested at hatching are better mixed now; creatures already kept keep theirs.
   keepOldNames(save);
+  initFirstRescue(save);
   wildlife.applyRestock(save);
   /** Phase 21: a bred creature let go restocks the reef with its looks. */
   function noteRestock(species: SpeciesId, t: CreatureData['traits']): void {
@@ -1033,6 +1038,14 @@ async function boot(): Promise<void> {
   const fieldKit = new FieldKit({
     openCard: (c) => creatureCard.show(c),
     save: () => save,
+    discard: (kind, count) => {
+      const n = discardFromBag(save, kind, count);
+      if (n) {
+        hud.refreshInventory();
+        persist();
+      }
+      return n;
+    },
     openLog: () => document.getElementById('log-btn')!.click(),
     canMap: () => hasArray(layout),
     openMap: () => zoneMap.show(save, interior.active ? null : { x: diver.x, y: diver.y }, (id) => {
@@ -1555,6 +1568,8 @@ async function boot(): Promise<void> {
   let poolBoard: { t: number; x0: number; y0: number; lx: number; topY: number; botY: number; cued?: boolean } | null = null;
   /** How far from the claw the sub's grabber arm can take a material (a diver's hand reaches 72). */
   const GRAB_REACH = 150;
+  /** P10f: Collect was held on a material last frame, so this frame's swim eases off. */
+  let gatherHold = false;
   // Milestone 7 part 2: the kelp caves.
   let kcTime = 0;
   kelpWall.cut = save.kelpCut;
@@ -1727,10 +1742,17 @@ async function boot(): Promise<void> {
     drone.cheer();
     const sp = SPECIES[j.species];
     const first = !save.tips.includes('care') && save.creatures.length === 1;
+    // P10e: ends blackout protection for good; the first resident past the egg brings a free cutting.
+    const gift = settleResident(save, j, tankDataFor(save, tankId));
+    const cutting = gift ? `${PLANTS[gift.plant].name.toLowerCase()} cutting` : '';
+    const giftLine = !gift ? '' : gift.already ? ` A spare ${cutting} is saved for later.` : ` A free ${cutting} is waiting in the Flora tool.`;
+    if (gift) {
+      grant(notable('creature', 'Habitat gift', `Free ${cutting}`, gift.already ? 'Saved for a later planting.' : `For your ${sp.name.toLowerCase()}: plant it in Flora.`, 'life'));
+    }
     if (first && j.stage !== 'egg') {
       save.tips.push('first-meal-pending');
-      if (!sanctuary.active) hud.toast(`Welcome home! Your ${sp.name.toLowerCase()} is the first resident of Kestrel. Try a free hand-feed.`, 'big');
-    } else hud.toast(`${j.stage === 'egg' ? `The ${sp.eggName} is` : `The ${sp.name.toLowerCase()} is`} in tank ${tankNumber(layout, tankId)}. ${livingBases ? 'Use the Habitat Console for care.' : 'Tap Tend to look after it.'}`, 'big');
+      if (!sanctuary.active) hud.toast(`Welcome home! Your ${sp.name.toLowerCase()} is the first resident of Kestrel. Try a free hand-feed.${giftLine}`, 'big');
+    } else hud.toast(`${j.stage === 'egg' ? `The ${sp.eggName} is` : `The ${sp.name.toLowerCase()} is`} in tank ${tankNumber(layout, tankId)}. ${livingBases ? 'Use the Habitat Console for care.' : 'Tap Tend to look after it.'}${giftLine}`, 'big');
     if (!save.tips.includes('care')) {
       save.tips.push('care');
       setTimeout(
@@ -2003,6 +2025,8 @@ async function boot(): Promise<void> {
   /** 0 light, 1 heavy (past the rated load), 2 full. For the one-off messages. */
   let loadState = 0;
   let fullWarnAt = -99;
+  /** P10d: the full-bag warning is said once per Collect hold. */
+  const bagWarned = new ReleaseLatch();
 
   /** A powered dome habitat the diver is inside, or the first unpowered one. */
   function domeAround(x: number, y: number): Placed | null {
@@ -2116,6 +2140,14 @@ async function boot(): Promise<void> {
   let blackout = 0;
   let respawned = false;
   let blackoutMsg = '';
+  /** P10e: the rescue notice waits for the black screen to clear, so it can be read. */
+  let rescueNote = false;
+  const endBlackout = () => {
+    blackout = 0;
+    hud.setBlackout(0, '');
+    if (rescueNote) hud.toast(RESCUE_NOTE, 'big');
+    rescueNote = false;
+  };
   const BLACK_IN = 1.4;
   const BLACK_HOLD = 2.6;
   const BLACK_OUT = 1.2;
@@ -3085,7 +3117,7 @@ async function boot(): Promise<void> {
       const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open && !voyage.active &&
         !onEuropa && (!interior.active || inside === 'base') && !peek && !save.sub?.aboard &&
         blackout === 0 && !input.suspended && !sanctuary.active && !care.active && !build.active && !hud.reading;
-      const cue = show ? firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial) : null;
+      const cue = show ? firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout) : null;
       const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
       const html = !cue?.title
@@ -3674,6 +3706,12 @@ async function boot(): Promise<void> {
         diver.surfaced = false;
         diver.cancelSurfaceReaction();
       }
+      // Holding Collect in reach of a material eases Kestrel to a stop (P10f).
+      if (gatherHold && inControl && s.collect && !diver.boosting && !diver.surfaced) {
+        const keep = gatherBrake(Math.hypot(s.moveX, s.moveY), dt);
+        diver.vx = diver.current.x + (diver.vx - diver.current.x) * keep;
+        diver.vy = diver.current.y + (diver.vy - diver.current.y) * keep;
+      }
       // Earth waterline override: the moon pool, then an air pocket, else the open surface.
       diver.update(dt, drive.moveX, drive.moveY, drive.boost, drive.lamp, drive.freeSwimming, pool?.y ?? pocketWater?.waterY);
       if (earlyKick || diver.kickedOff) {
@@ -4101,10 +4139,11 @@ async function boot(): Promise<void> {
           save.dropped = { x: place.x, y: place.y, items };
           hud.refreshInventory();
         }
-        // The specimen jar: a creature taken from a tank goes back to it; a wild one swims home.
+        // The specimen jar: a creature taken from a tank goes back to it; a wild one swims home,
+        // except the protected first rescue (P10e), which stays in the jar.
         let jarMsg = '';
         // Both slots: the satchel's catch is handled the same way as the jar's.
-        for (let j = takeFromJar(save); j; j = takeFromJar(save)) {
+        const rescued = emptyJarForBlackout(save, blackoutCause, (j) => {
           const k = j.keep;
           if (k && layout.pieces.some((p) => p.id === k.tank)) {
             save.creatures.push(k);
@@ -4119,7 +4158,8 @@ async function boot(): Promise<void> {
             jarMsg = ` The specimen jar came open; the ${SPECIES[j.species].name.toLowerCase()} swam home.`;
           }
           tankLife.sync(save, layout);
-        }
+        });
+        rescueNote = !!rescued;
         const home = respawnPoint(diver.x, diver.y);
         diver.x = home.x;
         diver.y = home.y;
@@ -4153,10 +4193,7 @@ async function boot(): Promise<void> {
         }
       }
       hud.setBlackout(dark, respawned ? blackoutMsg : '');
-      if (blackout >= BLACK_IN + BLACK_HOLD + BLACK_OUT) {
-        blackout = 0;
-        hud.setBlackout(0, '');
-      }
+      if (blackout >= BLACK_IN + BLACK_HOLD + BLACK_OUT) endBlackout();
     }
 
     // ---- Pickups ----
@@ -4226,9 +4263,12 @@ async function boot(): Promise<void> {
     }
     const prevT = pickups.target;
     const bagFull = !!prevT && !bagHasRoom(save, prevT.kind);
-    if (bagFull && collectHeld && !atDrone && !focusChimney && time - fullWarnAt > 4) {
-      fullWarnAt = time;
-      hud.toast(`Dive bag full (${bagLimits(save).max} kg). Unload at a storage pod to carry more.`, 'warn');
+    // P10d: say what won't fit and how to make room, once per hold.
+    if (!bagWarned.read(s.collect) && bagFull && collectHeld && !atDrone && !focusChimney) {
+      bagWarned.arm();
+      const device = input.state.lastDevice;
+      const open = device === 'touch' ? 'Tap the Field kit button, then Bag,' : `Press ${device === 'gamepad' ? padName(padFor('kit')[0]) : keyLabel('kit')}, then choose Bag,`;
+      hud.toast(fullBagText(save, prevT!.kind, open), 'warn');
     }
     // The sub's grabber arm reaches further than a diver's hand (after milestone 7b: Colin found it hard to line up).
     for (const ev of pickups.update(dt, time, reachPt.x, reachPt.y, save, collectHeld && !atDrone && !focusChimney && !bagFull && !wildBlocks, speed, grab ? GRAB_REACH : undefined)) {
@@ -4283,6 +4323,7 @@ async function boot(): Promise<void> {
       persist();
     }
     const pt = pickups.target;
+    gatherHold = !aboard && !!pt && collectHeld && !atDrone && !focusChimney && !bagFull && !wildBlocks && bagHasRoom(save, pt.kind);
     // Grabber auto-align: holding Collect with a material in range, the sub's
     // thrusters hover it so the claw sits right over the material.
     if (aboard && grab && collectHeld && pt && !wildTarget && Math.hypot(s.moveX, s.moveY) < 0.3 && S && !S.docked) {
@@ -4315,7 +4356,7 @@ async function boot(): Promise<void> {
     collectWas = collectRaw;
     const otherTarget = atDrone || !!wildTarget || (!!pt && !focusChimney && (!aboard || grab));
     // Milestone 7: hold-to-do actions out in the world (the sled recorder, the boom winch).
-    let holdAct: { key: string; label: string; seconds: number; done: () => void } | null = null;
+    let holdAct: { key: string; label: string; seconds: number; done: () => void; door?: boolean } | null = null;
     let infoAct = '';
     // Beyond Earth: under the Petrel's platform, once she is whole, climb aboard and fly to Europa.
     if (!aboard && blackout === 0 && canLaunch(save) && Math.abs(diver.x - PETREL_X) < 220 && diver.y < 260) {
@@ -4380,6 +4421,7 @@ async function boot(): Promise<void> {
         else
           holdAct = {
             key: 'enterbase' + p.id,
+            door: true,
             label: 'Go in through the airlock',
             seconds: 0.6,
             done: () => enterBase(p.id),
@@ -4402,6 +4444,7 @@ async function boot(): Promise<void> {
       } else if (save.corvina.hatch && near({ x: CV_HATCH.x, y: CV_HATCH.y - 30 }, 90))
         holdAct = {
           key: 'cventer',
+          door: true,
           label: 'Climb down into the Corvina',
           seconds: 0.8,
           done: () => enterCorvina(),
@@ -4497,6 +4540,7 @@ async function boot(): Promise<void> {
         if (save.corvina.door)
           holdAct = {
             key: 'cvdoorenter',
+            door: true,
             label: 'Go in through the seaward bulkhead',
             seconds: 0.7,
             done: () => enterCorvina('door'),
@@ -4716,11 +4760,12 @@ async function boot(): Promise<void> {
               hud.toast("The wheel grinds round and the hatch lifts. The airlock below is still sealed against the sea: the station's insides are dry. Hold Collect to climb in.", 'big');
             },
           };
-        else holdAct = { key: 'fulmarenter', label: 'Climb down into the Fulmar', seconds: 0.8, done: () => enterFulmar() };
+        else holdAct = { key: 'fulmarenter', door: true, label: 'Climb down into the Fulmar', seconds: 0.8, done: () => enterFulmar() };
       } else if (near(FULMAR_EAST_EXIT, 115)) {
         if (save.fulmarEscape)
           holdAct = {
             key: 'fulmareastin',
+            door: true,
             label: 'Climb in through the east hydrophone hatch',
             seconds: 0.7,
             done: () => enterFulmar(true),
@@ -4764,7 +4809,7 @@ async function boot(): Promise<void> {
       });
       // The heart's arch, on the deep pool's floor.
       if (near({ x: SANCTUM.heart.x, y: SANCTUM.heart.y - 60 }, 120))
-        holdAct = { key: 'heartenter', label: 'Go in through the glowing arch', seconds: 1, done: () => enterHeart() };
+        holdAct = { key: 'heartenter', door: true, label: 'Go in through the glowing arch', seconds: 1, done: () => enterHeart() };
       // The Choir gates (after contact): home, and back.
       if (save.sanctum.contact) {
         if (near({ x: SANCTUM.gate.x, y: SANCTUM.gate.y }, 120))
@@ -4859,7 +4904,7 @@ async function boot(): Promise<void> {
       holdAct!.done();
       holdAct = null;
       holdKey = '';
-    } else if (holdAct && !isGrapple && collectHeld && speed < 70) {
+    } else if (holdAct && !isGrapple && collectHeld && speed < 70 && !(holdAct.door && s.doorLocked)) {
       holdProgress += dt / holdAct.seconds;
       if (holdProgress >= 1) {
         holdProgress = 0;
@@ -4983,7 +5028,7 @@ async function boot(): Promise<void> {
       );
     } else if (pt && !diver.surfaced) {
       const fits = bagHasRoom(save, pt.kind);
-      hud.setCollect(fits ? Pickups.actionLabel(pt.kind) : 'Dive bag full: unload at a storage pod', pickups.progress, false, !fits);
+      hud.setCollect(fits ? Pickups.actionLabel(pt.kind) : `Bag full: free ${kgShort(save, pt.kind)} kg`, pickups.progress, false, !fits);
     } else hud.setCollect(null, 0);
 
     // ---- Dive bag weight messages ----
@@ -5250,6 +5295,14 @@ async function boot(): Promise<void> {
     const fz = zoom * 1.28;
     frontCam.scale.set(fz);
     frontCam.position.set(cssW / 2 - camCX * 1.38 * fz + FRONT_REF * 0.15 * fz, cssH / 2 - camCY * 1.08 * fz + 44 * zoom);
+    // Near kelp thins where it would cover Kestrel, and the near boulders never show their undersides.
+    const focus = aboard ? sub : diver;
+    scenery.updateFront(
+      ((focus.x - camX) * zoom - frontCam.position.x) / fz,
+      ((focus.y - camY) * zoom - frontCam.position.y) / fz,
+      (cssH - frontCam.position.y) / fz,
+      dt,
+    );
     // Far out in build mode the near kelp would fill the screen: fade it away.
     frontCam.alpha = Math.max(0, Math.min(1, (1300 - viewH) / 400));
 
@@ -5585,6 +5638,7 @@ async function boot(): Promise<void> {
   }
 
   function enterCorvina(mode: 'hatch' | 'engine' | 'door' = 'hatch'): void {
+    input.lockDoors();
     save.corvina.taken ??= [];
     if (mode !== 'engine') corvinaSurge = 0;
     combat = peacefulGunHooks();
@@ -5616,6 +5670,7 @@ async function boot(): Promise<void> {
     persist();
   }
   function exitCorvina(viaDoor = false): void {
+    input.lockDoors();
     corvinaSurge = 0;
     combat = null;
     interior.walker.guard = interior.walker.aiming = 0;
@@ -5702,6 +5757,7 @@ async function boot(): Promise<void> {
     });
   }
   function enterEngine(): void {
+    input.lockDoors();
     const first = !save.corvina.engine;
     save.corvina.engine ??= { taken: [] };
     engineVisitTaken = [];
@@ -5730,6 +5786,7 @@ async function boot(): Promise<void> {
     persist();
   }
   function exitEngine(): void {
+    input.lockDoors();
     combat = null;
     interior.walker.guard = interior.walker.aiming = 0;
     interior.walker.view.alpha = 1;
@@ -5818,6 +5875,7 @@ async function boot(): Promise<void> {
     });
   }
   function enterFulmar(fromEast = false): void {
+    input.lockDoors();
     fulmarVisitTaken = [];
     // Only spawn the heavy Array Warden once Kestrel is armed; unarmed visitors can grab the airlock schematic safely.
     const hideWarden = !hasGear(save, 'rivet') && !save.fulmar.taken.includes(KEEPER_BEATEN);
@@ -5872,6 +5930,7 @@ async function boot(): Promise<void> {
     persist();
   }
   function exitFulmar(viaEast = false): void {
+    input.lockDoors();
     combat = null;
     interior.walker.guard = interior.walker.aiming = 0;
     interior.walker.view.alpha = 1;
@@ -5898,6 +5957,7 @@ async function boot(): Promise<void> {
 
   // ---- Milestone 11: the heart of the sanctum, on foot, and first contact ----
   function enterHeart(): void {
+    input.lockDoors();
     // Contact left unfinished (the game closed mid-song): the plinth waits again.
     // Phase 23: after contact it waits too, to sing with the Choir again (no gifts, no credits).
     save.sanctum.taken = save.sanctum.taken.filter((t) => t !== '9');
@@ -5927,6 +5987,7 @@ async function boot(): Promise<void> {
     persist();
   }
   function exitHeart(at: { x: number; y: number } = { x: SANCTUM.heart.x, y: SANCTUM.heart.y - 70 }): void {
+    input.lockDoors();
     interior.leave();
     inside = null;
     backToWater();
@@ -7725,6 +7786,7 @@ async function boot(): Promise<void> {
 
   function enterBase(domeId: number, waking = false, viaDock: number | null = null, viaPool = false): void {
     crumb('went into the base');
+    input.lockDoors();
     const level = buildBaseLevel(layout, livingBases);
     if (!level) return;
     const screen = { x: (diver.x - camX) * zoom / cssW, y: (diver.y - camY) * zoom / cssH };
@@ -7766,6 +7828,7 @@ async function boot(): Promise<void> {
     persist();
   }
   function exitBase(domeId: number): void {
+    input.lockDoors();
     const screen = interior.walkerScreenPosition();
     const height = interior.cameraHeight;
     const facing = interior.walker.face;
@@ -8205,7 +8268,7 @@ async function boot(): Promise<void> {
     const evs: InteriorEvent[] = interior.update(
       dt,
       frozen ? { moveX: 0, moveY: 0, jump: false, collect: false, lamp: false, sealVisor: !!poolBoard } : {
-        moveX: s.moveX, moveY: s.moveY, jump: s.jumpHeld, sprint: s.sprint, collect: s.collect, lamp: s.lamp,
+        moveX: s.moveX, moveY: s.moveY, jump: s.jumpHeld, sprint: s.sprint, collect: s.collect, doorsLocked: s.doorLocked, lamp: s.lamp,
         sealVisor: !!poolAt && (s.moveY > 0.5 || interior.pos.climbing),
       },
       paused,
@@ -8298,10 +8361,7 @@ async function boot(): Promise<void> {
       blackout += dt;
       const dark = blackout < BLACK_IN + BLACK_HOLD ? 1 : Math.max(0, 1 - (blackout - BLACK_IN - BLACK_HOLD) / BLACK_OUT);
       hud.setBlackout(dark, blackoutMsg);
-      if (blackout >= BLACK_IN + BLACK_HOLD + BLACK_OUT) {
-        blackout = 0;
-        hud.setBlackout(0, '');
-      }
+      if (blackout >= BLACK_IN + BLACK_HOLD + BLACK_OUT) endBlackout();
     }
     for (const e of evs) {
       if (e.type === 'exit') {

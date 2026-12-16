@@ -3,9 +3,11 @@ import { createServer } from 'vite';
 import { runCreatureCareChecks } from './test-creature-care.mjs';
 import { runCareEconomyChecks } from './test-care-economy.mjs';
 import { runConstructionChecks } from './test-construction.mjs';
+import { runInventoryChecks } from './test-inventory.mjs';
 import { runRarityChecks } from './test-rarity.mjs';
 import { runPetrelChecks } from './test-petrel.mjs';
 import { runEuropaChecks } from './test-europa.mjs';
+import { runFirstRescueChecks } from './test-first-rescue.mjs';
 
 const server = await createServer({ server: { middlewareMode: true, watch: null }, appType: 'custom' });
 
@@ -1020,6 +1022,8 @@ try {
   }
 
   await runConstructionChecks(server);
+  await runInventoryChecks(server);
+  await runFirstRescueChecks(server);
   await runCreatureCareChecks(server);
   await runCareEconomyChecks(server);
   await runRarityChecks(server);

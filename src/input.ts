@@ -42,6 +42,8 @@ export interface InputState {
   scan: boolean;
   scanTap: boolean;
   collect: boolean;
+  /** P10d: just came through a door on a held Collect; doors wait until it is let go. */
+  doorLocked: boolean;
   /** True for the one frame Board / Exit was pressed (the submersible, milestone 6). */
   board: boolean;
   /** After milestone 12: one frame each for the flare launcher (Z, LT) and the stun dart (X, RT). */
@@ -64,13 +66,14 @@ export interface InputState {
   lastDevice: 'touch' | 'keyboard' | 'mouse' | 'gamepad';
 }
 
+import { ReleaseLatch } from './controls/latch';
 import { isKey, keysFor, padFor, type Action } from './controls/bindings';
 
 const STICK_RADIUS = 56;
 const DEADZONE = 0.15;
 
 export class Input {
-  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, board: false, flare: false, dart: false, haul: false, release: false, kit: false, boots: false, shoot: false, shootHeld: false, sing: false, lastDevice: 'keyboard' };
+  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, doorLocked: false, board: false, flare: false, dart: false, haul: false, release: false, kit: false, boots: false, shoot: false, shootHeld: false, sing: false, lastDevice: 'keyboard' };
 
   private keys = new Set<string>();
   private boostQueued = false;
@@ -81,6 +84,13 @@ export class Input {
   private collectButton = false;
   /** Phase 18: a touch on Collect counts for at least one frame, however quick the tap. */
   private collectTapQueued = false;
+  private doorLatch = new ReleaseLatch();
+
+  /** P10d: call on going through an airlock or hatch. One hold opens one door. */
+  lockDoors(): void {
+    this.doorLatch.arm();
+    this.state.doorLocked = true;
+  }
   private boardQueued = false;
   private flareQueued = false;
   private dartQueued = false;
@@ -394,6 +404,9 @@ export class Input {
       this.padPrev = pad.buttons.map((b) => b.pressed);
       break;
     }
+
+    // Read before suspension zeroes it: a panel opening is not the finger letting go.
+    this.state.doorLocked = this.doorLatch.read(collect);
 
     if (this._suspended) {
       x = y = 0;

@@ -1,4 +1,6 @@
 import { available, BaseLayout, GRID_BASE, GRID_X0, GRID_X1, isDone, isTankKind, pieceCost, pieceRect, type PieceKind } from './base';
+import { PLANTS } from './creatures';
+import { pendingPlant } from './firstrescue';
 import { inCollectReach } from './reach';
 import { MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
 
@@ -12,7 +14,7 @@ export interface CueItem {
   need: number;
 }
 export interface FirstDiveCue {
-  id: 'jar' | 'drone' | 'catch' | 'home' | 'bag' | 'deposit' | 'care' | 'air';
+  id: 'jar' | 'drone' | 'catch' | 'home' | 'bag' | 'deposit' | 'care' | 'plant' | 'air';
   text: string;
   dir: -1 | 0 | 1;
   /** P10c: the construction goal ("Rebuild Kestrel 1/3 — Habitat dome") and its live material checklist. */
@@ -48,13 +50,15 @@ const stepTitle = (i: number) => `Rebuild Kestrel · Step ${i + 1} of 3 — ${ES
  * Which way a deposit lies from the diver: horizontal distance for a mostly sideways deposit, above or
  * below only when the vertical part dominates, both when it is diagonal. Reach is the collecting rule.
  */
-export function materialHint(dx: number, dy: number): { text: string; dir: -1 | 0 | 1 } {
-  if (inCollectReach(0, 0, dx, dy)) return { text: 'within reach: hold Collect', dir: 0 };
+export function materialHint(dx: number, dy: number, x = 0, y = 0): { text: string; dir: -1 | 0 | 1 } {
+  // (x, y): where the diver is, so rock in the way counts here just as it does when collecting.
+  if (inCollectReach(x, y, x + dx, y + dy)) return { text: 'within reach: hold Collect', dir: 0 };
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
   const side = dx > 0 ? 'east' : 'west';
   const vert = dy > 0 ? 'below' : 'above';
-  const m = (d: number) => Math.max(5, Math.round(d / 375) * 5);
+  // 75 units to the metre: whole metres up close (P10d), steps of 5 further out.
+  const m = (d: number) => (d < 375 ? Math.max(1, Math.round(d / 75)) : Math.round(d / 375) * 5);
   if (ay < ax * 0.5) return { text: `${m(ax)} m ${side}`, dir: dx > 0 ? 1 : -1 };
   if (ax < ay * 0.5) return { text: `${m(ay)} m ${vert} you`, dir: 0 };
   return { text: `${m(Math.hypot(ax, ay))} m ${side}, ${vert} you`, dir: dx > 0 ? 1 : -1 };
@@ -81,8 +85,9 @@ function weldingCue(steps: Step[], inside: boolean): FirstDiveCue | null {
  * P10c.1: a finished dome and tank still need power before the first resident moves in. Placement always
  * joins a collar, but dismantling a link piece (or an older save) can leave them cut off.
  */
-function powerCue(save: SaveData, inside: boolean): FirstDiveCue | null {
-  const layout = new BaseLayout(save.pieces);
+/** P10d: `built` is the game's own layout, so power isn't worked out again every frame. */
+function powerCue(save: SaveData, inside: boolean, built?: BaseLayout): FirstDiveCue | null {
+  const layout = built ?? new BaseLayout(save.pieces);
   const live = (is: (k: PieceKind) => boolean) => save.pieces.some((p) => is(p.kind) && isDone(p) && layout.powered.has(p.id));
   const cut = [!live((k) => k === 'dome') && 'dome', !live(isTankKind) && 'Sanctuary tank'].filter(Boolean);
   if (!cut.length) return null;
@@ -91,9 +96,9 @@ function powerCue(save: SaveData, inside: boolean): FirstDiveCue | null {
   return { id: 'home', dir: 0, state: 'power', title: stepTitle(1), text: inside ? `No power reaches the ${what}. Head outside, then: ${fix}` : `No power reaches the ${what}. ${fix}` };
 }
 
-function rebuildCue(save: SaveData, x: number, y: number, find?: FindMaterial): FirstDiveCue | null {
+function rebuildCue(save: SaveData, x: number, y: number, find?: FindMaterial, layout?: BaseLayout): FirstDiveCue | null {
   const steps = essentialSteps(save);
-  if (steps.every((s) => s.done)) return powerCue(save, false);
+  if (steps.every((s) => s.done)) return powerCue(save, false, layout);
   const away = x <= GRID_X0 - 260 || x >= GRID_X1 + 260 || y >= GRID_BASE + 120;
   const next = steps.find((s) => !s.done && !s.frame);
   if (!next) return weldingCue(steps, false);
@@ -109,7 +114,7 @@ function rebuildCue(save: SaveData, x: number, y: number, find?: FindMaterial): 
     const at = find?.(short.id);
     const name = MATERIALS[short.id].name;
     const where = WHERE[short.id] ?? 'out on the reef';
-    const hint = at ? materialHint(at.x - x, at.y - y) : null;
+    const hint = at ? materialHint(at.x - x, at.y - y, x, y) : null;
     const text = !hint ? `${name}: ${where}${also}`
       : hint.dir === 0 && hint.text.startsWith('within') ? `${name} ${hint.text}${also}`
       : `${name}: ${where} · ${hint.text}${also}`;
@@ -130,10 +135,14 @@ function toward(id: FirstDiveCue['id'], dx: number, title: string, nearby: strin
 }
 
 /** No quest counter. Re-evaluate after building out of order, a rescue or a reload. */
-export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, livingBases = true, find?: FindMaterial): FirstDiveCue | null {
+export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, livingBases = true, find?: FindMaterial, layout?: BaseLayout): FirstDiveCue | null {
   const say = (id: FirstDiveCue['id'], text: string): FirstDiveCue => ({ id, text, dir: 0 });
   if (save.creatures.length > 1) return null;
   const meal = save.tips.includes('first-meal-pending');
+  // P10e: after the meal, point at the free cutting until it is planted.
+  const plant = pendingPlant(save);
+  if (!meal && plant && save.creatures.some((c) => c.stage !== 'egg'))
+    return say('plant', `Plant your free ${PLANTS[plant].name.toLowerCase()} cutting: open your tank and choose Flora.`);
   if (!meal && (save.creatures.length || save.tips.includes('care'))) return null;
   const held = save.jar ?? save.jar2;
   if (meal && save.creatures.length) {
@@ -144,7 +153,7 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
     if (!held) return null;
     if (save.pieces.some(p => isTankKind(p.kind) && isDone(p))) {
       // P10c.1: an unpowered dome or tank is fixed outside before the deposit.
-      const power = powerCue(save, true);
+      const power = powerCue(save, true, layout);
       if (power) return power;
       return say('deposit', livingBases ? 'Hold Collect at the Habitat Console, then choose “Put it in the tank”.' : 'Walk to the tank and hold Collect to settle your catch.');
     }
@@ -152,7 +161,8 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
     return weldingCue(essentialSteps(save), true) ?? say('home', 'Head outside to finish building a creature tank.');
   }
   if (held && save.oxygen < 20) return say('air', 'Low air! Refill at the surface to keep your catch safe.');
-  if (save.dropped && !held) return toward('bag', save.dropped.x - x, 'Dropped bag', 'Swim into the blinking amber bag on the seabed.');
+  // P10e: a protected rescue can still be in the jar while the bag lies on the seabed.
+  if (save.dropped && (!held || essentialSteps(save).some((s) => !s.done))) return toward('bag', save.dropped.x - x, 'Dropped bag', 'Swim into the blinking amber bag on the seabed.');
   if (!save.kit.jar) return save.scans.length
     ? toward('jar', JAR_SPOT.x - x, 'Old specimen jar by the anchor', 'Hold Collect by the anchor to take the jar.') : null;
   if (save.drone !== 'active') {
@@ -164,7 +174,7 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
     return say('catch', known ? `Hold Collect beside a young ${known} to bring it home.` : 'Scan a puffcap or dapple ray, then hold Collect beside a young one.');
   }
   const dome = save.pieces.find(p => p.kind === 'dome' && isDone(p));
-  const rebuild = rebuildCue(save, x, y, find);
+  const rebuild = rebuildCue(save, x, y, find, layout);
   if (rebuild || !dome) return rebuild ?? say('home', 'Open Build at Kestrel and place a dome.');
   const r = pieceRect(dome);
   return toward('deposit', r.x + r.w / 2 - x, 'Dome airlock', 'Hold Collect at the dome airlock, then walk to the tank.', 200);

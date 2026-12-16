@@ -9372,3 +9372,54 @@ body.touch #toasts .toast {
 body.intro-playing #toasts {
   display: none !important;
 }
+
+/* P10d: the Field kit's Bag tab: brass for the load, sea glass for the rows. */
+.fk-bag { max-width: 640px; margin: 0 auto; }
+.fk-bag ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fk-bag p { margin: 6px 0; font-size: 13px; opacity: 0.8; }
+.fk-bag .fk-freed { min-height: 1.3em; color: #ffe6a8; opacity: 1; }
+.fk-load { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: baseline; }
+.fk-load b { font-size: 20px; color: #f2d488; }
+.fk-load small { font-size: 12px; opacity: 0.8; }
+.fk-load i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.fk-load em { display: block; height: 100%; background: #6fb3a4; }
+.fk-load.heavy em { background: #c9a24a; }
+.fk-load.full em { background: #e0825c; }
+.fk-cargo { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 12px; border: 1px solid var(--ui-line); background: rgba(111, 179, 164, 0.08); }
+.fk-cargo .fk-text { flex: 1; min-width: 0; }
+.fk-cargo b span { color: #f2d488; }
+.fk-cargo small { display: block; font-size: 12px; opacity: 0.8; }
+.fk-cargo.asking { border-color: #e0825c; background: rgba(224, 130, 92, 0.12); }
+.fk-cargo.asking small { opacity: 1; }
+.fk-drop { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: none; width: min(290px, 50%); }
+.fk-drop button { min-height: 44px; padding: 0 8px; border-radius: 22px; border: 1px solid var(--ui-line); background: rgba(10, 32, 40, 0.8); color: var(--ui-text); font: inherit; font-size: 13px; cursor: pointer; }
+/* Over the shared button style: the one irreversible press reads as a warning. */
+.fk-card .fk-drop button.fk-yes { border-color: var(--m-bad) !important; color: var(--m-bad) !important; }
+
+/* P10e: the free first planting, on the Flora tool, its tray chip and the resident card.
+   Last in the file so the painterly HUD overrides above don't hide the highlight. */
+#sanctuary-hud .sanct-tool.reward:not(.active),
+#sanctuary-hud .sanct-chip.reward {
+  border: 1.5px solid #d8e6a0 !important;
+  box-shadow: 0 0 0 2px rgba(216, 230, 160, 0.45) !important;
+  color: #f3f8d0 !important;
+}
+#sanctuary-hud .sanct-gift {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 4px 0;
+  text-align: left;
+}
+.sanct-gift small {
+  display: block;
+  font-weight: 400;
+  opacity: 0.85;
+}
+/* Short screens: the card gives up its colour and trust lines so the toolbar stays on screen. */
+@media (max-height: 480px) {
+  #sanctuary-hud .sanct-gift { margin: 2px 0; padding-block: 5px; }
+  #sanctuary-hud .sanct-inspector:has(.sanct-gift) .sanct-insp-sub,
+  #sanctuary-hud .sanct-inspector:has(.sanct-gift) .sanct-insp-bars { display: none; }
+}

@@ -22,6 +22,9 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Accepted |
 | P10.1 | Permanent trust, treat limits and accurate power feedback | Codex | Integrated |
 | P10c | Starter construction economy and live build checklist | Opus | Accepted with P10c.1 |
+| [P10d](#p10d-inventory-and-interaction-reliability) | Cargo discard, full-bag help, door and drone holds | Claude | Ready for review |
+| [P10e](#p10e-first-rescue) | Protected first rescue and a free first planting | Claude | Ready for review |
+| [P10f](#p10f-gathering-kelp-and-the-dark-shape) | Easier gathering, see-through near kelp, seabed shape | Claude | Ready for review |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -65,6 +68,31 @@ Run one owner at a time in the same Pixi checkout. Before switching tools, verif
   - Power: this can happen legitimately. Placement always joins a collar, but dismantling the corridor or junction that joined the turbine leaves a finished dome and tank unpowered, and older saves can already be like that. It now shows `No power reaches the …` with a join-it-to-a-turbine step, indoors and out, before any deposit cue. Power mechanics are unchanged.
   - Checks on Node 22.24: typecheck, build, `test-construction` (new P10c.1 block) and `test-progression` passed.
   - Not re-checked in a browser.
+
+## P10f gathering, kelp and the dark shape
+
+- Gathering: `COLLECT_REACH` 72 → 84, work speed limit 70 → 85, and holding Collect in reach of a material eases the diver to a stop (`gatherBrake` in `game/reach.ts`; weaker under a full stick). It only slows: no pull, no auto-collect. The selected material has a halo, ring, marker and slight enlargement. The sub's grabber is unchanged.
+- Terrain: the extra 72–84 band needs open water between diver and material; the checklist uses the same test. Inside 72 nothing changed. `ore-7` and `bloom-cleft` sit inside the collision rock and were already collected through it; positions are preserved.
+- Near kelp fades to 18% over Kestrel and eases back (`Scenery.updateFront`, one box test per near plant).
+- Dark shape: a code-drawn near boulder. The near layer scrolls faster than the world, so its flat underside, set from the ground at another spot, floated over the seabed. Boulders now sink below the frame before an underside can show. Same shapes and random draws; terrain, collision and artwork unchanged.
+- Checks on Node 22.24: typecheck, build, progression, construction, creature care, care economy, Europa. Headless Chrome on `vite preview`, disposable profiles, keyboard 1280×720 and emulated 844×390 touch: the same glide missed by about 110 units before and collected after (3 of 3 each); speed after letting go of Collect matched. Diver positions were placed. Matched sheets: `local-evidence/P10f/`. Not verified: physical iPhone, gamepad, forest stalk and drawn-kelp fallback fading in a browser, frame timing.
+
+## P10d inventory and interaction reliability
+
+- Field kit has a new **Bag** tab: carried / max weight, each material's count and weight, Discard 1 and Discard all. Both ask first; the button pressed turns into Keep. Discarding is **permanent**: the world holds only the one blackout bag, which is untouched, as are storage, gear and progress. Europa cargo shows its weight only. Rules are in `game/bag.ts`.
+- A full bag now says carried, item weight, kg to free and how to open Bag, once per Collect hold.
+- Airlock cause: the same hold carried on into the other side's door. `controls/latch.ts` makes Collect be let go after any airlock or Earth wreck hatch (keyboard, touch, pad). Europa doors are unchanged.
+- Drone cause: it still counted as in reach on the frame the repair finished, after payment. `repairStep` in `actors/drone.ts` clears that at once.
+- Checklist: whole metres (75 units) under 5 m; the cue uses the live base layout for power.
+- Checks on Node 22.24: typecheck, build, construction, progression (includes `test-inventory.mjs`), creature care, care economy and Europa passed. Browser: seeded headless Chrome on `vite preview`, 1280×720 and emulated 844×390 touch. Not verified: physical iPhone or gamepad (a scripted pad stood in), wreck hatches in the browser.
+
+## P10e first rescue
+
+- Until a first deposit (an egg counts), an **air** blackout keeps the oldest wild catch in the jar. Suit blackouts, the satchel's second catch and hand Release are unchanged. The notice shows once the black screen clears.
+- The first non-egg deposit gives one cutting of the species' `plant`, planted by hand in Flora. Sanctuary planting now spends Kelp farm cuttings too (it used to charge materials).
+- Rules are in `game/firstrescue.ts`; saves add optional `firstPlant`. Saves that already had a resident get neither.
+- The first-dive cue points at a dropped bag while the rescue is still carried and the base is unfinished.
+- Checks on Node 22.24: typecheck, build, progression (includes `test-first-rescue.mjs`), creature care, care economy, construction, Europa. Headless Chrome on `vite preview`, disposable profiles, 1280×720 and emulated 844×390 touch: seeded base, teleported blackouts, real deposit and Flora taps; the phone walker was placed at the console. Not verified: physical iPhone, gamepad, an unseeded route.
 
 ## P10 and P10.1
 

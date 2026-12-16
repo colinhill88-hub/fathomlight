@@ -782,6 +782,18 @@ function drawAnchor(g: Graphics, x: number, layer: Container): void {
   for (let i = 0; i < 16; i++) g.circle(x + R(-40, 40), y - R(0, 70), R(1, 2.4)).fill({ color: PAL.algae, alpha: 0.7 });
 }
 
+/** Where each half of the painted foreground kelp sheet is opaque, as a share of its width from the root. */
+const FRONT_KELP_SPAN = [[-0.5, -0.06], [0.02, 0.5]] as const;
+/** How see-through near kelp goes over Kestrel, and how far off it starts to thin (near-layer units). */
+const KELP_FADE_ALPHA = 0.18;
+const KELP_FADE_FEATHER = 45;
+
+/** 0 (clear of the diver) to 1 (over him), for a box in the near layer. */
+function covering(x0: number, x1: number, y0: number, y1: number, fx: number, fy: number): number {
+  const gap = Math.max(x0 - (fx + 34), fx - 34 - x1, y0 - (fy + 22), fy - 22 - y1);
+  return Math.max(0, Math.min(1, 1 - gap / KELP_FADE_FEATHER));
+}
+
 /** A swaying kelp stalk: a textured strip bent along a chain of points. */
 interface Kelp {
   rope: MeshRope;
@@ -918,7 +930,9 @@ export class Scenery {
   /** Milestone 11: the sanctum under the trench floor. */
   sanctum!: SanctumScenery;
   private kelps: Kelp[] = [];
-  private readonly frontSprites: { s: Sprite; phase: number }[] = [];
+  private readonly frontSprites: { s: Sprite; phase: number; x0: number; x1: number }[] = [];
+  /** The near boulders, each with the height of its flat underside. */
+  private readonly frontRocks: { g: Graphics; underside: number }[] = [];
   private kelpFx = new Graphics();
   private kelpMotes: { x: number; y: number; vx: number; vy: number; life: number; r: number; bubble: boolean }[] = [];
   private kelpEmitClock = 0;
@@ -932,6 +946,31 @@ export class Scenery {
   private anemones: { core: Container; halo: Graphics; light: PointLight; phase: number; crown?: AnemoneCrown }[] = [];
   private readonly anemoneFlow = { x: 0, y: 0, silt: 0, energy: 0 };
   private readonly shelfAnimals: BottomAnimal[] = [];
+
+  private addFrontSprite(s: Sprite, half: number, phase: number): void {
+    const [a, b] = FRONT_KELP_SPAN[half % 2];
+    this.frontSprites.push({ s, phase, x0: s.x + a * s.width, x1: s.x + b * s.width });
+  }
+
+  /**
+   * The near layer, after its camera is placed. (fx, fy) is the diver in the layer's own units and
+   * viewBottom the bottom of the screen there. Kelp over the diver turns see-through and eases back.
+   * A boulder whose flat underside would show sinks out of the frame instead (P10f).
+   */
+  updateFront(fx: number, fy: number, viewBottom: number, dt: number): void {
+    const k = 1 - Math.exp(-dt * 7);
+    for (const f of this.frontSprites) {
+      const cover = covering(f.x0, f.x1, f.s.y - f.s.height, f.s.y, fx, fy);
+      f.s.alpha += (1 - (1 - KELP_FADE_ALPHA) * cover - f.s.alpha) * k;
+    }
+    // Drawn stalks in the near layer (the forest, and the fallback without the painting).
+    for (const s of this.kelps) {
+      if (s.rope.parent !== this.front) continue;
+      const cover = covering(s.baseX - 45, s.baseX + 45, s.baseY - s.height, s.baseY, fx, fy);
+      s.rope.alpha += (1 - (1 - KELP_FADE_ALPHA) * cover - s.rope.alpha) * k;
+    }
+    for (const r of this.frontRocks) r.g.y = 2 * Math.max(0, viewBottom + 10 - r.underside);
+  }
 
   constructor(renderer: Renderer, detail: number, reef?: ReefTextures, seabed?: Texture, kelp?: readonly Texture[], forestOutcrop?: Texture, private readonly art?: WorldArt, living = false, private readonly livingBases = false, frontKelp?: readonly Texture[]) {
     // Same seed every time, so switching presets rebuilds the identical world.
@@ -1095,7 +1134,7 @@ export class Scenery {
         s.tint = 0x6d8c86;
         s.position.set(x, gy(x) + 60);
         this.front.addChild(s);
-        this.frontSprites.push({ s, phase: rand() * 10 });
+        this.addFrontSprite(s, i % frontKelp.length, rand() * 10);
       } else addKelp(x, h, this.front, 0x2b4a43);
     }
     this.front.alpha = frontKelp?.length ? 0.92 : 0.72;
@@ -1103,8 +1142,10 @@ export class Scenery {
     // Uses its own deterministic RNG so existing world spawns & scanner points stay 100% untouched!
     {
       const fgRand = mulberry32(0x4f0e7);
-      const fgRocks = new Graphics();
+      const rocks = new Container();
       for (let fx = -2400; fx < 25200; fx += 780 + fgRand() * 680) {
+        const fgRocks = new Graphics();
+        rocks.addChild(fgRocks);
         const baseY = gy(fx) + 82;
         const rw = 110 + fgRand() * 145;
         const rh = 44 + fgRand() * 68;
@@ -1138,17 +1179,19 @@ export class Scenery {
         if ((fx < 100 || fx > FRONT_REF) && fgRand() < 0.45) {
           const kh = 240 + fgRand() * 240;
           if (frontKelp?.length) {
-            const ks = new Sprite(frontKelp[Math.floor(fgRand() * frontKelp.length)]);
+            const half = Math.floor(fgRand() * frontKelp.length);
+            const ks = new Sprite(frontKelp[half]);
             ks.anchor.set(0.5, 1);
             ks.scale.set(kh / ks.texture.height);
             ks.tint = 0x3b5856;
             ks.position.set(fx + (fgRand() - 0.5) * 80, baseY + 10);
             this.front.addChild(ks);
-            this.frontSprites.push({ s: ks, phase: fgRand() * 10 });
+            this.addFrontSprite(ks, half, fgRand() * 10);
           }
         }
+        this.frontRocks.push({ g: fgRocks, underside: baseY + 60 });
       }
-      this.front.addChild(fgRocks);
+      this.front.addChild(rocks);
     }
 
     // Seagrass meadow.

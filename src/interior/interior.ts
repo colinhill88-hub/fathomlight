@@ -219,6 +219,8 @@ export interface InteriorInput {
   /** Held: run faster on foot. */
   sprint?: boolean;
   collect: boolean;
+  /** P10d: this hold already went through a door (input.ts). */
+  doorsLocked?: boolean;
   lamp: boolean;
   sealVisor?: boolean;
 }
@@ -1479,7 +1481,9 @@ export class Interior {
     } else if (act) {
       if (act.key !== this.holdKey) this.progress = 0;
       // After an action completes, Collect must be let go before the next one starts.
-      if (inp.collect && w.onGround && !this.needRelease) {
+      // P10d: so must a hold that already came through a door, before it can use another.
+      const door = act.key === 'exit' || act.key === 'airlock' || act.key === 'engine';
+      if (inp.collect && w.onGround && !this.needRelease && !(door && inp.doorsLocked)) {
         this.progress += dt / act.seconds;
         if (this.progress >= 1) {
           this.progress = 0;
