@@ -1,10 +1,11 @@
 import { isKey } from '../controls/bindings';
+import { DiscardAsk, showKg } from '../game/bag';
 import { SPECIES, SPECIES_ORDER } from '../game/creatures';
 import { GEAR } from '../game/gear';
 import { LODES } from '../game/lodes';
 import { SCAN_ENTRIES } from '../game/scanner';
 import { FRAGMENTS, vocabulary } from '../game/signals';
-import { BASE_OXYGEN, GearId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
+import { BASE_OXYGEN, bagLimits, carriedKg, EUROPA_KG, GearId, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
 import { MODULES, MODULE_ORDER } from '../game/sub';
 import { CRUSH } from '../world/terrain';
 import { emblemSvg, type RewardIcon } from './reward';
@@ -26,6 +27,8 @@ import { EUROPA_CREATURES, isWarm, RAY_TRUST, TANK_TRAITS, type EuropaSpecies, t
  * part up on the body; a part not found yet shows as a dark "???" shape.
  * A pause screen in the spirit of an adventure game's gear sub-screen:
  *
+ *   Bag         what the dive bag weighs, piece by piece, and throwing cargo
+ *               away (P10d; permanent, so it always asks first).
  *   Kit         Kestrel drawn wearing what the save has (suit tier, lamp,
  *               thrusters, boots, visor, cowl, jar and satchel, harpoon,
  *               resonator), each piece of gear as a card. Gear not found yet
@@ -56,6 +59,8 @@ interface Slot {
 
 export interface FieldKitDeps {
   save: () => SaveData;
+  /** P10d: throw cargo away for good; returns how many went. */
+  discard: (kind: MaterialId, count: number) => number;
   openLog: () => void;
   openMap: () => void;
   /** The zone map is the Signal array's: offer it once one is built and powered. */
@@ -70,7 +75,10 @@ export interface FieldKitDeps {
 
 export class FieldKit {
   private el: HTMLDivElement;
-  private tab: 'kit' | 'book' | 'collection' | 'goals' = 'kit';
+  private tab: 'kit' | 'bag' | 'book' | 'collection' | 'goals' = 'kit';
+  /** P10d: the discard waiting for a yes, and what the last one freed. */
+  private discarding = new DiscardAsk();
+  private freed = '';
   /** Phase 20: the book's open page and chosen cell. */
   private page: SpeciesId = 'glowfin';
   private cell: { colour: number; pattern: number } | null = null;
@@ -100,8 +108,12 @@ export class FieldKit {
       }
       const act = b.dataset.act;
       if (act === 'close') this.close();
-      else if (act === 'kit' || act === 'collection' || act === 'book' || act === 'goals') {
+      else if (act === 'bag-one' || act === 'bag-all') this.askDiscard(b.dataset.id as MaterialId, act === 'bag-all');
+      else if (act === 'bag-yes') this.confirmDiscard();
+      else if (act === 'kit' || act === 'bag' || act === 'collection' || act === 'book' || act === 'goals') {
         this.tab = act;
+        this.discarding.cancel();
+        this.freed = '';
         this.render();
       } else if (act === 'bk-page') {
         this.page = b.dataset.id as SpeciesId;
@@ -151,7 +163,10 @@ export class FieldKit {
       if (k === 'escape' || isKey('kit', k)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        this.close();
+        // Escape backs out of a pending discard before it closes the kit.
+        const ask = this.discarding.pending;
+        if (k === 'escape' && ask) this.askDiscard(ask.kind, ask.all);
+        else this.close();
       }
     }, true);
   }
@@ -175,6 +190,8 @@ export class FieldKit {
     this.el.hidden = false;
     this.chosenId = null;
     this.hoverCard = null;
+    this.discarding.cancel();
+    this.freed = '';
     this.portrait.setKit(this.deps.kitLook(), this.deps.jar());
     this.render();
     this.portrait.show();
@@ -187,6 +204,24 @@ export class FieldKit {
     this.el.hidden = true;
     this.portrait.hide();
     this.deps.onOpenChange(false);
+  }
+
+  /** Ask before throwing anything away; asking the same thing again is "keep it". */
+  private askDiscard(kind: MaterialId, all: boolean): void {
+    this.discarding.ask(kind, all);
+    this.freed = '';
+    this.render();
+    // Rest on the safe button (Keep, or the one just kept), never on the yes.
+    this.el.querySelector<HTMLElement>(`[data-act="bag-${all ? 'all' : 'one'}"][data-id="${kind}"]`)?.focus({ preventScroll: true });
+  }
+
+  private confirmDiscard(): void {
+    const yes = this.discarding.take(this.deps.save());
+    if (!yes) return;
+    const n = this.deps.discard(yes.kind, yes.count);
+    const m = MATERIALS[yes.kind];
+    this.freed = n ? `Discarded ${n} ${(n === 1 ? m.name : m.plural).toLowerCase()}. ${showKg(n * m.kg)} kg freed.` : '';
+    this.render();
   }
 
   /** Light the chosen card's part on the portrait: the hovered card first, then the pad's, then a tapped one. */
@@ -217,12 +252,13 @@ export class FieldKit {
 
   private render(): void {
     const s = this.deps.save();
-    const body = this.tab === 'kit' ? this.kitTab(s) : this.tab === 'book' ? this.bookTab(s) : this.tab === 'goals' ? this.goalsTab(s) : this.collectionTab(s);
+    const body = this.tab === 'kit' ? this.kitTab(s) : this.tab === 'bag' ? this.bagTab(s) : this.tab === 'book' ? this.bookTab(s) : this.tab === 'goals' ? this.goalsTab(s) : this.collectionTab(s);
     this.el.innerHTML = `<div class="fk-card">
       <header class="fk-head">
         <h2>Field kit</h2>
         <div class="tabs" role="tablist">
           <button type="button" role="tab" data-act="kit" class="tab${this.tab === 'kit' ? ' on' : ''}" aria-selected="${this.tab === 'kit'}">Kit</button>
+          <button type="button" role="tab" data-act="bag" class="tab${this.tab === 'bag' ? ' on' : ''}" aria-selected="${this.tab === 'bag'}">Bag</button>
           <button type="button" role="tab" data-act="book" class="tab${this.tab === 'book' ? ' on' : ''}" aria-selected="${this.tab === 'book'}">Book</button>
           <button type="button" role="tab" data-act="collection" class="tab${this.tab === 'collection' ? ' on' : ''}" aria-selected="${this.tab === 'collection'}">Collection</button>
           <button type="button" role="tab" data-act="goals" class="tab${this.tab === 'goals' ? ' on' : ''}" aria-selected="${this.tab === 'goals'}">Goals</button>
@@ -248,6 +284,36 @@ export class FieldKit {
     // Phase 17a: cards for something Kestrel wears are buttons (hover, tap or pad) that light it on the portrait.
     if (sl.part) return `<button type="button" class="${cls}" data-part="${sl.part}" data-id="${sl.part}" aria-pressed="false">${inner}</button>`;
     return `<div class="${cls}">${inner}</div>`;
+  }
+
+  private bagTab(s: SaveData): string {
+    const lim = bagLimits(s);
+    const kg = carriedKg(s);
+    const state = kg >= lim.max - 0.01 ? 'full' : kg > lim.rated + 0.01 ? 'heavy' : '';
+    const rows = MATERIAL_ORDER.filter((k) => s.bag[k] > 0).map((k) => {
+      const m = MATERIALS[k];
+      const n = s.bag[k];
+      const ask = this.discarding.pending?.kind === k ? this.discarding.pending : null;
+      const what = ask?.all ? `all ${n} ${(n === 1 ? m.name : m.plural).toLowerCase()}` : `1 ${m.name.toLowerCase()}`;
+      // The button that asked turns into Keep, so a double tap can't throw anything away.
+      const button = (all: boolean, label: string) => ask && ask.all !== all
+        ? `<button type="button" class="fk-yes" data-act="bag-yes">Discard for good</button>`
+        : `<button type="button" data-act="bag-${all ? 'all' : 'one'}" data-id="${k}">${ask ? 'Keep' : label}</button>`;
+      return `<li class="fk-cargo${ask ? ' asking' : ''}">
+        <div class="fk-text"><b>${m.name} <span>×${n}</span></b><small>${ask ? `Discard ${what}? It is gone for good. Frees ${showKg((ask.all ? n : 1) * m.kg)} kg.` : `${m.kg} kg each · ${showKg(n * m.kg)} kg`}</small></div>
+        <div class="fk-drop">${button(false, 'Discard 1')}${button(true, `Discard all ${n}`)}</div>
+      </li>`;
+    });
+    // Europa's cargo weighs on the same bag; it is unloaded there, not thrown out here.
+    const eu = s.europa?.bag;
+    const other = eu ? (Object.keys(EUROPA_KG) as (keyof typeof EUROPA_KG)[]).reduce((a, k) => a + (eu[k] ?? 0) * EUROPA_KG[k], 0) : 0;
+    return `<section class="fk-bag">
+      <div class="fk-load ${state}"><b>${showKg(kg)} / ${lim.max} kg</b><small>${state === 'full' ? 'Full' : state === 'heavy' ? 'Heavy: you swim slower' : 'Comfortable'} · easy up to ${lim.rated} kg</small><i><em style="width:${Math.min(100, (kg / lim.max) * 100)}%"></em></i></div>
+      <p class="fk-freed" role="status">${this.freed}</p>
+      ${rows.length ? `<ul>${rows.join('')}</ul>` : '<p>No materials in your dive bag.</p>'}
+      ${other ? `<p>Europa cargo: ${showKg(other)} kg (unload it at the hab).</p>` : ''}
+      <p class="fk-note">Discarding is permanent. Base storage and equipment are not touched.</p>
+    </section>`;
   }
 
   private kitTab(s: SaveData): string {

@@ -60,12 +60,17 @@ export class HousingSea {
     const rise = Math.min(255, Math.max(0, (clearance - 80) * 0.84));
     const bottom = h * zoom + 12;
     const shape: number[] = [];
+    let shows = false;
     for (let i = 0, n = Math.ceil(w / 22); i <= n; i++) {
       const wx = x + w * i / n;
       const sampleX = Math.max(WORLD_X0, Math.min(WORLD_W, anchorX + (wx - anchorX) * parallax));
-      const floor = groundY(sampleX) - rise;
-      shape.push((wx - x) * zoom, Math.min(bottom, (floor - y) * zoom));
+      const floor = (groundY(sampleX) - rise - y) * zoom;
+      shows ||= floor < bottom;
+      shape.push((wx - x) * zoom, Math.min(bottom, floor));
     }
+    // With the whole seabed below the view the outline has no area. Filling it anyway gives
+    // Pixi an empty batch, which it draws as its whole index buffer (a GL error every frame).
+    if (!shows) return;
     shape.push(w * zoom, bottom, 0, bottom);
     const tint = Color.shared.setValue(waterColor(y + h * 0.86)).toNumber();
     g.poly(shape).fill({ color: tint, alpha: 0.64 });

@@ -15,6 +15,7 @@ import { drawHabitatFrame } from '../world/habitatFrame';
 import { HousingOcean } from './housingOcean';
 import type { OceanSource } from './oceanCapture';
 import type { HousingHull } from './housingHull';
+import { destroyTree } from '../scene/destroyTree';
 
 /**
  * Dry interiors on foot (after milestone 8 part 2, Colin's direction): a
@@ -219,6 +220,8 @@ export interface InteriorInput {
   /** Held: run faster on foot. */
   sprint?: boolean;
   collect: boolean;
+  /** P10d: this hold already went through a door (input.ts). */
+  doorsLocked?: boolean;
   lamp: boolean;
   sealVisor?: boolean;
 }
@@ -634,9 +637,11 @@ export class Interior {
 
   private buildStatic(): void {
     const g = this.static_.clear();
-    for (const ch of this.static_.removeChildren()) ch.destroy();
+    // destroyTree, not destroy(): a child container's own children (the props' contact shadows) would
+    // otherwise be left parentless and holding their drawings (P10i.1).
+    for (const ch of this.static_.removeChildren()) destroyTree(ch);
     this.baseLadders.clear();
-    for (const ch of this.baseLadders.removeChildren()) ch.destroy();
+    for (const ch of this.baseLadders.removeChildren()) destroyTree(ch);
     const e = this.emissiveStatic.clear();
     const gl = this.glowStatic.clear();
     for (const l of this.lamps) {
@@ -1275,7 +1280,7 @@ export class Interior {
       b.rect(x + T / 2 - 2, y + (on ? 10 : 20), 4, 12).fill({ color: 0xd8d0c0 });
       b.circle(x + T - 11, y + 13, 3).fill({ color: on ? 0x9ae070 : 0xd8492e });
     }
-    for (const ch of this.takenG.removeChildren()) ch.destroy();
+    for (const ch of this.takenG.removeChildren()) destroyTree(ch);
     const tk = this.takenG.clear();
     const ia = getPropArt().interior;
     const findSpr = (tex: Texture | undefined, fx: number, fy: number, size: number, byWidth = false): boolean => {
@@ -1479,7 +1484,9 @@ export class Interior {
     } else if (act) {
       if (act.key !== this.holdKey) this.progress = 0;
       // After an action completes, Collect must be let go before the next one starts.
-      if (inp.collect && w.onGround && !this.needRelease) {
+      // P10d: so must a hold that already came through a door, before it can use another.
+      const door = act.key === 'exit' || act.key === 'airlock' || act.key === 'engine';
+      if (inp.collect && w.onGround && !this.needRelease && !(door && inp.doorsLocked)) {
         this.progress += dt / act.seconds;
         if (this.progress >= 1) {
           this.progress = 0;

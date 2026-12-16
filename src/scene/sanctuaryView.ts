@@ -39,10 +39,10 @@ import {
   tankDataFor,
   tankHarmony,
   tankHasPlant,
-  payCost,
   warmEggInTank,
 } from '../game/creatures';
 import { DECOR, DECOR_ORDER } from '../game/collection';
+import { pendingPlant, plantInSanctuary } from '../game/firstrescue';
 import type { CreatureData, DecorId, MaterialId, PlantId, SaveData } from '../game/state';
 import { MATERIALS } from '../game/state';
 import { COLOURS, PATTERNS, traitsOf } from '../game/traits';
@@ -50,6 +50,7 @@ import { drawDecor } from '../world/tankDecor';
 import { happyColour, happyRing } from '../ui/happyRing';
 import { icon } from '../ui/icons';
 import { drawPlant } from '../world/tanklife';
+import { destroyTree } from './destroyTree';
 
 /**
  * Mobile tank zoom (Colin, Nov 26, 2026): on touch screens the tank scene is laid
@@ -310,6 +311,7 @@ export class SanctuaryView {
   private seabedBuiltW = 0;
   private seabedBuiltH = 0;
   private lastSig = '';
+  private populationSig = '';
 
   constructor(
     private readonly worldArt: WorldArt | undefined,
@@ -608,20 +610,17 @@ export class SanctuaryView {
   }
 
   private clearDynamicNodes(): void {
-    for (const f of this.swimmers) {
-      f.critter.view.destroy({ children: true });
-      f.critter.emissive.destroy({ children: true });
-      f.critter.glow.destroy({ children: true });
-    }
+    // Critter.destroy also frees its 3D model's atlas cell, which would otherwise keep it alive (P10i.1).
+    for (const f of this.swimmers) f.critter.destroy();
     this.swimmers = [];
     for (const d of this.placedDecor) {
-      d.view.destroy({ children: true });
+      destroyTree(d.view);
       d.glow?.destroy();
     }
     this.placedDecor = [];
-    for (const dr of this.drops) dr.spr.destroy({ children: true });
+    for (const dr of this.drops) destroyTree(dr.spr);
     this.drops = [];
-    for (const p of this.plantNodes) p.node.destroy({ children: true });
+    for (const p of this.plantNodes) destroyTree(p.node);
     this.plantNodes = [];
     this.lastSig = '';
   }
@@ -677,11 +676,11 @@ export class SanctuaryView {
     this.seabedBuiltH = h;
     this.wings = this.computeWings();
     this.unlockedMaxU = this.wings.reduce((m, wg) => (wg.unlocked ? Math.max(m, wg.u1) : m), 0.26);
-    this.bgLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.bgLayer.removeChildren().forEach((c) => destroyTree(c));
     this.backdropSprites = [];
-    this.floraBack.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.shelfLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.fgDepthLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.floraBack.removeChildren().forEach((c) => destroyTree(c));
+    this.shelfLayer.removeChildren().forEach((c) => destroyTree(c));
+    this.fgDepthLayer.removeChildren().forEach((c) => destroyTree(c));
     this.kelpStalks = [];
 
     // 1. Deep painted ocean gradient behind the 4 biome watercolor plates (transitions sunlit teal -> deep trench -> pale sanctum).
@@ -968,7 +967,7 @@ export class SanctuaryView {
 
     // 1. Sync placed biome flora clusters: shelter plants cluster in/around the Reef Shelter cove,
     // while open-water plants (kelp, seagrass) frame the sunlit open swimming lane.
-    for (const p of this.plantNodes) p.node.destroy({ children: true });
+    for (const p of this.plantNodes) destroyTree(p.node);
     this.plantNodes = [];
     const plantSpots: Record<PlantId, number[]> = {
       coral: [0.095, 0.145, 0.215],
@@ -994,7 +993,7 @@ export class SanctuaryView {
 
     // 2. Sync painted decorations (preserving drag positions in td.sanctuaryDecor).
     for (const d of this.placedDecor) {
-      d.view.destroy({ children: true });
+      destroyTree(d.view);
       d.glow?.destroy();
     }
     this.placedDecor = [];
@@ -1093,15 +1092,11 @@ export class SanctuaryView {
       sw.critter.emissive.alpha = laneAlpha;
       sw.critter.glow.alpha = crowdGlow * (0.55 + sw.z * 0.45);
     }
-    for (const stale of existing.values()) {
-      stale.critter.view.destroy({ children: true });
-      stale.critter.emissive.destroy({ children: true });
-      stale.critter.glow.destroy({ children: true });
-    }
+    for (const stale of existing.values()) stale.critter.destroy();
     this.swimmers = nextSwimmers;
 
     // 4. Sync clickable sparkling material drops from td.out!
-    for (const dr of this.drops) dr.spr.destroy({ children: true });
+    for (const dr of this.drops) destroyTree(dr.spr);
     this.drops = [];
     const pickups = getPropArt().pickups;
     let dIdx = 0;
@@ -1188,6 +1183,14 @@ export class SanctuaryView {
       this.syncTankContents(false);
     }
     this.updateCamera(dt, false);
+
+    // The header and Gather button count creatures. Deposits, transfers, releases and hatching
+    // can happen outside this view (the Habitat Console, the care tick), so watch the population.
+    const population = this.save?.creatures.map((c) => `${c.id}:${c.stage}:${c.tank}`).join() ?? '';
+    if (population !== this.populationSig) {
+      this.populationSig = population;
+      this.refreshHud();
+    }
 
     // Refresh the inspector live when open so comfort & behavior feedback stays accurate.
     if (this.selectedFishId !== null && !this.inspectorEl.hidden && this.save) {
@@ -1944,14 +1947,21 @@ export class SanctuaryView {
       this.renderDecorTray();
       this.trayEl.hidden = false;
     } else {
-      hint.textContent = 'Plant what each species likes';
+      const gift = this.save ? pendingPlant(this.save) : null;
+      hint.textContent = gift ? `Tap ${PLANTS[gift].name} to plant your free cutting` : 'Plant what each species likes';
       this.renderFloraTray();
       this.trayEl.hidden = false;
     }
+    this.markFloraGift();
     this.updateScrubMeter();
     hint.classList.add('flash');
     window.clearTimeout(this.hintTimer);
     this.hintTimer = window.setTimeout(() => hint.classList.remove('flash'), 5000);
+  }
+
+  /** P10e: the Flora tool glows while the free cutting waits to be planted. */
+  private markFloraGift(): void {
+    this.hudEl.querySelector('.sanct-tool[data-tool="flora"]')?.classList.toggle('reward', !!this.save && !!pendingPlant(this.save));
   }
 
   /** The Jar tool's tray (Dec 2, 2026): what the jar holds, and putting it into this tank. */
@@ -2035,8 +2045,11 @@ export class SanctuaryView {
     this.trayEl.innerHTML = PLANT_ORDER.map((pid) => {
       const has = tankHasPlant(td, pid);
       const def = PLANTS[pid];
-      const costTxt = Object.entries(def.cost).map(([m, n]) => `${n} ${MATERIALS[m as MaterialId].name.toLowerCase()}`).join(', ');
-      return `<button type="button" class="sanct-chip ${has ? 'on' : ''}" data-flora="${pid}" ${has ? 'disabled' : ''}>
+      const cuttings = this.save!.cuttings[pid] ?? 0;
+      const costTxt = cuttings > 0
+        ? `free cutting${cuttings > 1 ? ` ×${cuttings}` : ''}`
+        : Object.entries(def.cost).map(([m, n]) => `${n} ${MATERIALS[m as MaterialId].name.toLowerCase()}`).join(', ');
+      return `<button type="button" class="sanct-chip ${has ? 'on' : ''}${pendingPlant(this.save!) === pid && !has ? ' reward' : ''}" data-flora="${pid}" ${has ? 'disabled' : ''}>
         ${has ? '✓ ' : '+ '}${def.name}${has ? '' : ` (${costTxt})`}
       </button>`;
     }).join('');
@@ -2044,7 +2057,9 @@ export class SanctuaryView {
 
   private showInspector(c: CreatureData, firstTreat = false): void {
     this.selectedFishId = c.id;
+    this.markFloraGift();
     const sp = SPECIES[c.species];
+    const gift = this.save && c.stage !== 'egg' && pendingPlant(this.save) === sp.plant ? PLANTS[sp.plant].name : null;
     const tr = traitsOf(c);
     const col = COLOURS[c.species][tr.colour];
     const pat = PATTERNS[c.species][tr.pattern];
@@ -2089,6 +2104,7 @@ export class SanctuaryView {
       <div class="sanct-insp-sub">${col}, ${pat}${tr.radiant ? ' · ✨ Radiant' : ''}${tr.choir ? ' · ✦ Choir-touched' : ''}</div>
       ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
       ${ct ? `<div data-resident="${c.id}" class="sanct-insp-habitat ${habitGood ? 'good' : 'need'}"><span>${floraNote ? (floraNote.good ? '✓ ' : '✗ ') + floraNote.text : ''}</span>${needs.map(n => `<span class="insp-need">✗ ${n.text}</span>`).join('')}<small>Comfort ${comfortPct}%${targetPct !== comfortPct ? ` → ${targetPct}%` : ''} · ${behaviorText}</small></div>` : ''}
+      ${gift ? `<button type="button" class="sanct-chip sanct-gift reward" data-tool="flora">${icon('flora')}<span>Plant your free ${gift.toLowerCase()} <small>Open Flora · it raises comfort</small></span></button>` : ''}
       ${why ? `<div class="sanct-care-why">⏸ ${why.text}<small>${why.fix}</small></div>` : ''}
       ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `resting after play (${playWait(this.save, c)} s)` : 'ready to play'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
       ${c.stage !== 'egg' ? `<div class="sanct-insp-btns">
@@ -2130,10 +2146,15 @@ export class SanctuaryView {
       }
       if (act === 'from-jar') {
         const first = !this.save.tips.includes('care') && this.save.creatures.length === 0;
+        const hadGift = pendingPlant(this.save);
         this.hooks.fromJar(this.activeTankId);
         this.syncTankContents(true);
         this.refreshHud();
-        const resident = first && this.save.creatures.find(c => c.tank === this.activeTankId);
+        // P10e: the arrival that brought a free cutting is welcomed too (after an egg went in first).
+        const gift = hadGift ? null : pendingPlant(this.save);
+        const resident = (first && this.save.creatures.find(c => c.tank === this.activeTankId)) ||
+          (gift && this.save.creatures.find(c => c.tank === this.activeTankId && c.stage !== 'egg' && SPECIES[c.species].plant === gift));
+        this.markFloraGift();
         if (resident) {
           // Leave the capture tool before inviting a tap on the new arrival.
           this.tool = 'play';
@@ -2240,25 +2261,28 @@ export class SanctuaryView {
       if (btn.dataset.flora) {
         const pid = btn.dataset.flora as PlantId;
         const td = tankDataFor(this.save, this.activeTankId);
-        if (tankHasPlant(td, pid)) return;
-        const cost = PLANTS[pid].cost;
-        if (!payCost(this.save, cost)) {
-          this.hooks.onToast(`Need ${Object.entries(cost).map(([m, n]) => `${n} ${MATERIALS[m as MaterialId].name.toLowerCase()}`).join(', ')} to plant ${PLANTS[pid].name}.`);
+        // P10e: show what the planting does for the residents that wanted it.
+        const layout = this.layout;
+        const fans = this.save.creatures.filter((c) => c.tank === this.activeTankId && c.stage !== 'egg' && SPECIES[c.species].plant === pid);
+        const before = fans.length ? comfortTarget(this.save, layout, fans[0]).target : 0;
+        const gift = pendingPlant(this.save) === pid;
+        const res = plantInSanctuary(this.save, td, pid);
+        if (res === 'already') return;
+        if (res === 'short') {
+          this.hooks.onToast(`Need ${Object.entries(PLANTS[pid].cost).map(([m, n]) => `${n} ${MATERIALS[m as MaterialId].name.toLowerCase()}`).join(', ')} to plant ${PLANTS[pid].name}.`);
           return;
         }
-        td.sanctuaryPlants ??= [];
-        if (!td.sanctuaryPlants.includes(pid)) td.sanctuaryPlants.push(pid);
-        if (!td.plant) td.plant = pid;
-        this.hooks.onToast(`Planted ${PLANTS[pid].name} in the Grand Sanctuary!`);
+        const better = fans.length
+          ? ` ${creatureName(fans[0])}’s comfort: ${Math.round(fans[0].comfort * 100)}% now, heading to ${Math.round(comfortTarget(this.save, layout, fans[0]).target * 100)}% (was ${Math.round(before * 100)}%).`
+          : '';
+        this.hooks.onToast(`Planted ${PLANTS[pid].name}${res === 'cutting' ? ' from a free cutting' : ' in the Grand Sanctuary'}!${better}`);
         this.hooks.onSound('pickup');
         this.hooks.onSave();
         this.syncTankContents(true);
-        this.renderFloraTray();
+        this.syncToolbar();
         this.refreshHud();
-        if (this.selectedFishId !== null && !this.inspectorEl.hidden) {
-          const sel = this.save.creatures.find((x) => x.id === this.selectedFishId);
-          if (sel) this.showInspector(sel);
-        }
+        const sel = gift ? fans[0] : this.inspectorEl.hidden ? undefined : this.save.creatures.find((x) => x.id === this.selectedFishId);
+        if (sel) this.showInspector(sel);
       }
     });
 

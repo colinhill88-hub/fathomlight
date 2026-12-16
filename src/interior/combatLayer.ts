@@ -8,6 +8,7 @@ import { drawFoe, drawFoeFx } from './foeArt';
 import { getCreatureArt } from '../art/creatureArt';
 import { getPropArt } from '../art/propArt';
 import type { Interior, InteriorCombat, InteriorEvent, InteriorInput } from './interior';
+import { destroyTree } from '../scene/destroyTree';
 
 /**
  * Phase 19: a fight in an infested wreck section, plugged into the interior
@@ -209,7 +210,7 @@ export class CombatLayer implements InteriorCombat {
   detach(): void {
     this.clearFoeSprites();
     if (this.foeLayer) {
-      this.foeLayer.destroy({ children: true });
+      destroyTree(this.foeLayer);
       this.foeLayer = null;
     }
   }

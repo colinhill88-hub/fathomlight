@@ -30,6 +30,7 @@ import {
   type TankSpecies,
 } from '../game/europa';
 import type { SaveData } from '../game/state';
+import { destroyTree } from '../scene/destroyTree';
 
 /**
  * The Europa base on foot (stage 2, Colin, Nov 28, 2026: "yes, walk inside"). The same walker and
@@ -481,8 +482,8 @@ export class EuropaBaseHooks implements InteriorHooks {
     this.swim3d.clear();
     for (const c of this.warm3d.splice(0)) c.destroy();
     this.warmSig = '-';
-    this.sprites.destroy({ children: true });
-    this.swimmers.destroy({ children: true });
+    destroyTree(this.sprites);
+    destroyTree(this.swimmers);
   }
 
   private buildSprites(): void {
@@ -610,7 +611,7 @@ export class EuropaBaseHooks implements InteriorHooks {
       this.swimSig = sig;
       for (const r of this.swim3d.values()) r.c3.destroy();
       this.swim3d.clear();
-      for (const c of this.swimmers.removeChildren()) c.destroy({ children: true });
+      for (const c of this.swimmers.removeChildren()) destroyTree(c);
       const A = this.ctx.art();
       for (const c of tank?.creatures ?? []) {
         const tex = A?.[c.species as TankSpecies];

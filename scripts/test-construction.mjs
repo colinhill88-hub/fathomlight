@@ -224,31 +224,44 @@ export async function runConstructionChecks(server) {
   // ---- P10c.1: reach, direction, welding indoors and out, numbering, power ----
   {
     const { materialHint } = await server.ssrLoadModule('/src/game/firstdive.ts');
-    const { COLLECT_REACH, inCollectReach } = await server.ssrLoadModule('/src/game/reach.ts');
-    assert.equal(COLLECT_REACH, 72, 'the checklist uses the collecting reach');
+    const { COLLECT_REACH, COLLECT_STILL_SPEED, inCollectReach, gatherBrake } = await server.ssrLoadModule('/src/game/reach.ts');
+    assert.equal(COLLECT_REACH, 84, 'the checklist uses the collecting reach (P10f: a sixth more than 72)');
+    assert.ok(COLLECT_REACH / 72 >= 1.15 && COLLECT_REACH / 72 <= 1.2);
     // Same rule as collecting: strictly closer than the reach.
-    assert.equal(inCollectReach(0, 0, 71, 0), true);
-    assert.equal(inCollectReach(0, 0, 72, 0), false);
-    assert.match(materialHint(71, 0).text, /within reach/);
-    for (const d of [72, 85, 120]) {
+    assert.equal(inCollectReach(0, 0, 83, 0), true);
+    assert.equal(inCollectReach(0, 0, 84, 0), false);
+    assert.match(materialHint(83, 0).text, /within reach/);
+    // P10f: nothing is collected through rock, and the checklist agrees.
+    const { groundY, isSolid } = await server.ssrLoadModule('/src/world/terrain.ts');
+    const floor = groundY(2000);
+    assert.equal(inCollectReach(2000, floor - 40, 2000, floor - 5), true, 'a material bedded in the sand');
+    assert.equal(inCollectReach(2000, floor - 40, 2000, floor + 40), false, 'below the sand');
+    assert.ok(isSolid(2000, floor + 30));
+    assert.doesNotMatch(materialHint(0, 80, 2000, floor - 40).text, /within reach/);
+    // Braking only ever slows, more when coasting than under a full stick.
+    assert.ok(gatherBrake(0, 1 / 60) < gatherBrake(1, 1 / 60) && gatherBrake(1, 1 / 60) < 1);
+    assert.equal(COLLECT_STILL_SPEED, 85);
+    for (const [d, m] of [[84, 1], [85, 1], [120, 2]]) {
       const h = materialHint(d, 0);
       assert.doesNotMatch(h.text, /within reach|above|below/, `${d} units east is out of reach and sideways`);
-      assert.deepEqual([h.text, h.dir], ['5 m east', 1]);
+      assert.deepEqual([h.text, h.dir], [`${m} m east`, 1]);
     }
-    assert.deepEqual(materialHint(-120, 10), { text: '5 m west', dir: -1 }, 'mostly horizontal: no above or below');
-    assert.deepEqual(materialHint(0, 120), { text: '5 m below you', dir: 0 }, 'vertical: below');
+    assert.deepEqual(materialHint(-120, 10), { text: '2 m west', dir: -1 }, 'mostly horizontal: no above or below');
+    assert.deepEqual(materialHint(0, 120), { text: '2 m below you', dir: 0 }, 'vertical: below');
     assert.deepEqual(materialHint(20, -400), { text: '5 m above you', dir: 0 }, 'mostly vertical: above');
+    // P10d: whole metres (75 units) up close, steps of 5 from 375 units out.
+    assert.deepEqual([225, 300, 374, 375].map((d) => materialHint(d, 0).text), ['3 m east', '4 m east', '5 m east', '5 m east']);
     assert.deepEqual(materialHint(300, 300), { text: '5 m east, below you', dir: 1 }, 'diagonal: both');
     assert.deepEqual(materialHint(-1500, -900), { text: '25 m west, above you', dir: -1 });
     assert.match(materialHint(50, 50).text, /within reach/, '71 units diagonally is in reach');
 
     const s = fresh();
     Object.assign(s, { scans: ['puffcap'], kit: { ...s.kit, jar: true }, drone: 'active', jar: { species: 'puffcap', stage: 'young' } });
-    // Through the live cue, at 71 and 85 units from a quartz deposit.
+    // Through the live cue, at 71 and 85 units from a quartz deposit (in reach, then just out).
     s.bag.scrap = 2;
     const at = (dx, dy) => firstDiveCue(s, 0, false, 0, true, (k) => (k === 'quartz' ? { x: dx, y: dy } : null));
     assert.match(at(71, 0).text, /^Quartz within reach: hold Collect/);
-    assert.match(at(85, 0).text, /^Quartz: .* · 5 m east$/);
+    assert.match(at(85, 0).text, /^Quartz: .* · 1 m east$/);
     assert.equal(at(85, 0).dir, 1);
     assert.doesNotMatch(at(120, 0).text, /above|below/);
     // Numbering stays with each step; welding percentage is separate.
@@ -314,7 +327,7 @@ export async function runConstructionChecks(server) {
     assert.notEqual(c.id, 'deposit', 'no deposit into an unpowered tank');
   }
   console.log('  P10c construction: discounts, refunds, reloads, legacy saves and the checklist hold.');
-  console.log('  P10c.1: reach 71 in / 72, 85, 120 out; directions by dominant axis; welding 44% indoors and out; steps 1–3 fixed; cut power caught.');
+  console.log('  P10c.1: reach 83 in / 84, 85, 120 out; directions by dominant axis; welding 44% indoors and out; steps 1–3 fixed; cut power caught.');
 }
 
 if (import.meta.url === (await import('node:url')).pathToFileURL(process.argv[1]).href) {

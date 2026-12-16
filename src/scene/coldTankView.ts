@@ -28,6 +28,7 @@ import {
 } from '../game/europa';
 import type { SaveData } from '../game/state';
 import { tankZoom } from './sanctuaryView';
+import { destroyTree } from './destroyTree';
 
 /**
  * Europa's cold tank, full screen (Colin, Nov 28, 2026): like Earth's sanctuary tank, opened from
@@ -254,11 +255,11 @@ export class ColdTankView {
     document.body.classList.remove('sanctuary-open', 'coldtank-open');
     for (const s of this.swimmers) {
       for (const c of s.c3 ?? []) c.destroy();
-      s.view.destroy({ children: true });
-      s.glow.destroy({ children: true });
+      destroyTree(s.view);
+      destroyTree(s.glow);
     }
     this.swimmers = [];
-    for (const d of this.drops) d.view.destroy({ children: true });
+    for (const d of this.drops) destroyTree(d.view);
     this.drops = [];
     this.hooks.onClose();
   }
@@ -271,8 +272,8 @@ export class ColdTankView {
     this.w = cssW / this.zoom;
     this.h = cssH / this.zoom;
     const { w, h } = this;
-    for (const c of this.back.removeChildren()) c.destroy({ children: true });
-    for (const c of this.deco.removeChildren()) c.destroy({ children: true });
+    for (const c of this.back.removeChildren()) destroyTree(c);
+    for (const c of this.deco.removeChildren()) destroyTree(c);
     const art = europaArt()?.europa;
     // Water: Colin's under-the-ice painting when it's loaded, darkened to tank water; a cold gradient otherwise.
     const water = new Graphics();
@@ -362,8 +363,8 @@ export class ColdTankView {
     const keep = new Map(this.swimmers.map((s) => [s.id, s]));
     for (const s of this.swimmers) {
       for (const c of s.c3 ?? []) c.destroy();
-      s.view.destroy({ children: true });
-      s.glow.destroy({ children: true });
+      destroyTree(s.view);
+      destroyTree(s.glow);
     }
     this.swimmers = [];
     const art = europaArt()?.europa;
@@ -416,7 +417,7 @@ export class ColdTankView {
     const sig = tray ? EUROPA_MATS.map((k) => tray[k]).join(',') : '';
     if (sig === this.dropSig) return;
     this.dropSig = sig;
-    for (const d of this.drops) d.view.destroy({ children: true });
+    for (const d of this.drops) destroyTree(d.view);
     this.drops = [];
     if (!tray) return;
     const art = europaArt()?.europa;

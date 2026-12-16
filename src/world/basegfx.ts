@@ -28,6 +28,7 @@ import {
 } from '../game/base';
 import type { PointLight } from './scenery';
 import { WhorlArt } from './whorl';
+import { destroyTree } from '../scene/destroyTree';
 
 /** Live machine readings for drawing (milestone 5). */
 export interface PieceReadings {
@@ -2794,7 +2795,7 @@ export class BaseView {
     const ids = new Set(layout.pieces.map((p) => p.id));
     for (const [id, l] of this.live) {
       if (ids.has(id)) continue;
-      l.root.destroy({ children: true });
+      destroyTree(l.root);
       l.art.windowGlow.destroy();
       l.art.sheen?.destroy();
       l.lampHalo.destroy();
@@ -3007,7 +3008,7 @@ export class BaseView {
 
   private dropWhorl(w: WhorlArt): void {
     w.shell.destroy();
-    w.light.destroy({ children: true });
+    destroyTree(w.light);
     w.halo.destroy();
   }
 
@@ -3404,7 +3405,7 @@ export class BuildOverlay {
     const key = ghost ? `${ghost.kind}|${ghost.rot}` : '';
     if (key !== this.ghostKey) {
       this.ghostKey = key;
-      this.ghostRoot.removeChildren().forEach((c) => c.destroy({ children: true }));
+      this.ghostRoot.removeChildren().forEach((c) => destroyTree(c));
       if (ghost) {
         const art = drawPiece(ghost.kind, 0, ghost.rot, 99, this.livingBases, this.housingOcean, this.panorama);
         this.ghostRoot.addChild(art.body);

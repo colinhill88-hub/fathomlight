@@ -4,6 +4,7 @@ import { waterColor } from '../fx/shared';
 import { baseWaveHeight, type SurfaceMotion } from '../fx/surfaceMotion';
 import type { WorldArt } from '../art/worldArt';
 import { BASIN_EAST, BASIN_WEST, FOREST, WRECK_SHELF, groundY, smooth } from '../world/terrain';
+import { destroyTree } from './destroyTree';
 
 /**
  * Graphics session G3: zone-aware mid-ground silhouettes. The generic sine
@@ -237,7 +238,7 @@ export class ZoneBackdrop {
   constructor(private readonly forestMidground?: Texture, private readonly shelfMidground?: Texture, private readonly art?: WorldArt, private readonly paintedShallows = false) {}
 
   build(): void {
-    this.view.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.view.removeChildren().forEach((c) => destroyTree(c));
     this.zones = [];
     this.landscapes = [];
     this.midSchools = [];

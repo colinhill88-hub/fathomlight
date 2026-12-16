@@ -188,6 +188,21 @@ function buildGlass(): Graphics {
   return g;
 }
 
+/** One frame of work on the stranded drone; true on the one frame the repair completes. */
+export function repairStep(d: { mode: Mode; inReach: boolean; repairProgress: number }, dt: number, repairing: boolean): boolean {
+  if (d.mode !== 'stranded') return false;
+  if (!d.inReach || !repairing) {
+    d.repairProgress = Math.max(0, d.repairProgress - dt * 0.3);
+    return false;
+  }
+  d.repairProgress += dt / REPAIR_SECONDS;
+  if (d.repairProgress < 1) return false;
+  d.mode = 'waking';
+  // P10d: no longer repairable from this frame on, so the same hold can't ask to pay again.
+  d.inReach = false;
+  return true;
+}
+
 export class Drone {
   readonly view = new Container();
   readonly emissive = new Container();
@@ -543,22 +558,22 @@ export class Drone {
     let lookY = inp.diverY - 10;
 
     if (this.mode === 'stranded') {
-      if (this.inReach && inp.repairing) {
-        this.repairProgress += dt / REPAIR_SECONDS;
+      const working = this.inReach && inp.repairing;
+      const done = repairStep(this, dt, inp.repairing);
+      if (working) {
         this.sparkClock -= dt;
         if (this.sparkClock <= 0) {
           this.sparkClock = 0.18;
           const [sx, sy] = this.toWorld(R(-14, 14), R(-8, 8));
           this.burst(sx, sy, 3);
         }
-        if (this.repairProgress >= 1) {
-          this.mode = 'waking';
+        if (done) {
           this.wake = 0;
           this.tangle.visible = false;
           this.burst(this.x, this.y, 24);
           events.push({ type: 'repaired' });
         }
-      } else this.repairProgress = Math.max(0, this.repairProgress - dt * 0.3);
+      }
     } else if (this.mode === 'waking') {
       // Shake free, level out, lift off, look at the diver, then a happy hop.
       this.wake += dt;

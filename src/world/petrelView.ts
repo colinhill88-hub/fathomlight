@@ -5,6 +5,7 @@ import { baseWaveHeight } from '../fx/surfaceMotion';
 import { PETREL_STAGES, petrelDone } from '../game/petrel';
 import type { SaveData } from '../game/state';
 import { groundY } from './terrain';
+import { destroyTree } from '../scene/destroyTree';
 
 /**
  * Beyond Earth (Nov 27, 2026): the Petrel's launch platform, floating at the
@@ -112,7 +113,7 @@ export class PetrelView {
     this.view.visible = this.emissive.visible = this.glow.visible = show;
     // The beacon and the core glow are kept and re-added; everything else is redrawn.
     for (const c of [this.body, this.emBody, this.glowBody])
-      for (const ch of c.removeChildren()) if (ch !== this.beacon && ch !== this.coreGlow && ch !== this.shipBox) ch.destroy({ children: true });
+      for (const ch of c.removeChildren()) if (ch !== this.beacon && ch !== this.coreGlow && ch !== this.shipBox) destroyTree(ch);
     if (!show) return;
     this.hasCore = done >= 5;
     this.draw(done, frac);

@@ -7,6 +7,7 @@ import { CAVE_AIR, CAVERNS, ceilY, floorY, SEALS } from '../world/europaTerrain'
 import { drawBellwing } from './bellwing';
 import { Creature3D } from '../actors/creature3d';
 import { softGlow } from './softLight';
+import { destroyTree } from './destroyTree';
 
 /** A colour halfway to white (a crystal's tint). */
 const pastel = (c: number): number => {
@@ -171,7 +172,7 @@ export class CavernsView {
     const sig = SEALS.map((s) => (sealOpen(save, s.id) ? 1 : 0)).join('');
     if (sig !== this.sealSig) {
       this.sealSig = sig;
-      for (const c of this.seals.removeChildren()) c.destroy({ children: true });
+      for (const c of this.seals.removeChildren()) destroyTree(c);
       for (const s of SEALS) {
         if (sealOpen(save, s.id)) continue;
         const top = ceilY(s.x);

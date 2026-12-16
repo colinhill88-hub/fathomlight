@@ -5,7 +5,7 @@ import { WhorlArt } from './whorl';
 import { MATERIALS, MaterialId, ReefMaterial, regrowSeconds, SaveData, DroppedBag } from '../game/state';
 import type { PointLight } from './scenery';
 import { getPropArt, type PickupArtKey } from '../art/propArt';
-import { COLLECT_REACH, inCollectReach } from '../game/reach';
+import { COLLECT_REACH, COLLECT_STILL_SPEED, inCollectReach } from '../game/reach';
 
 /**
  * Things the diver collects:
@@ -331,10 +331,6 @@ export const EFFORT: Record<ReefMaterial, { seconds: number; verb: string }> = {
   bloom: { seconds: 1.8, verb: 'Ease up' },
   ore: { seconds: 3.2, verb: 'Chip off' },
 };
-/** How close the diver's middle must be to reach a material (shared with the first-dive checklist). */
-const REACH = COLLECT_REACH;
-/** Faster than this and the diver cannot work (no collecting while swimming past). */
-const STILL_SPEED = 70;
 
 interface Bit {
   x: number;
@@ -479,6 +475,7 @@ export class Pickups {
   private ring = new Graphics();
   private strikeClock = 0;
   private lastTarget = '';
+  private selected: Item | null = null;
 
   /** Call once after construction: adds the work effects to the layers. */
   private ensureFx(): void {
@@ -491,7 +488,7 @@ export class Pickups {
    * now: play time in seconds (save.playSeconds). held: the Collect control
    * is held. speed: how fast the diver is moving.
    */
-  update(dt: number, time: number, dx: number, dy: number, save: SaveData, held: boolean, speed: number, reach = REACH): PickupEvent[] {
+  update(dt: number, time: number, dx: number, dy: number, save: SaveData, held: boolean, speed: number, reach = COLLECT_REACH): PickupEvent[] {
     this.ensureFx();
     const now = save.playSeconds;
     const events: PickupEvent[] = [];
@@ -576,7 +573,8 @@ export class Pickups {
           }
           if (l) l.intensity = 0;
         }
-      } else if (inCollectReach(dx, dy, spot.x, spot.y, bestD)) {
+      } else if (reach === COLLECT_REACH ? inCollectReach(dx, dy, spot.x, spot.y, bestD) : dist < bestD) {
+        // (The sub's grabber passes its own longer reach, and works as it did.)
         bestD = dist;
         best = it;
       }
@@ -585,9 +583,13 @@ export class Pickups {
     // ---- Working on a material ----
     const t = best ? { id: best.spot.id, kind: best.spot.kind as ReefMaterial, x: best.spot.x, y: best.spot.y } : null;
     if (!t || t.id !== this.lastTarget) this.progress = 0;
+    // The selected material stands a little larger than its neighbours.
+    if (this.selected && this.selected !== best && this.selected.pull === 0) this.selected.view.scale.set(1);
+    this.selected = best;
+    best?.view.scale.set(1.18);
     this.lastTarget = t?.id ?? '';
     this.target = t;
-    this.working = !!t && held && speed < STILL_SPEED;
+    this.working = !!t && held && speed < COLLECT_STILL_SPEED;
     if (t && this.working) {
       const effort = EFFORT[t.kind];
       this.progress += dt / effort.seconds;
@@ -716,18 +718,23 @@ export class Pickups {
     }
     this.bits = this.bits.filter((b) => b.life > 0);
 
-    // A ring around the material in reach: dashed while idle, filling while working.
+    // The selected material: a warm halo, a turning ring and a marker above it; an arc fills while working.
     const r = this.ring;
     r.clear();
     const t = this.target;
     if (!t) return;
-    const rad = 17;
+    const rad = 19;
     const cy = t.y - 5;
-    for (let k = 0; k < 12; k++) {
-      const a0 = (k / 12) * Math.PI * 2 + time * 0.6;
-      r.arc(t.x, cy, rad, a0, a0 + 0.3).stroke({ color: 0xfff1d0, width: 1.4, alpha: 0.55 });
+    const beat = 0.5 + 0.5 * Math.sin(time * 4);
+    r.circle(t.x, cy, rad + 2 + beat * 2).fill({ color: 0xffd98a, alpha: 0.13 + 0.07 * beat });
+    for (let k = 0; k < 6; k++) {
+      const a0 = (k / 6) * Math.PI * 2 + time * 0.6;
+      r.moveTo(t.x + Math.cos(a0) * rad, cy + Math.sin(a0) * rad).arc(t.x, cy, rad, a0, a0 + 0.7).stroke({ color: 0x3a2a10, width: 3.6, alpha: 0.45 });
+      r.moveTo(t.x + Math.cos(a0) * rad, cy + Math.sin(a0) * rad).arc(t.x, cy, rad, a0, a0 + 0.7).stroke({ color: 0xffe9b8, width: 2, alpha: 0.95 });
     }
-    if (this.progress > 0) r.arc(t.x, cy, rad + 4, -Math.PI / 2, -Math.PI / 2 + this.progress * Math.PI * 2).stroke({ color: 0xfff1d0, width: 3, alpha: 0.95 });
+    const top = cy - rad - 9 - beat * 3;
+    r.poly([t.x - 6, top - 6, t.x + 6, top - 6, t.x, top + 1]).fill({ color: 0xffe9b8 }).stroke({ color: 0x3a2a10, width: 1.2, alpha: 0.7 });
+    if (this.progress > 0) r.moveTo(t.x, cy - rad - 4).arc(t.x, cy, rad + 4, -Math.PI / 2, -Math.PI / 2 + this.progress * Math.PI * 2).stroke({ color: 0xfff1d0, width: 3, alpha: 0.95 });
   }
 
   /** The label for the Collect button, e.g. "Chip off quartz". */

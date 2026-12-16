@@ -3,6 +3,7 @@ import { mulberry32 } from '../rng';
 import { surfaceWave } from '../fx/surface';
 import { drawDockBrace, POOL_SURFACE_Y } from '../world/moonpool';
 import type { OceanImage, OceanSource } from './oceanCapture';
+import { destroyTree } from '../scene/destroyTree';
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Camera = { x0: number; y0: number; x1: number; y1: number };
@@ -286,7 +287,7 @@ export class HousingOcean {
   }
 
   clear(): void {
-    for (const view of this.views) view.root.destroy({ children: true });
+    for (const view of this.views) destroyTree(view.root);
     this.views.length = 0;
   }
 }

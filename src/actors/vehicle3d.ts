@@ -296,78 +296,54 @@ function extractModTag(name?: string): string | null {
   return parts.length >= 2 ? `${parts[0]}_${parts[1]}` : name;
 }
 
-export class Vehicle3D {
-  readonly sprite: Sprite;
-  private readonly canvas: HTMLCanvasElement;
-  private readonly gl: WebGL2RenderingContext | null;
-  private readonly tex: Texture;
-  private readonly canvasSize: number;
-  /** Right-facing & left-facing yaw targets (radians) for true 3D camera-facing turns. */
-  private readonly yawRight: number;
-  private readonly yawLeft: number;
-  private readonly turnSpeed: number;
-  private readonly isBowX: boolean;
-  private prog: WebGLProgram | null = null;
-  private loc: Record<string, WebGLUniformLocation | null> = {};
-  private prims: DrawPrim[] = [];
-  private center: [number, number, number] = [0, 0, 0];
-  private normScale = 1;
-  private _ready = false;
-  private smoothYaw = 0;
+/** A loaded vehicle model: its primitives live in the shared context below. */
+interface VehicleModel {
+  prims: DrawPrim[];
+  center: [number, number, number];
+  normScale: number;
+  ready: boolean;
+}
 
-  get ready(): boolean {
-    return this._ready;
+/** The largest vehicle canvas (KS-1). Every vehicle draws into the lower-left corner of one canvas this size. */
+const RIG_SIZE = 512;
+
+/**
+ * The GL side of every vehicle (P10i): one WebGL2 context, one program and one copy of each model,
+ * shared by the KD-1s, the KS-1 outside and docked, and Kestrel's floe ray. Phones allow about 8 live
+ * contexts. Each Vehicle3D copies its frame into its own 2D canvas (as kestrel3d.ts does), so two
+ * vehicles can show in the same frame.
+ */
+class VehicleRig {
+  private static one: VehicleRig | null = null;
+  static get(): VehicleRig {
+    return (VehicleRig.one ??= new VehicleRig());
   }
 
-  /** 0..1 how sideways the vehicle currently is (0 = facing camera mid-turn, 1 = full side profile). */
-  get profileFactor(): number {
-    return this.isBowX ? Math.abs(Math.cos(this.smoothYaw)) : Math.abs(Math.sin(this.smoothYaw));
-  }
+  readonly canvas: HTMLCanvasElement;
+  readonly gl: WebGL2RenderingContext | null;
+  prog: WebGLProgram | null = null;
+  readonly loc: Record<string, WebGLUniformLocation | null> = {};
+  private readonly models = new Map<string, VehicleModel>();
 
-  static has3DEnabled(): boolean {
-    return !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('kestrel3d') === 'off');
-  }
-
-  static forKD1(): Vehicle3D | null {
-    const url = Object.values(kd1Files)[0];
-    if (!url || !Vehicle3D.has3DEnabled()) return null;
-    // KD-1 front is +Z in glTF -> swings smoothly between +0.92 (right) and -0.92 (left) through 0 (facing camera!).
-    return new Vehicle3D(url, 256, 0.92, -0.92, 5.2, false);
-  }
-
-  static forKS1(): Vehicle3D | null {
-    const url = Object.values(ks1Files)[0];
-    if (!url || !Vehicle3D.has3DEnabled()) return null;
-    // KS-1 bow is +X in glTF -> slow, weighty 3D turn between -0.26 (right) and -PI+0.26 (left) through -PI/2 (bow toward camera!).
-    return new Vehicle3D(url, 512, -0.26, -Math.PI + 0.26, 2.6, true);
-  }
-
-  static forFloeRay(): Vehicle3D | null {
-    const url = Object.values(floerayFiles)[0];
-    if (!url || !Vehicle3D.has3DEnabled()) return null;
-    // Floe Ray bow is +X in glTF -> graceful 3D manta turn between -0.24 (right) and -PI+0.24 (left) through -PI/2 (facing camera!).
-    return new Vehicle3D(url, 384, -0.24, -Math.PI + 0.24, 3.0, true);
-  }
-
-  private constructor(url: string, canvasSize: number, yawRight: number, yawLeft: number, turnSpeed: number, isBowX: boolean) {
-    this.canvasSize = canvasSize;
-    this.yawRight = yawRight;
-    this.yawLeft = yawLeft;
-    this.turnSpeed = turnSpeed;
-    this.isBowX = isBowX;
-    this.smoothYaw = yawRight;
+  private constructor() {
     this.canvas = document.createElement('canvas');
-    this.canvas.width = canvasSize;
-    this.canvas.height = canvasSize;
+    this.canvas.width = RIG_SIZE;
+    this.canvas.height = RIG_SIZE;
     this.gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true });
-    this.tex = Texture.from(this.canvas);
-    this.sprite = new Sprite(this.tex);
-    this.sprite.anchor.set(0.5, 0.5);
-    this.sprite.visible = false;
-    if (this.gl) void this.loadGlb(url);
   }
 
-  private async loadGlb(url: string): Promise<void> {
+  /** The model at this address, loading it the first time it is asked for. */
+  model(url: string): VehicleModel {
+    let m = this.models.get(url);
+    if (!m) {
+      m = { prims: [], center: [0, 0, 0], normScale: 1, ready: false };
+      this.models.set(url, m);
+      if (this.gl) void this.load(url, m);
+    }
+    return m;
+  }
+
+  private async load(url: string, m: VehicleModel): Promise<void> {
     const gl = this.gl;
     if (!gl) return;
     try {
@@ -389,9 +365,11 @@ export class Vehicle3D {
       }
       if (!J || !B || !J.meshes?.length) return;
 
-      this.prog = link(gl);
-      for (const u of ['uView', 'uProj', 'uWorld', 'uOutline', 'uPx', 'uBase', 'uEmit', 'uMetal', 'uRough', 'uMode']) {
-        this.loc[u] = gl.getUniformLocation(this.prog, u);
+      if (!this.prog) {
+        this.prog = link(gl);
+        for (const u of ['uView', 'uProj', 'uWorld', 'uOutline', 'uPx', 'uBase', 'uEmit', 'uMetal', 'uRough', 'uMode']) {
+          this.loc[u] = gl.getUniformLocation(this.prog, u);
+        }
       }
 
       const vbo = gl.createBuffer()!;
@@ -472,7 +450,7 @@ export class Vehicle3D {
             const mname = (mat?.name ?? '').toLowerCase();
             const glass = mname.includes('glass') || mat?.alphaMode === 'BLEND';
 
-            this.prims.push({
+            m.prims.push({
               vao,
               count,
               indexType,
@@ -497,17 +475,90 @@ export class Vehicle3D {
       for (const r of roots) visit(r, null);
       if (!Number.isFinite(minX)) return;
 
-      this.center = [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5];
-      this.normScale = 1.56 / Math.max(0.001, maxX - minX, maxY - minY, maxZ - minZ);
-      this._ready = this.prims.length > 0;
+      m.center = [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5];
+      m.normScale = 1.56 / Math.max(0.001, maxX - minX, maxY - minY, maxZ - minZ);
+      m.ready = m.prims.length > 0;
     } catch (err) {
       console.warn('Vehicle3D failed to load GLB; falling back to 2D:', err);
     }
   }
+}
+
+export class Vehicle3D {
+  readonly sprite: Sprite;
+  /** This vehicle's own copy of its last frame: the shared GL canvas is drawn over by the next one. */
+  private readonly canvas: HTMLCanvasElement;
+  private readonly out: CanvasRenderingContext2D | null;
+  private readonly tex: Texture;
+  private readonly url: string;
+  private model: VehicleModel | null = null;
+  private readonly canvasSize: number;
+  /** Right-facing & left-facing yaw targets (radians) for true 3D camera-facing turns. */
+  private readonly yawRight: number;
+  private readonly yawLeft: number;
+  private readonly turnSpeed: number;
+  private readonly isBowX: boolean;
+  private smoothYaw = 0;
+
+  /** True once the model has loaded. Asking starts the load (and the shared context) the first time. */
+  get ready(): boolean {
+    return (this.model ??= VehicleRig.get().model(this.url)).ready;
+  }
+
+  /** 0..1 how sideways the vehicle currently is (0 = facing camera mid-turn, 1 = full side profile). */
+  get profileFactor(): number {
+    return this.isBowX ? Math.abs(Math.cos(this.smoothYaw)) : Math.abs(Math.sin(this.smoothYaw));
+  }
+
+  static has3DEnabled(): boolean {
+    return !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('kestrel3d') === 'off');
+  }
+
+  static forKD1(): Vehicle3D | null {
+    const url = Object.values(kd1Files)[0];
+    if (!url || !Vehicle3D.has3DEnabled()) return null;
+    // KD-1 front is +Z in glTF -> swings smoothly between +0.92 (right) and -0.92 (left) through 0 (facing camera!).
+    return new Vehicle3D(url, 256, 0.92, -0.92, 5.2, false);
+  }
+
+  static forKS1(): Vehicle3D | null {
+    const url = Object.values(ks1Files)[0];
+    if (!url || !Vehicle3D.has3DEnabled()) return null;
+    // KS-1 bow is +X in glTF -> slow, weighty 3D turn between -0.26 (right) and -PI+0.26 (left) through -PI/2 (bow toward camera!).
+    return new Vehicle3D(url, 512, -0.26, -Math.PI + 0.26, 2.6, true);
+  }
+
+  static forFloeRay(): Vehicle3D | null {
+    const url = Object.values(floerayFiles)[0];
+    if (!url || !Vehicle3D.has3DEnabled()) return null;
+    // Floe Ray bow is +X in glTF -> graceful 3D manta turn between -0.24 (right) and -PI+0.24 (left) through -PI/2 (facing camera!).
+    return new Vehicle3D(url, 384, -0.24, -Math.PI + 0.24, 3.0, true);
+  }
+
+  private constructor(url: string, canvasSize: number, yawRight: number, yawLeft: number, turnSpeed: number, isBowX: boolean) {
+    this.url = url;
+    this.canvasSize = Math.min(RIG_SIZE, canvasSize);
+    this.yawRight = yawRight;
+    this.yawLeft = yawLeft;
+    this.turnSpeed = turnSpeed;
+    this.isBowX = isBowX;
+    this.smoothYaw = yawRight;
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = this.canvasSize;
+    this.canvas.height = this.canvasSize;
+    this.out = this.canvas.getContext('2d');
+    this.tex = Texture.from(this.canvas);
+    this.sprite = new Sprite(this.tex);
+    this.sprite.anchor.set(0.5, 0.5);
+    this.sprite.visible = false;
+  }
 
   render(dt: number, pose: Vehicle3DPose): void {
-    const gl = this.gl;
-    if (!this._ready || !gl || !this.prog) return;
+    const rig = VehicleRig.get();
+    const { gl, prog } = rig;
+    const m = this.model;
+    if (!m?.ready || !gl || !prog || !this.out) return;
+    const loc = rig.loc;
 
     // True continuous 3D turn through the camera (no instant X-mirror snap!)
     const targetYaw = pose.face >= 0 ? this.yawRight : this.yawLeft;
@@ -518,12 +569,13 @@ export class Vehicle3D {
     const bobRoll = Math.sin(pose.time * 1.9) * 0.04 + bankRoll;
     const screenPitch = this.isBowX ? -pose.pitch * Math.cos(this.smoothYaw) : (pose.face >= 0 ? -pose.pitch : pose.pitch);
 
-    const c = this.center;
-    const N = mul(scale3(this.normScale, this.normScale, this.normScale), translate(-c[0], -c[1], -c[2]));
+    const c = m.center;
+    const N = mul(scale3(m.normScale, m.normScale, m.normScale), translate(-c[0], -c[1], -c[2]));
     const view = mul(rotZ(screenPitch), mul(rotX(bobRoll), mul(rotY(this.smoothYaw), N)));
     const proj = ortho(1.26, -4, 4);
 
-    gl.viewport(0, 0, this.canvasSize, this.canvasSize);
+    const size = this.canvasSize;
+    gl.viewport(0, 0, size, size);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
@@ -532,14 +584,14 @@ export class Vehicle3D {
     gl.frontFace(gl.CCW);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
-    gl.useProgram(this.prog);
+    gl.useProgram(prog);
 
-    const L = this.loc;
+    const L = loc;
     gl.uniformMatrix4fv(L.uView, false, view);
     gl.uniformMatrix4fv(L.uProj, false, proj);
     gl.uniform1f(L.uPx, 2 / this.canvasSize);
 
-    const visible = this.prims.filter((p) => !p.modTag || (pose.mods?.has(p.modTag) ?? false));
+    const visible = m.prims.filter((p) => !p.modTag || (pose.mods?.has(p.modTag) ?? false));
     const drawList = (list: DrawPrim[]) => {
       for (const p of list) {
         gl.uniformMatrix4fv(L.uWorld, false, p.world);
@@ -579,9 +631,11 @@ export class Vehicle3D {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
-
     gl.bindVertexArray(null);
     gl.frontFace(gl.CCW);
+    // Copy now, while the drawing buffer still holds this frame (GL's origin is the lower-left corner).
+    this.out.clearRect(0, 0, size, size);
+    this.out.drawImage(rig.canvas, 0, RIG_SIZE - size, size, size, 0, 0, size, size);
     this.tex.source.update();
 
     const sprScale = pose.size / this.canvasSize;

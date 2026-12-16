@@ -3,6 +3,7 @@ import { BaseLayout } from '../game/base';
 import { Factory, lineCode, lineRoute, lineLane, laneMap, LineKind, tierOf } from '../game/factory';
 import { MaterialId, SaveData } from '../game/state';
 import { mulberry32, WORLD_SEED } from '../rng';
+import { destroyTree } from '../scene/destroyTree';
 
 /**
  * Drawing conveyors and feed pipes (milestone 5), all with code.
@@ -242,7 +243,7 @@ export class LinesView {
   sync(save: SaveData, layout: BaseLayout): void {
     this.still.clear();
     this.routes.clear();
-    for (const c of this.labels.removeChildren()) c.destroy({ children: true });
+    for (const c of this.labels.removeChildren()) destroyTree(c);
     const lanes = laneMap(save, layout);
     for (const l of save.lines) {
       const pts = routeFor(save, layout, l, lanes);

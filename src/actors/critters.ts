@@ -10,6 +10,7 @@ import { CinderRig, LanternShrimpRig, PuffcapRig, ShoreRig, TinkerRig, type Stro
 import { batchAll } from './animkit';
 import { ChimeHorseRig, EEL_LOOKS, HORSE_LOOKS, KilnEelRig } from './deepCreatureRigs';
 import { Creature3D, type CreatureModel } from './creature3d';
+import { destroyTree } from '../scene/destroyTree';
 
 /**
  * The 3D model for each species (creature3d.ts): its length and middle in rig units (where
@@ -1082,8 +1083,8 @@ export class Critter {
 
   destroy(): void {
     this.c3?.destroy();
-    this.view.destroy({ children: true });
-    this.emissive.destroy({ children: true });
-    this.glow.destroy({ children: true });
+    destroyTree(this.view);
+    destroyTree(this.emissive);
+    destroyTree(this.glow);
   }
 }

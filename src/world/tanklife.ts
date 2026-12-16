@@ -1,5 +1,6 @@
 import { Container, Filter, GlProgram, Graphics, Sprite } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
+import { destroyTree } from '../scene/destroyTree';
 
 const OUTLINE_VERT = /* glsl */ `
 in vec2 aPosition;
@@ -230,9 +231,9 @@ export class TankLife {
   destroy(): void {
     for (const v of this.views.values()) for (const s of v.swimmers.values()) s.critter.destroy();
     this.views.clear();
-    this.view.destroy({ children: true });
-    this.emissive.destroy({ children: true });
-    this.glow.destroy({ children: true });
+    destroyTree(this.view);
+    destroyTree(this.emissive);
+    destroyTree(this.glow);
   }
 
   sync(save: SaveData, layout: BaseLayout): void {
@@ -242,7 +243,7 @@ export class TankLife {
     for (const [id, v] of this.views) {
       if (ids.has(id)) continue;
       for (const s of v.swimmers.values()) s.critter.destroy();
-      v.root.destroy({ children: true });
+      destroyTree(v.root);
       this.views.delete(id);
     }
     for (const t of live) {
@@ -293,7 +294,7 @@ export class TankLife {
       if (plantKey !== v.plant) {
         v.plant = plantKey;
         v.water?.setTheme(td.plant ?? td.plant2 ?? 'bare');
-        v.plantG.removeChildren().forEach((c) => c.destroy({ children: true }));
+        v.plantG.removeChildren().forEach((c) => destroyTree(c));
         const grand = t.kind === 'gtank';
         const kinds = [td.plant ?? null, grand ? (td.plant2 ?? null) : null];
         // Outside: one clump per planter. Inside the tank window is wide, so the
@@ -314,7 +315,7 @@ export class TankLife {
       const decorKey = (td.decor ?? []).join(',');
       if (decorKey !== v.decorKey) {
         v.decorKey = decorKey;
-        v.decorG.removeChildren().forEach((c) => c.destroy({ children: true }));
+        v.decorG.removeChildren().forEach((c) => destroyTree(c));
         v.decorGlow.removeChildren().forEach((c) => c.destroy());
         v.chestX = null;
         const list = td.decor ?? [];

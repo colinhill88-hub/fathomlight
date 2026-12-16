@@ -8,7 +8,17 @@ Colin wants entirely painted Grand Tank assets. Use separate original painted la
 
 ## Earth scenery (P06a)
 
-Earth defaults to painted backgrounds and terrain on both profiles when available. Compare the 3D version with ?scenery3d=on. Base rendering, the diver and Europa retain their own settings. Keep the upper ledge visible at the Shallows arch (1700, 185).
+Earth defaults to painted backgrounds and terrain on both profiles when available. Compare the 3D version with ?scenery3d=on. The diver retains its own settings. Keep the upper ledge visible at the Shallows arch (1700, 185).
+
+Europa follows the same rule (P10i): its painted zone layers and 2D ice and seabed show by default. Its 3D terrain and backdrop return with ?scenery3d=on, or ?terrain3d=on for the terrain alone, until the separate Europa art pass.
+
+Base pieces are painted too (P10i, Colin): the 3D base renderers for Earth and Europa, inside and outside, are retired on every profile. The paintings they baked from draw instead. `earthBase3d.ts`, `base3d.ts` and the Europa base kit are kept for reference and return with ?base3d=on. Characters, vehicles and creatures keep their 3D models.
+
+## Graphics budget (P10i)
+
+Keep live WebGL contexts at 8 or fewer on every profile, because Android Chrome allows 8. A new 3D layer shares an existing context (the `KestrelRig` and `VehicleRig` pattern) or is created the first time it draws. Off-screen pictures use the game's Pixi renderer.
+
+Tear down Pixi trees with `destroyTree` (`scene/destroyTree.ts`), not `destroy({ children: true })` or a bare `destroy()` on a container with children, and tear down a `Critter` with `Critter.destroy`. Repeated base visits must not grow retained memory after warm-up (P10i.1).
 
 ## One world, two ways to play
 
