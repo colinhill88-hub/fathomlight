@@ -7799,18 +7799,22 @@ async function boot(): Promise<void> {
   }
 
   /**
-   * Which painted rooms should be held: the dome's, when Kestrel is inside the base, blacking out
-   * (he may wake there) or within about 20 m of a dome; dropped once every dome is 40 m away.
+   * Which painted rooms should be held: each kind's, when Kestrel is inside the base, blacking out
+   * (he may wake there) or within about 20 m of one; dropped once every one is 40 m away.
    */
   function roomArtFrame(dt: number): void {
-    let nearest = Infinity;
-    for (const p of layout.pieces) {
-      if (p.kind !== 'dome') continue;
-      const r = pieceRect(p);
-      nearest = Math.min(nearest, onEuropa ? Infinity : Math.hypot(diver.x - r.x - r.w / 2, diver.y - r.y - r.h / 2));
-    }
     const atHome = inside === 'base' || (blackout > 0 && !onEuropa);
-    roomArt.update('dome', dt, atHome || nearest < 1500, !atHome && nearest > 3000);
+    for (const kind of roomArt.ROOM_ART_KINDS) {
+      let nearest = Infinity;
+      for (const p of layout.pieces) {
+        if (p.kind !== kind || onEuropa) continue;
+        const r = pieceRect(p);
+        nearest = Math.min(nearest, Math.hypot(diver.x - r.x - r.w / 2, diver.y - r.y - r.h / 2));
+      }
+      // Inside the base every room of the level is at hand, if it has one of this kind.
+      const here = atHome && nearest < Infinity;
+      roomArt.update(kind, dt, here || nearest < 1500, !here && nearest > 3000);
+    }
   }
 
   function enterBase(domeId: number, waking = false, viaDock: number | null = null, viaPool = false): void {

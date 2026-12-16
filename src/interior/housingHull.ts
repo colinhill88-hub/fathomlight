@@ -43,9 +43,12 @@ export class HousingHull {
   readonly waterLight = new Container();
   private readonly lamps: { id: number; beam: Graphics }[] = [];
 
-  /** `shelled` rooms bring their own painted hull (paintedDome.ts): no skin or casing is drawn for them. */
+  /**
+   * `shelled` rooms bring their own painted hull: no skin or casing is drawn for them. `framed` ones
+   * (paintedRoom.ts) also have painted doorways, so the joints into them stop short and leave those showing.
+   */
   constructor(level: BaseLevel | null, private readonly layout: BaseLayout | null, tile: number,
-    private readonly shelled: ReadonlySet<number> = new Set()) {
+    private readonly shelled: ReadonlySet<number> = new Set(), private readonly framed: ReadonlySet<number> = new Set()) {
     if (level && layout) this.buildEarth(level, layout, tile);
   }
 
@@ -92,13 +95,17 @@ export class HousingHull {
         const other = layout.collarPartner(c);
         if (!other || !isDone(other)) continue;
         const cx = x + (c.gx - room.piece.gx + 0.5) * w / room.w;
-        this.drawJoint({ l: cx - 46, r: cx + 46, t: y - 35, b: y + 38 }, true);
+        this.drawJoint({ l: cx - 46, r: cx + 46, t: y - 35, b: y + (this.framed.has(room.piece.id) ? 26 : 38) }, true);
       }
     }
     for (const d of level.doors) {
       const x = (d.tx + (d.dir === 'R' ? 1 : 0)) * tile;
       const top = (d.floorTy - 3) * tile;
-      if (!d.sealed && d.dir === 'R') this.drawJoint({ l: x - 34, r: x + 34, t: top - 15, b: d.floorTy * tile + 27 }, false);
+      if (!d.sealed && d.dir === 'R') {
+        const from = level.rooms.find((q) => q.tx0 + q.tw - 1 === d.tx && d.floorTy >= q.ty0 && d.floorTy < q.ty0 + q.th);
+        const reach = (id?: number) => (id !== undefined && this.framed.has(id) ? 12 : 34);
+        this.drawJoint({ l: x - reach(from?.piece.id), r: x + reach(d.other.id), t: top - 15, b: d.floorTy * tile + 27 }, false);
+      }
       else if (d.sealed) {
         const side = d.dir === 'R' ? 1 : -1;
         this.drawJoint({ l: x + (side > 0 ? -40 : -4), r: x + (side > 0 ? 4 : 40), t: top - 12, b: d.floorTy * tile + 19 }, false, true);

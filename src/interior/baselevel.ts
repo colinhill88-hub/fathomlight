@@ -25,6 +25,7 @@ import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY } from '../world/terrain';
 import { destroyTree } from '../scene/destroyTree';
 import { PaintedDomes } from './paintedDome';
+import { PAINTED_KINDS, PAINTED_ROOMS, PaintedShells } from './paintedRoom';
 import { acquire, release } from './roomArt';
 
 /**
@@ -438,12 +439,17 @@ export class BaseHooks implements InteriorHooks {
   private readonly roomFixtures = new Graphics();
   /** The painted Habitat Dome (A5-01d), for every dome here; null leaves the drawn one. */
   private readonly painted: PaintedDomes | null = null;
+  /** The painted one-story rooms (paintedRoom.ts: the Lab). */
+  private readonly shells: PaintedShells | null = null;
   private readonly paintedRooms: Room[] = [];
-  get shellBack(): Container | undefined { return this.painted?.back; }
+  private readonly paintedBack: Container | null = null;
+  get shellBack(): Container | undefined { return this.paintedBack ?? undefined; }
   get shellFront(): Container | undefined { return this.painted?.front; }
   /** A painted room brings its own walls, decks and ladder, so its tiles aren't drawn. */
   tileHidden(tx: number, ty: number): boolean {
-    return this.paintedRooms.some((r) => tx >= r.tx0 && tx < r.tx0 + r.tw && ty >= r.ty0 && ty < r.ty0 + r.th);
+    const r = this.paintedRooms.find((q) => tx >= q.tx0 && tx < q.tx0 + q.tw && ty >= q.ty0 && ty < q.ty0 + q.th);
+    // The dome's painting has its ladder; a one-story room's ladder is still the drawn one, over its painting.
+    return !!r && (r.kind === 'dome' || this.level.map[ty][tx] !== 'H');
   }
   get oceanBackdrop(): Container | undefined { return this.ocean?.root; }
 
@@ -499,7 +505,8 @@ export class BaseHooks implements InteriorHooks {
     // The painting needs the live sea behind its windows, and flat rooms (not ?base3d=on).
     // Art that isn't ready yet leaves this visit drawn, rather than swapping under Kestrel's feet.
     const domes = level.rooms.filter((q) => q.kind === 'dome');
-    const paint = ctx.modularHousing && this.surroundSource && !this.rooms3d && domes.length ? acquire('dome') : undefined;
+    const paintable = !!ctx.modularHousing && !!this.surroundSource && !this.rooms3d;
+    const paint = paintable && domes.length ? acquire('dome') : undefined;
     if (paint) {
       this.painted = new PaintedDomes(paint);
       for (const r of domes) {
@@ -509,7 +516,24 @@ export class BaseHooks implements InteriorHooks {
         this.painted.add(r.piece.id, r.tx0 * T, r.ty0 * T, { openLeft: open(r.tx0), openRight: open(r.tx0 + r.tw - 1), covered });
       }
     }
-    if (ctx.modularHousing) this.housingHull = new HousingHull(level, ctx.layout, T, new Set(this.paintedRooms.map((r) => r.piece.id)));
+    for (const kind of PAINTED_KINDS) {
+      const rooms = level.rooms.filter((q) => q.kind === kind);
+      const art = paintable && rooms.length ? acquire(kind) : undefined;
+      if (!art) continue;
+      this.shells ??= new PaintedShells();
+      this.shells.hold(kind);
+      for (const r of rooms) {
+        this.paintedRooms.push(r);
+        const open = (tx: number) => level.doors.some((d) => d.tx === tx && d.floorTy === r.ty0 + r.th - 1 && !d.sealed);
+        this.shells.add(kind, art, r.piece.id, r.tx0 * T, r.ty0 * T, { left: open(r.tx0), right: open(r.tx0 + r.tw - 1) });
+      }
+    }
+    if (this.paintedRooms.length) {
+      this.paintedBack = new Container({ label: 'painted rooms' });
+      for (const layer of [this.painted?.back, this.shells?.view]) if (layer) this.paintedBack.addChild(layer);
+    }
+    if (ctx.modularHousing) this.housingHull = new HousingHull(level, ctx.layout, T, new Set(this.paintedRooms.map((r) => r.piece.id)),
+      new Set(this.paintedRooms.filter((r) => r.kind !== 'dome').map((r) => r.piece.id)));
     const habitat = level.rooms.find((r) => r.kind === 'tank' || r.kind === 'gtank');
     const dock = level.rooms.find((r) => r.kind === 'dock');
     this.routeLookDown = this.seabedSightline(habitat ?? dock ?? level.rooms[0]);
@@ -703,11 +727,14 @@ export class BaseHooks implements InteriorHooks {
       this.painted.destroy();
       release('dome');
     }
+    this.shells?.destroy();
+    this.paintedBack?.destroy();
     for (const c of [this.extraLit, this.extraEm, this.extraGlow]) destroyTree(c);
   }
   private syncClock = 0;
   tick(dt: number, time: number, x0: number, x1: number): void {
     this.painted?.update((id) => this.powered(id));
+    this.shells?.update((id) => this.powered(id));
     if (this.detached) return;
     this.syncClock -= dt;
     if (this.syncClock <= 0) {
@@ -1006,7 +1033,8 @@ export class BaseHooks implements InteriorHooks {
       const z = (l as Light & { zone?: number }).zone;
       return z === undefined || this.powered(z);
     });
-    return this.painted ? on.concat(this.painted.lights((id) => this.powered(id))) : on;
+    const off = (id: number) => this.powered(id);
+    return on.concat(this.painted?.lights(off) ?? [], this.shells?.lights(off) ?? []);
   }
 
   /** Is this point behind a painted room's front bars (paintedDome.ts)? */
@@ -1331,7 +1359,10 @@ export class BaseHooks implements InteriorHooks {
     // every other one mirrored; otherwise bevelled, riveted charcoal plates (prefers wall_bulkhead).
     const painted = getPropArt().interior[`wall_${wallFamily(r.kind)}`];
     const shelled = this.paintedRooms.includes(r);
-    if (shelled) {
+    if (shelled && r.kind !== 'dome') {
+      // A one-story painting is this room's walls, floor and equipment; its own lamps give the light.
+      for (const [x, y, style] of PAINTED_ROOMS[r.kind as keyof typeof PAINTED_ROOMS].lamps) addLamp(r.tx0 * T + x, r.ty0 * T + y, id, style);
+    } else if (shelled) {
       // The painted layers are this room's walls, floors and ladder. The upper deck keeps its light
       // without a fitting (it is all windows); the lower one lights the painting's two ceiling lamps.
       for (let c = 0; c < r.w; c++) addLamp((r.tx0 + c * CW + 5.5) * T, b.oy + 16, id, 'bare');
@@ -1400,7 +1431,7 @@ export class BaseHooks implements InteriorHooks {
 
     const bot = b.bottom;
     // (Colin, Nov 29, 2026: the painted walls have their own windows, so the drawn ones go.)
-    if (this.ctx.panorama && this.ocean && !painted && (r.kind === 'lab' || r.kind === 'workshop')) {
+    if (this.ctx.panorama && this.ocean && !painted && !shelled && (r.kind === 'lab' || r.kind === 'workshop')) {
       const glass = { x: b.ox + 24, y: b.oy + 22, w: b.ow - 48, h: bot - b.oy - 110 };
       drawHabitatFrame(g, glass, 9);
       this.ocean.add('panorama', glass);
@@ -2309,6 +2340,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'lab': {
+        if (shelled) break; // the bench and its instruments are in the painting
         const fixtures = this.ctx.panorama ? this.roomFixtures : g;
         const labBenchTex = getPropArt().interior.lab_bench;
         if (labBenchTex) {
@@ -3107,14 +3139,17 @@ export class BaseHooks implements InteriorHooks {
         if (run && stroke > 0.94) de.circle(px, bot - 34, 10).fill({ color: 0xffd080, alpha: 0.72 });
       } else if (r.kind === 'lab' && on) {
         const busy = c.stationBusy(id);
-        for (let i = 0; i < 5; i++) d.ellipse(b.cx, bot - 70 - i * 12, 50 - i * 8, 6).stroke({ color: COL.lime, width: 1.5, alpha: busy ? 0.5 : 0.2 });
+        // Over the painting the rings show only while something is being decoded.
+        const shelled = this.paintedRooms.includes(r);
+        for (let i = 0; i < (shelled && !busy ? 0 : 5); i++) d.ellipse(b.cx, bot - 70 - i * 12, 50 - i * 8, 6).stroke({ color: COL.lime, width: 1.5, alpha: busy ? 0.5 : 0.2 });
         if (busy) {
           // Live sweeping brass instrument needle & warm decoding beacon on the lab bench.
           const scanY = bot - 66 - ((time * 24) % 48);
           d.moveTo(b.cx - 34, scanY).lineTo(b.cx + 34, scanY).stroke({ color: 0xe2f498, width: 1.4, alpha: 0.55 });
-          de.circle(b.cx + 42, bot - 58, 3.2).fill({ color: 0xffc860, alpha: 0.6 + 0.4 * Math.sin(time * 7) });
+          const [bx, by] = shelled ? PAINTED_ROOMS.lab.beacon : [202, 142];
+          de.circle(r.tx0 * T + bx, r.ty0 * T + by, 3.2).fill({ color: 0xffc860, alpha: 0.6 + 0.4 * Math.sin(time * 7) });
         }
-        if (!getPropArt().interior.lab_bench) {
+        if (!shelled && !getPropArt().interior.lab_bench) {
           for (const x of [b.ox + 20, b.ox + b.ow - 80]) {
             d.rect(x, b.oy + 50, 60, 40).fill({ color: 0x5a8a1e, alpha: 0.5 });
             if (busy) d.rect(x + 4, b.oy + 54 + ((time * 30) % 32), 52, 3).fill({ color: COL.lime, alpha: 0.8 });

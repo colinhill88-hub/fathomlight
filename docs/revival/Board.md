@@ -31,7 +31,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-01d](#a5-01d-painted-habitat-dome) | Painted Earth Habitat Dome interior | Claude | Accepted |
 | [A5-01d.1](#a5-01d1-dome-polish-and-painted-room-textures) | Dome polish and on-demand painted textures | Claude | Accepted |
 | [A5-02c](#a5-02c-painted-exterior-connections) | Painted Earth exterior connections | Claude | Accepted |
-| [A5-02c.1](#a5-02c-painted-exterior-connections) | Flush blocked caps and painted placement ghost | Claude | Ready for review |
+| [A5-02c.1](#a5-02c-painted-exterior-connections) | Flush blocked caps and painted placement ghost | Claude | Accepted |
+| [A5-03c](#a5-03c-painted-laboratory) | Painted Earth Laboratory interior and one-story room workflow | Claude | Ready for review |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -124,7 +125,7 @@ Accepted by Colin with A5-01d. P10d to P10f are marked Integrated above: they me
 
 ## A5-02c painted exterior connections
 
-Colin approved the designs. Committed with A5-02c.1 on `codex/mobile-revival`. Not merged.
+Accepted by Colin with A5-02c.1. Committed on `codex/mobile-revival`. Not merged.
 
 - Eight painted sprites (`art/collars`) replace Earth's code-drawn collars: joined horizontal and vertical, sealed left, right, top and bottom, and construction horizontal and vertical. `world/basegfx.ts` `paintedCollar` places them; a joined pair draws one.
 - Sizes: 4 px a unit. Joins are 40 × 84 units (160 × 336 px) and 84 × 40. Flanges are 76 units (the drawn one was 78). Caps are wider than the joins (176–190 px on the short side) so the wheel and dome fit; they stand 16 units past a side port and 26 past a top or bottom one (the drawn cap: 9).
@@ -132,6 +133,17 @@ Colin approved the designs. Committed with A5-02c.1 on `codex/mobile-revival`. N
 - One change in behaviour: an open port on a frame still being welded shows no cap until the weld finishes. A joined port on a frame shows the construction art.
 - Fallback: without the art (`?art=procedural`) the drawn collars return, in the world and the ghost. The build-mode ghost (A5-02c.1) shows a painted join where it would meet a neighbour and a cap where it wouldn't. Europa, rooms, rules and saves are unchanged.
 - Checks on Node 22.24: typecheck, build, all ten `scripts/test-*.mjs`. Headless Chrome on `vite preview`, disposable saves, 1280×720 and emulated 844×390 touch: both orientations, all caps, KD-1 welding to completion, Remove in Build. A5-02c.1 checked at 1280×720: blocked caps before and after, valid and invalid ghost, the fallback; typecheck, build and all ten scripts again. Not verified: a physical phone, the ghost by touch. Local evidence: `local-evidence/A5-02c/report.md`.
+
+## A5-03c painted Laboratory
+
+Committed on `codex/mobile-revival`, not merged.
+
+- The approved painting is the Lab's walls, floor, bench and hull, in one layer behind Kestrel (`interior/paintedRoom.ts`). The drawn bench, wall and casing are not drawn under it. The two portholes are cut clear onto the live ocean.
+- Unchanged: tiles, walking, the Use the Lab spot, decoding, power rules and saves. Left and right doorways and the drawn ladder upward work as before. The joints into a Lab stop short on its side so its painted doors show.
+- Decoding shows the lime rings and the plotter beacon; idle, the painting is left alone. Without power it is tinted dark, lit only through the portholes.
+- Texture: one 1038×606 image for every Lab, about 3.2 MiB with mipmaps (1.4 MiB on phones). Loaded near a Lab, freed after 20 s with every Lab over 40 m away. `?art=procedural` keeps the drawn Lab.
+- Another one-story room: trace its spec in `scripts/prep-painted-room.mjs`, run it, add the file to `interior/roomArt.ts` and the printed numbers to `interior/paintedRoom.ts`, then give any live effects of its `baselevel.ts` case painted positions.
+- Checks on Node 22.24: typecheck, build, `scripts/test-progression.mjs`. Headless Chrome on `vite preview`, disposable saves, 1280×720 and emulated 844×390 touch: connected both sides, the ladder, decoding started by real key and touch, no power, the fallback, texture release. Not verified: a physical phone, a lab left and right of another Lab by eye. Local evidence: `local-evidence/A5-03c/`.
 
 ## P10i.1 base transition memory
 

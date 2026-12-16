@@ -119,7 +119,7 @@ export class PaintedDomes {
 
   add(id: number, x: number, y: number, shape: DomeShape): void {
     const back = new Mesh({ geometry: geometry(BACK, shape, false), texture: this.art.back });
-    const front = new Mesh({ geometry: geometry(FRONT, shape, true), texture: this.art.front });
+    const front = new Mesh({ geometry: geometry(FRONT, shape, true), texture: this.art.front! });
     back.position.set(x, y);
     front.position.set(x, y);
     this.back.addChild(back);

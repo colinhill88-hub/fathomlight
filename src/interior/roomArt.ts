@@ -1,22 +1,26 @@
 import { ImageSource, Texture } from 'pixi.js';
 import domeBack from '../art/habitat/dome_back.webp?url&no-inline';
 import domeFront from '../art/habitat/dome_front.webp?url&no-inline';
+import labBack from '../art/rooms/lab.webp?url&no-inline';
 
 /**
  * The painted rooms' textures, held only while they're wanted (A5-01d.1).
  *
- * Each kind of room has one back and one front layer, shared by every room of that kind. They load
+ * Each kind of room has one painted layer behind it (and the dome one in front), shared by every room of that kind. They load
  * when Kestrel comes near (`update`), so they're ready before he reaches a door, and they're let go
  * once he has been well away for a while and no level is drawing them. A level never swaps art in
  * the middle of a visit: whatever is ready when it's built is what it draws (`acquire`).
  *
- * To add a painted room: its two files here, and its meshes beside paintedDome.ts.
+ * To add a painted one-story room: scripts/prep-painted-room.mjs, its file here, and its entry in
+ * paintedRoom.ts.
  */
 const FILES = {
   dome: { back: domeBack, front: domeFront },
+  lab: { back: labBack },
 };
 export type RoomArtKind = keyof typeof FILES;
-export interface RoomLayers { back: Texture; front: Texture }
+export const ROOM_ART_KINDS = Object.keys(FILES) as RoomArtKind[];
+export interface RoomLayers { back: Texture; front?: Texture }
 
 /** How long unused art is kept once nothing is near it, and how long a failed load waits to retry. */
 const KEEP_SECONDS = 20;
@@ -55,13 +59,15 @@ async function load(kind: RoomArtKind, e: Entry): Promise<void> {
   e.loading = true;
   try {
     const scale = o.small ? 2 / 3 : 1;
-    const [back, front] = await Promise.all([decode(FILES[kind].back, scale), decode(FILES[kind].front, scale)]);
+    const files: { back: string; front?: string } = FILES[kind];
+    const [back, front] = await Promise.all([files.back, files.front].map((url) => url ? decode(url, scale) : undefined));
     // Sources of their own, outside Pixi's global cache, so destroying one really lets it go.
     const texture = (resource: HTMLImageElement | HTMLCanvasElement) =>
       new Texture({ source: new ImageSource({ resource, autoGenerateMipmaps: true }) });
-    e.layers = { back: texture(back), front: texture(front) };
+    e.layers = { back: texture(back!), front: front && texture(front) };
     // One upload a frame, so the two don't add up to a hitch.
     for (const t of [e.layers.back, e.layers.front]) {
+      if (!t) continue;
       await new Promise(requestAnimationFrame);
       if (!t.destroyed) o.upload(t);
     }
@@ -101,7 +107,7 @@ export function update(kind: RoomArtKind, dt: number, near: boolean, far: boolea
   e.idle = far && e.users === 0 ? e.idle + dt : 0;
   if (e.layers && !e.loading && e.idle >= KEEP_SECONDS) {
     e.layers.back.destroy(true);
-    e.layers.front.destroy(true);
+    e.layers.front?.destroy(true);
     e.layers = undefined;
   }
 }
