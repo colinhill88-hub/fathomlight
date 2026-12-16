@@ -21,6 +21,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P09a | Sanctuary clarity, cove reservations and painted terrain | Codex | Integrated |
 | [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Accepted |
 | P10.1 | Permanent trust, treat limits and accurate power feedback | Codex | Integrated |
+| P10c | Starter construction economy and live build checklist | Opus | Accepted with P10c.1 |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -48,6 +49,22 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 - Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
 
 Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P10c and P10c.1 accepted
+
+- Kestrel reconstruction: the first dome is 2 scrap, 2 quartz, 1 fibre (8.5 kg, was 14.5). The first turbine is 1 scrap, 2 copper, 1 fibre (9 kg, was 17.5). The first Sanctuary tank is 2 scrap, 2 quartz, 1 copper, 1 fibre (11.5 kg, was 20.5). That is 29 kg in all, against 52.5. Later copies and all other recipes are unchanged. Build times, the drone and bag capacity are unchanged. `pieceCost` in `game/base.ts` is the single price for cards, the ghost note, missing lists, the checklist and payment. A discounted piece saves `recon` and `paid`. Refunds never exceed the recipe or what was paid. Optional `save.recon` is derived from existing pieces on older saves (a legacy `tank` fills the Sanctuary tank's slot).
+- Live checklist: `firstdive.ts` `rebuildCue` runs after the drone repair and first catch. It shows `Rebuild Kestrel n/3 — piece`, one row of ✓/○ materials (bag and storage) and one hint. The hint is either the nearest live deposit with a direction, `within reach`, `Ready`, or the welding percentage. Any build order works. A piece with a frame is never asked for again. Low air, dropped bag, deposit and first-meal cues are unchanged. Not added: pinning a recipe from Build. The cue already tracks the current essential piece, so a pin would be a second quest system.
+- Starter deposits: `scrap-k0` (−2390), `scrap-k1` (−1060), `quartz-k0` (−560), `fibre-k0` (−200) were appended with their own random stream, so earlier ids, places and draws are unchanged. Counts by distance from the build-grid centre (x −1636), outside the crevice: before, scrap 0 / 1 / 7 within 30 / 30–60 / 60–100 m, quartz 1 / 1 / 2, fibre 0 / 3 / 1, copper 4 / 2 / 2. After, scrap 2 / 1 / 7, quartz 2 / 1 / 2, fibre 1 / 3 / 1, copper unchanged. The whole discounted dome is within 30 m of home. The turbine and tank come from the basin copper and the shelf at 44–66 m. No crevice spot is needed.
+- Checks (initial Node 26.14 run, full suite repeated on Node 22.24): typecheck, build, `test-progression` (now including the new `scripts/test-construction.mjs`), `test-creature-care`, `test-care-economy` and `test-europa` passed.
+- Browser (headless Chrome with a disposable profile, production `vite preview`, trusted CDP keyboard, mouse and touch input). The jar, the scan and the puffcap catch were seeded, and the diver was teleported between deposits. Every pickup was collected by holding C, the drone was repaired by holding C (it took exactly 2 scrap, 1 copper and 1 fibre), Build was opened with B and cards were clicked. After 13 Collect holds and 3 placements, all three pieces welded for real. Result: 12 W made and 3 W drawn, then the cue hands over to `Dome airlock`. Each payment matched the card exactly. 844×390 touch emulation: the checklist is 270×54 px at the top, overlapping no buttons. Not verified: an unseeded uninterrupted route (P10g), real swim travel times, and a physical iPhone.
+- P10c.1 (Codex review fixes):
+  - Reach: `within reach` now uses `COLLECT_REACH` 72 and `inCollectReach` from the new `game/reach.ts`, which `pickups.ts` collects with too. Previously it said this below 100.
+  - Direction: `materialHint` names the dominant axis: east or west, above or below, or both when diagonal. A deposit 120 units east now reads `5 m east`.
+  - Welding: indoors and outdoors both show `Drone welding · N%` with the real step. Indoors adds that waiting inside is safe.
+  - Numbering: the title is now `Rebuild Kestrel · Step N of 3 — piece`, where N is that piece's fixed number. While welding it is the first unfinished step in order.
+  - Power: this can happen legitimately. Placement always joins a collar, but dismantling the corridor or junction that joined the turbine leaves a finished dome and tank unpowered, and older saves can already be like that. It now shows `No power reaches the …` with a join-it-to-a-turbine step, indoors and out, before any deposit cue. Power mechanics are unchanged.
+  - Checks on Node 22.24: typecheck, build, `test-construction` (new P10c.1 block) and `test-progression` passed.
+  - Not re-checked in a browser.
 
 ## P10 and P10.1
 

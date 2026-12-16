@@ -383,6 +383,51 @@ body.touch #btn-scan {
   opacity: 1;
 }
 
+/* P10c: the construction checklist reuses the cue's panel: a title, one row of materials, one hint. */
+#first-cue.list {
+  padding: 6px 12px;
+  line-height: 1.3;
+}
+#first-cue.list b {
+  display: block;
+  font-weight: 600;
+}
+#first-cue .cue-items {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 12px;
+  color: #e8dcc0;
+  font-size: 13px;
+}
+#first-cue .cue-items .got {
+  color: #d8e6a0;
+}
+#first-cue .cue-line {
+  display: block;
+  font-size: 12px;
+  opacity: 0.85;
+}
+#first-cue[data-state='ready'] .cue-line,
+#first-cue[data-state='welding'] .cue-line {
+  color: #d8e6a0;
+  opacity: 1;
+}
+@media (max-height: 480px) {
+  #first-cue.list {
+    top: calc(var(--safe-top, 0px) + 52px);
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  #first-cue .cue-items {
+    font-size: 11px;
+    gap: 0 9px;
+  }
+  #first-cue .cue-line {
+    font-size: 11px;
+  }
+}
+
 body.building #first-cue,
 body.caring #first-cue {
   display: none;
@@ -1150,6 +1195,15 @@ body.building #log-btn {
   font-size: 11px;
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
+}
+
+/* P10c: the one-time Kestrel reconstruction price. */
+.piece-card .recon {
+  display: block;
+  font-size: 10px;
+  line-height: 1.2;
+  color: #d8e6a0;
+  white-space: nowrap;
 }
 
 /* ---- Milestone 4: creatures ---- */

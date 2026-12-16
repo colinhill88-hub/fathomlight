@@ -5,6 +5,7 @@ import { WhorlArt } from './whorl';
 import { MATERIALS, MaterialId, ReefMaterial, regrowSeconds, SaveData, DroppedBag } from '../game/state';
 import type { PointLight } from './scenery';
 import { getPropArt, type PickupArtKey } from '../art/propArt';
+import { COLLECT_REACH, inCollectReach } from '../game/reach';
 
 /**
  * Things the diver collects:
@@ -18,8 +19,10 @@ import { getPropArt, type PickupArtKey } from '../art/propArt';
  * Every pickup has a fixed place, so the world is the same on every play.
  */
 
-const rand = mulberry32(WORLD_SEED ^ 0x9e11);
-const R = (a: number, b: number) => a + rand() * (b - a);
+const worldRand = mulberry32(WORLD_SEED ^ 0x9e11);
+const starterRand = mulberry32(WORLD_SEED ^ 0x5c10);
+let rand = worldRand;
+const R =(a: number, b: number) => a + rand() * (b - a);
 
 /** The first solid y at x, searching down from `from`. */
 function surfaceAt(x: number, from = 0): number {
@@ -32,6 +35,8 @@ interface Spot {
   kind: ReefMaterial | 'tank' | 'whorl' | KitFind;
   x: number;
   y: number;
+  /** P10c starter deposits: drawn from their own random stream so the world's draws stay put. */
+  starter?: true;
 }
 
 /** Kit found out in the world (Colin, before milestone 11): the specimen jar and the hip thrusters. */
@@ -116,6 +121,11 @@ const SPOTS: Spot[] = (() => {
   // KD-1's cargo cradle (Colin, after milestone 12): a Kestrel survey crate's drone cradle, lost in the
   // kelp forest between the wreckage the tinker crabs pick at (12160) and the moss at 12880.
   s.push({ id: 'kit-carrier', kind: 'carrier', x: 12500, y: surfaceAt(12500) - 7 });
+  // P10c: Kestrel debris around the build basin, so the first dome and turbine can be gathered near home
+  // (before, the nearest scrap was 49 m east and fibre 44 m). Appended last, with their own random stream
+  // (see the constructor), so earlier ids, places and draws stay the same.
+  for (const [id, kind, x] of [['scrap-k0', 'scrap', -2390], ['scrap-k1', 'scrap', -1060], ['quartz-k0', 'quartz', -560], ['fibre-k0', 'fibre', -200]] as const)
+    s.push({ id, kind, x, y: groundY(x) - (kind === 'quartz' ? 3 : 5), starter: true });
   return s;
 })();
 
@@ -321,8 +331,8 @@ export const EFFORT: Record<ReefMaterial, { seconds: number; verb: string }> = {
   bloom: { seconds: 1.8, verb: 'Ease up' },
   ore: { seconds: 3.2, verb: 'Chip off' },
 };
-/** How close the diver's middle must be to reach a material. */
-const REACH = 72;
+/** How close the diver's middle must be to reach a material (shared with the first-dive checklist). */
+const REACH = COLLECT_REACH;
 /** Faster than this and the diver cannot work (no collecting while swimming past). */
 const STILL_SPEED = 70;
 
@@ -385,6 +395,7 @@ export class Pickups {
       return null;
     };
     for (const spot of SPOTS) {
+      rand = spot.starter ? starterRand : worldRand;
       let view = new Graphics();
       const painted = spot.kind === 'whorl' ? null : paintedPickup(spot.kind);
       if (spot.kind === 'whorl') {
@@ -429,6 +440,7 @@ export class Pickups {
         this.lights.push(l);
       }
     }
+    rand = worldRand;
     if (propArt.kestrel.satchel) {
       this.bagView.ellipse(0, 6, 13, 3.2).fill({ color: 0x071214, alpha: 0.34 });
       const spr = new Sprite(propArt.kestrel.satchel);
@@ -564,7 +576,7 @@ export class Pickups {
           }
           if (l) l.intensity = 0;
         }
-      } else if (dist < bestD) {
+      } else if (inCollectReach(dx, dy, spot.x, spot.y, bestD)) {
         bestD = dist;
         best = it;
       }

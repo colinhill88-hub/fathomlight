@@ -15,7 +15,12 @@ import {
   isDone,
   isStoreKind,
   isTankKind,
-  pay,
+  buyPiece,
+  missingFor,
+  pieceCost,
+  costKg,
+  RECON_NOTE,
+  releasePiece,
   PIECE_ORDER,
   PIECES,
   PieceKind,
@@ -580,26 +585,27 @@ export class BuildMode {
       this.deps.toast(NO_DRONE, 'warn');
       return;
     }
-    if (!canAfford(g.kind, save.bag, save.stored)) {
+    // P10c: one price for preview and payment; a discount is spent now and the frame remembers what it cost.
+    const bought = buyPiece(save, g.kind);
+    if (!bought) {
       this.deps.toast(`Not enough materials for a ${PIECES[g.kind].name.toLowerCase()}`, 'warn');
       return;
     }
-    pay(g.kind, save.bag, save.stored);
     const id = save.nextPieceId++;
     // Placed as a frame: the build drone welds it together over time.
-    const placed: Placed = { id, kind: g.kind, gx: g.gx, gy: g.gy, rot: g.rot, progress: 0 };
+    const placed: Placed = { id, kind: g.kind, gx: g.gx, gy: g.gy, rot: g.rot, progress: 0, ...bought };
     layout.set([...layout.pieces, placed]);
     save.pieces = layout.pieces;
     const def = PIECES[g.kind];
     const queued = layout.frames().length;
     this.deps.toast(
-      `Frame placed: ${def.name.toLowerCase()}. The drone will weld it (about ${def.buildTime} s)${queued > 1 ? `, after ${queued - 1} other frame${queued > 2 ? 's' : ''}` : ''}. You can swim off meanwhile.`,
+      `Frame placed: ${def.name.toLowerCase()}${bought.recon ? ' (Kestrel reconstruction parts)' : ''}. The drone will weld it (about ${def.buildTime} s)${queued > 1 ? `, after ${queued - 1} other frame${queued > 2 ? 's' : ''}` : ''}. You can swim off meanwhile.`,
       'big',
     );
     this.deps.changed([id]);
     this.deps.refreshInventory();
     // Keep the same piece in hand for the next one, if there is enough for it.
-    if (canAfford(g.kind, save.bag, save.stored)) this.snapToBest(this.ghostCentre(g));
+    if (canAfford(pieceCost(g.kind, save).cost, save.bag, save.stored)) this.snapToBest(this.ghostCentre(g));
     else this.ghost = null;
     this.refresh();
   }
@@ -698,8 +704,9 @@ export class BuildMode {
     layout.set(layout.pieces.filter((q) => q.id !== p.id));
     save.pieces = layout.pieces;
     // Everything comes back: into storage while there is room (so the dive
-    // bag does not suddenly weigh a tonne), the rest carried.
-    this.refund(PIECES[p.kind].cost);
+    // bag does not suddenly weigh a tonne), the rest carried. Only what was paid
+    // (P10c); an unwelded reconstruction frame gives its discount back too.
+    this.refund(releasePiece(save, p));
     // If a storage pod went, what no longer fits is handed back to carry.
     const cap = this.deps.capacity();
     let over = MATERIAL_ORDER.reduce((a, k) => a + save.stored[k], 0) - cap;
@@ -1785,14 +1792,16 @@ export class BuildMode {
       // Milestone 7 part 2: pieces with a blueprint only show once the Lab has decoded it.
       card.hidden = !!def.blueprint && !save.blueprints.includes(def.blueprint);
       card.classList.toggle('tab-off', this.tab !== 'all' && TAB_OF[kind] !== this.tab);
-      const afford = canAfford(kind, save.bag, save.stored);
-      const cost = MATERIAL_ORDER.filter((k) => def.cost[k])
+      const price = pieceCost(kind, save);
+      const afford = canAfford(price.cost, save.bag, save.stored);
+      const cost = MATERIAL_ORDER.filter((k) => price.cost[k])
         .map((k) => {
-          const need = def.cost[k]!;
+          const need = price.cost[k]!;
           return `<span class="cost ${have[k] >= need ? '' : 'short'}">${MATERIAL_ICONS[k]}${have[k]}/${need}</span>`;
         })
         .join('');
-      const html = `${PIECE_ICONS[kind]}<div><b>${def.name}</b><div class="costs">${cost}<span class="time">${def.buildTime} s</span></div></div>`;
+      const recon = price.recon ? `<small class="recon" title="${RECON_NOTE}">Kestrel parts · was ${costKg(def.cost)} kg</small>` : '';
+      const html = `${PIECE_ICONS[kind]}<div><b>${def.name}</b><div class="costs">${cost}<span class="time">${def.buildTime} s</span></div>${recon}</div>`;
       if (card.innerHTML !== html) card.innerHTML = html;
       card.classList.toggle('short', !afford);
       card.setAttribute('aria-pressed', String(this.ghost?.kind === kind));
@@ -1818,8 +1827,8 @@ export class BuildMode {
         : linkProblem(save, layout, link.kind, linkFrom, linkTo) ??
           (MATERIAL_ORDER.some((k) => have[k] < (linkCost[k] ?? 0)) ? `Need more ${MATERIAL_ORDER.filter((k) => have[k] < (linkCost[k] ?? 0)).map((k) => MATERIALS[k].plural.toLowerCase()).join(' and ')}` : null);
     } else this.reason = g ? (drone ? layout.check(g) : 'Needs the build drone first (lost by the survey sled wreck)') : null;
-    if (g && !this.reason && !canAfford(g.kind, save.bag, save.stored)) {
-      const missing = MATERIAL_ORDER.filter((k) => (PIECES[g.kind].cost[k] ?? 0) > have[k]).map((k) => MATERIALS[k].plural.toLowerCase());
+    if (g && !this.reason && !canAfford(pieceCost(g.kind, save).cost, save.bag, save.stored)) {
+      const missing = missingFor(pieceCost(g.kind, save).cost, save.bag, save.stored).map((k) => MATERIALS[k].plural.toLowerCase());
       this.reason = `Need more ${missing.join(' and ')}`;
     }
     const sel = this.selected;
@@ -1925,6 +1934,7 @@ export class BuildMode {
         text = `<b>${PIECES[g.kind].name}</b> · ${joins.join(' · ') || 'First piece'}
           <span class="${p.make && p.margin >= 0 && !p.idle ? 'ok' : 'why'}">After welding · ${p.idle ? 'Turbine limit reached · ' : ''}${balance}</span>`;
       }
+      if (pieceCost(g.kind, save).recon) text += `<span class="ok">${RECON_NOTE}</span>`;
       if (this.reason) text += `<span class="why">${this.reason}</span>`;
       else text += '<span class="rate">✓ Place frame</span>';
     } else if (this.selectedLine !== null) {

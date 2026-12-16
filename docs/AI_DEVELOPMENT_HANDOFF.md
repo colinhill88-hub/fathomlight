@@ -14,7 +14,8 @@ Use this page for navigation. Search for the symbol or file you need. Paths belo
 | Where are input and discovery handled? | `input.ts`, `controls/bindings.ts`, `game/scanner.ts` | `world/pickups.ts` and `world/wildlife.ts` |
 | What persists between devices? | `game/state.ts` functions `loadSave`, `importSave`, `restoreBackup` | `ui/menu.ts` method `openCode`. Transfers use a code or file. |
 | Why is a station idle? | `game/base.ts` class `BaseLayout` and `placementPower`, `game/factory.ts` | `ui/build.ts`, `ui/station.ts` |
-| What guides the first rescue? | `game/firstdive.ts` derives the cue from the save | `main.ts` deposit, `scene/sanctuaryView.ts` welcome, `game/creatures.ts` first meal |
+| What guides the first rescue? | `game/firstdive.ts` derives the cue from the save, including the live construction checklist (`rebuildCue`, `materialHint`, `powerCue`); collect reach lives in `game/reach.ts`, shared with `world/pickups.ts` | `main.ts` deposit and `#first-cue` rendering, `scene/sanctuaryView.ts` welcome, `game/creatures.ts` first meal |
+| What does a base piece cost? | `game/base.ts` functions `pieceCost` (the only price, with the one-time Kestrel reconstruction discount), `buyPiece`, `releasePiece`, `refundOf` | `ui/build.ts` `place` and `removePiece`; `scripts/test-construction.mjs` |
 | What drives the Sanctuary? | `game/creatures.ts` functions `tickCare`, `comfortTarget` | `scene/sanctuaryView.ts`, `ui/care.ts` |
 | What does feeding cost and do? | `game/creatures.ts` functions `dropFood` (flakes and treats, paid before any effect), `handFeed`, `careExplain` | `scripts/test-care-economy.mjs`; Sanctuary food particles are visual only |
 | How does Earth progression unlock travel? | `game/gear.ts`, `game/sub.ts`, `game/signals.ts` | `game/petrel.ts` and `ui/petrelPanel.ts` |
