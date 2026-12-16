@@ -2,6 +2,7 @@ import { Application, BlurFilter, Container, Rectangle, type Renderer } from 'pi
 import { Critter } from '../actors/critters';
 import type { SpeciesId } from '../game/state';
 import { SIZE_SCALE, type Traits } from '../game/traits';
+import { destroyTree } from '../scene/destroyTree';
 
 /*
  * Phase 20: portraits of creatures for the collection book, creature cards and
@@ -110,6 +111,8 @@ function draw(renderer: Renderer, species: SpeciesId, stage: 'young' | 'grown' |
   frame.addChild(host);
   const canvas = renderer.extract.canvas({ target: frame, frame: new Rectangle(0, 0, W, H), resolution: 2 }) as HTMLCanvasElement;
   const url = canvas.toDataURL('image/png');
-  frame.destroy({ children: true });
+  // Critter.destroy frees its 3D model's atlas cell too; destroying the frame alone kept it (P10i.1).
+  critter.destroy();
+  destroyTree(frame);
   return url;
 }

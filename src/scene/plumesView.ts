@@ -7,6 +7,7 @@ import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
 import { canvasTexture, softGlow } from './softLight';
 import { floorY, HEARTH, PLUME_ERUPT, PLUME_PERIOD, PLUMES, plumeEruption } from '../world/europaTerrain';
+import { destroyTree } from './destroyTree';
 
 /** A continuous plume that fans out, drifts sideways and fades into the water or sky. */
 function jetTexture(aboveIce: boolean): Texture {
@@ -132,7 +133,7 @@ export class PlumesView {
 
   /** The landing beacon: a brass buoy with a lamp mast, floating in the crater. */
   private drawBeacon(): void {
-    for (const c of this.beacon.removeChildren()) c.destroy({ children: true });
+    for (const c of this.beacon.removeChildren()) destroyTree(c);
     const tex = this.art?.beacon;
     if (tex) {
       const sp = new Sprite(tex);

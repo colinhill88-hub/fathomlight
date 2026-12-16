@@ -23,6 +23,7 @@ import { HousingHull } from './housingHull';
 import type { OceanRegistration, OceanSource } from './oceanCapture';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY } from '../world/terrain';
+import { destroyTree } from '../scene/destroyTree';
 
 /**
  * The walkable base (after the Corvina on foot, Colin's choices): everything
@@ -627,7 +628,7 @@ export class BaseHooks implements InteriorHooks {
         // Painted farm_trough planters already depict lush kelp & foliage; skip the procedural zigzag ribbons.
         const old = this.crops.get(r.piece.id);
         if (old) {
-          old.plants.forEach((p) => p.destroy({ children: true }));
+          old.plants.forEach((p) => destroyTree(p));
           this.crops.delete(r.piece.id);
         }
         continue;
@@ -636,7 +637,7 @@ export class BaseHooks implements InteriorHooks {
       const plant: PlantId = f.grow === 'fibre' ? 'kelp' : f.grow === 'resin' ? 'bladder' : f.grow;
       let cr = this.crops.get(r.piece.id);
       if (!cr || cr.key !== plant) {
-        cr?.plants.forEach((p) => p.destroy({ children: true }));
+        cr?.plants.forEach((p) => destroyTree(p));
         const b = this.box(r);
         const plants: Container[] = [];
         for (const ty of this.farmTiers(r))
@@ -664,7 +665,9 @@ export class BaseHooks implements InteriorHooks {
     this.detached = true;
     if (dockedSub3dCache?.sprite.parent) dockedSub3dCache.sprite.parent.removeChild(dockedSub3dCache.sprite);
     this.tankLife.destroy();
-    this.roomFixtures.destroy();
+    // destroyTree: destroy() alone would leave its props and their contact shadows parentless, each
+    // holding Pixi render data until the renderer's own GC finds them (P10i.1).
+    destroyTree(this.roomFixtures);
     for (const n of this.nest.values()) n.c.destroy();
     this.nest.clear();
     this.crops.clear();
@@ -672,7 +675,7 @@ export class BaseHooks implements InteriorHooks {
     this.ocean?.root.destroy();
     this.oceanSurround?.destroy();
     this.housingHull?.destroy();
-    for (const c of [this.extraLit, this.extraEm, this.extraGlow]) c.destroy({ children: true });
+    for (const c of [this.extraLit, this.extraEm, this.extraGlow]) destroyTree(c);
   }
   private syncClock = 0;
   tick(dt: number, time: number, x0: number, x1: number): void {
@@ -1100,12 +1103,12 @@ export class BaseHooks implements InteriorHooks {
       this.screens = [];
       this.storageCrates.clear();
       this.roomFixtures.clear();
-      for (const child of this.roomFixtures.removeChildren()) child.destroy();
+      for (const child of this.roomFixtures.removeChildren()) destroyTree(child);
       this.ocean?.clear();
       if (dockedSub3dCache?.sprite.parent === this.habitatForeground) {
         this.habitatForeground.removeChild(dockedSub3dCache.sprite);
       }
-      for (const child of this.habitatForeground.removeChildren()) child.destroy();
+      for (const child of this.habitatForeground.removeChildren()) destroyTree(child);
       if (this.rooms3d && this.ctx.renderer) {
         // In 3D, the rooms' walls are drawn apart, baked and stood back in the hull (earthBase3d.ts).
         const walls = new Graphics();

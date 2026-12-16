@@ -50,6 +50,7 @@ import { drawDecor } from '../world/tankDecor';
 import { happyColour, happyRing } from '../ui/happyRing';
 import { icon } from '../ui/icons';
 import { drawPlant } from '../world/tanklife';
+import { destroyTree } from './destroyTree';
 
 /**
  * Mobile tank zoom (Colin, Nov 26, 2026): on touch screens the tank scene is laid
@@ -609,20 +610,17 @@ export class SanctuaryView {
   }
 
   private clearDynamicNodes(): void {
-    for (const f of this.swimmers) {
-      f.critter.view.destroy({ children: true });
-      f.critter.emissive.destroy({ children: true });
-      f.critter.glow.destroy({ children: true });
-    }
+    // Critter.destroy also frees its 3D model's atlas cell, which would otherwise keep it alive (P10i.1).
+    for (const f of this.swimmers) f.critter.destroy();
     this.swimmers = [];
     for (const d of this.placedDecor) {
-      d.view.destroy({ children: true });
+      destroyTree(d.view);
       d.glow?.destroy();
     }
     this.placedDecor = [];
-    for (const dr of this.drops) dr.spr.destroy({ children: true });
+    for (const dr of this.drops) destroyTree(dr.spr);
     this.drops = [];
-    for (const p of this.plantNodes) p.node.destroy({ children: true });
+    for (const p of this.plantNodes) destroyTree(p.node);
     this.plantNodes = [];
     this.lastSig = '';
   }
@@ -678,11 +676,11 @@ export class SanctuaryView {
     this.seabedBuiltH = h;
     this.wings = this.computeWings();
     this.unlockedMaxU = this.wings.reduce((m, wg) => (wg.unlocked ? Math.max(m, wg.u1) : m), 0.26);
-    this.bgLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.bgLayer.removeChildren().forEach((c) => destroyTree(c));
     this.backdropSprites = [];
-    this.floraBack.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.shelfLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.fgDepthLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.floraBack.removeChildren().forEach((c) => destroyTree(c));
+    this.shelfLayer.removeChildren().forEach((c) => destroyTree(c));
+    this.fgDepthLayer.removeChildren().forEach((c) => destroyTree(c));
     this.kelpStalks = [];
 
     // 1. Deep painted ocean gradient behind the 4 biome watercolor plates (transitions sunlit teal -> deep trench -> pale sanctum).
@@ -969,7 +967,7 @@ export class SanctuaryView {
 
     // 1. Sync placed biome flora clusters: shelter plants cluster in/around the Reef Shelter cove,
     // while open-water plants (kelp, seagrass) frame the sunlit open swimming lane.
-    for (const p of this.plantNodes) p.node.destroy({ children: true });
+    for (const p of this.plantNodes) destroyTree(p.node);
     this.plantNodes = [];
     const plantSpots: Record<PlantId, number[]> = {
       coral: [0.095, 0.145, 0.215],
@@ -995,7 +993,7 @@ export class SanctuaryView {
 
     // 2. Sync painted decorations (preserving drag positions in td.sanctuaryDecor).
     for (const d of this.placedDecor) {
-      d.view.destroy({ children: true });
+      destroyTree(d.view);
       d.glow?.destroy();
     }
     this.placedDecor = [];
@@ -1094,15 +1092,11 @@ export class SanctuaryView {
       sw.critter.emissive.alpha = laneAlpha;
       sw.critter.glow.alpha = crowdGlow * (0.55 + sw.z * 0.45);
     }
-    for (const stale of existing.values()) {
-      stale.critter.view.destroy({ children: true });
-      stale.critter.emissive.destroy({ children: true });
-      stale.critter.glow.destroy({ children: true });
-    }
+    for (const stale of existing.values()) stale.critter.destroy();
     this.swimmers = nextSwimmers;
 
     // 4. Sync clickable sparkling material drops from td.out!
-    for (const dr of this.drops) dr.spr.destroy({ children: true });
+    for (const dr of this.drops) destroyTree(dr.spr);
     this.drops = [];
     const pickups = getPropArt().pickups;
     let dIdx = 0;

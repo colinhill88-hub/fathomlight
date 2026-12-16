@@ -18,6 +18,8 @@ Base pieces are painted too (P10i, Colin): the 3D base renderers for Earth and E
 
 Keep live WebGL contexts at 8 or fewer on every profile, because Android Chrome allows 8. A new 3D layer shares an existing context (the `KestrelRig` and `VehicleRig` pattern) or is created the first time it draws. Off-screen pictures use the game's Pixi renderer.
 
+Tear down Pixi trees with `destroyTree` (`scene/destroyTree.ts`), not `destroy({ children: true })` or a bare `destroy()` on a container with children, and tear down a `Critter` with `Critter.destroy`. Repeated base visits must not grow retained memory after warm-up (P10i.1).
+
 ## One world, two ways to play
 
 PC browser is Colin’s preferred experience. Preserve rich scenery, lighting, sharp text and detailed equipment. Aim for smooth 60 fps or better on the reference PC where practical. On iPhone 16 Pro aim for sustained, evenly paced 30 fps with responsive touch. Faster is welcome. Keep simulation, content, rewards and saves identical. Do not force desktop to use phone quality.

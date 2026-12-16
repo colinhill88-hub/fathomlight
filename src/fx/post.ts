@@ -1,5 +1,6 @@
 import { Geometry, Mesh, RenderTexture, Renderer, Shader, Texture } from 'pixi.js';
 import { FULLSCREEN_VERTEX, GLSL_COMMON, RT_VERTEX } from './shared';
+import { destroyTree } from '../scene/destroyTree';
 
 /**
  * The post stack (graphics session G1).
@@ -482,7 +483,7 @@ export class PostStack {
       // Unbind the pictures first, so freeing them doesn't leave a shader pointing at a destroyed texture.
       const r = m.shader!.resources as Record<string, unknown>;
       for (const k of ['uSrc', 'uBase', 'uLow']) if (k in r) r[k] = Texture.EMPTY.source;
-      m.destroy({ children: true });
+      destroyTree(m);
     }
     for (const l of oldLevels) {
       l.down.destroy(true);

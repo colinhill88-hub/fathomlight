@@ -3,6 +3,7 @@ import { loadEuropaArt } from './art/europaArt';
 import { Application, BlurFilter, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY, getMaxFragmentPrecision, getTestContext } from 'pixi.js';
 import { useSnapRenderer } from './ui/creatureSnap';
 import { isKey, keyName, keysFor, padFor, padName, type Action } from './controls/bindings';
+import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
 import { LodeArt, LODES, LODE_REGROW, LODE_SECONDS, lodeAt, lodeFirst, lodeWait, lodeY, type Lode } from './world/lodes';
@@ -2212,7 +2213,7 @@ async function boot(): Promise<void> {
     snow.build(renderer, preset.particleDensity, cssW, cssH, fx.litSnow ? preset.bokeh : 0);
     if (builtDetail !== preset.detail) {
       if (terrain3d) scenery.view.removeChild(terrain3d.view);
-      scenery.view.destroy({ children: true });
+      destroyTree(scenery.view);
       scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases, frontKelp);
       if (terrain3d) scenery.useTerrain3d(terrain3d.view);
       builtDetail = preset.detail;

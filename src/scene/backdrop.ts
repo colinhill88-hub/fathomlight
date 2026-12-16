@@ -1,6 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import { mulberry32 } from '../rng';
 import { waterColor } from '../fx/shared';
+import { destroyTree } from './destroyTree';
 
 /**
  * Layers of distant rock behind the play area. Far layers move less than
@@ -50,7 +51,7 @@ export class Backdrop {
   private layers: Layer[] = [];
 
   build(layerCount: number): void {
-    this.view.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.view.removeChildren().forEach((c) => destroyTree(c));
     this.layers = [];
     const step = 12;
     for (let i = 0; i < layerCount; i++) {

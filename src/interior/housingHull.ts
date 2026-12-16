@@ -1,6 +1,7 @@
 import { Container, FillGradient, Graphics } from 'pixi.js';
 import { CELL, collarsOf, isDone, type BaseLayout } from '../game/base';
 import type { BaseLevel, Room } from './baselevel';
+import { destroyTree } from '../scene/destroyTree';
 
 const skin = new FillGradient({
   type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 },
@@ -111,7 +112,7 @@ export class HousingHull {
     this.mask.destroy();
     this.shell.destroy();
     this.trim.destroy();
-    this.waterLight.destroy({ children: true });
+    destroyTree(this.waterLight);
   }
 
   private drawModule(room: Room, x: number, y: number, w: number, h: number): void {

@@ -16,6 +16,7 @@ import { EUROPA_TERRAIN3D, Terrain3D } from './terrain3d';
 import { Base3D } from './base3d';
 import { baseLayout } from '../world/baseMesh';
 import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
+import { destroyTree } from './destroyTree';
 
 /**
  * Beyond Earth (Nov 27, 2026): Europa's first biome, "Under the ice", drawn in code.
@@ -656,7 +657,7 @@ export class EuropaScene {
       this.tankSig = sig;
       for (const r of this.tank3d.values()) r.c3.destroy();
       this.tank3d.clear();
-      for (const c of this.tankLife.removeChildren()) c.destroy({ children: true });
+      for (const c of this.tankLife.removeChildren()) destroyTree(c);
       // In front of the tank's glass (the pieces' layer is cleared and rebuilt, so not in it).
       if (!this.tankLife.parent) this.world.addChildAt(this.tankLife, this.world.getChildIndex(this.modules) + 1);
       for (const c of tank?.creatures ?? []) {
@@ -2492,7 +2493,7 @@ export class EuropaScene {
     // (The 3D base's two layers are kept, not destroyed.)
     this.base3dMade?.inner.removeFromParent();
     this.base3dMade?.outer.removeFromParent();
-    for (const c of this.modules.removeChildren()) c.destroy({ children: true });
+    for (const c of this.modules.removeChildren()) destroyTree(c);
     this.baseLights.clear();
     const e = save.europa;
     if (!e) return;

@@ -25,8 +25,9 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P10d](#p10d-inventory-and-interaction-reliability) | Cargo discard, full-bag help, door and drone holds | Claude | Ready for review |
 | [P10e](#p10e-first-rescue) | Protected first rescue and a free first planting | Claude | Ready for review |
 | [P10f](#p10f-gathering-kelp-and-the-dark-shape) | Easier gathering, see-through near kelp, seabed shape | Claude | Ready for review |
-| [P10h](#p10h-indoor-graphics-errors-and-sanctuary-fixes) | Indoor WebGL errors, resident count, Console layout | Claude | Ready for review |
-| [P10i](#p10i-mobile-rendering-efficiency) | Fewer WebGL contexts, Europa 3D terrain and all 3D base pieces off, resource growth explained | Claude | Ready for review |
+| [P10h](#p10h-indoor-graphics-errors-and-sanctuary-fixes) | Indoor WebGL errors, resident count, Console layout | Claude | Accepted |
+| [P10i](#p10i-mobile-rendering-efficiency) | Fewer WebGL contexts, Europa 3D terrain and all 3D base pieces off, resource growth explained | Claude | Accepted |
+| [P10i.1](#p10i1-base-transition-memory) | Base transition memory: free Pixi drawings and 3D atlas cells on teardown | Claude | Accepted |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -96,9 +97,32 @@ Run one owner at a time in the same Pixi checkout. Before switching tools, verif
 - The first-dive cue points at a dropped bag while the rescue is still carried and the base is unfinished.
 - Checks on Node 22.24: typecheck, build, progression (includes `test-first-rescue.mjs`), creature care, care economy, construction, Europa. Headless Chrome on `vite preview`, disposable profiles, 1280×720 and emulated 844×390 touch: seeded base, teleported blackouts, real deposit and Flora taps; the phone walker was placed at the console. Not verified: physical iPhone, gamepad, an unseeded route.
 
+## P10i.1 base transition memory
+
+Accepted by Colin. Committed on `codex/mobile-revival` for the merge of P10h to P10i.1.
+
+- P10i's 2.4 MB a cycle was `performance.memory`, which counts ArrayBuffer storage as well as the JS heap. Measured exactly (`Runtime.getHeapUsage`), the JS heap was already flat after warm-up. Over cycles 10–40 the baseline grew 1.47 MB a cycle on desktop and 1.52 on emulated phone, almost all of it ArrayBuffer storage: Pixi drawing buffers.
+- Cause 1: Pixi 8 frees a Graphics' own drawing (its GraphicsContext) only when `destroy()` is called with no options. Every `destroy({ children: true })` left each child Graphics' context and GPU buffers registered with the renderer, about 58 a cycle. Now `scene/destroyTree.ts` tears trees down child first (55 calls in 20 files).
+- Cause 2: a bare `destroy()` on a container with children detaches them without destroying them. `BaseHooks.detach` did this to `roomFixtures`, orphaning 5 contact shadows a visit, each holding its own render data. Fixed there and in the rebuild loops in `interior.ts` and `baselevel.ts`.
+- Cause 3: Sanctuary swimmers and creature portraits destroyed a Critter's views but not the Critter, so its 3D model kept an atlas cell and a destroyed sprite, 1 a cycle. They now call `Critter.destroy`.
+- Pixi itself (shown in `local-evidence/P10i.1/repro.html`, no game code): render data returned to Pixi's pool keeps its largest buffers. The pool's bytes grow towards each slot's largest drawing, then stop. Left alone: no `node_modules` changes, no patches, no forced GC.
+- After, 40 identical cycles with forced GC at each checkpoint (swim, dome, Sanctuary, Console, Build, Field kit, out):
+
+  | Run | Cycles 10–40 | Cycles 25–40 | Total at 0 → 25 → 40 |
+  |---|---|---|---|
+  | Desktop before | 1.47 MB/cycle | 0.89 | 132.9 → 209.8 → 224.2 MB |
+  | Desktop after | 0.32 | 0.11 (a repeat run: 0.01) | 130.9 → 180.7 → 182.1 MB |
+  | Phone emulation before | 1.52 | 1.09 | 107.4 → 178.5 → 197.0 MB |
+  | Phone emulation after | 0.17 | 0.02 | 106.8 → 151.0 → 150.8 MB |
+
+  JS heap after: 0.00–0.01 MB a cycle. Live GraphicsContexts, Graphics and destroyed containers: 0 a cycle (before: destroyed containers +1).
+- Still retained, all bounded: one destroyed mask Graphics in Pixi's StencilMask pool; the last base's `BaseHooks` (held by `main.ts` until the next visit); the interior render group's pending-update list until the interior next draws; Pixi's pooled render data, as above.
+
+Checks on Node 22.22: typecheck, build and all ten `scripts/test-*.mjs`. Headless Chrome on `vite preview`, disposable profiles, 1280×720 and emulated 844×390 touch. 17 matched base screenshots (Earth and Europa, inside and out) match the P10i build within animation noise. 0 graphics errors. Not tested: a physical phone. Local evidence: `local-evidence/P10i.1/report.md`.
+
 ## P10i mobile rendering efficiency
 
-Uncommitted on `codex/mobile-revival`, on top of 22b05b3 (P10h, pushed, not merged).
+Committed and pushed as 521e066 on `codex/mobile-revival`. Not merged.
 
 - Live WebGL contexts, peak over every scene: desktop 14 → 7, then 5 once the 3D base pieces were retired (below); emulated phone profile (`?mobile=1`, 844×390 touch) 9 → 5. Europa alone: desktop 12 → 6 → 4.
   - All vehicles (KD-1 outside and on Europa, KS-1 outside and docked, the floe ray) share one context and one copy of each model (`actors/vehicle3d.ts` `VehicleRig`, the P10h Kestrel pattern). A model loads the first time its vehicle draws.
@@ -107,7 +131,7 @@ Uncommitted on `codex/mobile-revival`, on top of 22b05b3 (P10h, pushed, not merg
   - Creature portraits draw off screen with the game's renderer instead of a second one (`ui/creatureSnap.ts`).
 - Europa's 3D terrain and 3D backdrop are off by default, as on Earth and on phones. Its painted zone layers, painted seabed tile, brine pools and glyph pillars draw instead. `?scenery3d=on` (or `?terrain3d=on`) brings them back. Collision, creatures, lighting, vehicles, the 3D base and progression are unchanged. Models and code are kept. Needs painting in the Europa art pass: the ice ceiling's face (a flat dark fill), the code-drawn snow band on the ice top over the plume fields, and the ice walls of the plume shafts.
 - Resource growth (P10h's 552 → 650 vertex arrays): bounded. Only the main Pixi renderer changes. It gains about 16 vertex arrays and 32 buffers a cycle and Pixi's garbage collector frees them every 6–7 cycles. Over 32 cycles the main renderer stays between 206 and 261 vertex arrays on both builds; every other context is flat. No leak found, nothing changed.
-- JS heap (found here, not fixed): with a forced GC before each sample it grows about 2.4 MB per transition cycle on both builds (136 → 232 MB over 40 cycles). Destroyed Graphics and their contexts stay referenced, mostly from Pixi's managed-context hash, during base visits (about 70 contexts per dome visit). Not caused by P10i. Needs its own assignment.
+- JS heap (found here, not fixed): with a forced GC before each sample it grows about 2.4 MB per transition cycle on both builds (136 → 232 MB over 40 cycles). Destroyed Graphics and their contexts stay referenced, mostly from Pixi's managed-context hash, during base visits (about 70 contexts per dome visit). Not caused by P10i. Fixed in [P10i.1](#p10i1-base-transition-memory).
 - Kestrel and vehicle copies: about 2 a frame, 0.03–0.04 ms on desktop and up to 0.17 ms with 4× CPU throttling. Frame time is the same with the copies skipped. Not optimized.
 - 3D base pieces retired (added scope, Colin): `sceneryEnabled('base3d')` in `presets.ts` is now opt-in (`?base3d=on`) on every profile, so `EarthBase3D` (Earth outside and the walk-in rooms) and Europa's `Base3D` are never created and the Europa base kit (1.15 MB) is not downloaded. The painted pieces, 2D piers and collars, painted room walls and Colin's painted Europa hulls draw instead; they were already the phone path. Construction, placement previews, connections, collision, power, rooms and saves are untouched (the 3D layer only re-drew finished paintings).
   - Matched A/B on one build (`?base3d=on` vs default), desktop 1280×720, two alternating runs: peak contexts 7 → 4 (phone emulation stays 4); 13–35 fewer textures and 90–180 fewer buffers per scene; main-thread time 1–3 ms a frame lower in Earth rooms and the Europa hab, the same outside. 0 graphics errors.
