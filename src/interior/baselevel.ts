@@ -439,7 +439,7 @@ export class BaseHooks implements InteriorHooks {
   private readonly roomFixtures = new Graphics();
   /** The painted Habitat Dome (A5-01d), for every dome here; null leaves the drawn one. */
   private readonly painted: PaintedDomes | null = null;
-  /** The painted one-story rooms (paintedRoom.ts: the Lab). */
+  /** The painted one-story rooms (paintedRoom.ts: the Lab, Filter pump and Workshop). */
   private readonly shells: PaintedShells | null = null;
   private readonly paintedRooms: Room[] = [];
   private readonly paintedBack: Container | null = null;
@@ -2103,6 +2103,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'filter': {
+        if (shelled) break; // the vessels and pump are in the painting
         const filterVatTex = getPropArt().interior.filter_vat;
         if (filterVatTex) {
           for (const cx of [b.ox + 68, b.ox + b.ow - 68]) {
@@ -2373,6 +2374,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'workshop': {
+        if (shelled) break; // the benches and tools are in the painting
         const fixtures = this.ctx.panorama ? this.roomFixtures : g;
         const wsBenchTex = getPropArt().interior.workshop_bench;
         if (wsBenchTex) {
@@ -2985,6 +2987,14 @@ export class BaseHooks implements InteriorHooks {
         }
       } else if (r.kind === 'tank' || r.kind === 'gtank') {
         this.drawTank(r, d, de, time, on);
+      } else if (r.kind === 'filter' && on && this.paintedRooms.includes(r)) {
+        // Bubbles rise through the painted vessels, and the panel's lamp stays lit.
+        const spec = PAINTED_ROOMS.filter;
+        for (const [vx, top, bed] of spec.vessels) for (let i = 0; i < 6; i++) {
+          const by = bed - ((time * 30 + i * 17) % (bed - top));
+          d.circle(r.tx0 * T + vx - 12 + ((i * 9) % 24), r.ty0 * T + by, 1.7).fill({ color: 0xf4fff0, alpha: 0.75 });
+        }
+        de.circle(r.tx0 * T + spec.gauge[0], r.ty0 * T + spec.gauge[1], 2.2).fill({ color: COL.lime, alpha: 0.65 + 0.25 * Math.sin(time * 3) });
       } else if (r.kind === 'filter' && on) {
         const hasVat = !!getPropArt().interior.filter_vat;
         for (const cx of [b.ox + 68, b.ox + b.ow - 68]) {
@@ -3157,11 +3167,12 @@ export class BaseHooks implements InteriorHooks {
         }
       } else if (r.kind === 'workshop') {
         const busy = on && c.stationBusy(id);
-        if (getPropArt().interior.workshop_bench) {
+        const shelled = this.paintedRooms.includes(r);
+        if (shelled || getPropArt().interior.workshop_bench) {
           // Cohesive live VFX on the painted workbench: warm acetylene torch flame & welding sparks while building.
           if (busy) {
-            const tx = b.cx + 38;
-            const ty = bot - 66;
+            const tx = shelled ? r.tx0 * T + PAINTED_ROOMS.workshop.spark[0] : b.cx + 38;
+            const ty = shelled ? r.ty0 * T + PAINTED_ROOMS.workshop.spark[1] : bot - 66;
             const flick = 0.72 + 0.28 * Math.sin(time * 27);
             de.circle(tx, ty, 5.5 * flick).fill({ color: 0xffd070, alpha: 0.75 });
             de.circle(tx, ty, 2.8 * flick).fill({ color: 0xfff8dc, alpha: 0.95 });

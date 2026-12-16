@@ -30,6 +30,35 @@ const ROOMS = {
     /** Master points the runtime needs in room units: lamps, then one sea light per window. */
     points: { ceilingLamp: [683, 318], deskLamp: [540, 512], windowLeft: [310, 474], windowRight: [1046, 475], plotter: [915, 578] },
   },
+  filter: {
+    cells: 1,
+    hull: [61, 1274],
+    walk: 785,
+    rise: 3.5,
+    outline: [
+      'M160 149 L1160 149 Q1200 152 1226 176 Q1250 200 1262 232 Q1272 265 1273 315 L1273 793 Q1272 815 1260 827 Q1245 842 1205 843'
+      + ' L120 843 Q90 843 76 829 Q63 815 62 793 L62 322 Q63 265 77 224 Q92 188 122 164 Q140 150 160 149 Z',
+      'M63 445 Q52 447 49 462 L49 575 Q52 590 63 592 Z',
+      'M1272 437 Q1290 445 1293 462 L1293 575 Q1290 590 1272 592 Z',
+    ],
+    windows: [[672, 371, 35]],
+    points: { ceilingLamp: [671, 268], window: [672, 371], gaugeLamp: [710, 501], leftTop: [407, 440], leftBed: [407, 590], rightTop: [940, 440], rightBed: [940, 590] },
+  },
+  workshop: {
+    cells: 2,
+    hull: [98, 1687],
+    walk: 568,
+    /** Lower than the others: it keeps this wide painting's sideways stretch to 7%. */
+    rise: 2.65,
+    outline: [
+      'M262 70 L1540 71 Q1582 77 1611 100 Q1641 126 1659 163 Q1678 205 1684 262 L1686 540 Q1686 575 1670 598 Q1650 618 1620 620'
+      + ' L170 621 Q135 618 118 602 Q99 580 98 540 L99 254 Q102 215 112 186 Q126 152 152 128 Q180 98 205 83 Q232 70 262 70 Z',
+      'M100 278 Q82 280 73 303 Q66 325 66 355 Q66 395 72 412 Q82 433 100 436 Z',
+      'M1685 278 Q1704 280 1712 303 Q1722 325 1722 355 Q1722 400 1716 420 Q1705 436 1685 438 Z',
+    ],
+    windows: [[555, 305, 32], [1216, 305, 32]],
+    points: { ceilingLamp: [910, 185], leftLamp: [772, 285], rightLamp: [1015, 283], windowLeft: [555, 305], windowRight: [1216, 305], spark: [900, 412] },
+  },
 };
 
 /** Output pixels per room unit (phones take two thirds of this: src/interior/roomArt.ts). */

@@ -3,7 +3,7 @@ import { release, type RoomLayers } from './roomArt';
 import type { Light } from '../fx/lighting';
 
 /**
- * Painted one-story rooms (A5-03c: the Lab). One painting per kind, behind everything in the room:
+ * Painted one-story rooms (A5-03c: the Lab; A5-03d: the Filter pump and Workshop). One painting per kind, behind everything in the room:
  * walls, equipment, floor and hull in one layer, its windows clear so the live ocean shows through.
  * Nothing in a one-story room passes in front of Kestrel, so there is no front layer. Render only:
  * tiles, ladders, doors and interaction spots are unchanged.
@@ -14,7 +14,7 @@ import type { Light } from '../fx/lighting';
  */
 export const PAINTED_ROOMS = {
   lab: {
-    left: -13, top: 18, width: 346, height: 202,
+    cells: 1, left: -13, top: 18, width: 346, height: 202,
     /** The ceiling lamp and the desk lamp: 'bare' only casts light ('glow' would draw a bar over the painted lamp). */
     lamps: [[166, 65, 'bare'], [128, 121, 'bare']],
     /** Sea light through the two portholes when there is no power. */
@@ -22,11 +22,27 @@ export const PAINTED_ROOMS = {
     /** The plotter's printing slot, where the decoding beacon blinks. */
     beacon: [228, 139],
   },
+  filter: {
+    cells: 1, left: -4, top: 18, width: 330, height: 199,
+    lamps: [[161, 52, 'bare']],
+    sea: [[161, 82]],
+    /** Each glass vessel's water: its middle, surface and filter bed, where the bubbles rise. */
+    vessels: [[91, 101, 144], [232, 101, 144]],
+    /** The control panel's right-hand lamp. */
+    gauge: [171, 119],
+  },
+  workshop: {
+    cells: 2, left: -13, top: 12, width: 668, height: 208,
+    lamps: [[327, 55, 'bare'], [271, 93, 'bare'], [369, 92, 'bare']],
+    sea: [[184, 101], [450, 101]],
+    /** Where the work on the bench is welded. */
+    spark: [323, 141],
+  },
 } as const;
 export type PaintedKind = keyof typeof PAINTED_ROOMS;
 export const PAINTED_KINDS = Object.keys(PAINTED_ROOMS) as PaintedKind[];
 
-const ROOM_W = 320;
+const CELL_W = 320;
 /** As paintedDome.ts: held back a little under the lamps, and cooler and darker without power. */
 const POWERED = 0xd2ccc4;
 const UNPOWERED = 0x93a4bd;
@@ -44,6 +60,7 @@ export class PaintedShells {
 
   add(kind: PaintedKind, art: RoomLayers, id: number, x: number, y: number, open: { left: boolean; right: boolean }): void {
     const spec = PAINTED_ROOMS[kind];
+    const roomW = CELL_W * spec.cells;
     const source = art.back.source;
     const px = source.pixelWidth / spec.width;
     const sprites: Sprite[] = [];
@@ -57,9 +74,9 @@ export class PaintedShells {
       sprites.push(s);
       this.view.addChild(s);
     };
-    slice(0, ROOM_W);
+    slice(0, roomW);
     if (!open.left) slice(spec.left, 0);
-    if (!open.right) slice(ROOM_W, spec.left + spec.width);
+    if (!open.right) slice(roomW, spec.left + spec.width);
     const sea = spec.sea.map(([lx, ly]): Light => ({ x: x + lx, y: y + ly, radius: 230, intensity: 0.55, color: [0.5, 0.82, 0.95] }));
     this.rooms.push({ id, sprites, sea });
   }

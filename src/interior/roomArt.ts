@@ -2,6 +2,8 @@ import { ImageSource, Texture } from 'pixi.js';
 import domeBack from '../art/habitat/dome_back.webp?url&no-inline';
 import domeFront from '../art/habitat/dome_front.webp?url&no-inline';
 import labBack from '../art/rooms/lab.webp?url&no-inline';
+import filterBack from '../art/rooms/filter.webp?url&no-inline';
+import workshopBack from '../art/rooms/workshop.webp?url&no-inline';
 
 /**
  * The painted rooms' textures, held only while they're wanted (A5-01d.1).
@@ -17,6 +19,8 @@ import labBack from '../art/rooms/lab.webp?url&no-inline';
 const FILES = {
   dome: { back: domeBack, front: domeFront },
   lab: { back: labBack },
+  filter: { back: filterBack },
+  workshop: { back: workshopBack },
 };
 export type RoomArtKind = keyof typeof FILES;
 export const ROOM_ART_KINDS = Object.keys(FILES) as RoomArtKind[];
