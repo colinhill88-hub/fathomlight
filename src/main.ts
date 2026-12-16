@@ -287,7 +287,7 @@ import { CreatureCard } from './ui/creatureCard';
 import { HatchReveal } from './ui/hatchReveal';
 import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
 import { firstDiveCue } from './game/firstdive';
-import { finishFirstMeal, keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
+import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
@@ -899,7 +899,7 @@ async function boot(): Promise<void> {
       sanctuary.setConsoleOpen(false);
       document.body.classList.remove('sanctuary-open');
     },
-  });
+  }, { sand: shallowsSeabed ?? undefined, rock: forestOutcrop });
   app.stage.addChild(sanctuary.view);
   // After milestone 8 part 2: dry interiors on foot, drawn over the (hidden) world.
   const interior = new Interior(renderer, paintedFace, paintedSuit?.walker, worldArt, redesigned, compact, livingBases, fidelity);
@@ -1190,8 +1190,8 @@ async function boot(): Promise<void> {
     refreshInventory: () => hud.refreshInventory(),
     persist: () => persist(),
     // Milestone 9: tending happens indoors too, so effects go to both views of the tank.
+    // Only called after a paid feed (dropFood / careForAll), which already ends the welcome meal.
     fedFx: (id) => {
-      finishFirstMeal(save);
       tankLife.feed(id);
       baseHooks?.tankLife.feed(id);
       if (sanctuary.active) sanctuary.sync();
@@ -2073,6 +2073,22 @@ async function boot(): Promise<void> {
   cueEl.id = 'first-cue';
   cueEl.setAttribute('role', 'status');
   document.body.appendChild(cueEl);
+  let cueHtml = '';
+  const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  /** P10c: the nearest loose material of a kind still lying out, for the checklist's hint. */
+  const nearestMaterial = (k: MaterialId) => {
+    let best: { x: number; y: number } | null = null;
+    let bd = Infinity;
+    for (const m of pickups.materials()) {
+      if (m.kind !== k) continue;
+      const d = Math.hypot(m.x - diver.x, m.y - diver.y);
+      if (d < bd) {
+        bd = d;
+        best = m;
+      }
+    }
+    return best;
+  };
   let hintTimer = 0;
 
   // ---- Saving ----
@@ -3069,10 +3085,21 @@ async function boot(): Promise<void> {
       const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open && !voyage.active &&
         !onEuropa && (!interior.active || inside === 'base') && !peek && !save.sub?.aboard &&
         blackout === 0 && !input.suspended && !sanctuary.active && !care.active && !build.active && !hud.reading;
-      const cue = show ? firstDiveCue(save, diver.x, interior.active, diver.y, livingBases) : null;
-      const text = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
-      if (cueEl.textContent !== text) cueEl.textContent = text;
+      const cue = show ? firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial) : null;
+      const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
+      // P10c: the construction goal shows its live material checklist.
+      const html = !cue?.title
+        ? escapeHtml(line)
+        : `<b>${escapeHtml(cue.title)}</b>${cue.items?.length ? `<span class="cue-items">${cue.items
+            .map((i) => `<span class="${i.have >= i.need ? 'got' : 'need'}">${i.have >= i.need ? '✓' : '○'} ${escapeHtml(i.label)} ${Math.min(i.have, i.need)}/${i.need}</span>`)
+            .join('')}</span>` : ''}<span class="cue-line">${escapeHtml(line)}</span>`;
+      if (cueHtml !== html) {
+        cueHtml = html;
+        cueEl.innerHTML = html;
+      }
       cueEl.classList.toggle('on', !!cue);
+      cueEl.classList.toggle('list', !!cue?.title);
+      cueEl.dataset.state = cue?.state ?? '';
     }
     // The title screen, pause menu, and claymation intro hold the world still.
     if (menus.paused || introHoldingWorld || fieldKit.open || exchangePanel.open || voyage.active) {

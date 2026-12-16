@@ -80,11 +80,16 @@ Implement and verify in this pass. Use the relevant Fieldwork route. Return the 
 Fathomlight PixiJS / P10 / Reward personal care and reliable automation
 Work in the Pixi revival checkout. Follow AGENTS.md and docs/revival/Start.md. Preserve existing edits, saves and bindings. PC browser is primary. Target playable 30 fps on iPhone 16 Pro. No deployment.
 
-Start with src/game/creatures.ts tickCare, src/game/factory.ts, src/ui/care.ts.
+Start with src/game/creatures.ts (feedTank, eatTreat, tickCare), src/scene/sanctuaryView.ts (food drop and consumption), src/game/factory.ts and src/ui/care.ts.
+
+First close the food exploit. After onboarding, tapping the water can spawn edible flakes even when feedTank rejects payment. Trace the console, water tap, special treats, free first hand-feed and automation. Give each action one explicit cost and effect. Prevent duplicate nutrition from a tank-wide grant plus particle bites. Reject unpaid actions before spawning edible food, granting comfort or playing success effects. Preserve intended free actions and cooldowns. Show the cost or failure reason and a useful recovery step.
+
+Preserve P09a framing, painted scenery, controls and existing saves. Use existing painted sprites and motion for new feedback. No code-drawn tank assets. Keep art production separate from this task.
 Connect hand feeding or lure play to a visible bond response. Show hunger, water and stalled growth through behavior and one clear explanation. Let powered automation cover essentials while personal care adds affection. Keep breeding, traits, dormancy and revival recoverable.
 
 Acceptance
 Compare a hand-fed juvenile, an automated tank and an interrupted supply. Trace food, filtration, growth, bond, a hatch and recovery. Test scarcity and a long expedition using reproducible simulated time. No offline punishment.
+Add regression tests for zero fibre after onboarding, exact payment, a full tank, eggs only, treat cooldown, the free first meal across reload, and loss and restoration of power and feed supply. Assert inventory and resident deltas. Verify failed and successful water taps in a disposable browser profile, including a narrow landscape layout. Report measured results separately from physical phone testing.
 
 Implement and verify in this pass. Use the relevant Fieldwork route. Return the result, evidence and any unverified point briefly. No separate planning response.
 ```

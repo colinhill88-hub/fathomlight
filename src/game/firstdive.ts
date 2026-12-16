@@ -1,12 +1,126 @@
-import { GRID_BASE, GRID_X0, GRID_X1, isDone, isTankKind, pieceRect } from './base';
-import type { SaveData } from './state';
+import { available, BaseLayout, GRID_BASE, GRID_X0, GRID_X1, isDone, isTankKind, pieceCost, pieceRect, type PieceKind } from './base';
+import { inCollectReach } from './reach';
+import { MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
 
 export const JAR_SPOT = { x: 2770 };
 export const DRONE_SPOT = { x: 4540 };
+/** One line of the live construction checklist (P10c). */
+export interface CueItem {
+  id: MaterialId;
+  label: string;
+  have: number;
+  need: number;
+}
 export interface FirstDiveCue {
   id: 'jar' | 'drone' | 'catch' | 'home' | 'bag' | 'deposit' | 'care' | 'air';
   text: string;
   dir: -1 | 0 | 1;
+  /** P10c: the construction goal ("Rebuild Kestrel 1/3 — Habitat dome") and its live material checklist. */
+  title?: string;
+  items?: CueItem[];
+  state?: 'gather' | 'ready' | 'welding' | 'power';
+}
+/** Where the nearest loose material of a kind lies (the live pickups), for a checklist hint. */
+export type FindMaterial = (k: MaterialId) => { x: number; y: number } | null;
+
+/** P10c: the three essential structures, in the order the guide asks for them. */
+const ESSENTIALS: { kind: PieceKind; name: string; is: (k: PieceKind) => boolean }[] = [
+  { kind: 'dome', name: 'Habitat dome', is: (k) => k === 'dome' },
+  { kind: 'turbine', name: 'Current turbine', is: (k) => k === 'turbine' || k === 'thermal' || k === 'lantern' },
+  { kind: 'gtank', name: 'Sanctuary tank', is: isTankKind },
+];
+const WHERE: Partial<Record<MaterialId, string>> = {
+  scrap: 'rusted wreckage on the sand',
+  copper: 'green nodules half buried in sand',
+  quartz: 'pale crystal on reef rock',
+  fibre: 'golden kelp holdfasts',
+};
+
+
+/**
+ * P10c: the live construction goal after the first catch. Steps are judged from the save, so any build
+ * order works: a step with a frame is never asked for again, it shows as welding instead.
+ */
+/** P10c.1: each essential keeps its own number, whatever order it is built in. */
+const stepTitle = (i: number) => `Rebuild Kestrel · Step ${i + 1} of 3 — ${ESSENTIALS[i].name}`;
+
+/**
+ * Which way a deposit lies from the diver: horizontal distance for a mostly sideways deposit, above or
+ * below only when the vertical part dominates, both when it is diagonal. Reach is the collecting rule.
+ */
+export function materialHint(dx: number, dy: number): { text: string; dir: -1 | 0 | 1 } {
+  if (inCollectReach(0, 0, dx, dy)) return { text: 'within reach: hold Collect', dir: 0 };
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const side = dx > 0 ? 'east' : 'west';
+  const vert = dy > 0 ? 'below' : 'above';
+  const m = (d: number) => Math.max(5, Math.round(d / 375) * 5);
+  if (ay < ax * 0.5) return { text: `${m(ax)} m ${side}`, dir: dx > 0 ? 1 : -1 };
+  if (ax < ay * 0.5) return { text: `${m(ay)} m ${vert} you`, dir: 0 };
+  return { text: `${m(Math.hypot(ax, ay))} m ${side}, ${vert} you`, dir: dx > 0 ? 1 : -1 };
+}
+
+type Step = (typeof ESSENTIALS)[number] & { done: boolean; frame?: SaveData['pieces'][number] };
+function essentialSteps(save: SaveData): Step[] {
+  return ESSENTIALS.map((s) => {
+    const mine = save.pieces.filter((p) => s.is(p.kind));
+    return { ...s, done: mine.some(isDone), frame: mine.find((p) => !isDone(p)) };
+  });
+}
+
+/** P10c.1: the drone's current job among the essentials, for the outdoor and indoor cues alike. */
+function weldingCue(steps: Step[], inside: boolean): FirstDiveCue | null {
+  const i = steps.findIndex((s) => s.frame);
+  if (i < 0) return null;
+  const pct = Math.floor((steps[i].frame!.progress ?? 0) * 100);
+  const wait = inside ? 'You can wait safely inside; the drone carries on.' : 'Refill your air while you wait.';
+  return { id: 'home', dir: 0, state: 'welding', title: stepTitle(i), text: `Drone welding · ${pct}%. ${wait}` };
+}
+
+/**
+ * P10c.1: a finished dome and tank still need power before the first resident moves in. Placement always
+ * joins a collar, but dismantling a link piece (or an older save) can leave them cut off.
+ */
+function powerCue(save: SaveData, inside: boolean): FirstDiveCue | null {
+  const layout = new BaseLayout(save.pieces);
+  const live = (is: (k: PieceKind) => boolean) => save.pieces.some((p) => is(p.kind) && isDone(p) && layout.powered.has(p.id));
+  const cut = [!live((k) => k === 'dome') && 'dome', !live(isTankKind) && 'Sanctuary tank'].filter(Boolean);
+  if (!cut.length) return null;
+  const what = cut.join(' and ');
+  const fix = 'Open Build and join it to a turbine through collars.';
+  return { id: 'home', dir: 0, state: 'power', title: stepTitle(1), text: inside ? `No power reaches the ${what}. Head outside, then: ${fix}` : `No power reaches the ${what}. ${fix}` };
+}
+
+function rebuildCue(save: SaveData, x: number, y: number, find?: FindMaterial): FirstDiveCue | null {
+  const steps = essentialSteps(save);
+  if (steps.every((s) => s.done)) return powerCue(save, false);
+  const away = x <= GRID_X0 - 260 || x >= GRID_X1 + 260 || y >= GRID_BASE + 120;
+  const next = steps.find((s) => !s.done && !s.frame);
+  if (!next) return weldingCue(steps, false);
+  const n = steps.indexOf(next) + 1;
+  const title = stepTitle(n - 1);
+  const have = available(save.bag, save.stored);
+  const cost = pieceCost(next.kind, save).cost;
+  const items = MATERIAL_ORDER.filter((k) => cost[k]).map((k) => ({ id: k, label: MATERIALS[k].name, have: have[k], need: cost[k]! }));
+  const welding = steps.find((s) => s.frame);
+  const also = welding ? ` · ${welding.name.toLowerCase()} welding` : '';
+  const short = items.find((i) => i.have < i.need);
+  if (short) {
+    const at = find?.(short.id);
+    const name = MATERIALS[short.id].name;
+    const where = WHERE[short.id] ?? 'out on the reef';
+    const hint = at ? materialHint(at.x - x, at.y - y) : null;
+    const text = !hint ? `${name}: ${where}${also}`
+      : hint.dir === 0 && hint.text.startsWith('within') ? `${name} ${hint.text}${also}`
+      : `${name}: ${where} · ${hint.text}${also}`;
+    return { id: 'home', dir: hint?.dir ?? 0, state: 'gather', title, items, text };
+  }
+  if (away) {
+    const c = toward('home', (GRID_X0 + GRID_X1) / 2 - x, 'Ready · Kestrel build site', '');
+    return { ...c, state: 'ready', title, items };
+  }
+  const where = next.kind === 'dome' ? 'Open Build at Kestrel and place it.' : `Open Build and join it to the ${n === 2 ? 'dome' : 'base'}.`;
+  return { id: 'home', dir: 0, state: 'ready', title, items, text: `Ready · ${where}${also}` };
 }
 
 function toward(id: FirstDiveCue['id'], dx: number, title: string, nearby: string, radius = 400): FirstDiveCue {
@@ -16,7 +130,7 @@ function toward(id: FirstDiveCue['id'], dx: number, title: string, nearby: strin
 }
 
 /** No quest counter. Re-evaluate after building out of order, a rescue or a reload. */
-export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, livingBases = true): FirstDiveCue | null {
+export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, livingBases = true, find?: FindMaterial): FirstDiveCue | null {
   const say = (id: FirstDiveCue['id'], text: string): FirstDiveCue => ({ id, text, dir: 0 });
   if (save.creatures.length > 1) return null;
   const meal = save.tips.includes('first-meal-pending');
@@ -28,9 +142,14 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
   }
   if (inside) {
     if (!held) return null;
-    return save.pieces.some(p => isTankKind(p.kind) && isDone(p))
-      ? say('deposit', livingBases ? 'Hold Collect at the Habitat Console, then choose “Put it in the tank”.' : 'Walk to the tank and hold Collect to settle your catch.')
-      : say('home', 'Head outside to finish building a creature tank.');
+    if (save.pieces.some(p => isTankKind(p.kind) && isDone(p))) {
+      // P10c.1: an unpowered dome or tank is fixed outside before the deposit.
+      const power = powerCue(save, true);
+      if (power) return power;
+      return say('deposit', livingBases ? 'Hold Collect at the Habitat Console, then choose “Put it in the tank”.' : 'Walk to the tank and hold Collect to settle your catch.');
+    }
+    // P10c.1: indoors too, show the weld in progress and its percentage.
+    return weldingCue(essentialSteps(save), true) ?? say('home', 'Head outside to finish building a creature tank.');
   }
   if (held && save.oxygen < 20) return say('air', 'Low air! Refill at the surface to keep your catch safe.');
   if (save.dropped && !held) return toward('bag', save.dropped.x - x, 'Dropped bag', 'Swim into the blinking amber bag on the seabed.');
@@ -45,17 +164,8 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
     return say('catch', known ? `Hold Collect beside a young ${known} to bring it home.` : 'Scan a puffcap or dapple ray, then hold Collect beside a young one.');
   }
   const dome = save.pieces.find(p => p.kind === 'dome' && isDone(p));
-  const tank = save.pieces.find(p => isTankKind(p.kind) && isDone(p));
-  if (!dome || !tank) {
-    const name = !dome ? 'dome' : 'creature tank';
-    if (save.pieces.some(p => !dome ? p.kind === 'dome' : isTankKind(p.kind)))
-      return say('home', `The drone is building your ${name}. Refill your air while you wait.`);
-    if (x <= GRID_X0 - 260 || x >= GRID_X1 + 260 || y >= GRID_BASE + 120)
-      return toward('home', (GRID_X0 + GRID_X1) / 2 - x, 'Kestrel build site', 'Swim up to the Kestrel build site.');
-    if (dome && !save.pieces.some(p => p.kind === 'turbine' || p.kind === 'thermal' || p.kind === 'lantern'))
-      return say('home', 'Connect a current turbine for power, then add a creature tank.');
-    return say('home', !dome ? 'Open Build at Kestrel and place a dome.' : 'Open Build and connect a creature tank to the dome.');
-  }
+  const rebuild = rebuildCue(save, x, y, find);
+  if (rebuild || !dome) return rebuild ?? say('home', 'Open Build at Kestrel and place a dome.');
   const r = pieceRect(dome);
   return toward('deposit', r.x + r.w / 2 - x, 'Dome airlock', 'Hold Collect at the dome airlock, then walk to the tank.', 200);
 }

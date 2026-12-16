@@ -1,4 +1,5 @@
-import { Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Container, MeshSimple, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
+import { loadNursery, paintNursery, paintVista, type Nursery } from '../art/nursery';
 import { Critter } from '../actors/critters';
 import type { WorldArt } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
@@ -7,20 +8,29 @@ import {
   breedMinutes,
   breedPairInTank,
   chosenPair,
+  comfortTarget,
+  COMFORT_HAPPY,
   contentment,
   hatcheries,
   SPECIES_ORDER,
   creatureName,
   creaturesIn,
   decorSlots,
-  eatTreat,
+  careExplain,
+  dropFood,
+  FOOD_LABEL,
+  type FoodKind,
+  type TreatResult,
   glassDirt,
+  handFeedWait,
+  BOND_PER_FEED,
   KNOWS_KESTREL,
   playWait,
   playWith,
   sparkleTank,
   treatWait,
-  feedTank,
+  treatRecipients,
+  vigour,
   gatherAllIntoSanctuary,
   handFeed,
   PLANTS,
@@ -57,6 +67,17 @@ export function tankZoom(cssW: number, cssH: number, touch: boolean): number {
 }
 
 /**
+ * Adaptive Sanctuary framing (P09): start close on the first resident and its surroundings,
+ * then widen smoothly as the collection grows until crowded tanks show the full Grand Sanctuary.
+ */
+export function sanctuaryTargetScale(residentCount: number, touch: boolean): number {
+  const maxClose = touch ? 2.15 : 1.85;
+  if (residentCount <= 1) return maxClose;
+  const t = Math.min(1, (residentCount - 1) / 13);
+  return maxClose + (1 - maxClose) * Math.pow(t, 0.72);
+}
+
+/**
  * Grand Sanctuary Tank (Colin, Nov 25, 2026):
  * A full-screen, ocean-fidelity living aquarium rendered with PixiJS painted
  * backdrops, sculpted biome seabed, swaying painted kelp & reef flora,
@@ -80,6 +101,10 @@ export interface SanctuaryHooks {
   onClose(): void;
 }
 
+type SwimmerBehavior = 'shelter' | 'open' | 'curious' | 'feeding' | 'play' | 'roaming' | 'foraging' | 'gasping';
+/** P10: below this a need shows in how a creature swims (hungry: foraging the sand; dirty water: gulping at the surface). */
+const NEED_SHOWS_BELOW = 0.45;
+
 interface SwimFish {
   data: CreatureData;
   critter: Critter;
@@ -94,9 +119,15 @@ interface SwimFish {
   phase: number;
   notice: number;
   feeding: number;
+  behavior: SwimmerBehavior;
+  restTimer: number;
+  greetCooldown: number;
+  stuckTime: number;
+  lastCheckX: number;
+  lastCheckY: number;
 }
 
-type TreatKind = 'flakes' | 'growth' | 'shimmer' | 'mineral';
+type TreatKind = FoodKind;
 
 interface FoodFlake {
   x: number;
@@ -107,10 +138,15 @@ interface FoodFlake {
   size: number;
   wob: number;
   kind: TreatKind;
+  /** P10: a treat morsel meant for one creature (its effect was applied when it was paid for). */
+  for?: number;
+  res?: TreatResult;
 }
 
 /** Seconds a creature must chase close behind the lure before it counts as play. */
 const PLAY_TIME = 2.2;
+/** How many residents the Reef Shelter cove holds at once before others wait outside. */
+const SHELTER_ROOM = 6;
 
 interface AlgaePatch {
   x: number;
@@ -186,11 +222,16 @@ interface CourtshipDance {
 
 export class SanctuaryView {
   readonly view = new Container();
+  private readonly worldContainer = new Container();
+  private nursery?: Nursery;
+  private loadingNursery = false;
+  private blades: ReturnType<typeof paintNursery> = [];
   private readonly bgLayer = new Container();
-  private readonly midDepthLayer = new Graphics();
+  private readonly midDepthLayer = new Container();
   private readonly rayLayer = new Graphics();
   private readonly floraBack = new Container();
-  private readonly seabedG = new Graphics();
+  private readonly seabed = new Container();
+  private readonly shelterArt = new Container();
   private readonly shelfLayer = new Container();
   private readonly decorLayer = new Container();
   private readonly dropLayer = new Container();
@@ -198,6 +239,7 @@ export class SanctuaryView {
   private readonly fishEmissive = new Container();
   private readonly fishGlow = new Container();
   private readonly fgDepthLayer = new Container();
+  private veils: FillGradient[] = [];
   private readonly veilLayer = new Graphics();
   private readonly fxLayer = new Graphics();
   private readonly vignetteLayer = new Graphics();
@@ -216,6 +258,19 @@ export class SanctuaryView {
   private cssH = 720;
   /** Screen pixels per tank pixel (below 1 on touch screens; see TANK_VIRTUAL_H). */
   private zoom = 1;
+  private isTouch = false;
+  /** Adaptive Sanctuary camera zoom & focus inside the virtual tank coordinate space. */
+  private camScale = 1;
+  private camX = 640;
+  private camY = 360;
+  private camTargetScale = 1;
+  private camTargetX = 640;
+  private camTargetY = 360;
+  private camAnchorX = 240;
+  private camAnchorY = 380;
+  private camAnchoredForId: number | null = null;
+  private unlockedMaxU = 0.26;
+  private inspClock = 0;
   private screenW = 0;
   private screenH = 0;
   private time = 0;
@@ -233,6 +288,8 @@ export class SanctuaryView {
   private kelpStalks: { spr: Sprite; baseX: number; baseY: number; phase: number; amp: number }[] = [];
   private plantNodes: { node: Container; phase: number }[] = [];
   private foods: FoodFlake[] = [];
+  /** P10: the last water tap's outcome, for automated checks. */
+  private lastDrop: { ok: boolean; kind?: FoodKind; reason?: string } | null = null;
   private pops: SparklePop[] = [];
   /** Kestrel's lure (the Play tool): where it hangs, how fast it moves, and each creature's chase so far. */
   private lure = { x: 0, y: 0, speed: 0, on: false };
@@ -257,17 +314,19 @@ export class SanctuaryView {
   constructor(
     private readonly worldArt: WorldArt | undefined,
     private readonly hooks: SanctuaryHooks,
+    private readonly terrain: { sand?: Texture; rock?: Texture },
   ) {
     this.view.visible = false;
     // 'screen' blend saturates softly instead of clipping to harsh white-out flashes when 35+ glowing creatures overlap!
     this.fishGlow.blendMode = 'screen';
     this.fishGlow.alpha = 0.45;
-    this.view.addChild(
+    this.worldContainer.addChild(
       this.bgLayer,
       this.midDepthLayer,
       this.rayLayer,
       this.floraBack,
-      this.seabedG,
+      this.seabed,
+      this.shelterArt,
       this.shelfLayer,
       this.decorLayer,
       this.dropLayer,
@@ -277,8 +336,8 @@ export class SanctuaryView {
       this.fgDepthLayer,
       this.veilLayer,
       this.fxLayer,
-      this.vignetteLayer,
     );
+    this.view.addChild(this.worldContainer, this.vignetteLayer);
 
     // Sleek brass-and-glass full-screen HUD overlay.
     this.hudEl = document.createElement('div');
@@ -352,13 +411,25 @@ export class SanctuaryView {
     this.chase.clear();
     this.lure.on = false;
     this.seedAlgae();
+    if (!this.nursery && !this.loadingNursery) {
+      this.loadingNursery = true;
+      void loadNursery().then(art => {
+        this.nursery = art;
+        this.seabedBuiltW = 0;
+      }).catch(err => console.warn('Using original Sanctuary paintings', err))
+        .finally(() => { this.loadingNursery = false; });
+    }
     this.view.visible = true;
+    // Discard only notifications queued before entering the tank.
+    document.querySelectorAll('#toasts .toast').forEach(el => el.remove());
     this.hudEl.hidden = false;
     this.inspectorEl.hidden = true;
     this.trayEl.hidden = true;
     this.syncToolbar();
     this.buildEnvironment(cssW, cssH);
     this.syncTankContents(true);
+    this.camAnchoredForId = null;
+    this.updateCamera(0, true);
     this.refreshHud();
   }
 
@@ -376,6 +447,7 @@ export class SanctuaryView {
   /** Works out the zoom for this screen and sets the tank's virtual size (this.cssW/H). */
   private applyZoom(screenW: number, screenH: number): void {
     const touch = document.body.classList.contains('touch') || !!window.matchMedia?.('(pointer: coarse)').matches;
+    this.isTouch = touch;
     this.screenW = screenW;
     this.screenH = screenH;
     this.zoom = tankZoom(screenW, screenH, touch);
@@ -384,9 +456,140 @@ export class SanctuaryView {
     this.cssH = screenH / this.zoom;
   }
 
-  /** A tap or brush radius given in screen pixels, in tank pixels (keeps fingers' reach the same when zoomed out). */
+  /** Convert CSS client coordinates into virtual tank coordinates, accounting for adaptive camera zoom/pan. */
+  private screenToTank(clientX: number, clientY: number): { x: number; y: number } {
+    const scale = Math.max(1e-4, this.zoom * this.camScale);
+    return {
+      x: this.camX + (clientX - this.screenW * 0.5) / scale,
+      y: this.camY + (clientY - this.screenH * 0.5) / scale,
+    };
+  }
+
+  /** Convert virtual tank coordinates into CSS screen coordinates. */
+  private tankToScreen(x: number, y: number): { x: number; y: number } {
+    const scale = this.zoom * this.camScale;
+    return {
+      x: this.screenW * 0.5 + (x - this.camX) * scale,
+      y: this.screenH * 0.5 + (y - this.camY) * scale,
+    };
+  }
+
+  /** A tap or brush radius given in screen pixels, in tank pixels (keeps fingers' reach the same at every zoom level). */
   private reach(screenPx: number): number {
-    return screenPx / this.zoom;
+    return screenPx / Math.max(1e-4, this.zoom * this.camScale);
+  }
+
+  /** Reef Shelter cove bounds in virtual tank pixels (Sunlit Reef left rock arch). */
+  private shelterBounds(): { x0: number; x1: number; y0: number; y1: number; cx: number; cy: number } {
+    const x0 = this.cssW * 0.055;
+    const x1 = this.cssW * 0.175;
+    const cx = (x0 + x1) * 0.5;
+    const y0 = this.cssH * 0.50;
+    const y1 = Math.max(y0 + 48, this.floorY(cx) - 20);
+    return { x0, x1, y0, y1, cx, cy: (y0 + y1) * 0.52 };
+  }
+
+  /** Sunlit Open Swimming Area bounds in virtual tank pixels (clear lane beside the shelter). */
+  private openBounds(): { x0: number; x1: number; y0: number; y1: number; cx: number; cy: number } {
+    const x0 = this.cssW * 0.19;
+    const x1 = this.cssW * Math.max(0.28, Math.min(0.56, this.unlockedMaxU - 0.03));
+    const y0 = this.cssH * 0.18;
+    const y1 = this.cssH * 0.54;
+    return { x0, x1, y0, y1, cx: (x0 + x1) * 0.5, cy: (y0 + y1) * 0.5 };
+  }
+
+  /** Compute and smoothly apply adaptive camera framing without chasing every turn. */
+  private updateCamera(dt: number, snap = false): void {
+    const w = this.cssW;
+    const h = this.cssH;
+    const activeSwimmers = this.swimmers.filter((s) => s.data.stage !== 'egg');
+    const count = this.swimmers.length;
+    this.camTargetScale = sanctuaryTargetScale(count, this.isTouch);
+    const sc = this.camTargetScale;
+    const halfW = (w * 0.5) / sc;
+    const halfH = (h * 0.5) / sc;
+    const clampX = (v: number) => Math.max(halfW, Math.min(w - halfW, v));
+    const clampY = (v: number) => Math.max(halfH, Math.min(h - halfH, v));
+
+    const welcomeOpen = !this.inspectorEl.hidden && !!this.inspectorEl.querySelector('.sanct-welcome');
+    // When the welcome card sits on the right, nudge the camera center slightly right so the resident stays clearly visible on the left.
+    const welcomeShiftX = welcomeOpen ? Math.min(w * 0.11, halfW * 0.34) : 0;
+
+    if (count === 0) {
+      this.camAnchorX = w * 0.17;
+      this.camAnchorY = h * 0.54;
+      this.camAnchoredForId = null;
+    } else if (count === 1) {
+      const only = activeSwimmers[0] ?? this.swimmers[0];
+      const sp = SPECIES[only.data.species];
+      const pref = sp.habitat === 'shelter' ? this.shelterBounds() : this.openBounds();
+      if (snap || this.camAnchoredForId !== only.data.id) {
+        this.camAnchorX = only.x * 0.6 + pref.cx * 0.4;
+        this.camAnchorY = only.y * 0.5 + pref.cy * 0.5;
+        this.camAnchoredForId = only.data.id;
+      } else {
+        // Wide deadzone (~30% of visible span): never chase individual turns, only drift gently if the resident wanders near an edge.
+        const dzX = halfW * 0.48;
+        const dzY = halfH * 0.46;
+        const dx = only.x - this.camAnchorX;
+        const dy = only.y - this.camAnchorY;
+        const drift = Math.min(1, dt * 0.65);
+        if (Math.abs(dx) > dzX) this.camAnchorX += (dx - Math.sign(dx) * dzX) * drift;
+        if (Math.abs(dy) > dzY) this.camAnchorY += (dy - Math.sign(dy) * dzY) * drift;
+      }
+    } else {
+      // Group framing: anchor on species home-zone centers (stable across turns) blending smoothly to full-tank center.
+      this.camAnchoredForId = null;
+      let sumX = 0;
+      let sumY = 0;
+      for (const s of this.swimmers) {
+        const z = this.homeZone(s.data.species);
+        sumX += w * ((z.x0 + z.x1) * 0.5);
+        sumY += h * ((z.y0 + z.y1) * 0.5);
+      }
+      const meanX = sumX / count;
+      const meanY = sumY / count;
+      const centerBlend = Math.max(0, Math.min(1, (sc - 1) / Math.max(0.01, (this.isTouch ? 2.15 : 1.85) - 1)));
+      this.camAnchorX = w * 0.5 + (meanX - w * 0.5) * centerBlend;
+      this.camAnchorY = h * 0.52 + (meanY - h * 0.52) * centerBlend;
+    }
+
+    this.camTargetX = clampX(this.camAnchorX + welcomeShiftX);
+    this.camTargetY = clampY(this.camAnchorY);
+
+    if (snap || dt <= 0) {
+      this.camScale = this.camTargetScale;
+      this.camX = this.camTargetX;
+      this.camY = this.camTargetY;
+    } else {
+      const ks = 1 - Math.exp(-dt * 2.4);
+      const kp = 1 - Math.exp(-dt * 1.9);
+      this.camScale += (this.camTargetScale - this.camScale) * ks;
+      this.camX += (this.camTargetX - this.camX) * kp;
+      this.camY += (this.camTargetY - this.camY) * kp;
+      // Keep current center strictly clamped at current scale so no void edges ever show.
+      const curHalfW = (w * 0.5) / this.camScale;
+      const curHalfH = (h * 0.5) / this.camScale;
+      this.camX = Math.max(curHalfW, Math.min(w - curHalfW, this.camX));
+      this.camY = Math.max(curHalfH, Math.min(h - curHalfH, this.camY));
+    }
+
+    this.worldContainer.scale.set(this.camScale);
+    this.worldContainer.position.set(w * 0.5 - this.camX * this.camScale, h * 0.5 - this.camY * this.camScale);
+    this.syncLockPlaquePositions();
+  }
+
+  /** Keep uncharted wing plaques aligned with their silt veils across all zoom levels. */
+  private syncLockPlaquePositions(): void {
+    const plaques = this.lockPlaquesEl.querySelectorAll<HTMLElement>('.sanct-lock-plaque');
+    if (!plaques.length) return;
+    for (const el of plaques) {
+      const midU = Number(el.dataset.midu ?? 0.5);
+      const pt = this.tankToScreen(this.cssW * midU, this.cssH * 0.46);
+      const pct = (pt.x / Math.max(1, this.screenW)) * 100;
+      el.style.left = `${pct.toFixed(1)}%`;
+      el.style.display = pt.x > this.screenW * 0.05 && pt.x < this.screenW * 0.95 ? '' : 'none';
+    }
   }
 
   /** The closest creature to (x, y) within r tank pixels that passes the filter. */
@@ -473,6 +676,7 @@ export class SanctuaryView {
     this.seabedBuiltW = w;
     this.seabedBuiltH = h;
     this.wings = this.computeWings();
+    this.unlockedMaxU = this.wings.reduce((m, wg) => (wg.unlocked ? Math.max(m, wg.u1) : m), 0.26);
     this.bgLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.backdropSprites = [];
     this.floraBack.removeChildren().forEach((c) => c.destroy({ children: true }));
@@ -489,8 +693,11 @@ export class SanctuaryView {
     const bgRect = new Graphics().rect(-40, -20, w + 80, h + 40).fill(grad);
     this.bgLayer.addChild(bgRect);
 
+    for (const old of this.midDepthLayer.removeChildren()) old.destroy();
+    if (this.nursery) paintVista(this.nursery, this.bgLayer, this.midDepthLayer, w, h);
     // 2. Layered hand-painted watercolor world vistas for all 4 biome wings!
     for (const wing of this.wings) {
+      if (this.nursery && wing.id === 'shallows') continue;
       const cx = w * ((wing.u0 + wing.u1) / 2);
       const wingW = w * (wing.u1 - wing.u0) + 120;
       const tex = wing.plates.map((k) => this.worldArt?.plates[k]).find(Boolean);
@@ -500,31 +707,23 @@ export class SanctuaryView {
       const sc = Math.max(wingW / Math.max(1, tex.width), (h * 0.96) / Math.max(1, tex.height));
       spr.scale.set(sc);
       spr.position.set(cx, h * 0.48);
-      spr.alpha = wing.unlocked ? 0.56 : 0.22;
+      spr.alpha = this.nursery ? (wing.unlocked ? 0.34 : 0.1) : (wing.unlocked ? 0.56 : 0.22);
       this.bgLayer.addChild(spr);
       this.backdropSprites.push(spr);
     }
 
-    // 2b. Mid-ground 3D depth ridges, distant rock arches & deep volcanic vent chimneys!
-    const mg = this.midDepthLayer.clear();
-    const ridgePts: number[] = [-40, h + 20];
-    for (let x = -40; x <= w + 60; x += 28) {
-      const u = x / Math.max(1, w);
-      const ry = h * 0.68 - Math.sin(u * Math.PI * 3.1 + 0.5) * 46 - Math.sin(u * Math.PI * 7.4) * 18;
-      ridgePts.push(x, ry);
-    }
-    ridgePts.push(w + 60, h + 20);
-    mg.poly(ridgePts).fill({ color: 0x0c242b, alpha: 0.56 });
-    // Deep Trench volcanic hydrothermal vent chimneys in Wing 3 (52%..78%).
-    const trenchWing = this.wings[2];
-    if (trenchWing?.unlocked) {
-      for (const [vxu, vh] of [[0.60, 125], [0.68, 165], [0.74, 105]] as const) {
-        const vx = w * vxu;
-        const vy = this.floorY(vx) + 6;
-        mg.poly([vx - 24, vy, vx - 10, vy - vh, vx + 10, vy - vh, vx + 26, vy]).fill({ color: 0x1d1c1e, alpha: 0.85 });
-        mg.moveTo(vx - 3, vy - vh + 10).lineTo(vx + 4, vy - vh * 0.5).lineTo(vx - 2, vy - 18)
-          .stroke({ color: 0xff8c38, width: 2.2, alpha: 0.68, cap: 'round' });
-        mg.ellipse(vx, vy - vh, 12, 4).fill({ color: 0xffb858, alpha: 0.65 });
+    const rock = this.terrain.rock;
+    if (rock) {
+      for (const [u, height] of [[0.18, 0.37], [0.48, 0.28], [0.72, 0.43], [0.93, 0.31]]) {
+        if (this.nursery && u < 0.6) continue;
+        const ridge = new Sprite(rock);
+        ridge.anchor.set(0.5, 0.83);
+        ridge.position.set(w * u, this.floorY(w * u) + 16);
+        ridge.width = w * 0.54;
+        ridge.height = h * height;
+        ridge.tint = 0x698e94;
+        ridge.alpha = 0.54;
+        this.midDepthLayer.addChild(ridge);
       }
     }
 
@@ -534,6 +733,7 @@ export class SanctuaryView {
       const spots = [0.04, 0.11, 0.21, 0.30, 0.37, 0.44, 0.50, 0.84, 0.94];
       for (const [i, u] of spots.entries()) {
         const wing = this.wings.find((wg) => u >= wg.u0 && u <= wg.u1);
+        if (this.nursery && u < 0.34) continue;
         const tex = kelpTexs[i % kelpTexs.length];
         const spr = new Sprite(tex);
         spr.anchor.set(0, 0.5);
@@ -557,6 +757,7 @@ export class SanctuaryView {
     for (let i = 0; i < 10; i++) {
       const u = 0.06 + (i / 9) * 0.88;
       const wing = this.wings.find((wg) => u >= wg.u0 && u <= wg.u1);
+      if (this.nursery && u < 0.32) continue;
       const bx = w * u;
       const by = this.floorY(bx) + 6;
       const rTex = reefTexs[i % Math.max(1, reefTexs.length)];
@@ -582,23 +783,37 @@ export class SanctuaryView {
       }
     }
 
-    // 4. Sculpted undulating painted seabed floor spanning all 4 biome terraces!
-    const sg = this.seabedG.clear();
-    const pts: number[] = [];
-    for (let x = -40; x <= w + 48; x += 24) pts.push(x, this.floorY(x));
-    pts.push(w + 48, h + 20, -40, h + 20);
-    const sandGrad = new FillGradient(0, h * 0.74, w, h);
-    sandGrad.addColorStop(0, 0x456660);
-    sandGrad.addColorStop(0.35, 0x2c4b46);
-    sandGrad.addColorStop(0.7, 0x1c2529);
-    sandGrad.addColorStop(1, 0x2c3c46);
-    sg.poly(pts).fill(sandGrad);
-    for (let x = 0; x <= w; x += 20) {
-      const y = this.floorY(x);
-      if (x === 0) sg.moveTo(x, y + 2);
-      else sg.lineTo(x, y + 2);
+    // Follow the same floor as swimmers and sockets with a single painted strip.
+    for (const old of this.seabed.removeChildren()) old.destroy();
+    const texture = this.nursery?.sand ?? this.terrain.sand ?? this.worldArt?.materials.silt;
+    if (texture) {
+      const spans = 64;
+      const vertices = new Float32Array((spans + 1) * 4);
+      const uvs = new Float32Array(vertices.length);
+      const indices = new Uint32Array(spans * 6);
+      for (let i = 0; i <= spans; i++) {
+        const u = i / spans;
+        const x = u * (w + 80) - 40;
+        // Run the sand behind the inner arch feet. Keep the contact line for crawlers unchanged.
+        const rise = this.nursery ? 0.039 * h * Math.exp(-(((x / w - 0.104) / 0.066) ** 2)) : 0;
+        vertices.set([x, this.floorY(x) - rise, x, h + 20], i * 4);
+        uvs.set([u, this.nursery ? 0.105 : 0, u, 1], i * 4);
+        const k = i * 2;
+        if (i < spans) indices.set([k, k + 2, k + 1, k + 2, k + 3, k + 1], i * 6);
+      }
+      const bed = new MeshSimple({ texture, vertices, uvs, indices });
+      bed.autoUpdate = false;
+      bed.tint = this.nursery ? 0xd5e7d8 : 0x83b8ae;
+      const geometry = bed.geometry;
+      bed.once('destroyed', () => geometry.destroy(true));
+      this.seabed.addChild(bed);
     }
-    sg.stroke({ color: 0x8cc2b4, width: 4, alpha: 0.36, cap: 'round' });
+
+    // 4a-0. Prototype Reef Shelter cove (warm mossy-olive rock arch matching docs/revival/reference/shallows.png; no cyan/violet/magenta).
+    if (this.nursery) {
+      for (const old of this.shelterArt.removeChildren()) old.destroy();
+      this.blades = paintNursery(this.nursery, this.shelterArt, this.fgDepthLayer, w, h, x => this.floorY(x));
+    } else this.buildReefShelter(w);
 
     // 4a. Tiered biome rock ledges & grounded snap sockets (3 tiers per biome: Upper Ledge, Mid Terrace, Seabed Floor)!
     const wingBy = new Map(this.wings.map((wg) => [wg.id, wg]));
@@ -620,12 +835,6 @@ export class SanctuaryView {
       { id: 'sa-terrace', wing: 'sanctum', tier: 'terrace', nx: 0.935, ny: 0.69, w: 116 },
       { id: 'sa-floor', wing: 'sanctum', tier: 'floor', nx: 0.89, w: 112 },
     ];
-    const ledgeStyle: Record<BiomeWing['id'], { body: number; rim: number; shade: number }> = {
-      shallows: { body: 0x3b5c58, rim: 0x8cc6b4, shade: 0x1a3030 },
-      kelp: { body: 0x2c4a3e, rim: 0x7cb888, shade: 0x142620 },
-      trench: { body: 0x26292e, rim: 0x7a6a58, shade: 0x121418 },
-      sanctum: { body: 0x3a4d5c, rim: 0xaad2dc, shade: 0x1c2834 },
-    };
     const shelfArt = getPropArt().landmarks;
     const shelfKeyByWing: Record<BiomeWing['id'], 'shelf_shallows' | 'shelf_kelp' | 'shelf_trench' | 'shelf_sanctum'> = {
       shallows: 'shelf_shallows',
@@ -637,14 +846,19 @@ export class SanctuaryView {
       const x = w * d.nx;
       const y = d.ny !== undefined ? h * d.ny : this.floorY(x) - 2;
       const unlocked = !!wingBy.get(d.wing)?.unlocked;
-      if (d.tier !== 'floor') {
+      if (d.tier !== 'floor' && !(this.nursery && d.wing === 'shallows')) {
         const tex = shelfArt[shelfKeyByWing[d.wing]];
-        // A natural rock pillar holds each bowl up from the seabed (drawn first, so the bowl sits on it).
-        const bowlH = tex ? (tex.height * (d.w * 1.24)) / Math.max(1, tex.width) : 30;
-        const pillar = new Graphics();
-        this.drawPillar(pillar, x, y + bowlH * 0.5, this.floorY(x) + 10, d.w, ledgeStyle[d.wing], d.id.length * 7 + d.nx * 31);
-        pillar.alpha = unlocked ? 0.97 : 0.34;
-        this.shelfLayer.addChild(pillar);
+        if (rock) {
+          const support = new Sprite(rock);
+          support.anchor.set(0.5, 0.15);
+          support.position.set(x, y + 12);
+          support.width = d.w * (d.tier === 'ledge' ? 1.22 : 1.42);
+          support.height = (this.floorY(x) - y + 25) / 0.73;
+          if (d.tier === 'terrace') support.scale.x *= -1;
+          support.tint = d.wing === 'trench' ? 0x706881 : 0xa4bcb1;
+          support.alpha = unlocked ? 1 : 0.34;
+          this.seabed.addChild(support);
+        }
         if (tex) {
           const spr = new Sprite(tex);
           spr.anchor.set(0.5, 0.06);
@@ -654,30 +868,13 @@ export class SanctuaryView {
           spr.position.set(x, y - 2);
           spr.alpha = unlocked ? 0.96 : 0.34;
           this.shelfLayer.addChild(spr);
-        } else {
-          const st = ledgeStyle[d.wing];
-          const hw = d.w / 2;
-          const th = d.tier === 'ledge' ? 30 : 24;
-          sg.poly([
-            x - hw, y + 4,
-            x - hw + 10, y - 2,
-            x + hw - 10, y - 2,
-            x + hw, y + 4,
-            x + hw - 16, y + th,
-            x + 8, y + th + 6,
-            x - hw + 18, y + th - 2,
-          ]).fill({ color: st.body }).stroke({ color: 0x0e1a1d, width: 2 });
         }
       }
       return { id: d.id, wing: d.wing, tier: d.tier, nx: d.nx, ny: y / Math.max(1, h), x, y, w: d.w, unlocked };
     });
 
     // 4b. Soft-focus foreground framing kelp & corner rock overhangs for rich 3D parallax depth!
-    const fgG = new Graphics();
-    fgG.poly([-40, h + 20, -40, h * 0.72, w * 0.08, h * 0.88, w * 0.14, h + 20]).fill({ color: 0x07151a, alpha: 0.65 });
-    fgG.poly([w + 40, h + 20, w + 40, h * 0.70, w * 0.92, h * 0.87, w * 0.85, h + 20]).fill({ color: 0x07151a, alpha: 0.65 });
-    this.fgDepthLayer.addChild(fgG);
-    if (kelpTexs.length) {
+    if (!this.nursery && kelpTexs.length) {
       for (const u of [0.02, 0.98]) {
         const spr = new Sprite(kelpTexs[0]);
         spr.anchor.set(0, 0.5);
@@ -693,6 +890,8 @@ export class SanctuaryView {
 
     // 4c. Misty greyed-out unexplored biome veils + engraved brass plaques for locked wings!
     const vl = this.veilLayer.clear();
+    for (const haze of this.veils) haze.destroy();
+    this.veils = [];
     const plaques: string[] = [];
     for (const wing of this.wings) {
       if (wing.unlocked) continue;
@@ -701,31 +900,24 @@ export class SanctuaryView {
       // A curtain of drifting silt (Colin, Nov 29, 2026: prettier than a flat dark box). Feathered
       // edges where it meets the open water, lit from above, deepening toward the seabed.
       const open = (u: number) => this.wings.some((o) => o.unlocked && (Math.abs(o.u1 - u) < 1e-6 || Math.abs(o.u0 - u) < 1e-6));
-      const featherL = open(wing.u0) ? 90 : 0;
-      const featherR = open(wing.u1) ? 90 : 0;
-      const bands = 18;
-      for (let i = 0; i < bands; i++) {
-        const t = i / (bands - 1);
-        const yy = Math.round((h * i) / bands);
-        const bh = Math.round((h * (i + 1)) / bands) - yy;
-        const col = this.lerpHex(0x3f6a6a, 0x16242a, t);
-        const a = 0.5 + t * 0.24;
-        const strips = 9;
-        for (let k = 0; k < strips; k++) {
-          // The curtain thins toward any edge that meets open water.
-          const fl = featherL * (1 - k / strips);
-          const fr = featherR * (1 - k / strips);
-          vl.rect(x0 + fl, yy, ww - fl - fr, bh).fill({ color: col, alpha: (a / strips) * 1.6 });
-        }
-      }
-      // Soft folds in the silt, like light through a hanging veil.
-      for (let k = 0; k < 5; k++) {
-        const fx0 = x0 + featherL + ((ww - featherL - featherR) * (k + 0.5)) / 5;
-        vl.moveTo(fx0, 0).bezierCurveTo(fx0 + 18, h * 0.3, fx0 - 22, h * 0.6, fx0 + 8, h).stroke({ color: 0x9cc4c0, width: 14, alpha: 0.035 });
-      }
-      const leftPct = ((wing.u0 + wing.u1) / 2) * 100;
+      const featherL = open(wing.u0);
+      const featherR = open(wing.u1);
+      const haze = new FillGradient({
+        type: 'linear', textureSpace: 'local',
+        start: { x: 0, y: 0 }, end: { x: 1, y: 0 },
+        colorStops: [
+          ...(featherL ? [{ offset: 0, color: 'rgba(26,59,63,0)' }] : []),
+          { offset: featherL ? 0.32 : 0, color: 'rgba(26,59,63,0.64)' },
+          { offset: featherR ? 0.68 : 1, color: 'rgba(26,59,63,0.64)' },
+          ...(featherR ? [{ offset: 1, color: 'rgba(26,59,63,0)' }] : []),
+        ],
+      });
+      this.veils.push(haze);
+      vl.rect(x0, 0, ww, h).fill(haze);
+      const midU = (wing.u0 + wing.u1) / 2;
+      const leftPct = midU * 100;
       plaques.push(`
-        <div class="sanct-lock-plaque" style="left:${leftPct.toFixed(1)}%">
+        <div class="sanct-lock-plaque" data-midu="${midU.toFixed(4)}" style="left:${leftPct.toFixed(1)}%">
           <div class="sanct-lock-tag">${icon('lock')} Uncharted wing</div>
           <strong>${wing.name}</strong>
           <span>${wing.hint}</span>
@@ -743,82 +935,24 @@ export class SanctuaryView {
     vg.roundRect(10, 10, w - 20, h - 20, 12).stroke({ color: 0xece8df, width: 1, alpha: 0.14 });
   }
 
-  /**
-   * A weathered rock pillar from the seabed up under a ledge (Colin, Nov 29, 2026: the bowls
-   * shouldn't float). Tapered and leaning a little, with a flared, scree-strewn root, lit from
-   * the upper left like the painted backdrop, with strata, barnacles and a tuft of growth.
-   */
-  private drawPillar(g: Graphics, x: number, top: number, bottom: number, w: number, st: { body: number; rim: number; shade: number }, seed: number): void {
-    if (bottom - top < 12) return;
-    const rnd = (k: number) => {
-      const v = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
-      return v - Math.floor(v);
-    };
-    const hTop = w * (0.2 + rnd(1) * 0.06);
-    const hBot = w * (0.3 + rnd(2) * 0.08);
-    const lean = (rnd(3) - 0.5) * w * 0.25;
-    const steps = 14;
-    const left: number[] = [];
-    const right: number[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const yy = top + (bottom - top) * t;
-      // Narrow waist a third of the way down; it widens into the root at the bottom.
-      const waist = 1 - 0.22 * Math.sin(t * Math.PI * 0.9);
-      const flare = t > 0.78 ? Math.pow((t - 0.78) / 0.22, 2) * w * 0.32 : 0;
-      const half = (hTop + (hBot - hTop) * t) * waist + flare;
-      const cx = x + lean * (1 - t);
-      const jl = (rnd(10 + i) - 0.5) * 7;
-      const jr = (rnd(40 + i) - 0.5) * 7;
-      left.push(cx - half + jl, yy);
-      right.unshift(cx + half + jr, yy);
+  private buildReefShelter(w: number): void {
+    const sb = this.shelterBounds();
+    const baseL = this.floorY(sb.x0 - w * 0.012) + 16;
+    const baseR = this.floorY(sb.x1 + w * 0.015) + 16;
+    for (const old of this.shelterArt.removeChildren()) old.destroy();
+    const archTex = getPropArt().decor.arch;
+    if (archTex) {
+      const spr = new Sprite(archTex);
+      spr.anchor.set(0.5, 0.94);
+      const span = sb.x1 - sb.x0 + 96;
+      spr.scale.set(span / Math.max(1, archTex.width));
+      spr.position.set(sb.cx, Math.max(baseL, baseR));
+      spr.tint = 0x86a48e;
+      spr.alpha = 0.96;
+      this.shelterArt.addChild(spr);
+      return;
     }
-    const outline = [...left, ...right];
-    g.poly(outline).fill({ color: st.body });
-    // Shade the right side (the backdrop's light comes from the upper left).
-    const shade: number[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const lx = left[i * 2];
-      const rx = right[(steps - i) * 2];
-      shade.push(lx + (rx - lx) * 0.55, left[i * 2 + 1]);
-    }
-    for (let i = steps; i >= 0; i--) shade.push(right[(steps - i) * 2], right[(steps - i) * 2 + 1]);
-    g.poly(shade).fill({ color: st.shade, alpha: 0.55 });
-    // A lit rim down the left edge.
-    g.moveTo(left[0] + 3, left[1]);
-    for (let i = 1; i <= steps; i++) g.lineTo(left[i * 2] + 3, left[i * 2 + 1]);
-    g.stroke({ color: st.rim, width: 2.5, alpha: 0.42, cap: 'round' });
-    // Strata: soft bands across the stone.
-    for (let k = 0; k < 6; k++) {
-      const t = 0.12 + k * 0.14 + rnd(70 + k) * 0.05;
-      const i = Math.min(steps, Math.round(t * steps));
-      const yy = left[i * 2 + 1];
-      const lx = left[i * 2];
-      const rx = right[(steps - i) * 2];
-      g.moveTo(lx + 4, yy).quadraticCurveTo((lx + rx) / 2, yy + 4 + rnd(80 + k) * 4, rx - 4, yy - 2).stroke({ color: st.shade, width: 1.6, alpha: 0.35 });
-    }
-    g.poly(outline).stroke({ color: 0x0b171a, width: 1.4, alpha: 0.32 });
-    // Barnacles and a tuft of growth, and scree at the root.
-    for (let k = 0; k < 7; k++) {
-      const i = 2 + Math.floor(rnd(100 + k) * (steps - 3));
-      const lx = left[i * 2];
-      const rx = right[(steps - i) * 2];
-      const bx = lx + (rx - lx) * (0.15 + rnd(120 + k) * 0.7);
-      const by = left[i * 2 + 1] + rnd(140 + k) * 6;
-      g.circle(bx, by, 1.6 + rnd(160 + k) * 1.8).fill({ color: 0xd8d2bc, alpha: 0.5 }).stroke({ color: 0x0b171a, width: 0.8, alpha: 0.4 });
-    }
-    const tuftY = top + (bottom - top) * (0.3 + rnd(5) * 0.3);
-    const tuftX = x + lean * 0.5 - hTop * 0.6;
-    for (let k = 0; k < 4; k++) {
-      const a = -Math.PI / 2 - 0.9 + k * 0.45;
-      g.moveTo(tuftX, tuftY).quadraticCurveTo(tuftX + Math.cos(a) * 10 - 6, tuftY + Math.sin(a) * 10, tuftX + Math.cos(a) * 18, tuftY + Math.sin(a) * 18)
-        .stroke({ color: 0x7cb888, width: 2, alpha: 0.6, cap: 'round' });
-    }
-    for (let k = 0; k < 6; k++) {
-      const sx = x - hBot * 1.6 + rnd(200 + k) * hBot * 3.2;
-      const r = 3 + rnd(220 + k) * 5;
-      g.ellipse(sx, bottom - 6 - rnd(240 + k) * 4, r * 1.3, r * 0.8).fill({ color: k % 2 ? st.body : st.shade, alpha: 0.9 }).stroke({ color: 0x0b171a, width: 1, alpha: 0.4 });
-    }
+
   }
 
   private syncTankContents(force = false): void {
@@ -832,14 +966,22 @@ export class SanctuaryView {
     if (!force && sig === this.lastSig) return;
     this.lastSig = sig;
 
-    // 1. Sync placed biome flora clusters.
+    // 1. Sync placed biome flora clusters: shelter plants cluster in/around the Reef Shelter cove,
+    // while open-water plants (kelp, seagrass) frame the sunlit open swimming lane.
     for (const p of this.plantNodes) p.node.destroy({ children: true });
     this.plantNodes = [];
+    const plantSpots: Record<PlantId, number[]> = {
+      coral: [0.095, 0.145, 0.215],
+      lumen: [0.115, 0.34, 0.62],
+      bladder: [0.135, 0.36, 0.46],
+      kelp: [0.225, 0.285, 0.41],
+      grass: [0.205, 0.265, 0.345],
+    };
     for (const [i, pid] of plants.entries()) {
-      const count = 3;
-      for (let k = 0; k < count; k++) {
+      const spots = plantSpots[pid];
+      for (let k = 0; k < spots.length; k++) {
         const node = drawPlant(pid);
-        const u = 0.08 + ((i * 0.19 + k * 0.27 + 0.06) % 0.84);
+        const u = Math.min(Math.max(0.06, spots[k]), Math.max(0.24, this.unlockedMaxU - 0.02));
         const px = this.cssW * u;
         const py = this.floorY(px) + 4;
         const sc = 1.65 + (k % 2) * 0.35;
@@ -896,10 +1038,26 @@ export class SanctuaryView {
       this.fishGlow.addChild(critter.glow);
 
       const zone = this.homeZone(c.species);
-      const x = this.cssW * (zone.x0 + Math.random() * (zone.x1 - zone.x0));
-      const y = c.stage === 'egg' || c.species === 'crab' || c.species === 'snail'
+      const spDef = SPECIES[c.species];
+      const hasPref = tankHasPlant(td, spDef.plant);
+      const sb = this.shelterBounds();
+      const ob = this.openBounds();
+      let x = this.cssW * (zone.x0 + Math.random() * (zone.x1 - zone.x0));
+      let y = c.stage === 'egg' || zone.floor
         ? this.floorY(x) - 10
         : this.cssH * (zone.y0 + Math.random() * (zone.y1 - zone.y0));
+      let behavior: SwimFish['behavior'] = 'roaming';
+      if (c.stage !== 'egg' && !zone.floor && hasPref) {
+        if (spDef.habitat === 'open') {
+          x = ob.x0 + Math.random() * Math.max(30, ob.x1 - ob.x0);
+          y = ob.y0 + Math.random() * Math.max(30, ob.y1 - ob.y0);
+          behavior = 'open';
+        } else if (nextSwimmers.filter((q) => q.behavior === 'shelter').length < SHELTER_ROOM) {
+          x = sb.x0 + 18 + Math.random() * Math.max(24, sb.x1 - sb.x0 - 36);
+          y = sb.y0 + 14 + Math.random() * Math.max(24, sb.y1 - sb.y0 - 24);
+          behavior = 'shelter';
+        }
+      }
       nextSwimmers.push({
         data: c,
         critter,
@@ -909,11 +1067,17 @@ export class SanctuaryView {
         vy: 0,
         tx: x,
         ty: y,
-        retarget: 2.5 + Math.random() * 6,
+        retarget: 1.5 + Math.random() * 3.5,
         z,
         phase: c.id * 1.93,
         notice: 0,
         feeding: 0,
+        behavior,
+        restTimer: 0,
+        greetCooldown: 0,
+        stuckTime: 0,
+        lastCheckX: x,
+        lastCheckY: y,
       });
     }
     // Stable depth-lane layering (back-to-front): interleave each creature's body + emissive
@@ -969,21 +1133,21 @@ export class SanctuaryView {
   }
 
   private homeZone(sp: CreatureData['species']): { x0: number; x1: number; y0: number; y1: number; floor?: boolean } {
-    const unlockedMax = this.wings.reduce((m, wg) => (wg.unlocked ? Math.max(m, wg.u1) : m), 0.26);
+    const unlockedMax = this.unlockedMaxU;
     const clampX = (x0: number, x1: number) => {
-      const hi = Math.max(0.22, Math.min(x1, unlockedMax - 0.03));
+      const hi = Math.max(0.24, Math.min(x1, unlockedMax - 0.02));
       const lo = Math.min(x0, hi - 0.14);
-      return { x0: Math.max(0.04, lo), x1: hi };
+      return { x0: Math.max(0.05, lo), x1: hi };
     };
     switch (sp) {
-      case 'puffcap': return { ...clampX(0.06, 0.72), y0: 0.14, y1: 0.44 };
-      case 'ray': return { ...clampX(0.06, 0.78), y0: 0.22, y1: 0.62 };
-      case 'glowfin': return { ...clampX(0.05, 0.48), y0: 0.28, y1: 0.72 };
-      case 'crab': return { ...clampX(0.24, 0.56), y0: 0.78, y1: 0.86, floor: true };
-      case 'shrimp': return { ...clampX(0.22, 0.62), y0: 0.42, y1: 0.78 };
-      case 'snail': return { ...clampX(0.50, 0.80), y0: 0.78, y1: 0.86, floor: true };
-      case 'eel': return { ...clampX(0.52, 0.80), y0: 0.54, y1: 0.82 };
-      case 'horse': return { ...clampX(0.74, 0.96), y0: 0.28, y1: 0.72 };
+      case 'puffcap': return { ...clampX(0.18, 0.72), y0: 0.16, y1: 0.46 };
+      case 'ray': return { ...clampX(0.16, 0.78), y0: 0.22, y1: 0.60 };
+      case 'glowfin': return { ...clampX(0.055, 0.36), y0: 0.36, y1: 0.74 };
+      case 'crab': return { ...clampX(0.08, 0.54), y0: 0.78, y1: 0.86, floor: true };
+      case 'shrimp': return { ...clampX(0.08, 0.58), y0: 0.44, y1: 0.78 };
+      case 'snail': return { ...clampX(0.10, 0.80), y0: 0.78, y1: 0.86, floor: true };
+      case 'eel': return { ...clampX(0.08, 0.78), y0: 0.52, y1: 0.80 };
+      case 'horse': return { ...clampX(0.20, 0.94), y0: 0.26, y1: 0.68 };
     }
   }
 
@@ -1019,8 +1183,20 @@ export class SanctuaryView {
     if (Math.abs(cssW - this.seabedBuiltW) > 4 || Math.abs(cssH - this.seabedBuiltH) > 4) {
       this.buildEnvironment(cssW, cssH);
       this.syncTankContents(true);
+      this.updateCamera(0, true);
     } else {
       this.syncTankContents(false);
+    }
+    this.updateCamera(dt, false);
+
+    // Refresh the inspector live when open so comfort & behavior feedback stays accurate.
+    if (this.selectedFishId !== null && !this.inspectorEl.hidden && this.save) {
+      this.inspClock += dt;
+      if (this.inspClock >= 0.55) {
+        this.inspClock = 0;
+        const c = this.save.creatures.find((x) => x.id === this.selectedFishId);
+        if (c) this.showInspector(c);
+      }
     }
 
     // Smooth mouse-driven 3D aquarium depth parallax!
@@ -1046,6 +1222,9 @@ export class SanctuaryView {
         .fill({ color: rayCol, alpha: rayAlpha * (0.65 + 0.35 * Math.sin(this.time * 0.7 + i * 2.1)) });
     }
     // Gentle swaying kelp & planted biome flora.
+    for (const blade of this.blades) {
+      blade.spr.rotation = blade.lean + Math.sin(this.time * 0.91 + blade.phase) * 0.065;
+    }
     for (const k of this.kelpStalks) {
       k.spr.rotation = -Math.PI / 2 + Math.sin(this.time * 1.15 + k.phase) * k.amp;
     }
@@ -1088,6 +1267,7 @@ export class SanctuaryView {
     if (Math.floor(this.time / 2) !== Math.floor((this.time - dt) / 2)) {
       if (this.tool === 'lure') this.renderLureTray();
       else if (this.tool === 'breed') this.renderBreedTray();
+      else if (this.tool === 'play') this.renderTreatTray();
     }
     // Kestrel's lure follows the pointer (on touch screens, only while a finger is down).
     const lureWas = this.lure.on;
@@ -1110,6 +1290,15 @@ export class SanctuaryView {
     // Update full-detail swimming creatures!
     const w = this.cssW;
     const h = this.cssH;
+    const tdNow = this.save && this.activeTankId !== null ? tankDataFor(this.save, this.activeTankId) : null;
+    const sb = this.shelterBounds();
+    const ob = this.openBounds();
+    const activeNonEggs = this.swimmers.filter((q) => q.data.stage !== 'egg');
+    // The cove only fits a few at once. Others visit, then wait their turn in their home waters.
+    const inCove = (x: number, y: number) => x >= sb.x0 && x <= sb.x1 && y >= sb.y0 - 12 && y <= sb.y1 + 14;
+    // Reserve places while travelling too. Passing through and following food remain unrestricted.
+    let coveCount = 0;
+    for (const q of activeNonEggs) if (inCove(q.x, q.y) || inCove(q.tx, q.ty)) coveCount++;
     for (const s of this.swimmers) {
       const zone = this.homeZone(s.data.species);
       if (s.data.stage === 'egg') {
@@ -1133,19 +1322,26 @@ export class SanctuaryView {
         s.critter.update(dt, this.time, s.x, s.y, s.vx, s.vy, { vigour: 1, sick: 0, notice: 1, curious: 1, feeding: 0 });
         continue;
       }
+      const spDef = SPECIES[s.data.species];
+      const hasPrefPlant = !!tdNow && tankHasPlant(tdNow, spDef.plant);
       s.retarget -= dt;
+      s.restTimer = Math.max(0, s.restTimer - dt);
+      s.greetCooldown = Math.max(0, s.greetCooldown - dt);
       s.feeding = Math.max(0, s.feeding - dt * 1.6);
 
       // 1. Seek nearest food flake OR playful bubble ring!
       let targetFood: FoodFlake | null = null;
       let bestFd = 320;
       for (const fl of this.foods) {
-        const d = Math.hypot(fl.x - s.x, fl.y - s.y);
+        // A treat morsel is for the creature it was paid for; that one finds it from anywhere.
+        if (fl.for !== undefined && fl.for !== s.data.id) continue;
+        const d = Math.hypot(fl.x - s.x, fl.y - s.y) - (fl.for !== undefined ? 10000 : 0);
         if (d < bestFd) {
           bestFd = d;
           targetFood = fl;
         }
       }
+      if (targetFood) bestFd = Math.hypot(targetFood.x - s.x, targetFood.y - s.y);
       let curious = 0;
       // Kestrel's lure: creatures with energy to play chase it (shy puffcaps only come to a still one).
       let lureHere = false;
@@ -1155,6 +1351,8 @@ export class SanctuaryView {
         const shy = s.data.species === 'puffcap';
         if (ld < 320 && (!shy || this.lure.speed < 45)) {
           lureHere = true;
+          s.behavior = 'play';
+          s.restTimer = 0;
           s.tx = this.lure.x + Math.cos(this.time * 2 + s.phase) * 18;
           s.ty = zone.floor ? this.floorY(this.lure.x) - 10 : Math.min(this.floorY(this.lure.x) - 28, this.lure.y + 14);
           s.notice = 1;
@@ -1171,9 +1369,12 @@ export class SanctuaryView {
         if (t <= 0) this.chase.delete(s.data.id);
         else this.chase.set(s.data.id, t);
       }
+      let playerNear = false;
       if (lureHere) {
         // (steering set above)
       } else if (targetFood) {
+        s.behavior = 'feeding';
+        s.restTimer = 0;
         s.tx = targetFood.x;
         s.ty = targetFood.y;
         s.notice = 1;
@@ -1181,32 +1382,40 @@ export class SanctuaryView {
           const kind = targetFood.kind;
           targetFood.life = 0;
           s.feeding = 1;
-          s.data.comfort = Math.min(1, s.data.comfort + 0.04);
-          // Special treats work once per creature every TREAT_COOLDOWN (creatures.ts); flakes are plain food.
-          const res = kind !== 'flakes' && this.save && this.activeTankId !== null ? eatTreat(this.save, this.activeTankId, s.data, kind) : null;
-          if (kind === 'flakes') s.data.fed = Math.min(1, s.data.fed + 0.16);
+          // P10: bites are only for show. dropFood already charged the drop and applied its one
+          // effect, so a bite never adds food, comfort or a second treat effect.
+          const res = targetFood.res;
           if (res === 'grew') this.spawnPops(s.x, s.y - 10, 9, 0x92f4a8);
           else if (res === 'tonic') this.spawnPops(s.x, s.y - 10, 11, 0xfff0b2);
-          else if (res === 'nudged') this.spawnPops(s.x, s.y - 10, 9, 0xffc66e);
-          else if (res === 'made') {
-            this.spawnPops(s.x, s.y - 10, 16, 0xffc66e);
-            this.syncTankContents(true);
-          } else this.spawnPops(s.x, s.y - 10, kind === 'flakes' ? 6 : 3, kind === 'flakes' ? 0x9ef5d0 : 0xc8d4d0);
+          else if (res === 'nudged' || res === 'made') this.spawnPops(s.x, s.y - 10, res === 'made' ? 16 : 9, 0xffc66e);
+          else this.spawnPops(s.x, s.y - 10, kind === 'flakes' ? 6 : 3, kind === 'flakes' ? 0x9ef5d0 : 0xc8d4d0);
           this.hooks.onSound('bubble');
         }
       } else if (this.pointer.active && this.tool === 'play') {
-        // 2. Gentle "Tap the Glass" cursor curiosity!
+        // 2. Gentle "Tap the Glass" cursor curiosity & bonded greeting!
         const pd = Math.hypot(this.pointer.x - s.x, this.pointer.y - s.y);
-        if (pd < 200 && pd > 70) {
-          curious = (1 - pd / 200) * 0.7;
-          s.notice = Math.min(1, s.notice + dt * 2);
-          if (s.data.species === 'puffcap') {
-            s.vx += ((s.x - this.pointer.x) / (pd || 1)) * 32 * dt;
-            s.vy += ((s.y - this.pointer.y) / (pd || 1)) * 28 * dt;
-          } else if (!zone.floor && s.retarget < 1.2) {
-            // Calmly drift toward the glass near the pointer instead of orbiting in tight circles.
-            s.tx = this.pointer.x + Math.cos(s.phase) * 95;
-            s.ty = Math.min(this.floorY(this.pointer.x) - 32, this.pointer.y + Math.sin(s.phase) * 48);
+        const bonded = (s.data.bond ?? 0) >= KNOWS_KESTREL;
+        const detectR = bonded ? 260 : 210;
+        if (pd < detectR) {
+          playerNear = true;
+          curious = Math.min(1, (1 - pd / detectR) * (bonded ? 0.95 : 0.78));
+          s.notice = Math.min(1, s.notice + dt * 2.6);
+          s.behavior = 'curious';
+          if (s.data.species === 'puffcap' && !bonded) {
+            // Shy puffcaps pulse gently back if not yet bonded with Kestrel.
+            if (pd > 18) {
+              s.vx += ((s.x - this.pointer.x) / pd) * 28 * dt;
+              s.vy += ((s.y - this.pointer.y) / pd) * 24 * dt;
+            }
+          } else if (!zone.floor && pd > 36) {
+            // Calmly turn and drift toward the glass near the pointer to greet Kestrel.
+            const offsetR = bonded ? 56 : 82;
+            s.tx = Math.max(52, Math.min(w - 52, this.pointer.x + Math.cos(s.phase) * offsetR));
+            s.ty = Math.max(72, Math.min(this.floorY(s.tx) - 32, this.pointer.y + Math.sin(s.phase) * 38));
+            if (bonded && pd < 160 && s.greetCooldown <= 0) {
+              s.greetCooldown = 6.5;
+              this.spawnPops(s.x, s.y - 12, 4, 0xffe490);
+            }
           }
         } else {
           s.notice = Math.max(0, s.notice - dt * 1.5);
@@ -1215,44 +1424,118 @@ export class SanctuaryView {
         s.notice = Math.max(0, s.notice - dt * 1.5);
       }
 
-      if (!targetFood && !lureHere && (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 36)) {
-        // Living Decor behavior: 30% chance to visit a favorite placed decoration, otherwise long calm cruising sweeps.
+      const inShelterNow = inCove(s.x, s.y);
+      const inOpenNow = s.x >= ob.x0 && s.x <= ob.x1 && s.y >= ob.y0 - 12 && s.y <= ob.y1 + 18;
+
+      if (!targetFood && !lureHere && !playerNear && (s.retarget <= 0 || Math.hypot(s.tx - s.x, s.ty - s.y) < 34)) {
+        // Habitat preference behavior: when its preferred plant is present, strongly favor its preferred space
+        // (Reef Shelter cove vs. sunlit Open Swimming Area), with calm rests in shelter and unhurried open-lane sweeps.
         const fav = this.favoriteDecorFor(s.data.species);
-        if (fav && Math.random() < 0.30) {
-          s.tx = fav.view.x + (Math.random() - 0.5) * 68;
-          s.ty = zone.floor ? this.floorY(s.tx) - 10 : Math.max(80, fav.view.y - 26 - Math.random() * 44);
-        } else {
-          // Pick a target comfortably across the zone so fish glide in long, unhurried arcs instead of flipping in place.
-          const zMin = w * zone.x0;
-          const zMax = w * zone.x1;
-          let candX = zMin + Math.random() * (zMax - zMin);
-          for (let tries = 0; tries < 4 && Math.abs(candX - s.x) < Math.min(150, (zMax - zMin) * 0.45); tries++) {
-            candX = zMin + Math.random() * (zMax - zMin);
+        const roll = Math.random();
+        const reserved = inShelterNow || inCove(s.tx, s.ty);
+        const coveRoom = reserved ? coveCount <= SHELTER_ROOM : coveCount < SHELTER_ROOM;
+        const waterNow = tdNow?.water ?? 1;
+        if (s.data.fed < NEED_SHOWS_BELOW && s.data.fed <= waterNow) {
+          // Hungry: noses along the sand for scraps, in short slow casts.
+          s.tx = Math.max(60, Math.min(w - 60, s.x + (Math.random() - 0.5) * 220));
+          s.ty = this.floorY(s.tx) - (zone.floor ? 10 : 26);
+          s.behavior = 'foraging';
+          s.restTimer = 0;
+          s.retarget = 2.2 + Math.random() * 1.8;
+        } else if (waterNow < NEED_SHOWS_BELOW && !zone.floor) {
+          // Dirty water: hangs near the surface, gulping.
+          s.tx = Math.max(60, Math.min(w - 60, s.x + (Math.random() - 0.5) * 160));
+          s.ty = 82 + Math.random() * 26;
+          s.behavior = 'gasping';
+          s.restTimer = 0;
+          s.retarget = 3 + Math.random() * 2.5;
+        } else if (hasPrefPlant && spDef.habitat === 'shelter' && coveRoom && roll < 0.68) {
+          s.tx = sb.x0 + 18 + Math.random() * Math.max(24, sb.x1 - sb.x0 - 36);
+          s.ty = zone.floor ? this.floorY(s.tx) - 10 : sb.y0 + 14 + Math.random() * Math.max(24, sb.y1 - sb.y0 - 24);
+          s.behavior = 'shelter';
+          s.restTimer = inShelterNow ? 2.6 + Math.random() * 2.4 : 0;
+          s.retarget = 5.2 + Math.random() * 4.8;
+        } else if (hasPrefPlant && spDef.habitat === 'open' && !zone.floor && roll < 0.72) {
+          let candX = ob.x0 + Math.random() * Math.max(36, ob.x1 - ob.x0);
+          for (let tries = 0; tries < 4 && Math.abs(candX - s.x) < Math.min(140, (ob.x1 - ob.x0) * 0.45); tries++) {
+            candX = ob.x0 + Math.random() * Math.max(36, ob.x1 - ob.x0);
           }
           s.tx = candX;
-          s.ty = zone.floor ? this.floorY(s.tx) - 10 : h * (zone.y0 + Math.random() * (zone.y1 - zone.y0));
+          s.ty = ob.y0 + Math.random() * Math.max(30, ob.y1 - ob.y0);
+          s.behavior = 'open';
+          s.restTimer = 0;
+          s.retarget = 5.5 + Math.random() * 5.5;
+        } else if (fav && roll < 0.30) {
+          s.tx = Math.max(52, Math.min(w - 52, fav.view.x + (Math.random() - 0.5) * 68));
+          s.ty = zone.floor ? this.floorY(s.tx) - 10 : Math.max(76, Math.min(this.floorY(s.tx) - 24, fav.view.y - 26 - Math.random() * 44));
+          s.behavior = hasPrefPlant ? (spDef.habitat === 'shelter' ? 'shelter' : 'open') : 'roaming';
+          s.retarget = 5.0 + Math.random() * 5.0;
+        } else {
+          // Roaming / patrol sweep (shorter and more restless when habitat needs aren't met yet).
+          const zMin = Math.max(52, w * zone.x0);
+          const zMax = Math.min(w - 52, w * zone.x1);
+          let candX = zMin + Math.random() * Math.max(32, zMax - zMin);
+          for (let tries = 0; tries < 4 && Math.abs(candX - s.x) < Math.min(150, (zMax - zMin) * 0.45); tries++) {
+            candX = zMin + Math.random() * Math.max(32, zMax - zMin);
+          }
+          s.tx = candX;
+          s.ty = zone.floor ? this.floorY(s.tx) - 10 : Math.max(72, Math.min(this.floorY(s.tx) - 24, h * (zone.y0 + Math.random() * (zone.y1 - zone.y0))));
+          s.behavior = hasPrefPlant ? (inShelterNow ? 'shelter' : inOpenNow ? 'open' : 'roaming') : 'roaming';
+          s.restTimer = 0;
+          s.retarget = hasPrefPlant ? 5.5 + Math.random() * 6.0 : 2.8 + Math.random() * 2.6;
         }
-        s.retarget = 5.5 + Math.random() * 6.5;
+        if (inCove(s.tx, s.ty)) {
+          if (!coveRoom) {
+            s.tx = sb.x1 + 32 + Math.random() * 60;
+            if (zone.floor) s.ty = this.floorY(s.tx) - 10;
+            s.behavior = 'roaming';
+            s.restTimer = 0;
+          } else if (!reserved) coveCount++;
+        }
+      } else if (!targetFood && !lureHere && !playerNear && s.feeding <= 0.05) {
+        if (s.behavior === 'foraging' || s.behavior === 'gasping') {
+          // Keep showing the need until the next cast; it clears once fed or the water is clean.
+        } else if (hasPrefPlant && spDef.habitat === 'shelter' && inShelterNow) s.behavior = 'shelter';
+        else if (hasPrefPlant && spDef.habitat === 'open' && inOpenNow) s.behavior = 'open';
+        else if (!hasPrefPlant) s.behavior = 'roaming';
       }
 
+      if (coveCount > SHELTER_ROOM && inShelterNow && !targetFood && !lureHere && !playerNear && !inCove(s.tx, s.ty)) {
+        s.restTimer = 0;
+        s.behavior = 'roaming';
+        s.vx += 36 * dt;
+      }
       const dx = s.tx - s.x;
       const dy = s.ty - s.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const accel = targetFood || lureHere ? 150 : zone.floor ? 42 : 46;
+      const resting = s.restTimer > 0 && !targetFood && !lureHere && !playerNear;
+      const accel = targetFood || lureHere ? 150 : resting ? 18 : zone.floor ? 42 : 46;
       s.vx += (dx / dist) * accel * dt;
       s.vy += (dy / dist) * (zone.floor ? 28 : accel * 0.65) * dt;
 
+      // Soft wall & floor steering cushion so swimmers turn smoothly before tank edges and never get trapped.
+      if (s.x < 78) s.vx += (78 - s.x) * 1.4 * dt;
+      else if (s.x > w - 78) s.vx -= (s.x - (w - 78)) * 1.4 * dt;
+      if (!zone.floor) {
+        const floorLimit = this.floorY(s.x) - 24;
+        if (s.y < 86) s.vy += (86 - s.y) * 1.4 * dt;
+        else if (s.y > floorLimit) s.vy -= (s.y - floorLimit) * 1.8 * dt;
+      }
+
       // Soft boids-style separation between nearby swimmers on similar depth lanes so 35+ fish fan out gracefully.
-      if (!zone.floor && !targetFood) {
+      if (!zone.floor && !targetFood && !resting) {
         let sepX = 0;
         let sepY = 0;
-        for (const other of this.swimmers) {
-          if (other === s || other.data.stage === 'egg') continue;
-          if (Math.abs(other.z - s.z) > 0.32) continue;
+        for (let oi = 0; oi < activeNonEggs.length; oi++) {
+          const other = activeNonEggs[oi];
+          if (other === s) continue;
           const ox = s.x - other.x;
+          if (ox > 64 || ox < -64) continue;
+          if (Math.abs(other.z - s.z) > 0.32) continue;
           const oy = s.y - other.y;
+          if (oy > 64 || oy < -64) continue;
           const od2 = ox * ox + oy * oy;
-          if (od2 > 1 && od2 < 64 * 64) {
+          if (od2 > 1 && od2 < 4096) {
             const od = Math.sqrt(od2);
             const push = (1 - od / 64) * 34;
             sepX += (ox / od) * push;
@@ -1263,7 +1546,8 @@ export class SanctuaryView {
         s.vy += sepY * dt;
       }
 
-      const maxSp = targetFood ? 140 : lureHere ? (zone.floor ? 82 : 145) : s.data.species === 'puffcap' ? 34 : zone.floor ? 42 : 66;
+      const needy = s.behavior === 'foraging' || s.behavior === 'gasping';
+      const maxSp = targetFood ? 140 : lureHere ? (zone.floor ? 82 : 145) : resting ? 20 : needy ? 30 : s.data.species === 'puffcap' ? 34 : zone.floor ? 42 : 66;
       const sp = Math.hypot(s.vx, s.vy);
       if (sp > maxSp) {
         s.vx *= maxSp / sp;
@@ -1271,7 +1555,7 @@ export class SanctuaryView {
       }
       s.vx *= Math.max(0, 1 - dt * 0.65);
       s.vy *= Math.max(0, 1 - dt * 0.72);
-      s.x = Math.max(44, Math.min(w - 44, s.x + s.vx * dt));
+      s.x = Math.max(48, Math.min(w - 48, s.x + s.vx * dt));
       const fy = this.floorY(s.x) - 12;
       if (zone.floor) {
         s.y = fy;
@@ -1279,8 +1563,34 @@ export class SanctuaryView {
       } else {
         s.y = Math.max(66, Math.min(fy - 8, s.y + s.vy * dt));
       }
+
+      // Stuck-swimmer watchdog: if a non-resting swimmer barely moves for 2.5s, redirect it cleanly to open water.
+      if (!resting && !playerNear) {
+        const moved = Math.hypot(s.x - s.lastCheckX, s.y - s.lastCheckY);
+        if (moved < 5) {
+          s.stuckTime += dt;
+          if (s.stuckTime > 2.5) {
+            s.stuckTime = 0;
+            s.tx = ob.cx + (Math.random() - 0.5) * 90;
+            s.ty = zone.floor ? this.floorY(s.tx) - 10 : ob.cy;
+            s.retarget = 3.5;
+          }
+        } else {
+          s.stuckTime = 0;
+          s.lastCheckX = s.x;
+          s.lastCheckY = s.y;
+        }
+      } else {
+        s.stuckTime = 0;
+        s.lastCheckX = s.x;
+        s.lastCheckY = s.y;
+      }
+
+      const comfortVigour = Math.max(0.35, Math.min(1, s.data.fed * 0.55 + s.data.comfort * 0.45));
+      // P10: dirty water and sickness dim it too (creatures.vigour), not only hunger and comfort.
+      const glow = this.save ? Math.min(comfortVigour, vigour(this.save, s.data) / (s.data.stage === 'grown' ? 1 : 0.8)) : comfortVigour;
       s.critter.update(dt, this.time, s.x, s.y, s.vx, s.vy, {
-        vigour: Math.max(0.45, s.data.fed),
+        vigour: Math.max(0.3, glow),
         sick: s.data.sickness > 0 ? 0.6 : 0,
         notice: s.notice,
         curious,
@@ -1468,15 +1778,6 @@ export class SanctuaryView {
     }
   }
 
-  private lerpHex(a: number, b: number, t: number): number {
-    const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
-    const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
-    const r = Math.round(ar + (br - ar) * t);
-    const g = Math.round(ag + (bg - ag) * t);
-    const bl = Math.round(ab + (bb - ab) * t);
-    return (r << 16) | (g << 8) | bl;
-  }
-
   private refreshHud(): void {
     if (!this.save || !this.layout || this.activeTankId === null) return;
     const list = creaturesIn(this.save, this.activeTankId);
@@ -1596,14 +1897,19 @@ export class SanctuaryView {
 
   private renderTreatTray(): void {
     const opts: { id: TreatKind; icon: string; label: string; tip: string }[] = [
-      { id: 'flakes', icon: 'flakes', label: 'Kelp flakes', tip: 'The everyday meal' },
+      { id: 'flakes', icon: 'flakes', label: 'Kelp flakes', tip: 'The everyday meal: feeds everyone in the tank once' },
       { id: 'growth', icon: 'growth', label: 'Growth pellets', tip: 'Young creatures grow faster (once every 90 s each)' },
       { id: 'shimmer', icon: 'shimmer', label: 'Shimmer spores', tip: 'Better odds of rare young for a while (once every 90 s each)' },
       { id: 'mineral', icon: 'grit', label: 'Mineral grit', tip: 'Grown creatures make their next material sooner (once every 90 s each)' },
     ];
-    this.trayEl.innerHTML = opts.map((o) =>
-      `<button type="button" class="sanct-chip ${this.treat === o.id ? 'on' : ''}" data-treat="${o.id}" title="${o.tip}">${icon(o.icon)}<span>${o.label}</span></button>`
-    ).join('');
+    // P10: every drop costs 1 kelp fibre, shown up front with how many it would help right now.
+    const fibre = this.save ? this.save.bag.fibre + this.save.stored.fibre : 0;
+    const here = this.save && this.activeTankId !== null ? creaturesIn(this.save, this.activeTankId).filter((c) => c.stage !== 'egg') : [];
+    const helps = (k: TreatKind) => k === 'flakes' ? here.filter((c) => c.fed < 0.95).length : treatRecipients(this.save!, this.activeTankId!, here, k).length;
+    this.trayEl.innerHTML = `<span class="sanct-lure-stat" title="Each drop costs 1 kelp fibre">${icon('flakes')} <b>${fibre}</b> fibre · 1 per drop</span>` + opts.map((o) => {
+      const n = helps(o.id);
+      return `<button type="button" class="sanct-chip ${this.treat === o.id ? 'on' : ''}${n && fibre ? '' : ' dim'}" data-treat="${o.id}" title="${o.tip} · 1 kelp fibre">${icon(o.icon)}<span>${o.label} <small>1 fibre · ${n ? `${n} ready` : 'none ready'}</small></span></button>`;
+    }).join('');
   }
 
   private syncToolbar(): void {
@@ -1612,7 +1918,7 @@ export class SanctuaryView {
     });
     const hint = this.hudEl.querySelector<HTMLElement>('[data-role="hint"]')!;
     if (this.tool === 'play') {
-      hint.textContent = 'Tap the water to feed · tap a creature to see it';
+      hint.textContent = 'Tap the water to drop food (1 kelp fibre) · tap a creature to hand-feed it free';
       this.renderTreatTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'lure') {
@@ -1743,8 +2049,36 @@ export class SanctuaryView {
     const col = COLOURS[c.species][tr.colour];
     const pat = PATTERNS[c.species][tr.pattern];
     const mood = this.save && c.stage !== 'egg' ? contentment(this.save, c) : null;
+    const ct = this.save && this.layout && c.stage !== 'egg' ? comfortTarget(this.save, this.layout, c) : null;
+    const sw = this.swimmers.find((q) => q.data.id === c.id);
     const welcome = this.save?.tips.includes('first-meal-pending') && c.stage !== 'egg';
+    const comfortPct = Math.round(c.comfort * 100);
+    const targetPct = ct ? Math.round(ct.target * 100) : comfortPct;
+    const floraNote = ct?.notes[0] ?? null;
+    const needs = ct?.notes.slice(1).filter((n) => !n.good) ?? [];
+    // Power is the last diagnostic added by comfortTarget and affects the whole tank.
+    if (needs.length && this.layout && !this.layout.powered.has(c.tank)) needs.unshift(needs.pop()!);
+    const habitGood = ct ? ct.target >= COMFORT_HAPPY : true;
+    const why = this.save && this.layout ? careExplain(this.save, this.layout, c) : null;
+    const handWait = this.save ? handFeedWait(this.save, c) : 0;
+    const behaviorText = sw
+      ? {
+          shelter: 'Resting in the reef shelter',
+          open: 'Gliding through the open swim lane',
+          curious: (c.bond ?? 0) >= KNOWS_KESTREL ? 'Greeting Kestrel at the glass' : 'Watching Kestrel curiously',
+          feeding: 'Darting in for a treat',
+          play: 'Chasing Kestrel’s lure',
+          roaming: habitGood ? 'Cruising the Sanctuary' : `Unsettled — wants ${PLANTS[sp.plant].name.toLowerCase()}`,
+          foraging: 'Hungry: nosing the sand for scraps',
+          gasping: 'Gulping at the surface: the water is dirty',
+        }[sw.behavior]
+      : '';
     this.inspectorEl.hidden = false;
+    // Dock the inspector on the opposite side of the inspected creature so it stays unobstructed.
+    const swScreenX = sw ? this.tankToScreen(sw.x, sw.y).x : this.screenW * 0.5;
+    this.inspectorEl.classList.toggle('insp-right', !!welcome || swScreenX < this.screenW * 0.48);
+    const previousNeeds = this.inspectorEl.querySelector('.sanct-insp-habitat');
+    const scrollTop = previousNeeds?.getAttribute('data-resident') === String(c.id) ? previousNeeds.scrollTop : 0;
     this.inspectorEl.innerHTML = `
       ${welcome ? '<strong class="sanct-welcome">Kestrel’s first resident</strong>' : firstTreat ? '<strong class="sanct-welcome">Treat accepted ♥</strong>' : ''}
       <div class="sanct-insp-head">
@@ -1754,11 +2088,14 @@ export class SanctuaryView {
       </div>
       <div class="sanct-insp-sub">${col}, ${pat}${tr.radiant ? ' · ✨ Radiant' : ''}${tr.choir ? ' · ✦ Choir-touched' : ''}</div>
       ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
-      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">${playWait(this.save, c) > 0 ? `Resting after play (${playWait(this.save, c)} s)` : 'Ready to play'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
-      <div class="sanct-insp-btns">
-        <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat">${icon('treat')}<span>${welcome ? 'Hand-feed a free treat' : 'Hand-feed a treat'}</span></button>
-      </div>
+      ${ct ? `<div data-resident="${c.id}" class="sanct-insp-habitat ${habitGood ? 'good' : 'need'}"><span>${floraNote ? (floraNote.good ? '✓ ' : '✗ ') + floraNote.text : ''}</span>${needs.map(n => `<span class="insp-need">✗ ${n.text}</span>`).join('')}<small>Comfort ${comfortPct}%${targetPct !== comfortPct ? ` → ${targetPct}%` : ''} · ${behaviorText}</small></div>` : ''}
+      ${why ? `<div class="sanct-care-why">⏸ ${why.text}<small>${why.fix}</small></div>` : ''}
+      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `resting after play (${playWait(this.save, c)} s)` : 'ready to play'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
+      ${c.stage !== 'egg' ? `<div class="sanct-insp-btns">
+        <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat"${handWait ? ` disabled title="Still nibbling the last treat"` : ''}>${icon('treat')}<span>${welcome ? 'Hand-feed a free first meal' : handWait ? `Hand-feed again in ${handWait} s` : 'Hand-feed a treat'} <small>${welcome ? 'free' : (c.bond ?? 0) >= 1 ? 'free · full trust' : `free · trust +${Math.round(Math.min(BOND_PER_FEED, 1 - (c.bond ?? 0)) * 100)}%`}</small></span></button>
+      </div>` : ''}
     `;
+    if (scrollTop) this.inspectorEl.querySelector('.sanct-insp-habitat')?.scrollTo(0, scrollTop);
   }
 
   private bindEvents(): void {
@@ -1802,6 +2139,7 @@ export class SanctuaryView {
           this.tool = 'play';
           this.syncToolbar();
           if (resident.stage !== 'egg') this.showInspector(resident);
+          this.updateCamera(0, true);
         } else this.renderJarTray();
         return;
       }
@@ -1814,15 +2152,38 @@ export class SanctuaryView {
         const c = this.save.creatures.find((x) => x.id === this.selectedFishId);
         if (c) {
           const firstTreat = this.save.tips.includes('first-meal-pending');
+          const bondBefore = c.bond ?? 0;
           const err = handFeed(this.save, c);
-          if (err) this.hooks.onToast(err);
+          if (err) this.hooks.onToast(`${err}. Play with the lure meanwhile to build trust.`);
           else {
+            const bond = c.bond ?? 0;
+            const knowsNow = bondBefore < KNOWS_KESTREL && bond >= KNOWS_KESTREL;
             const sw = this.swimmers.find((x) => x.data.id === c.id);
             if (sw) {
+              // P10 bond response, with the existing swim and pops: it darts to the glass to take the
+              // treat, then (once it trusts Kestrel) leaps as it does after chasing the lure.
               sw.feeding = 1;
+              sw.notice = 1;
+              sw.behavior = 'feeding';
+              sw.restTimer = 0;
+              sw.greetCooldown = 0;
+              sw.tx = Math.max(52, Math.min(this.cssW - 52, sw.x + (this.camX - sw.x) * 0.25));
+              sw.ty = Math.max(76, Math.min(this.floorY(sw.tx) - 24, sw.y - 16));
               this.spawnPops(sw.x, sw.y - 12, 10, 0xffe488);
+              if (bond >= KNOWS_KESTREL) {
+                sw.vy -= knowsNow ? 140 : 70;
+                this.spawnPops(sw.x, sw.y - 14, knowsNow ? 16 : 6, 0xffa6be);
+              }
             }
-            this.hooks.onSound('feed');
+            const name = creatureName(c);
+            this.hooks.onToast(
+              firstTreat
+                ? `${name} takes its first meal from Kestrel's glove (free) · trust ${Math.round(bond * 100)}%`
+                : knowsNow
+                  ? `♥ ${name} knows Kestrel now! It will swim over to greet him, it's more content, and pairs from it get better odds of rare young.`
+                  : `♥ ${name} takes the treat · trust ${Math.round(bond * 100)}%`,
+            );
+            this.hooks.onSound(knowsNow ? 'pickup' : 'feed');
             this.hooks.onSave();
             this.showInspector(c, firstTreat);
           }
@@ -1830,6 +2191,11 @@ export class SanctuaryView {
         return;
       }
       if (btn.dataset.tool) {
+        // In short landscape layouts the inspector and the tool tray share space.
+        if (this.screenH <= 480) {
+          this.inspectorEl.hidden = true;
+          this.selectedFishId = null;
+        }
         this.tool = btn.dataset.tool as ToolMode;
         this.breedFirstId = null;
         this.draggingDecor = null;
@@ -1854,7 +2220,7 @@ export class SanctuaryView {
             return;
           }
           if ((bag[id] ?? 0) <= 0) return;
-          const sk = this.nearestOpenSocket(this.cssW * 0.25, this.cssH * 0.72);
+          const sk = this.nearestOpenSocket(this.camX, Math.min(this.cssH * 0.78, this.camY + this.cssH * 0.14));
           if (!sk) {
             this.hooks.onToast('All display ledges in your unlocked biomes are full — scan new biomes to open more tiers!');
             return;
@@ -1889,14 +2255,19 @@ export class SanctuaryView {
         this.syncTankContents(true);
         this.renderFloraTray();
         this.refreshHud();
+        if (this.selectedFishId !== null && !this.inspectorEl.hidden) {
+          const sel = this.save.creatures.find((x) => x.id === this.selectedFishId);
+          if (sel) this.showInspector(sel);
+        }
       }
     });
 
     window.addEventListener('pointermove', (e) => {
       if (!this.active) return;
       this.pointerMouse = e.pointerType === 'mouse';
-      const ex = e.clientX / this.zoom;
-      const ey = e.clientY / this.zoom;
+      const pt = this.screenToTank(e.clientX, e.clientY);
+      const ex = pt.x;
+      const ey = pt.y;
       this.pointer.px = this.pointer.x;
       this.pointer.py = this.pointer.y;
       this.pointer.x = ex;
@@ -1969,8 +2340,9 @@ export class SanctuaryView {
     window.addEventListener('pointerdown', (e) => {
       if (!this.active || !this.save || this.activeTankId === null) return;
       if ((e.target as HTMLElement).closest('#sanctuary-hud')) return;
-      const x = e.clientX / this.zoom;
-      const y = e.clientY / this.zoom;
+      const pt = this.screenToTank(e.clientX, e.clientY);
+      const x = pt.x;
+      const y = pt.y;
       this.pointer.x = x;
       this.pointer.y = y;
       this.pointer.down = true;
@@ -2117,31 +2489,45 @@ export class SanctuaryView {
         }
       }
 
-      // 3. Otherwise: drop a shower of the selected specialty treat right where you clicked!
-      this.selectedFishId = null;
-      this.inspectorEl.hidden = true;
-      const failure = feedTank(this.save, this.activeTankId);
-      if (failure && this.treat === 'flakes' && this.save.tips.includes('first-meal-pending')) {
-        this.hooks.onToast(failure + '. Select your resident for a free hand-feed.');
+      // 3. Otherwise: drop the selected food where you tapped. P10: it is paid for and its effect
+      // applied first (dropFood); a refused drop spawns nothing and only explains what to do.
+      const drop = dropFood(this.save, this.activeTankId, this.treat);
+      this.lastDrop = drop.ok ? { ok: true, kind: drop.kind } : { ok: false, reason: drop.reason };
+      if (!drop.ok) {
+        this.hooks.onToast(`${drop.reason}. ${drop.recovery}`);
+        this.hooks.onSound('ui');
+        this.renderTreatTray();
         return;
       }
+      this.selectedFishId = null;
+      this.inspectorEl.hidden = true;
       const sinkVy = this.treat === 'mineral' ? 54 : this.treat === 'growth' ? 36 : this.treat === 'shimmer' ? 14 : 24;
       const popCol = this.treat === 'growth' ? 0x7cf09e : this.treat === 'shimmer' ? 0xfff2b8 : this.treat === 'mineral' ? 0xe89c4c : 0xffe290;
-      for (let k = 0; k < 7; k++) {
+      // Flakes: a loose shower anyone may nibble. Treats: one morsel for each creature it worked on.
+      const morsels: (number | undefined)[] = drop.kind === 'flakes' ? Array.from({ length: 7 }, () => undefined) : drop.treats.map((t) => t.id);
+      for (const id of morsels) {
         this.foods.push({
           x: x + (Math.random() - 0.5) * 32,
           y: y + (Math.random() - 0.5) * 16,
           vx: (Math.random() - 0.5) * 28,
           vy: sinkVy + Math.random() * 18,
-          life: 15,
+          life: id === undefined ? 15 : 24,
           size: this.treat === 'mineral' ? 3.2 : 2.6 + Math.random() * 1.6,
           wob: Math.random() * 10,
           kind: this.treat,
+          for: id,
+          res: id === undefined ? undefined : drop.treats.find((t) => t.id === id)?.res,
         });
       }
       this.spawnPops(x, y, 6, popCol);
       this.hooks.onSound('feed');
+      if (drop.kind !== 'flakes') {
+        const made = drop.treats.filter((t) => t.res === 'made').length;
+        this.hooks.onToast(`${FOOD_LABEL[drop.kind]}: −1 kelp fibre · worked on ${drop.treats.length}${made ? ` · ${made} material${made === 1 ? '' : 's'} ready` : ''}`);
+        if (made) this.syncTankContents(true);
+      } else this.hooks.onToast(`Kelp flakes: −1 kelp fibre · ${drop.fed.length} fed`);
       this.hooks.onSave();
+      this.renderTreatTray();
       this.refreshHud();
     });
 
@@ -2177,5 +2563,49 @@ export class SanctuaryView {
     const btn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="classic"]');
     btn?.classList.toggle('active', open);
     btn?.setAttribute('aria-pressed', open ? 'true' : 'false');
+  }
+
+  /** Read-only snapshot for automated framing, tap-target and habitat behavior checks. */
+  debugSnapshot() {
+    return {
+      active: this.active,
+      tankId: this.activeTankId,
+      camScale: this.camScale,
+      camTargetScale: this.camTargetScale,
+      camX: this.camX,
+      camY: this.camY,
+      zoom: this.zoom,
+      isTouch: this.isTouch,
+      screenW: this.screenW,
+      screenH: this.screenH,
+      cssW: this.cssW,
+      cssH: this.cssH,
+      count: this.swimmers.length,
+      decorCount: this.placedDecor.length,
+      nurseryReady: !!this.nursery && this.blades.length > 0,
+      shelterBox: this.shelterBounds(),
+      openBox: this.openBounds(),
+      foods: this.foods.length,
+      lastDrop: this.lastDrop,
+      swimmers: this.swimmers.map((s) => {
+        const pt = this.tankToScreen(s.x, s.y);
+        return {
+          id: s.data.id,
+          name: creatureName(s.data),
+          species: s.data.species,
+          stage: s.data.stage,
+          x: s.x,
+          y: s.y,
+          screenX: pt.x,
+          screenY: pt.y,
+          behavior: s.behavior,
+          comfort: s.data.comfort,
+          fed: s.data.fed,
+          bond: s.data.bond ?? 0,
+          notice: s.notice,
+          feeding: s.feeding,
+        };
+      }),
+    };
   }
 }

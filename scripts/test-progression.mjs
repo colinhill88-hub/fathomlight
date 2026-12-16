@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { runCreatureCareChecks } from './test-creature-care.mjs';
+import { runCareEconomyChecks } from './test-care-economy.mjs';
+import { runConstructionChecks } from './test-construction.mjs';
 import { runRarityChecks } from './test-rarity.mjs';
 import { runPetrelChecks } from './test-petrel.mjs';
 import { runEuropaChecks } from './test-europa.mjs';
@@ -52,11 +54,12 @@ try {
   assert.match(firstDiveCue(dive, 0).text, /^Hold Collect.*puffcap/);
   dive.pieces.push({ kind: 'dome', gx: 47, gy: 11, id: 1, rot: 0 });
   dive.jar = { species: 'puffcap', stage: 'young' };
-  assert.match(firstDiveCue(dive, 0).text, /turbine/);
+  assert.match(firstDiveCue(dive, 0).title, /Step 2 of 3 — Current turbine/);
   dive.pieces.push({ kind: 'turbine', gx: 46, gy: 11, id: 2, rot: 0 });
-  assert.match(firstDiveCue(dive, 0).text, /connect a creature tank/);
+  assert.match(firstDiveCue(dive, 0).title, /Step 3 of 3 — Sanctuary tank/);
   dive.pieces.push({ kind: 'tank', gx: 49, gy: 11, id: 3, rot: 0, progress: 0 });
-  assert.match(firstDiveCue(dive, 0).text, /building your creature tank/);
+  assert.equal(firstDiveCue(dive, 0).state, 'welding');
+  assert.match(firstDiveCue(dive, 0).text, /Drone welding/);
   delete dive.pieces[2].progress;
   dive.jar = null;
   assert.equal(firstDiveCue(dive, 0).id, 'catch', 'empty tank before catch');
@@ -1016,7 +1019,9 @@ try {
     assert.ok(F.newLineLane(sv, lay, 'belt', p1, p2) >= 0);
   }
 
+  await runConstructionChecks(server);
   await runCreatureCareChecks(server);
+  await runCareEconomyChecks(server);
   await runRarityChecks(server);
   // Beyond Earth: the Petrel.
   await runPetrelChecks(server);

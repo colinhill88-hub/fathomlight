@@ -1,5 +1,5 @@
 import { groundY } from '../world/terrain';
-import { BlueprintId, MATERIAL_ORDER, MaterialId } from './state';
+import { BlueprintId, MATERIAL_ORDER, MATERIALS, MaterialId } from './state';
 
 /**
  * The rules of the snap-together base (milestone 3). No drawing here, just
@@ -207,7 +207,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   tank: {
     kind: 'tank',
     name: 'Creature tank',
-    job: 'Houses up to four creatures. Stop by it with a creature in your jar and tap Collect to put it in; tap Tend to look after them.',
+    job: 'Houses your creatures with open room in the shared Sanctuary. Stop by it with a creature in your jar and tap Collect to put it in; tap Tend to look after them.',
     cost: { scrap: 2, quartz: 3, fibre: 1, copper: 2 },
     buildTime: 24,
     ports: { pipeIn: 1, beltOut: 2 },
@@ -523,6 +523,80 @@ export interface Placed {
   rot: number;
   /** 0..1 while the build drone is welding it (a frame). Missing means finished. */
   progress?: number;
+  /** P10c: placed with the one-time Kestrel reconstruction discount. */
+  recon?: true;
+  /** P10c: what was actually paid, when it differs from the recipe. Refunds never exceed it. */
+  paid?: Partial<Record<MaterialId, number>>;
+}
+
+/**
+ * P10c: Kestrel reconstruction. The repaired build drone recovers reusable components from
+ * Kestrel's wreckage, so the first dome, turbine and Sanctuary tank of a save each cost less
+ * once. Later copies pay the normal recipe.
+ */
+export const RECON_KINDS = ['dome', 'turbine', 'gtank'] as const;
+export type ReconKind = (typeof RECON_KINDS)[number];
+export const RECON_COST: Record<ReconKind, Partial<Record<MaterialId, number>>> = {
+  dome: { scrap: 2, quartz: 2, fibre: 1 },
+  turbine: { scrap: 1, copper: 2, fibre: 1 },
+  gtank: { scrap: 2, quartz: 2, copper: 1, fibre: 1 },
+};
+export const RECON_NOTE = 'Kestrel reconstruction — recovered components reduce your first build cost.';
+export function isReconKind(k: PieceKind): k is ReconKind {
+  return (RECON_KINDS as readonly string[]).includes(k);
+}
+/** The discount slot a piece fills: a legacy creature tank fills the Sanctuary tank's. */
+function reconSlot(k: PieceKind): ReconKind | null {
+  return k === 'tank' ? 'gtank' : isReconKind(k) ? k : null;
+}
+/** Discount slots a save already used, for saves from before P10c: any such piece it has. */
+export function legacyRecon(pieces: { kind: PieceKind }[]): ReconKind[] {
+  return RECON_KINDS.filter((k) => pieces.some((p) => reconSlot(p.kind) === k));
+}
+
+type CostSave = { recon?: ReconKind[]; pieces: { kind: PieceKind }[] };
+/** Is the one-time discount for this kind still waiting? Spent once used, or while any such piece stands. */
+export function reconOpen(save: CostSave, kind: PieceKind): boolean {
+  const slot = isReconKind(kind) ? kind : null;
+  return !!slot && !(save.recon ?? []).includes(slot) && !save.pieces.some((p) => reconSlot(p.kind) === slot);
+}
+/** The one authoritative build cost: previews, affordability, checklists and payment all use it. */
+export function pieceCost(kind: PieceKind, save: CostSave): { cost: Partial<Record<MaterialId, number>>; recon: boolean } {
+  return reconOpen(save, kind) ? { cost: RECON_COST[kind as ReconKind], recon: true } : { cost: PIECES[kind].cost, recon: false };
+}
+type Purse = CostSave & { bag: Record<MaterialId, number>; stored: Record<MaterialId, number> };
+/**
+ * P10c: pay for a new frame (bag first, then storage). Returns the fields to put on the frame, or null
+ * if it cannot be afforded (nothing changes). A discount is marked spent at once.
+ */
+export function buyPiece(save: Purse, kind: PieceKind): Pick<Placed, 'recon' | 'paid'> | null {
+  const price = pieceCost(kind, save);
+  if (!canAfford(price.cost, save.bag, save.stored)) return null;
+  pay(price.cost, save.bag, save.stored);
+  if (!price.recon || !isReconKind(kind)) return {};
+  save.recon = [...(save.recon ?? []).filter((k) => k !== kind), kind];
+  return { recon: true, paid: { ...price.cost } };
+}
+/** P10c: what taking a piece away gives back. An unwelded reconstruction frame also returns its discount. */
+export function releasePiece(save: CostSave, p: Placed): Partial<Record<MaterialId, number>> {
+  if (p.recon && !isDone(p) && save.recon) save.recon = save.recon.filter((k) => k !== p.kind);
+  return refundOf(p);
+}
+
+/** How much a cost weighs in the dive bag, in kg. */
+export function costKg(cost: Partial<Record<MaterialId, number>>): number {
+  return MATERIAL_ORDER.reduce((a, k) => a + (cost[k] ?? 0) * MATERIALS[k].kg, 0);
+}
+/** What removing a piece gives back: what was paid, never more than the recipe. */
+export function refundOf(p: Placed): Partial<Record<MaterialId, number>> {
+  const full = PIECES[p.kind].cost;
+  if (!p.paid) return full;
+  const out: Partial<Record<MaterialId, number>> = {};
+  for (const k of MATERIAL_ORDER) {
+    const n = Math.min(full[k] ?? 0, Math.max(0, Math.floor(Number(p.paid[k]) || 0)));
+    if (n) out[k] = n;
+  }
+  return out;
 }
 
 /** Is the piece finished (not a frame still being welded)? */
@@ -821,15 +895,22 @@ export function available(bag: Record<MaterialId, number>, stored: Record<Materi
   return out;
 }
 
-export function canAfford(kind: PieceKind, bag: Record<MaterialId, number>, stored: Record<MaterialId, number>): boolean {
+/** Pass a cost from pieceCost, so the discount is judged in one place. */
+export function canAfford(cost: Partial<Record<MaterialId, number>>, bag: Record<MaterialId, number>, stored: Record<MaterialId, number>): boolean {
   const have = available(bag, stored);
-  return MATERIAL_ORDER.every((k) => have[k] >= (PIECES[kind].cost[k] ?? 0));
+  return MATERIAL_ORDER.every((k) => have[k] >= (cost[k] ?? 0));
 }
 
-/** Take the cost of a piece, from the carried bag first, then from storage. */
-export function pay(kind: PieceKind, bag: Record<MaterialId, number>, stored: Record<MaterialId, number>): void {
+/** Materials still short for a cost, in order. */
+export function missingFor(cost: Partial<Record<MaterialId, number>>, bag: Record<MaterialId, number>, stored: Record<MaterialId, number>): MaterialId[] {
+  const have = available(bag, stored);
+  return MATERIAL_ORDER.filter((k) => (cost[k] ?? 0) > have[k]);
+}
+
+/** Take a cost, from the carried bag first, then from storage. */
+export function pay(cost: Partial<Record<MaterialId, number>>, bag: Record<MaterialId, number>, stored: Record<MaterialId, number>): void {
   for (const k of MATERIAL_ORDER) {
-    let need = PIECES[kind].cost[k] ?? 0;
+    let need = cost[k] ?? 0;
     const fromBag = Math.min(need, bag[k]);
     bag[k] -= fromBag;
     need -= fromBag;

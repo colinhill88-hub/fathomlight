@@ -2,11 +2,11 @@ import { BaseLayout, pieceCode } from '../game/base';
 import { isKey } from '../controls/bindings';
 import {
   CLEAN_AMOUNT,
+  careExplain,
   comfortTarget,
   creaturesIn,
-  FEED_AMOUNT,
+  dropFood,
   filteredTanks,
-  payCost,
   SPECIES,
   statusLine,
   makeRate,
@@ -14,6 +14,7 @@ import {
   tankHarmony,
   tankNumber,
   tankCapacity,
+  formatTankRoom,
   breedNote,
   creatureName,
   jarRoom,
@@ -48,8 +49,9 @@ function shortNote(text: string): string {
   const mEgg = text.match(/next egg in about (\d+\s*\w+)/i);
   if (mEgg) return `Egg ~${mEgg[1]}`;
   if (/ready to breed/i.test(text)) return 'Ready to breed';
-  if (/to shelter in/i.test(text)) return text.replace(/\s*to shelter in/i, '');
-  if (/wants /i.test(text)) return text.replace(/^Wants\s+/i, 'Needs ').replace(/\s*in the tank/i, '');
+  if (/to shelter in/i.test(text)) return text.replace(/\s*to shelter in/i, ' shelter');
+  if (/along the open swim lane/i.test(text)) return text.replace(/\s*along the open swim lane/i, ' · open lane');
+  if (/wants /i.test(text)) return text.replace(/^Wants\s+/i, 'Needs ').replace(/\s*(in the tank|for shelter|by the open swim lane)/i, '');
   if (/room to drift/i.test(text)) return 'Room to drift';
   if (/crowded/i.test(text)) return 'Crowded';
   if (/tank-mate|company|own kind|shoal/i.test(text)) return text.length > 26 ? `${text.slice(0, 24)}…` : text;
@@ -279,17 +281,14 @@ export class CareMode {
 
   private feed(): void {
     const { save } = this.deps;
-    const eaters = this.here().filter((c) => c.stage !== 'egg');
-    if (!eaters.length) {
-      this.deps.toast(this.here().length ? 'Eggs do not eat yet' : 'Nobody in this tank to feed', 'warn');
+    if (this.tankId === null) return;
+    // P10: the same rules as kelp flakes in the Sanctuary: checked and paid before any effect.
+    const r = dropFood(save, this.tankId, 'flakes');
+    if (!r.ok) {
+      this.deps.toast(`${r.reason}. ${r.recovery}`, 'warn');
       return;
     }
-    if (!payCost(save, { fibre: 1 })) {
-      this.deps.toast('Feeding needs 1 kelp fibre (ground into flakes). Cut some from a kelp holdfast.', 'warn');
-      return;
-    }
-    for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
-    this.deps.fedFx(this.tankId!);
+    this.deps.fedFx(this.tankId);
     this.deps.refreshInventory();
     this.deps.toast('Kelp flakes in: −1 kelp fibre');
     this.deps.persist();
@@ -311,11 +310,20 @@ export class CareMode {
   private feedByHand(): void {
     const c = this.here().find((x) => x.id === this.selected);
     if (!c) return;
+    const before = c.bond ?? 0;
+    const first = this.deps.save.tips.includes('first-meal-pending');
     const why = handFeed(this.deps.save, c);
     if (why) return this.deps.toast(why, 'warn');
     this.deps.handFedFx(this.tankId!, c.id);
     const b = c.bond ?? 0;
-    this.deps.toast(b >= 0.5 ? `${creatureName(c)} takes the treat from your glove and nuzzles it` : `${creatureName(c)} darts in for the treat`);
+    const trust = `trust ${Math.round(b * 100)}%`;
+    this.deps.toast(
+      first
+        ? `${creatureName(c)} takes its first meal from your glove (free) · ${trust}`
+        : before < KNOWS_KESTREL && b >= KNOWS_KESTREL
+          ? `♥ ${creatureName(c)} knows Kestrel now and will swim over to greet him`
+          : b >= KNOWS_KESTREL ? `${creatureName(c)} takes the treat from your glove and nuzzles it · ${trust}` : `${creatureName(c)} darts in for the treat · ${trust}`,
+    );
     this.deps.persist();
     this.render(true);
   }
@@ -324,9 +332,8 @@ export class CareMode {
   private careAll(): void {
     const { save, layout } = this.deps;
     const r = careForAll(save, layout);
-    for (const t of tanks(layout)) {
-      this.deps.fedFx(t.id);
-    }
+    // P10: flakes fall only in the tanks that were actually paid for and fed.
+    for (const id of r.fedTanks) this.deps.fedFx(id);
     this.deps.refreshInventory();
     if (!r.fed && !r.cleaned) this.deps.toast(r.short ? 'Not enough kelp fibre to feed anyone' : 'Every tank is fed and clean already', r.short ? 'warn' : 'item');
     else this.deps.toast(`Cared for all: fed ${r.fed} tank${r.fed === 1 ? '' : 's'}, scrubbed ${r.cleaned}${r.short ? `. ${r.short} still hungry: no kelp fibre left` : ''}`, r.short ? 'warn' : 'item');
@@ -408,7 +415,7 @@ export class CareMode {
       .map((t) => {
         const n = creaturesIn(save, t.id).length;
         const cap = tankCapacity(layout, t.id, save);
-        return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${n}/${cap})</option>`;
+        return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${formatTankRoom(n, cap)})</option>`;
       })
       .join('');
     const res = reserveOpen(layout) ? `<option value="reserve" ${(save.reserve?.length ?? 0) >= RESERVE_CAP ? 'disabled' : ''}>Reserve (${save.reserve?.length ?? 0}/${RESERVE_CAP})</option>` : '';
@@ -566,7 +573,9 @@ export class CareMode {
       // Breeding isn't part of happiness, so it stays in Details.
       const notes = [...ct.notes, ...happy.notes] as { text: string; good: boolean }[];
       const help = [...new Set(notes.filter((n) => !n.good).map((n) => shortNote(n.text)))].slice(0, 3);
+      const why = careExplain(save, layout, c);
       body = `<p class="status${c.sickness > 0.02 ? ' sick' : ''}">${statusLine(save, c)}</p>
+        ${why ? `<p class="note care-why">⏸ ${why.text}. ${why.fix}</p>` : ''}
         ${help.length ? `<ul class="notes note-pills care-help">${help.map((t) => `<li class="bad">${t}</li>`).join('')}</ul>` : ''}
         ${this.creatureActs(c)}
         <details class="care-more"${this.detailsOpen ? ' open' : ''}><summary>Details</summary>
@@ -631,7 +640,7 @@ export class CareMode {
       : '';
       const decorHtml = this.decorRow();
     const html = `
-      <div class="care-head"><b>${livingBases ? 'Habitat console' : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${livingBases ? `${this.code()} · ` : ''}${capacity >= 999 ? `${list.length} here` : `${list.length}/${capacity}`}${powered ? '' : ' · no power'}</span>
+      <div class="care-head"><b>${livingBases ? 'Habitat console' : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${livingBases ? `${this.code()} · ` : ''}${formatTankRoom(list.length, capacity)}${powered ? '' : ' · no power'}</span>
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>
       ${inTank ? '' : harmBanner}
       ${overview}

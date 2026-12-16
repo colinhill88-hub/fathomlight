@@ -2,6 +2,10 @@
 
 [Start](Start.md) · [Board](Board.md)
 
+## Grand Sanctuary art
+
+Colin wants entirely painted Grand Tank assets. Use separate original painted layers and sprites. Code handles placement, animation, interaction and UI. Replace missing visual assets with painted alternatives. Avoid procedural shape substitutes. See [A4](A4.md) for remaining artwork.
+
 ## Earth scenery (P06a)
 
 Earth defaults to painted backgrounds and terrain on both profiles when available. Compare the 3D version with ?scenery3d=on. Base rendering, the diver and Europa retain their own settings. Keep the upper ledge visible at the Shallows arch (1700, 185).
@@ -27,3 +31,7 @@ The large src/main.ts coordinates more than one world. Its size signals coupling
 Explore → scan or rescue → return home → improve a habitat or craft gear → reach somewhere new. Give every trip one memorable discovery and a visible homecoming payoff. Preserve free exploration. Progress from safe air and the reef through a living Sanctuary, industry, wrecks, deep expeditions, Choir contact and the Petrel. Keep Europa playable for regression tests until Earth is accepted.
 
 Use Colin’s archway as the visual reference. Prioritize overlapping silhouettes, light falloff, useful landmarks and swimming space. Keep a modular Blender diver. Use layered paintings or pre-rendered architecture where profiling supports it. The Sanctuary should visibly reward habitat choices and affection while automation makes long expeditions safe.
+
+Starter construction (P10c): the first dome, current turbine and Sanctuary tank of a save each cost less once (Kestrel reconstruction, 29 kg in all against 52.5 kg). Every later copy pays the normal recipe. One function, `pieceCost`, prices previews, checklists and payment. Each piece refunds only what it paid. Cancelling an unwelded frame returns its discount; dismantling a finished piece does not. Saves from before P10c count every dome, turbine or creature tank they hold as already discounted. Four starter deposits around the build basin keep the first dome within about 30 m of home; the rest still comes from the shelf and the sled wreck.
+
+Care economy (P10): every food action has one cost and one effect, checked and paid before anything appears. Kelp flakes and each special treat cost 1 kelp fibre; flakes feed every eater once, treats never feed. Hand-feeding stays free on its cooldown and builds trust; after the free first meal it only tops hunger up to 50%, so meals come from fibre or a powered feeder. Care advances only with play time. Trust earned by hand-feeding and lure play stays permanently with each resident, including progress below the recognition threshold. Automation sustains needs without earning trust. Special treats consume fibre only if at least one resident benefits.

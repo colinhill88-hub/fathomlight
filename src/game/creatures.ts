@@ -34,6 +34,8 @@ export interface SpeciesDef {
   eggName: string;
   /** Where it lives in the wild. */
   home: string;
+  /** Preferred micro-habitat inside the Grand Sanctuary: rocky shelter cove or sunlit open water. */
+  habitat: 'shelter' | 'open';
   plant: PlantId;
   /**
    * 'same': likes others of its kind. 'any': likes any tank-mate. 'space':
@@ -56,6 +58,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'glowfin fry',
     eggName: 'glowfin egg clutch',
     home: 'the dark grotto under the ledge',
+    habitat: 'shelter',
     plant: 'coral',
     company: 'same',
     dislikes: [],
@@ -69,6 +72,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young puffcap',
     eggName: 'puffcap polyp',
     home: 'the open water over the drop-off',
+    habitat: 'open',
     plant: 'kelp',
     company: 'any',
     dislikes: [],
@@ -82,6 +86,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young dapple ray',
     eggName: 'dapple ray egg case',
     home: 'the seagrass meadow on the east plateau',
+    habitat: 'open',
     plant: 'grass',
     company: 'any',
     dislikes: [],
@@ -96,6 +101,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young tinker crab',
     eggName: 'tinker crab egg sponge',
     home: 'the holdfasts of the kelp forest',
+    habitat: 'shelter',
     plant: 'bladder',
     company: 'any',
     dislikes: [],
@@ -109,6 +115,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young lantern shrimp',
     eggName: 'lantern shrimp eggs',
     home: 'the shaded rock of the kelp forest',
+    habitat: 'shelter',
     plant: 'lumen',
     company: 'clients',
     dislikes: [],
@@ -123,6 +130,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young cinder snail',
     eggName: 'cinder snail egg capsules',
     home: 'the vent field in the trench',
+    habitat: 'shelter',
     plant: 'lumen',
     company: 'same',
     dislikes: [],
@@ -137,6 +145,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young kiln eel',
     eggName: 'kiln eel egg string',
     home: "the trench floor's east end, past the Fulmar's stern",
+    habitat: 'shelter',
     plant: 'lumen',
     company: 'any',
     dislikes: [],
@@ -151,6 +160,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     youngName: 'young chime seahorse',
     eggName: 'chime seahorse brood pouch',
     home: "the antechamber at the sanctum's edge",
+    habitat: 'open',
     plant: 'grass',
     company: 'same',
     dislikes: [],
@@ -275,6 +285,10 @@ export function tankLevel(save: SaveData | undefined, id: number): number {
 /** How many creatures (and eggs) the Grand Sanctuary Tank holds (open cap, Colin Nov 25, 2026). */
 export function tankCapacity(_layout: BaseLayout, _id: number, _save?: SaveData): number {
   return 999;
+}
+/** Human-readable occupancy text that respects the Sanctuary's open cap. */
+export function formatTankRoom(count: number, capacity: number): string {
+  return capacity >= 999 ? `${count} here` : `${count}/${capacity}`;
 }
 /** Is this the display aquarium? Always true for the unified Grand Sanctuary Tank. */
 export function isDisplay(save: SaveData, layout: BaseLayout, id: number): boolean {
@@ -430,8 +444,8 @@ export function gatherAllIntoSanctuary(save: SaveData, layout: BaseLayout, targe
   return moved;
 }
 
-export function tankHarmony(save: SaveData, tankId: number): TankHarmony {
-  const here = creaturesIn(save, tankId).filter((c) => c.stage !== 'egg');
+export function tankHarmony(save: SaveData, tankId: number, precomputedAll?: CreatureData[]): TankHarmony {
+  const here = (precomputedAll ?? creaturesIn(save, tankId)).filter((c) => c.stage !== 'egg');
   if (!here.length) {
     return { stars: 0, rareBonus: 0, yieldBonus: 0, flora: false, decor: false, thriving: false, showcase: false, nextTip: 'Add a creature to start building Harmony.' };
   }
@@ -467,15 +481,18 @@ export function makeRate(
   layout: BaseLayout,
   c: CreatureData,
   thriving = thrivingTanks(save, layout),
+  precomputedAll?: CreatureData[],
+  precomputedHarmony?: TankHarmony,
 ): { perMin: number; shoal: number; reef: number; whorl: number; clean: number; radiant: number; harmony: number } {
-  const happyMates = creaturesIn(save, c.tank).filter((m) => m.id !== c.id && isHappy(save, m));
+  const inTank = precomputedAll ?? creaturesIn(save, c.tank);
+  const happyMates = inTank.filter((m) => m.id !== c.id && isHappy(save, m));
   const mates = happyMates.length;
   const shoal = Math.min(SHOAL_MAX, SHOAL_BONUS * mates);
   // Milestone 7: lantern shrimp clean their tank-mates of other species.
   const clean = c.species === 'shrimp' ? 0 : CLEAN_BONUS * happyMates.filter((m) => m.species === 'shrimp').length;
   const reef = Math.min(REEF_MAX, REEF_BONUS * (thriving.size - (thriving.has(c.tank) ? 1 : 0)));
   const whorl = whorlMult(save, c.tank);
-  const harmony = tankHarmony(save, c.tank).yieldBonus;
+  const harmony = (precomputedHarmony ?? tankHarmony(save, c.tank, inTank)).yieldBonus;
   const base = c.stage === 'grown' && isHappy(save, c) ? 60 / MAKE_SECONDS : 0;
   // Milestone 9: a radiant creature makes a quarter more.
   const radiant = traitsOf(c).radiant ? RADIANT_MAKE : 1;
@@ -545,17 +562,26 @@ export interface ComfortNote {
 }
 
 /** What comfort this creature would settle at in its tank, and why. */
-export function comfortTarget(save: SaveData, layout: BaseLayout, c: CreatureData): { target: number; notes: ComfortNote[] } {
+export function comfortTarget(save: SaveData, layout: BaseLayout, c: CreatureData, precomputedAll?: CreatureData[]): { target: number; notes: ComfortNote[] } {
   const sp = SPECIES[c.species];
   const td = tankDataFor(save, c.tank);
-  const mates = creaturesIn(save, c.tank).filter((m) => m.id !== c.id && m.stage !== 'egg');
-  const all = creaturesIn(save, c.tank);
+  const all = precomputedAll ?? creaturesIn(save, c.tank);
+  const mates = all.filter((m) => m.id !== c.id && m.stage !== 'egg');
   const notes: ComfortNote[] = [];
   let t = 0.5;
+  const plantLabel = PLANTS[sp.plant].name;
   if (tankHasPlant(td, sp.plant)) {
     t += 0.3;
-    notes.push({ text: `${PLANTS[sp.plant].name} to shelter in`, good: true });
-  } else notes.push({ text: `Wants ${PLANTS[sp.plant].name.toLowerCase()} in the tank`, good: false });
+    notes.push({
+      text: sp.habitat === 'shelter' ? `${plantLabel} to shelter in` : `${plantLabel} along the open swim lane`,
+      good: true,
+    });
+  } else {
+    notes.push({
+      text: sp.habitat === 'shelter' ? `Wants ${plantLabel.toLowerCase()} for shelter` : `Wants ${plantLabel.toLowerCase()} by the open swim lane`,
+      good: false,
+    });
+  }
   if (sp.company === 'same') {
     const same = mates.some((m) => m.species === c.species);
     if (same) t += 0.2;
@@ -664,14 +690,25 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
   const live = new Set(layout.pieces.filter((p) => isTankKind(p.kind)).map((p) => p.id));
   const sheltered = new Set<number>();
   const mashShares = new Map<number, number>();
+  const byTank = new Map<number, CreatureData[]>();
+  for (const c of save.creatures) {
+    let arr = byTank.get(c.tank);
+    if (!arr) {
+      arr = [];
+      byTank.set(c.tank, arr);
+    }
+    arr.push(c);
+  }
+  const harmonyByTank = new Map<number, TankHarmony>();
   // Water.
   for (const t of tanks(layout)) {
     const td = tankDataFor(save, t.id);
-    const here = creaturesIn(save, t.id).filter((c) => c.stage !== 'egg');
+    const allInTank = byTank.get(t.id) ?? [];
+    harmonyByTank.set(t.id, tankHarmony(save, t.id, allInTank));
+    const here = allInTank.filter((c) => c.stage !== 'egg');
     const n = here.length;
     const juvenile = here[0];
-    const shelter = n === 1 && juvenile.stage === 'young' &&
-      (td.plant === SPECIES[juvenile.species].plant || td.plant2 === SPECIES[juvenile.species].plant);
+    const shelter = n === 1 && juvenile.stage === 'young' && tankHasPlant(td, SPECIES[juvenile.species].plant);
     if (shelter) sheltered.add(juvenile.id);
     const cleaner = here.some((c) => c.species === 'shrimp') ? 1 - SHRIMP_CLEAN_WATER : 1;
     // Echo whorls quicken the whole tank: its creatures eat and foul the water faster too (×1.5 / ×2).
@@ -710,7 +747,8 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
       trough.mash = (trough.mash ?? 0) - eat;
       c.fed = Math.min(1, c.fed + eat * MASH_FED);
     }
-    const { target } = comfortTarget(save, layout, c);
+    const inTank = byTank.get(c.tank) ?? [];
+    const { target } = comfortTarget(save, layout, c, inTank);
     c.comfort += (target - c.comfort) * Math.min(1, dt / 40);
     const w = worstNeed(save, c);
     if (w.value < SICK_BELOW) {
@@ -727,8 +765,6 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
       c.sickness = Math.max(0, c.sickness - dt / 90);
       if (c.sickness === 0) ev.push({ type: 'better', c });
     }
-    // Phase 21: how well it knows Kestrel fades slowly without hand-feeding.
-    if (c.bond) c.bond = Math.max(0, c.bond - BOND_FADE * dt);
     const happy = needsMet(save, c) && c.sickness === 0;
     if (c.stage === 'young' && happy) {
       c.growth += dt / GROW_SECONDS;
@@ -738,7 +774,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
         ev.push({ type: 'grown', c });
       }
     } else if (c.stage === 'grown' && happy) {
-      c.make += (makeRate(save, layout, c, thriving).perMin / 60) * dt;
+      c.make += (makeRate(save, layout, c, thriving, byTank.get(c.tank), harmonyByTank.get(c.tank)).perMin / 60) * dt;
       if (c.make >= 1) {
         const kind = SPECIES[c.species].makes;
         // Leave the item for Collect or the conveyor. If the tray is full,
@@ -1087,9 +1123,8 @@ export function cleanName(raw: string): string {
 }
 
 // ---- Phase 21: contentment, hand-feeding and the care bonus to the odds ----
-/** Bond gained per hand feed, and how fast it fades (full to nothing in 30 minutes of play). */
+/** Trust earned by hand or through play stays with this resident. */
 export const BOND_PER_FEED = 0.25;
-export const BOND_FADE = 1 / 1800;
 /** Seconds of play between treats for one creature, and what a treat adds to its food. */
 export const HAND_FEED_COOLDOWN = 45;
 export const HAND_FEED_FOOD = 0.2;
@@ -1118,7 +1153,8 @@ export function contentment(save: SaveData, c: CreatureData): Contentment {
   if (c.stage === 'egg') return { value: 0.7, label: 'Settled', notes: [] };
   const water = c.tank >= 0 ? tankDataFor(save, c.tank).water : 1;
   const needs = (c.fed + c.comfort + water) / 3;
-  const decor = c.tank >= 0 ? Math.min(2, save.tankData[String(c.tank)]?.decor?.length ?? 0) : 0;
+  const td = c.tank >= 0 ? save.tankData[String(c.tank)] : undefined;
+  const decor = td ? Math.min(2, Math.max(td.decor?.length ?? 0, td.sanctuaryDecor?.length ?? 0)) : 0;
   const bond = Math.min(1, c.bond ?? 0);
   const value = Math.max(0, Math.min(1, needs * 0.8 + 0.05 * decor + 0.1 * bond - c.sickness * 0.5));
   const notes: ComfortNote[] = [
@@ -1142,15 +1178,160 @@ export function finishFirstMeal(save: SaveData): void {
   if (index >= 0) save.tips.splice(index, 1);
 }
 
-/** Hand-feed one creature at the glass. Null when done, or why not. Free: a treat from Kestrel's pocket. */
+/**
+ * P10: a pocket treat holds hunger off but cannot fill a creature past this. Meals (kelp flakes,
+ * or an auto feeder's mash) cover the essentials; hand-feeding adds trust.
+ */
+export const HAND_SNACK_CAP = 0.5;
+
+/**
+ * Hand-feed one creature at the glass. Null when done, or why not. Always free, once per
+ * HAND_FEED_COOLDOWN. The welcome meal (while 'first-meal-pending') is a full meal; after that a
+ * treat builds trust and only tops hunger up to HAND_SNACK_CAP.
+ */
 export function handFeed(save: SaveData, c: CreatureData): string | null {
   if (c.stage === 'egg') return 'Eggs do not eat yet';
   const wait = handFeedWait(save, c);
   if (wait > 0) return `Still nibbling the last treat (${wait} s)`;
-  c.fed = Math.min(1, c.fed + HAND_FEED_FOOD);
+  if (save.tips.includes('first-meal-pending')) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
+  else if (c.fed < HAND_SNACK_CAP) c.fed = Math.min(HAND_SNACK_CAP, c.fed + HAND_FEED_FOOD);
   c.bond = Math.min(1, (c.bond ?? 0) + BOND_PER_FEED);
   c.handFedAt = save.playSeconds;
   finishFirstMeal(save);
+  return null;
+}
+
+// ---- P10: one cost and one effect for every food drop ----
+/** Kelp flakes and each special treat drop cost this much, paid before anything is spawned. */
+export const FOOD_COST: Partial<Record<MaterialId, number>> = { fibre: 1 };
+/** Flakes are refused once every eater is at least this full. */
+export const FULL_AT = 0.95;
+export type FoodKind = 'flakes' | 'growth' | 'shimmer' | 'mineral';
+export type TreatResult = 'grew' | 'tonic' | 'made' | 'nudged';
+/** What a drop did, or why it was refused (nothing paid, nothing changed). */
+export type FoodDrop =
+  | { ok: true; kind: FoodKind; fed: number[]; treats: { id: number; res: TreatResult }[] }
+  | { ok: false; reason: string; recovery: string };
+
+export const FOOD_LABEL: Record<FoodKind, string> = { flakes: 'Kelp flakes', growth: 'Growth pellets', shimmer: 'Shimmer spores', mineral: 'Mineral grit' };
+
+/** Does a special treat's effect work on this creature right now? */
+const PELLET_LIMIT = 0.99;
+const TONIC_LIMIT = 180;
+const TONIC_STEP = 60;
+type SpecialFood = Exclude<FoodKind, 'flakes'>;
+
+/** Plan one drop in resident order, reserving the shared tray and tonic capacity before payment. */
+export function treatRecipients(save: SaveData, tankId: number, eaters: CreatureData[], kind: SpecialFood): CreatureData[] {
+  if (!eaters.length) return [];
+  const td = save.tankData[String(tankId)];
+  let slots = TRAY_CAP - (td ? trayCount(td) : 0);
+  let seconds = save.playSeconds + TONIC_LIMIT - Math.max(save.playSeconds, td?.tonicUntil ?? 0);
+  return eaters.filter(c => {
+    if (c.stage === 'egg' || treatWait(save, c) > 0) return false;
+    if (kind === 'growth') return c.stage === 'young' && c.growth < PELLET_LIMIT;
+    if (kind === 'shimmer') {
+      if (seconds <= 0) return false;
+      seconds -= TONIC_STEP;
+      return true;
+    }
+    if (c.stage !== 'grown') return false;
+    if (c.make + GRIT_MAKE < 1) return true;
+    if (slots <= 0) return false;
+    slots--;
+    return true;
+  });
+}
+
+function fibreRecovery(save: SaveData): string {
+  return save.tips.includes('first-meal-pending')
+    ? 'Tap your resident and hand-feed its free first meal.'
+    : 'Cut fibre from a kelp holdfast, or belt a kelp farm into a powered auto feeder to feed the tank for you.';
+}
+
+/**
+ * Drop kelp flakes or a special treat into a tank. Checks and payment come first: a refused drop
+ * costs nothing and changes nothing. Flakes feed every eater FEED_AMOUNT once (particles in the
+ * view are only for show). A treat applies its effect once to each creature it works on now.
+ */
+export function dropFood(save: SaveData, tankId: number, kind: FoodKind): FoodDrop {
+  const here = creaturesIn(save, tankId);
+  const eaters = here.filter((c) => c.stage !== 'egg');
+  const refuse = (reason: string, recovery: string): FoodDrop => ({ ok: false, reason, recovery });
+  if (!eaters.length) {
+    if (!here.length) return refuse('Nobody in this tank eats yet', 'Bring a creature home in the jar first.');
+    const soon = Math.min(...here.map((c) => Math.max(1, Math.ceil((1 - c.growth) * HATCH_SECONDS))));
+    return refuse('Only eggs here, and eggs do not eat', `The first one hatches in about ${soon} s.`);
+  }
+  const afford = save.bag.fibre + save.stored.fibre >= (FOOD_COST.fibre ?? 0);
+  if (kind === 'flakes') {
+    if (!eaters.some((c) => c.fed < FULL_AT)) {
+      const low = Math.round(Math.min(...eaters.map((c) => c.fed)) * 100);
+      return refuse(`They have all eaten (the hungriest is ${low}% fed)`, 'Flakes help again below 95%. Hand-feed or play with the lure to build trust meanwhile.');
+    }
+    if (!afford || !payCost(save, FOOD_COST)) return refuse('Kelp flakes take 1 kelp fibre and you have none', fibreRecovery(save));
+    for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
+    finishFirstMeal(save);
+    return { ok: true, kind, fed: eaters.map((c) => c.id), treats: [] };
+  }
+  const ready = treatRecipients(save, tankId, eaters, kind);
+  if (!ready.length) {
+    const fits = eaters.filter((c) => (kind === 'growth' ? c.stage === 'young' : kind === 'mineral' ? c.stage === 'grown' : true));
+    if (!fits.length) return refuse(kind === 'growth' ? 'Growth pellets only help young creatures' : 'Mineral grit only helps grown creatures', 'Choose kelp flakes, or another treat.');
+    if (fits.some(c => !treatWait(save, c))) {
+      if (kind === 'growth') return refuse('Growth pellets stop at 99%', 'Keep the young fed and comfortable in clean water to finish growing.');
+      if (kind === 'mineral') return refuse('The material tray is full', 'Collect the materials or clear space with a belt.');
+      return refuse('The tank already has three minutes of tonic', 'Wait for some tonic to wear off.');
+    }
+    const next = Math.min(...fits.map((c) => treatWait(save, c)));
+    return refuse(`${FOOD_LABEL[kind]} will not work yet: each creature rests ${TREAT_COOLDOWN} s between treats`, `Ready again in ${next} s. Try the lure meanwhile.`);
+  }
+  if (!afford || !payCost(save, FOOD_COST)) return refuse(`${FOOD_LABEL[kind]} take 1 kelp fibre and you have none`, fibreRecovery(save));
+  const treats: { id: number; res: TreatResult }[] = [];
+  for (const c of ready) {
+    const res = eatTreat(save, tankId, c, kind);
+    if (res) treats.push({ id: c.id, res });
+  }
+  return { ok: true, kind, fed: [], treats };
+}
+
+/** Is a feed pipe running into this tank? */
+export function feedPiped(save: SaveData, tankId: number): boolean {
+  return save.lines.some((l) => l.kind === 'pipe' && l.to === tankId);
+}
+
+/**
+ * P10: the one reason this creature is not growing (young) or making materials (grown), and the
+ * single most useful fix. Null when nothing is in the way.
+ */
+export function careExplain(save: SaveData, layout: BaseLayout, c: CreatureData): { text: string; fix: string } | null {
+  if (c.stage === 'egg' || c.tank < 0) return null;
+  const stalled = c.stage === 'young' ? 'Growth paused' : `Not making ${MATERIALS[SPECIES[c.species].makes].name.toLowerCase()}`;
+  const td = tankDataFor(save, c.tank);
+  const powered = layout.powered.has(c.tank);
+  const piped = feedPiped(save, c.tank);
+  const filtered = (tankFilters(layout).get(c.tank) ?? 0) > 0;
+  const hasFilter = layout.pieces.some((p) => p.kind === 'filter');
+  if (!powered && isHappy(save, c)) {
+    return { text: 'Tank has no power. Comfort is falling.', fix: 'Reconnect a current turbine to keep the tank lit.' };
+  }
+  if (!powered) return { text: `${stalled}: the tank has no power, so no light or flow`, fix: 'Reconnect it to a current turbine. Feeders and filters stop without power too.' };
+  if (c.fed < HAPPY_AT) {
+    const fix = piped
+      ? (td.mash ?? 0) > 0.05 ? 'Mash is in the trough: it will eat as it gets peckish.' : 'The feed trough is empty. Check the auto feeder has kelp fibre and power.'
+      : 'Drop kelp flakes (1 kelp fibre), or pipe in a powered auto feeder.';
+    return { text: `${stalled}: hungry (${Math.round(c.fed * 100)}% fed)`, fix };
+  }
+  if (td.water < HAPPY_AT)
+    return {
+      text: `${stalled}: dirty water (${Math.round(td.water * 100)}% clean)`,
+      fix: filtered ? 'The filter is catching up. Scrub the glass to help.' : hasFilter ? 'The filter pump is off or unconnected. Check its power and collar.' : 'Scrub the glass, or connect a powered filter pump.',
+    };
+  if (c.comfort < COMFORT_HAPPY) {
+    const bad = comfortTarget(save, layout, c).notes.find((n) => !n.good);
+    return { text: `${stalled}: unsettled (${Math.round(c.comfort * 100)}% comfort, needs ${Math.round(COMFORT_HAPPY * 100)}%)`, fix: bad ? `${bad.text}.` : 'Give it time to settle in.' };
+  }
+  if (c.sickness > 0) return { text: `${stalled}: recovering from sickness`, fix: 'Keep it fed and the water clean while it recovers.' };
   return null;
 }
 // ---- Tank refinement (Colin, Nov 29, 2026): play, special treats and scrubbed glass ----
@@ -1186,23 +1367,22 @@ export function treatWait(save: SaveData, c: CreatureData): number {
   return Math.max(0, Math.ceil(TREAT_COOLDOWN - (save.playSeconds - c.treatAt)));
 }
 /**
- * A special treat eaten in the tank. It always feeds a little; its special effect works once per
- * TREAT_COOLDOWN per creature. Returns what happened: 'grew', 'tonic', 'made' (a material
- * is ready in the tank's tray), 'nudged' (closer to making one), or null (only fed).
+ * A special treat's effect on one creature, once per TREAT_COOLDOWN. Treats are not meals (P10):
+ * they never add food. Returns what happened: 'grew', 'tonic', 'made' (a material is ready in the
+ * tank's tray), 'nudged' (closer to making one), or null (no effect: resting, or the wrong stage).
  */
 export function eatTreat(save: SaveData, tankId: number, c: CreatureData, kind: 'growth' | 'shimmer' | 'mineral'): 'grew' | 'tonic' | 'made' | 'nudged' | null {
-  c.fed = Math.min(1, c.fed + 0.08);
-  if (treatWait(save, c) > 0) return null;
+  if (!treatRecipients(save, tankId, [c], kind).length) return null;
   const td = tankDataFor(save, tankId);
   if (kind === 'growth') {
     if (c.stage !== 'young') return null;
-    c.growth = Math.min(0.99, c.growth + 0.14);
+    c.growth = Math.min(PELLET_LIMIT, c.growth + 0.14);
     c.treatAt = save.playSeconds;
     return 'grew';
   }
   if (kind === 'shimmer') {
     // Tops the tank's tonic up to at most three minutes ahead.
-    td.tonicUntil = Math.min(save.playSeconds + 180, Math.max(td.tonicUntil ?? 0, save.playSeconds) + 60);
+    td.tonicUntil = Math.min(save.playSeconds + TONIC_LIMIT, Math.max(td.tonicUntil ?? 0, save.playSeconds) + TONIC_STEP);
     c.treatAt = save.playSeconds;
     return 'tonic';
   }
@@ -1283,10 +1463,11 @@ export function moveCreature(save: SaveData, layout: BaseLayout, id: number, to:
  * "Care for all": feed every tank whose creatures are getting hungry (1 kelp fibre each, as
  * the Feed button) and scrub every tank's glass. Tanks it can't afford to feed are counted.
  */
-export function careForAll(save: SaveData, layout: BaseLayout): { fed: number; cleaned: number; short: number } {
+export function careForAll(save: SaveData, layout: BaseLayout): { fed: number; cleaned: number; short: number; fedTanks: number[] } {
   let fed = 0;
   let cleaned = 0;
   let short = 0;
+  const fedTanks: number[] = [];
   for (const t of tanks(layout)) {
     const eaters = creaturesIn(save, t.id).filter((c) => c.stage !== 'egg');
     const td = tankDataFor(save, t.id);
@@ -1302,22 +1483,19 @@ export function careForAll(save: SaveData, layout: BaseLayout): { fed: number; c
     for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
     finishFirstMeal(save);
     fed++;
+    fedTanks.push(t.id);
   }
-  return { fed, cleaned, short };
+  return { fed, cleaned, short, fedTanks };
 }
 
 /**
  * Colin (after Session B), the Creature room: feed one tank from its console (1 kelp fibre,
- * as at a Habitat console). Null when done, or why not.
+ * as at a Habitat console). Null when done, or why not, with the next step. Same rules as
+ * dropping kelp flakes in the Sanctuary (dropFood).
  */
 export function feedTank(save: SaveData, tankId: number): string | null {
-  const eaters = creaturesIn(save, tankId).filter((c) => c.stage !== 'egg');
-  if (!eaters.length) return 'Nobody in this tank eats yet';
-  if (!eaters.some((c) => c.fed < 0.95)) return 'They have all eaten';
-  if (!payCost(save, { fibre: 1 })) return 'Feeding takes 1 kelp fibre';
-  for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
-  finishFirstMeal(save);
-  return null;
+  const r = dropFood(save, tankId, 'flakes');
+  return r.ok ? null : `${r.reason}. ${r.recovery}`;
 }
 /** ...and scrub one tank's water. Null when done, or why not. */
 export function cleanTank(save: SaveData, tankId: number): string | null {

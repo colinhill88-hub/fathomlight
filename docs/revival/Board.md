@@ -17,8 +17,11 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P07](Home.md#p07) | Give the first dive a payoff | Sonnet | Accepted |
 | P07a | Guide the first resident through deposit and care | Codex | Accepted |
 | [P08](Home.md#p08) | Make the base understandable | Codex | Accepted |
-| [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon | Planned |
-| [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Planned |
+| [P09](Home.md#p09) | Make the Sanctuary feel alive | Neon + Opus | Accepted |
+| P09a | Sanctuary clarity, cove reservations and painted terrain | Codex | Integrated |
+| [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Accepted |
+| P10.1 | Permanent trust, treat limits and accurate power feedback | Codex | Integrated |
+| P10c | Starter construction economy and live build checklist | Opus | Accepted with P10c.1 |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -36,6 +39,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P06 | Neon | [A1 Shallows extension](reference/shallows-extension-2048x1024.png) saved for review |
 | P12 | Gemini | Colin prefers A2 [Variant B, raised stern](reference/a2-wreck-2.png). Compare with [Variant A](reference/a2-wreck-1.png) in motion before adoption. |
 | P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
+| P10b | Gemini + Codex | [A4a Sunlit Reef nursery](A4.md) integrated locally for review |
 
 ## Suggested handoffs
 
@@ -45,6 +49,44 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 - Gemini Neon owns visual composition, Sanctuary behavior and biome passes. Include the arch reference and matched captures for visual reviews.
 
 Run one owner at a time in the same Pixi checkout. Before switching tools, verify the branch and local edits. Supply the prompt and the last accepted comparison. Keep unaccepted work separate. Assignments are suggestions, not active jobs.
+
+## P10c and P10c.1 accepted
+
+- Kestrel reconstruction: the first dome is 2 scrap, 2 quartz, 1 fibre (8.5 kg, was 14.5). The first turbine is 1 scrap, 2 copper, 1 fibre (9 kg, was 17.5). The first Sanctuary tank is 2 scrap, 2 quartz, 1 copper, 1 fibre (11.5 kg, was 20.5). That is 29 kg in all, against 52.5. Later copies and all other recipes are unchanged. Build times, the drone and bag capacity are unchanged. `pieceCost` in `game/base.ts` is the single price for cards, the ghost note, missing lists, the checklist and payment. A discounted piece saves `recon` and `paid`. Refunds never exceed the recipe or what was paid. Optional `save.recon` is derived from existing pieces on older saves (a legacy `tank` fills the Sanctuary tank's slot).
+- Live checklist: `firstdive.ts` `rebuildCue` runs after the drone repair and first catch. It shows `Rebuild Kestrel n/3 — piece`, one row of ✓/○ materials (bag and storage) and one hint. The hint is either the nearest live deposit with a direction, `within reach`, `Ready`, or the welding percentage. Any build order works. A piece with a frame is never asked for again. Low air, dropped bag, deposit and first-meal cues are unchanged. Not added: pinning a recipe from Build. The cue already tracks the current essential piece, so a pin would be a second quest system.
+- Starter deposits: `scrap-k0` (−2390), `scrap-k1` (−1060), `quartz-k0` (−560), `fibre-k0` (−200) were appended with their own random stream, so earlier ids, places and draws are unchanged. Counts by distance from the build-grid centre (x −1636), outside the crevice: before, scrap 0 / 1 / 7 within 30 / 30–60 / 60–100 m, quartz 1 / 1 / 2, fibre 0 / 3 / 1, copper 4 / 2 / 2. After, scrap 2 / 1 / 7, quartz 2 / 1 / 2, fibre 1 / 3 / 1, copper unchanged. The whole discounted dome is within 30 m of home. The turbine and tank come from the basin copper and the shelf at 44–66 m. No crevice spot is needed.
+- Checks (initial Node 26.14 run, full suite repeated on Node 22.24): typecheck, build, `test-progression` (now including the new `scripts/test-construction.mjs`), `test-creature-care`, `test-care-economy` and `test-europa` passed.
+- Browser (headless Chrome with a disposable profile, production `vite preview`, trusted CDP keyboard, mouse and touch input). The jar, the scan and the puffcap catch were seeded, and the diver was teleported between deposits. Every pickup was collected by holding C, the drone was repaired by holding C (it took exactly 2 scrap, 1 copper and 1 fibre), Build was opened with B and cards were clicked. After 13 Collect holds and 3 placements, all three pieces welded for real. Result: 12 W made and 3 W drawn, then the cue hands over to `Dome airlock`. Each payment matched the card exactly. 844×390 touch emulation: the checklist is 270×54 px at the top, overlapping no buttons. Not verified: an unseeded uninterrupted route (P10g), real swim travel times, and a physical iPhone.
+- P10c.1 (Codex review fixes):
+  - Reach: `within reach` now uses `COLLECT_REACH` 72 and `inCollectReach` from the new `game/reach.ts`, which `pickups.ts` collects with too. Previously it said this below 100.
+  - Direction: `materialHint` names the dominant axis: east or west, above or below, or both when diagonal. A deposit 120 units east now reads `5 m east`.
+  - Welding: indoors and outdoors both show `Drone welding · N%` with the real step. Indoors adds that waiting inside is safe.
+  - Numbering: the title is now `Rebuild Kestrel · Step N of 3 — piece`, where N is that piece's fixed number. While welding it is the first unfinished step in order.
+  - Power: this can happen legitimately. Placement always joins a collar, but dismantling the corridor or junction that joined the turbine leaves a finished dome and tank unpowered, and older saves can already be like that. It now shows `No power reaches the …` with a join-it-to-a-turbine step, indoors and out, before any deposit cue. Power mechanics are unchanged.
+  - Checks on Node 22.24: typecheck, build, `test-construction` (new P10c.1 block) and `test-progression` passed.
+  - Not re-checked in a browser.
+
+## P10 and P10.1
+
+- Exploit closed. The water tap called `feedTank`, ignored its refusal after onboarding, then spawned flakes worth +0.16 fed and +0.04 comfort per bite. Special treats also fed +0.08 per bite, and scrubbing spawned edible flakes. Now `dropFood` in `creatures.ts` checks and pays first. Kelp flakes and each special treat cost 1 kelp fibre. Flakes give every eater +0.6 once. A treat applies its effect once to each creature it works on and never feeds. Particles are visual only. Refusals (no fibre, all fed, eggs only, treat cooldown, wrong stage) spawn nothing and toast the reason and a recovery step. The console Feed and Care for all use the same rules, and Care for all drops flakes only in tanks it paid for.
+- Hand-feeding stays free on its 45 s cooldown and gives +25% trust. The first meal is a full meal (+0.6). Later treats only top hunger up to 50%, so growth needs fibre or a feeder. Hand-feeding gets the lure's leap and pops once a creature knows Kestrel, plus a trust toast. The inspector shows trust, a free or countdown hand-feed button and one paused-growth explanation from `careExplain`, which the console also shows. Hungry swimmers forage the sand, dirty water sends them to the surface and their glow follows `vigour`.
+- Node 22.24 checks for the combined changes included typecheck, build and `node scripts/test-progression.mjs` passed, including the new `scripts/test-care-economy.mjs`. All simulated in 1 s steps. The hand-fed juvenile never sickened, reached 100% trust and grew 35% from its arrival food, then stalled from minute 15. The automated juvenile got mash at 269 s and grew up at 791 s. With hand-feeding added it also grew at 791 s, with contentment 0.83 against 0.73. After a power cut growth stalled in 6 s, was explained as no power and resumed 83 s after restore without sickness. Without the belt hunger returned at 467 s and was fixed 120 s after the belt returned. On a 2 h expedition the egg hatched at 91 s and grew, nobody got sick and 4 materials were made. In the scarcity test 1 fibre fed 3 creatures once, they got sick at 846 s and a meal plus free scrubs cured them. Long neglect made 3 dormant, and they can still be revived. Reloading changed no resident.
+- Built preview in the browser pane on a fresh origin, cleared afterwards. Mouse at 1280×720 `?mobile=0` and 844×390 `?mobile=1` (size emulation, no touch emulation). At 0 fibre, flake and growth-pellet taps spawned no food and changed no inventory or resident. With fibre, a tap took exactly 1 and gave +0.60 to each resident. A hand-feed was free, capped fed at 0.50 and added 25% trust. The narrow tray stays one row.
+- P10.1 keeps partial and full trust permanently on each resident. The two-hour simulation held 100% trust. Growth pellets stop at 99%, grit respects remaining tray slots, and shimmer respects the shared three-minute cap. Only beneficiaries take cooldowns. Power loss warns immediately and reports a stall once care conditions fail.
+- Browser audit with desktop mouse and emulated phone touch confirmed foraging, feeding, a single nutrition gain and surface gasping. Physical iPhone timing remains unverified.
+
+## P09 and P09a
+
+Implemented on top of `eba8812` (`codex/mobile-revival`).
+
+- Adaptive Sanctuary framing (`src/scene/sanctuaryView.ts`, `sanctuaryTargetScale`): starts close on the first resident and its surroundings (`1.85×` desktop, `2.15×` touch) and widens smoothly to `1.00×` as the collection grows (`1.55×` / `1.75×` for 4 residents, `1.00×` for 14+). Anchors on habitat zones with a wide deadzone so the camera does not chase every turn (`0.0` px drift over 1.2 s). All pointer, tap, scrub, decor-drag, and uncharted-wing plaque coordinates convert through `screenToTank` / `tankToScreen`, preserving exact tap targets at every zoom level. Inspector cards auto-dock opposite left-side residents so the first resident stays unobstructed beside the welcome card.
+- Shared Grand Sanctuary micro-habitats (`src/game/creatures.ts`, `src/scene/sanctuaryView.ts`, `src/style.css`): prototyped one mossy-olive Reef Shelter cove (matching `docs/revival/reference/shallows.png`, reserving cyan/violet/magenta for the Choir) and one sunlit Open Swimming Area using existing plants, rock ledges, and `SpeciesDef.habitat` (`shelter` vs `open`). Shelter flora clusters around the cove; open-water flora frames the swim lane. Swimmers use their preferred space once improved, react to the cursor and hand-feeding, and include soft boundary steering plus a stuck-swimmer watchdog (no trapped swimmers). The Sanctuary inspector shows live comfort and habitat behavior feedback.
+- Legacy capacity & performance (`src/game/creatures.ts`, `src/game/base.ts`, `src/game/gear.ts`, `src/ui/care.ts`, `src/ui/hatch.ts`): reconciled legacy `4`/`8`/`20` and `/999` capacity text to the open-cap Sanctuary readout (`formatTankRoom`: `N here`) without imposing a new cap or dropping old residents. Optimized `tickCare` to `O(N)` per tick by caching per-tank rosters and harmony, and aligned juvenile shelter / contentment decor checks with `sanctuaryPlants` / `sanctuaryDecor`.
+- Verification (`npm run typecheck`, `npm run build`, `node scripts/test-progression.mjs`, headless Chrome production `vite preview` in disposable profiles, `?mobile=0` at 1280×720 and `?mobile=1` touch emulation at 844×390):
+  - Same named resident (`Vesper`, Glowfin) before vs. after planting Branch coral and placing decor: `roaming` / `50%` (`✗ Wants branch coral for shelter`) → `shelter` / `80%` (`✓ Branch coral to shelter in · Resting in the reef shelter`), cursor curiosity verified, deposit/hand-feed/decor placement and reload persistence verified on both profiles.
+  - Small group (4 residents, shelter + open-water species) and crowded legacy `tank` (60 residents, all preserved, Console shows `60 here` with no `/999`): `60/60` moved freely in 2.5 s; `tickCare` 60-creature simulation averaged `0.122 ms` median / `0.154 ms` p95 per tick (`38.59 ms` for 300 ticks); crowded Chrome preview ran at `8.3 ms` median / `8.4 ms` p95 frame interval on both desktop and emulated phone.
+- P09a reserves shelter destinations during travel. Six is a resting target, with free passage for swimmers. Inspect actual coordinates against debugSnapshot().shelterBox over time, since behavior labels also include other shelter locations. Inspectors hide wing plaques until closed, list all unmet comfort notes and prioritize power. Previous dive notifications clear on entry.
+- Reused painted Shallows sand, Forest rock and decor arch. A4 covers bespoke architecture and remaining assets. Physical iPhone timing and sustained thermal performance remain unverified.
 
 ## P08 accepted
 

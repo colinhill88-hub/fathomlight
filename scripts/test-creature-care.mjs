@@ -87,10 +87,10 @@ export async function runCreatureCareChecks(server) {
     assert.equal(care.handFeed(save, c), null, 'Ready again after the cooldown');
     const egg = care.newCreature(save, 'glowfin', 'egg', 2);
     assert.ok(care.handFeed(save, egg), 'Eggs are not hand-fed');
-    // The bond fades without care.
+    // Earned trust persists between visits.
     const before = c.bond;
     care.tickCare(save, layout, 60);
-    assert.ok(c.bond < before, 'A bond fades slowly');
+    assert.equal(c.bond, before, 'Partial trust persists');
     // Breeding stores the parents' names on the egg.
     save.creatures = save.creatures.filter((x) => x.tank === 1);
     // Long enough for one lay at the current breeding time (slowed to BREED_SECONDS on Nov 25, 2026), with margin.
@@ -162,7 +162,8 @@ export async function runCreatureCareChecks(server) {
     save.tankData[2].water = 0.5;
     save.stored.fibre = 1;
     const res = care.careForAll(save, layout);
-    assert.deepEqual(res, { fed: 1, cleaned: 2, short: 1 }, 'Feeds what it can afford and says how many it could not');
+    assert.deepEqual({ fed: res.fed, cleaned: res.cleaned, short: res.short }, { fed: 1, cleaned: 2, short: 1 }, 'Feeds what it can afford and says how many it could not');
+    assert.equal(res.fedTanks.length, 1, 'and names only the tank it fed');
     assert.equal(save.stored.fibre, 0);
   }
 
@@ -308,12 +309,12 @@ export async function runCreatureCareChecks(server) {
       knew ||= !!r?.knowsNow;
     }
     assert.ok(knew && g.bond >= care.KNOWS_KESTREL, 'Play alone can win its trust');
-    // Treats: the special effect once per rest, but they always feed a little.
+    // Treats: the special effect once per rest. P10: treats are not meals, so they add no food.
     const out0 = save.tankData[2].out?.glow ?? 0;
-    assert.equal(care.eatTreat(save, 2, g, 'mineral'), 'nudged');
     const fed = g.fed;
+    assert.equal(care.eatTreat(save, 2, g, 'mineral'), 'nudged');
     assert.equal(care.eatTreat(save, 2, g, 'mineral'), null, 'Grit works once per rest');
-    assert.ok(g.fed > fed);
+    assert.equal(g.fed, fed, 'Treats add no food');
     let made = 0;
     for (let i = 0; i < 6; i++) {
       save.playSeconds += care.TREAT_COOLDOWN;
@@ -338,10 +339,14 @@ export async function runCreatureCareChecks(server) {
     assert.equal(save.tankData[2].water, 1);
     const layout2 = new BaseLayout([{ id: 2, kind: 'gtank', gx: 4, gy: 0, rot: 0 }]);
     layout2.powered.add(2);
+    // Keep them fed for the comparison (P10: treats no longer feed, and a dormant creature fouls nothing).
+    const wellFed = () => { for (const x of save.creatures) Object.assign(x, { fed: 1, sickness: 0 }); };
+    wellFed();
     care.tickCare(save, layout2, 600);
     const sparkled = 1 - save.tankData[2].water;
     save.tankData[2].water = 1;
     save.tankData[2].sparkleUntil = 0;
+    wellFed();
     care.tickCare(save, layout2, 600);
     const plain = 1 - save.tankData[2].water;
     assert.ok(Math.abs(sparkled * 2 - plain) < 1e-6, `Sparkling glass halves the dirt (${sparkled} vs ${plain})`);
@@ -393,6 +398,54 @@ export async function runCreatureCareChecks(server) {
     const egg1 = col.giftEgg(sv, 'crab', { colour: 0, pattern: 1 });
     assert.equal(egg1.tank, 7, 'With a tank, a new rare egg is laid straight in it');
     assert.ok(sv.creatures.includes(egg1));
+  }
+
+  // ---- P09: habitat preferences, open-cap formatting, and crowded legacy tank simulation ----
+  {
+    const { save, layout } = base();
+    save.tankData[2] = { water: 1, plant: null };
+    const gf = care.newCreature(save, 'glowfin', 'young', 2);
+    gf.name = 'Vesper';
+    const before = care.comfortTarget(save, layout, gf);
+    assert.equal(before.target, 0.5, 'Unimproved shelter species starts at 50% comfort target');
+    assert.ok(before.notes.some((n) => !n.good && /shelter/i.test(n.text)), 'Comfort feedback explains missing shelter flora');
+
+    // Improve habitat via Sanctuary flora & decor (sanctuaryPlants + sanctuaryDecor).
+    save.tankData[2].sanctuaryPlants = ['coral'];
+    save.tankData[2].sanctuaryDecor = [{ id: 'arch', x: 0.14, y: 0.72 }];
+    const after = care.comfortTarget(save, layout, gf);
+    assert.equal(after.target, 0.8, 'Preferred shelter flora raises comfort target to 80%');
+    assert.ok(after.notes.some((n) => n.good && /shelter/i.test(n.text)), 'Comfort feedback confirms shelter flora');
+    assert.ok(care.contentment(save, gf).notes.some((n) => n.good && /decoration/i.test(n.text)), 'Sanctuary decor counts toward contentment');
+
+    const pf = care.newCreature(save, 'puffcap', 'young', 2);
+    const pfBefore = care.comfortTarget(save, layout, pf);
+    assert.ok(pfBefore.notes.some((n) => !n.good && /open swim lane/i.test(n.text)), 'Open-water species feedback names the open swim lane');
+    save.tankData[2].sanctuaryPlants.push('kelp');
+    const pfAfter = care.comfortTarget(save, layout, pf);
+    assert.ok(pfAfter.notes.some((n) => n.good && /open swim lane/i.test(n.text)), 'Planting ribbon kelp satisfies open-water species');
+
+    // Open-cap display text never leaks "/999".
+    assert.equal(care.formatTankRoom(1, care.tankCapacity(layout, 2, save)), '1 here');
+    assert.equal(care.formatTankRoom(60, care.tankCapacity(layout, 2, save)), '60 here');
+    assert.equal(care.formatTankRoom(3, 12), '3/12');
+
+    // Crowded legacy tank (60 residents): preserves all residents, no cap, fast O(N) simulation.
+    const crowded = state.freshSave(0, 0);
+    const crowdedLayout = new BaseLayout([{ id: 1, kind: 'gtank', gx: 0, gy: 0, rot: 0 }]);
+    crowdedLayout.powered.add(1);
+    crowded.tankData[1] = { water: 1, plant: 'coral', sanctuaryPlants: ['coral', 'kelp', 'grass', 'bladder', 'lumen'] };
+    const spp = care.SPECIES_ORDER;
+    for (let i = 0; i < 60; i++) {
+      const c = care.newCreature(crowded, spp[i % spp.length], i % 5 === 0 ? 'young' : 'grown', 1);
+      c.fed = 0.9;
+      c.comfort = 0.9;
+    }
+    assert.equal(crowded.creatures.length, 60, 'Crowded legacy tank preserves all 60 residents');
+    const t0 = performance.now();
+    for (let step = 0; step < 300; step++) care.tickCare(crowded, crowdedLayout, 1 / 30);
+    const simMs = performance.now() - t0;
+    assert.ok(simMs < 1500, `300 ticks of 60-creature Sanctuary care simulation stayed fast (${simMs.toFixed(2)} ms total, ${(simMs / 300).toFixed(3)} ms/tick)`);
   }
 }
 

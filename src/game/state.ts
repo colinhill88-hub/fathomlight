@@ -199,7 +199,7 @@ export interface CreatureData {
   name?: string;
   /** Phase 20: its parents' names, set when the egg is laid. */
   parents?: [string, string];
-  /** Phase 21: 0..1, how well it knows Kestrel (hand-feeding raises it; it fades slowly). */
+  /** Phase 21: 0..1, how well it knows Kestrel (permanent trust from hand-feeding and play). */
   bond?: number;
   /** Phase 21: play time of its last hand feed (a treat can be given about once a minute). */
   handFedAt?: number;
@@ -396,6 +396,10 @@ export interface SavedPiece {
   rot: number;
   /** 0..1 while the build drone is still welding it. Missing means finished. */
   progress?: number;
+  /** P10c: placed with the Kestrel reconstruction discount (see src/game/base.ts). */
+  recon?: true;
+  /** P10c: what was actually paid when it differs from the recipe. */
+  paid?: Partial<Record<MaterialId, number>>;
 }
 
 export interface SaveData {
@@ -421,6 +425,8 @@ export interface SaveData {
   /** The base at the Kestrel site (milestone 3). */
   pieces: SavedPiece[];
   nextPieceId: number;
+  /** P10c: Kestrel reconstruction discounts already spent (one each per save). Optional; derived for older saves. */
+  recon?: ('dome' | 'turbine' | 'gtank')[];
   /** Materials in the base's storage pods. Safe from blackouts. */
   stored: Record<MaterialId, number>;
   /** The build drone: still stuck in the sled wreck, or repaired and working. */
@@ -622,6 +628,7 @@ export function freshSave(spawnX: number, spawnY: number): SaveData {
     dropped: null,
     pieces: [],
     nextPieceId: 1,
+    recon: [],
     stored: { scrap: 0, copper: 0, quartz: 0, fibre: 0, plate: 0, resin: 0, moss: 0, brass: 0, bloom: 0, ore: 0 },
     drone: 'stranded',
     creatures: [],
@@ -803,6 +810,11 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
     // Beyond Earth: first contact gives the Petrel works blueprint (saves that met the Choir before it existed get it now).
     if (data.sanctum.contact && !data.blueprints.includes('works')) data.blueprints.push('works');
     if (data.sanctum.contact && !data.scans.includes('farmoon')) data.scans.push('farmoon');
+    // P10c: saves from before the reconstruction discount count every dome, turbine or creature tank they hold as spent.
+    const slots = ['dome', 'turbine', 'gtank'] as const;
+    data.recon = Array.isArray(d.recon)
+      ? slots.filter((k) => d.recon!.includes(k))
+      : slots.filter((k) => data.pieces.some((p) => p.kind === k || (k === 'gtank' && p.kind === 'tank')));
     // Milestone 7: the scavenger crab makes scrap now, so the test gift ends.
     delete data.gift;
     // Milestone 5: the build grid grew around the old site. Shift older bases
