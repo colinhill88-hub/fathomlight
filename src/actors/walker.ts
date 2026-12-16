@@ -994,6 +994,11 @@ export class Walker {
   hand(): { x: number; y: number } {
     return this.handOut;
   }
+  /** Hide the unlit dots that are behind something drawn in front of Kestrel (they're drawn after it). */
+  hideCoveredDots(covered?: (x: number, y: number) => boolean): void {
+    for (const dot of [this.lampDot, this.nozzleDot, this.resonDot]) dot.renderable = !covered?.(dot.x, dot.y);
+  }
+
   /** The shoulder lamp's lens, in world space (the beam starts here). */
   lampPoint(): { x: number; y: number } {
     this.toWorld(LENS_X, LENS_Y, this.lampOut);

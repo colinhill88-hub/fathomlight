@@ -1,0 +1,107 @@
+import { ImageSource, Texture } from 'pixi.js';
+import domeBack from '../art/habitat/dome_back.webp?url&no-inline';
+import domeFront from '../art/habitat/dome_front.webp?url&no-inline';
+
+/**
+ * The painted rooms' textures, held only while they're wanted (A5-01d.1).
+ *
+ * Each kind of room has one back and one front layer, shared by every room of that kind. They load
+ * when Kestrel comes near (`update`), so they're ready before he reaches a door, and they're let go
+ * once he has been well away for a while and no level is drawing them. A level never swaps art in
+ * the middle of a visit: whatever is ready when it's built is what it draws (`acquire`).
+ *
+ * To add a painted room: its two files here, and its meshes beside paintedDome.ts.
+ */
+const FILES = {
+  dome: { back: domeBack, front: domeFront },
+};
+export type RoomArtKind = keyof typeof FILES;
+export interface RoomLayers { back: Texture; front: Texture }
+
+/** How long unused art is kept once nothing is near it, and how long a failed load waits to retry. */
+const KEEP_SECONDS = 20;
+const RETRY_SECONDS = 30;
+
+interface Entry {
+  layers?: RoomLayers;
+  loading: boolean;
+  users: number;
+  idle: number;
+  wait: number;
+}
+
+const entries = new Map<RoomArtKind, Entry>();
+let options: { small: boolean; upload: (texture: Texture) => void } | null = null;
+
+/** Turn painted rooms on. `small` takes them at two thirds size; `upload` puts a texture on the GPU ahead of its first draw. */
+export function enableRoomArt(o: NonNullable<typeof options>): void {
+  options = o;
+}
+
+async function decode(url: string, scale: number): Promise<HTMLImageElement | HTMLCanvasElement> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  if (scale >= 1) return img;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+async function load(kind: RoomArtKind, e: Entry): Promise<void> {
+  const o = options!;
+  e.loading = true;
+  try {
+    const scale = o.small ? 2 / 3 : 1;
+    const [back, front] = await Promise.all([decode(FILES[kind].back, scale), decode(FILES[kind].front, scale)]);
+    // Sources of their own, outside Pixi's global cache, so destroying one really lets it go.
+    const texture = (resource: HTMLImageElement | HTMLCanvasElement) =>
+      new Texture({ source: new ImageSource({ resource, autoGenerateMipmaps: true }) });
+    e.layers = { back: texture(back), front: texture(front) };
+    // One upload a frame, so the two don't add up to a hitch.
+    for (const t of [e.layers.back, e.layers.front]) {
+      await new Promise(requestAnimationFrame);
+      if (!t.destroyed) o.upload(t);
+    }
+  } catch (err) {
+    e.wait = RETRY_SECONDS;
+    console.warn(`The painted ${kind} could not be loaded; the drawn one stays.`, err);
+  }
+  e.loading = false;
+}
+
+/** The layers, if they're ready now; the caller must `release` them when it stops drawing them. */
+export function acquire(kind: RoomArtKind): RoomLayers | undefined {
+  const e = entries.get(kind);
+  if (!e?.layers) return undefined;
+  e.users++;
+  return e.layers;
+}
+
+export function release(kind: RoomArtKind): void {
+  const e = entries.get(kind);
+  if (e && e.users > 0) e.users--;
+}
+
+/**
+ * Once a frame. `near`: a room of this kind is close enough that it should be ready. `far`: none is
+ * close enough to keep it. (Between the two it stays as it is, so swimming about doesn't reload it.)
+ */
+export function update(kind: RoomArtKind, dt: number, near: boolean, far: boolean): void {
+  if (!options) return;
+  let e = entries.get(kind);
+  if (!e) {
+    if (!near) return;
+    entries.set(kind, (e = { loading: false, users: 0, idle: 0, wait: 0 }));
+  }
+  e.wait = Math.max(0, e.wait - dt);
+  if (near && !e.layers && !e.loading && e.wait === 0) void load(kind, e);
+  e.idle = far && e.users === 0 ? e.idle + dt : 0;
+  if (e.layers && !e.loading && e.idle >= KEEP_SECONDS) {
+    e.layers.back.destroy(true);
+    e.layers.front.destroy(true);
+    e.layers = undefined;
+  }
+}

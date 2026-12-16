@@ -2,7 +2,7 @@ import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, type Render
 import { EarthBase3D } from '../scene/earthBase3d';
 import { DC, bolts, ceilingBeam, floorGrime, hazard, paintedWall, pipeRun, pipeUp, rivet, skirting, wallPanels } from './detail';
 import type { Light } from '../fx/lighting';
-import { T, type InteriorAct, type InteriorHooks } from './interior';
+import { T, type AddLamp, type InteriorAct, type InteriorHooks } from './interior';
 import { BaseLayout, CELL, GRID_BASE, GRID_X0, collarsOf, isDone, PieceKind, PIECES, pieceCode, Placed, shapeOf } from '../game/base';
 import type { CreatureData, MaterialId, PlantId, SaveData, SavedLine, SubModule } from '../game/state';
 import { Vehicle3D } from '../actors/vehicle3d';
@@ -24,6 +24,8 @@ import type { OceanRegistration, OceanSource } from './oceanCapture';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY } from '../world/terrain';
 import { destroyTree } from '../scene/destroyTree';
+import { PaintedDomes } from './paintedDome';
+import { acquire, release } from './roomArt';
 
 /**
  * The walkable base (after the Corvina on foot, Colin's choices): everything
@@ -434,6 +436,15 @@ export class BaseHooks implements InteriorHooks {
   readonly oceanSurround?: Sprite;
   readonly housingHull?: HousingHull;
   private readonly roomFixtures = new Graphics();
+  /** The painted Habitat Dome (A5-01d), for every dome here; null leaves the drawn one. */
+  private readonly painted: PaintedDomes | null = null;
+  private readonly paintedRooms: Room[] = [];
+  get shellBack(): Container | undefined { return this.painted?.back; }
+  get shellFront(): Container | undefined { return this.painted?.front; }
+  /** A painted room brings its own walls, decks and ladder, so its tiles aren't drawn. */
+  tileHidden(tx: number, ty: number): boolean {
+    return this.paintedRooms.some((r) => tx >= r.tx0 && tx < r.tx0 + r.tw && ty >= r.ty0 && ty < r.ty0 + r.th);
+  }
   get oceanBackdrop(): Container | undefined { return this.ocean?.root; }
 
   walkLampGain(x: number, y: number): number {
@@ -475,7 +486,6 @@ export class BaseHooks implements InteriorHooks {
     this.ocean = ctx.housingOcean ? new HousingOcean(ctx.basinBackdrop, ctx.panorama?.(level.exterior)) : undefined;
     this.surroundSource = ctx.oceanSurround?.(level.exterior);
     if (this.surroundSource) this.oceanSurround = new Sprite({ label: 'Exterior ocean around housing' });
-    if (ctx.modularHousing) this.housingHull = new HousingHull(level, ctx.layout, T);
     if (ctx.renderer) {
       if (rooms3dShared === undefined) rooms3dShared = EarthBase3D.create();
       this.rooms3d = rooms3dShared;
@@ -486,6 +496,20 @@ export class BaseHooks implements InteriorHooks {
         this.backdrop3d.addChild(this.rooms3d.sprite);
       }
     }
+    // The painting needs the live sea behind its windows, and flat rooms (not ?base3d=on).
+    // Art that isn't ready yet leaves this visit drawn, rather than swapping under Kestrel's feet.
+    const domes = level.rooms.filter((q) => q.kind === 'dome');
+    const paint = ctx.modularHousing && this.surroundSource && !this.rooms3d && domes.length ? acquire('dome') : undefined;
+    if (paint) {
+      this.painted = new PaintedDomes(paint);
+      for (const r of domes) {
+        this.paintedRooms.push(r);
+        const open = (tx: number) => level.doors.some((d) => d.tx === tx && !d.sealed);
+        const covered = Array.from({ length: r.w }, (_, k) => ctx.layout.pieceAt(r.piece.gx + k, r.piece.gy + r.h)).some(Boolean);
+        this.painted.add(r.piece.id, r.tx0 * T, r.ty0 * T, { openLeft: open(r.tx0), openRight: open(r.tx0 + r.tw - 1), covered });
+      }
+    }
+    if (ctx.modularHousing) this.housingHull = new HousingHull(level, ctx.layout, T, new Set(this.paintedRooms.map((r) => r.piece.id)));
     const habitat = level.rooms.find((r) => r.kind === 'tank' || r.kind === 'gtank');
     const dock = level.rooms.find((r) => r.kind === 'dock');
     this.routeLookDown = this.seabedSightline(habitat ?? dock ?? level.rooms[0]);
@@ -675,10 +699,15 @@ export class BaseHooks implements InteriorHooks {
     this.ocean?.root.destroy();
     this.oceanSurround?.destroy();
     this.housingHull?.destroy();
+    if (this.painted) {
+      this.painted.destroy();
+      release('dome');
+    }
     for (const c of [this.extraLit, this.extraEm, this.extraGlow]) destroyTree(c);
   }
   private syncClock = 0;
   tick(dt: number, time: number, x0: number, x1: number): void {
+    this.painted?.update((id) => this.powered(id));
     if (this.detached) return;
     this.syncClock -= dt;
     if (this.syncClock <= 0) {
@@ -973,10 +1002,16 @@ export class BaseHooks implements InteriorHooks {
   }
 
   lights(): Light[] {
-    return this.screens.filter((l) => {
+    const on = this.screens.filter((l) => {
       const z = (l as Light & { zone?: number }).zone;
       return z === undefined || this.powered(z);
     });
+    return this.painted ? on.concat(this.painted.lights((id) => this.powered(id))) : on;
+  }
+
+  /** Is this point behind a painted room's front bars (paintedDome.ts)? */
+  frontCovers(x: number, y: number): boolean {
+    return this.painted?.covers(x, y) ?? false;
   }
 
   private roomAt(x: number, y: number): Room | null {
@@ -1097,7 +1132,7 @@ export class BaseHooks implements InteriorHooks {
 
   // -------------------------------------------------------------------------
 
-  decorate(g: Graphics, e: Graphics, gl: Graphics, addLamp: (x: number, y: number, zone: number) => void, addText: (t: Text) => void, phase: 'back' | 'front', wallTexture?: Texture): void {
+  decorate(g: Graphics, e: Graphics, gl: Graphics, addLamp: AddLamp, addText: (t: Text) => void, phase: 'back' | 'front', wallTexture?: Texture): void {
     const rand = mulberry32(WORLD_SEED ^ 0x5eba5e);
     if (phase === 'back') {
       this.screens = [];
@@ -1123,6 +1158,8 @@ export class BaseHooks implements InteriorHooks {
     }
     // Doorways: chrome flanges round each one, or a shut hatch where the next piece is a frame.
     for (const d of this.level.doors) {
+      // A painted room has its own door frame; a sealed one still shows its hatch.
+      if (!d.sealed && this.tileHidden(d.tx, d.floorTy)) continue;
       const x = (d.dir === 'L' ? d.tx : d.tx) * T;
       const top = (d.floorTy - 3) * T;
       const h = 3 * T;
@@ -1286,14 +1323,20 @@ export class BaseHooks implements InteriorHooks {
     this.rooms3d.render(cx, cy, zoom, cssW, cssH, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, true, true);
   }
 
-  private drawRoom(r: Room, g: Graphics, e: Graphics, gl: Graphics, addLamp: (x: number, y: number, zone: number) => void, addText: (t: Text) => void, rand: () => number, wallTexture?: Texture): void {
+  private drawRoom(r: Room, g: Graphics, e: Graphics, gl: Graphics, addLamp: AddLamp, addText: (t: Text) => void, rand: () => number, wallTexture?: Texture): void {
     const b = this.box(r);
     const id = r.piece.id;
     const code = pieceCode(this.ctx.layout, r.piece);
     // Back wall: the painted wall for this kind of room (Nov 29, 2026), one copy per cell and level,
     // every other one mirrored; otherwise bevelled, riveted charcoal plates (prefers wall_bulkhead).
     const painted = getPropArt().interior[`wall_${wallFamily(r.kind)}`];
-    if (painted) {
+    const shelled = this.paintedRooms.includes(r);
+    if (shelled) {
+      // The painted layers are this room's walls, floors and ladder. The upper deck keeps its light
+      // without a fitting (it is all windows); the lower one lights the painting's two ceiling lamps.
+      for (let c = 0; c < r.w; c++) addLamp((r.tx0 + c * CW + 5.5) * T, b.oy + 16, id, 'bare');
+      for (const x of [320, 517]) addLamp(r.tx0 * T + x, r.ty0 * T + 242, id, 'glow');
+    } else if (painted) {
       g.rect(b.ox, b.oy, b.ow, b.oh).fill({ color: DC.wall });
       const tall = this.ctx.livingBases && (r.kind === 'tank' || r.kind === 'gtank');
       if (tall) paintedWall(g, painted, b.ox, b.oy, b.ow, b.bottom - b.oy, CW * T, r.piece.gx);
@@ -1307,7 +1350,7 @@ export class BaseHooks implements InteriorHooks {
     // A living habitat is one tall aquarium over a single floor (its bottom deck); the dock keeps its catwalk deck.
     const tallTank = this.ctx.livingBases && (r.kind === 'tank' || r.kind === 'gtank');
     const decks = this.ctx.livingBases && r.kind === 'dock' ? 1 : r.h;
-    for (let k = tallTank ? r.h - 1 : 0; k < decks; k++) {
+    for (let k = tallTank ? r.h - 1 : 0; !shelled && k < decks; k++) {
       const f = b.floor(k);
       const ceil = k === 0 || tallTank ? b.oy : b.floor(k - 1) + T;
       if (this.ctx.livingBases && r.kind !== 'dome' && r.kind !== 'dock' && r.kind !== 'corridor' && r.kind !== 'tank' && r.kind !== 'gtank') {
@@ -1512,7 +1555,9 @@ export class BaseHooks implements InteriorHooks {
         const wy = f0 - 18;
         const rx = b.ow / 2 - 40;
         const ry = f0 - b.oy - 30;
-        if (this.ctx.panorama && this.ocean) {
+        if (shelled) {
+          addText(sign('OBSERVATION DECK', wx, f0 - 22, 11, 0xe5ca9b, 0.9));
+        } else if (this.ctx.panorama && this.ocean) {
           const glass = { x: b.ox + 25, y: b.oy + 25, w: b.ow - 50, h: f0 - b.oy - 55 };
           if (!painted) drawHabitatFrame(g, glass, 12);
           if (!painted) this.ocean.add('panorama', glass, undefined, { lookDown: this.seabedSightline(r) });
@@ -1604,10 +1649,25 @@ export class BaseHooks implements InteriorHooks {
         addText(sign('AIRLOCK', ax, ay - 70, 10));
         hazard(fixtures, ax - 60, bot - 6, 120, 6);
         // Airlock dive-gear bench & suit locker on the left (the bunk now lives in Crew Quarters BR-1).
-        fixtures.roundRect(b.ox + 84, bot - 30, 100, 30, 4).fill({ color: 0x2a3438 }).stroke({ color: 0x8f723c, width: 1.4 });
-        fixtures.rect(b.ox + 86, bot - 30, 96, 4).fill({ color: 0xb89347, alpha: 0.75 });
-        for (let i = 0; i < 3; i++) fixtures.roundRect(b.ox + 94 + i * 30, bot - 21, 22, 16, 2).fill({ color: 0x1a2226 });
-        addText(sign('GEAR BENCH', b.ox + 134, bot - 38, 8, 0xc8b88a, 0.72));
+        if (shelled) {
+          // Against the painting's dark wainscot: a lighter steel body, a brass top and pulls, and
+          // the name on a plate of its own.
+          fixtures.roundRect(b.ox + 84, bot - 30, 100, 30, 4).fill({ color: 0x567072 }).stroke({ color: 0xe0c078, width: 1.8 });
+          fixtures.rect(b.ox + 85, bot - 31, 98, 5).fill({ color: 0xf0d48c });
+          for (let i = 0; i < 3; i++) {
+            const x = b.ox + 94 + i * 30;
+            fixtures.roundRect(x, bot - 21, 22, 16, 2).fill({ color: 0x23343a }).stroke({ color: 0x93aaa6, width: 1 });
+            fixtures.rect(x + 6, bot - 17, 10, 2.5).fill({ color: 0xf0d48c });
+          }
+          // (On the wall layer: the fixtures are drawn over the signs.)
+          g.roundRect(b.ox + 90, bot - 47, 88, 14, 3).fill({ color: 0x14201f, alpha: 0.92 }).stroke({ color: 0xc9a95e, width: 1 });
+          addText(sign('GEAR BENCH', b.ox + 134, bot - 40, 8, 0xffefc4, 1));
+        } else {
+          fixtures.roundRect(b.ox + 84, bot - 30, 100, 30, 4).fill({ color: 0x2a3438 }).stroke({ color: 0x8f723c, width: 1.4 });
+          fixtures.rect(b.ox + 86, bot - 30, 96, 4).fill({ color: 0xb89347, alpha: 0.75 });
+          for (let i = 0; i < 3; i++) fixtures.roundRect(b.ox + 94 + i * 30, bot - 21, 22, 16, 2).fill({ color: 0x1a2226 });
+          addText(sign('GEAR BENCH', b.ox + 134, bot - 38, 8, 0xc8b88a, 0.72));
+        }
         // Console on the right with two screens.
         const cx2 = b.ox + b.ow - 120;
         if (intArt.galley) {
