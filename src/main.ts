@@ -2,6 +2,7 @@ import { ColdTankView } from './scene/coldTankView';
 import { loadEuropaArt } from './art/europaArt';
 import { Application, BlurFilter, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY, getMaxFragmentPrecision, getTestContext } from 'pixi.js';
 import { useSnapRenderer } from './ui/creatureSnap';
+import * as roomArt from './interior/roomArt';
 import { isKey, keyName, keysFor, padFor, padName, type Action } from './controls/bindings';
 import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
@@ -500,6 +501,9 @@ async function boot(): Promise<void> {
     useShallowsArt && visualMode('worldArt') && livingCreatures ? loadCreatureArt(fidelity) : undefined,
     useShallowsArt && visualMode('worldArt') ? loadPropArt(fidelity) : undefined,
   ]);
+  // Painted rooms load when Kestrel comes near them, not at boot (interior/roomArt.ts).
+  if (useShallowsArt && visualMode('worldArt') && modularHousing)
+    roomArt.enableRoomArt({ small: mobileProfile, upload: (t) => app.renderer.texture.initSource(t.source) });
   const frontKelp = (await frontKelpLoad) ?? undefined;
   const zoneBackdrop = new ZoneBackdrop(forestMidground, shelfMidground, worldArt, !!shallowsArt);
   zoneBackdrop.build();
@@ -3115,6 +3119,7 @@ async function boot(): Promise<void> {
     // Phase 14: a major reward drops the world into slow motion for a moment.
     const dt = Math.min(ticker.deltaMS / 1000, 0.05) * reward.timeScale();
     time += dt;
+    roomArtFrame(dt);
     // Milestone 12: the gamepad drives whichever panel or menu is on screen.
     padNav.update(dt);
     menus.update();
@@ -7791,6 +7796,21 @@ async function boot(): Promise<void> {
       euSaveClock = 0;
       persist();
     }
+  }
+
+  /**
+   * Which painted rooms should be held: the dome's, when Kestrel is inside the base, blacking out
+   * (he may wake there) or within about 20 m of a dome; dropped once every dome is 40 m away.
+   */
+  function roomArtFrame(dt: number): void {
+    let nearest = Infinity;
+    for (const p of layout.pieces) {
+      if (p.kind !== 'dome') continue;
+      const r = pieceRect(p);
+      nearest = Math.min(nearest, onEuropa ? Infinity : Math.hypot(diver.x - r.x - r.w / 2, diver.y - r.y - r.h / 2));
+    }
+    const atHome = inside === 'base' || (blackout > 0 && !onEuropa);
+    roomArt.update('dome', dt, atHome || nearest < 1500, !atHome && nearest > 3000);
   }
 
   function enterBase(domeId: number, waking = false, viaDock: number | null = null, viaPool = false): void {

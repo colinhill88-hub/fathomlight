@@ -43,7 +43,9 @@ export class HousingHull {
   readonly waterLight = new Container();
   private readonly lamps: { id: number; beam: Graphics }[] = [];
 
-  constructor(level: BaseLevel | null, private readonly layout: BaseLayout | null, tile: number) {
+  /** `shelled` rooms bring their own painted hull (paintedDome.ts): no skin or casing is drawn for them. */
+  constructor(level: BaseLevel | null, private readonly layout: BaseLayout | null, tile: number,
+    private readonly shelled: ReadonlySet<number> = new Set()) {
     if (level && layout) this.buildEarth(level, layout, tile);
   }
 
@@ -77,7 +79,9 @@ export class HousingHull {
       const y = room.ty0 * tile;
       const w = room.tw * tile;
       const h = room.th * tile;
-      this.drawModule(room, x, y, w, h);
+      // (A shelled room still needs its part of the mask, so its lines and lamps aren't clipped.)
+      if (this.shelled.has(room.piece.id)) this.mask.rect(x + 1, y + 1, w - 2, h - 1).fill(0xffffff); // (inset: a neighbour's wall tiles overlap by half a unit)
+      else this.drawModule(room, x, y, w, h);
       this.drawSaddles(room, x, y, w, h, tile);
       if (room.kind === 'dock' || room.kind === 'tank' || room.kind === 'gtank' || room.kind === 'dome') {
         const bottom = y + h - 13;

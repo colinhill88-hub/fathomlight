@@ -73,6 +73,9 @@ export interface InteriorAct {
   done: () => void;
 }
 
+/** A ceiling lamp: with its drawn fitting, on a painted fitting (`glow`), or light alone (`bare`). */
+export type AddLamp = (x: number, y: number, zone: number, style?: 'glow' | 'bare') => void;
+
 /**
  * A level's own rules and art, for interiors built by code rather than from
  * a hand-drawn map with letters (the walkable base). The Corvina uses none.
@@ -85,7 +88,7 @@ export interface InteriorHooks {
   /** Things to do where the walker stands: an action, a line of information, or nothing. */
   act(x: number, y: number): InteriorAct | string | null;
   /** Extra art over the tiles, drawn once: lit, unlit (emissive) and glow layers, and signs. */
-  decorate(g: Graphics, e: Graphics, gl: Graphics, addLamp: (x: number, y: number, zone: number) => void, addText: (t: Text) => void, phase: 'back' | 'front', wallTexture?: Texture): void;
+  decorate(g: Graphics, e: Graphics, gl: Graphics, addLamp: AddLamp, addText: (t: Text) => void, phase: 'back' | 'front', wallTexture?: Texture): void;
   /** Moving art, every frame. */
   /** view: the world rectangle on screen, so far-off rooms can be skipped (milestone 12). */
   animate(d: Graphics, de: Graphics, time: number, view?: { x0: number; y0: number; x1: number; y1: number }): void;
@@ -99,6 +102,12 @@ export interface InteriorHooks {
   readonly oceanBackdrop?: Container;
   readonly oceanSurround?: Container;
   readonly housingHull?: HousingHull;
+  /** A painted room's layers (paintedDome.ts), and the tiles it draws itself. */
+  readonly shellBack?: Container;
+  readonly shellFront?: Container;
+  tileHidden?(tx: number, ty: number): boolean;
+  /** Is this point behind one of the front layer's bars (where unlit dots mustn't shine through)? */
+  frontCovers?(x: number, y: number): boolean;
   walkLampGain?(x: number, y: number): number;
   /**
    * Milestone 9: real actors (the creatures in the tanks), added to the lit,
@@ -454,12 +463,17 @@ export class Interior {
       this.baseSkin.mask = null;
       // (Shared with the scene outside, so taken away, not destroyed.)
       this.hooks.backdrop3d?.removeFromParent();
+      this.hooks.shellBack?.removeFromParent();
+      this.hooks.shellFront?.removeFromParent();
       this.hooks.detach?.();
     }
     this.hooks = hooks;
     hooks?.attach?.(this.actorLit, this.actorEm, this.actorGlow);
     if (hooks?.oceanBackdrop) this.baseScenery.addChild(hooks.oceanBackdrop);
     if (hooks?.oceanSurround) this.baseExterior.addChild(hooks.oceanSurround);
+    // A painted room's two layers: behind everything, and just in front of Kestrel (under the grapple).
+    if (hooks?.shellBack) this.litCam.addChildAt(hooks.shellBack, 0);
+    if (hooks?.shellFront) this.litCam.addChildAt(hooks.shellFront, this.litCam.getChildIndex(this.walker.view) + 1);
     // (Over the hull's shell, which the next lines put under it, and under the tiles.)
     if (hooks?.backdrop3d) this.baseSkin.addChildAt(hooks.backdrop3d, 0);
     if (hooks?.housingHull) {
@@ -503,7 +517,10 @@ export class Interior {
     const nb = this.spots.filter((s) => s.ch === 'B').length;
     while (this.state.breakers.length < nb) this.state.breakers.push(false);
     this.buildStatic();
-    this.lighting.setOccupancy(map, T);
+    // A painted room's frame is drawn over its wall tiles, so those cast no shadows (they'd speckle it).
+    this.lighting.setOccupancy(hooks?.tileHidden
+      ? map.map((row, ty) => [...row].map((c, tx) => (hooks.tileHidden!(tx, ty) ? ' ' : c)).join(''))
+      : map, T);
     const s = hooks ? hooks.spawn : this.spots.find((p) => p.ch === 'S')!;
     const w = this.walker;
     w.x = s.x;
@@ -616,6 +633,8 @@ export class Interior {
     this.opts.combat?.detach?.();
     this.opts = {};
     this.baseSkin.mask = null;
+    this.hooks?.shellBack?.removeFromParent();
+    this.hooks?.shellFront?.removeFromParent();
     this.hooks?.detach?.();
     this.hooks = null;
     this.clearFacilityOcean();
@@ -960,11 +979,15 @@ export class Interior {
     const modular = !!this.hooks?.housingHull;
     if (this.hooks?.oceanSurround && !modular) this.drawDryBacking(g);
     else if (!this.hooks?.oceanSurround) this.drawBaseVoid(g, PW, PH, rand);
-    const addLamp = (x: number, y: number, zone: number) => {
-      lampFixture(g, x, y);
-      const core = new Graphics().roundRect(x - 14, y + 2, 28, 3, 1.5).fill({ color: 0xf4ffd8 });
+    const addLamp: AddLamp = (x, y, zone, style) => {
+      if (!style) lampFixture(g, x, y);
+      const core = new Graphics();
       // The halo sits on the lamp itself (it used to hang below it, like a smudge in mid-air).
-      const halo = new Graphics().ellipse(x, y + 4, 30, 8).fill({ color: 0xe8f0c0 });
+      const halo = new Graphics();
+      if (style !== 'bare') {
+        core.roundRect(x - 14, y + 2, 28, 3, 1.5).fill({ color: 0xf4ffd8 });
+        halo.ellipse(x, y + 4, 30, 8).fill({ color: 0xe8f0c0 });
+      }
       this.emissiveCam.addChild(core);
       this.glowCam.addChild(halo);
       this.lamps.push({ light: { x, y: y + 30, radius: 330, intensity: 0, color: [0.95, 0.97, 0.86], haze: 0.03 }, core, halo, zone });
@@ -984,6 +1007,7 @@ export class Interior {
         const c = this.map[ty][tx];
         const x = tx * T;
         const y = ty * T;
+        if (this.hooks!.tileHidden?.(tx, ty)) continue;
         if (c === '#') {
           g.rect(x, y, T + 0.5, T + 0.5).fill({ color: 0x2a2f33 });
           const open = (dx: number, dy: number) => {
@@ -2196,6 +2220,7 @@ export class Interior {
   private render(dt: number): void {
     const w = this.walker;
     w.animate(dt);
+    w.hideCoveredDots(this.hooks?.frontCovers?.bind(this.hooks));
     // Camera: follow with a little look-ahead, clamped to the level.
     const f = this.focus;
     // Milestone 9: tending a tank, the camera eases in on it (beside the care panel).

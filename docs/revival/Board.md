@@ -22,12 +22,14 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P10](Home.md#p10) | Reward personal care and reliable automation | Opus | Accepted |
 | P10.1 | Permanent trust, treat limits and accurate power feedback | Codex | Integrated |
 | P10c | Starter construction economy and live build checklist | Opus | Accepted with P10c.1 |
-| [P10d](#p10d-inventory-and-interaction-reliability) | Cargo discard, full-bag help, door and drone holds | Claude | Ready for review |
-| [P10e](#p10e-first-rescue) | Protected first rescue and a free first planting | Claude | Ready for review |
-| [P10f](#p10f-gathering-kelp-and-the-dark-shape) | Easier gathering, see-through near kelp, seabed shape | Claude | Ready for review |
+| [P10d](#p10d-inventory-and-interaction-reliability) | Cargo discard, full-bag help, door and drone holds | Claude | Integrated |
+| [P10e](#p10e-first-rescue) | Protected first rescue and a free first planting | Claude | Integrated |
+| [P10f](#p10f-gathering-kelp-and-the-dark-shape) | Easier gathering, see-through near kelp, seabed shape | Claude | Integrated |
 | [P10h](#p10h-indoor-graphics-errors-and-sanctuary-fixes) | Indoor WebGL errors, resident count, Console layout | Claude | Accepted |
 | [P10i](#p10i-mobile-rendering-efficiency) | Fewer WebGL contexts, Europa 3D terrain and all 3D base pieces off, resource growth explained | Claude | Accepted |
 | [P10i.1](#p10i1-base-transition-memory) | Base transition memory: free Pixi drawings and 3D atlas cells on teardown | Claude | Accepted |
+| [A5-01d](#a5-01d-painted-habitat-dome) | Painted Earth Habitat Dome interior | Claude | Accepted |
+| [A5-01d.1](#a5-01d1-dome-polish-and-painted-room-textures) | Dome polish and on-demand painted textures | Claude | Accepted |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -97,6 +99,27 @@ Run one owner at a time in the same Pixi checkout. Before switching tools, verif
 - The first-dive cue points at a dropped bag while the rescue is still carried and the base is unfinished.
 - Checks on Node 22.24: typecheck, build, progression (includes `test-first-rescue.mjs`), creature care, care economy, construction, Europa. Headless Chrome on `vite preview`, disposable profiles, 1280×720 and emulated 844×390 touch: seeded base, teleported blackouts, real deposit and Flora taps; the phone walker was placed at the console. Not verified: physical iPhone, gamepad, an unseeded route.
 
+## A5-01d painted habitat dome
+
+Accepted by Colin together with A5-01d.1, and committed on `codex/mobile-revival` for merge.
+
+- The Earth dome interior now uses Colin's two v2 paintings: back shell (rear rail), then equipment and Kestrel, then foreground shell (front rail). The live ocean shows through the windows. Lamps, power states, equipment, labels and Kestrel stay code-drawn. Connected rooms leave the painted side door out; a piece above the dome presses the crown down. No changes to saves, progression, costs or physics.
+- Fit: the artist's 2.2083 px per unit matches the ladder, airlock and Planner, but would make the room about 720 units wide against the real 560. Only the outer side bays are narrowed (`interior/paintedDome.ts` `COLUMNS`).
+- Fallback: `?art=procedural`, `?base3d=on` or no water surround keep the drawn dome. Europa is unchanged.
+- Texture memory: about 21.5 MiB on desktop and 9.5 MiB on phones with mipmaps (now loaded on demand, A5-01d.1).
+- Checks on Node 22.24: typecheck, build and all ten `scripts/test-*.mjs`. Headless Chrome on `vite preview`, disposable profiles, 1280×720 and emulated 844×390 touch: standalone, powered, joined, dark, stacked and upgraded-gear domes; 30 dome exits with no growth in WebGL objects beyond the old build's. Not verified: a physical phone, the on-screen touch controls (keys drove both profiles), the fallbacks in a browser. Local evidence: `local-evidence/A5-01d/report.md`.
+
+## A5-01d.1 dome polish and painted-room textures
+
+Accepted by Colin with A5-01d. P10d to P10f are marked Integrated above: they merged and deployed with P10h to P10i.1.
+
+- Unpowered: cool sea light through the windows of a painted dome with no power shows the architecture and equipment. Lamps and consoles stay off.
+- Gear Bench: lighter body, brass top and pulls, and a name plate. Same place and size. The drawn fallback dome is unchanged.
+- Lamp dot over the rail: in normal play the indoor 3D Kestrel draws no separate dot, so there was nothing over the railing (the A5-01d report was wrong). The 2D backup rig does, and its dots now hide behind the front rail and deck beam.
+- Stacked crown: pressed over a taller span (from just above the rails), so it is flattened less. Same height; neighbours and gameplay untouched.
+- Painted textures (`interior/roomArt.ts`): loaded and sent to the GPU when Kestrel is within about 20 m of a dome, inside the base or blacking out; shared by all domes; destroyed after 20 s with every dome 40 m away. A visit built before the art arrives stays drawn: no mid-visit swap. A new painted room adds its two files there.
+- Checks on Node 22.24: typecheck, build and all ten `scripts/test-*.mjs`. Headless Chrome on `vite preview`, 1280×720 and emulated 844×390 touch: matched shots, 30 visits, two release and reload rounds, a blackout wake from far away. Not verified: a physical phone, a slow network, on-screen touch controls. Local evidence: `local-evidence/A5-01d.1/report.md`.
+
 ## P10i.1 base transition memory
 
 Accepted by Colin. Committed on `codex/mobile-revival` for the merge of P10h to P10i.1.
@@ -122,7 +145,7 @@ Checks on Node 22.22: typecheck, build and all ten `scripts/test-*.mjs`. Headles
 
 ## P10i mobile rendering efficiency
 
-Committed and pushed as 521e066 on `codex/mobile-revival`. Not merged.
+Committed and pushed as 521e066 on `codex/mobile-revival`. Merged in cb87b5c.
 
 - Live WebGL contexts, peak over every scene: desktop 14 → 7, then 5 once the 3D base pieces were retired (below); emulated phone profile (`?mobile=1`, 844×390 touch) 9 → 5. Europa alone: desktop 12 → 6 → 4.
   - All vehicles (KD-1 outside and on Europa, KS-1 outside and docked, the floe ray) share one context and one copy of each model (`actors/vehicle3d.ts` `VehicleRig`, the P10h Kestrel pattern). A model loads the first time its vehicle draws.
@@ -142,7 +165,7 @@ Committed and pushed as 521e066 on `codex/mobile-revival`. Not merged.
 
 ## P10h indoor graphics errors and Sanctuary fixes
 
-Committed and pushed as 22b05b3 on `codex/mobile-revival`. Not merged.
+Committed and pushed as 22b05b3 on `codex/mobile-revival`. Merged in cb87b5c.
 
 - `glDrawElements: Insufficient buffer size`: the indoor distant seabed (`interior/housingSea.ts`) became a zero-area shape when it sat below the view. Pixi 8.23 then draws its whole index buffer. Such a bank is now skipped. 22 transition cycles logged 2,014 graphics errors before and 0 after. Another empty Pixi shape elsewhere could still trigger the same Pixi fault; none appeared in the scenes surveyed.
 - `Too many WebGL contexts`: each of the four Kestrel views made its own context and model upload. They now share one (`actors/kestrel3d.ts`). Live contexts on the loop fell from 16 (the desktop limit, one lost) to 14, and to 13 at most in the all-scenes survey. Android Chrome's limit is 8, so phones remain at risk.
