@@ -310,6 +310,7 @@ export class SanctuaryView {
   private seabedBuiltW = 0;
   private seabedBuiltH = 0;
   private lastSig = '';
+  private populationSig = '';
 
   constructor(
     private readonly worldArt: WorldArt | undefined,
@@ -1188,6 +1189,14 @@ export class SanctuaryView {
       this.syncTankContents(false);
     }
     this.updateCamera(dt, false);
+
+    // The header and Gather button count creatures. Deposits, transfers, releases and hatching
+    // can happen outside this view (the Habitat Console, the care tick), so watch the population.
+    const population = this.save?.creatures.map((c) => `${c.id}:${c.stage}:${c.tank}`).join() ?? '';
+    if (population !== this.populationSig) {
+      this.populationSig = population;
+      this.refreshHud();
+    }
 
     // Refresh the inspector live when open so comfort & behavior feedback stays accurate.
     if (this.selectedFishId !== null && !this.inspectorEl.hidden && this.save) {

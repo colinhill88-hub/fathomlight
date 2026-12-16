@@ -499,51 +499,34 @@ interface LegGeo {
   a2: number;
 }
 
-export class Kestrel3D {
-  readonly sprite: Sprite;
-  private readonly canvas: HTMLCanvasElement;
-  private readonly gl: WebGL2RenderingContext | null;
-  private readonly tex: Texture;
-  private prog: WebGLProgram | null = null;
-  private loc: Record<string, WebGLUniformLocation | null> = {};
-  private prims: DrawPrim[] = [];
-  private joints: Joint[] = [];
-  private byName = new Map<string, number>();
-  private legs: { L: LegGeo; R: LegGeo } | null = null;
-  private center: [number, number, number] = [0, 0, 0];
-  private normScale = 1;
-  private floorY = 0;
-  private _ready = false;
-  private yawMag = YAW_SIDE;
-  private drop = 0;
-  private readonly jointBuf = new Float32Array(MAX_JOINTS * 16);
-  private static debugCount = 0;
-
-  get ready(): boolean {
-    return this._ready;
+/**
+ * The GL side of Kestrel: one context and one copy of the model for every instance
+ * (diver, both walkers, the Field kit). Browsers allow about 16 live contexts.
+ */
+class KestrelRig {
+  private static one: KestrelRig | null = null;
+  static get(): KestrelRig {
+    return (KestrelRig.one ??= new KestrelRig());
   }
 
-  /** True if a bundled `kestrel3d.glb` exists and isn't disabled by `?kestrel3d=off`. */
-  static hasModel(): boolean {
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('kestrel3d') === 'off') return false;
-    return Object.keys(glbFiles).length > 0;
-  }
+  readonly canvas: HTMLCanvasElement;
+  readonly gl: WebGL2RenderingContext | null;
+  prog: WebGLProgram | null = null;
+  loc: Record<string, WebGLUniformLocation | null> = {};
+  prims: DrawPrim[] = [];
+  joints: Joint[] = [];
+  byName = new Map<string, number>();
+  legs: { L: LegGeo; R: LegGeo } | null = null;
+  center: [number, number, number] = [0, 0, 0];
+  normScale = 1;
+  floorY = 0;
+  ready = false;
 
-  constructor() {
+  private constructor() {
     this.canvas = document.createElement('canvas');
     this.canvas.width = CANVAS_SIZE;
     this.canvas.height = CANVAS_SIZE;
     this.gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true });
-    this.tex = Texture.from(this.canvas);
-    this.sprite = new Sprite(this.tex);
-    this.sprite.anchor.set(0.5, 0.5);
-    this.sprite.visible = false;
-    // ?kestrel3d=debug also pins the raw 3D canvas to the page, full size, for checking detail.
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('kestrel3d') === 'debug') {
-      this.canvas.style.cssText = `position:fixed;top:0;left:${Kestrel3D.debugCount++ * CANVAS_SIZE}px;width:${CANVAS_SIZE}px;`
-        + `height:${CANVAS_SIZE}px;background:#1d4652;z-index:9;pointer-events:none`;
-      document.body.appendChild(this.canvas);
-    }
 
     const url = Object.values(glbFiles)[0];
     if (url && this.gl && Kestrel3D.hasModel()) {
@@ -689,7 +672,7 @@ export class Kestrel3D {
       this.center = [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5];
       this.normScale = FIT / Math.max(0.001, maxX - minX, maxY - minY, maxZ - minZ);
       this.floorY = minY;
-      this._ready = this.prims.length > 0;
+      this.ready = this.prims.length > 0;
     } catch (err) {
       console.warn('Kestrel3D could not load kestrel3d.glb; staying on 2D Kestrel.', err);
     }
@@ -780,6 +763,52 @@ export class Kestrel3D {
       hasC,
       hasUV,
     };
+  }
+}
+
+export class Kestrel3D {
+  readonly sprite: Sprite;
+  /** This instance's own copy of its last frame: the shared GL canvas is drawn over by the next one. */
+  private readonly canvas: HTMLCanvasElement;
+  private readonly out: CanvasRenderingContext2D;
+  private readonly rig = KestrelRig.get();
+  private readonly tex: Texture;
+  private yawMag = YAW_SIDE;
+  private drop = 0;
+  private readonly jointBuf = new Float32Array(MAX_JOINTS * 16);
+  private static debugCount = 0;
+
+  private get joints(): Joint[] { return this.rig.joints; }
+  private get byName(): Map<string, number> { return this.rig.byName; }
+  private get legs(): { L: LegGeo; R: LegGeo } | null { return this.rig.legs; }
+  private get center(): [number, number, number] { return this.rig.center; }
+  private get loc(): Record<string, WebGLUniformLocation | null> { return this.rig.loc; }
+
+  get ready(): boolean {
+    return this.rig.ready;
+  }
+
+  /** True if a bundled `kestrel3d.glb` exists and isn't disabled by `?kestrel3d=off`. */
+  static hasModel(): boolean {
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('kestrel3d') === 'off') return false;
+    return Object.keys(glbFiles).length > 0;
+  }
+
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = CANVAS_SIZE;
+    this.canvas.height = CANVAS_SIZE;
+    this.out = this.canvas.getContext('2d')!;
+    this.tex = Texture.from(this.canvas);
+    this.sprite = new Sprite(this.tex);
+    this.sprite.anchor.set(0.5, 0.5);
+    this.sprite.visible = false;
+    // ?kestrel3d=debug also pins the raw 3D canvas to the page, full size, for checking detail.
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('kestrel3d') === 'debug') {
+      this.canvas.style.cssText = `position:fixed;top:0;left:${Kestrel3D.debugCount++ * CANVAS_SIZE}px;width:${CANVAS_SIZE}px;`
+        + `height:${CANVAS_SIZE}px;background:#1d4652;z-index:9;pointer-events:none`;
+      document.body.appendChild(this.canvas);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -895,8 +924,8 @@ export class Kestrel3D {
 
   /** Pose, draw into the canvas and place the sprite in the parent view. */
   render(dt: number, pose: Kestrel3DPose): void {
-    const gl = this.gl;
-    if (!this._ready || !gl || !this.prog) return;
+    const { gl, prog, prims, normScale, floorY } = this.rig;
+    if (!this.ready || !gl || !prog) return;
 
     // Three-quarter view; it eases toward facing the camera as the parent turns round.
     // Lying flat to swim, he rolls further toward the camera so the face in the porthole shows.
@@ -911,11 +940,11 @@ export class Kestrel3D {
 
     // 2D units per model unit at this sprite size.
     const sprScale = pose.size / CANVAS_SIZE;
-    const k2d = sprScale * (CANVAS_SIZE / (2 * ORTHO)) * this.normScale;
+    const k2d = sprScale * (CANVAS_SIZE / (2 * ORTHO)) * normScale;
     const drop = this.poseJoints(pose, k2d, Math.abs(Math.sin(yaw)), dt);
 
     const c = this.center;
-    const N = mul(scale3(this.normScale, this.normScale, this.normScale), translate(-c[0], -c[1], -c[2]));
+    const N = mul(scale3(normScale, normScale, normScale), translate(-c[0], -c[1], -c[2]));
     const view = mul(scale3(mirror ? -1 : 1, 1, 1), mul(rotZ(-pose.body), mul(rotY(yaw), N)));
     const proj = ortho(ORTHO, -4, 4);
 
@@ -928,7 +957,7 @@ export class Kestrel3D {
     gl.frontFace(mirror ? gl.CW : gl.CCW);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
-    gl.useProgram(this.prog);
+    gl.useProgram(prog);
     const L = this.loc;
     gl.uniformMatrix4fv(L.uView, false, view);
     gl.uniformMatrix4fv(L.uProj, false, proj);
@@ -936,7 +965,7 @@ export class Kestrel3D {
     gl.uniform1i(L.uTex, 0);
 
     const mode = pose.mode;
-    const visible = this.prims.filter((p) => isGearVisible(p.gearTag, pose.kit, mode));
+    const visible = prims.filter((p) => isGearVisible(p.gearTag, pose.kit, mode));
     const pulse = 0.75 + 0.25 * Math.sin(pose.time * 2.3);
 
     // Pass 1: ink outline (back faces pushed out).
@@ -964,6 +993,9 @@ export class Kestrel3D {
     }
     gl.bindVertexArray(null);
     gl.frontFace(gl.CCW);
+    // Copy now, while the drawing buffer still holds this frame.
+    this.out.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+    this.out.drawImage(this.rig.canvas, 0, 0);
     this.tex.source.update();
 
     // Place the sprite: undo the parent's turn squash (the 3D turn shows it instead),
@@ -981,7 +1013,7 @@ export class Kestrel3D {
     if (pose.anchor === 'hips' && pose.feet && this.legs) {
       // The 3D legs are shorter than the 2D rig's: scale the hip height to them, then any extra drop.
       const f = pose.feet;
-      const hipH3 = (this.legs.L.hip[1] - this.floorY) * k2d;
+      const hipH3 = (this.legs.L.hip[1] - floorY) * k2d;
       const rho = ((this.legs.L.l1 + this.legs.L.l2) * k2d) / Math.max(1, -f.standHip - f.ankleH);
       y = -hipH3 + (pose.y - f.standHip) * rho + drop * k2d;
     }

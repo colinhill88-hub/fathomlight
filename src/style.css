@@ -8364,6 +8364,56 @@ body.kin-singing #europa-hud { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* P10h: the Sanctuary's drawer. Its title wraps instead of cutting off, "To jar / Release"
+   scrolls with the content (held at the foot it covered the Hand-feed row), and it is opaque
+   so the wing card behind it does not read through. */
+body.sanctuary-open #care-panel {
+  background: rgba(18, 24, 26, 0.985) !important;
+}
+body.sanctuary-open #care-panel .care-head b {
+  white-space: normal;
+}
+body.sanctuary-open #care-panel > .acts {
+  position: static;
+}
+/* Desktop: a little wider, and the food tray moves out from under it. */
+@media (min-width: 641px) and (min-height: 501px) {
+  body.sanctuary-open #care-panel {
+    width: min(430px, 36vw);
+  }
+  body.sanctuary-open.caring #sanctuary-hud .sanct-tray {
+    max-width: calc(100vw - min(430px, 36vw) - 56px);
+    margin-right: calc(min(430px, 36vw) + 12px);
+  }
+}
+/* 720p and similar: close up the spacing so the Hand-feed row is on screen without scrolling. */
+@media (min-width: 641px) and (min-height: 501px) and (max-height: 800px) {
+  body.sanctuary-open #care-panel .care-head {
+    margin-bottom: 4px;
+    padding-bottom: 6px;
+  }
+  body.sanctuary-open #care-panel .habitat-care,
+  body.sanctuary-open #care-panel .care-sec {
+    margin-bottom: 6px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  body.sanctuary-open #care-panel .care-grid,
+  body.sanctuary-open #care-panel .care-hero {
+    margin-top: 2px;
+    margin-bottom: 4px;
+  }
+  body.sanctuary-open #care-panel .care-hero {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  body.sanctuary-open #care-panel .status,
+  body.sanctuary-open #care-panel .care-sec .notes,
+  body.sanctuary-open #care-panel .care-why {
+    margin-top: 2px;
+    margin-bottom: 4px;
+  }
+}
 /* Small section labels: quiet uppercase, the one place for tracking. */
 #care-panel h4,
 .fk-card h3,

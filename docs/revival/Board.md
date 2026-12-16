@@ -25,6 +25,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P10d](#p10d-inventory-and-interaction-reliability) | Cargo discard, full-bag help, door and drone holds | Claude | Ready for review |
 | [P10e](#p10e-first-rescue) | Protected first rescue and a free first planting | Claude | Ready for review |
 | [P10f](#p10f-gathering-kelp-and-the-dark-shape) | Easier gathering, see-through near kelp, seabed shape | Claude | Ready for review |
+| [P10h](#p10h-indoor-graphics-errors-and-sanctuary-fixes) | Indoor WebGL errors, resident count, Console layout | Claude | Ready for review |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -93,6 +94,18 @@ Run one owner at a time in the same Pixi checkout. Before switching tools, verif
 - Rules are in `game/firstrescue.ts`; saves add optional `firstPlant`. Saves that already had a resident get neither.
 - The first-dive cue points at a dropped bag while the rescue is still carried and the base is unfinished.
 - Checks on Node 22.24: typecheck, build, progression (includes `test-first-rescue.mjs`), creature care, care economy, construction, Europa. Headless Chrome on `vite preview`, disposable profiles, 1280×720 and emulated 844×390 touch: seeded base, teleported blackouts, real deposit and Flora taps; the phone walker was placed at the console. Not verified: physical iPhone, gamepad, an unseeded route.
+
+## P10h indoor graphics errors and Sanctuary fixes
+
+Uncommitted on `codex/mobile-revival`, on top of 99dce21.
+
+- `glDrawElements: Insufficient buffer size`: the indoor distant seabed (`interior/housingSea.ts`) became a zero-area shape when it sat below the view. Pixi 8.23 then draws its whole index buffer. Such a bank is now skipped. 22 transition cycles logged 2,014 graphics errors before and 0 after. Another empty Pixi shape elsewhere could still trigger the same Pixi fault; none appeared in the scenes surveyed.
+- `Too many WebGL contexts`: each of the four Kestrel views made its own context and model upload. They now share one (`actors/kestrel3d.ts`). Live contexts on the loop fell from 16 (the desktop limit, one lost) to 14, and to 13 at most in the all-scenes survey. Android Chrome's limit is 8, so phones remain at risk.
+- Sanctuary header count now follows deposits, releases, hatching and moves while the view is open.
+- Habitat Console: title and all buttons reachable at 1280×720, 1920×1080 and 844×390 touch. At 1280×720 the last row needs a short scroll. On 844×390 the full-height drawer still covers Hide HUD, Console and Exit until closed.
+- Washed-out close-up (assessed only, nothing changed): the frame is mostly the veiled locked wing, the sand floor sits below the screen, the toolbars cover the cove, and the distant painting is pale.
+
+Passed on Node 22.24: typecheck, build, progression, construction, creature care, care economy, first rescue, Europa. Measured in headless desktop Chrome with disposable profiles. Frame time was unchanged (median 9.5 ms). Not tested: physical iPhone or Android. Local evidence: `local-evidence/P10h/report.md`.
 
 ## P10 and P10.1
 
