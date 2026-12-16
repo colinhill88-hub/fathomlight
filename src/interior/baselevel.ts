@@ -423,8 +423,8 @@ export class BaseHooks implements InteriorHooks {
   /**
    * The rooms in 3D (Colin, Dec 5, 2026: "do the earth base next. all the parts, inside and out"):
    * each room's painted wall stands back in the hull, with its deck, ceiling and sides running back
-   * to it from the cut the walker stands in (earthBase3d.ts buildRoom). Null without WebGL2 or with
-   * `?base3d=off`: the walls stay painted flat.
+   * to it from the cut the walker stands in (earthBase3d.ts buildRoom). Retired in P10i: null unless
+   * `?base3d=on` (and WebGL2), so the walls stay painted flat.
    */
   readonly backdrop3d?: Container;
   private readonly rooms3d: EarthBase3D | null = null;

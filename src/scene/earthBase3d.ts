@@ -22,8 +22,8 @@ import { tiltFor, view3d } from './view3d';
  * The parts that move or light up (rotors, the press ram, the lit windows, lamps, whorls) stay 2D on
  * top, on the playfield plane, where the relief's front face lies, so they line up exactly.
  * One WebGL2 canvas, drawn with the shared camera (view3d.ts) into a sprite in the base's lit layer,
- * so the 2D lighting falls on it as it did on the paintings. Off with `?base3d=off` or
- * `?scenery3d=off`.
+ * so the 2D lighting falls on it as it did on the paintings. Retired in P10i: off unless the page has
+ * `?base3d=on` (or `?scenery3d=on`); the paintings are drawn instead.
  */
 
 export const EARTH_BASE3D = sceneryEnabled('base3d');

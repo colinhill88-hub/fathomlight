@@ -16,7 +16,7 @@ import { view3d } from './view3d';
  * seen through the windows. Inside, only `inner` is drawn, cut away at the playfield, behind the
  * walker; the tile engine's walls and floors are the cut through the hull.
  *
- * Off with `?base3d=off` (or `?scenery3d=off`, or without WebGL2): the paintings stay.
+ * Retired in P10i: off unless the page has `?base3d=on` (or `?scenery3d=on`); the paintings stay.
  */
 
 export const BASE3D_ENABLED = sceneryEnabled('base3d');

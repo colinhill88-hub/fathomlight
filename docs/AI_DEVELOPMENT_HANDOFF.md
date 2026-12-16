@@ -11,6 +11,7 @@ Use this page for navigation. Search for the symbol or file you need. Paths belo
 | What differs across planets? | `actors/swimInputs.ts` (shared swim drive, action, visual current, travel reset, `SWIM` tuning), then `scene/europaScene.ts`, `game/europa.ts` | Search `earthSwim`, `euSwim`, `trackWake` in `main.ts` for each planet's explicit overrides |
 | Where is water drawn? | `scene/water.ts`, `scene/sea3d.ts`, `scene/europaSea3d.ts` | Trace `surfaceMotion` and `sea3d` |
 | Why does a phone look different? | `presets.ts` functions `sceneryEnabled` and `pixelRatioFor` | `scene/backdrop3d.ts`, `scene/terrain3d.ts`, `art/shallows.ts` |
+| Who holds a WebGL context? | `actors/kestrel3d.ts` `KestrelRig`, `actors/vehicle3d.ts` `VehicleRig` (KD-1, KS-1, floe ray), `actors/creature3d.ts` `atlas`, `ui/kitPortrait.ts`. Retired unless `?base3d=on`: `scene/earthBase3d.ts`, `scene/base3d.ts` (gate: `presets.ts` `sceneryEnabled('base3d')`) | `main.ts` after `app.init`: Pixi's test context is released and `useSnapRenderer` gives creature portraits the game's renderer |
 | Where are input and discovery handled? | `input.ts`, `controls/bindings.ts`, `game/scanner.ts` | `world/pickups.ts` and `world/wildlife.ts` |
 | Where is dive-bag discarding? | `game/bag.ts`, `ui/fieldkit.ts` Bag tab; hold-release rule in `controls/latch.ts` | `input.ts` `lockDoors`, the `enter*`/`exit*` functions in `main.ts` |
 | What persists between devices? | `game/state.ts` functions `loadSave`, `importSave`, `restoreBackup` | `ui/menu.ts` method `openCode`. Transfers use a code or file. |

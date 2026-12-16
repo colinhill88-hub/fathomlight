@@ -1,4 +1,4 @@
-import { Application, BlurFilter, Container, Rectangle } from 'pixi.js';
+import { Application, BlurFilter, Container, Rectangle, type Renderer } from 'pixi.js';
 import { Critter } from '../actors/critters';
 import type { SpeciesId } from '../game/state';
 import { SIZE_SCALE, type Traits } from '../game/traits';
@@ -16,18 +16,26 @@ import { SIZE_SCALE, type Traits } from '../game/traits';
 const W = 160;
 const H = 120;
 
-let starting: Promise<Application | null> | null = null;
+let starting: Promise<Renderer | null> | null = null;
+/** The game's own renderer (P10i): portraits draw off screen with it, so they need no WebGL context of their own. */
+let shared: Renderer | null = null;
+
+export function useSnapRenderer(r: Renderer): void {
+  shared = r;
+}
 const cache = new Map<string, string>();
 const queue: { key: string; species: SpeciesId; stage: 'young' | 'grown' | 'egg'; traits: Traits }[] = [];
 let pumping = false;
 
-function start(): Promise<Application | null> {
+function start(): Promise<Renderer | null> {
   if (starting) return starting;
   starting = (async () => {
+    if (shared) return shared;
+    // Pages without the game (the dev zoo) still get a little renderer of their own.
     try {
       const a = new Application();
       await a.init({ preference: 'webgl', backgroundAlpha: 0, antialias: true, width: W, height: H, resolution: 2, autoStart: false });
-      return a;
+      return a.renderer;
     } catch (err) {
       console.warn('Creature portraits unavailable', err);
       return null;
@@ -79,7 +87,7 @@ async function pump(): Promise<void> {
   pumping = false;
 }
 
-function draw(a: Application, species: SpeciesId, stage: 'young' | 'grown' | 'egg', t: Traits): string {
+function draw(renderer: Renderer, species: SpeciesId, stage: 'young' | 'grown' | 'egg', t: Traits): string {
   const critter = new Critter(species, stage, 7, { ...t, gen: 2 }, true);
   const host = new Container();
   // The glow layer is soft halos meant for the game's bloom pass: blur it here instead.
@@ -97,12 +105,11 @@ function draw(a: Application, species: SpeciesId, stage: 'young' | 'grown' | 'eg
   const s = Math.min(fit, (W * 0.96) / Math.max(1, b.width), (H * 0.92) / Math.max(1, b.height));
   host.scale.set(s);
   host.position.set(W / 2 - (b.x + b.width / 2) * s, H / 2 - (b.y + b.height / 2) * s);
-  a.stage.removeChildren();
-  a.stage.addChild(host);
-  a.renderer.render(a.stage);
-  const canvas = a.renderer.extract.canvas({ target: a.stage, frame: new Rectangle(0, 0, W, H), resolution: 2 }) as HTMLCanvasElement;
+  // Off screen: extract draws the frame into a texture of its own, never onto the game's screen.
+  const frame = new Container();
+  frame.addChild(host);
+  const canvas = renderer.extract.canvas({ target: frame, frame: new Rectangle(0, 0, W, H), resolution: 2 }) as HTMLCanvasElement;
   const url = canvas.toDataURL('image/png');
-  a.stage.removeChildren();
-  host.destroy({ children: true });
+  frame.destroy({ children: true });
   return url;
 }

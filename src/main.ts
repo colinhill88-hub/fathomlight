@@ -1,6 +1,7 @@
 import { ColdTankView } from './scene/coldTankView';
 import { loadEuropaArt } from './art/europaArt';
-import { Application, BlurFilter, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
+import { Application, BlurFilter, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY, getMaxFragmentPrecision, getTestContext } from 'pixi.js';
+import { useSnapRenderer } from './ui/creatureSnap';
 import { isKey, keyName, keysFor, padFor, padName, type Action } from './controls/bindings';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
@@ -395,6 +396,12 @@ async function boot(): Promise<void> {
   });
   host.appendChild(app.canvas);
   const renderer = app.renderer;
+  // P10i: Pixi keeps a hidden WebGL context alive only to test shader precision. The answer is cached
+  // once asked, so release that context (phones allow about 8 live ones).
+  getMaxFragmentPrecision();
+  getTestContext()?.getExtension('WEBGL_lose_context')?.loseContext();
+  // Creature portraits draw with this renderer instead of a second one of their own.
+  useSnapRenderer(renderer);
   perf.attach((renderer as unknown as { gl: WebGL2RenderingContext }).gl);
 
   // Baked daylight/shadow map for the whole world (soft shadows under rock).
@@ -715,6 +722,7 @@ async function boot(): Promise<void> {
   const oceanFoundations = surroundHousing ? baseView.oceanFoundations(modularHousing) : undefined;
   if (oceanFoundations) oceanFoundations.visible = false;
   // The base in 3D (earthBase3d.ts): each piece's painting given depth, real piers and collars.
+  // Retired in P10i: a no-op unless ?base3d=on, so the paintings draw and no context is made.
   baseView.use3d(renderer);
   baseView.sync(layout);
   tankLife.sync(save, layout);

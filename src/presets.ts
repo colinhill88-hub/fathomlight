@@ -277,6 +277,9 @@ export function sceneryEnabled(layer?: 'terrain3d' | 'base3d'): boolean {
   const specific = layer && params.get(layer);
   const off = (value?: string | null) => value === 'off' || value === '0';
   if (off(all) || off(specific)) return false;
+  // P10i (Colin): the 3D base pieces are retired on every profile, Earth and Europa, inside and out.
+  // The paintings they baked are drawn instead. The models and code stay; ?base3d=on brings them back.
+  if (layer === 'base3d') return ['on', '1'].includes(specific ?? all ?? '');
   return !mobileProfile || ['on', '1'].includes(specific ?? all ?? '');
 }
 

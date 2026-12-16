@@ -55,6 +55,19 @@ const BG_GRAD = new FillGradient({
   textureSpace: 'local',
 });
 
+/**
+ * P10i (Colin, Dec 16, 2026): Europa follows Earth's hybrid look. Its 3D ice-and-seabed terrain and
+ * 3D backdrop are off by default, and the painted zone layers and 2D ice fills draw instead (as on
+ * phones). They return with `?scenery3d=on`, or `?terrain3d=on` for the terrain alone. Collision
+ * never used them. The models and code stay for the future Europa art pass.
+ */
+function europaLayer3d(layer: 'scenery3d' | 'terrain3d'): boolean {
+  if (typeof location === 'undefined') return false;
+  const q = new URLSearchParams(location.search);
+  const on = (v: string | null) => v === 'on' || v === '1';
+  return on(q.get('scenery3d')) || (layer === 'terrain3d' && on(q.get('terrain3d')));
+}
+
 let beamTex: Texture | null = null;
 function softBeam(): Texture {
   beamTex ??= canvasTexture(256, 128, (c) => {
@@ -481,19 +494,23 @@ export class EuropaScene {
   /** The open water in 3D (Dec 4, 2026); null with ?water3d=off. */
   private readonly sea3d = europaSea3dEnabled() ? new EuropaSea3D() : null;
   /** The real 3D background (ice overhead, seabed, ice props), seamless with the 2D ice and rock; it replaces the painted zone layers. */
-  private readonly backdrop3d = Backdrop3D.create(EUROPA_SPEC);
+  private readonly backdrop3d = europaLayer3d('scenery3d') ? Backdrop3D.create(EUROPA_SPEC) : null;
   /**
    * The ice and seabed in 3D (terrain3d.ts; Colin, Dec 4, 2026: "start on europa now"); null with
    * ?terrain3d=off. It replaces the painted ice and seabed fills; the icicles, floes, waterlines and
    * brine pools stay 2D, drawn over it.
    */
-  private readonly terrain3d = Terrain3D.create(EUROPA_TERRAIN3D);
+  private readonly terrain3d = europaLayer3d('terrain3d') ? Terrain3D.create(EUROPA_TERRAIN3D) : null;
   /**
    * The base in 3D (base3d.ts; Colin, Dec 5, 2026): the hab, the rooms and corridors, their collars
-   * and anchors, from one model shared with the inside. Null with ?base3d=off; until its kit loads,
-   * the paintings stay.
+   * and anchors, from one model shared with the inside. Retired in P10i: null unless ?base3d=on, so
+   * Colin's painted hulls draw. When on, it is made the first time Europa draws it, not at boot.
    */
-  readonly base3d = Base3D.create();
+  get base3d(): Base3D | null {
+    if (this.base3dMade === undefined) this.base3dMade = Base3D.create();
+    return this.base3dMade;
+  }
+  private base3dMade: Base3D | null | undefined;
   private base3dShown = false;
   private habSprite: Sprite | null = null;
   private readonly shaftPool: Sprite[] = [];
@@ -2473,8 +2490,8 @@ export class EuropaScene {
 
   private drawModules(save: SaveData): void {
     // (The 3D base's two layers are kept, not destroyed.)
-    this.base3d?.inner.removeFromParent();
-    this.base3d?.outer.removeFromParent();
+    this.base3dMade?.inner.removeFromParent();
+    this.base3dMade?.outer.removeFromParent();
     for (const c of this.modules.removeChildren()) c.destroy({ children: true });
     this.baseLights.clear();
     const e = save.europa;
@@ -2561,7 +2578,7 @@ export class EuropaScene {
     // In 3D (base3d.ts), the model is the hulls, collars, anchors and the rooms' insides: the
     // insides go under the fittings' paintings and the hulls over them, so the fittings stand in
     // the rooms. Only the frames KD-1 is still welding are drawn here.
-    const b3 = this.base3d?.ready ? this.base3d : null;
+    const b3 = this.base3dMade?.ready ? this.base3dMade : null;
     if (b3) this.modules.addChild(b3.inner);
     if (!pieces.length) {
       if (b3) this.modules.addChild(b3.outer);

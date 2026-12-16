@@ -26,6 +26,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P10e](#p10e-first-rescue) | Protected first rescue and a free first planting | Claude | Ready for review |
 | [P10f](#p10f-gathering-kelp-and-the-dark-shape) | Easier gathering, see-through near kelp, seabed shape | Claude | Ready for review |
 | [P10h](#p10h-indoor-graphics-errors-and-sanctuary-fixes) | Indoor WebGL errors, resident count, Console layout | Claude | Ready for review |
+| [P10i](#p10i-mobile-rendering-efficiency) | Fewer WebGL contexts, Europa 3D terrain and all 3D base pieces off, resource growth explained | Claude | Ready for review |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -95,9 +96,29 @@ Run one owner at a time in the same Pixi checkout. Before switching tools, verif
 - The first-dive cue points at a dropped bag while the rescue is still carried and the base is unfinished.
 - Checks on Node 22.24: typecheck, build, progression (includes `test-first-rescue.mjs`), creature care, care economy, construction, Europa. Headless Chrome on `vite preview`, disposable profiles, 1280×720 and emulated 844×390 touch: seeded base, teleported blackouts, real deposit and Flora taps; the phone walker was placed at the console. Not verified: physical iPhone, gamepad, an unseeded route.
 
+## P10i mobile rendering efficiency
+
+Uncommitted on `codex/mobile-revival`, on top of 22b05b3 (P10h, pushed, not merged).
+
+- Live WebGL contexts, peak over every scene: desktop 14 → 7, then 5 once the 3D base pieces were retired (below); emulated phone profile (`?mobile=1`, 844×390 touch) 9 → 5. Europa alone: desktop 12 → 6 → 4.
+  - All vehicles (KD-1 outside and on Europa, KS-1 outside and docked, the floe ray) share one context and one copy of each model (`actors/vehicle3d.ts` `VehicleRig`, the P10h Kestrel pattern). A model loads the first time its vehicle draws.
+  - Europa's 3D base (`base3d.ts`) is made on the first Europa frame, not at boot.
+  - Pixi's hidden precision-test context is released once its answer is cached (`main.ts`).
+  - Creature portraits draw off screen with the game's renderer instead of a second one (`ui/creatureSnap.ts`).
+- Europa's 3D terrain and 3D backdrop are off by default, as on Earth and on phones. Its painted zone layers, painted seabed tile, brine pools and glyph pillars draw instead. `?scenery3d=on` (or `?terrain3d=on`) brings them back. Collision, creatures, lighting, vehicles, the 3D base and progression are unchanged. Models and code are kept. Needs painting in the Europa art pass: the ice ceiling's face (a flat dark fill), the code-drawn snow band on the ice top over the plume fields, and the ice walls of the plume shafts.
+- Resource growth (P10h's 552 → 650 vertex arrays): bounded. Only the main Pixi renderer changes. It gains about 16 vertex arrays and 32 buffers a cycle and Pixi's garbage collector frees them every 6–7 cycles. Over 32 cycles the main renderer stays between 206 and 261 vertex arrays on both builds; every other context is flat. No leak found, nothing changed.
+- JS heap (found here, not fixed): with a forced GC before each sample it grows about 2.4 MB per transition cycle on both builds (136 → 232 MB over 40 cycles). Destroyed Graphics and their contexts stay referenced, mostly from Pixi's managed-context hash, during base visits (about 70 contexts per dome visit). Not caused by P10i. Needs its own assignment.
+- Kestrel and vehicle copies: about 2 a frame, 0.03–0.04 ms on desktop and up to 0.17 ms with 4× CPU throttling. Frame time is the same with the copies skipped. Not optimized.
+- 3D base pieces retired (added scope, Colin): `sceneryEnabled('base3d')` in `presets.ts` is now opt-in (`?base3d=on`) on every profile, so `EarthBase3D` (Earth outside and the walk-in rooms) and Europa's `Base3D` are never created and the Europa base kit (1.15 MB) is not downloaded. The painted pieces, 2D piers and collars, painted room walls and Colin's painted Europa hulls draw instead; they were already the phone path. Construction, placement previews, connections, collision, power, rooms and saves are untouched (the 3D layer only re-drew finished paintings).
+  - Matched A/B on one build (`?base3d=on` vs default), desktop 1280×720, two alternating runs: peak contexts 7 → 4 (phone emulation stays 4); 13–35 fewer textures and 90–180 fewer buffers per scene; main-thread time 1–3 ms a frame lower in Earth rooms and the Europa hab, the same outside. 0 graphics errors.
+  - Screenshots: Earth outside (dome, Grand tank, feeder, build mode), Earth rooms (dome, lab, storage, Grand tank, feeder), Europa outside, hab and moon pool.
+  - Needs painted art in a future pass: the Earth joins lose the 3D chrome flanges and rust-red blanking caps (2D collars are dark and thin beside the pieces); Earth room walls lose their depth (deck, ceiling and side walls running back), so the flat back walls read plainer; Europa hulls are Colin's paintings but show empty dark window bands when a room has no fittings, and the welding frame and anchors are code-drawn.
+
+32 transition cycles per build: 0 graphics errors, frame time unchanged (median 9.5 ms, p95 10.1 ms, desktop and emulated phone). Earth, the dome interior, Field kit, Sanctuary, Habitat Console, Corvina, engine room, Fulmar, Sanctum, Europa, its hab and the KS-1 with KD-1 match the baseline screenshots. Only Europa changed, as intended (before the base pieces were retired). Passed on Node 22.22 after both changes: typecheck, build and all ten `scripts/test-*.mjs`. Headless desktop Chrome with disposable profiles. Phone results are emulation only. Not tested: a physical iPhone or Android, iOS Safari's copy cost. Local evidence: `local-evidence/P10i/report.md`.
+
 ## P10h indoor graphics errors and Sanctuary fixes
 
-Uncommitted on `codex/mobile-revival`, on top of 99dce21.
+Committed and pushed as 22b05b3 on `codex/mobile-revival`. Not merged.
 
 - `glDrawElements: Insufficient buffer size`: the indoor distant seabed (`interior/housingSea.ts`) became a zero-area shape when it sat below the view. Pixi 8.23 then draws its whole index buffer. Such a bank is now skipped. 22 transition cycles logged 2,014 graphics errors before and 0 after. Another empty Pixi shape elsewhere could still trigger the same Pixi fault; none appeared in the scenes surveyed.
 - `Too many WebGL contexts`: each of the four Kestrel views made its own context and model upload. They now share one (`actors/kestrel3d.ts`). Live contexts on the loop fell from 16 (the desktop limit, one lost) to 14, and to 13 at most in the all-scenes survey. Android Chrome's limit is 8, so phones remain at risk.
