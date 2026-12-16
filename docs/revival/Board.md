@@ -30,6 +30,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P10i.1](#p10i1-base-transition-memory) | Base transition memory: free Pixi drawings and 3D atlas cells on teardown | Claude | Accepted |
 | [A5-01d](#a5-01d-painted-habitat-dome) | Painted Earth Habitat Dome interior | Claude | Accepted |
 | [A5-01d.1](#a5-01d1-dome-polish-and-painted-room-textures) | Dome polish and on-demand painted textures | Claude | Accepted |
+| [A5-02c](#a5-02c-painted-exterior-connections) | Painted Earth exterior connections | Claude | Accepted |
+| [A5-02c.1](#a5-02c-painted-exterior-connections) | Flush blocked caps and painted placement ghost | Claude | Ready for review |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -119,6 +121,17 @@ Accepted by Colin with A5-01d. P10d to P10f are marked Integrated above: they me
 - Stacked crown: pressed over a taller span (from just above the rails), so it is flattened less. Same height; neighbours and gameplay untouched.
 - Painted textures (`interior/roomArt.ts`): loaded and sent to the GPU when Kestrel is within about 20 m of a dome, inside the base or blacking out; shared by all domes; destroyed after 20 s with every dome 40 m away. A visit built before the art arrives stays drawn: no mid-visit swap. A new painted room adds its two files there.
 - Checks on Node 22.24: typecheck, build and all ten `scripts/test-*.mjs`. Headless Chrome on `vite preview`, 1280×720 and emulated 844×390 touch: matched shots, 30 visits, two release and reload rounds, a blackout wake from far away. Not verified: a physical phone, a slow network, on-screen touch controls. Local evidence: `local-evidence/A5-01d.1/report.md`.
+
+## A5-02c painted exterior connections
+
+Colin approved the designs. Committed with A5-02c.1 on `codex/mobile-revival`. Not merged.
+
+- Eight painted sprites (`art/collars`) replace Earth's code-drawn collars: joined horizontal and vertical, sealed left, right, top and bottom, and construction horizontal and vertical. `world/basegfx.ts` `paintedCollar` places them; a joined pair draws one.
+- Sizes: 4 px a unit. Joins are 40 × 84 units (160 × 336 px) and 84 × 40. Flanges are 76 units (the drawn one was 78). Caps are wider than the joins (176–190 px on the short side) so the wheel and dome fit; they stand 16 units past a side port and 26 past a top or bottom one (the drawn cap: 9).
+- A5-02c.1: a cap facing an occupied cell is trimmed flush at the cell edge (`capBlocked`, `flushCap`). The exception is a side cap beside an upright corridor or shaft, where the wheel clears the tube. Placement rules and collision are unchanged.
+- One change in behaviour: an open port on a frame still being welded shows no cap until the weld finishes. A joined port on a frame shows the construction art.
+- Fallback: without the art (`?art=procedural`) the drawn collars return, in the world and the ghost. The build-mode ghost (A5-02c.1) shows a painted join where it would meet a neighbour and a cap where it wouldn't. Europa, rooms, rules and saves are unchanged.
+- Checks on Node 22.24: typecheck, build, all ten `scripts/test-*.mjs`. Headless Chrome on `vite preview`, disposable saves, 1280×720 and emulated 844×390 touch: both orientations, all caps, KD-1 welding to completion, Remove in Build. A5-02c.1 checked at 1280×720: blocked caps before and after, valid and invalid ghost, the fallback; typecheck, build and all ten scripts again. Not verified: a physical phone, the ghost by touch. Local evidence: `local-evidence/A5-02c/report.md`.
 
 ## P10i.1 base transition memory
 
