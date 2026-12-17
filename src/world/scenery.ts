@@ -927,6 +927,8 @@ interface BiomeGroundSlot {
   fillSlot: Container;
   stripSlot: Container;
   fallbacks: Slice[];
+  /** Optional slices shown only while painted ground is active (e.g. shelf bedrock continuation outside basin). */
+  companions?: Slice[];
 }
 
 export class Scenery {
@@ -1033,13 +1035,16 @@ export class Scenery {
     const nSlices = Math.ceil(WORLD_W / SLICE);
     const decor: Graphics[] = [];
     const groundSlices: Slice[] = [];
-    // P12i/P12j: isolate Seagrass Meadow & Wreck Shelf procedural sand/silt & dab scatter into dedicated
-    // fallback slices so loading their painted grounds removes every dab while keeping procedural fallback intact.
+    // P12i/P12j/P12k: isolate Kestrel Basin east lip, Seagrass Meadow & Wreck Shelf procedural sand/silt
+    // & dab scatter into dedicated fallback slices so loading their painted grounds removes every dab
+    // while keeping procedural fallbacks and the main Shallows RNG stream intact.
+    const basinEastFallbackG = new Graphics();
+    const basinEastSplit = { x0: -60, x1: 365, into: basinEastFallbackG };
     const meadowFallbackG = new Graphics();
     const meadowSplit = { x0: 6860, x1: 8390, into: meadowFallbackG };
     const shelfFallbackG = new Graphics();
     const shelfSplit = { x0: 19840, x1: 25480, into: shelfFallbackG };
-    const groundSplits = [meadowSplit, shelfSplit];
+    const groundSplits = [basinEastSplit, meadowSplit, shelfSplit];
     for (let i = 0; i < nSlices; i++) {
       const x0 = i * SLICE;
       const x1 = Math.min(WORLD_W, x0 + SLICE);
@@ -1054,10 +1059,11 @@ export class Scenery {
       decor.push(d);
       this.slices.push({ obj: d, x0: x0 - 160, x1: x1 + 160 });
     }
-    groundLayer.addChild(meadowFallbackG, shelfFallbackG);
+    groundLayer.addChild(basinEastFallbackG, meadowFallbackG, shelfFallbackG);
+    const basinEastFallbackSlice: Slice = { obj: basinEastFallbackG, x0: basinEastSplit.x0 - 80, x1: basinEastSplit.x1 + 80 };
     const meadowFallbackSlice: Slice = { obj: meadowFallbackG, x0: meadowSplit.x0 - 80, x1: meadowSplit.x1 + 80 };
     const shelfFallbackSlice: Slice = { obj: shelfFallbackG, x0: shelfSplit.x0 - 80, x1: shelfSplit.x1 + 80 };
-    this.slices.push(meadowFallbackSlice, shelfFallbackSlice);
+    this.slices.push(basinEastFallbackSlice, meadowFallbackSlice, shelfFallbackSlice);
     const decorAt = (x: number) => decor[Math.max(0, Math.min(nSlices - 1, Math.floor(x / SLICE)))];
 
     const rock = (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite, before?: Container): Slice => {
@@ -1074,7 +1080,7 @@ export class Scenery {
     };
     // The cliff from the shelf down into the basin, and the rock under the shelf (milestone 5).
     // Since the terraces (after milestone 6) the rock starts at the foot of the lowest ledge.
-    rock(-320, 1760, (g) => {
+    const basinEastCliffFallback = rock(-320, 1760, (g) => {
       const pts: [number, number][] = [];
       const top = (x: number) => gy(x) + 90 * smooth((x - 360) / 60) * (1 - smooth((x - 1640) / 120));
       for (let x = -320; x <= 1760; x += 8) pts.push([x, top(x)]);
@@ -1360,33 +1366,40 @@ export class Scenery {
     // the rest of the shallows is drawn the same as before. ----
     const keep = rand;
     rand = mulberry32(WORLD_SEED ^ 0xba51);
+    const basinFallbacks: Slice[] = [basinEastFallbackSlice, basinEastCliffFallback];
     for (let x0 = WORLD_X0 - 60; x0 < -60; x0 += 1000) {
       const x1 = Math.min(-60, x0 + 1000);
       const g = new Graphics();
       drawGround(g, detail, x0, x1, this.art);
       groundLayer.addChildAt(g, 0);
-      this.slices.push({ obj: g, x0: x0 - 80, x1: x1 + 80 });
+      const gs: Slice = { obj: g, x0: x0 - 80, x1: x1 + 80 };
+      this.slices.push(gs);
+      basinFallbacks.push(gs);
     }
     // The west wall, with the nook part-way up.
-    rock(WORLD_X0 - 60, BASIN_WEST + 80, (g) => {
-      const pts: [number, number][] = [];
-      for (let x = WORLD_X0 - 60; x <= BASIN_WEST + 80; x += 8) pts.push([x, gy(x)]);
-      pts.push([BASIN_WEST + 80, WORLD_H + 300], [WORLD_X0 - 60, WORLD_H + 300]);
-      paintRock(g, pts, (x) => (x >= WORLD_X0 - 60 && x <= BASIN_WEST + 80 ? gy(x) : NaN), detail * 0.7, undefined, this.art?.materials.shale);
-    });
-    // Boulders on the basin floor, mostly near the walls (the middle is for building).
-    rock(-2700, 300, (g) => {
-      for (const x of [-2420, -1150, -260, 130, 200]) {
-        const y = gy(x);
-        const r = R(18, 46);
+    basinFallbacks.push(
+      rock(WORLD_X0 - 60, BASIN_WEST + 80, (g) => {
         const pts: [number, number][] = [];
-        for (let k = 0; k < 12; k++) {
-          const a = Math.PI + (k / 11) * Math.PI;
-          pts.push([x + Math.cos(a) * r * R(0.85, 1.2), y + 8 + Math.sin(a) * r * R(0.55, 0.85)]);
+        for (let x = WORLD_X0 - 60; x <= BASIN_WEST + 80; x += 8) pts.push([x, gy(x)]);
+        pts.push([BASIN_WEST + 80, WORLD_H + 300], [WORLD_X0 - 60, WORLD_H + 300]);
+        paintRock(g, pts, (x) => (x >= WORLD_X0 - 60 && x <= BASIN_WEST + 80 ? gy(x) : NaN), detail * 0.7, undefined, this.art?.materials.shale);
+      }),
+    );
+    // Boulders on the basin floor, mostly near the walls (the middle is for building).
+    basinFallbacks.push(
+      rock(-2700, 300, (g) => {
+        for (const x of [-2420, -1150, -260, 130, 200]) {
+          const y = gy(x);
+          const r = R(18, 46);
+          const pts: [number, number][] = [];
+          for (let k = 0; k < 12; k++) {
+            const a = Math.PI + (k / 11) * Math.PI;
+            pts.push([x + Math.cos(a) * r * R(0.85, 1.2), y + 8 + Math.sin(a) * r * R(0.55, 0.85)]);
+          }
+          paintRock(g, pts, () => y - r * 0.6, 0.4);
         }
-        paintRock(g, pts, () => y - r * 0.6, 0.4);
-      }
-    });
+      }),
+    );
     const decorBasin = new Graphics();
     decorLayer.addChild(decorBasin);
     this.slices.push({ obj: decorBasin, x0: WORLD_X0 - 100, x1: 600 });
@@ -1430,6 +1443,18 @@ export class Scenery {
       this.anemones.push({ core: crown?.view ?? core, crown, halo, light, phase: rand() * 6 });
       this.scanPoints.anemone.push({ x, y: y - 14 });
     }
+    // P12k: keep the Kestrel sand-shelf bedrock (340..1760) active under the sunlit shelf when the painted
+    // basin ground replaces basinEastCliffFallback (-320..1760), mounted below the basin fill so the cliff lip feathers cleanly.
+    const kestrelShelfBedrock = rock(340, 1760, (g) => {
+      const pts: [number, number][] = [];
+      const top = (x: number) => gy(x) + 90 * smooth((x - 360) / 60) * (1 - smooth((x - 1640) / 120));
+      for (let x = 340; x <= 1760; x += 8) pts.push([x, top(x)]);
+      pts.push([1760, WORLD_H + 300], [340, WORLD_H + 300]);
+      paintRock(g, pts, (x) => (x >= 340 && x <= 1760 ? top(x) : NaN), detail * 0.7, 1640);
+    });
+    kestrelShelfBedrock.suppressed = true;
+    kestrelShelfBedrock.obj.visible = false;
+    this.registerBiomeGroundSlot('basin', groundLayer, basinFallbacks, groundSlices, [kestrelShelfBedrock]);
 
     // ---- The kelp forest (milestone 7), with its own random numbers. ----
     rand = mulberry32(WORLD_SEED ^ 0xf0e57);
@@ -1488,6 +1513,7 @@ export class Scenery {
       fb.suppressed = true;
       fb.obj.visible = false;
     }
+    if (slot.companions) for (const c of slot.companions) c.suppressed = false;
   }
 
   /** Remove painted ground meshes for a biome and restore its procedural fallback. */
@@ -1496,6 +1522,12 @@ export class Scenery {
     if (!slot) return;
     this.clearSlotMeshes(slot);
     for (const fb of slot.fallbacks) fb.suppressed = false;
+    if (slot.companions) {
+      for (const c of slot.companions) {
+        c.suppressed = true;
+        c.obj.visible = false;
+      }
+    }
   }
 
   private clearSlotMeshes(slot: BiomeGroundSlot): void {
@@ -1503,7 +1535,13 @@ export class Scenery {
     for (const child of slot.stripSlot.removeChildren()) child.destroy();
   }
 
-  private registerBiomeGroundSlot(id: BiomeGroundId, groundLayer: Container, rockFallback: Slice | readonly Slice[], groundSlices: Slice[]): void {
+  private registerBiomeGroundSlot(
+    id: BiomeGroundId,
+    groundLayer: Container,
+    rockFallback: Slice | readonly Slice[],
+    groundSlices: Slice[],
+    companions?: Slice[],
+  ): void {
     const spec = BIOME_GROUNDS.find((b) => b.id === id);
     if (!spec) return;
     const fillSlot = new Container({ label: `biomeGroundFillSlot:${id}` });
@@ -1515,7 +1553,7 @@ export class Scenery {
     const innerX1 = spec.fillX1 - spec.fillFadeEast;
     const enclosed = groundSlices.filter((s) => s.x0 + 80 >= innerX0 && s.x1 - 80 <= innerX1);
     const baseFallbacks = Array.isArray(rockFallback) ? rockFallback : [rockFallback];
-    this.biomeSlots.set(id, { spec, fillSlot, stripSlot, fallbacks: [...baseFallbacks, ...enclosed] });
+    this.biomeSlots.set(id, { spec, fillSlot, stripSlot, fallbacks: [...baseFallbacks, ...enclosed], companions });
   }
 
   /**
