@@ -43,7 +43,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03k](#a5-03k-painted-riser-shaft) | Painted Riser shaft (three stories, one cut) | Claude | Ready for review |
 | [A5-03l](#a5-03l-painted-salvage-crane) | Painted Salvage crane | Claude | Accepted |
 | [A5-03m](#a5-03m-painted-moon-pool-dock) | Painted Moon pool dock (two water bays, runtime gantry hooks and clamps) | Claude | Accepted |
-| [A5-03n](#a5-03n-painted-signal-array-crew-quarters-held) | Painted Signal array; Crew quarters measured, does not fit | Claude | Ready for review |
+| [A5-03n](#a5-03n-painted-signal-array-crew-quarters-held) | Painted Signal array | Claude | Accepted |
+| [A5-03o](#a5-03o-painted-crew-quarters) | Painted Crew quarters from the widened edit | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Accepted |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Accepted |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Accepted |
@@ -205,9 +206,15 @@ Committed be903b2, merged f0693fe.
 
 Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
 
+## A5-03o painted Crew quarters
+
+Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/A5-03o/report.md`.
+
+- `Crew-W-1` is fitted (kind `bedroom`, `src/art/rooms/bedroom.webp`). The hull step is handled with columns: each story is fitted to the full width on its own scale (upper 1.79 px a unit, lower 1.87, 4%), blended over the deck face, so the room is flush on both sides. Vertical: the upper story is +10%, the lower -9% with six plain wall rows under the deck repeated. New prep options: `xrows` (per-row column fits). Rest spot, ladder and decor stay live: owned shelf trinkets spread over the painted shelf, the beacon lamp lights the painted bedside lamp, the keeper figurine stands on the painted side table. No cost, rule or save change.
+
 ## A5-03n painted Signal array, Crew quarters held
 
-Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/A5-03n/report.md`.
+Committed 5c72119, merged e0ef171. Report: `local-evidence/A5-03n/report.md`.
 
 - Signal array: `Signal-L-2` is fitted (kind `signal`, `src/art/rooms/signal.webp`). The painted decoder ring is the screen: the live Choir rings play inside its glass; the drawn dish and racks are skipped when painted. The upper story is within 5%; the lower is 25% short, made up by repeating six rows of shadow under the deck (reads as shade).
 - Crew quarters: `Crew-L-1` does not fit the 10% rule. The upper story needs a 20-25% squeeze with no plain wall to cut (the cuttable plain band is in the lower story, which is already near the limit). Not built. Options for Colin are in the report.

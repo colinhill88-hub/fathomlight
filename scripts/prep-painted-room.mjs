@@ -239,6 +239,25 @@ const ROOMS = {
     ],
     windows: [[428, 407, 33], [1287, 405, 33], [152, 500, 11, 92], [1586, 500, 11, 92]],
     points: { lampL: [240, 410], lampR: [1510, 410], portL: [428, 407], portR: [1287, 405], ring: [878, 858], deckTop: [880, 596] },
+  },  // The Crew quarters (A5-03o): Crew-W-1. The hull steps in above the deck (upper 180-1866, lower 128-1918), so each story gets its own columns, blended over the deck's face. The upper story is a hair squeezed (1.79 px a unit across, 1.97 down, +10%), so its outer plating is widened a little. The lower story is short, so six rows of plain wall under the deck (598-604) are repeated.
+  bedroom: {
+    cells: 3,
+    hull: [128, 1918],
+    xmarks: [[128, 0], [130, 1], [1916, 959], [1918, 960]],
+    xrows: [
+      [556, [[180, 0], [184, 12], [1862, 948], [1866, 960]]],
+      [566, [[162.8, 0], [166.2, 8.4], [1879.8, 951.6], [1883.2, 960]]],
+      [576, [[145.7, 0], [148.4, 4.7], [1897.6, 955.3], [1900.3, 960]]],
+      [1e5, [[128, 0], [130, 1], [1916, 959], [1918, 960]]],
+    ],
+    marks: [[157, 0], [551, 200], [580, 214.7], [598, 225.3], [604, 259.5], [910, 440], [988, 480]],
+    walk: 910,
+    rise: 1.8,
+    outline: [
+      'M330 157 L1745 157 C1815 160 1866 215 1866 290 L1866 540 C1866 560 1880 566 1895 568 C1912 572 1918 585 1918 610 L1918 890 C1918 950 1880 988 1815 988 L240 988 C170 988 128 950 128 890 L128 610 C128 585 134 572 152 568 C168 565 182 560 182 540 L182 290 C182 215 235 160 330 157 Z',
+    ],
+    windows: [[249, 425, 17, 98], [453, 733, 37]],
+    points: { lantern: [402, 345], lampBed: [472, 418], lampChair: [1455, 430], lampDesk: [1262, 740], archPort: [252, 425], port: [453, 733], deckTop: [1000, 551], bed: [580, 500] },
   },  // The Riser shaft (A5-03k): three stories on the 1x3 room's floors (200 / 440 / 680). The rows 358-433 of the top story are plain wall and come out; the rest squeezes within about 12%.
   shaft: {
     cells: 1,
@@ -333,6 +352,15 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
     xb.push({ x0: i === 0 ? -1e5 : p0, x1: i === xm.length - 2 ? 1e5 : p1, p0, u0, kx: (u1 - u0) / (p1 - p0) });
   }
   const kx = xb[0].kx;
+  // `xrows` [[last master row, xmarks], ...]: a different column fit for each stretch of rows (a hull that steps in above the deck).
+  const mkXb = (xm2) => {
+    const out = [];
+    for (let i = 0; i < xm2.length - 1; i++) {
+      const [p0, u0] = xm2[i], [p1, u1] = xm2[i + 1];
+      out.push({ x0: i === 0 ? -1e5 : p0, x1: i === xm2.length - 2 ? 1e5 : p1, p0, u0, kx: (u1 - u0) / (p1 - p0) });
+    }
+    return out;
+  };
   const ky = 1 / spec.rise;
   const ux = (px) => { const b = xb.find((q) => px <= q.x1) ?? xb[xb.length - 1]; return b.u0 + (px - b.p0) * b.kx; };
   // One scale, or (a two-deck room) one above the upper deck's floor and another below it.
@@ -346,6 +374,21 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
     for (let i = 0; i < m.length - 1; i++) {
       const [p0, u0] = m[i], [p1, u1] = m[i + 1];
       bands.push({ y0: i === 0 ? -1e5 : p0, y1: i === m.length - 2 ? 1e5 : p1, ky: (u1 - u0) / (p1 - p0), p0, u0 });
+    }
+  }
+  if (spec.xrows) {
+    // Split the row bands at each limit, and give each piece its own columns.
+    const lims = spec.xrows.map(([lim]) => lim);
+    const split = [];
+    for (const b of bands) {
+      let lo = b.y0;
+      for (const lim of lims) if (lim > lo && lim < b.y1) { split.push({ ...b, y0: lo, y1: lim }); lo = lim; }
+      split.push({ ...b, y0: lo });
+    }
+    bands = split;
+    for (const b of bands) {
+      const mid = Math.min(Math.max((b.y0 + b.y1) / 2, -1e4), 1e4);
+      b.xb = mkXb(spec.xrows.find(([lim]) => mid <= lim)[1]);
     }
   }
   const uyb = (b, py) => (b.u0 !== undefined ? b.u0 + (py - b.p0) * b.ky : FLOOR_Y + (py - b.at) * b.ky);
@@ -414,7 +457,7 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   const pattern = g.createPattern(master, 'no-repeat');
   for (const band of bands) {
   if (band.ky === 0) continue; // a removed band
-  for (const xs of xb) {
+  for (const xs of band.xb ?? xb) {
   g.save();
   g.setTransform(xs.kx * DENSITY, 0, 0, band.ky * DENSITY, (xs.u0 - xs.p0 * xs.kx - left) * DENSITY, (uyb(band, 0) - top) * DENSITY);
   g.beginPath();
