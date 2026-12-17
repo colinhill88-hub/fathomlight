@@ -52,7 +52,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Accepted |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
-| [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Ready for review |
+| [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
+| [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Ready for review |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
 
 ## Local trials
@@ -207,9 +208,13 @@ Committed be903b2, merged f0693fe.
 
 Committed a92e9c1, merged 1947019. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
 
+## P13c plating sources, uncounted animals, Exchange condition, egg times
+
+Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13c/report.md`. Text only. The Petrel status says where hull plating comes from (Plate press, Salvage crane) whenever plating is short; says when a grown animal of a missing species exists but does not count (Hatchery reserve, specimen jar, dormant, still young); the bred-pattern text says Mystery Rare Eggs need the species scanned or raised; the egg timing in code and hints already agreed (18 minutes a lay, about 31 to a grown creature), so only a stale comment and the progression audit were corrected. No rule, cost or save change.
+
 ## P13b bred patterns and the Choir-touched source
 
-Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13b/report.md`. Text only. The Signal array status, the Log and Fieldkit notes and the HUD note now say that fragments 3 and 4 want patterns bred at the base, in the same words as the Petrel panel (`bredPatternHow` in `traits.ts`). Petrel stage 5 says where a Choir-touched creature comes from: eggs from Pair & breed after first contact, certain by the ninth egg (`choirHow`). No rule, cost or save change.
+Committed 11ebaee, merged cbb60df. Report: `local-evidence/P13b/report.md`. Text only. The Signal array status, the Log and Fieldkit notes and the HUD note now say that fragments 3 and 4 want patterns bred at the base, in the same words as the Petrel panel (`bredPatternHow` in `traits.ts`). Petrel stage 5 says where a Choir-touched creature comes from: eggs from Pair & breed after first contact, certain by the ninth egg (`choirHow`). No rule, cost or save change.
 
 ## A5-03o painted Crew quarters
 

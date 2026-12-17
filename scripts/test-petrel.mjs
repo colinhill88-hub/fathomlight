@@ -163,6 +163,64 @@ export async function runPetrelChecks(server) {
     assert.match(line, /only to patterns the base has made itself/);
     assert.ok(line.includes(S.BRED_NOTE) && line.includes('Pair & breed'), line);
   }
+  // P13c: where plating comes from, which animals do not count as a key and why, the Exchange condition, the real egg times.
+  {
+    const { save, layout } = setup();
+    const C = await server.ssrLoadModule('/src/game/creatures.ts');
+    const T = await server.ssrLoadModule('/src/game/traits.ts');
+    // 1. the Exchange condition is in the long wording
+    assert.match(T.bredPatternHow('glowfin'), /Mystery Rare Eggs at the Exchange can carry it too, once you have scanned or raised that species/);
+    // 2. plating: the status says where it comes from, and the sources are the real ones
+    save.stored.scrap = 40; save.stored.copper = 40;
+    grow(save, 'crab'); grow(save, 'ray');
+    save.stored.plate = 0;
+    const st = P.petrelStatus(save, layout);
+    assert.equal(st.state, 'short');
+    assert.match(st.why, /Waiting for hull plating in base storage\. Hull plating comes from a Plate press \(2 scrap and 1 copper each\) or from salvage broken down at the Salvage crane/);
+    const F = await server.ssrLoadModule('/src/game/factory.ts');
+    assert.deepEqual({ ...F.PLATE_RECIPE }, { scrap: 2, copper: 1 });
+    assert.equal(F.PRESS_RATE, 0.75); // one plate every 80 s: the text says "about every 80 seconds"
+    assert.match(P.platingHow(), /about every 80 seconds/);
+    // Even while scrap is the first thing short, the plating line shows (the player learns early); once plating is stocked it goes.
+    save.stored.scrap = 0;
+    assert.match(P.petrelStatus(save, layout).why, /Waiting for scrap in base storage\. Hull plating comes from a Plate press/);
+    save.stored.scrap = 40; save.stored.plate = 6;
+    assert.doesNotMatch(P.petrelStatus(save, layout).why || '', /Plate press/);
+    save.stored.plate = 0;
+    assert.equal(PIECES.crane.job.includes('1 hull plating'), true);
+    // 3. animals that exist but do not count as a key
+    const s3 = state.freshSave(0, 0);
+    s3.sanctum.contact = true;
+    s3.petrel = { done: 2, parts: 0, progress: 0 };
+    const stage3 = P.PETREL_STAGES[2]; // puffcap and shrimp
+    assert.equal(P.keyNote(s3, stage3), null);
+    s3.reserve = [{ id: 1, species: 'puffcap', tank: 0, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0 }];
+    assert.match(P.keyNote(s3, stage3), /A grown puffcap is resting in the Hatchery reserve; only animals in a tank count/);
+    s3.reserve = [];
+    s3.dormant = { puffcap: 1 };
+    assert.match(P.keyNote(s3, stage3), /A dormant puffcap waits in storage; wake it at the Revival pool/);
+    s3.dormant = {};
+    s3.creatures.push({ id: 2, species: 'puffcap', tank: 9, stage: 'young', growth: 0.3, fed: 1, comfort: 1, sickness: 0, make: 0 });
+    assert.match(P.keyNote(s3, stage3), /A young puffcap is still growing/);
+    s3.creatures.length = 0;
+    s3.jar = { species: 'puffcap', keep: { id: 3, species: 'puffcap', tank: 0, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0 } };
+    assert.match(P.keyNote(s3, stage3), /specimen jar/);
+    // the note rides on the needs-key status and Linnea's line, and the rule it explains is the real one: only save.creatures count
+    s3.jar = null;
+    s3.reserve = [{ id: 1, species: 'puffcap', tank: 0, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0 }];
+    const lay = new BaseLayout([{ id: 1, kind: 'works', gx: 0, gy: 0, rot: 0 }]);
+    lay.powered.add(1); lay.netOf.set(1, { make: 40, draw: 6, rate: 1 });
+    s3.pieces = [{ id: 1, kind: 'works', gx: 0, gy: 0, rot: 0 }];
+    const st3 = P.petrelStatus(s3, lay);
+    assert.equal(st3.state, 'needs-key');
+    assert.match(st3.why, /Needs a grown puffcap in a tank\. A grown puffcap is resting in the Hatchery reserve/);
+    assert.equal(P.missingKey(s3, stage3) !== null, true);
+    // 4. egg timing: the numbers the hints quote are the real ones (18 minutes a lay, 12 to grow, 90 s to hatch: about 31 minutes)
+    assert.equal(C.BREED_SECONDS, 1080);
+    assert.equal(C.GROW_SECONDS, 720);
+    assert.equal(C.HATCH_SECONDS, 90);
+    assert.ok((C.BREED_SECONDS + C.HATCH_SECONDS + C.GROW_SECONDS) / 60 > 30, 'over half an hour from lay to grown, as the first-spool toast says');
+  }
   // Rewards: heat tiles, a spare air cartridge, brighter tank lamps; the whole ship.
   {
     const s = state.freshSave(0, 0);
