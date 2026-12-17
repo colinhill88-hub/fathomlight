@@ -1,6 +1,6 @@
 import { BaseLayout, isDone } from './base';
 import { PETREL_AIR, type MaterialId, type SaveData, type SpeciesId } from './state';
-import { traitsOf } from './traits';
+import { PATTERN_MUTATION, traitsOf, WILD_PATTERNS } from './traits';
 
 /**
  * The Petrel (planned with Colin, Nov 27, 2026; see "Beyond Earth" in
@@ -179,6 +179,48 @@ export function missingKey(save: SaveData, stage: PetrelStage): string | null {
   return null;
 }
 
+/** The stage's pattern key, when it asks for a bred-only pattern the wild never shows (the third of a species). */
+function bredPatternKey(stage: PetrelStage): PetrelKey | undefined {
+  return stage.keys.find((k) => (k.patterns ?? 0) > WILD_PATTERNS);
+}
+
+/** How to get the bred-only pattern a key asks for (P13): the wild show two of each species' three patterns. */
+export function patternHow(species: SpeciesId, short = false): string {
+  const name = SPECIES_NAME[species];
+  if (short) return `Wild ${name}s only ever show two patterns. The third has to be bred.`;
+  return `Wild ${name}s show only two of their three patterns; the third is bred-only. Pair two grown ${name}s with Pair & breed: about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and Mystery Rare Eggs at the Exchange can carry it too.`;
+}
+
+/** What to do about an unmet bred-only pattern in this stage's keys, or null when there is none to find. */
+export function keyHint(save: SaveData, stage: PetrelStage, short = false): string | null {
+  const k = bredPatternKey(stage);
+  if (!k) return null;
+  const pats = new Set(save.creatures.filter((c) => c.species === k.species && c.stage === 'grown').map((c) => traitsOf(c).pattern));
+  return pats.size < (k.patterns ?? 0) ? patternHow(k.species, short) : null;
+}
+
+/**
+ * A word ahead of time (P13): before the stage that needs it, say that the ship will want a pattern the wild never
+ * shows. Null once one is grown or the stage is near, so it never nags.
+ */
+export function stageForeshadow(save: SaveData): string | null {
+  const next = PETREL_STAGES.find((s) => bredPatternKey(s));
+  const k = next && bredPatternKey(next);
+  if (!next || !k || petrelDone(save) > PETREL_STAGES.indexOf(next)) return null;
+  const seen = save.creatures.some((c) => c.species === k.species && c.stage === 'grown' && traitsOf(c).pattern >= WILD_PATTERNS);
+  return seen ? null : `The ship's ${next.name.toLowerCase()} will want ${k.species === 'glowfin' ? 'a glowfin pattern' : 'a pattern'} the wild never shows. ${patternHow(k.species, true)}`;
+}
+
+/** A later stage, in one line, with the way to a bred-only pattern when it asks for one (for the panel). */
+export function stageNeeds(stage: PetrelStage): string {
+  const parts = stage.keys.map((k) => {
+    const n = k.count ?? 1;
+    return `${n > 1 ? `${n} ` : ''}${SPECIES_NAME[k.species]}${n > 1 ? 's' : ''}${k.patterns ? ` showing ${k.patterns} patterns` : ''}`;
+  });
+  if (stage.choir) parts.push('a Choir-touched creature');
+  const k = bredPatternKey(stage);
+  return `${parts.join(', ')}.${k ? ` ${patternHow(k.species, true)}` : ''}`;
+}
 /** The first material the next part is short of, or null when storage holds a whole part. */
 export function shortOf(save: SaveData, stage: PetrelStage): MaterialId | null {
   for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) if ((save.stored[k] ?? 0) < n) return k;

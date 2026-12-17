@@ -110,6 +110,28 @@ export async function runPetrelChecks(server) {
     assert.equal(P.missingKey(save, P.PETREL_STAGES[4]), null);
   }
 
+  // P13: the third glowfin pattern is bred-only, so the ship says how to get it, and says so ahead of time.
+  {
+    const { save } = setup();
+    // Before the stage: a foreshadow, until a glowfin with a bred-only pattern is grown.
+    assert.match(P.stageForeshadow(save), /never shows/);
+    assert.match(P.stageNeeds(P.PETREL_STAGES[3]), /3 glowfins showing 3 patterns\. Wild glowfins only ever show two patterns/);
+    save.petrel = { done: 3, parts: 0, progress: 0 };
+    grow(save, 'glowfin', 3, 0);
+    save.creatures.forEach((c) => (c.traits.pattern = c.id % 2));
+    assert.match(P.keyHint(save, P.PETREL_STAGES[3]), /Pair & breed/);
+    assert.match(P.keyHint(save, P.PETREL_STAGES[3]), /1 egg in 5/);
+    assert.equal(P.keyHint(save, P.PETREL_STAGES[0]), null); // stages with no bred-only pattern have no hint
+    save.creatures[0].traits.pattern = 2;
+    save.creatures[1].traits.pattern = 0;
+    save.creatures[2].traits.pattern = 1;
+    assert.equal(P.keyHint(save, P.PETREL_STAGES[3]), null);
+    assert.equal(P.stageForeshadow(save), null); // a bred-only pattern is already grown
+    // A save past the stage is never nagged, and the old message text is unchanged.
+    save.petrel = { done: 4, parts: 0, progress: 0 };
+    save.creatures.length = 0;
+    assert.equal(P.stageForeshadow(save), null);
+  }
   // Rewards: heat tiles, a spare air cartridge, brighter tank lamps; the whole ship.
   {
     const s = state.freshSave(0, 0);
