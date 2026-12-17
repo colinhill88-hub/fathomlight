@@ -1807,6 +1807,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'shaft': {
+        if (shelled) break; // the three stories, lamps and hatches are in the painting
         // Chrome bands up the shaft, like an upright corridor, with a gold conduit down the wall
         // beside the ladder, and a lime level marker at each floor (all behind Kestrel on g).
         for (let y = b.oy + 20; y < b.oy + b.oh; y += 50) g.rect(b.ox, y, b.ow, 6).fill({ color: COL.chromeDark });

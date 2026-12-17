@@ -101,6 +101,13 @@ export const PAINTED_ROOMS = {
     sea: [[90, 83], [229, 83]],
     hatch: { ceil: 80, floor: 14 },
   },
+  /** The Riser shaft (A5-03k): three stories in one cell column; hatches painted in every floor. */
+  shaft: {
+    cells: 1, left: 1, top: 1, width: 318, height: 722,
+    lamps: [[70, 75, 'bare'], [245, 75, 'bare'], [36, 303, 'bare'], [279, 298, 'bare'], [248, 492, 'bare']],
+    sea: [[66, 119], [61, 337], [254, 342]],
+    hatch: { ceil: 64, floor: 22 },
+  },
   /** Corridors (A5-03i): the side-to-side one wears the junction's painting, the up/down one its own (`paintedKindOf`). */
   corridor: {
     cells: 1, left: -11, top: 41, width: 341, height: 184,

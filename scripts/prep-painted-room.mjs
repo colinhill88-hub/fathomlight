@@ -193,6 +193,19 @@ const ROOMS = {
     windows: [[470, 283, 27], [1061, 282, 29]],
     points: { lampA: [290, 262], lampB: [400, 280], lampC: [1222, 262], lampD: [1108, 262], windowLeft: [470, 283], windowRight: [1058, 283], ceilHatchBottom: [770, 236], floorHatchTop: [770, 718] },
   },
+  // The Riser shaft (A5-03k): three stories on the 1x3 room's floors (200 / 440 / 680). The rows 358-433 of the top story are plain wall and come out; the rest squeezes within about 12%.
+  shaft: {
+    cells: 1,
+    hull: [82, 686],
+    marks: [[88, 0], [358, 128], [433, 128], [585, 200], [1052, 440], [1505, 680]],
+    walk: 1505,
+    rise: 2.11,
+    outline: [
+      'M148 91 L620 91 C664 91 683 125 683 170 L683 1510 C683 1552 656 1585 614 1585 L154 1585 C112 1585 85 1552 85 1510 L85 170 C85 125 104 91 148 91 Z',
+    ],
+    windows: [[380, 183, 30, 10], [207, 340, 17], [197, 851, 17], [562, 862, 17]],
+    points: { lampA: [215, 247], lampB: [545, 247], lampC: [150, 785], lampD: [608, 775], lampE: [551, 1150], portA: [207, 340], portB: [197, 851], portC: [562, 862], ceilHatchBottom: [380, 205], floorHatchTop: [380, 1478] },
+  },
   // The up/down corridor (A5-03i): the junction's frame, with oval windows and no side doors.
   vcorridor: {
     cells: 1,
@@ -271,9 +284,18 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   const ux = (px) => (px - spec.hull[0]) * kx;
   // One scale, or (a two-deck room) one above the upper deck's floor and another below it.
   const low = spec.deck === undefined ? ky : 240 / (spec.walk - spec.deck);
-  const bands = spec.deck === undefined ? [{ y0: -1e5, y1: 1e5, ky, at: spec.walk }]
+  let bands = spec.deck === undefined ? [{ y0: -1e5, y1: 1e5, ky, at: spec.walk }]
     : [{ y0: -1e5, y1: spec.deck, ky, at: spec.deck }, { y0: spec.deck, y1: 1e5, ky: low, at: spec.deck }];
-  const uyb = (b, py) => FLOOR_Y + (py - b.at) * b.ky;
+  // `marks` [[master row, room y], ...]: a piecewise fit for a room of three stories or a cut. Two marks at one room y remove the rows between them.
+  if (spec.marks) {
+    const m = spec.marks;
+    bands = [];
+    for (let i = 0; i < m.length - 1; i++) {
+      const [p0, u0] = m[i], [p1, u1] = m[i + 1];
+      bands.push({ y0: i === 0 ? -1e5 : p0, y1: i === m.length - 2 ? 1e5 : p1, ky: (u1 - u0) / (p1 - p0), p0, u0 });
+    }
+  }
+  const uyb = (b, py) => (b.u0 !== undefined ? b.u0 + (py - b.p0) * b.ky : FLOOR_Y + (py - b.at) * b.ky);
   const uy = (py) => uyb(bands.find((b) => py <= b.y1) ?? bands[bands.length - 1], py);
   // The outline's own numbers give the crop.
   const nums = spec.outline.join(' ').match(/-?\d+(\.\d+)?/g).map(Number);
@@ -338,6 +360,7 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   const path = new Path2D(spec.outline.join(' '));
   const pattern = g.createPattern(master, 'no-repeat');
   for (const band of bands) {
+  if (band.ky === 0) continue; // a removed band
   g.save();
   g.setTransform(kx * DENSITY, 0, 0, band.ky * DENSITY, (ux(0) - left) * DENSITY, (uyb(band, 0) - top) * DENSITY);
   g.beginPath();
