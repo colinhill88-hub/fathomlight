@@ -44,14 +44,15 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03l](#a5-03l-painted-salvage-crane) | Painted Salvage crane | Claude | Accepted |
 | [A5-03m](#a5-03m-painted-moon-pool-dock) | Painted Moon pool dock (two water bays, runtime gantry hooks and clamps) | Claude | Accepted |
 | [A5-03n](#a5-03n-painted-signal-array-crew-quarters-held) | Painted Signal array | Claude | Accepted |
-| [A5-03o](#a5-03o-painted-crew-quarters) | Painted Crew quarters from the widened edit | Claude | Ready for review |
+| [A5-03o](#a5-03o-painted-crew-quarters) | Painted Crew quarters from the widened edit | Claude | Accepted |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Accepted |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Accepted |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Accepted |
 | [P11c](#p11c-creature-tank-retired) | Creature tank retired: text points to the Sanctuary tank | Claude | Accepted |
 | [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Accepted |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
-| [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Ready for review |
+| [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
+| [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Ready for review |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
 
 ## Local trials
@@ -204,11 +205,15 @@ Committed be903b2, merged f0693fe.
 
 ## P13 finish Earth and earn the Petrel
 
-Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
+Committed a92e9c1, merged 1947019. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
+
+## P13b bred patterns and the Choir-touched source
+
+Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13b/report.md`. Text only. The Signal array status, the Log and Fieldkit notes and the HUD note now say that fragments 3 and 4 want patterns bred at the base, in the same words as the Petrel panel (`bredPatternHow` in `traits.ts`). Petrel stage 5 says where a Choir-touched creature comes from: eggs from Pair & breed after first contact, certain by the ninth egg (`choirHow`). No rule, cost or save change.
 
 ## A5-03o painted Crew quarters
 
-Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/A5-03o/report.md`.
+Committed 4bb245f, merged 11de8fa. Report: `local-evidence/A5-03o/report.md`.
 
 - `Crew-W-1` is fitted (kind `bedroom`, `src/art/rooms/bedroom.webp`). The hull step is handled with columns: each story is fitted to the full width on its own scale (upper 1.79 px a unit, lower 1.87, 4%), blended over the deck face, so the room is flush on both sides. Vertical: the upper story is +10%, the lower -9% with six plain wall rows under the deck repeated. New prep options: `xrows` (per-row column fits). Rest spot, ladder and decor stay live: owned shelf trinkets spread over the painted shelf, the beacon lamp lights the painted bedside lamp, the keeper figurine stands on the painted side table. No cost, rule or save change.
 

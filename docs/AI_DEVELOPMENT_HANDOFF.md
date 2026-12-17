@@ -26,7 +26,7 @@ Use this page for navigation. Search for the symbol or file you need. Paths belo
 | What does a base piece cost? | `game/base.ts` functions `pieceCost` (the only price, with the one-time Kestrel reconstruction discount), `buyPiece`, `releasePiece`, `refundOf` | `ui/build.ts` `place` and `removePiece`; `scripts/test-construction.mjs` |
 | What drives the Sanctuary? | `game/creatures.ts` functions `tickCare`, `comfortTarget` | `scene/sanctuaryView.ts`, `ui/care.ts` |
 | What does feeding cost and do? | `game/creatures.ts` functions `dropFood` (flakes and treats, paid before any effect), `handFeed`, `careExplain` | `scripts/test-care-economy.mjs`; Sanctuary food particles are visual only |
-| How does Earth progression unlock travel? | `game/gear.ts`, `game/sub.ts`, `game/signals.ts` | `game/petrel.ts` (stages, keys, `keyHint`/`stageForeshadow`/`stageNeeds` for bred-only patterns) and `ui/petrelPanel.ts`; Linnea's home lines in `game/linnea.ts` |
+| How does Earth progression unlock travel? | `game/gear.ts`, `game/sub.ts`, `game/signals.ts` | `game/petrel.ts` (stages, keys, `keyHint`/`stageForeshadow`/`stageNeeds` for bred-only patterns and the Choir-touched source; the shared wording is `bredPatternHow`/`choirHow` in `game/traits.ts`, reused by `game/signals.ts`, the Fieldkit, the Log and the HUD note) and `ui/petrelPanel.ts`; Linnea's home lines in `game/linnea.ts` |
 
 ## Historical references
 
