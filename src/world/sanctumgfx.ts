@@ -99,6 +99,13 @@ export class SanctumScenery {
           x0, x1, h.y - h.ry - 10, h.y + h.ry + 10, 6,
           materialFill(art.hall, 0x0f0e24, 0.78, 2 * h.rx, 2 * h.ry, h.x - h.rx, h.y - h.ry));
       }
+      const p = SANCTUM.pool;
+      if (art?.pool && x1 > p.x - p.rx && x0 < p.x + p.rx) {
+        // Keep the feathered painting inside the deep pool and clear of solid terrain.
+        traceField(g, (x, y) => Math.max(field(x, y) + 6, Math.abs(x - p.x) - p.rx + 5, Math.abs(y - p.y) - p.ry + 5),
+          x0, x1, p.y - p.ry - 10, p.y + p.ry + 10, 6,
+          materialFill(art.pool, 0x0f0e24, 0.78, 2 * p.rx, 2 * p.ry, p.x - p.rx, p.y - p.ry));
+      }
       // Nacre streaks on the stone close to the water.
       const n = Math.round(260 * detail);
       for (let i = 0; i < n; i++) {

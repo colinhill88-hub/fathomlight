@@ -11,6 +11,7 @@ export type Material = typeof materials[number];
 
 export interface WorldArt {
   hall?: Texture;
+  pool?: Texture;
   plates: Partial<Record<Plate, Texture>>;
   materials: Partial<Record<Material, Texture>>;
   life: readonly (Texture | undefined)[];
@@ -31,7 +32,7 @@ async function optionalTexture(name: string, width: number, height: number): Pro
 }
 
 export async function loadWorldArt(mipmaps = false): Promise<WorldArt> {
-  const [backdrops, surfaces, shore, deep, reef, debris, hall, ribbons] = await Promise.all([
+  const [backdrops, surfaces, shore, deep, reef, debris, hall, pool, ribbons] = await Promise.all([
     Promise.all(plates.map(async (name) => {
       const tex = await optionalTexture(name, 1536, 768);
       return [name, tex ? featherTextureEdges(tex, 0.20, 0.08) : undefined] as const;
@@ -42,6 +43,7 @@ export async function loadWorldArt(mipmaps = false): Promise<WorldArt> {
     optionalTexture('littoral-reef', 768, 768),
     optionalTexture('shelf-debris', 768, 768),
     mobileProfile ? optionalTexture('hall-mobile', 768, 384) : optionalTexture('hall', 1536, 768),
+    mobileProfile ? optionalTexture('pool-mobile', 768, 384) : optionalTexture('pool', 1536, 768),
     optionalTexture('forest-ribbons', 512, 336),
   ]);
   const tiles = (atlas: Texture | undefined) => Array.from({ length: 4 }, (_, index) => atlas && new Texture({
@@ -64,6 +66,7 @@ export async function loadWorldArt(mipmaps = false): Promise<WorldArt> {
   if (mipmaps) for (const [, texture] of backdrops) if (texture) texture.source.autoGenerateMipmaps = true;
   return {
     hall,
+    pool,
     plates: Object.fromEntries(backdrops), materials: Object.fromEntries(surfaces),
     life: [...tiles(shore), ...tiles(deep)], reef: tiles(reef), debris: tiles(debris), forestKelp,
   };
