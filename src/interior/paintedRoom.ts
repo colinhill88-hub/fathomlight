@@ -101,6 +101,18 @@ export const PAINTED_ROOMS = {
     sea: [[90, 83], [229, 83]],
     hatch: { ceil: 80, floor: 14 },
   },
+  /** The Moon pool dock (A5-03m): the pool bays are cleared for the live water; `console` is the painted dock console's screen. */
+  dock: {
+    cells: 4, left: -46, top: 0, width: 1379, height: 465,
+    lamps: [[44, 97, 'bare'], [171, 96, 'bare'], [451, 126, 'bare'], [734, 111, 'bare'], [1225, 97, 'bare'], [192, 343, 'bare']],
+    sea: [[461, 306], [1000, 306]],
+    console: [184, 140],
+    /** The two water bays (Sub Berth, Diver Entry Well), as the cleared holes in room units. */
+    bays: [
+      [[259, 281], [704, 281], [698, 331], [730, 383], [739, 488], [207, 488], [217, 414], [244, 344]],
+      [[926, 281], [1075, 281], [1079, 344], [1089, 412], [1094, 488], [923, 488]],
+    ] as [number, number][][],
+  },
   /** The Salvage crane (A5-03l): the gantry beam is painted; the trolley, cable and hook are drawn live. */
   crane: {
     cells: 2, left: 0, top: 4, width: 640, height: 470,

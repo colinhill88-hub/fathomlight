@@ -41,10 +41,12 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03i](#a5-03i-painted-current-turbine-core-generator-and-corridor) | Painted Current turbine, Core generator and Corridor (both shapes) | Claude | Accepted |
 | [A5-03j](#a5-03j-band-cut-fit-of-the-last-three-two-deck-rooms) | Band-cut fit of Salvage crane, Signal array and Crew quarters | Claude | Skipped: no clean band (numbers in the section) |
 | [A5-03k](#a5-03k-painted-riser-shaft) | Painted Riser shaft (three stories, one cut) | Claude | Ready for review |
-| [A5-03l](#a5-03l-painted-salvage-crane) | Painted Salvage crane | Claude | Ready for review |
+| [A5-03l](#a5-03l-painted-salvage-crane) | Painted Salvage crane | Claude | Accepted |
+| [A5-03m](#a5-03m-painted-moon-pool-dock) | Painted Moon pool dock (two water bays, runtime gantry hooks and clamps) | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Accepted |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Accepted |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Accepted |
+| [P11c](#p11c-creature-tank-retired) | Creature tank retired: text points to the Sanctuary tank | Claude | Accepted |
 | [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Accepted |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -198,9 +200,15 @@ Committed be903b2, merged f0693fe.
 - Texture memory with all nine painted kinds: desktop 45.6 MiB, 67.1 with the dome; phone 20.3 and 29.8. All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: powered and connected, the ladder by real W and S, 844×390 touch unpowered, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03g/report.md`.
 
+## A5-03m painted Moon pool dock
+
+Uncommitted on `codex/mobile-revival` (base 889fc0a), waiting for review. Report: `local-evidence/A5-03m/report.md`.
+
+- `Moon-Pool-4` is fitted in vertical slices as well as bands (`xmarks`): the painted pool centre goes to 36% of the width, where the sub berths, and the painted pier lands within 15 units of the game's divider. The two water bays are holes in the painting; each gets its own live pool, cut to the bay. Gantry hooks, clamps, the berthed sub, the ladder and every spot stay live. The painted hull stays at the dock's real size. No cost, rule or save changes; `?art=procedural` still works.
+
 ## A5-03l painted Salvage crane
 
-Uncommitted on `codex/mobile-revival` (base 9a4d995 plus A5-03k), waiting for review. Report: `local-evidence/A5-03l/report.md`.
+Committed 62adf97, merged 889fc0a. Report: `local-evidence/A5-03l/report.md`.
 
 - `Crane-L-2` lands on the game's lines with no cut (deck about +2%, lower story about -4.5%). The beam is painted and acts as the rail; the trolley, cable, hook and queued crates stay live. The cradle is painted (crates sit on it). No cost, rule or save changes; `?art=procedural` still works.
 
@@ -239,6 +247,10 @@ Committed b1e7339; merged to the default branch with the later work. One next-st
 ## P11.1 less gathering
 
 Committed e012fe2 with P11b, merged ab4f7c1. The Workshop takes 2 plating, not 4. Unclipping the sled recorder also gives 6 scrap and 2 copper, once (`recorderhaul` in `save.tips`). Modelled time to the dark cave: 24:28 before, 17:14 after. Not played. Local evidence: `local-evidence/P11/report.md`.
+
+## P11c Creature tank retired
+
+Committed eee59c2, merged 80303bf. Text only: player text now points to the Sanctuary tank, a full tank suggests an upgrade, old saves keep theirs working. No save change.
 
 ## P11b retire the Creature room
 

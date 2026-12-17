@@ -193,6 +193,26 @@ const ROOMS = {
     windows: [[470, 283, 27], [1061, 282, 29]],
     points: { lampA: [290, 262], lampB: [400, 280], lampC: [1222, 262], lampD: [1108, 262], windowLeft: [470, 283], windowRight: [1058, 283], ceilHatchBottom: [770, 236], floorHatchTop: [770, 718] },
   },
+  // The Moon pool dock (A5-03m): 4x2 cells, the hall on the deck and the open pool below. The painted pool centre goes to 36% of the width (the sub berth) and the water bays are cleared for the live water.
+  dock: {
+    cells: 4,
+    density: 2, // the master is only 1.2 px a unit; 3 would pass 4096 px wide
+    hull: [135, 1670],
+    xmarks: [[135, 0], [735, 461], [1670, 1280]],
+    marks: [[35, 0], [292, 200], [385, 280], [650, 480]],
+    walk: 292,
+    rise: 1.285,
+    outline: [
+      'M215 35 L1585 35 C1650 38 1690 90 1692 160 L1692 440 C1700 470 1702 510 1696 545 C1686 590 1660 622 1610 630 L210 630 C160 622 124 590 104 545 C98 510 100 470 110 440 L118 160 C120 90 160 38 215 35 Z',
+      'M122 222 Q85 222 78 250 Q76 275 80 292 Q90 300 122 300 Z',
+      'M1688 222 Q1722 222 1728 250 Q1730 275 1726 292 Q1715 300 1688 300 Z',
+    ],
+    holes: [
+      [[472, 386], [1012, 386], [1006, 452], [1042, 522], [1052, 660], [405, 660], [418, 562], [452, 470]],
+      [[1266, 386], [1436, 386], [1440, 470], [1452, 560], [1458, 660], [1262, 660]],
+    ],
+    points: { lampA: [192, 160], lampB: [357, 158], lampC: [722, 197], lampD: [1047, 177], lampE: [1607, 160], lampF: [385, 468], console: [375, 215], bayL: [735, 420], bayR: [1350, 420] },
+  },
   // The Salvage crane (A5-03l): Crane-L-2 lands on the game's lines with no cut (deck 607, floor 1165, about 2-5%).
   crane: {
     cells: 2,
@@ -293,9 +313,16 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   const img = new Image();
   img.src = url;
   await img.decode();
-  const kx = (CELL_W * spec.cells) / (spec.hull[1] - spec.hull[0]);
+  // `xmarks` [[master x, room x], ...] fit a wide room in vertical slices, as `marks` does in rows.
+  const xm = spec.xmarks ?? [[spec.hull[0], 0], [spec.hull[1], CELL_W * spec.cells]];
+  const xb = [];
+  for (let i = 0; i < xm.length - 1; i++) {
+    const [p0, u0] = xm[i], [p1, u1] = xm[i + 1];
+    xb.push({ x0: i === 0 ? -1e5 : p0, x1: i === xm.length - 2 ? 1e5 : p1, p0, u0, kx: (u1 - u0) / (p1 - p0) });
+  }
+  const kx = xb[0].kx;
   const ky = 1 / spec.rise;
-  const ux = (px) => (px - spec.hull[0]) * kx;
+  const ux = (px) => { const b = xb.find((q) => px <= q.x1) ?? xb[xb.length - 1]; return b.u0 + (px - b.p0) * b.kx; };
   // One scale, or (a two-deck room) one above the upper deck's floor and another below it.
   const low = spec.deck === undefined ? ky : 240 / (spec.walk - spec.deck);
   let bands = spec.deck === undefined ? [{ y0: -1e5, y1: 1e5, ky, at: spec.walk }]
@@ -375,15 +402,21 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   const pattern = g.createPattern(master, 'no-repeat');
   for (const band of bands) {
   if (band.ky === 0) continue; // a removed band
+  for (const xs of xb) {
   g.save();
-  g.setTransform(kx * DENSITY, 0, 0, band.ky * DENSITY, (ux(0) - left) * DENSITY, (uyb(band, 0) - top) * DENSITY);
+  g.setTransform(xs.kx * DENSITY, 0, 0, band.ky * DENSITY, (xs.u0 - xs.p0 * xs.kx - left) * DENSITY, (uyb(band, 0) - top) * DENSITY);
   g.beginPath();
-  g.rect(-1e5, band.y0, 2e5, band.y1 - band.y0);
+  g.rect(xs.x0, band.y0, xs.x1 - xs.x0, band.y1 - band.y0);
   g.clip();
   g.fillStyle = pattern;
   g.fill(path); // filled, not clipped, so the edge is anti-aliased
   g.globalCompositeOperation = 'destination-out';
-  for (const [x, y, r, ry = r] of spec.windows) {
+  // `holes`: polygons (master px) cleared for live water, such as a moon pool.
+  for (const h of spec.holes ?? []) {
+    g.fillStyle = '#000';
+    g.fill(new Path2D(`M${h.map((q) => q.join(' ')).join(' L')} Z`));
+  }
+  for (const [x, y, r, ry = r] of spec.windows ?? []) {
     // (An oval one is a circle squashed: the same soft edge all round.)
     g.save();
     g.translate(x, y);
@@ -398,6 +431,7 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
     g.restore();
   }
   g.restore();
+  }
   }
   g.globalCompositeOperation = 'source-over';
   for (const p of Object.values(parts)) {
@@ -428,6 +462,8 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
   const points = Object.fromEntries(Object.entries(spec.points).map(([k, [x, y]]) => [k, [Math.round(ux(x)), Math.round(uy(y))]]));
+  // The cleared holes, in room units, so the game can give each its own live water.
+  (spec.holes ?? []).forEach((h, i) => { points[`hole${i}`] = h.map(([x, y]) => [Math.round(ux(x)), Math.round(uy(y))]); });
   // Review sheet: on magenta, which shows any stray painted sea or a hole that shouldn't be there.
   const s = Object.assign(document.createElement('canvas'), { width: c.width + 40, height: c.height + 40 });
   const sg = s.getContext('2d');
@@ -451,7 +487,7 @@ try {
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   const url = `data:image/png;base64,${readFileSync(source).toString('base64')}`;
-  const expression = `(${cut})(${[spec, url, DENSITY, CELL_W, FLOOR_Y].map((v) => JSON.stringify(v)).join(',')})`;
+  const expression = `(${cut})(${[spec, url, spec.density ?? DENSITY, CELL_W, FLOOR_Y].map((v) => JSON.stringify(v)).join(',')})`;
   const reply = await new Promise((res) => {
     ws.onmessage = (m) => res(JSON.parse(m.data));
     ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } }));
