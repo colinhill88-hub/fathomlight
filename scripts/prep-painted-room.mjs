@@ -193,6 +193,20 @@ const ROOMS = {
     windows: [[470, 283, 27], [1061, 282, 29]],
     points: { lampA: [290, 262], lampB: [400, 280], lampC: [1222, 262], lampD: [1108, 262], windowLeft: [470, 283], windowRight: [1058, 283], ceilHatchBottom: [770, 236], floorHatchTop: [770, 718] },
   },
+  // The Salvage crane (A5-03l): Crane-L-2 lands on the game's lines with no cut (deck 607, floor 1165, about 2-5%).
+  crane: {
+    cells: 2,
+    hull: [98, 1655],
+    deck: 607,
+    walk: 1165,
+    rise: 2.44,
+    outline: [
+      'M215 130 L1540 130 C1625 133 1655 190 1655 270 L1655 1140 C1655 1210 1620 1243 1550 1243 L205 1243 C135 1243 98 1210 98 1140 L98 270 C98 190 135 133 215 130 Z',
+    ],
+    windows: [[433, 404, 44], [1295, 404, 44], [166, 478, 18, 88], [1588, 478, 18, 88]],
+    fills: [{ to: [258, 658, 56, 275], from: [324, 658, 56, 275] }],
+    points: { lampL: [240, 412], lampR: [1520, 412], portL: [433, 404], portR: [1295, 404], archL: [166, 478], archR: [1588, 478], deckTop: [880, 607] },
+  },
   // The Riser shaft (A5-03k): three stories on the 1x3 room's floors (200 / 440 / 680). The rows 358-433 of the top story are plain wall and come out; the rest squeezes within about 12%.
   shaft: {
     cells: 1,

@@ -17,6 +17,7 @@ import turbineBack from '../art/rooms/turbine.webp?url&no-inline';
 import thermalBack from '../art/rooms/thermal.webp?url&no-inline';
 import vcorridorBack from '../art/rooms/vcorridor.webp?url&no-inline';
 import shaftBack from '../art/rooms/shaft.webp?url&no-inline';
+import craneBack from '../art/rooms/crane.webp?url&no-inline';
 
 /**
  * The painted rooms' textures, held only while they're wanted (A5-01d.1).
@@ -48,6 +49,7 @@ const FILES = {
   corridor: { back: junctionBack },
   vcorridor: { back: vcorridorBack },
   shaft: { back: shaftBack },
+  crane: { back: craneBack },
 };
 export type RoomArtKind = keyof typeof FILES;
 export const ROOM_ART_KINDS = Object.keys(FILES) as RoomArtKind[];
