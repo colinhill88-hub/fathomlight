@@ -484,3 +484,5 @@ Existing Fathomlight paintings reused in the tank. The floor uses src/art/sunlit
 ### A4a · Grand Sanctuary nursery
 
 Original Fathomlight paintings in src/art/nursery/. Colin supplied Gemini's cleaned limestone grotto (01), stepped terrace (02), rippled sand (03) and distance (04). Codex generated the mid-reef (05), left and right rocks (06), ribbon, narrow and torn kelp (07), coral, sponge, grass and rubble (08) with the built-in OpenAI image generator. The PNG masters stay outside the bundle. WebP exports preserve alpha and are loaded on first Sanctuary entry by src/art/nursery.ts. No outside stock assets.
+
+P10j adds wall-left.webp and wall-right.webp, the two side rock walls cut from the existing tank painting src/art/tanks/bare.webp by scripts/prep-sanctuary-walls.mjs (soft-edged outline, faded top and outer side). No new painting.

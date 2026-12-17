@@ -34,6 +34,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-02c.1](#a5-02c-painted-exterior-connections) | Flush blocked caps and painted placement ghost | Claude | Accepted |
 | [A5-03c](#a5-03c-painted-laboratory) | Painted Earth Laboratory interior and one-story room workflow | Claude | Ready for review |
 | [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Ready for review |
+| [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
 | [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
@@ -148,13 +149,23 @@ Committed on `codex/mobile-revival`, not merged.
 
 ## A5-03d painted Filter pump and Workshop
 
-Uncommitted on `codex/mobile-revival`, waiting for Colin's visual review.
+Committed and pushed on `codex/mobile-revival`, not merged; waiting for Colin's visual review.
 
 - The A5-03c workflow, two more rooms. The paintings replace the drawn vats, pump, bench, wall and casing; `?art=procedural` keeps the drawn rooms.
 - Fit: one uniform stretch each, no slicing. The Filter pump is about 8% narrower than painted, the two-cell Workshop about 7% wider (its hull is also 6 units taller than the Lab's to manage that).
 - Live effects are on the paintings: bubbles in both filter vessels and the panel lamp; welding sparks at the foot of the gauntlet while a Workshop builds.
 - Painted-room textures with a Lab, Workshop and Filter pump together: about 12.6 MiB on desktop and 5.6 MiB on phones (34 and 15 MiB with the dome). All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, `scripts/test-progression.mjs`. Headless Chrome on `vite preview`, disposable saves, 1280×720 and emulated 844×390 touch: both rooms connected, the filter's ladder, a gear build started by real input, no power, the fallback, memory. Not verified: a physical phone, a Workshop build started by touch. Local evidence: `local-evidence/A5-03d/`.
+
+## P10j Grand Sanctuary first view
+
+Uncommitted on `codex/mobile-revival`, waiting for Colin's visual review.
+
+- The camera holds the unlocked wings and widens as they unlock; the resident count no longer sets the zoom. The reef floor sits above the toolbars, and the feed tray is one row.
+- Darker side walls cut from the tank painting (`scripts/prep-sanctuary-walls.mjs`). The distance painting is unchanged.
+- With wings locked, residents, material drops and algae stay inside the frame; the next wing's plaque is pinned at the upper right. No save changes.
+- Open to judge: the top of the cove arch is cropped, and the side walls are subtle in the first view.
+- Checks on Node 22.24: typecheck, build, progression, creature care, care economy, and real-input care checks at 1280×720 and emulated 844×390. Not verified: a physical phone; lure, breeding, jar and flora. Local evidence: `local-evidence/P10j/`.
 
 ## P10i.1 base transition memory
 
