@@ -113,6 +113,13 @@ export const PAINTED_ROOMS = {
       [[926, 281], [1075, 281], [1079, 344], [1089, 412], [1094, 488], [923, 488]],
     ] as [number, number][][],
   },
+  /** The Signal array (A5-03n): the decoder ring is painted on the lower story; `screen` is the middle of its glass, where the live Choir patterns play. */
+  signal: {
+    cells: 2, left: 0, top: 0, width: 640, height: 480,
+    lamps: [[59, 120, 'bare'], [583, 120, 'bare']],
+    sea: [[137, 118], [491, 117], [24, 159], [614, 159]],
+    screen: [322, 371],
+  },
   /** The Salvage crane (A5-03l): the gantry beam is painted; the trolley, cable and hook are drawn live. */
   crane: {
     cells: 2, left: 0, top: 4, width: 640, height: 470,

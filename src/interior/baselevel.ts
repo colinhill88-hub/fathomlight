@@ -2660,15 +2660,16 @@ export class BaseHooks implements InteriorHooks {
       }
       case 'signal': {
         // Milestone 10: the decoder: a big round pattern screen in a brass ring, receiver racks either side.
-        const signalTex = getPropArt().interior.signal_dish;
-        const sy = signalScreenY(b.oy, bot, !!signalTex);
+        const signalTex = shelled ? undefined : getPropArt().interior.signal_dish;
+        // Painted: the ring, racks and pedestal are in the painting; only the live rings and glow are drawn.
+        const sy = shelled ? r.ty0 * T + PAINTED_ROOMS.signal.screen[1] : signalScreenY(b.oy, bot, !!signalTex);
         if (signalTex) {
           const spr = new Sprite(signalTex);
           spr.anchor.set(0.5, 1);
           spr.scale.set(SIGNAL_DISH_HEIGHT / Math.max(1, signalTex.height));
           spr.position.set(b.cx, bot);
           g.addChild(spr);
-        } else {
+        } else if (!shelled) {
           g.circle(b.cx, sy, 104).fill({ color: 0xa8822e });
           g.circle(b.cx, sy, 94).fill({ color: 0x081014 });
           bolts(g, b.cx - 96, sy - 100, b.cx + 96, sy - 100, 12, 1.2);
@@ -2679,7 +2680,7 @@ export class BaseHooks implements InteriorHooks {
           g.roundRect(b.cx - 60, bot - 70, 120, 70, 8).fill({ color: COL.chromeDark });
           g.roundRect(b.cx - 50, bot - 62, 100, 26, 4).fill({ color: 0x0c1418 });
         }
-        if (!signalTex) {
+        if (!signalTex && !shelled) {
           for (const x of [b.ox + 70, b.ox + b.ow - 70]) {
             g.roundRect(x - 34, bot - 200, 68, 200, 6).fill({ color: COL.wallDark });
             for (let k = 0; k < 8; k++) {
@@ -2692,8 +2693,8 @@ export class BaseHooks implements InteriorHooks {
         // Clear luminous decoder ring & beacon glow so the Signal Array decoder stands out unmistakably.
         e.circle(b.cx, sy, 46).stroke({ color: 0xffd878, width: 2.2, alpha: 0.75 });
         e.circle(b.cx, sy, 28).stroke({ color: 0xffeab0, width: 1.4, alpha: 0.55 });
-        e.roundRect(b.cx - 38, bot - 54, 76, 8, 3).fill({ color: 0xffd470, alpha: 0.85 });
-        gl.circle(b.cx, sy, 68).fill({ color: 0xffc860, alpha: 0.24 });
+        if (!shelled) e.roundRect(b.cx - 38, bot - 54, 76, 8, 3).fill({ color: 0xffd470, alpha: 0.85 });
+        gl.circle(b.cx, sy, shelled ? 56 : 68).fill({ color: 0xffc860, alpha: 0.24 });
         this.screens.push({ x: b.cx, y: sy, radius: 340, intensity: 0.78, color: [1, 0.85, 0.6], zone: id } as Light);
         break;
       }
@@ -3008,14 +3009,17 @@ export class BaseHooks implements InteriorHooks {
       }
       if (r.kind === 'signal' && on) {
         // The pattern screen: slow rings while listening, the Choir's own colours while a fragment decodes.
-        const sy = signalScreenY(b.oy, bot, !!getPropArt().interior.signal_dish);
+        const painted = this.paintedRooms.includes(r);
+        const sy = painted ? r.ty0 * T + PAINTED_ROOMS.signal.screen[1] : signalScreenY(b.oy, bot, !!getPropArt().interior.signal_dish);
         const pr = c.signalProgress();
+        // The painted glass is about half the size of the drawn dish, so the rings stay inside it.
+        const reach = painted ? 44 : 82;
         for (let k = 0; k < 4; k++) {
           const u = (time * (pr >= 0 ? 0.35 : 0.12) + k / 4) % 1;
           const col = pr >= 0 ? [0x4ad8e8, 0x9a6af0, 0xe060c8, 0x4ad8e8][k] : 0xffc860;
-          de.circle(b.cx, sy, 8 + u * 82).stroke({ color: col, width: 1.6, alpha: 0.55 * (1 - u) });
+          de.circle(b.cx, sy, 6 + u * reach).stroke({ color: col, width: 1.6, alpha: 0.55 * (1 - u) });
         }
-        if (pr >= 0) de.rect(b.cx - 46, bot - 54, 92 * pr, 6).fill({ color: 0x9ad0e0, alpha: 0.85 });
+        if (pr >= 0) de.rect(b.cx - 46, painted ? bot - 12 : bot - 54, 92 * pr, 6).fill({ color: 0x9ad0e0, alpha: 0.85 });
       }
       if (r.kind === 'farm' && this.paintedRooms.includes(r)) {
         const f = c.farmCrop(id);
