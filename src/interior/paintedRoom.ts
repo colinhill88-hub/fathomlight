@@ -113,6 +113,12 @@ export const PAINTED_ROOMS = {
       [[926, 281], [1075, 281], [1079, 344], [1089, 412], [1094, 488], [923, 488]],
     ] as [number, number][][],
   },
+  /** The Crew quarters (A5-03o): bunk, window, gallery shelf and desk are painted; owned decor is placed over the shelf (343-597) and side tables. */
+  bedroom: {
+    cells: 3, left: 0, top: 0, width: 960, height: 480,
+    lamps: [[147, 95, 'bare'], [184, 132, 'bare'], [712, 139, 'bare'], [608, 340, 'bare']],
+    sea: [[66, 136], [174, 336]],
+  },
   /** The Signal array (A5-03n): the decoder ring is painted on the lower story; `screen` is the middle of its glass, where the live Choir patterns play. */
   signal: {
     cells: 2, left: 0, top: 0, width: 640, height: 480,

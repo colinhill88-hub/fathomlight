@@ -1489,9 +1489,12 @@ export class BaseHooks implements InteriorHooks {
           this.ocean.add('panorama', glass, undefined, { lookDown: this.seabedSightline(r) });
         }
         // Cozy woven rug & riveted timber bunk bed on the upper loft (left).
-        fixtures.roundRect(b.ox + 78, f0 - 4, 230, 5, 2).fill({ color: 0x5c3c2e, alpha: 0.9 });
-        fixtures.rect(b.ox + 88, f0 - 3, 210, 2).fill({ color: 0xc9a24a, alpha: 0.65 });
-        if (intArt.bunk) {
+        // (Painted: the bunk, rug, bedside table, shelf and gallery are in the painting; owned decor is still placed on them.)
+        if (!shelled) fixtures.roundRect(b.ox + 78, f0 - 4, 230, 5, 2).fill({ color: 0x5c3c2e, alpha: 0.9 });
+        if (!shelled) fixtures.rect(b.ox + 88, f0 - 3, 210, 2).fill({ color: 0xc9a24a, alpha: 0.65 });
+        if (shelled) {
+          // nothing: the painted bunk
+        } else if (intArt.bunk) {
           const spr = new Sprite(intArt.bunk);
           spr.anchor.set(0.5, 1);
           spr.scale.set(174 / Math.max(1, intArt.bunk.width));
@@ -1505,18 +1508,18 @@ export class BaseHooks implements InteriorHooks {
         addText(sign('CREW QUARTERS', b.cx, b.oy + 14, 9.5, 0xe5c397, 0.9));
 
         // Bedside table (upper loft, beside the bunk) — hosts the functional Survey Beacon Table Lamp!
-        const nightX = b.ox + 292;
-        fixtures.roundRect(nightX - 24, f0 - 38, 48, 38, 3).fill({ color: 0x3b2d22 }).stroke({ color: 0x9e7d3a, width: 1.4 });
-        fixtures.rect(nightX - 26, f0 - 40, 52, 5).fill({ color: 0xb89347 });
+        const nightX = shelled ? r.tx0 * T + 190 : b.ox + 292;
+        if (!shelled) fixtures.roundRect(nightX - 24, f0 - 38, 48, 38, 3).fill({ color: 0x3b2d22 }).stroke({ color: 0x9e7d3a, width: 1.4 });
+        if (!shelled) fixtures.rect(nightX - 26, f0 - 40, 52, 5).fill({ color: 0xb89347 });
         if (owned.has('beacon_lamp')) {
-          const bTex = propArt.landmarks.beacon;
+          const bTex = shelled ? undefined : propArt.landmarks.beacon;
           if (bTex) {
             const lampSpr = new Sprite(bTex);
             lampSpr.anchor.set(0.5, 1);
             lampSpr.scale.set(44 / Math.max(1, bTex.height));
             lampSpr.position.set(nightX, f0 - 39);
             fixtures.addChild(lampSpr);
-          } else {
+          } else if (!shelled) {
             fixtures.roundRect(nightX - 6, f0 - 66, 12, 26, 3).fill({ color: 0x5c686e });
           }
           e.circle(nightX, f0 - 76, 6).fill({ color: 0xffe49c, alpha: 0.95 });
@@ -1526,9 +1529,9 @@ export class BaseHooks implements InteriorHooks {
 
         // Clever enemy figurine placement #1: Hull Keeper Cast-Bronze Statuette on a loft display pedestal!
         if (owned.has('fig_keeper')) {
-          const pedX = b.ox + b.ow - 128;
-          fixtures.roundRect(pedX - 24, f0 - 34, 48, 34, 3).fill({ color: 0x2b3438 }).stroke({ color: 0xb89347, width: 1.5 });
-          fixtures.rect(pedX - 28, f0 - 36, 56, 5).fill({ color: 0xc9a24a });
+          const pedX = shelled ? r.tx0 * T + 861 : b.ox + b.ow - 128;
+          if (!shelled) fixtures.roundRect(pedX - 24, f0 - 34, 48, 34, 3).fill({ color: 0x2b3438 }).stroke({ color: 0xb89347, width: 1.5 });
+          if (!shelled) fixtures.rect(pedX - 28, f0 - 36, 56, 5).fill({ color: 0xc9a24a });
           const kTex = propArt.foes.keeper;
           if (kTex) {
             const ks = new Sprite(kTex);
@@ -1557,19 +1560,22 @@ export class BaseHooks implements InteriorHooks {
         }
 
         // Lower deck: Built-in 3-tier walnut & tarnished-brass Collector's Display Shelf!
-        const shX = b.cx - 210;
-        const shW = 420;
-        const shTop = bot - 168;
-        fixtures.roundRect(shX, shTop, shW, 162, 6).fill({ color: 0x261f1a, alpha: 0.94 }).stroke({ color: 0x9e7d3a, width: 2.2 });
-        fixtures.rect(shX + 4, shTop + 4, shW - 8, 12).fill({ color: 0x4b3828 });
-        addText(sign('COLLECTOR’S DISPLAY SHELF', b.cx, shTop - 10, 9, 0xe5c397, 0.9));
-        const tiers = [bot - 114, bot - 62, bot - 14];
-        for (const ty of tiers) {
+        // Painted: the shelf is in the painting (x 343-597, boards at y 326, 357 and 371); decor spreads over its narrower width.
+        const shX = shelled ? r.tx0 * T + 343 : b.cx - 210;
+        const shW = shelled ? 254 : 420;
+        const shTop = shelled ? r.ty0 * T + 288 : bot - 168;
+        const spread = shW / 420;
+        if (!shelled) fixtures.roundRect(shX, shTop, shW, 162, 6).fill({ color: 0x261f1a, alpha: 0.94 }).stroke({ color: 0x9e7d3a, width: 2.2 });
+        if (!shelled) fixtures.rect(shX + 4, shTop + 4, shW - 8, 12).fill({ color: 0x4b3828 });
+        addText(sign('COLLECTOR’S DISPLAY SHELF', shelled ? shX + shW / 2 : b.cx, shTop - 10, 9, 0xe5c397, 0.9));
+        const tiers = shelled ? [r.ty0 * T + 326, r.ty0 * T + 357, r.ty0 * T + 371] : [bot - 114, bot - 62, bot - 14];
+        for (const ty of shelled ? [] : tiers) {
           fixtures.rect(shX + 8, ty, shW - 16, 7).fill({ color: 0x5c4430 });
           fixtures.rect(shX + 8, ty, shW - 16, 2).fill({ color: 0xc9a24a, alpha: 0.8 });
         }
         // Recycled-art shelf collectibles placed cleanly across the 3 display tiers.
-        const placeTrinket = (tex: Texture | undefined, tx: number, ty: number, maxH: number, tint = 0xffffff) => {
+        const placeTrinket = (tex: Texture | undefined, tx0: number, ty: number, maxH: number, tint = 0xffffff) => {
+          const tx = shX + (tx0 - shX) * spread;
           // Small brass museum stand underneath each collectible.
           fixtures.roundRect(tx - 16, ty - 4, 32, 4, 1.5).fill({ color: 0xb89347 });
           if (tex) {
