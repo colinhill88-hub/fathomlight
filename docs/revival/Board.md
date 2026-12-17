@@ -5,7 +5,8 @@
 Work in milestone order unless Colin assigns a separate checkout. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
 
 | Prompt | Outcome | Lead | Status |
-| [A5-03p](#a5-03p-sanctuary-tank-room-shell-stopped) | Sanctuary tank (gtank) painted room shell | Claude | Stopped: needs Colin's call |
+| [A5-03p2](#a5-03p2-painted-sanctuary-tank-room) | Painted Sanctuary tank room from the repaint (Sanct-R-4) | Claude | Ready for review |
+| [A5-03p](#a5-03p-sanctuary-tank-room-shell-stopped) | Sanctuary tank (gtank) painted room shell | Claude | Stopped: Colin chose the repaint (A5-03p2) |
 | [P13g](#p13g-gtank-overlap-check-fixture-artefact) | Is the dome drawn over the gtank in a legal layout? | Claude | No: fixture error, no code change |
 | [P13f](#p13f-info-only-collect-prompts-with-the-helper-on) | Show info-only Collect prompts when the desktop helper is on | Claude | Ready for review |
 | [P13e](#p13e-launch-prompt-welcome-timer-and-fuel-line) | Surfaced launch prompt, welcome-reading timer, first-trip fuel line | Claude | Ready for review |
@@ -216,6 +217,11 @@ Committed a92e9c1, merged 1947019. Report: `local-evidence/P13/report.md`. One o
 ## P13g gtank overlap check (fixture artefact)
 
 Not a bug, no code changed. The A5-03p measuring fixture put the dome (2×2 cells) one cell left of the gtank, so it covered the gtank's first cell; the game's own rule (`BaseLayout.check`) refuses it with "Something is already there". Legal layouts (dome, gtank two cells along; dome, corridor, gtank) draw the tank clean with the collar joining. Report: `local-evidence/P13g/report.md`.
+
+## A5-03p2 painted Sanctuary tank room
+
+Sanct-R-4 fitted as the gtank room shell: `src/art/rooms/gtank.webp` (1888×914, 181 KB), `PAINTED_ROOMS.gtank`, the `roomArt.ts` on-demand file, and a `scripts/prep-painted-room.mjs` entry (one `holes` polygon clears the opening for the live water). The opening measured 154..1675 × 131..939 px: 3% wide and 2% short of the tank, so the columns take a 5% squeeze and the right wall bay a 9% stretch; rows are one scale. `baselevel.ts`: no drawn side panorama or service pane over the bay, and the railing stays across the glass only. Tank rect, `tankLife`, stations and `?art=procedural` untouched. Report: `local-evidence/A5-03p2/report.md`.
+oomArt.ts on-demand file, and scripts/prep-painted-room.mjs entry (one holes polygon clears the opening for the live water). Opening measured 154..1675 × 131..939 px: 3% wide and 2% short of the tank, so the columns take a 5% squeeze and the right wall bay a 9% stretch; rows are one scale. aselevel.ts: no drawn side panorama or service pane over the bay, and the railing stays across the glass only. Tank rect, 	ankLife, stations and ?art=procedural untouched. Report: local-evidence/A5-03p2/report.md.
 
 ## A5-03p Sanctuary tank room shell (stopped)
 

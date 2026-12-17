@@ -11,6 +11,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** A rounded rectangle as a polygon (master px); r is each corner's radius: top left, top right, bottom right, bottom left. */
+const rrect = (x0, y0, x1, y1, r, n = 10) => {
+  const pts = [];
+  const arc = (cx, cy, rad, a0) => { for (let i = 0; i <= n; i++) { const a = a0 + (Math.PI / 2) * (i / n); pts.push([Math.round(cx + rad * Math.cos(a)), Math.round(cy + rad * Math.sin(a))]); } };
+  arc(x0 + r[0], y0 + r[0], r[0], Math.PI);
+  arc(x1 - r[1], y0 + r[1], r[1], Math.PI * 1.5);
+  arc(x1 - r[2], y1 - r[2], r[2], 0);
+  arc(x0 + r[3], y1 - r[3], r[3], Math.PI / 2);
+  return pts;
+};
+
 const ROOMS = {
   lab: {
     cells: 1,
@@ -270,6 +281,21 @@ const ROOMS = {
     ],
     windows: [[380, 183, 30, 10], [207, 340, 17], [197, 851, 17], [562, 862, 17]],
     points: { lampA: [215, 247], lampB: [545, 247], lampC: [150, 785], lampD: [608, 775], lampE: [551, 1150], portA: [207, 340], portB: [197, 851], portC: [562, 862], ceilHatchBottom: [380, 205], floorHatchTop: [380, 1478] },
+  },
+  // The Sanctuary tank room (A5-03p2): Sanct-R-4 (2176x1088), painted to the live tank (room x 67..717, y 54..418). The opening is measured at x 154..1675, y 131..939 and cleared as one hole for the live water; the columns are fit to the tank (window 5% narrow of the rows' scale) and the plain wall bay on the right is stretched 9%.
+  gtank: {
+    cells: 3,
+    density: 2, // the master is 2.3 px a unit; 3 would only upsample it
+    hull: [18, 2150],
+    xmarks: [[18, 4], [154, 67], [1675, 717], [2150, 950]],
+    marks: [[131, 54], [939, 418]],
+    walk: 988,
+    rise: 2.22,
+    outline: [
+      'M340 39 L1828 39 C1966 39 2074 82 2120 182 C2141 232 2147 300 2147 400 L2147 1020 Q2147 1050 2120 1052 L66 1052 Q24 1050 21 1020 L21 400 C21 300 27 232 48 182 C94 82 202 39 340 39 Z',
+    ],
+    holes: [rrect(155, 132, 1674, 938, [165, 66, 62, 125])],
+    points: { lamp: [1835, 320], port: [2038, 532], deckTop: [1000, 957] },
   },
   // The up/down corridor (A5-03i): the junction's frame, with oval windows and no side doors.
   vcorridor: {
