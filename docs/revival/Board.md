@@ -40,6 +40,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03h](#a5-03h-painted-recompression-room-petrel-works-and-cross-junction) | Painted Recompression room, Petrel works and Cross junction; Salvage crane and corridors skipped | Claude | Accepted |
 | [A5-03i](#a5-03i-painted-current-turbine-core-generator-and-corridor) | Painted Current turbine, Core generator and Corridor (both shapes) | Claude | Accepted |
 | [A5-03j](#a5-03j-band-cut-fit-of-the-last-three-two-deck-rooms) | Band-cut fit of Salvage crane, Signal array and Crew quarters | Claude | Skipped: no clean band (numbers in the section) |
+| [A5-03k](#a5-03k-painted-riser-shaft) | Painted Riser shaft (three stories, one cut) | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Accepted |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Accepted |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Accepted |
@@ -195,6 +196,13 @@ Committed be903b2, merged f0693fe.
 - Skipped, with the reason in the report: the turbine and Core generator put their mezzanine at about half the height of the room (the game puts it at 42%), so the lower deck would need a 19-30% stretch; the paintings also carry their own ladder 40 units left of the game's.
 - Texture memory with all nine painted kinds: desktop 45.6 MiB, 67.1 with the dome; phone 20.3 and 29.8. All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: powered and connected, the ladder by real W and S, 844×390 touch unpowered, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03g/report.md`.
+
+## A5-03k painted Riser shaft
+
+Uncommitted on `codex/mobile-revival` (base 82c00f3), waiting for review. Report: `local-evidence/A5-03k/report.md`.
+
+- The prep script takes `marks` (master row to room y), so a room can be fitted in any number of bands and a plain-wall band can be cut out. The shaft removes rows 358-433 of the top story and squeezes the rest within about 12%.
+- Painted hatches show in every floor (the ladder stays at its usual column, drawn over the painting). Side stubs are left out of the painting. No cost, rule or save changes; `?art=procedural` still works.
 
 ## A5-03j band-cut fit of the last three two-deck rooms
 
