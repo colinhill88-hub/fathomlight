@@ -32,17 +32,18 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-01d.1](#a5-01d1-dome-polish-and-painted-room-textures) | Dome polish and on-demand painted textures | Claude | Accepted |
 | [A5-02c](#a5-02c-painted-exterior-connections) | Painted Earth exterior connections | Claude | Accepted |
 | [A5-02c.1](#a5-02c-painted-exterior-connections) | Flush blocked caps and painted placement ghost | Claude | Accepted |
-| [A5-03c](#a5-03c-painted-laboratory) | Painted Earth Laboratory interior and one-story room workflow | Claude | Ready for review |
-| [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Ready for review |
+| [A5-03c](#a5-03c-painted-laboratory) | Painted Earth Laboratory interior and one-story room workflow | Claude | Accepted |
+| [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Accepted |
 | [A5-03e](#a5-03e-painted-plate-press-kelp-farm-and-revival-pool) | Painted Earth Plate press, Kelp farm and Revival pool interiors | Claude | Accepted |
 | [A5-03f](#a5-03f-painted-storage-pod-and-sorting-pod) | Painted Storage pod and Sorting pod interiors, with floor and ceiling hatches | Claude | Accepted |
 | [A5-03g](#a5-03g-painted-auto-feeder-two-decks) | Painted Auto-feeder (first two-deck room); Current turbine and Core generator skipped | Claude | Accepted |
 | [A5-03h](#a5-03h-painted-recompression-room-petrel-works-and-cross-junction) | Painted Recompression room, Petrel works and Cross junction; Salvage crane and corridors skipped | Claude | Accepted |
-| [A5-03i](#a5-03i-painted-current-turbine-core-generator-and-corridor) | Painted Current turbine, Core generator and Corridor (both shapes) | Claude | Ready for review |
-| [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
-| [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Ready for review |
-| [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Ready for review |
-| [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Ready for review |
+| [A5-03i](#a5-03i-painted-current-turbine-core-generator-and-corridor) | Painted Current turbine, Core generator and Corridor (both shapes) | Claude | Accepted |
+| [A5-03j](#a5-03j-band-cut-fit-of-the-last-three-two-deck-rooms) | Band-cut fit of Salvage crane, Signal array and Crew quarters | Claude | Skipped: no clean band (numbers in the section) |
+| [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Accepted |
+| [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Accepted |
+| [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Accepted |
+| [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Accepted |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
@@ -145,7 +146,7 @@ Accepted by Colin with A5-02c.1. Committed on `codex/mobile-revival`. Not merged
 
 ## A5-03c painted Laboratory
 
-Committed on `codex/mobile-revival`, not merged.
+Committed a277446; merged to the default branch with the later work.
 
 - The approved painting is the Lab's walls, floor, bench and hull, in one layer behind Kestrel (`interior/paintedRoom.ts`). The drawn bench, wall and casing are not drawn under it. The two portholes are cut clear onto the live ocean.
 - Unchanged: tiles, walking, the Use the Lab spot, decoding, power rules and saves. Left and right doorways and the drawn ladder upward work as before. The joints into a Lab stop short on its side so its painted doors show.
@@ -156,7 +157,7 @@ Committed on `codex/mobile-revival`, not merged.
 
 ## A5-03d painted Filter pump and Workshop
 
-Committed and pushed on `codex/mobile-revival`, not merged; waiting for Colin's visual review.
+Committed bd37f1d; merged to the default branch with the later work.
 
 - The A5-03c workflow, two more rooms. The paintings replace the drawn vats, pump, bench, wall and casing; `?art=procedural` keeps the drawn rooms.
 - Fit: one uniform stretch each, no slicing. The Filter pump is about 8% narrower than painted, the two-cell Workshop about 7% wider (its hull is also 6 units taller than the Lab's to manage that).
@@ -195,9 +196,13 @@ Committed be903b2, merged f0693fe.
 - Texture memory with all nine painted kinds: desktop 45.6 MiB, 67.1 with the dome; phone 20.3 and 29.8. All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: powered and connected, the ladder by real W and S, 844×390 touch unpowered, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03g/report.md`.
 
+## A5-03j band-cut fit of the last three two-deck rooms
+
+Board rows A5-03c to A5-03i set to Accepted with their commit and merge ids. No painting was fitted: the 3-slice cut needs a clean full-width band of plain wall, and none of the three has enough. Numbers and the one open option are in `local-evidence/A5-03j/report.md`. No code changed.
+
 ## A5-03i painted Current turbine, Core generator and Corridor
 
-Uncommitted on `codex/mobile-revival` (base 05d0aa9), waiting for review. Report: `local-evidence/A5-03i/report.md`.
+Committed e0a7d6d, merged 98d8ba2. Report: `local-evidence/A5-03i/report.md`.
 
 - Turbine (`Turbine-D-3`) and Core generator (`Core-D-2`) are cut in two bands at the deck on the Auto feeder's frame. The painted propeller is also kept as a piece the game turns, so only one propeller exists; the old drawn cavity and blades are skipped. The Core's drawn viewport is skipped and its glow pulses on the painted orange viewport.
 - Corridor is one kind with two paintings: side to side wears `junction.webp`, up/down wears `vcorridor.webp`, chosen by `paintedKindOf` (rot odd = up/down). Hatches follow the junction rules.
@@ -214,19 +219,19 @@ Committed 05d0aa9, merged 7a9541b.
 
 ## P11 first care to dive light
 
-Committed and pushed as `b1e7339` on `codex/mobile-revival`, not merged. One next-step line now runs from first creature care to the dive light and the dark cave. Fixed dead end: plates were stuck on the press rack unless a second conveyor was drawn; they can now be taken by hand inside. Costs, pacing and the save format are unchanged. Times are modelled, not played; see `local-evidence/P11/report.md`.
+Committed b1e7339; merged to the default branch with the later work. One next-step line now runs from first creature care to the dive light and the dark cave. Fixed dead end: plates were stuck on the press rack unless a second conveyor was drawn; they can now be taken by hand inside. Costs, pacing and the save format are unchanged. Times are modelled, not played; see `local-evidence/P11/report.md`.
 
 ## P11.1 less gathering
 
-Uncommitted on `codex/mobile-revival`. The Workshop takes 2 plating, not 4. Unclipping the sled recorder also gives 6 scrap and 2 copper, once (`recorderhaul` in `save.tips`). Modelled time to the dark cave: 24:28 before, 17:14 after. Not played. Local evidence: `local-evidence/P11/report.md`.
+Committed e012fe2 with P11b, merged ab4f7c1. The Workshop takes 2 plating, not 4. Unclipping the sled recorder also gives 6 scrap and 2 copper, once (`recorderhaul` in `save.tips`). Modelled time to the dark cave: 24:28 before, 17:14 after. Not played. Local evidence: `local-evidence/P11/report.md`.
 
 ## P11b retire the Creature room
 
-Uncommitted on `codex/mobile-revival`. The room was already missing from the Lab list and build bar; this removes what still pointed at it. The nursery log is lore and can be picked up again. No new Nursery Cohort contracts; one a save already holds also counts eggs hatching in the tank. Old saves with a room are unchanged, with no save format change. Local evidence: `local-evidence/P11b/report.md`.
+Committed e012fe2 with P11.1, merged ab4f7c1. The room was already missing from the Lab list and build bar; this removes what still pointed at it. The nursery log is lore and can be picked up again. No new Nursery Cohort contracts; one a save already holds also counts eggs hatching in the tank. Old saves with a room are unchanged, with no save format change. Local evidence: `local-evidence/P11b/report.md`.
 
 ## P10j Grand Sanctuary first view
 
-Committed and pushed as `b29a21c` on `codex/mobile-revival`, not merged.
+Committed b29a21c; merged to the default branch with the later work.
 
 - The camera holds the unlocked wings and widens as they unlock; the resident count no longer sets the zoom. The reef floor sits above the toolbars, and the feed tray is one row.
 - Darker side walls cut from the tank painting (`scripts/prep-sanctuary-walls.mjs`). The distance painting is unchanged.
