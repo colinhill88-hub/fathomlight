@@ -44,6 +44,8 @@ Use Colin’s archway as the visual reference. Prioritize overlapping silhouette
 
 Starter construction (P10c): the first dome, current turbine and Sanctuary tank of a save each cost less once (Kestrel reconstruction, 29 kg in all against 52.5 kg). Every later copy pays the normal recipe. One function, `pieceCost`, prices previews, checklists and payment. Each piece refunds only what it paid. Cancelling an unwelded frame returns its discount; dismantling a finished piece does not. Saves from before P10c count every dome, turbine or creature tank they hold as already discounted. Four starter deposits around the build basin keep the first dome within about 30 m of home; the rest still comes from the shelf and the sled wreck.
 
+Creature tank retired; the Sanctuary tank is the only creature tank (P11c, Dec 16).
+
 Creature room retired (Dec 16, Colin): eggs are laid into the tank and hatch there, and Pair & breed needs no room. New players cannot unlock or build it; rooms in older saves keep working, so `PieceKind` `hatch`, its drawing and its panel stay.
 
 Care economy (P10): every food action has one cost and one effect, checked and paid before anything appears. Kelp flakes and each special treat cost 1 kelp fibre; flakes feed every eater once, treats never feed. Hand-feeding stays free on its cooldown and builds trust; after the free first meal it only tops hunger up to 50%, so meals come from fibre or a powered feeder. Care advances only with play time. Trust earned by hand-feeding and lure play stays permanently with each resident, including progress below the recognition threshold. Automation sustains needs without earning trust. Special treats consume fibre only if at least one resident benefits.

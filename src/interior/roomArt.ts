@@ -18,6 +18,7 @@ import thermalBack from '../art/rooms/thermal.webp?url&no-inline';
 import vcorridorBack from '../art/rooms/vcorridor.webp?url&no-inline';
 import shaftBack from '../art/rooms/shaft.webp?url&no-inline';
 import craneBack from '../art/rooms/crane.webp?url&no-inline';
+import dockBack from '../art/rooms/dock.webp?url&no-inline';
 
 /**
  * The painted rooms' textures, held only while they're wanted (A5-01d.1).
@@ -50,6 +51,7 @@ const FILES = {
   vcorridor: { back: vcorridorBack },
   shaft: { back: shaftBack },
   crane: { back: craneBack },
+  dock: { back: dockBack },
 };
 export type RoomArtKind = keyof typeof FILES;
 export const ROOM_ART_KINDS = Object.keys(FILES) as RoomArtKind[];

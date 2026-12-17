@@ -2297,6 +2297,23 @@ export class BaseHooks implements InteriorHooks {
       case 'dock': {
         // The catwalk's railing, a winch gantry over the pool, and the pool's lip.
         const f0 = b.floor(0);
+        if (shelled && this.ctx.livingBases) {
+          // The hall, gantry, tanks and pool walls are in the painting; its water bays are holes, so the live water shows there.
+          if (this.ocean) {
+            // One live pool per painted water bay, cut to the bay's own outline.
+            for (const bay of PAINTED_ROOMS.dock.bays) {
+              const wx = bay.map(([x]) => r.tx0 * T + x), x0 = Math.min(...wx), x1 = Math.max(...wx);
+              const y0 = f0 + T;
+              const flat = bay.flatMap(([x, y]) => [r.tx0 * T + x - x0, r.ty0 * T + y - y0]);
+              this.ocean.add('pool', { x: x0, y: y0, w: x1 - x0, h: bot - y0 }, T, { outline: (m) => m.poly(flat) });
+            }
+          }
+          const ladder = poolLadderTile(r) * T;
+          addText(sign('DOCK CONTROLS', r.tx0 * T + PAINTED_ROOMS.dock.console[0], f0 - 92, 10, 0xe5c397, 0.9));
+          addText(sign('KS-1 SUB BERTH', b.ox + b.ow * 0.36, f0 - 49, 10, 0xe5c397, 0.86));
+          addText(sign('↙ DIVER ENTRY', ladder + 3 * T, f0 - 38, 9.5, 0x9ef5d8, 0.95));
+          break;
+        }
         if (this.ctx.livingBases) {
           const roof = b.oy + 26;
           const poolY = f0 + 2 * T;
@@ -2904,7 +2921,7 @@ export class BaseHooks implements InteriorHooks {
         // Subtle live status pulse on the painted Dock Control console at (b.ox + 96, f0).
         const f0 = b.floor(0);
         const docked = c.subDocked(id);
-        d.circle(b.ox + 112, f0 - 54, 2.8).fill({ color: on ? (docked ? 0x9ef0b8 : 0xffc860) : 0x6b5638, alpha: on ? 0.72 + 0.22 * Math.sin(time * 2.8) : 0.45 });
+        d.circle(this.paintedRooms.includes(r) ? r.tx0 * T + PAINTED_ROOMS.dock.console[0] : b.ox + 112, this.paintedRooms.includes(r) ? r.ty0 * T + PAINTED_ROOMS.dock.console[1] : f0 - 54, 2.8).fill({ color: on ? (docked ? 0x9ef0b8 : 0xffc860) : 0x6b5638, alpha: on ? 0.72 + 0.22 * Math.sin(time * 2.8) : 0.45 });
       }
       if (r.kind === 'dock') {
         // Large mirrored hydraulic docking clamps gripping KS-1 in the left Sub Berth bay (swing open when undocked!).
