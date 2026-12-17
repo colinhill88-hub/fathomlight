@@ -853,7 +853,11 @@ export class BaseLayout {
     if (p.gx < 0 || p.gy < 0 || p.gx + s.w > GRID_COLS || p.gy + s.h > GRID_ROWS) return 'Outside the Kestrel site';
     for (const [x, y] of cellsOf(p)) if (!cellOpen(x, y)) return 'Solid rock here (tunnelling comes later)';
     for (const [x, y] of cellsOf(p)) if (this.pieceAt(x, y)) return 'Something is already there';
-    if (isTankKind(p.kind) && this.pieces.some((q) => isTankKind(q.kind))) return 'Only one Sanctuary Tank per base';
+    if (isTankKind(p.kind) && this.pieces.some((q) => isTankKind(q.kind))) {
+      return this.pieces.some((q) => q.kind === 'tank')
+        ? 'Take down the old Creature tank first (only one tank per base)'
+        : 'Only one Sanctuary Tank per base';
+    }
     if (PIECES[p.kind].needsRock && cellOpen(p.gx + (shapeIndex(p) === 0 ? -1 : 1), p.gy)) return 'A cliff bracket bolts to solid rock beside it';
     if (this.pieces.length === 0) {
       for (let i = 0; i < s.w; i++) if (onSeabed(p.gx + i, p.gy)) return null;

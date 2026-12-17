@@ -3268,6 +3268,7 @@ async function boot(): Promise<void> {
         'big',
       );
     }
+    if (build.active) hud.dismissToasts('Kestrel site: ');
     input.suspended = build.active || care.active || sanctuary.active || dockUI.active || station.active || petrelPanel.open || resonatorBar.open || padNav.active;
     if (atSite && (!mobileProfile || save.playSeconds > 30) && !save.tips.includes('build') && blackout === 0) {
       save.tips.push('build');

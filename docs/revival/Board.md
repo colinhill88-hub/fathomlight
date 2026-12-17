@@ -6,8 +6,9 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 
 | Prompt | Outcome | Lead | Status |
 |---|---|---|---|
-| P13h | Performance and compatibility audit with every painted room: memory, loading, entry frames, release, Sanctuary right joints, retired-room saves, touch | Sonnet | In progress (measure first) |
-| P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Queued after P13h |
+| P13h | Performance and compatibility audit with every painted room: memory, loading, entry frames, release, Sanctuary right joints, retired-room saves, touch | Sonnet | Accepted: Colin approved four fixes (P13j) |
+| P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Done: dome frame by 39 min, Sanctuary tank not reached; fixes wait on Colin |
+| [P13j](#p13j-the-four-p13h-fixes) | Load queue (one upload a frame), shared corridor/junction texture, old-tank message, stale build hint | Sonnet | Accepted |
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
 | [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
 | [P03](Movement.md#p03) | Continue the same world across devices | Codex | Accepted |
@@ -219,6 +220,18 @@ Committed a92e9c1, merged 1947019. Report: `local-evidence/P13/report.md`. One o
 ## P13g gtank overlap check (fixture artefact)
 
 Not a bug, no code changed. The A5-03p measuring fixture put the dome (2×2 cells) one cell left of the gtank, so it covered the gtank's first cell; the game's own rule (`BaseLayout.check`) refuses it with "Something is already there". Legal layouts (dome, gtank two cells along; dome, corridor, gtank) draw the tank clean with the collar joining. Report: `local-evidence/P13g/report.md`.
+
+## P13h painted-room performance and compatibility
+
+Measured, no code changed. Every painted kind together: 24 textures, 186.6 MiB on desktop and 82.9 MiB on the mobile preset. All load in one burst (up to 5 uploads in a frame, 100 to 140 ms frames) once the diver is within 1500 units; nothing loads while walking; all free 20 s after the diver is 3000 units away. First entry has one 75 to 103 ms frame; a second has none. Old saves with a Creature tank and Creature room load and draw, but the old tank blocks building a Sanctuary tank. Touch works. Ranked recommendations (queue the loads, share the corridor and junction texture, trim the biggest paintings to 2 px a unit) are in `local-evidence/P13h/report.md`.
+
+## P13i fresh-save playtest
+
+42 minutes of real input from a new save, nothing seeded. Reached: first scan 0:13, build drone repaired 16:40 (about 11 minutes stuck), first rescue about 24 min, the Kestrel checklist about 33 min, dome frame about 39 min. Not reached: Sanctuary tank (one quartz short), care, Plate Press, Lab, Workshop, dive light, dark cave. Top problems: the drone repair (hard to find and target, silent failure), air (about 15 blackouts), no goal between the rescue and the checklist, bag weight and scarce quartz, no route to the dive light. Report: `local-evidence/P13i/report.md`.
+
+## P13j the four P13h fixes
+
+`roomArt.ts`: one upload queue across all rooms (at most one texture a frame) and one room starting every 50 ms; corridor and junction share one texture and one release count (24 textures to 23, 186.6 to 183.7 MiB). The 139.5 ms upload frame is gone; a normal swim-in has all art live 4.2 s before the airlock. `base.ts`: an old Creature tank now refuses a Sanctuary tank with "Take down the old Creature tank first". `hud.ts`/`main.ts`: the "Kestrel site: tap Build" hint is removed while the build view is open. Report: `local-evidence/P13j/report.md`.
 
 ## A5-03p2 painted Sanctuary tank room
 
