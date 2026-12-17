@@ -1,5 +1,5 @@
 import type { SaveData } from './state';
-import { currentStage, keyHint, missingKey, stageForeshadow } from './petrel';
+import { currentStage, keyHint, keyNote, missingKey, stageForeshadow } from './petrel';
 import { bredWords } from './signals';
 import { WORLD_X0 } from '../world/terrain';
 
@@ -162,7 +162,7 @@ export function homePlan(save: SaveData): LinneaPlan {
   if (stage) {
     const key = missingKey(save, stage);
     if (key) {
-      const how = keyHint(save, stage, true);
+      const how = keyNote(save, stage) ?? keyHint(save, stage, true);
       return { spot: 'home', hint: `home-petrel-${stage.id}`, lines: [`The ship's ${stage.name.toLowerCase()} needs what your creatures know.`, `I think it wants ${key}.`, ...(how ? [how] : [])] };
     }
     const ahead = stageForeshadow(save);

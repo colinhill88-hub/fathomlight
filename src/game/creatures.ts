@@ -799,8 +799,9 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
 // ---- Milestone 9: breeding (Colin's choices) ----
 /**
  * A happy, grown pair of one species in a tank lays an egg about this often
- * (10 minutes of play; Colin, after Session B: was 6), while the base has a powered
- * Creature room with room. A crowded tank breeds more slowly (`crowding`).
+ * (18 minutes of play: 1080 s; it was 6 and then 10 minutes, and was slowed again on Nov 25, 2026), while the base has a
+ * powered Hatchery with room. Add a minute and a half to hatch and 12 minutes to grow: about 31 minutes from a lay to a grown
+ * creature. A crowded tank breeds more slowly (`crowding`).
  */
 export const BREED_SECONDS = 1080;
 /** Eggs (and young waiting for a home) one Creature room holds. */

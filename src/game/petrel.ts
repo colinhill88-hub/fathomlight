@@ -1,5 +1,5 @@
 import { BaseLayout, isDone } from './base';
-import { PETREL_AIR, type MaterialId, type SaveData, type SpeciesId } from './state';
+import { PETREL_AIR, type CreatureData, type MaterialId, type SaveData, type SpeciesId } from './state';
 import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
 
 /**
@@ -224,6 +224,41 @@ export function stageNeeds(stage: PetrelStage): string {
   return `${parts.join(', ')}.${k ? ` ${patternHow(k.species, true)}` : ''}${stage.choir ? ` ${choirHow(true)}` : ''}`;
 }
 
+/**
+ * Where hull plating comes from (P13c), from the real rules: the Plate press (factory.ts: 2 scrap and 1 copper a plate,
+ * PRESS_RATE 0.75 a minute, so about every 80 seconds) and heavy salvage broken down at the Salvage crane (base.ts: 1 plating a piece).
+ */
+export function platingHow(short = false): string {
+  if (short) return 'Hull plating comes from a Plate press (2 scrap and 1 copper each) or from salvage broken down at the Salvage crane.';
+  return 'Hull plating comes from a Plate press (2 scrap and 1 copper make one, about every 80 seconds; send it to storage by conveyor, or take it off the press rack) and from heavy salvage lowered into the Salvage crane (1 plating a piece).';
+}
+
+/** The first unmet species in a stage's keys, or null (the same tests as missingKey). */
+function unmetSpecies(save: SaveData, stage: PetrelStage): SpeciesId | null {
+  for (const k of stage.keys) {
+    const grown = save.creatures.filter((c) => c.species === k.species && c.stage === 'grown');
+    if (grown.length < (k.count ?? 1)) return k.species;
+    if (k.patterns && new Set(grown.map((c) => traitsOf(c).pattern)).size < k.patterns) return k.species;
+  }
+  return null;
+}
+
+/**
+ * P13c: only grown creatures in a tank count as a stage's key (missingKey reads save.creatures, the tank animals).
+ * When one of the missing species exists somewhere that does not count, say where, so the player moves it rather than hunting another.
+ */
+export function keyNote(save: SaveData, stage: PetrelStage): string | null {
+  const sp = unmetSpecies(save, stage);
+  if (!sp) return null;
+  const name = SPECIES_NAME[sp];
+  const is = (c: CreatureData | null | undefined, stages: string[]) => !!c && c.species === sp && stages.includes(c.stage);
+  if ((save.reserve ?? []).some((c) => is(c, ['grown']))) return `A grown ${name} is resting in the Hatchery reserve; only animals in a tank count.`;
+  if (is(save.jar?.keep, ['grown']) || is(save.jar2?.keep, ['grown'])) return `A grown ${name} is in your specimen jar; only animals in a tank count.`;
+  if (save.dormant?.[sp]) return `A dormant ${name} waits in storage; wake it at the Revival pool.`;
+  if ([...save.creatures, ...save.nursery].some((c) => is(c, ['egg', 'young']))) return `A young ${name} is still growing; only grown animals in a tank count.`;
+  return null;
+}
+
 /** The first material the next part is short of, or null when storage holds a whole part. */
 export function shortOf(save: SaveData, stage: PetrelStage): MaterialId | null {
   for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) if ((save.stored[k] ?? 0) < n) return k;
@@ -258,9 +293,12 @@ export function petrelStatus(save: SaveData, layout: BaseLayout): PetrelStatus {
   if (!save.sanctum?.contact) return { state: 'locked', stage, why: 'Only after first contact.' };
   if (!hasWorks(layout)) return { state: 'no-works', stage, why: layout.pieces.some((p) => p.kind === 'works') ? 'The Petrel works needs power (and to be finished).' : 'Build a Petrel works PW-1 at the base.' };
   const key = missingKey(save, stage);
-  if (key) return { state: 'needs-key', stage, why: `Needs ${key}.` };
+  if (key) {
+    const note = keyNote(save, stage);
+    return { state: 'needs-key', stage, why: `Needs ${key}.${note ? ` ${note}` : ''}` };
+  }
   const short = shortOf(save, stage);
-  if (short) return { state: 'short', stage, why: `Waiting for ${short === 'plate' ? 'hull plating' : short} in base storage.` };
+  if (short) return { state: 'short', stage, why: `Waiting for ${short === 'plate' ? 'hull plating' : short} in base storage.${(stage.recipe.plate ?? 0) > (save.stored.plate ?? 0) ? ` ${platingHow(true)}` : ''}` };
   return { state: 'running', stage, why: `Making ${stage.part}.` };
 }
 
