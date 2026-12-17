@@ -182,6 +182,8 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     seconds: 120,
   },
   // ---- After milestone 12: the Hatchery's notes, suit attachments and sub modules ----
+  // P11b (Dec 16): the Creature room is retired. Not in RESEARCH_ORDER, so no Lab offers it; kept
+  // so an older save that was already decoding it can finish.
   hatch: {
     id: 'hatch',
     name: 'Creature room HX-1 blueprint',
@@ -572,7 +574,7 @@ export const FINDS: Record<FindId, { name: string; text: string }> = {
   resonplans: { name: 'Resonator drawings', text: "The Fulmar crew's drawings for a device that sings the Choir's patterns back." },
   rivetplans: { name: 'Rivet driver drawings', text: "Oilcloth drawings from the Corvina's bosun's locker: a forearm rivet driver with a fold-out guard." },
   keepercore: { name: 'Hull Keeper actuator core', text: "The high-pressure pneumatic drive core salvaged from the Corvina's Hull Keeper. A Lab can adapt it into a full-auto rivet carbine." },
-  nurserylog: { name: 'Kestrel nursery log', text: 'A waterproof log from a sealed crate behind the kelp wall in the caves: how the first crew bred creatures in warm cradles.' },
+  nurserylog: { name: 'Kestrel nursery log', text: 'A waterproof log from a sealed crate behind the kelp wall in the caves: how the first crew raised young in their tank.' },
 };
 
 /** The dive light (DL-1) against the shoulder lamp: reach, brightness and beam width. */

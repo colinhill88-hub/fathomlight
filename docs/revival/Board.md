@@ -36,6 +36,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Ready for review |
+| [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Ready for review |
+| [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Ready for review |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
@@ -159,7 +161,15 @@ Committed and pushed on `codex/mobile-revival`, not merged; waiting for Colin's 
 
 ## P11 first care to dive light
 
-Uncommitted on `codex/mobile-revival`, waiting for Colin's review. One next-step line now runs from first creature care to the dive light and the dark cave. Fixed dead end: plates were stuck on the press rack unless a second conveyor was drawn; they can now be taken by hand inside. Costs, pacing and the save format are unchanged. Times are modelled, not played; see `local-evidence/P11/report.md`.
+Committed and pushed as `b1e7339` on `codex/mobile-revival`, not merged. One next-step line now runs from first creature care to the dive light and the dark cave. Fixed dead end: plates were stuck on the press rack unless a second conveyor was drawn; they can now be taken by hand inside. Costs, pacing and the save format are unchanged. Times are modelled, not played; see `local-evidence/P11/report.md`.
+
+## P11.1 less gathering
+
+Uncommitted on `codex/mobile-revival`. The Workshop takes 2 plating, not 4. Unclipping the sled recorder also gives 6 scrap and 2 copper, once (`recorderhaul` in `save.tips`). Modelled time to the dark cave: 24:28 before, 17:14 after. Not played. Local evidence: `local-evidence/P11/report.md`.
+
+## P11b retire the Creature room
+
+Uncommitted on `codex/mobile-revival`. The room was already missing from the Lab list and build bar; this removes what still pointed at it. The nursery log is lore and can be picked up again. No new Nursery Cohort contracts; one a save already holds also counts eggs hatching in the tank. Old saves with a room are unchanged, with no save format change. Local evidence: `local-evidence/P11b/report.md`.
 
 ## P10j Grand Sanctuary first view
 

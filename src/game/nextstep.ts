@@ -104,7 +104,7 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
   const shopJob = job('build:light');
   if (shopJob) return cue('Building', `Workshop building the dive light: ${jobSecondsLeft(shopJob[1])} s left.`);
 
-  // ---- Hull plating: the Workshop takes 4 to build, the light 2 more ----
+  // ---- Hull plating: the Workshop takes 2 to build, the light 2 more ----
   const need = workshop ? GEAR.light.cost.plate! : pieceCost('workshop', save).cost.plate!;
   if (total.plate < need) {
     const storage = building('Storage for the press', 'storage', 'a Storage pod');

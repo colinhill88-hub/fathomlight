@@ -41,6 +41,7 @@ import {
   tankHasPlant,
   warmEggInTank,
 } from '../game/creatures';
+import { recordContractEvent } from '../game/contracts';
 import { DECOR, DECOR_ORDER } from '../game/collection';
 import { pendingPlant, plantInSanctuary } from '../game/firstrescue';
 import type { CreatureData, DecorId, MaterialId, PlantId, SaveData } from '../game/state';
@@ -2402,6 +2403,7 @@ export class SanctuaryView {
           if (res.hatched && res.egg) {
             this.spawnPops(sw.x, sw.y - 8, 22, 0x9ef5d0);
             this.hooks.onToast(`A young ${SPECIES[res.egg.species].name.toLowerCase()} hatched right in the Sanctuary!`);
+            if (recordContractEvent(this.save, 'hatch', 1)) this.hooks.onToast('Field Contract complete! Claim your reward at Supply Buoy EX-1.');
             this.hooks.onSound('pickup');
           } else {
             this.spawnPops(sw.x, sw.y - 6, 9, 0xffe28a);
