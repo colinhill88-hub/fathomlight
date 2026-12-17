@@ -1,5 +1,6 @@
 import { BaseLayout, isDone } from './base';
 import type { SaveData } from './state';
+import { bredPatternHow } from './traits';
 
 /**
  * Milestone 10: the Signal array and the Choir's story fragments. No drawing
@@ -30,6 +31,12 @@ export const FRAGMENTS: FragmentDef[] = [
   { id: 'sig3', where: 'the Fulmar deep station', need: 6, bred: 1 },
   { id: 'sig4', where: 'the Fulmar deep station', need: 8, bred: 2 },
 ];
+/** One line on what a fragment asks for, shared by the array, the Fieldkit and the log (P13b). */
+export function fragmentNeed(f: FragmentDef): string {
+  return `${f.need} different glow patterns${f.bred ? `, ${f.bred} of them bred at the base` : ''}`;
+}
+/** Why bred patterns are needed and how to get them, in the Petrel's words (traits.ts). */
+export const BRED_NOTE = bredPatternHow(undefined, true);
 /** Seconds of decoding per fragment (with power). */
 export const DECODE_SECONDS = 150;
 
@@ -97,6 +104,6 @@ export function signalStatus(save: SaveData, layout: BaseLayout): string {
   if (have < f.need)
     return `Signal array: the next fragment needs ${f.need} different glow patterns among your grown creatures (you have ${have}). Breed for new patterns.`;
   if (f.bred && bredWords(save) < f.bred)
-    return `Signal array: this fragment answers only to patterns the base has made itself: ${f.bred} different pattern${f.bred > 1 ? 's' : ''} among grown creatures bred at the base with Pair & breed (you have ${bredWords(save)}).`;
+    return `Signal array: this fragment answers only to patterns the base has made itself: ${f.bred} different pattern${f.bred > 1 ? 's' : ''} among grown creatures bred at the base with Pair & breed (you have ${bredWords(save)}). ${BRED_NOTE}`;
   return `Signal array: decoding fragment ${FRAGMENTS.indexOf(f) + 1} · ${Math.round(save.signals.progress * 100)}% · about ${Math.ceil((1 - save.signals.progress) * DECODE_SECONDS)} s`;
 }

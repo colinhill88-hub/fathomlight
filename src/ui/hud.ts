@@ -3,6 +3,7 @@ import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TOTAL_AIR_TANKS, maxOx
 import { SCAN_ENTRIES, entry } from '../game/scanner';
 import { SPECIES, SPECIES_ORDER, statusLine } from '../game/creatures';
 import { discoveryNotes, fieldResearch } from '../game/discovery';
+import { BRED_NOTE } from '../game/signals';
 import { GEAR } from '../game/gear';
 
 const PICKUP_URLS = import.meta.glob<string>('../art/pickups/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url' });
@@ -442,7 +443,7 @@ export class Hud {
     const n = save.signals.decoded.length;
     return `<h2>The trench</h2>
       <p class="note">Crush depth: you wear ${suit}; ${sub}.</p>
-      <p class="note">Signal fragments: ${save.signals.found.length} of 4 spools found, ${n} decoded${n ? ' (read them above, as Artefacts)' : ''}. A Signal array reads them once your grown creatures show enough different glow patterns.</p>${
+      <p class="note">Signal fragments: ${save.signals.found.length} of 4 spools found, ${n} decoded${n ? ' (read them above, as Artefacts)' : ''}. A Signal array reads them once your grown creatures show enough different glow patterns; the last two also want patterns bred at the base. ${BRED_NOTE}</p>${
         n >= 4 || save.gear.includes('resonator')
           ? `<h2>The sanctum</h2>
       <p class="note">The resonator: ${save.gear.includes('resonator') ? 'built and worn' : 'all four fragments decoded: build it in a Workshop'}.</p>

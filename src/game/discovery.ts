@@ -2,7 +2,7 @@ import { LODES } from './lodes';
 import type { SaveData } from './state';
 import { SPECIES } from './creatures';
 import { jobRunning, RESEARCH, RESEARCH_ORDER, researchBlocker } from './gear';
-import { bredWords, nextFragment, vocabulary } from './signals';
+import { BRED_NOTE, bredWords, nextFragment, vocabulary } from './signals';
 
 const sites = {
   crab: {
@@ -80,7 +80,7 @@ export function discoveryNotes(save: SaveData): string[] {
   const fragment = nextFragment(save);
   if (fragment) {
     const bred = fragment.bred ? ` · ${bredWords(save)}/${fragment.bred} distinct patterns bred at Kestrel` : '';
-    notes.push(`Signal spool from ${fragment.where} · ${vocabulary(save)}/${fragment.need} distinct grown glow patterns${bred}. Read it at a powered Signal array.`);
+    notes.push(`Signal spool from ${fragment.where} · ${vocabulary(save)}/${fragment.need} distinct grown glow patterns${bred}. Read it at a powered Signal array.${fragment.bred ? ` ${BRED_NOTE} Pair & breed at the base.` : ''}`);
   }
   return notes;
 }

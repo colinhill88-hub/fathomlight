@@ -1,6 +1,6 @@
 import { BaseLayout, isDone } from './base';
 import { PETREL_AIR, type MaterialId, type SaveData, type SpeciesId } from './state';
-import { PATTERN_MUTATION, traitsOf, WILD_PATTERNS } from './traits';
+import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
 
 /**
  * The Petrel (planned with Colin, Nov 27, 2026; see "Beyond Earth" in
@@ -186,17 +186,19 @@ function bredPatternKey(stage: PetrelStage): PetrelKey | undefined {
 
 /** How to get the bred-only pattern a key asks for (P13): the wild show two of each species' three patterns. */
 export function patternHow(species: SpeciesId, short = false): string {
-  const name = SPECIES_NAME[species];
-  if (short) return `Wild ${name}s only ever show two patterns. The third has to be bred.`;
-  return `Wild ${name}s show only two of their three patterns; the third is bred-only. Pair two grown ${name}s with Pair & breed: about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and Mystery Rare Eggs at the Exchange can carry it too.`;
+  return bredPatternHow(SPECIES_NAME[species], short);
 }
 
 /** What to do about an unmet bred-only pattern in this stage's keys, or null when there is none to find. */
 export function keyHint(save: SaveData, stage: PetrelStage, short = false): string | null {
   const k = bredPatternKey(stage);
-  if (!k) return null;
-  const pats = new Set(save.creatures.filter((c) => c.species === k.species && c.stage === 'grown').map((c) => traitsOf(c).pattern));
-  return pats.size < (k.patterns ?? 0) ? patternHow(k.species, short) : null;
+  if (k) {
+    const pats = new Set(save.creatures.filter((c) => c.species === k.species && c.stage === 'grown').map((c) => traitsOf(c).pattern));
+    if (pats.size < (k.patterns ?? 0)) return patternHow(k.species, short);
+  }
+  // (P13b) A stage that wants a Choir-touched creature says where one comes from.
+  if (stage.choir && !save.creatures.some((c) => traitsOf(c).choir)) return choirHow(short);
+  return null;
 }
 
 /**
@@ -219,8 +221,9 @@ export function stageNeeds(stage: PetrelStage): string {
   });
   if (stage.choir) parts.push('a Choir-touched creature');
   const k = bredPatternKey(stage);
-  return `${parts.join(', ')}.${k ? ` ${patternHow(k.species, true)}` : ''}`;
+  return `${parts.join(', ')}.${k ? ` ${patternHow(k.species, true)}` : ''}${stage.choir ? ` ${choirHow(true)}` : ''}`;
 }
+
 /** The first material the next part is short of, or null when storage holds a whole part. */
 export function shortOf(save: SaveData, stage: PetrelStage): MaterialId | null {
   for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) if ((save.stored[k] ?? 0) < n) return k;

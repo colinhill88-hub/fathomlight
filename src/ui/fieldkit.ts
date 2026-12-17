@@ -4,7 +4,7 @@ import { SPECIES, SPECIES_ORDER } from '../game/creatures';
 import { GEAR } from '../game/gear';
 import { LODES } from '../game/lodes';
 import { SCAN_ENTRIES } from '../game/scanner';
-import { FRAGMENTS, vocabulary } from '../game/signals';
+import { BRED_NOTE, FRAGMENTS, fragmentNeed, vocabulary } from '../game/signals';
 import { BASE_OXYGEN, bagLimits, carriedKg, EUROPA_KG, GearId, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
 import { MODULES, MODULE_ORDER } from '../game/sub';
 import { CRUSH } from '../world/terrain';
@@ -552,7 +552,7 @@ export class FieldKit {
       <h3>The Choir's song</h3>
       <div class="fk-stats">
         ${stat('fragment', 'Pattern spools', found, FRAGMENTS.length, 'Found in the deep', true)}
-        ${stat('fragment', 'Fragments decoded', decoded, FRAGMENTS.length, next ? `Next needs ${next.need} glow patterns${next.bred ? ` (${next.bred} bred)` : ''} · tanks show ${vocab}` : 'Every fragment is read', true)}
+        ${stat('fragment', 'Fragments decoded', decoded, FRAGMENTS.length, next ? `Next needs ${fragmentNeed(next)} · tanks show ${vocab}${next.bred ? ` · ${BRED_NOTE}` : ''}` : 'Every fragment is read', true)}
       </div>
     </div>`;
   }

@@ -132,6 +132,37 @@ export async function runPetrelChecks(server) {
     save.creatures.length = 0;
     assert.equal(P.stageForeshadow(save), null);
   }
+  // P13b: stage 5 says where a Choir-touched creature comes from, and the Signal array shares the bred-pattern wording.
+  {
+    const { save } = setup();
+    save.petrel = { done: 4, parts: 0, progress: 0 };
+    grow(save, 'horse');
+    const hint = P.keyHint(save, P.PETREL_STAGES[4], true);
+    assert.match(hint, /After first contact, eggs from Pair & breed can hatch Choir-touched, and one is certain by egg 9/);
+    assert.match(P.stageNeeds(P.PETREL_STAGES[4]), /chime seahorse, a Choir-touched creature\. After first contact/);
+    assert.match(P.keyHint(save, P.PETREL_STAGES[4], false), /1 in 150 at first.*1 in 12/);
+    save.creatures[0].traits.choir = true;
+    assert.equal(P.keyHint(save, P.PETREL_STAGES[4]), null); // an egg or creature that is Choir-touched ends the hint
+    // The array and the Petrel say the same thing about bred patterns.
+    const S = await server.ssrLoadModule('/src/game/signals.ts');
+    assert.equal(S.BRED_NOTE, 'Wild creatures only ever show two patterns of a species. The third has to be bred.');
+    assert.match(S.fragmentNeed(S.FRAGMENTS[2]), /6 different glow patterns, 1 of them bred at the base/);
+    assert.equal(S.fragmentNeed(S.FRAGMENTS[0]), '2 different glow patterns');
+    const fresh = state.freshSave(0, 0);
+    fresh.signals.found.push('sig3'); fresh.signals.decoded.push('sig1', 'sig2');
+    const lay = new BaseLayout([{ id: 1, kind: 'signal', gx: 0, gy: 0, rot: 0 }]);
+    lay.powered.add(1); lay.netOf.set(1, { make: 40, draw: 6, rate: 1 });
+    fresh.pieces = [{ id: 1, kind: 'signal', gx: 0, gy: 0, rot: 0 }];
+    assert.match(S.signalStatus(fresh, lay), /needs 6 different glow patterns/);
+    for (let i = 0; i < 6; i++) fresh.creatures.push({ id: 50 + i, species: 'glowfin', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: i % 3, gen: 1 } });
+    fresh.creatures.push({ id: 90, species: 'puffcap', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } });
+    fresh.creatures.push({ id: 91, species: 'ray', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } });
+    fresh.creatures.push({ id: 92, species: 'crab', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } });
+    fresh.creatures.push({ id: 93, species: 'shrimp', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } });
+    const line = S.signalStatus(fresh, lay);
+    assert.match(line, /only to patterns the base has made itself/);
+    assert.ok(line.includes(S.BRED_NOTE) && line.includes('Pair & breed'), line);
+  }
   // Rewards: heat tiles, a spare air cartridge, brighter tank lamps; the whole ship.
   {
     const s = state.freshSave(0, 0);
