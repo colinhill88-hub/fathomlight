@@ -7,6 +7,8 @@ import workshopBack from '../art/rooms/workshop.webp?url&no-inline';
 import pressBack from '../art/rooms/press.webp?url&no-inline';
 import farmBack from '../art/rooms/farm.webp?url&no-inline';
 import reviveBack from '../art/rooms/revive.webp?url&no-inline';
+import storageBack from '../art/rooms/storage.webp?url&no-inline';
+import sorterBack from '../art/rooms/sorter.webp?url&no-inline';
 
 /**
  * The painted rooms' textures, held only while they're wanted (A5-01d.1).
@@ -27,6 +29,8 @@ const FILES = {
   press: { back: pressBack },
   farm: { back: farmBack },
   revive: { back: reviveBack },
+  storage: { back: storageBack },
+  sorter: { back: sorterBack },
 };
 export type RoomArtKind = keyof typeof FILES;
 export const ROOM_ART_KINDS = Object.keys(FILES) as RoomArtKind[];

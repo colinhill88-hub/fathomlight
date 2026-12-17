@@ -34,7 +34,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-02c.1](#a5-02c-painted-exterior-connections) | Flush blocked caps and painted placement ghost | Claude | Accepted |
 | [A5-03c](#a5-03c-painted-laboratory) | Painted Earth Laboratory interior and one-story room workflow | Claude | Ready for review |
 | [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Ready for review |
-| [A5-03e](#a5-03e-painted-plate-press-kelp-farm-and-revival-pool) | Painted Earth Plate press, Kelp farm and Revival pool interiors | Claude | Ready for review |
+| [A5-03e](#a5-03e-painted-plate-press-kelp-farm-and-revival-pool) | Painted Earth Plate press, Kelp farm and Revival pool interiors | Claude | Accepted |
+| [A5-03f](#a5-03f-painted-storage-pod-and-sorting-pod) | Painted Storage pod and Sorting pod interiors, with floor and ceiling hatches | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Ready for review |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Ready for review |
@@ -162,13 +163,23 @@ Committed and pushed on `codex/mobile-revival`, not merged; waiting for Colin's 
 
 ## A5-03e painted Plate press, Kelp farm and Revival pool
 
-Uncommitted on `codex/mobile-revival` (base e012fe2), waiting for review.
+Committed e3dd18d, merged a18a886.
 
 - The A5-03c workflow, three more two-cell rooms; `?art=procedural` keeps the drawn rooms. Each is one uniform stretch (press 1.5%, farm and pool 5.5% and 7% in height); no slicing.
 - Live pieces are cut from the painting itself. The press ram and the plates on its rack, and the farm's harvest heap, are painted out of the room and kept in a strip under the image (`parts` in `paintedRoom.ts`). The ram drops onto the anvil, one plate shows for each held on the rack, the heap grows with the tray (amber for resin). The pool's rings and motes sit on its painted surface and its glow is dimmed in the painting.
 - One gameplay-adjacent move: over the painting the press's plate-collect spot is centred right of the press (x 420, radius 170) so it reaches the rack. Nothing else about spots, costs or rules changed.
 - Texture memory with all six kinds and the dome: desktop 33.1 MiB without and 54.6 with the dome; phone 14.7 and 24.2. All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: all three connected and powered, plates taken by hold, tray emptied, crop key, farm ladder, pool prompt, unpowered on 844×390 touch emulation, the fallback. Not verified: a physical phone. Local evidence: `local-evidence/A5-03e/`.
+
+## A5-03f painted Storage pod and Sorting pod
+
+Uncommitted on `codex/mobile-revival` (base e3dd18d), waiting for review.
+
+- The A5-03c workflow, two one-cell rooms with a collar on every side. Storage is stretched 8.5% in height (the painting is 1.9:1, a cell about 1.6:1), Sorting 0.6%; no slicing. `?art=procedural` keeps the drawn rooms.
+- Up and down links: the painting keeps its ceiling and floor hatch where nothing is connected. Where a room above or below is joined, the shaft joint is drawn over the hatch and reaches past it (`hatch` per kind in `paintedRoom.ts`, read by `HousingHull`), so the painted hatch is covered by the same dark framed shaft as in any other room. The ladder still draws over it. No design choice was needed beyond "open where connected, painted where not".
+- Crates and cubbies stay runtime: the racks and the cubbies are painted empty, so nothing was painted out. The drawn cases now sit on the painted shelves (Storage 6 columns on 4 shelves, Sorting 6 columns on 3 rows) and fill from the lowest row up. The capacity meter is drawn on the middle wall. The unload spot is unchanged at the room centre.
+- Texture memory: Storage 2.83 MiB, Sorting 2.76 MiB on desktop; 1.26 and 1.23 on phone; freed 26 s after leaving.
+- Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: both rooms with no link, a stacked link climbed by real S and W, unload by real C, unpowered on 844×390 touch emulation, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03f/report.md`.
 
 ## P11 first care to dive light
 

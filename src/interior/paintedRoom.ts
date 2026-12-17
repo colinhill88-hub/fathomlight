@@ -4,7 +4,8 @@ import type { Light } from '../fx/lighting';
 
 /**
  * Painted one-story rooms (A5-03c: the Lab; A5-03d: the Filter pump and Workshop; A5-03e: the Plate
- * press, Kelp farm and Revival pool). One painting per kind, behind everything in the room:
+ * press, Kelp farm and Revival pool; A5-03f: the Storage and Sorting pods, the first with a ceiling and floor
+ * hatch: `hatch` is how far a joint to a room above or below must reach to cover that painted hatch). One painting per kind, behind everything in the room:
  * walls, equipment, floor and hull in one layer, its windows clear so the live ocean shows through.
  * Nothing in a one-story room passes in front of Kestrel, so there is no front layer. Render only:
  * tiles, ladders, doors and interaction spots are unchanged.
@@ -60,6 +61,25 @@ export const PAINTED_ROOMS = {
     /** The middle of the growth bar, under the seed console's screens. */
     progress: [70, 139],
     parts: { harvest: { x: 547, y: 144, w: 33, h: 10, ax: 0, ay: 216 } },
+  },
+  storage: {
+    cells: 1, left: -12, top: 39, width: 342, height: 181,
+    lamps: [[48, 76, 'bare'], [268, 76, 'bare']],
+    sea: [[90, 82], [227, 82]],
+    /** Where the cases sit: the columns on each rack, each shelf's top, and the size of a case. */
+    crates: { cols: [68, 88, 108, 212, 232, 252], rows: [98, 121, 144, 169], w: 17, h: 15 },
+    /** The capacity meter's top left, on the middle wall. */
+    meter: [128, 100],
+    /** How far a joint must reach down from the ceiling, and up from the floor, to clear the painted hatches. */
+    hatch: { ceil: 78, floor: 16 },
+  },
+  sorter: {
+    cells: 1, left: -18, top: 50, width: 355, height: 170,
+    lamps: [[79, 93, 'bare'], [112, 93, 'bare'], [207, 93, 'bare'], [239, 93, 'bare']],
+    sea: [[15, 94], [304, 94]],
+    crates: { cols: [47, 80, 113, 207, 239, 272], rows: [124, 155, 185], w: 22, h: 17 },
+    meter: [148, 100],
+    hatch: { ceil: 88, floor: 14 },
   },
   revive: {
     cells: 2, left: -12, top: 9, width: 664, height: 211,
