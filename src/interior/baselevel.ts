@@ -2683,7 +2683,7 @@ export class BaseHooks implements InteriorHooks {
       case 'crane': {
         // Upper level: the gantry beam and trolley. Lower: the cradle where salvage is broken down.
         const f0 = b.floor(0);
-        const gantryTex = getPropArt().interior.crane_gantry;
+        const gantryTex = shelled ? undefined : getPropArt().interior.crane_gantry;
         const trolleyTex = getPropArt().interior.crane_trolley;
         if (gantryTex) {
           const gsp = new Sprite(gantryTex);
@@ -2691,7 +2691,7 @@ export class BaseHooks implements InteriorHooks {
           gsp.scale.set((b.ow - 36) / Math.max(1, gantryTex.width));
           gsp.position.set(b.cx, b.oy + 14);
           g.addChild(gsp);
-        } else {
+        } else if (!shelled) {
           g.rect(b.ox + 20, b.oy + 20, b.ow - 40, 22).fill({ color: COL.chrome });
           for (let x = b.ox + 30; x < b.ox + b.ow - 30; x += 30) g.poly([x, b.oy + 22, x + 15, b.oy + 40, x + 30, b.oy + 22]).stroke({ color: COL.chromeDark, width: 2 });
         }
@@ -2701,6 +2701,11 @@ export class BaseHooks implements InteriorHooks {
           tsp.scale.set(78 / Math.max(1, trolleyTex.width));
           tsp.position.set(b.cx, b.oy + 42);
           g.addChild(tsp);
+        } else if (shelled) {
+          // The painted beam is the rail: a small live trolley rides under it, with the cable down to the hook.
+          g.roundRect(b.cx - 30, b.oy + 42, 60, 30, 4).fill({ color: COL.wallDark });
+          g.rect(b.cx - 26, b.oy + 50, 52, 3).fill({ color: DC.grime, alpha: 0.8 });
+          for (const x of [b.cx - 20, b.cx + 20]) g.circle(x, b.oy + 44, 5).fill({ color: COL.chrome });
         } else {
           g.roundRect(b.cx - 30, b.oy + 42, 60, 30, 4).fill({ color: COL.wallDark });
           g.rect(b.cx - 1.5, b.oy + 72, 3, f0 - b.oy - 100).fill({ color: COL.chromeDark });
@@ -2710,7 +2715,9 @@ export class BaseHooks implements InteriorHooks {
           g.moveTo(b.cx + 8, f0 - 8).arc(b.cx, f0 - 8, 8, 0, Math.PI).stroke({ color: COL.chromeDark, width: 3.5 });
         }
         const cradleTex = getPropArt().interior.crane_cradle;
-        if (cradleTex) {
+        if (shelled) {
+          // the painted cradle stands in the room
+        } else if (cradleTex) {
           const spr = new Sprite(cradleTex);
           spr.anchor.set(0.5, 1);
           spr.scale.set(256 / Math.max(1, cradleTex.width));
@@ -3419,7 +3426,7 @@ export class BaseHooks implements InteriorHooks {
           d.poly([b.cx + sway - 8, f0 + 20, b.cx + sway + 8, f0 + 20, b.cx + sway, f0 + 34]).fill({ color: COL.chrome });
         }
         const q = c.save.craneQueue;
-        for (let k = 0; k < Math.min(3, q); k++) d.roundRect(b.cx - 90 + k * 64, bot - 30 - 40, 52, 40, 6).fill({ color: [0x5a4a38, 0x6a5a48, 0x4a4038][k] });
+        for (let k = 0; k < Math.min(3, q); k++) d.roundRect(b.cx - 90 + k * 64, bot - (this.paintedRooms.includes(r) ? 100 : 70), 52, 40, 6).fill({ color: [0x5a4a38, 0x6a5a48, 0x4a4038][k] });
       }
     }
     if (!sub3dShown && dockedSub3dCache) dockedSub3dCache.sprite.visible = false;

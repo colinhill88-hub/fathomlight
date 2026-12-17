@@ -101,6 +101,12 @@ export const PAINTED_ROOMS = {
     sea: [[90, 83], [229, 83]],
     hatch: { ceil: 80, floor: 14 },
   },
+  /** The Salvage crane (A5-03l): the gantry beam is painted; the trolley, cable and hook are drawn live. */
+  crane: {
+    cells: 2, left: 0, top: 4, width: 640, height: 470,
+    lamps: [[58, 120, 'bare'], [585, 120, 'bare']],
+    sea: [[138, 117], [492, 117], [28, 147], [612, 147]],
+  },
   /** The Riser shaft (A5-03k): three stories in one cell column; hatches painted in every floor. */
   shaft: {
     cells: 1, left: 1, top: 1, width: 318, height: 722,
