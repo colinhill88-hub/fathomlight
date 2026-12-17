@@ -137,6 +137,23 @@ const ROOMS = {
       ceilHatchBottom: [770, 256], floorHatchTop: [770, 690],
     },
   },
+  feeder: {
+    // Two decks in one cell (A5-03g): `deck` is the master row of the upper deck's floor, `walk` the lower floor.
+    // Above the deck the painting is squeezed to `rise` px per unit, below it to fit the lower deck exactly.
+    cells: 1,
+    hull: [108, 922],
+    deck: 690,
+    walk: 1290,
+    rise: 2.8,
+    outline: [
+      'M205 137 L828 137 C885 140 921 190 922 255 L922 1290 C921 1342 885 1371 830 1372 L200 1372 C145 1371 109 1342 108 1290 L108 255 C109 190 145 140 205 137 Z',
+    ],
+    windows: [[314, 396, 31], [154, 424, 17, 64], [247, 975, 12, 205]],
+    points: {
+      lamp: [215, 395], windowTop: [315, 395], windowArch: [163, 425], windowSlit: [247, 965],
+      hopperTL: [465, 420], hopperBR: [585, 555], mash: [525, 1100], mashEdge: [583, 1100],
+    },
+  },
   revive: {
     cells: 2,
     hull: [83, 1705],
@@ -172,7 +189,12 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   const kx = (CELL_W * spec.cells) / (spec.hull[1] - spec.hull[0]);
   const ky = 1 / spec.rise;
   const ux = (px) => (px - spec.hull[0]) * kx;
-  const uy = (py) => FLOOR_Y + (py - spec.walk) * ky;
+  // One scale, or (a two-deck room) one above the upper deck's floor and another below it.
+  const low = spec.deck === undefined ? ky : 240 / (spec.walk - spec.deck);
+  const bands = spec.deck === undefined ? [{ y0: -1e5, y1: 1e5, ky, at: spec.walk }]
+    : [{ y0: -1e5, y1: spec.deck, ky, at: spec.deck }, { y0: spec.deck, y1: 1e5, ky: low, at: spec.deck }];
+  const uyb = (b, py) => FLOOR_Y + (py - b.at) * b.ky;
+  const uy = (py) => uyb(bands.find((b) => py <= b.y1) ?? bands[bands.length - 1], py);
   // The outline's own numbers give the crop.
   const nums = spec.outline.join(' ').match(/-?\d+(\.\d+)?/g).map(Number);
   const xs = nums.filter((_, i) => i % 2 === 0), ys = nums.filter((_, i) => i % 2 === 1);
@@ -226,9 +248,15 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
     mg.restore();
   }
   g.imageSmoothingQuality = 'high';
-  g.setTransform(kx * DENSITY, 0, 0, ky * DENSITY, (ux(0) - left) * DENSITY, (uy(0) - top) * DENSITY);
   const path = new Path2D(spec.outline.join(' '));
-  g.fillStyle = g.createPattern(master, 'no-repeat');
+  const pattern = g.createPattern(master, 'no-repeat');
+  for (const band of bands) {
+  g.save();
+  g.setTransform(kx * DENSITY, 0, 0, band.ky * DENSITY, (ux(0) - left) * DENSITY, (uyb(band, 0) - top) * DENSITY);
+  g.beginPath();
+  g.rect(-1e5, band.y0, 2e5, band.y1 - band.y0);
+  g.clip();
+  g.fillStyle = pattern;
   g.fill(path); // filled, not clipped, so the edge is anti-aliased
   g.globalCompositeOperation = 'destination-out';
   for (const [x, y, r, ry = r] of spec.windows) {
@@ -244,6 +272,8 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
     g.arc(0, 0, r, 0, Math.PI * 2);
     g.fill();
     g.restore();
+  }
+  g.restore();
   }
   g.globalCompositeOperation = 'source-over';
   for (const p of Object.values(parts)) {

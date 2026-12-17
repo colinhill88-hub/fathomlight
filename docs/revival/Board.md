@@ -35,7 +35,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03c](#a5-03c-painted-laboratory) | Painted Earth Laboratory interior and one-story room workflow | Claude | Ready for review |
 | [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Ready for review |
 | [A5-03e](#a5-03e-painted-plate-press-kelp-farm-and-revival-pool) | Painted Earth Plate press, Kelp farm and Revival pool interiors | Claude | Accepted |
-| [A5-03f](#a5-03f-painted-storage-pod-and-sorting-pod) | Painted Storage pod and Sorting pod interiors, with floor and ceiling hatches | Claude | Ready for review |
+| [A5-03f](#a5-03f-painted-storage-pod-and-sorting-pod) | Painted Storage pod and Sorting pod interiors, with floor and ceiling hatches | Claude | Accepted |
+| [A5-03g](#a5-03g-painted-auto-feeder-two-decks) | Painted Auto-feeder (first two-deck room); Current turbine and Core generator skipped | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Ready for review |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Ready for review |
@@ -173,13 +174,24 @@ Committed e3dd18d, merged a18a886.
 
 ## A5-03f painted Storage pod and Sorting pod
 
-Uncommitted on `codex/mobile-revival` (base e3dd18d), waiting for review.
+Committed 9b57625, merged 4504275.
 
 - The A5-03c workflow, two one-cell rooms with a collar on every side. Storage is stretched 8.5% in height (the painting is 1.9:1, a cell about 1.6:1), Sorting 0.6%; no slicing. `?art=procedural` keeps the drawn rooms.
 - Up and down links: the painting keeps its ceiling and floor hatch where nothing is connected. Where a room above or below is joined, the shaft joint is drawn over the hatch and reaches past it (`hatch` per kind in `paintedRoom.ts`, read by `HousingHull`), so the painted hatch is covered by the same dark framed shaft as in any other room. The ladder still draws over it. No design choice was needed beyond "open where connected, painted where not".
 - Crates and cubbies stay runtime: the racks and the cubbies are painted empty, so nothing was painted out. The drawn cases now sit on the painted shelves (Storage 6 columns on 4 shelves, Sorting 6 columns on 3 rows) and fill from the lowest row up. The capacity meter is drawn on the middle wall. The unload spot is unchanged at the room centre.
 - Texture memory: Storage 2.83 MiB, Sorting 2.76 MiB on desktop; 1.26 and 1.23 on phone; freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: both rooms with no link, a stacked link climbed by real S and W, unload by real C, unpowered on 844×390 touch emulation, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03f/report.md`.
+
+## A5-03g painted Auto-feeder, two decks
+
+Uncommitted on `codex/mobile-revival` (base 9b57625), waiting for review.
+
+- Only the Auto-feeder is painted. The Current turbine and Core generator paintings were checked and skipped (below). `?art=procedural` keeps the drawn rooms.
+- Two decks, one cut: the prep script gets a `deck` row. The painting is squeezed about 10% above the mezzanine floor and fits the lower deck to within 2%, so the painted deck lands exactly on the game's walking line (y 200) and the lower floor on y 440. The seam is invisible.
+- The hopper and the vat are painted; their contents are live. Kelp fibre settles in the hopper's sight window and mash churns in the vat porthole (circle-clipped level), over the painting. Both windows were empty in the painting, so nothing was painted out. The runtime ladder still draws over the painting, and the deck railing stays behind Kestrel (no front layer needed). Doors, tiles and spots unchanged.
+- Skipped, with the reason in the report: the turbine and Core generator put their mezzanine at about half the height of the room (the game puts it at 42%), so the lower deck would need a 19-30% stretch; the paintings also carry their own ladder 40 units left of the game's.
+- Texture memory with all nine painted kinds: desktop 45.6 MiB, 67.1 with the dome; phone 20.3 and 29.8. All freed 26 s after leaving.
+- Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: powered and connected, the ladder by real W and S, 844×390 touch unpowered, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03g/report.md`.
 
 ## P11 first care to dive light
 
