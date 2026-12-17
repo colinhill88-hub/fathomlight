@@ -50,7 +50,7 @@ const FILES = {
   junction: { back: junctionBack },
   turbine: { back: turbineBack },
   thermal: { back: thermalBack },
-  corridor: { back: junctionBack },
+  corridor: { back: junctionBack }, // shares junction's texture (see SAME)
   vcorridor: { back: vcorridorBack },
   shaft: { back: shaftBack },
   crane: { back: craneBack },
@@ -67,12 +67,49 @@ export interface RoomLayers { back: Texture; front?: Texture }
 const KEEP_SECONDS = 20;
 const RETRY_SECONDS = 30;
 
+/** Kinds that paint with another kind's file: one loaded copy and one release count between them (P13j). */
+const SAME: Partial<Record<RoomArtKind, RoomArtKind>> = { corridor: 'junction' };
+const canon = (kind: RoomArtKind): RoomArtKind => SAME[kind] ?? kind;
+const TWINNED = new Set<RoomArtKind>(Object.values(SAME));
+
+/** At most one room starts decoding every START_GAP_MS (about three frames), and at most one texture goes to the GPU a frame (P13j). */
+const START_GAP_MS = 50;
+let lastStart = -Infinity;
+let frameNo = 0;
+const uploads: { texture: Texture; done: () => void }[] = [];
+let pumping = false;
+
+function pump(): void {
+  if (pumping) return;
+  pumping = true;
+  const step = () => {
+    const next = uploads.shift();
+    if (next) {
+      if (!next.texture.destroyed) options?.upload(next.texture);
+      next.done();
+    }
+    if (uploads.length) requestAnimationFrame(step);
+    else pumping = false;
+  };
+  requestAnimationFrame(step);
+}
+
+/** Resolves once this texture has had its turn on the GPU, one a frame in the order asked. */
+function queueUpload(texture: Texture): Promise<void> {
+  return new Promise((done) => {
+    uploads.push({ texture, done });
+    pump();
+  });
+}
+
 interface Entry {
   layers?: RoomLayers;
   loading: boolean;
   users: number;
   idle: number;
   wait: number;
+  /** The last frame `update` ran for this entry (a kind and its twin both call it). */
+  stamp: number;
 }
 
 const entries = new Map<RoomArtKind, Entry>();
@@ -80,6 +117,13 @@ let options: { small: boolean; upload: (texture: Texture) => void } | null = nul
 
 /** Turn painted rooms on. `small` takes them at two thirds size; `upload` puts a texture on the GPU ahead of its first draw. */
 export function enableRoomArt(o: NonNullable<typeof options>): void {
+  if (!options) {
+    const tick = () => {
+      frameNo++;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
   options = o;
 }
 
@@ -106,11 +150,9 @@ async function load(kind: RoomArtKind, e: Entry): Promise<void> {
     const texture = (resource: HTMLImageElement | HTMLCanvasElement) =>
       new Texture({ source: new ImageSource({ resource, autoGenerateMipmaps: true }) });
     e.layers = { back: texture(back!), front: front && texture(front) };
-    // One upload a frame, so the two don't add up to a hitch.
+    // One upload a frame across every room, so loads never add up to a hitch.
     for (const t of [e.layers.back, e.layers.front]) {
-      if (!t) continue;
-      await new Promise(requestAnimationFrame);
-      if (!t.destroyed) o.upload(t);
+      if (t) await queueUpload(t);
     }
   } catch (err) {
     e.wait = RETRY_SECONDS;
@@ -121,14 +163,14 @@ async function load(kind: RoomArtKind, e: Entry): Promise<void> {
 
 /** The layers, if they're ready now; the caller must `release` them when it stops drawing them. */
 export function acquire(kind: RoomArtKind): RoomLayers | undefined {
-  const e = entries.get(kind);
+  const e = entries.get(canon(kind));
   if (!e?.layers) return undefined;
   e.users++;
   return e.layers;
 }
 
 export function release(kind: RoomArtKind): void {
-  const e = entries.get(kind);
+  const e = entries.get(canon(kind));
   if (e && e.users > 0) e.users--;
 }
 
@@ -138,14 +180,25 @@ export function release(kind: RoomArtKind): void {
  */
 export function update(kind: RoomArtKind, dt: number, near: boolean, far: boolean): void {
   if (!options) return;
-  let e = entries.get(kind);
+  const key = canon(kind);
+  const twin = TWINNED.has(key);
+  let e = entries.get(key);
   if (!e) {
     if (!near) return;
-    entries.set(kind, (e = { loading: false, users: 0, idle: 0, wait: 0 }));
+    entries.set(key, (e = { loading: false, users: 0, idle: 0, wait: 0, stamp: -1 }));
   }
-  e.wait = Math.max(0, e.wait - dt);
-  if (near && !e.layers && !e.loading && e.wait === 0) void load(kind, e);
-  e.idle = far && e.users === 0 ? e.idle + dt : 0;
+  const first = e.stamp !== frameNo;
+  e.stamp = frameNo;
+  if (first) e.wait = Math.max(0, e.wait - dt);
+  // One room starts at a time, a few frames apart; the others wait their turn.
+  if (near && !e.layers && !e.loading && e.wait === 0 && performance.now() - lastStart >= START_GAP_MS) {
+    lastStart = performance.now();
+    void load(key, e);
+  }
+  // A kind and its twin both report each frame: the entry is idle only if neither wants it.
+  if (first) e.idle = far && e.users === 0 ? e.idle + dt : 0;
+  else if (!far) e.idle = 0;
+  if (twin && first) return;
   if (e.layers && !e.loading && e.idle >= KEEP_SECONDS) {
     e.layers.back.destroy(true);
     e.layers.front?.destroy(true);

@@ -274,6 +274,13 @@ export class Hud {
     this.lifeToast(el, text, kind);
   }
 
+  /** Take down any message showing that starts with this text (a hint that no longer applies). */
+  dismissToasts(startsWith: string): void {
+    for (const c of [...this.toasts.children] as HTMLDivElement[]) {
+      if ((c.dataset.text ?? '').startsWith(startsWith)) c.remove();
+    }
+  }
+
   /** (Re)start a message's time on screen: longer messages stay longer, about a quarter of a second a word. */
   private lifeToast(el: HTMLDivElement, text: string, kind: string): void {
     // After milestone 8 part 2 (Colin: messages vanished too fast): longer messages
