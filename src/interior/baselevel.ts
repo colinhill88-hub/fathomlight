@@ -553,7 +553,11 @@ export class BaseHooks implements InteriorHooks {
       for (const layer of [this.painted?.back, this.shells?.view]) if (layer) this.paintedBack.addChild(layer);
     }
     if (ctx.modularHousing) this.housingHull = new HousingHull(level, ctx.layout, T, new Set(this.paintedRooms.map((r) => r.piece.id)),
-      new Set(this.paintedRooms.filter((r) => r.kind !== 'dome').map((r) => r.piece.id)));
+      new Set(this.paintedRooms.filter((r) => r.kind !== 'dome').map((r) => r.piece.id)),
+      new Map(this.paintedRooms.flatMap((r) => {
+        const hatch = r.kind === 'storage' || r.kind === 'sorter' ? PAINTED_ROOMS[r.kind].hatch : undefined;
+        return hatch ? [[r.piece.id, hatch] as const] : [];
+      })));
     const habitat = level.rooms.find((r) => r.kind === 'tank' || r.kind === 'gtank');
     const dock = level.rooms.find((r) => r.kind === 'dock');
     this.routeLookDown = this.seabedSightline(habitat ?? dock ?? level.rooms[0]);
@@ -1976,35 +1980,39 @@ export class BaseHooks implements InteriorHooks {
       }
       case 'storage':
       case 'sorter': {
-        // Weathered riveted cast-iron & brass shelving racks for painted crates.
-        for (let k = 0; k < 3; k++) {
+        // Weathered riveted cast-iron & brass shelving racks for painted crates (the painting has its own).
+        if (!shelled) for (let k = 0; k < 3; k++) {
           const sy = bot - 40 - k * 46;
           g.rect(b.ox + 16, sy, b.ow - 32, 5).fill({ color: 0x3b4646 }).stroke({ color: 0x141b1d, width: 1 });
           g.rect(b.ox + 16, sy, b.ow - 32, 1.5).fill({ color: 0x8f723c, alpha: 0.72 });
         }
-        for (const x of [b.ox + 18, b.ox + b.ow - 24]) {
+        if (!shelled) for (const x of [b.ox + 18, b.ox + b.ow - 24]) {
           g.rect(x, bot - 150, 6, 150).fill({ color: 0x263032 }).stroke({ color: 0x12191b, width: 1 });
           for (let y = bot - 144; y < bot - 6; y += 12) g.circle(x + 3, y, 1.1).fill({ color: 0xb6944e, alpha: 0.75 });
         }
         // Subtle diagonal bracing behind the shelves.
-        g.moveTo(b.ox + 24, bot - 46).lineTo(b.ox + 70, bot - 132).moveTo(b.ox + b.ow - 24, bot - 46).lineTo(b.ox + b.ow - 70, bot - 132).stroke({ color: 0x263032, width: 2, alpha: 0.65 });
-        hazard(g, b.ox + 16, bot - 6, 40, 6);
-        hazard(g, b.ox + b.ow - 56, bot - 6, 40, 6);
+        if (!shelled) {
+          g.moveTo(b.ox + 24, bot - 46).lineTo(b.ox + 70, bot - 132).moveTo(b.ox + b.ow - 24, bot - 46).lineTo(b.ox + b.ow - 70, bot - 132).stroke({ color: 0x263032, width: 2, alpha: 0.65 });
+          hazard(g, b.ox + 16, bot - 6, 40, 6);
+          hazard(g, b.ox + b.ow - 56, bot - 6, 40, 6);
+        }
         // Clean Kestrel-spec brushed dark-steel & tarnished-brass waterproof supply cases on the racks.
         {
           const crates: Container[] = [];
-          const perShelf = 5;
+          // Over the painting the cases sit where its shelves and cubbies are, filling from the lowest row up.
+          const slots = shelled ? PAINTED_ROOMS[r.kind as 'storage' | 'sorter'].crates : null;
+          const perShelf = slots ? slots.cols.length : 5;
           const x0 = b.ox + 34;
           const usableW = Math.max(40, b.ow - 102);
           const slotW = usableW / perShelf;
           const bodyCols = [0x334044, 0x3b463e, 0x434038];
           const bandCols = [0x9e7d3a, 0x7b8f54, 0xb89347];
-          for (let shelf = 0; shelf < 3; shelf++) {
-            const sy = bot - 40 - shelf * 46;
-            const ch = shelf === 2 ? 28 : 31;
-            const cw = Math.min(44, slotW - 8);
+          for (let shelf = 0; shelf < (slots ? slots.rows.length : 3); shelf++) {
+            const sy = slots ? r.ty0 * T + slots.rows[slots.rows.length - 1 - shelf] : bot - 40 - shelf * 46;
+            const ch = slots ? slots.h : shelf === 2 ? 28 : 31;
+            const cw = slots ? slots.w : Math.min(44, slotW - 8);
             for (let col = 0; col < perShelf; col++) {
-              const cx = x0 + slotW * (col + 0.5);
+              const cx = slots ? r.tx0 * T + slots.cols[col] : x0 + slotW * (col + 0.5);
               const idx = shelf * perShelf + col;
               const cg = new Graphics();
               const colBody = bodyCols[idx % bodyCols.length];
@@ -2038,7 +2046,7 @@ export class BaseHooks implements InteriorHooks {
           }
           this.storageCrates.set(id, crates);
         }
-        if (r.kind === 'sorter') addText(sign('SORTING BAYS', b.ox + b.ow - 90, b.oy + 26, 9, 0xc6f03a, 0.7));
+        if (r.kind === 'sorter' && !shelled) addText(sign('SORTING BAYS', b.ox + b.ow - 90, b.oy + 26, 9, 0xc6f03a, 0.7));
         break;
       }
       case 'tank':
@@ -3031,10 +3039,12 @@ export class BaseHooks implements InteriorHooks {
           }
         }
         if (on) {
-          // Recessed riveted brass-bezel storage capacity meter.
-          d.roundRect(b.ox + b.ow - 52, b.oy + 48, 24, 64, 3).fill({ color: 0x263032 }).stroke({ color: 0x8f723c, width: 1.6 });
-          d.rect(b.ox + b.ow - 49, b.oy + 51, 18, 58).fill({ color: 0x10181a });
-          if (frac > 0.01) d.rect(b.ox + b.ow - 47, b.oy + 107 - 54 * frac, 14, 54 * frac).fill({ color: 0x9bb83c, alpha: 0.85 });
+          // Recessed riveted brass-bezel storage capacity meter (on the middle wall of a painted pod).
+          const [mx, my] = this.paintedRooms.includes(r) ? PAINTED_ROOMS[r.kind as 'storage' | 'sorter'].meter : [b.ox + b.ow - 52, b.oy + 48];
+          const [ox, oy] = this.paintedRooms.includes(r) ? [r.tx0 * T, r.ty0 * T] : [0, 0];
+          d.roundRect(ox + mx, oy + my, 24, 64, 3).fill({ color: 0x263032 }).stroke({ color: 0x8f723c, width: 1.6 });
+          d.rect(ox + mx + 3, oy + my + 3, 18, 58).fill({ color: 0x10181a });
+          if (frac > 0.01) d.rect(ox + mx + 5, oy + my + 59 - 54 * frac, 14, 54 * frac).fill({ color: 0x9bb83c, alpha: 0.85 });
         }
       } else if (r.kind === 'tank' || r.kind === 'gtank') {
         this.drawTank(r, d, de, time, on);

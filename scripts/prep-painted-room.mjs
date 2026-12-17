@@ -99,6 +99,44 @@ const ROOMS = {
     parts: { harvest: [[1476, 440], [1497, 435], [1512, 431], [1529, 434], [1546, 439], [1560, 455], [1480, 456]] },
     points: { lamp1: [498, 205], lamp2: [899, 205], lamp3: [1257, 205], windowLeft: [294, 218], windowRight: [1489, 218], progress: [208, 418], tray: [1518, 456] },
   },
+  storage: {
+    cells: 1,
+    hull: [83, 1455],
+    walk: 750,
+    /** 10% taller than wide-uniform (3.58): the painting is 1.9:1, a cell about 1.6:1. */
+    rise: 3.95,
+    outline: [
+      'M200 115 L1330 115 C1410 118 1454 170 1455 250 L1455 700 C1455 780 1410 826 1330 828'
+      + ' L210 828 C130 826 84 780 83 700 L83 250 C84 170 128 118 200 115 Z',
+      'M84 372 Q56 374 42 398 Q33 430 35 462 Q38 500 56 518 Q68 530 84 532 Z',
+      'M1454 372 Q1478 374 1490 398 Q1496 430 1494 462 Q1490 500 1476 518 Q1466 530 1454 532 Z',
+    ],
+    windows: [[468, 282, 31], [1056, 282, 31]],
+    points: {
+      lampLeft: [290, 262], lampRight: [1232, 262], windowLeft: [468, 282], windowRight: [1056, 282],
+      // Crate slots, bottom middle of each: the racks' four shelves, then the three crates on each.
+      shelf0: [460, 346], shelf1: [460, 436], shelf2: [460, 530], shelf3: [460, 628], rackLeftEdge: [330, 0], rackRightEdge: [590, 0], rack2Left: [915, 0], rack2Right: [1205, 0],
+      ceilHatchBottom: [770, 252], floorHatchTop: [770, 716],
+    },
+  },
+  sorter: {
+    cells: 1,
+    hull: [125, 1413],
+    walk: 720,
+    rise: 4.0,
+    outline: [
+      'M215 120 L1315 120 C1372 122 1408 168 1411 232 L1413 690 C1412 760 1375 798 1310 800'
+      + ' L225 800 C160 798 126 760 125 690 L125 230 C126 165 160 123 215 120 Z',
+      'M126 385 Q92 386 72 405 Q56 435 56 468 Q58 520 78 540 Q100 551 126 552 Z',
+      'M1412 378 Q1448 380 1466 402 Q1480 435 1480 468 Q1476 515 1458 536 Q1440 548 1412 549 Z',
+    ],
+    windows: [[185, 295, 20, 42], [1350, 295, 20, 42]],
+    points: {
+      lamp1: [443, 290], lamp2: [575, 290], lamp3: [958, 290], lamp4: [1085, 290], windowLeft: [185, 295], windowRight: [1350, 295],
+      row0: [0, 415], row1: [0, 538], row2: [0, 660], col0: [315, 0], col1: [447, 0], col2: [578, 0], col3: [957, 0], col4: [1088, 0], col5: [1218, 0],
+      ceilHatchBottom: [770, 256], floorHatchTop: [770, 690],
+    },
+  },
   revive: {
     cells: 2,
     hull: [83, 1705],
@@ -193,14 +231,19 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   g.fillStyle = g.createPattern(master, 'no-repeat');
   g.fill(path); // filled, not clipped, so the edge is anti-aliased
   g.globalCompositeOperation = 'destination-out';
-  for (const [x, y, r] of spec.windows) {
-    const soft = g.createRadialGradient(x, y, r - 3, x, y, r);
+  for (const [x, y, r, ry = r] of spec.windows) {
+    // (An oval one is a circle squashed: the same soft edge all round.)
+    g.save();
+    g.translate(x, y);
+    g.scale(1, ry / r);
+    const soft = g.createRadialGradient(0, 0, r - 3, 0, 0, r);
     soft.addColorStop(0, '#000');
     soft.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = soft;
     g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
+    g.arc(0, 0, r, 0, Math.PI * 2);
     g.fill();
+    g.restore();
   }
   g.globalCompositeOperation = 'source-over';
   for (const p of Object.values(parts)) {

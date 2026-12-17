@@ -48,7 +48,9 @@ export class HousingHull {
    * (paintedRoom.ts) also have painted doorways, so the joints into them stop short and leave those showing.
    */
   constructor(level: BaseLevel | null, private readonly layout: BaseLayout | null, tile: number,
-    private readonly shelled: ReadonlySet<number> = new Set(), private readonly framed: ReadonlySet<number> = new Set()) {
+    private readonly shelled: ReadonlySet<number> = new Set(), private readonly framed: ReadonlySet<number> = new Set(),
+    /** Painted rooms with a hatch in the ceiling and floor: how far a joint reaches in to clear it (paintedRoom.ts `hatch`). */
+    private readonly hatches: ReadonlyMap<number, { ceil: number; floor: number }> = new Map()) {
     if (level && layout) this.buildEarth(level, layout, tile);
   }
 
@@ -95,7 +97,9 @@ export class HousingHull {
         const other = layout.collarPartner(c);
         if (!other || !isDone(other)) continue;
         const cx = x + (c.gx - room.piece.gx + 0.5) * w / room.w;
-        this.drawJoint({ l: cx - 46, r: cx + 46, t: y - 35, b: y + (this.framed.has(room.piece.id) ? 26 : 38) }, true);
+        // A painted hatch is cleared by a joint that reaches past it, in this room and in the one above.
+        const down = this.hatches.get(room.piece.id)?.ceil ?? (this.framed.has(room.piece.id) ? 26 : 38);
+        this.drawJoint({ l: cx - 46, r: cx + 46, t: y - 35 - (this.hatches.get(other.id)?.floor ?? 0), b: y + down }, true);
       }
     }
     for (const d of level.doors) {
