@@ -81,6 +81,14 @@ export const PAINTED_ROOMS = {
     meter: [148, 100],
     hatch: { ceil: 88, floor: 14 },
   },
+  /** Two decks in one cell (A5-03g). `hopper` is the painted sight window, `mash` the vat porthole: [x, y, radius]. */
+  feeder: {
+    cells: 1, left: 0, top: 2, width: 320, height: 471,
+    lamps: [[42, 95, 'bare']],
+    sea: [[81, 95], [22, 105], [55, 310]],
+    hopper: { x: 140, y: 104, w: 48, h: 48 },
+    mash: [164, 364, 23],
+  },
   revive: {
     cells: 2, left: -12, top: 9, width: 664, height: 211,
     lamps: [[212, 56, 'bare'], [323, 56, 'bare'], [416, 56, 'bare']],
@@ -130,8 +138,9 @@ export class PaintedShells {
       this.view.addChild(s);
     };
     slice(0, roomW);
-    if (!open.left) slice(spec.left, 0);
-    if (!open.right) slice(roomW, spec.left + spec.width);
+    // (A room whose hull has no port collar beyond its sides has nothing more to slice.)
+    if (!open.left && spec.left < 0) slice(spec.left, 0);
+    if (!open.right && spec.left + spec.width > roomW) slice(roomW, spec.left + spec.width);
     const sea = spec.sea.map(([lx, ly]): Light => ({ x: x + lx, y: y + ly, radius: 230, intensity: 0.55, color: [0.5, 0.82, 0.95] }));
     this.rooms.push({ id, sprites, sea });
   }

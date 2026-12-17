@@ -2179,6 +2179,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'feeder': {
+        if (shelled) break; // the hopper, the vat, the deck and the pipe between are in the painting
         // Upper level: painted riveted feed hopper (or procedural fallback). Lower level: painted mash mixing vat (or procedural fallback).
         const f0 = b.floor(0);
         const hx0 = b.ox + 80;
@@ -3067,6 +3068,51 @@ export class BaseHooks implements InteriorHooks {
           }
         }
         d.circle(b.cx, bot - (hasVat ? 34 : 40), 5.5).fill({ color: COL.lime, alpha: 0.85 });
+      } else if (r.kind === 'feeder' && this.paintedRooms.includes(r)) {
+        // The painting's two sight windows: kelp fibre settles in the hopper's, mash churns in the vat's porthole.
+        const lv = c.feederLevels(id);
+        const spec = PAINTED_ROOMS.feeder;
+        const churning = lv.run && on;
+        const ox = r.tx0 * T, oy = r.ty0 * T;
+        const [mx, my, mr] = spec.mash;
+        const mh = 2 * mr * Math.max(0, Math.min(1, lv.mash));
+        if (mh > 1) {
+          const level = my + mr - mh;
+          const pts: number[] = [];
+          for (let a = 0; a <= 32; a++) {
+            const t = Math.PI * a / 32;
+            const yy = my + Math.sin(t) * mr;
+            const xx = Math.cos(t) * mr;
+            if (yy >= level) pts.push(ox + mx + xx, oy + yy);
+          }
+          if (pts.length >= 6) {
+            d.poly(pts).fill({ color: 0x3b581e, alpha: 0.94 });
+            const surface = Math.sqrt(Math.max(0, mr * mr - (level - my) * (level - my)));
+            const wob = Math.sin(time * (churning ? 4.4 : 1.8)) * (churning ? 1.4 : 0.6);
+            d.moveTo(ox + mx - surface, oy + level + wob).lineTo(ox + mx + surface, oy + level - wob).stroke({ color: 0xbfe268, width: 2, alpha: 0.88, cap: 'round' });
+            for (let k = 0; k < 6; k++) {
+              const frac = (k * 0.37 + time * (churning ? 0.32 : 0.09)) % 1;
+              const by = my + mr - 3 - frac * Math.max(1, mh - 6);
+              const bx = mx + Math.sin(k * 2.3 + time * 1.7) * mr * 0.55;
+              if (Math.hypot(bx, by - my) < mr - 3) d.circle(ox + bx, oy + by, 1.3 + (k % 3) * 0.4).fill({ color: 0xcbe87a, alpha: 0.5 * (1 - frac * 0.4) });
+            }
+          }
+        }
+        const hop = spec.hopper;
+        const fill = Math.max(0, Math.min(1, lv.hopper));
+        if (fill > 0.01) {
+          const hh = (hop.h - 4) * fill;
+          const top = oy + hop.y + hop.h - 2 - hh;
+          d.rect(ox + hop.x + 2, top, hop.w - 4, hh).fill({ color: 0x8a6424, alpha: 0.94 });
+          d.rect(ox + hop.x + 2, top, hop.w - 4, hh * 0.45).fill({ color: 0xc2983e, alpha: 0.82 });
+          for (let k = 0; k < 10; k++) {
+            const flow = (k * 0.29 + (churning ? time * 0.26 : 0)) % 1;
+            const py = top + 2 + flow * Math.max(1, hh - 4);
+            d.ellipse(ox + hop.x + 6 + ((k * 13) % (hop.w - 12)), py, 2, 1.1).fill({ color: k % 2 ? 0xf0d686 : 0x6b4b18, alpha: 0.78 });
+          }
+          d.moveTo(ox + hop.x + 2, top + 0.5).lineTo(ox + hop.x + hop.w - 2, top + 0.5).stroke({ color: 0xf4dc8e, width: 1.6, alpha: 0.85 });
+        }
+        if (churning) d.circle(ox + 300, oy + 330, 3).fill({ color: COL.lime });
       } else if (r.kind === 'feeder') {
         const lv = c.feederLevels(id);
         const fCx = b.ox + 80 + (b.ow - 110) / 2;
