@@ -3,6 +3,7 @@ import { loadEuropaArt } from './art/europaArt';
 import { Application, BlurFilter, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY, getMaxFragmentPrecision, getTestContext } from 'pixi.js';
 import { useSnapRenderer } from './ui/creatureSnap';
 import * as roomArt from './interior/roomArt';
+import { paintedKindOf } from './interior/paintedRoom';
 import { isKey, keyName, keysFor, padFor, padName, type Action } from './controls/bindings';
 import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
@@ -7839,7 +7840,7 @@ async function boot(): Promise<void> {
     for (const kind of roomArt.ROOM_ART_KINDS) {
       let nearest = Infinity;
       for (const p of layout.pieces) {
-        if (p.kind !== kind || onEuropa) continue;
+        if (paintedKindOf(p) !== kind || onEuropa) continue;
         const r = pieceRect(p);
         nearest = Math.min(nearest, Math.hypot(diver.x - r.x - r.w / 2, diver.y - r.y - r.h / 2));
       }

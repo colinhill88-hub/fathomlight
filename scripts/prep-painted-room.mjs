@@ -193,6 +193,47 @@ const ROOMS = {
     windows: [[470, 283, 27], [1061, 282, 29]],
     points: { lampA: [290, 262], lampB: [400, 280], lampC: [1222, 262], lampD: [1108, 262], windowLeft: [470, 283], windowRight: [1058, 283], ceilHatchBottom: [770, 236], floorHatchTop: [770, 718] },
   },
+  // The up/down corridor (A5-03i): the junction's frame, with oval windows and no side doors.
+  vcorridor: {
+    cells: 1,
+    hull: [86, 1447],
+    walk: 740,
+    rise: 3.9,
+    outline: [
+      'M200 120 L1330 120 C1410 123 1446 175 1447 250 L1447 700 C1446 780 1410 833 1335 835 L215 835 C140 833 87 780 86 700 L86 250 C87 175 125 123 200 120 Z',
+      'M86 372 Q62 375 49 398 Q42 430 44 462 Q47 500 61 518 Q72 530 86 532 Z',
+      'M1447 372 Q1470 374 1482 398 Q1488 430 1486 462 Q1482 500 1468 518 Q1458 530 1447 532 Z',
+    ],
+    windows: [[470, 283, 27], [1055, 284, 30], [161, 428, 23, 63], [1359, 425, 22, 58]],
+    points: { lampA: [290, 262], lampB: [400, 280], lampC: [1222, 262], lampD: [1108, 262], windowLeft: [470, 283], windowRight: [1058, 283], ovalLeft: [161, 428], ovalRight: [1359, 425], ceilHatchBottom: [770, 236], floorHatchTop: [770, 718] },
+  },
+  // The two power rooms (A5-03i), on the feeder's frame: the same hull, deck and floor rows.
+  turbine: {
+    cells: 1,
+    hull: [108, 922],
+    deck: 690,
+    walk: 1290,
+    rise: 2.8,
+    outline: [
+      'M205 137 L828 137 C885 140 921 190 922 255 L922 1290 C921 1342 885 1371 830 1372 L200 1372 C145 1371 109 1342 108 1290 L108 255 C109 190 145 140 205 137 Z',
+    ],
+    // The porthole's sea is punched clear (the live sea shows) and the propeller is kept as a part that turns.
+    windows: [[524, 484, 181, 179], [156, 522, 17, 156]],
+    rotors: { rotor: [524, 497, 152] },
+    points: { lamp: [215, 395], windowArch: [154, 424], hub: [524, 497], hubEdge: [676, 497], gauge: [598, 1020] },
+  },
+  thermal: {
+    cells: 1,
+    hull: [108, 922],
+    deck: 688,
+    walk: 1290,
+    rise: 2.8,
+    outline: [
+      'M205 137 L828 137 C885 140 921 190 922 255 L922 1290 C921 1342 885 1371 830 1372 L200 1372 C145 1371 109 1342 108 1290 L108 255 C109 190 145 140 205 137 Z',
+    ],
+    windows: [[156, 530, 17, 165]],
+    points: { lamp: [215, 395], windowArch: [154, 424], core: [508, 520], coreEdge: [583, 520] },
+  },
   revive: {
     cells: 2,
     hull: [83, 1705],
@@ -249,6 +290,13 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
     parts[name] = { x: Math.round(x), y: Math.round(y), w, h, ax: atlasX, ay: height + 4, poly, mx: Math.min(...px), my: Math.min(...py) };
     atlasX += w + 4;
     strip = Math.max(strip, h + 4);
+  }
+  // Turning pieces: a round piece of the painting with its water keyed out, kept in the strip to be rotated about its middle.
+  for (const [name, [cx, cy, r]] of Object.entries(spec.rotors ?? {})) {
+    const w = Math.ceil(2 * r * kx);
+    parts[name] = { x: Math.round(ux(cx) - w / 2), y: Math.round(uy(cy) - w / 2), w, h: w, ax: atlasX, ay: height + 4, rotor: [cx, cy, r] };
+    atlasX += w + 4;
+    strip = Math.max(strip, w + 4);
   }
   const c = Object.assign(document.createElement('canvas'), { width: width * DENSITY, height: (height + strip) * DENSITY });
   const g = c.getContext('2d');
@@ -316,10 +364,30 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   }
   g.globalCompositeOperation = 'source-over';
   for (const p of Object.values(parts)) {
+    if (p.rotor) {
+      const [cx, cy, r] = p.rotor;
+      const t = Object.assign(document.createElement('canvas'), { width: p.w * DENSITY, height: p.h * DENSITY });
+      const tg = t.getContext('2d');
+      tg.imageSmoothingQuality = 'high';
+      tg.drawImage(master, cx - r, cy - r, 2 * r, 2 * r, 0, 0, t.width, t.height);
+      const px = tg.getImageData(0, 0, t.width, t.height);
+      for (let i = 0; i < px.data.length; i += 4) {
+        // Water is cyan (blue well above red); the blades are brass and grey.
+        const water = px.data[i + 2] - px.data[i];
+        const x = ((i / 4) % t.width) - t.width / 2, y = Math.floor(i / 4 / t.width) - t.height / 2;
+        const edge = Math.min(1, Math.max(0, (t.width / 2 - Math.hypot(x, y)) / 4));
+        px.data[i + 3] = Math.round(255 * edge * (1 - Math.min(1, Math.max(0, (water - 38) / 26))));
+      }
+      tg.putImageData(px, 0, 0);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(t, p.ax * DENSITY, p.ay * DENSITY);
+      p.mx = cx; p.my = cy;
+      continue;
+    }
     g.setTransform(kx * DENSITY, 0, 0, ky * DENSITY, (p.ax - ux(p.mx) + ux(0)) * DENSITY, (p.ay - uy(p.my) + uy(0)) * DENSITY);
     g.fillStyle = g.createPattern(img, 'no-repeat');
     g.fill(new Path2D(`M${p.poly.map((q) => q.join(' ')).join(' L')} Z`));
-    delete p.poly; delete p.mx; delete p.my;
+    delete p.poly; delete p.mx; delete p.my; delete p.rotor;
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
   const points = Object.fromEntries(Object.entries(spec.points).map(([k, [x, y]]) => [k, [Math.round(ux(x)), Math.round(uy(y))]]));
