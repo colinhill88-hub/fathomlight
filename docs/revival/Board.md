@@ -61,6 +61,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P12f | Reef Top painted backdrop (`reeftop.webp` replacement & plate tuning) | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12f/final/`) |
 | P12g | Remove procedural mid-ground silhouettes (Colin's request) | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12g/after/`) |
 | P12h | Reef Top ground pilot: reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12h/final/`) |
+| P12i | Seagrass Meadow ground reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12i/final/`) |
+| P12j | Wreck Shelf ground reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12j/final/`) |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
 | [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |

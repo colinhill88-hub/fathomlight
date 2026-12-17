@@ -19,7 +19,7 @@ const files = import.meta.glob<string>('./ground/*.webp', {
   query: '?url&no-inline',
 });
 
-export type BiomeGroundId = 'reeftop';
+export type BiomeGroundId = 'reeftop' | 'meadow' | 'shelf';
 
 export interface BiomeGroundSpec {
   id: BiomeGroundId;
@@ -33,7 +33,9 @@ export interface BiomeGroundSpec {
   stripX1: number;
   stripFadeWest: number;
   stripFadeEast: number;
-  /** World units the strip rises above groundY(x) (low sea fans / crust top) and extends below it. */
+  /** Optional world-x cutouts (e.g. narrow crevices) where the top strip fades out cleanly and fill returns to groundY. */
+  stripGaps?: readonly { x0: number; x1: number; fade: number }[];
+  /** World units the strip rises above groundY(x) (low sea fans / grass tufts) and extends below it. */
   stripAbove: number;
   stripDepth: number;
   /** World width of one horizontal repeat of the strip texture. */
@@ -44,6 +46,9 @@ export interface BiomeGroundSpec {
   fillBottom: number;
   /** How far below groundY(x) the fill top sits where the strip is fully opaque, so the organic crust silhouette stands clean. */
   fillTopInset: number;
+  /** Optional horizontal vertex spacing for the strip and fill meshes (defaults: 10 and 16 wu). */
+  stripStep?: number;
+  fillStep?: number;
   stripDesktop: { file: string; width: number; height: number };
   stripMobile: { file: string; width: number; height: number };
   fillDesktop: { file: string; size: number };
@@ -72,6 +77,53 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     fillDesktop: { file: './ground/reeftop-fill.webp', size: 512 },
     fillMobile: { file: './ground/reeftop-fill-mobile.webp', size: 256 },
   },
+  {
+    id: 'meadow',
+    fillX0: 6700,
+    fillX1: 8520,
+    fillFadeWest: 160,
+    fillFadeEast: 130,
+    stripX0: 6790,
+    stripX1: 8420,
+    stripFadeWest: 120,
+    stripFadeEast: 100,
+    stripGaps: [{ x0: 7660, x1: 7740, fade: 35 }],
+    stripAbove: 36,
+    stripDepth: 92,
+    stripTileWidth: 1024,
+    fillTileSize: 512,
+    fillBottom: WORLD_H + 300,
+    fillTopInset: 6,
+    stripStep: 8,
+    fillStep: 8,
+    stripDesktop: { file: './ground/meadow-strip.webp', width: 1024, height: 128 },
+    stripMobile: { file: './ground/meadow-strip-mobile.webp', width: 512, height: 64 },
+    fillDesktop: { file: './ground/meadow-fill.webp', size: 512 },
+    fillMobile: { file: './ground/meadow-fill-mobile.webp', size: 256 },
+  },
+  {
+    id: 'shelf',
+    fillX0: 19660,
+    fillX1: 25660,
+    fillFadeWest: 180,
+    fillFadeEast: 180,
+    stripX0: 19740,
+    stripX1: 25600,
+    stripFadeWest: 150,
+    stripFadeEast: 160,
+    stripAbove: 20,
+    stripDepth: 108,
+    stripTileWidth: 1024,
+    fillTileSize: 512,
+    fillBottom: WORLD_H + 300,
+    fillTopInset: 10,
+    stripStep: 8,
+    fillStep: 12,
+    stripDesktop: { file: './ground/shelf-strip.webp', width: 1024, height: 128 },
+    stripMobile: { file: './ground/shelf-strip-mobile.webp', width: 512, height: 64 },
+    fillDesktop: { file: './ground/shelf-fill.webp', size: 512 },
+    fillMobile: { file: './ground/shelf-fill-mobile.webp', size: 256 },
+  },
 ];
 
 export interface BiomeGroundTextures {
@@ -84,6 +136,7 @@ precision highp float;
 
 in vec2 aPosition;
 in vec2 aUV;
+in float aAlpha;
 
 uniform mat3 uProjectionMatrix;
 uniform mat3 uWorldTransformMatrix;
@@ -91,10 +144,12 @@ uniform mat3 uTransformMatrix;
 
 out vec2 vUV;
 out float vWorldX;
+out float vAlpha;
 
 void main() {
   vUV = aUV;
   vWorldX = aPosition.x;
+  vAlpha = aAlpha;
   vec3 pos = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0);
   gl_Position = vec4(pos.xy, 0.0, 1.0);
 }
@@ -105,6 +160,7 @@ precision highp float;
 
 in vec2 vUV;
 in float vWorldX;
+in float vAlpha;
 
 uniform sampler2D uTexture;
 uniform vec4 uColor;
@@ -115,7 +171,7 @@ out vec4 finalColor;
 void main() {
   float w = smoothstep(uEdge.x, uEdge.x + max(1.0, uEdge.y), vWorldX);
   float e = 1.0 - smoothstep(uEdge.z - max(1.0, uEdge.w), uEdge.z, vWorldX);
-  float edge = w * e;
+  float edge = w * e * vAlpha;
   vec4 tex = texture(uTexture, vUV);
   finalColor = tex * uColor * edge;
 }
@@ -135,21 +191,36 @@ function createEdgeFadeShader(texture: Texture, x0: number, fadeWest: number, x1
 
 const gy = (x: number) => groundY(Math.max(WORLD_X0, Math.min(WORLD_W, x)));
 
+/** Multiplicative cutout factor (1 outside stripGaps, smoothly 0 inside them). */
+function gapMask(spec: BiomeGroundSpec, x: number): number {
+  if (!spec.stripGaps) return 1;
+  let mask = 1;
+  for (const gap of spec.stripGaps) {
+    const f = Math.max(1, gap.fade);
+    const inGap = smooth((x - (gap.x0 - f)) / f) * (1 - smooth((x - gap.x1) / f));
+    mask *= 1 - inGap;
+  }
+  return mask;
+}
+
 /** Build a contour-following triangle-strip Mesh along groundY(x) (1 draw call). */
 export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture): Mesh<Geometry, Shader> {
-  const step = 10;
+  const step = spec.stripStep ?? 10;
   const spanW = spec.stripX1 - spec.stripX0;
   const spans = Math.ceil(spanW / step);
   const positions = new Float32Array((spans + 1) * 4);
   const uvs = new Float32Array((spans + 1) * 4);
+  const alphas = new Float32Array((spans + 1) * 2);
   const indices = new Uint32Array(spans * 6);
 
   for (let i = 0; i <= spans; i++) {
     const x = Math.min(spec.stripX1, spec.stripX0 + i * step);
     const y = gy(x);
     const u = (x - spec.stripX0) / spec.stripTileWidth;
+    const a = gapMask(spec, x);
     positions.set([x, y - spec.stripAbove, x, y + spec.stripDepth], i * 4);
     uvs.set([u, 0, u, 1], i * 4);
+    alphas.set([a, a], i * 2);
     if (i < spans) {
       const top = i * 2;
       indices.set([top, top + 2, top + 1, top + 2, top + 3, top + 1], i * 6);
@@ -160,6 +231,7 @@ export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture):
     attributes: {
       aPosition: positions,
       aUV: uvs,
+      aAlpha: alphas,
     },
     indexBuffer: indices,
   });
@@ -171,26 +243,29 @@ export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture):
 
 /** Build the tiled rock-fill Mesh below the biome contour (1 draw call). */
 export function createBiomeGroundFill(spec: BiomeGroundSpec, texture: Texture): Mesh<Geometry, Shader> {
-  const step = 16;
+  const step = spec.fillStep ?? 16;
   const spanW = spec.fillX1 - spec.fillX0;
   const spans = Math.ceil(spanW / step);
   const positions = new Float32Array((spans + 1) * 4);
   const uvs = new Float32Array((spans + 1) * 4);
+  const alphas = new Float32Array((spans + 1) * 2);
   const indices = new Uint32Array(spans * 6);
   const tile = spec.fillTileSize;
 
   for (let i = 0; i <= spans; i++) {
     const x = Math.min(spec.fillX1, spec.fillX0 + i * step);
-    // Inset the top edge slightly under the opaque coral strip across the plateau so
-    // the organic crust contour stands clean, returning to groundY(x) on the bare cliff faces.
+    // Inset the top edge slightly under the opaque painted strip across the plateau so
+    // the organic crust/grass contour stands clean, returning to groundY(x) on bare cliffs and crevices.
     const stripCov =
       smooth((x - spec.stripX0) / Math.max(1, spec.stripFadeWest)) *
-      (1 - smooth((x - (spec.stripX1 - spec.stripFadeEast)) / Math.max(1, spec.stripFadeEast)));
+      (1 - smooth((x - (spec.stripX1 - spec.stripFadeEast)) / Math.max(1, spec.stripFadeEast))) *
+      gapMask(spec, x);
     const topY = gy(x) + spec.fillTopInset * stripCov;
     const botY = spec.fillBottom;
     const u = x / tile;
     positions.set([x, topY, x, botY], i * 4);
     uvs.set([u, topY / tile, u, botY / tile], i * 4);
+    alphas.set([1, 1], i * 2);
     if (i < spans) {
       const top = i * 2;
       indices.set([top, top + 2, top + 1, top + 2, top + 3, top + 1], i * 6);
@@ -201,6 +276,7 @@ export function createBiomeGroundFill(spec: BiomeGroundSpec, texture: Texture): 
     attributes: {
       aPosition: positions,
       aUV: uvs,
+      aAlpha: alphas,
     },
     indexBuffer: indices,
   });

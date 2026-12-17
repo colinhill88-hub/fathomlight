@@ -1633,11 +1633,15 @@ async function boot(): Promise<void> {
     },
   };
   for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) FIND_INFO[k].y = caveFloor(KC_FINDS[k].x, KC_FINDS[k].from) - 24;
-  // P12h: keep Reef Top relays and dropped bags from the old flat plateau seated on the reshaped contour.
+  // P12h/P12i/P12j: keep relays and dropped bags on reshaped biome ground seated on the new contour.
+  const onReshapedGround = (x: number, y: number): boolean =>
+    (x >= 14750 && x <= 19350 && y < 600) ||
+    (x >= 6850 && x <= 8400) ||
+    (x >= 19820 && x <= 25520);
   for (const r of save.relays) {
-    if (r.x >= 14750 && r.x <= 19350 && r.y < 600) r.y = Math.round(groundY(r.x));
+    if (onReshapedGround(r.x, r.y)) r.y = Math.round(groundY(r.x));
   }
-  if (save.dropped && save.dropped.x >= 14750 && save.dropped.x <= 19350 && save.dropped.y < 600) {
+  if (save.dropped && onReshapedGround(save.dropped.x, save.dropped.y)) {
     save.dropped.y = Math.round(groundY(save.dropped.x) - 10);
   }
   scenery.setRelays(save.relays);
@@ -1701,12 +1705,12 @@ async function boot(): Promise<void> {
     // Lift the diver and the sub out if they were saved where the rock is now.
     for (let k = 0; k < 60 && isSolid(diver.x, diver.y); k++) diver.y -= 12;
     for (let k = 0; k < 60 && (isSolid(sub.x, sub.y) || isSolid(sub.x, sub.y + 40)); k++) sub.y -= 12;
-    // P12h: ensure full body clearance above reshaped Reef Top coral heads on load (strictly above the kelp caves).
-    if (diver.x >= 14750 && diver.x <= 19350 && diver.y < 600) {
+    // P12h/P12i/P12j: ensure full body clearance above reshaped biome contours on load (strictly above caves/chambers).
+    if (onReshapedGround(diver.x, diver.y)) {
       const safeY = Math.max(40, groundY(diver.x) - 36);
       if (diver.y > safeY) diver.y = safeY;
     }
-    if (save.sub && sub.x >= 14750 && sub.x <= 19350 && sub.y < 600) {
+    if (save.sub && onReshapedGround(sub.x, sub.y)) {
       const safeSubY = Math.max(50, groundY(sub.x) - 65);
       if (sub.y > safeSubY) sub.y = safeSubY;
     }

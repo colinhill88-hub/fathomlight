@@ -169,32 +169,56 @@ function groundPaint(g: Graphics, art: WorldArt, x0: number, x1: number): void {
   }
 }
 
-/** Sand for one slice of the world, from x0 to x1. */
-function drawGround(g: Graphics, detail: number, x0: number, x1: number, art?: WorldArt): void {
+/** Sand for one slice of the world, from x0 to x1. Optional `splits` route non-overlapping sub-ranges into separate Graphics (preserving the RNG stream). */
+function drawGround(
+  g: Graphics,
+  detail: number,
+  x0: number,
+  x1: number,
+  art?: WorldArt,
+  splits?: readonly { x0: number; x1: number; into: Graphics }[],
+): void {
   const step = 10;
-  g.moveTo(x0 - 2, WORLD_H + 300);
-  for (let x = x0 - 2; x <= x1 + 2; x += step) g.lineTo(x, gy(x));
-  g.lineTo(x1 + 2, gy(x1 + 2)).lineTo(x1 + 2, WORLD_H + 300).closePath().fill({ color: PAL.sand });
-
-  for (let x = x0; x < x1; x += 14) {
-    const t = siltAt(x + 7);
-    if (t < 0.02) continue;
-    g.poly([x, gy(x), x + 14.5, gy(x + 14.5), x + 14.5, WORLD_H + 300, x, WORLD_H + 300]).fill({ color: PAL.silt, alpha: t * 0.75 });
+  const activeSplit = splits?.find((s) => x1 > s.x0 && x0 < s.x1);
+  const spans: [Graphics, number, number, number, number][] = [];
+  if (!activeSplit) {
+    spans.push([g, x0, x1, 2, 2]);
+  } else {
+    if (x0 < activeSplit.x0) spans.push([g, x0, Math.min(x1, activeSplit.x0), 2, 0]);
+    const mid0 = Math.max(x0, activeSplit.x0);
+    const mid1 = Math.min(x1, activeSplit.x1);
+    if (mid1 > mid0) spans.push([activeSplit.into, mid0, mid1, mid0 === x0 ? 2 : 1, mid1 === x1 ? 2 : 1]);
+    if (x1 > activeSplit.x1) spans.push([g, Math.max(x0, activeSplit.x1), x1, 0, 2]);
   }
-  if (art) groundPaint(g, art, x0 - 2, x1 + 2);
 
+  for (const [dst, a, b, padL, padR] of spans) {
+    dst.moveTo(a - padL, WORLD_H + 300);
+    for (let x = a - padL; x <= b + padR; x += step) dst.lineTo(x, gy(x));
+    dst.lineTo(b + padR, gy(b + padR)).lineTo(b + padR, WORLD_H + 300).closePath().fill({ color: PAL.sand });
+
+    for (let x = a; x < b; x += 14) {
+      const xe = Math.min(b, x + 14.5);
+      const t = siltAt((x + xe) * 0.5);
+      if (t < 0.02) continue;
+      dst.poly([x, gy(x), xe, gy(xe), xe, WORLD_H + 300, x, WORLD_H + 300]).fill({ color: PAL.silt, alpha: t * 0.75 });
+    }
+    if (art) groundPaint(dst, art, a - padL, b + padR);
+  }
+
+  const pickDst = (x: number) => (activeSplit && x >= activeSplit.x0 && x <= activeSplit.x1 ? activeSplit.into : g);
   const per = (x1 - x0) / 3600;
   const n = Math.round(900 * detail * per);
   for (let i = 0; i < n; i++) {
     const x = R(x0, x1);
     const y = gy(x) + Math.pow(rand(), 1.6) * 160 + 6;
-    dab(g, x, y, R(10, 36), R(3, 8), rand() < 0.45 ? PAL.sandLight : PAL.sandShade, R(0.18, 0.35));
+    dab(pickDst(x), x, y, R(10, 36), R(3, 8), rand() < 0.45 ? PAL.sandLight : PAL.sandShade, R(0.18, 0.35));
   }
   for (let i = 0; i < 260 * detail * per; i++) {
     const x = R(x0, x1);
     const y = gy(x) + R(8, 70);
     const w = R(8, 22);
-    g.moveTo(x - w, y)
+    pickDst(x)
+      .moveTo(x - w, y)
       .quadraticCurveTo(x, y - R(2, 4), x + w, y)
       .stroke({ color: PAL.sandShade, alpha: R(0.25, 0.5), width: R(1, 2) });
   }
@@ -202,13 +226,16 @@ function drawGround(g: Graphics, detail: number, x0: number, x1: number, art?: W
     const x = R(x0, x1);
     const y = gy(x) + R(3, 50);
     const r = R(1.5, 5);
-    g.ellipse(x, y, r * 1.3, r).fill({ color: rand() < 0.5 ? 0x8b8573 : 0x5c5a50, alpha: 0.8 });
-    g.ellipse(x - r * 0.3, y - r * 0.4, r * 0.5, r * 0.3).fill({ color: 0xffffff, alpha: 0.18 });
+    const dst = pickDst(x);
+    dst.ellipse(x, y, r * 1.3, r).fill({ color: rand() < 0.5 ? 0x8b8573 : 0x5c5a50, alpha: 0.8 });
+    dst.ellipse(x - r * 0.3, y - r * 0.4, r * 0.5, r * 0.3).fill({ color: 0xffffff, alpha: 0.18 });
   }
   // Soft darker band lower down, like the concept art's shaded sand.
-  g.moveTo(x0 - 2, WORLD_H + 300);
-  for (let x = x0 - 2; x <= x1 + 2; x += 30) g.lineTo(x, gy(x) + 70 + Math.sin(x * 0.01) * 14);
-  g.lineTo(x1 + 2, gy(x1 + 2) + 70).lineTo(x1 + 2, WORLD_H + 300).closePath().fill({ color: PAL.sandShade, alpha: 0.35 });
+  for (const [dst, a, b, padL, padR] of spans) {
+    dst.moveTo(a - padL, WORLD_H + 300);
+    for (let x = a - padL; x <= b + padR; x += 30) dst.lineTo(x, gy(x) + 70 + Math.sin(x * 0.01) * 14);
+    dst.lineTo(b + padR, gy(b + padR) + 70).lineTo(b + padR, WORLD_H + 300).closePath().fill({ color: PAL.sandShade, alpha: 0.35 });
+  }
 }
 
 function inside(x: number, y: number, poly: [number, number][]): boolean {
@@ -510,12 +537,13 @@ function drawFan(g: Graphics | undefined, x: number, y: number, color: number, s
   if (g && tex) addReefSprite(g, tex, x, y + 2, 64 * size);
 }
 
-function addReefSprite(layer: Container, texture: Texture, x: number, y: number, size: number): void {
+function addReefSprite(layer: Container, texture: Texture, x: number, y: number, size: number): Sprite {
   const sprite = new Sprite(texture);
   sprite.anchor.set(0.5, 0.9);
   sprite.position.set(x, y);
   sprite.width = sprite.height = size;
   layer.addChild(sprite);
+  return sprite;
 }
 
 function rivetsRow(g: Graphics, x: number, y: number, n: number, gap: number): void {
@@ -1005,11 +1033,18 @@ export class Scenery {
     const nSlices = Math.ceil(WORLD_W / SLICE);
     const decor: Graphics[] = [];
     const groundSlices: Slice[] = [];
+    // P12i/P12j: isolate Seagrass Meadow & Wreck Shelf procedural sand/silt & dab scatter into dedicated
+    // fallback slices so loading their painted grounds removes every dab while keeping procedural fallback intact.
+    const meadowFallbackG = new Graphics();
+    const meadowSplit = { x0: 6860, x1: 8390, into: meadowFallbackG };
+    const shelfFallbackG = new Graphics();
+    const shelfSplit = { x0: 19840, x1: 25480, into: shelfFallbackG };
+    const groundSplits = [meadowSplit, shelfSplit];
     for (let i = 0; i < nSlices; i++) {
       const x0 = i * SLICE;
       const x1 = Math.min(WORLD_W, x0 + SLICE);
       const g = new Graphics();
-      drawGround(g, detail, i === 0 ? -60 : x0, i === nSlices - 1 ? WORLD_W + 60 : x1, this.art);
+      drawGround(g, detail, i === 0 ? -60 : x0, i === nSlices - 1 ? WORLD_W + 60 : x1, this.art, groundSplits);
       groundLayer.addChild(g);
       const gs: Slice = { obj: g, x0: x0 - 80, x1: x1 + 80 };
       this.slices.push(gs);
@@ -1019,6 +1054,10 @@ export class Scenery {
       decor.push(d);
       this.slices.push({ obj: d, x0: x0 - 160, x1: x1 + 160 });
     }
+    groundLayer.addChild(meadowFallbackG, shelfFallbackG);
+    const meadowFallbackSlice: Slice = { obj: meadowFallbackG, x0: meadowSplit.x0 - 80, x1: meadowSplit.x1 + 80 };
+    const shelfFallbackSlice: Slice = { obj: shelfFallbackG, x0: shelfSplit.x0 - 80, x1: shelfSplit.x1 + 80 };
+    this.slices.push(meadowFallbackSlice, shelfFallbackSlice);
     const decorAt = (x: number) => decor[Math.max(0, Math.min(nSlices - 1, Math.floor(x / SLICE)))];
 
     const rock = (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite, before?: Container): Slice => {
@@ -1063,6 +1102,9 @@ export class Scenery {
         paintRock(g, pts, () => y - r * 0.7, 0.4);
       }
     });
+    // P12i: mount the Seagrass Meadow painted fill above both flanking cliff rocks so it feathers smoothly
+    // into them, while staying below drawCave so the east cliff cave mouth remains crisp on top.
+    this.registerBiomeGroundSlot('meadow', groundLayer, meadowFallbackSlice, groundSlices);
     rock(CAVE.x0 - 60, CAVE.x1, (g) => {
       this.caveDark = this.over.addChild(new Graphics()) as Graphics;
       drawCave(g, this.caveDark, this.art?.materials.grotto);
@@ -1393,7 +1435,7 @@ export class Scenery {
     rand = mulberry32(WORLD_SEED ^ 0xf0e57);
     this.buildForest(renderer, detail, rock, addKelp, kelpBack, kelpFront, decorLayer, groundLayer, groundSlices, forestOutcrop);
     this.buildKelpCaves(detail, rock, decorLayer);
-    this.buildShelf(detail, rock, decorLayer, living);
+    this.buildShelf(detail, rock, decorLayer, groundLayer, shelfFallbackSlice, groundSlices, living);
     this.addPaintedLife(decorLayer, detail);
     if (seabed) {
       const strip = groundLayer.addChild(createShallowsSeabed(seabed));
@@ -1461,7 +1503,7 @@ export class Scenery {
     for (const child of slot.stripSlot.removeChildren()) child.destroy();
   }
 
-  private registerBiomeGroundSlot(id: BiomeGroundId, groundLayer: Container, rockFallback: Slice, groundSlices: Slice[]): void {
+  private registerBiomeGroundSlot(id: BiomeGroundId, groundLayer: Container, rockFallback: Slice | readonly Slice[], groundSlices: Slice[]): void {
     const spec = BIOME_GROUNDS.find((b) => b.id === id);
     if (!spec) return;
     const fillSlot = new Container({ label: `biomeGroundFillSlot:${id}` });
@@ -1472,7 +1514,8 @@ export class Scenery {
     const innerX0 = spec.fillX0 + spec.fillFadeWest;
     const innerX1 = spec.fillX1 - spec.fillFadeEast;
     const enclosed = groundSlices.filter((s) => s.x0 + 80 >= innerX0 && s.x1 - 80 <= innerX1);
-    this.biomeSlots.set(id, { spec, fillSlot, stripSlot, fallbacks: [rockFallback, ...enclosed] });
+    const baseFallbacks = Array.isArray(rockFallback) ? rockFallback : [rockFallback];
+    this.biomeSlots.set(id, { spec, fillSlot, stripSlot, fallbacks: [...baseFallbacks, ...enclosed] });
   }
 
   /**
@@ -2180,7 +2223,15 @@ export class Scenery {
   /** The grapple's target marker, drawn unlit so it shows in the dark. */
   private markG = new Graphics();
 
-  private buildShelf(detail: number, rock: (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite, before?: Container) => Slice, decorLayer: Container, living: boolean): void {
+  private buildShelf(
+    detail: number,
+    rock: (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite, before?: Container) => Slice,
+    decorLayer: Container,
+    groundLayer: Container,
+    shelfFallbackSlice: Slice,
+    groundSlices: Slice[],
+    living: boolean,
+  ): void {
     // The shelf edge: rock from the east lip down to the shelf floor. Placed below the Reef Top
     // painted fill slot so the Reef Top rock & strip feather smoothly over the lip with no vertical seam.
     const reefFillSlot = this.biomeSlots.get('reeftop')?.fillSlot;
@@ -2190,12 +2241,16 @@ export class Scenery {
       pts.push([19950, gy(19950) + 60], [19800, WORLD_H + 300], [19240, WORLD_H + 300]);
       paintRock(g, pts, (x) => (x >= 19240 && x <= 19950 ? gy(x) : NaN), detail * 0.7, undefined, this.art?.materials.silt);
     }, undefined, reefFillSlot);
+    const shelfRockFallbacks: Slice[] = [];
     for (const [x0, x1, th] of [
       [20450, 20800, 70],
       [23500, 23850, 60],
       [24850, 25100, 50],
     ] as const)
-      rock(x0, x1, (g) => rockPatch(g, x0, x1, th, detail, this.art?.materials.silt));
+      shelfRockFallbacks.push(rock(x0, x1, (g) => rockPatch(g, x0, x1, th, detail, this.art?.materials.silt)));
+    // P12j: mount the Wreck Shelf painted fill above the shelf-edge rock foot so it feathers smoothly
+    // at both ends, suppressing procedural dab scatter and rockPatch fallbacks while loaded.
+    this.registerBiomeGroundSlot('shelf', groundLayer, [shelfFallbackSlice, ...shelfRockFallbacks], groundSlices);
     // (Milestone 10: the old east wall is now the trench's rim, drawn by TrenchScenery.)
 
     const decor = new Graphics();
@@ -2212,7 +2267,11 @@ export class Scenery {
       this.slices.push({ obj: fragments, x0: 19800, x1: 27080 });
       for (const [i, x] of [20010, 20340, 20680, 20970, 21650, 22130, 22490, 23420, 23890, 24690, 25110, 26920].entries()) {
         const texture = this.art.debris[i % 4];
-        if (texture && Math.abs(gy(x + 28) - gy(x - 28)) < 25) addReefSprite(fragments, texture, x, gy(x) + 2, 105 + (i % 4) * 23);
+        const slope = gy(x + 28) - gy(x - 28);
+        if (texture && Math.abs(slope) < 25) {
+          const sp = addReefSprite(fragments, texture, x, gy(x) + 6, 105 + (i % 4) * 23);
+          sp.rotation = Math.max(-0.22, Math.min(0.22, Math.atan2(slope, 56)));
+        }
       }
     }
 
