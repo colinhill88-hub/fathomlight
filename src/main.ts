@@ -26,6 +26,7 @@ import { Backdrop } from './scene/backdrop';
 import { MarineSnow, SnowLight } from './scene/particles';
 import { ZoneBackdrop } from './scene/zonebackdrop';
 import { loadShallowsArt, loadShallowsFrontKelp, loadShallowsKelp, loadShallowsSeabed, ShallowsBackdrop } from './art/shallows';
+import { BiomeGroundLoader } from './art/biomeGround';
 import { Backdrop3D } from './scene/backdrop3d';
 import { Terrain3D } from './scene/terrain3d';
 import { loadPaintedDiver } from './art/paintedDiver';
@@ -517,6 +518,12 @@ async function boot(): Promise<void> {
   const fullScenery = ['on', '1'].includes(urlq.get('scenery3d') ?? '');
   const backdrop3d = fullScenery || !shallowsArt ? Backdrop3D.create() : null;
   let scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases, frontKelp);
+  const biomeGrounds = new BiomeGroundLoader(
+    useShallowsArt && visualMode('terrain'),
+    fidelity,
+    (id, textures) => scenery.setBiomeGround(id, textures),
+    (id) => scenery.clearBiomeGround(id),
+  );
   // Earth's terrain in 3D (Colin, Dec 4, 2026): in place of the painted ground, lit by the 2D lighting.
   const terrain3d = fullScenery || !shallowsSeabed || ['on', '1'].includes(urlq.get('terrain3d') ?? '')
     ? Terrain3D.create() : null;
@@ -1626,6 +1633,13 @@ async function boot(): Promise<void> {
     },
   };
   for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) FIND_INFO[k].y = caveFloor(KC_FINDS[k].x, KC_FINDS[k].from) - 24;
+  // P12h: keep Reef Top relays and dropped bags from the old flat plateau seated on the reshaped contour.
+  for (const r of save.relays) {
+    if (r.x >= 14750 && r.x <= 19350 && r.y < 600) r.y = Math.round(groundY(r.x));
+  }
+  if (save.dropped && save.dropped.x >= 14750 && save.dropped.x <= 19350 && save.dropped.y < 600) {
+    save.dropped.y = Math.round(groundY(save.dropped.x) - 10);
+  }
   scenery.setRelays(save.relays);
 
   /*
@@ -1687,6 +1701,15 @@ async function boot(): Promise<void> {
     // Lift the diver and the sub out if they were saved where the rock is now.
     for (let k = 0; k < 60 && isSolid(diver.x, diver.y); k++) diver.y -= 12;
     for (let k = 0; k < 60 && (isSolid(sub.x, sub.y) || isSolid(sub.x, sub.y + 40)); k++) sub.y -= 12;
+    // P12h: ensure full body clearance above reshaped Reef Top coral heads on load (strictly above the kelp caves).
+    if (diver.x >= 14750 && diver.x <= 19350 && diver.y < 600) {
+      const safeY = Math.max(40, groundY(diver.x) - 36);
+      if (diver.y > safeY) diver.y = safeY;
+    }
+    if (save.sub && sub.x >= 14750 && sub.x <= 19350 && sub.y < 600) {
+      const safeSubY = Math.max(50, groundY(sub.x) - 65);
+      if (sub.y > safeSubY) sub.y = safeSubY;
+    }
     // The old far basin is solid wall now: anyone still inside it goes back to the buoy.
     if (isSolid(diver.x, diver.y)) {
       diver.x = SPAWN.x;
@@ -2246,6 +2269,7 @@ async function boot(): Promise<void> {
       if (terrain3d) scenery.view.removeChild(terrain3d.view);
       destroyTree(scenery.view);
       scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases, frontKelp);
+      biomeGrounds.syncLoaded();
       if (terrain3d) scenery.useTerrain3d(terrain3d.view);
       builtDetail = preset.detail;
       populate();
@@ -5371,6 +5395,7 @@ async function boot(): Promise<void> {
       }
       lighting.setHeroClarity(diver.x, diver.y, 76, waterExp && !aboard && !interior.active && !onEuropa);
     }
+    if (!onEuropa && !interior.active) biomeGrounds.update(camX, camX + viewW, dt);
     scenery.update(time, diver.x, diver.y, diver.vx, camX, camX + viewW, motion, dt, diver.vy);
     const storedNow = MATERIALS_LIST.reduce((a, k) => a + save.stored[k], 0);
     const cap = storageCapacity(layout);
@@ -5530,7 +5555,7 @@ async function boot(): Promise<void> {
     frontCam.alpha *= 1 - shallowsCover;
     zoneBackdrop.view.visible = fx.zones;
     zoneBackdrop.view.alpha = preset.zoneAlpha;
-    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion, shallowsCover) : 0;
+    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion) : 0;
     // Fade the repeating ridge and arch silhouettes out beneath the painted Shallows.
     backdrop.view.alpha = (1 - shallowsCover) * (1 - zoneCover * 0.58);
     // Where the 3D backdrop covers, the 2D layers behind the playfield step aside.

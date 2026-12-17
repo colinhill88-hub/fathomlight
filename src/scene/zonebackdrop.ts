@@ -80,8 +80,8 @@ const landscapes: Landscape[] = [
   // The reef top between the forest and the wreck shelf had no painting (only the flat code ridges):
   // the meadow's slopes stand in until a painting made for it arrives (Nov 28, 2026).
   { asset: 'meadow', x: [14600, 20000], y: [-450, 1500], center: [17200, 500], width: 3450, depth: 0.32, opacity: 0.74, until: 'reeftop' },
-  // Its own painting (prompt: docs/art/prompts/earth-polish.md, 2).
-  { asset: 'reeftop', x: [14600, 20000], y: [-450, 1500], center: [17200, 180], width: 3050, depth: 0.32, opacity: 0.84 },
+  // Its own painting (P12f Reef Top plateau; replaces the Nov 28, 2026 earth-polish plate).
+  { asset: 'reeftop', x: [14600, 20000], y: [-450, 560], center: [17200, 860], width: 1400, depth: 0.18, opacity: 0.74 },
   { asset: 'shelf', x: [18500, 25700], y: [380, 1980], center: [21600, 1360], width: 2900, depth: 0.32, opacity: 0.78 },
   { asset: 'shelf-east', x: [23900, 28900], y: [460, 2140], center: [26500, 1200], width: 2620, depth: 0.36, opacity: 0.74 },
   { asset: 'trench', x: [26100, 31500], y: [1480, 5260], center: [29000, 3350], width: 3240, depth: 0.36, opacity: 0.78 },
@@ -197,41 +197,12 @@ interface MidSchool {
   dir: number;
 }
 
-function drawMidCoral(g: Graphics, cx: number, base: number, w: number, h: number, rand: () => number): void {
-  // Branching coral fan silhouette
-  const branches = 4 + Math.floor(rand() * 3);
-  for (let i = 0; i < branches; i++) {
-    const t = branches === 1 ? 0 : (i / (branches - 1)) * 2 - 1;
-    const tx = cx + t * w * 0.55;
-    const ty = base - h * (0.65 + (1 - Math.abs(t)) * 0.35);
-    const bw = 6 + (1 - Math.abs(t)) * 5;
-    g.moveTo(cx - bw * 0.6, base)
-      .quadraticCurveTo(cx + t * w * 0.22, base - h * 0.45, tx, ty)
-      .quadraticCurveTo(cx + t * w * 0.22 + bw, base - h * 0.45, cx + bw * 0.6, base)
-      .closePath()
-      .fill({ color: 0xffffff });
-  }
-}
-
-function drawMidStructure(g: Graphics, cx: number, base: number, w: number, h: number): void {
-  // Weathered abandoned survey pilings & cross-braced frame
-  const legs = 3;
-  for (let i = 0; i < legs; i++) {
-    const x = cx - w * 0.45 + (i / (legs - 1)) * w * 0.9;
-    g.rect(x - 4, base - h, 8, h + 16).fill({ color: 0xffffff });
-  }
-  g.rect(cx - w * 0.5, base - h * 0.85, w, 9).fill({ color: 0xffffff });
-  g.moveTo(cx - w * 0.45, base - h * 0.82).lineTo(cx, base - h * 0.25).stroke({ color: 0xffffff, width: 5 });
-  g.moveTo(cx + w * 0.45, base - h * 0.82).lineTo(cx, base - h * 0.25).stroke({ color: 0xffffff, width: 5 });
-}
-
 export class ZoneBackdrop {
   readonly view = new Container();
   private zones: Zone[] = [];
   private landscapes: { placement: Landscape; sprite: Sprite }[] = [];
   private landscapeView?: Container;
   private waterline?: Graphics;
-  private midDecor?: Container;
   private midFishLayer?: Container;
   private midSchools: MidSchool[] = [];
 
@@ -244,7 +215,6 @@ export class ZoneBackdrop {
     this.midSchools = [];
     this.landscapeView = undefined;
     this.waterline = undefined;
-    this.midDecor = undefined;
     this.midFishLayer = undefined;
     for (const placement of landscapes) {
       const texture = this.art?.plates[placement.asset];
@@ -300,39 +270,9 @@ export class ZoneBackdrop {
     });
     if (this.shelfMidground) addPlate(shelf, this.shelfMidground, shelfPlacement);
 
-    // Layer 2 Mid-ground silhouette accents (0.46x): coral formations, rock arches, abandoned structures & distant swimming fish!
-    const midRand = mulberry32(9182);
-    const midDecor = new Container();
-    const midG = new Graphics();
-    for (let wx = -2600; wx < 25800; wx += 480 + midRand() * 540) {
-      const base = groundY(wx) + 34;
-      const mx = wx * 0.46;
-      const my = REF_DEPTH + (base - REF_DEPTH) * 0.46;
-      const roll = midRand();
-      // Keep procedural vector arches/scaffolding clear of the painted adjacent Shallows stretch
-      // while consuming the same RNG values so all other zones stay identical.
-      const skipPaintedShallows = this.paintedShallows && wx >= 2800 && wx <= 4900;
-      if (wx > WRECK_SHELF.x0 - 400 || roll > 0.78) {
-        const sw = 90 + midRand() * 85;
-        const sh = 85 + midRand() * 95;
-        if (!skipPaintedShallows) drawMidStructure(midG, mx, my, sw, sh);
-      } else if (roll < 0.48) {
-        const cw = 85 + midRand() * 90;
-        const ch = 75 + midRand() * 85;
-        if (!skipPaintedShallows) drawMidCoral(midG, mx, my, cw, ch, midRand);
-        else midRand(); // One branch-count draw in drawMidCoral.
-      } else {
-        const aw = 180 + midRand() * 140;
-        const ah = 125 + midRand() * 110;
-        if (!skipPaintedShallows) arch(midG, mx, my, aw, ah);
-      }
-    }
-    midDecor.addChild(midG);
-    midDecor.alpha = 0.24;
-    this.view.addChild(midDecor);
-    this.midDecor = midDecor;
-
-    // Distant swimming fish schools gliding calmly across Layer 2 (0.42x parallax)
+    // Distant swimming fish schools gliding calmly across Layer 2 (0.42x parallax).
+    // Seed 0x5936147a matches mulberry32(9182) after the 172 removed midDecor draws so schools stay identical.
+    const midRand = mulberry32(0x5936147a);
     const fishLayer = new Container();
     for (let i = 0; i < 18; i++) {
       const wx = -2200 + i * 1550 + midRand() * 700;
@@ -369,7 +309,7 @@ export class ZoneBackdrop {
   }
 
   /** Camera centre in world units, zoom = CSS px per world unit. Returns painted landscape coverage (0..1). */
-  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, time = 0, surfaceMotion?: SurfaceMotion, shallowsCover = 0): number {
+  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, time = 0, surfaceMotion?: SurfaceMotion): number {
     const ox = camCX * PARALLAX;
     const oy = REF_DEPTH + (camCY - REF_DEPTH) * PARALLAX;
     const fog = waterColor(camCY + 80);
@@ -447,15 +387,6 @@ export class ZoneBackdrop {
       } else {
         g.alpha = 0.62;
       }
-    }
-    if (this.midDecor) {
-      const mox = camCX * 0.46;
-      const moy = REF_DEPTH + (camCY - REF_DEPTH) * 0.46;
-      this.midDecor.alpha = 0.24 * (1 - shallowsCover);
-      this.midDecor.scale.set(zoom);
-      this.midDecor.position.set(cssW / 2 - mox * zoom, cssH / 2 - moy * zoom);
-      const mc: [number, number, number] = [fog[0] * 0.62, fog[1] * 0.68, fog[2] * 0.74];
-      (this.midDecor.children[0] as Graphics).tint = toHex(mc);
     }
     if (this.midFishLayer) {
       const fox = camCX * 0.42;

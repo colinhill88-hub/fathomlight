@@ -1,4 +1,5 @@
 import type { SaveData } from './state';
+import { groundY } from '../world/terrain';
 
 /**
  * Dungeon climaxes and shortcut exits for Fathomlight's three major Earth sites:
@@ -17,7 +18,7 @@ import type { SaveData } from './state';
 /** World positions for the Kelp Caves Outflow Sluice (bottom in KC.cache, top on the plateau west of the Race). */
 export const KC_FLUME = {
   valve: { x: 19045, y: 1625 },
-  top: { x: 18860, y: 195 },
+  top: { x: 18860, y: Math.round(groundY(18860) - 65) },
   rideSeconds: 2.1,
 } as const;
 
