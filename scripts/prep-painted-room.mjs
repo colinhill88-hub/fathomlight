@@ -59,6 +59,62 @@ const ROOMS = {
     windows: [[555, 305, 32], [1216, 305, 32]],
     points: { ceilingLamp: [910, 185], leftLamp: [772, 285], rightLamp: [1015, 283], windowLeft: [555, 305], windowRight: [1216, 305], spark: [900, 412] },
   },
+  press: {
+    cells: 2,
+    hull: [73, 1740],
+    walk: 566,
+    rise: 2.6,
+    outline: [
+      'M200 65 L1610 65 C1688 68 1736 125 1737 205 L1737 535 C1737 590 1700 615 1645 615'
+      + ' L170 615 C112 615 76 590 76 535 L76 205 C78 122 128 68 200 65 Z',
+      'M74 275 Q52 278 47 310 Q43 350 47 395 Q55 425 74 428 Z',
+      'M1739 273 Q1760 276 1762 310 Q1764 360 1755 400 Q1750 424 1739 425 Z',
+    ],
+    windows: [[479, 297, 29], [1207, 297, 29]],
+    /** What the game moves is painted out (from a plain patch of the same painting) and kept beside it. */
+    fills: [
+      // The ram, between its two cylinders, and the finished stack in the rack.
+      { to: [676, 338, 289, 60], from: [676, 401, 289, 27], feather: 4 },
+      { to: [1310, 305, 267, 200], from: [1316, 244, 124, 62], feather: 14 },
+    ],
+    parts: {
+      ram: [[676, 339], [964, 339], [964, 397], [676, 397]],
+      plate: [[1311, 319], [1486, 318], [1571, 339], [1571, 355], [1350, 355], [1311, 335]],
+    },
+    points: { leftLamp: [343, 232], rightLamp: [1214, 232], windowLeft: [479, 297], windowRight: [1207, 297], rodLeft: [716, 339], rodRight: [924, 339], anvil: [820, 437], rack: [1311, 505] },
+  },
+  farm: {
+    cells: 2,
+    hull: [78, 1713],
+    walk: 583,
+    rise: 2.7,
+    outline: [
+      'M200 62 L1595 62 C1668 65 1710 122 1710 205 L1710 550 C1710 606 1674 634 1620 634'
+      + ' L170 634 C116 634 81 606 81 550 L81 205 C84 122 125 65 200 62 Z',
+      'M79 285 Q56 288 51 320 Q48 360 52 400 Q58 426 79 428 Z',
+      'M1712 283 Q1732 286 1737 320 Q1740 360 1736 400 Q1732 425 1712 427 Z',
+    ],
+    windows: [[294, 218, 30], [1489, 218, 30]],
+    fills: [{ to: [1473, 429, 88, 28], from: [1474, 411, 86, 16] }],
+    parts: { harvest: [[1476, 440], [1497, 435], [1512, 431], [1529, 434], [1546, 439], [1560, 455], [1480, 456]] },
+    points: { lamp1: [498, 205], lamp2: [899, 205], lamp3: [1257, 205], windowLeft: [294, 218], windowRight: [1489, 218], progress: [208, 418], tray: [1518, 456] },
+  },
+  revive: {
+    cells: 2,
+    hull: [83, 1705],
+    walk: 582,
+    rise: 2.72,
+    outline: [
+      'M205 64 L1588 64 C1660 67 1702 124 1702 205 L1702 550 C1702 606 1668 634 1614 634'
+      + ' L173 634 C119 634 86 606 86 550 L86 205 C88 124 130 67 205 64 Z',
+      'M84 285 Q62 288 57 320 Q53 360 57 400 Q63 428 84 430 Z',
+      'M1704 283 Q1724 286 1729 320 Q1733 360 1729 400 Q1724 428 1704 430 Z',
+    ],
+    windows: [[375, 218, 28], [1481, 218, 28]],
+    /** The painted glow on the water, taken down so the live rings and motes read: [x, y, rx, ry]. */
+    soften: [900, 368, 370, 72],
+    points: { leftLamp: [620, 190], midLamp: [902, 190], rightLamp: [1137, 190], windowLeft: [375, 218], windowRight: [1481, 218], water: [897, 374] },
+  },
 };
 
 /** Output pixels per room unit (phones take two thirds of this: src/interior/roomArt.ts). */
@@ -84,12 +140,57 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   const xs = nums.filter((_, i) => i % 2 === 0), ys = nums.filter((_, i) => i % 2 === 1);
   const left = Math.floor(ux(Math.min(...xs))), top = Math.floor(uy(Math.min(...ys)));
   const width = Math.ceil(ux(Math.max(...xs))) - left, height = Math.ceil(uy(Math.max(...ys))) - top;
-  const c = Object.assign(document.createElement('canvas'), { width: width * DENSITY, height: height * DENSITY });
+  // Parts go in a strip under the painting: the game draws them as live pieces of the same texture.
+  const parts = {};
+  let atlasX = 0, strip = 0;
+  for (const [name, poly] of Object.entries(spec.parts ?? {})) {
+    const px = poly.map((p) => p[0]), py = poly.map((p) => p[1]);
+    const x = ux(Math.min(...px)), y = uy(Math.min(...py));
+    const w = Math.ceil(ux(Math.max(...px)) - x), h = Math.ceil(uy(Math.max(...py)) - y);
+    parts[name] = { x: Math.round(x), y: Math.round(y), w, h, ax: atlasX, ay: height + 4, poly, mx: Math.min(...px), my: Math.min(...py) };
+    atlasX += w + 4;
+    strip = Math.max(strip, h + 4);
+  }
+  const c = Object.assign(document.createElement('canvas'), { width: width * DENSITY, height: (height + strip) * DENSITY });
   const g = c.getContext('2d');
+  const master = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+  const mg = master.getContext('2d');
+  mg.drawImage(img, 0, 0);
+  for (const { to, from, feather = 0 } of spec.fills ?? []) {
+    const [x, y, w, h] = to;
+    const patch = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const pg = patch.getContext('2d');
+    pg.drawImage(img, ...from, 0, 0, w, h);
+    if (feather) {
+      // Fade the top edge into the wall around it.
+      pg.globalCompositeOperation = 'destination-in';
+      const fade = pg.createLinearGradient(0, 0, 0, feather);
+      fade.addColorStop(0, 'rgba(0,0,0,0)');
+      fade.addColorStop(1, '#000');
+      pg.fillStyle = fade;
+      pg.fillRect(0, 0, w, h);
+    }
+    mg.drawImage(patch, x, y);
+  }
+  if (spec.soften) {
+    const [x, y, rx, ry] = spec.soften;
+    mg.save();
+    mg.translate(x, y);
+    mg.scale(1, ry / rx);
+    mg.globalCompositeOperation = 'multiply';
+    const dim = mg.createRadialGradient(0, 0, rx * 0.45, 0, 0, rx);
+    dim.addColorStop(0, 'rgba(128,160,150,0.85)');
+    dim.addColorStop(1, 'rgba(128,160,150,0)');
+    mg.fillStyle = dim;
+    mg.beginPath();
+    mg.arc(0, 0, rx, 0, Math.PI * 2);
+    mg.fill();
+    mg.restore();
+  }
   g.imageSmoothingQuality = 'high';
   g.setTransform(kx * DENSITY, 0, 0, ky * DENSITY, (ux(0) - left) * DENSITY, (uy(0) - top) * DENSITY);
   const path = new Path2D(spec.outline.join(' '));
-  g.fillStyle = g.createPattern(img, 'no-repeat');
+  g.fillStyle = g.createPattern(master, 'no-repeat');
   g.fill(path); // filled, not clipped, so the edge is anti-aliased
   g.globalCompositeOperation = 'destination-out';
   for (const [x, y, r] of spec.windows) {
@@ -101,6 +202,14 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
     g.arc(x, y, r, 0, Math.PI * 2);
     g.fill();
   }
+  g.globalCompositeOperation = 'source-over';
+  for (const p of Object.values(parts)) {
+    g.setTransform(kx * DENSITY, 0, 0, ky * DENSITY, (p.ax - ux(p.mx) + ux(0)) * DENSITY, (p.ay - uy(p.my) + uy(0)) * DENSITY);
+    g.fillStyle = g.createPattern(img, 'no-repeat');
+    g.fill(new Path2D(`M${p.poly.map((q) => q.join(' ')).join(' L')} Z`));
+    delete p.poly; delete p.mx; delete p.my;
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
   const points = Object.fromEntries(Object.entries(spec.points).map(([k, [x, y]]) => [k, [Math.round(ux(x)), Math.round(uy(y))]]));
   // Review sheet: on magenta, which shows any stray painted sea or a hole that shouldn't be there.
   const s = Object.assign(document.createElement('canvas'), { width: c.width + 40, height: c.height + 40 });
@@ -108,7 +217,7 @@ async function cut(spec, url, DENSITY, CELL_W, FLOOR_Y) {
   sg.fillStyle = '#a0207a';
   sg.fillRect(0, 0, s.width, s.height);
   sg.drawImage(c, 20, 20);
-  return { webp: c.toDataURL('image/webp', 0.9), sheet: s.toDataURL('image/png'), size: [c.width, c.height], meta: { left, top, width, height }, points };
+  return { webp: c.toDataURL('image/webp', 0.9), sheet: s.toDataURL('image/png'), size: [c.width, c.height], meta: { left, top, width, height }, points, parts };
 }
 
 // A throwaway headless Chrome for its canvas.
@@ -140,6 +249,7 @@ try {
   console.log(`${name}.webp ${out.size.join('x')}, ${bytes.length} bytes`);
   console.log(`  ${name}: ${JSON.stringify(out.meta)}`);
   console.log(`  points ${JSON.stringify(out.points)}`);
+  if (Object.keys(out.parts).length) console.log(`  parts ${JSON.stringify(out.parts)}`);
   ws.close();
 } finally {
   proc.kill();

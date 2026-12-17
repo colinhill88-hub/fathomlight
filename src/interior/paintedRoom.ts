@@ -3,14 +3,17 @@ import { release, type RoomLayers } from './roomArt';
 import type { Light } from '../fx/lighting';
 
 /**
- * Painted one-story rooms (A5-03c: the Lab; A5-03d: the Filter pump and Workshop). One painting per kind, behind everything in the room:
+ * Painted one-story rooms (A5-03c: the Lab; A5-03d: the Filter pump and Workshop; A5-03e: the Plate
+ * press, Kelp farm and Revival pool). One painting per kind, behind everything in the room:
  * walls, equipment, floor and hull in one layer, its windows clear so the live ocean shows through.
  * Nothing in a one-story room passes in front of Kestrel, so there is no front layer. Render only:
  * tiles, ladders, doors and interaction spots are unchanged.
  *
  * `scripts/prep-painted-room.mjs` makes each image and prints these numbers, in room units from the
  * room's top left (a cell is 320 × 240, floor at 200). Paint outside the room's sides (port collars)
- * is drawn only on a side with no doorway.
+ * is drawn only on a side with no doorway. `parts` are pieces the game moves or shows (a ram, a plate,
+ * cut kelp), kept in a strip under the painting: x, y is where each sits in the room, ax, ay where it
+ * is in the image.
  */
 export const PAINTED_ROOMS = {
   lab: {
@@ -38,6 +41,33 @@ export const PAINTED_ROOMS = {
     /** Where the work on the bench is welded. */
     spark: [323, 141],
   },
+  press: {
+    cells: 2, left: -12, top: 7, width: 662, height: 212,
+    lamps: [[104, 72, 'bare'], [438, 72, 'bare']],
+    sea: [[156, 97], [435, 97]],
+    /** The two cylinders the ram hangs from, where their painted stubs end, and how far it drops to the anvil. */
+    rods: [247, 327], rodTop: 113, stroke: 15,
+    /** The top of the anvil. */
+    anvil: [287, 150],
+    /** The rack's shelf, and the step from one stacked plate to the next. */
+    rack: 177, plateStep: 8,
+    parts: { ram: { x: 232, y: 113, w: 111, h: 23, ax: 0, ay: 216 }, plate: { x: 475, y: 105, w: 100, h: 15, ax: 115, ay: 216 } },
+  },
+  farm: {
+    cells: 2, left: -12, top: 7, width: 663, height: 212,
+    lamps: [[164, 60, 'bare'], [321, 60, 'bare'], [462, 60, 'bare']],
+    sea: [[85, 65], [552, 65]],
+    /** The middle of the growth bar, under the seed console's screens. */
+    progress: [70, 139],
+    parts: { harvest: { x: 547, y: 144, w: 33, h: 10, ax: 0, ay: 216 } },
+  },
+  revive: {
+    cells: 2, left: -12, top: 9, width: 664, height: 211,
+    lamps: [[212, 56, 'bare'], [323, 56, 'bare'], [416, 56, 'bare']],
+    sea: [[115, 66], [552, 66]],
+    /** The middle of the pool's surface. */
+    water: [321, 124],
+  },
 } as const;
 export type PaintedKind = keyof typeof PAINTED_ROOMS;
 export const PAINTED_KINDS = Object.keys(PAINTED_ROOMS) as PaintedKind[];
@@ -46,11 +76,16 @@ const CELL_W = 320;
 /** As paintedDome.ts: held back a little under the lamps, and cooler and darker without power. */
 const POWERED = 0xd2ccc4;
 const UNPOWERED = 0x93a4bd;
+/** The tint of a painted room, for the pieces of it the level draws itself. */
+export const paintedTint = (powered: boolean): number => (powered ? POWERED : UNPOWERED);
+export interface Part { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly ax: number; readonly ay: number }
 
 /** The painted one-story rooms of one level. */
 export class PaintedShells {
   readonly view = new Container({ label: 'painted rooms, behind' });
   private readonly rooms: { id: number; sprites: Sprite[]; sea: Light[] }[] = [];
+  /** Every live piece handed out by `part`, to free with the rest. */
+  private readonly loose: Sprite[] = [];
   private readonly held: PaintedKind[] = [];
 
   /** `art` must have come from `acquire(kind)`, once per kind; `destroy` releases it. */
@@ -66,7 +101,7 @@ export class PaintedShells {
     const sprites: Sprite[] = [];
     // A slice of the painting between two room x's, as a frame of the shared texture.
     const slice = (x0: number, x1: number) => {
-      const frame = new Rectangle((x0 - spec.left) * px, 0, (x1 - x0) * px, source.pixelHeight);
+      const frame = new Rectangle((x0 - spec.left) * px, 0, (x1 - x0) * px, spec.height * px);
       const s = new Sprite(new Texture({ source, frame }));
       s.position.set(x + x0, y + spec.top);
       s.width = x1 - x0;
@@ -81,6 +116,18 @@ export class PaintedShells {
     this.rooms.push({ id, sprites, sea });
   }
 
+  /** One more copy of a painting's live piece, at its place in the room whose top left is x, y. */
+  part(kind: PaintedKind, art: RoomLayers, part: Part, x: number, y: number): Sprite {
+    const source = art.back.source;
+    const px = source.pixelWidth / PAINTED_ROOMS[kind].width;
+    const s = new Sprite(new Texture({ source, frame: new Rectangle(part.ax * px, part.ay * px, part.w * px, part.h * px) }));
+    s.position.set(x + part.x, y + part.y);
+    s.width = part.w;
+    s.height = part.h;
+    this.loose.push(s);
+    return this.view.addChild(s);
+  }
+
   update(powered: (id: number) => boolean): void {
     for (const r of this.rooms) {
       const tint = powered(r.id) ? POWERED : UNPOWERED;
@@ -93,7 +140,7 @@ export class PaintedShells {
   }
 
   destroy(): void {
-    for (const r of this.rooms) for (const s of r.sprites) {
+    for (const s of [...this.loose.splice(0), ...this.rooms.flatMap((r) => r.sprites)]) {
       const frame = s.texture;
       s.destroy();
       frame.destroy(false); // the frame only; the image is roomArt's

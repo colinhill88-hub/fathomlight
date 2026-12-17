@@ -34,6 +34,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-02c.1](#a5-02c-painted-exterior-connections) | Flush blocked caps and painted placement ghost | Claude | Accepted |
 | [A5-03c](#a5-03c-painted-laboratory) | Painted Earth Laboratory interior and one-story room workflow | Claude | Ready for review |
 | [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Ready for review |
+| [A5-03e](#a5-03e-painted-plate-press-kelp-farm-and-revival-pool) | Painted Earth Plate press, Kelp farm and Revival pool interiors | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Ready for review |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Ready for review |
@@ -158,6 +159,16 @@ Committed and pushed on `codex/mobile-revival`, not merged; waiting for Colin's 
 - Live effects are on the paintings: bubbles in both filter vessels and the panel lamp; welding sparks at the foot of the gauntlet while a Workshop builds.
 - Painted-room textures with a Lab, Workshop and Filter pump together: about 12.6 MiB on desktop and 5.6 MiB on phones (34 and 15 MiB with the dome). All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, `scripts/test-progression.mjs`. Headless Chrome on `vite preview`, disposable saves, 1280×720 and emulated 844×390 touch: both rooms connected, the filter's ladder, a gear build started by real input, no power, the fallback, memory. Not verified: a physical phone, a Workshop build started by touch. Local evidence: `local-evidence/A5-03d/`.
+
+## A5-03e painted Plate press, Kelp farm and Revival pool
+
+Uncommitted on `codex/mobile-revival` (base e012fe2), waiting for review.
+
+- The A5-03c workflow, three more two-cell rooms; `?art=procedural` keeps the drawn rooms. Each is one uniform stretch (press 1.5%, farm and pool 5.5% and 7% in height); no slicing.
+- Live pieces are cut from the painting itself. The press ram and the plates on its rack, and the farm's harvest heap, are painted out of the room and kept in a strip under the image (`parts` in `paintedRoom.ts`). The ram drops onto the anvil, one plate shows for each held on the rack, the heap grows with the tray (amber for resin). The pool's rings and motes sit on its painted surface and its glow is dimmed in the painting.
+- One gameplay-adjacent move: over the painting the press's plate-collect spot is centred right of the press (x 420, radius 170) so it reaches the rack. Nothing else about spots, costs or rules changed.
+- Texture memory with all six kinds and the dome: desktop 33.1 MiB without and 54.6 with the dome; phone 14.7 and 24.2. All freed 26 s after leaving.
+- Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: all three connected and powered, plates taken by hold, tray emptied, crop key, farm ladder, pool prompt, unpowered on 844×390 touch emulation, the fallback. Not verified: a physical phone. Local evidence: `local-evidence/A5-03e/`.
 
 ## P11 first care to dive light
 

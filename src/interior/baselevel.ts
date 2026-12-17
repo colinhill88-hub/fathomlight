@@ -25,7 +25,7 @@ import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY } from '../world/terrain';
 import { destroyTree } from '../scene/destroyTree';
 import { PaintedDomes } from './paintedDome';
-import { PAINTED_KINDS, PAINTED_ROOMS, PaintedShells } from './paintedRoom';
+import { PAINTED_KINDS, PAINTED_ROOMS, PaintedShells, paintedTint } from './paintedRoom';
 import { acquire, release } from './roomArt';
 
 /**
@@ -441,6 +441,8 @@ export class BaseHooks implements InteriorHooks {
   private readonly painted: PaintedDomes | null = null;
   /** The painted one-story rooms (paintedRoom.ts: the Lab, Filter pump and Workshop). */
   private readonly shells: PaintedShells | null = null;
+  /** The pieces of a painted room that move or come and go, by room: the press ram and rack, the farm's harvest. */
+  private readonly liveParts = new Map<number, { ram?: Sprite; plates?: Sprite[]; harvest?: Sprite }>();
   private readonly paintedRooms: Room[] = [];
   private readonly paintedBack: Container | null = null;
   get shellBack(): Container | undefined { return this.paintedBack ?? undefined; }
@@ -526,6 +528,24 @@ export class BaseHooks implements InteriorHooks {
         this.paintedRooms.push(r);
         const open = (tx: number) => level.doors.some((d) => d.tx === tx && d.floorTy === r.ty0 + r.th - 1 && !d.sealed);
         this.shells.add(kind, art, r.piece.id, r.tx0 * T, r.ty0 * T, { left: open(r.tx0), right: open(r.tx0 + r.tw - 1) });
+        const x = r.tx0 * T, y = r.ty0 * T;
+        if (kind === 'press') {
+          const parts = PAINTED_ROOMS.press.parts;
+          const ram = this.shells.part(kind, art, parts.ram, x, y);
+          const plates = Array.from({ length: 8 }, (_, k) => {
+            const s = this.shells!.part(kind, art, parts.plate, x, y);
+            s.y = y + PAINTED_ROOMS.press.rack - parts.plate.h - k * PAINTED_ROOMS.press.plateStep;
+            s.visible = false;
+            return s;
+          });
+          this.liveParts.set(r.piece.id, { ram, plates });
+        } else if (kind === 'farm') {
+          const harvest = this.shells.part(kind, art, PAINTED_ROOMS.farm.parts.harvest, x, y);
+          harvest.anchor.set(0, 1);
+          harvest.y += PAINTED_ROOMS.farm.parts.harvest.h;
+          harvest.visible = false;
+          this.liveParts.set(r.piece.id, { harvest });
+        }
       }
     }
     if (this.paintedRooms.length) {
@@ -672,7 +692,7 @@ export class BaseHooks implements InteriorHooks {
     const hasTroughArt = !!getPropArt().interior.farm_trough;
     for (const r of this.level.rooms) {
       if (r.kind !== 'farm') continue;
-      if (hasTroughArt) {
+      if (hasTroughArt || this.paintedRooms.includes(r)) {
         // Painted farm_trough planters already depict lush kelp & foliage; skip the procedural zigzag ribbons.
         const old = this.crops.get(r.piece.id);
         if (old) {
@@ -979,6 +999,11 @@ export class BaseHooks implements InteriorHooks {
         break;
       case 'signal':
         add(b.cx, b.bottom, 'signal', 160);
+        break;
+      case 'press':
+        // Over the painting the rack is on the right: one spot reaches it and the press.
+        if (this.paintedRooms.includes(r)) add(b.ox + 420, b.bottom, 'info', 170);
+        else add(b.cx, b.bottom, 'info', 130);
         break;
       default:
         add(b.cx, b.bottom, 'info', 130);
@@ -2200,6 +2225,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'press': {
+        if (shelled) break; // the press, stock and rack are in the painting
         // Indoor hydraulic plate press (painted press_frame when loaded; live ram stamps in animate) + riveted plate rack on the right.
         const px = b.ox + 160;
         const pressTex = getPropArt().interior.press_frame;
@@ -2495,6 +2521,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'farm': {
+        if (shelled) break; // the planters, seed console and tray are in the painting
         // Milestone 9: two tiers of planter troughs under lime grow lamps, a seed console and a tray hatch.
         const troughTex = getPropArt().interior.farm_trough;
         for (const ty of this.farmTiers(r)) {
@@ -2546,6 +2573,13 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'revive': {
+        if (shelled) {
+          // The pool and hood are in the painting; the warm light over its water stays live.
+          const [wx, wy] = PAINTED_ROOMS.revive.water;
+          gl.ellipse(r.tx0 * T + wx, r.ty0 * T + wy, 150, 26).fill({ color: 0xfff0c0, alpha: 0.14 });
+          this.screens.push({ x: r.tx0 * T + wx, y: r.ty0 * T + wy - 10, radius: 260, intensity: 0.65, color: [1, 0.93, 0.7], zone: id } as Light);
+          break;
+        }
         // Milestone 9: a still, warm pool in a brass rim, under a glass hood.
         const py = bot - 34;
         const reviveTex = getPropArt().interior.revive_pool;
@@ -2918,17 +2952,31 @@ export class BaseHooks implements InteriorHooks {
         }
         if (pr >= 0) de.rect(b.cx - 46, bot - 54, 92 * pr, 6).fill({ color: 0x9ad0e0, alpha: 0.85 });
       }
-      if (r.kind === 'revive' && on) {
+      if (r.kind === 'farm' && this.paintedRooms.includes(r)) {
+        const f = c.farmCrop(id);
+        const harvest = this.liveParts.get(id)?.harvest;
+        if (harvest) {
+          // The cut crop heaps up in the painted bin: kelp green, or amber for resin.
+          harvest.visible = f.tray > 0;
+          harvest.height = PAINTED_ROOMS.farm.parts.harvest.h * (0.5 + 0.5 * Math.min(1, f.tray / Math.max(1, f.cap)));
+          harvest.tint = f.grow === 'resin' ? 0xffb060 : paintedTint(on);
+        }
+        const [gx, gy] = PAINTED_ROOMS.farm.progress;
+        if (on) de.rect(r.tx0 * T + gx - 22, r.ty0 * T + gy, 44 * f.progress, 4).fill({ color: COL.lime, alpha: 0.85 });
+      } else if (r.kind === 'revive' && on) {
         // Slow rings drifting out across the still, warm water + rising warm revival motes.
-        const py = bot - 22;
+        const painted = this.paintedRooms.includes(r);
+        const water = PAINTED_ROOMS.revive.water;
+        const px = painted ? r.tx0 * T + water[0] : b.cx;
+        const py = painted ? r.ty0 * T + water[1] : bot - 22;
         for (let k = 0; k < 3; k++) {
           const u = ((time * 0.25 + k / 3) % 1);
-          de.ellipse(b.cx, py, 20 + u * 130, 3 + u * 8).stroke({ color: 0xfff0c0, width: 1.4, alpha: 0.5 * (1 - u) });
+          de.ellipse(px, py, 20 + u * (painted ? 115 : 130), 3 + u * (painted ? 9 : 8)).stroke({ color: 0xfff0c0, width: 1.4, alpha: 0.5 * (1 - u) });
         }
         for (let k = 0; k < 7; k++) {
           const u = ((time * 0.18 + k * 0.19) % 1);
-          const mx = b.cx + Math.sin(k * 2.4 + time * 0.8) * 76;
-          const my = py - 4 - u * 54;
+          const mx = px + Math.sin(k * 2.4 + time * 0.8) * 76;
+          const my = py - 4 - u * (painted ? 46 : 54);
           de.circle(mx, my, 1.3 + (k % 2) * 0.6).fill({ color: 0xffe4a0, alpha: (1 - u) * 0.55 });
         }
       } else if (r.kind === 'hatch' && on) {
@@ -3101,6 +3149,34 @@ export class BaseHooks implements InteriorHooks {
           d.moveTo(fCx - 12, f0 - 108).lineTo(fCx - 5, f0 - 64).stroke({ color: 0xfff8e2, width: 2, alpha: 0.14, cap: 'round' });
         }
         if (churning) d.circle(b.ox + b.ow - 50, bot - 170, 4).fill({ color: COL.lime });
+      } else if (r.kind === 'press' && this.paintedRooms.includes(r)) {
+        const spec = PAINTED_ROOMS.press;
+        const live = this.liveParts.get(id);
+        const run = on && c.pressing(id);
+        const stroke = run ? (Math.sin(time * 2.4) + 1) / 2 : 0;
+        const x = r.tx0 * T, y = r.ty0 * T;
+        const drop = stroke * spec.stroke;
+        if (live?.ram) {
+          live.ram.y = y + spec.parts.ram.y + drop;
+          live.ram.tint = paintedTint(on);
+          for (const rx of spec.rods) if (drop > 0.5) d.rect(x + rx - 7, y + spec.rodTop, 14, drop + 1).fill({ color: 0x434a48 }).stroke({ color: 0x141b1d, width: 1 });
+        }
+        const held = c.trayCount(id);
+        live?.plates?.forEach((s, k) => {
+          s.visible = k < held;
+          s.tint = paintedTint(on);
+        });
+        const [ax, ay] = spec.anvil;
+        if (run && stroke > 0.76) {
+          const k = (stroke - 0.76) / 0.24;
+          for (const side of [-1, 1]) {
+            for (let i = 0; i < 3; i++) {
+              const q = (k + i * 0.22) % 1;
+              d.circle(x + ax + side * (46 + q * 30), y + ay + 8 - q * 26 - i * 4, 3 + q * 7).fill({ color: 0xdfeae4, alpha: (1 - q) * 0.16 });
+            }
+          }
+        }
+        if (run && stroke > 0.94) de.ellipse(x + ax, y + ay, 26, 2).fill({ color: 0xffd080, alpha: 0.4 });
       } else if (r.kind === 'press') {
         const px = b.ox + 160;
         const run = on && c.pressing(id);
