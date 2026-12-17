@@ -5515,11 +5515,13 @@ async function boot(): Promise<void> {
     skyLife.update(dt, time + skyOffset, camX, camY, viewW, viewH, cssW, cssH);
     backdrop.update(camCX, camCY, zoom, cssW, cssH);
     const shallowsCover = shallowsBackdrop ? shallowsBackdrop.update(camCX, camCY, zoom, cssW, cssH) : 0;
+    // Only decorative foreground lives here. Keep the scannable kelp on the playfield.
+    frontCam.alpha *= 1 - shallowsCover;
     zoneBackdrop.view.visible = fx.zones;
     zoneBackdrop.view.alpha = preset.zoneAlpha;
-    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion) : 0;
-    // Keep Layer 1 (0.06-0.15x distant mountains & ruins) gently visible behind Layer 2 painted midground plates.
-    backdrop.view.alpha = Math.max(0.36, 1 - Math.max(shallowsCover, zoneCover) * 0.58);
+    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion, shallowsCover) : 0;
+    // Fade the repeating ridge and arch silhouettes out beneath the painted Shallows.
+    backdrop.view.alpha = (1 - shallowsCover) * (1 - zoneCover * 0.58);
     // Where the 3D backdrop covers, the 2D layers behind the playfield step aside.
     // (On the sky's clock, so its sea's waves and light match the 2D waterline and sky.)
     const cover3d = backdrop3d ? backdrop3d.update(time + skyOffset, camCX, camCY, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW), surfaceMotion) : 0;

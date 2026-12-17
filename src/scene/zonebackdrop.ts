@@ -369,7 +369,7 @@ export class ZoneBackdrop {
   }
 
   /** Camera centre in world units, zoom = CSS px per world unit. Returns painted landscape coverage (0..1). */
-  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, time = 0, surfaceMotion?: SurfaceMotion): number {
+  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, time = 0, surfaceMotion?: SurfaceMotion, shallowsCover = 0): number {
     const ox = camCX * PARALLAX;
     const oy = REF_DEPTH + (camCY - REF_DEPTH) * PARALLAX;
     const fog = waterColor(camCY + 80);
@@ -435,7 +435,8 @@ export class ZoneBackdrop {
         const coverage = smooth(edge) * smooth((2400 - cssW / zoom) / 520);
         if (coverage > paintedCover) paintedCover = coverage;
         sprite.visible = coverage > 0;
-        sprite.alpha = coverage * 0.85;
+        // Keep the pale, rusted hull behind the solid wrecks on the playable plane.
+        sprite.alpha = coverage * (placement === shelfPlacement ? 0.52 : 0.85);
         sprite.tint = toHex([
           Math.min(1, fog[0] / placement.referenceFog[0]),
           Math.min(1, fog[1] / placement.referenceFog[1]),
@@ -450,6 +451,7 @@ export class ZoneBackdrop {
     if (this.midDecor) {
       const mox = camCX * 0.46;
       const moy = REF_DEPTH + (camCY - REF_DEPTH) * 0.46;
+      this.midDecor.alpha = 0.24 * (1 - shallowsCover);
       this.midDecor.scale.set(zoom);
       this.midDecor.position.set(cssW / 2 - mox * zoom, cssH / 2 - moy * zoom);
       const mc: [number, number, number] = [fog[0] * 0.62, fog[1] * 0.68, fog[2] * 0.74];
