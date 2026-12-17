@@ -63,7 +63,7 @@ export const MATERIALS: Record<MaterialId, { name: string; plural: string; blurb
 export const MATERIAL_ORDER: MaterialId[] = ['scrap', 'copper', 'quartz', 'fibre', 'plate', 'resin', 'moss', 'brass', 'bloom', 'ore'];
 
 /** Oxygen, in seconds of breathing, for the starting tank and for each tank upgrade. */
-export const BASE_OXYGEN = 75;
+export const BASE_OXYGEN = 90;
 export const TANK_BONUS = 20;
 /** Beyond Earth: the Petrel's life-support stage gives a spare air cartridge (src/game/petrel.ts). */
 export const PETREL_AIR = 20;

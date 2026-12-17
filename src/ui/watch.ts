@@ -153,7 +153,9 @@ export class DiveWatch {
     if (bag.kg > 0.01) {
       c.fillStyle = full ? BAD : over ? LOW : DIM;
       c.font = `400 ${Math.round(S * 0.06)}px ${FONT}`;
-      c.fillText(full ? 'bag full' : `${bag.kg.toFixed(1)} kg`, cx, cy - S * 0.2);
+      // P13k: past the full load (an old save, or a recovered bag) it says so plainly.
+      const overBy = bag.kg - bag.max;
+      c.fillText(overBy > 0.05 ? `over by ${overBy.toFixed(1)} kg` : full ? 'bag full' : `${bag.kg.toFixed(1)} kg`, cx, cy - S * 0.2);
     }
   }
 }

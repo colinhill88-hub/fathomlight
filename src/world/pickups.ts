@@ -3,6 +3,7 @@ import { mulberry32, WORLD_SEED } from '../rng';
 import { isSolid, CREVICE_X, caveBottom, groundY, WALL_NOOK, WORLD_H, SEAM, seam } from './terrain';
 import { WhorlArt } from './whorl';
 import { MATERIALS, MaterialId, ReefMaterial, regrowSeconds, SaveData, DroppedBag } from '../game/state';
+import { splitDropped } from '../game/bag';
 import type { PointLight } from './scenery';
 import { getPropArt, type PickupArtKey } from '../art/propArt';
 import { COLLECT_REACH, COLLECT_STILL_SPEED, inCollectReach } from '../game/reach';
@@ -348,9 +349,11 @@ export type PickupEvent =
   | { type: 'tank'; id: string }
   | { type: 'whorl'; id: string }
   | { type: 'kit'; what: KitFind }
-  | { type: 'bag'; items: Partial<Record<MaterialId, number>> };
+  | { type: 'bag'; items: Partial<Record<MaterialId, number>>; left: number };
 
 export class Pickups {
+  /** The dropped bag was touched with a full bag: don't repeat the message until Kestrel swims off (P13k). */
+  private bagBlocked = false;
   readonly view = new Container();
   readonly emissive = new Container();
   readonly glow = new Container();
@@ -630,10 +633,20 @@ export class Pickups {
       this.bagLight.x = bag.x + 10;
       this.bagLight.y = bag.y;
       this.bagLight.intensity = blink * 0.7;
-      if (Math.hypot(dx - bag.x, dy - bag.y) < 48) {
-        events.push({ type: 'bag', items: bag.items });
-        save.dropped = null;
-      }
+      const dist = Math.hypot(dx - bag.x, dy - bag.y);
+      if (dist < 48) {
+        // P13k: only what fits comes up; the rest stays at the marker (and says so once per visit).
+        const { taken, left } = splitDropped(save);
+        const nTaken = Object.values(taken).reduce((a, b) => a + (b ?? 0), 0);
+        const nLeft = Object.values(left).reduce((a, b) => a + (b ?? 0), 0);
+        if (nTaken > 0 || (nLeft > 0 && !this.bagBlocked)) {
+          events.push({ type: 'bag', items: taken, left: nLeft });
+          if (nLeft > 0) {
+            bag.items = left;
+            this.bagBlocked = true;
+          } else save.dropped = null;
+        }
+      } else if (dist > 110) this.bagBlocked = false;
     }
     return events;
   }

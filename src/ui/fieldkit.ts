@@ -289,7 +289,8 @@ export class FieldKit {
   private bagTab(s: SaveData): string {
     const lim = bagLimits(s);
     const kg = carriedKg(s);
-    const state = kg >= lim.max - 0.01 ? 'full' : kg > lim.rated + 0.01 ? 'heavy' : '';
+    const over = kg - lim.max > 0.05;
+    const state = over ? 'full over' : kg >= lim.max - 0.01 ? 'full' : kg > lim.rated + 0.01 ? 'heavy' : '';
     const rows = MATERIAL_ORDER.filter((k) => s.bag[k] > 0).map((k) => {
       const m = MATERIALS[k];
       const n = s.bag[k];
@@ -308,7 +309,7 @@ export class FieldKit {
     const eu = s.europa?.bag;
     const other = eu ? (Object.keys(EUROPA_KG) as (keyof typeof EUROPA_KG)[]).reduce((a, k) => a + (eu[k] ?? 0) * EUROPA_KG[k], 0) : 0;
     return `<section class="fk-bag">
-      <div class="fk-load ${state}"><b>${showKg(kg)} / ${lim.max} kg</b><small>${state === 'full' ? 'Full' : state === 'heavy' ? 'Heavy: you swim slower' : 'Comfortable'} · easy up to ${lim.rated} kg</small><i><em style="width:${Math.min(100, (kg / lim.max) * 100)}%"></em></i></div>
+      <div class="fk-load ${state}"><b>${showKg(kg)} / ${lim.max} kg</b><small>${over ? `Over capacity by ${showKg(kg - lim.max)} kg: discard or unload at a pod` : state === 'full' ? 'Full' : state === 'heavy' ? 'Heavy: you swim slower' : 'Comfortable'} · easy up to ${lim.rated} kg</small><i><em style="width:${Math.min(100, (kg / lim.max) * 100)}%"></em></i></div>
       <p class="fk-freed" role="status">${this.freed}</p>
       ${rows.length ? `<ul>${rows.join('')}</ul>` : '<p>No materials in your dive bag.</p>'}
       ${other ? `<p>Europa cargo: ${showKg(other)} kg (unload it at the hab).</p>` : ''}

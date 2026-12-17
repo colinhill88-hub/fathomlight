@@ -4,7 +4,29 @@
  * blackout bag, which this must never touch). Base storage, gear, creatures, finds
  * and progress are never read or changed here.
  */
-import { bagLimits, carriedKg, MATERIALS, type MaterialId, type SaveData } from './state';
+import { bagLimits, carriedKg, MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
+
+/**
+ * P13k: what of the dropped bag fits in the dive bag now. Recovery never goes over the full load:
+ * whatever doesn't fit stays in the dropped bag. Nothing is changed here; the caller moves the cargo.
+ */
+export function splitDropped(d: SaveData): { taken: Partial<Record<MaterialId, number>>; left: Partial<Record<MaterialId, number>> } {
+  const taken: Partial<Record<MaterialId, number>> = {};
+  const left: Partial<Record<MaterialId, number>> = {};
+  const items = d.dropped?.items ?? {};
+  const max = bagLimits(d).max;
+  let kg = carriedKg(d);
+  for (const k of MATERIAL_ORDER) {
+    const n = items[k] ?? 0;
+    if (n <= 0) continue;
+    const each = MATERIALS[k].kg;
+    const fit = each > 0 ? Math.max(0, Math.min(n, Math.floor((max - kg + 1e-6) / each))) : n;
+    if (fit > 0) taken[k] = fit;
+    if (n - fit > 0) left[k] = n - fit;
+    kg += fit * each;
+  }
+  return { taken, left };
+}
 
 /** A weight to one decimal, for showing. */
 export const showKg = (kg: number): number => Math.round(kg * 10) / 10;

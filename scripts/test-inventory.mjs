@@ -119,6 +119,38 @@ export async function runInventoryChecks(server) {
     assert.equal(latch.read(true), false);
   }
 
+  // P13k: recovering a dropped bag never goes over the full load; the rest stays in it.
+  {
+    const s = freshSave(0, 0);
+    Object.assign(s.bag, { copper: 6 }); // 18 kg of 24
+    s.dropped = { x: 100, y: 100, items: { scrap: 4, quartz: 2, fibre: 3 } };
+    const { taken, left } = bag.splitDropped(s);
+    const takenKg = Object.entries(taken).reduce((a, [k, n]) => a + n * MATERIALS[k].kg, 0);
+    assert.ok(carriedKg(s) + takenKg <= bagLimits(s).max + 1e-9, 'never over the full load');
+    for (const k of ['scrap', 'quartz', 'fibre']) assert.equal((taken[k] ?? 0) + (left[k] ?? 0), s.dropped.items[k], `${k} is all accounted for`);
+    assert.ok(Object.keys(left).length > 0, 'something stays at the marker');
+    // An old save that is already over capacity takes nothing and loses nothing.
+    Object.assign(s.bag, { copper: 9 });
+    const over = bag.splitDropped(s);
+    assert.deepEqual(over.taken, {});
+    assert.deepEqual(over.left, s.dropped.items);
+    // Room for everything takes everything.
+    s.bag.copper = 0;
+    assert.deepEqual(bag.splitDropped(s).left, {});
+  }
+
+  // P13k: the dropped bag leads the goal only while the caller says so; the real goal shows otherwise.
+  {
+    const s = freshSave(0, 0);
+    Object.assign(s, { scans: ['puffcap'], kit: { ...s.kit, jar: true }, drone: 'active' });
+    s.dropped = { x: 0, y: 500, items: { scrap: 1 } };
+    assert.equal(firstDiveCue(s, 0).id, 'bag');
+    const real = firstDiveCue(s, 0, false, 0, true, undefined, undefined, false);
+    assert.equal(real.id, 'catch');
+    assert.ok(real.title && real.items.length, 'the Rebuild Kestrel checklist is up as soon as the drone works');
+    assert.match(real.title, /Step 1 of 3/);
+  }
+
   // A held repair finishes once, and is out of reach in the very frame it finishes.
   {
     const drone = { mode: 'stranded', inReach: true, repairProgress: 0 };
