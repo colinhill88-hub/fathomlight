@@ -543,6 +543,7 @@ export class Hud {
     this.collectOffer = label && !info ? { label, tap } : null;
     this.collectInfo = info ? label : null;
     this.collectLabel.classList.toggle('tap', tap);
+    this.collectLabel.classList.toggle('info', info);
     this.collectBtn.classList.toggle('ready', !!label);
     this.collectBtn.style.setProperty('--p', String(progress));
     const text = label ?? '';

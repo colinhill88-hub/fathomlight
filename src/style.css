@@ -4141,9 +4141,23 @@ body:not(.touch) #hint { display: none; }
   flex-wrap: wrap;
   gap: 6px;
 }
-body.ctl-helper-on #collect-label,
+body.ctl-helper-on #collect-label:not(.info),
 body.ctl-helper-on #scan-label {
   display: none;
+}
+/* P13f: an info-only Collect line (an explanation, not an action) is not offered to the helper, so it shows itself:
+   a plain line above the helper bar, with no "hold C" ending. A real hold prompt stays in the helper only. */
+body.ctl-helper-on #collect-label.info {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--safe-bottom) + 80px);
+  max-width: min(960px, 70vw);
+  white-space: normal;
+  text-align: center;
+}
+body.ctl-helper-on #collect-label.info::after {
+  content: none;
 }
 
 /* ---- Phase 14: reward moments (src/ui/reward.ts) ---- */

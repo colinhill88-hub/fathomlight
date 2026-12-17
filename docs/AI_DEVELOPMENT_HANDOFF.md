@@ -35,3 +35,5 @@ Search by feature, decision or milestone. Older notes may describe superseded be
 - [Pre-revival handoff](HANDOFF-before-P04a.md) preserves the detailed source inventory, compatibility notes and earlier workflow.
 - [Progress history](../PROGRESS.md) and [original roadmap](ROADMAP.md) stay at their original paths for existing links. Use the board for revival updates.
 - [Original design](../DESIGN.md) and [progression audit](phase-12-progression-audit.md) explain the original goals and route.
+
+- Collect prompts: `hud.setCollect(label, progress, tap, info)` in `src/ui/hud.ts`. Real prompts go to the desktop control helper (`hud.collectOffer`); info-only lines (`info` true) show in `#collect-label.info`, styled in `src/style.css` under `ctl-helper-on` (P13f).

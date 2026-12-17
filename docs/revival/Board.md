@@ -5,6 +5,7 @@
 Work in milestone order unless Colin assigns a separate checkout. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
 
 | Prompt | Outcome | Lead | Status |
+| [P13f](#p13f-info-only-collect-prompts-with-the-helper-on) | Show info-only Collect prompts when the desktop helper is on | Claude | Ready for review |
 | [P13e](#p13e-launch-prompt-welcome-timer-and-fuel-line) | Surfaced launch prompt, welcome-reading timer, first-trip fuel line | Claude | Ready for review |
 | [P13d](#p13d-petrel-launch-and-return-home-end-to-end) | Prove the Petrel launch and the return home with real input | Claude | Ready for review |
 |---|---|---|---|
@@ -210,9 +211,13 @@ Committed be903b2, merged f0693fe.
 
 Committed a92e9c1, merged 1947019. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
 
+## P13f info-only Collect prompts with the helper on
+
+Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13f/report.md`. With the desktop control helper on, `#collect-label` was hidden for every Collect line, so explanation-only prompts (not offered to the helper) were invisible. `hud.setCollect` now marks info-only lines (`.info`); `style.css` hides only the non-info label under `ctl-helper-on` and shows the info line centred above the helper bar without the "hold C" ending. Real hold prompts stay in the helper only. No bindings or save change.
+
 ## P13e launch prompt, welcome timer and fuel line
 
-Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13e/report.md`. Surfaced under the platform, a banner says "Dive a little to climb aboard the Petrel" (the hold still works only submerged); the Europa welcome reading no longer fires over the flight home; the Ready HUD says the trip home needs 4 brine salt and 3 rime crystals (2 and 2 with a still), read from code, only before the first trip. No save or rule change.
+Committed 9f7a703, merged f32947f. Report: `local-evidence/P13e/report.md`. Surfaced under the platform, a banner says "Dive a little to climb aboard the Petrel" (the hold still works only submerged); the Europa welcome reading no longer fires over the flight home; the Ready HUD says the trip home needs 4 brine salt and 3 rime crystals (2 and 2 with a still), read from code, only before the first trip. No save or rule change.
 
 ## P13d Petrel launch and return home, end to end
 
