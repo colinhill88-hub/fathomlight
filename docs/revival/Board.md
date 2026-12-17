@@ -49,7 +49,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P11c](#p11c-creature-tank-retired) | Creature tank retired: text points to the Sanctuary tank | Claude | Accepted |
 | [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Accepted |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
-| [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
+| [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Ready for review |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
 
 ## Local trials
@@ -199,6 +199,10 @@ Committed be903b2, merged f0693fe.
 - Skipped, with the reason in the report: the turbine and Core generator put their mezzanine at about half the height of the room (the game puts it at 42%), so the lower deck would need a 19-30% stretch; the paintings also carry their own ladder 40 units left of the game's.
 - Texture memory with all nine painted kinds: desktop 45.6 MiB, 67.1 with the dome; phone 20.3 and 29.8. All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: powered and connected, the ladder by real W and S, 844×390 touch unpowered, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03g/report.md`.
+
+## P13 finish Earth and earn the Petrel
+
+Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
 
 ## A5-03m painted Moon pool dock
 
