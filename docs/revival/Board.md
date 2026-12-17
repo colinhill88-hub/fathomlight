@@ -36,7 +36,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Ready for review |
 | [A5-03e](#a5-03e-painted-plate-press-kelp-farm-and-revival-pool) | Painted Earth Plate press, Kelp farm and Revival pool interiors | Claude | Accepted |
 | [A5-03f](#a5-03f-painted-storage-pod-and-sorting-pod) | Painted Storage pod and Sorting pod interiors, with floor and ceiling hatches | Claude | Accepted |
-| [A5-03g](#a5-03g-painted-auto-feeder-two-decks) | Painted Auto-feeder (first two-deck room); Current turbine and Core generator skipped | Claude | Ready for review |
+| [A5-03g](#a5-03g-painted-auto-feeder-two-decks) | Painted Auto-feeder (first two-deck room); Current turbine and Core generator skipped | Claude | Accepted |
+| [A5-03h](#a5-03h-painted-recompression-room-petrel-works-and-cross-junction) | Painted Recompression room, Petrel works and Cross junction; Salvage crane and corridors skipped | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Ready for review |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Ready for review |
@@ -184,7 +185,7 @@ Committed 9b57625, merged 4504275.
 
 ## A5-03g painted Auto-feeder, two decks
 
-Uncommitted on `codex/mobile-revival` (base 9b57625), waiting for review.
+Committed be903b2, merged f0693fe.
 
 - Only the Auto-feeder is painted. The Current turbine and Core generator paintings were checked and skipped (below). `?art=procedural` keeps the drawn rooms.
 - Two decks, one cut: the prep script gets a `deck` row. The painting is squeezed about 10% above the mezzanine floor and fits the lower deck to within 2%, so the painted deck lands exactly on the game's walking line (y 200) and the lower floor on y 440. The seam is invisible.
@@ -192,6 +193,16 @@ Uncommitted on `codex/mobile-revival` (base 9b57625), waiting for review.
 - Skipped, with the reason in the report: the turbine and Core generator put their mezzanine at about half the height of the room (the game puts it at 42%), so the lower deck would need a 19-30% stretch; the paintings also carry their own ladder 40 units left of the game's.
 - Texture memory with all nine painted kinds: desktop 45.6 MiB, 67.1 with the dome; phone 20.3 and 29.8. All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: powered and connected, the ladder by real W and S, 844×390 touch unpowered, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03g/report.md`.
+
+## A5-03h painted Recompression room, Petrel works and Cross junction
+
+Uncommitted on `codex/mobile-revival` (base be903b2), waiting for review.
+
+- Three more rooms, same workflow; `?art=procedural` keeps the drawn rooms. Recompression and Petrel works fit with no stretch (1.7% and under); the junction is stretched 9% in height.
+- Recompression: the chamber, console, cylinders and bench are painted; the lime porthole glow and light sit on the painted porthole. Use spot at 62% and info spot unchanged. Petrel works: lathe, model, rack and hoist are painted and the drawn props are skipped; its ceiling hatch is painted, and a room joined above covers it with the shaft joint (`hatch` in `paintedRoom.ts`). The works spot is unchanged. Junction: a kind entry only, with both hatches handled like the Storage pod.
+- Skipped: the Salvage crane (hull is 1.63:1 against a 1.33:1 room, its deck is at 48% against the game's 42%, and its painted catwalks are two side stubs where the game has a full-width deck), and the corridors (one kind with two shapes: the vertical one would need its own code). Turbine and Core generator are being regenerated.
+- Texture memory with all twelve painted kinds loaded at once: desktop 62.5 MiB, 84.0 with the dome; phone 27.8 and 37.3. All freed 26 s after leaving.
+- Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: connected and powered, the chamber cycled by a real hold, the works' panel by a real hold, a junction with a sorter above and below climbed and descended by real W and S, 844×390 touch unpowered, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03h/report.md`.
 
 ## P11 first care to dive light
 
