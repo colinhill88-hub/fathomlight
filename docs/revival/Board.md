@@ -5,6 +5,8 @@
 Work in milestone order unless Colin assigns a separate checkout. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
 
 | Prompt | Outcome | Lead | Status |
+| [A5-03p](#a5-03p-sanctuary-tank-room-shell-stopped) | Sanctuary tank (gtank) painted room shell | Claude | Stopped: needs Colin's call |
+| [P13g](#p13g-gtank-overlap-check-fixture-artefact) | Is the dome drawn over the gtank in a legal layout? | Claude | No: fixture error, no code change |
 | [P13f](#p13f-info-only-collect-prompts-with-the-helper-on) | Show info-only Collect prompts when the desktop helper is on | Claude | Ready for review |
 | [P13e](#p13e-launch-prompt-welcome-timer-and-fuel-line) | Surfaced launch prompt, welcome-reading timer, first-trip fuel line | Claude | Ready for review |
 | [P13d](#p13d-petrel-launch-and-return-home-end-to-end) | Prove the Petrel launch and the return home with real input | Claude | Ready for review |
@@ -211,9 +213,17 @@ Committed be903b2, merged f0693fe.
 
 Committed a92e9c1, merged 1947019. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
 
+## P13g gtank overlap check (fixture artefact)
+
+Not a bug, no code changed. The A5-03p measuring fixture put the dome (2×2 cells) one cell left of the gtank, so it covered the gtank's first cell; the game's own rule (`BaseLayout.check`) refuses it with "Something is already there". Legal layouts (dome, gtank two cells along; dome, corridor, gtank) draw the tank clean with the collar joining. Report: `local-evidence/P13g/report.md`.
+
+## A5-03p Sanctuary tank room shell (stopped)
+
+Stopped at the measuring step, no code changed. `Sanctuary-1.png` cannot be fitted to the live tank within the 10% rule: the live tank is 650 × 364 at room (67, 54) in a 960 × 480 room, and the painted opening is 1192 × 474 px. Lining the opening up needs 0.545 px a unit across (13% under the 0.625 that fits the width) and leaves about 157 units (16%) of the room's right side with no painting, or a 2.8 times stretch of the right-hand hull. Numbers and options for Colin in `local-evidence/A5-03p/report.md`.
+
 ## P13f info-only Collect prompts with the helper on
 
-Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13f/report.md`. With the desktop control helper on, `#collect-label` was hidden for every Collect line, so explanation-only prompts (not offered to the helper) were invisible. `hud.setCollect` now marks info-only lines (`.info`); `style.css` hides only the non-info label under `ctl-helper-on` and shows the info line centred above the helper bar without the "hold C" ending. Real hold prompts stay in the helper only. No bindings or save change.
+Committed 292c557, merged 04c2be9. Report: `local-evidence/P13f/report.md`. With the desktop control helper on, `#collect-label` was hidden for every Collect line, so explanation-only prompts (not offered to the helper) were invisible. `hud.setCollect` now marks info-only lines (`.info`); `style.css` hides only the non-info label under `ctl-helper-on` and shows the info line centred above the helper bar without the "hold C" ending. Real hold prompts stay in the helper only. No bindings or save change.
 
 ## P13e launch prompt, welcome timer and fuel line
 
