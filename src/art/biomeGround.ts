@@ -19,7 +19,7 @@ const files = import.meta.glob<string>('./ground/*.webp', {
   query: '?url&no-inline',
 });
 
-export type BiomeGroundId = 'reeftop' | 'meadow' | 'shelf';
+export type BiomeGroundId = 'basin' | 'reeftop' | 'meadow' | 'shelf';
 
 export interface BiomeGroundSpec {
   id: BiomeGroundId;
@@ -56,6 +56,43 @@ export interface BiomeGroundSpec {
 }
 
 export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
+  {
+    id: 'basin',
+    fillX0: WORLD_X0 - 60,
+    fillX1: 435,
+    fillFadeWest: 1,
+    fillFadeEast: 68,
+    stripX0: WORLD_X0 - 60,
+    stripX1: 266,
+    stripFadeWest: 1,
+    stripFadeEast: 24,
+    // Fade the top strip cleanly off every steep riser (west wall drop, west stepped slope,
+    // and the three east terrace risers) so risers show unsheared layered shale fill.
+    stripGaps: [
+      { x0: -3142, x1: -3088, fade: 18 }, // west wall drop down to WALL_NOOK ledge
+      { x0: -2804, x1: -2754, fade: 14 }, // nook east riser (W1)
+      { x0: -2690, x1: -2644, fade: 12 }, // west step W2
+      { x0: -2578, x1: -2532, fade: 12 }, // west step W3
+      { x0: -2466, x1: -2420, fade: 12 }, // west step W4
+      { x0: -2354, x1: -2308, fade: 12 }, // west step W5
+      { x0: -2244, x1: -2194, fade: 14 }, // west step W6 down to main basin floor
+      { x0: -1080, x1: -1026, fade: 18 }, // east terrace riser E1
+      { x0: -632, x1: -578, fade: 18 },   // east terrace riser E2
+      { x0: -184, x1: -130, fade: 18 },   // east terrace riser E3
+    ],
+    stripAbove: 22,
+    stripDepth: 108,
+    stripTileWidth: 1024,
+    fillTileSize: 512,
+    fillBottom: WORLD_H + 300,
+    fillTopInset: 8,
+    stripStep: 8,
+    fillStep: 8,
+    stripDesktop: { file: './ground/basin-strip.webp', width: 1024, height: 128 },
+    stripMobile: { file: './ground/basin-strip-mobile.webp', width: 512, height: 64 },
+    fillDesktop: { file: './ground/basin-fill.webp', size: 512 },
+    fillMobile: { file: './ground/basin-fill-mobile.webp', size: 256 },
+  },
   {
     id: 'reeftop',
     fillX0: 14560,
