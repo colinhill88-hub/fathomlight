@@ -126,6 +126,12 @@ export const PAINTED_ROOMS = {
     sea: [[137, 118], [491, 117], [24, 159], [614, 159]],
     screen: [322, 371],
   },
+  /** The Sanctuary tank room (A5-03p2): the painted opening is cleared (the `hole0` polygon, 67..717 by 54..418) for the live tank; the right-hand wall bay is plain, with the HABITAT and COLLECTION stations drawn live below. */
+  gtank: {
+    cells: 3, left: 5, top: 12, width: 944, height: 457,
+    lamps: [[795, 139, 'bare']],
+    sea: [[895, 235]],
+  },
   /** The Salvage crane (A5-03l): the gantry beam is painted; the trolley, cable and hook are drawn live. */
   crane: {
     cells: 2, left: 0, top: 4, width: 640, height: 470,

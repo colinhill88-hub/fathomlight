@@ -2078,7 +2078,7 @@ export class BaseHooks implements InteriorHooks {
       case 'gtank': {
         const t = this.tanks.find((q) => q.room === r)!;
         const trim = this.ctx.panorama ? this.roomFixtures : g;
-        if (this.ctx.panorama && this.ocean && !painted) {
+        if (this.ctx.panorama && this.ocean && !painted && !shelled) {
           for (let k = 0; k < r.h; k++) {
             const floor = b.floor(k);
             const x = t.x + t.w + 34;
@@ -2110,11 +2110,13 @@ export class BaseHooks implements InteriorHooks {
         // A railing in front (one along the floor of a living habitat, which has no upper deck).
         for (let k = this.ctx.livingBases ? r.h - 1 : 0; k < r.h; k++) {
           const f = b.floor(k);
-          g.rect(b.ox + 10, f - 40, b.ow - 20, 4).fill({ color: COL.chrome });
-          for (let x = b.ox + 20; x < b.ox + b.ow - 10; x += 60) g.rect(x, f - 40, 3, 40).fill({ color: COL.chromeDark });
+          // (A painted room's wall bay beside the glass has no railing across it.)
+          const x0 = shelled ? t.x - 10 : b.ox + 10, x1 = shelled ? t.x + t.w + 10 : b.ox + b.ow - 10;
+          g.rect(x0, f - 40, x1 - x0, 4).fill({ color: COL.chrome });
+          for (let x = x0 + 10; x < x1; x += 60) g.rect(x, f - 40, 3, 40).fill({ color: COL.chromeDark });
         }
         if (this.ctx.livingBases) {
-          if (this.ocean && !this.ctx.panorama && !painted) {
+          if (this.ocean && !this.ctx.panorama && !painted && !shelled) {
             const service = { x: t.x + t.w + 39, y: t.y + 16, w: 41, h: Math.min(102, t.h - 40) };
             drawHabitatFrame(g, service, 7);
             this.ocean.add('service', service);

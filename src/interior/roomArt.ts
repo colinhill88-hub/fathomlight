@@ -21,6 +21,7 @@ import craneBack from '../art/rooms/crane.webp?url&no-inline';
 import dockBack from '../art/rooms/dock.webp?url&no-inline';
 import signalBack from '../art/rooms/signal.webp?url&no-inline';
 import bedroomBack from '../art/rooms/bedroom.webp?url&no-inline';
+import gtankBack from '../art/rooms/gtank.webp?url&no-inline';
 
 /**
  * The painted rooms' textures, held only while they're wanted (A5-01d.1).
@@ -56,6 +57,7 @@ const FILES = {
   dock: { back: dockBack },
   signal: { back: signalBack },
   bedroom: { back: bedroomBack },
+  gtank: { back: gtankBack },
 };
 export type RoomArtKind = keyof typeof FILES;
 export const ROOM_ART_KINDS = Object.keys(FILES) as RoomArtKind[];
