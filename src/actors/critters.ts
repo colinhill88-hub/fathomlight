@@ -1081,6 +1081,11 @@ export class Critter {
     this.view.visible = this.emissive.visible = this.glow.visible = v;
   }
 
+  /** Immediately release this critter's 3D atlas slot while its tank is hidden or suspended. */
+  release3d(): void {
+    this.c3?.releaseSlot();
+  }
+
   destroy(): void {
     this.c3?.destroy();
     destroyTree(this.view);

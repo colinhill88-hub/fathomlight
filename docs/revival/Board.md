@@ -6,6 +6,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 
 | Prompt | Outcome | Lead | Status |
 |---|---|---|---|
+| P13m | Performance & crash investigation: Sanctuary 3D atlas cap/reap/compact, suspend duplicate TankLife, skip behind-Sanctuary post pass, P13l slowdown reproduced with simulated browser throttling + `adaptFrame(elapsedMS)` fix | Neon | Accepted for release (physical iPhone retest pending) |
 | P13h | Performance and compatibility audit with every painted room: memory, loading, entry frames, release, Sanctuary right joints, retired-room saves, touch | Sonnet | Accepted: Colin approved four fixes (P13j) |
 | P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Done: dome frame by 39 min, Sanctuary tank not reached; fixed in P13k |
 | [P13k](#p13k-early-game-clarity-air-and-bag) | Early-game clarity (drone, goals, quartz and dive-light hints, scan target), starting air 90 s, bag recovery cap | Sonnet | Accepted |
@@ -69,11 +70,11 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 ## P13l · Neon fresh-save follow-up
 
 Desktop, 45 minutes, post-P13k (0a8983d). Three blackouts. Rescue at 12:05, dome welded at 16:54, turbine at 19:03, Sanctuary at 43:27, first care by 44:06, Lab goal at 44:16. See `local-evidence/P13l/report.md`.
-Investigate sustained simulation slowdown from 20:58 after zooming out. Check frame timing, focus and simulation time against wall time before changing progression costs. The trigger is unconfirmed.
+P13m confirmed zoom (`-`/`=`) on a focused tab stays at ~100 Hz and 1.00× real-time; the 8–14× slowdown matches ~1.4–2.5 Hz browser/harness rAF throttling hitting the 50 ms simulation cap. Fixed `adaptFrame()` to read `ticker.elapsedMS` so background hitches do not lower `renderScale`. See `local-evidence/P13m/report.md`.
 
 ## iPhone follow-up · 17 Dec 2026
 
-- Prioritize the crash opening a crowded Grand Sanctuary tank in a large late-Earth base during Petrel construction. Colin reports roughly 15–20 fps in the same save. The cause is unconfirmed. Check the last crash trail if available, use a disposable save with comparable occupancy, and compare outside, occupied base, tank open and closed. Measure frame times, atlas growth and retained room textures across repeated entries. Validate on device before calling this resolved.
+- Prioritize the crash opening a crowded Grand Sanctuary tank in a large late-Earth base during Petrel construction. Colin reports roughly 15–20 fps in the same save. P13m eliminated 3× duplicate TankLife rendering and leaked 3D atlas slots, skipped rendering `hdrRoot` + rays + bloom behind the opaque Sanctuary view, capped/de-MSAA'd/compacted the mobile 3D atlas (`2048×2048` MSAA → `1024×1024` no-MSAA for 36 creatures, compacting to `1024×512` on close), and fixed a `FillGradient` leak in `sanctuaryView.ts`. Validate on physical iPhone before calling this resolved. See `local-evidence/P13m/report.md`.
 - Colin approved the Shallows overlay cleanup alongside P12a. Repeating background silhouettes and the near decorative layer fade out under the paintings. Scannable kelp stays.
 
 ## Local trials
