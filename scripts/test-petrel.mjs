@@ -176,11 +176,12 @@ export async function runPetrelChecks(server) {
     save.stored.plate = 0;
     const st = P.petrelStatus(save, layout);
     assert.equal(st.state, 'short');
-    assert.match(st.why, /Waiting for hull plating in base storage\. Hull plating comes from a Plate press \(2 scrap and 1 copper each\) or from salvage broken down at the Salvage crane/);
+    assert.match(st.why, /Waiting for hull plating in base storage\. Hull plating comes from a Plate press \(2 scrap and 1 copper each; a second press makes it twice as fast\) or from salvage broken down at the Salvage crane/);
     const F = await server.ssrLoadModule('/src/game/factory.ts');
     assert.deepEqual({ ...F.PLATE_RECIPE }, { scrap: 2, copper: 1 });
     assert.equal(F.PRESS_RATE, 0.75); // one plate every 80 s: the text says "about every 80 seconds"
     assert.match(P.platingHow(), /about every 80 seconds/);
+    assert.match(P.platingHow(), /a second press doubles that/); // each press keeps its own stroke and store (factory.ts), so two make twice as much
     // Even while scrap is the first thing short, the plating line shows (the player learns early); once plating is stocked it goes.
     save.stored.scrap = 0;
     assert.match(P.petrelStatus(save, layout).why, /Waiting for scrap in base storage\. Hull plating comes from a Plate press/);

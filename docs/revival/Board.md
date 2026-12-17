@@ -5,6 +5,7 @@
 Work in milestone order unless Colin assigns a separate checkout. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
 
 | Prompt | Outcome | Lead | Status |
+| [P13d](#p13d-petrel-launch-and-return-home-end-to-end) | Prove the Petrel launch and the return home with real input | Claude | Ready for review |
 |---|---|---|---|
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
 | [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
@@ -208,9 +209,13 @@ Committed be903b2, merged f0693fe.
 
 Committed a92e9c1, merged 1947019. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
 
+## P13d Petrel launch and return home, end to end
+
+Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13d/report.md`. Nothing was broken, so no game code changed: with real key and mouse input against `vite preview` the Petrel at done 5 shows the launch prompt, launches, arrives on Europa, swims, flies home, and the Earth base, animals, storage and Petrel state survive a reload; done 4 and a pre-contact legacy save show no prompt. The one change is the optional text: the plating line says a second press doubles the rate.
+
 ## P13c plating sources, uncounted animals, Exchange condition, egg times
 
-Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13c/report.md`. Text only. The Petrel status says where hull plating comes from (Plate press, Salvage crane) whenever plating is short; says when a grown animal of a missing species exists but does not count (Hatchery reserve, specimen jar, dormant, still young); the bred-pattern text says Mystery Rare Eggs need the species scanned or raised; the egg timing in code and hints already agreed (18 minutes a lay, about 31 to a grown creature), so only a stale comment and the progression audit were corrected. No rule, cost or save change.
+Committed 633a74a, merged 30378fa. Report: `local-evidence/P13c/report.md`. Text only. The Petrel status says where hull plating comes from (Plate press, Salvage crane) whenever plating is short; says when a grown animal of a missing species exists but does not count (Hatchery reserve, specimen jar, dormant, still young); the bred-pattern text says Mystery Rare Eggs need the species scanned or raised; the egg timing in code and hints already agreed (18 minutes a lay, about 31 to a grown creature), so only a stale comment and the progression audit were corrected. No rule, cost or save change.
 
 ## P13b bred patterns and the Choir-touched source
 

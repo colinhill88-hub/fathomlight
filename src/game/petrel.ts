@@ -229,8 +229,8 @@ export function stageNeeds(stage: PetrelStage): string {
  * PRESS_RATE 0.75 a minute, so about every 80 seconds) and heavy salvage broken down at the Salvage crane (base.ts: 1 plating a piece).
  */
 export function platingHow(short = false): string {
-  if (short) return 'Hull plating comes from a Plate press (2 scrap and 1 copper each) or from salvage broken down at the Salvage crane.';
-  return 'Hull plating comes from a Plate press (2 scrap and 1 copper make one, about every 80 seconds; send it to storage by conveyor, or take it off the press rack) and from heavy salvage lowered into the Salvage crane (1 plating a piece).';
+  if (short) return 'Hull plating comes from a Plate press (2 scrap and 1 copper each; a second press makes it twice as fast) or from salvage broken down at the Salvage crane.';
+  return 'Hull plating comes from a Plate press (2 scrap and 1 copper make one, about every 80 seconds, and a second press doubles that; send it to storage by conveyor, or take it off the press rack) and from heavy salvage lowered into the Salvage crane (1 plating a piece).';
 }
 
 /** The first unmet species in a stage's keys, or null (the same tests as missingKey). */
