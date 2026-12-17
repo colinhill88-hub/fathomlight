@@ -44,7 +44,7 @@ import { Glowfin } from './actors/glowfin';
 import { Bubbles } from './fx/bubbles';
 import { Light, Lighting } from './fx/lighting';
 import { FRONT_REF, Scenery } from './world/scenery';
-import { bagRestingPlace, Pickups } from './world/pickups';
+import { bagRestingPlace, EFFORT, Pickups } from './world/pickups';
 import { School } from './actors/school';
 import { mulberry32 } from './rng';
 import { OceanCapture, type OceanRect, type OceanRegistration } from './interior/oceanCapture';
@@ -145,7 +145,7 @@ import {
   TANK_BONUS,
   writeSave,
 } from './game/state';
-import { Drone } from './actors/drone';
+import { Drone, REPAIR_SECONDS } from './actors/drone';
 import { Scanner } from './game/scanner';
 import { SurfaceFx } from './fx/surface';
 import { Hud } from './ui/hud';
@@ -2168,6 +2168,12 @@ async function boot(): Promise<void> {
   // ---- Oxygen and blacking out ----
   let diveTime = 0;
   let lowWarned = false;
+  /** P13k: the 30-second air warning, once per breath; and the Collect-hold air check, once per hold. */
+  let warned30 = false;
+  let kitAirNoted = false;
+  let holdAirChecked = false;
+  /** P13k: until when the dropped bag leads the goal line (a short while after a blackout). */
+  let bagCueUntil = 0;
   /** 0 = normal play. Counts up while blacking out, through the respawn and the fade back in. */
   let blackout = 0;
   let respawned = false;
@@ -3153,7 +3159,9 @@ async function boot(): Promise<void> {
         !onEuropa && (!interior.active || inside === 'base') && !peek && !save.sub?.aboard &&
         blackout === 0 && !input.suspended && !sanctuary.active && !care.active && !build.active && !hud.reading;
       // P11: once the first resident is cared for, the same line leads on to the dive light.
-      const cue = !show ? null : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout)
+      // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
+      const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
+      const cue = !show ? null : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
         ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, sledX: SLED_X, recorderX: RECORDER_X, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }));
       const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
@@ -3172,10 +3180,25 @@ async function boot(): Promise<void> {
     }
     // The title screen, pause menu, and claymation intro hold the world still.
     if (menus.paused || introHoldingWorld || fieldKit.open || exchangePanel.open || voyage.active) {
+      // P13k: sorting the bag underwater is not free: air drains at a quarter of the usual rate while the kit is open.
+      // (The kit already holds the world still; this changes only the air.)
+      if (fieldKit.open && !menus.paused && !introHoldingWorld && !exchangePanel.open && !voyage.active && !onEuropa && !interior.active && !save.sub?.aboard && blackout === 0 && !diver.surfaced) {
+        const inPocket = AIR_POCKETS.some((a) => inShape(a.shape, diver.x, diver.y) && diver.y < a.waterY) || save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140);
+        if (!inPocket && save.oxygen > 0) {
+          if (!kitAirNoted) {
+            kitAirNoted = true;
+            hud.toast('Air still drains slowly while the kit is open.', 'item');
+          }
+          save.oxygen = Math.max(0, save.oxygen - dt * 0.25 * (acclimated() ? 0.8 : 1) * (1 + 0.2 * Math.min(1.6, diver.load)));
+          // Out of air: close the kit so the blackout can happen.
+          if (save.oxygen <= 0) fieldKit.toggle();
+        }
+      } else kitAirNoted = false;
       diver.cancelSurfaceReaction();
       pausedFrames++;
       return;
     }
+    kitAirNoted = false;
     pausedFrames = 0;
     if (onEuropa) {
       if (interior.active && inside === 'europa') europaInsideFrame(dt);
@@ -4070,6 +4093,7 @@ async function boot(): Promise<void> {
         if (domeAir || subAir || freshAir || aboard || diver.surfaceTime > 0.4) save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
         diveTime = 0;
         lowWarned = false;
+        warned30 = false;
       } else {
         // Hard work uses air faster: boosting, and prying materials loose.
         // A heavy dive bag makes the diver breathe harder too.
@@ -4079,6 +4103,13 @@ async function boot(): Promise<void> {
         diveTime += dt;
       }
       const frac = save.oxygen / maxO2;
+      // P13k: an early warning at 30 s left, with the same alarm the low-air one uses.
+      if (save.oxygen > 34) warned30 = false;
+      if (save.oxygen <= 30 && !warned30 && !atSurface && !domeAir && !subAir && !freshAir && !aboard) {
+        warned30 = true;
+        sound.toast('warn'); // the existing warning chime; no new audio
+        hud.toast('30 seconds of air left. Start heading up.', 'warn');
+      }
       if (frac < 0.25 && !lowWarned && !atSurface && !domeAir && !subAir && !freshAir) {
         lowWarned = true;
         const sAir = save.sub && save.sub.stage === 'built' && save.sub.air > 20 && save.sub.hull > 0 && !aboard;
@@ -4170,6 +4201,7 @@ async function boot(): Promise<void> {
       if (blackout >= BLACK_IN && !respawned) {
         // Drop everything carried in a bag on the seabed, and wake up at the Kestrel buoy.
         respawned = true;
+        bagCueUntil = time + 24;
         const carried = Object.values(save.bag).reduce((a, b) => a + b, 0);
         if (carried > 0) {
           const place = bagRestingPlace(diver.x, diver.y);
@@ -4280,7 +4312,7 @@ async function boot(): Promise<void> {
       grant(notable(ev.stage === 'egg' ? 'egg' : 'jar', 'Specimen caught', name.replace(/^./, (m) => m.toUpperCase()), 'Safe in the specimen jar.', 'life'));
       hud.toast(
         `${name.replace(/^./, (m) => m.toUpperCase())} in the specimen jar! ${
-          hasTank ? 'Take it into the base (through the dome airlock) and put it in the Sanctuary tank from inside.' : 'Build the Sanctuary tank at the Kestrel site to keep it.'
+          hasTank ? 'Take it into the base (through the dome airlock) and put it in the Sanctuary tank from inside.' : 'To keep it, rebuild Kestrel: the dome, a turbine and the Sanctuary tank. The goal shows the materials and the nearest one.'
         }`,
         'big',
       );
@@ -4360,7 +4392,12 @@ async function boot(): Promise<void> {
         }
         hud.refreshInventory();
         sound.find('bag');
-        hud.toast(`Sample bag recovered (${n} item${n === 1 ? '' : 's'})`, 'big');
+        hud.toast(
+          ev.left > 0
+            ? `Bag full: ${n ? `${n} item${n === 1 ? '' : 's'} recovered, ` : ''}some cargo left at the marker. Free some room and come back.`
+            : `Sample bag recovered (${n} item${n === 1 ? '' : 's'})`,
+          'big',
+        );
       }
       persist();
     }
@@ -4384,6 +4421,17 @@ async function boot(): Promise<void> {
     }
     const missing = atDrone ? repairMissing() : [];
     const repairing = atDrone && collectHeld && !missing.length && speed < 70;
+    // P13k: at the start of a Collect hold, say so if the air will not last it (the work breathes harder, and a heavy bag more so).
+    {
+      const holding = !aboard && blackout === 0 && (repairing || (gatherHold && !!pt));
+      if (!holding) holdAirChecked = false;
+      else if (!holdAirChecked) {
+        holdAirChecked = true;
+        const secs = repairing ? REPAIR_SECONDS : (EFFORT[pt!.kind as keyof typeof EFFORT]?.seconds ?? 2);
+        const rate = 1.3 * (acclimated() ? 0.8 : 1) * (1 + 0.2 * Math.min(1.6, diver.load));
+        if (!atSurface && !pocketAir && !relayAir && save.oxygen - 5 < secs * rate) hud.toast('Not enough air to finish', 'warn');
+      }
+    }
     const workAt =
       wildlife.working && wildTarget ? { x: wildTarget.x, y: wildTarget.y } : pickups.working && pt ? { x: pt.x, y: pt.y } : repairing ? drone.scanPoint() : null;
     diver.working = aboard ? null : workAt;
@@ -5046,6 +5094,11 @@ async function boot(): Promise<void> {
     }
     if (baseAct && collectTap) baseAct.run();
 
+    // P13k: Collect held near the broken drone, with nothing else in reach, but too far to work on it.
+    if (collectHeld && !atDrone && !pt && !wildTarget && drone.mode === 'stranded' && Math.hypot(diver.x - drone.x, diver.y - drone.y) < 6 * 75 && time - fullWarnAt > 4) {
+      fullWarnAt = time;
+      hud.toast('Too far from the drone: swim right up to it (within about 2 m)', 'warn');
+    }
     if (pool && diver.surfaced) {
       hud.setCollect(null, 0);
       hud.setBanner(poolLadder ? 'Swim up to climb onto the catwalk' : 'Swim to the ladder on the right');
@@ -5055,10 +5108,11 @@ async function boot(): Promise<void> {
     else if (baseAct) hud.setCollect(baseAct.label, 0, true);
     else if (aboard && !grab) hud.setCollect(null, 0);
     else if (atDrone) {
-      hud.setCollect(missing.length ? `Repair drone: need ${missing.join(', ')}` : 'Repair build drone', drone.repairProgress, false, missing.length > 0);
+      // P13k: say what is happening while Collect is held on the drone.
+      hud.setCollect(missing.length ? `Repair drone: need ${missing.join(', ')}` : repairing && drone.repairProgress > 0 ? 'Repairing…' : 'Repair build drone', drone.repairProgress, false, missing.length > 0);
       if (collectHeld && missing.length && time - fullWarnAt > 4) {
         fullWarnAt = time;
-        hud.toast(`To repair the drone you need ${missing.join(' and ')} more`, 'warn');
+        hud.toast(`Missing: ${missing.join(', ')}`, 'warn');
       }
     } else if (wildTarget && wildBlocks) {
       const sp = SPECIES[wildTarget.species];

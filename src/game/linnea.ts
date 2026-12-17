@@ -79,7 +79,7 @@ export function linneaPlan(save: SaveData): LinneaPlan {
       return { spot: 'cliff', hint: 'cliff-build', lines: ['Your Lab has worked out the light, hasn\'t it? I can tell.', 'Once a Workshop builds it, the dark in there won\'t be so dark.'] };
     if (found(save, 'recorder'))
       return { spot: 'cliff', hint: 'cliff-lab', lines: ['You found the sled\'s little recorder!', 'A Lab at your base could read what it remembers.'] };
-    return { spot: 'cliff', hint: 'cliff-sled', lines: ['It\'s so dark in that cave... I\'d never swim in without a proper light.', 'The old survey sled out on the sand still blinks sometimes. I wonder what it remembers?'] };
+    return { spot: 'cliff', hint: 'cliff-sled', lines: ['It\'s so dark in that cave... I\'d never swim in without a proper light.', 'The old sled\'s recorder holds a light design: a Lab decodes it, then a Workshop builds the dive light.'] };
   }
   const tow = has(save, 'tow');
   // 2. Just through the cliff: the Kelp Forest, until Kestrel has seen the caves' mouth.

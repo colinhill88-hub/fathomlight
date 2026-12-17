@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY, isSolid, SLED_X } from '../world/terrain';
 import { BaseLayout, CELL, GRID_BASE, GRID_ROWS, GRID_X1, PIECES, pieceRect, Placed } from '../game/base';
@@ -55,7 +55,7 @@ const PAL = {
 const STRAND_X = SLED_X + 420;
 const STRAND = { x: STRAND_X, y: groundY(STRAND_X) - 22, rot: -0.26 };
 /** How close the diver must be to work on the stranded drone. */
-const REPAIR_REACH = 80;
+export const REPAIR_REACH = 150; // about 2 m (P13k; was 80)
 export const REPAIR_SECONDS = 4;
 /** The middle of the camera ball in the dome, where the eye sits. */
 const EYE = { x: 0, y: -11.5 };
@@ -257,6 +257,12 @@ export class Drone {
   private fanL = new Graphics();
   private fanR = new Graphics();
   private tangle = new Graphics();
+  private tagRing = new Graphics();
+  private tag = new Text({
+    text: 'Build drone KD-1',
+    style: { fontFamily: 'Courier New, monospace', fontSize: 13, fontWeight: 'bold', fill: 0xffe9a8, stroke: { color: 0x1d2325, width: 3 } },
+    resolution: 3,
+  });
   private eye = new Graphics();
   private smile = new Graphics();
   private eyeHalo = new Graphics();
@@ -365,6 +371,11 @@ export class Drone {
     this.view.addChild(this.wakeG, this.body);
     this.model3d = Vehicle3D.forKD1();
     if (this.model3d) this.view.addChild(this.model3d.sprite);
+    // P13k: while it is broken, a pulsing ring and a name over it, so a new player can tell it from the wreck.
+    this.tag.anchor.set(0.5);
+    this.tag.position.set(0, -50);
+    this.view.addChild(this.tagRing, this.tag);
+    this.tag.visible = this.tagRing.visible = active ? false : true;
 
     // Old cable tangled round it in the wreck (gone once it is freed).
     rand = mulberry32(WORLD_SEED ^ 0x7a961e);
@@ -548,6 +559,16 @@ export class Drone {
 
     const dDiver = Math.hypot(inp.diverX - this.x, inp.diverY - this.y);
     this.inReach = this.mode === 'stranded' && dDiver < REPAIR_REACH;
+    // The label stays up while it is broken: brighter once the diver is near (P13k).
+    const broken = this.mode === 'stranded';
+    this.tag.visible = this.tagRing.visible = broken;
+    if (broken) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.2);
+      const near = dDiver < 900;
+      this.tag.alpha = near ? 0.95 : 0.55;
+      this.tagRing.clear();
+      this.tagRing.circle(0, 0, 26 + pulse * 5).stroke({ color: 0xffd27a, width: 1.4, alpha: 0.35 + pulse * 0.4 });
+    }
     let tx = this.x;
     let ty = this.y;
     let maxSpeed = Math.max(440, inp.diverSpeed * 1.2);

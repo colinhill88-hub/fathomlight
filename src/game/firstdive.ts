@@ -135,7 +135,7 @@ export function toward(id: FirstDiveCue['id'], dx: number, title: string, nearby
 }
 
 /** No quest counter. Re-evaluate after building out of order, a rescue or a reload. */
-export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, livingBases = true, find?: FindMaterial, layout?: BaseLayout): FirstDiveCue | null {
+export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, livingBases = true, find?: FindMaterial, layout?: BaseLayout, bagCue = true): FirstDiveCue | null {
   const say = (id: FirstDiveCue['id'], text: string): FirstDiveCue => ({ id, text, dir: 0 });
   if (save.creatures.length > 1) return null;
   const meal = save.tips.includes('first-meal-pending');
@@ -162,16 +162,20 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
   }
   if (held && save.oxygen < 20) return say('air', 'Low air! Refill at the surface to keep your catch safe.');
   // P10e: a protected rescue can still be in the jar while the bag lies on the seabed.
-  if (save.dropped && (!held || essentialSteps(save).some((s) => !s.done))) return toward('bag', save.dropped.x - x, 'Dropped bag', 'Swim into the blinking amber bag on the seabed.');
+  // P13k: the bag keeps its own marker; its line only leads the goal for a short while after a blackout (the caller says when).
+  if (bagCue && save.dropped && (!held || essentialSteps(save).some((s) => !s.done))) return toward('bag', save.dropped.x - x, 'Dropped bag', 'Swim into the blinking amber bag on the seabed.');
   if (!save.kit.jar) return save.scans.length
     ? toward('jar', JAR_SPOT.x - x, 'Old specimen jar by the anchor', 'Hold Collect by the anchor to take the jar.') : null;
   if (save.drone !== 'active') {
     const cost = '2 scrap, 1 copper, 1 fibre';
-    return toward('drone', DRONE_SPOT.x - x, 'Build drone at the sled wreck · ' + cost, 'Hold Collect by the drone to repair it with ' + cost + '.', 500);
+    return toward('drone', DRONE_SPOT.x - x, 'The small drone near the sled wreck · ' + cost, 'Hold Collect by the small drone (KD-1) to repair it with ' + cost + '.', 500);
   }
   if (!held) {
     const known = save.scans.includes('puffcap') ? 'puffcap' : save.scans.includes('ray') ? 'dapple ray' : null;
-    return say('catch', known ? `Hold Collect beside a young ${known} to bring it home.` : 'Scan a puffcap or dapple ray, then hold Collect beside a young one.');
+    const line = known ? `Hold Collect beside a young ${known} to bring it home.` : 'Scan a puffcap or dapple ray, then hold Collect beside a young one.';
+    // P13k: the Rebuild Kestrel checklist is up as soon as the drone works, with the catch as its line.
+    const rebuild = rebuildCue(save, x, y, find, layout);
+    return rebuild?.title && rebuild.items ? { id: 'catch', dir: 0, state: rebuild.state, title: rebuild.title, items: rebuild.items, text: line } : say('catch', line);
   }
   const dome = save.pieces.find(p => p.kind === 'dome' && isDone(p));
   const rebuild = rebuildCue(save, x, y, find, layout);

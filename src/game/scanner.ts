@@ -471,20 +471,28 @@ export class Scanner {
     // Keep a locked target while the button is held, otherwise pick the nearest new thing.
     let best: { id: string; x: number; y: number } | null = null;
     let bestD = RANGE;
+    // The companion drone follows close behind, so it would always be nearest: it is only taken when nothing else is in range (P13k).
+    let spare: { id: string; x: number; y: number } | null = null;
+    let spareD = RANGE;
     if (enabled) {
       for (const c of this.candidates) {
         if (done.has(c.id)) continue;
+        const last = c.id === 'drone';
         for (const p of c.points()) {
           // A target already being scanned is "stickier", so it is not lost to a closer one.
           const sticky = held && this.target?.id === c.id ? 1.25 : 1;
           const d = Math.hypot(p.x - dx, p.y - dy) / sticky;
-          if (d < bestD) {
-            bestD = d;
-            best = { id: c.id, x: p.x, y: p.y };
+          if (last ? d < spareD : d < bestD) {
+            if (last) spareD = d;
+            else bestD = d;
+            const hit = { id: c.id, x: p.x, y: p.y };
+            if (last) spare = hit;
+            else best = hit;
           }
         }
       }
     }
+    best = best ?? spare;
     if (best && this.target && best.id !== this.target.id) this.progress = 0;
     this.target = best;
 

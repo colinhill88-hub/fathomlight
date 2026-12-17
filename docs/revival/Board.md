@@ -7,7 +7,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | Prompt | Outcome | Lead | Status |
 |---|---|---|---|
 | P13h | Performance and compatibility audit with every painted room: memory, loading, entry frames, release, Sanctuary right joints, retired-room saves, touch | Sonnet | Accepted: Colin approved four fixes (P13j) |
-| P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Done: dome frame by 39 min, Sanctuary tank not reached; fixes wait on Colin |
+| P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Done: dome frame by 39 min, Sanctuary tank not reached; fixed in P13k |
+| [P13k](#p13k-early-game-clarity-air-and-bag) | Early-game clarity (drone, goals, quartz and dive-light hints, scan target), starting air 90 s, bag recovery cap | Sonnet | Accepted |
 | [P13j](#p13j-the-four-p13h-fixes) | Load queue (one upload a frame), shared corridor/junction texture, old-tank message, stale build hint | Sonnet | Accepted |
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
 | [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
@@ -232,6 +233,18 @@ Measured, no code changed. Every painted kind together: 24 textures, 186.6 MiB o
 ## P13j the four P13h fixes
 
 `roomArt.ts`: one upload queue across all rooms (at most one texture a frame) and one room starting every 50 ms; corridor and junction share one texture and one release count (24 textures to 23, 186.6 to 183.7 MiB). The 139.5 ms upload frame is gone; a normal swim-in has all art live 4.2 s before the airlock. `base.ts`: an old Creature tank now refuses a Sanctuary tank with "Take down the old Creature tank first". `hud.ts`/`main.ts`: the "Kestrel site: tap Build" hint is removed while the build view is open. Report: `local-evidence/P13j/report.md`.
+
+## P13k early-game clarity, air and bag
+
+Colin approved clarity plus air and bag after P13i.
+- **Drone:** a "Build drone KD-1" label and ring while it is broken; the goal says "the small drone near the sled wreck"; reach about 2 m, with "Repairing…", "Too far" and "Missing" feedback.
+- **Goals:** the Kestrel checklist shows right after the repair, and the dropped-bag line leads only for 24 s after a blackout.
+- **Hints:** where quartz is; Linnea says the sled's recorder, a Lab and a Workshop lead to the dive light.
+- **Scanning:** the companion drone is scanned only when nothing else is in range.
+- **Air:** starting air 75 → 90 s (shared, so Europa too); a 30 s warning; a warning when a Collect hold can't finish.
+- **Bag:** recovery never goes over capacity (the rest stays at the marker); an over-capacity watch and kit line; air drains at 25% while the Field kit is open underwater. "Discard all" already existed.
+
+A replay with real input, by someone who knew the route: drone repaired at about 4:10 (P13i 16:40) and first rescue at about 4:48 (about 24:10). Report: `local-evidence/P13k/report.md`.
 
 ## A5-03p2 painted Sanctuary tank room
 

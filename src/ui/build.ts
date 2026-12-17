@@ -190,7 +190,7 @@ export interface BuildCam {
 
 /** Said whenever the build drone is still missing. */
 export const NO_DRONE =
-  'Needs the build drone. A Kestrel drone went missing near the survey sled wreck, in the sand channel east of the coral garden. Repair it first.';
+  'Needs the build drone. Repair the small drone near the survey sled wreck, on the slope just east of it in the sand channel past the coral garden. It is labelled Build drone KD-1.';
 
 interface Ghost {
   kind: PieceKind;
@@ -1830,6 +1830,8 @@ export class BuildMode {
     if (g && !this.reason && !canAfford(pieceCost(g.kind, save).cost, save.bag, save.stored)) {
       const missing = missingFor(pieceCost(g.kind, save).cost, save.bag, save.stored).map((k) => MATERIALS[k].plural.toLowerCase());
       this.reason = `Need more ${missing.join(' and ')}`;
+      // P13k: say where quartz is. These are the real spawn spots (src/world/pickups.ts), measured from the Kestrel buoy.
+      if (missing.includes('quartz')) this.reason += '. Quartz is pale crystal on the reef rock: about 7 m west of the buoy, or 18 m and 30 m east along the reef.';
     }
     const sel = this.selected;
     const ports = sel ? PIECES[sel.kind].ports : undefined;
