@@ -284,7 +284,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     kind: 'workshop',
     name: 'Workshop',
     job: 'Builds gear from the blueprints the Lab decodes. Tap Workshop beside it.',
-    cost: { plate: 4, scrap: 3, copper: 2 },
+    cost: { plate: 2, scrap: 3, copper: 2 },
     buildTime: 36,
     shapes: [{ w: 2, h: 1, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 1, cy: 0, dir: 'R' }] }],
   },

@@ -1,7 +1,7 @@
 import { Assets, Container, Sprite, Texture } from 'pixi.js';
 
 const files = import.meta.glob<string>('./nursery/*.webp', { eager: true, import: 'default', query: '?url&no-inline' });
-const names = ['distance', 'mid-reef', 'grotto', 'terrace', 'sand', 'left', 'right', 'ribbon', 'narrow', 'torn', 'coral', 'sponge', 'grass', 'rubble'] as const;
+const names = ['distance', 'mid-reef', 'grotto', 'terrace', 'sand', 'left', 'right', 'ribbon', 'narrow', 'torn', 'coral', 'sponge', 'grass', 'rubble', 'wall-left', 'wall-right'] as const;
 export type Nursery = Record<typeof names[number], Texture>;
 
 /** Reuse the same Pixi textures on subsequent visits. A failed load leaves the existing tank intact. */

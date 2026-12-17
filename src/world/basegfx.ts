@@ -1,4 +1,4 @@
-import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, type Renderer } from 'pixi.js';
+import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, Texture, type Renderer } from 'pixi.js';
 import { EarthBase3D } from '../scene/earthBase3d';
 import { MATERIAL_ORDER } from '../game/state';
 import { getPropArt } from '../art/propArt';
@@ -2642,6 +2642,64 @@ function drawCollar(g: Graphics, c: Collar, joined: boolean): void {
   }
 }
 
+/** The painted connections are drawn at 4 px a world unit. */
+const COLLAR_PX = 4;
+/** Where the cell edge falls in each cap painting (px); the wheel bulges out past it. */
+const CAPS = {
+  L: { key: 'cap_left', x: 66, y: 168 },
+  R: { key: 'cap_right', x: 110, y: 168 },
+  U: { key: 'cap_top', x: 168, y: 105 },
+  D: { key: 'cap_bottom', x: 168, y: 81 },
+} as const;
+
+/**
+ * Whether a sealed cap would run into the piece in the cell it faces. An upright tube leaves about 20
+ * units beside it, enough for a side cap's wheel (16); everything else fills its cell too far.
+ */
+function capBlocked(layout: BaseLayout, c: Collar): boolean {
+  const [dx, dy] = { L: [-1, 0], R: [1, 0], U: [0, 1], D: [0, -1] }[c.dir];
+  const nb = layout.pieceAt(c.gx + dx, c.gy + dy);
+  if (!nb) return false;
+  const upright = nb.kind === 'shaft' || (nb.kind === 'corridor' && Math.abs(nb.rot % 2) === 1);
+  return !(dx !== 0 && upright);
+}
+
+/** The same cap painting trimmed at the cell edge (no wheel or dome), for a cap with a piece against it. */
+const flushCaps = new Map<Texture, Texture>();
+function flushCap(tex: Texture, dir: Collar['dir']): Texture {
+  let out = flushCaps.get(tex);
+  if (!out) {
+    const { x, y } = CAPS[dir];
+    const frame = dir === 'L' ? new Rectangle(x, 0, tex.width - x, tex.height)
+      : dir === 'R' ? new Rectangle(0, 0, x, tex.height)
+      : dir === 'U' ? new Rectangle(0, y, tex.width, tex.height - y)
+      : new Rectangle(0, 0, tex.width, y);
+    flushCaps.set(tex, (out = new Texture({ source: tex.source, frame })));
+  }
+  return out;
+}
+
+/**
+ * A5-02c: the painted collar for one port (null without the art: drawCollar stands in). A joined pair
+ * shares one sprite centred on the cell edge; an open port wears its sealed cap.
+ */
+function paintedCollar(layout: BaseLayout, c: Collar, joined: boolean, welding: boolean): Sprite | null {
+  const p = collarPoint(c);
+  const across = p.dx !== 0;
+  const cap = CAPS[c.dir];
+  const key = !joined ? cap.key : welding ? (across ? 'build_h' : 'build_v') : across ? 'join_h' : 'join_v';
+  const tex = getPropArt().collars[key];
+  if (!tex) return null;
+  const flush = !joined && capBlocked(layout, c);
+  const s = new Sprite(flush ? flushCap(tex, c.dir) : tex);
+  if (joined) s.anchor.set(0.5);
+  // A trimmed cap's cut edge sits on the cell edge.
+  else if (flush) s.anchor.set(across ? (c.dir === 'L' ? 0 : 1) : cap.x / tex.width, across ? cap.y / tex.height : c.dir === 'U' ? 0 : 1);
+  else s.anchor.set(cap.x / tex.width, cap.y / tex.height);
+  s.scale.set(1 / COLLAR_PX);
+  s.position.set(p.x, p.y);
+  return s;
+}
 interface Live {
   placed: Placed;
   art: PieceArt;
@@ -2721,13 +2779,14 @@ export class BaseView {
   }
 
   private collarG = new Graphics();
+  private collarArt = new Container();
   private pieceLayer = new Container();
   private whorlLayer = new Container();
   private live = new Map<number, Live>();
   private sparks: Spark[] = [];
 
   constructor(private readonly livingBases = false, private readonly housingOcean = livingBases, private readonly panorama = false) {
-    this.view.addChild(this.legs, this.routeLegs, this.legSprites, this.pieceLayer, this.collarG, this.whorlLayer);
+    this.view.addChild(this.legs, this.routeLegs, this.legSprites, this.pieceLayer, this.collarG, this.collarArt, this.whorlLayer);
   }
 
   /** The base in 3D (earthBase3d.ts), when WebGL2 allows; null keeps the paintings. */
@@ -2787,7 +2846,7 @@ export class BaseView {
     if (!e) return;
     e.render(cx, cy, zoom, cssW, cssH, pxPerCss, this.view.visible);
     const flat = !e.ready;
-    this.legs.visible = this.routeLegs.visible = this.legSprites.visible = this.collarG.visible = flat;
+    this.legs.visible = this.routeLegs.visible = this.legSprites.visible = this.collarG.visible = this.collarArt.visible = flat;
   }
 
   /** Bring the drawing in line with the layout. `fresh` ids get the assembly animation. */
@@ -2993,11 +3052,18 @@ export class BaseView {
     }
     const c = this.collarG;
     c.clear();
+    for (const ch of this.collarArt.removeChildren()) ch.destroy();
     for (const p of layout.pieces)
       for (const k of collarsOf(p)) {
         // A collar facing down into the seabed is sealed flush: nothing can join there.
         if (k.dir === 'D' && onSeabed(k.gx, k.gy)) continue;
-        drawCollar(c, k, layout.isJoined(k));
+        const other = layout.collarPartner(k);
+        const painted = paintedCollar(layout, k, !!other, !!other && !(isDone(p) && isDone(other)));
+        if (!painted) drawCollar(c, k, !!other);
+        // One painting per joined pair (its left or lower piece draws it). A frame's open ports
+        // get their caps when the weld finishes, so none hang in the bare scaffold.
+        else if (other ? k.dir === 'L' || k.dir === 'D' : !isDone(p)) painted.destroy();
+        else this.collarArt.addChild(painted);
       }
     this.lastLayout = layout;
     if (this.e3d) {
@@ -3269,6 +3335,8 @@ export class BuildOverlay {
   private ghostOutline = new Graphics();
   private select = new Graphics();
   private ghostKey = '';
+  private ghostSpot = '';
+  private ghostCollars = new Container();
 
   private links = new Graphics();
   private ports = new Graphics();
@@ -3412,13 +3480,24 @@ export class BuildOverlay {
         art.windows.destroy();
         art.windowGlow.destroy();
         art.sheen?.destroy();
-        const cg = new Graphics();
-        for (const c of shapeOf(ghost).collars) {
-          drawCollar(cg, { gx: c.cx, gy: c.cy, dir: c.dir }, true);
-        }
-        // Collars were drawn at grid-relative cells; shift them to local space.
-        cg.position.set(-GRID_X0, -(GRID_BASE - shapeOf(ghost).h * CELL));
-        this.ghostRoot.addChild(cg);
+        this.ghostRoot.addChild((this.ghostCollars = new Container()));
+        this.ghostSpot = '';
+      }
+    }
+    // The ghost's collars depend on its neighbours: a join where it would meet one, a cap where it wouldn't.
+    const spot = ghost ? `${ghost.gx}|${ghost.gy}|${layout.pieces.length}` : '';
+    if (ghost && spot !== this.ghostSpot) {
+      this.ghostSpot = spot;
+      for (const ch of this.ghostCollars.removeChildren()) ch.destroy();
+      const r = pieceRect(ghost);
+      this.ghostCollars.position.set(-r.x, -r.y);
+      const drawn = new Graphics();
+      this.ghostCollars.addChild(drawn);
+      for (const c of collarsOf(ghost)) {
+        const painted = paintedCollar(layout, c, !!layout.collarPartner(c), false);
+        if (!painted) drawCollar(drawn, c, true);
+        else if (c.dir === 'D' && onSeabed(c.gx, c.gy)) painted.destroy();
+        else this.ghostCollars.addChild(painted);
       }
     }
     const o = this.ghostOutline;

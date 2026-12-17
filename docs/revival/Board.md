@@ -30,7 +30,14 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P10i.1](#p10i1-base-transition-memory) | Base transition memory: free Pixi drawings and 3D atlas cells on teardown | Claude | Accepted |
 | [A5-01d](#a5-01d-painted-habitat-dome) | Painted Earth Habitat Dome interior | Claude | Accepted |
 | [A5-01d.1](#a5-01d1-dome-polish-and-painted-room-textures) | Dome polish and on-demand painted textures | Claude | Accepted |
-| [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
+| [A5-02c](#a5-02c-painted-exterior-connections) | Painted Earth exterior connections | Claude | Accepted |
+| [A5-02c.1](#a5-02c-painted-exterior-connections) | Flush blocked caps and painted placement ghost | Claude | Accepted |
+| [A5-03c](#a5-03c-painted-laboratory) | Painted Earth Laboratory interior and one-story room workflow | Claude | Ready for review |
+| [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Ready for review |
+| [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
+| [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Ready for review |
+| [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Ready for review |
+| [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Ready for review |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
@@ -119,6 +126,60 @@ Accepted by Colin with A5-01d. P10d to P10f are marked Integrated above: they me
 - Stacked crown: pressed over a taller span (from just above the rails), so it is flattened less. Same height; neighbours and gameplay untouched.
 - Painted textures (`interior/roomArt.ts`): loaded and sent to the GPU when Kestrel is within about 20 m of a dome, inside the base or blacking out; shared by all domes; destroyed after 20 s with every dome 40 m away. A visit built before the art arrives stays drawn: no mid-visit swap. A new painted room adds its two files there.
 - Checks on Node 22.24: typecheck, build and all ten `scripts/test-*.mjs`. Headless Chrome on `vite preview`, 1280×720 and emulated 844×390 touch: matched shots, 30 visits, two release and reload rounds, a blackout wake from far away. Not verified: a physical phone, a slow network, on-screen touch controls. Local evidence: `local-evidence/A5-01d.1/report.md`.
+
+## A5-02c painted exterior connections
+
+Accepted by Colin with A5-02c.1. Committed on `codex/mobile-revival`. Not merged.
+
+- Eight painted sprites (`art/collars`) replace Earth's code-drawn collars: joined horizontal and vertical, sealed left, right, top and bottom, and construction horizontal and vertical. `world/basegfx.ts` `paintedCollar` places them; a joined pair draws one.
+- Sizes: 4 px a unit. Joins are 40 × 84 units (160 × 336 px) and 84 × 40. Flanges are 76 units (the drawn one was 78). Caps are wider than the joins (176–190 px on the short side) so the wheel and dome fit; they stand 16 units past a side port and 26 past a top or bottom one (the drawn cap: 9).
+- A5-02c.1: a cap facing an occupied cell is trimmed flush at the cell edge (`capBlocked`, `flushCap`). The exception is a side cap beside an upright corridor or shaft, where the wheel clears the tube. Placement rules and collision are unchanged.
+- One change in behaviour: an open port on a frame still being welded shows no cap until the weld finishes. A joined port on a frame shows the construction art.
+- Fallback: without the art (`?art=procedural`) the drawn collars return, in the world and the ghost. The build-mode ghost (A5-02c.1) shows a painted join where it would meet a neighbour and a cap where it wouldn't. Europa, rooms, rules and saves are unchanged.
+- Checks on Node 22.24: typecheck, build, all ten `scripts/test-*.mjs`. Headless Chrome on `vite preview`, disposable saves, 1280×720 and emulated 844×390 touch: both orientations, all caps, KD-1 welding to completion, Remove in Build. A5-02c.1 checked at 1280×720: blocked caps before and after, valid and invalid ghost, the fallback; typecheck, build and all ten scripts again. Not verified: a physical phone, the ghost by touch. Local evidence: `local-evidence/A5-02c/report.md`.
+
+## A5-03c painted Laboratory
+
+Committed on `codex/mobile-revival`, not merged.
+
+- The approved painting is the Lab's walls, floor, bench and hull, in one layer behind Kestrel (`interior/paintedRoom.ts`). The drawn bench, wall and casing are not drawn under it. The two portholes are cut clear onto the live ocean.
+- Unchanged: tiles, walking, the Use the Lab spot, decoding, power rules and saves. Left and right doorways and the drawn ladder upward work as before. The joints into a Lab stop short on its side so its painted doors show.
+- Decoding shows the lime rings and the plotter beacon; idle, the painting is left alone. Without power it is tinted dark, lit only through the portholes.
+- Texture: one 1038×606 image for every Lab, about 3.2 MiB with mipmaps (1.4 MiB on phones). Loaded near a Lab, freed after 20 s with every Lab over 40 m away. `?art=procedural` keeps the drawn Lab.
+- Another one-story room: trace its spec in `scripts/prep-painted-room.mjs`, run it, add the file to `interior/roomArt.ts` and the printed numbers to `interior/paintedRoom.ts`, then give any live effects of its `baselevel.ts` case painted positions.
+- Checks on Node 22.24: typecheck, build, `scripts/test-progression.mjs`. Headless Chrome on `vite preview`, disposable saves, 1280×720 and emulated 844×390 touch: connected both sides, the ladder, decoding started by real key and touch, no power, the fallback, texture release. Not verified: a physical phone, a lab left and right of another Lab by eye. Local evidence: `local-evidence/A5-03c/`.
+
+## A5-03d painted Filter pump and Workshop
+
+Committed and pushed on `codex/mobile-revival`, not merged; waiting for Colin's visual review.
+
+- The A5-03c workflow, two more rooms. The paintings replace the drawn vats, pump, bench, wall and casing; `?art=procedural` keeps the drawn rooms.
+- Fit: one uniform stretch each, no slicing. The Filter pump is about 8% narrower than painted, the two-cell Workshop about 7% wider (its hull is also 6 units taller than the Lab's to manage that).
+- Live effects are on the paintings: bubbles in both filter vessels and the panel lamp; welding sparks at the foot of the gauntlet while a Workshop builds.
+- Painted-room textures with a Lab, Workshop and Filter pump together: about 12.6 MiB on desktop and 5.6 MiB on phones (34 and 15 MiB with the dome). All freed 26 s after leaving.
+- Checks on Node 22.24: typecheck, build, `scripts/test-progression.mjs`. Headless Chrome on `vite preview`, disposable saves, 1280×720 and emulated 844×390 touch: both rooms connected, the filter's ladder, a gear build started by real input, no power, the fallback, memory. Not verified: a physical phone, a Workshop build started by touch. Local evidence: `local-evidence/A5-03d/`.
+
+## P11 first care to dive light
+
+Committed and pushed as `b1e7339` on `codex/mobile-revival`, not merged. One next-step line now runs from first creature care to the dive light and the dark cave. Fixed dead end: plates were stuck on the press rack unless a second conveyor was drawn; they can now be taken by hand inside. Costs, pacing and the save format are unchanged. Times are modelled, not played; see `local-evidence/P11/report.md`.
+
+## P11.1 less gathering
+
+Uncommitted on `codex/mobile-revival`. The Workshop takes 2 plating, not 4. Unclipping the sled recorder also gives 6 scrap and 2 copper, once (`recorderhaul` in `save.tips`). Modelled time to the dark cave: 24:28 before, 17:14 after. Not played. Local evidence: `local-evidence/P11/report.md`.
+
+## P11b retire the Creature room
+
+Uncommitted on `codex/mobile-revival`. The room was already missing from the Lab list and build bar; this removes what still pointed at it. The nursery log is lore and can be picked up again. No new Nursery Cohort contracts; one a save already holds also counts eggs hatching in the tank. Old saves with a room are unchanged, with no save format change. Local evidence: `local-evidence/P11b/report.md`.
+
+## P10j Grand Sanctuary first view
+
+Committed and pushed as `b29a21c` on `codex/mobile-revival`, not merged.
+
+- The camera holds the unlocked wings and widens as they unlock; the resident count no longer sets the zoom. The reef floor sits above the toolbars, and the feed tray is one row.
+- Darker side walls cut from the tank painting (`scripts/prep-sanctuary-walls.mjs`). The distance painting is unchanged.
+- With wings locked, residents, material drops and algae stay inside the frame; the next wing's plaque is pinned at the upper right. No save changes.
+- Open to judge: the top of the cove arch is cropped, and the side walls are subtle in the first view.
+- Checks on Node 22.24: typecheck, build, progression, creature care, care economy, and real-input care checks at 1280×720 and emulated 844×390. Not verified: a physical phone; lure, breeding, jar and flora. Local evidence: `local-evidence/P10j/`.
 
 ## P10i.1 base transition memory
 

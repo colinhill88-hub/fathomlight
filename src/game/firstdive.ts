@@ -14,7 +14,7 @@ export interface CueItem {
   need: number;
 }
 export interface FirstDiveCue {
-  id: 'jar' | 'drone' | 'catch' | 'home' | 'bag' | 'deposit' | 'care' | 'plant' | 'air';
+  id: 'jar' | 'drone' | 'catch' | 'home' | 'bag' | 'deposit' | 'care' | 'plant' | 'air' | 'next';
   text: string;
   dir: -1 | 0 | 1;
   /** P10c: the construction goal ("Rebuild Kestrel 1/3 — Habitat dome") and its live material checklist. */
@@ -31,7 +31,7 @@ const ESSENTIALS: { kind: PieceKind; name: string; is: (k: PieceKind) => boolean
   { kind: 'turbine', name: 'Current turbine', is: (k) => k === 'turbine' || k === 'thermal' || k === 'lantern' },
   { kind: 'gtank', name: 'Sanctuary tank', is: isTankKind },
 ];
-const WHERE: Partial<Record<MaterialId, string>> = {
+export const WHERE: Partial<Record<MaterialId, string>> = {
   scrap: 'rusted wreckage on the sand',
   copper: 'green nodules half buried in sand',
   quartz: 'pale crystal on reef rock',
@@ -128,7 +128,7 @@ function rebuildCue(save: SaveData, x: number, y: number, find?: FindMaterial, l
   return { id: 'home', dir: 0, state: 'ready', title, items, text: `Ready · ${where}${also}` };
 }
 
-function toward(id: FirstDiveCue['id'], dx: number, title: string, nearby: string, radius = 400): FirstDiveCue {
+export function toward(id: FirstDiveCue['id'], dx: number, title: string, nearby: string, radius = 400): FirstDiveCue {
   if (Math.abs(dx) < radius) return { id, dir: 0, text: nearby };
   const metres = Math.max(5, Math.round(Math.abs(dx) / 375) * 5);
   return { id, dir: dx > 0 ? 1 : -1, text: `${title} · ${metres} m ${dx > 0 ? 'east' : 'west'}` };

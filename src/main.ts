@@ -52,6 +52,7 @@ import {
   bakeSkyVisibility,
   CAVE,
   CAVE_GATE_X,
+  SLED_X,
   caveBottom,
   caveTop,
   boom,
@@ -290,6 +291,7 @@ import { CreatureCard } from './ui/creatureCard';
 import { HatchReveal } from './ui/hatchReveal';
 import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
 import { firstDiveCue } from './game/firstdive';
+import { nextStepCue } from './game/nextstep';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
@@ -1463,7 +1465,6 @@ async function boot(): Promise<void> {
       }));
       if (recorderOut()) targets.push({ label: 'a survey recorder', x: RECORDER_X, y: groundY(RECORDER_X) - 22 });
       for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
-        if (k === 'nurserylog') continue;
         const f = FIND_INFO[k];
         const got = save.finds.includes(k) || save.blueprints.includes(f.research) || jobRunning(save, `research:${f.research}`);
         if (!got) targets.push({ label: 'a survey log', x: KC_FINDS[k].x, y: f.y });
@@ -1610,7 +1611,7 @@ async function boot(): Promise<void> {
     nurserylog: {
       research: 'hatch',
       label: 'Take the Kestrel nursery log',
-      toast: 'The Kestrel nursery log! A Lab can decode it into the Creature room HX-1: warm cradles that take the eggs a happy pair lays. The wild only spares two of each kind, so breeding is how a base grows.',
+      toast: "The Kestrel nursery log: the first crew raised their young right in the tank. The wild only spares two of each kind, so pick a grown pair with Pair & breed and their eggs will hatch where they're laid.",
       y: 0,
     },
     cache: {
@@ -1775,7 +1776,23 @@ async function boot(): Promise<void> {
     }
     persist();
   }
+  /** Hull plating waiting on a plate press's rack (P11: it can be taken off by hand). */
+  const rackPlates = (id: number) => (layout.pieces.some((p) => p.id === id && p.kind === 'press') ? save.machines[String(id)]?.plate ?? 0 : 0);
+  function takeRack(id: number): void {
+    const m = save.machines[String(id)];
+    let n = 0;
+    while (m && (m.plate ?? 0) > 0 && bagHasRoom(save, 'plate')) {
+      m.plate!--;
+      save.bag.plate++;
+      n++;
+    }
+    if (!n) return void hud.toast('Dive bag full: unload first, the plating stays on the rack', 'warn');
+    hud.toast(`Took `+n+` hull plating off the rack`+(m!.plate ? ' · the rest is still there' : ''), 'item');
+    hud.refreshInventory();
+    persist();
+  }
   function takeTray(tankId: number): void {
+    if (rackPlates(tankId)) return takeRack(tankId);
     const out = save.tankData[String(tankId)]?.out;
     if (!out) return;
     let took = 0;
@@ -2672,7 +2689,7 @@ async function boot(): Promise<void> {
           { group: 'decoded', item: RESEARCH[ev.id].name.replace(/ blueprint$/i, ''), summary: (it) => `${it.length} blueprints decoded: ${it.join(', ')}. New build cards are in build mode; gear plans go to a Workshop.` },
         );
         if (!layout.pieces.some((p) => p.kind === 'workshop'))
-          setTimeout(() => hud.toast('A Workshop (build card 11) builds gear from blueprints. It takes hull plating from the plate press.', 'big'), 2600);
+          setTimeout(() => hud.toast('A Workshop (build card 11) builds it. First it needs hull plating: Storage pod, conveyor, then a Plate press.', 'big'), 2600);
       } else {
         const g = GEAR[ev.id];
         // Phase 21: tank kits are built again and again, so a smaller card.
@@ -2727,7 +2744,8 @@ async function boot(): Promise<void> {
       const wantsGear = (Object.keys(GEAR) as GearId[]).some(
         (id) => !REPEAT_KITS.includes(id) && save.blueprints.includes(GEAR[id].blueprint) && !hasGear(save, id) && (GEAR[id].cost.plate ?? 0) > plate,
       );
-      if (presses === 1 && (wantsSub || wantsGear) && layout.powered.size > 0) {
+      // P11: not while the first gear is still being worked towards: the next-step line has that.
+      if (presses === 1 && (wantsSub || (wantsGear && save.gear.length > 0)) && layout.powered.size > 0) {
         save.tips.push('press2');
         hud.toast('Hull plating is the slow part now. A second plate press, fed from storage like the first, would make it twice as fast.', 'big');
       }
@@ -2871,8 +2889,8 @@ async function boot(): Promise<void> {
           const tp = layout.pieces.find((q) => q.id === ev.parents[0].tank);
           save.tips.push('laid');
           grant(notable('egg', 'New egg', `A ${name.toLowerCase()} egg`, traitText(ev.c.species, ev.c.traits!), 'life'));
-          hud.toast(`A ${name.toLowerCase()} pair in ${tp ? pieceCode(layout, tp) : 'a tank'} laid an egg: it is in the Creature room (${traitText(ev.c.species, ev.c.traits!)}).`, 'big');
-          setTimeout(() => hud.toast('Eggs hatch in the Creature room, and the young swim to a tank that suits them by themselves. Its console shows every tank in the base.', 'big'), 2600);
+          hud.toast(`A ${name.toLowerCase()} pair in ${tp ? pieceCode(layout, tp) : 'a tank'} laid an egg in the tank (${traitText(ev.c.species, ev.c.traits!)}).`, 'big');
+          setTimeout(() => hud.toast('Eggs hatch in the tank on their own. Tap one there to warm it and hurry it along.', 'big'), 2600);
         }
         baseHooks?.syncTanks();
         persist();
@@ -2901,6 +2919,7 @@ async function boot(): Promise<void> {
         continue;
       }
       if (ev.type === 'hatched') {
+        if (recordContractEvent(save, 'hatch', 1)) hud.toast('Field Contract complete! Claim your reward at Supply Buoy EX-1.', 'big');
         const shown = hatchMoment(ev.c, `in ${where}`);
         if (shown) hud.toast(`The ${name.toLowerCase()} egg hatched in ${where}! The young one needs feeding.`);
       }
@@ -3131,7 +3150,9 @@ async function boot(): Promise<void> {
       const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open && !voyage.active &&
         !onEuropa && (!interior.active || inside === 'base') && !peek && !save.sub?.aboard &&
         blackout === 0 && !input.suspended && !sanctuary.active && !care.active && !build.active && !hud.reading;
-      const cue = show ? firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout) : null;
+      // P11: once the first resident is cared for, the same line leads on to the dive light.
+      const cue = !show ? null : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout)
+        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, sledX: SLED_X, recorderX: RECORDER_X, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }));
       const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
       const html = !cue?.title
@@ -3964,6 +3985,8 @@ async function boot(): Promise<void> {
       hud.toast('Black water: silt so fine your light dies in it. Old lamp brackets cross the chamber. Set lumen moss from your bag on them (hold Collect) to light the way.', 'big');
     }
     const inCave = inCaveTunnel(diver.x, diver.y) && diver.x > CAVE.x0 + 120 && diver.x < CAVE_GATE_X + 40;
+    // P11: the dive light's first use ends the next-step line.
+    if (inCave && lit && !aboard && !save.tips.includes('darkcave')) save.tips.push('darkcave');
     // First time through to the kelp forest.
     if (!aboard && diver.x > FOREST.x0 - 150 && blackout === 0 && !save.tips.includes('forest')) {
       save.tips.push('forest');
@@ -4243,7 +4266,7 @@ async function boot(): Promise<void> {
       const left = WILD_CAP - (save.wildCaught[ev.species] ?? 0);
       if (left <= 0 && !save.tips.includes(`wildcap-${ev.species}`)) {
         save.tips.push(`wildcap-${ev.species}`);
-        setTimeout(() => hud.toast(`That's the last ${SPECIES[ev.species].name.toLowerCase()} the wild will spare. For more, keep a pair happy and grown in one tank, with a Creature room at the base: they breed.`, 'big'), 4500);
+        setTimeout(() => hud.toast(`That's the last ${SPECIES[ev.species].name.toLowerCase()} the wild will spare. For more, choose two grown ones with Pair & breed in the Sanctuary tank.`, 'big'), 4500);
       }
       drone.cheer();
       const sp = SPECIES[ev.species];
@@ -4270,7 +4293,7 @@ async function boot(): Promise<void> {
           : !save.scans.includes(SPECIES[wildTarget.species].scan)
             ? `Scan the ${SPECIES[wildTarget.species].name.toLowerCase()} first, to learn how to keep it`
             : !wildAllowed(save, wildTarget.species)
-              ? `You already keep a founding group of ${SPECIES[wildTarget.species].name.toLowerCase()}s. To raise more, keep a happy grown pair in one tank with a powered Creature room.`
+              ? `You already keep a founding group of ${SPECIES[wildTarget.species].name.toLowerCase()}s. To raise more, choose a grown pair with Pair & breed in the Sanctuary tank.`
               : 'The specimen jar is full. Put its creature in a tank first.',
         'warn',
       );
@@ -4407,9 +4430,18 @@ async function boot(): Promise<void> {
             drone.cheer();
             grant(notable('data', 'Data found', 'SLED 2 recorder', 'A Lab can decode it.'));
             hud.toast(
-              `SLED 2 recorder unclipped! It weighs nothing. Take it to a Lab at the base (build card 10) to decode the dive light design.`,
+              `SLED 2 recorder unclipped! It weighs nothing. A Lab at the base (build card 10) can decode it${save.scans.includes('sled') ? '' : ' once you have scanned the sled wreck too'}.`,
               'big',
             );
+            // P11.1: the sled's salvage, once a save. Older saves that already took the recorder never get here.
+            if (!save.tips.includes('recorderhaul')) {
+              save.tips.push('recorderhaul');
+              refund({ scrap: 6, copper: 2 });
+              hud.refreshInventory();
+              grant(notable('piece', 'Salvage', 'SLED 2 spares', '6 scrap metal and 2 copper nodules.'));
+              hud.toast('Sled spares salvaged: +6 scrap metal, +2 copper nodules.', 'big');
+              persist();
+            }
           },
         };
       // Milestone 8: the grapple line fires at the marked anchor ring.
@@ -4601,7 +4633,6 @@ async function boot(): Promise<void> {
       }
       // Milestone 7 part 2: the finds in the kelp caves.
       for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
-        if (k === 'nurserylog') continue;
         const f = FIND_INFO[k];
         const got = save.finds.includes(k) || save.blueprints.includes(f.research) || jobRunning(save, `research:${f.research}`);
         if (!got && Math.hypot(diver.x - KC_FINDS[k].x, diver.y - f.y) < 120)
@@ -4612,7 +4643,8 @@ async function boot(): Promise<void> {
             done: () => {
               save.finds.push(k);
               drone.cheer();
-              grant(notable('data', 'Data found', FINDS[k].name, 'A Lab can decode it.'));
+              // P11b: the nursery log is lore only since the Creature room was retired.
+              grant(notable('data', 'Data found', FINDS[k].name, k === 'nurserylog' ? 'The first crew wrote about raising young.' : 'A Lab can decode it.'));
               hud.toast(f.toast, 'big');
             },
           };
@@ -6066,7 +6098,7 @@ async function boot(): Promise<void> {
       exitHeart({ x: SANCTUM.gate.x - 150, y: SANCTUM.gate.y + 20 });
       hud.showReading(
         "The Choir's gifts",
-        "You come to yourself floating in the antechamber, the resonator still warm on your back. Where the water was empty, a ring of light now stands: a Choir gate. It carries you home to the Kestrel, and its twin by the buoy brings you back here.\n\nAnd in your mind, clear as a drawing, the shape of a Choir lantern: a seed of its light that powers the base anywhere on the site, no current needed. Its build card is in build mode now.\n\nSomething else stays with you, too. The Choir has heard your creatures now. Every so often, very rarely, an egg in your Creature room may carry a little of its light.\n\nAnd one more thing, the strangest. As the song ended the Choir showed you where it came from: not the deep at all, but the sky. A small, cold moon, white with ice, and under the ice a black ocean where others like it are still singing. Then a ship: Kestrel hardware on the outside, a ring of Choir light at its heart, standing on a platform above your base. You know how to build the shop that makes her parts: the Petrel works is in build mode now.\n\nThe game goes on. There is a whole ocean of creatures still to raise, a ship to build, and the plinth in the heart will sing with you again whenever you come back.",
+        "You come to yourself floating in the antechamber, the resonator still warm on your back. Where the water was empty, a ring of light now stands: a Choir gate. It carries you home to the Kestrel, and its twin by the buoy brings you back here.\n\nAnd in your mind, clear as a drawing, the shape of a Choir lantern: a seed of its light that powers the base anywhere on the site, no current needed. Its build card is in build mode now.\n\nSomething else stays with you, too. The Choir has heard your creatures now. Every so often, very rarely, an egg laid in your tank may carry a little of its light.\n\nAnd one more thing, the strangest. As the song ended the Choir showed you where it came from: not the deep at all, but the sky. A small, cold moon, white with ice, and under the ice a black ocean where others like it are still singing. Then a ship: Kestrel hardware on the outside, a ring of Choir light at its heart, standing on a platform above your base. You know how to build the shop that makes her parts: the Petrel works is in build mode now.\n\nThe game goes on. There is a whole ocean of creatures still to raise, a ship to build, and the plinth in the heart will sing with you again whenever you come back.",
         'First contact is in your scanner log.',
       );
       persist();
@@ -6118,7 +6150,7 @@ async function boot(): Promise<void> {
       return creaturesIn(save, id).length >= tankCapacity(layout, id, save) ? `Tank ${tankNumber(layout, id)} is full` : `Put ${what} in tank ${tankNumber(layout, id)}`;
     },
     deposit: (id) => depositJar(id),
-    trayCount: (id) => MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(id)]?.out?.[k] ?? 0), 0),
+    trayCount: (id) => rackPlates(id) || MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(id)]?.out?.[k] ?? 0), 0),
     takeTray: (id) => takeTray(id),
     lines: () => save.lines,
     flow: (id) => {
@@ -6224,7 +6256,7 @@ async function boot(): Promise<void> {
         }
         case 'press': {
           const r = readings.press(p.id);
-          return `${code}: ${r.run ? 'pressing' : 'waiting for scrap and copper'} · ${r.plates} plate${r.plates === 1 ? '' : 's'} on the rack`;
+          return `${code}: ${r.run ? 'pressing' : r.plates >= PRESS_PLATE_CAP ? 'rack full' : 'waiting for scrap and copper'} · ${r.plates} plate${r.plates === 1 ? '' : 's'} on the rack`;
         }
         case 'filter':
           return `${code}: pumping clean water to the tanks joined to it`;
@@ -6275,7 +6307,7 @@ async function boot(): Promise<void> {
         m.grow === 'fibre'
           ? 'The farm grows kelp fibre: into its tray, for a conveyor (to an auto feeder or storage), or take it by hand.'
           : m.grow === 'resin'
-            ? 'The farm grows bladder kelp and taps its resin: one every 4 minutes into its tray, for a conveyor to storage. Grand tanks, Creature rooms and sorting pods are built from it.'
+            ? 'The farm grows bladder kelp and taps its resin: one every 4 minutes into its tray, for a conveyor to storage. Grand tanks and sorting pods are built from it.'
             : `The farm grows ${PLANTS[m.grow].name.toLowerCase()} cuttings (${save.cuttings[m.grow] ?? 0} ready). Planting it in a tank uses a cutting instead of materials.`,
       );
       persist();
@@ -7799,18 +7831,22 @@ async function boot(): Promise<void> {
   }
 
   /**
-   * Which painted rooms should be held: the dome's, when Kestrel is inside the base, blacking out
-   * (he may wake there) or within about 20 m of a dome; dropped once every dome is 40 m away.
+   * Which painted rooms should be held: each kind's, when Kestrel is inside the base, blacking out
+   * (he may wake there) or within about 20 m of one; dropped once every one is 40 m away.
    */
   function roomArtFrame(dt: number): void {
-    let nearest = Infinity;
-    for (const p of layout.pieces) {
-      if (p.kind !== 'dome') continue;
-      const r = pieceRect(p);
-      nearest = Math.min(nearest, onEuropa ? Infinity : Math.hypot(diver.x - r.x - r.w / 2, diver.y - r.y - r.h / 2));
-    }
     const atHome = inside === 'base' || (blackout > 0 && !onEuropa);
-    roomArt.update('dome', dt, atHome || nearest < 1500, !atHome && nearest > 3000);
+    for (const kind of roomArt.ROOM_ART_KINDS) {
+      let nearest = Infinity;
+      for (const p of layout.pieces) {
+        if (p.kind !== kind || onEuropa) continue;
+        const r = pieceRect(p);
+        nearest = Math.min(nearest, Math.hypot(diver.x - r.x - r.w / 2, diver.y - r.y - r.h / 2));
+      }
+      // Inside the base every room of the level is at hand, if it has one of this kind.
+      const here = atHome && nearest < Infinity;
+      roomArt.update(kind, dt, here || nearest < 1500, !here && nearest > 3000);
+    }
   }
 
   function enterBase(domeId: number, waking = false, viaDock: number | null = null, viaPool = false): void {

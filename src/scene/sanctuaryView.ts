@@ -41,6 +41,7 @@ import {
   tankHasPlant,
   warmEggInTank,
 } from '../game/creatures';
+import { recordContractEvent } from '../game/contracts';
 import { DECOR, DECOR_ORDER } from '../game/collection';
 import { pendingPlant, plantInSanctuary } from '../game/firstrescue';
 import type { CreatureData, DecorId, MaterialId, PlantId, SaveData } from '../game/state';
@@ -68,16 +69,14 @@ export function tankZoom(cssW: number, cssH: number, touch: boolean): number {
 }
 
 /**
- * Adaptive Sanctuary framing (P09): start close on the first resident and its surroundings,
- * then widen smoothly as the collection grows until crowded tanks show the full Grand Sanctuary.
+ * P10j framing: the camera holds the unlocked wings, from the left glass to the right edge of the
+ * last one, plus a sliver of the next wing's silt curtain. It widens as wings unlock.
  */
-export function sanctuaryTargetScale(residentCount: number, touch: boolean): number {
-  const maxClose = touch ? 2.15 : 1.85;
-  if (residentCount <= 1) return maxClose;
-  const t = Math.min(1, (residentCount - 1) / 13);
-  return maxClose + (1 - maxClose) * Math.pow(t, 0.72);
-}
-
+const FRAME_SPILL = 0.04;
+/** How far down the screen the reef floor sits, clear of the toolbars. */
+const FLOOR_AT = 0.76;
+/** The same on short (phone) screens, where the toolbars take more of the height. */
+const FLOOR_AT_SHORT = 0.67;
 /**
  * Grand Sanctuary Tank (Colin, Nov 25, 2026):
  * A full-screen, ocean-fidelity living aquarium rendered with PixiJS painted
@@ -267,9 +266,7 @@ export class SanctuaryView {
   private camTargetScale = 1;
   private camTargetX = 640;
   private camTargetY = 360;
-  private camAnchorX = 240;
-  private camAnchorY = 380;
-  private camAnchoredForId: number | null = null;
+
   private unlockedMaxU = 0.26;
   private inspClock = 0;
   private screenW = 0;
@@ -412,7 +409,6 @@ export class SanctuaryView {
     this.pops = [];
     this.chase.clear();
     this.lure.on = false;
-    this.seedAlgae();
     if (!this.nursery && !this.loadingNursery) {
       this.loadingNursery = true;
       void loadNursery().then(art => {
@@ -427,10 +423,11 @@ export class SanctuaryView {
     this.hudEl.hidden = false;
     this.inspectorEl.hidden = true;
     this.trayEl.hidden = true;
-    this.syncToolbar();
     this.buildEnvironment(cssW, cssH);
+    // (After the wings are known: the algae and drops go where this view can reach them.)
+    this.seedAlgae();
+    this.syncToolbar();
     this.syncTankContents(true);
-    this.camAnchoredForId = null;
     this.updateCamera(0, true);
     this.refreshHud();
   }
@@ -486,7 +483,7 @@ export class SanctuaryView {
     const x0 = this.cssW * 0.055;
     const x1 = this.cssW * 0.175;
     const cx = (x0 + x1) * 0.5;
-    const y0 = this.cssH * 0.50;
+    const y0 = Math.max(this.cssH * 0.50, this.ceiling());
     const y1 = Math.max(y0 + 48, this.floorY(cx) - 20);
     return { x0, x1, y0, y1, cx, cy: (y0 + y1) * 0.52 };
   }
@@ -495,69 +492,40 @@ export class SanctuaryView {
   private openBounds(): { x0: number; x1: number; y0: number; y1: number; cx: number; cy: number } {
     const x0 = this.cssW * 0.19;
     const x1 = this.cssW * Math.max(0.28, Math.min(0.56, this.unlockedMaxU - 0.03));
-    const y0 = this.cssH * 0.18;
-    const y1 = this.cssH * 0.54;
+    const y0 = Math.max(this.cssH * 0.18, this.ceiling());
+    const y1 = Math.max(this.cssH * 0.54, y0 + this.cssH * 0.1);
     return { x0, x1, y0, y1, cx: (x0 + x1) * 0.5, cy: (y0 + y1) * 0.5 };
   }
 
-  /** Compute and smoothly apply adaptive camera framing without chasing every turn. */
+  /** Share of the tank's width the camera shows (1 = the whole Grand Sanctuary). */
+  private frameSpan(): number {
+    return Math.min(1, this.unlockedMaxU + FRAME_SPILL);
+  }
+
+  /** The framed part of the tank, in tank pixels: the reef floor near the foot of the screen. */
+  private frameBox(): { scale: number; x: number; y: number; w: number; h: number; top: number } {
+    const span = this.frameSpan();
+    const w = this.cssW * span;
+    const h = this.cssH * span;
+    const top = Math.max(0, Math.min(this.cssH - h, this.floorY(this.cssW * 0.18) - h * (this.screenH <= 480 ? FLOOR_AT_SHORT : FLOOR_AT)));
+    return { scale: 1 / span, x: w / 2, y: top + h / 2, w, h, top };
+  }
+
+  /** The highest a swimmer goes, so that residents stay in the framed view. */
+  private ceiling(): number {
+    if (this.frameSpan() >= 1) return 66;
+    const f = this.frameBox();
+    return f.top + f.h * 0.2;
+  }
+
+  /** Ease the camera onto the framed wings. */
   private updateCamera(dt: number, snap = false): void {
     const w = this.cssW;
     const h = this.cssH;
-    const activeSwimmers = this.swimmers.filter((s) => s.data.stage !== 'egg');
-    const count = this.swimmers.length;
-    this.camTargetScale = sanctuaryTargetScale(count, this.isTouch);
-    const sc = this.camTargetScale;
-    const halfW = (w * 0.5) / sc;
-    const halfH = (h * 0.5) / sc;
-    const clampX = (v: number) => Math.max(halfW, Math.min(w - halfW, v));
-    const clampY = (v: number) => Math.max(halfH, Math.min(h - halfH, v));
-
-    const welcomeOpen = !this.inspectorEl.hidden && !!this.inspectorEl.querySelector('.sanct-welcome');
-    // When the welcome card sits on the right, nudge the camera center slightly right so the resident stays clearly visible on the left.
-    const welcomeShiftX = welcomeOpen ? Math.min(w * 0.11, halfW * 0.34) : 0;
-
-    if (count === 0) {
-      this.camAnchorX = w * 0.17;
-      this.camAnchorY = h * 0.54;
-      this.camAnchoredForId = null;
-    } else if (count === 1) {
-      const only = activeSwimmers[0] ?? this.swimmers[0];
-      const sp = SPECIES[only.data.species];
-      const pref = sp.habitat === 'shelter' ? this.shelterBounds() : this.openBounds();
-      if (snap || this.camAnchoredForId !== only.data.id) {
-        this.camAnchorX = only.x * 0.6 + pref.cx * 0.4;
-        this.camAnchorY = only.y * 0.5 + pref.cy * 0.5;
-        this.camAnchoredForId = only.data.id;
-      } else {
-        // Wide deadzone (~30% of visible span): never chase individual turns, only drift gently if the resident wanders near an edge.
-        const dzX = halfW * 0.48;
-        const dzY = halfH * 0.46;
-        const dx = only.x - this.camAnchorX;
-        const dy = only.y - this.camAnchorY;
-        const drift = Math.min(1, dt * 0.65);
-        if (Math.abs(dx) > dzX) this.camAnchorX += (dx - Math.sign(dx) * dzX) * drift;
-        if (Math.abs(dy) > dzY) this.camAnchorY += (dy - Math.sign(dy) * dzY) * drift;
-      }
-    } else {
-      // Group framing: anchor on species home-zone centers (stable across turns) blending smoothly to full-tank center.
-      this.camAnchoredForId = null;
-      let sumX = 0;
-      let sumY = 0;
-      for (const s of this.swimmers) {
-        const z = this.homeZone(s.data.species);
-        sumX += w * ((z.x0 + z.x1) * 0.5);
-        sumY += h * ((z.y0 + z.y1) * 0.5);
-      }
-      const meanX = sumX / count;
-      const meanY = sumY / count;
-      const centerBlend = Math.max(0, Math.min(1, (sc - 1) / Math.max(0.01, (this.isTouch ? 2.15 : 1.85) - 1)));
-      this.camAnchorX = w * 0.5 + (meanX - w * 0.5) * centerBlend;
-      this.camAnchorY = h * 0.52 + (meanY - h * 0.52) * centerBlend;
-    }
-
-    this.camTargetX = clampX(this.camAnchorX + welcomeShiftX);
-    this.camTargetY = clampY(this.camAnchorY);
+    const f = this.frameBox();
+    this.camTargetScale = f.scale;
+    this.camTargetX = f.x;
+    this.camTargetY = f.y;
 
     if (snap || dt <= 0) {
       this.camScale = this.camTargetScale;
@@ -580,17 +548,21 @@ export class SanctuaryView {
     this.worldContainer.position.set(w * 0.5 - this.camX * this.camScale, h * 0.5 - this.camY * this.camScale);
     this.syncLockPlaquePositions();
   }
-
   /** Keep uncharted wing plaques aligned with their silt veils across all zoom levels. */
   private syncLockPlaquePositions(): void {
     const plaques = this.lockPlaquesEl.querySelectorAll<HTMLElement>('.sanct-lock-plaque');
     if (!plaques.length) return;
+    // The first wing lying beyond the frame keeps its plaque at the right edge, so the way to unlock it still shows.
+    let pinned = false;
     for (const el of plaques) {
       const midU = Number(el.dataset.midu ?? 0.5);
       const pt = this.tankToScreen(this.cssW * midU, this.cssH * 0.46);
       const pct = (pt.x / Math.max(1, this.screenW)) * 100;
-      el.style.left = `${pct.toFixed(1)}%`;
-      el.style.display = pt.x > this.screenW * 0.05 && pt.x < this.screenW * 0.95 ? '' : 'none';
+      const edge: boolean = !pinned && pt.x >= this.screenW * 0.95;
+      pinned ||= edge;
+      el.classList.toggle('edge', edge);
+      el.style.left = edge ? '' : `${pct.toFixed(1)}%`;
+      el.style.display = edge || (pt.x > this.screenW * 0.05 && pt.x < this.screenW * 0.95) ? '' : 'none';
     }
   }
 
@@ -709,6 +681,19 @@ export class SanctuaryView {
       spr.alpha = this.nursery ? (wing.unlocked ? 0.34 : 0.1) : (wing.unlocked ? 0.56 : 0.22);
       this.bgLayer.addChild(spr);
       this.backdropSprites.push(spr);
+    }
+
+    // Darker midground rock on both sides of the cove, as the walking window has (cut from its painting).
+    if (this.nursery) {
+      for (const [tex, u, side] of [[this.nursery['wall-left'], -0.012, 0], [this.nursery['wall-right'], 0.306, 1]] as const) {
+        const wall = new Sprite(tex);
+        wall.anchor.set(side, 1);
+        wall.position.set(w * u, this.floorY(w * u) + h * 0.05);
+        wall.height = h * 0.42;
+        wall.width = wall.height * (tex.width / tex.height);
+        wall.tint = 0x8aa597;
+        this.midDepthLayer.addChild(wall);
+      }
     }
 
     const rock = this.terrain.rock;
@@ -1103,7 +1088,7 @@ export class SanctuaryView {
     for (const [mat, qty] of Object.entries(td.out ?? {}) as [MaterialId, number][]) {
       const count = Math.min(4, Math.max(0, Math.floor(qty ?? 0)));
       for (let k = 0; k < count; k++) {
-        const u = 0.14 + (((dIdx * 0.23 + 0.09) % 0.72));
+        const u = this.frameSpan() >= 1 ? 0.14 + ((dIdx * 0.23 + 0.09) % 0.72) : 0.06 + ((dIdx * 0.37 + 0.3) % 1) * (this.unlockedMaxU - 0.08);
         const dx = this.cssW * u;
         const dy = this.floorY(dx) - 24 - (dIdx % 3) * 14;
         const box = new Container();
@@ -1129,20 +1114,25 @@ export class SanctuaryView {
 
   private homeZone(sp: CreatureData['species']): { x0: number; x1: number; y0: number; y1: number; floor?: boolean } {
     const unlockedMax = this.unlockedMaxU;
+    const top = this.ceiling() / Math.max(1, this.cssH);
+    const inFrame = (y0: number, y1: number) => {
+      const lo = Math.max(y0, top);
+      return { y0: lo, y1: Math.max(y1, lo + 0.08) };
+    };
     const clampX = (x0: number, x1: number) => {
       const hi = Math.max(0.24, Math.min(x1, unlockedMax - 0.02));
       const lo = Math.min(x0, hi - 0.14);
       return { x0: Math.max(0.05, lo), x1: hi };
     };
     switch (sp) {
-      case 'puffcap': return { ...clampX(0.18, 0.72), y0: 0.16, y1: 0.46 };
-      case 'ray': return { ...clampX(0.16, 0.78), y0: 0.22, y1: 0.60 };
-      case 'glowfin': return { ...clampX(0.055, 0.36), y0: 0.36, y1: 0.74 };
+      case 'puffcap': return { ...clampX(0.18, 0.72), ...inFrame(0.16, 0.46) };
+      case 'ray': return { ...clampX(0.16, 0.78), ...inFrame(0.22, 0.60) };
+      case 'glowfin': return { ...clampX(0.055, 0.36), ...inFrame(0.36, 0.74) };
       case 'crab': return { ...clampX(0.08, 0.54), y0: 0.78, y1: 0.86, floor: true };
-      case 'shrimp': return { ...clampX(0.08, 0.58), y0: 0.44, y1: 0.78 };
+      case 'shrimp': return { ...clampX(0.08, 0.58), ...inFrame(0.44, 0.78) };
       case 'snail': return { ...clampX(0.10, 0.80), y0: 0.78, y1: 0.86, floor: true };
-      case 'eel': return { ...clampX(0.08, 0.78), y0: 0.52, y1: 0.80 };
-      case 'horse': return { ...clampX(0.20, 0.94), y0: 0.26, y1: 0.68 };
+      case 'eel': return { ...clampX(0.08, 0.78), ...inFrame(0.52, 0.80) };
+      case 'horse': return { ...clampX(0.20, 0.94), ...inFrame(0.26, 0.68) };
     }
   }
 
@@ -1189,6 +1179,11 @@ export class SanctuaryView {
     const population = this.save?.creatures.map((c) => `${c.id}:${c.stage}:${c.tank}`).join() ?? '';
     if (population !== this.populationSig) {
       this.populationSig = population;
+      // A newcomer can unlock its wing while the tank is open: repaint, and the camera eases wider.
+      if (this.computeWings().some((wg, i) => wg.unlocked !== this.wings[i]?.unlocked)) {
+        this.buildEnvironment(cssW, cssH);
+        this.syncTankContents(true);
+      }
       this.refreshHud();
     }
 
@@ -1293,6 +1288,8 @@ export class SanctuaryView {
     // Update full-detail swimming creatures!
     const w = this.cssW;
     const h = this.cssH;
+    const ceil = this.ceiling();
+    const right = w * this.frameSpan();
     const tdNow = this.save && this.activeTankId !== null ? tankDataFor(this.save, this.activeTankId) : null;
     const sb = this.shelterBounds();
     const ob = this.openBounds();
@@ -1413,8 +1410,8 @@ export class SanctuaryView {
           } else if (!zone.floor && pd > 36) {
             // Calmly turn and drift toward the glass near the pointer to greet Kestrel.
             const offsetR = bonded ? 56 : 82;
-            s.tx = Math.max(52, Math.min(w - 52, this.pointer.x + Math.cos(s.phase) * offsetR));
-            s.ty = Math.max(72, Math.min(this.floorY(s.tx) - 32, this.pointer.y + Math.sin(s.phase) * 38));
+            s.tx = Math.max(52, Math.min(right - 52, this.pointer.x + Math.cos(s.phase) * offsetR));
+            s.ty = Math.max(ceil + 6, Math.min(this.floorY(s.tx) - 32, this.pointer.y + Math.sin(s.phase) * 38));
             if (bonded && pd < 160 && s.greetCooldown <= 0) {
               s.greetCooldown = 6.5;
               this.spawnPops(s.x, s.y - 12, 4, 0xffe490);
@@ -1440,15 +1437,15 @@ export class SanctuaryView {
         const waterNow = tdNow?.water ?? 1;
         if (s.data.fed < NEED_SHOWS_BELOW && s.data.fed <= waterNow) {
           // Hungry: noses along the sand for scraps, in short slow casts.
-          s.tx = Math.max(60, Math.min(w - 60, s.x + (Math.random() - 0.5) * 220));
+          s.tx = Math.max(60, Math.min(right - 60, s.x + (Math.random() - 0.5) * 220));
           s.ty = this.floorY(s.tx) - (zone.floor ? 10 : 26);
           s.behavior = 'foraging';
           s.restTimer = 0;
           s.retarget = 2.2 + Math.random() * 1.8;
         } else if (waterNow < NEED_SHOWS_BELOW && !zone.floor) {
           // Dirty water: hangs near the surface, gulping.
-          s.tx = Math.max(60, Math.min(w - 60, s.x + (Math.random() - 0.5) * 160));
-          s.ty = 82 + Math.random() * 26;
+          s.tx = Math.max(60, Math.min(right - 60, s.x + (Math.random() - 0.5) * 160));
+          s.ty = ceil + 16 + Math.random() * 26;
           s.behavior = 'gasping';
           s.restTimer = 0;
           s.retarget = 3 + Math.random() * 2.5;
@@ -1469,8 +1466,8 @@ export class SanctuaryView {
           s.restTimer = 0;
           s.retarget = 5.5 + Math.random() * 5.5;
         } else if (fav && roll < 0.30) {
-          s.tx = Math.max(52, Math.min(w - 52, fav.view.x + (Math.random() - 0.5) * 68));
-          s.ty = zone.floor ? this.floorY(s.tx) - 10 : Math.max(76, Math.min(this.floorY(s.tx) - 24, fav.view.y - 26 - Math.random() * 44));
+          s.tx = Math.max(52, Math.min(right - 52, fav.view.x + (Math.random() - 0.5) * 68));
+          s.ty = zone.floor ? this.floorY(s.tx) - 10 : Math.max(ceil + 10, Math.min(this.floorY(s.tx) - 24, fav.view.y - 26 - Math.random() * 44));
           s.behavior = hasPrefPlant ? (spDef.habitat === 'shelter' ? 'shelter' : 'open') : 'roaming';
           s.retarget = 5.0 + Math.random() * 5.0;
         } else {
@@ -1482,7 +1479,7 @@ export class SanctuaryView {
             candX = zMin + Math.random() * Math.max(32, zMax - zMin);
           }
           s.tx = candX;
-          s.ty = zone.floor ? this.floorY(s.tx) - 10 : Math.max(72, Math.min(this.floorY(s.tx) - 24, h * (zone.y0 + Math.random() * (zone.y1 - zone.y0))));
+          s.ty = zone.floor ? this.floorY(s.tx) - 10 : Math.max(ceil + 6, Math.min(this.floorY(s.tx) - 24, h * (zone.y0 + Math.random() * (zone.y1 - zone.y0))));
           s.behavior = hasPrefPlant ? (inShelterNow ? 'shelter' : inOpenNow ? 'open' : 'roaming') : 'roaming';
           s.restTimer = 0;
           s.retarget = hasPrefPlant ? 5.5 + Math.random() * 6.0 : 2.8 + Math.random() * 2.6;
@@ -1518,10 +1515,10 @@ export class SanctuaryView {
 
       // Soft wall & floor steering cushion so swimmers turn smoothly before tank edges and never get trapped.
       if (s.x < 78) s.vx += (78 - s.x) * 1.4 * dt;
-      else if (s.x > w - 78) s.vx -= (s.x - (w - 78)) * 1.4 * dt;
+      else if (s.x > right - 78) s.vx -= (s.x - (right - 78)) * 1.4 * dt;
       if (!zone.floor) {
         const floorLimit = this.floorY(s.x) - 24;
-        if (s.y < 86) s.vy += (86 - s.y) * 1.4 * dt;
+        if (s.y < ceil + 20) s.vy += (ceil + 20 - s.y) * 1.4 * dt;
         else if (s.y > floorLimit) s.vy -= (s.y - floorLimit) * 1.8 * dt;
       }
 
@@ -1558,13 +1555,13 @@ export class SanctuaryView {
       }
       s.vx *= Math.max(0, 1 - dt * 0.65);
       s.vy *= Math.max(0, 1 - dt * 0.72);
-      s.x = Math.max(48, Math.min(w - 48, s.x + s.vx * dt));
+      s.x = Math.max(48, Math.min(right - 48, s.x + s.vx * dt));
       const fy = this.floorY(s.x) - 12;
       if (zone.floor) {
         s.y = fy;
         s.vy = 0;
       } else {
-        s.y = Math.max(66, Math.min(fy - 8, s.y + s.vy * dt));
+        s.y = Math.max(ceil, Math.min(fy - 8, s.y + s.vy * dt));
       }
 
       // Stuck-swimmer watchdog: if a non-resting swimmer barely moves for 2.5s, redirect it cleanly to open water.
@@ -1825,20 +1822,24 @@ export class SanctuaryView {
     const dirt = glassDirt(this.save, this.activeTankId);
     const count = Math.round(dirt * 46);
     const tones = [0x4c7c4e, 0x5d8e56, 0x3e6e58, 0x6a965c];
+    // Spread over the framed glass, at sizes that keep their old look on screen when the frame is close.
+    const f = this.frameBox();
+    const k = Math.min(1, this.frameSpan() * 1.7);
     for (let i = 0; i < count; i++) {
       const perimeter = i < count * 0.72;
       let x: number;
       let y: number;
       if (perimeter) {
         const edge = i % 4;
-        x = edge === 0 ? 28 + Math.random() * 165 : edge === 1 ? this.cssW - 28 - Math.random() * 165 : 70 + Math.random() * (this.cssW - 140);
-        y = edge === 2 ? 55 + Math.random() * 125 : edge === 3 ? this.cssH - 70 - Math.random() * 145 : 90 + Math.random() * (this.cssH - 180);
+        x = edge === 0 ? (28 + Math.random() * 165) * k : edge === 1 ? f.w - (28 + Math.random() * 165) * k : 70 * k + Math.random() * (f.w - 140 * k);
+        y = edge === 2 ? (55 + Math.random() * 125) * k : edge === 3 ? f.h - (70 + Math.random() * 145) * k : 90 * k + Math.random() * (f.h - 180 * k);
       } else {
-        x = 140 + Math.random() * (this.cssW - 280);
-        y = 120 + Math.random() * (this.cssH - 250);
+        x = 140 * k + Math.random() * (f.w - 280 * k);
+        y = 120 * k + Math.random() * (f.h - 250 * k);
       }
+      y += f.top;
       const ma = 0.65 + Math.random() * 0.35;
-      const r = 22 + Math.random() * 34;
+      const r = (22 + Math.random() * 34) * k;
       const blobs = Array.from({ length: 7 + Math.floor(Math.random() * 6) }, () => {
         const a = Math.random() * Math.PI * 2;
         const d = Math.random() * r * 0.85;
@@ -2189,7 +2190,7 @@ export class SanctuaryView {
               sw.restTimer = 0;
               sw.greetCooldown = 0;
               sw.tx = Math.max(52, Math.min(this.cssW - 52, sw.x + (this.camX - sw.x) * 0.25));
-              sw.ty = Math.max(76, Math.min(this.floorY(sw.tx) - 24, sw.y - 16));
+              sw.ty = Math.max(this.ceiling() + 10, Math.min(this.floorY(sw.tx) - 24, sw.y - 16));
               this.spawnPops(sw.x, sw.y - 12, 10, 0xffe488);
               if (bond >= KNOWS_KESTREL) {
                 sw.vy -= knowsNow ? 140 : 70;
@@ -2402,6 +2403,7 @@ export class SanctuaryView {
           if (res.hatched && res.egg) {
             this.spawnPops(sw.x, sw.y - 8, 22, 0x9ef5d0);
             this.hooks.onToast(`A young ${SPECIES[res.egg.species].name.toLowerCase()} hatched right in the Sanctuary!`);
+            if (recordContractEvent(this.save, 'hatch', 1)) this.hooks.onToast('Field Contract complete! Claim your reward at Supply Buoy EX-1.');
             this.hooks.onSound('pickup');
           } else {
             this.spawnPops(sw.x, sw.y - 6, 9, 0xffe28a);
@@ -2439,7 +2441,7 @@ export class SanctuaryView {
               return;
             }
             const cx = firstSw ? (firstSw.x + sw.x) / 2 : sw.x;
-            const cy = Math.min(this.cssH * 0.62, firstSw ? (firstSw.y + sw.y) / 2 : sw.y);
+            const cy = Math.max(this.ceiling() + 40, Math.min(this.floorY(cx) - 50, firstSw ? (firstSw.y + sw.y) / 2 : sw.y));
             this.courtship = { idA: firstSw?.data.id ?? sw.data.id, idB: sw.data.id, cx, cy, t: 0, dur: 2.3 };
             this.spawnPops(cx, cy, 16, 0xffb8c6);
             this.hooks.onToast(`${creatureName(firstSw?.data ?? sw.data)} and ${creatureName(sw.data)} are courting. Their ${SPECIES[res.species].eggName} will be laid here in about ${res.minutes} min.`);

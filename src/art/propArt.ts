@@ -55,7 +55,12 @@ export type LandmarkArtKey = 'sled' | 'beacon' | 'lode' | 'cache' | 'winch' | 'w
   | 'whorl' | 'nacre_vault' | 'sanctum_plinth' | 'sanctum_lift' | 'sanctum_callstone' | 'sanctum_ledge' | 'trench_vent'
   | 'cleft_cargo_pod' | 'cleft_spool_case' | 'trench_relay_buoy' | 'probe_recorder' | 'fulmar_hatch_shut' | 'fulmar_hatch_open' | 'towcoil';
 
+/** A5-02c: the painted exterior connections (art/collars). Their canvases are registered to the grid, so they load uncropped. */
+export type CollarArtKey =
+  | 'join_h' | 'join_v' | 'cap_left' | 'cap_right' | 'cap_top' | 'cap_bottom' | 'build_h' | 'build_v';
+
 export interface PropArt {
+  collars: Partial<Record<CollarArtKey, Texture>>;
   kestrel: Partial<Record<KestrelArtKey, Texture>>;
   vehicles: Partial<Record<VehicleArtKey, Texture>>;
   base: Partial<Record<BaseArtKey, Texture>>;
@@ -69,6 +74,7 @@ export interface PropArt {
   sky: Partial<Record<SkyArtKey, Texture>>;
 }
 
+const collarFiles = import.meta.glob<string>('./collars/*.webp', { eager: true, import: 'default', query: '?url&no-inline' });
 const kestrelFiles = import.meta.glob<string>('./kestrel/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
 const vehicleFiles = import.meta.glob<string>('./vehicles/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
 const baseFiles = import.meta.glob<string>('./base/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
@@ -81,7 +87,7 @@ const bottomFiles = import.meta.glob<string>('./bottom/*.{webp,jpg,png}', { eage
 const landmarkFiles = import.meta.glob<string>('./landmarks/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
 const skyFiles = import.meta.glob<string>('./sky/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
 
-let activePropArt: PropArt = { kestrel: {}, vehicles: {}, base: {}, wrecks: {}, interior: {}, decor: {}, foes: {}, pickups: {}, bottom: {}, landmarks: {}, sky: {} };
+let activePropArt: PropArt = { collars: {}, kestrel: {}, vehicles: {}, base: {}, wrecks: {}, interior: {}, decor: {}, foes: {}, pickups: {}, bottom: {}, landmarks: {}, sky: {} };
 
 /** Current loaded painted prop textures (empty when `?art=procedural` is active). */
 export function getPropArt(): PropArt {
@@ -221,8 +227,22 @@ const LANDMARK_KEYS: readonly LandmarkArtKey[] = [
 ];
 const SKY_KEYS: readonly SkyArtKey[] = ['sun', 'moon', 'ufo', 'gull_body', 'gull_wing'];
 
+/** Already transparent and sized to the grid: no white keying, no crop. */
+async function loadCollars(): Promise<PropArt['collars']> {
+  const out: PropArt['collars'] = {};
+  await Promise.all(Object.entries(collarFiles).map(async ([path, url]) => {
+    try {
+      const key = path.slice(path.lastIndexOf('/') + 1, -'.webp'.length) as CollarArtKey;
+      out[key] = Texture.from({ resource: await loadImage(url), autoGenerateMipmaps: true });
+    } catch {
+      // The code-drawn collar stays.
+    }
+  }));
+  return out;
+}
+
 export async function loadPropArt(mipmaps = false): Promise<PropArt> {
-  const [kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks, sky] = await Promise.all([
+  const [kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks, sky, collars] = await Promise.all([
     loadGroup(kestrelFiles, 'kestrel', KESTREL_KEYS, 320, mipmaps),
     loadGroup(vehicleFiles, 'vehicles', VEHICLE_KEYS, 384, mipmaps),
     loadGroup(baseFiles, 'base', BASE_KEYS, 512, mipmaps),
@@ -234,7 +254,8 @@ export async function loadPropArt(mipmaps = false): Promise<PropArt> {
     loadGroup(bottomFiles, 'bottom', BOTTOM_KEYS, 200, mipmaps),
     loadGroup(landmarkFiles, 'landmarks', LANDMARK_KEYS, 512, mipmaps),
     loadGroup(skyFiles, 'sky', SKY_KEYS, 384, mipmaps),
+    loadCollars(),
   ]);
-  activePropArt = { kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks, sky };
+  activePropArt = { collars, kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks, sky };
   return activePropArt;
 }

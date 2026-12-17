@@ -329,8 +329,27 @@ body.touch #btn-scan {
   color: #f2d488;
   margin-bottom: 6px;
 }
-/* P10: food cost and readiness on each chip, and the one reason growth is paused. */
-#sanctuary-hud .sanct-chip small {
+/* P10j: the feed tray is one row (it scrolls sideways if it must), so it stays off the reef floor. */
+#sanctuary-hud .sanct-tray:has([data-treat]) {
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  overflow-x: auto;
+  max-width: 96vw;
+}
+#sanctuary-hud .sanct-tray:has([data-treat]) > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+/* P10j: a locked wing beyond the framed view keeps its plaque at the right edge. */
+#sanctuary-hud .sanct-lock-plaque.edge {
+  left: auto;
+  right: calc(var(--safe-right, 0px) + 14px);
+  /* Under the header buttons, above where residents swim. */
+  top: calc(var(--safe-top, 0px) + 62px);
+  transform: none;
+}
+
+/* P10: food cost and readiness on each chip, and the one reason growth is paused. */#sanctuary-hud .sanct-chip small {
   font-weight: 500;
   opacity: 0.78;
   margin-left: 4px;

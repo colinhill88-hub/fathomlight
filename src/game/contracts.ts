@@ -88,18 +88,6 @@ const TEMPLATES: readonly ContractTemplate[] = [
     },
   },
   {
-    kind: 'hatch',
-    build: (_save, seq) => ({
-      id: `fc-hatch-${seq}`,
-      kind: 'hatch',
-      title: 'Nursery Cohort',
-      detail: 'Hatch 2 eggs in your Creature Room.',
-      target: 2,
-      progress: 0,
-      credits: 60,
-    }),
-  },
-  {
     kind: 'dispatch',
     build: (_save, seq) => ({
       id: `fc-dispatch-${seq}`,
@@ -116,6 +104,8 @@ const TEMPLATES: readonly ContractTemplate[] = [
 /** Ensure 3 distinct active Field Contracts exist on the save. */
 export function ensureContracts(save: SaveData): FieldContract[] {
   if (!Array.isArray(save.contracts)) save.contracts = [];
+  // P11b: no new hatch contracts; one a save already holds now counts eggs hatching in the tank.
+  for (const c of save.contracts) if (c.kind === 'hatch') c.detail = 'Hatch 2 eggs in your Sanctuary tank.';
   let seq = (save.contractsDone ?? 0) + save.contracts.length + 1;
   while (save.contracts.length < ACTIVE_SLOTS) {
     const used = new Set(save.contracts.map((c) => c.kind));

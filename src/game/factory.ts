@@ -684,7 +684,7 @@ export function pressStatus(state: MachineState | undefined): string {
     case 'no-input':
       return 'Waiting for scrap and copper (2 scrap + 1 copper per plate)';
     case 'no-out':
-      return 'Plate rack full: run a conveyor from it to a storage pod';
+      return 'Plate rack full: take it by hand inside, or run a conveyor to a storage pod';
     case 'full':
       return 'Plate rack full: waiting for room in storage';
     default:

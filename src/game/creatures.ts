@@ -1438,7 +1438,7 @@ export function moveCreature(save: SaveData, layout: BaseLayout, id: number, to:
   if (!c) return 'It is not in a tank or the reserve';
   if (to === 'reserve') {
     if (inRes) return 'Already resting in the reserve';
-    if (!reserveOpen(layout)) return 'The reserve is part of the Creature room: build one first';
+    if (!reserveOpen(layout)) return 'The reserve is part of the Sanctuary tank: build one first';
     if ((save.reserve ?? []).length >= RESERVE_CAP) return `The reserve is full (${RESERVE_CAP})`;
     save.creatures = save.creatures.filter((x) => x.id !== id);
     c.tank = -2;
