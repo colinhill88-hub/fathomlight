@@ -1,6 +1,14 @@
 import { Color, Container, FillGradient, Graphics, MeshRope, Point, Renderer, Sprite, Text, Texture, type FillStyle } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { createShallowsSeabed, type ReefTextures } from '../art/shallows';
+import {
+  BIOME_GROUNDS,
+  createBiomeGroundFill,
+  createBiomeGroundStrip,
+  type BiomeGroundId,
+  type BiomeGroundSpec,
+  type BiomeGroundTextures,
+} from '../art/biomeGround';
 import { materialFill, type Material, type WorldArt } from '../art/worldArt';
 import type { WaterMotion } from '../scene/waterMotion';
 import { mulberry32, WORLD_SEED } from '../rng';
@@ -882,6 +890,15 @@ interface Slice {
   obj: Container;
   x0: number;
   x1: number;
+  /** Suppressed while a painted biome ground replaces this procedural slice. */
+  suppressed?: boolean;
+}
+
+interface BiomeGroundSlot {
+  spec: BiomeGroundSpec;
+  fillSlot: Container;
+  stripSlot: Container;
+  fallbacks: Slice[];
 }
 
 export class Scenery {
@@ -939,6 +956,7 @@ export class Scenery {
   private grass: { g: Graphics | Sprite; phase: number; x: number; bend?: number }[] = [];
   private readonly plantFlow = { x: 0, y: 0, silt: 0, energy: 0 };
   private slices: Slice[] = [];
+  private biomeSlots = new Map<BiomeGroundId, BiomeGroundSlot>();
   private buoy = new Container();
   private beaconLamp = new Graphics();
   private beaconGlow = new Graphics();
@@ -986,13 +1004,16 @@ export class Scenery {
     const SLICE = 1000;
     const nSlices = Math.ceil(WORLD_W / SLICE);
     const decor: Graphics[] = [];
+    const groundSlices: Slice[] = [];
     for (let i = 0; i < nSlices; i++) {
       const x0 = i * SLICE;
       const x1 = Math.min(WORLD_W, x0 + SLICE);
       const g = new Graphics();
       drawGround(g, detail, i === 0 ? -60 : x0, i === nSlices - 1 ? WORLD_W + 60 : x1, this.art);
       groundLayer.addChild(g);
-      this.slices.push({ obj: g, x0: x0 - 80, x1: x1 + 80 });
+      const gs: Slice = { obj: g, x0: x0 - 80, x1: x1 + 80 };
+      this.slices.push(gs);
+      groundSlices.push(gs);
       const d = new Graphics();
       decorLayer.addChild(d);
       decor.push(d);
@@ -1000,14 +1021,17 @@ export class Scenery {
     }
     const decorAt = (x: number) => decor[Math.max(0, Math.min(nSlices - 1, Math.floor(x / SLICE)))];
 
-    const rock = (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite) => {
+    const rock = (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite, before?: Container): Slice => {
       const g = new Graphics();
       build(g);
       // Keep the procedural random sequence identical so later decorations and scanner points stay put.
       const obj = replacement ?? g;
       if (replacement) g.destroy();
-      groundLayer.addChild(obj);
-      this.slices.push({ obj, x0: x0 - 60, x1: x1 + 60 });
+      if (before && before.parent === groundLayer) groundLayer.addChildAt(obj, groundLayer.getChildIndex(before));
+      else groundLayer.addChild(obj);
+      const slice: Slice = { obj, x0: x0 - 60, x1: x1 + 60 };
+      this.slices.push(slice);
+      return slice;
     };
     // The cliff from the shelf down into the basin, and the rock under the shelf (milestone 5).
     // Since the terraces (after milestone 6) the rock starts at the foot of the lowest ledge.
@@ -1367,13 +1391,18 @@ export class Scenery {
 
     // ---- The kelp forest (milestone 7), with its own random numbers. ----
     rand = mulberry32(WORLD_SEED ^ 0xf0e57);
-    this.buildForest(renderer, detail, rock, addKelp, kelpBack, kelpFront, decorLayer, forestOutcrop);
+    this.buildForest(renderer, detail, rock, addKelp, kelpBack, kelpFront, decorLayer, groundLayer, groundSlices, forestOutcrop);
     this.buildKelpCaves(detail, rock, decorLayer);
     this.buildShelf(detail, rock, decorLayer, living);
     this.addPaintedLife(decorLayer, detail);
     if (seabed) {
       const strip = groundLayer.addChild(createShallowsSeabed(seabed));
       this.slices.push({ obj: strip, x0: BUOY_X, x1: ANCHOR_X });
+    }
+    // Mount per-biome contour strips on top of groundLayer so they drape cleanly over terrain contours.
+    for (const slot of this.biomeSlots.values()) {
+      groundLayer.addChild(slot.stripSlot);
+      this.slices.push({ obj: slot.stripSlot, x0: slot.spec.stripX0 - 60, x1: slot.spec.stripX1 + 60 });
     }
     // Milestone 10: the trench.
     this.trench = new TrenchScenery(detail, this.art, living, this.livingBases);
@@ -1404,6 +1433,49 @@ export class Scenery {
   }
 
   /**
+   * Swap a biome's procedural rock/dab slices for its painted contour strip and tiled fill.
+   * Restores the procedural fallback cleanly on `clearBiomeGround(id)` or if textures fail to load.
+   */
+  setBiomeGround(id: BiomeGroundId, textures: BiomeGroundTextures): void {
+    const slot = this.biomeSlots.get(id);
+    if (!slot) return;
+    this.clearSlotMeshes(slot);
+    slot.fillSlot.addChild(createBiomeGroundFill(slot.spec, textures.fill));
+    slot.stripSlot.addChild(createBiomeGroundStrip(slot.spec, textures.strip));
+    for (const fb of slot.fallbacks) {
+      fb.suppressed = true;
+      fb.obj.visible = false;
+    }
+  }
+
+  /** Remove painted ground meshes for a biome and restore its procedural fallback. */
+  clearBiomeGround(id: BiomeGroundId): void {
+    const slot = this.biomeSlots.get(id);
+    if (!slot) return;
+    this.clearSlotMeshes(slot);
+    for (const fb of slot.fallbacks) fb.suppressed = false;
+  }
+
+  private clearSlotMeshes(slot: BiomeGroundSlot): void {
+    for (const child of slot.fillSlot.removeChildren()) child.destroy();
+    for (const child of slot.stripSlot.removeChildren()) child.destroy();
+  }
+
+  private registerBiomeGroundSlot(id: BiomeGroundId, groundLayer: Container, rockFallback: Slice, groundSlices: Slice[]): void {
+    const spec = BIOME_GROUNDS.find((b) => b.id === id);
+    if (!spec) return;
+    const fillSlot = new Container({ label: `biomeGroundFillSlot:${id}` });
+    const stripSlot = new Container({ label: `biomeGroundStripSlot:${id}` });
+    groundLayer.addChild(fillSlot);
+    this.slices.push({ obj: fillSlot, x0: spec.fillX0 - 60, x1: spec.fillX1 + 60 });
+    // Suppress any base drawGround slices strictly enclosed inside the opaque painted fill span.
+    const innerX0 = spec.fillX0 + spec.fillFadeWest;
+    const innerX1 = spec.fillX1 - spec.fillFadeEast;
+    const enclosed = groundSlices.filter((s) => s.x0 + 80 >= innerX0 && s.x1 - 80 <= innerX1);
+    this.biomeSlots.set(id, { spec, fillSlot, stripSlot, fallbacks: [rockFallback, ...enclosed] });
+  }
+
+  /**
    * The kelp forest beyond the east cliff: rock outcrops and the east wall
    * with the mouth of the kelp caves, giant kelp from floor to surface with
    * knotted holdfasts, bushy bladder kelp, glowing lumen moss on shaded rock,
@@ -1412,11 +1484,13 @@ export class Scenery {
   private buildForest(
     _renderer: Renderer,
     detail: number,
-    rock: (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite) => void,
+    rock: (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite, before?: Container) => Slice,
     addKelp: (x: number, height: number, layer: Container, tint: number, base?: number) => void,
     kelpBack: Container,
     kelpFront: Container,
     decorLayer: Container,
+    groundLayer: Container,
+    groundSlices: Slice[],
     forestOutcrop?: Texture,
   ): void {
     // Rock outcrops on the floor.
@@ -1430,8 +1504,9 @@ export class Scenery {
         : undefined;
       rock(x0, x1, (g) => rockPatch(g, x0, x1, th, detail, this.art?.materials.forest), painted);
     }
-    // The east wall, with the kelp caves' mouth.
-    rock(14560, 19400, (g) => {
+    // The east wall and Reef Top plateau, with the kelp caves' mouth below.
+    // Procedural rock stays as the fallback if the painted Reef Top ground fails to load.
+    const reefTopFallback = rock(14560, 19400, (g) => {
       const pts: [number, number][] = [];
       for (let x = 14560; x <= 19400; x += 8) pts.push([x, gy(x)]);
       pts.push([19400, WORLD_H + 300], [14560, WORLD_H + 300]);
@@ -1439,6 +1514,7 @@ export class Scenery {
       // The mouth: a dark recess in the wall that grows black further in.
       // The mouth of the kelp caves is drawn with the caves (buildKelpCaves), as one smooth opening.
     });
+    this.registerBiomeGroundSlot('reeftop', groundLayer, reefTopFallback, groundSlices);
     this.scanPoints.kcaves.push({ x: SITE_MOUTH.x - 90, y: SITE_MOUTH.y + 10 });
     this.scanPoints.forest.push({ x: 10600, y: 700 }, { x: 12200, y: 800 }, { x: 13600, y: 700 });
 
@@ -2104,14 +2180,16 @@ export class Scenery {
   /** The grapple's target marker, drawn unlit so it shows in the dark. */
   private markG = new Graphics();
 
-  private buildShelf(detail: number, rock: (x0: number, x1: number, build: (g: Graphics) => void) => void, decorLayer: Container, living: boolean): void {
-    // The shelf edge: rock from the plateau down to the shelf floor.
-    rock(19050, 19950, (g) => {
+  private buildShelf(detail: number, rock: (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite, before?: Container) => Slice, decorLayer: Container, living: boolean): void {
+    // The shelf edge: rock from the east lip down to the shelf floor. Placed below the Reef Top
+    // painted fill slot so the Reef Top rock & strip feather smoothly over the lip with no vertical seam.
+    const reefFillSlot = this.biomeSlots.get('reeftop')?.fillSlot;
+    rock(19240, 19950, (g) => {
       const pts: [number, number][] = [];
-      for (let x = 19050; x <= 19950; x += 8) pts.push([x, gy(x)]);
-      pts.push([19950, gy(19950) + 60], [19800, WORLD_H + 300], [19050, WORLD_H + 300]);
-      paintRock(g, pts, (x) => (x >= 19050 && x <= 19950 ? gy(x) : NaN), detail * 0.7, undefined, this.art?.materials.silt);
-    });
+      for (let x = 19240; x <= 19950; x += 8) pts.push([x, gy(x)]);
+      pts.push([19950, gy(19950) + 60], [19800, WORLD_H + 300], [19240, WORLD_H + 300]);
+      paintRock(g, pts, (x) => (x >= 19240 && x <= 19950 ? gy(x) : NaN), detail * 0.7, undefined, this.art?.materials.silt);
+    }, undefined, reefFillSlot);
     for (const [x0, x1, th] of [
       [20450, 20800, 70],
       [23500, 23850, 60],
@@ -2842,7 +2920,7 @@ export class Scenery {
 
   /** viewX0..viewX1 is the part of the world the camera can see. */
   update(time: number, diverX: number, diverY: number, diverVX: number, viewX0: number, viewX1: number, motion?: WaterMotion, dt = 1 / 60, diverVY = 0): void {
-    for (const s of this.slices) s.obj.visible = s.x1 > viewX0 && s.x0 < viewX1;
+    for (const s of this.slices) s.obj.visible = !s.suppressed && s.x1 > viewX0 && s.x0 < viewX1;
     // Live multi-wave cave air-pocket water surface matching the ocean surface's ripple fidelity.
     if (this.pocketWater.visible && this.pocketSpans.length) {
       const pw = this.pocketWater.clear();

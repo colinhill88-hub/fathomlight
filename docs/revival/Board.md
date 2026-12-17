@@ -58,6 +58,9 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P11c](#p11c-creature-tank-retired) | Creature tank retired: text points to the Sanctuary tank | Claude | Accepted |
 | [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Accepted |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Qwen 2.1 + GPT / Neon | P12a accepted. P12b softened Trench, P12c dark Fulmar approach and P12d Sanctum Great Hall approved and integrated. P12e Sanctum Deep Pool ready for review (local, uncommitted; evidence in `local-evidence/P12e/final`). Desktop and emulated mobile checks in local-evidence/P12b through P12e. |
+| P12f | Reef Top painted backdrop (`reeftop.webp` replacement & plate tuning) | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12f/final/`) |
+| P12g | Remove procedural mid-ground silhouettes (Colin's request) | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12g/after/`) |
+| P12h | Reef Top ground pilot: reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12h/final/`) |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
 | [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |

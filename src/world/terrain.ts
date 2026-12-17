@@ -34,7 +34,7 @@ import { mulberry32, WORLD_SEED } from '../rng';
  * (15000 - 19200, 10 to 25 m down): a hall with an air pocket, a squeeze with a
  * pulsing current, a junction (air pocket, a side chamber up to an old rope
  * store), a pitch-black chamber and the earlier expedition's cache at the end.
- * Above them the wall's top is a flat rock plateau 3.5 m under the surface.
+ * Above them the wall's top is a rolling sunlit coral plateau ~2.5–4.5 m under the surface.
  *
  * Milestone 8 part 1 added the wreck shelf east of the plateau:
  * 19300 - 19750 the shelf edge: the plateau drops 18 m to the shelf floor
@@ -608,11 +608,35 @@ function forestFloor(x: number): number {
   return y;
 }
 
+/**
+ * Reef Top plateau contour (P12h, x ≈ 14800..19300): broad rolling coral mounds (±20–35 wu),
+ * four raised coral heads (up to ~60–65 wu tall, ~180–280 wu wide), and shallow sandy dips.
+ * Fades smoothly near the west rim and east shelf lip so both transitions and the kelp-cave
+ * mouth stay intact, while keeping ≥ 150 wu of clear swimmable water below the surface.
+ */
+function reefTopFloor(x: number): number {
+  const env = smooth((x - 15020) / 280) * (1 - smooth((x - 19060) / 240));
+  let delta =
+    Math.sin((x - 15100) * 0.0029) * 24 +
+    Math.sin((x - 15100) * 0.0067 + 1.3) * 11;
+  delta -=
+    bump(x, 15820, 125, 62) +
+    bump(x, 16620, 105, 64) +
+    bump(x, 17460, 135, 64) +
+    bump(x, 18300, 115, 58);
+  delta +=
+    bump(x, 16220, 165, 26) +
+    bump(x, 17120, 155, 28) +
+    bump(x, 17890, 170, 24) +
+    bump(x, 18840, 150, 20);
+  return 268 + delta * env;
+}
+
 /** The shelf, the east face, the forest floor and the east wall. */
 function eastGround(x: number): number {
   let y = SHELF.floor + Math.sin(x * 0.011) * 5 - bump(x, 9300, 90, 22);
   y += (forestFloor(x) - y) * smooth((x - 9600) / 450);
-  y += (260 - y) * smooth((x - 14800) / 420);
+  y += (reefTopFloor(x) - y) * smooth((x - 14800) / 420);
   // Milestone 8: the shelf edge and the wreck shelf beyond, and the world's east wall.
   y += (shelfFloor(x) - y) * smooth((x - 19300) / 430);
   // Milestone 10: the shelf breaks off into the trench.
