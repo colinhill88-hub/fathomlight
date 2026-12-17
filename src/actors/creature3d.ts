@@ -1,4 +1,5 @@
 import { Rectangle, Sprite, Texture, type Container, type TextureSource } from 'pixi.js';
+import { mobileProfile } from '../presets';
 
 /**
  * Every creature, predator and machine in 3D (the models in `src/art/creatures3d/`, built by
@@ -30,10 +31,10 @@ export type CreatureModel =
   | 'ufo' | 'petrel_1' | 'petrel_2' | 'petrel_3' | 'petrel_4' | 'petrel_5';
 
 const UNIT = 64;
-/** The atlas grows up to this (or the GPU's limit, if smaller). */
-const MAX_SIDE = 4096;
-/** The biggest cell, in units: 1024 px, for a hunter filling the screen. */
-const MAX_UNITS = 16;
+/** The atlas grows up to this (or the GPU's limit, if smaller). Mobile caps at 2048 to stay within phone GPU memory. */
+const MAX_SIDE = mobileProfile ? 2048 : 4096;
+/** The biggest cell, in units: 1024 px on desktop, 256 px on phones. */
+const MAX_UNITS = mobileProfile ? 4 : 16;
 const MAX_JOINTS = 48;
 /** Device pixels per CSS pixel the game draws at (main.ts caps it at 2). */
 const DPR = typeof devicePixelRatio === 'number' ? Math.min(2, Math.max(1, devicePixelRatio)) : 1;
@@ -422,6 +423,7 @@ interface Slot {
   y: number;
   units: number;
   owner: Creature3D;
+  lastUsed: number;
 }
 
 class Atlas {
@@ -435,6 +437,8 @@ class Atlas {
   slots: Slot[] = [];
   private models = new Map<string, Promise<Model | null>>();
   private dirty = false;
+  private lastReap = 0;
+  private lowSince = 0;
 
   constructor(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -468,9 +472,62 @@ class Atlas {
     return m;
   }
 
+  /** Reclaim slots whose owners stopped rendering (hidden, indoors, or offscreen). */
+  reap(now: number): void {
+    const cutoff = now - RELEASE_AFTER * 1000;
+    let stale: Slot[] | null = null;
+    for (const s of this.slots) {
+      if (s.lastUsed < cutoff) (stale ??= []).push(s);
+    }
+    if (stale) {
+      for (const s of stale) s.owner.reclaimSlot();
+    }
+  }
+
+  /** Shrink the atlas back toward 1024x512 once demand drops. */
+  compact(force = false): void {
+    const w = this.canvas.width, h = this.canvas.height;
+    if (w <= 1024 && h <= 512) {
+      this.lowSince = 0;
+      return;
+    }
+    const now = performance.now();
+    this.reap(now);
+    const usedArea = this.slots.reduce((n, s) => n + s.units * s.units, 0) * UNIT * UNIT;
+    const curArea = w * h;
+    if (!force && usedArea > curArea * 0.25) {
+      this.lowSince = 0;
+      return;
+    }
+    if (!force) {
+      if (!this.lowSince) {
+        this.lowSince = now;
+        return;
+      }
+      if (now - this.lowSince < 2000) return;
+    }
+    // Pick the smallest power-of-two size >= 1024x512 that comfortably holds current slots (with 2x headroom).
+    let tw = 1024, th = 512;
+    const need = usedArea * 2;
+    while (tw * th < need && (tw < MAX_SIDE || th < MAX_SIDE)) {
+      if (th < tw) th *= 2;
+      else tw = Math.min(MAX_SIDE, tw * 2);
+    }
+    if (tw >= w && th >= h) {
+      this.lowSince = 0;
+      return;
+    }
+    this.lowSince = 0;
+    // Release active slots so they re-pack cleanly into the smaller canvas on their next frame.
+    const active = [...this.slots];
+    for (const s of active) s.owner.reclaimSlot();
+    this.source.resize(tw, th);
+  }
+
   /** A free square of `units` x `units` cells, growing the canvas when needed. */
   alloc(units: number, owner: Creature3D): Slot | null {
     const maxSide = Math.min(MAX_SIDE, this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number);
+    let reaped = false;
     for (;;) {
       const cols = this.canvas.width / UNIT;
       const rows = this.canvas.height / UNIT;
@@ -483,11 +540,17 @@ class Atlas {
           let free = true;
           for (let dy = 0; dy < units && free; dy++) for (let dx = 0; dx < units && free; dx++) if (used[(y + dy) * cols + x + dx]) free = false;
           if (free) {
-            const s = { x, y, units, owner };
+            const s = { x, y, units, owner, lastUsed: performance.now() };
             this.slots.push(s);
             return s;
           }
         }
+      }
+      if (!reaped) {
+        reaped = true;
+        const before = this.slots.length;
+        this.reap(performance.now());
+        if (this.slots.length < before) continue;
       }
       const w = this.canvas.width, h = this.canvas.height;
       if (w >= maxSide && h >= maxSide) return null;
@@ -507,7 +570,15 @@ class Atlas {
     this.dirty = true;
     // Pixi uploads the canvas once, at its next draw.
     this.source.update();
-    queueMicrotask(() => (this.dirty = false));
+    queueMicrotask(() => {
+      this.dirty = false;
+      const now = performance.now();
+      if (now - this.lastReap > 1000) {
+        this.lastReap = now;
+        this.reap(now);
+        this.compact(false);
+      }
+    });
   }
 
   private async load(name: string): Promise<Model | null> {
@@ -664,7 +735,7 @@ function atlas(): Atlas | null {
     const canvas = document.createElement('canvas');
     canvas.width = 1024;
     canvas.height = 512;
-    const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true });
+    const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: !mobileProfile, preserveDrawingBuffer: true });
     if (gl) atlasMaybe = new Atlas(gl, canvas);
   } catch (err) {
     console.warn('Creature3D is off; staying on 2D creatures.', err);
@@ -751,6 +822,11 @@ export class Creature3D {
     return !!atlas();
   }
 
+  /** Reap stale slots and shrink the shared 3D atlas if demand dropped (e.g. closing Sanctuary). */
+  static compactAtlas(): void {
+    atlasMaybe?.compact(true);
+  }
+
   constructor(readonly name: CreatureModel, opts: Creature3DOptions = {}) {
     this.turn = opts.turn ?? 0.42;
     this.tilt = opts.tilt ?? 0.12;
@@ -778,6 +854,18 @@ export class Creature3D {
     this.sprite.texture = Texture.EMPTY;
     this.texture?.destroy(false);
     this.texture = null;
+  }
+
+  /** Immediately free this creature's atlas cell while its container is hidden or suspended. */
+  releaseSlot(): void {
+    this.release();
+    this.sprite.visible = false;
+  }
+
+  /** Called by the atlas when reclaiming a stale slot or compacting the canvas. */
+  reclaimSlot(): void {
+    this.release();
+    this.sprite.visible = false;
   }
 
   /** Take a cell of `units` (or the biggest smaller one that fits). */
@@ -899,6 +987,7 @@ export class Creature3D {
       this.sprite.visible = false;
       return false;
     }
+    this.slot.lastUsed = performance.now();
     const S = this.slot.units * UNIT;
     // Place the sprite: the cell is `cell` parent units across; undo the parent's turn squash.
     const sc = cell / S;

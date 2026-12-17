@@ -919,6 +919,8 @@ async function boot(): Promise<void> {
       if (care.active) care.close();
       sanctuary.setConsoleOpen(false);
       document.body.classList.remove('sanctuary-open');
+      tankLife.setSuspended(false);
+      baseHooks?.tankLife.setSuspended(false);
     },
   }, { sand: shallowsSeabed ?? undefined, rock: forestOutcrop });
   app.stage.addChild(sanctuary.view);
@@ -3028,6 +3030,14 @@ async function boot(): Promise<void> {
   const zoneNow: ZoneWeights = { shallows: 1, basin: 0, forest: 0, cave: 0, shelf: 0, trench: 0, sanctum: 0 };
   let zoneEased = false;
   function drawPost(deltaMS: number): void {
+    if (sanctuary.active) {
+      post.view.visible = false;
+      overlayCam.visible = false;
+      perf.pass('post', () => app.render());
+      return;
+    }
+    post.view.visible = true;
+    overlayCam.visible = true;
     const dt = Math.min(deltaMS / 1000, 0.1);
     const at = save.sub?.aboard ? sub : diver;
     const target = zoneMix(at.x, at.y);
@@ -3133,7 +3143,7 @@ async function boot(): Promise<void> {
         perf.frameEnd(ticker.elapsedMS);
         return;
       }
-      if (pausedFrames === 0) adaptFrame(ticker.deltaMS);
+      if (pausedFrames === 0) adaptFrame(ticker.elapsedMS);
       drawPost(ticker.elapsedMS);
       perf.frameEnd(ticker.elapsedMS);
       perfOverlay.tick(perf.last, performance.now());
@@ -3259,6 +3269,7 @@ async function boot(): Promise<void> {
     const tankHere = null as Placed | null;
     care.setAvailable(tankHere?.id ?? (care.active ? care.tankId : null));
     care.update(dt);
+    tankLife.setSuspended(sanctuary.active);
     if (sanctuary.active) sanctuary.update(dt, cssW, cssH);
     hatchReveal.update(dt);
     // Milestone 6: the Dock button at a finished Moon pool dock (or berthed in one).
@@ -7918,6 +7929,7 @@ async function boot(): Promise<void> {
 
   function enterBase(domeId: number, waking = false, viaDock: number | null = null, viaPool = false): void {
     crumb('went into the base');
+    tankLife.release3d();
     input.lockDoors();
     const level = buildBaseLevel(layout, livingBases);
     if (!level) return;
@@ -8389,6 +8401,8 @@ async function boot(): Promise<void> {
       mateCritter.update(dt, time, mx, my, toward * (8 + g * 20), 0, { vigour: 0.6 + g * 0.4, sick: 0, size: Math.max(0.05, k) * 1.9, notice: g });
       mateCritter.glow.alpha = 0.6 + g * 0.8;
     }
+    tankLife.setSuspended(sanctuary.active);
+    baseHooks?.tankLife.setSuspended(sanctuary.active);
     if (sanctuary.active) sanctuary.update(dt, cssW, cssH);
     const frozen = care.active || sanctuary.active || hatchPanel.active || station.active || petrelPanel.open || contact.active || knockout > 0 || !!poolBoard;
     const poolAt = livingBases && inside === 'base' ? baseHooks?.moonpoolAt(interior.walker.x, interior.walker.y) : undefined;

@@ -219,6 +219,7 @@ export class TankLife {
   /** Phase 21: where Kestrel is, so creatures that know him swim to the glass. Null: nobody near. */
   kestrel: { x: number; y: number } | null = null;
   private moodClock = 0;
+  private suspended = false;
   private ring = new Graphics();
   private outlineFilter = new Filter({ glProgram: GlProgram.from({ vertex: OUTLINE_VERT, fragment: OUTLINE_FRAG }), padding: 6 });
   private readonly k: number;
@@ -460,7 +461,21 @@ export class TankLife {
     return null;
   }
 
+  /** Release all 3D creature atlas slots held by this tank view (e.g. entering base or opening Sanctuary). */
+  release3d(): void {
+    for (const v of this.views.values()) for (const s of v.swimmers.values()) s.critter.release3d();
+  }
+
+  /** Suspend or resume rendering & 3D atlas slots when covered by the full-screen Sanctuary view. */
+  setSuspended(v: boolean): void {
+    if (this.suspended === v) return;
+    this.suspended = v;
+    this.view.visible = this.emissive.visible = this.glow.visible = !v;
+    if (v) this.release3d();
+  }
+
   update(dt: number, time: number, save: SaveData, viewX0: number, viewX1: number): void {
+    if (this.suspended) return;
     this.ring.clear();
     // Phase 21: moods change slowly, so they are refreshed a couple of times a second, not every frame.
     this.moodClock -= dt;

@@ -1,6 +1,7 @@
 import { Container, MeshSimple, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { loadNursery, paintNursery, paintVista, type Nursery } from '../art/nursery';
 import { Critter } from '../actors/critters';
+import { Creature3D } from '../actors/creature3d';
 import type { WorldArt } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import type { BaseLayout } from '../game/base';
@@ -239,6 +240,7 @@ export class SanctuaryView {
   private readonly fishEmissive = new Container();
   private readonly fishGlow = new Container();
   private readonly fgDepthLayer = new Container();
+  private bgGrad: FillGradient | null = null;
   private veils: FillGradient[] = [];
   private readonly veilLayer = new Graphics();
   private readonly fxLayer = new Graphics();
@@ -440,6 +442,9 @@ export class SanctuaryView {
     this.view.visible = false;
     this.hudEl.hidden = true;
     this.clearDynamicNodes();
+    this.bgGrad?.destroy();
+    this.bgGrad = null;
+    Creature3D.compactAtlas();
     this.hooks.onClose();
   }
 
@@ -656,7 +661,9 @@ export class SanctuaryView {
     this.kelpStalks = [];
 
     // 1. Deep painted ocean gradient behind the 4 biome watercolor plates (transitions sunlit teal -> deep trench -> pale sanctum).
+    this.bgGrad?.destroy();
     const grad = new FillGradient(0, 0, w, h);
+    this.bgGrad = grad;
     grad.addColorStop(0, 0x22686e);
     grad.addColorStop(0.45, 0x13424a);
     grad.addColorStop(0.78, 0x0b222c);
