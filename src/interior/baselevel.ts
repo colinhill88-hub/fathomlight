@@ -1066,6 +1066,9 @@ export class BaseHooks implements InteriorHooks {
     const p = best.room.piece;
     const on = this.powered(p.id);
     const code = pieceCode(c.layout, p);
+    // P11: plating can be lifted off the press rack by hand, with no second conveyor.
+    const plates = p.kind === 'press' && best.what === 'info' ? c.trayCount(p.id) : 0;
+    if (plates) return { key: `rack-`+p.id, label: `Take `+plates+` hull plating from the rack`, seconds: 0.5, done: () => c.takeTray(p.id) };
     switch (best.what) {
       case 'airlock':
         return { key: 'airlock', label: 'Go out through the airlock', seconds: 0.8, done: () => c.exit(p.id) };

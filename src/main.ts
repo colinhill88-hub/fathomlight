@@ -52,6 +52,7 @@ import {
   bakeSkyVisibility,
   CAVE,
   CAVE_GATE_X,
+  SLED_X,
   caveBottom,
   caveTop,
   boom,
@@ -290,6 +291,7 @@ import { CreatureCard } from './ui/creatureCard';
 import { HatchReveal } from './ui/hatchReveal';
 import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
 import { firstDiveCue } from './game/firstdive';
+import { nextStepCue } from './game/nextstep';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
@@ -1775,7 +1777,23 @@ async function boot(): Promise<void> {
     }
     persist();
   }
+  /** Hull plating waiting on a plate press's rack (P11: it can be taken off by hand). */
+  const rackPlates = (id: number) => (layout.pieces.some((p) => p.id === id && p.kind === 'press') ? save.machines[String(id)]?.plate ?? 0 : 0);
+  function takeRack(id: number): void {
+    const m = save.machines[String(id)];
+    let n = 0;
+    while (m && (m.plate ?? 0) > 0 && bagHasRoom(save, 'plate')) {
+      m.plate!--;
+      save.bag.plate++;
+      n++;
+    }
+    if (!n) return void hud.toast('Dive bag full: unload first, the plating stays on the rack', 'warn');
+    hud.toast(`Took `+n+` hull plating off the rack`+(m!.plate ? ' · the rest is still there' : ''), 'item');
+    hud.refreshInventory();
+    persist();
+  }
   function takeTray(tankId: number): void {
+    if (rackPlates(tankId)) return takeRack(tankId);
     const out = save.tankData[String(tankId)]?.out;
     if (!out) return;
     let took = 0;
@@ -2672,7 +2690,7 @@ async function boot(): Promise<void> {
           { group: 'decoded', item: RESEARCH[ev.id].name.replace(/ blueprint$/i, ''), summary: (it) => `${it.length} blueprints decoded: ${it.join(', ')}. New build cards are in build mode; gear plans go to a Workshop.` },
         );
         if (!layout.pieces.some((p) => p.kind === 'workshop'))
-          setTimeout(() => hud.toast('A Workshop (build card 11) builds gear from blueprints. It takes hull plating from the plate press.', 'big'), 2600);
+          setTimeout(() => hud.toast('A Workshop (build card 11) builds it. First it needs hull plating: Storage pod, conveyor, then a Plate press.', 'big'), 2600);
       } else {
         const g = GEAR[ev.id];
         // Phase 21: tank kits are built again and again, so a smaller card.
@@ -2727,7 +2745,8 @@ async function boot(): Promise<void> {
       const wantsGear = (Object.keys(GEAR) as GearId[]).some(
         (id) => !REPEAT_KITS.includes(id) && save.blueprints.includes(GEAR[id].blueprint) && !hasGear(save, id) && (GEAR[id].cost.plate ?? 0) > plate,
       );
-      if (presses === 1 && (wantsSub || wantsGear) && layout.powered.size > 0) {
+      // P11: not while the first gear is still being worked towards: the next-step line has that.
+      if (presses === 1 && (wantsSub || (wantsGear && save.gear.length > 0)) && layout.powered.size > 0) {
         save.tips.push('press2');
         hud.toast('Hull plating is the slow part now. A second plate press, fed from storage like the first, would make it twice as fast.', 'big');
       }
@@ -3131,7 +3150,9 @@ async function boot(): Promise<void> {
       const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open && !voyage.active &&
         !onEuropa && (!interior.active || inside === 'base') && !peek && !save.sub?.aboard &&
         blackout === 0 && !input.suspended && !sanctuary.active && !care.active && !build.active && !hud.reading;
-      const cue = show ? firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout) : null;
+      // P11: once the first resident is cared for, the same line leads on to the dive light.
+      const cue = !show ? null : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout)
+        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, sledX: SLED_X, recorderX: RECORDER_X, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }));
       const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
       const html = !cue?.title
@@ -3964,6 +3985,8 @@ async function boot(): Promise<void> {
       hud.toast('Black water: silt so fine your light dies in it. Old lamp brackets cross the chamber. Set lumen moss from your bag on them (hold Collect) to light the way.', 'big');
     }
     const inCave = inCaveTunnel(diver.x, diver.y) && diver.x > CAVE.x0 + 120 && diver.x < CAVE_GATE_X + 40;
+    // P11: the dive light's first use ends the next-step line.
+    if (inCave && lit && !aboard && !save.tips.includes('darkcave')) save.tips.push('darkcave');
     // First time through to the kelp forest.
     if (!aboard && diver.x > FOREST.x0 - 150 && blackout === 0 && !save.tips.includes('forest')) {
       save.tips.push('forest');
@@ -4407,7 +4430,7 @@ async function boot(): Promise<void> {
             drone.cheer();
             grant(notable('data', 'Data found', 'SLED 2 recorder', 'A Lab can decode it.'));
             hud.toast(
-              `SLED 2 recorder unclipped! It weighs nothing. Take it to a Lab at the base (build card 10) to decode the dive light design.`,
+              `SLED 2 recorder unclipped! It weighs nothing. A Lab at the base (build card 10) can decode it${save.scans.includes('sled') ? '' : ' once you have scanned the sled wreck too'}.`,
               'big',
             );
           },
@@ -6118,7 +6141,7 @@ async function boot(): Promise<void> {
       return creaturesIn(save, id).length >= tankCapacity(layout, id, save) ? `Tank ${tankNumber(layout, id)} is full` : `Put ${what} in tank ${tankNumber(layout, id)}`;
     },
     deposit: (id) => depositJar(id),
-    trayCount: (id) => MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(id)]?.out?.[k] ?? 0), 0),
+    trayCount: (id) => rackPlates(id) || MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(id)]?.out?.[k] ?? 0), 0),
     takeTray: (id) => takeTray(id),
     lines: () => save.lines,
     flow: (id) => {
@@ -6224,7 +6247,7 @@ async function boot(): Promise<void> {
         }
         case 'press': {
           const r = readings.press(p.id);
-          return `${code}: ${r.run ? 'pressing' : 'waiting for scrap and copper'} · ${r.plates} plate${r.plates === 1 ? '' : 's'} on the rack`;
+          return `${code}: ${r.run ? 'pressing' : r.plates >= PRESS_PLATE_CAP ? 'rack full' : 'waiting for scrap and copper'} · ${r.plates} plate${r.plates === 1 ? '' : 's'} on the rack`;
         }
         case 'filter':
           return `${code}: pumping clean water to the tanks joined to it`;

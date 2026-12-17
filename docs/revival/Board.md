@@ -35,7 +35,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03c](#a5-03c-painted-laboratory) | Painted Earth Laboratory interior and one-story room workflow | Claude | Ready for review |
 | [A5-03d](#a5-03d-painted-filter-pump-and-workshop) | Painted Earth Filter pump and Workshop interiors | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
-| [P11](Expeditions.md#p11) | Make industry earn the next expedition | Sonnet | Planned |
+| [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Ready for review |
 | [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Opus | Planned |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
@@ -157,9 +157,13 @@ Committed and pushed on `codex/mobile-revival`, not merged; waiting for Colin's 
 - Painted-room textures with a Lab, Workshop and Filter pump together: about 12.6 MiB on desktop and 5.6 MiB on phones (34 and 15 MiB with the dome). All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, `scripts/test-progression.mjs`. Headless Chrome on `vite preview`, disposable saves, 1280×720 and emulated 844×390 touch: both rooms connected, the filter's ladder, a gear build started by real input, no power, the fallback, memory. Not verified: a physical phone, a Workshop build started by touch. Local evidence: `local-evidence/A5-03d/`.
 
+## P11 first care to dive light
+
+Uncommitted on `codex/mobile-revival`, waiting for Colin's review. One next-step line now runs from first creature care to the dive light and the dark cave. Fixed dead end: plates were stuck on the press rack unless a second conveyor was drawn; they can now be taken by hand inside. Costs, pacing and the save format are unchanged. Times are modelled, not played; see `local-evidence/P11/report.md`.
+
 ## P10j Grand Sanctuary first view
 
-Uncommitted on `codex/mobile-revival`, waiting for Colin's visual review.
+Committed and pushed as `b29a21c` on `codex/mobile-revival`, not merged.
 
 - The camera holds the unlocked wings and widens as they unlock; the resident count no longer sets the zoom. The reef floor sits above the toolbars, and the feed tray is one row.
 - Darker side walls cut from the tank painting (`scripts/prep-sanctuary-walls.mjs`). The distance painting is unchanged.
