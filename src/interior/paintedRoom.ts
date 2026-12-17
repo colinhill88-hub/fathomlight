@@ -81,6 +81,26 @@ export const PAINTED_ROOMS = {
     meter: [148, 100],
     hatch: { ceil: 88, floor: 14 },
   },
+  recomp: {
+    cells: 2, left: -16, top: -2, width: 671, height: 227,
+    lamps: [[136, 64, 'bare'], [208, 41, 'bare'], [440, 31, 'bare'], [522, 50, 'bare']],
+    sea: [[109, 58], [550, 58]],
+    /** The chamber's porthole: the glow the game draws behind it. */
+    chamber: [397, 126],
+  },
+  works: {
+    cells: 2, left: -15, top: 4, width: 678, height: 228,
+    lamps: [[371, 27, 'bare'], [338, 98, 'bare']],
+    sea: [[173, 61], [290, 79]],
+    /** The ceiling hatch over the left cell: a joint to a room above reaches this far down (floor: none). */
+    hatch: { ceil: 48, floor: 0 },
+  },
+  junction: {
+    cells: 1, left: -11, top: 41, width: 341, height: 184,
+    lamps: [[48, 77, 'bare'], [74, 82, 'bare'], [267, 77, 'bare'], [240, 77, 'bare']],
+    sea: [[90, 83], [229, 83]],
+    hatch: { ceil: 80, floor: 14 },
+  },
   /** Two decks in one cell (A5-03g). `hopper` is the painted sight window, `mash` the vat porthole: [x, y, radius]. */
   feeder: {
     cells: 1, left: 0, top: 2, width: 320, height: 471,

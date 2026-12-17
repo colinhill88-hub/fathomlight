@@ -555,7 +555,7 @@ export class BaseHooks implements InteriorHooks {
     if (ctx.modularHousing) this.housingHull = new HousingHull(level, ctx.layout, T, new Set(this.paintedRooms.map((r) => r.piece.id)),
       new Set(this.paintedRooms.filter((r) => r.kind !== 'dome').map((r) => r.piece.id)),
       new Map(this.paintedRooms.flatMap((r) => {
-        const hatch = r.kind === 'storage' || r.kind === 'sorter' ? PAINTED_ROOMS[r.kind].hatch : undefined;
+        const hatch = (PAINTED_ROOMS as Record<string, { hatch?: { ceil: number; floor: number } }>)[r.kind]?.hatch;
         return hatch ? [[r.piece.id, hatch] as const] : [];
       })));
     const habitat = level.rooms.find((r) => r.kind === 'tank' || r.kind === 'gtank');
@@ -1839,6 +1839,11 @@ export class BaseHooks implements InteriorHooks {
         // Beyond Earth: the Petrel works. A brass parts lathe, a rack of finished girders and heat tiles,
         // a cut-away model of the Petrel on its stand, and the cargo hoist that lifts parts to the platform.
         const fy = b.floor(0);
+        if (shelled) {
+          // The lathe, model, rack and hoist are all in the painting; the lathe keeps its work light.
+          this.screens.push({ x: r.tx0 * T + 250, y: fy - 70, radius: 150, intensity: 0.42, color: [1, 0.78, 0.42], zone: id } as Light);
+          break;
+        }
         // Colin's painted props (Nov 28, 2026) when loaded; the drawn ones otherwise.
         const IA = getPropArt().interior;
         const prop = (t: Texture, x: number, h: number) => {
@@ -2444,6 +2449,12 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'recomp': {
+        if (shelled) {
+          // The chamber, console, cylinders and bench are in the painting; its porthole keeps the lime light.
+          const [cx, cy] = PAINTED_ROOMS.recomp.chamber;
+          this.screens.push({ x: r.tx0 * T + cx, y: r.ty0 * T + cy, radius: 160, intensity: 0.48, color: [0.75, 1, 0.4], zone: id } as Light);
+          break;
+        }
         // A pressure chamber: painted cylinder when available, procedural fallback otherwise.
         const recompTex = getPropArt().interior.recomp_chamber;
         if (recompTex) {
@@ -3346,7 +3357,10 @@ export class BaseHooks implements InteriorHooks {
           d.circle(mx, my, 1.1 + (k % 2) * 0.5).fill({ color: 0xfff0c8, alpha: 0.18 + 0.12 * Math.sin(time * 1.4 + k) });
         }
       } else if (r.kind === 'recomp' && on) {
-        if (getPropArt().interior.recomp_chamber) {
+        if (this.paintedRooms.includes(r)) {
+          const [cx, cy] = PAINTED_ROOMS.recomp.chamber;
+          d.circle(r.tx0 * T + cx, r.ty0 * T + cy, 17).fill({ color: 0x8ac030, alpha: 0.26 + 0.08 * Math.sin(time * 2) });
+        } else if (getPropArt().interior.recomp_chamber) {
           d.circle(b.ox + b.ow * 0.56 - 2, bot - 61, 14).fill({ color: 0x8ac030, alpha: 0.28 + 0.08 * Math.sin(time * 2) });
         } else {
           const cx = b.ox + b.ow * 0.62;
