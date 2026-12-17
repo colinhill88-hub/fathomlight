@@ -5,13 +5,9 @@
 Work in milestone order unless Colin assigns a separate checkout. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
 
 | Prompt | Outcome | Lead | Status |
-| [A5-03p2](#a5-03p2-painted-sanctuary-tank-room) | Painted Sanctuary tank room from the repaint (Sanct-R-4) | Claude | Ready for review |
-| [A5-03p](#a5-03p-sanctuary-tank-room-shell-stopped) | Sanctuary tank (gtank) painted room shell | Claude | Stopped: Colin chose the repaint (A5-03p2) |
-| [P13g](#p13g-gtank-overlap-check-fixture-artefact) | Is the dome drawn over the gtank in a legal layout? | Claude | No: fixture error, no code change |
-| [P13f](#p13f-info-only-collect-prompts-with-the-helper-on) | Show info-only Collect prompts when the desktop helper is on | Claude | Ready for review |
-| [P13e](#p13e-launch-prompt-welcome-timer-and-fuel-line) | Surfaced launch prompt, welcome-reading timer, first-trip fuel line | Claude | Ready for review |
-| [P13d](#p13d-petrel-launch-and-return-home-end-to-end) | Prove the Petrel launch and the return home with real input | Claude | Ready for review |
 |---|---|---|---|
+| P13h | Performance and compatibility audit with every painted room: memory, loading, entry frames, release, Sanctuary right joints, retired-room saves, touch | Sonnet | In progress (measure first) |
+| P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Queued after P13h |
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
 | [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
 | [P03](Movement.md#p03) | Continue the same world across devices | Codex | Accepted |
@@ -46,20 +42,26 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03h](#a5-03h-painted-recompression-room-petrel-works-and-cross-junction) | Painted Recompression room, Petrel works and Cross junction; Salvage crane and corridors skipped | Claude | Accepted |
 | [A5-03i](#a5-03i-painted-current-turbine-core-generator-and-corridor) | Painted Current turbine, Core generator and Corridor (both shapes) | Claude | Accepted |
 | [A5-03j](#a5-03j-band-cut-fit-of-the-last-three-two-deck-rooms) | Band-cut fit of Salvage crane, Signal array and Crew quarters | Claude | Skipped: no clean band (numbers in the section) |
-| [A5-03k](#a5-03k-painted-riser-shaft) | Painted Riser shaft (three stories, one cut) | Claude | Ready for review |
+| [A5-03k](#a5-03k-painted-riser-shaft) | Painted Riser shaft (three stories, one cut) | Claude | Accepted |
 | [A5-03l](#a5-03l-painted-salvage-crane) | Painted Salvage crane | Claude | Accepted |
 | [A5-03m](#a5-03m-painted-moon-pool-dock) | Painted Moon pool dock (two water bays, runtime gantry hooks and clamps) | Claude | Accepted |
 | [A5-03n](#a5-03n-painted-signal-array-crew-quarters-held) | Painted Signal array | Claude | Accepted |
 | [A5-03o](#a5-03o-painted-crew-quarters) | Painted Crew quarters from the widened edit | Claude | Accepted |
+| [A5-03p](#a5-03p-sanctuary-tank-room-shell-stopped) | Sanctuary tank (gtank) painted room shell | Claude | Stopped: Colin chose the repaint (A5-03p2) |
+| [A5-03p2](#a5-03p2-painted-sanctuary-tank-room) | Painted Sanctuary tank room from the repaint (Sanct-R-4) | Claude | Accepted |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Accepted |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Accepted |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Accepted |
 | [P11c](#p11c-creature-tank-retired) | Creature tank retired: text points to the Sanctuary tank | Claude | Accepted |
 | [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Accepted |
-| [P12](Expeditions.md#p12) | Give one Earth region a landmark | Neon | Planned |
+| [P12](Expeditions.md#p12) | Give one Earth region a landmark | Qwen 2.1 + Opus | In progress: wreck region first, from Variant B |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
-| [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Ready for review |
+| [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |
+| [P13d](#p13d-petrel-launch-and-return-home-end-to-end) | Prove the Petrel launch and the return home with real input | Claude | Accepted |
+| [P13e](#p13e-launch-prompt-welcome-timer-and-fuel-line) | Surfaced launch prompt, welcome-reading timer, first-trip fuel line | Claude | Accepted |
+| [P13f](#p13f-info-only-collect-prompts-with-the-helper-on) | Show info-only Collect prompts when the desktop helper is on | Claude | Accepted |
+| [P13g](#p13g-gtank-overlap-check-fixture-artefact) | Is the dome drawn over the gtank in a legal layout? | Claude | No: fixture error, no code change |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
 
 ## Local trials
