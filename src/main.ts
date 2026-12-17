@@ -181,6 +181,7 @@ import {
   EUROPA_SPOTS,
   europaOf,
   flyHome,
+  fuelNote,
   GLYPHS,
   isPresent,
   readGlyph,
@@ -2786,7 +2787,7 @@ async function boot(): Promise<void> {
             stageFrac: 1,
             title: 'Petrel · Ready',
             count: '5/5',
-            note: 'Ready to launch on the surface platform',
+            note: `Ready to launch on the surface platform. ${fuelNote(save)}`,
             mode: 'ready',
           });
         } else {
@@ -4024,6 +4025,8 @@ async function boot(): Promise<void> {
             ? 'This habitat has no power. Join it to a current turbine (directly or through corridors) to get air here.'
             : aboard && !subSilent && sub.x > TRENCH.x0 - 200 && hunters.anyHunting(sub.x, sub.y, 820)
               ? 'Predator tracking KS-1 · switch off Floodlights and ease off Thrusters to run silent'
+            : !aboard && canLaunch(save) && diver.surfaced && Math.abs(diver.x - PETREL_X) < 220 && diver.y < 260
+              ? 'Dive a little to climb aboard the Petrel'
             : '',
     );
 
@@ -4399,7 +4402,8 @@ async function boot(): Promise<void> {
     // Beyond Earth: under the Petrel's platform, once she is whole, climb aboard and fly to Europa.
     if (!aboard && blackout === 0 && canLaunch(save) && Math.abs(diver.x - PETREL_X) < 220 && diver.y < 260) {
       const first = !save.europa?.visited;
-      holdAct = { key: 'launch', label: first ? 'Climb aboard the Petrel and launch' : 'Climb aboard the Petrel and fly to Europa', seconds: 1.4, done: () => startVoyage(first ? 'launch' : 'out') };
+      // Collect only holds under the water (collectHeld), so at the surface a banner says to dive instead of showing a hold that cannot fill.
+      if (!diver.surfaced) holdAct = { key: 'launch', label: first ? 'Climb aboard the Petrel and launch' : 'Climb aboard the Petrel and fly to Europa', seconds: 1.4, done: () => startVoyage(first ? 'launch' : 'out') };
     }
     // The grapple's target: the best anchor ring in range with a clear line, ahead of the diver first.
     let grappleTarget = -1;
@@ -6575,6 +6579,8 @@ async function boot(): Promise<void> {
 
   function startVoyage(kind: VoyageKind): void {
     crumb(`voyage ${kind}`);
+    // Leaving: the welcome reading must not pop up over the flight home (P13e); exitEuropa clears it too.
+    if (kind === 'home') clearTimeout(euWelcomeTimer);
     sound.clip();
     // Give the paintings a moment to arrive so the voyage opens on them (it plays regardless after 2.5 s).
     void Promise.race([europaArtReady(), new Promise((r) => setTimeout(r, 2500))]).then(() => playVoyage(kind));
@@ -6794,6 +6800,8 @@ async function boot(): Promise<void> {
     }
   }
 
+  /** The first-arrival reading's timer: it must not fire once the player has flown home (P13e). */
+  let euWelcomeTimer: ReturnType<typeof setTimeout> | undefined;
   function enterEuropa(fromVoyage: boolean): void {
     crumb('arrived on Europa');
     void europaArtReady();
@@ -6838,7 +6846,7 @@ async function boot(): Promise<void> {
     if (fromVoyage && first) {
       grant(major('ship', 'A new world', 'Europa', 'Under the ice. Kestrel, KD-1 and Linnea came along.', 'choir'));
       // The welcome reading waits until the reward card has had its moment.
-      setTimeout(() => hud.showReading(
+      euWelcomeTimer = setTimeout(() => onEuropa && hud.showReading(
         'Under the ice',
         'The Petrel stands on the ice of Europa, and her hab hangs below it, at the foot of the shaft her drill bored: a bubble of warm air in a black ocean no sun has ever reached.\n\nKD-1 is folded in the hab’s hold. Linnea is in her jar by the porthole, gills wide, staring out.\n\nEarth’s hardware cracks in this cold, so nothing from the Kestrel kit can be built here. But the Choir’s kin left glyphs carved into the ice, and the Petrel’s core can read them. Find them, gather what this place grows, and when you want to go home, the hab’s console fuels the Petrel from Europa’s brine and rime.\n\nFar to the east, behind the ice, something is singing.',
         'Use the hab (hold Collect under it) for the console and Linnea.',
@@ -6848,6 +6856,7 @@ async function boot(): Promise<void> {
 
   function exitEuropa(): void {
     crumb('left Europa');
+    clearTimeout(euWelcomeTimer);
     // Flying home from the console inside the base: off foot first.
     if (inside === 'europa') {
       interior.leave();

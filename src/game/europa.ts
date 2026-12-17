@@ -1470,6 +1470,12 @@ export function fuelCost(save: SaveData): Partial<Record<EuropaMat, number>> {
   return save.europa?.built.includes('still') ? FUEL_COST_STILL : FUEL_COST;
 }
 
+/** P13c/e: the one line before the first trip: the way home is fuelled from Europa's own brine and rime, gathered there. */
+export function fuelNote(save: SaveData): string {
+  const parts = (Object.entries(fuelCost(save)) as [EuropaMat, number][]).map(([k, n]) => `${n} ${(n > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase()}`);
+  return `The trip home needs ${parts.join(' and ')}, gathered on Europa.`;
+}
+
 export function canAfford(save: SaveData, cost: Partial<Record<EuropaMat, number>>): boolean {
   const s = save.europa?.stores;
   return !!s && (Object.entries(cost) as [EuropaMat, number][]).every(([k, n]) => s[k] >= n);

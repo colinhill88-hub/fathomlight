@@ -5,6 +5,7 @@
 Work in milestone order unless Colin assigns a separate checkout. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.
 
 | Prompt | Outcome | Lead | Status |
+| [P13e](#p13e-launch-prompt-welcome-timer-and-fuel-line) | Surfaced launch prompt, welcome-reading timer, first-trip fuel line | Claude | Ready for review |
 | [P13d](#p13d-petrel-launch-and-return-home-end-to-end) | Prove the Petrel launch and the return home with real input | Claude | Ready for review |
 |---|---|---|---|
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
@@ -209,9 +210,13 @@ Committed be903b2, merged f0693fe.
 
 Committed a92e9c1, merged 1947019. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
 
+## P13e launch prompt, welcome timer and fuel line
+
+Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13e/report.md`. Surfaced under the platform, a banner says "Dive a little to climb aboard the Petrel" (the hold still works only submerged); the Europa welcome reading no longer fires over the flight home; the Ready HUD says the trip home needs 4 brine salt and 3 rime crystals (2 and 2 with a still), read from code, only before the first trip. No save or rule change.
+
 ## P13d Petrel launch and return home, end to end
 
-Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13d/report.md`. Nothing was broken, so no game code changed: with real key and mouse input against `vite preview` the Petrel at done 5 shows the launch prompt, launches, arrives on Europa, swims, flies home, and the Earth base, animals, storage and Petrel state survive a reload; done 4 and a pre-contact legacy save show no prompt. The one change is the optional text: the plating line says a second press doubles the rate.
+Committed ebe59ad, merged db0d75d. Report: `local-evidence/P13d/report.md`. Nothing was broken, so no game code changed: with real key and mouse input against `vite preview` the Petrel at done 5 shows the launch prompt, launches, arrives on Europa, swims, flies home, and the Earth base, animals, storage and Petrel state survive a reload; done 4 and a pre-contact legacy save show no prompt. The one change is the optional text: the plating line says a second press doubles the rate.
 
 ## P13c plating sources, uncounted animals, Exchange condition, egg times
 
