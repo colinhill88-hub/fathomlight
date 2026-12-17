@@ -42,7 +42,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03j](#a5-03j-band-cut-fit-of-the-last-three-two-deck-rooms) | Band-cut fit of Salvage crane, Signal array and Crew quarters | Claude | Skipped: no clean band (numbers in the section) |
 | [A5-03k](#a5-03k-painted-riser-shaft) | Painted Riser shaft (three stories, one cut) | Claude | Ready for review |
 | [A5-03l](#a5-03l-painted-salvage-crane) | Painted Salvage crane | Claude | Accepted |
-| [A5-03m](#a5-03m-painted-moon-pool-dock) | Painted Moon pool dock (two water bays, runtime gantry hooks and clamps) | Claude | Ready for review |
+| [A5-03m](#a5-03m-painted-moon-pool-dock) | Painted Moon pool dock (two water bays, runtime gantry hooks and clamps) | Claude | Accepted |
+| [A5-03n](#a5-03n-painted-signal-array-crew-quarters-held) | Painted Signal array; Crew quarters measured, does not fit | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Accepted |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Accepted |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Accepted |
@@ -204,9 +205,16 @@ Committed be903b2, merged f0693fe.
 
 Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/P13/report.md`. One obstacle fixed: nothing told the player that the third glowfin pattern (Navigation stage) is bred-only, or how to get it. The panel, the later-stage cards, Linnea's home lines and the stage status now say so, ahead of the stage. Text only: no rule, cost or save change.
 
+## A5-03n painted Signal array, Crew quarters held
+
+Uncommitted on `codex/mobile-revival`, waiting for review. Report: `local-evidence/A5-03n/report.md`.
+
+- Signal array: `Signal-L-2` is fitted (kind `signal`, `src/art/rooms/signal.webp`). The painted decoder ring is the screen: the live Choir rings play inside its glass; the drawn dish and racks are skipped when painted. The upper story is within 5%; the lower is 25% short, made up by repeating six rows of shadow under the deck (reads as shade).
+- Crew quarters: `Crew-L-1` does not fit the 10% rule. The upper story needs a 20-25% squeeze with no plain wall to cut (the cuttable plain band is in the lower story, which is already near the limit). Not built. Options for Colin are in the report.
+
 ## A5-03m painted Moon pool dock
 
-Uncommitted on `codex/mobile-revival` (base 889fc0a), waiting for review. Report: `local-evidence/A5-03m/report.md`.
+Committed e146976, merged 1aebc32. Report: `local-evidence/A5-03m/report.md`.
 
 - `Moon-Pool-4` is fitted in vertical slices as well as bands (`xmarks`): the painted pool centre goes to 36% of the width, where the sub berths, and the painted pier lands within 15 units of the game's divider. The two water bays are holes in the painting; each gets its own live pool, cut to the bay. Gantry hooks, clamps, the berthed sub, the ladder and every spot stay live. The painted hull stays at the dock's real size. No cost, rule or save changes; `?art=procedural` still works.
 

@@ -227,7 +227,19 @@ const ROOMS = {
     fills: [{ to: [258, 658, 56, 275], from: [324, 658, 56, 275] }],
     points: { lampL: [240, 412], lampR: [1520, 412], portL: [433, 404], portR: [1295, 404], archL: [166, 478], archR: [1588, 478], deckTop: [880, 607] },
   },
-  // The Riser shaft (A5-03k): three stories on the 1x3 room's floors (200 / 440 / 680). The rows 358-433 of the top story are plain wall and come out; the rest squeezes within about 12%.
+  // The Signal array (A5-03n): Signal-L-2, the deck at 596 / floor 1010. The upper story is within 5%. The lower story is 25% short, so the six rows of shadow under the deck (630-636) are repeated to make up the gap.
+  signal: {
+    cells: 2,
+    hull: [97, 1648],
+    marks: [[133, 0], [596, 200], [628, 214], [630, 215.5], [636, 269], [1010, 440], [1112, 480]],
+    walk: 1010,
+    rise: 2.43,
+    outline: [
+      'M215 133 L1530 133 C1612 136 1647 190 1648 270 L1648 985 C1648 1060 1620 1110 1545 1112 L205 1112 C130 1110 98 1062 97 985 L97 270 C98 190 135 136 215 133 Z',
+    ],
+    windows: [[428, 407, 33], [1287, 405, 33], [152, 500, 11, 92], [1586, 500, 11, 92]],
+    points: { lampL: [240, 410], lampR: [1510, 410], portL: [428, 407], portR: [1287, 405], ring: [878, 858], deckTop: [880, 596] },
+  },  // The Riser shaft (A5-03k): three stories on the 1x3 room's floors (200 / 440 / 680). The rows 358-433 of the top story are plain wall and come out; the rest squeezes within about 12%.
   shaft: {
     cells: 1,
     hull: [82, 686],
