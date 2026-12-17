@@ -37,7 +37,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [A5-03e](#a5-03e-painted-plate-press-kelp-farm-and-revival-pool) | Painted Earth Plate press, Kelp farm and Revival pool interiors | Claude | Accepted |
 | [A5-03f](#a5-03f-painted-storage-pod-and-sorting-pod) | Painted Storage pod and Sorting pod interiors, with floor and ceiling hatches | Claude | Accepted |
 | [A5-03g](#a5-03g-painted-auto-feeder-two-decks) | Painted Auto-feeder (first two-deck room); Current turbine and Core generator skipped | Claude | Accepted |
-| [A5-03h](#a5-03h-painted-recompression-room-petrel-works-and-cross-junction) | Painted Recompression room, Petrel works and Cross junction; Salvage crane and corridors skipped | Claude | Ready for review |
+| [A5-03h](#a5-03h-painted-recompression-room-petrel-works-and-cross-junction) | Painted Recompression room, Petrel works and Cross junction; Salvage crane and corridors skipped | Claude | Accepted |
+| [A5-03i](#a5-03i-painted-current-turbine-core-generator-and-corridor) | Painted Current turbine, Core generator and Corridor (both shapes) | Claude | Ready for review |
 | [P10j](#p10j-grand-sanctuary-first-view) | Grand Sanctuary first view: framed on the unlocked wings, one-row feed tray, side rock | Claude | Ready for review |
 | [P11](#p11-first-care-to-dive-light) | Make industry earn the next expedition: guidance from first care to the dive light, plating taken off the press by hand | Claude | Ready for review |
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Ready for review |
@@ -194,9 +195,16 @@ Committed be903b2, merged f0693fe.
 - Texture memory with all nine painted kinds: desktop 45.6 MiB, 67.1 with the dome; phone 20.3 and 29.8. All freed 26 s after leaving.
 - Checks on Node 22.24: typecheck, build, test-progression, test-construction. Headless Chrome on `vite preview`: powered and connected, the ladder by real W and S, 844×390 touch unpowered, the fallback, memory. Not verified: a physical phone. Local evidence: `local-evidence/A5-03g/report.md`.
 
+## A5-03i painted Current turbine, Core generator and Corridor
+
+Uncommitted on `codex/mobile-revival` (base 05d0aa9), waiting for review. Report: `local-evidence/A5-03i/report.md`.
+
+- Turbine (`Turbine-D-3`) and Core generator (`Core-D-2`) are cut in two bands at the deck on the Auto feeder's frame. The painted propeller is also kept as a piece the game turns, so only one propeller exists; the old drawn cavity and blades are skipped. The Core's drawn viewport is skipped and its glow pulses on the painted orange viewport.
+- Corridor is one kind with two paintings: side to side wears `junction.webp`, up/down wears `vcorridor.webp`, chosen by `paintedKindOf` (rot odd = up/down). Hatches follow the junction rules.
+- No cost, rule or save changes. `?art=procedural` still works. Nothing committed.
 ## A5-03h painted Recompression room, Petrel works and Cross junction
 
-Uncommitted on `codex/mobile-revival` (base be903b2), waiting for review.
+Committed 05d0aa9, merged 7a9541b.
 
 - Three more rooms, same workflow; `?art=procedural` keeps the drawn rooms. Recompression and Petrel works fit with no stretch (1.7% and under); the junction is stretched 9% in height.
 - Recompression: the chamber, console, cylinders and bench are painted; the lime porthole glow and light sit on the painted porthole. Use spot at 62% and info spot unchanged. Petrel works: lathe, model, rack and hoist are painted and the drawn props are skipped; its ceiling hatch is painted, and a room joined above covers it with the shaft joint (`hatch` in `paintedRoom.ts`). The works spot is unchanged. Junction: a kind entry only, with both hatches handled like the Storage pod.

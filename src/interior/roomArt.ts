@@ -13,6 +13,9 @@ import feederBack from '../art/rooms/feeder.webp?url&no-inline';
 import recompBack from '../art/rooms/recomp.webp?url&no-inline';
 import worksBack from '../art/rooms/works.webp?url&no-inline';
 import junctionBack from '../art/rooms/junction.webp?url&no-inline';
+import turbineBack from '../art/rooms/turbine.webp?url&no-inline';
+import thermalBack from '../art/rooms/thermal.webp?url&no-inline';
+import vcorridorBack from '../art/rooms/vcorridor.webp?url&no-inline';
 
 /**
  * The painted rooms' textures, held only while they're wanted (A5-01d.1).
@@ -39,6 +42,10 @@ const FILES = {
   recomp: { back: recompBack },
   works: { back: worksBack },
   junction: { back: junctionBack },
+  turbine: { back: turbineBack },
+  thermal: { back: thermalBack },
+  corridor: { back: junctionBack },
+  vcorridor: { back: vcorridorBack },
 };
 export type RoomArtKind = keyof typeof FILES;
 export const ROOM_ART_KINDS = Object.keys(FILES) as RoomArtKind[];

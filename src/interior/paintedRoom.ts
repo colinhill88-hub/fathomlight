@@ -101,6 +101,34 @@ export const PAINTED_ROOMS = {
     sea: [[90, 83], [229, 83]],
     hatch: { ceil: 80, floor: 14 },
   },
+  /** Corridors (A5-03i): the side-to-side one wears the junction's painting, the up/down one its own (`paintedKindOf`). */
+  corridor: {
+    cells: 1, left: -11, top: 41, width: 341, height: 184,
+    lamps: [[48, 77, 'bare'], [74, 82, 'bare'], [267, 77, 'bare'], [240, 77, 'bare']],
+    sea: [[90, 83], [229, 83]],
+    hatch: { ceil: 80, floor: 14 },
+  },
+  vcorridor: {
+    cells: 1, left: -11, top: 41, width: 341, height: 184,
+    lamps: [[48, 77, 'bare'], [74, 82, 'bare'], [267, 77, 'bare'], [240, 77, 'bare']],
+    sea: [[90, 83], [229, 83], [18, 120], [299, 119]],
+    hatch: { ceil: 80, floor: 14 },
+  },
+  /** The power rooms (A5-03i): `rotor` is the propeller, a piece of the painting turned about `hub`. */
+  turbine: {
+    cells: 1, left: 0, top: 2, width: 320, height: 471,
+    lamps: [[42, 95, 'bare']],
+    sea: [[18, 105], [164, 125]],
+    hub: [164, 131],
+    parts: { rotor: { x: 104, y: 71, w: 120, h: 120, ax: 0, ay: 475 } },
+  },
+  /** `core` is the painted viewport: [x, y, radius]. */
+  thermal: {
+    cells: 1, left: 0, top: 3, width: 320, height: 470,
+    lamps: [[42, 95, 'bare']],
+    sea: [[18, 106]],
+    core: [157, 140, 30],
+  },
   /** Two decks in one cell (A5-03g). `hopper` is the painted sight window, `mash` the vat porthole: [x, y, radius]. */
   feeder: {
     cells: 1, left: 0, top: 2, width: 320, height: 471,
@@ -118,6 +146,9 @@ export const PAINTED_ROOMS = {
   },
 } as const;
 export type PaintedKind = keyof typeof PAINTED_ROOMS;
+/** The painted kind of a room: a corridor turned upright is the up/down one. */
+export const paintedKindOf = (r: { kind: string } & ({ rot: number } | { piece: { rot: number } })): string =>
+  r.kind === 'corridor' && ('piece' in r ? r.piece.rot : r.rot) % 2 === 1 ? 'vcorridor' : r.kind;
 export const PAINTED_KINDS = Object.keys(PAINTED_ROOMS) as PaintedKind[];
 
 const CELL_W = 320;

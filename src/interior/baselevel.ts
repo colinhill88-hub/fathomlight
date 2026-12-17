@@ -25,7 +25,7 @@ import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY } from '../world/terrain';
 import { destroyTree } from '../scene/destroyTree';
 import { PaintedDomes } from './paintedDome';
-import { PAINTED_KINDS, PAINTED_ROOMS, PaintedShells, paintedTint } from './paintedRoom';
+import { PAINTED_KINDS, PAINTED_ROOMS, PaintedShells, paintedKindOf, paintedTint } from './paintedRoom';
 import { acquire, release } from './roomArt';
 
 /**
@@ -442,7 +442,7 @@ export class BaseHooks implements InteriorHooks {
   /** The painted one-story rooms (paintedRoom.ts: the Lab, Filter pump and Workshop). */
   private readonly shells: PaintedShells | null = null;
   /** The pieces of a painted room that move or come and go, by room: the press ram and rack, the farm's harvest. */
-  private readonly liveParts = new Map<number, { ram?: Sprite; plates?: Sprite[]; harvest?: Sprite }>();
+  private readonly liveParts = new Map<number, { ram?: Sprite; plates?: Sprite[]; harvest?: Sprite; rotor?: Sprite }>();
   private readonly paintedRooms: Room[] = [];
   private readonly paintedBack: Container | null = null;
   get shellBack(): Container | undefined { return this.paintedBack ?? undefined; }
@@ -519,7 +519,7 @@ export class BaseHooks implements InteriorHooks {
       }
     }
     for (const kind of PAINTED_KINDS) {
-      const rooms = level.rooms.filter((q) => q.kind === kind);
+      const rooms = level.rooms.filter((q) => paintedKindOf(q) === kind);
       const art = paintable && rooms.length ? acquire(kind) : undefined;
       if (!art) continue;
       this.shells ??= new PaintedShells();
@@ -539,6 +539,11 @@ export class BaseHooks implements InteriorHooks {
             return s;
           });
           this.liveParts.set(r.piece.id, { ram, plates });
+        } else if (kind === 'turbine') {
+          const rotor = this.shells.part(kind, art, PAINTED_ROOMS.turbine.parts.rotor, x, y);
+          rotor.anchor.set(0.5);
+          rotor.position.set(x + PAINTED_ROOMS.turbine.hub[0], y + PAINTED_ROOMS.turbine.hub[1]);
+          this.liveParts.set(r.piece.id, { rotor });
         } else if (kind === 'farm') {
           const harvest = this.shells.part(kind, art, PAINTED_ROOMS.farm.parts.harvest, x, y);
           harvest.anchor.set(0, 1);
@@ -555,7 +560,7 @@ export class BaseHooks implements InteriorHooks {
     if (ctx.modularHousing) this.housingHull = new HousingHull(level, ctx.layout, T, new Set(this.paintedRooms.map((r) => r.piece.id)),
       new Set(this.paintedRooms.filter((r) => r.kind !== 'dome').map((r) => r.piece.id)),
       new Map(this.paintedRooms.flatMap((r) => {
-        const hatch = (PAINTED_ROOMS as Record<string, { hatch?: { ceil: number; floor: number } }>)[r.kind]?.hatch;
+        const hatch = (PAINTED_ROOMS as Record<string, { hatch?: { ceil: number; floor: number } }>)[paintedKindOf(r)]?.hatch;
         return hatch ? [[r.piece.id, hatch] as const] : [];
       })));
     const habitat = level.rooms.find((r) => r.kind === 'tank' || r.kind === 'gtank');
@@ -984,7 +989,8 @@ export class BaseHooks implements InteriorHooks {
         add(b.cx, b.bottom, 'works', 130);
         break;
       case 'turbine':
-        this.turbines.push({ x: b.ox + 140, y: b.floor(0) - 92, r: 64, id });
+        if (this.paintedRooms.includes(r)) this.turbines.push({ x: r.tx0 * T + PAINTED_ROOMS.turbine.hub[0], y: r.ty0 * T + PAINTED_ROOMS.turbine.hub[1], r: 60, id });
+        else this.turbines.push({ x: b.ox + 140, y: b.floor(0) - 92, r: 64, id });
         add(b.cx, b.bottom, 'info', 120);
         break;
       case 'corridor':
@@ -1754,6 +1760,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'corridor': {
+        if (shelled) break; // the painted passage (side to side, or up and down) has its own walls and windows
         if (this.ctx.livingBases) {
           const y = b.oy + 45;
           const upright = r.piece.rot % 2 === 1;
@@ -1814,6 +1821,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'thermal': {
+        if (shelled) break; // the casing, viewport and pipework are in the painting
         // Milestone 12: the core generator's room. Riveted tarnished-brass core viewport (behind Kestrel on g).
         const y = b.floor(0) - 92;
         g.circle(b.cx, y, 72).fill({ color: 0x161f22 });
@@ -1922,6 +1930,11 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'turbine': {
+        if (shelled) {
+          // The housing, propeller and generator are in the painting; the generator keeps its green work light.
+          this.screens.push({ x: r.tx0 * T + 180, y: r.ty0 * T + 390, radius: 200, intensity: 0.48, color: [0.78, 0.96, 0.36], zone: id } as Light);
+          break;
+        }
         // Upper level: heavy cast-iron & tarnished-brass riveted turbine housing onto a deep recessed water cavity.
         const t = this.turbines.find((q) => q.id === id)!;
         g.circle(t.x, t.y, t.r + 16).fill({ color: 0x161f22 });
@@ -2807,6 +2820,13 @@ export class BaseHooks implements InteriorHooks {
     const turbineRotorTex = getPropArt().base.turbine_rotor;
     for (const t of this.turbines) {
       const a0 = time * 1.45;
+      // A painted turbine turns its own propeller (a piece of the painting), tinted with the room.
+      const spin = this.liveParts.get(t.id)?.rotor;
+      if (spin) {
+        spin.rotation = a0;
+        spin.tint = paintedTint(this.ctx.layout.powered.has(t.id));
+        continue;
+      }
       // Subtle swirling water current arcs inside the cavity.
       for (let i = 0; i < 3; i++) {
         const wa = a0 * 0.7 + (i / 3) * Math.PI * 2;
@@ -3356,6 +3376,11 @@ export class BaseHooks implements InteriorHooks {
           const my = b.oy + 34 + ((k * 31) % Math.max(30, f0 - b.oy - 54)) + Math.sin(time * 0.9 + k * 1.7) * 6;
           d.circle(mx, my, 1.1 + (k % 2) * 0.5).fill({ color: 0xfff0c8, alpha: 0.18 + 0.12 * Math.sin(time * 1.4 + k) });
         }
+      } else if (r.kind === 'thermal' && this.paintedRooms.includes(r)) {
+        // The painted viewport breathes a little over its own glow.
+        const [cx, cy, cr] = PAINTED_ROOMS.thermal.core;
+        const pulse = on ? 0.1 + 0.05 * Math.sin(time * 2.2) : 0.03;
+        de.circle(r.tx0 * T + cx, r.ty0 * T + cy, cr + 8).fill({ color: 0xffa040, alpha: pulse });
       } else if (r.kind === 'recomp' && on) {
         if (this.paintedRooms.includes(r)) {
           const [cx, cy] = PAINTED_ROOMS.recomp.chamber;
