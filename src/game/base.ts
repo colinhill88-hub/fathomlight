@@ -207,7 +207,9 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   tank: {
     kind: 'tank',
     name: 'Creature tank',
-    job: 'Houses your creatures with open room in the shared Sanctuary. Stop by it with a creature in your jar and tap Collect to put it in; tap Tend to look after them.',
+    // Retired (P11c): the Sanctuary tank replaced it. It is not in PIECE_ORDER, so it can't be built; saves that
+    // already have one keep it working.
+    job: 'An early, smaller tank kept from older bases. New creatures go in the Sanctuary tank. Stop by it with a creature in your jar and tap Collect to put it in; tap Tend to look after them.',
     cost: { scrap: 2, quartz: 3, fibre: 1, copper: 2 },
     buildTime: 24,
     ports: { pipeIn: 1, beltOut: 2 },
