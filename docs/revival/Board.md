@@ -56,7 +56,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Accepted |
 | [P11c](#p11c-creature-tank-retired) | Creature tank retired: text points to the Sanctuary tank | Claude | Accepted |
 | [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Accepted |
-| [P12](Expeditions.md#p12) | Give one Earth region a landmark | Qwen 2.1 + Opus | In progress: wreck region first, from Variant B |
+| [P12](Expeditions.md#p12) | Give one Earth region a landmark | Qwen 2.1 + Opus | P12a accepted, Variant B. A/B traversal frames in `local-evidence/P12a` |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
 | [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |
@@ -65,6 +65,16 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P13f](#p13f-info-only-collect-prompts-with-the-helper-on) | Show info-only Collect prompts when the desktop helper is on | Claude | Accepted |
 | [P13g](#p13g-gtank-overlap-check-fixture-artefact) | Is the dome drawn over the gtank in a legal layout? | Claude | No: fixture error, no code change |
 | [P14](Expeditions.md#p14) | Prove Europa inherits Earth improvements | Codex | Deferred |
+
+## P13l · Neon fresh-save follow-up
+
+Desktop, 45 minutes, post-P13k (0a8983d). Three blackouts. Rescue at 12:05, dome welded at 16:54, turbine at 19:03, Sanctuary at 43:27, first care by 44:06, Lab goal at 44:16. See `local-evidence/P13l/report.md`.
+Investigate sustained simulation slowdown from 20:58 after zooming out. Check frame timing, focus and simulation time against wall time before changing progression costs. The trigger is unconfirmed.
+
+## iPhone follow-up · 17 Dec 2026
+
+- Prioritize the crash opening a crowded Grand Sanctuary tank in a large late-Earth base during Petrel construction. Colin reports roughly 15–20 fps in the same save. The cause is unconfirmed. Check the last crash trail if available, use a disposable save with comparable occupancy, and compare outside, occupied base, tank open and closed. Measure frame times, atlas growth and retained room textures across repeated entries. Validate on device before calling this resolved.
+- Colin approved the Shallows overlay cleanup alongside P12a. Repeating background silhouettes and the near decorative layer fade out under the paintings. Scannable kelp stays.
 
 ## Local trials
 
@@ -76,7 +86,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | Integrated | Qwen 4 in OpenCode | Q2 save grammar verified on Node 22 |
 | Complete | Qwen 4 in OpenCode | Q3 findings included in P05 |
 | P06 | Neon | [A1 Shallows extension](reference/shallows-extension-2048x1024.png) saved for review |
-| P12 | Gemini | Colin prefers A2 [Variant B, raised stern](reference/a2-wreck-2.png). Compare with [Variant A](reference/a2-wreck-1.png) in motion before adoption. |
+| P12 | Gemini | Colin prefers A2 [Variant B, raised stern](reference/a2-wreck-2.png). Compared with [Variant A](reference/a2-wreck-1.png) in motion on desktop. Colin approved B for P12a. |
 | P08 | Qwen 2.1 | A3 draft a filter pump reference for Blender |
 | P10b | Gemini + Codex | [A4a Sunlit Reef nursery](A4.md) integrated locally for review |
 

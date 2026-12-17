@@ -14,7 +14,7 @@ export async function loadWreckShelfMidground() {
   try {
     const texture = await loadRgbaPngTexture(url, 2048, 1024, 1);
     // Keep the full plate coordinates for registration and skip drawing its clear padding.
-    const paintedBounds = new Rectangle(205, 358, 1336, 331);
+    const paintedBounds = new Rectangle(353, 26, 1274, 681);
     return new Texture({ source: texture.source, frame: paintedBounds, trim: paintedBounds, orig: texture.orig });
   } catch (error) {
     console.warn('Wreck Shelf midground could not be loaded. Using procedural silhouettes.', error);
