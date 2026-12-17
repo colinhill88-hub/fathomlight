@@ -92,6 +92,13 @@ export class SanctumScenery {
         materialFill(nacre, 0x0f0e24, 0.53, 1700, 1090));
       if (relief) traceField(g, (x, y) => field(x, y) + 5, x0, x1, 7300, 9500, 10,
         materialFill(relief, 0x0f0e24, 0.46, 2650, 1360, 29440, 7520));
+      const h = SANCTUM.hall;
+      if (art?.hall && x1 > h.x - h.rx && x0 < h.x + h.rx) {
+        // Keep the feathered painting inside the hall and clear of solid terrain.
+        traceField(g, (x, y) => Math.max(field(x, y) + 6, Math.abs(x - h.x) - h.rx + 5, Math.abs(y - h.y) - h.ry + 5),
+          x0, x1, h.y - h.ry - 10, h.y + h.ry + 10, 6,
+          materialFill(art.hall, 0x0f0e24, 0.78, 2 * h.rx, 2 * h.ry, h.x - h.rx, h.y - h.ry));
+      }
       // Nacre streaks on the stone close to the water.
       const n = Math.round(260 * detail);
       for (let i = 0; i < n; i++) {
@@ -201,10 +208,10 @@ export class SanctumScenery {
 
     // ---- The great hall: rings and ribbons of pale stone, lit from within ----
     {
-      const g = new Graphics();
-      const e = new Graphics();
+      const g = art?.hall ? undefined : new Graphics();
+      const e = art?.hall ? undefined : new Graphics();
       const h = SANCTUM.hall;
-      if (livingBases) {
+      if (livingBases && g) {
         for (const [offset, width, height, lean] of [[-470, 300, 392, 0.06], [20, 614, 702, -0.03], [465, 275, 434, -0.06]]) {
           const x = h.x + offset;
           const floor = ellBottom(h, x) + 6;
@@ -218,13 +225,15 @@ export class SanctumScenery {
         { x: h.x + 380, y: h.y + 60, r: 130, t: 0.4 },
       ];
       for (const [i, r] of rings.entries()) {
-        // Seen a little from the side: tall ellipses, thick pale stone with a lit inner line.
-        g.ellipse(r.x, r.y, r.r * r.t, r.r).stroke({ color: 0x8a8eaa, width: livingBases ? 9 : 16 });
-        g.ellipse(r.x, r.y, r.r * r.t, r.r).stroke({ color: 0xc8cce0, width: livingBases ? 2 : 4, alpha: 0.6 });
-        e.ellipse(r.x, r.y, r.r * r.t - 6, r.r - 6).stroke({ color: CHOIR[i], width: 1.6, alpha: livingBases ? 0.58 : 0.9 });
-        // A stem down to the hall's floor.
-        const fy = ellBottom(h, r.x);
-        g.moveTo(r.x, r.y + r.r).lineTo(r.x - 6, fy).lineTo(r.x + 6, fy).closePath().fill({ color: 0x6a6e8a });
+        if (g && e) {
+          // Seen a little from the side: tall ellipses, thick pale stone with a lit inner line.
+          g.ellipse(r.x, r.y, r.r * r.t, r.r).stroke({ color: 0x8a8eaa, width: livingBases ? 9 : 16 });
+          g.ellipse(r.x, r.y, r.r * r.t, r.r).stroke({ color: 0xc8cce0, width: livingBases ? 2 : 4, alpha: 0.6 });
+          e.ellipse(r.x, r.y, r.r * r.t - 6, r.r - 6).stroke({ color: CHOIR[i], width: 1.6, alpha: livingBases ? 0.58 : 0.9 });
+          // A stem down to the hall's floor.
+          const fy = ellBottom(h, r.x);
+          g.moveTo(r.x, r.y + r.r).lineTo(r.x - 6, fy).lineTo(r.x + 6, fy).closePath().fill({ color: 0x6a6e8a });
+        }
         const light: PointLight = { x: r.x, y: r.y, radius: 700, intensity: livingBases ? 0.56 : 0.75, color: i === 0 ? [0.4, 0.9, 1] : i === 1 ? [0.65, 0.5, 1] : [1, 0.4, 0.85] };
         this.lights.push(light);
       }
@@ -234,6 +243,8 @@ export class SanctumScenery {
         const top = ellTop(h, x) - 4;
         const len = R(140, 300);
         const sway = R(-60, 60);
+        // Preserve the seeded sequence for later scenery.
+        if (!g || !e) continue;
         const pts: number[] = [];
         for (let t = 0; t <= 1.0001; t += 0.1) pts.push(x + Math.sin(t * 3.4 + k) * 16 + sway * t * t, top + len * t);
         for (let t = 1; t >= -0.0001; t -= 0.1) pts.push(x + Math.sin(t * 3.4 + k) * 16 + sway * t * t + 10 * (1 - t) + 3, top + len * t);
@@ -242,9 +253,11 @@ export class SanctumScenery {
         for (let i = 2; i < pts.length / 2; i += 2) e.lineTo(pts[i] + 5, pts[i + 1]);
         e.stroke({ color: CHOIR[k % 3], width: 1, alpha: 0.7 });
       }
-      this.view.addChild(g);
-      this.emissive.addChild(e);
-      this.pulses.push({ g: e, phase: 1.1, base: 0.85 });
+      if (g && e) {
+        this.view.addChild(g);
+        this.emissive.addChild(e);
+        this.pulses.push({ g: e, phase: 1.1, base: 0.85 });
+      }
       this.scanPoints.shall.push({ x: h.x, y: h.y }, { x: h.x - 500, y: h.y + 150 });
     }
 
