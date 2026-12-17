@@ -290,7 +290,7 @@ export class HatchPanel {
   private tanksTab(): string {
     const { save, layout } = this.deps;
     const list = tanks(layout);
-    if (!list.length) return '<p class="note">No tanks built yet. Build a creature tank and its creatures will show here.</p>';
+    if (!list.length) return '<p class="note">No tank built yet. Build the Sanctuary tank and its creatures will show here.</p>';
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const auto = save.autoSettle !== false;
     const moveTo = (c: CreatureData) => {

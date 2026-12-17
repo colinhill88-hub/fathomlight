@@ -2010,7 +2010,7 @@ export class BuildMode {
     if (!done('feeder') || !done('storage') || !layout.pieces.some((p) => isTankKind(p.kind) && isDone(p))) return '';
     const steps = [
       { ok: has('belt', isStoreKind, (k) => k === 'feeder'), text: 'Drag from the storage pod\'s amber ▲ marker to the auto feeder: a conveyor carries kelp fibre to it.' },
-      { ok: has('pipe', (k) => k === 'feeder', isTankKind), text: 'Drag from the auto feeder\'s teal ▲ marker to a creature tank: a feed pipe fills its trough with mash.' },
+      { ok: has('pipe', (k) => k === 'feeder', isTankKind), text: 'Drag from the auto feeder\'s teal ▲ marker to the Sanctuary tank: a feed pipe fills its trough with mash.' },
       { ok: has('belt', isTankKind, isStoreKind), text: 'Drag from the tank\'s amber ▲ marker to storage: what its creatures make is carried away.' },
     ];
     const i = steps.findIndex((st) => !st.ok);

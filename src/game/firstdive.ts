@@ -158,7 +158,7 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
       return say('deposit', livingBases ? 'Hold Collect at the Habitat Console, then choose “Put it in the tank”.' : 'Walk to the tank and hold Collect to settle your catch.');
     }
     // P10c.1: indoors too, show the weld in progress and its percentage.
-    return weldingCue(essentialSteps(save), true) ?? say('home', 'Head outside to finish building a creature tank.');
+    return weldingCue(essentialSteps(save), true) ?? say('home', 'Head outside to finish building the Sanctuary tank.');
   }
   if (held && save.oxygen < 20) return say('air', 'Low air! Refill at the surface to keep your catch safe.');
   // P10e: a protected rescue can still be in the jar while the bag lies on the seabed.

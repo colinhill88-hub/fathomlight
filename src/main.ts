@@ -1743,7 +1743,7 @@ async function boot(): Promise<void> {
     const j = save.jar;
     if (!j) return;
     if (creaturesIn(save, tankId).length >= tankCapacity(layout, tankId, save)) {
-      hud.toast(`Tank ${tankNumber(layout, tankId)} is full (${tankCapacity(layout, tankId, save)} creatures). Build another creature tank.`, 'warn');
+      hud.toast(`Tank ${tankNumber(layout, tankId)} is full (${tankCapacity(layout, tankId, save)} creatures). Upgrade the Sanctuary tank for more room.`, 'warn');
       return;
     }
     if (j.keep) {
@@ -4276,7 +4276,7 @@ async function boot(): Promise<void> {
       grant(notable(ev.stage === 'egg' ? 'egg' : 'jar', 'Specimen caught', name.replace(/^./, (m) => m.toUpperCase()), 'Safe in the specimen jar.', 'life'));
       hud.toast(
         `${name.replace(/^./, (m) => m.toUpperCase())} in the specimen jar! ${
-          hasTank ? 'Take it into the base (through the dome airlock) and put it in a creature tank from inside.' : 'Build a creature tank at the Kestrel site to keep it.'
+          hasTank ? 'Take it into the base (through the dome airlock) and put it in the Sanctuary tank from inside.' : 'Build the Sanctuary tank at the Kestrel site to keep it.'
         }`,
         'big',
       );

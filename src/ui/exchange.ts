@@ -354,7 +354,7 @@ export class ExchangePanel {
             </button>`;
           })
           .join('')
-      : '<p class="ex-empty">Build a creature tank first to apply Rich Kelp Tonic.</p>';
+      : '<p class="ex-empty">Build the Sanctuary tank first to apply Rich Kelp Tonic.</p>';
 
     const supplyCards = EXCHANGE_SUPPLIES.map(
       (o) => `<div class="ex-shop-card">
