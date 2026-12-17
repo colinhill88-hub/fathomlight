@@ -297,10 +297,46 @@ export function caveShapes(): readonly CaveShape[] {
 export const WRECK_SHELF = { x0: 19700, x1: 27000 };
 /** The race: a strong current across the shelf edge, pushing west. */
 export const RACE = { x0: 19450, x1: 21900, speed: 500 };
+/** Asymmetric current-scoured ridge leaning west in the Race flow direction (steeper west lee face, gentler east stoss slope). */
+function westRidge(x: number, cx: number, w: number, h: number): number {
+  const dx = x - cx;
+  const s = dx < 0 ? w * 0.74 : w * 1.26;
+  return Math.exp(-((dx / s) ** 2)) * h;
+}
+/** Smooth 0..1 cradle mask over [x0, x1] with `fade`-wide shoulders on both sides. */
+function padMask(x: number, x0: number, x1: number, fade: number): number {
+  return smooth((x - (x0 - fade)) / fade) * (1 - smooth((x - x1) / fade));
+}
+
+/**
+ * Wreck Shelf continental-shelf contour (P12j, x ≈ 19830..25500): shallow current-scoured
+ * runnels and silt ridges (±15–28 wu) leaning gently west with the Race flow, three half-buried
+ * rock lips, low sediment drifts banked against the trawler and barge, and calm flattened cradles
+ * under the flow vane plate (21610..22030), trawler (22650..23250) and barge (24050..24750).
+ * Leaves the shelf-edge drop & HIDDEN chamber (x <= 19830), the Corvina (x >= 25550) and the
+ * trench break (x > 26600) completely unchanged.
+ */
 function shelfFloor(x: number): number {
-  let y = 1630 + Math.sin(x * 0.0019) * 22 + Math.sin(x * 0.0057 + 2) * 9;
-  y -= bump(x, 20600, 240, 70) + bump(x, 23650, 300, 60) + bump(x, 24950, 200, 45);
-  return y;
+  let legacy = 1630 + Math.sin(x * 0.0019) * 22 + Math.sin(x * 0.0057 + 2) * 9;
+  legacy -= bump(x, 20600, 240, 70) + bump(x, 23650, 300, 60) + bump(x, 24950, 200, 45);
+  const env = smooth((x - 19830) / 170) * (1 - smooth((x - 25300) / 200));
+  if (env <= 0) return legacy;
+
+  let y = 1632 + Math.sin((x - 19800) * 0.0016) * 14;
+  // Current-scoured runnels and silt ridges leaning gently west in the Race flow direction.
+  const ph = (x - 19880) * 0.0078;
+  y += -Math.sin(ph + 0.34 * Math.sin(ph)) * 20 + Math.sin(ph * 1.9 + 0.9) * 6;
+  // Half-buried rock lips along the shelf (Race midpoint, mid-shelf salvage stretch, east approach).
+  y -= westRidge(x, 20790, 200, 42) + westRidge(x, 23680, 195, 40) + westRidge(x, 24980, 180, 34);
+  // Low sediment drifts banked against the stern and bow of the trawler and barge.
+  y -= westRidge(x, 22535, 115, 20) + bump(x, 23355, 110, 15);
+  y -= westRidge(x, 23935, 115, 22) + bump(x, 24855, 110, 16);
+  // Calm flattened cradles so the hinged flow-vane plate and both wrecks sit settled in silt.
+  y += (1630 - y) * padMask(x, 21610, 22030, 120) * 0.92;
+  y += (1626 - y) * padMask(x, 22650, 23250, 125) * 0.95;
+  y += (1622 - y) * padMask(x, 24050, 24750, 125) * 0.95;
+
+  return legacy + (y - legacy) * env;
 }
 /**
  * The old salvage crew's flow vane: a huge hinged steel plate on the seabed just
@@ -718,6 +754,24 @@ function basinGround(x: number): number {
   return y;
 }
 
+/**
+ * Seagrass Meadow plateau contour delta (P12i, x ≈ 6850..8380): gentle sandy swells (±15–20 wu)
+ * and two low grassy mounds flanking the crevice, calmer than the Reef Top. Smoothly fades to 0
+ * at both cliff transitions and across the crevice (x ≈ 7605..7795) so the crevice walls, depth
+ * and bottom air tank stay unchanged.
+ */
+function meadowFloorDelta(x: number): number {
+  const env = smooth((x - 6860) / 140) * (1 - smooth((x - 8240) / 140));
+  if (env <= 0) return 0;
+  const creviceGuard = smooth((Math.abs(x - CREVICE_X) - 95) / 85);
+  let delta =
+    -Math.sin((x - 6960) * 0.0054) * 15 +
+    Math.sin((x - 6960) * 0.0112 + 0.6) * 5;
+  delta -= bump(x, 7180, 135, 32) + bump(x, 8100, 130, 24);
+  delta += bump(x, 7460, 125, 22) + bump(x, 7885, 115, 16);
+  return delta * env * creviceGuard;
+}
+
 /** Height of the seabed at x: the first solid y below the water (ignoring the ledge and the cave). */
 export function groundY(x: number): number {
   if (x < 380) {
@@ -739,8 +793,8 @@ export function groundY(x: number): number {
   // The drop-off into deeper water, then the rising wall at the end of the grotto.
   y += smooth((x - 5000) / 750) * 560;
   y -= smooth((x - 6550) / 300) * 520;
-  // Seagrass meadow: a few soft hollows, and a narrow crevice.
-  y += bump(x, 7250, 180, 25) + bump(x, 8050, 140, 20);
+  // Seagrass meadow: gentle sandy swells, two low grassy mounds, and the narrow crevice.
+  y += meadowFloorDelta(x);
   y += bump(x, CREVICE_X, 38, 130);
   // The east cliff (milestone 7: it now rises out of the water).
   y -= smooth((x - 8380) / 260) * 270;
