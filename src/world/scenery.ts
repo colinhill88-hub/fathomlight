@@ -97,8 +97,6 @@ const PAL = {
 };
 
 const gy = (x: number) => groundY(Math.max(WORLD_X0, Math.min(WORLD_W, x)));
-/** The foreground kelp layer is laid out over the shallows' old width (it moves with parallax). */
-export const FRONT_REF = 9000;
 
 export interface PointLight {
   x: number;
@@ -922,8 +920,6 @@ interface BiomeGroundSlot {
 export class Scenery {
   /** Lit by the scene lighting (drawn into the lit layer). */
   readonly view = new Container();
-  /** Foreground plants that pass in front of the diver. */
-  readonly front = new Container();
   /** Shining parts, drawn on top without lighting. */
   readonly emissive = new Container();
   /** Soft copies of the shining parts, blurred into a glow. */
@@ -965,8 +961,6 @@ export class Scenery {
   /** Milestone 11: the sanctum under the trench floor. */
   sanctum!: SanctumScenery;
   private kelps: Kelp[] = [];
-  /** The near boulders, each with the height of its flat underside. */
-  private readonly frontRocks: { g: Graphics; underside: number }[] = [];
   private kelpFx = new Graphics();
   private kelpMotes: { x: number; y: number; vx: number; vy: number; life: number; r: number; bubble: boolean }[] = [];
   private kelpEmitClock = 0;
@@ -981,14 +975,6 @@ export class Scenery {
   private anemones: { core: Container; halo: Graphics; light: PointLight; phase: number; crown?: AnemoneCrown }[] = [];
   private readonly anemoneFlow = { x: 0, y: 0, silt: 0, energy: 0 };
   private readonly shelfAnimals: BottomAnimal[] = [];
-
-  /**
-   * The near layer, after its camera is placed. `viewBottom` is the bottom of the screen in the
-   * layer's own units. A boulder whose flat underside would show sinks out of the frame instead (P10f).
-   */
-  updateFront(viewBottom: number): void {
-    for (const r of this.frontRocks) r.g.y = 2 * Math.max(0, viewBottom + 10 - r.underside);
-  }
 
   constructor(renderer: Renderer, detail: number, reef?: ReefTextures, seabed?: Texture, kelp?: readonly Texture[], forestOutcrop?: Texture, private readonly art?: WorldArt, living = false, private readonly livingBases = false) {
     // Same seed every time, so switching presets rebuilds the identical world.
@@ -1170,55 +1156,8 @@ export class Scenery {
       rand();
       rand();
     }
-    this.front.alpha = 0.92;
-    // Layer 4 Near Foreground (1.2-1.6x parallax): dark foreground rocks & coral silhouettes framing the bottom edges.
-    // Uses its own deterministic RNG so existing world spawns & scanner points stay 100% untouched!
-    {
-      const fgRand = mulberry32(0x4f0e7);
-      const rocks = new Container();
-      for (let fx = -2400; fx < 25200; fx += 780 + fgRand() * 680) {
-        const fgRocks = new Graphics();
-        rocks.addChild(fgRocks);
-        const baseY = gy(fx) + 82;
-        const rw = 110 + fgRand() * 145;
-        const rh = 44 + fgRand() * 68;
-        // Dark sculpted foreground boulder silhouette along the bottom edge
-        fgRocks.moveTo(fx - rw * 0.55, baseY + 60);
-        const segs = 7;
-        for (let s = 0; s <= segs; s++) {
-          const a = Math.PI * (1 - s / segs);
-          const jag = 0.82 + fgRand() * 0.34;
-          fgRocks.lineTo(fx + Math.cos(a) * rw * 0.5 * jag, baseY - Math.sin(a) * rh * jag);
-        }
-        fgRocks.lineTo(fx + rw * 0.55, baseY + 60).closePath().fill({ color: 0x0b1a1f, alpha: 0.88 });
-        // Occasional dark branching coral silhouette sprouting from the foreground rock
-        if (fgRand() < 0.62) {
-          const cx = fx + (fgRand() - 0.5) * rw * 0.45;
-          const cy = baseY - rh * 0.55;
-          const cw = 36 + fgRand() * 44;
-          const ch = 48 + fgRand() * 66;
-          for (let b = 0; b < 5; b++) {
-            const t = (b / 4) * 2 - 1;
-            const bx = cx + t * cw * 0.6;
-            const by = cy - ch * (0.65 + (1 - Math.abs(t)) * 0.35);
-            fgRocks.moveTo(cx - 4, cy + 8)
-              .quadraticCurveTo(cx + t * cw * 0.25, cy - ch * 0.45, bx, by)
-              .quadraticCurveTo(cx + t * cw * 0.25 + 6, cy - ch * 0.45, cx + 4, cy + 8)
-              .closePath()
-              .fill({ color: 0x102429, alpha: 0.84 });
-          }
-        }
-        // P12l: extra foreground kelp sprites retired; keep the same fgRand() draws so rocks & coral silhouettes stay put.
-        if ((fx < 100 || fx > FRONT_REF) && fgRand() < 0.45) {
-          fgRand();
-          fgRand();
-          fgRand();
-          fgRand();
-        }
-        this.frontRocks.push({ g: fgRocks, underside: baseY + 60 });
-      }
-      this.front.addChild(rocks);
-    }
+    // P12m: dark foreground rocks & coral silhouettes (mulberry32(0x4f0e7)) retired (Colin's request).
+    // That RNG was isolated from `rand`, so leaving its seed unused shifts nothing else in the world.
 
     // Seagrass meadow.
     for (let x = 6880; x < 8330; x += R(14, 34)) {

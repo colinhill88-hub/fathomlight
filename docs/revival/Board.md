@@ -66,6 +66,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P12j | Wreck Shelf ground reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12j/final/`) |
 | P12k | Kestrel Basin ground painted (no reshape) | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12k/final/`) |
 | P12l | Kelp Forest ground reshaped and painted; foreground kelp removed | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12l/final/`) |
+| P12m | Foreground rocks and coral silhouettes removed (Colin's request) | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12m/final/`) |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
 | [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |

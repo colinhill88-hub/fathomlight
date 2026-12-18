@@ -32,7 +32,7 @@ export interface Preset {
   glowResolution: number;
   /** Blur passes for the glow; more passes = smoother halos. */
   glowQuality: number;
-  /** Extra kelp, coral and foreground plants. 1 = normal. */
+  /** Extra kelp, coral and plants. 1 = normal. */
   detail: number;
 
   // ---- Graphics session G1: the HDR post stack. Each has a Settings toggle (FxToggles). ----
@@ -78,7 +78,7 @@ export interface Preset {
   /** Marine snow catching the lamp: strength, and how many big soft out-of-focus specks float past in front. */
   snowLight: number;
   bokeh: number;
-  /** Soft blur on the near foreground kelp, in CSS pixels (0 = off; Ultra only). */
+  /** Distant backdrop DoF gate (> 0 enables subtle underwater backdrop blur on Ultra; foreground blur retired in P12m). */
   dof: number;
   /** Caustic shimmer in the water just under the surface: strength. */
   shimmer: number;

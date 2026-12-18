@@ -44,7 +44,7 @@ import { SiltPuffs } from './fx/siltPuffs';
 import { Glowfin } from './actors/glowfin';
 import { Bubbles } from './fx/bubbles';
 import { Light, Lighting } from './fx/lighting';
-import { FRONT_REF, Scenery } from './world/scenery';
+import { Scenery } from './world/scenery';
 import { bagRestingPlace, EFFORT, Pickups } from './world/pickups';
 import { School } from './actors/school';
 import { mulberry32 } from './rng';
@@ -437,8 +437,7 @@ async function boot(): Promise<void> {
   // Depth underwater (Dec 4, 2026): light shafts as volumes, in perspective and parallax.
   const shafts3d = water3d && surfaceMotion ? new Shafts3D(mask, surfaceMotion) : null;
   const backdrop = new Backdrop();
-  // G3: a soft blur for the near foreground silhouettes (Ultra), plus subtle distant backdrop DoF when waterExp is active.
-  const dofBlur = new BlurFilter({ strength: 2, quality: 2 });
+  // G3: subtle distant backdrop DoF when waterExp is active (Ultra).
   const bgDofBlur = new BlurFilter({ strength: 1.15, quality: 2 });
   let prevDroneX = 0;
   let prevDroneY = 0;
@@ -452,10 +451,7 @@ async function boot(): Promise<void> {
   glowSprite.filters = [blur];
 
   // World layers (each moved by the camera every frame).
-  const litRoot = new Container();
   const litCam = new Container();
-  const frontCam = new Container();
-  litRoot.addChild(litCam, frontCam);
   const emissiveCam = new Container();
   const glowCam = new Container();
   const overlayCam = new Container();
@@ -812,7 +808,6 @@ async function boot(): Promise<void> {
 
   function populate(): void {
     litCam.removeChildren();
-    frontCam.removeChildren();
     emissiveCam.removeChildren();
     glowCam.removeChildren();
     litCam.addChild(
@@ -843,7 +838,6 @@ async function boot(): Promise<void> {
       baseView.front,
       scenery.over,
     );
-    frontCam.addChild(scenery.front);
     emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, surfaceFx.view);
     if (livingBases) emissiveCam.addChild(poolFx.view);
     if (wake) emissiveCam.addChildAt(wake.view, 0);
@@ -5438,14 +5432,6 @@ async function boot(): Promise<void> {
     // The 3D terrain, drawn for exactly this camera (shake included) before the lighting reads it.
     if (terrain3d && !onEuropa && !interior.active) terrain3d.update(time, camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
     if (!onEuropa && !interior.active) baseView.render3d(camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
-    // Layer 4 Near Foreground (1.38x camera speed): coral silhouettes & foreground rocks sweep past closer to the lens.
-    const fz = zoom * 1.28;
-    frontCam.scale.set(fz);
-    frontCam.position.set(cssW / 2 - camCX * 1.38 * fz + FRONT_REF * 0.15 * fz, cssH / 2 - camCY * 1.08 * fz + 44 * zoom);
-    // Keep the near boulders' flat undersides tucked below the frame (P10f).
-    scenery.updateFront((cssH - frontCam.position.y) / fz);
-    // Far out in build mode the near foreground would fill the screen: fade it away.
-    frontCam.alpha = Math.max(0, Math.min(1, (1300 - viewH) / 400));
 
     // The sub: visible once started; its frame, dents, lights and grabber.
     sub.view.visible = sub.emissive.visible = sub.glow.visible = !!save.sub;
@@ -5550,8 +5536,6 @@ async function boot(): Promise<void> {
     skyLife.update(dt, time + skyOffset, camX, camY, viewW, viewH, cssW, cssH);
     backdrop.update(camCX, camCY, zoom, cssW, cssH);
     const shallowsCover = shallowsBackdrop ? shallowsBackdrop.update(camCX, camCY, zoom, cssW, cssH) : 0;
-    // Only decorative foreground lives here. Keep the scannable kelp on the playfield.
-    frontCam.alpha *= 1 - shallowsCover;
     zoneBackdrop.view.visible = fx.zones;
     zoneBackdrop.view.alpha = preset.zoneAlpha;
     const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion) : 0;
@@ -5566,14 +5550,9 @@ async function boot(): Promise<void> {
       backdrop.view.alpha *= 1 - cover3d;
       zoneBackdrop.view.alpha *= 1 - cover3d;
       if (shallowsBackdrop) shallowsBackdrop.view.alpha *= 1 - cover3d;
-      // So does the code-drawn near foreground (dark boulders, coral and blurred kelp): Colin, Dec 4, 2026.
-      frontCam.alpha *= 1 - cover3d;
     }
-    frontCam.visible = frontCam.alpha > 0.01;
     water.setShimmer(fx.shimmer ? preset.shimmer : 0);
-    // Near foreground silhouettes go soft (Ultra); subtle distant backdrop DoF when underwater with waterExp.
-    dofBlur.strength = preset.dof * zoom;
-    frontCam.filters = fx.dof && preset.dof > 0 && frontCam.alpha > 0.03 ? [dofBlur] : null;
+    // Subtle distant backdrop DoF when underwater with waterExp (Ultra).
     const bgDofAmt = waterExp && fx.dof && preset.dof > 0 ? Math.max(0, Math.min(1, (camCY - 80) / 220)) : 0;
     bgDofBlur.strength = 1.15 * bgDofAmt;
     zoneBackdrop.view.filters = bgDofAmt > 0.04 && zoneBackdrop.view.visible ? [bgDofBlur] : null;
@@ -5588,7 +5567,7 @@ async function boot(): Promise<void> {
     snow.update(dt, time, (camCX - prevX) * zoom, (camCY - prevY) * zoom, Math.max(0.25, 1 - camCY / 1400), snowLamps, motion, camX, camY, zoom);
 
     perf.lights = lighting.lightCount;
-    perf.pass('lit', () => renderer.render({ container: litRoot, target: litRT, clear: true, clearColor: [0, 0, 0, 0] }));
+    perf.pass('lit', () => renderer.render({ container: litCam, target: litRT, clear: true, clearColor: [0, 0, 0, 0] }));
     perf.pass('glow', () => renderer.render({ container: glowCam, target: glowRT, clear: true, clearColor: [0, 0, 0, 0] }));
 
     input.diverScreen = aboard ? { x: (sub.x - camX) * zoom, y: (sub.y - camY) * zoom } : { x: (diver.x - camX) * zoom, y: (diver.y - camY) * zoom };
