@@ -47,6 +47,7 @@ import { Light, Lighting } from './fx/lighting';
 import { Scenery } from './world/scenery';
 import { bagRestingPlace, EFFORT, Pickups } from './world/pickups';
 import { isFangfish3DLoaded, School, setFangfish3DEnabled } from './actors/school';
+import { Stelly } from './actors/stelly';
 import { releaseWildlifeBiome, releaseWildlifeSheets, wildlife3dStats } from './actors/wildlife3dPool';
 import { mulberry32 } from './rng';
 import { OceanCapture, type OceanRect, type OceanRegistration } from './interior/oceanCapture';
@@ -513,16 +514,21 @@ async function boot(): Promise<void> {
   const fullScenery = ['on', '1'].includes(urlq.get('scenery3d') ?? '');
   const backdrop3d = fullScenery || !shallowsArt ? Backdrop3D.create() : null;
   let scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases);
+  const stelly = new Stelly();
+  const stellyFront = new Container({ label: 'stelly-front' });
+  const forestGroundDriven = useShallowsArt && visualMode('terrain');
   const biomeGrounds = new BiomeGroundLoader(
-    useShallowsArt && visualMode('terrain'),
+    forestGroundDriven,
     fidelity,
     (id, textures) => {
       scenery.setBiomeGround(id, textures);
       if (id === 'trench' && useShallowsArt) setFangfish3DEnabled(true);
+      if (id === 'forest') stelly.setActive(true);
     },
     (id) => {
       scenery.clearBiomeGround(id);
       if (id === 'trench') setFangfish3DEnabled(false);
+      if (id === 'forest') stelly.setActive(false);
       releaseWildlifeBiome(id);
     },
   );
@@ -729,6 +735,7 @@ async function boot(): Promise<void> {
     { id: 'lurker', points: () => lurkers.list.map((l) => l.head()) },
     { id: 'crab', points: () => wildlife.scanPoints('crab') },
     { id: 'shrimp', points: () => wildlife.scanPoints('shrimp') },
+    { id: 'stelly', points: () => stelly.scanPoints() },
     // Milestone 10: the trench.
     { id: 'trench', points: () => scenery.trench.scanPoints.trench },
     { id: 'sigbuoy', points: () => scenery.trench.scanPoints.sigbuoy },
@@ -858,6 +865,7 @@ async function boot(): Promise<void> {
       pickups.view,
       lodeArt.view,
       wildlife.view,
+      stellyFront,
       linnea.view,
       supplyBuoy.view,
       petrelView.view,
@@ -876,10 +884,11 @@ async function boot(): Promise<void> {
       baseView.front,
       scenery.over,
     );
-    emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, surfaceFx.view);
+    emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, stelly.emissive, surfaceFx.view);
     if (livingBases) emissiveCam.addChild(poolFx.view);
     if (wake) emissiveCam.addChildAt(wake.view, 0);
     glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, linnea.glow, supplyBuoy.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
+    stelly.attachLayers(scenery.midCreatures, stellyFront);
   }
   populate();
 
@@ -2296,6 +2305,7 @@ async function boot(): Promise<void> {
     snow.build(renderer, preset.particleDensity, cssW, cssH, fx.litSnow ? preset.bokeh : 0);
     if (builtDetail !== preset.detail) {
       if (terrain3d) scenery.view.removeChild(terrain3d.view);
+      if (stelly.view.parent === scenery.midCreatures) scenery.midCreatures.removeChild(stelly.view);
       destroyTree(scenery.view);
       scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases);
       biomeGrounds.syncLoaded();
@@ -5156,6 +5166,9 @@ async function boot(): Promise<void> {
       save.scans.push(scanned);
       drone.cheer();
       hud.scanAnnounce(scanned);
+      if (scanned === 'stelly') {
+        grant(notable('creature', 'Kelp Forest resident', 'Stelly', 'A gentle spotted shark who surfaces now and then.', 'life'));
+      }
       persist();
     }
     hud.setScanTarget(scanner.target?.id ?? null, scanner.progress);
@@ -5358,7 +5371,18 @@ async function boot(): Promise<void> {
       }
       lighting.setHeroClarity(diver.x, diver.y, 76, waterExp && !aboard && !interior.active && !onEuropa);
     }
-    if (!onEuropa && !interior.active) biomeGrounds.update(camX, camX + viewW, dt);
+    if (!onEuropa && !interior.active) {
+      biomeGrounds.update(camX, camX + viewW, dt);
+      if (!forestGroundDriven) {
+        const nearForest = camX + viewW >= FOREST.x0 - 1100 && camX <= FOREST.x1 + 1100;
+        if (nearForest !== stelly.active) stelly.setActive(nearForest);
+      }
+      if (stelly.active) {
+        stelly.update(dt, time, diver.x, diver.y, sub.x, sub.y, aboard, camX, camX + viewW, surfaceMotion);
+      }
+    } else if (onEuropa && stelly.active) {
+      stelly.setActive(false);
+    }
     scenery.update(time, diver.x, diver.y, diver.vx, camX, camX + viewW, motion, dt, diver.vy);
     const storedNow = MATERIALS_LIST.reduce((a, k) => a + save.stored[k], 0);
     const cap = storageCapacity(layout);
@@ -8903,6 +8927,7 @@ async function boot(): Promise<void> {
     build,
     drone,
     wildlife,
+    stelly,
     linnea,
     tankLife,
     care,

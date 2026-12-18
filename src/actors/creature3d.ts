@@ -22,9 +22,15 @@ const glbFiles = import.meta.glob<string>('../art/creatures3d/*.glb', {
   query: '?url&no-inline',
 });
 
+const albedoFiles = import.meta.glob<string>('../art/creatures3d/*-albedo*.webp', {
+  eager: true,
+  import: 'default',
+  query: '?url&no-inline',
+});
+
 export type CreatureModel =
   | 'glowfin' | 'puffcap' | 'ray' | 'crab' | 'shrimp' | 'snail' | 'eel' | 'horse'
-  | 'lurker' | 'lanternjaw' | 'stalker' | 'strider' | 'fangfish'
+  | 'lurker' | 'lanternjaw' | 'stalker' | 'strider' | 'fangfish' | 'stelly'
   | 'robot_tick' | 'robot_spider' | 'robot_drone' | 'robot_keeper'
   | 'europa_moth' | 'europa_glasshorn' | 'europa_krill' | 'europa_bellwing' | 'europa_snail' | 'europa_eel' | 'europa_floeray'
   | 'linnea'
@@ -130,6 +136,7 @@ precision highp float;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNorm;
 layout(location = 2) in vec4 aCol;
+layout(location = 3) in vec2 aUv;
 layout(location = 4) in uvec4 aJoints;
 layout(location = 5) in vec4 aWeights;
 uniform mat4 uJoint[${MAX_JOINTS}];
@@ -139,6 +146,7 @@ uniform float uOutline;
 uniform float uPx;
 out vec3 vN;
 out vec4 vCol;
+out vec2 vUv;
 void main() {
   mat4 S = aWeights.x * uJoint[aJoints.x] + aWeights.y * uJoint[aJoints.y]
          + aWeights.z * uJoint[aJoints.z] + aWeights.w * uJoint[aJoints.w];
@@ -154,6 +162,7 @@ void main() {
   gl_Position = cp;
   vN = vn;
   vCol = aCol;
+  vUv = aUv;
 }
 `;
 
@@ -161,6 +170,9 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec3 vN;
 in vec4 vCol;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform float uHasTex;
 uniform vec4 uBase;
 uniform vec3 uEmit;
 uniform float uGlow;
@@ -187,7 +199,8 @@ vec3 look(vec3 c) {
 }
 
 void main() {
-  vec3 alb = look(vCol.rgb * uBase.rgb);
+  vec3 src = uHasTex > 0.5 ? texture(uTex, vUv).rgb : vCol.rgb;
+  vec3 alb = look(src * uBase.rgb);
   bool glow = dot(uEmit, uEmit) > 0.0;
   if (uMode > 0.5 && uMode < 1.5) {
     vec3 ink = glow ? uEmit * 0.25 * uGlow : alb * 0.10;
@@ -329,6 +342,7 @@ interface Clip {
 class Model {
   prims: Prim[] = [];
   vbo: WebGLBuffer | null = null;
+  tex: WebGLTexture | null = null;
   parent: Int16Array = new Int16Array(0);
   order: number[] = [];
   restT: Float32Array = new Float32Array(0);
@@ -453,7 +467,7 @@ class Atlas {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Creature3D link: ${gl.getProgramInfoLog(p)}`);
     this.prog = p;
-    for (const u of ['uJoint', 'uView', 'uProj', 'uOutline', 'uPx', 'uBase', 'uEmit', 'uGlow', 'uMetal', 'uRough', 'uMode', 'uLook']) {
+    for (const u of ['uJoint', 'uView', 'uProj', 'uOutline', 'uPx', 'uBase', 'uEmit', 'uGlow', 'uMetal', 'uRough', 'uMode', 'uLook', 'uTex', 'uHasTex']) {
       this.loc[u] = gl.getUniformLocation(p, u);
     }
     gl.clearColor(0, 0, 0, 0);
@@ -497,6 +511,10 @@ class Atlas {
     if (m.vbo) {
       gl.deleteBuffer(m.vbo);
       m.vbo = null;
+    }
+    if (m.tex) {
+      gl.deleteTexture(m.tex);
+      m.tex = null;
     }
   }
 
@@ -710,9 +728,46 @@ class Atlas {
       m.lenX = hi[0] - lo[0];
       m.lenY = hi[1] - lo[1];
       m.minY = lo[1];
+
+      // Optional companion albedo texture (512 mobile variant on phones, 1024 on desktop).
+      const texUrl = mobileProfile
+        ? (albedoFiles[`../art/creatures3d/${name}-albedo-mobile.webp`] ?? albedoFiles[`../art/creatures3d/${name}-albedo.webp`])
+        : albedoFiles[`../art/creatures3d/${name}-albedo.webp`];
+      if (texUrl) {
+        m.tex = await this.loadTexture(texUrl);
+      }
       return m;
     } catch (err) {
       console.warn(`Creature3D could not load ${name}.glb; staying on 2D.`, err);
+      return null;
+    }
+  }
+
+  private async loadTexture(url: string): Promise<WebGLTexture | null> {
+    const gl = this.gl;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      const bmp = await createImageBitmap(blob);
+      const tex = gl.createTexture();
+      if (!tex) {
+        bmp.close();
+        return null;
+      }
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+      bmp.close();
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      return tex;
+    } catch (err) {
+      console.warn(`Creature3D could not load albedo texture ${url}.`, err);
       return null;
     }
   }
@@ -737,6 +792,7 @@ class Atlas {
     bind(0, 'POSITION');
     if (!bind(1, 'NORMAL')) gl.vertexAttrib3f(1, 0, 1, 0);
     if (!bind(2, 'COLOR_0')) gl.vertexAttrib4f(2, 1, 1, 1, 1);
+    if (!bind(3, 'TEXCOORD_0')) gl.vertexAttrib2f(3, 0, 0);
     bind(4, 'JOINTS_0', true);
     bind(5, 'WEIGHTS_0');
     const acc = J.accessors![prim.indices!];
@@ -830,6 +886,8 @@ export interface Creature3DOptions {
    * is then sized to how big the model is on screen, and is only held while it is on screen.
    */
   units?: 1 | 2 | 4;
+  /** Optional upper cap on atlas cell size (in 64 px units) for this instance. */
+  maxUnits?: 1 | 2 | 4 | 8 | 16;
   /** How far it turns toward the camera when facing left or right (radians). */
   turn?: number;
   /** How far it tilts its back toward the camera (radians). */
@@ -845,6 +903,7 @@ export class Creature3D {
   private texture: Texture | null = null;
   private slot: Slot | null = null;
   private readonly guess: number;
+  private readonly maxUnits: number;
   private offFor = 0;
   private model: Model | null = null;
   private clip = '';
@@ -891,6 +950,7 @@ export class Creature3D {
     this.sprite.anchor.set(0.5);
     this.sprite.visible = false;
     this.guess = opts.units ?? 2;
+    this.maxUnits = Math.min(MAX_UNITS, opts.maxUnits ?? MAX_UNITS);
     this.throttlePhase = this.uid & 1;
     if (!A) return;
     void A.model(name).then((m) => {
@@ -1039,7 +1099,7 @@ export class Creature3D {
     }
     this.offFor = 0;
     // Bigger on screen: a bigger cell at once. Smaller: only once it is well under (no flip-flopping).
-    const want = unitsFor(devPx);
+    const want = Math.min(this.maxUnits, unitsFor(devPx));
     if (!this.slot || want > this.slot.units || want * 4 <= this.slot.units) this.take(A, want);
     if (!this.slot) {
       this.sprite.visible = false;
@@ -1084,12 +1144,22 @@ export class Creature3D {
     gl.uniform1f(L.uPx, 2 / S);
     gl.uniform3f(L.uLook, this.look[0], this.look[1], this.look[2]);
     gl.uniform1f(L.uGlow, f.glow ?? 1);
+    if (m.tex) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, m.tex);
+      gl.uniform1i(L.uTex, 0);
+      gl.uniform1f(L.uHasTex, 1);
+    } else {
+      gl.uniform1f(L.uHasTex, 0);
+    }
 
     // Ink outline, lit surfaces, then the see-through parts (jelly, glass) on top.
     gl.cullFace(gl.FRONT);
     gl.uniform1f(L.uMode, 1);
     // About 1.2 device px for small ones up to 3 for a hunter filling the screen, whatever the cell.
-    gl.uniform1f(L.uOutline, Math.min(3, 1.2 + devPx / 450) * (S / Math.max(16, devPx)));
+    // Textured organic models (e.g. Stelly) use a gentler outline so fine fin silhouettes stay crisp.
+    const outlineMul = m.tex ? 0.52 : 1;
+    gl.uniform1f(L.uOutline, Math.min(3, 1.2 + devPx / 450) * outlineMul * (S / Math.max(16, devPx)));
     this.draw(gl, A, m, (p) => p.outline);
     gl.cullFace(gl.BACK);
     gl.uniform1f(L.uOutline, 0);

@@ -165,6 +165,12 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     text: 'A see-through shrimp with a row of amber lights down its side. A cleaner: it picks tank-mates clean, so each other species in its tank makes more, and the water stays clean longer. Keep: likes lumen moss and another species to clean. Grown, it leaves tufts of lumen moss.',
   },
   {
+    id: 'stelly',
+    name: 'Stelly',
+    category: 'Creature',
+    text: 'A gentle spotted shark who makes his home among the giant kelp, easily known by the small nick in his dorsal fin. He cruises the length of the forest without hurry, giving divers a polite berth, and rises to the surface now and then to glide with his fin cutting the waves.',
+  },
+  {
     id: 'kcaves',
     name: 'The kelp caves',
     category: 'Place',
