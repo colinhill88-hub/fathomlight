@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import { materialFill, type WorldArt } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import { mulberry32, WORLD_SEED } from '../rng';
@@ -31,6 +31,18 @@ const VIOLET = 0xa27cff;
 const MAGENTA = 0xff5ad8;
 const CHOIR = [CYAN, VIOLET, MAGENTA];
 const NACRE = 0xb8c0d8;
+
+/** Sub-texture frames in the 1024×1024 desktop (512×512 mobile) Sanctum exterior overgrowth atlas (P12w). */
+const OVERGROWTH_RECTS = {
+  surround: { x: 8, y: 40, w: 624, h: 304 },
+  tubewormTall: { x: 719, y: 8, w: 225, h: 496 },
+  kerb: { x: 8, y: 441, w: 304, h: 206 },
+  sponge: { x: 328, y: 425, w: 304, h: 238 },
+  seafan: { x: 8, y: 713, w: 304, h: 301 },
+  shaftGrowth: { x: 430, y: 712, w: 100, h: 304 },
+  tubewormLow: { x: 648, y: 658, w: 368, h: 220 },
+} as const;
+type OvergrowthKey = keyof typeof OVERGROWTH_RECTS;
 
 interface Mote {
   x: number;
@@ -65,6 +77,11 @@ export class SanctumScenery {
   private gates: { core: Graphics; halo: Graphics; light: PointLight; x: number; y: number }[] = [];
   private gateOn = false;
   private doorLight: PointLight;
+  private exteriorBack = new Container({ label: 'sanctumExteriorBack' });
+  private exteriorPaintedBack = new Container({ label: 'sanctumExteriorPaintedBack' });
+  private exteriorFallback = new Container({ label: 'sanctumExteriorFallback' });
+  private exteriorFront = new Container({ label: 'sanctumExteriorFront' });
+  private exteriorSubTextures: Texture[] = [];
   private rand: () => number;
 
   constructor(detail: number, art?: WorldArt, livingBases = false) {
@@ -160,6 +177,14 @@ export class SanctumScenery {
       }
     }
 
+    // ---- P12w: Overgrown carved stone surround, trench approach & upper-shaft dressing ----
+    this.buildExteriorFallback();
+    this.exteriorBack.addChild(this.exteriorFallback, this.exteriorPaintedBack);
+    this.exteriorPaintedBack.renderable = false;
+    this.exteriorFront.renderable = false;
+    this.view.addChild(this.exteriorBack);
+    this.slices.push({ obj: this.exteriorBack, x0: 31620, x1: 32720, y0: 6680, y1: 7660 });
+
     // ---- The door in the floor ----
     {
       const d = SANCTUM.door;
@@ -186,7 +211,8 @@ export class SanctumScenery {
       const o = this.doorOpen;
       for (const sx of [-1, 1]) o.poly([x + sx * (d.r - 4), y - 2, x + sx * (d.r + 24), y - 10, x + sx * (d.r + 30), y + 6, x + sx * (d.r - 4), y + 10]).fill({ color: 0x9a9eb4 });
       o.ellipse(x, y + 4, d.r - 6, 10).fill({ color: 0x0f0e24 });
-      this.view.addChild(s, o);
+      this.view.addChild(s, o, this.exteriorFront);
+      this.slices.push({ obj: this.exteriorFront, x0: 32080, x1: 32640, y0: 7160, y1: 7500 });
       this.emissive.addChild(dg);
       this.doorLight = { x, y: y - 40, radius: 420, intensity: 0.7, color: [0.4, 0.9, 1] };
       this.lights.push(this.doorLight);
@@ -353,6 +379,184 @@ export class SanctumScenery {
     this.doorShut.visible = this.doorGlow.visible = !open;
     this.doorOpen.visible = open;
     this.doorLight.intensity = open ? 0.35 : 0.7;
+  }
+
+  /**
+   * Swap the Sanctum exterior overgrown dressing between the lazy-loaded trench WebP atlas
+   * and its procedural fallback (P12w). Destroys sub-texture wrappers cleanly on release.
+   */
+  setExteriorAtlas(atlas: Texture | null): void {
+    for (const child of this.exteriorPaintedBack.removeChildren()) child.destroy();
+    for (const child of this.exteriorFront.removeChildren()) child.destroy();
+    for (const tex of this.exteriorSubTextures) tex.destroy(false);
+    this.exteriorSubTextures = [];
+
+    if (!atlas) {
+      this.exteriorPaintedBack.renderable = false;
+      this.exteriorFront.renderable = false;
+      this.exteriorFallback.renderable = true;
+      return;
+    }
+
+    const sc = atlas.source.width / 1024;
+    const texMap = {} as Record<OvergrowthKey, Texture>;
+    for (const key of Object.keys(OVERGROWTH_RECTS) as OvergrowthKey[]) {
+      const r = OVERGROWTH_RECTS[key];
+      const sub = new Texture({
+        source: atlas.source,
+        frame: new Rectangle(r.x * sc, r.y * sc, r.w * sc, r.h * sc),
+      });
+      texMap[key] = sub;
+      this.exteriorSubTextures.push(sub);
+    }
+
+    const gy = (x: number) => groundY(x);
+    const d = SANCTUM.door;
+    const place = (
+      layer: Container,
+      key: OvergrowthKey,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      opts: { ax?: number; ay?: number; flipX?: boolean; rot?: number; alpha?: number; tint?: number } = {},
+    ) => {
+      const sp = new Sprite({ texture: texMap[key], label: `sanctumExt:${key}` });
+      sp.anchor.set(opts.ax ?? 0.5, opts.ay ?? 0.92);
+      sp.position.set(x, y);
+      const r = OVERGROWTH_RECTS[key];
+      const sx = (w / (r.w * sc)) * (opts.flipX ? -1 : 1);
+      const sy = h / (r.h * sc);
+      sp.scale.set(sx, sy);
+      if (opts.rot) sp.rotation = opts.rot;
+      if (opts.alpha !== undefined) sp.alpha = opts.alpha;
+      if (opts.tint !== undefined) sp.tint = opts.tint;
+      layer.addChild(sp);
+    };
+
+    const back = this.exteriorPaintedBack;
+    const front = this.exteriorFront;
+
+    // 1. Sparse pale growth inside the upper walls of SANCTUM.shaft ONLY (y ≈ 7405..7540).
+    place(back, 'shaftGrowth', 32273, 7468, 38, 116, { ax: 0.30, ay: 0.5, rot: 0.13, alpha: 0.88 });
+    place(back, 'shaftGrowth', 32414, 7446, 35, 106, { ax: 0.30, ay: 0.5, flipX: true, rot: 0.13, alpha: 0.86 });
+    place(back, 'seafan', 32281, 7406, 30, 30, { ax: 0.5, ay: 0.9, rot: 1.15, alpha: 0.72 });
+    place(back, 'sponge', 32404, 7528, 26, 20, { ax: 0.5, ay: 0.9, rot: -1.32, alpha: 0.74 });
+
+    // 2. Ancient weathered carved stone surround collar framing SANCTUM.door & the shaft lip.
+    // Open horseshoe front keeps the door disc and open shaft 100% clear and tappable.
+    place(back, 'surround', d.x, d.y + 4, 290, 118, { ax: 0.5, ay: 0.62, rot: 0.055 });
+    // Low weathered carved stone masonry kerbs half-buried on the sandy flanks.
+    place(back, 'kerb', 32148, gy(32148) + 12, 74, 50, { ax: 0.5, ay: 0.88, rot: -0.02, alpha: 0.94 });
+    place(back, 'kerb', 32540, gy(32540) + 11, 68, 46, { ax: 0.5, ay: 0.88, flipX: true, rot: 0.14, alpha: 0.92 });
+
+    // 3. Hero tall bone-white tube-worm & brittle-star thickets framing both shoulders of the stone ring.
+    place(back, 'tubewormTall', 32224, gy(32224) + 10, 82, 178, { ax: 0.5, ay: 0.94, rot: 0.08 });
+    place(back, 'tubewormTall', 32496, gy(32496) + 10, 86, 188, { ax: 0.5, ay: 0.94, flipX: true, rot: -0.09 });
+    place(back, 'tubewormTall', 32180, gy(32180) + 8, 56, 122, { ax: 0.5, ay: 0.94, rot: -0.05, alpha: 0.94 });
+    place(back, 'tubewormTall', 32532, gy(32532) + 10, 62, 134, { ax: 0.5, ay: 0.94, flipX: true, rot: -0.14, alpha: 0.92 });
+
+    // 4. Dense surround shoulder clusters (sponges, sea fans, low tube-worm thickets).
+    place(back, 'seafan', 32248, gy(32248) + 6, 58, 58, { ax: 0.5, ay: 0.92, rot: 0.08 });
+    place(back, 'seafan', 32458, gy(32458) + 8, 62, 62, { ax: 0.5, ay: 0.92, flipX: true, rot: -0.06 });
+    place(back, 'tubewormLow', 32204, gy(32204) + 10, 92, 56, { ax: 0.5, ay: 0.90 });
+    place(back, 'tubewormLow', 32512, gy(32512) + 12, 86, 52, { ax: 0.5, ay: 0.90, flipX: true, rot: 0.10 });
+    place(back, 'sponge', 32166, gy(32166) + 8, 52, 41, { ax: 0.5, ay: 0.90 });
+
+    // 5. Trench floor approach clusters (31700..32140), thinning naturally with distance from the door.
+    // Medium density across open pale sandy approach east of Fulmar (31980..32140).
+    place(back, 'tubewormLow', 32116, gy(32116) + 9, 80, 48, { ax: 0.5, ay: 0.90, flipX: true });
+    place(back, 'sponge', 32086, gy(32086) + 8, 54, 42, { ax: 0.5, ay: 0.90, flipX: true });
+    place(back, 'seafan', 32046, gy(32046) + 7, 56, 56, { ax: 0.5, ay: 0.92, rot: -0.06 });
+    place(back, 'tubewormLow', 32004, gy(32004) + 9, 68, 41, { ax: 0.5, ay: 0.90, alpha: 0.94 });
+
+    // Sparse thinning fringe beneath/beside Fulmar's east flank (31715..31970, well below hull & hatch).
+    place(back, 'seafan', 31942, gy(31942) + 8, 46, 46, { ax: 0.5, ay: 0.92, flipX: true, alpha: 0.90 });
+    place(back, 'tubewormLow', 31876, gy(31876) + 9, 58, 35, { ax: 0.5, ay: 0.90, alpha: 0.86 });
+    place(back, 'sponge', 31814, gy(31814) + 7, 40, 31, { ax: 0.5, ay: 0.90, alpha: 0.84 });
+    place(back, 'seafan', 31738, gy(31738) + 8, 38, 38, { ax: 0.5, ay: 0.92, alpha: 0.78 });
+
+    // Pale growth at the foot of the east basalt wall only; none up the sheer face, where it read as floating.
+    place(back, 'tubewormLow', 32566, gy(32566) + 6, 64, 38, { ax: 0.5, ay: 0.88, flipX: true, rot: -0.42, alpha: 0.88 });
+
+    // 6. Subtle foreground outer-lip salmon sponge & tube-worm accents strictly outside door radius (|dx| >= 104).
+    place(front, 'sponge', 32248, gy(32248) + 12, 66, 52, { ax: 0.5, ay: 0.90 });
+    place(front, 'sponge', 32476, gy(32476) + 12, 70, 55, { ax: 0.5, ay: 0.90, flipX: true });
+    place(front, 'tubewormLow', 32208, gy(32208) + 13, 64, 38, { ax: 0.5, ay: 0.90, alpha: 0.95 });
+    place(front, 'seafan', 32524, gy(32524) + 11, 46, 46, { ax: 0.5, ay: 0.92, flipX: true, rot: 0.12 });
+
+    this.exteriorFallback.renderable = false;
+    this.exteriorPaintedBack.renderable = true;
+    this.exteriorFront.renderable = true;
+  }
+
+  /** Procedural fallback (`?art=procedural`) for the overgrown stone surround & sparse shaft growth (no Choir colours). */
+  private buildExteriorFallback(): void {
+    const g = new Graphics({ label: 'sanctumExteriorFallbackGfx' });
+    const d = SANCTUM.door;
+    const gy = (x: number) => groundY(x);
+
+    // Pale sandy approach sediment band on the floor around the door (strictly bone/ochre, no Choir colours).
+    for (let x = 31900; x < 32550; x += 14) {
+      if (x > 32288 && x < 32432) continue;
+      const t = Math.exp(-(((x - d.x) / 290) ** 2));
+      g.rect(x, gy(x) - 2, 15, 10 + t * 8).fill({ color: 0xbcae92, alpha: 0.18 + t * 0.42 });
+    }
+
+    // Carved stone horseshoe collar framing the floor door & shaft lip in flat 2.5D perspective.
+    const horseshoe = (rx: number, ry: number, a0: number, a1: number) => {
+      const steps = 28;
+      for (let i = 0; i <= steps; i++) {
+        const a = a0 + ((a1 - a0) * i) / steps;
+        const px = d.x + Math.cos(a) * rx;
+        const py = d.y - 2 + Math.sin(a) * ry;
+        if (i === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      return g;
+    };
+    horseshoe(d.r + 36, 34, Math.PI * 0.78, Math.PI * 2.22).stroke({ color: 0x7b786c, width: 20, cap: 'round' });
+    horseshoe(d.r + 36, 34, Math.PI * 0.82, Math.PI * 2.18).stroke({ color: 0xb6ad98, width: 9, alpha: 0.7, cap: 'round' });
+    horseshoe(d.r + 24, 24, Math.PI * 0.86, Math.PI * 2.14).stroke({ color: 0x3b4042, width: 2 });
+
+    // Flanking bone-white tube-worm clusters & salmon-pink sponge mounds, thinning with distance.
+    const clusters: { x: number; h: number; sponge: boolean }[] = [
+      { x: 31860, h: 30, sponge: false },
+      { x: 32020, h: 42, sponge: true },
+      { x: 32135, h: 56, sponge: false },
+      { x: 32230, h: 118, sponge: true },
+      { x: 32490, h: 124, sponge: true },
+      { x: 32542, h: 64, sponge: false },
+    ];
+    for (const c of clusters) {
+      const y = gy(c.x) + 4;
+      for (let k = -2; k <= 2; k++) {
+        const lean = k * (c.h * 0.14);
+        g.moveTo(c.x + k * 5, y)
+          .quadraticCurveTo(c.x + k * 7 + lean * 0.5, y - c.h * 0.55, c.x + k * 5 + lean, y - c.h * (0.7 + 0.12 * (2 - Math.abs(k))))
+          .stroke({ color: 0xd8d0be, width: 3.2, cap: 'round' });
+      }
+      if (c.sponge) {
+        g.ellipse(c.x + (c.x < d.x ? 16 : -16), y - 8, 18, 13).fill({ color: 0xb86d60 });
+        g.ellipse(c.x + (c.x < d.x ? 14 : -14), y - 11, 11, 7).fill({ color: 0xd28a7b, alpha: 0.7 });
+      }
+    }
+
+    // Sparse pale tendrils on the upper inside walls of SANCTUM.shaft only.
+    for (const [wx, wy, dir] of [
+      [32275, 7438, 1],
+      [32270, 7488, 1],
+      [32412, 7428, -1],
+      [32406, 7496, -1],
+    ] as const) {
+      for (let k = 0; k < 3; k++) {
+        g.moveTo(wx, wy + k * 7)
+          .quadraticCurveTo(wx + dir * 14, wy + k * 7 - 5, wx + dir * 24, wy + k * 7 - 10)
+          .stroke({ color: 0xd2cab8, width: 1.8, alpha: 0.75, cap: 'round' });
+      }
+    }
+
+    this.exteriorFallback.addChild(g);
   }
   setLocks(open: boolean[]): void {
     this.locks.forEach((l, i) => {

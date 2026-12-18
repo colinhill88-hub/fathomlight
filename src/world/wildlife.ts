@@ -394,10 +394,14 @@ export class Wildlife {
       const n = 14;
       for (let i = 0; i < n; i++) {
         const a0 = (i / n) * Math.PI * 2 + time * 0.6;
-        r.arc(best.x, best.y - 4, rad, a0, a0 + (Math.PI * 2) / n / 2).stroke({ color: 0xfff1c0, width: 1.6, alpha: 0.65 });
+        r.moveTo(best.x + Math.cos(a0) * rad, best.y - 4 + Math.sin(a0) * rad)
+          .arc(best.x, best.y - 4, rad, a0, a0 + (Math.PI * 2) / n / 2)
+          .stroke({ color: 0xfff1c0, width: 1.6, alpha: 0.65 });
       }
       if (this.progress > 0)
-        r.arc(best.x, best.y - 4, rad + 4, -Math.PI / 2, -Math.PI / 2 + this.progress * Math.PI * 2).stroke({ color: 0xffd080, width: 2.6, alpha: 0.95 });
+        r.moveTo(best.x, best.y - 4 - (rad + 4))
+          .arc(best.x, best.y - 4, rad + 4, -Math.PI / 2, -Math.PI / 2 + this.progress * Math.PI * 2)
+          .stroke({ color: 0xffd080, width: 2.6, alpha: 0.95 });
     }
     return events;
   }

@@ -350,7 +350,9 @@ export class TrenchScenery {
         // Thick riveted brass circular viewport with dark cracked glass & specular glint.
         g.circle(x - 18, y - 70, 22).fill({ color: 0x7a6232 }).stroke({ color: 0x1e1a12, width: 2 });
         g.circle(x - 18, y - 70, 17).fill({ color: 0x0b1216 }).stroke({ color: 0xb89648, width: 1.6 });
-        g.arc(x - 18, y - 70, 13, -2.5, -1.2).stroke({ color: 0x9cd2d8, width: 2.2, alpha: 0.35, cap: 'round' });
+        g.moveTo(x - 18 + Math.cos(-2.5) * 13, y - 70 + Math.sin(-2.5) * 13)
+          .arc(x - 18, y - 70, 13, -2.5, -1.2)
+          .stroke({ color: 0x9cd2d8, width: 2.2, alpha: 0.35, cap: 'round' });
         // Spiderweb pressure cracks across the dark glass.
         g.moveTo(x - 24, y - 78).lineTo(x - 15, y - 68).lineTo(x - 6, y - 73)
           .moveTo(x - 15, y - 68).lineTo(x - 19, y - 56).moveTo(x - 15, y - 68).lineTo(x - 9, y - 60)

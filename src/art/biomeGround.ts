@@ -68,6 +68,13 @@ export interface BiomeGroundSpec {
   stripMobile: { file: string; width: number; height: number };
   fillDesktop: { file: string; size: number };
   fillMobile: { file: string; size: number };
+  /** Optional extra lazy-loaded textures sharing this biome's load/release lifecycle (e.g. P12w Sanctum exterior). */
+  extras?: {
+    approachStripDesktop: { file: string; width: number; height: number };
+    approachStripMobile: { file: string; width: number; height: number };
+    overgrowthDesktop: { file: string; width: number; height: number };
+    overgrowthMobile: { file: string; width: number; height: number };
+  };
 }
 
 export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
@@ -83,14 +90,16 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     stripFadeEast: 24,
     // Fade the top strip cleanly off every steep riser (west wall drop, west stepped slope,
     // and the three east terrace risers) so risers show unsheared layered shale fill.
+    // West gaps are tightened to the steep mid-riser faces so adjacent tread strips extend
+    // all the way to each rounded lip and inner corner with no bare slab notch.
     stripGaps: [
-      { x0: -3142, x1: -3088, fade: 18 }, // west wall drop down to WALL_NOOK ledge
-      { x0: -2804, x1: -2754, fade: 14 }, // nook east riser (W1)
-      { x0: -2690, x1: -2644, fade: 12 }, // west step W2
-      { x0: -2578, x1: -2532, fade: 12 }, // west step W3
-      { x0: -2466, x1: -2420, fade: 12 }, // west step W4
-      { x0: -2354, x1: -2308, fade: 12 }, // west step W5
-      { x0: -2244, x1: -2194, fade: 14 }, // west step W6 down to main basin floor
+      { x0: -3130, x1: -3098, fade: 10 }, // west wall drop down to WALL_NOOK ledge
+      { x0: -2792, x1: -2764, fade: 10 }, // nook east riser (W1)
+      { x0: -2678, x1: -2654, fade: 10 }, // west step W2
+      { x0: -2566, x1: -2542, fade: 10 }, // west step W3
+      { x0: -2454, x1: -2430, fade: 10 }, // west step W4
+      { x0: -2342, x1: -2318, fade: 10 }, // west step W5
+      { x0: -2232, x1: -2204, fade: 10 }, // west step W6 down to main basin floor
       { x0: -1080, x1: -1026, fade: 18 }, // east terrace riser E1
       { x0: -632, x1: -578, fade: 18 },   // east terrace riser E2
       { x0: -184, x1: -130, fade: 18 },   // east terrace riser E3
@@ -234,13 +243,16 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
   {
     id: 'shelf',
     fillX0: 19660,
-    fillX1: 25660,
+    fillX1: 26960,
     fillFadeWest: 180,
-    fillFadeEast: 180,
+    fillFadeEast: 140,
     stripX0: 19740,
-    stripX1: 25600,
+    stripX1: 26920,
     stripFadeWest: 150,
-    stripFadeEast: 160,
+    stripFadeEast: 110,
+    // Gap the background seabed strip across the Corvina hull footprint (25550..26750) so it does
+    // not cut behind/through the wreck; a foreground sediment bank & soft contact shadow sit in front.
+    stripGaps: [{ x0: 25645, x1: 26635, fade: 45 }],
     stripAbove: 20,
     stripDepth: 108,
     stripTileWidth: 1024,
@@ -294,12 +306,20 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     stripMobile: { file: './ground/trench-strip-mobile.webp', width: 512, height: 64 },
     fillDesktop: { file: './ground/trench-fill.webp', size: 512 },
     fillMobile: { file: './ground/trench-fill-mobile.webp', size: 256 },
+    extras: {
+      approachStripDesktop: { file: './ground/sanctum-approach-strip.webp', width: 1024, height: 128 },
+      approachStripMobile: { file: './ground/sanctum-approach-strip-mobile.webp', width: 512, height: 64 },
+      overgrowthDesktop: { file: './ground/sanctum-overgrowth.webp', width: 1024, height: 1024 },
+      overgrowthMobile: { file: './ground/sanctum-overgrowth-mobile.webp', width: 512, height: 512 },
+    },
   },
 ];
 
 export interface BiomeGroundTextures {
   strip: Texture;
   fill: Texture;
+  approachStrip?: Texture;
+  overgrowthAtlas?: Texture;
 }
 
 const VERTEX = /* glsl */ `#version 300 es
@@ -453,7 +473,7 @@ export function createBiomeGroundFill(spec: BiomeGroundSpec, texture: Texture): 
         smooth((x - spec.stripX0) / Math.max(1, spec.stripFadeWest)) *
         (1 - smooth((x - (spec.stripX1 - spec.stripFadeEast)) / Math.max(1, spec.stripFadeEast))) *
         gapMask(spec, x);
-      const topY = gy(x) + spec.fillTopInset * stripCov;
+      const topY = gy(x) + spec.fillTopInset * smooth((stripCov - 0.55) / 0.45);
       const botY = spec.fillBottom;
       ys[0] = topY;
       ys[1] = Math.min(botY, topY + 180);
@@ -521,7 +541,7 @@ export function createBiomeGroundFill(spec: BiomeGroundSpec, texture: Texture): 
       smooth((x - spec.stripX0) / Math.max(1, spec.stripFadeWest)) *
       (1 - smooth((x - (spec.stripX1 - spec.stripFadeEast)) / Math.max(1, spec.stripFadeEast))) *
       gapMask(spec, x);
-    const topY = gy(x) + spec.fillTopInset * stripCov;
+    const topY = gy(x) + spec.fillTopInset * smooth((stripCov - 0.55) / 0.45);
     const botY = spec.fillBottom;
     const u = x / tile;
     positions.set([x, topY, x, botY], i * 4);
@@ -955,6 +975,270 @@ export function createCaveEdgesMesh(texture: Texture): Mesh<Geometry, Shader> {
   return mesh;
 }
 
+const CONTACT_SHADOW_VERTEX = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 aPosition;
+in float aAlpha;
+
+uniform mat3 uProjectionMatrix;
+uniform mat3 uWorldTransformMatrix;
+uniform mat3 uTransformMatrix;
+
+out float vAlpha;
+
+void main() {
+  vAlpha = aAlpha;
+  vec3 pos = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0);
+  gl_Position = vec4(pos.xy, 0.0, 1.0);
+}
+`;
+
+const CONTACT_SHADOW_FRAGMENT = /* glsl */ `#version 300 es
+precision highp float;
+
+in float vAlpha;
+
+uniform vec4 uColor;
+
+out vec4 finalColor;
+
+void main() {
+  float a = clamp(vAlpha, 0.0, 1.0) * uColor.a;
+  finalColor = vec4(vec3(0.032, 0.056, 0.066) * uColor.rgb * a, a);
+}
+`;
+
+/**
+ * Visual sediment crest banked gently against the Corvina's lower hull (x ≈ 25575..26695).
+ * Purely visual (groundY is unchanged); returns smoothly to groundY(x) at both hull ends
+ * so the foreground silt bank joins the main shelf strip seamlessly with no step.
+ */
+function corvinaBankY(x: number): number {
+  const env = smooth((x - 25615) / 80) * (1 - smooth((x - 26595) / 75));
+  if (env <= 0) return gy(x);
+  const drift =
+    3.5 +
+    Math.exp(-(((x - 26140) / 210) ** 2)) * 10 +
+    Math.exp(-(((x - 26480) / 145) ** 2)) * 8.5 +
+    Math.sin(x * 0.017) * 3.0 +
+    Math.sin(x * 0.039 + 1.2) * 1.6;
+  return gy(x) - drift * env;
+}
+
+/** Soft dark contact shadow tucked along the Corvina's hull-to-sediment crease (1 draw call). */
+export function createCorvinaContactShadow(): Mesh<Geometry, Shader> {
+  const x0 = 25600;
+  const x1 = 26670;
+  const step = 10;
+  const spans = Math.ceil((x1 - x0) / step);
+  const rows = 3;
+  const positions = new Float32Array((spans + 1) * rows * 2);
+  const alphas = new Float32Array((spans + 1) * rows);
+  const indices = new Uint32Array(spans * (rows - 1) * 6);
+
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const by = corvinaBankY(x);
+    const hMask = smooth((x - x0) / 55) * (1 - smooth((x - (x1 - 50)) / 50));
+    const vi = i * rows;
+    positions.set([x, by - 36, x, by - 2, x, by + 18], vi * 2);
+    alphas.set([0, 0.72 * hMask, 0], vi);
+    if (i < spans) {
+      let ptr = i * (rows - 1) * 6;
+      for (let r = 0; r < rows - 1; r++) {
+        const a = vi + r;
+        const b = vi + rows + r;
+        indices[ptr++] = a;
+        indices[ptr++] = b;
+        indices[ptr++] = a + 1;
+        indices[ptr++] = b;
+        indices[ptr++] = b + 1;
+        indices[ptr++] = a + 1;
+      }
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aAlpha: alphas,
+    },
+    indexBuffer: indices,
+  });
+  const shader = Shader.from({
+    gl: { vertex: CONTACT_SHADOW_VERTEX, fragment: CONTACT_SHADOW_FRAGMENT, name: 'fathomlight-corvina-shadow' },
+    resources: {},
+  });
+  const mesh = new Mesh({ geometry, shader, label: 'corvinaContactShadow' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/**
+ * Foreground tiled shelf-fill skirt in front of the Corvina's buried keel (1 draw call).
+ * Uses identical world-space UVs to `biomeGroundFill:shelf` and feathers softly below the
+ * hull's bottom edge so the wreck reads as half-buried in sediment with zero seam.
+ */
+export function createCorvinaSedimentFill(spec: BiomeGroundSpec, texture: Texture): Mesh<Geometry, Shader> {
+  const x0 = 25585;
+  const x1 = 26685;
+  const step = 10;
+  const spans = Math.ceil((x1 - x0) / step);
+  const rows = 3;
+  const tile = spec.fillTileSize;
+  const positions = new Float32Array((spans + 1) * rows * 2);
+  const uvs = new Float32Array((spans + 1) * rows * 2);
+  const alphas = new Float32Array((spans + 1) * rows);
+  const shades = new Float32Array((spans + 1) * rows);
+  const indices = new Uint32Array(spans * (rows - 1) * 6);
+
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const topY = corvinaBankY(x) + 8;
+    const midY = Math.max(topY + 34, 1676);
+    const botY = midY + 28;
+    const u = x / tile;
+    const hullMask = smooth((x - 25635) / 60) * (1 - smooth((x - 26595) / 60));
+    const vi = i * rows;
+    positions.set([x, topY, x, midY, x, botY], vi * 2);
+    uvs.set([u, topY / tile, u, midY / tile, u, botY / tile], vi * 2);
+    alphas.set([1, 1, 0], vi);
+    shades.set([1 - 0.14 * hullMask, 1, 1], vi);
+    if (i < spans) {
+      let ptr = i * (rows - 1) * 6;
+      for (let r = 0; r < rows - 1; r++) {
+        const a = vi + r;
+        const b = vi + rows + r;
+        indices[ptr++] = a;
+        indices[ptr++] = b;
+        indices[ptr++] = a + 1;
+        indices[ptr++] = b;
+        indices[ptr++] = b + 1;
+        indices[ptr++] = a + 1;
+      }
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aUV: uvs,
+      aAlpha: alphas,
+      aShade: shades,
+    },
+    indexBuffer: indices,
+  });
+  const shader = createEdgeFadeShader(texture, x0, 42, x1, 42);
+  const mesh = new Mesh({ geometry, shader, label: 'corvinaSedimentFill' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/**
+ * Foreground shelf-strip silt crest banked gently against the Corvina's hull (1 draw call).
+ * Shares `shelf`'s exact horizontal UV phase so it bridges the background `stripGap` seamlessly.
+ */
+export function createCorvinaSedimentStrip(spec: BiomeGroundSpec, texture: Texture): Mesh<Geometry, Shader> {
+  const x0 = 25575;
+  const x1 = 26695;
+  const step = 8;
+  const spans = Math.ceil((x1 - x0) / step);
+  const positions = new Float32Array((spans + 1) * 4);
+  const uvs = new Float32Array((spans + 1) * 4);
+  const alphas = new Float32Array((spans + 1) * 2);
+  const shades = new Float32Array((spans + 1) * 2);
+  const indices = new Uint32Array(spans * 6);
+
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const by = corvinaBankY(x);
+    const u = (x - spec.stripX0) / spec.stripTileWidth;
+    const hullMask = smooth((x - 25635) / 65) * (1 - smooth((x - 26595) / 65));
+    positions.set([x, by - spec.stripAbove, x, by + spec.stripDepth], i * 4);
+    uvs.set([u, 0, u, 1], i * 4);
+    alphas.set([1, 1], i * 2);
+    shades.set([1 - 0.12 * hullMask, 1 - 0.05 * hullMask], i * 2);
+    if (i < spans) {
+      const top = i * 2;
+      indices.set([top, top + 2, top + 1, top + 2, top + 3, top + 1], i * 6);
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aUV: uvs,
+      aAlpha: alphas,
+      aShade: shades,
+    },
+    indexBuffer: indices,
+  });
+  const shader = createEdgeFadeShader(texture, x0, 48, x1, 48);
+  const mesh = new Mesh({ geometry, shader, label: 'corvinaSedimentStrip' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/**
+ * Pale sandy-bone sediment approach strip framing the Sanctum floor entrance (P12w, 1 draw call).
+ * Drapes along groundY(x) across x = 31720..32575 over the trench basalt fill/strip, fading softly
+ * from dark basalt beneath Fulmar's east side into pale sand around SANCTUM.door (32360), gapping
+ * cleanly across the open shaft mouth (32294..32426), and fading out at the steep east wall foot.
+ */
+export function createSanctumApproachStrip(texture: Texture): Mesh<Geometry, Shader> {
+  const x0 = 31720;
+  const x1 = 32575;
+  const step = 8;
+  const spans = Math.ceil((x1 - x0) / step);
+  const tileWidth = 920;
+  const stripAbove = 14;
+  const stripDepth = 104;
+  const gapX0 = 32294;
+  const gapX1 = 32426;
+  const gapFade = 18;
+
+  const positions = new Float32Array((spans + 1) * 4);
+  const uvs = new Float32Array((spans + 1) * 4);
+  const alphas = new Float32Array((spans + 1) * 2);
+  const shades = new Float32Array((spans + 1) * 2);
+  const indices = new Uint32Array(spans * 6);
+
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const y = gy(x);
+    const u = (x - x0) / tileWidth;
+    const inGap = smooth((x - (gapX0 - gapFade)) / gapFade) * (1 - smooth((x - gapX1) / gapFade));
+    const a = 1 - inGap;
+    // Slightly brighten nearer the door so warm headlamp light picks up the pale sandy approach cleanly.
+    const doorNear = Math.exp(-(((x - 32360) / 340) ** 2));
+    const sTop = 0.72 + 0.22 * doorNear;
+    const sBot = 0.50 + 0.16 * doorNear;
+    positions.set([x, y - stripAbove, x, y + stripDepth], i * 4);
+    uvs.set([u, 0, u, 1], i * 4);
+    alphas.set([a, a], i * 2);
+    shades.set([sTop, sBot], i * 2);
+    if (i < spans) {
+      const top = i * 2;
+      indices.set([top, top + 2, top + 1, top + 2, top + 3, top + 1], i * 6);
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aUV: uvs,
+      aAlpha: alphas,
+      aShade: shades,
+    },
+    indexBuffer: indices,
+  });
+  const shader = createEdgeFadeShader(texture, x0, 290, x1, 36);
+  const mesh = new Mesh({ geometry, shader, label: 'sanctumApproachStrip' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
 /** Load a standalone Texture bypassing Assets.cache so unload/reload lifecycle stays deterministic. */
 async function fetchTexture(
   url: string,
@@ -1073,8 +1357,13 @@ export class BiomeGroundLoader {
       e.retryIn = RETRY_SECONDS;
       return;
     }
+    const ex = spec.extras;
+    const approachInfo = ex ? (mobileProfile ? ex.approachStripMobile : ex.approachStripDesktop) : null;
+    const overgrowthInfo = ex ? (mobileProfile ? ex.overgrowthMobile : ex.overgrowthDesktop) : null;
+    const approachUrl = approachInfo ? files[approachInfo.file] : undefined;
+    const overgrowthUrl = overgrowthInfo ? files[overgrowthInfo.file] : undefined;
 
-    const key = `${stripInfo.file}|${fillInfo.file}`;
+    const key = `${stripInfo.file}|${fillInfo.file}|${approachInfo?.file ?? ''}|${overgrowthInfo?.file ?? ''}`;
     let slot = this.shared.get(key);
     if (!slot) {
       slot = { textures: null, promise: null, refs: 0 };
@@ -1095,18 +1384,27 @@ export class BiomeGroundLoader {
     let promise = s.promise;
     if (!promise) {
       const useMips = !mobileProfile && this.mipmaps;
-      promise = Promise.all([
+      const loads: Promise<Texture | undefined>[] = [
         fetchTexture(stripUrl, stripInfo.width, stripInfo.height, { repeatU: true, repeatV: false, mipmaps: useMips }),
         fetchTexture(fillUrl, fillInfo.size, fillInfo.size, { repeatU: true, repeatV: true, mipmaps: useMips }),
-      ])
-        .then(([strip, fill]) => {
+        approachInfo && approachUrl
+          ? fetchTexture(approachUrl, approachInfo.width, approachInfo.height, { repeatU: true, repeatV: false, mipmaps: useMips })
+          : Promise.resolve(undefined),
+        overgrowthInfo && overgrowthUrl
+          ? fetchTexture(overgrowthUrl, overgrowthInfo.width, overgrowthInfo.height, { repeatU: false, repeatV: false, mipmaps: useMips })
+          : Promise.resolve(undefined),
+      ];
+      promise = Promise.all(loads)
+        .then(([strip, fill, approachStrip, overgrowthAtlas]) => {
           s.promise = null;
-          if (this.destroyed) {
-            strip.destroy(true);
-            fill.destroy(true);
+          if (this.destroyed || !strip || !fill) {
+            strip?.destroy(true);
+            fill?.destroy(true);
+            approachStrip?.destroy(true);
+            overgrowthAtlas?.destroy(true);
             throw new Error('loader destroyed');
           }
-          s.textures = { strip, fill };
+          s.textures = { strip, fill, approachStrip, overgrowthAtlas };
           return s.textures;
         })
         .catch((err) => {
@@ -1148,6 +1446,8 @@ export class BiomeGroundLoader {
         if (slot.refs === 0 && slot.textures) {
           slot.textures.strip.destroy(true);
           slot.textures.fill.destroy(true);
+          slot.textures.approachStrip?.destroy(true);
+          slot.textures.overgrowthAtlas?.destroy(true);
           slot.textures = null;
           this.shared.delete(key);
         }
@@ -1162,6 +1462,8 @@ export class BiomeGroundLoader {
       if (slot.textures) {
         slot.textures.strip.destroy(true);
         slot.textures.fill.destroy(true);
+        slot.textures.approachStrip?.destroy(true);
+        slot.textures.overgrowthAtlas?.destroy(true);
         slot.textures = null;
       }
     }

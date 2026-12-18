@@ -1,6 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import { mulberry32 } from '../rng';
-import { waterColor } from '../fx/shared';
+import { shallowNightTint, waterColor } from '../fx/shared';
 import { destroyTree } from './destroyTree';
 
 /**
@@ -128,7 +128,8 @@ export class Backdrop {
   }
 
   /** Camera centre in world units, zoom = CSS px per world unit. */
-  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number): void {
+  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, skyTime?: number): void {
+    const nt = skyTime !== undefined ? shallowNightTint(skyTime, camCY) : ([1, 1, 1] as const);
     for (const l of this.layers) {
       const p = l.parallax;
       const ox = (camCX * p) % PERIOD;
@@ -138,9 +139,9 @@ export class Backdrop {
       // Fog: the ridge takes the water colour at the depth we are looking at.
       const fog = waterColor(camCY + 80);
       const c: [number, number, number] = [
-        fog[0] + (ROCK[0] * (fog[2] * 2.2) - fog[0]) * l.strength,
-        fog[1] + (ROCK[1] * (fog[2] * 2.2) - fog[1]) * l.strength,
-        fog[2] + (ROCK[2] * (fog[2] * 2.2) - fog[2]) * l.strength,
+        (fog[0] + (ROCK[0] * (fog[2] * 2.2) - fog[0]) * l.strength) * nt[0],
+        (fog[1] + (ROCK[1] * (fog[2] * 2.2) - fog[1]) * l.strength) * nt[1],
+        (fog[2] + (ROCK[2] * (fog[2] * 2.2) - fog[2]) * l.strength) * nt[2],
       ];
       for (const g of l.strip.children) (g as Graphics).tint = toHex(c);
     }

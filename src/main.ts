@@ -5525,11 +5525,11 @@ async function boot(): Promise<void> {
     sea3d?.update(time + skyOffset, camX, camY, viewW, viewH, app.canvas.width, app.canvas.height);
     shafts3d?.update(time + skyOffset, camX, camY, viewW, viewH, fx.rays && !interior.active && !onEuropa ? 1 : 0);
     skyLife.update(dt, time + skyOffset, camX, camY, viewW, viewH, cssW, cssH);
-    backdrop.update(camCX, camCY, zoom, cssW, cssH);
-    const shallowsCover = shallowsBackdrop ? shallowsBackdrop.update(camCX, camCY, zoom, cssW, cssH) : 0;
+    backdrop.update(camCX, camCY, zoom, cssW, cssH, time + skyOffset);
+    const shallowsCover = shallowsBackdrop ? shallowsBackdrop.update(camCX, camCY, zoom, cssW, cssH, time + skyOffset) : 0;
     zoneBackdrop.view.visible = fx.zones;
     zoneBackdrop.view.alpha = preset.zoneAlpha;
-    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion) : 0;
+    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion, time + skyOffset) : 0;
     // Fade the repeating ridge and arch silhouettes out beneath the painted Shallows.
     backdrop.view.alpha = (1 - shallowsCover) * (1 - zoneCover * 0.58);
     // Where the 3D backdrop covers, the 2D layers behind the playfield step aside.
