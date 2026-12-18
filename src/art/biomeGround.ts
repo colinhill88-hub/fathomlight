@@ -1,6 +1,6 @@
 import { Geometry, ImageSource, Mesh, Shader, Texture } from 'pixi.js';
 import { mobileProfile } from '../presets';
-import { groundY, smooth, WORLD_H, WORLD_W, WORLD_X0 } from '../world/terrain';
+import { CAVE, caveSpan, groundY, LEDGE, smooth, WORLD_H, WORLD_W, WORLD_X0 } from '../world/terrain';
 
 /**
  * Reusable per-biome painted ground system (P12h pilot: Reef Top).
@@ -19,7 +19,7 @@ const files = import.meta.glob<string>('./ground/*.webp', {
   query: '?url&no-inline',
 });
 
-export type BiomeGroundId = 'basin' | 'reeftop' | 'meadow' | 'forest' | 'shelf';
+export type BiomeGroundId = 'basin' | 'grotto' | 'meadow' | 'cliff' | 'forest' | 'reeftop' | 'shelf';
 
 export interface BiomeGroundSpec {
   id: BiomeGroundId;
@@ -49,6 +49,9 @@ export interface BiomeGroundSpec {
   /** Optional horizontal vertex spacing for the strip and fill meshes (defaults: 10 and 16 wu). */
   stripStep?: number;
   fillStep?: number;
+  /** Optional multiplicative RGB tint for the fill or strip mesh (defaults to 0xffffff). */
+  fillTint?: number;
+  stripTint?: number;
   stripDesktop: { file: string; width: number; height: number };
   stripMobile: { file: string; width: number; height: number };
   fillDesktop: { file: string; size: number };
@@ -94,6 +97,32 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     fillMobile: { file: './ground/basin-fill-mobile.webp', size: 256 },
   },
   {
+    id: 'grotto',
+    fillX0: 4920,
+    fillX1: 6960,
+    fillFadeWest: 140,
+    fillFadeEast: 140,
+    // Run the weathered limestone crust along the drop-off slope and grotto floor, fading out cleanly
+    // before the steep 69-degree east grotto wall (6550..6850) so the vertical wall shows unsheared fill.
+    stripX0: 4960,
+    stripX1: 6620,
+    stripFadeWest: 110,
+    stripFadeEast: 75,
+    stripAbove: 18,
+    stripDepth: 102,
+    stripTileWidth: 1024,
+    fillTileSize: 512,
+    fillBottom: WORLD_H + 300,
+    fillTopInset: 8,
+    stripStep: 8,
+    fillStep: 8,
+    fillTint: 0xe6f0ef,
+    stripDesktop: { file: './ground/limestone-strip.webp', width: 1024, height: 128 },
+    stripMobile: { file: './ground/limestone-strip-mobile.webp', width: 512, height: 64 },
+    fillDesktop: { file: './ground/limestone-fill.webp', size: 512 },
+    fillMobile: { file: './ground/limestone-fill-mobile.webp', size: 256 },
+  },
+  {
     id: 'reeftop',
     fillX0: 14560,
     fillX1: 19480,
@@ -137,6 +166,32 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     stripMobile: { file: './ground/meadow-strip-mobile.webp', width: 512, height: 64 },
     fillDesktop: { file: './ground/meadow-fill.webp', size: 512 },
     fillMobile: { file: './ground/meadow-fill-mobile.webp', size: 256 },
+  },
+  {
+    id: 'cliff',
+    fillX0: 8280,
+    fillX1: 10060,
+    fillFadeWest: 110,
+    fillFadeEast: 150,
+    // Walkable weathered limestone cliff top only (8600..9650); both the steep west cliff face
+    // (8380..8610) and the 15 m east cliff drop (9600..10050) show unsheared layered limestone fill.
+    stripX0: 8600,
+    stripX1: 9650,
+    stripFadeWest: 55,
+    stripFadeEast: 65,
+    stripAbove: 18,
+    stripDepth: 96,
+    stripTileWidth: 1024,
+    fillTileSize: 512,
+    fillBottom: WORLD_H + 300,
+    fillTopInset: 8,
+    stripStep: 8,
+    fillStep: 8,
+    fillTint: 0xd0dede,
+    stripDesktop: { file: './ground/limestone-strip.webp', width: 1024, height: 128 },
+    stripMobile: { file: './ground/limestone-strip-mobile.webp', width: 512, height: 64 },
+    fillDesktop: { file: './ground/limestone-fill.webp', size: 512 },
+    fillMobile: { file: './ground/limestone-fill-mobile.webp', size: 256 },
   },
   {
     id: 'forest',
@@ -199,6 +254,7 @@ precision highp float;
 in vec2 aPosition;
 in vec2 aUV;
 in float aAlpha;
+in float aShade;
 
 uniform mat3 uProjectionMatrix;
 uniform mat3 uWorldTransformMatrix;
@@ -207,11 +263,13 @@ uniform mat3 uTransformMatrix;
 out vec2 vUV;
 out float vWorldX;
 out float vAlpha;
+out float vShade;
 
 void main() {
   vUV = aUV;
   vWorldX = aPosition.x;
   vAlpha = aAlpha;
+  vShade = aShade;
   vec3 pos = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0);
   gl_Position = vec4(pos.xy, 0.0, 1.0);
 }
@@ -223,6 +281,7 @@ precision highp float;
 in vec2 vUV;
 in float vWorldX;
 in float vAlpha;
+in float vShade;
 
 uniform sampler2D uTexture;
 uniform vec4 uColor;
@@ -235,7 +294,7 @@ void main() {
   float e = 1.0 - smoothstep(uEdge.z - max(1.0, uEdge.w), uEdge.z, vWorldX);
   float edge = w * e * vAlpha;
   vec4 tex = texture(uTexture, vUV);
-  finalColor = tex * uColor * edge;
+  finalColor = vec4(tex.rgb * uColor.rgb * vShade, tex.a * uColor.a) * edge;
 }
 `;
 
@@ -273,6 +332,8 @@ export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture):
   const positions = new Float32Array((spans + 1) * 4);
   const uvs = new Float32Array((spans + 1) * 4);
   const alphas = new Float32Array((spans + 1) * 2);
+  const shades = new Float32Array((spans + 1) * 2);
+  shades.fill(1);
   const indices = new Uint32Array(spans * 6);
 
   for (let i = 0; i <= spans; i++) {
@@ -294,11 +355,13 @@ export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture):
       aPosition: positions,
       aUV: uvs,
       aAlpha: alphas,
+      aShade: shades,
     },
     indexBuffer: indices,
   });
   const shader = createEdgeFadeShader(texture, spec.stripX0, spec.stripFadeWest, spec.stripX1, spec.stripFadeEast);
   const mesh = new Mesh({ geometry, shader, label: `biomeGroundStrip:${spec.id}` });
+  if (spec.stripTint !== undefined) mesh.tint = spec.stripTint;
   mesh.once('destroyed', () => geometry.destroy(true));
   return mesh;
 }
@@ -311,6 +374,8 @@ export function createBiomeGroundFill(spec: BiomeGroundSpec, texture: Texture): 
   const positions = new Float32Array((spans + 1) * 4);
   const uvs = new Float32Array((spans + 1) * 4);
   const alphas = new Float32Array((spans + 1) * 2);
+  const shades = new Float32Array((spans + 1) * 2);
+  shades.fill(1);
   const indices = new Uint32Array(spans * 6);
   const tile = spec.fillTileSize;
 
@@ -339,11 +404,221 @@ export function createBiomeGroundFill(spec: BiomeGroundSpec, texture: Texture): 
       aPosition: positions,
       aUV: uvs,
       aAlpha: alphas,
+      aShade: shades,
     },
     indexBuffer: indices,
   });
   const shader = createEdgeFadeShader(texture, spec.fillX0, spec.fillFadeWest, spec.fillX1, spec.fillFadeEast);
   const mesh = new Mesh({ geometry, shader, label: `biomeGroundFill:${spec.id}` });
+  if (spec.fillTint !== undefined) mesh.tint = spec.fillTint;
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/**
+ * Build the painted limestone body Mesh for the Grotto LEDGE overhang (1 draw call),
+ * matching the exact collision polygon in `LEDGE` with a naturally darkened underside
+ * and smooth feather into the east grotto wall.
+ */
+export function createLedgeFillMesh(texture: Texture): Mesh<Geometry, Shader> {
+  // LEDGE stores top points left->right (X0..X1, step 40), then bottom points right->left, then 3 west nose points.
+  const topPts: [number, number][] = [];
+  let idx = 0;
+  for (; idx < LEDGE.length; idx++) {
+    if (idx > 0 && LEDGE[idx][0] < LEDGE[idx - 1][0]) break;
+    topPts.push(LEDGE[idx]);
+  }
+  const botPts: [number, number][] = [];
+  for (; idx < LEDGE.length - 3; idx++) botPts.push(LEDGE[idx]);
+  botPts.reverse();
+  const nosePts = LEDGE.slice(-3); // [X0-25, 668], [X0-38, 642], [X0-28, 616]
+  const cols = Math.min(topPts.length, botPts.length);
+  const tile = 512;
+
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const alpha: number[] = [];
+  const shade: number[] = [];
+  const indices: number[] = [];
+  const pushV = (x: number, y: number, a: number, s: number): number => {
+    const id = pos.length / 2;
+    pos.push(x, y);
+    uv.push(x / tile, y / tile);
+    alpha.push(a);
+    shade.push(s);
+    return id;
+  };
+
+  // Main ribbon: 3 rows per column (top, mid, underside) so the overhang darkens smoothly underneath.
+  const baseIdx: number[] = [];
+  for (let i = 0; i < cols; i++) {
+    const [tx, ty] = topPts[i];
+    const [bx, by] = botPts[i];
+    const mx = (tx + bx) * 0.5;
+    const my = (ty + by) * 0.5;
+    const v0 = pushV(tx, ty + 4, 1, 0.98);
+    pushV(mx, my, 1, 0.86);
+    pushV(bx, by, 1, 0.56);
+    baseIdx.push(v0);
+  }
+  for (let i = 0; i < cols - 1; i++) {
+    const a = baseIdx[i];
+    const b = baseIdx[i + 1];
+    indices.push(a, b, a + 1, b, b + 1, a + 1);
+    indices.push(a + 1, b + 1, a + 2, b + 1, b + 2, a + 2);
+  }
+  // Rounded west nose fan connected to the first column.
+  const cTop = baseIdx[0];
+  const cMid = baseIdx[0] + 1;
+  const cBot = baseIdx[0] + 2;
+  const nBot = pushV(nosePts[0][0], nosePts[0][1], 1, 0.62);
+  const nTip = pushV(nosePts[1][0], nosePts[1][1], 1, 0.78);
+  const nTop = pushV(nosePts[2][0], nosePts[2][1], 1, 0.94);
+  indices.push(cMid, cBot, nBot, cMid, nBot, nTip, cMid, nTip, nTop, cMid, nTop, cTop);
+
+  const x0 = nosePts[1][0] - 4;
+  const x1 = topPts[cols - 1][0];
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: new Float32Array(pos),
+      aUV: new Float32Array(uv),
+      aAlpha: new Float32Array(alpha),
+      aShade: new Float32Array(shade),
+    },
+    indexBuffer: new Uint32Array(indices),
+  });
+  const shader = createEdgeFadeShader(texture, x0, 1, x1, 55);
+  const mesh = new Mesh({ geometry, shader, label: 'biomeGroundFill:ledge' });
+  mesh.tint = 0xe6f0ef;
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/**
+ * Build a weathered limestone top strip along the upper edge of the Grotto LEDGE overhang (1 draw call).
+ */
+export function createLedgeStripMesh(texture: Texture): Mesh<Geometry, Shader> {
+  const topPts: [number, number][] = [];
+  for (let i = 0; i < LEDGE.length; i++) {
+    if (i > 0 && LEDGE[i][0] < LEDGE[i - 1][0]) break;
+    topPts.push(LEDGE[i]);
+  }
+  const x0 = topPts[0][0];
+  const x1 = topPts[topPts.length - 1][0] - 16;
+  const step = 10;
+  const spans = Math.ceil((x1 - x0) / step);
+  const sampleTop = (x: number): number => {
+    for (let i = 0; i < topPts.length - 1; i++) {
+      const [ax, ay] = topPts[i];
+      const [bx, by] = topPts[i + 1];
+      if (x <= bx || i === topPts.length - 2) {
+        return ay + ((by - ay) * (x - ax)) / Math.max(1, bx - ax);
+      }
+    }
+    return topPts[0][1];
+  };
+  const positions = new Float32Array((spans + 1) * 4);
+  const uvs = new Float32Array((spans + 1) * 4);
+  const alphas = new Float32Array((spans + 1) * 2);
+  const shades = new Float32Array((spans + 1) * 2);
+  shades.fill(0.95);
+  const indices = new Uint32Array(spans * 6);
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const y = sampleTop(x);
+    const u = (x - x0 + 340) / 1024;
+    positions.set([x, y - 14, x, y + 54], i * 4);
+    uvs.set([u, 0, u, 1], i * 4);
+    alphas.set([1, 1], i * 2);
+    if (i < spans) {
+      const top = i * 2;
+      indices.set([top, top + 2, top + 1, top + 2, top + 3, top + 1], i * 6);
+    }
+  }
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aUV: uvs,
+      aAlpha: alphas,
+      aShade: shades,
+    },
+    indexBuffer: indices,
+  });
+  const shader = createEdgeFadeShader(texture, x0, 48, x1, 65);
+  const mesh = new Mesh({ geometry, shader, label: 'biomeGroundStrip:ledge' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/**
+ * Build the recessed, darker limestone cave-tunnel Mesh for the East Cliff tunnel (1 draw call),
+ * replacing procedural oval dabs and the dotted pebble floor strip with tiled limestone strata
+ * darkened along ceiling and floor crevices so the tunnel reads under the dive light and stays dark without it.
+ */
+export function createCaveTunnelMesh(texture: Texture): Mesh<Geometry, Shader> {
+  const x0 = CAVE.x0 - 40;
+  const x1 = CAVE.x1;
+  const step = 10;
+  const spans = Math.ceil((x1 - x0) / step);
+  const rows = 4;
+  const tile = 440;
+  const positions = new Float32Array((spans + 1) * rows * 2);
+  const uvs = new Float32Array((spans + 1) * rows * 2);
+  const alphas = new Float32Array((spans + 1) * rows);
+  const shades = new Float32Array((spans + 1) * rows);
+  const indices = new Uint32Array(spans * (rows - 1) * 6);
+
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const [ct, cb] = caveSpan(x);
+    const topY = Math.max(ct, gy(x));
+    const botY = Math.max(topY + 2, cb);
+    const h = botY - topY;
+    const ys = [
+      topY - 1,
+      topY + Math.min(26, h * 0.28),
+      botY - Math.min(24, h * 0.26),
+      botY + 2,
+    ];
+    // Darker recessed limestone interior with deeper crevice AO at ceiling & floor lips.
+    const sh = [0.24, 0.56, 0.52, 0.22];
+    const u = (x + 170) / tile;
+    for (let r = 0; r < rows; r++) {
+      const vi = i * rows + r;
+      positions[vi * 2] = x;
+      positions[vi * 2 + 1] = ys[r];
+      uvs[vi * 2] = u;
+      uvs[vi * 2 + 1] = (ys[r] + 110) / tile;
+      alphas[vi] = 1;
+      shades[vi] = sh[r];
+    }
+    if (i < spans) {
+      let ptr = i * (rows - 1) * 6;
+      for (let r = 0; r < rows - 1; r++) {
+        const a = i * rows + r;
+        const b = (i + 1) * rows + r;
+        indices[ptr++] = a;
+        indices[ptr++] = b;
+        indices[ptr++] = a + 1;
+        indices[ptr++] = b;
+        indices[ptr++] = b + 1;
+        indices[ptr++] = a + 1;
+      }
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aUV: uvs,
+      aAlpha: alphas,
+      aShade: shades,
+    },
+    indexBuffer: indices,
+  });
+  const shader = createEdgeFadeShader(texture, x0, 160, x1, 140);
+  const mesh = new Mesh({ geometry, shader, label: 'biomeGroundCave:cliff' });
+  mesh.tint = 0xbfd0d2;
   mesh.once('destroyed', () => geometry.destroy(true));
   return mesh;
 }
@@ -382,10 +657,17 @@ async function fetchTexture(
 
 interface BiomeEntry {
   spec: BiomeGroundSpec;
+  cacheKey: string | null;
   textures: BiomeGroundTextures | null;
   loading: boolean;
   idle: number;
   retryIn: number;
+}
+
+interface SharedTextureSlot {
+  textures: BiomeGroundTextures | null;
+  promise: Promise<BiomeGroundTextures> | null;
+  refs: number;
 }
 
 const LOAD_MARGIN = 2600;
@@ -395,10 +677,12 @@ const RETRY_SECONDS = 30;
 
 /**
  * Loads per-biome ground textures on demand when the camera approaches and releases them
- * after the player has been far away, keeping phone GPU memory bounded.
+ * after the player has been far away, keeping phone GPU memory bounded. Adjacent biomes
+ * that share an art set (e.g. Grotto & East Cliff limestone) reuse one ref-counted GPU pair.
  */
 export class BiomeGroundLoader {
   private readonly entries: BiomeEntry[];
+  private readonly shared = new Map<string, SharedTextureSlot>();
   private destroyed = false;
 
   constructor(
@@ -409,6 +693,7 @@ export class BiomeGroundLoader {
   ) {
     this.entries = BIOME_GROUNDS.map((spec) => ({
       spec,
+      cacheKey: null,
       textures: null,
       loading: false,
       idle: 0,
@@ -457,25 +742,61 @@ export class BiomeGroundLoader {
       return;
     }
 
+    const key = `${stripInfo.file}|${fillInfo.file}`;
+    let slot = this.shared.get(key);
+    if (!slot) {
+      slot = { textures: null, promise: null, refs: 0 };
+      this.shared.set(key, slot);
+    }
+
+    if (slot.textures) {
+      slot.refs++;
+      e.cacheKey = key;
+      e.textures = slot.textures;
+      e.idle = 0;
+      this.onReady(spec.id, e.textures);
+      return;
+    }
+
     e.loading = true;
-    const useMips = !mobileProfile && this.mipmaps;
-    Promise.all([
-      fetchTexture(stripUrl, stripInfo.width, stripInfo.height, { repeatU: true, repeatV: false, mipmaps: useMips }),
-      fetchTexture(fillUrl, fillInfo.size, fillInfo.size, { repeatU: true, repeatV: true, mipmaps: useMips }),
-    ])
-      .then(([strip, fill]) => {
+    const s = slot;
+    let promise = s.promise;
+    if (!promise) {
+      const useMips = !mobileProfile && this.mipmaps;
+      promise = Promise.all([
+        fetchTexture(stripUrl, stripInfo.width, stripInfo.height, { repeatU: true, repeatV: false, mipmaps: useMips }),
+        fetchTexture(fillUrl, fillInfo.size, fillInfo.size, { repeatU: true, repeatV: true, mipmaps: useMips }),
+      ])
+        .then(([strip, fill]) => {
+          s.promise = null;
+          if (this.destroyed) {
+            strip.destroy(true);
+            fill.destroy(true);
+            throw new Error('loader destroyed');
+          }
+          s.textures = { strip, fill };
+          return s.textures;
+        })
+        .catch((err) => {
+          s.promise = null;
+          throw err;
+        });
+      s.promise = promise;
+    }
+
+    promise
+      .then((textures) => {
         e.loading = false;
-        if (this.destroyed) {
-          strip.destroy(true);
-          fill.destroy(true);
-          return;
-        }
-        e.textures = { strip, fill };
+        if (this.destroyed || !s.textures) return;
+        s.refs++;
+        e.cacheKey = key;
+        e.textures = textures;
         e.idle = 0;
-        this.onReady(spec.id, e.textures);
+        this.onReady(spec.id, textures);
       })
       .catch((error) => {
         e.loading = false;
+        if (this.destroyed) return;
         e.retryIn = RETRY_SECONDS;
         console.warn(`Biome ground artwork (${spec.id}) could not be loaded. Using procedural terrain.`, error);
       });
@@ -484,14 +805,34 @@ export class BiomeGroundLoader {
   private releaseEntry(e: BiomeEntry): void {
     if (!e.textures) return;
     this.onRelease(e.spec.id);
-    e.textures.strip.destroy(true);
-    e.textures.fill.destroy(true);
+    const key = e.cacheKey;
     e.textures = null;
+    e.cacheKey = null;
     e.idle = 0;
+    if (key) {
+      const slot = this.shared.get(key);
+      if (slot) {
+        slot.refs = Math.max(0, slot.refs - 1);
+        if (slot.refs === 0 && slot.textures) {
+          slot.textures.strip.destroy(true);
+          slot.textures.fill.destroy(true);
+          slot.textures = null;
+          this.shared.delete(key);
+        }
+      }
+    }
   }
 
   destroy(): void {
     this.destroyed = true;
     for (const e of this.entries) this.releaseEntry(e);
+    for (const slot of this.shared.values()) {
+      if (slot.textures) {
+        slot.textures.strip.destroy(true);
+        slot.textures.fill.destroy(true);
+        slot.textures = null;
+      }
+    }
+    this.shared.clear();
   }
 }
