@@ -57,6 +57,7 @@ ${GLSL_SURFACE_MOTION}
 uniform vec4 uWaterLocal[${MAX_WAKES}];
 uniform vec4 uHeroPos; // x, y, clarityRadius, enabled (keeps Kestrel razor-sharp while water refracts around him)
 uniform vec2 uWaterFlow;
+uniform vec2 uSwimAxis;
 
 bool inDryPocket(vec2 wp) {
   ${AIR_POCKETS.map(({ shape: s, waterY }) => `
@@ -163,6 +164,18 @@ void main() {
       vec2 off = wp - wl.xy;
       float r = dot(off, off) / max(1.0, wl.w * wl.w);
       if (r < 1.0) {
+        // Bend scenery around the swimmer, leaving the helmet and suit undistorted.
+        if (wi == 0 && dot(uSwimAxis, uSwimAxis) > 0.5) {
+          vec2 side = vec2(-uSwimAxis.y, uSwimAxis.x);
+          float along = dot(off, uSwimAxis);
+          float across = dot(off, side);
+          float clearBody = smoothstep(16.0, 34.0, abs(across) + max(abs(along) - 32.0, 0.0));
+          float shoulder = across * 0.035 * (1.0 - smoothstep(30.0, 65.0, abs(across)));
+          float bow = smoothstep(32.0, 74.0, along);
+          float wash = smoothstep(26.0, 82.0, -along) * sin(across * 0.12 + along * 0.07 + uTime * 5.0);
+          wob -= (side * (shoulder + wash) + uSwimAxis * bow) * clearBody * (1.0 - r) * wl.z;
+          continue;
+        }
         float k = (1.0 - r) * (1.0 - r) * wl.z * 2.2;
         wob += vec2(
           sin(off.y * 0.095 - uTime * 4.2 + float(wi) * 1.7) + 0.45 * cos(off.x * 0.075 + uTime * 3.4),
@@ -346,13 +359,24 @@ export class Lighting {
     uDetail: Float32Array;
     uWaterLocal: Float32Array;
     uHeroPos: Float32Array;
+    uSwimAxis: Float32Array;
     uWaterFlow: Float32Array;
   };
   private readonly shader: Shader;
   setWaterLocal(x: number, y: number, strength: number, radius: number, slot = 0): void {
     const i = Math.max(0, Math.min(MAX_WAKES - 1, slot)) * 4;
+    if (i === 0) this.u.uSwimAxis.fill(0);
     const data = this.u.uWaterLocal;
     data[i] = x; data[i + 1] = y; data[i + 2] = strength; data[i + 3] = radius;
+  }
+
+  setSwimmerFlow(x: number, y: number, vx: number, vy: number): void {
+    const speed = Math.hypot(vx, vy);
+    this.setWaterLocal(x, y, Math.min(1.28, Math.max(0, speed - 35) / 315), 124);
+    if (speed > 35) {
+      this.u.uSwimAxis[0] = vx / speed;
+      this.u.uSwimAxis[1] = vy / speed;
+    }
   }
 
   setHeroClarity(x: number, y: number, radius: number, enabled: boolean): void {
@@ -398,6 +422,7 @@ export class Lighting {
           uImpacts: { value: surface?.data ?? new Float32Array(16), type: 'vec4<f32>', size: 4 },
           uWaterLocal: { value: new Float32Array(4 * MAX_WAKES), type: 'vec4<f32>', size: MAX_WAKES },
           uHeroPos: { value: new Float32Array(4), type: 'vec4<f32>' },
+          uSwimAxis: { value: new Float32Array(2), type: 'vec2<f32>' },
           uWaterFlow: { value: new Float32Array(2), type: 'vec2<f32>' },
         },
         uScene: scene.source,

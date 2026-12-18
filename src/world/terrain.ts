@@ -638,10 +638,37 @@ export const TR_SPIDERS = [
   { x0: 30700, x1: 30950 },
 ];
 
+/**
+ * Kelp Forest floor contour (P12l, x ≈ 10050..14800): cobbled floor with gentle swells (±15–28 wu),
+ * sculpted holdfast boulder humps, and shallow gullies while preserving the three existing rock
+ * bumps (11150, 12850, 13850), the FOREST_KELP_WALL / FOREST_HOLLOW mouth (10285..10435), and
+ * both the west cliff and east wall / Kelp Caves transitions.
+ */
 function forestFloor(x: number): number {
   let y = 1290 + Math.sin(x * 0.0017) * 28 + Math.sin(x * 0.0041 + 1) * 14;
   y -= bump(x, 11150, 260, 80) + bump(x, 12850, 220, 110) + bump(x, 13850, 200, 60);
-  return y;
+  const env = smooth((x - 10060) / 180) * (1 - smooth((x - 14560) / 220));
+  if (env <= 0) return y;
+  // Keep FOREST_HOLLOW's mouth & cuttable kelp wall (10285..10435) locked to the seabed lip,
+  // and keep the 12850 central outcrop matched tightly to its painted silhouette.
+  const hollowMask = 1 - smooth((x - 10200) / 90) * (1 - smooth((x - 10430) / 90));
+  const outcropMask = 1 - 0.85 * smooth((x - 12500) / 100) * (1 - smooth((x - 13100) / 100));
+  let delta =
+    Math.sin((x - 10200) * 0.0028) * 18 +
+    Math.sin((x - 10200) * 0.0069 + 0.7) * 10;
+  // Holdfast boulder humps between the three main outcrops.
+  delta -=
+    bump(x, 10680, 115, 42) +
+    bump(x, 11780, 135, 50) +
+    bump(x, 12360, 120, 40) +
+    bump(x, 14340, 130, 46);
+  // Shallow cobbled gullies.
+  delta +=
+    bump(x, 11460, 150, 28) +
+    bump(x, 12080, 155, 30) +
+    bump(x, 13380, 160, 32) +
+    bump(x, 14120, 135, 24);
+  return y + delta * env * hollowMask * outcropMask;
 }
 
 /**

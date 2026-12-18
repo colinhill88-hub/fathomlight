@@ -25,7 +25,7 @@ import { WaterWake } from './fx/waterWake';
 import { Backdrop } from './scene/backdrop';
 import { MarineSnow, SnowLight } from './scene/particles';
 import { ZoneBackdrop } from './scene/zonebackdrop';
-import { loadShallowsArt, loadShallowsFrontKelp, loadShallowsKelp, loadShallowsSeabed, ShallowsBackdrop } from './art/shallows';
+import { loadShallowsArt, loadShallowsKelp, loadShallowsSeabed, ShallowsBackdrop } from './art/shallows';
 import { BiomeGroundLoader } from './art/biomeGround';
 import { Backdrop3D } from './scene/backdrop3d';
 import { Terrain3D } from './scene/terrain3d';
@@ -428,7 +428,7 @@ async function boot(): Promise<void> {
   const waterExp = urlq.get('waterExp') !== 'off';
   const motion = urlq.get('water') === 'original' ? undefined : new WaterMotion();
   const surfaceMotion = motion ? new SurfaceMotion() : undefined;
-  const wake = motion ? new WaterWake(motion) : undefined;
+  const wake = motion ? new WaterWake(motion, mobileProfile) : undefined;
   const cameraFlow = { x: 0, y: 0, silt: 0, energy: 0 };
   // Dec 4, 2026 prototype: a 3D-looking sea surface (?water3d=off for the flat one).
   const water3d = waterExp && urlq.get('water3d') !== 'off';
@@ -437,7 +437,7 @@ async function boot(): Promise<void> {
   // Depth underwater (Dec 4, 2026): light shafts as volumes, in perspective and parallax.
   const shafts3d = water3d && surfaceMotion ? new Shafts3D(mask, surfaceMotion) : null;
   const backdrop = new Backdrop();
-  // G3: a soft blur for the near foreground kelp (Ultra), plus subtle distant backdrop DoF when waterExp is active.
+  // G3: a soft blur for the near foreground silhouettes (Ultra), plus subtle distant backdrop DoF when waterExp is active.
   const dofBlur = new BlurFilter({ strength: 2, quality: 2 });
   const bgDofBlur = new BlurFilter({ strength: 1.15, quality: 2 });
   let prevDroneX = 0;
@@ -491,7 +491,6 @@ async function boot(): Promise<void> {
   const compact = redesigned && urlq.get('character') !== 'phase9';
   // art=procedural still switches the whole Shallows pilot back to procedural art.
   const useShallowsArt = visualMode('art', 'shallows');
-  const frontKelpLoad = useShallowsArt && visualMode('kelp') ? loadShallowsFrontKelp() : Promise.resolve(null);
   const [shallowsArt, shallowsSeabed, shallowsKelp, paintedFace, paintedSuit, forestMidground, forestOutcrop, shelfMidground, worldArt, tankArt] = await Promise.all([
     useShallowsArt ? loadShallowsArt(fidelity) : null,
     useShallowsArt && visualMode('terrain') ? loadShallowsSeabed() : null,
@@ -509,7 +508,6 @@ async function boot(): Promise<void> {
   // Painted rooms load when Kestrel comes near them, not at boot (interior/roomArt.ts).
   if (useShallowsArt && visualMode('worldArt') && modularHousing)
     roomArt.enableRoomArt({ small: mobileProfile, upload: (t) => app.renderer.texture.initSource(t.source) });
-  const frontKelp = (await frontKelpLoad) ?? undefined;
   const zoneBackdrop = new ZoneBackdrop(forestMidground, shelfMidground, worldArt, !!shallowsArt);
   zoneBackdrop.build();
   const shallowsBackdrop = shallowsArt ? new ShallowsBackdrop(shallowsArt) : null;
@@ -517,7 +515,7 @@ async function boot(): Promise<void> {
   // Earth uses painted scenery by default. Keep bases, actors and Europa independent.
   const fullScenery = ['on', '1'].includes(urlq.get('scenery3d') ?? '');
   const backdrop3d = fullScenery || !shallowsArt ? Backdrop3D.create() : null;
-  let scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases, frontKelp);
+  let scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases);
   const biomeGrounds = new BiomeGroundLoader(
     useShallowsArt && visualMode('terrain'),
     fidelity,
@@ -1633,10 +1631,12 @@ async function boot(): Promise<void> {
     },
   };
   for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) FIND_INFO[k].y = caveFloor(KC_FINDS[k].x, KC_FINDS[k].from) - 24;
-  // P12h/P12i/P12j: keep relays and dropped bags on reshaped biome ground seated on the new contour.
+  // P12h/P12i/P12j/P12l: keep relays and dropped bags on reshaped biome ground seated on the new contour
+  // (excluding deep caves and the Kelp Forest hollow below the seabed).
   const onReshapedGround = (x: number, y: number): boolean =>
     (x >= 14750 && x <= 19350 && y < 600) ||
     (x >= 6850 && x <= 8400) ||
+    (x >= 10020 && x <= 14820 && !(x > 10180 && x < 10540 && y > 1320)) ||
     (x >= 19820 && x <= 25520);
   for (const r of save.relays) {
     if (onReshapedGround(r.x, r.y)) r.y = Math.round(groundY(r.x));
@@ -1705,7 +1705,7 @@ async function boot(): Promise<void> {
     // Lift the diver and the sub out if they were saved where the rock is now.
     for (let k = 0; k < 60 && isSolid(diver.x, diver.y); k++) diver.y -= 12;
     for (let k = 0; k < 60 && (isSolid(sub.x, sub.y) || isSolid(sub.x, sub.y + 40)); k++) sub.y -= 12;
-    // P12h/P12i/P12j: ensure full body clearance above reshaped biome contours on load (strictly above caves/chambers).
+    // P12h/P12i/P12j/P12l: ensure full body clearance above reshaped biome contours on load (strictly above caves/chambers/hollows).
     if (onReshapedGround(diver.x, diver.y)) {
       const safeY = Math.max(40, groundY(diver.x) - 36);
       if (diver.y > safeY) diver.y = safeY;
@@ -2272,7 +2272,7 @@ async function boot(): Promise<void> {
     if (builtDetail !== preset.detail) {
       if (terrain3d) scenery.view.removeChild(terrain3d.view);
       destroyTree(scenery.view);
-      scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases, frontKelp);
+      scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases);
       biomeGrounds.syncLoaded();
       if (terrain3d) scenery.useTerrain3d(terrain3d.view);
       builtDetail = preset.detail;
@@ -5354,6 +5354,7 @@ async function boot(): Promise<void> {
       lighting.setWaterFlow(flow.x, flow.y);
       const plume = ventLensAt(camCX, camCY);
       if (plume) lighting.setWaterLocal(plume.x, plume.y - 114, 2.6, 185, 0);
+      else if (active && !aboard && redesigned) lighting.setSwimmerFlow(source.x, source.y, source.vx, source.vy);
       else lighting.setWaterLocal(source.x - source.vx * 0.24, source.y - source.vy * 0.24, active ? Math.min(0.79, Math.hypot(source.vx, source.vy) / 370) : 0, 108, 0);
       if (waterExp) {
         // Slot 1: KS-1 thruster refraction when outside piloting Kestrel (or Kestrel when aboard).
@@ -5437,19 +5438,13 @@ async function boot(): Promise<void> {
     // The 3D terrain, drawn for exactly this camera (shake included) before the lighting reads it.
     if (terrain3d && !onEuropa && !interior.active) terrain3d.update(time, camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
     if (!onEuropa && !interior.active) baseView.render3d(camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
-    // Layer 4 Near Foreground (1.38x camera speed): dark kelp, coral silhouettes & foreground rocks sweep past closer to the lens.
+    // Layer 4 Near Foreground (1.38x camera speed): coral silhouettes & foreground rocks sweep past closer to the lens.
     const fz = zoom * 1.28;
     frontCam.scale.set(fz);
     frontCam.position.set(cssW / 2 - camCX * 1.38 * fz + FRONT_REF * 0.15 * fz, cssH / 2 - camCY * 1.08 * fz + 44 * zoom);
-    // Near kelp thins where it would cover Kestrel, and the near boulders never show their undersides.
-    const focus = aboard ? sub : diver;
-    scenery.updateFront(
-      ((focus.x - camX) * zoom - frontCam.position.x) / fz,
-      ((focus.y - camY) * zoom - frontCam.position.y) / fz,
-      (cssH - frontCam.position.y) / fz,
-      dt,
-    );
-    // Far out in build mode the near kelp would fill the screen: fade it away.
+    // Keep the near boulders' flat undersides tucked below the frame (P10f).
+    scenery.updateFront((cssH - frontCam.position.y) / fz);
+    // Far out in build mode the near foreground would fill the screen: fade it away.
     frontCam.alpha = Math.max(0, Math.min(1, (1300 - viewH) / 400));
 
     // The sub: visible once started; its frame, dents, lights and grabber.
@@ -5576,7 +5571,7 @@ async function boot(): Promise<void> {
     }
     frontCam.visible = frontCam.alpha > 0.01;
     water.setShimmer(fx.shimmer ? preset.shimmer : 0);
-    // Near foreground kelp goes soft (Ultra); subtle distant backdrop DoF when underwater with waterExp.
+    // Near foreground silhouettes go soft (Ultra); subtle distant backdrop DoF when underwater with waterExp.
     dofBlur.strength = preset.dof * zoom;
     frontCam.filters = fx.dof && preset.dof > 0 && frontCam.alpha > 0.03 ? [dofBlur] : null;
     const bgDofAmt = waterExp && fx.dof && preset.dof > 0 ? Math.max(0, Math.min(1, (camCY - 80) / 220)) : 0;

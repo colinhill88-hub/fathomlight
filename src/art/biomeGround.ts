@@ -19,7 +19,7 @@ const files = import.meta.glob<string>('./ground/*.webp', {
   query: '?url&no-inline',
 });
 
-export type BiomeGroundId = 'basin' | 'reeftop' | 'meadow' | 'shelf';
+export type BiomeGroundId = 'basin' | 'reeftop' | 'meadow' | 'forest' | 'shelf';
 
 export interface BiomeGroundSpec {
   id: BiomeGroundId;
@@ -137,6 +137,31 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     stripMobile: { file: './ground/meadow-strip-mobile.webp', width: 512, height: 64 },
     fillDesktop: { file: './ground/meadow-fill.webp', size: 512 },
     fillMobile: { file: './ground/meadow-fill-mobile.webp', size: 256 },
+  },
+  {
+    id: 'forest',
+    fillX0: 9760,
+    fillX1: 14960,
+    fillFadeWest: 160,
+    fillFadeEast: 120,
+    stripX0: 9940,
+    stripX1: 14790,
+    stripFadeWest: 130,
+    stripFadeEast: 150,
+    // Keep the Forest Hollow shaft mouth & cuttable kelp wall (10285..10435) completely clear of the ground strip.
+    stripGaps: [{ x0: 10290, x1: 10430, fade: 30 }],
+    stripAbove: 34,
+    stripDepth: 106,
+    stripTileWidth: 1024,
+    fillTileSize: 512,
+    fillBottom: WORLD_H + 300,
+    fillTopInset: 8,
+    stripStep: 8,
+    fillStep: 10,
+    stripDesktop: { file: './ground/forest-strip.webp', width: 1024, height: 128 },
+    stripMobile: { file: './ground/forest-strip-mobile.webp', width: 512, height: 64 },
+    fillDesktop: { file: './ground/forest-fill.webp', size: 512 },
+    fillMobile: { file: './ground/forest-fill-mobile.webp', size: 256 },
   },
   {
     id: 'shelf',
