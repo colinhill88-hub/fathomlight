@@ -1,6 +1,6 @@
 import { Container, Graphics, Rectangle, Sprite, Texture, type TextureSource } from 'pixi.js';
 import type { Light } from '../fx/lighting';
-import { softGlowFill } from '../fx/softGlow';
+import { softGlowSprite } from '../fx/softGlow';
 import { mobileProfile } from '../presets';
 import { mulberry32 } from '../rng';
 import { isSolid } from '../world/terrain';
@@ -315,11 +315,115 @@ function buildFangfishFallback(): { fallback: Container; tail: Container } | nul
   return { fallback, tail };
 }
 
+interface JellySheet {
+  bell: Texture;
+  tentacles: Texture[];
+  bellW: number;
+  bellH: number;
+  tentW: number;
+  tentH: number;
+}
+
+let jellySheetCache: JellySheet | null = null;
+
+/**
+ * Lazily baked 2D sprite sheet for ambient Moon Jelly schools.
+ * Packs the translucent dome bell and 8 sinusoidal tentacle-wave frames onto
+ * one TextureSource so every visible jelly batches into a single Pixi draw call.
+ */
+function getJellyArt(): JellySheet | null {
+  if (jellySheetCache) return jellySheetCache;
+  if (typeof document === 'undefined') return null;
+  const s = 3; // 3x supersampled for delicate 0.7..0.9px bell rim & wispy tentacles
+  const bellW = 22;
+  const bellH = 14;
+  const tentW = 20;
+  const tentH = 20;
+  const tentFrames = 8;
+  const cellW = Math.max(bellW, tentW) * s;
+  const cellH = Math.max(bellH, tentH) * s;
+  const c = document.createElement('canvas');
+  c.width = cellW * (1 + tentFrames);
+  c.height = cellH;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  // --- Cell 0: translucent dome bell + glowing clover core (origin at (11, 8.5) in world units) ---
+  ctx.save();
+  ctx.scale(s, s);
+  ctx.translate(11, 8.5);
+  ctx.beginPath();
+  for (let i = 0; i <= 20; i++) {
+    const a = Math.PI + (i / 20) * Math.PI;
+    const px = Math.cos(a) * 8.5;
+    const py = 1 + Math.sin(a) * 6.5;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.lineTo(4.5, 2.2);
+  ctx.lineTo(0, 1.4);
+  ctx.lineTo(-4.5, 2.2);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(246,230,200,0.44)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,213,146,0.68)';
+  ctx.lineWidth = 0.9;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.ellipse(0, -1.6, 5.2, 2.6, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,248,226,0.36)';
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,228,164,0.52)';
+  for (const cx of [-1.6, 1.6]) {
+    ctx.beginPath();
+    ctx.arc(cx, -1.4, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // --- Cells 1..8: 4 wispy silk Bezier tentacles waving through a full cycle ---
+  const strands = [[-4.8, 11, 0.7], [-1.8, 15, 0.85], [1.8, 14, 0.85], [4.8, 10.5, 0.7]] as const;
+  for (let k = 0; k < tentFrames; k++) {
+    const phase = (k / tentFrames) * Math.PI * 2;
+    ctx.save();
+    ctx.translate((1 + k) * cellW, 0);
+    ctx.scale(s, s);
+    ctx.translate(10, 2);
+    ctx.strokeStyle = 'rgba(255,226,172,0.52)';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < strands.length; i++) {
+      const [tx, len, w] = strands[i];
+      const w1 = Math.sin(phase + i * 0.9) * 1.1;
+      const w2 = Math.cos(phase + i * 0.9) * 1.3;
+      const w3 = Math.sin(phase + i * 0.9 - 1.1) * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(tx, 1.4);
+      ctx.bezierCurveTo(tx + 1.8 + w1, len * 0.4, tx - 1.8 + w2, len * 0.75, tx + 0.6 + w3, len);
+      ctx.lineWidth = w;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  const source = Texture.from(c).source;
+  const bell = new Texture({ source, frame: new Rectangle(0, 0, bellW * s, bellH * s) });
+  const tentacles: Texture[] = [];
+  for (let k = 0; k < tentFrames; k++) {
+    tentacles.push(new Texture({ source, frame: new Rectangle((1 + k) * cellW, 0, tentW * s, tentH * s) }));
+  }
+  jellySheetCache = { bell, tentacles, bellW, bellH, tentW, tentH };
+  return jellySheetCache;
+}
+
 interface Fish {
   g: Container;
   fallback?: Container;
   sprite3d?: Sprite;
   tail?: Container;
+  jellyTail?: Sprite;
   silverbar?: Silverbar;
   isJelly?: boolean;
   isFangfish?: boolean;
@@ -336,35 +440,31 @@ interface Fish {
   face: number;
 }
 
-function drawFish(kind: AmbientSpecies = 'silverbar'): { g: Container; fallback?: Container; tail?: Graphics; isJelly?: boolean; isFangfish?: boolean } {
+function drawFish(kind: AmbientSpecies = 'silverbar'): { g: Container; fallback?: Container; tail?: Container; jellyTail?: Sprite; isJelly?: boolean; isFangfish?: boolean } {
   const g = new Container();
   if (kind === 'fangfish') {
     // 2D fallback is built lazily only if 3D is unavailable (?creatures3d=off / ?art=procedural).
     return { g, isFangfish: true };
   }
-  const body = new Graphics();
   if (kind === 'jelly') {
-    // Delicate translucent pulsing Moon Jelly drifter (smooth dome bell + glowing clover core + wispy silk tentacles).
-    const domePts: number[] = [];
-    for (let i = 0; i <= 20; i++) {
-      const a = Math.PI + (i / 20) * Math.PI;
-      domePts.push(Math.cos(a) * 8.5, 1 + Math.sin(a) * 6.5);
+    const art = getJellyArt();
+    if (art) {
+      const tail = new Container();
+      const jellyTail = new Sprite(art.tentacles[0]);
+      jellyTail.anchor.set(10 / art.tentW, 2 / art.tentH);
+      jellyTail.width = art.tentW;
+      jellyTail.height = art.tentH;
+      tail.addChild(jellyTail);
+      const bell = new Sprite(art.bell);
+      bell.anchor.set(11 / art.bellW, 8.5 / art.bellH);
+      bell.width = art.bellW;
+      bell.height = art.bellH;
+      g.addChild(tail, bell);
+      return { g, tail, jellyTail, isJelly: true };
     }
-    domePts.push(4.5, 2.2, 0, 1.4, -4.5, 2.2);
-    body.poly(domePts)
-      .fill({ color: 0xf6e6c8, alpha: 0.44 })
-      .stroke({ color: 0xffd592, width: 0.9, alpha: 0.68 });
-    body.ellipse(0, -1.6, 5.2, 2.6).fill({ color: 0xfff8e2, alpha: 0.36 });
-    body.circle(-1.6, -1.4, 1.3).fill({ color: 0xffe4a4, alpha: 0.52 });
-    body.circle(1.6, -1.4, 1.3).fill({ color: 0xffe4a4, alpha: 0.52 });
-    const tail = new Graphics();
-    for (const [tx, len, w] of [[-4.8, 11, 0.7], [-1.8, 15, 0.85], [1.8, 14, 0.85], [4.8, 10.5, 0.7]] as const) {
-      tail.moveTo(tx, 1.4).bezierCurveTo(tx + 1.8, len * 0.4, tx - 1.8, len * 0.75, tx + 0.6, len)
-        .stroke({ color: 0xffe2ac, width: w, alpha: 0.52, cap: 'round' });
-    }
-    g.addChild(tail, body);
-    return { g, tail, isJelly: true };
+    return { g, isJelly: true };
   }
+  const body = new Graphics();
   const tail = new Graphics();
   if (kind === 'anthias') {
     // Golden Reef Anthias: warm coral-peach body with forked golden lyretail.
@@ -417,7 +517,7 @@ export class School {
   private wakeDelay = 0;
   private readonly lightBaseIntensity: number;
   private readonly glowPhase: number;
-  private readonly halo?: Graphics;
+  private readonly halo?: Container;
 
   constructor(
     count: number,
@@ -443,8 +543,8 @@ export class School {
         haze: lightCfg?.haze ?? 0.01,
       };
       this.glow = new Container();
-      const halo = new Graphics();
-      halo.circle(0, 0, 118).fill(softGlowFill(0xdcecb6, 0.14));
+      const halo = new Container();
+      halo.addChild(softGlowSprite(0xdcecb6, 0.14, 118));
       halo.position.set(this.cx, this.cy);
       this.halo = halo;
       this.glow.addChild(halo);
@@ -452,8 +552,8 @@ export class School {
     this.pickTarget();
     const useSilverbarRig = living && this.species === 'silverbar';
     for (let i = 0; i < count; i++) {
-      const drawn = useSilverbarRig ? { g: new Container(), tail: undefined, isJelly: false, isFangfish: false, fallback: undefined } : drawFish(this.species);
-      const { g, tail, isJelly, isFangfish, fallback } = drawn;
+      const drawn = useSilverbarRig ? { g: new Container(), tail: undefined, jellyTail: undefined, isJelly: false, isFangfish: false, fallback: undefined } : drawFish(this.species);
+      const { g, tail, jellyTail, isJelly, isFangfish, fallback } = drawn;
       const a = this.random() * Math.PI * 2;
       const r = Math.sqrt(this.random());
       const size = (0.85 + this.random() * 0.35) * visualSize;
@@ -471,6 +571,7 @@ export class School {
         fallback,
         sprite3d,
         tail,
+        jellyTail,
         isJelly,
         isFangfish,
         slot: i,
@@ -660,6 +761,14 @@ export class School {
         f.g.scale.set(f.baseScale * (1 + pulse * 0.10), f.baseScale * (1 - pulse * 0.08));
         f.g.rotation = Math.max(-0.35, Math.min(0.35, f.vx * 0.005));
         f.tail.scale.y = 0.88 + 0.16 * Math.sin(time * 2.8 + f.phase - 0.7);
+        if (f.jellyTail) {
+          const frames = getJellyArt()?.tentacles;
+          if (frames && frames.length) {
+            const wPhase = ((time * 0.55 + f.phase * 0.37) % 1 + 1) % 1;
+            const tex = frames[Math.floor(wPhase * frames.length) % frames.length];
+            if (f.jellyTail.texture !== tex) f.jellyTail.texture = tex;
+          }
+        }
       } else if (f.tail) {
         f.g.scale.set(f.baseScale * f.face, f.baseScale);
         f.g.rotation = Math.atan2(f.vy, Math.abs(f.vx) + 15) * 0.6 * f.face;

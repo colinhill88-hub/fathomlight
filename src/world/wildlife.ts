@@ -2,6 +2,7 @@ import { Container, Graphics } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY, isSolid, WORLD_H, WORLD_W } from './terrain';
 import { Critter } from '../actors/critters';
+import { tickWildlife3d } from '../actors/wildlife3dPool';
 import { wildLook, type Traits } from '../game/traits';
 import { restockedLook } from '../game/collection';
 import { wildAllowed } from '../game/creatures';
@@ -231,6 +232,7 @@ export class Wildlife {
    * species scanned). Returns caught events.
    */
   update(dt: number, time: number, dx: number, dy: number, diverSpeed: number, boosting: boolean, save: SaveData, held: boolean, viewX0: number, viewX1: number, water?: WaterMotion): WildEvent[] {
+    tickWildlife3d();
     const events: WildEvent[] = [];
     this.strokeDelay = Math.max(0, this.strokeDelay - dt);
     const now = save.playSeconds;
@@ -339,6 +341,7 @@ export class Wildlife {
         if (Math.abs(w.x - w.homeX) > w.range + 260) this.pickTarget(w);
       }
       w.critter.setVisible(near);
+      if (!near) w.critter.release3d();
       if (near) {
         const animate = this.living && w.stage !== 'egg';
         const ray = animate && w.species === 'ray';

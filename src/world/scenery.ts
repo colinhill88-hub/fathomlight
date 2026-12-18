@@ -944,6 +944,8 @@ interface BiomeGroundSlot {
 export class Scenery {
   /** Lit by the scene lighting (drawn into the lit layer). */
   readonly view = new Container();
+  /** Mid-depth creature slot (in front of far kelp and seabed, behind near kelp stalks). */
+  readonly midCreatures = new Container();
   /** Shining parts, drawn on top without lighting. */
   readonly emissive = new Container();
   /** Soft copies of the shining parts, blurred into a glow. */
@@ -1008,7 +1010,7 @@ export class Scenery {
     const groundLayer = new Container();
     const decorLayer = new Container();
     const kelpFront = new Container();
-    this.view.addChild(kelpBack, groundLayer, decorLayer, kelpFront);
+    this.view.addChild(kelpBack, groundLayer, decorLayer, this.midCreatures, kelpFront);
     this.ground = groundLayer;
 
     const SLICE = 1000;

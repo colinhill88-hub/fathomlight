@@ -76,6 +76,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P12p | Glass fangfish glow schools light the Trench | Qwen 2.1 (concept) / Blender 5.3 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12p/final/`) |
 | P12q | Dive-light tunnel reads as a carved passage | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12q/final/`) |
 | P12r | Fangfish schools batched | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12r/final/`) |
+| P12s | Stelly the spotted shark roams the Kelp Forest | Qwen 2.1 (concept) / Blender 5.3 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12s/final/`) |
+| P12t | Jellies and 3D wildlife batched | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12t/final/`) |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
 | [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |
