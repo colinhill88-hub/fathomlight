@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Container, Graphics, Rectangle, Sprite, Texture, type TextureSource } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import { softGlowFill } from '../fx/softGlow';
 import { mobileProfile } from '../presets';
@@ -26,23 +26,29 @@ export interface SchoolLightConfig {
 }
 
 /**
- * Shared live-animated 3D pose pool for Trench glass fangfish schools.
- * Lazily created only when the Trench ground loads, and destroyed + model GPU buffers
- * released when leaving the Trench. All schools share N phase-staggered atlas cells
- * (6 desktop / 4 mobile) so draw calls and atlas memory stay tightly bounded.
+ * Shared cyclic 3D sprite-sheet pool for Trench glass fangfish schools.
+ * Lazily loads `fangfish.glb` when the Trench ground loads, bakes one cyclic
+ * `Swim` strip (32 frames desktop in 1024×512 / 16 frames mobile in 512×512)
+ * via a single `Creature3D` instance, then immediately releases the 3D atlas
+ * cell so steady-state rendering adds zero per-frame WebGL2 atlas draws and
+ * every fish sprite across all visible schools batches on one TextureSource.
+ * Leaving the Trench destroys the baked sheet and releases the GLB buffers.
  */
 class Fangfish3DPool {
-  private poses: Creature3D[] = [];
+  private baker: Creature3D | null = null;
+  private sheetCanvas: HTMLCanvasElement | null = null;
+  private sheetCtx: CanvasRenderingContext2D | null = null;
+  private sheetSource: TextureSource | null = null;
+  private frames: Texture[] = [];
+  private baked = 0;
+  private bakeDone = false;
   private cellWorld = 58;
   private lastTickTime = -Infinity;
+  private currentTime = 0;
   private active = false;
 
-  get count(): number {
-    return this.poses.length;
-  }
-
   get ready(): boolean {
-    return this.active && this.poses.length > 0 && this.poses[0].ready;
+    return this.active && this.frames.length > 0;
   }
 
   get worldSize(): number {
@@ -54,37 +60,86 @@ class Fangfish3DPool {
     if (want === this.active) return;
     this.active = want;
     if (want) {
-      const n = mobileProfile ? 4 : 6;
-      const units = mobileProfile ? 1 : 2;
-      for (let i = 0; i < n; i++) {
-        this.poses.push(new Creature3D('fangfish', { units, turn: 0.28, tilt: 0.08 }));
-      }
+      this.baked = 0;
+      this.bakeDone = false;
+      this.lastTickTime = -Infinity;
+      this.baker = new Creature3D('fangfish', { units: 2, turn: 0.28, tilt: 0.08 });
     } else {
-      for (const p of this.poses) p.destroy();
-      this.poses = [];
+      for (const f of this.frames) f.destroy(false);
+      this.frames = [];
+      this.sheetSource?.destroy();
+      this.sheetSource = null;
+      this.sheetCanvas = null;
+      this.sheetCtx = null;
+      this.baker?.destroy();
+      this.baker = null;
+      this.baked = 0;
+      this.bakeDone = false;
       Creature3D.releaseModel('fangfish');
     }
   }
 
-  tick(dt: number, time: number): void {
-    if (!this.ready || time === this.lastTickTime) return;
+  tick(_dt: number, time: number): void {
+    this.currentTime = time;
+    if (!this.active || this.bakeDone || !this.baker?.ready || time === this.lastTickTime) return;
     this.lastTickTime = time;
-    const n = this.poses.length;
+    const cols = mobileProfile ? 4 : 8;
+    const rows = 4;
+    const total = cols * rows;
+    const cellPx = 128;
+    if (!this.sheetCanvas) {
+      if (typeof document === 'undefined') return;
+      const c = document.createElement('canvas');
+      c.width = cols * cellPx;
+      c.height = rows * cellPx;
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      this.sheetCanvas = c;
+      this.sheetCtx = ctx;
+      this.sheetSource = Texture.from(c).source;
+    }
+    const ctx = this.sheetCtx;
+    const src = this.sheetSource;
+    if (!ctx || !src) return;
     const screenPx = mobileProfile ? 62 : 112;
-    for (let i = 0; i < n; i++) {
-      const p = this.poses[i];
-      const phase = ((time * 0.62 + i / n) % 1 + 1) % 1;
-      if (p.render({ dt, clip: 'Swim', phase, heading: 1, len: 46, x: 0, y: 0, screenPx, glow: 1.75 })) {
-        const tw = p.sprite.texture.width;
-        if (tw > 0) this.cellWorld = p.sprite.scale.y * tw;
+    const batch = 4;
+    let didBake = false;
+    for (let k = 0; k < batch && this.baked < total; k++) {
+      const idx = this.baked;
+      const phase = idx / total;
+      if (!this.baker.render({ dt: 0, clip: 'Swim', phase, heading: 1, len: 46, x: 0, y: 0, screenPx, glow: 1.75 })) {
+        break;
       }
+      const tex = this.baker.sprite.texture;
+      const tw = tex.width;
+      if (tw > 0) this.cellWorld = this.baker.sprite.scale.y * tw;
+      const res = tex.source.resource as CanvasImageSource | undefined;
+      if (!res || tw <= 0) break;
+      const fr = tex.frame;
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const dx = col * cellPx;
+      const dy = row * cellPx;
+      ctx.clearRect(dx, dy, cellPx, cellPx);
+      ctx.drawImage(res, fr.x, fr.y, fr.width, fr.height, dx, dy, cellPx, cellPx);
+      this.frames.push(new Texture({ source: src, frame: new Rectangle(dx, dy, cellPx, cellPx) }));
+      this.baked++;
+      didBake = true;
+    }
+    if (didBake) src.update();
+    if (this.baked >= total) {
+      this.bakeDone = true;
+      // Release the single 3D atlas slot immediately; steady-state cost is 0 offscreen draws.
+      this.baker.releaseSlot();
     }
   }
 
   texture(slot: number): Texture | null {
-    if (!this.ready) return null;
-    const p = this.poses[slot % this.poses.length];
-    return p && p.sprite.visible && p.sprite.texture !== Texture.EMPTY ? p.sprite.texture : null;
+    const count = this.frames.length;
+    if (!this.active || count === 0) return null;
+    const phases = mobileProfile ? 4 : 6;
+    const phase = ((this.currentTime * 0.62 + (slot % phases) / phases) % 1 + 1) % 1;
+    return this.frames[Math.floor(phase * count) % count];
   }
 }
 
@@ -100,11 +155,171 @@ export function isFangfish3DLoaded(): boolean {
   return Creature3D.isModelLoaded('fangfish');
 }
 
+interface FangfishFallbackSheet {
+  body: Texture;
+  tail: Texture;
+  bodyW: number;
+  bodyH: number;
+  tailW: number;
+  tailH: number;
+}
+
+let fangfishFallbackCache: FangfishFallbackSheet | null = null;
+
+/**
+ * Lazily baked 2D procedural sprite sheet for Glass Fangfish (?creatures3d=off,
+ * ?art=procedural, or brief load window). Never built while 3D is active.
+ * Body and forked tail share one TextureSource so an entire fallback school
+ * batches into a single Pixi draw call instead of 2 unbatched Graphics per fish.
+ */
+function getFangfishFallbackArt(): FangfishFallbackSheet | null {
+  if (fangfishFallbackCache) return fangfishFallbackCache;
+  if (typeof document === 'undefined') return null;
+  const s = 2; // 2x supersampled for crisp lines
+  const bodyW = 40;
+  const bodyH = 32;
+  const tailW = 16;
+  const tailH = 20;
+  const c = document.createElement('canvas');
+  c.width = (bodyW + tailW) * s;
+  c.height = bodyH * s;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  // --- Body cell (origin at (20, 15) in world units) ---
+  ctx.save();
+  ctx.scale(s, s);
+  ctx.translate(20, 15);
+  // Dorsal ribbon spines
+  ctx.beginPath();
+  ctx.moveTo(2, -5.5); ctx.lineTo(-5, -10.5); ctx.lineTo(-2.5, -4.8);
+  ctx.lineTo(-9.5, -9.2); ctx.lineTo(-7, -3.5);
+  ctx.strokeStyle = 'rgba(150,170,160,0.52)';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  // Ventral trailing fin
+  ctx.beginPath();
+  ctx.moveTo(0, 4.8); ctx.lineTo(-8, 11.2); ctx.lineTo(-2.5, 4.4); ctx.closePath();
+  ctx.fillStyle = 'rgba(78,96,88,0.36)';
+  ctx.fill();
+  // Glassy translucent body silhouette & gaping underbite jaw
+  ctx.beginPath();
+  ctx.moveTo(-12.5, 0);
+  ctx.quadraticCurveTo(-4, -5.8, 6.5, -6.4);
+  ctx.quadraticCurveTo(12.2, -5.0, 14.5, 0.2);
+  ctx.lineTo(8.5, 1.5);
+  ctx.lineTo(15.0, 2.8);
+  ctx.quadraticCurveTo(11.5, 6.0, 5.5, 5.4);
+  ctx.quadraticCurveTo(-4, 5.2, -12.5, 1.0);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(59,74,69,0.48)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(142,164,152,0.65)';
+  ctx.lineWidth = 0.85;
+  ctx.stroke();
+  // Delicate inner bone spine & fine ribs
+  ctx.beginPath();
+  ctx.moveTo(-11.5, 0.2); ctx.lineTo(7.5, -0.4);
+  ctx.strokeStyle = 'rgba(219,227,212,0.78)';
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+  ctx.beginPath();
+  for (const rx of [-7.5, -4.5, -1.5, 1.5, 4.2]) {
+    ctx.moveTo(rx, 0); ctx.lineTo(rx - 1.4, 3.6);
+  }
+  ctx.strokeStyle = 'rgba(208,216,200,0.62)';
+  ctx.lineWidth = 0.65;
+  ctx.stroke();
+  // Faint warm organ mass behind gill
+  ctx.beginPath();
+  ctx.ellipse(4.5, 1.2, 2.4, 1.7, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(196,162,114,0.34)';
+  ctx.fill();
+  // Needle teeth in gaping underbite
+  ctx.beginPath();
+  for (const tx of [10.0, 12.0, 13.8]) {
+    ctx.moveTo(tx, -0.2); ctx.lineTo(tx - 0.4, 1.8);
+    ctx.moveTo(tx + 0.4, 3.2); ctx.lineTo(tx, 1.2);
+  }
+  ctx.strokeStyle = 'rgba(244,242,230,0.9)';
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+  // Oversized glowing pale-lime eye with dark pupil
+  ctx.beginPath();
+  ctx.arc(9.2, -1.8, 2.7, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(200,255,94,0.95)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(9.5, -1.8, 1.35, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(8,12,10,0.98)';
+  ctx.fill();
+  // Belly photophore row (pale lime / chartreuse)
+  ctx.fillStyle = 'rgba(214,255,120,0.95)';
+  for (const [px, py] of [[-8.5, 2.2], [-5.8, 2.8], [-3.0, 3.4], [-0.2, 3.8], [2.6, 4.0], [5.2, 4.0]] as const) {
+    ctx.beginPath();
+    ctx.arc(px, py, 1.05, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Curled chin lure stalk + glowing warm-white/pale-lime bulb
+  ctx.beginPath();
+  ctx.moveTo(12.2, 4.2);
+  ctx.bezierCurveTo(10.8, 7.6, 13.4, 9.6, 12.6, 12.2);
+  ctx.strokeStyle = 'rgba(194,226,120,0.85)';
+  ctx.lineWidth = 0.85;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(12.8, 12.6, 1.75, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(244,255,212,0.98)';
+  ctx.fill();
+  ctx.restore();
+
+  // --- Tail cell (origin at (bodyW + 13, 10) in world units) ---
+  ctx.save();
+  ctx.scale(s, s);
+  ctx.translate(bodyW + 13, 10);
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(-9.5, -7.2); ctx.lineTo(-4.0, 0); ctx.lineTo(-9.5, 7.2); ctx.closePath();
+  ctx.fillStyle = 'rgba(86,105,98,0.42)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(158,178,166,0.5)';
+  ctx.lineWidth = 0.6;
+  ctx.stroke();
+  ctx.restore();
+
+  const source = Texture.from(c).source;
+  fangfishFallbackCache = {
+    body: new Texture({ source, frame: new Rectangle(0, 0, bodyW * s, bodyH * s) }),
+    tail: new Texture({ source, frame: new Rectangle(bodyW * s, 0, tailW * s, tailH * s) }),
+    bodyW,
+    bodyH,
+    tailW,
+    tailH,
+  };
+  return fangfishFallbackCache;
+}
+
+function buildFangfishFallback(): { fallback: Container; tail: Container } | null {
+  const art = getFangfishFallbackArt();
+  if (!art) return null;
+  const fallback = new Container();
+  const tail = new Sprite(art.tail);
+  tail.anchor.set(13 / art.tailW, 10 / art.tailH);
+  tail.width = art.tailW;
+  tail.height = art.tailH;
+  tail.position.set(-12, 0);
+  const body = new Sprite(art.body);
+  body.anchor.set(20 / art.bodyW, 15 / art.bodyH);
+  body.width = art.bodyW;
+  body.height = art.bodyH;
+  fallback.addChild(tail, body);
+  return { fallback, tail };
+}
+
 interface Fish {
   g: Container;
   fallback?: Container;
   sprite3d?: Sprite;
-  tail?: Graphics;
+  tail?: Container;
   silverbar?: Silverbar;
   isJelly?: boolean;
   isFangfish?: boolean;
@@ -123,55 +338,11 @@ interface Fish {
 
 function drawFish(kind: AmbientSpecies = 'silverbar'): { g: Container; fallback?: Container; tail?: Graphics; isJelly?: boolean; isFangfish?: boolean } {
   const g = new Container();
-  const body = new Graphics();
   if (kind === 'fangfish') {
-    // Translucent 2D fallback for Glass Fangfish (?art=procedural, ?creatures3d=off, or while GLB loads).
-    // Strictly pale lime / chartreuse / warm white bioluminescence (no cyan, violet or magenta).
-    const fb = new Container();
-    const tail = new Graphics();
-    tail.moveTo(0, 0).lineTo(-9.5, -7.2).lineTo(-4.0, 0).lineTo(-9.5, 7.2).closePath()
-      .fill({ color: 0x566962, alpha: 0.42 })
-      .stroke({ color: 0x9eb2a6, width: 0.6, alpha: 0.5 });
-    tail.x = -12;
-    // Ribbon fins (dorsal spines, swept rear fins, trailing pelvic ribbons)
-    body.moveTo(2, -5.5).lineTo(-5, -10.5).lineTo(-2.5, -4.8).lineTo(-9.5, -9.2).lineTo(-7, -3.5)
-      .stroke({ color: 0x96aaa0, width: 0.9, alpha: 0.52 });
-    body.moveTo(0, 4.8).lineTo(-8, 11.2).lineTo(-2.5, 4.4)
-      .fill({ color: 0x4e6058, alpha: 0.36 });
-    // Glassy translucent body silhouette & gaping underbite jaw
-    body.moveTo(-12.5, 0).quadraticCurveTo(-4, -5.8, 6.5, -6.4)
-      .quadraticCurveTo(12.2, -5.0, 14.5, 0.2).lineTo(8.5, 1.5)
-      .lineTo(15.0, 2.8).quadraticCurveTo(11.5, 6.0, 5.5, 5.4)
-      .quadraticCurveTo(-4, 5.2, -12.5, 1.0).closePath()
-      .fill({ color: 0x3b4a45, alpha: 0.48 })
-      .stroke({ color: 0x8ea498, width: 0.85, alpha: 0.65 });
-    // Delicate inner bone spine & fine ribs
-    body.moveTo(-11.5, 0.2).lineTo(7.5, -0.4).stroke({ color: 0xdbe3d4, width: 1.0, alpha: 0.78 });
-    for (const rx of [-7.5, -4.5, -1.5, 1.5, 4.2]) {
-      body.moveTo(rx, 0).lineTo(rx - 1.4, 3.6).stroke({ color: 0xd0d8c8, width: 0.65, alpha: 0.62 });
-    }
-    // Faint warm organ mass behind gill
-    body.ellipse(4.5, 1.2, 2.4, 1.7).fill({ color: 0xc4a272, alpha: 0.34 });
-    // Needle teeth in gaping underbite
-    for (const tx of [10.0, 12.0, 13.8]) {
-      body.moveTo(tx, -0.2).lineTo(tx - 0.4, 1.8).stroke({ color: 0xf4f2e6, width: 0.7, alpha: 0.9 });
-      body.moveTo(tx + 0.4, 3.2).lineTo(tx, 1.2).stroke({ color: 0xf4f2e6, width: 0.7, alpha: 0.9 });
-    }
-    // Oversized glowing pale-lime eye with dark pupil
-    body.circle(9.2, -1.8, 2.7).fill({ color: 0xc8ff5e, alpha: 0.95 });
-    body.circle(9.5, -1.8, 1.35).fill({ color: 0x080c0a, alpha: 0.98 });
-    // Belly photophore row (pale lime / chartreuse)
-    for (const [px, py] of [[-8.5, 2.2], [-5.8, 2.8], [-3.0, 3.4], [-0.2, 3.8], [2.6, 4.0], [5.2, 4.0]] as const) {
-      body.circle(px, py, 1.05).fill({ color: 0xd6ff78, alpha: 0.95 });
-    }
-    // Curled chin lure stalk + glowing warm-white/pale-lime bulb
-    body.moveTo(12.2, 4.2).bezierCurveTo(10.8, 7.6, 13.4, 9.6, 12.6, 12.2)
-      .stroke({ color: 0xc2e278, width: 0.85, alpha: 0.85 });
-    body.circle(12.8, 12.6, 1.75).fill({ color: 0xf4ffd4, alpha: 0.98 });
-    fb.addChild(tail, body);
-    g.addChild(fb);
-    return { g, fallback: fb, tail, isFangfish: true };
+    // 2D fallback is built lazily only if 3D is unavailable (?creatures3d=off / ?art=procedural).
+    return { g, isFangfish: true };
   }
+  const body = new Graphics();
   if (kind === 'jelly') {
     // Delicate translucent pulsing Moon Jelly drifter (smooth dome bell + glowing clover core + wispy silk tentacles).
     const domePts: number[] = [];
@@ -460,9 +631,25 @@ export class School {
           f.sprite3d.width = ws;
           f.sprite3d.height = ws;
           f.sprite3d.visible = true;
-          if (f.fallback) f.fallback.visible = false;
+          if (f.fallback) {
+            f.fallback.removeFromParent();
+            f.fallback.destroy({ children: true });
+            f.fallback = undefined;
+            f.tail = undefined;
+          }
         } else {
-          if (f.sprite3d) f.sprite3d.visible = false;
+          if (f.sprite3d) {
+            f.sprite3d.visible = false;
+            if (f.sprite3d.texture !== Texture.EMPTY) f.sprite3d.texture = Texture.EMPTY;
+          }
+          if (!f.fallback) {
+            const built = buildFangfishFallback();
+            if (built) {
+              f.fallback = built.fallback;
+              f.tail = built.tail;
+              f.g.addChild(built.fallback);
+            }
+          }
           if (f.fallback) f.fallback.visible = true;
           if (f.tail) f.tail.rotation = Math.sin(time * (6.5 + Math.min(sp, 180) * 0.045) + f.phase) * 0.36;
         }
