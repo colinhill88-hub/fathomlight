@@ -695,9 +695,32 @@ function reefTopFloor(x: number): number {
   return 268 + delta * env;
 }
 
+/**
+ * East Cliff top weathered limestone profile (P12n, x ≈ 8655..9590): gentle uneven swells
+ * and shallow eroded pans (±10–20 wu) while preserving the west/east vertical cliff faces,
+ * the cave tunnel below, ≥188 wu sub clearance below the surface, and a sealed bench under
+ * the boom gate (BOOM_X = 8900, groundY <= SHELF.floor + 4) and winch (WINCH_X = 9040).
+ */
+function cliffTopFloor(x: number): number {
+  const base = SHELF.floor + Math.sin(x * 0.011) * 5 - bump(x, 9300, 90, 22);
+  const env = smooth((x - 8655) / 75) * (1 - smooth((x - 9515) / 75));
+  if (env <= 0) return base;
+  let delta =
+    Math.sin((x - 8680) * 0.0145) * 9 +
+    Math.sin((x - 8680) * 0.031 + 0.8) * 3.5;
+  // Low weathered limestone shoulders & shallow eroded pans across the shelf top (±10–20 wu).
+  delta -= bump(x, 8765, 55, 18) + bump(x, 9225, 60, 14);
+  delta += bump(x, 9130, 60, 14) + bump(x, 9450, 60, 14);
+  // Keep a calm bench under the boom gate (8900) and winch (9040) so the gate seals cleanly.
+  const boomBench = padMask(x, 8865, 8930, 55);
+  const winchBench = padMask(x, 9005, 9075, 55);
+  delta = delta * (1 - boomBench * 0.78) * (1 - winchBench * 0.75) + 3 * boomBench;
+  return base + delta * env;
+}
+
 /** The shelf, the east face, the forest floor and the east wall. */
 function eastGround(x: number): number {
-  let y = SHELF.floor + Math.sin(x * 0.011) * 5 - bump(x, 9300, 90, 22);
+  let y = cliffTopFloor(x);
   y += (forestFloor(x) - y) * smooth((x - 9600) / 450);
   y += (reefTopFloor(x) - y) * smooth((x - 14800) / 420);
   // Milestone 8: the shelf edge and the wreck shelf beyond, and the world's east wall.
@@ -782,6 +805,30 @@ function basinGround(x: number): number {
 }
 
 /**
+ * Drop-off & Grotto eroded limestone profile delta (P12n, x ≈ 5040..6640): gentle swells,
+ * low weathered limestone ledges and pocked solution hollows (±15–25 wu) along the drop-off
+ * slope and grotto floor under LEDGE. Smoothly fades to 0 at the Beacon knoll (x <= 5040),
+ * pins the drop-off quartz find (x = 5310) in place, and fades to 0 before the steep east
+ * grotto wall & Meadow transition (x >= 6640), keeping LEDGE and its underside unchanged.
+ */
+function grottoFloorDelta(x: number): number {
+  const env = smooth((x - 5040) / 140) * (1 - smooth((x - 6500) / 140));
+  if (env <= 0) return 0;
+  // Keep quartz-4 on the drop-off slope (x = 5310) at its exact original elevation.
+  const quartzGuard = smooth((Math.abs(x - 5310) - 30) / 55);
+  // Subtle weathered limestone ledges on the drop-off slope, keeping it reading clearly as a drop-off.
+  const slopeDelta = (-bump(x, 5175, 55, 15) - bump(x, 5525, 70, 18) + bump(x, 5685, 65, 14)) * quartzGuard;
+  // Eroded limestone grotto floor under LEDGE: swells, low ledges, and pocked hollows (±15–25 wu).
+  const floorEnv = smooth((x - 5680) / 110);
+  let floorDelta =
+    Math.sin((x - 5750) * 0.0082) * 9 +
+    Math.sin((x - 5750) * 0.0175 + 1.1) * 4;
+  floorDelta -= bump(x, 5950, 75, 19) + bump(x, 6280, 75, 15);
+  floorDelta += bump(x, 5810, 65, 16) + bump(x, 6115, 70, 19) + bump(x, 6435, 65, 15);
+  return (slopeDelta + floorDelta * floorEnv) * env;
+}
+
+/**
  * Seagrass Meadow plateau contour delta (P12i, x ≈ 6850..8380): gentle sandy swells (±15–20 wu)
  * and two low grassy mounds flanking the crevice, calmer than the Reef Top. Smoothly fades to 0
  * at both cliff transitions and across the crevice (x ≈ 7605..7795) so the crevice walls, depth
@@ -820,6 +867,7 @@ export function groundY(x: number): number {
   // The drop-off into deeper water, then the rising wall at the end of the grotto.
   y += smooth((x - 5000) / 750) * 560;
   y -= smooth((x - 6550) / 300) * 520;
+  y += grottoFloorDelta(x);
   // Seagrass meadow: gentle sandy swells, two low grassy mounds, and the narrow crevice.
   y += meadowFloorDelta(x);
   y += bump(x, CREVICE_X, 38, 130);

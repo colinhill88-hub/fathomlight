@@ -5,6 +5,9 @@ import {
   BIOME_GROUNDS,
   createBiomeGroundFill,
   createBiomeGroundStrip,
+  createCaveTunnelMesh,
+  createLedgeFillMesh,
+  createLedgeStripMesh,
   type BiomeGroundId,
   type BiomeGroundSpec,
   type BiomeGroundTextures,
@@ -37,7 +40,6 @@ import {
   WALL_NOOK,
   BOOM_X,
   FOREST,
-  SHELF,
   SITE_MOUTH,
   WINCH_X,
   AIR_POCKETS,
@@ -177,16 +179,28 @@ function drawGround(
   splits?: readonly { x0: number; x1: number; into: Graphics }[],
 ): void {
   const step = 10;
-  const activeSplit = splits?.find((s) => x1 > s.x0 && x0 < s.x1);
+  const overlapping = splits
+    ? splits.filter((s) => x1 > s.x0 && x0 < s.x1).sort((a, b) => a.x0 - b.x0)
+    : [];
   const spans: [Graphics, number, number, number, number][] = [];
-  if (!activeSplit) {
+  if (overlapping.length === 0) {
     spans.push([g, x0, x1, 2, 2]);
   } else {
-    if (x0 < activeSplit.x0) spans.push([g, x0, Math.min(x1, activeSplit.x0), 2, 0]);
-    const mid0 = Math.max(x0, activeSplit.x0);
-    const mid1 = Math.min(x1, activeSplit.x1);
-    if (mid1 > mid0) spans.push([activeSplit.into, mid0, mid1, mid0 === x0 ? 2 : 1, mid1 === x1 ? 2 : 1]);
-    if (x1 > activeSplit.x1) spans.push([g, Math.max(x0, activeSplit.x1), x1, 0, 2]);
+    let cursor = x0;
+    for (const s of overlapping) {
+      const a = Math.max(cursor, s.x0);
+      const b = Math.min(x1, s.x1);
+      if (a > cursor) {
+        spans.push([g, cursor, a, cursor === x0 ? 2 : 0, 0]);
+      }
+      if (b > a) {
+        spans.push([s.into, a, b, a === x0 ? 2 : 1, b === x1 ? 2 : 1]);
+      }
+      cursor = Math.max(cursor, b);
+    }
+    if (cursor < x1) {
+      spans.push([g, cursor, x1, 0, 2]);
+    }
   }
 
   for (const [dst, a, b, padL, padR] of spans) {
@@ -203,7 +217,12 @@ function drawGround(
     if (art) groundPaint(dst, art, a - padL, b + padR);
   }
 
-  const pickDst = (x: number) => (activeSplit && x >= activeSplit.x0 && x <= activeSplit.x1 ? activeSplit.into : g);
+  const pickDst = (x: number) => {
+    for (const s of overlapping) {
+      if (x >= s.x0 && x < s.x1) return s.into;
+    }
+    return g;
+  };
   const per = (x1 - x0) / 3600;
   const n = Math.round(900 * detail * per);
   for (let i = 0; i < n; i++) {
@@ -912,6 +931,8 @@ interface BiomeGroundSlot {
   spec: BiomeGroundSpec;
   fillSlot: Container;
   stripSlot: Container;
+  /** Optional slot mounted above all biome fills (below top strips), e.g. the recessed East Cliff cave tunnel. */
+  overlaySlot?: Container;
   fallbacks: Slice[];
   /** Optional slices shown only while painted ground is active (e.g. shelf bedrock continuation outside basin). */
   companions?: Slice[];
@@ -991,18 +1012,23 @@ export class Scenery {
     const nSlices = Math.ceil(WORLD_W / SLICE);
     const decor: Graphics[] = [];
     const groundSlices: Slice[] = [];
-    // P12i/P12j/P12k/P12l: isolate Kestrel Basin east lip, Seagrass Meadow, Kelp Forest & Wreck Shelf
-    // procedural sand/silt & dab scatter into dedicated fallback slices so loading their painted grounds
-    // removes every dab while keeping procedural fallbacks and the main Shallows RNG stream intact.
+    // P12i/P12j/P12k/P12l/P12n: isolate Kestrel Basin east lip, Drop-off/Grotto, Seagrass Meadow,
+    // East Cliff, Kelp Forest & Wreck Shelf procedural sand/silt & dab scatter into dedicated fallback
+    // slices so loading their painted grounds removes every dab while keeping procedural fallbacks and
+    // the main Shallows RNG stream intact.
     const basinEastFallbackG = new Graphics();
     const basinEastSplit = { x0: -60, x1: 365, into: basinEastFallbackG };
+    const grottoFallbackG = new Graphics();
+    const grottoSplit = { x0: 5040, x1: 6860, into: grottoFallbackG };
     const meadowFallbackG = new Graphics();
     const meadowSplit = { x0: 6860, x1: 8390, into: meadowFallbackG };
+    const cliffFallbackG = new Graphics();
+    const cliffSplit = { x0: 8390, x1: 9920, into: cliffFallbackG };
     const forestFallbackG = new Graphics();
     const forestSplit = { x0: 9920, x1: 14920, into: forestFallbackG };
     const shelfFallbackG = new Graphics();
     const shelfSplit = { x0: 19840, x1: 25480, into: shelfFallbackG };
-    const groundSplits = [basinEastSplit, meadowSplit, forestSplit, shelfSplit];
+    const groundSplits = [basinEastSplit, grottoSplit, meadowSplit, cliffSplit, forestSplit, shelfSplit];
     for (let i = 0; i < nSlices; i++) {
       const x0 = i * SLICE;
       const x1 = Math.min(WORLD_W, x0 + SLICE);
@@ -1017,12 +1043,14 @@ export class Scenery {
       decor.push(d);
       this.slices.push({ obj: d, x0: x0 - 160, x1: x1 + 160 });
     }
-    groundLayer.addChild(basinEastFallbackG, meadowFallbackG, forestFallbackG, shelfFallbackG);
+    groundLayer.addChild(basinEastFallbackG, grottoFallbackG, meadowFallbackG, cliffFallbackG, forestFallbackG, shelfFallbackG);
     const basinEastFallbackSlice: Slice = { obj: basinEastFallbackG, x0: basinEastSplit.x0 - 80, x1: basinEastSplit.x1 + 80 };
+    const grottoFallbackSlice: Slice = { obj: grottoFallbackG, x0: grottoSplit.x0 - 80, x1: grottoSplit.x1 + 80 };
     const meadowFallbackSlice: Slice = { obj: meadowFallbackG, x0: meadowSplit.x0 - 80, x1: meadowSplit.x1 + 80 };
+    const cliffFallbackSlice: Slice = { obj: cliffFallbackG, x0: cliffSplit.x0 - 80, x1: cliffSplit.x1 + 80 };
     const forestFallbackSlice: Slice = { obj: forestFallbackG, x0: forestSplit.x0 - 80, x1: forestSplit.x1 + 80 };
     const shelfFallbackSlice: Slice = { obj: shelfFallbackG, x0: shelfSplit.x0 - 80, x1: shelfSplit.x1 + 80 };
-    this.slices.push(basinEastFallbackSlice, meadowFallbackSlice, forestFallbackSlice, shelfFallbackSlice);
+    this.slices.push(basinEastFallbackSlice, grottoFallbackSlice, meadowFallbackSlice, cliffFallbackSlice, forestFallbackSlice, shelfFallbackSlice);
     const decorAt = (x: number) => decor[Math.max(0, Math.min(nSlices - 1, Math.floor(x / SLICE)))];
 
     const rock = (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite, before?: Container): Slice => {
@@ -1050,11 +1078,11 @@ export class Scenery {
     rock(2080, 2500, (g) => rockPatch(g, 2080, 2500, 60, detail));
     rock(3020, 3290, (g) => rockPatch(g, 3020, 3290, 45, detail));
     rock(4580, 4990, (g) => rockPatch(g, 4580, 4990, 60, detail, this.art?.materials.limestone));
-    rock(4950, 5810, (g) => rockPatch(g, 4950, 5810, 700, detail * 0.8, this.art?.materials.grotto));
-    rock(6370, 7100, (g) => rockPatch(g, 6370, 7100, 900, detail * 0.8, this.art?.materials.grotto));
-    rock(8280, 10400, (g) => rockPatch(g, 8280, 10400, 1300, detail * 0.8, this.art?.materials.grotto));
-    rock(5690, 6880, (g) => paintRock(g, LEDGE, ledgeTop, detail, undefined, this.art?.materials.grotto, 140));
-    rock(5300, 6560, (g) => {
+    const grottoDropFallback = rock(4950, 5810, (g) => rockPatch(g, 4950, 5810, 700, detail * 0.8, this.art?.materials.grotto));
+    const grottoWallFallback = rock(6370, 7100, (g) => rockPatch(g, 6370, 7100, 900, detail * 0.8, this.art?.materials.grotto));
+    const cliffRockFallback = rock(8280, 10400, (g) => rockPatch(g, 8280, 10400, 1300, detail * 0.8, this.art?.materials.grotto));
+    const grottoLedgeFallback = rock(5690, 6880, (g) => paintRock(g, LEDGE, ledgeTop, detail, undefined, this.art?.materials.grotto, 140));
+    const grottoBouldersFallback = rock(5300, 6560, (g) => {
       for (let i = 0; i < 14; i++) {
         const x = R(5300, 6550);
         const y = gy(x);
@@ -1067,13 +1095,25 @@ export class Scenery {
         paintRock(g, pts, () => y - r * 0.7, 0.4);
       }
     });
+    // P12n: mount Drop-off/Grotto and East Cliff limestone fills below Meadow & Forest fills so both
+    // Meadow transitions (6700..6860 and 8390..8520) and the Kelp Forest transition (9760..9920)
+    // feather cleanly over the limestone bodies with zero vertical seam.
+    this.registerBiomeGroundSlot(
+      'grotto',
+      groundLayer,
+      [grottoFallbackSlice, grottoDropFallback, grottoWallFallback, grottoLedgeFallback, grottoBouldersFallback],
+      groundSlices,
+    );
+    const cliffCaveOverlay = new Container({ label: 'biomeGroundOverlaySlot:cliff' });
+    this.registerBiomeGroundSlot('cliff', groundLayer, [cliffFallbackSlice, cliffRockFallback], groundSlices, undefined, cliffCaveOverlay);
     // P12i: mount the Seagrass Meadow painted fill above both flanking cliff rocks so it feathers smoothly
     // into them, while staying below drawCave so the east cliff cave mouth remains crisp on top.
     this.registerBiomeGroundSlot('meadow', groundLayer, meadowFallbackSlice, groundSlices);
-    rock(CAVE.x0 - 60, CAVE.x1, (g) => {
+    const cliffCaveFallback = rock(CAVE.x0 - 60, CAVE.x1, (g) => {
       this.caveDark = this.over.addChild(new Graphics()) as Graphics;
       drawCave(g, this.caveDark, this.art?.materials.grotto);
     });
+    this.biomeSlots.get('cliff')?.fallbacks.push(cliffCaveFallback);
     this.scanPoints.cave.push({ x: CAVE.x0 + 40, y: (caveTop(CAVE.x0 + 40) + caveBottom(CAVE.x0 + 40)) / 2 });
 
     // Coral and fans: thick in the coral garden, a few elsewhere.
@@ -1359,10 +1399,19 @@ export class Scenery {
       const strip = groundLayer.addChild(createShallowsSeabed(seabed));
       this.slices.push({ obj: strip, x0: BUOY_X, x1: ANCHOR_X });
     }
+    // Mount any per-biome cave/recess overlays above all biome fills (below top contour strips) so
+    // the East Cliff cave mouth and exit cut cleanly across both Meadow and Kelp Forest transitions.
+    for (const slot of this.biomeSlots.values()) {
+      if (!slot.overlaySlot) continue;
+      groundLayer.addChild(slot.overlaySlot);
+      this.slices.push({ obj: slot.overlaySlot, x0: slot.spec.fillX0 - 60, x1: slot.spec.fillX1 + 60 });
+    }
     // Mount per-biome contour strips on top of groundLayer so they drape cleanly over terrain contours.
     for (const slot of this.biomeSlots.values()) {
       groundLayer.addChild(slot.stripSlot);
-      this.slices.push({ obj: slot.stripSlot, x0: slot.spec.stripX0 - 60, x1: slot.spec.stripX1 + 60 });
+      const sx0 = Math.min(slot.spec.stripX0, slot.spec.fillX0) - 60;
+      const sx1 = Math.max(slot.spec.stripX1, slot.spec.fillX1) + 60;
+      this.slices.push({ obj: slot.stripSlot, x0: sx0, x1: sx1 });
     }
     // Milestone 10: the trench.
     this.trench = new TrenchScenery(detail, this.art, living, this.livingBases);
@@ -1402,6 +1451,12 @@ export class Scenery {
     this.clearSlotMeshes(slot);
     slot.fillSlot.addChild(createBiomeGroundFill(slot.spec, textures.fill));
     slot.stripSlot.addChild(createBiomeGroundStrip(slot.spec, textures.strip));
+    if (id === 'grotto') {
+      slot.fillSlot.addChild(createLedgeFillMesh(textures.fill));
+      slot.stripSlot.addChild(createLedgeStripMesh(textures.strip));
+    } else if (id === 'cliff' && slot.overlaySlot) {
+      slot.overlaySlot.addChild(createCaveTunnelMesh(textures.fill));
+    }
     for (const fb of slot.fallbacks) {
       fb.suppressed = true;
       fb.obj.visible = false;
@@ -1426,6 +1481,9 @@ export class Scenery {
   private clearSlotMeshes(slot: BiomeGroundSlot): void {
     for (const child of slot.fillSlot.removeChildren()) child.destroy();
     for (const child of slot.stripSlot.removeChildren()) child.destroy();
+    if (slot.overlaySlot) {
+      for (const child of slot.overlaySlot.removeChildren()) child.destroy();
+    }
   }
 
   private registerBiomeGroundSlot(
@@ -1434,6 +1492,7 @@ export class Scenery {
     rockFallback: Slice | readonly Slice[],
     groundSlices: Slice[],
     companions?: Slice[],
+    overlaySlot?: Container,
   ): void {
     const spec = BIOME_GROUNDS.find((b) => b.id === id);
     if (!spec) return;
@@ -1446,7 +1505,7 @@ export class Scenery {
     const innerX1 = spec.fillX1 - spec.fillFadeEast;
     const enclosed = groundSlices.filter((s) => s.x0 + 80 >= innerX0 && s.x1 - 80 <= innerX1);
     const baseFallbacks = Array.isArray(rockFallback) ? rockFallback : [rockFallback];
-    this.biomeSlots.set(id, { spec, fillSlot, stripSlot, fallbacks: [...baseFallbacks, ...enclosed], companions });
+    this.biomeSlots.set(id, { spec, fillSlot, stripSlot, overlaySlot, fallbacks: [...baseFallbacks, ...enclosed], companions });
   }
 
   /**
@@ -1601,7 +1660,7 @@ export class Scenery {
     rustStreaks(post, px - 6, px + 6, -30, 10, 60);
     for (let i = 0; i < 14; i++) dab(post, px + R(-10, 10), py - R(0, 30), R(3, 8), R(2, 4), PAL.algae, 0.7);
     const gate = new Graphics();
-    const H = SHELF.floor + 70;
+    const H = Math.round(gy(BOOM_X)) + 70;
     gate.rect(-13, 0, 26, H).fill({ color: 0x4a4038 });
     for (let y = 14; y < H; y += 26) gate.rect(-15, y, 30, 5).fill({ color: 0x5e4c3e });
     for (const x of [-8, 0, 8]) gate.rect(x - 1.5, 0, 3, H).fill({ color: 0x2e2622, alpha: 0.6 });
@@ -2913,7 +2972,7 @@ export class Scenery {
     }
     // The cable from the drum up to the gate's free end.
     const ga = this.boomGate.rotation;
-    const L = SHELF.floor + 70;
+    const L = Math.round(gy(BOOM_X)) + 70;
     const ex = BOOM_X - Math.sin(ga) * L;
     const ey = -72 + Math.cos(ga) * L;
     this.cable.clear().moveTo(x - 2, y - 30).quadraticCurveTo((x + ex) / 2, Math.max(y - 30, ey) + 20 * (1 - t), ex, ey).stroke({ color: 0x2a2622, width: 1.6, alpha: 0.9 });

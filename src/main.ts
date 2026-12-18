@@ -1638,11 +1638,13 @@ async function boot(): Promise<void> {
     },
   };
   for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) FIND_INFO[k].y = caveFloor(KC_FINDS[k].x, KC_FINDS[k].from) - 24;
-  // P12h/P12i/P12j/P12l: keep relays and dropped bags on reshaped biome ground seated on the new contour
-  // (excluding deep caves and the Kelp Forest hollow below the seabed).
+  // P12h/P12i/P12j/P12l/P12n: keep relays and dropped bags on reshaped biome ground seated on the new contour
+  // (excluding deep caves, the LEDGE top, the East Cliff cave tunnel, and the Kelp Forest hollow below the seabed).
   const onReshapedGround = (x: number, y: number): boolean =>
     (x >= 14750 && x <= 19350 && y < 600) ||
+    (x >= 5030 && x <= 6650 && (x < 5690 || y > 750)) ||
     (x >= 6850 && x <= 8400) ||
+    (x >= 8640 && x <= 9600 && y < 380) ||
     (x >= 10020 && x <= 14820 && !(x > 10180 && x < 10540 && y > 1320)) ||
     (x >= 19820 && x <= 25520);
   for (const r of save.relays) {
@@ -1712,7 +1714,7 @@ async function boot(): Promise<void> {
     // Lift the diver and the sub out if they were saved where the rock is now.
     for (let k = 0; k < 60 && isSolid(diver.x, diver.y); k++) diver.y -= 12;
     for (let k = 0; k < 60 && (isSolid(sub.x, sub.y) || isSolid(sub.x, sub.y + 40)); k++) sub.y -= 12;
-    // P12h/P12i/P12j/P12l: ensure full body clearance above reshaped biome contours on load (strictly above caves/chambers/hollows).
+    // P12h/P12i/P12j/P12l/P12n: ensure full body clearance above reshaped biome contours on load (strictly above caves/chambers/hollows).
     if (onReshapedGround(diver.x, diver.y)) {
       const safeY = Math.max(40, groundY(diver.x) - 36);
       if (diver.y > safeY) diver.y = safeY;
