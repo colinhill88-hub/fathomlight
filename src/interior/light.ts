@@ -42,14 +42,15 @@ float reach(vec2 from, vec2 lightPos) {
   float seg = len / steps;
   float j = hash(from * 0.41 + fract(uTime * 0.53));
   float thick = 0.0;
-  bool free = false;
+  float free = 0.0;
   for (int s = 0; s < 32; s++) {
     if (float(s) >= steps) break;
     vec2 p = from + d * ((float(s) + j) / steps);
     float o = texture(uOcc, clamp(p / uOccWorld, 0.0, 1.0)).r;
-    // The pixel's own rock is its surface, not a shadow caster: only steel met after open air counts.
-    if (o < 0.35) free = true;
-    else if (free) thick += o * seg;
+    // The pixel's own wall is its surface, not a shadow caster: only steel met after open air counts.
+    // Smooth open/solid ramps with a guard band around 0.5 prevent 1 px seams along grazing tile edges.
+    thick += free * smoothstep(0.45, 0.85, o) * seg;
+    free = max(free, 1.0 - smoothstep(0.05, 0.35, o));
   }
   return exp(-thick / uShadowCfg.y);
 }

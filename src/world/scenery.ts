@@ -5,6 +5,7 @@ import {
   BIOME_GROUNDS,
   createBiomeGroundFill,
   createBiomeGroundStrip,
+  createCaveEdgesMesh,
   createCaveTunnelMesh,
   createLedgeFillMesh,
   createLedgeStripMesh,
@@ -1464,6 +1465,7 @@ export class Scenery {
       slot.stripSlot.addChild(createLedgeStripMesh(textures.strip));
     } else if (id === 'cliff' && slot.overlaySlot) {
       slot.overlaySlot.addChild(createCaveTunnelMesh(textures.fill));
+      slot.overlaySlot.addChild(createCaveEdgesMesh(textures.strip));
     } else if (id === 'trench') {
       this.trench?.setPaintedGround(true);
     }
@@ -2507,7 +2509,8 @@ export class Scenery {
     for (const bx of [x - 18, x + 14]) sh.rect(bx, y - 30, 4, 30).fill({ color: 0x3e3028 });
     // The seized padlock: tiny, crusted, too fine for a cutter.
     sh.roundRect(x - 5, y - 20, 10, 9, 2).fill({ color: 0x8a6a3a });
-    sh.arc(x, y - 20, 3.6, Math.PI, 0).stroke({ color: 0x8a6a3a, width: 1.6 });
+    // Start the shackle at the arc's own start, or Pixi strokes a line from the world origin.
+    sh.moveTo(x - 3.6, y - 20).arc(x, y - 20, 3.6, Math.PI, 0).stroke({ color: 0x8a6a3a, width: 1.6 });
     sh.circle(x, y - 15.5, 1.2).fill({ color: 0x2a2018 });
     sh.moveTo(x - 12, y - 24).quadraticCurveTo(x - 8, y - 24, x - 6, y - 19)
       .moveTo(x - 14, y - 21).quadraticCurveTo(x - 10, y - 21, x - 7, y - 17)
