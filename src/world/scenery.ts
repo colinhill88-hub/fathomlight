@@ -3028,9 +3028,12 @@ export class Scenery {
       if (!vis) continue;
       const dx = k.baseX - diverX;
       const near = diverY > k.baseY - k.height - 40 && diverY < k.baseY + 20 && Math.abs(dx) < 90;
-      const push = near ? Math.sign(dx || 1) * (1 - Math.abs(dx) / 90) * 60 + diverVX * 0.12 : 0;
+      // Let the frond follow the wash, with no abrupt flip at the stalk.
+      const proximity = near ? 1 - Math.abs(dx) / 90 : 0;
+      const brush = Math.max(-1, Math.min(1, dx / 34));
+      const push = proximity * (brush * 39 + Math.max(-66, Math.min(66, diverVX * 0.17)));
       if (near && Math.abs(dx) < 34 && swimSpd > 65 && this.kelpEmitClock <= 0 && this.kelpMotes.length < 36) {
-        this.kelpEmitClock = 0.09;
+        this.kelpEmitClock = 0.19;
         for (let m = 0; m < 3; m++) {
           const isBubble = m !== 2;
           this.kelpMotes.push({
@@ -3046,7 +3049,7 @@ export class Scenery {
       }
       const flow = motion ? motion.sample(k.baseX, Math.max(24, k.baseY - k.height * 0.39), this.plantFlow) : undefined;
       const current = flow ? Math.max(-100, Math.min(100, flow.x * 2.55)) : 0;
-      k.bend += (push * (flow ? passing : 1) + current - k.bend) * (motion ? 1 - Math.exp(-dt * 3.1) : 0.06);
+      k.bend += (push * (flow ? passing : 1) + current - k.bend) * (motion ? 1 - Math.exp(-dt * (near ? 5.4 : 2.35)) : 0.06);
       const n = k.points.length;
       for (let i = 0; i < n; i++) {
         const f = i / (n - 1);

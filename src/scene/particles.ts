@@ -123,6 +123,19 @@ export class MarineSnow {
     for (const s of this.specks) {
       const p = s.p;
       const par = s.par;
+      // Resolve near-field displacement directly, even when zoomed out far
+      // enough for the coarse current grid to miss the helmet entirely.
+      const b = motion?.bow;
+      if (b?.power && !s.bokeh && par > 0.55) {
+        const dx = camX + p.x / zoom - b.x, dy = camY + p.y / zoom - b.y;
+        const falloff = 1 - (dx * dx + dy * dy) / 8100;
+        if (falloff > 0) {
+          const side = (dy * b.dx - dx * b.dy) * 3.8;
+          const push = falloff * falloff * b.power * dt * zoom * par;
+          p.x += (b.dx * 42 - b.dy * side) * push;
+          p.y += (b.dy * 42 + b.dx * side) * push;
+        }
+      }
       const flow = motion ? this.flowAt(p.x, p.y) : undefined;
       p.x += (s.vx + Math.sin(time * 0.5 + s.phase) * 3 + (flow?.x ?? 0) * zoom * par) * dt - driftX * par;
       p.y += (s.vy * (flow ? 0.3 + s.depth * 0.75 : 0.4 + s.depth) + (flow?.y ?? 0) * zoom * par) * dt - driftY * par;

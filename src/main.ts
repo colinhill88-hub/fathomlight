@@ -533,6 +533,19 @@ async function boot(): Promise<void> {
   // Phase 17b: the on-foot rig the diver stands in while the mag-boots are clamped (same look flags as the interior's).
   diver.attachWalker(new Walker(paintedFace, paintedSuit?.walker, redesigned, compact, fidelity));
   const siltPuffs = new SiltPuffs();
+  let nextWash = 0;
+  if (wake) wake.onWash = (x, y, dx, dy, strength) => {
+    if (onEuropa || diver.clamped || time < nextWash || strength < 0.54 || dy > 0.55) return;
+    const floorX = x - dx * 18;
+    const bottom = groundY(floorX);
+    const gap = bottom - y;
+    const reach = 26 + strength * 35;
+    if (gap < 0 || gap >= reach || isSolid(floorX, bottom - 5) || !isSolid(floorX, bottom + 3)) return;
+    const lift = Math.min(1, strength * (1 - gap / reach));
+    if (lift < 0.2) return;
+    siltPuffs.puff(floorX, bottom - 4, lift, -dx * 56 * lift);
+    nextWash = time + (mobileProfile ? 0.48 : 0.36);
+  };
   const bubbles = new Bubbles(renderer);
   // The build drone: stuck in the sled wreck until repaired (milestone 3 follow-up).
   const drone = new Drone(save.drone === 'active');
@@ -3807,10 +3820,12 @@ async function boot(): Promise<void> {
         diver.vy = diver.current.y + (diver.vy - diver.current.y) * keep;
       }
       // Earth waterline override: the moon pool, then an air pocket, else the open surface.
+      diver.slipstream = inSlipstream();
       diver.update(dt, drive.moveX, drive.moveY, drive.boost, drive.lamp, drive.freeSwimming, pool?.y ?? pocketWater?.waterY);
       if (earlyKick || diver.kickedOff) {
         const kp = diver.kickedOff ?? { x: diver.x, y: diver.y + 18 };
         siltPuffs.puff(kp.x, kp.y, 0.32);
+        nextWash = time + 0.45;
         sound.step(true);
       }
       // After milestone 12: the TH-3 dash head. A double tap of Boost dashes, every 3 s.
@@ -3822,6 +3837,7 @@ async function boot(): Promise<void> {
           const l = Math.hypot(mx, my) || 1;
           diver.vx += (mx / l) * 1150;
           diver.vy += (my / l) * 900;
+          diver.cueDash();
           sound.dash();
           if (!save.tips.includes('dash')) {
             save.tips.push('dash');
@@ -5343,6 +5359,8 @@ async function boot(): Promise<void> {
     if (wake && motion) {
       const source = aboard ? sub : diver;
       const active = blackout === 0 && !peek && !isWaterAir(source.x, source.y) && (aboard ? !S?.docked : !diver.surfaced && !pocketAir);
+      motion.setSwimmer(diver.x, diver.y, diver.vx - diver.current.x, diver.vy - diver.current.y,
+        active && !aboard && !diver.clamped && !interior.active);
       trackWake(dt, source, aboard ? 83 : null, active, time);
       const flow = motion.sample(camCX, camCY, cameraFlow);
       lighting.setWaterFlow(flow.x, flow.y);
@@ -5644,6 +5662,10 @@ async function boot(): Promise<void> {
         panel: build.active ? 'build' : care.active ? 'care' : dockUI.active ? 'dock' : station.active ? 'station' : !settingsPanel.hidden ? 'settings' : !logPanel.hidden ? 'log' : '',
         speed,
         boosting: !aboard && diver.boosting,
+        thruster: save.kit.thruster,
+        finSide: diver.strokeWake.side,
+        finPower: aboard ? 0 : diver.strokeWake.strength,
+        flowSpeed: aboard ? undefined : Math.hypot(diver.vx - diver.current.x, diver.vy - diver.current.y),
         lampOn: diver.lampOn,
         lowAir: freeAir || blackout > 0 ? 0 : Math.max(0, (0.25 - frac) / 0.25),
         freeAir,
@@ -7290,6 +7312,7 @@ async function boot(): Promise<void> {
       } else {
         const drive = swimDrive(euSwim);
         // Europa waterline override: the bell's air, else the default.
+        diver.slipstream = inSlipstream();
         diver.update(dt, drive.moveX, drive.moveY, drive.boost, drive.lamp, drive.freeSwimming, euWaterline);
         if (diver.splash > 0) europaScene.splash(diver.x, euWaterline, diver.splash);
       }
@@ -7884,7 +7907,11 @@ async function boot(): Promise<void> {
       blackout: 0,
       panel: paused ? 'read' : '',
       speed: Math.hypot(ray.riding ? rayRt.vx : diver.vx, ray.riding ? rayRt.vy : diver.vy),
-      boosting: !ray.riding && inControl && s.boost && save.kit.thruster > 0,
+      boosting: !ray.riding && diver.boosting,
+        thruster: save.kit.thruster,
+        finSide: diver.strokeWake.side,
+        finPower: ray.riding ? 0 : diver.strokeWake.strength,
+        flowSpeed: ray.riding ? undefined : Math.hypot(diver.vx - diver.current.x, diver.vy - diver.current.y),
       lampOn: diver.lampOn,
       lowAir: Math.max(0, 1 - save.oxygen / Math.max(1, maxO2 * 0.25)),
       freeAir: breathing,

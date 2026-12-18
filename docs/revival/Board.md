@@ -11,7 +11,10 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Done: dome frame by 39 min, Sanctuary tank not reached; fixed in P13k |
 | [P13k](#p13k-early-game-clarity-air-and-bag) | Early-game clarity (drone, goals, quartz and dive-light hints, scan target), starting air 90 s, bag recovery cap | Sonnet | Accepted |
 | [P13j](#p13j-the-four-p13h-fixes) | Load queue (one upload a frame), shared corridor/junction texture, old-tank message, stale build hint | Sonnet | Accepted |
-| Swim-B | Kestrel fin wake, boost wash and directional refraction | Codex | Local playtest pending. Shared src/main.ts with forest work. Keep separate from P12. Evidence in local-evidence/Swim-B. |
+| Kelp Forest pacing | Review the cluster of blueprint unlocks on first arrival. Map discovery → Lab decoding → Workshop crafting, then stagger rewards between dives. Preserve required traversal gear and existing saves. Check fresh-save timing and backtracking. | Open | Planned |
+| Swim-D | Near-bed wash, particles, kelp and ambient schools | Codex | Accepted by Colin |
+| Swim-C | Continuous 3D turns, propulsion poses and swim audio | Codex | Accepted by Colin |
+| Swim-B | Kestrel fin wake, boost wash and directional refraction | Codex | Accepted by Colin |
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
 | [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
 | [P03](Movement.md#p03) | Continue the same world across devices | Codex | Accepted |

@@ -22,8 +22,9 @@ export class WaterWake {
   private x = 0;
   private y = 0;
 
+  onWash?: (x: number, y: number, dx: number, dy: number, strength: number) => void;
   private lastSide = -1;
-  private jetting = false;
+  private jetting = 0;
 
   constructor(private readonly water: WaterMotion, private readonly mobile = false) {}
 
@@ -58,18 +59,19 @@ export class WaterWake {
     const jet = stroke?.jet ?? 0;
     const kick = stroke && stroke.side !== this.lastSide && stroke.strength > 0.12;
     this.lastSide = stroke && stroke.strength > 0.12 ? stroke.side : -1;
-    if (jet && !this.jetting) this.wait = 0;
-    this.jetting = jet > 0;
+    if (jet && jet !== this.jetting) this.wait = 0;
+    this.jetting = jet;
     if (continuous && stroke) {
       const speed = Math.hypot(vx, vy);
       if (speed > 57 && (jet ? this.wait <= 0 : kick)) {
         const dx = vx / speed, dy = vy / speed;
-        const strength = jet ? (jet === 2 ? 1.18 : 0.93) : stroke.strength * Math.min(1, speed / 160);
+        const strength = jet ? (jet === 3 ? 1.4 : jet === 2 ? 1.18 : 0.93) : stroke.strength * Math.min(1, speed / 160);
         const ox = jet ? x - dx * 24 : stroke.x;
         const oy = jet ? y - dy * 24 : stroke.y;
         if (!isWaterAir(ox, oy) && !isSolid(ox, oy)) {
-          this.emit(ox, oy, dx, dy, strength, jet ? 10 : 17, true);
-          this.water.disturb({ x: ox, y: oy, vx: -vx, vy: -vy, radius: jet ? 78 : 52, strength });
+          this.onWash?.(ox, oy, dx, dy, strength);
+          this.emit(ox, oy, dx, dy, strength, jet ? (jet >= 2 ? 7 : 11) : 17, true);
+          this.water.disturb({ x: ox, y: oy, vx: -dx * Math.min(speed, 540), vy: -dy * Math.min(speed, 540), radius: jet ? 78 : 52, strength });
         }
         this.wait = this.mobile ? 0.115 : 0.09;
       }
@@ -126,11 +128,12 @@ export class WaterWake {
   }
 
   reset(): void {
+    this.water.bow.power = 0;
     this.traces.length = 0;
     this.eddies.length = 0;
     this.tracking = false;
     this.lastSide = -1;
-    this.jetting = false;
+    this.jetting = 0;
     this.wait = this.brakeWait = this.turnWait = 0;
     this.view.clear();
   }

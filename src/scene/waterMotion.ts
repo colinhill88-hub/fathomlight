@@ -31,6 +31,20 @@ export function isWaterAir(x: number, y: number): boolean {
 export class WaterMotion {
   private readonly impulses: Disturbance[] = [];
   private time = 0;
+  // Local bow pressure for ambient scenery only. The existing impulse grid
+  // carries the trailing wash after the swimmer passes.
+  readonly bow = { x: 0, y: 0, dx: 0, dy: 0, power: 0 };
+
+  setSwimmer(x: number, y: number, vx: number, vy: number, active: boolean): void {
+    const b = this.bow;
+    const speed = active ? Math.hypot(vx, vy) : 0;
+    b.power = Math.max(0, Math.min(1, (speed - 55) / 430));
+    if (!b.power) return;
+    b.dx = vx / speed;
+    b.dy = vy / speed;
+    b.x = x + b.dx * 34;
+    b.y = y + b.dy * 34;
+  }
 
   advance(time: number): void {
     this.time = time;
@@ -47,7 +61,7 @@ export class WaterMotion {
     this.impulses.push({ ...impulse, time: this.time });
   }
 
-  reset(): void { this.impulses.length = 0; }
+  reset(): void { this.bow.power = 0; this.impulses.length = 0; }
 
   sample(x: number, y: number, into: FlowSample, ambientOnly = false): FlowSample {
     const t = this.time;
