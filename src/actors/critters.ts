@@ -1,6 +1,6 @@
-import { Container, FillGradient, Graphics } from 'pixi.js';
+import { Container, FillGradient, Graphics, Sprite, Texture } from 'pixi.js';
 import { getCreatureArt } from '../art/creatureArt';
-import { softGlowFill } from '../fx/softGlow';
+import { addSoftGlowHalo, emissiveDotSprite, emissiveStreakSprite } from '../fx/softGlow';
 import { mulberry32 } from '../rng';
 import type { SpeciesId } from '../game/state';
 import { SIZE_SCALE, traitsOf, type Traits } from '../game/traits';
@@ -10,6 +10,7 @@ import { CinderRig, LanternShrimpRig, PuffcapRig, ShoreRig, TinkerRig, type Stro
 import { batchAll } from './animkit';
 import { ChimeHorseRig, EEL_LOOKS, HORSE_LOOKS, KilnEelRig } from './deepCreatureRigs';
 import { Creature3D, type CreatureModel } from './creature3d';
+import { wildlife3dPool } from './wildlife3dPool';
 import { destroyTree } from '../scene/destroyTree';
 
 /**
@@ -166,20 +167,23 @@ export class Critter {
   private turnCooldown = 0;
   private smoothRot = 0;
   private phase: number;
-  private parts: Record<string, Graphics> = {};
+  private parts: Record<string, Container> = {};
   private body = new Container();
   private look: number;
   readonly traits: Traits;
   private tint = 0xffffff;
-  private aura: Graphics | null = null;
+  private aura: Container | null = null;
   private glowfinRig?: GlowfinRig;
   private rayRig?: DappleRayRig;
   private shoreRig?: ShoreRig;
   private eggs?: Container;
-  /** The 3D model, drawn in place of the 2D body once it has loaded (not for eggs). */
+  /** Shared baked 3D sprite (wildlife3dPool), with live Creature3D fallback if the sheet is full. */
+  private sprite3d?: Sprite;
   private c3?: Creature3D;
   private c3Shown = false;
   private c3Clip = '';
+  private c3Phase = 0;
+  private readonly c3Bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   readonly stroke: Stroke = { x: 0, y: 0, vx: 0, vy: 0, radius: 0, strength: 0 };
   private readonly eye = { x: 0, y: 0 };
 
@@ -192,6 +196,7 @@ export class Critter {
   ) {
     const r = mulberry32(seed * 977 + 13);
     this.phase = r() * 10;
+    this.c3Phase = (this.phase * 0.17) % 1;
     // Milestone 9: colour and glow pattern are inherited traits (wild ones are fixed by the seed).
     this.traits = traits ?? traitsOf({ id: seed });
     this.look = Math.max(0, Math.min(3, this.traits.colour));
@@ -230,20 +235,23 @@ export class Critter {
       const k = this.stage === 'young' ? 0.7 : 1;
       const rx = Math.max(30, core.w * k * 1.15);
       const ry = Math.max(24, core.h * k * 1.15);
-      this.aura = new Graphics().ellipse(core.x * k, core.y * k, rx, ry).fill(softGlowFill(0xfff0c0, 0.45));
+      this.aura = new Container();
+      addSoftGlowHalo(this.aura, 0xfff0c0, 0.45, rx, ry, core.x * k, core.y * k);
       this.glow.addChildAt(this.aura, 0);
     }
     if (stage !== 'egg' && Creature3D.enabled()) {
-      const cfg = MODEL3D[species];
-      this.c3 = new Creature3D(species as CreatureModel, { tilt: cfg.tilt, turn: cfg.turn, look: LOOK3D[species][this.look], units: cfg.units });
-      this.body.addChild(this.c3.sprite);
+      const sp = new Sprite(Texture.EMPTY);
+      sp.anchor.set(0.5);
+      sp.visible = false;
+      this.sprite3d = sp;
+      this.body.addChild(sp);
     }
   }
 
   /** Draw the 3D model for this frame; while it shows, the 2D body and its crisp lights hide. */
   private render3d(dt: number, speed: number, pose: CritterPose, slow: number, fx: number): void {
-    const c3 = this.c3;
-    if (!c3) return;
+    const sp3d = this.sprite3d;
+    if (!sp3d) return;
     const cfg = MODEL3D[this.species];
     // Moving or still (with a little hysteresis so it does not flicker between clips).
     const moving = this.c3Clip === cfg.move ? speed > 4 : speed > 9;
@@ -251,15 +259,68 @@ export class Critter {
     const clip = this.species === 'puffcap' ? 'Swim' : moving && !rest ? cfg.move : 'Idle';
     this.c3Clip = clip;
     const rate = clip === 'Idle' ? 1 : this.species === 'puffcap' ? 0.8 + speed / 120 : Math.min(2.2, 0.55 + speed / 55);
-    const shown = c3.render({
-      dt, clip, rate: rate * slow * (0.75 + 0.25 * pose.vigour),
-      heading: this.faceAnim, flip: fx, len: cfg.len, x: cfg.x, y: cfg.y, feet: cfg.floor,
-      glow: 0.35 + 0.75 * pose.vigour,
-    });
+    const effectiveRate = rate * slow * (0.75 + 0.25 * pose.vigour);
+
+    let shown = false;
+    let activeSprite: Sprite = sp3d;
+    // Directional creatures render live through their brief head-on turn (|faceAnim| < 0.82),
+    // then return to the shared baked sheet and release their atlas slot. Puffcaps are radially
+    // symmetric domes and stay on the baked sheet at full round width at all times.
+    const turningLive = this.species !== 'puffcap' && Math.abs(this.faceAnim) < 0.82;
+    const res = wildlife3dPool.sample(this.species, this.look, clip, cfg, LOOK3D[this.species][this.look], this.c3Phase);
+
+    if (turningLive || res === 'full') {
+      if (!this.c3) {
+        this.c3 = new Creature3D(this.species as CreatureModel, { tilt: cfg.tilt, turn: cfg.turn, look: LOOK3D[this.species][this.look], units: cfg.units });
+        this.body.addChild(this.c3.sprite);
+      }
+      if (this.c3.ready) {
+        sp3d.visible = false;
+        if (sp3d.texture !== Texture.EMPTY) sp3d.texture = Texture.EMPTY;
+        activeSprite = this.c3.sprite;
+        shown = this.c3.render({
+          dt, clip, rate: effectiveRate,
+          heading: this.faceAnim, flip: fx, len: cfg.len, x: cfg.x, y: cfg.y, feet: cfg.floor,
+          glow: 0.35 + 0.75 * pose.vigour,
+        });
+        if (shown) {
+          this.c3Bounds.minX = this.c3.bounds.minX;
+          this.c3Bounds.minY = this.c3.bounds.minY;
+          this.c3Bounds.maxX = this.c3.bounds.maxX;
+          this.c3Bounds.maxY = this.c3.bounds.maxY;
+        }
+      }
+    }
+
+    if (!shown && typeof res === 'object') {
+      this.c3Phase = (this.c3Phase + (dt * effectiveRate) / Math.max(0.1, res.duration)) % 1;
+      if (this.c3 && !turningLive) {
+        this.c3.releaseSlot();
+        this.c3.sprite.visible = false;
+      }
+      if (sp3d.texture !== res.texture) sp3d.texture = res.texture;
+      const sc = res.cellWorld / Math.max(1, res.texture.width);
+      // Undo the parent's horizontal turn-squash so baked 3D bodies keep their true width.
+      const undoSquash = 1 / Math.max(0.06, Math.abs(fx));
+      sp3d.scale.set(sc * undoSquash, sc);
+      sp3d.position.set(res.offsetX, res.offsetY);
+      sp3d.visible = true;
+      activeSprite = sp3d;
+      this.c3Bounds.minX = res.bounds.minX;
+      this.c3Bounds.minY = res.bounds.minY;
+      this.c3Bounds.maxX = res.bounds.maxX;
+      this.c3Bounds.maxY = res.bounds.maxY;
+      shown = true;
+    } else if (!shown) {
+      sp3d.visible = false;
+      if (sp3d.texture !== Texture.EMPTY) sp3d.texture = Texture.EMPTY;
+      if (this.c3) this.c3.sprite.visible = false;
+    }
+
     if (shown && cfg.halo && this.parts.halo) this.parts.halo.position.set(cfg.x + cfg.halo[0] * cfg.len, cfg.y + cfg.halo[1] * cfg.len);
     if (shown !== this.c3Shown || shown) {
       this.c3Shown = shown;
-      for (const ch of this.body.children) if (ch !== c3.sprite) ch.visible = !shown;
+      for (const ch of this.body.children) if (ch !== activeSprite) ch.visible = !shown;
       for (const ch of this.emissive.children) if (ch !== this.heirloomMarks && ch !== this.choirMarks) ch.visible = !shown;
     }
   }
@@ -294,7 +355,8 @@ export class Critter {
   fog = 0;
   private heirloomMarks?: Graphics;
   private choirMarks?: Graphics;
-  private choirAura?: Graphics;
+  private choirAura?: Container;
+  private choirAuraSprite?: Sprite;
   private drawMarks(): void {
     // The core of the body (not its tentacles, feelers or tail), in rig units.
     const core = CORE[this.species] ?? { x: 0, y: 0, w: 36, h: 24 };
@@ -322,7 +384,8 @@ export class Critter {
       this.tint = mulTint(this.tint, 0xfff3e2);
       for (let i = 0; i < 6; i++) g.circle(cx - w * 0.3 + (i * w * 0.6) / 5, cy - h * 0.3 + ((i * 37) % 7) * h * 0.06, 0.8).fill({ color: 0xfff6dc });
       this.emissive.addChild(g);
-      const sheen = new Graphics().ellipse(cx, cy, w * 0.85, h * 0.85).fill(softGlowFill(0xf6e2b0, 0.34));
+      const sheen = new Container();
+      addSoftGlowHalo(sheen, 0xf6e2b0, 0.34, w * 0.85, h * 0.85, cx, cy);
       this.glow.addChildAt(sheen, 0);
       this.parts.sheen = sheen;
     }
@@ -336,8 +399,8 @@ export class Critter {
       }
       for (let i = 0; i < 5; i++) g.circle(cx - w * 0.28 + i * w * 0.14, cy - h * 0.4 + (i % 2) * h * 0.1, 0.9).fill({ color: C[i % 3] });
       this.emissive.addChild(g);
-      const aura = (this.choirAura = new Graphics());
-      aura.ellipse(cx, cy, w * 0.95, h * 1.0).fill(softGlowFill(0xffffff, 0.4));
+      const aura = (this.choirAura = new Container());
+      this.choirAuraSprite = addSoftGlowHalo(aura, 0xffffff, 0.4, w * 0.95, h * 1.0, cx, cy);
       this.glow.addChildAt(aura, 0);
       // A paler, faintly lilac body, as if lit from inside by the Choir.
       this.tint = mulTint(this.tint, 0xe6dcff);
@@ -349,17 +412,18 @@ export class Critter {
     const p = this.traits.pattern;
     if (!p) return;
     const sp = this.species;
-    const d = this.parts.dots;
+    const d = this.parts.dots as Graphics;
     if (sp === 'glowfin') {
       d.clear();
       if (p === 1) for (const [x, y] of [[-12, -4], [-7, 3], [-3, -6], [1, 4], [4, -2], [-10, 6], [-15, 0]] as const) d.circle(x, y, 1).fill({ color: 0xf6f0b0 });
       else for (const x of [-10, -4, 2]) d.moveTo(x + 0.6, -9).quadraticCurveTo(x + 3.4, 0, x + 0.6, 9).stroke({ color: 0xf6f0b0, width: 0.9 });
     } else if (sp === 'puffcap') {
-      d.clear();
-      if (p === 1) for (let i = 0; i < 9; i++) d.circle(-16 + i * 4, 3.6, 1).fill({ color: 0xfff2c0 });
+      const dc = this.parts.dots;
+      dc.removeChildren().forEach((ch) => ch.destroy());
+      if (p === 1) for (let i = 0; i < 9; i++) dc.addChild(emissiveDotSprite(0xfff2c0, -16 + i * 4, 3.6, 1));
       else for (let i = 0; i < 7; i++) {
         const a = Math.PI + (i / 6) * Math.PI;
-        d.moveTo(Math.cos(a) * 4, -5 + Math.sin(a) * 3).lineTo(Math.cos(a) * 14, -3 + Math.sin(a) * 10).stroke({ color: 0xfff2c0, width: 0.9 });
+        dc.addChild(emissiveStreakSprite(0xfff2c0, Math.cos(a) * 4, -5 + Math.sin(a) * 3, Math.cos(a) * 14, -3 + Math.sin(a) * 10, 0.9));
       }
     } else if (sp === 'ray') {
       const g = new Graphics();
@@ -433,7 +497,8 @@ export class Critter {
     for (let i = 0; i < 5; i++) dots.circle(-12 + i * 5, 1.5, 0.8).fill({ color: 0xf6f0b0 });
     this.emissive.addChild(lure, dots);
     this.parts.dots = dots;
-    const halo = new Graphics().circle(0, 0, 18).fill(softGlowFill(L.lure, 0.85));
+    const halo = new Container();
+    addSoftGlowHalo(halo, L.lure, 0.85, 18);
     halo.position.copyFrom(lure.position);
     this.glow.addChild(halo);
     this.parts.halo = halo;
@@ -503,13 +568,14 @@ export class Critter {
     this.body.addChild(tent, bell);
     this.parts.bell = bell;
     this.parts.tent = tent;
-    // Glowing polka dots on the bell.
-    const dots = new Graphics();
+    // Glowing polka dots on the bell (shared sprite texture for batching).
+    const dots = new Container();
     for (const [x, y, r] of [[-11, -5, 1.4], [-8, -11, 1.2], [-2, -12.5, 1.3], [4, -11.5, 1.1], [10, -8, 1.4], [12, -3, 1], [-13, -1, 0.9]] as const)
-      dots.circle(x, y, r).fill({ color: 0xfff2c0 });
+      dots.addChild(emissiveDotSprite(0xfff2c0, x, y, r));
     this.emissive.addChild(dots);
     this.parts.dots = dots;
-    const halo = new Graphics().ellipse(0, -5, 26, 18).fill(softGlowFill(0xffd9a0, 0.5));
+    const halo = new Container();
+    addSoftGlowHalo(halo, 0xffd9a0, 0.5, 26, 18, 0, -5);
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -529,14 +595,15 @@ export class Critter {
     const tip = new Graphics().circle(0, 0, 1.4).fill({ color: 0xfff0c0 });
     this.emissive.addChild(tip);
     this.parts.tip = tip;
-    const halo = new Graphics().circle(0, 0, 10).fill(softGlowFill(0xffe0a0, 0.6));
+    const halo = new Container();
+    addSoftGlowHalo(halo, 0xffe0a0, 0.6, 10);
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
 
   /** Redraw the ray's disc with a ripple running along its wing edges. */
   private paintRay(time: number, speed: number, droop: number): void {
-    const d = this.parts.disc;
+    const d = this.parts.disc as Graphics;
     d.clear();
     const rx = 21;
     const ry = 7.5;
@@ -649,7 +716,8 @@ export class Critter {
     for (let i = 0; i < 5; i++) dots.circle(9 - i * 4.4, 2 - Math.sin((i / 6) * Math.PI * 0.8) * 3, 0.9).fill({ color: 0xffd070 });
     this.emissive.addChild(dots);
     this.parts.dots = dots;
-    const halo = new Graphics().ellipse(0, 1, 22, 10).fill(softGlowFill(0xffc060, 0.45));
+    const halo = new Container();
+    addSoftGlowHalo(halo, 0xffc060, 0.45, 22, 10, 0, 1);
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -679,7 +747,8 @@ export class Critter {
     dots.arc(-0.8, -9.6, 5.1, 0.4, 3.4).stroke({ color: 0xffa040, width: 0.9 });
     this.emissive.addChild(dots);
     this.parts.dots = dots;
-    const halo = new Graphics().ellipse(-2, -8, 22, 16).fill(softGlowFill(0xff8030, 0.45));
+    const halo = new Container();
+    addSoftGlowHalo(halo, 0xff8030, 0.45, 22, 16, -2, -8);
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -724,7 +793,9 @@ export class Critter {
     this.body.addChild(g, this.eggs);
     this.emissive.addChild(em);
     this.parts.dots = em;
-    this.parts.halo = new Graphics().ellipse(0, -6, 26, 18).fill(softGlowFill(0xffc788, 0.48));
+    const halo = new Container();
+    addSoftGlowHalo(halo, 0xffc788, 0.48, 26, 18, 0, -6);
+    this.parts.halo = halo;
     this.glow.addChild(this.parts.halo);
   }
 
@@ -755,7 +826,8 @@ export class Critter {
     this.body.addChild(g);
     this.emissive.addChild(em);
     this.parts.dots = em;
-    const halo = new Graphics().ellipse(0, -3, 24, 16).fill(softGlowFill(0xf0f6b0, 0.5));
+    const halo = new Container();
+    addSoftGlowHalo(halo, 0xf0f6b0, 0.5, 24, 16, 0, -3);
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -776,7 +848,8 @@ export class Critter {
     this.body.addChild(g);
     this.emissive.addChild(em);
     this.parts.dots = em;
-    const halo = new Graphics().ellipse(0, -5, 24, 14).fill(softGlowFill(0xffe0a0, 0.4));
+    const halo = new Container();
+    addSoftGlowHalo(halo, 0xffe0a0, 0.4, 24, 14, 0, -5);
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -795,7 +868,8 @@ export class Critter {
     this.body.addChild(g);
     this.emissive.addChild(em);
     this.parts.dots = em;
-    const halo = new Graphics().ellipse(0, -12, 20, 14).fill(softGlowFill(0xffd9a0, 0.45));
+    const halo = new Container();
+    addSoftGlowHalo(halo, 0xffd9a0, 0.45, 20, 14, 0, -12);
     this.glow.addChild(halo);
     this.parts.halo = halo;
   }
@@ -874,7 +948,7 @@ export class Critter {
       sy = s * (1 - p * 0.08);
       bob = -Math.max(0, p) * 3;
       rot = Math.sin(t * 0.7) * 0.12 + sick * 0.3;
-      const tg = this.parts.tent;
+      const tg = this.parts.tent as Graphics;
       tg.clear();
       // Curly tentacles, and two frilly ribbons in the middle.
       for (let i = 0; i < 6; i++) {
@@ -899,7 +973,7 @@ export class Critter {
       const walk = Math.min(1, sp / 30);
       bob = Math.abs(Math.sin(t * 9)) * walk * -1;
       rot = sick * 0.2;
-      const lg = this.parts.legs;
+      const lg = this.parts.legs as Graphics;
       lg.clear();
       for (let i = 0; i < 4; i++) {
         const bx = -9 + i * 5;
@@ -928,7 +1002,7 @@ export class Critter {
       // Swims with flicks of its swimmerets; antennae trail and wave.
       rot = Math.atan2(vy, Math.abs(vx) + 25) * 0.5 * this.face + sick * 0.25;
       bob = Math.sin(t * 2.1) * 1.4;
-      const fg = this.parts.feelers;
+      const fg = this.parts.feelers as Graphics;
       fg.clear();
       for (const [k, len] of [
         [0, 30],
@@ -938,7 +1012,7 @@ export class Critter {
         for (let j = 1; j <= 6; j++) fg.lineTo(16 + (j / 6) * len, -6 - j * 1.4 + Math.sin(t * 2 + j * 0.8 + k) * 2.4 * (j / 6));
         fg.stroke({ color: 0xe8b08a, width: 0.6, alpha: 0.75 });
       }
-      const lg = this.parts.legs;
+      const lg = this.parts.legs as Graphics;
       lg.clear();
       for (let i = 0; i < 5; i++) {
         const bx = 8 - i * 4;
@@ -962,7 +1036,7 @@ export class Critter {
         this.positionStroke(rig.stroke, x, y + bob, sx * fx, sy, rot);
       } else {
         this.paintRay(t, sp, sick * 3);
-        const tg = this.parts.tail;
+        const tg = this.parts.tail as Graphics;
         tg.clear();
         tg.moveTo(-18, 0);
         let tx = -18;
@@ -1004,7 +1078,7 @@ export class Critter {
       const C = [0x5ff0ff, 0xa27cff, 0xff5ad8];
       const u = (time * 0.25 + this.phase) % 3;
       const i = Math.floor(u);
-      this.choirAura.tint = lerpColour(C[i], C[(i + 1) % 3], u - i);
+      if (this.choirAuraSprite) this.choirAuraSprite.tint = lerpColour(C[i], C[(i + 1) % 3], u - i);
       this.choirAura.alpha = (0.5 + 0.25 * Math.sin(t * 1.6)) * (0.4 + 0.6 * vig);
       this.choirMarks.alpha = (0.6 + 0.4 * Math.sin(t * 2.3)) * (0.4 + 0.6 * vig);
     }
@@ -1017,7 +1091,7 @@ export class Critter {
         m.scale.set(bp.scaleX, bp.scaleY);
       }
     }
-    if (this.c3 && this.view.visible) this.render3d(dt, sp, pose, slow, fx);
+    if (this.sprite3d && this.view.visible) this.render3d(dt, sp, pose, slow, fx);
     this.smoothRot += (rot - this.smoothRot) * Math.min(1, dt * 5.2);
     if (this.traits.radiant && this.stage !== 'egg') this.parts.halo.alpha = Math.min(0.85, this.parts.halo.alpha * 1.15);
     for (const c of [this.view, this.emissive, this.glow]) {
@@ -1030,7 +1104,7 @@ export class Critter {
   /** Keep the animated silhouette inside a habitat window while leaving its swim path intact. */
   fitInHabitat(box: { x: number; y: number; w: number; h: number }, inset: number): void {
     const v = this.view;
-    const b = this.c3Shown && this.c3 ? this.c3.bounds : v.getLocalBounds();
+    const b = this.c3Shown ? this.c3Bounds : v.getLocalBounds();
     const cos = Math.cos(v.rotation);
     const sin = Math.sin(v.rotation);
     const ax = cos * v.scale.x;
@@ -1083,10 +1157,18 @@ export class Critter {
 
   /** Immediately release this critter's 3D atlas slot while its tank is hidden or suspended. */
   release3d(): void {
-    this.c3?.releaseSlot();
+    if (this.c3) {
+      this.c3.destroy();
+      this.c3 = undefined;
+    }
+    if (this.sprite3d) {
+      this.sprite3d.visible = false;
+      this.sprite3d.texture = Texture.EMPTY;
+    }
   }
 
   destroy(): void {
+    if (this.sprite3d) this.sprite3d.texture = Texture.EMPTY;
     this.c3?.destroy();
     destroyTree(this.view);
     destroyTree(this.emissive);

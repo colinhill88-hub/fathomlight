@@ -839,6 +839,8 @@ export interface Creature3DOptions {
 }
 
 export class Creature3D {
+  private static nextId = 1;
+  private readonly uid = Creature3D.nextId++;
   readonly sprite: Sprite;
   private texture: Texture | null = null;
   private slot: Slot | null = null;
@@ -855,6 +857,8 @@ export class Creature3D {
   private readonly tilt: number;
   private dead = false;
   private heading = NaN;
+  private needsDraw = true;
+  private throttlePhase = 0;
   /** Body size in the parent (for fitting in a tank), set by the last render. */
   readonly bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 
@@ -887,6 +891,7 @@ export class Creature3D {
     this.sprite.anchor.set(0.5);
     this.sprite.visible = false;
     this.guess = opts.units ?? 2;
+    this.throttlePhase = this.uid & 1;
     if (!A) return;
     void A.model(name).then((m) => {
       if (!this.dead) this.model = m;
@@ -927,11 +932,13 @@ export class Creature3D {
     const s = this.slot.units * UNIT;
     this.texture = new Texture({ source: A.source, frame: new Rectangle(this.slot.x * UNIT, this.slot.y * UNIT, s, s) });
     this.sprite.texture = this.texture;
+    this.needsDraw = true;
   }
 
   /** The atlas grew: the cell's place in it is the same, but its UVs change. */
   atlasResized(): void {
     this.texture?.updateUvs();
+    this.needsDraw = true;
   }
 
   /** Has the clip (some models have no Lunge, say). */
@@ -948,7 +955,7 @@ export class Creature3D {
   render(f: Creature3DFrame): boolean {
     const A = atlasMaybe;
     const m = this.model;
-    if (!A || !m || this.dead) {
+    if (!A || !m || !m.prims.length || this.dead) {
       this.sprite.visible = false;
       return false;
     }
@@ -1047,6 +1054,17 @@ export class Creature3D {
     this.sprite.scale.set(sc / fx, sc);
     this.sprite.position.set(x, y);
     this.sprite.visible = true;
+
+    // On mobile, throttle live offscreen re-renders for small/distant non-story creatures
+    // (every 2nd frame, staggered by instance) when not mid-attack, turning, or cross-fading.
+    const canThrottle = mobileProfile && !this.needsDraw && devPx < 140
+      && f.phase === undefined && this.fade >= 1 && Math.abs(target - this.heading) < 0.12
+      && this.name !== 'linnea' && this.name !== 'ufo' && !this.name.startsWith('petrel_');
+    if (canThrottle) {
+      this.throttlePhase = (this.throttlePhase + 1) & 1;
+      if (this.throttlePhase !== 0) return true;
+    }
+    this.needsDraw = false;
 
     m.pose(a, this.clipT, b, this.prevT, w);
     const px = this.slot.x * UNIT;

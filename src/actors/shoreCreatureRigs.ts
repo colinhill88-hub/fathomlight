@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { getCreatureArt } from '../art/creatureArt';
-import { softGlowFill } from '../fx/softGlow';
+import { addSoftGlowHalo, emissiveDotSprite, emissiveStreakSprite } from '../fx/softGlow';
 
 export interface Stroke {
   x: number;
@@ -32,7 +32,7 @@ function joint(parent: Container, x: number, y: number): Container {
 export abstract class ShoreRig {
   readonly view = new Container();
   readonly markings = new Graphics();
-  readonly halo = new Graphics();
+  readonly halo = new Container();
   readonly stroke: Stroke = { x: 0, y: 0, vx: 0, vy: 0, radius: 36, strength: 0 };
   readonly eye = { x: 0, y: 0 };
   readonly bodyPose = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
@@ -145,10 +145,10 @@ export class PuffcapRig extends ShoreRig {
       const u = (i - 3) / 3;
       const x = radius * u * 0.79;
       const y = pattern === 1 ? 6 : -height * (0.69 - u * u * 0.5);
-      if (pattern === 2) this.markings.moveTo(x * 0.8, y).lineTo(x, y + 5).stroke({ color: 0xffd981, width: 1.5 });
-      else this.markings.circle(x, y, 1.45).fill(0xffe5a1);
+      if (pattern === 2) this.markings.addChild(emissiveStreakSprite(0xffd981, x * 0.8, y, x, y + 5, 1.5));
+      else this.markings.addChild(emissiveDotSprite(0xffe5a1, x, y, 1.45));
     }
-    this.halo.ellipse(0, -4, radius * 1.35, height * 1.4).fill(softGlowFill(0xffbd87, 0.46));
+    addSoftGlowHalo(this.halo, 0xffbd87, 0.46, radius * 1.35, height * 1.4, 0, -4);
     Object.assign(this.stroke, { y: 10, vy: 42, radius: young ? 28 : 46 });
   }
 
@@ -311,7 +311,7 @@ export class TinkerRig extends ShoreRig {
         this.markings.circle(x, pattern === 2 ? -12 - Math.abs(i - 2) * 2 : -7, 1.35).fill({ color: 0xffce7f, alpha: 0.85 });
       }
     }
-    this.halo.ellipse(0, -10, 36, 22).fill(softGlowFill(0xffb66e, 0.28));
+    addSoftGlowHalo(this.halo, 0xffb66e, 0.28, 36, 22, 0, -10);
     Object.assign(this.stroke, { y: 5, vx: -26, vy: -21, radius: 35 });
   }
 
@@ -446,7 +446,7 @@ export class LanternShrimpRig extends ShoreRig {
       if (pattern === 1) this.markings.moveTo(x, 2).lineTo(x + 2, 7 - i).stroke({ color: 0xffd681, width: 1.7 });
       else this.markings.ellipse(x, pattern === 2 ? -3 - i : 5 - i, i === 3 ? 2.8 : 1.8, 1.3).fill(0xffe2a5);
     }
-    this.halo.ellipse(8, 2, 30, 22).fill(softGlowFill(0xffc784, 0.36));
+    addSoftGlowHalo(this.halo, 0xffc784, 0.36, 30, 22, 8, 2);
     this.eye.x = 24;
     this.eye.y = -12;
     Object.assign(this.stroke, { radius: 44, vx: -58, vy: 18 });
@@ -581,7 +581,7 @@ export class CinderRig extends ShoreRig {
       if (pattern === 2) this.markings.moveTo(-7 - i * 1.6, y).lineTo(i * 2, y + 2.4).stroke({ color: 0xec8a4b, width: 1.5 });
       else this.markings.circle(-8 + i * (pattern ? 3 : 0.5), y, 1.4).fill(0xff9452);
     }
-    this.halo.ellipse(-7, -h + 7, 22, 22).fill(softGlowFill(0xff8744, 0.48));
+    addSoftGlowHalo(this.halo, 0xff8744, 0.48, 22, 22, -7, -h + 7);
     Object.assign(this.stroke, { x: -16, y: 2, vx: -15, vy: -18, radius: 26 });
   }
 

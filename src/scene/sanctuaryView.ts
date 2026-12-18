@@ -2,6 +2,7 @@ import { Container, MeshSimple, FillGradient, Graphics, Sprite, type Texture } f
 import { loadNursery, paintNursery, paintVista, type Nursery } from '../art/nursery';
 import { Critter } from '../actors/critters';
 import { Creature3D } from '../actors/creature3d';
+import { releaseWildlifeSheets } from '../actors/wildlife3dPool';
 import type { WorldArt } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import type { BaseLayout } from '../game/base';
@@ -444,6 +445,7 @@ export class SanctuaryView {
     this.clearDynamicNodes();
     this.bgGrad?.destroy();
     this.bgGrad = null;
+    releaseWildlifeSheets(true);
     Creature3D.compactAtlas();
     this.hooks.onClose();
   }

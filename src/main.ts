@@ -47,6 +47,7 @@ import { Light, Lighting } from './fx/lighting';
 import { Scenery } from './world/scenery';
 import { bagRestingPlace, EFFORT, Pickups } from './world/pickups';
 import { isFangfish3DLoaded, School, setFangfish3DEnabled } from './actors/school';
+import { releaseWildlifeBiome, releaseWildlifeSheets, wildlife3dStats } from './actors/wildlife3dPool';
 import { mulberry32 } from './rng';
 import { OceanCapture, type OceanRect, type OceanRegistration } from './interior/oceanCapture';
 import { HousingSea } from './interior/housingSea';
@@ -522,6 +523,7 @@ async function boot(): Promise<void> {
     (id) => {
       scenery.clearBiomeGround(id);
       if (id === 'trench') setFangfish3DEnabled(false);
+      releaseWildlifeBiome(id);
     },
   );
   // Earth's terrain in 3D (Colin, Dec 4, 2026): in place of the painted ground, lit by the 2D lighting.
@@ -6856,6 +6858,7 @@ async function boot(): Promise<void> {
     if (movedIn.length)
       setTimeout(() => hud.toast(`KD-1 built a base under the ice and moved everything indoors: ${movedIn.map((k) => BASE_KINDS[k].name.toLowerCase()).join(', ')}.`, 'big'), 1500);
     for (const l of worldLayers) l.visible = false;
+    releaseWildlifeSheets(true);
     europaScene.view.visible = true;
     diverLitIndex = litCam.getChildIndex(diver.view);
     if (wake) {
@@ -8938,6 +8941,7 @@ async function boot(): Promise<void> {
     zoneMap: () => zoneMap.show(save, { x: diver.x, y: diver.y }, () => {}),
     hunters,
     fangfish: { schools: fangfishSchools, loaded3d: () => isFangfish3DLoaded() },
+    wildlife3d: () => wildlife3dStats(),
     enterBase: (id: number) => enterBase(id),
     baseHooks: () => baseHooks,
     where: () => ({ inside, peek }),
