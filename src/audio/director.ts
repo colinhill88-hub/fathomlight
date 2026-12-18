@@ -33,6 +33,10 @@ export interface AudioFrame {
   panel: string;
   speed: number;
   boosting: boolean;
+  thruster?: number;
+  finSide?: number;
+  finPower?: number;
+  flowSpeed?: number;
   lampOn: boolean;
   /** 0..1 how low the air is (0 above a quarter tank). */
   lowAir: number;
@@ -102,6 +106,7 @@ export class SoundDirector {
   private music = new Music();
   private mix: ZoneMix = { shallows: 1, basin: 0, forest: 0, cave: 0, shelf: 0, trench: 0, sanctum: 0 };
   private musicZone: MusicZone = 'shallows';
+  private nextSweep = 0;
   private prev: Partial<AudioFrame> = {};
   private breathClock = 2;
   private breathPhase: 'in' | 'out' = 'in';
@@ -368,6 +373,7 @@ export class SoundDirector {
   update(f: AudioFrame): void {
     if (this.epoch !== audio.epoch) {
       this.epoch = audio.epoch;
+      this.nextSweep = 0;
       this.toastAt = {};
     }
     const p = this.prev;
@@ -410,9 +416,20 @@ export class SoundDirector {
     if (p.lampOn !== undefined && p.lampOn !== f.lampOn && !f.aboard) this.lampCue(f.lampOn);
     if (p.aboard !== undefined && p.aboard !== f.aboard && !out) this.hatch(f.aboard);
     if (p.sub && f.sub && p.sub.docked !== f.sub.docked && f.aboard) this.clamps(f.sub.docked);
-    if (p.boosting === false && f.boosting && !f.aboard && !f.surfaced) {
-      audio.hiss({ dur: 0.5, gain: 0.08, freq: 300, to: 900, q: 0.8, brown: true });
-      if (!this.sam('bubble', { gain: 0.035, rate: 0.8 })) audio.bubbles({ n: 8, spread: 0.4, gain: 0.03, low: 300, high: 900 });
+    const submerged = !f.aboard && !f.surfaced && !f.inAir && !f.inDome && !out;
+    if (p.boosting === false && f.boosting && submerged) {
+      const mk2 = f.thruster === 2;
+      audio.hiss({ dur: mk2 ? 0.75 : 0.55, attack: 0.024, gain: mk2 ? 0.083 : 0.069,
+        freq: mk2 ? 210 : 310, to: mk2 ? 620 : 860, q: 0.88, brown: true });
+      if (!this.sam('bubble', { gain: 0.022, rate: mk2 ? 0.72 : 0.88 })) audio.bubbles({ n: 5, spread: 0.28, gain: 0.023, low: 300, high: 820 });
+    }
+    // Soft water displaced by the working fin, silent through recovery and glide.
+    const power = clamp01(f.finPower ?? 0);
+    if (submerged && !f.boosting && power > 0.28 && (f.flowSpeed ?? 0) > 65 &&
+        p.finSide !== undefined && f.finSide !== p.finSide && t >= this.nextSweep) {
+      this.nextSweep = t + 0.24;
+      audio.hiss({ dur: 0.24, attack: 0.065, gain: 0.024 * power, freq: f.finSide ? 435 : 390,
+        to: 165, q: 0.62, brown: true, bus: 'sfx', send: 0.035 });
     }
     if (p.blackout !== undefined && p.blackout <= 0.02 && f.blackout > 0.02) this.heartbeat();
     if (p.blackout !== undefined && p.blackout > 0.3 && f.blackout <= 0.3 && f.blackout < (p.blackout ?? 0)) {
@@ -437,8 +454,8 @@ export class SoundDirector {
     if (p.inAir === false && f.inAir) audio.hiss({ dur: 0.6, attack: 0.05, gain: 0.05, type: 'lowpass', freq: 1400, bus: 'ui', send: 0.3 });
 
     // ---- Swimming through water ----
-    const swim = f.aboard || f.surfaced ? 0 : clamp01(f.speed / 420);
-    L.motion.gain.gain.setTargetAtTime(0.12 * swim * swim, t, 0.15);
+    const swim = submerged ? clamp01((f.flowSpeed ?? f.speed) / 435) : 0;
+    L.motion.gain.gain.setTargetAtTime(0.105 * swim * swim, t, f.boosting ? 0.065 : 0.19);
     L.motion.filter.frequency.setTargetAtTime(220 + 500 * swim, t, 0.2);
 
     // ---- Breathing (Colin: subtle, faster and louder as air runs low) ----
@@ -1116,7 +1133,8 @@ export class SoundDirector {
   dash(): void {
     if (!audio.running) return;
     const t = audio.now;
-    audio.hiss({ t, dur: 0.45, gain: 0.14, freq: 500, to: 1600, q: 0.7, brown: true });
+    audio.hiss({ t, dur: 0.13, gain: 0.105, freq: 275, to: 110, q: 1.3, brown: true });
+    audio.hiss({ t, dur: 0.34, gain: 0.11, freq: 470, to: 1350, q: 0.7, brown: true });
     audio.bubbles({ t, n: 14, spread: 0.5, gain: 0.05, low: 300, high: 1200 });
   }
   /** Mounting or sliding off the Floe Ray on Europa: buoyant water glide + soft aquatic ray chirp. */

@@ -80,6 +80,7 @@ export interface Kestrel3DPose {
   mode: 'swim' | 'walk' | 'climb';
   /** The parent view's horizontal scale (signed; it passes through 0 while turning round). */
   face: number;
+  swimFacing?: number; // continuous heading, independent of the 2D parent scale
   /** Height of the whole canvas square in parent units (sets the sprite's size). */
   size: number;
   /** Where the anchor lands in the parent view (local units). */
@@ -936,7 +937,8 @@ export class Kestrel3D {
     this.yawMag += (yawT - this.yawMag) * Math.min(1, dt * 7);
     const af = clamp((Math.abs(pose.face) - 0.06) / 0.94, 0, 1);
     const yaw = this.yawMag * (af * (2 - af));
-    const mirror = pose.face < 0;
+    const heading = pose.swimFacing;
+    const mirror = heading === undefined && pose.face < 0;
 
     // 2D units per model unit at this sprite size.
     const sprScale = pose.size / CANVAS_SIZE;
@@ -945,7 +947,15 @@ export class Kestrel3D {
 
     const c = this.center;
     const N = mul(scale3(normScale, normScale, normScale), translate(-c[0], -c[1], -c[2]));
-    const view = mul(scale3(mirror ? -1 : 1, 1, 1), mul(rotZ(-pose.body), mul(rotY(yaw), N)));
+    // Turn the whole prone swimmer through camera space. Counter-rotate the
+    // local frame so upright treading keeps the visor facing the camera.
+    let view: M4;
+    if (heading !== undefined) {
+      const turn = (1 - heading) * Math.PI * 0.5;
+      view = mul(rotY(-turn), mul(rotZ(-pose.body), mul(rotY(turn + heading * this.yawMag), N)));
+    } else {
+      view = mul(scale3(mirror ? -1 : 1, 1, 1), mul(rotZ(-pose.body), mul(rotY(yaw), N)));
+    }
     const proj = ortho(ORTHO, -4, 4);
 
     gl.viewport(0, 0, CANVAS_SIZE, CANVAS_SIZE);

@@ -26,20 +26,20 @@ export class SiltPuffs {
   private grains: Grain[] = [];
 
   /** A puff at a point on the seabed. `k` 0..1: a light step to a hard landing. */
-  puff(x: number, y: number, k: number): void {
-    const n = Math.round(5 + 14 * k);
+  puff(x: number, y: number, k: number, wash?: number): void {
+    const n = wash === undefined ? Math.round(5 + 14 * k) : Math.round(3 + 4 * k);
     for (let i = 0; i < n && this.grains.length < MAX; i++) {
       const side = Math.random() < 0.5 ? -1 : 1;
       const sp = (20 + Math.random() * 50) * (0.6 + 0.9 * k);
       this.grains.push({
         x: x + side * Math.random() * 8,
         y: y - Math.random() * 3,
-        vx: side * sp,
+        vx: wash === undefined ? side * sp : wash + side * sp * 0.48,
         vy: -(8 + Math.random() * 22) * (0.6 + 0.7 * k),
         r: 2.5 + Math.random() * 3 + 3 * k,
         life: 0,
         max: 0.9 + Math.random() * 0.8 + 0.8 * k,
-        a: 0.18 + 0.14 * k + Math.random() * 0.08,
+        a: wash === undefined ? 0.18 + 0.14 * k + Math.random() * 0.08 : 0.08 + 0.09 * k,
       });
     }
   }
@@ -47,7 +47,7 @@ export class SiltPuffs {
   update(dt: number): void {
     const g = this.view.clear();
     if (!this.grains.length) return;
-    const keep: Grain[] = [];
+    let alive = 0;
     for (const p of this.grains) {
       p.life += dt;
       if (p.life >= p.max) continue;
@@ -62,8 +62,8 @@ export class SiltPuffs {
       const alpha = p.a * (u < 0.12 ? u / 0.12 : 1 - (u - 0.12) / 0.88);
       g.circle(p.x, p.y, r).fill({ color: 0xa39a80, alpha });
       g.circle(p.x - r * 0.2, p.y - r * 0.25, r * 0.55).fill({ color: 0xc4b896, alpha: alpha * 0.6 });
-      keep.push(p);
+      this.grains[alive++] = p;
     }
-    this.grains = keep;
+    this.grains.length = alive;
   }
 }

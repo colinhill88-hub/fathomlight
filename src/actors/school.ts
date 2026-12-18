@@ -185,9 +185,19 @@ export class School {
       const fx = f.x - diverX;
       const fy = f.y - diverY;
       const fd = Math.hypot(fx, fy);
-      const closeR = f.isJelly ? 120 : 95;
+      // Fast passes part the school ahead of the visor. Fish behind the
+      // swimmer can already regroup. Keep the usual orbit at cruising speed.
+      const bow = water?.bow;
+      const rush = bow && bow.power > 0.42 && fd < 200
+        ? (bow.power - 0.42) / 0.58 * Math.min(1, Math.max(0, (fx * bow.dx + fy * bow.dy) / 64)) : 0;
+      const closeR = f.isJelly ? 120 : 95 + 92 * rush;
       if (fd < closeR) {
         const k = (1 - fd / closeR) * (f.isJelly ? 460 : 880);
+        if (bow && rush && !f.isJelly) {
+          const side = Math.sign(fy * bow.dx - fx * bow.dy) || 1;
+          ax -= bow.dy * side * k * rush;
+          ay += bow.dx * side * k * rush;
+        }
         ax += (fx / (fd || 1)) * k;
         ay += (fy / (fd || 1)) * k;
       } else if (fd < 265 && !f.isJelly) {

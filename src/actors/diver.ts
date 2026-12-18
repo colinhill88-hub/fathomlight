@@ -1208,6 +1208,11 @@ export class Diver {
   private faceCooldown = 0;
   private model3d: Kestrel3D | null = null;
   /** The facing mirror (a critically damped spring) and the body's angle. */
+  private dashPose = 0;
+  slipstream = false;
+
+  cueDash(): void { this.dashPose = 1; }
+
   private faceS = new Spring(1);
   private pitchS = new Spring(0);
   private get pitch(): number {
@@ -2177,7 +2182,12 @@ export class Diver {
     }
     this.turn = Math.max(0, this.turn - dt * 1.4);
     // A weighted critically damped spring (~0.38 s underwater banking turn, never a harsh snap).
-    this.faceS.step(this.face, 6.2, 1, dt);
+    // Begin banking on deliberate counter-steer, before velocity crosses zero.
+    // Keep gameplay facing (aim, kick-off and collision) on its existing timing.
+    const steer = !this.working && !this.surfaced && !this.ridingRay && Math.abs(moveX) > 0.55;
+    const heading = steer ? Math.sign(moveX) : this.face;
+    this.faceS.step(heading, 8.6, 0.98, dt);
+    this.dashPose = Math.max(0, this.dashPose - dt / 0.32);
 
     // Effort and boost, smoothed: kicks build up as the diver gets going and
     // die away slowly after letting go, so the diver glides to a stop.
@@ -2269,7 +2279,9 @@ export class Diver {
     this.animateGear(dt);
     if (this.character && !this.working) this.poseKestrelLimbs(dt, this.character);
     else this.animateLimbs(dt);
-    if (this.character) this.placeStrokeWake(this.character, Math.min(1, Math.hypot(moveX, moveY)));
+    if (this.character && (!this.model3d?.ready || this.clamped || this.breaching || this.ridingRay || this.visualAction === 'grapple')) {
+      this.placeStrokeWake(this.character, input);
+    }
 
     // Optional live 3D Kestrel (.glb): renders with true 3D banking turns when src/art/kestrel/kestrel3d.glb exists.
     if (this.model3d?.ready && !this.clamped) {
@@ -2312,8 +2324,9 @@ export class Diver {
       const opposing = Math.max(0, -(moveX * waterX + moveY * waterY) / Math.max(1, spd));
       const brake = Math.min(1, opposing * sw * 2 + this.turn * 0.54 * input);
       this.finBrake += (brake - this.finBrake) * (1 - Math.exp(-dt * (brake > this.finBrake ? 18 : 5)));
-      const effort = input * (0.78 + 0.22 * sw) * (1 - this.boostLvl * 0.42);
-      this.finEffort += (effort - this.finEffort) * (1 - Math.exp(-dt * (effort > this.finEffort ? 7 : 5)));
+      const jet = Math.max(this.dashPose, this.boostLvl * (this.kit.thruster === 2 ? 0.94 : 0.72));
+      const effort = input * (0.78 + 0.22 * sw) * (1 - jet * 0.76) * (this.slipstream ? 0.74 : 1);
+      this.finEffort += (effort - this.finEffort) * (1 - Math.exp(-dt * (effort > this.finEffort ? 10 : 7)));
       const stroke = this.finEffort * (1 - this.finBrake * 0.55);
       const hover = (1 - sw) * (1 - stroke);
       this.scubaKick += dt * (this.surfaced ? 2.1 : 1.45 + 3.85 * stroke + 0.55 * this.boostLvl);
@@ -2322,6 +2335,11 @@ export class Diver {
       this.treadBlend += ((this.surfaced ? 1 : 0) - this.treadBlend) * Math.min(1, dt * 6.5);
       const tb = this.treadBlend;
       const k = this.scubaKick;
+      if (useScubaSwim && !this.ridingRay && this.character) {
+        this.placeStrokeWake(this.character, input, k);
+        this.strokeWake.strength *= (1 - this.finBrake) * (this.slipstream ? 0.74 : 1);
+        if (this.dashPose > 0.5) this.strokeWake.jet = 3;
+      }
       const b = this.scubaArm;
       const tp = this.treadPhase;
       // Subtle underwater inertia: diving down lets arms trail slightly up, climbing up lets them trail slightly down.
@@ -2359,11 +2377,11 @@ export class Diver {
             + sweep * 0.55 * Math.sin(phase - 1.36);
           const swimFin = 0.34 - hover * 0.14 - this.finBrake * 0.27
             + sweep * 0.92 * Math.sin(phase - 2.08);
-          const bobAmp = 0.055 + hover * 0.08;
+          const bobAmp = (0.055 + hover * 0.08) * (1 - 0.8 * jet);
           let swimShoulder = 0.12 + Math.sin(b + armPhase) * bobAmp + velBob;
-          let swimElbow = -0.30 - Math.sin(b + armPhase - 0.75) * (0.07 + hover * 0.09) + velBob * 0.4;
+          let swimElbow = -0.30 + 0.18 * jet - Math.sin(b + armPhase - 0.75) * (0.07 + hover * 0.09) + velBob * 0.4;
           let swimWrist = -0.06 - Math.sin(b + armPhase - 1.35) * (0.06 + hover * 0.07);
-          const swimFlare = 0.1 + 0.26 * this.finBrake + hover * (0.16 + 0.08 * Math.sin(b + armPhase - 0.45));
+          const swimFlare = 0.1 - 0.07 * jet + 0.32 * this.finBrake + hover * (0.16 + 0.08 * Math.sin(b + armPhase - 0.45));
           const swimTwist = Math.sin(b + armPhase - 0.3) * (0.10 + sw * 0.12);
 
           // The swim camera sees the right glove clear of the helmet.
@@ -2423,6 +2441,7 @@ export class Diver {
       this.model3d.render(dt, {
         mode: 'swim',
         face: this.view.scale.x,
+        swimFacing: this.ridingRay ? undefined : clamp(this.faceS.x, -1, 1),
         size: 112,
         x: this.ridingRay ? 0 : this.body.x,
         y: this.ridingRay ? 0 : this.body.y,
@@ -2431,7 +2450,7 @@ export class Diver {
         lean: 0,
         spine: flex * 0.4,
         chest: flex * 0.6,
-        head: this.ridingRay ? -0.32 : useScubaSwim ? (0.04 * tb + -0.26 * sw * (1 - tb)) : this.helmet.rotation - flex,
+        head: this.ridingRay ? -0.32 : useScubaSwim ? (0.04 * tb - (0.26 * sw + 0.09 * this.finBrake - 0.07 * jet) * (1 - tb)) : this.helmet.rotation - flex,
         near: side(this.nearLeg, this.nearArm, true),
         far: side(this.farLeg, this.farArm, false),
         treading: !this.ridingRay && useScubaSwim ? tb : 0,
@@ -2544,9 +2563,9 @@ export class Diver {
     }
   }
 
-  private placeStrokeWake(motion: KestrelSwimMotion, effort: number): void {
+  private placeStrokeWake(motion: KestrelSwimMotion, effort: number, phase = motion.stroke): void {
     // Switch feet close to the recovery stroke. Reuse the actual visible rig joints.
-    const side = Math.cos(motion.stroke) > 0 ? 0 : 1;
+    const side = Math.cos(phase) > 0 ? 0 : 1;
     this.strokeWake.side = side;
     this.strokeWake.jet = this.boosting ? this.kit.thruster : 0;
     this.strokeWake.strength = this.working ? 0 : effort * (0.48 + 0.52 * motion.power) * (1 - motion.brake);
