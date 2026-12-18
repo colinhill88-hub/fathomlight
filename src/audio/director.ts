@@ -1091,12 +1091,13 @@ export class SoundDirector {
    * and a soft hiss of silt kicked up. All on the sfx bus, so the underwater
    * muffle, the sliders and the phone mix apply. `weight` 0..1.
    */
-  magStep(weight = 1): void {
+  magStep(weight = 1, current = 0): void {
     if (!audio.running) return;
     const t = audio.now;
     const v = rr('magstep', 4);
     const up = [1, semi(-1), semi(1.5), semi(-2)][v] * jit(0.03);
-    const g = (0.7 + 0.3 * weight) * jit(0.12);
+    const g = (0.7 + 0.3 * weight + 0.15 * current) * jit(0.12);
+    if (current > 0.15) audio.hiss({ t, dur: 0.14, gain: 0.04 * current, freq: 580, to: 175, brown: true });
     audio.thump({ t, freq: 62 * up, gain: 0.11 * g, dur: 0.22, send: 0.3 });
     audio.thump({ t: t + 0.01, freq: 140 * up, gain: 0.035 * g, dur: 0.08, send: 0.2 });
     if (!this.sam('metal', { t, gain: 0.05 * g, rate: 0.5 * up, send: 0.35 })) audio.metal({ t, freq: 170 * up, gain: 0.035 * g, decay: 0.35, send: 0.35 });

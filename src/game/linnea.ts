@@ -88,7 +88,7 @@ export function linneaPlan(save: SaveData): LinneaPlan {
       return { spot: 'forest', hint: 'forest-boom', lines: ['Your little sub is too big for the cave, isn\'t it?', 'The old boom up on the clifftop has a winch on this side...'] };
     return { spot: 'forest', hint: 'forest-east', lines: ['Welcome to the kelp! Listen... something echoes in the rock wall, far to the east.'] };
   }
-  // 3. Outside the kelp caves (the zone's major site), until the grapple line is built.
+  // The cutter opens wrecks. The maintenance locker holds the boots.
   if (!tow) {
     const lit = save.brackets.filter(Boolean).length;
     const cutter = has(save, 'cutter');
@@ -99,21 +99,23 @@ export function linneaPlan(save: SaveData): LinneaPlan {
     }
     if (!cutter)
       return { spot: 'caves', hint: 'caves-cutter', lines: ['That old cache had plans for something hot and bright.', 'A Lab and a Workshop could make it real.'] };
-    if (!found(save, 'towcoil') && !bp(save, 'tow'))
-      return { spot: 'caves', hint: 'caves-rope', lines: ['I heard creaking up above the junction inside. An old rope store, maybe?'] };
-    return { spot: 'caves', hint: 'caves-line', lines: ['Rope notes! A line that hooks onto things could take you very far east.'] };
+    if (!save.vane && !has(save, 'boots')) {
+      if (bp(save, 'boots')) return { spot: 'shelf', hint: 'boots-repair', lines: ['The soles are still magnetic!', 'A Workshop can restore them. Bring plating, copper and resin.'] };
+      return { spot: 'shelf', hint: 'boots-locker', lines: ['The maintenance crew walked down into that current.', 'Their boot locker is just east of me, before the drop.'] };
+    }
   }
   const psuit = has(save, 'psuit');
   // 4. The plateau above the race, until Kestrel has reached the Corvina.
   if (!psuit && !seen(save, CORVINA_X)) {
-    const lines = ['The water down there pulls so hard!', 'Those old rings across it... your line could hook onto them, one after another.'];
-    if (save.sub && !save.vane) return { spot: 'shelf', hint: 'shelf-vane', lines: [lines[0], 'Past the race there\'s a winch. I think it could calm the water enough for your sub.'] };
-    return { spot: 'shelf', hint: 'shelf-race', lines };
+    if (!save.vane) return { spot: 'shelf', hint: 'shelf-vane', lines: ['Fill your air tank. Clamp the boots here and walk east.', 'Wind the winch across the Race to open a calm route overhead.'] };
+    if (!tow && !bp(save, 'tow')) return { spot: 'shelf', hint: 'trawler', lines: ['The first wreck past the winch is a trawler.', 'Cut open its wheelhouse for a grapple to swing across gaps.'] };
+    if (!tow) return { spot: 'shelf', hint: 'tow-repair', lines: ['A Workshop can repair that grapple.', 'Take it inside the Corvina to cross the gaps.'] };
+    return { spot: 'shelf', hint: 'shelf-race', lines: ['The upper water is calm now.', 'Follow the wrecks east to the Corvina.'] };
   }
   // 5. Outside the Corvina (the Wreck Shelf's major site), until the PS-1 suit is built.
   if (!psuit) {
     if (!save.corvina.hatch)
-      return { spot: 'corvina', hint: 'corvina-hatch', lines: ['That big ship is shut tight. Her deck hatch is welded closed.', 'Her stern looks easy to hook onto, and your cutter does love a welded seam.'] };
+      return { spot: 'corvina', hint: 'corvina-hatch', lines: ['The deck hatch is welded shut.', 'Try your cutter on the seam.'] };
     if (!save.corvina.breakers.every(Boolean))
       return { spot: 'corvina', hint: 'corvina-power', lines: ['Inside, the old ship is fast asleep.', 'Wake her breakers and maybe her doors will listen.'] };
     if (!found(save, 'suitplans') && !bp(save, 'psuit'))

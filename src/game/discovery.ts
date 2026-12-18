@@ -63,8 +63,8 @@ export function discoveryNotes(save: SaveData): string[] {
     else if (save.tips.includes(`site:${species}:seen`) || save.scans.includes(site.scan))
       notes.push(`${site.name} · ${creatureSiteHint(save, species)}`);
   }
-  if (save.vane) notes.push('Wreck Shelf · Flow vane raised. KS-1 can cross above the deep race. The lower anchors still mark a route for a diver.');
-  else if (save.scans.includes('race')) notes.push('Wreck Shelf · Follow the anchor rings with a grapple to reach the flow-vane winch on the far side.');
+  if (save.vane) notes.push('Wreck Shelf · Flow vane raised. KS-1 can cross above the deep race.');
+  else if (save.scans.includes('race')) notes.push('Wreck Shelf · Clamp mag-boots to the seabed and walk east to the flow-vane winch.');
   if (save.gear.includes('boots')) notes.push('Mag-boots · Press Boots (N, the d-pad\'s up, or the Boots button) to clamp them on: you drop to the seabed and walk it, and currents and vent lift can\'t move you. Jump hops. Walk off an edge and you sink slowly. Press Boots again to swim.');
   // Phase 13: the drill nose, from its first clue to its lasting job.
   const drillFitted = !!save.sub?.modules.includes('drill');

@@ -83,8 +83,8 @@ import {
   RACE,
   race,
   raceAt,
-  RINGS,
-  ANCHORS,
+  raceBlocksEast,
+  BOOT_LOCKER_X,
   cv,
   CV_HATCH,
   hidden,
@@ -1362,12 +1362,6 @@ async function boot(): Promise<void> {
   /** 0..1: how far the boom gate has swung up. */
   let boomT = save.boomOpen ? 1 : 0;
   let prevDiverX = diver.x;
-  // Milestone 8: the grapple line (Colin, after part 1: it replaced clipping on and hauling).
-  // It fires at an anchor ring in range and reels the diver in, faster than the race.
-  let grapple: { to: number; phase: 'fly' | 'reel'; t: number } | null = null;
-  const GRAPPLE_RANGE = 460;
-  const GRAPPLE_FLY = 0.18;
-  const GRAPPLE_REEL = 580;
   let vaneT = save.vane ? 1 : 0;
   let sonarAt = -99;
   // After milestone 12: the dash, the drill and the tractor beam's clocks.
@@ -1384,12 +1378,10 @@ async function boot(): Promise<void> {
   let tractorBeamT = 0;
   let noFlareAt = -99;
   race.vane = save.vane;
-  const lineClear = (ax: number, ay: number, bx: number, by: number) => {
-    for (let k = 1; k < 12; k++) if (isSolid(ax + ((bx - ax) * k) / 12, ay + ((by - ay) * k) / 12)) return false;
-    return true;
-  };
   let suitCalm = 99;
   let blackoutCause: 'air' | 'suit' = 'air';
+  // Older saves may already have emptied the wheelhouse.
+  if (save.hatches.includes('trawler') && !save.blueprints.includes('tow') && !hasGear(save, 'tow')) save.blueprints.push('tow');
   scenery.setHatches(save.hatches);
   // After milestone 7 part 2 (Colin): the mouse wheel (or - and = keys) zooms the swimming view
   // in and out, like build mode. 1 = the normal view; bigger shows more. Saved on the device.
@@ -1616,12 +1608,6 @@ async function boot(): Promise<void> {
       research: 'welder',
       label: 'Pull the KD WELD control chip',
       toast: 'KD WELD control chip taken! It is tuned for heavy hull work: once you have seen the wreck shelf, a Lab can decode it for the DR-2 welder (the build drone welds twice as fast).',
-      y: 0,
-    },
-    towcoil: {
-      research: 'tow',
-      label: "Take the rope store's spool tag",
-      toast: 'Rope store notes taken! A Lab can decode the grapple line from them: it hooks anchor points and reels you in, faster than strong currents.',
       y: 0,
     },
     nurserylog: {
@@ -3358,7 +3344,7 @@ async function boot(): Promise<void> {
       if (!resonatorBar.open) resonatorBar.show();
       else if (s.lastDevice === 'touch') resonatorBar.close();
     }
-    const inControl = blackout === 0 && !build.active && !care.active && !dockUI.active && !station.active && !resonatorBar.open && !boarding && !flumeRide && !(grapple && grapple.phase === 'reel');
+    const inControl = blackout === 0 && !build.active && !care.active && !dockUI.active && !station.active && !resonatorBar.open && !boarding && !flumeRide;
     // P05: shared swim context. Earth overrides: acclimation speed, dart keeps the diver busy, peek holds free swim.
     // Read at each use: peek, menus and boosts can change between the pose and the swim below.
     const earthSwim = (): SwimContext => ({
@@ -3366,7 +3352,7 @@ async function boot(): Promise<void> {
       speed: acclimated() ? SWIM.acclimated : 1, busy: s.dart, hold: !!peek,
     });
     if (redesigned) {
-      diver.visualAction = swimAction(earthSwim(), !!grapple);
+      diver.visualAction = swimAction(earthSwim(), false);
       diver.visualTarget = s.scan ? scanner.target : wildlife.target ?? scanner.target;
       diver.visualCurrent = motion ? visualCurrentOf(motion.sample(diver.x, diver.y, cameraFlow, true).x, diver.facing) : 0;
     }
@@ -3405,6 +3391,7 @@ async function boot(): Promise<void> {
       hud.toast('Clamps released');
     }
     let impact = 0;
+    const subBeforeRace = sub.x;
     // Milestone 8: the race carries the sub west too. Until the flow vane is raised it is
     // stronger than the sub's thrusters; after, the top is calm and the deep race only slows it.
     if (save.sub?.aboard && !save.sub.docked) {
@@ -3424,6 +3411,10 @@ async function boot(): Promise<void> {
         hold: subHold(),
         canBreach: !onEuropa,
       });
+      if (aboard && raceBlocksEast(subBeforeRace) && sub.x > subBeforeRace) {
+        sub.x = subBeforeRace;
+        sub.vx = Math.min(0, sub.vx);
+      }
       if (sub.splash > 0 && !onEuropa) {
         surfaceFx.splash(sub.x + sub.face * 44, 1.25, time, sub.vx, sub.splashEntering);
         surfaceFx.splash(sub.x - sub.face * 34, 0.95, time, sub.vx * 0.7, sub.splashEntering);
@@ -3564,10 +3555,10 @@ async function boot(): Promise<void> {
     const surge = smooth(cyc / 0.7) * (1 - smooth((cyc - 3.6) / 0.7));
     const inSqueeze = !aboard && inShape(KC.squeeze, diver.x, diver.y) && !KC.pockets.some((p) => inShape(p, diver.x, diver.y));
     diver.current.x = inSqueeze ? -560 * surge - 25 : 0;
-    // Milestone 8: the race sweeps west across the shelf edge. Holding on at an anchor ring shelters you.
+    const raceStartX = diver.x;
+    const raceStartY = diver.y;
     const raceHere = aboard ? 0 : raceAt(diver.x, diver.y);
-    const atRing = ANCHORS.findIndex((r) => Math.hypot(diver.x - r.x, diver.y - r.y) < 80);
-    diver.current.x += -RACE.speed * raceHere * (atRing >= 0 ? 0.1 : 1) * (0.85 + 0.15 * Math.sin(time * 0.7));
+    diver.current.x -= RACE.speed * raceHere * (0.85 + 0.15 * Math.sin(time * 0.7));
     scenery.updateRace(time, camX, camX + lastViewW);
     diver.current.y = 0;
     // Milestone 10: scalding plumes over the vent chimneys lift and burn; so does the sealed chimney.
@@ -3588,16 +3579,16 @@ async function boot(): Promise<void> {
     // Offered on the control bar when the seabed is close below, or in the race.
     bootsNear = bootsOwned && !diver.clamped && !diver.surfaced && blackout === 0 &&
       ([60, 110, 170].some((d) => isSolid(diver.x, diver.y + d)) || raceHere > 0.3);
-    if (diver.clamped && (!bootsOwned || boarding || grapple || swimmingPool || peek || blackout > 0)) diver.setClamped(false);
+    if (diver.clamped && (!bootsOwned || boarding || swimmingPool || peek || blackout > 0)) diver.setClamped(false);
     if (s.boots && inControl && !input.suspended && !peek) {
       if (aboard) {
         /* KS-1 has no boots: the key does nothing aboard. */
       } else if (!hasGear(save, 'boots')) {
         if (time - noBootsAt > 6) {
           noBootsAt = time;
-          hud.toast("No mag-boots yet. A Workshop can build them once a Lab has worked out the blueprint.", 'warn');
+          hud.toast("Find the salvage crew’s boots on the plateau before the Race. Restore them in a Workshop.", 'warn');
         }
-      } else if (!grapple && !boarding && !swimmingPool && blackout === 0) {
+      } else if (!boarding && !swimmingPool && blackout === 0) {
         diver.setClamped(!diver.clamped);
         sound.magClamp(diver.clamped);
         if (diver.clamped && !save.tips.includes('magwalk')) {
@@ -3659,7 +3650,7 @@ async function boot(): Promise<void> {
       swimmingPool = null;
       diver.surfaced = false;
     }
-    if (livingBases && inControl && !aboard && !grapple && !swimmingPool && s.moveY < -0.35 && dockHere) {
+    if (livingBases && inControl && !aboard && !swimmingPool && s.moveY < -0.35 && dockHere) {
       const p = moonpoolOf(dockHere);
       if (Math.abs(diver.x - p.x) < POOL_HALF_WIDTH - 24 && diver.y >= p.mouth - 5 && diver.y < p.mouth + 19 && moonpoolDome(dockHere)) {
         swimmingPool = dockHere;
@@ -3701,70 +3692,6 @@ async function boot(): Promise<void> {
         diver.view.scale.set(1);
         if (blackout === 0) boardSub(false);
       }
-    } else if (grapple && !aboard) {
-      // The grapple: the hook flies out to the ring, then the line reels the diver in.
-      // Pressing Boost mid-reel unclips early and slingshots Kestrel forward with carried momentum!
-      const r = ANCHORS[grapple.to];
-      grapple.t += dt;
-      if (grapple.phase === 'fly') {
-        diver.update(dt, 0, 0, false, false);
-        const k = Math.min(1, grapple.t / GRAPPLE_FLY);
-        scenery.setTow({ x: diver.x, y: diver.y - 6 }, { x: diver.x + (r.x - diver.x) * k, y: diver.y - 6 + (r.y - diver.y + 6) * k });
-        if (k >= 1) {
-          grapple.phase = 'reel';
-          sound.clip();
-        }
-      } else {
-        const dx = r.x - diver.x;
-        const dy = r.y + 16 - diver.y;
-        const d = Math.hypot(dx, dy);
-        const canSlingshot = blackout === 0 && !input.suspended && s.boost && grapple.t > GRAPPLE_FLY + 0.06;
-        if (canSlingshot) {
-          let sx = dx / Math.max(1, d);
-          let sy = dy / Math.max(1, d);
-          if (Math.hypot(s.moveX, s.moveY) > 0.25) {
-            sx = sx * 0.55 + s.moveX * 0.55;
-            sy = sy * 0.55 + s.moveY * 0.55;
-          }
-          const sl = Math.hypot(sx, sy) || 1;
-          diver.vx = (sx / sl) * 680;
-          diver.vy = (sy / sl) * 620;
-          grapple = null;
-          scenery.setTow(null);
-          dashAt = -99; // Refresh TH-3 dash so Grapple -> Slingshot -> Dash chains cleanly!
-          sound.dash();
-          bubbles.puff(diver.x, diver.y, -diver.vx * 0.18, -35, 10);
-          if (!save.tips.includes('slingshot')) {
-            save.tips.push('slingshot');
-            hud.toast('Grapple slingshot! Press Boost while reeling to launch past the ring with full momentum.');
-          }
-        } else {
-          const step = Math.min(d, GRAPPLE_REEL * dt);
-          diver.vx = (dx / Math.max(1, d)) * GRAPPLE_REEL * 0.6;
-          diver.vy = (dy / Math.max(1, d)) * GRAPPLE_REEL * 0.6;
-          diver.x += (dx / Math.max(1, d)) * step;
-          diver.y += (dy / Math.max(1, d)) * step;
-          diver.surfaced = false;
-          diver.pose(dt);
-          scenery.setTow(r, { x: diver.x, y: diver.y - 6 });
-          if (d < 40) {
-            grapple = null;
-            scenery.setTow(null);
-            // In the Race, releasing the stick shelters safely at the ring; anywhere else (or steering through), carry momentum!
-            const steerThrough = Math.hypot(s.moveX, s.moveY) > 0.3;
-            if (raceHere > 0.25 && !steerThrough) {
-              diver.vx = diver.vy = 0;
-            } else {
-              diver.vx = (dx / Math.max(1, d)) * 330;
-              diver.vy = (dy / Math.max(1, d)) * 280;
-            }
-          }
-        }
-      }
-      if (grapple && (blackout > 0 || grapple.t > 3)) {
-        grapple = null;
-        scenery.setTow(null);
-      }
     } else if (flumeRide && !aboard) {
       flumeRide.t += dt / KC_FLUME.rideSeconds;
       const u = smooth(Math.min(1, flumeRide.t));
@@ -3786,10 +3713,13 @@ async function boot(): Promise<void> {
       }
     } else if (!aboard && diver.clamped) {
       // Phase 17b: walking the seabed in clamped mag-boots. Jump (the same key as Boost) hops.
-      const w = diver.walkFrame(dt, inControl ? s.moveX : 0, inControl && s.boost, inControl && s.lamp);
+      // Sink off the shelf lip before taking the first step on the deep floor.
+      const sinking = raceBlocksEast(diver.x) && !diver.onFloor && groundY(diver.x) - diver.y > 100;
+      const w = diver.walkFrame(dt, inControl && !sinking ? s.moveX : 0, inControl && s.boost, inControl && s.lamp, raceHere);
       if (w.step) {
-        sound.magStep(Math.min(1, Math.abs(diver.vx) / 95));
-        siltPuffs.puff(w.stepX, w.stepY, 0.3);
+        sound.magStep(Math.min(1, Math.abs(diver.vx) / 95), raceHere);
+        if (raceHere > 0.1) siltPuffs.puff(w.stepX, w.stepY, 0.45, -110 * raceHere);
+        else siltPuffs.puff(w.stepX, w.stepY, 0.3);
       }
       if (w.landed > 0) {
         sound.magLand(w.landed);
@@ -3850,6 +3780,13 @@ async function boot(): Promise<void> {
       }
     }
 
+    // The unturned vane drives water across the full water column, including
+    // the surface. Neither impulse chaining nor a breach can swim upstream.
+    if (!aboard && !diver.clamped && raceBlocksEast(raceStartX) && diver.x > raceStartX) {
+      diver.x = raceStartX;
+      if (isSolid(diver.x, diver.y)) diver.y = raceStartY;
+      diver.vx = Math.min(0, diver.vx);
+    }
     const poolLadder = !!pool && diver.surfaced && Math.abs(diver.x - pool.ladder) < 16;
     if (pool && swimmingPool) {
       const dock = swimmingPool;
@@ -4082,10 +4019,10 @@ async function boot(): Promise<void> {
         ? 'Pitch black ahead. The shoulder lamp barely dents this darkness. A proper dive light would open the way: decode the sled recorder in a Lab, then build the light in a Workshop.'
         : inCave && !lit
           ? 'Too dark to go on: switch your dive light on (Lamp).'
-          : aboard && !save.vane && raceAt(sub.x, sub.y) > 0.3
-            ? 'The race sweeps west from the surface to the bottom. Look for anchor rings and follow them across with a grapple. The flow-vane winch is on the far side.'
-          : raceHere > 0.3 && !grapple && !hasGear(save, 'tow')
-            ? 'The race: a current too strong to swim against sweeps across the shelf edge, right up to the surface. Old anchor rings cross it: a grapple line could pull you from ring to ring.'
+          : !save.vane && (aboard ? raceAt(sub.x, sub.y) > 0.12 : diver.x > BOOT_LOCKER_X - 80 && diver.x < RACE.x1 && !diver.clamped)
+            ? !hasGear(save, 'boots')
+              ? save.blueprints.includes('boots') ? 'Restore the recovered mag-boots in a Workshop.' : 'Look for the boot locker on the plateau just before the current.'
+              : aboard ? 'Leave KS-1 on the plateau. Walk east in mag-boots to the flow vane.' : 'Fill your tank, clamp the mag-boots and walk east to the winch.'
           : inSqueeze
             ? surge > 0.4
               ? 'Cold surge! Too strong to swim against: wait it out in a pocket in the roof.'
@@ -4301,8 +4238,6 @@ async function boot(): Promise<void> {
         hud.setLowOxygen(0);
         const where = home.sub ? 'the sub, KS-1' : home.dome ? 'the dome habitat' : home.relay ? 'the nearest air relay' : 'the Kestrel buoy';
         save.suit = 1;
-        grapple = null;
-        scenery.setTow(null);
         const why = blackoutCause === 'suit' ? 'Your suit gave way and you blacked out' : 'You blacked out';
         blackoutCause = 'air';
         blackoutMsg = save.dropped
@@ -4505,22 +4440,8 @@ async function boot(): Promise<void> {
       // Collect only holds under the water (collectHeld), so at the surface a banner says to dive instead of showing a hold that cannot fill.
       if (!diver.surfaced) holdAct = { key: 'launch', label: first ? 'Climb aboard the Petrel and launch' : 'Climb aboard the Petrel and fly to Europa', seconds: 1.4, done: () => startVoyage(first ? 'launch' : 'out') };
     }
-    // The grapple's target: the best anchor ring in range with a clear line, ahead of the diver first.
-    let grappleTarget = -1;
-    if (!aboard && !grapple && blackout === 0 && inControl && hasGear(save, 'tow') && !diver.surfaced) {
-      const dirX = Math.abs(s.moveX) > 0.2 ? Math.sign(s.moveX) : diver.facing;
-      let best = Infinity;
-      ANCHORS.forEach((r, i) => {
-        const d = Math.hypot(r.x - diver.x, r.y - diver.y);
-        if (d < 70 || d > GRAPPLE_RANGE || !lineClear(diver.x, diver.y, r.x, r.y)) return;
-        const score = d + ((r.x - diver.x) * dirX > 0 ? 0 : 500);
-        if (score < best) {
-          best = score;
-          grappleTarget = i;
-        }
-      });
-    }
-    scenery.setGrappleMark(grappleTarget >= 0 ? ANCHORS[grappleTarget] : null, time);
+    const bootsMissing = !save.blueprints.includes('boots') && !hasGear(save, 'boots');
+    scenery.setBootLocker(bootsMissing, time);
     scenery.setRecorder(recorderOut(), Math.abs(diver.x - RECORDER_X) < 260 && Math.abs(diver.y - groundY(RECORDER_X)) < 260, time);
     if (!otherTarget && blackout === 0 && inControl && !diver.surfaced && !aboard) {
       const rx = RECORDER_X;
@@ -4549,20 +4470,16 @@ async function boot(): Promise<void> {
             }
           },
         };
-      // Milestone 8: the grapple line fires at the marked anchor ring.
-      if (grappleTarget >= 0) {
-        const to = grappleTarget;
+      if (bootsMissing && Math.hypot(diver.x - BOOT_LOCKER_X, diver.y - groundY(BOOT_LOCKER_X) + 32) < 100) {
         holdAct = {
-          key: 'grapple' + to,
-          label: 'Fire the grapple',
-          seconds: 0.1,
+          key: 'bootlocker', label: 'Recover damaged mag-boots', seconds: 1.2,
           done: () => {
-            grapple = { to, phase: 'fly', t: 0 };
-            sound.clip();
+            save.blueprints.push('boots');
+            grant(notable('gear', 'Recovered', 'Damaged mag-boots', 'Restore in the Workshop.'));
+            hud.toast('The crew walked through the Race in these. Restore them in a Workshop with 2 plating, 3 copper and 2 resin.', 'big');
           },
         };
-      } else if (!hasGear(save, 'tow') && RINGS.some((r) => Math.hypot(diver.x - r.x, diver.y - r.y) < 110))
-        infoAct = 'Anchor ring: a grapple line (Workshop) could hook it';
+      }
       // Milestone 8 part 2: the Corvina.
       const near = (p: { x: number; y: number }, r = 100) => Math.hypot(diver.x - p.x, diver.y - p.y) < r;
       // The walkable base: in through a dome's airlock.
@@ -4578,7 +4495,9 @@ async function boot(): Promise<void> {
             done: () => enterBase(p.id),
           };
       }
-      if (!save.corvina.hatch && near({ x: CV_HATCH.x, y: CV_HATCH.y - 30 }, 90)) {
+      if (!hasGear(save, 'tow') && near({ x: CV_HATCH.x, y: CV_HATCH.y - 30 }, 90))
+        infoAct = save.blueprints.includes('tow') ? 'Restore your grapple in the Workshop before entering.' : 'Recover the grapple from the trawler west of here first.';
+      else if (!save.corvina.hatch && near({ x: CV_HATCH.x, y: CV_HATCH.y - 30 }, 90)) {
         if (hasGear(save, 'cutter'))
           holdAct = {
             key: 'cvhatch',
@@ -4675,7 +4594,9 @@ async function boot(): Promise<void> {
                 save.tanks.push('tank-trawler');
                 save.oxygen = maxOxygen(save);
                 grant(tankReward(TANK_BONUS));
-                hud.toast(`The hatch falls open. Inside the wheelhouse: a sealed emergency air cylinder. Air tank upgrade! Dive time +${TANK_BONUS} s`, 'big');
+                if (!save.blueprints.includes('tow') && !hasGear(save, 'tow')) save.blueprints.push('tow');
+                grant(notable('gear', 'Recovered', 'Damaged grapple', 'Restore in the Workshop.'));
+                hud.toast('An emergency air cylinder and a damaged grapple! Restore the launcher in a Workshop to swing across gaps inside the Corvina.', 'big');
               } else {
                 save.bag.plate += 3;
                 save.bag.brass += 2;
@@ -4696,7 +4617,7 @@ async function boot(): Promise<void> {
             seconds: 0.7,
             done: () => enterCorvina('door'),
           };
-        else infoAct = "The Corvina's bulkhead is sealed from inside. The service hatch is on deck, above the stern grapple bollard.";
+        else infoAct = "The Corvina's bulkhead is sealed from inside. The service hatch is on deck, above the stern.";
       }
       // Kelp Caves climax & permanent shortcut: the outflow flume beside the survey cache, and its grate on the upper shelf.
       if (near(KC_FLUME.valve, 125)) {
@@ -5048,14 +4969,7 @@ async function boot(): Promise<void> {
     }
     if (!holdAct || holdAct.key !== holdKey) holdProgress = 0;
     holdKey = holdAct?.key ?? '';
-    // The grapple fires on a fresh tap only (never from a Collect still held after
-    // another action), and even while the race is sweeping you away.
-    const isGrapple = !!holdAct && holdAct.key.startsWith('grapple');
-    if (isGrapple && collectTap) {
-      holdAct!.done();
-      holdAct = null;
-      holdKey = '';
-    } else if (holdAct && !isGrapple && collectHeld && speed < 70 && !(holdAct.door && s.doorLocked)) {
+    if (holdAct && collectHeld && speed < 70 && !(holdAct.door && s.doorLocked)) {
       holdProgress += dt / holdAct.seconds;
       if (holdProgress >= 1) {
         holdProgress = 0;
@@ -5630,7 +5544,6 @@ async function boot(): Promise<void> {
       let work: WorkKind | null = null;
       if (holdAct && collectHeld && speed < 70)
         work = holdWork(holdAct.key);
-      else if (grapple?.phase === 'reel') work = 'winch';
       else if (repairing) work = 'repair';
       else if (wildlife.working && wildTarget) work = 'creature';
       else if (pickups.working && pt) work = pt.kind;
@@ -8977,7 +8890,7 @@ async function boot(): Promise<void> {
     tickStations: (sec: number) => {
       for (let t = 0; t < sec; t += 0.5) tickStations(save, layout, 0.5);
     },
-    debug: () => ({ grapple, holdKey, holdProgress, label: document.getElementById('collect-label')?.textContent }),
+    debug: () => ({ holdKey, holdProgress, label: document.getElementById('collect-label')?.textContent }),
     interior,
     enterCorvina: () => enterCorvina(),
     enterFulmar: () => enterFulmar(),

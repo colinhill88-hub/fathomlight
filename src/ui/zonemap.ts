@@ -68,7 +68,7 @@ const FIND_SITE: Record<string, string> = {
   recorder: 'Sled',
   relaylog: 'Kelp caves',
   weldchip: 'Kelp caves',
-  towcoil: 'Kelp caves',
+  towcoil: 'Wreck shelf',
   cache: 'Kelp caves',
   nurserylog: 'Kelp caves',
   sonardata: 'Corvina',

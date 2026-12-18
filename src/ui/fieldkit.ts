@@ -339,7 +339,7 @@ export class FieldKit {
       thruster,
       { icon: 'jar', name: g('satchel') ? 'Jar and satchel' : 'Specimen jar', code: g('satchel') ? 'SJ-2' : undefined, line: g('satchel') ? 'Carry two creatures at once' : 'Carry one egg or young creature', have: s.kit.jar, part: 'jar' },
       gear('cutter', 'cutter', 'Kelp walls and welded hatches'),
-      gear('tow', 'gear', 'Reel to anchor rings, swing across gaps', 'harpoon'),
+      gear('tow', 'gear', 'Swing across interior gaps', 'harpoon'),
       gear('sonar', 'sonar', 'Find hollows, send lurkers home'),
       gear('boots', 'boots', 'Clamp on to walk the seabed, out of the current', 'boots'),
       gear('visor', 'suit', 'See finds through rock', 'visor'),

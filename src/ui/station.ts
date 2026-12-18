@@ -1,7 +1,7 @@
 import { BaseLayout, isDone, pieceCode, Placed } from '../game/base';
 import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MaterialId, SaveData } from '../game/state';
-import { buildableNow, decodableNow, FINDS, GEAR, GEAR_ORDER, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, queueAllGear, queueAllResearch, RESEARCH, RESEARCH_ORDER, researchBlocker, startQueuedGear, startResearch } from '../game/gear';
+import { isRestoration, buildableNow, decodableNow, FINDS, GEAR, GEAR_ORDER, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, queueAllGear, queueAllResearch, RESEARCH, RESEARCH_ORDER, researchBlocker, startQueuedGear, startResearch } from '../game/gear';
 import { payCost } from '../game/creatures';
 import { haveFor, missingText } from '../game/sub';
 import { entry } from '../game/scanner';
@@ -279,7 +279,7 @@ export class StationMode {
           if (!save.blueprints.includes(g.blueprint) && id !== 'light') return '';
           const known = save.blueprints.includes(g.blueprint);
           const busy = !!j || jobRunning(save, `build:${id}`);
-          if (jobRunning(save, `build:${id}`)) return `<div class="mod"><div><b>${g.name} ${g.code}</b><small>Building now.</small></div></div>`;
+          if (jobRunning(save, `build:${id}`)) return `<div class="mod"><div><b>${g.name} ${g.code}</b><small>${isRestoration(g.blueprint) ? 'Restoring' : 'Building'} now.</small></div></div>`;
           const si = save.shopQueue?.indexOf(id) ?? -1;
           if (si >= 0)
             return `<div class="mod"><div><b>${g.name} ${g.code}</b><small>In the queue (${si + 1} of ${save.shopQueue!.length})${haveFor(save, g.cost) ? '' : `: waiting for ${missingText(save, g.cost)}`}.</small><div class="costs">${costChips(save, g.cost)}<span class="cost">${g.seconds} s</span></div></div></div>`;
@@ -289,7 +289,7 @@ export class StationMode {
           const kits = KIT_GEAR.includes(id) && carried ? ` <b>${carried} ${id === 'relay' ? 'carried, ready to plant' : 'ready to fit at a Habitat console'}.</b>` : '';
           return `<div class="mod"><div><b>${known ? `${g.name} ${g.code}` : 'Unknown gear'}</b><small>${known ? (block ? `<b>${block}</b> ` : '') + g.job + kits : 'Decode a blueprint in a Lab to build this.'}</small>${
             known ? `<div class="costs">${costChips(save, g.cost)}<span class="cost">${g.seconds} s</span></div>` : ''
-          }</div><button type="button" class="act" data-act="make" data-id="${id}" ${ok ? '' : 'disabled'}>Build</button></div>`;
+          }</div><button type="button" class="act" data-act="make" data-id="${id}" ${ok ? '' : 'disabled'}>${isRestoration(g.blueprint) ? 'Restore' : 'Build'}</button></div>`;
         }).join('');
         // Build all: shown when there's more than one to start, or one waiting while this Workshop is busy.
         const waiting = buildableNow(save).filter((id) => !save.shopQueue?.includes(id));

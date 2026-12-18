@@ -57,7 +57,9 @@ import {
   FOREST_KELP_WALL,
   CORVINA,
   RACE,
-  RINGS,
+  BOOT_LOCKER_X,
+  RACE_LEES,
+  raceAt,
   VANE,
   WRECKS,
   corvinaHull,
@@ -1907,67 +1909,6 @@ export class Scenery {
         }
       }
       {
-        // Vintage marine cast-iron & tarnished-brass tow-rope winch reel with braided hemp coil.
-        const x = KC_FINDS.towcoil.x;
-        const y = floor('towcoil');
-        const towTex = getPropArt().landmarks.towcoil;
-        if (towTex) {
-          const sp = new Sprite(towTex);
-          sp.anchor.set(0.5, 1);
-          sp.scale.set(112 / Math.max(1, towTex.width));
-          sp.position.set(x + 8, y + 4);
-          decorLayer.addChild(sp);
-          this.slices.push({ obj: sp, x0: x - 300, x1: x + 300 });
-        } else {
-        // Seabed shadow & bolted cast-iron baseplate.
-        g.ellipse(x, y + 2, 38, 6).fill({ color: 0x101618, alpha: 0.55 });
-        g.roundRect(x - 34, y - 8, 68, 9, 2.5).fill({ color: 0x353b3e });
-        g.rect(x - 34, y - 8, 68, 2.2).fill({ color: 0x6c7579, alpha: 0.75 });
-        for (const bx of [-28, -14, 14, 28]) g.circle(x + bx, y - 3.5, 1.8).fill({ color: 0xa48542 });
-        // Back A-frame iron stanchions.
-        g.poly([x - 28, y - 8, x - 21, y - 42, x - 16, y - 42, x - 18, y - 8]).fill({ color: 0x2c3235 });
-        g.poly([x + 28, y - 8, x + 21, y - 42, x + 16, y - 42, x + 18, y - 8]).fill({ color: 0x2c3235 });
-        // Back brass drum flange.
-        g.roundRect(x - 21, y - 42, 4, 32, 2).fill({ color: 0x8f7136 });
-        g.roundRect(x + 17, y - 42, 4, 32, 2).fill({ color: 0x8f7136 });
-        // Coiled hemp rope drum: layered shaded rope turns with twisted strand texture.
-        g.roundRect(x - 18, y - 39, 36, 26, 7).fill({ color: 0x8d713d });
-        g.roundRect(x - 18, y - 39, 36, 10, 5).fill({ color: 0xc2a462, alpha: 0.72 });
-        g.roundRect(x - 18, y - 20, 36, 7, 4).fill({ color: 0x4c3a1d, alpha: 0.65 });
-        for (let rx = x - 15; rx <= x + 15; rx += 4.2) {
-          g.moveTo(rx, y - 39).lineTo(rx, y - 13).stroke({ color: 0x5c4824, width: 1.5, alpha: 0.8 });
-          g.moveTo(rx + 1.4, y - 38).lineTo(rx + 1.4, y - 15).stroke({ color: 0xd9bc78, width: 1.1, alpha: 0.55 });
-          // Diagonal hemp twist ticks.
-          for (let ry = y - 36; ry <= y - 16; ry += 5) {
-            g.moveTo(rx - 1, ry).lineTo(rx + 2, ry + 2.5).stroke({ color: 0x4f3d1e, width: 0.9, alpha: 0.65 });
-          }
-        }
-        // Front riveted iron A-frame struts & brass axle bearing caps.
-        g.poly([x - 30, y - 8, x - 24, y - 41, x - 19, y - 41, x - 21, y - 8]).fill({ color: 0x474f53 });
-        g.poly([x + 30, y - 8, x + 24, y - 41, x + 19, y - 41, x + 21, y - 8]).fill({ color: 0x474f53 });
-        for (const sx of [-21.5, 21.5]) {
-          g.circle(x + sx, y - 26, 5.2).fill({ color: 0x3b4043 }).stroke({ color: 0xc9a24a, width: 1.5 });
-          g.circle(x + sx, y - 26, 2).fill({ color: 0xe6c87a });
-        }
-        // Side brass hand-crank wheel on the right axle.
-        g.circle(x + 29, y - 26, 8.5).stroke({ color: 0xb89347, width: 2.2 });
-        for (let a = 0; a < 4; a++) {
-          const ang = a * (Math.PI / 2) + 0.4;
-          g.moveTo(x + 29, y - 26).lineTo(x + 29 + Math.cos(ang) * 8, y - 26 + Math.sin(ang) * 8).stroke({ color: 0x8f7136, width: 1.3 });
-        }
-        // Trailing braided hemp tow-line draped across the cave floor + brass mooring shackle.
-        g.moveTo(x + 14, y - 15)
-          .bezierCurveTo(x + 30, y - 2, x + 46, y + 3, x + 64, y - 3)
-          .stroke({ color: 0x4d3b1d, width: 5, cap: 'round' });
-        g.moveTo(x + 14, y - 15)
-          .bezierCurveTo(x + 30, y - 2, x + 46, y + 3, x + 64, y - 3)
-          .stroke({ color: 0xc2a462, width: 3, cap: 'round' });
-        // Brass eye-splice & shackle at the rope's loose end.
-        g.circle(x + 67, y - 3, 4).stroke({ color: 0xc9a24a, width: 1.8 });
-        rustStreaks(g, x - 26, x + 26, y - 28, 4, 10);
-        }
-      }
-      {
         const x = KC_FINDS.cache.x;
         const y = floor('cache');
         const cacheTex = getPropArt().landmarks.cache;
@@ -2002,7 +1943,7 @@ export class Scenery {
     // A small amber status lamp on each find, so they can be found in the dark.
     for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
       const x = KC_FINDS[k].x;
-      const y = caveFloor(x, KC_FINDS[k].from) - (k === 'cache' ? 38 : k === 'towcoil' ? 44 : 30);
+      const y = caveFloor(x, KC_FINDS[k].from) - (k === 'cache' ? 38 : 30);
       const core = new Graphics().circle(0, 0, 2.5).fill({ color: 0xffc860 });
       core.position.set(x + (k === 'relaylog' ? 30 : 0), k === 'relaylog' ? y - 22 : y);
       const halo = new Graphics().circle(0, 0, 12).fill({ color: 0xffa040 });
@@ -2214,15 +2155,13 @@ export class Scenery {
   // ---------------------------------------------------------------------------
   // Milestone 8 part 1: the wreck shelf.
   private raceG = new Graphics();
-  private towG = new Graphics();
+  private bootLight = new Graphics();
   private hatchG = new Map<string, { closed: Graphics; open: Graphics }>();
   /** The flow vane (a hinged plate on a seabed pivot) and its winch. */
   private vane = new Container();
   private vaneWinch = new Graphics();
   private vaneWheel: Sprite | null = null;
   private vaneShown = -1;
-  /** The grapple's target marker, drawn unlit so it shows in the dark. */
-  private markG = new Graphics();
 
   private buildShelf(
     detail: number,
@@ -2313,21 +2252,26 @@ export class Scenery {
       }
     }
 
-    // Anchor rings across the race.
-    for (const r of RINGS) {
-      const g = dg(r.x);
-      const base = gy(r.x) + 6;
-      g.rect(r.x - 4, r.y + 14, 8, base - r.y - 14).fill({ color: 0x4a4440 });
-      g.rect(r.x - 4, r.y + 14, 2.5, base - r.y - 14).fill({ color: 0xffffff, alpha: 0.1 });
-      g.circle(r.x, r.y, 15).stroke({ color: 0x8a4a2e, width: 5 });
-      g.circle(r.x, r.y, 15).stroke({ color: 0xc87a4a, width: 1.5, alpha: 0.5 });
-      g.ellipse(r.x, base - 2, 16, 5).fill({ color: 0x3a3632 });
-      rustStreaks(g, r.x - 4, r.x + 4, r.y + 20, 2, 18);
-      for (let c = 0; c < 4; c++) g.ellipse(r.x + 6, r.y + 22 + c * 8, 2.6, 4).stroke({ color: 0x6a4a38, width: 1.4 });
-      this.scanPoints.ring.push({ x: r.x, y: r.y });
+    const bx = BOOT_LOCKER_X, by = gy(bx);
+    const locker = getPropArt().landmarks.welder_crate;
+    if (locker) {
+      const sp = new Sprite(locker);
+      sp.anchor.set(0.5, 1);
+      sp.scale.set(88 / locker.width);
+      sp.position.set(bx, by + 3);
+      decorLayer.addChild(sp);
+      this.slices.push({ obj: sp, x0: bx - 200, x1: bx + 200 });
+    } else dg(bx).roundRect(bx - 34, by - 40, 68, 40, 4).fill(0x455861).stroke({ color: 0xc29558, width: 3 });
+    this.bootLight.circle(0, 0, 9).fill({ color: 0xffb646, alpha: 0.3 }).circle(0, 0, 3).fill(0xffd986);
+    this.bootLight.position.set(bx, by - 46);
+    this.emissive.addChild(this.bootLight);
+    this.scanPoints.ring.push({ x: bx, y: by - 30 });
+    this.scanPoints.race.push({ x: 19380, y: gy(19380) - 75 }, { x: 21980, y: 1320 }, { x: 20600, y: 1300 });
+    for (const x of RACE_LEES) {
+      const y = gy(x), g = dg(x);
+      g.poly([x - 45, y + 8, x - 17, y - 25, x - 10, y - 51, x + 12, y - 56, x + 59, y + 10]).fill(0x344346);
+      g.poly([x - 10, y - 51, x + 12, y - 56, x + 59, y + 10, x + 22, y - 5]).fill(0x526364);
     }
-    // Place Race scan points at the calm west & east approaches right beside the current so scanning isn't blown off-target.
-    this.scanPoints.race.push({ x: 19380, y: 1220 }, { x: 21980, y: 1320 }, { x: 20600, y: 1300 });
     this.scanPoints.wshelf.push({ x: 22200, y: 1400 }, { x: 24000, y: 1350 });
 
     // The two small sealed wrecks and the great wreck of the Corvina.
@@ -2356,8 +2300,6 @@ export class Scenery {
 
     decorLayer.addChild(this.raceG);
     this.slices.push({ obj: this.raceG, x0: RACE.x0 - 200, x1: RACE.x1 + 200 });
-    this.view.addChild(this.towG);
-    this.emissive.addChild(this.markG);
 
     // The flow vane: a long riveted plate on a pivot, lying flat until its winch raises it.
     {
@@ -2670,7 +2612,6 @@ export class Scenery {
     return { x: VANE.winchX, y: groundY(VANE.winchX) - 26 };
   }
 
-  /** The grapple's target: an amber ring and crosshair round the anchor, or none. */
   /** The SLED 2 recorder on the sand: a yellow canister with a cable back to the sled and an amber beacon. */
   private buildRecorder(cable: Graphics): void {
     const x = RECORDER_X;
@@ -2745,17 +2686,8 @@ export class Scenery {
     }
   }
 
-  setGrappleMark(p: { x: number; y: number } | null, time: number): void {
-    const g = this.markG.clear();
-    if (!p) return;
-    const r = 26 + Math.sin(time * 6) * 3;
-    g.circle(p.x, p.y, r).stroke({ color: 0xffc860, width: 2, alpha: 0.85 });
-    for (let k = 0; k < 4; k++) {
-      const a = (k * Math.PI) / 2 + time * 0.8;
-      g.moveTo(p.x + Math.cos(a) * (r + 4), p.y + Math.sin(a) * (r + 4))
-        .lineTo(p.x + Math.cos(a) * (r + 12), p.y + Math.sin(a) * (r + 12))
-        .stroke({ color: 0xffc860, width: 2, alpha: 0.85 });
-    }
+  setBootLocker(unclaimed: boolean, time: number): void {
+    this.bootLight.alpha = unclaimed ? 0.72 + 0.25 * Math.sin(time * 3) : 0;
   }
 
   private hull(g: Graphics, pts: number[], color: number, texture?: Texture): void {
@@ -2905,14 +2837,6 @@ export class Scenery {
     }
   }
 
-  /** The grapple line from the ring to the diver, or none. */
-  setTow(a: { x: number; y: number } | null, b?: { x: number; y: number }): void {
-    const g = this.towG.clear();
-    if (!a || !b) return;
-    const sag = Math.min(40, Math.hypot(b.x - a.x, b.y - a.y) * 0.08);
-    g.moveTo(a.x, a.y).quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + sag, b.x, b.y).stroke({ color: 0xd8c890, width: 2 });
-  }
-
   /** The race: streaks of silt racing west across the shelf edge. */
   updateRace(time: number, viewX0: number, viewX1: number): void {
     const g = this.raceG.clear();
@@ -2923,7 +2847,15 @@ export class Scenery {
       if (x < viewX0 - 50 || x > viewX1 + 50) continue;
       const y = 300 + ((i * 613) % 1300);
       if (y > gy(x) - 10) continue;
-      g.moveTo(x, y).lineTo(x + 50 + (i % 4) * 14, y + 1).stroke({ color: 0xbcd0cc, width: 1.1, alpha: 0.2 });
+      const flow = raceAt(x, y);
+      if (flow < 0.05) continue;
+      g.moveTo(x, y).lineTo(x + (32 + (i % 4) * 13) * flow, y + 1).stroke({ color: 0xbcd0cc, width: 1, alpha: 0.17 * flow });
+    }
+    for (let i = 0; i < 48; i++) {
+      const x = RACE.x1 - (i * 769 + time * 215) % (RACE.x1 - RACE.x0);
+      if (x < viewX0 - 20 || x > viewX1) continue;
+      const y = gy(x) - 6 - (i * 13) % 46;
+      g.ellipse(x, y, 4, 1).fill({ color: 0xcab890, alpha: 0.32 * raceAt(x, y) });
     }
   }
 
