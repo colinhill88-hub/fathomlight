@@ -68,10 +68,18 @@ export class TrenchScenery {
   private hatchOpen = new Graphics();
   private specks: { g: Graphics; x0: number; x1: number }[] = [];
   private rand: () => number;
-  /** The painted rock walls and ledges (the 3D terrain replaces them). */
+  /** The painted rock walls and ledges (the 3D terrain or P12o painted biome ground replaces them). */
   private rock!: Container;
+  /** Procedural cliff-face glow dabs (suppressed while P12o painted trench ground is active). */
+  private rockFaces = new Container();
+  private terrain3dHidden = false;
   hideRock(): void {
+    this.terrain3dHidden = true;
     this.rock.renderable = false;
+  }
+  setPaintedGround(active: boolean): void {
+    this.rock.renderable = !active && !this.terrain3dHidden;
+    this.rockFaces.renderable = !active;
   }
   private readonly plumeFlow = { x: 0, y: 0, silt: 0, energy: 0 };
   private readonly animals: BottomAnimal[] = [];
@@ -83,6 +91,7 @@ export class TrenchScenery {
     this.rock = rock;
     const decorL = new Container();
     this.view.addChild(rock, this.cleftOpen, decorL);
+    this.glow.addChild(this.rockFaces);
 
     // ---- Rock: chunks of wall and ledge, painted most densely near the open water ----
     const CH = 700;
@@ -147,7 +156,7 @@ export class TrenchScenery {
         const y1 = gy(x + 8);
         if (Math.abs(y1 - y0) > 10) face.moveTo(x, y0).lineTo(x + 8, y1).stroke({ color: 0x3a5260, alpha: 0.55, width: 2.5 });
       }
-      this.glow.addChild(face);
+      this.rockFaces.addChild(face);
       this.slices.push({ obj: face, x0: x0 - 60, x1: x1 + 60 });
       // Grey sediment on the flats, and a pale rim along the edge.
       for (let x = x0; x < x1; x += 6) {

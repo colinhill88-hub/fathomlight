@@ -1030,7 +1030,9 @@ export class Scenery {
     const forestSplit = { x0: 9920, x1: 14920, into: forestFallbackG };
     const shelfFallbackG = new Graphics();
     const shelfSplit = { x0: 19840, x1: 25480, into: shelfFallbackG };
-    const groundSplits = [basinEastSplit, grottoSplit, meadowSplit, cliffSplit, forestSplit, shelfSplit];
+    const trenchFallbackG = new Graphics();
+    const trenchSplit = { x0: 26800, x1: WORLD_W + 60, into: trenchFallbackG };
+    const groundSplits = [basinEastSplit, grottoSplit, meadowSplit, cliffSplit, forestSplit, shelfSplit, trenchSplit];
     for (let i = 0; i < nSlices; i++) {
       const x0 = i * SLICE;
       const x1 = Math.min(WORLD_W, x0 + SLICE);
@@ -1045,14 +1047,15 @@ export class Scenery {
       decor.push(d);
       this.slices.push({ obj: d, x0: x0 - 160, x1: x1 + 160 });
     }
-    groundLayer.addChild(basinEastFallbackG, grottoFallbackG, meadowFallbackG, cliffFallbackG, forestFallbackG, shelfFallbackG);
+    groundLayer.addChild(basinEastFallbackG, grottoFallbackG, meadowFallbackG, cliffFallbackG, forestFallbackG, shelfFallbackG, trenchFallbackG);
     const basinEastFallbackSlice: Slice = { obj: basinEastFallbackG, x0: basinEastSplit.x0 - 80, x1: basinEastSplit.x1 + 80 };
     const grottoFallbackSlice: Slice = { obj: grottoFallbackG, x0: grottoSplit.x0 - 80, x1: grottoSplit.x1 + 80 };
     const meadowFallbackSlice: Slice = { obj: meadowFallbackG, x0: meadowSplit.x0 - 80, x1: meadowSplit.x1 + 80 };
     const cliffFallbackSlice: Slice = { obj: cliffFallbackG, x0: cliffSplit.x0 - 80, x1: cliffSplit.x1 + 80 };
     const forestFallbackSlice: Slice = { obj: forestFallbackG, x0: forestSplit.x0 - 80, x1: forestSplit.x1 + 80 };
     const shelfFallbackSlice: Slice = { obj: shelfFallbackG, x0: shelfSplit.x0 - 80, x1: shelfSplit.x1 + 80 };
-    this.slices.push(basinEastFallbackSlice, grottoFallbackSlice, meadowFallbackSlice, cliffFallbackSlice, forestFallbackSlice, shelfFallbackSlice);
+    const trenchFallbackSlice: Slice = { obj: trenchFallbackG, x0: trenchSplit.x0 - 80, x1: trenchSplit.x1 + 80 };
+    this.slices.push(basinEastFallbackSlice, grottoFallbackSlice, meadowFallbackSlice, cliffFallbackSlice, forestFallbackSlice, shelfFallbackSlice, trenchFallbackSlice);
     const decorAt = (x: number) => decor[Math.max(0, Math.min(nSlices - 1, Math.floor(x / SLICE)))];
 
     const rock = (x0: number, x1: number, build: (g: Graphics) => void, replacement?: Sprite, before?: Container): Slice => {
@@ -1396,6 +1399,9 @@ export class Scenery {
     this.buildForest(renderer, detail, rock, addKelp, kelpBack, kelpFront, decorLayer, groundLayer, forestFallbackSlice, groundSlices, forestOutcrop);
     this.buildKelpCaves(detail, rock, decorLayer);
     this.buildShelf(detail, rock, decorLayer, groundLayer, shelfFallbackSlice, groundSlices, living);
+    // P12o: mount the Trench painted ground (rim, ledges A/B/C, sheer walls, deep drop, floor and east wall)
+    // inside groundLayer so SEAM, CLEFT, Fulmar, vents, decor and the Sanctum stay cleanly on top.
+    this.registerBiomeGroundSlot('trench', groundLayer, trenchFallbackSlice, groundSlices);
     this.addPaintedLife(decorLayer, detail);
     if (seabed) {
       const strip = groundLayer.addChild(createShallowsSeabed(seabed));
@@ -1458,6 +1464,8 @@ export class Scenery {
       slot.stripSlot.addChild(createLedgeStripMesh(textures.strip));
     } else if (id === 'cliff' && slot.overlaySlot) {
       slot.overlaySlot.addChild(createCaveTunnelMesh(textures.fill));
+    } else if (id === 'trench') {
+      this.trench?.setPaintedGround(true);
     }
     for (const fb of slot.fallbacks) {
       fb.suppressed = true;
@@ -1471,6 +1479,7 @@ export class Scenery {
     const slot = this.biomeSlots.get(id);
     if (!slot) return;
     this.clearSlotMeshes(slot);
+    if (id === 'trench') this.trench?.setPaintedGround(false);
     for (const fb of slot.fallbacks) fb.suppressed = false;
     if (slot.companions) {
       for (const c of slot.companions) {

@@ -24,7 +24,7 @@ const glbFiles = import.meta.glob<string>('../art/creatures3d/*.glb', {
 
 export type CreatureModel =
   | 'glowfin' | 'puffcap' | 'ray' | 'crab' | 'shrimp' | 'snail' | 'eel' | 'horse'
-  | 'lurker' | 'lanternjaw' | 'stalker' | 'strider'
+  | 'lurker' | 'lanternjaw' | 'stalker' | 'strider' | 'fangfish'
   | 'robot_tick' | 'robot_spider' | 'robot_drone' | 'robot_keeper'
   | 'europa_moth' | 'europa_glasshorn' | 'europa_krill' | 'europa_bellwing' | 'europa_snail' | 'europa_eel' | 'europa_floeray'
   | 'linnea'
@@ -301,6 +301,7 @@ function viewInto(o: M4, heading: number, tilt: number, k: number, c: [number, n
 
 interface Prim {
   vao: WebGLVertexArrayObject;
+  ib: WebGLBuffer;
   count: number;
   indexType: number;
   base: [number, number, number, number];
@@ -327,6 +328,7 @@ interface Clip {
 
 class Model {
   prims: Prim[] = [];
+  vbo: WebGLBuffer | null = null;
   parent: Int16Array = new Int16Array(0);
   order: number[] = [];
   restT: Float32Array = new Float32Array(0);
@@ -436,6 +438,7 @@ class Atlas {
   readonly view = new Float32Array(16);
   slots: Slot[] = [];
   private models = new Map<string, Promise<Model | null>>();
+  private loaded = new Map<string, Model>();
   private dirty = false;
   private lastReap = 0;
   private lowSince = 0;
@@ -466,10 +469,46 @@ class Atlas {
   model(name: string): Promise<Model | null> {
     let m = this.models.get(name);
     if (!m) {
-      m = this.load(name);
+      const p = this.load(name).then((res) => {
+        if (res && this.models.get(name) === p) {
+          this.loaded.set(name, res);
+          return res;
+        }
+        if (res) this.disposeModel(res);
+        return null;
+      });
+      m = p;
       this.models.set(name, m);
     }
     return m;
+  }
+
+  hasLoadedModel(name: string): boolean {
+    return this.loaded.has(name);
+  }
+
+  private disposeModel(m: Model): void {
+    const gl = this.gl;
+    for (const p of m.prims) {
+      gl.deleteVertexArray(p.vao);
+      gl.deleteBuffer(p.ib);
+    }
+    m.prims = [];
+    if (m.vbo) {
+      gl.deleteBuffer(m.vbo);
+      m.vbo = null;
+    }
+  }
+
+  /** Free a lazily loaded model's GPU buffers and reclaim any slots held by its instances. */
+  releaseModel(name: string): void {
+    this.models.delete(name);
+    const m = this.loaded.get(name);
+    this.loaded.delete(name);
+    const owned = this.slots.filter((s) => s.owner.name === name);
+    for (const s of owned) s.owner.reclaimSlot();
+    if (m) this.disposeModel(m);
+    this.compact(true);
   }
 
   /** Reclaim slots whose owners stopped rendering (hidden, indoors, or offscreen). */
@@ -649,6 +688,7 @@ class Atlas {
       }
 
       const vbo = gl.createBuffer()!;
+      m.vbo = vbo;
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       gl.bufferData(gl.ARRAY_BUFFER, B, gl.STATIC_DRAW);
       let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -714,6 +754,7 @@ class Atlas {
     const see = mat?.alphaMode === 'BLEND';
     return {
       vao,
+      ib,
       count: acc.count,
       indexType: bpe === 4 ? gl.UNSIGNED_INT : bpe === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_BYTE,
       base: [bf[0] ?? 1, bf[1] ?? 1, bf[2] ?? 1, bf[3] ?? 1],
@@ -825,6 +866,16 @@ export class Creature3D {
   /** Reap stale slots and shrink the shared 3D atlas if demand dropped (e.g. closing Sanctuary). */
   static compactAtlas(): void {
     atlasMaybe?.compact(true);
+  }
+
+  /** Free a lazily loaded model's GPU buffers (e.g. fangfish when leaving the Trench). */
+  static releaseModel(name: CreatureModel): void {
+    atlasMaybe?.releaseModel(name);
+  }
+
+  /** True if the named model is currently resident in GPU memory. */
+  static isModelLoaded(name: CreatureModel): boolean {
+    return atlasMaybe?.hasLoadedModel(name) ?? false;
   }
 
   constructor(readonly name: CreatureModel, opts: Creature3DOptions = {}) {
