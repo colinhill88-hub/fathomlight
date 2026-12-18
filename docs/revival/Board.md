@@ -6,11 +6,12 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 
 | Prompt | Outcome | Lead | Status |
 |---|---|---|---|
-| P13m | Performance & crash investigation: Sanctuary 3D atlas cap/reap/compact, suspend duplicate TankLife, skip behind-Sanctuary post pass, P13l slowdown reproduced with simulated browser throttling + `adaptFrame(elapsedMS)` fix | Neon | Accepted for release (physical iPhone retest pending) |
+| P13m | Performance & crash investigation: Sanctuary 3D atlas cap/reap/compact, suspend duplicate TankLife, skip behind-Sanctuary post pass, P13l slowdown reproduced with simulated browser throttling + `adaptFrame(elapsedMS)` fix | Neon | Accepted. Colin's iPhone retest on Dec 17, 2026 (after P12g–k) found a steady frame rate, much improved |
 | P13h | Performance and compatibility audit with every painted room: memory, loading, entry frames, release, Sanctuary right joints, retired-room saves, touch | Sonnet | Accepted: Colin approved four fixes (P13j) |
 | P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Done: dome frame by 39 min, Sanctuary tank not reached; fixed in P13k |
 | [P13k](#p13k-early-game-clarity-air-and-bag) | Early-game clarity (drone, goals, quartz and dive-light hints, scan target), starting air 90 s, bag recovery cap | Sonnet | Accepted |
 | [P13j](#p13j-the-four-p13h-fixes) | Load queue (one upload a frame), shared corridor/junction texture, old-tank message, stale build hint | Sonnet | Accepted |
+| Swim-B | Kestrel fin wake, boost wash and directional refraction | Codex | Local playtest pending. Shared src/main.ts with forest work. Keep separate from P12. Evidence in local-evidence/Swim-B. |
 | [P01](Movement.md#p01) | Make swimming feel natural | Codex | Accepted |
 | [P02](Movement.md#p02) | Keep swimming through interactions | Codex | Accepted |
 | [P03](Movement.md#p03) | Continue the same world across devices | Codex | Accepted |
@@ -64,6 +65,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P12i | Seagrass Meadow ground reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12i/final/`) |
 | P12j | Wreck Shelf ground reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12j/final/`) |
 | P12k | Kestrel Basin ground painted (no reshape) | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12k/final/`) |
+| P12l | Kelp Forest ground reshaped and painted; foreground kelp removed | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12l/final/`) |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
 | [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |

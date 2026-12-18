@@ -3,7 +3,7 @@ import { mulberry32 } from '../rng';
 import { isSolid } from '../world/terrain';
 import { isWaterAir, type WaterMotion } from '../scene/waterMotion';
 
-interface Trace { x: number; y: number; age: number; vx: number; vy: number; nx: number; ny: number; spread: number; signal: number; silt: number; bubble: boolean; phase: number }
+interface Trace { fin: boolean; x: number; y: number; age: number; vx: number; vy: number; nx: number; ny: number; spread: number; signal: number; silt: number; bubble: boolean; phase: number }
 interface Eddy { x: number; y: number; dx: number; dy: number; age: number; strength: number; spin: number }
 
 export class WaterWake {
@@ -22,11 +22,14 @@ export class WaterWake {
   private x = 0;
   private y = 0;
 
-  constructor(private readonly water: WaterMotion) {}
+  private lastSide = -1;
+  private jetting = false;
+
+  constructor(private readonly water: WaterMotion, private readonly mobile = false) {}
 
   /** A tracked swimmer emits from its trailing edge based on speed and velocity changes. */
   track(dt: number, x: number, y: number, vx: number, vy: number, radius: number, active: boolean, swimmer: boolean,
-    stroke?: { x: number; y: number; strength: number }): void {
+    stroke?: { x: number; y: number; strength: number; side: number; jet: number }): void {
     const continuous = active && this.tracking && this.trackingSwimmer === swimmer && Math.hypot(x - this.x, y - this.y) < 150;
     this.wait = Math.max(-dt, this.wait - dt);
     this.brakeWait -= dt;
@@ -51,7 +54,26 @@ export class WaterWake {
         }
       }
     }
-    if (continuous && this.wait <= 0) {
+    // A kick displaces water once per power stroke. Coasting leaves the old wake behind.
+    const jet = stroke?.jet ?? 0;
+    const kick = stroke && stroke.side !== this.lastSide && stroke.strength > 0.12;
+    this.lastSide = stroke && stroke.strength > 0.12 ? stroke.side : -1;
+    if (jet && !this.jetting) this.wait = 0;
+    this.jetting = jet > 0;
+    if (continuous && stroke) {
+      const speed = Math.hypot(vx, vy);
+      if (speed > 57 && (jet ? this.wait <= 0 : kick)) {
+        const dx = vx / speed, dy = vy / speed;
+        const strength = jet ? (jet === 2 ? 1.18 : 0.93) : stroke.strength * Math.min(1, speed / 160);
+        const ox = jet ? x - dx * 24 : stroke.x;
+        const oy = jet ? y - dy * 24 : stroke.y;
+        if (!isWaterAir(ox, oy) && !isSolid(ox, oy)) {
+          this.emit(ox, oy, dx, dy, strength, jet ? 10 : 17, true);
+          this.water.disturb({ x: ox, y: oy, vx: -vx, vy: -vy, radius: jet ? 78 : 52, strength });
+        }
+        this.wait = this.mobile ? 0.115 : 0.09;
+      }
+    } else if (continuous && this.wait <= 0) {
       const speed = Math.hypot(vx, vy);
       const before = Math.hypot(this.vx, this.vy);
       const turn = Math.hypot(vx - this.vx, vy - this.vy);
@@ -59,11 +81,10 @@ export class WaterWake {
       if (Math.max(speed, before) > 57) {
         const dx = speed > 34 ? vx / speed : this.vx / Math.max(1, before);
         const dy = speed > 34 ? vy / speed : this.vy / Math.max(1, before);
-        const strength = Math.min(1.5, (Math.max(speed, before) / 240 + surge * 0.52) * (stroke?.strength ?? 1));
-        const wetStroke = stroke && !isWaterAir(stroke.x, stroke.y) && !isSolid(stroke.x, stroke.y) ? stroke : undefined;
-        const originX = wetStroke?.x ?? x - dx * radius;
-        const originY = wetStroke?.y ?? y - dy * radius;
-        this.emit(originX, originY, dx, dy, strength, wetStroke ? 28 : radius);
+        const strength = Math.min(1.5, Math.max(speed, before) / 240 + surge * 0.52);
+        const originX = x - dx * radius;
+        const originY = y - dy * radius;
+        this.emit(originX, originY, dx, dy, strength, radius);
         this.water.disturb({ x: originX, y: originY, vx: dx * speed, vy: dy * speed, radius: radius + 65, strength });
         this.wait += 0.059 + (1 - Math.min(1, strength)) * 0.065;
       }
@@ -76,20 +97,20 @@ export class WaterWake {
   }
 
   /** Arc and entrained bubbles at any wet emitter, from a fin to a thruster. Direction is normalized. */
-  emit(x: number, y: number, dx: number, dy: number, strength: number, emitterRadius = 24): void {
+  emit(x: number, y: number, dx: number, dy: number, strength: number, emitterRadius = 24, fin = false): void {
     if (isWaterAir(x, y) || isSolid(x, y)) return;
     const f = this.water.sample(x, y, this.flow);
-    const count = 2 + Math.round(Math.min(1.4, strength) * 3);
+    const count = fin ? (this.mobile ? 2 : 3) : 2 + Math.round(Math.min(1.4, strength) * 3);
     for (let i = 0; i < count; i++) {
       const arc = (this.rand() - 0.5) * emitterRadius * 1.1;
       const side = arc < 0 ? -1 : 1;
-      const spread = 7 + this.rand() * 23;
-      const trail = 6 + strength * 38;
+      const spread = fin ? 4 + this.rand() * 12 : 7 + this.rand() * 23;
+      const trail = fin ? -18 - strength * 32 : 6 + strength * 38;
       if (this.traces.length >= 116) this.traces.shift();
-      this.traces.push({ x: x - dy * arc, y: y + dx * arc, age: 0,
+      this.traces.push({ fin, x: x - dy * arc, y: y + dx * arc, age: 0,
         vx: dx * trail - dy * side * spread, vy: dy * trail + dx * side * spread,
         nx: dx, ny: dy, spread, signal: Math.min(1.1, strength), silt: f.silt,
-        bubble: i === 0 && this.rand() < 0.66, phase: this.rand() * 6.28 });
+        bubble: i === 0 && this.rand() < (fin ? 0.38 : 0.66), phase: this.rand() * 6.28 });
     }
   }
 
@@ -108,6 +129,8 @@ export class WaterWake {
     this.traces.length = 0;
     this.eddies.length = 0;
     this.tracking = false;
+    this.lastSide = -1;
+    this.jetting = false;
     this.wait = this.brakeWait = this.turnWait = 0;
     this.view.clear();
   }
@@ -117,7 +140,7 @@ export class WaterWake {
     let alive = 0;
     for (const p of this.traces) {
       p.age += dt;
-      const life = p.bubble ? 1.28 : 0.92 + p.silt * 0.52;
+      const life = p.fin ? (p.bubble ? 0.83 : 0.54 + p.silt * 0.18) : p.bubble ? 1.28 : 0.92 + p.silt * 0.52;
       if (p.age >= life) continue;
       // A reversing swimmer shouldn't drag in the wake they just left behind.
       const f = this.water.sample(p.x, p.y, this.flow, true);
@@ -127,26 +150,26 @@ export class WaterWake {
       p.y += (p.vy * drag + f.y * 0.43 + p.nx * swirl - (p.bubble ? 24 : 0)) * dt;
       if (isWaterAir(p.x, p.y) || isSolid(p.x, p.y)) continue;
       this.traces[alive++] = p;
-      const fade = Math.min(1, p.age * 19) * (1 - p.age / life) ** 1.65;
+      const fade = (p.fin ? (p.bubble ? 0.58 : 0.4) : 1) * Math.min(1, p.age * 19) * (1 - p.age / life) ** 1.65;
       if (p.bubble) {
         const size = 1.9 + p.phase * 0.34 + p.age * 0.7;
         g.circle(p.x, p.y, size).stroke({ color: 0xa6e7e3, width: 0.85, alpha: fade * p.signal * 0.57 });
         g.circle(p.x - size * 0.35, p.y - size * 0.5, 0.8).fill({ color: 0xddfaf0, alpha: fade * 0.56 });
       } else {
         const opacity = fade * p.signal * (0.29 + p.silt * 0.18);
-        const length = 6 + p.signal * (11 + p.phase * 2.2) + p.age * 15;
+        const length = p.fin ? 7 + p.signal * 8 : 6 + p.signal * (11 + p.phase * 2.2) + p.age * 15;
         const side = p.phase < Math.PI ? -1 : 1;
-        const bend = side * (3.6 + p.spread * p.age * 0.72) + Math.sin(time * 2.6 + p.phase) * 3.8;
+        const bend = p.fin ? side * (1.4 + p.age * 4) : side * (3.6 + p.spread * p.age * 0.72) + Math.sin(time * 2.6 + p.phase) * 3.8;
         const c = p.silt > 0.52 ? 0xbcb092 : 0xb4ede5;
         const dx = p.nx * length, dy = p.ny * length;
-        if (p.y < 680 && p.silt < 0.45) {
+        if (!p.fin && p.y < 680 && p.silt < 0.45) {
           g.moveTo(p.x - dx, p.y - dy + 1.8)
             .quadraticCurveTo(p.x - p.ny * bend, p.y + p.nx * bend + 1.8, p.x + dx * 0.48, p.y + dy * 0.48 + 1.8)
             .stroke({ color: 0x226e78, alpha: opacity * 0.72, width: 1.6, cap: 'round' });
         }
         g.moveTo(p.x - dx, p.y - dy)
           .quadraticCurveTo(p.x - p.ny * bend, p.y + p.nx * bend, p.x + dx * 0.48, p.y + dy * 0.48)
-          .stroke({ color: c, alpha: opacity, width: 1.1 + p.signal * 1.15, cap: 'round' });
+          .stroke({ color: c, alpha: opacity, width: p.fin ? 1.05 : 1.1 + p.signal * 1.15, cap: 'round' });
         if (p.silt > 0.5) g.circle(p.x + p.ny * 4, p.y - p.nx * 4, 1.3 + p.age * 0.9).fill({ color: c, alpha: opacity * 0.8 });
       }
     }
@@ -159,7 +182,7 @@ export class WaterWake {
     let alive = 0;
     for (const e of this.eddies) {
       e.age += dt;
-      const life = e.spin ? 1.88 : 1.56;
+      const life = e.spin ? 0.92 : 0.72;
       if (e.age >= life) continue;
       const f = this.water.sample(e.x, e.y, this.flow, true);
       const drift = (e.spin ? 71 : 56) * Math.exp(-e.age * 1.4);
@@ -167,9 +190,9 @@ export class WaterWake {
       e.y += (e.dy * drift + f.y * 0.35) * dt;
       if (isWaterAir(e.x, e.y) || isSolid(e.x, e.y)) continue;
       this.eddies[alive++] = e;
-      const fade = Math.min(1, e.age * 10) * (1 - e.age / life) ** 1.12 * e.strength;
+      const fade = Math.min(1, e.age * 10) * (1 - e.age / life) ** 1.12 * e.strength * 0.46;
       const ink = f.silt > 0.47 ? 0xd5c8a2 : 0xc5eee4;
-      const count = e.spin ? 13 : 9;
+      const count = e.spin ? 9 : 6;
       let lastX = 0;
       let lastY = 0;
       let lastVisible = false;

@@ -1200,7 +1200,7 @@ export class Diver {
   private readonly tankSwing = new Spring(0);
   private readonly wakeTip = new Point(13.3, -6.8);
   private readonly wakeGlobal = new Point();
-  readonly strokeWake = { x: 0, y: 0, strength: 1 };
+  readonly strokeWake = { x: 0, y: 0, strength: 0, side: 0, jet: 0 };
   visualAction: KestrelAction = 'free';
   visualTarget: { id: string; x: number; y: number } | null = null;
   visualCurrent = 0;
@@ -1804,6 +1804,7 @@ export class Diver {
     this.view.position.set(this.x, this.y);
     this.view.scale.set(1, 1);
     this.walkHost.position.set(-this.x, -this.y);
+    this.strokeWake.jet = 0;
     this.strokeWake.x = this.x;
     this.strokeWake.y = this.y + MAG.foot;
     this.strokeWake.strength = 0.25 * Math.min(1, Math.abs(this.vx) / MAG.walk);
@@ -2268,7 +2269,7 @@ export class Diver {
     this.animateGear(dt);
     if (this.character && !this.working) this.poseKestrelLimbs(dt, this.character);
     else this.animateLimbs(dt);
-    if (this.character) this.placeStrokeWake(this.character);
+    if (this.character) this.placeStrokeWake(this.character, Math.min(1, Math.hypot(moveX, moveY)));
 
     // Optional live 3D Kestrel (.glb): renders with true 3D banking turns when src/art/kestrel/kestrel3d.glb exists.
     if (this.model3d?.ready && !this.clamped) {
@@ -2543,16 +2544,18 @@ export class Diver {
     }
   }
 
-  private placeStrokeWake(motion: KestrelSwimMotion): void {
+  private placeStrokeWake(motion: KestrelSwimMotion, effort: number): void {
     // Switch feet close to the recovery stroke. Reuse the actual visible rig joints.
     const side = Math.cos(motion.stroke) > 0 ? 0 : 1;
+    this.strokeWake.side = side;
+    this.strokeWake.jet = this.boosting ? this.kit.thruster : 0;
+    this.strokeWake.strength = this.working ? 0 : effort * (0.48 + 0.52 * motion.power) * (1 - motion.brake);
     const leg = side === 0 ? this.nearLeg : this.farLeg;
     if (this.compact && this.view.parent) {
       leg.tip.toGlobal(this.wakeTip, this.wakeGlobal);
       this.view.parent.toLocal(this.wakeGlobal, undefined, this.wakeGlobal);
       this.strokeWake.x = this.wakeGlobal.x;
       this.strokeWake.y = this.wakeGlobal.y;
-      this.strokeWake.strength = 0.58 + 0.37 * Math.abs(Math.cos(motion.stroke)) + motion.power * 0.3;
       return;
     }
     let angle = leg.thigh.rotation;
@@ -2571,7 +2574,6 @@ export class Diver {
     const s = Math.sin(this.body.rotation);
     this.strokeWake.x = this.x + this.view.scale.x * (x * this.body.scale.x * c - y * this.body.scale.y * s);
     this.strokeWake.y = this.y + this.body.y + x * this.body.scale.x * s + y * this.body.scale.y * c;
-    this.strokeWake.strength = 0.53 + 0.46 * Math.abs(Math.cos(motion.stroke)) + motion.power * 0.28;
   }
 
   /**
