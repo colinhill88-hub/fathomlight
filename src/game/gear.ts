@@ -92,7 +92,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   tow: {
     id: 'tow',
     name: 'Grapple line blueprint',
-    text: 'Reads the rope store\'s spool tag and notes: a wrist launcher that fires a hooked line at an anchor point and reels you in, faster than any current.',
+    text: 'Restore the trawler launcher in the Workshop.',
     finds: ['towcoil'],
     scans: [],
     seconds: 100,
@@ -219,7 +219,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   boots: {
     id: 'boots',
     name: 'Mag-boots blueprint',
-    text: 'From your scans of the race current and its anchor rings: magnetic soles that clamp to rock and steel. Clamp them on to walk the seabed where currents would sweep a swimmer away.',
+    text: 'Restore the boots from the maintenance locker in the Workshop.',
     finds: [],
     scans: ['race', 'ring'],
     seconds: 60,
@@ -340,7 +340,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   },
 };
 // (Milestone 11: the Choir lantern is given at first contact, never decoded in a Lab, so it isn't in RESEARCH_ORDER.)
-export const RESEARCH_ORDER: BlueprintId[] = ['light', 'satchel', 'sorter', 'relay', 'welder', 'tow', 'flare', 'visor', 'dash', 'cutter', 'recomp', 'crane', 'sonar', 'thermal', 'boots', 'dart', 'rivet', 'rivet2', 'booster', 'ballast', 'tractor', 'sdome', 'habitat', 'psuit', 'revive', 'plating', 'psuit2', 'cowl', 'drill', 'signal', 'resonator'];
+export const RESEARCH_ORDER: BlueprintId[] = ['light', 'satchel', 'sorter', 'relay', 'welder', 'flare', 'visor', 'dash', 'cutter', 'recomp', 'crane', 'sonar', 'thermal', 'dart', 'rivet', 'rivet2', 'booster', 'ballast', 'tractor', 'sdome', 'habitat', 'psuit', 'revive', 'plating', 'psuit2', 'cowl', 'drill', 'signal', 'resonator'];
 /** Blueprints that unlock a base piece (build card) instead of Workshop gear. */
 export const PIECE_BLUEPRINTS: Partial<Record<BlueprintId, string>> = { sorter: 'sorter', recomp: 'recomp', crane: 'crane', revive: 'revive', signal: 'signal', thermal: 'thermal', lantern: 'lantern', works: 'works' };
 /** Milestone 10: blueprints that are fitted elsewhere (the dock) or built later, not in the Workshop. */
@@ -406,10 +406,10 @@ export const GEAR: Record<GearId, GearDef> = {
     id: 'tow',
     name: 'Grapple line',
     code: 'GL-1',
-    job: 'The harpoon on your back fires a hooked line at an anchor ring. In the water it reels you in, faster than any current; on foot you swing on it across gaps too wide to jump. When a ring is marked, tap Collect to fire.',
+    job: 'Swing across interior gaps. Tap Collect when a ceiling anchor is marked.',
     blueprint: 'tow',
     cost: { plate: 3, fibre: 4, resin: 2 },
-    seconds: 50,
+    seconds: 45,
   },
   welder: {
     id: 'welder',
@@ -507,9 +507,9 @@ export const GEAR: Record<GearId, GearDef> = {
     name: 'Mag-boots',
     code: 'MB-1',
     job: 'Clamp them on (the Boots button) and you sink to the seabed and walk it: heavy, slow, and no current or vent updraft can move you. Jump hops; press Boots again to swim. Walk the floor of the deep race, or stand firm at salvage.',
+    cost: { plate: 2, copper: 3, resin: 2 },
+    seconds: 45,
     blueprint: 'boots',
-    cost: { brass: 3, plate: 2, copper: 2 },
-    seconds: 55,
   },
   dart: {
     id: 'dart',
@@ -556,7 +556,7 @@ export function gearBlocker(save: SaveData, id: GearId): string | null {
     return `It can only be tuned to the Choir's song once the Signal array has decoded all four fragments (${save.signals.decoded.length} of 4 so far).`;
   return null;
 }
-export const GEAR_ORDER: GearId[] = ['light', 'satchel', 'cutter', 'tow', 'welder', 'relay', 'flare', 'visor', 'dash', 'sonar', 'boots', 'dart', 'rivet', 'rivet2', 'psuit', 'psuit2', 'cowl', 'resonator'];
+export const GEAR_ORDER: GearId[] = ['light', 'satchel', 'cutter', 'boots', 'tow', 'welder', 'relay', 'flare', 'visor', 'dash', 'sonar', 'dart', 'rivet', 'rivet2', 'psuit', 'psuit2', 'cowl', 'resonator'];
 /** Gear that is a kit you can build again and again (it isn't kept in save.gear). */
 export const KIT_GEAR: GearId[] = ['relay'];
 
@@ -564,7 +564,7 @@ export const FINDS: Record<FindId, { name: string; text: string }> = {
   recorder: { name: 'SLED 2 recorder', text: 'A scuffed data cartridge from the survey sled. The Lab can read it.' },
   relaylog: { name: 'KS RELAY 2 log', text: 'The memory card from a toppled air relay buoy in the kelp caves.' },
   weldchip: { name: 'KD WELD control chip', text: 'A drone welder controller from a broken crate in the caves.' },
-  towcoil: { name: 'Rope store spool tag', text: 'The tag and waterproof notes from a grapple line spool in the caves\' old rope store.' },
+  towcoil: { name: 'Damaged grapple', text: 'Salvage launcher from the trawler on the Wreck Shelf.' },
   cache: { name: 'Survey cache cartridge', text: 'The data cartridge from the earlier expedition\'s cache, deep in the kelp caves.' },
   sonardata: { name: 'Corvina sonar logs', text: "Test logs from the Corvina's lab: a pulse sonar her crew were building." },
   suitplans: { name: 'Pressure suit drawings', text: "A waterproof roll of drawings from the Corvina's lab: a deep-water suit." },
@@ -586,7 +586,12 @@ export function hasGear(save: SaveData, g: GearId): boolean {
 }
 
 /** What still stops a research job from starting, or null. */
+export function isRestoration(id: BlueprintId): boolean {
+  return id === 'boots' || id === 'tow';
+}
+
 export function researchBlocker(save: SaveData, r: ResearchDef): string | null {
+  if (isRestoration(r.id)) return 'Recover this equipment for Workshop repair';
   if (save.blueprints.includes(r.id)) return 'Already decoded';
   for (const s of r.scans) if (!save.scans.includes(s)) return 'Needs a scan the log does not have yet';
   for (const f of r.finds) if (!save.finds.includes(f)) return `Bring the ${FINDS[f].name} here`;

@@ -38,8 +38,7 @@ import { mulberry32, WORLD_SEED } from '../rng';
  *
  * Milestone 8 part 1 added the wreck shelf east of the plateau:
  * 19300 - 19750 the shelf edge: the plateau drops 18 m to the shelf floor
- * 19450 - 21900 the race: a strong current sweeps west across the edge; old
- *               anchor rings cross it (the grapple line hooks them)
+ * 19450 - 21900 the Race: walk the bottom in mag-boots to reach the winch.
  * 21900 - 27000 the wreck shelf: twilight, about 22 m down, silt and wreckage,
  *               two small sealed wrecks, wreck lurkers in dens, brass fittings,
  *               and the great sealed wreck of the Corvina (the major site, part 2)
@@ -283,7 +282,6 @@ export function caveFloor(x: number, fromY: number): number {
 export const KC_FINDS = {
   relaylog: { x: 15905, from: 1150 },
   weldchip: { x: 17060, from: 1320 },
-  towcoil: { x: 17350, from: 860 },
   cache: { x: 19000, from: 1650 },
   // After milestone 12: the Hatchery's notes, in the alcove behind the kelp wall (the cutter torch opens it).
   nurserylog: { x: 15545, from: 1470 },
@@ -350,10 +348,20 @@ export const race = { vane: false };
 export function raceAt(x: number, y: number): number {
   if (x < RACE.x0 - 40 || x > RACE.x1 + 200) return 0;
   const k = smooth((x - RACE.x0) / 160) * (1 - smooth((x - RACE.x1) / 200));
-  return race.vane ? k * smooth((y - (VANE.calmY - 80)) / 160) : k;
+  let flow = race.vane ? k * smooth((y - (VANE.calmY - 80)) / 160) : k;
+  for (const lip of RACE_LEES) {
+    const distance = Math.abs(x - (lip - 64));
+    if (distance < 125) flow *= 1 - smooth((y - groundY(x) + 170) / 95) * smooth((125 - distance) / 84);
+  }
+  return flow;
 }
-/** Old anchor rings across the race: stakes driven into the seabed with a ring on top. */
-export const RINGS = [19560, 19880, 20200, 20530, 20860, 21190, 21520, 21860].map((x) => ({ x, y: 0 }));
+export const BOOT_LOCKER_X = 19265;
+export const RACE_LEES = [20110, 21070] as const;
+
+/** Before the vane opens, only the anchored walker can make headway. */
+export function raceBlocksEast(x: number): boolean {
+  return !race.vane && x >= RACE.x0 + 170 && x < RACE.x1;
+}
 /** The sealed wrecks: two small ones (the cutter torch opens their hatches) and the Corvina (part 2). */
 export const WRECKS = [
   { id: 'trawler', x0: 22650, x1: 23250, hatchX: 23040 },
@@ -1084,8 +1092,6 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
   return canvas;
 }
 
-// Milestone 8: the anchor rings stand 1.6 m above the seabed (set once every helper above exists).
-for (const r of RINGS) r.y = groundY(r.x) - 120;
 // Milestone 8 part 2: the Corvina's stern bollard and deck hatch sit on her deck.
 CV_BOLLARD.y = cvDeckY(CV_BOLLARD.x) - 22;
 CV_HATCH.y = cvDeckY(CV_HATCH.x);
@@ -1095,5 +1101,3 @@ FULMAR_HATCH.y = fulmarTop(FULMAR_HATCH.x);
 SANCTUM.door.y = groundY(SANCTUM.door.x);
 SANCTUM.heart.y = ellBottom(SANCTUM.pool, SANCTUM.heart.x) - 4;
 SANCTUM.homeGate.y = groundY(SANCTUM.homeGate.x);
-/** Every point the grapple can hook: the race's rings, the Corvina's bollard and her hold's beam hooks. */
-export const ANCHORS: { x: number; y: number }[] = [...RINGS];

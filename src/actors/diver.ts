@@ -1762,7 +1762,7 @@ export class Diver {
    * Phase 17b: one frame walking in clamped boots (instead of `update`).
    * Returns what happened (a landing, a hop) and whether a boot came down.
    */
-  walkFrame(dt: number, moveX: number, hop: boolean, toggleLamp: boolean): MagResult & { step: boolean; stepX: number; stepY: number } {
+  walkFrame(dt: number, moveX: number, hop: boolean, toggleLamp: boolean, raceLoad = 0): MagResult & { step: boolean; stepX: number; stepY: number } {
     const w = this.walkRig!;
     const K = Diver.WALK_K;
     this.time += dt;
@@ -1798,6 +1798,7 @@ export class Diver {
     w.onGround = m.onFloor;
     w.pose = m.onFloor ? (Math.abs(this.vx) > 8 ? 'walk' : 'stand') : this.vy < 0 ? 'jump' : 'fall';
     w.heavy = 1;
+    w.currentLean = raceLoad * this.face * 0.23;
     w.kit = this.kit;
     w.jar = this.jar;
     w.load = this.load;

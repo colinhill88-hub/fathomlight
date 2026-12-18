@@ -466,7 +466,6 @@ export class Hud {
     const finds: [string, string, string, string][] = [
       ['relaylog', 'relay', 'KS RELAY 2 log (in the caves\' first hall)', 'Air relay AR-1'],
       ['weldchip', 'welder', 'KD WELD chip (past the cold surge)', 'DR-2 welder'],
-      ['towcoil', 'tow', 'rope store notes (up from the junction)', 'Grapple line'],
       ['cache', 'cutter', 'survey cache (beyond the black water)', 'Cutter torch'],
     ];
     const rows = finds
@@ -490,8 +489,8 @@ export class Hud {
       .join('');
     const lit = save.brackets.filter(Boolean).length;
     const shelf = save.scans.includes('wshelf')
-      ? `<p class="note">The wreck shelf: suit integrity ${Math.round(save.suit * 100)}% · sealed hatches opened ${save.hatches.length} / 2${save.gear.includes('tow') ? '' : ' · the race needs a grapple line'}${save.vane ? ' · flow vane raised' : ''}</p><p class="note">The Corvina: ${
-          !save.corvina.hatch ? 'deck hatch sealed (grapple her stern bollard, cut the hatch)' : save.corvina.breakers.every(Boolean) ? 'power restored' : `breakers thrown ${save.corvina.breakers.filter(Boolean).length} / 2`
+      ? `<p class="note">The wreck shelf: suit integrity ${Math.round(save.suit * 100)}% · sealed hatches opened ${save.hatches.length} / 2${save.vane ? '' : ' · cross the Race on mag-boots'}${save.vane ? ' · flow vane raised' : ''}</p><p class="note">The Corvina: ${
+          !save.corvina.hatch ? 'deck hatch sealed (restore the trawler grapple, cut the hatch)' : save.corvina.breakers.every(Boolean) ? 'power restored' : `breakers thrown ${save.corvina.breakers.filter(Boolean).length} / 2`
         }${save.scans.includes('cvlog') ? " · log read" : ''}${save.hiddenOpen ? ' · hidden passage found' : ''}</p>`
       : '';
     return `${shelf}<p class="note">The kelp caves:</p><ul class="note">${rows}${pieces}<li>Black water brackets lit: ${lit} / 4</li><li>Kelp wall: ${save.kelpCut ? 'cut open' : 'uncut (needs the cutter torch)'}</li>${

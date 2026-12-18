@@ -21,6 +21,30 @@ try {
   ]);
   const { buildBaseLevel } = await server.ssrLoadModule('/src/interior/baselevel.ts');
 
+  // The first crossing must work without hopping or any other propulsion.
+  {
+    const { magStep } = await server.ssrLoadModule('/src/game/magboots.ts');
+    const { BOOT_LOCKER_X: x, VANE, RACE_LEES, raceAt, raceBlocksEast, groundY, isSolid } = terrain;
+    assert.ok(x < terrain.RACE.x0);
+    for (const lip of RACE_LEES) {
+      assert.ok(raceBlocksEast(lip));
+      assert.equal(raceAt(lip - 64, groundY(lip - 64) - 32), 0);
+      assert.equal(raceAt(lip - 64, 200), 1);
+    }
+    for (const hz of [30, 60]) {
+      const b = { x, y: groundY(x) - 32, vx: 0, vy: 0, onFloor: true };
+      for (let tick = 0; tick < hz * 60 && b.x < VANE.winchX; tick++) {
+        const sinking = raceBlocksEast(b.x) && !b.onFloor && groundY(b.x) - b.y > 100;
+        magStep(b, sinking ? 0 : 1, false, 1 / hz, isSolid);
+      }
+      assert.ok(b.x >= VANE.winchX, 'Boots reach the winch at ' + hz + ' Hz');
+    }
+    terrain.race.vane = true;
+    assert.equal(raceBlocksEast(RACE_LEES[0]), false);
+    assert.equal(raceAt(RACE_LEES[0], 200), 0);
+    terrain.race.vane = false;
+  }
+
   const lock = terrain.SANCTUM.locks[0];
   assert.equal(terrain.isSolid(lock.x + 70, lock.y), false, 'The tunnel beneath Fulmar must be traversable');
   assert.equal(terrain.isSolid(lock.x, lock.y), true, 'The song-lock itself remains solid until it opens');
@@ -498,12 +522,16 @@ try {
     g.finds.push('cache');
     step('caves', 'caves-cutter');
     g.gear.push('cutter');
-    step('caves', 'caves-rope');
-    g.finds.push('towcoil');
-    step('caves', 'caves-line');
-    g.gear.push('tow');
-    step('shelf', 'shelf-vane', 'With the grapple: the race (and, with a sub, the vane)');
+    step('shelf', 'boots-locker');
+    g.blueprints.push('boots');
+    step('shelf', 'boots-repair');
+    g.gear.push('boots');
+    step('shelf', 'shelf-vane');
     g.vane = true;
+    step('shelf', 'trawler');
+    g.blueprints.push('tow');
+    step('shelf', 'tow-repair');
+    g.gear.push('tow');
     step('shelf', 'shelf-race');
     markSeen(g, 25900);
     step('corvina', 'corvina-hatch', 'At the Corvina: the welded deck hatch');

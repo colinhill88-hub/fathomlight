@@ -206,13 +206,13 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'race',
     name: 'The race',
     category: 'Place',
-    text: 'Deep water pours over the shelf edge here in a steady, powerful current, far too strong to swim against, all the way up to the surface. Old anchor rings cross it: a grapple line could pull you from ring to ring.',
+    text: 'Too strong to swim against. Clamp mag-boots to the seabed and walk east to the flow-vane winch. Rest behind the low rocks.',
   },
   {
     id: 'ring',
-    name: 'Anchor ring',
+    name: 'Maintenance locker',
     category: 'Wreckage',
-    text: 'A steel stake driven deep into the seabed with a heavy ring on top, left by a salvage crew long ago. Holding on to one keeps you out of the worst of the current, and a grapple line can hook it.',
+    text: 'The salvage crew left damaged mag-boots here. Collect them and restore them at the Workshop.',
   },
   {
     id: 'vane',

@@ -12,7 +12,7 @@ import type { RewardIcon, RewardSpec } from './reward';
 const GEAR_CARD: Partial<Record<GearId, { icon: RewardIcon; ribbon?: string; line: string }>> = {
   light: { icon: 'light', line: 'The dark cave in the east cliff is open to you.' },
   cutter: { icon: 'cutter', line: 'Burns through kelp walls and welded hatches.' },
-  tow: { icon: 'gear', line: 'Reel across currents. Swing across gaps.' },
+  tow: { icon: 'gear', line: 'Swing across interior gaps.' },
   welder: { icon: 'drone', ribbon: 'Drone upgrade', line: 'KD-1 welds about twice as fast.' },
   relay: { icon: 'tank', line: 'Plant air wherever you dive.' },
   sonar: { icon: 'sonar', line: 'Reveals hidden hollows and sends lurkers home.' },

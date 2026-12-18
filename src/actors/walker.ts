@@ -598,6 +598,7 @@ export class Walker {
   lastStepX = 0;
   /** Phase 17: 0..1, how heavy the steps are (clamped mag-boots: deeper knees, a stomp, a forward lean). */
   heavy = 0;
+  currentLean = 0; // signed in local facing space, only used by the seabed walker
   /**
    * Phase 17: the floor's height at a world x (the walker's units), for
    * walking on slopes outside: planted feet sit on the ground under them,
@@ -1213,7 +1214,7 @@ export class Walker {
     if (mode === 'ground') hipY += (1 - this.heave) * 0.35 * (1 - this.walkAmt);
     this.hipX.step(hipXT, 9, 0.9, dt);
     // Lean: a slightly soft spring (a hint of follow-through), pushed by speeding up and slowing down.
-    this.lean.step(leanT + this.hipDrop.x * 0.012, 8, 0.65, dt, mode === 'ground' ? clamp(axL / 2200, -1, 1) * 1.6 : 0);
+    this.lean.step(leanT + (mode === 'ground' ? this.currentLean : 0) + this.hipDrop.x * 0.012, 8, 0.65, dt, mode === 'ground' ? clamp(axL / 2200, -1, 1) * 1.6 : 0);
     this.lean.clamp(-0.35, 0.5);
 
     // Feet: blend offsets decay; planted feet never move in the world once the blend is over.
