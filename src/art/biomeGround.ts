@@ -51,6 +51,8 @@ export interface BiomeGroundSpec {
   fillStep?: number;
   /** Optional multiplicative RGB tint for the fill or strip mesh (defaults to 0xffffff). */
   fillTint?: number;
+  /** Optional brightness multiplier for the fill mesh (defaults to 1). */
+  fillGain?: number;
   stripTint?: number;
   /** Optional depth-based per-vertex darkening curve for tall vertical zones (e.g. trench ledges to abyssal floor). */
   depthShade?: {
@@ -197,7 +199,8 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     fillTopInset: 8,
     stripStep: 8,
     fillStep: 8,
-    fillTint: 0xd0dede,
+    fillTint: 0xffe4c4,
+    fillGain: 1.38,
     stripDesktop: { file: './ground/limestone-strip.webp', width: 1024, height: 128 },
     stripMobile: { file: './ground/limestone-strip-mobile.webp', width: 512, height: 64 },
     fillDesktop: { file: './ground/limestone-fill.webp', size: 512 },
@@ -384,7 +387,7 @@ export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture):
   const uvs = new Float32Array((spans + 1) * 4);
   const alphas = new Float32Array((spans + 1) * 2);
   const shades = new Float32Array((spans + 1) * 2);
-  shades.fill(1);
+  shades.fill(spec.fillGain ?? 1);
   const indices = new Uint32Array(spans * 6);
 
   const ds = spec.depthShade;
@@ -507,7 +510,7 @@ export function createBiomeGroundFill(spec: BiomeGroundSpec, texture: Texture): 
   const uvs = new Float32Array((spans + 1) * 4);
   const alphas = new Float32Array((spans + 1) * 2);
   const shades = new Float32Array((spans + 1) * 2);
-  shades.fill(1);
+  shades.fill(spec.fillGain ?? 1);
   const indices = new Uint32Array(spans * 6);
 
   for (let i = 0; i <= spans; i++) {
@@ -681,60 +684,254 @@ export function createLedgeStripMesh(texture: Texture): Mesh<Geometry, Shader> {
   return mesh;
 }
 
+const CAVE_BACK_VERTEX = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 aPosition;
+in vec2 aUV;
+in float aAcross;
+in vec2 aInfo; // x = passage height (wu), y = ceiling-overhang mask (0..1)
+
+uniform mat3 uProjectionMatrix;
+uniform mat3 uWorldTransformMatrix;
+uniform mat3 uTransformMatrix;
+
+out vec2 vUV;
+out float vWorldX;
+out float vAcross;
+out vec2 vInfo;
+
+void main() {
+  vUV = aUV;
+  vWorldX = aPosition.x;
+  vAcross = aAcross;
+  vInfo = aInfo;
+  vec3 pos = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0);
+  gl_Position = vec4(pos.xy, 0.0, 1.0);
+}
+`;
+
+const CAVE_BACK_FRAGMENT = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUV;
+in float vWorldX;
+in float vAcross;
+in vec2 vInfo;
+
+uniform sampler2D uTexture;
+uniform vec4 uColor;
+uniform vec4 uEdge; // x0, fadeWest, x1, fadeEast
+
+out vec4 finalColor;
+
+void main() {
+  float w = smoothstep(uEdge.x, uEdge.x + max(1.0, uEdge.y), vWorldX);
+  float e = 1.0 - smoothstep(uEdge.z - max(1.0, uEdge.w), uEdge.z, vWorldX);
+  float edge = w * e;
+
+  // Soft 5-tap blur so the distant passage back wall sits softly behind the water column.
+  vec2 bo = vec2(0.0045, 0.0055);
+  vec3 tex = texture(uTexture, vUV).rgb * 0.40
+    + (texture(uTexture, vUV + vec2( bo.x,  bo.y)).rgb
+    +  texture(uTexture, vUV + vec2(-bo.x,  bo.y)).rgb
+    +  texture(uTexture, vUV + vec2( bo.x, -bo.y)).rgb
+    +  texture(uTexture, vUV + vec2(-bo.x, -bo.y)).rgb) * 0.15;
+
+  // Desaturate and cool to deep slate-blue so it reads clearly behind the warmer solid rock.
+  float luma = dot(tex, vec3(0.299, 0.587, 0.114));
+  vec3 col = mix(tex, vec3(luma), 0.62) * vec3(0.48, 0.60, 0.76);
+
+  // Soft vignette darkening toward the passage centre.
+  float fromCenter = abs(vAcross - 0.5) * 2.0;
+  float vignette = mix(0.36, 1.0, smoothstep(0.0, 0.94, fromCenter * fromCenter));
+
+  // Thin soft dark contact shadows tucked just inside the ceiling overhang and floor ledge.
+  float dTop = vAcross * vInfo.x;
+  float dBot = (1.0 - vAcross) * vInfo.x;
+  float ceilAO = mix(1.0, mix(0.14, 1.0, smoothstep(0.0, 28.0, dTop)), vInfo.y);
+  float floorAO = mix(0.16, 1.0, smoothstep(0.0, 26.0, dBot));
+
+  float shade = vignette * ceilAO * floorAO;
+  finalColor = vec4(col * uColor.rgb * shade, uColor.a) * edge;
+}
+`;
+
+const CAVE_EDGES_VERTEX = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 aPosition;
+in vec2 aUV;
+in float aAlpha;
+in vec3 aTint;
+
+uniform mat3 uProjectionMatrix;
+uniform mat3 uWorldTransformMatrix;
+uniform mat3 uTransformMatrix;
+
+out vec2 vUV;
+out float vAlpha;
+out vec3 vTint;
+
+void main() {
+  vUV = aUV;
+  vAlpha = aAlpha;
+  vTint = aTint;
+  vec3 pos = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0);
+  gl_Position = vec4(pos.xy, 0.0, 1.0);
+}
+`;
+
+const CAVE_EDGES_FRAGMENT = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUV;
+in float vAlpha;
+in vec3 vTint;
+
+uniform sampler2D uTexture;
+uniform vec4 uColor;
+
+out vec4 finalColor;
+
+void main() {
+  vec4 tex = texture(uTexture, vUV);
+  finalColor = vec4(tex.rgb * uColor.rgb * vTint, tex.a * uColor.a) * vAlpha;
+}
+`;
+
 /**
- * Build the recessed, darker limestone cave-tunnel Mesh for the East Cliff tunnel (1 draw call),
- * replacing procedural oval dabs and the dotted pebble floor strip with tiled limestone strata
- * darkened along ceiling and floor crevices so the tunnel reads under the dive light and stays dark without it.
+ * Build the recessed, cooler, desaturated limestone back-wall Mesh for the East Cliff tunnel (1 draw call),
+ * using the limestone fill at ~2x scale with a soft blur, centre vignette, and dark contact shadows
+ * tucked just inside the ceiling and floor edges so the carved passage reads clearly under the dive light.
  */
 export function createCaveTunnelMesh(texture: Texture): Mesh<Geometry, Shader> {
   const x0 = CAVE.x0 - 40;
-  const x1 = CAVE.x1;
-  const step = 10;
+  const x1 = 9880; // East cliff face crosses caveBottom around x ≈ 9868
+  const step = 8;
   const spans = Math.ceil((x1 - x0) / step);
-  const rows = 4;
-  const tile = 440;
-  const positions = new Float32Array((spans + 1) * rows * 2);
-  const uvs = new Float32Array((spans + 1) * rows * 2);
-  const alphas = new Float32Array((spans + 1) * rows);
-  const shades = new Float32Array((spans + 1) * rows);
-  const indices = new Uint32Array(spans * (rows - 1) * 6);
+  const tile = 960;
+  const positions = new Float32Array((spans + 1) * 4);
+  const uvs = new Float32Array((spans + 1) * 4);
+  const across = new Float32Array((spans + 1) * 2);
+  const info = new Float32Array((spans + 1) * 4);
+  const indices = new Uint32Array(spans * 6);
 
   for (let i = 0; i <= spans; i++) {
     const x = Math.min(x1, x0 + i * step);
     const [ct, cb] = caveSpan(x);
-    const topY = Math.max(ct, gy(x));
-    const botY = Math.max(topY + 2, cb);
-    const h = botY - topY;
-    const ys = [
-      topY - 1,
-      topY + Math.min(26, h * 0.28),
-      botY - Math.min(24, h * 0.26),
-      botY + 2,
-    ];
-    // Darker recessed limestone interior with deeper crevice AO at ceiling & floor lips.
-    const sh = [0.24, 0.56, 0.52, 0.22];
-    const u = (x + 170) / tile;
-    for (let r = 0; r < rows; r++) {
-      const vi = i * rows + r;
-      positions[vi * 2] = x;
-      positions[vi * 2 + 1] = ys[r];
-      uvs[vi * 2] = u;
-      uvs[vi * 2 + 1] = (ys[r] + 110) / tile;
-      alphas[vi] = 1;
-      shades[vi] = sh[r];
-    }
+    const ground = gy(x);
+    const topY = Math.max(ct, ground);
+    const botY = Math.max(topY, cb);
+    const openH = Math.max(1, botY - topY);
+    const hasCeil = smooth((ct - ground) / 18);
+    // Tuck slightly under the solid ceiling/floor edges inside the rock, never poking above groundY at mouths.
+    const y0 = topY - (ct > ground + 2 ? 2 : 0);
+    const y1 = botY + (botY > topY + 1 ? 2 : 0);
+    const u = (x + 290) / tile;
+
+    positions.set([x, y0, x, y1], i * 4);
+    uvs.set([u, (y0 + 190) / tile, u, (y1 + 190) / tile], i * 4);
+    across.set([0, 1], i * 2);
+    info.set([openH, hasCeil, openH, hasCeil], i * 4);
+
     if (i < spans) {
-      let ptr = i * (rows - 1) * 6;
-      for (let r = 0; r < rows - 1; r++) {
-        const a = i * rows + r;
-        const b = (i + 1) * rows + r;
-        indices[ptr++] = a;
-        indices[ptr++] = b;
-        indices[ptr++] = a + 1;
-        indices[ptr++] = b;
-        indices[ptr++] = b + 1;
-        indices[ptr++] = a + 1;
-      }
+      const top = i * 2;
+      indices.set([top, top + 2, top + 1, top + 2, top + 3, top + 1], i * 6);
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aUV: uvs,
+      aAcross: across,
+      aInfo: info,
+    },
+    indexBuffer: indices,
+  });
+  const shader = Shader.from({
+    gl: { vertex: CAVE_BACK_VERTEX, fragment: CAVE_BACK_FRAGMENT, name: 'fathomlight-cave-backwall' },
+    resources: {
+      uTexture: texture.source,
+      edgeUniforms: {
+        uEdge: { value: new Float32Array([x0, 95, x1, 85]), type: 'vec4<f32>' },
+      },
+    },
+  });
+  const mesh = new Mesh({ geometry, shader, label: 'biomeGroundCave:cliff' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/**
+ * Build both the walkable tunnel floor crust and the vertically flipped, darker crusted ceiling overhang
+ * along the East Cliff tunnel in a single Mesh (1 draw call) reusing the shared limestone top strip.
+ */
+export function createCaveEdgesMesh(texture: Texture): Mesh<Geometry, Shader> {
+  const step = 8;
+  const fX0 = 8435;
+  const fX1 = 9855;
+  const fSpans = Math.ceil((fX1 - fX0) / step);
+  const cX0 = 8485;
+  const cX1 = 9800;
+  const cSpans = Math.ceil((cX1 - cX0) / step);
+
+  const fVerts = (fSpans + 1) * 2;
+  const cVerts = (cSpans + 1) * 2;
+  const totalVerts = fVerts + cVerts;
+
+  const positions = new Float32Array(totalVerts * 2);
+  const uvs = new Float32Array(totalVerts * 2);
+  const alphas = new Float32Array(totalVerts);
+  const tints = new Float32Array(totalVerts * 3);
+  const indices = new Uint32Array((fSpans + cSpans) * 6);
+
+  // 1. Tunnel floor strip: walkable weathered limestone top facing up into the passage.
+  for (let i = 0; i <= fSpans; i++) {
+    const x = Math.min(fX1, fX0 + i * step);
+    const cb = caveSpan(x)[1];
+    const ground = gy(x);
+    const a = smooth((x - fX0) / 85) * (1 - smooth((x - (fX1 - 90)) / 90));
+    const yTop = Math.max(ground + 1, cb - 13);
+    const yBot = cb + 65;
+    const u = (x - fX0 + 160) / 820;
+    const vi = i * 2;
+
+    positions.set([x, yTop, x, yBot], vi * 2);
+    uvs.set([u, 0, u, 1], vi * 2);
+    alphas.set([a, a], vi);
+    tints.set([1.06, 1.0, 0.88, 0.92, 0.88, 0.8], vi * 3);
+
+    if (i < fSpans) {
+      indices.set([vi, vi + 2, vi + 1, vi + 2, vi + 3, vi + 1], i * 6);
+    }
+  }
+
+  // 2. Tunnel ceiling strip: vertically flipped, horizontally mirrored, darker crusted overhang.
+  const cIdxOffset = fSpans * 6;
+  for (let i = 0; i <= cSpans; i++) {
+    const x = Math.min(cX1, cX0 + i * step);
+    const ct = caveSpan(x)[0];
+    const ground = gy(x);
+    const rockThick = Math.max(0, ct - ground);
+    const a =
+      smooth((x - cX0) / 85) *
+      (1 - smooth((x - (cX1 - 85)) / 85)) *
+      smooth((rockThick - 10) / 42);
+    const yUpper = Math.max(ground + 3, ct - 60);
+    const yHang = ct + 11;
+    const u = -(x - cX0) / 760 + 0.43;
+    const vi = fVerts + i * 2;
+
+    positions.set([x, yUpper, x, yHang], vi * 2);
+    // Flip V: v=1 blends upward into the solid ceiling rock, v=0 hangs downward as crusted overhang.
+    uvs.set([u, 1, u, 0], vi * 2);
+    alphas.set([a, a], vi);
+    tints.set([0.42, 0.48, 0.49, 0.48, 0.54, 0.54], vi * 3);
+
+    if (i < cSpans) {
+      indices.set([vi, vi + 2, vi + 1, vi + 2, vi + 3, vi + 1], cIdxOffset + i * 6);
     }
   }
 
@@ -743,13 +940,17 @@ export function createCaveTunnelMesh(texture: Texture): Mesh<Geometry, Shader> {
       aPosition: positions,
       aUV: uvs,
       aAlpha: alphas,
-      aShade: shades,
+      aTint: tints,
     },
     indexBuffer: indices,
   });
-  const shader = createEdgeFadeShader(texture, x0, 160, x1, 140);
-  const mesh = new Mesh({ geometry, shader, label: 'biomeGroundCave:cliff' });
-  mesh.tint = 0xbfd0d2;
+  const shader = Shader.from({
+    gl: { vertex: CAVE_EDGES_VERTEX, fragment: CAVE_EDGES_FRAGMENT, name: 'fathomlight-cave-edges' },
+    resources: {
+      uTexture: texture.source,
+    },
+  });
+  const mesh = new Mesh({ geometry, shader, label: 'biomeGroundCaveEdges:cliff' });
   mesh.once('destroyed', () => geometry.destroy(true));
   return mesh;
 }
