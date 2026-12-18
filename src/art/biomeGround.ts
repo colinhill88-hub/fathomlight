@@ -19,7 +19,7 @@ const files = import.meta.glob<string>('./ground/*.webp', {
   query: '?url&no-inline',
 });
 
-export type BiomeGroundId = 'basin' | 'grotto' | 'meadow' | 'cliff' | 'forest' | 'reeftop' | 'shelf';
+export type BiomeGroundId = 'basin' | 'grotto' | 'meadow' | 'cliff' | 'forest' | 'reeftop' | 'shelf' | 'trench';
 
 export interface BiomeGroundSpec {
   id: BiomeGroundId;
@@ -52,6 +52,16 @@ export interface BiomeGroundSpec {
   /** Optional multiplicative RGB tint for the fill or strip mesh (defaults to 0xffffff). */
   fillTint?: number;
   stripTint?: number;
+  /** Optional depth-based per-vertex darkening curve for tall vertical zones (e.g. trench ledges to abyssal floor). */
+  depthShade?: {
+    yTop: number;
+    yBot: number;
+    fillTop: number;
+    fillBot: number;
+    stripTop: number;
+    stripBot: number;
+    subsurfaceFloor: number;
+  };
   stripDesktop: { file: string; width: number; height: number };
   stripMobile: { file: string; width: number; height: number };
   fillDesktop: { file: string; size: number };
@@ -241,6 +251,47 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     fillDesktop: { file: './ground/shelf-fill.webp', size: 512 },
     fillMobile: { file: './ground/shelf-fill-mobile.webp', size: 256 },
   },
+  {
+    id: 'trench',
+    fillX0: 26640,
+    fillX1: WORLD_W + 60,
+    fillFadeWest: 180,
+    fillFadeEast: 1,
+    stripX0: 26740,
+    stripX1: 32555,
+    stripFadeWest: 110,
+    stripFadeEast: 40,
+    // Fade the fractured basalt top strip off every sheer cliff wall, the Cleft mouth/plug,
+    // and the Sanctum floor door so vertical faces show unsheared basalt fill.
+    stripGaps: [
+      { x0: 27285, x1: 27440, fade: 26 }, // rim -> ledge A sheer cliff (incl. SEAM face)
+      { x0: 28285, x1: 28430, fade: 26 }, // ledge A -> ledge B sheer cliff
+      { x0: 29285, x1: 29460, fade: 26 }, // ledge B -> ledge C sheer cliff + CLEFT plug mouth
+      { x0: 30455, x1: 30625, fade: 28 }, // deep drop to trench floor
+      { x0: 32280, x1: 32440, fade: 28 }, // Sanctum floor door & shaft mouth
+    ],
+    stripAbove: 20,
+    stripDepth: 108,
+    stripTileWidth: 1024,
+    fillTileSize: 512,
+    fillBottom: WORLD_H + 300,
+    fillTopInset: 8,
+    stripStep: 8,
+    fillStep: 8,
+    depthShade: {
+      yTop: 1650,
+      yBot: 7380,
+      fillTop: 1.0,
+      fillBot: 0.24,
+      stripTop: 0.96,
+      stripBot: 0.34,
+      subsurfaceFloor: 0.55,
+    },
+    stripDesktop: { file: './ground/trench-strip.webp', width: 1024, height: 128 },
+    stripMobile: { file: './ground/trench-strip-mobile.webp', width: 512, height: 64 },
+    fillDesktop: { file: './ground/trench-fill.webp', size: 512 },
+    fillMobile: { file: './ground/trench-fill-mobile.webp', size: 256 },
+  },
 ];
 
 export interface BiomeGroundTextures {
@@ -336,6 +387,7 @@ export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture):
   shades.fill(1);
   const indices = new Uint32Array(spans * 6);
 
+  const ds = spec.depthShade;
   for (let i = 0; i <= spans; i++) {
     const x = Math.min(spec.stripX1, spec.stripX0 + i * step);
     const y = gy(x);
@@ -344,6 +396,11 @@ export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture):
     positions.set([x, y - spec.stripAbove, x, y + spec.stripDepth], i * 4);
     uvs.set([u, 0, u, 1], i * 4);
     alphas.set([a, a], i * 2);
+    if (ds) {
+      const t = smooth((y - ds.yTop) / Math.max(1, ds.yBot - ds.yTop));
+      const s = ds.stripTop + (ds.stripBot - ds.stripTop) * t;
+      shades.set([s, s * 0.78], i * 2);
+    }
     if (i < spans) {
       const top = i * 2;
       indices.set([top, top + 2, top + 1, top + 2, top + 3, top + 1], i * 6);
@@ -371,13 +428,87 @@ export function createBiomeGroundFill(spec: BiomeGroundSpec, texture: Texture): 
   const step = spec.fillStep ?? 16;
   const spanW = spec.fillX1 - spec.fillX0;
   const spans = Math.ceil(spanW / step);
+  const tile = spec.fillTileSize;
+  const ds = spec.depthShade;
+
+  if (ds) {
+    // Multi-row vertical grid (1 draw call) so per-vertex depth shading tracks true world y
+    // cleanly down sheer walls, under ledges, across the abyssal floor and up the east wall.
+    const yStops = [2500, 3400, 4400, 6200, 7450];
+    const rows = yStops.length + 3; // topY, shallow subsurface, 5 depth milestones, botY
+    const positions = new Float32Array((spans + 1) * rows * 2);
+    const uvs = new Float32Array((spans + 1) * rows * 2);
+    const alphas = new Float32Array((spans + 1) * rows);
+    const shades = new Float32Array((spans + 1) * rows);
+    const indices = new Uint32Array(spans * (rows - 1) * 6);
+    const depthSpan = Math.max(1, ds.yBot - ds.yTop);
+    const ys = new Float32Array(rows);
+
+    for (let i = 0; i <= spans; i++) {
+      const x = Math.min(spec.fillX1, spec.fillX0 + i * step);
+      const stripCov =
+        smooth((x - spec.stripX0) / Math.max(1, spec.stripFadeWest)) *
+        (1 - smooth((x - (spec.stripX1 - spec.stripFadeEast)) / Math.max(1, spec.stripFadeEast))) *
+        gapMask(spec, x);
+      const topY = gy(x) + spec.fillTopInset * stripCov;
+      const botY = spec.fillBottom;
+      ys[0] = topY;
+      ys[1] = Math.min(botY, topY + 180);
+      for (let k = 0; k < yStops.length; k++) {
+        ys[2 + k] = Math.min(botY, Math.max(ys[1 + k], yStops[k]));
+      }
+      ys[rows - 1] = botY;
+      const u = x / tile;
+      for (let r = 0; r < rows; r++) {
+        const y = ys[r];
+        const t = smooth((y - ds.yTop) / depthSpan);
+        const depthMul = ds.fillTop + (ds.fillBot - ds.fillTop) * t;
+        const subMul = 1 - (1 - ds.subsurfaceFloor) * smooth((y - topY - 40) / 520);
+        const vi = i * rows + r;
+        positions[vi * 2] = x;
+        positions[vi * 2 + 1] = y;
+        uvs[vi * 2] = u;
+        uvs[vi * 2 + 1] = y / tile;
+        alphas[vi] = 1;
+        shades[vi] = depthMul * subMul;
+      }
+      if (i < spans) {
+        let ptr = i * (rows - 1) * 6;
+        for (let r = 0; r < rows - 1; r++) {
+          const a = i * rows + r;
+          const b = (i + 1) * rows + r;
+          indices[ptr++] = a;
+          indices[ptr++] = b;
+          indices[ptr++] = a + 1;
+          indices[ptr++] = b;
+          indices[ptr++] = b + 1;
+          indices[ptr++] = a + 1;
+        }
+      }
+    }
+
+    const geometry = new Geometry({
+      attributes: {
+        aPosition: positions,
+        aUV: uvs,
+        aAlpha: alphas,
+        aShade: shades,
+      },
+      indexBuffer: indices,
+    });
+    const shader = createEdgeFadeShader(texture, spec.fillX0, spec.fillFadeWest, spec.fillX1, spec.fillFadeEast);
+    const mesh = new Mesh({ geometry, shader, label: `biomeGroundFill:${spec.id}` });
+    if (spec.fillTint !== undefined) mesh.tint = spec.fillTint;
+    mesh.once('destroyed', () => geometry.destroy(true));
+    return mesh;
+  }
+
   const positions = new Float32Array((spans + 1) * 4);
   const uvs = new Float32Array((spans + 1) * 4);
   const alphas = new Float32Array((spans + 1) * 2);
   const shades = new Float32Array((spans + 1) * 2);
   shades.fill(1);
   const indices = new Uint32Array(spans * 6);
-  const tile = spec.fillTileSize;
 
   for (let i = 0; i <= spans; i++) {
     const x = Math.min(spec.fillX1, spec.fillX0 + i * step);

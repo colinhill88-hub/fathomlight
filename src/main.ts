@@ -46,7 +46,7 @@ import { Bubbles } from './fx/bubbles';
 import { Light, Lighting } from './fx/lighting';
 import { Scenery } from './world/scenery';
 import { bagRestingPlace, EFFORT, Pickups } from './world/pickups';
-import { School } from './actors/school';
+import { isFangfish3DLoaded, School, setFangfish3DEnabled } from './actors/school';
 import { mulberry32 } from './rng';
 import { OceanCapture, type OceanRect, type OceanRegistration } from './interior/oceanCapture';
 import { HousingSea } from './interior/housingSea';
@@ -515,8 +515,14 @@ async function boot(): Promise<void> {
   const biomeGrounds = new BiomeGroundLoader(
     useShallowsArt && visualMode('terrain'),
     fidelity,
-    (id, textures) => scenery.setBiomeGround(id, textures),
-    (id) => scenery.clearBiomeGround(id),
+    (id, textures) => {
+      scenery.setBiomeGround(id, textures);
+      if (id === 'trench' && useShallowsArt) setFangfish3DEnabled(true);
+    },
+    (id) => {
+      scenery.clearBiomeGround(id);
+      if (id === 'trench') setFangfish3DEnabled(false);
+    },
   );
   // Earth's terrain in 3D (Colin, Dec 4, 2026): in place of the painted ground, lit by the 2D lighting.
   const terrain3d = fullScenery || !shallowsSeabed || ['on', '1'].includes(urlq.get('terrain3d') ?? '')
@@ -650,6 +656,23 @@ async function boot(): Promise<void> {
     // Deep Trench: glittering Abyssal Lanternfish shoals.
     new School(18, { x0: 27400, x1: 29800, y0: 1900, y1: 2900 }, false, mulberry32(8307), 0.95, 'lanternfish'),
     new School(16, { x0: 28600, x1: 31000, y0: 3100, y1: 4100 }, false, mulberry32(8308), 0.98, 'lanternfish'),
+  ];
+  // P12p: bioluminescent Glass Fangfish schools drifting in the Trench (scenery only: never scanned,
+  // never collected, no save fields; one soft pale-lime light per school lifts nearby basalt).
+  const ffCount = (desk: number, mob: number) => (mobileProfile || preset.detail < 0.85 ? mob : desk);
+  const fangfishSchools = [
+    // Rim & upper drop lip
+    new School(ffCount(10, 6), { x0: 27140, x1: 27460, y0: 1470, y1: 1590 }, false, mulberry32(8401), 0.96, 'fangfish', { radius: 280, intensity: 0.95, haze: 0.01 }),
+    // Ledge A (around crushed probe)
+    new School(ffCount(12, 7), { x0: 27560, x1: 28160, y0: 2210, y1: 2375 }, false, mulberry32(8402), 1.00, 'fangfish', { radius: 300, intensity: 1.10, haze: 0.01 }),
+    // Ledge B (fractured basalt terrace)
+    new School(ffCount(12, 7), { x0: 28560, x1: 29140, y0: 3060, y1: 3215 }, false, mulberry32(8403), 1.00, 'fangfish', { radius: 300, intensity: 1.15, haze: 0.01 }),
+    // Ledge C (vent field, east of cleft mouth)
+    new School(ffCount(10, 6), { x0: 29580, x1: 30220, y0: 3910, y1: 4050 }, false, mulberry32(8404), 0.98, 'fangfish', { radius: 290, intensity: 1.00, haze: 0.01 }),
+    // Sheer Drop wall (hugs open water just east of the vertical basalt face)
+    new School(ffCount(12, 7), { x0: 30545, x1: 30750, y0: 5440, y1: 5760 }, false, mulberry32(8405), 1.02, 'fangfish', { radius: 320, intensity: 1.20, haze: 0.01 }),
+    // Trench floor west of the Fulmar (strictly outside Fulmar hull and Sanctum)
+    new School(ffCount(13, 8), { x0: 30820, x1: 31200, y0: 7060, y1: 7270 }, false, mulberry32(8406), 1.02, 'fangfish', { radius: 310, intensity: 1.20, haze: 0.01 }),
   ];
   boom.open = save.boomOpen;
   const scanner = new Scanner([
@@ -851,10 +874,10 @@ async function boot(): Promise<void> {
       baseView.front,
       scenery.over,
     );
-    emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, surfaceFx.view);
+    emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, surfaceFx.view);
     if (livingBases) emissiveCam.addChild(poolFx.view);
     if (wake) emissiveCam.addChildAt(wake.view, 0);
-    glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, linnea.glow, supplyBuoy.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
+    glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, linnea.glow, supplyBuoy.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
   }
   populate();
 
@@ -1624,15 +1647,20 @@ async function boot(): Promise<void> {
     },
   };
   for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) FIND_INFO[k].y = caveFloor(KC_FINDS[k].x, KC_FINDS[k].from) - 24;
-  // P12h/P12i/P12j/P12l/P12n: keep relays and dropped bags on reshaped biome ground seated on the new contour
-  // (excluding deep caves, the LEDGE top, the East Cliff cave tunnel, and the Kelp Forest hollow below the seabed).
+  // P12h/P12i/P12j/P12l/P12n/P12o: keep relays and dropped bags on reshaped biome ground seated on the new contour
+  // (excluding deep caves, the LEDGE top, the East Cliff cave tunnel, Kelp Forest hollow, SEAM, CLEFT and SANCTUM).
   const onReshapedGround = (x: number, y: number): boolean =>
     (x >= 14750 && x <= 19350 && y < 600) ||
     (x >= 5030 && x <= 6650 && (x < 5690 || y > 750)) ||
     (x >= 6850 && x <= 8400) ||
     (x >= 8640 && x <= 9600 && y < 380) ||
     (x >= 10020 && x <= 14820 && !(x > 10180 && x < 10540 && y > 1320)) ||
-    (x >= 19820 && x <= 25520);
+    (x >= 19820 && x <= 25520) ||
+    (x >= 26800 && x <= 27310 && y < 1800) ||
+    (x >= 27400 && x <= 28310 && y < 2650) ||
+    (x >= 28400 && x <= 29310 && y < 3450) ||
+    (x >= 29450 && x <= 30480 && y < 4300) ||
+    (x >= 30580 && x <= 31250 && y < 7550);
   for (const r of save.relays) {
     if (onReshapedGround(r.x, r.y)) r.y = Math.round(groundY(r.x));
   }
@@ -5350,6 +5378,9 @@ async function boot(): Promise<void> {
     }
     for (const sc of schools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     for (const sc of basinSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
+    if (!onEuropa && !interior.active) {
+      for (const sc of fangfishSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion, camY, camY + viewH);
+    }
     // Phase 21: creatures that know Kestrel swim to the glass when he is near (outside, or walking the base).
     tankLife.kestrel = interior.active ? null : { x: diver.x, y: diver.y };
     if (baseHooks) baseHooks.tankLife.kestrel = interior.active && inside === 'base' ? { x: interior.walker.x, y: interior.walker.y } : null;
@@ -5418,7 +5449,7 @@ async function boot(): Promise<void> {
     diver.lensGlow.position.set(lp.x, lp.y);
     diver.lensGlow.alpha = diver.lamp * diver.view.alpha;
 
-    const lights: Light[] = [...(save.sub ? sub.lights : []), lampLight, ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fish.map((f) => f.light)];
+    const lights: Light[] = [...(save.sub ? sub.lights : []), lampLight, ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fangfishSchools.map((s) => s.light!).filter(Boolean), ...fish.map((f) => f.light)];
     // G2: soft contact shadows where things meet the seabed (the diver's, the sub's, the drone's and the base's feet).
     const contacts: [number, number, number, number][] = [];
     if (fx.contact && preset.contactShadows > 0) {
@@ -8906,6 +8937,7 @@ async function boot(): Promise<void> {
     choirGate: (home: boolean) => choirGate(home),
     zoneMap: () => zoneMap.show(save, { x: diver.x, y: diver.y }, () => {}),
     hunters,
+    fangfish: { schools: fangfishSchools, loaded3d: () => isFangfish3DLoaded() },
     enterBase: (id: number) => enterBase(id),
     baseHooks: () => baseHooks,
     where: () => ({ inside, peek }),

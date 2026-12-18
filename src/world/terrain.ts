@@ -529,6 +529,7 @@ function trenchGround(x: number): number {
   y += (TRENCH_Y.floor + Math.sin(x * 0.0029) * 26 + Math.sin(x * 0.011 + 1) * 8 - y) * smooth((x - 30470) / 130);
   // The trench's east wall, up to just under the surface at the end of the world.
   y += (300 - y) * smooth((x - 32560) / 220);
+  y += trenchOpenDelta(x);
   return y;
 }
 /** Crush depths in metres (Colin's numbers). */
@@ -551,6 +552,77 @@ export const TR_VENTS = [
   { x: 30130, h: 150 },
   { x: 30360, h: 95 },
 ];
+/**
+ * Trench ledges & floor open-water contour delta (P12o):
+ *  - Rim (26820..27290) and ledges A/B/C (27440..28290, 28435..29290, 29485..30460):
+ *    fractured basalt edge with gentle swells, low steps and rubble hollows (±10–20 wu).
+ *  - Floor west of Fulmar (30615..31240): broad sediment plain with low swells (±15–25 wu).
+ * Leaves the Wreck Shelf transition (<=26800), sheer walls, soft rock seam (SEAM), cleft mouth/plug
+ * (CLEFT), Fulmar station footprint (31250..32160), sanctum entrance (32360), east wall (>=32560),
+ * and calm cradles under the relay buoy (27080), crushed probe (27880), lodes (28200, 30700) and
+ * vent chimneys (29620, 29880, 30130, 30360) flat/unchanged.
+ */
+function trenchOpenDelta(x: number): number {
+  let d = 0;
+  // Rim open-water flanks around TR_BUOY (27080).
+  const envRim = smooth((x - 26820) / 70) * (1 - smooth((x - 27225) / 65));
+  if (envRim > 0) {
+    const buoyPad = 1 - padMask(x, 26995, 27165, 55);
+    const rim = Math.sin((x - 26820) * 0.019) * 5 - bump(x, 26910, 42, 13) + bump(x, 27210, 38, 12);
+    d += rim * envRim * buoyPad;
+  }
+  // Ledge A open-water flanks around TR_PROBE (27880) and lode-trench (28200).
+  const envA = smooth((x - 27440) / 75) * (1 - smooth((x - 28220) / 70));
+  if (envA > 0) {
+    const probePad = 1 - padMask(x, 27760, 27995, 55);
+    const lodeAPad = 1 - padMask(x, 28135, 28265, 45);
+    const a =
+      Math.sin((x - 27450) * 0.015) * 9 +
+      Math.sin((x - 27450) * 0.036 + 0.7) * 4 -
+      bump(x, 27585, 52, 17) +
+      bump(x, 27695, 48, 15) -
+      bump(x, 28065, 42, 14);
+    d += a * envA * probePad * lodeAPad;
+  }
+  // Ledge B fractured basalt swells, low steps & rubble hollows (stays >= 3250, clear of TR_STALKERS[0]).
+  const envB = smooth((x - 28435) / 75) * (1 - smooth((x - 29215) / 75));
+  if (envB > 0) {
+    const b =
+      Math.sin((x - 28450) * 0.0125) * 10 +
+      Math.sin((x - 28450) * 0.029 + 1.4) * 4.5 -
+      bump(x, 28585, 58, 16) +
+      bump(x, 28730, 55, 18) -
+      bump(x, 29020, 56, 15) +
+      bump(x, 29155, 52, 16);
+    d += b * envB;
+  }
+  // Ledge C vent field: fractured basalt swells & hollows between chimneys (clear of CLEFT <= 29460).
+  const envC = smooth((x - 29485) / 65) * (1 - smooth((x - 30395) / 65));
+  if (envC > 0) {
+    let ventPad = 1;
+    for (const v of TR_VENTS) ventPad *= 1 - padMask(x, v.x - 34, v.x + 34, 38);
+    const c =
+      Math.sin((x - 29500) * 0.016) * 8 +
+      Math.sin((x - 29500) * 0.038 + 0.5) * 3.5 +
+      bump(x, 29755, 48, 16) -
+      bump(x, 29995, 46, 15) +
+      bump(x, 30245, 46, 15);
+    d += c * envC * ventPad;
+  }
+  // Trench floor west of Fulmar: broad sediment plain with low swells (±15–25 wu);
+  // Fulmar footprint (31250..32160), Sanctum entrance (32360) and east wall (>=32560) stay untouched.
+  const envF = smooth((x - 30615) / 70) * (1 - smooth((x - 31155) / 85));
+  if (envF > 0) {
+    const lodeFPad = 1 - padMask(x, 30645, 30755, 45);
+    const f =
+      Math.sin((x - 30650) * 0.0095) * 14 +
+      Math.sin((x - 30650) * 0.022 + 0.9) * 5 -
+      bump(x, 30885, 80, 18) +
+      bump(x, 31065, 75, 17);
+    d += f * envF * lodeFPad;
+  }
+  return d;
+}
 /** The cleft: a tunnel west into the rock under ledge B, and the chamber at its end. */
 export const CLEFT = {
   tunnel: cap(29450, 4096, 52, 29120, 4058, 46),
