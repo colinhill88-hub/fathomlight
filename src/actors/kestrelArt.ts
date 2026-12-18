@@ -391,7 +391,9 @@ export function kestrelHelmet(opening: boolean, compact = false, detailed = fals
       .quadraticCurveTo(71, -39, 75, -31).quadraticCurveTo(55, -36, 44, -22).closePath().fill(shell);
     rear.moveTo(36, -39).quadraticCurveTo(57, -46, 68, -37).stroke({ color: moss, width: 2.1, alpha: 0.88, cap: 'round' });
     rear.ellipse(50, -5, 9.4, 13.2).fill(steel).ellipse(50, -5, 6.3, 9.6).fill(ink);
-    rear.arc(50, -5, 5.9, 2.5, 5.1).stroke({ color: moss, width: 1.25, alpha: 0.85 });
+    rear.moveTo(50 + Math.cos(2.5) * 5.9, -5 + Math.sin(2.5) * 5.9)
+      .arc(50, -5, 5.9, 2.5, 5.1)
+      .stroke({ color: moss, width: 1.25, alpha: 0.85 });
   }
   const head = new Container({ label: 'headRig' });
   const iris = new Container({ label: 'kestrelIris' });

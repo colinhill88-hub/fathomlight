@@ -2565,7 +2565,10 @@ export class EuropaScene {
         this.modules.addChildAt(g, 0);
         return;
       }
-      g.arc(x, y + 60, 70, Math.PI, 0).fill({ color: 0x9fd6e8, alpha: 0.18 * alpha }).stroke({ color: BRASS, width: 4, alpha });
+      g.moveTo(x - 70, y + 60)
+        .arc(x, y + 60, 70, Math.PI, 0)
+        .fill({ color: 0x9fd6e8, alpha: 0.18 * alpha })
+        .stroke({ color: BRASS, width: 4, alpha });
       for (const k of [-50, 0, 50]) g.circle(x + k, y + 60 - Math.sqrt(70 * 70 - k * k), 3).fill({ color: BRASS_HI, alpha });
       g.moveTo(x - 70, y + 60).lineTo(x + 70, y + 60).stroke({ color: 0xdff4ff, width: 2, alpha: 0.6 * alpha });
     }

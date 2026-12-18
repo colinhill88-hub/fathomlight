@@ -7,8 +7,12 @@ import {
   createBiomeGroundStrip,
   createCaveEdgesMesh,
   createCaveTunnelMesh,
+  createCorvinaContactShadow,
+  createCorvinaSedimentFill,
+  createCorvinaSedimentStrip,
   createLedgeFillMesh,
   createLedgeStripMesh,
+  createSanctumApproachStrip,
   type BiomeGroundId,
   type BiomeGroundSpec,
   type BiomeGroundTextures,
@@ -936,6 +940,8 @@ interface BiomeGroundSlot {
   stripSlot: Container;
   /** Optional slot mounted above all biome fills (below top strips), e.g. the recessed East Cliff cave tunnel. */
   overlaySlot?: Container;
+  /** Optional foreground burial slot mounted in decorLayer above a wreck hull (e.g. Corvina sediment bank). */
+  frontSlot?: Container;
   fallbacks: Slice[];
   /** Optional slices shown only while painted ground is active (e.g. shelf bedrock continuation outside basin). */
   companions?: Slice[];
@@ -1032,7 +1038,7 @@ export class Scenery {
     const forestFallbackG = new Graphics();
     const forestSplit = { x0: 9920, x1: 14920, into: forestFallbackG };
     const shelfFallbackG = new Graphics();
-    const shelfSplit = { x0: 19840, x1: 25480, into: shelfFallbackG };
+    const shelfSplit = { x0: 19840, x1: 26800, into: shelfFallbackG };
     const trenchFallbackG = new Graphics();
     const trenchSplit = { x0: 26800, x1: WORLD_W + 60, into: trenchFallbackG };
     const groundSplits = [basinEastSplit, grottoSplit, meadowSplit, cliffSplit, forestSplit, shelfSplit, trenchSplit];
@@ -1468,8 +1474,16 @@ export class Scenery {
     } else if (id === 'cliff' && slot.overlaySlot) {
       slot.overlaySlot.addChild(createCaveTunnelMesh(textures.fill));
       slot.overlaySlot.addChild(createCaveEdgesMesh(textures.strip));
+    } else if (id === 'shelf' && slot.frontSlot) {
+      slot.frontSlot.addChild(
+        createCorvinaContactShadow(),
+        createCorvinaSedimentFill(slot.spec, textures.fill),
+        createCorvinaSedimentStrip(slot.spec, textures.strip),
+      );
     } else if (id === 'trench') {
+      if (textures.approachStrip) slot.stripSlot.addChild(createSanctumApproachStrip(textures.approachStrip));
       this.trench?.setPaintedGround(true);
+      this.sanctum?.setExteriorAtlas(textures.overgrowthAtlas ?? null);
     }
     for (const fb of slot.fallbacks) {
       fb.suppressed = true;
@@ -1483,7 +1497,10 @@ export class Scenery {
     const slot = this.biomeSlots.get(id);
     if (!slot) return;
     this.clearSlotMeshes(slot);
-    if (id === 'trench') this.trench?.setPaintedGround(false);
+    if (id === 'trench') {
+      this.trench?.setPaintedGround(false);
+      this.sanctum?.setExteriorAtlas(null);
+    }
     for (const fb of slot.fallbacks) fb.suppressed = false;
     if (slot.companions) {
       for (const c of slot.companions) {
@@ -1498,6 +1515,9 @@ export class Scenery {
     for (const child of slot.stripSlot.removeChildren()) child.destroy();
     if (slot.overlaySlot) {
       for (const child of slot.overlaySlot.removeChildren()) child.destroy();
+    }
+    if (slot.frontSlot) {
+      for (const child of slot.frontSlot.removeChildren()) child.destroy();
     }
   }
 
@@ -2291,6 +2311,14 @@ export class Scenery {
     this.drawTrawler(dg(WRECKS[0].x0), WRECKS[0], decorLayer);
     this.drawBarge(dg(WRECKS[1].x0), WRECKS[1], decorLayer);
     this.drawCorvina(decor2, this.livingBases);
+    // P12u: mount the Corvina foreground sediment burial & contact shadow directly above decor2
+    // (in front of the hull, behind bottom animals & diver), driven by the shelf painted ground lifecycle.
+    const corvinaFrontSlot = new Container({ label: 'biomeGroundFrontSlot:corvina' });
+    decorLayer.addChildAt(corvinaFrontSlot, decorLayer.getChildIndex(decor2) + 1);
+    this.paintedReef.push(corvinaFrontSlot);
+    this.slices.push({ obj: corvinaFrontSlot, x0: CORVINA.x0 - 80, x1: CORVINA.x1 + 80 });
+    const shelfSlot = this.biomeSlots.get('shelf');
+    if (shelfSlot) shelfSlot.frontSlot = corvinaFrontSlot;
     for (const w of WRECKS) {
       const x = w.hatchX;
       const y = gy(x) - 70;

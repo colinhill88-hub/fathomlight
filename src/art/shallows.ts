@@ -1,4 +1,5 @@
 import { Container, MeshSimple, Rectangle, Sprite, Texture } from 'pixi.js';
+import { shallowNightTint } from '../fx/shared';
 import { ANCHOR_X, BUOY_X, groundY, smooth } from '../world/terrain';
 import { featherTextureEdges, loadImageTexture, loadRgbaPngTexture } from './imageAssets';
 
@@ -117,6 +118,7 @@ const FADE_OUT = 640;
 interface BackdropPlate {
   sprite: Sprite;
   baseAlpha: number;
+  baseTint: [number, number, number];
   parallax: number;
   centerX: number;
   top: number;
@@ -126,6 +128,15 @@ interface BackdropPlate {
   x1: number;
   fadeIn: number;
   fadeOut: number;
+}
+
+function rgbFromHex(hex: number): [number, number, number] {
+  return [((hex >> 16) & 0xff) / 255, ((hex >> 8) & 0xff) / 255, (hex & 0xff) / 255];
+}
+
+function hexFromRgb(r: number, g: number, b: number): number {
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  return (c(r) << 16) | (c(g) << 8) | c(b);
 }
 
 /** Decorative plates in the backdrop pass, behind the lit world. */
@@ -140,12 +151,12 @@ export class ShallowsBackdrop {
       // plate is hazier, with the mid reef's ledges carrying stronger values.
       {
         sprite: new Sprite({ texture: art.far, alpha: 0.66, tint: 0xd6e8ea }),
-        baseAlpha: 0.66, parallax: 0.12, centerX: 1780, top: -152, width: 2100,
+        baseAlpha: 0.66, baseTint: rgbFromHex(0xd6e8ea), parallax: 0.12, centerX: 1780, top: -152, width: 2100,
         x0: BUOY_X - FADE_IN, x1: ANCHOR_X + FADE_OUT, fadeIn: FADE_IN, fadeOut: FADE_OUT,
       },
       {
         sprite: new Sprite({ texture: art.mid, alpha: 0.88, tint: 0xa7c4c3 }),
-        baseAlpha: 0.88, parallax: 0.42, centerX: 2020, top: -98, width: 1940,
+        baseAlpha: 0.88, baseTint: rgbFromHex(0xa7c4c3), parallax: 0.42, centerX: 2020, top: -98, width: 1940,
         x0: BUOY_X - FADE_IN, x1: ANCHOR_X + FADE_OUT, fadeIn: FADE_IN, fadeOut: FADE_OUT,
       },
       // P06 adjacent Shallows stretch (ANCHOR_X..BEACON_X): compose a neighboring stretch using
@@ -154,12 +165,12 @@ export class ShallowsBackdrop {
       // touching the original arch viewpoint.
       {
         sprite: new Sprite({ texture: art.far, alpha: 0.58, tint: 0xd9eceb }),
-        baseAlpha: 0.58, parallax: 0.15, centerX: 3920, top: -148, width: 2140, flipX: true,
+        baseAlpha: 0.58, baseTint: rgbFromHex(0xd9eceb), parallax: 0.15, centerX: 3920, top: -148, width: 2140, flipX: true,
         x0: 2520, x1: 5050, fadeIn: 680, fadeOut: 680,
       },
       {
         sprite: new Sprite({ texture: art.mid, alpha: 0.74, tint: 0xbcd6d4 }),
-        baseAlpha: 0.74, parallax: 0.36, centerX: 3980, top: -86, width: 1960, flipX: true,
+        baseAlpha: 0.74, baseTint: rgbFromHex(0xbcd6d4), parallax: 0.36, centerX: 3980, top: -86, width: 1960, flipX: true,
         x0: 2560, x1: 4980, fadeIn: 660, fadeOut: 660,
       },
     ];
@@ -174,16 +185,18 @@ export class ShallowsBackdrop {
   }
 
   /** The procedural ridges fade with the same coverage as the painted layer. */
-  update(camX: number, camY: number, zoom: number, width: number, height: number): number {
+  update(camX: number, camY: number, zoom: number, width: number, height: number, skyTime?: number): number {
     const zoomFade = smooth((1400 - height / zoom) / 440);
+    const nt = skyTime !== undefined ? shallowNightTint(skyTime, camY) : ([1, 1, 1] as const);
     let maxCover = 0;
-    for (const { sprite, baseAlpha, parallax, centerX, top, x0, x1, fadeIn, fadeOut } of this.layers) {
+    for (const { sprite, baseAlpha, baseTint, parallax, centerX, top, x0, x1, fadeIn, fadeOut } of this.layers) {
       const edge = Math.min((camX - x0) / fadeIn, (x1 - camX) / fadeOut);
       const layerCover = smooth(edge) * zoomFade;
       sprite.visible = layerCover > 0;
       if (!sprite.visible) continue;
       if (layerCover > maxCover) maxCover = layerCover;
       sprite.alpha = baseAlpha * layerCover;
+      sprite.tint = hexFromRgb(baseTint[0] * nt[0], baseTint[1] * nt[1], baseTint[2] * nt[2]);
       sprite.position.set(
         width / (2 * zoom) + (centerX - camX) * parallax,
         height / (2 * zoom) + top - REF_DEPTH + (REF_DEPTH - camY) * parallax,

@@ -84,6 +84,31 @@ export function waterColor(d: number): [number, number, number] {
   return c;
 }
 
+/**
+ * TypeScript copy of water.ts's Day/Night clock night factor (0 during day, 1 at midnight).
+ * Matches `dayPhase = fract(uTime / 360.0 + 0.715)` and `nightAmt = smoothstep(0.08, -0.26, sunElev)`.
+ */
+export function nightFactor(skyTime: number): number {
+  const dayPhase = (((skyTime / 360 + 0.715) % 1) + 1) % 1;
+  const sunElev = Math.sin((dayPhase - 0.25) * Math.PI * 2);
+  // smoothstep(0.08, -0.26, sunElev): 0 when sunElev >= 0.08, 1 when sunElev <= -0.26.
+  return smoothstep(0, 1, (0.08 - sunElev) / 0.34);
+}
+
+/**
+ * Multiplicative RGB tint for shallow-water backdrop layers at night so sunlit paintings
+ * darken and cool into moonlit tones instead of glowing under the night sky.
+ * Exact [1, 1, 1] during daytime and below ~1100 wu where daylight no longer reaches.
+ */
+export function shallowNightTint(skyTime: number, depth: number): [number, number, number] {
+  const night = nightFactor(skyTime);
+  if (night <= 0) return [1, 1, 1];
+  const shallow = 1 - smoothstep(350, 1100, depth);
+  const k = night * shallow;
+  if (k <= 0) return [1, 1, 1];
+  return [1 - k * 0.62, 1 - k * 0.48, 1 - k * 0.34];
+}
+
 /** A full-screen rectangle; the shaders map it straight onto the screen. */
 export const FULLSCREEN_VERTEX = /* glsl */ `
 in vec2 aPosition;

@@ -78,6 +78,9 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P12r | Fangfish schools batched | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12r/final/`) |
 | P12s | Stelly the spotted shark roams the Kelp Forest | Qwen 2.1 (concept) / Blender 5.3 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12s/final/`) |
 | P12t | Jellies and 3D wildlife batched | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12t/final/`) |
+| P12u | Corvina ground painted | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12u/final/`) |
+| P12v | West basin ground strip gaps closed, shallow backdrops dimmed at night, and `arc()` audit fixed | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12v/final/`) |
+| P12w | Sanctum exterior overgrown (carved stone surround, pale sandy approach strip, tube-worm/sponge/sea-fan clusters & sparse upper-shaft growth) | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12w/final/`) |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
 | [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |

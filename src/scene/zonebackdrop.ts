@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { mulberry32 } from '../rng';
-import { waterColor } from '../fx/shared';
+import { shallowNightTint, waterColor } from '../fx/shared';
 import { baseWaveHeight, type SurfaceMotion } from '../fx/surfaceMotion';
 import type { WorldArt } from '../art/worldArt';
 import { BASIN_EAST, BASIN_WEST, FOREST, WRECK_SHELF, groundY, smooth } from '../world/terrain';
@@ -309,10 +309,11 @@ export class ZoneBackdrop {
   }
 
   /** Camera centre in world units, zoom = CSS px per world unit. Returns painted landscape coverage (0..1). */
-  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, time = 0, surfaceMotion?: SurfaceMotion): number {
+  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, time = 0, surfaceMotion?: SurfaceMotion, skyTime?: number): number {
     const ox = camCX * PARALLAX;
     const oy = REF_DEPTH + (camCY - REF_DEPTH) * PARALLAX;
     const fog = waterColor(camCY + 80);
+    const nt = skyTime !== undefined ? shallowNightTint(skyTime, camCY) : ([1, 1, 1] as const);
     if (this.landscapeView && this.waterline) {
       // Follow the exact live wave surface (including wind swells and splash impacts) so there is never a flat line under waves.
       const baseSurface = cssH / 2 + (0 - camCY) * zoom;
@@ -354,7 +355,11 @@ export class ZoneBackdrop {
       sprite.width = width * zoom;
       sprite.height = width * 0.5 * zoom;
       const reference = waterColor(Math.max(0, center[1]) + 80);
-      sprite.tint = toHex([Math.min(1, fog[0] / reference[0]), Math.min(1, fog[1] / reference[1]), Math.min(1, fog[2] / reference[2])]);
+      sprite.tint = toHex([
+        Math.min(1, fog[0] / reference[0]) * nt[0],
+        Math.min(1, fog[1] / reference[1]) * nt[1],
+        Math.min(1, fog[2] / reference[2]) * nt[2],
+      ]);
       sprite.alpha = coverage * opacity;
     }
     for (const z of this.zones) {
@@ -365,7 +370,11 @@ export class ZoneBackdrop {
       z.c.position.set(cssW / 2 - ox * zoom, cssH / 2 - oy * zoom);
       const k = z.strength;
       // Darker than the water at this depth, so they read as shapes in the murk, but never solid.
-      const c: [number, number, number] = [fog[0] * (1 - k * 0.8), fog[1] * (1 - k * 0.72), fog[2] * (1 - k * 0.55)];
+      const c: [number, number, number] = [
+        fog[0] * (1 - k * 0.8) * nt[0],
+        fog[1] * (1 - k * 0.72) * nt[1],
+        fog[2] * (1 - k * 0.55) * nt[2],
+      ];
       const g = z.c.children[0] as Graphics;
       g.tint = toHex(c);
       if (z.plate) {
@@ -378,9 +387,9 @@ export class ZoneBackdrop {
         // Keep the pale, rusted hull behind the solid wrecks on the playable plane.
         sprite.alpha = coverage * (placement === shelfPlacement ? 0.52 : 0.85);
         sprite.tint = toHex([
-          Math.min(1, fog[0] / placement.referenceFog[0]),
-          Math.min(1, fog[1] / placement.referenceFog[1]),
-          Math.min(1, fog[2] / placement.referenceFog[2]),
+          Math.min(1, fog[0] / placement.referenceFog[0]) * nt[0],
+          Math.min(1, fog[1] / placement.referenceFog[1]) * nt[1],
+          Math.min(1, fog[2] / placement.referenceFog[2]) * nt[2],
         ]);
         g.visible = coverage < 1;
         g.alpha = 0.62 * (1 - coverage);
@@ -393,7 +402,7 @@ export class ZoneBackdrop {
       const foy = REF_DEPTH + (camCY - REF_DEPTH) * 0.42;
       this.midFishLayer.scale.set(zoom);
       this.midFishLayer.position.set(cssW / 2 - fox * zoom, cssH / 2 - foy * zoom);
-      const fc = toHex([fog[0] * 0.52, fog[1] * 0.60, fog[2] * 0.68]);
+      const fc = toHex([fog[0] * 0.52 * nt[0], fog[1] * 0.60 * nt[1], fog[2] * 0.68 * nt[2]]);
       for (const s of this.midSchools) {
         const x = s.baseX + Math.sin(time * (s.speed / s.span) + s.phase) * s.span * s.dir;
         const y = s.baseY + Math.sin(time * 0.45 + s.phase * 1.7) * 14;

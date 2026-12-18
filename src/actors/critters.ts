@@ -524,7 +524,13 @@ export class Critter {
     // Curved stripes.
     for (const x of [-10, -4, 2]) g.moveTo(x, -10.5).quadraticCurveTo(x + 3, 0, x, 10.5).stroke({ color: L.stripe, width: 2.2, alpha: 0.75 });
     // Scale texture.
-    for (let i = 0; i < 10; i++) g.arc(-12 + (i % 5) * 5, -2 + Math.floor(i / 5) * 5, 2, 0.2, Math.PI - 0.2).stroke({ color: L.stripe, width: 0.5, alpha: 0.35 });
+    for (let i = 0; i < 10; i++) {
+      const sx = -12 + (i % 5) * 5;
+      const sy = -2 + Math.floor(i / 5) * 5;
+      g.moveTo(sx + Math.cos(0.2) * 2, sy + Math.sin(0.2) * 2)
+        .arc(sx, sy, 2, 0.2, Math.PI - 0.2)
+        .stroke({ color: L.stripe, width: 0.5, alpha: 0.35 });
+    }
     // Gill line, a blush and a small closed smile: no teeth.
     g.moveTo(6, -7).quadraticCurveTo(9, 0, 6, 7).stroke({ color: L.stripe, width: 1, alpha: 0.6 });
     g.ellipse(12, 4, 3, 1.8).fill({ color: 0xff9a9a, alpha: 0.35 });
@@ -696,7 +702,9 @@ export class Critter {
       const rad = 5.2 - i * 0.55;
       g.ellipse(x, y, 3.2, rad).fill({ color: 0xf0c8a0, alpha: 0.45 });
       g.ellipse(x, y - rad * 0.4, 2.6, rad * 0.4).fill({ color: 0xffffff, alpha: 0.15 });
-      g.arc(x - 1.5, y, rad, -1.1, 1.1).stroke({ color: 0xe8a070, width: 0.6, alpha: 0.55 });
+      g.moveTo(x - 1.5 + Math.cos(-1.1) * rad, y + Math.sin(-1.1) * rad)
+        .arc(x - 1.5, y, rad, -1.1, 1.1)
+        .stroke({ color: 0xe8a070, width: 0.6, alpha: 0.55 });
     }
     g.moveTo(10, -1).quadraticCurveTo(0, -4, -14, 0).stroke({ color: 0xc8704a, width: 0.8, alpha: 0.5 });
     // Head with a short rostrum, one big dark eye, and long antennae.
@@ -744,7 +752,9 @@ export class Critter {
     // Seams of warm ember light along the whorls.
     const dots = new Graphics();
     dots.arc(-2, -9, 10.5, -2.6, 0.2).stroke({ color: 0xffa040, width: 1 });
-    dots.arc(-0.8, -9.6, 5.1, 0.4, 3.4).stroke({ color: 0xffa040, width: 0.9 });
+    dots.moveTo(-0.8 + Math.cos(0.4) * 5.1, -9.6 + Math.sin(0.4) * 5.1)
+      .arc(-0.8, -9.6, 5.1, 0.4, 3.4)
+      .stroke({ color: 0xffa040, width: 0.9 });
     this.emissive.addChild(dots);
     this.parts.dots = dots;
     const halo = new Container();
@@ -818,7 +828,10 @@ export class Critter {
       g.circle(x, y, rad).fill({ color: egg, alpha: 0.55 });
       g.circle(x, y, rad).stroke({ color: 0xf2f6c8, width: 0.7, alpha: 0.7 });
       // A curled fry inside, with a dot of an eye.
-      g.arc(x, y + 0.3, rad * 0.5, 0.6, Math.PI * 1.6).stroke({ color: 0x8a7a40, width: 0.9, alpha: 0.75 });
+      const fryR = rad * 0.5;
+      g.moveTo(x + Math.cos(0.6) * fryR, y + 0.3 + Math.sin(0.6) * fryR)
+        .arc(x, y + 0.3, fryR, 0.6, Math.PI * 1.6)
+        .stroke({ color: 0x8a7a40, width: 0.9, alpha: 0.75 });
       g.circle(x + rad * 0.25, y - rad * 0.25, 0.8).fill({ color: 0x141414 });
       g.circle(x - rad * 0.35, y - rad * 0.4, rad * 0.25).fill({ color: 0xffffff, alpha: 0.45 });
       em.circle(x, y, rad * 0.45).fill({ color: 0xf0f6b0, alpha: 0.6 });
