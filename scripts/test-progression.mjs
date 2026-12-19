@@ -3,6 +3,7 @@ import { createServer } from 'vite';
 import { runCreatureCareChecks } from './test-creature-care.mjs';
 import { runCareEconomyChecks } from './test-care-economy.mjs';
 import { runConstructionChecks } from './test-construction.mjs';
+import { runBaseConnectionChecks } from './test-base-connections.mjs';
 import { runInventoryChecks } from './test-inventory.mjs';
 import { runRarityChecks } from './test-rarity.mjs';
 import { runPetrelChecks } from './test-petrel.mjs';
@@ -1050,6 +1051,7 @@ try {
   }
 
   await runConstructionChecks(server);
+  await runBaseConnectionChecks(server);
   await runInventoryChecks(server);
   await runFirstRescueChecks(server);
   await runCreatureCareChecks(server);

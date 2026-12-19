@@ -2970,10 +2970,14 @@ export class BaseView {
         while (below >= 0 && !layout.pieceAt(gx, below)) below--;
         const x0 = r.x + i * CELL;
         const beamY = r.y + r.h - (p.kind === 'corridor' && p.rot % 2 === 0 ? CELL / 2 - TUBE / 2 + 2 : 8);
+        // P15a: a leg that stops at the cell above a piece must reach the piece's body, not the empty top of its
+        // cell. A horizontal tube sits (CELL - TUBE) / 2 down inside its cell, so legs used to hang 25 units short.
+        const under = below >= 0 ? layout.pieceAt(gx, below) : undefined;
+        const sink = !under ? 0 : under.kind === 'corridor' && under.rot % 2 === 0 ? (CELL - TUBE) / 2 + 6 : 6;
         let hasLeg = false;
         for (const lx of [x0 + 22, x0 + CELL - 22]) {
           const top = beamY + 4;
-          const bot = below >= 0 ? GRID_BASE - (below + 1) * CELL : groundY(Math.max(WORLD_X0, Math.min(WORLD_W, lx))) + 6;
+          const bot = below >= 0 ? GRID_BASE - (below + 1) * CELL + sink : groundY(Math.max(WORLD_X0, Math.min(WORLD_W, lx))) + 6;
           if (bot - top < 2) continue;
           hasLeg = true;
           // Heavy riveted cast-iron pier column with brass collar bands.
@@ -3037,7 +3041,7 @@ export class BaseView {
         }
         // Riveted X-bracing between the two pier columns.
         const top = beamY + 6;
-        const bot = below >= 0 ? GRID_BASE - (below + 1) * CELL : Math.min(groundY(x0 + 22), groundY(x0 + CELL - 22));
+        const bot = below >= 0 ? GRID_BASE - (below + 1) * CELL + sink : Math.min(groundY(x0 + 22), groundY(x0 + CELL - 22));
         if (bot - top > 34) {
           g.moveTo(x0 + 22, top + 4).lineTo(x0 + CELL - 22, bot - 6).moveTo(x0 + CELL - 22, top + 4).lineTo(x0 + 22, bot - 6)
             .stroke({ color: 0x141b1d, width: 4.5 });
