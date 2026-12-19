@@ -2380,8 +2380,9 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     const H = CELL;
     const body = new Container();
     const g = body.addChild(new Graphics());
-    // Connect cleanly to top and side pressure collars with zero floating gap.
-    tubeV(g, 0, 26, W / 2, 1);
+    // The squat pod is centered in its cell. Run the sleeve behind the hull
+    // to both vertical ports so the feet never float above a join or cap.
+    tubeV(g, 0, H, W / 2, 2);
     tubeH(g, 0, 18, H / 2, 1);
     tubeH(g, W - 18, W, H / 2, 1);
     const spr = new Sprite(baseArt.storage);

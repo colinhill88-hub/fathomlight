@@ -2165,7 +2165,11 @@ export class BaseHooks implements InteriorHooks {
             this.habitatForeground.addChild(sign('COLLECTION', trayX, bot - 11, 12, 0xffd7a1, 0.95));
           }
         }
-        this.screens.push({ x: t.x + t.w / 2, y: t.y + t.h * (this.ocean ? 0.33 : 0.5), radius: Math.max(t.w, t.h) * 0.7,
+        // Broad, power-linked daylight across the Grand Sanctuary, independent of Kestrel's room.
+        if (r.kind === 'gtank' && this.ctx.livingBases) {
+          this.screens.push({ x: t.x + t.w * .5, y: t.y + t.h * .46, radius: t.w * .87,
+            intensity: .86, color: [.86, .97, .89], zone: id } as Light);
+        } else this.screens.push({ x: t.x + t.w / 2, y: t.y + t.h * (this.ocean ? 0.33 : 0.5), radius: Math.max(t.w, t.h) * 0.7,
           intensity: this.ocean ? 0.51 : 0.45, color: this.ocean ? [0.65, 0.79, 0.68] : [0.3, 0.75, 0.8] });
         break;
       }

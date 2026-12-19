@@ -291,10 +291,10 @@ export class TankLife {
       }
       v.filtered = filtered?.has(t.id) ?? false;
       const td = tankDataFor(save, t.id);
+      v.water?.setAquascape(td.aquascape ?? 'lagoon', td.plant ?? td.plant2 ?? 'bare');
       const plantKey = `${td.plant ?? ''}|${td.plant2 ?? ''}`;
       if (plantKey !== v.plant) {
         v.plant = plantKey;
-        v.water?.setTheme(td.plant ?? td.plant2 ?? 'bare');
         v.plantG.removeChildren().forEach((c) => destroyTree(c));
         const grand = t.kind === 'gtank';
         const kinds = [td.plant ?? null, grand ? (td.plant2 ?? null) : null];

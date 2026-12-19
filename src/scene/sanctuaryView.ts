@@ -1,6 +1,7 @@
+import { loadAquascape } from '../art/tankArt';
 import { GlassFilm } from './glassFilm';
 import { PETREL_STAGES } from '../game/petrel';
-import { Assets, Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { Critter } from '../actors/critters';
 import { Creature3D } from '../actors/creature3d';
 import { releaseWildlifeSheets } from '../actors/wildlife3dPool';
@@ -325,9 +326,8 @@ export class SanctuaryView {
     const canopy = tankDataFor(this.save, this.activeTankId).aquascape === 'canopy';
     const name = canopy ? 'Kelp Canopy' : 'Sunlit Lagoon';
     this.hudEl.querySelector('[data-act="scape"]')!.textContent = name;
-    const url = canopy ? new URL('../art/kelp-canopy.webp', import.meta.url) : new URL('../art/sunlit-lagoon.webp', import.meta.url);
     const request = ++this.paintingRequest;
-    void Assets.load<Texture>(url.href).then(art => {
+    void loadAquascape(canopy ? 'canopy' : 'lagoon').then(art => {
       if (request !== this.paintingRequest) return;
       this.nursery = art;
       this.seabedBuiltW = 0;

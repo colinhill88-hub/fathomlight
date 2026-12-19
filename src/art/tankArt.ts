@@ -32,3 +32,9 @@ export async function loadTankArt(mipmaps = false): Promise<TankArt> {
   );
   return Object.fromEntries(entries);
 }
+
+/** Keep one Pixi cache key per habitat across the base, ocean and care screen. */
+export function loadAquascape(scene: 'lagoon' | 'canopy'): Promise<Texture> {
+  const url = scene === 'canopy' ? new URL('./kelp-canopy.webp', import.meta.url) : new URL('./sunlit-lagoon.webp', import.meta.url);
+  return Assets.load<Texture>(url.href);
+}

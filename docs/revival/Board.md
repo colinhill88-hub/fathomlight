@@ -94,6 +94,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P16a | Sanctuary relationships. One familiar animal approaches on return, species-specific touch responses and individual calls. Care cooldown limits rewards while the animal can still respond. Show the existing Petrel bonus in the inspector. | GPT | Integrated, iPhone review pending (local-evidence/P15c/visit.mjs and crowd.mjs) |
 | P16b | Hand feeding. A personal bite and call for the chosen animal. Trust and food applied once at offer. | GPT | Integrated, iPhone review pending (local-evidence/P15c/meal.mjs) |
 | P16c | Optional glass washing. Swept strokes clear a translucent film. Rising spray, last patch guide and finish sweep. Filter water remains separate. | GPT | Integrated, iPhone review pending (local-evidence/P15c/meal.mjs) |
+| P16c.1 | Share the selected Lagoon or Canopy across the care screen, room and outside glass. Broaden the powered Grand Sanctuary light and reserve drawn seabed reflections for fallback. Close the gap beneath stacked storage pods. | GPT | Integrated, iPhone review pending |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
 | [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |

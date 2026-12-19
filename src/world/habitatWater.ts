@@ -1,5 +1,5 @@
 import { Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
-import type { TankArt, TankBackdropKind } from '../art/tankArt';
+import { loadAquascape, type TankArt, type TankBackdropKind } from '../art/tankArt';
 
 export interface WaterBox { x: number; y: number; w: number; h: number }
 
@@ -180,6 +180,7 @@ export class HabitatWater {
   private rippleDelay = 0;
   private clarity = -1;
   private visible = false;
+  private scene?: 'lagoon' | 'canopy';
   private theme: TankBackdropKind | null = null;
   private causticColor = 0xe8f6c8;
   private readonly caustics = new Graphics();
@@ -210,6 +211,24 @@ export class HabitatWater {
       .rect(x + 2, y + h * 0.76, w - 4, h * 0.23).fill(0x5f6e46);
 
     this.setTheme('bare');
+  }
+
+  /** Keep the previous scene until its replacement is ready. */
+  setAquascape(scene: 'lagoon' | 'canopy', plant: TankBackdropKind): void {
+    if (!this.tankArt) return this.setTheme(plant);
+    if (this.scene === scene) return;
+    this.scene = scene;
+    void loadAquascape(scene).then(texture => {
+      if (this.scene !== scene || this.paintedSprite.destroyed) return;
+      this.causticColor = THEMES[scene === 'canopy' ? 'kelp' : 'bare'].causticColor;
+      this.applyPaintedBackdrop(texture);
+      this.proceduralBackdrop.visible = false;
+      this.sand.clear();
+    }).catch(() => {
+      if (this.scene !== scene || this.paintedSprite.destroyed) return;
+      this.theme = null;
+      this.setTheme(plant);
+    });
   }
 
   /** Switch the tank's painted backdrop (or painterly procedural fallback) to match its plant. */
@@ -537,24 +556,27 @@ export class HabitatWater {
     const t = time + this.seed * 0.37;
     // Phase 21: caustic light: soft bright bands that wander across the back of the tank.
     const cg = this.caustics.clear();
-    for (let i = 0; i < 4; i++) {
-      const cx = x + w * (((i * 0.29 + t * 0.021 * (i % 2 ? 1 : -1)) % 1 + 1) % 1);
-      const sway = Math.sin(t * 0.7 + i * 2.1) * w * 0.05;
-      cg.moveTo(cx - w * 0.035, y + 8).quadraticCurveTo(cx + sway, y + h * 0.45, cx + sway * 1.6 - w * 0.02, y + h * 0.88)
-        .lineTo(cx + sway * 1.6 + w * 0.03, y + h * 0.88).quadraticCurveTo(cx + sway + w * 0.04, y + h * 0.45, cx + w * 0.035, y + 8)
-        .fill({ color: this.causticColor, alpha: (0.035 + 0.03 * Math.sin(t * 1.3 + i)) * (0.4 + this.clarity * 0.6) });
-    }
-    for (let i = 0; i < 9; i++) {
-      const cx = x + w * ((i * 0.137 + Math.sin(t * 0.4 + i) * 0.03 + 1) % 1);
-      const cy = y + h * (0.86 + Math.sin(i * 2.3) * 0.03);
-      cg.ellipse(cx, cy, w * 0.03 * (0.6 + 0.4 * Math.sin(t * 1.7 + i * 1.3)), h * 0.008).fill({ color: 0xf6f0c8, alpha: 0.12 * this.clarity });
-    }
-    for (let i = 0; i < 5; i++) {
-      const cx = x + w * (0.14 + i * 0.18 + Math.sin(t * 0.83 + i * 1.3) * 0.04);
-      const cy = y + h * (0.77 + Math.sin(t * 0.67 - i) * 0.06);
-      const span = w * 0.09;
-      beds.moveTo(cx - span, cy).quadraticCurveTo(cx - 3, cy - h * 0.12, cx + span, cy - h * 0.05)
-        .quadraticCurveTo(cx, cy - h * 0.025, cx - span, cy).fill({ color: 0xc6dfa0, alpha: 0.06 + this.clarity * 0.12 });
+    // The habitat paintings already contain shafts of light and seabed reflections.
+    if (!this.paintedSprite.visible) {
+      for (let i = 0; i < 4; i++) {
+        const cx = x + w * (((i * 0.29 + t * 0.021 * (i % 2 ? 1 : -1)) % 1 + 1) % 1);
+        const sway = Math.sin(t * 0.7 + i * 2.1) * w * 0.05;
+        cg.moveTo(cx - w * 0.035, y + 8).quadraticCurveTo(cx + sway, y + h * 0.45, cx + sway * 1.6 - w * 0.02, y + h * 0.88)
+          .lineTo(cx + sway * 1.6 + w * 0.03, y + h * 0.88).quadraticCurveTo(cx + sway + w * 0.04, y + h * 0.45, cx + w * 0.035, y + 8)
+          .fill({ color: this.causticColor, alpha: (0.035 + 0.03 * Math.sin(t * 1.3 + i)) * (0.4 + this.clarity * 0.6) });
+      }
+      for (let i = 0; i < 9; i++) {
+        const cx = x + w * ((i * 0.137 + Math.sin(t * 0.4 + i) * 0.03 + 1) % 1);
+        const cy = y + h * (0.86 + Math.sin(i * 2.3) * 0.03);
+        cg.ellipse(cx, cy, w * 0.03 * (0.6 + 0.4 * Math.sin(t * 1.7 + i * 1.3)), h * 0.008).fill({ color: 0xf6f0c8, alpha: 0.12 * this.clarity });
+      }
+      for (let i = 0; i < 5; i++) {
+        const cx = x + w * (0.14 + i * 0.18 + Math.sin(t * 0.83 + i * 1.3) * 0.04);
+        const cy = y + h * (0.77 + Math.sin(t * 0.67 - i) * 0.06);
+        const span = w * 0.09;
+        beds.moveTo(cx - span, cy).quadraticCurveTo(cx - 3, cy - h * 0.12, cx + span, cy - h * 0.05)
+          .quadraticCurveTo(cx, cy - h * 0.025, cx - span, cy).fill({ color: 0xc6dfa0, alpha: 0.06 + this.clarity * 0.12 });
+      }
     }
 
     const samples = Math.max(10, Math.min(31, Math.round(w / 22)));
