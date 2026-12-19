@@ -3494,9 +3494,10 @@ export class BuildOverlay {
       const drawn = new Graphics();
       this.ghostCollars.addChild(drawn);
       for (const c of collarsOf(ghost)) {
-        const painted = paintedCollar(layout, c, !!layout.collarPartner(c), false);
-        if (!painted) drawCollar(drawn, c, true);
-        else if (c.dir === 'D' && onSeabed(c.gx, c.gy)) painted.destroy();
+        if (c.dir === 'D' && onSeabed(c.gx, c.gy)) continue;
+        const joined = layout.isJoined(c);
+        const painted = paintedCollar(layout, c, joined, false);
+        if (!painted) drawCollar(drawn, c, joined);
         else this.ghostCollars.addChild(painted);
       }
     }
@@ -3517,6 +3518,11 @@ export class BuildOverlay {
         const nb = layout.pieceAt(c.gx + step[0], c.gy + step[1]);
         const joins = nb && collarsOf(nb).some((k) => k.gx === c.gx + step[0] && k.gy === c.gy + step[1] && layout.collarPartner(k) === undefined && k.dir === ({ L: 'R', R: 'L', U: 'D', D: 'U' } as const)[c.dir]);
         if (joins) o.circle(p.x, p.y, 12 + 3 * Math.sin(time * 8)).stroke({ color: 0xd8e6a0, width: 3 });
+        else if (nb && ghost.ok) {
+          // An adjacent solid wall seals this port even if another deck connects.
+          o.moveTo(p.x - p.dy * 14, p.y + p.dx * 14).lineTo(p.x + p.dy * 14, p.y - p.dx * 14)
+            .stroke({ color: 0xffbb64, width: 5, cap: 'round' });
+        }
       }
     } else this.ghostRoot.visible = false;
 

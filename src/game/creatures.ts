@@ -1,3 +1,4 @@
+import { TRUSTED_BOND } from './state';
 import { BaseLayout, isDone, isTankKind, Placed } from './base';
 import { petrelYield } from './petrel';
 import { CreatureData, JarData, MaterialId, MATERIAL_ORDER, MATERIALS, PlantId, SaveData, SpeciesId, TankData } from './state';
@@ -712,6 +713,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
     if (shelter) sheltered.add(juvenile.id);
     const cleaner = here.some((c) => c.species === 'shrimp') ? 1 - SHRIMP_CLEAN_WATER : 1;
     // Echo whorls quicken the whole tank: its creatures eat and foul the water faster too (×1.5 / ×2).
+    td.glassSoil = Math.min(1, (td.glassSoil ?? 0.12) + dt / 1800);
     const sparkle = (td.sparkleUntil ?? 0) > save.playSeconds ? SPARKLE_DIRT : 1;
     const whorl = whorlCareMult(save, t.id);
     const exposure = (shelter ? SHELTER_USE : 1) * whorl * dt;
@@ -1130,7 +1132,10 @@ export const BOND_PER_FEED = 0.25;
 export const HAND_FEED_COOLDOWN = 45;
 export const HAND_FEED_FOOD = 0.2;
 /** It knows Kestrel (and swims to the glass) from this much bond. */
-export const KNOWS_KESTREL = 0.5;
+export const KNOWS_KESTREL = TRUSTED_BOND;
+function recordMentor(save: SaveData, c: CreatureData): void {
+  if ((c.bond ?? 0) >= KNOWS_KESTREL) (save.petrelMentors ??= {})[c.species] ??= creatureName(c);
+}
 /** Contentment at or above this is "content" (playful); below UNSETTLED it is sluggish. */
 export const CONTENT_AT = 0.85;
 export const UNSETTLED_AT = 0.5;
@@ -1197,6 +1202,7 @@ export function handFeed(save: SaveData, c: CreatureData): string | null {
   if (save.tips.includes('first-meal-pending')) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
   else if (c.fed < HAND_SNACK_CAP) c.fed = Math.min(HAND_SNACK_CAP, c.fed + HAND_FEED_FOOD);
   c.bond = Math.min(1, (c.bond ?? 0) + BOND_PER_FEED);
+  recordMentor(save, c);
   c.handFedAt = save.playSeconds;
   finishFirstMeal(save);
   return null;
@@ -1268,7 +1274,7 @@ export function dropFood(save: SaveData, tankId: number, kind: FoodKind): FoodDr
   if (kind === 'flakes') {
     if (!eaters.some((c) => c.fed < FULL_AT)) {
       const low = Math.round(Math.min(...eaters.map((c) => c.fed)) * 100);
-      return refuse(`They have all eaten (the hungriest is ${low}% fed)`, 'Flakes help again below 95%. Hand-feed or play with the lure to build trust meanwhile.');
+      return refuse(`They have all eaten (the hungriest is ${low}% fed)`, 'Flakes help again below 95%. Hand-feed or use Touch to build trust meanwhile.');
     }
     if (!afford || !payCost(save, FOOD_COST)) return refuse('Kelp flakes take 1 kelp fibre and you have none', fibreRecovery(save));
     for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
@@ -1285,7 +1291,7 @@ export function dropFood(save: SaveData, tankId: number, kind: FoodKind): FoodDr
       return refuse('The tank already has three minutes of tonic', 'Wait for some tonic to wear off.');
     }
     const next = Math.min(...fits.map((c) => treatWait(save, c)));
-    return refuse(`${FOOD_LABEL[kind]} will not work yet: each creature rests ${TREAT_COOLDOWN} s between treats`, `Ready again in ${next} s. Try the lure meanwhile.`);
+    return refuse(`${FOOD_LABEL[kind]} will not work yet: each creature rests ${TREAT_COOLDOWN} s between treats`, `Ready again in ${next} s. Try Touch meanwhile.`);
   }
   if (!afford || !payCost(save, FOOD_COST)) return refuse(`${FOOD_LABEL[kind]} take 1 kelp fibre and you have none`, fibreRecovery(save));
   const treats: { id: number; res: TreatResult }[] = [];
@@ -1326,7 +1332,7 @@ export function careExplain(save: SaveData, layout: BaseLayout, c: CreatureData)
   if (td.water < HAPPY_AT)
     return {
       text: `${stalled}: dirty water (${Math.round(td.water * 100)}% clean)`,
-      fix: filtered ? 'The filter is catching up. Scrub the glass to help.' : hasFilter ? 'The filter pump is off or unconnected. Check its power and collar.' : 'Scrub the glass, or connect a powered filter pump.',
+      fix: filtered ? 'The filter is catching up. Choose Filter water to help.' : hasFilter ? 'The filter pump is off or unconnected. Check its power and collar.' : 'Choose Filter water, or connect a powered filter pump.',
     };
   if (c.comfort < COMFORT_HAPPY) {
     const bad = comfortTarget(save, layout, c).notes.find((n) => !n.good);
@@ -1336,7 +1342,7 @@ export function careExplain(save: SaveData, layout: BaseLayout, c: CreatureData)
   return null;
 }
 // ---- Tank refinement (Colin, Nov 29, 2026): play, special treats and scrubbed glass ----
-/** Chasing Kestrel's lure to the end: bond and comfort gained, and the rest before it plays again. */
+/** A greeting: bond and comfort gained, and the rest before it plays again. */
 export const PLAY_BOND = 0.15;
 export const PLAY_COMFORT = 0.1;
 export const PLAY_COOLDOWN = 60;
@@ -1348,16 +1354,17 @@ export const GRIT_MAKE = 0.3;
 export const SPARKLE_DIRT = 0.5;
 export const SPARKLE_SECONDS = 600;
 
-/** Seconds until it will chase the lure again (0: now). */
+/** Seconds until it will greet Kestrel again (0: now). */
 export function playWait(save: SaveData, c: CreatureData): number {
   if (c.playedAt === undefined) return 0;
   return Math.max(0, Math.ceil(PLAY_COOLDOWN - (save.playSeconds - c.playedAt)));
 }
-/** It chased the lure to the end: bond and comfort. Null when it was too tired to count. */
+/** It greeted Kestrel: bond and comfort. Null when it was too tired to count. */
 export function playWith(save: SaveData, c: CreatureData): { bond: number; knowsNow: boolean } | null {
   if (c.stage === 'egg' || playWait(save, c) > 0) return null;
   const before = c.bond ?? 0;
   c.bond = Math.min(1, before + PLAY_BOND);
+  recordMentor(save, c);
   c.comfort = Math.min(1, c.comfort + PLAY_COMFORT);
   c.playedAt = save.playSeconds;
   return { bond: c.bond, knowsNow: before < KNOWS_KESTREL && c.bond >= KNOWS_KESTREL };
@@ -1397,17 +1404,12 @@ export function eatTreat(save: SaveData, tankId: number, c: CreatureData, kind: 
   td.out[mat] = (td.out[mat] ?? 0) + 1;
   return 'made';
 }
-/** How dirty the glass looks: 0 when the water is near clean. */
+/** Cosmetic film grows in play time, independent of the filter and water quality. */
 export function glassDirt(save: SaveData, tankId: number): number {
-  const w = tankDataFor(save, tankId).water;
-  return w >= 0.97 ? 0 : Math.min(1, (1 - w) / 0.8);
+  return tankDataFor(save, tankId).glassSoil ?? 0.12;
 }
-/** The glass scrubbed to 100%: clean water, happier creatures, and the water stays clean longer for a while. */
 export function sparkleTank(save: SaveData, tankId: number): void {
-  const td = tankDataFor(save, tankId);
-  td.water = 1;
-  td.sparkleUntil = save.playSeconds + SPARKLE_SECONDS;
-  for (const c of creaturesIn(save, tankId)) if (c.stage !== 'egg') c.comfort = Math.min(1, c.comfort + 0.18);
+  tankDataFor(save, tankId).glassSoil = 0;
 }
 
 /** Seconds until it will take another treat (0: now). */
@@ -1462,7 +1464,7 @@ export function moveCreature(save: SaveData, layout: BaseLayout, id: number, to:
 
 /**
  * "Care for all": feed every tank whose creatures are getting hungry (1 kelp fibre each, as
- * the Feed button) and scrub every tank's glass. Tanks it can't afford to feed are counted.
+ * the Feed button) and filter every tank's glass. Tanks it can't afford to feed are counted.
  */
 export function careForAll(save: SaveData, layout: BaseLayout): { fed: number; cleaned: number; short: number; fedTanks: number[] } {
   let fed = 0;

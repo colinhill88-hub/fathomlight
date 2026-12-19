@@ -1631,7 +1631,6 @@ export class BaseHooks implements InteriorHooks {
         const rx = b.ow / 2 - 40;
         const ry = f0 - b.oy - 30;
         if (shelled) {
-          addText(sign('OBSERVATION DECK', wx, f0 - 22, 11, 0xe5ca9b, 0.9));
         } else if (this.ctx.panorama && this.ocean) {
           const glass = { x: b.ox + 25, y: b.oy + 25, w: b.ow - 50, h: f0 - b.oy - 55 };
           if (!painted) drawHabitatFrame(g, glass, 12);
@@ -1688,6 +1687,8 @@ export class BaseHooks implements InteriorHooks {
         // Lower level: the airlock, a bunk, and a galley console.
         const ax = b.cx;
         const ay = bot - 64;
+        // The painted shell includes the door. The exit trigger lives in the room layout.
+        if (shelled) break;
         if (this.ctx.livingBases && !intArt.airlock) {
           fixtures.roundRect(b.ox + 44, bot - 157, b.ow - 88, 144, 36).fill({ color: 0x475650, alpha: 0.88 });
           fixtures.roundRect(b.ox + 59, bot - 144, b.ow - 118, 111, 26).fill({ color: 0x292f31, alpha: 0.78 });

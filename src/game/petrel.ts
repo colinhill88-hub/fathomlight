@@ -1,3 +1,4 @@
+import { TRUSTED_BOND } from './state';
 import { BaseLayout, isDone } from './base';
 import { PETREL_AIR, type CreatureData, type MaterialId, type SaveData, type SpeciesId } from './state';
 import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
@@ -49,6 +50,19 @@ export interface PetrelStage {
   why: string;
   /** What finishing it gives right away (shown in the panel and on the reward card). */
   reward: string;
+}
+
+/** One trusted teacher per stage is enough. Old bonded residents qualify too. */
+export function mentorFor(save: SaveData, stage: PetrelStage): string | undefined {
+  for (const { species } of stage.keys) {
+    const name = save.petrelMentors?.[species];
+    if (name) return name;
+    const resident = save.creatures.find(c => c.species === species && (c.bond ?? 0) >= TRUSTED_BOND);
+    if (resident) return resident.name || speciesLabel(species);
+  }
+}
+export function partSeconds(save: SaveData, stage: PetrelStage): number {
+  return mentorFor(save, stage) ? PART_SECONDS * 0.8 : PART_SECONDS;
 }
 
 export const PETREL_STAGES: PetrelStage[] = [
@@ -312,7 +326,7 @@ export function tickPetrel(save: SaveData, layout: BaseLayout, dt: number): Petr
   if (!stage || !hasWorks(layout) || missingKey(save, stage) || shortOf(save, stage)) return out;
   const rate = Math.max(0, ...layout.pieces.filter((p) => p.kind === 'works' && isDone(p)).map((p) => layout.powerRate(p.id)));
   const pd = petrelOf(save);
-  pd.progress = Math.min(1, pd.progress + (dt * rate) / PART_SECONDS);
+  pd.progress = Math.min(1, pd.progress + (dt * rate) / partSeconds(save, stage));
   if (pd.progress < 1) return out;
   pd.progress = 0;
   for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) save.stored[k] = Math.max(0, (save.stored[k] ?? 0) - n);

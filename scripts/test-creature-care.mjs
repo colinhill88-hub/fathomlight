@@ -86,6 +86,13 @@ export async function runCreatureCareChecks(server) {
     save.playSeconds += care.HAND_FEED_COOLDOWN;
     assert.equal(care.handFeed(save, c), null, 'Ready again after the cooldown');
     const egg = care.newCreature(save, 'glowfin', 'egg', 2);
+    const ship = await server.ssrLoadModule('/src/game/petrel.ts');
+    const nav = ship.PETREL_STAGES.find(stage => stage.id === 'nav');
+    assert.equal(save.petrelMentors.glowfin, care.creatureName(c));
+    const later = { ...save, creatures: [] };
+    assert.equal(ship.partSeconds(later, nav), ship.PART_SECONDS * .8);
+    assert.equal(ship.partSeconds(later, ship.PETREL_STAGES[0]), ship.PART_SECONDS);
+    assert.ok(ship.missingKey(later, nav), 'A mentor cannot bypass breeding');
     assert.ok(care.handFeed(save, egg), 'Eggs are not hand-fed');
     // Earned trust persists between visits.
     const before = c.bond;
@@ -331,25 +338,22 @@ export async function runCreatureCareChecks(server) {
       care.eatTreat(save, 2, y, 'shimmer');
     }
     assert.ok(save.tankData[2].tonicUntil <= save.playSeconds + 180, 'Shimmer tonic is capped at three minutes ahead');
-    // Glass: clean water shows no algae; scrubbing to 100% slows the dirt for a while.
-    assert.equal(care.glassDirt(save, 2), 0);
-    save.tankData[2].water = 0.4;
-    assert.ok(care.glassDirt(save, 2) > 0.7);
+    // Cosmetic cleaning never changes water or comfort.
+    const tank = save.tankData[2];
+    tank.water = 0.4;
+    tank.glassSoil = .85;
+    const comfort = y.comfort;
     care.sparkleTank(save, 2);
-    assert.equal(save.tankData[2].water, 1);
+    assert.equal(care.glassDirt(save, 2), 0);
+    assert.equal(tank.water, .4);
+    assert.equal(y.comfort, comfort);
     const layout2 = new BaseLayout([{ id: 2, kind: 'gtank', gx: 4, gy: 0, rot: 0 }]);
     layout2.powered.add(2);
-    // Keep them fed for the comparison (P10: treats no longer feed, and a dormant creature fouls nothing).
-    const wellFed = () => { for (const x of save.creatures) Object.assign(x, { fed: 1, sickness: 0 }); };
-    wellFed();
-    care.tickCare(save, layout2, 600);
-    const sparkled = 1 - save.tankData[2].water;
-    save.tankData[2].water = 1;
-    save.tankData[2].sparkleUntil = 0;
-    wellFed();
-    care.tickCare(save, layout2, 600);
-    const plain = 1 - save.tankData[2].water;
-    assert.ok(Math.abs(sparkled * 2 - plain) < 1e-6, `Sparkling glass halves the dirt (${sparkled} vs ${plain})`);
+    care.tickCare(save, layout2, 60);
+    assert.ok(care.glassDirt(save, 2) > 0);
+    const film = care.glassDirt(save, 2);
+    care.cleanTank(save, 2);
+    assert.equal(care.glassDirt(save, 2), film);
   }
 
   // ---- Pair & Breed takes the breeding time (Nov 29, 2026) ----

@@ -102,6 +102,20 @@ export function zoneMix(x: number, y: number): ZoneMix {
 }
 
 export class SoundDirector {
+  sanctuaryNote(kind: 'wash' | 'greet' | 'trust' | 'shine' | 'lagoon' | 'canopy', root = 523.25): void {
+    if (!audio.running) return;
+    const t = audio.now;
+    if (kind === 'wash') {
+      audio.hiss({ t, dur: 0.16, gain: 0.016, type: 'lowpass', freq: 1700, to: 550 });
+      audio.tone({ t: t + 0.05, freq: 490 * jit(0.12), to: 830, dur: 0.06, gain: 0.013 });
+      return;
+    }
+    const melody = { greet: [1, 1.25], trust: [1, 1.25, 1.5, 2], shine: [1.5, 2, 2.5],
+      lagoon: [1, 1.5, 1.25, 2], canopy: [0.75, 1, 1.125, 1.5] }[kind];
+    melody.forEach((ratio, i) => audio.bell({ t: t + i * (kind === 'canopy' || kind === 'lagoon' ? .34 : .12),
+      freq: root * ratio, gain: .023, decay: .86, ratio: 2, index: .22, send: .45 }));
+  }
+
   private ambience = new Ambience();
   private music = new Music();
   private mix: ZoneMix = { shallows: 1, basin: 0, forest: 0, cave: 0, shelf: 0, trench: 0, sanctum: 0 };
