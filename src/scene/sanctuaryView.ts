@@ -1,6 +1,7 @@
 import { loadAquascape } from '../art/tankArt';
 import { GlassFilm } from './glassFilm';
 import { PETREL_STAGES } from '../game/petrel';
+import { trustHint } from '../game/trustgear';
 import { Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { Critter } from '../actors/critters';
 import { Creature3D } from '../actors/creature3d';
@@ -1605,6 +1606,7 @@ export class SanctuaryView {
     const handWait = this.save ? handFeedWait(this.save, c) : 0;
     const lesson = (c.bond ?? 0) >= KNOWS_KESTREL
       ? PETREL_STAGES.find(stage => stage.keys.some(key => key.species === c.species)) : undefined;
+    const teach = this.save && c.stage !== 'egg' ? trustHint(this.save, c.species) : null;
     const behaviorText = sw
       ? {
           shelter: 'Resting in the reef shelter',
@@ -1633,6 +1635,7 @@ export class SanctuaryView {
       <div class="sanct-insp-sub">${col}, ${pat}${tr.radiant ? ' · ✨ Radiant' : ''}${tr.choir ? ' · ✦ Choir-touched' : ''}</div>
       ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
       ${lesson ? `<div class="sanct-insp-bars">Petrel · ${lesson.name} · 20% less build time per part</div>` : ''}
+      ${teach ? `<div class="sanct-insp-bars">♥ ${teach}</div>` : ''}
       ${ct ? `<div data-resident="${c.id}" class="sanct-insp-habitat ${habitGood ? 'good' : 'need'}"><span>${floraNote ? (floraNote.good ? '✓ ' : '✗ ') + floraNote.text : ''}</span>${needs.map(n => `<span class="insp-need">✗ ${n.text}</span>`).join('')}<small>Comfort ${comfortPct}%${targetPct !== comfortPct ? ` → ${targetPct}%` : ''} · ${behaviorText}</small></div>` : ''}
       ${gift ? `<button type="button" class="sanct-chip sanct-gift reward" data-tool="flora">${icon('flora')}<span>Plant your free ${gift.toLowerCase()} <small>Open Flora · it raises comfort</small></span></button>` : ''}
       ${why ? `<div class="sanct-care-why">⏸ ${why.text}<small>${why.fix}</small></div>` : ''}

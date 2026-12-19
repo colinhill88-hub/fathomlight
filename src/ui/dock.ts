@@ -6,7 +6,7 @@ import {
   haveFor,
   holdCount,
   missingText,
-  MODULE_ORDER,
+  moduleList,
   moduleKnown,
   MODULES,
   payFor,
@@ -172,7 +172,7 @@ export class DockMode {
 
   private fit(m: SubModule): void {
     const s = this.berthed();
-    if (!s || !MODULE_ORDER.includes(m) || s.modules.includes(m) || !moduleKnown(this.deps.save, m)) return;
+    if (!s || !moduleList(this.deps.save).includes(m) || s.modules.includes(m) || !moduleKnown(this.deps.save, m)) return;
     if (!payFor(this.deps.save, MODULES[m].cost)) return this.deps.toast(`${MODULES[m].name} still needs ${missingText(this.deps.save, MODULES[m].cost)}`, 'warn');
     s.modules.push(m);
     this.deps.subChanged();
@@ -262,10 +262,10 @@ export class DockMode {
     } else {
       const rc = repairCost(s.hull);
       const armed = (m: SubModule) => this.removeArmed.m === m && Date.now() - this.removeArmed.at < 3000;
-      const fitted = MODULE_ORDER.filter((m) => s.modules.includes(m)).map((m) => {
+      const fitted = moduleList(save).filter((m) => s.modules.includes(m)).map((m) => {
         return `<div class="mod"><div><b>${MODULES[m].name}</b> <small>${MODULES[m].code} · ${MODULES[m].job}</small></div><button type="button" class="act ${armed(m) ? 'armed' : ''}" data-act="unfit" data-id="${m}">${armed(m) ? 'Tap again' : 'Take off'}</button></div>`;
       }).join('');
-      const spare = MODULE_ORDER.filter((m) => !s.modules.includes(m) && moduleKnown(save, m));
+      const spare = moduleList(save).filter((m) => !s.modules.includes(m) && moduleKnown(save, m));
       const fits = spare
         .map((m) => {
           const ok = haveFor(save, MODULES[m].cost);
@@ -278,7 +278,7 @@ export class DockMode {
         ${
           s.hull < 1
             ? `<button type="button" class="act big" data-act="repair" ${haveFor(save, { plate: rc }) ? '' : 'disabled'}>Repair the hull <span class="costs">${costChips(save, { plate: rc })}</span></button>`
-            : '<p class="ok">Hull sound. Air refills while berthed.</p>'
+            : "<p class=\"ok\">Hull sound. The sub's air refills while berthed, and Kestrel's own tank refills whenever he is aboard.</p>"
         }
         ${s.hull <= 0 ? '<p class="why">The hull is breached: it must be repaired before anyone can take it out.</p>' : ''}
         <h3>Fitted modules</h3>

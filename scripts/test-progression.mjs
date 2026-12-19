@@ -9,6 +9,7 @@ import { runRarityChecks } from './test-rarity.mjs';
 import { runPetrelChecks } from './test-petrel.mjs';
 import { runEuropaChecks } from './test-europa.mjs';
 import { runFirstRescueChecks } from './test-first-rescue.mjs';
+import { runUnlockChecks } from './test-unlocks.mjs';
 
 const server = await createServer({ server: { middlewareMode: true, watch: null }, appType: 'custom' });
 
@@ -21,6 +22,7 @@ try {
     server.ssrLoadModule('/src/game/discovery.ts'),
   ]);
   const { buildBaseLevel } = await server.ssrLoadModule('/src/interior/baselevel.ts');
+  await runUnlockChecks(server);
 
   // The first crossing must work without hopping or any other propulsion.
   {

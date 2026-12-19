@@ -22,6 +22,7 @@ import {
   RECON_NOTE,
   releasePiece,
   PIECE_ORDER,
+  RETIRED_PIECES,
   PIECES,
   PieceKind,
   pieceCode,
@@ -96,7 +97,9 @@ const BAR_TABS: [BarTab, string][] = [
   ['structure', 'Structure'],
 ];
 const STRUCTURE: PieceKind[] = ['corridor', 'shaft', 'junction', 'bracket'];
-const TAB_OF = Object.fromEntries(PIECE_ORDER.map((k) => [k, STRUCTURE.includes(k) ? 'structure' : 'modules'])) as Record<PieceKind, BarTab>;
+/** Every card: a retired piece's stays hidden unless this save decoded it. */
+const CARDS: PieceKind[] = [...PIECE_ORDER, ...RETIRED_PIECES];
+const TAB_OF = Object.fromEntries(CARDS.map((k) => [k, STRUCTURE.includes(k) ? 'structure' : 'modules'])) as Record<PieceKind, BarTab>;
 
 /** Small side-view icons for the palette, drawn as SVG. */
 const PIECE_ICONS: Record<PieceKind, string> = {
@@ -377,7 +380,7 @@ export class BuildMode {
     });
     this.cardRow.addEventListener('scroll', () => this.updateArrows(), { passive: true });
     window.addEventListener('resize', () => this.updateArrows());
-    for (const kind of PIECE_ORDER) {
+    for (const kind of CARDS) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'piece-card';

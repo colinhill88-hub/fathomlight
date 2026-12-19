@@ -1,5 +1,6 @@
 import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, canStand, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, COIL_KG, HOME_RECIPES, goodAtHab, goodKg, goodName, homeKg, type HomeGood, type HomeGoods, PRODUCT, PRODUCTS, WARM_FEED_COST, warmSize, warmLevel, type ProductId, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { europaArtUrl } from '../art/europaArt';
+import { GEAR } from '../game/gear';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
@@ -348,7 +349,8 @@ export class EuropaPanel {
     const r = currentRequest(save);
     if (!r) return `<li class="pw-stage done"><div class="pw-stage-head"><strong>Linnea’s wishes</strong><span class="pw-parts">All ${EUROPA_REQUESTS.length} shown</span></div><p class="pw-why">“That’s everything I wanted to see. Thank you for bringing me all this way.”</p></li>`;
     const met = r.met(save);
-    const reward = (Object.entries(r.reward) as [EuropaMat, number][]).map(([k, n]) => `<span class="pw-mat">${n} ${esc((n > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`).join('');
+    const reward = (Object.entries(r.reward) as [EuropaMat, number][]).map(([k, n]) => `<span class="pw-mat">${n} ${esc((n > 1 ? EUROPA_MAT[k].plural : EUROPA_MAT[k].name).toLowerCase())}</span>`).join('')
+      + (r.gear && !save.gear.includes(r.gear) ? `<span class="pw-mat">${esc(GEAR[r.gear].name)}</span>` : '');
     return `<li class="pw-stage now"><div class="pw-stage-head"><strong>Linnea’s wish</strong><span class="pw-parts">${(e.requestsDone ?? 0) + 1} of ${EUROPA_REQUESTS.length}</span></div>
       <p class="pw-why">“${esc(r.text)}”</p>
       <div class="pw-recipe"><span class="pw-mat">She’ll share:</span>${reward}<button type="button" class="eu-btn" data-eu="wish" ${met ? '' : 'disabled'}>${met ? 'Show her' : 'Not yet'}</button></div></li>`;

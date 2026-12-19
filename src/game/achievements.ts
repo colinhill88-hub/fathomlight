@@ -34,7 +34,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'first-brood', name: 'First brood', line: 'Raise a creature bred at the base.', test: (s) => allKept(s).some((c) => (c.traits?.gen ?? 1) >= 2) },
   { id: 'forest', name: 'Under the canopy', line: 'Reach the kelp forest.', test: (s) => s.scans.includes('forest') },
   { id: 'wreck', name: 'Wreck diver', line: 'Find the Corvina.', test: (s) => s.scans.includes('corvina') },
-  { id: 'hull-keeper', name: 'Rust and rivets', line: 'Beat the Hull Keeper.', test: (s) => s.finds.includes('keepercore') || s.blueprints.includes('rivet2') },
+  { id: 'hull-keeper', name: 'Rust and rivets', line: 'Beat the Hull Keeper.', test: (s) => s.gear.includes('rivet2') || s.finds.includes('keepercore') || s.blueprints.includes('rivet2') },
   { id: 'trench', name: 'The deep', line: 'Reach the trench.', test: (s) => s.tips.includes('trench') },
   { id: 'fragments', name: 'The language of light', line: 'Decode all four signal fragments.', test: (s) => s.signals.decoded.length >= 4 },
   { id: 'contact', name: 'First contact', line: 'Meet the Choir.', test: (s) => !!s.sanctum.contact },
@@ -50,7 +50,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'heirloom', name: 'Heirloom', line: 'Raise an heirloom creature.', after: true, test: (s) => kept(s).some((c) => !!traitsOf(c).heirloom) },
   { id: 'choir-touched', name: 'Choir-touched', line: 'Raise a Choir-touched creature.', after: true, test: (s) => kept(s).some((c) => !!traitsOf(c).choir) },
   { id: 'old-friends', name: 'Old friends', line: 'Have ten creatures that know Kestrel.', after: true, test: (s) => kept(s).filter((c) => (c.bond ?? 0) >= KNOWS_KESTREL).length >= 10 },
-  { id: 'kit', name: 'Fully kitted', line: 'Build every piece of gear.', after: true, test: (s) => GEAR_ORDER.filter((g) => !KIT_GEAR.includes(g)).every((g) => s.gear.includes(g)) },
+  { id: 'kit', name: 'Fully kitted', line: 'Own every piece of gear.', after: true, test: (s) => GEAR_ORDER.filter((g) => !KIT_GEAR.includes(g)).every((g) => s.gear.includes(g)) },
 ];
 
 /** Achievements newly earned since the last check (and records them, so each is announced once). */

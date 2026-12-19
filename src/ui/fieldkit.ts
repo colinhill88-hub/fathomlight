@@ -6,7 +6,7 @@ import { LODES } from '../game/lodes';
 import { SCAN_ENTRIES } from '../game/scanner';
 import { BRED_NOTE, FRAGMENTS, fragmentNeed, vocabulary } from '../game/signals';
 import { BASE_OXYGEN, bagLimits, carriedKg, EUROPA_KG, GearId, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
-import { MODULES, MODULE_ORDER } from '../game/sub';
+import { MODULES, moduleList } from '../game/sub';
 import { CRUSH } from '../world/terrain';
 import { emblemSvg, type RewardIcon } from './reward';
 import type { JarLook, KitLook } from '../actors/diver';
@@ -345,7 +345,7 @@ export class FieldKit {
       gear('visor', 'suit', 'See finds through rock', 'visor'),
       gear('cowl', 'suit', 'Vent heat scalds far less', 'cowl'),
       gear('flare', 'light', 'Light dark water ahead', 'flare'),
-      gear('dart', 'gear', 'Stun a predator', 'dart'),
+      ...(g('dart') ? [gear('dart', 'gear', 'Stun a predator', 'dart')] : []),
       gear('rivet', 'rivet', 'Shoot and brace in infested wrecks', 'rivet'),
       gear('resonator', 'fragment', "Sings the Choir's song", 'resonator'),
     ];
@@ -356,7 +356,7 @@ export class FieldKit {
     const subSlots: Slot[] = [
       { icon: 'module', name: 'Submersible', code: 'KS-1', line: built ? `Hull ${Math.round(sub!.hull * 100)}% · safe to ${sub!.plating ? CRUSH.plated : CRUSH.sub} m` : sub ? 'A frame in the dock' : 'Built at a Moon pool dock', have: built },
       // Modules show only once KS-1 exists, so the list doesn't fill with blanks before the sub is built.
-      ...(!built ? [] : MODULE_ORDER).map((m): Slot => {
+      ...(!built ? [] : moduleList(s)).map((m): Slot => {
         const d = MODULES[m];
         const fitted = built && sub!.modules.includes(m);
         const known = !d.blueprint || s.blueprints.includes(d.blueprint);
