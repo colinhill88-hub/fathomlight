@@ -328,7 +328,7 @@ export class CareMode {
     this.render(true);
   }
 
-  /** Phase 21: feed and scrub every tank at once (1 kelp fibre per hungry tank). */
+  /** Phase 21: feed and filter every tank at once (1 kelp fibre per hungry tank). */
   private careAll(): void {
     const { save, layout } = this.deps;
     const r = careForAll(save, layout);
@@ -336,7 +336,7 @@ export class CareMode {
     for (const id of r.fedTanks) this.deps.fedFx(id);
     this.deps.refreshInventory();
     if (!r.fed && !r.cleaned) this.deps.toast(r.short ? 'Not enough kelp fibre to feed anyone' : 'Every tank is fed and clean already', r.short ? 'warn' : 'item');
-    else this.deps.toast(`Cared for all: fed ${r.fed} tank${r.fed === 1 ? '' : 's'}, scrubbed ${r.cleaned}${r.short ? `. ${r.short} still hungry: no kelp fibre left` : ''}`, r.short ? 'warn' : 'item');
+    else this.deps.toast(`Cared for all: fed ${r.fed} tank${r.fed === 1 ? '' : 's'}, filtered ${r.cleaned}${r.short ? `. ${r.short} still hungry: no kelp fibre left` : ''}`, r.short ? 'warn' : 'item');
     this.deps.persist();
     this.render(true);
   }
@@ -432,10 +432,10 @@ export class CareMode {
     const owned = DECOR_ORDER.filter((d) => (save.decor?.[d] ?? 0) > 0);
     if (!placed.length && !owned.length) return '';
     const full = placed.length >= slots;
-    return `<div class="decor"><span>Decor ${placed.length}/${slots}:</span>${placed
+    return `<div class="decor"><span>Habitat bonuses ${placed.length}/${slots}:</span>${placed
       .map((d, i) => `<button type="button" class="on" data-act="undecor" data-id="${i}" title="Take it out">${DECOR[d].name}<small>take out</small></button>`)
       .join('')}${owned
-      .map((d) => `<button type="button" data-act="decor" data-id="${d}" ${full ? 'disabled' : ''} title="${DECOR[d].line}">${DECOR[d].name}<small>${full ? 'no room' : `place (${save.decor![d]})`}</small></button>`)
+      .map((d) => `<button type="button" data-act="decor" data-id="${d}" ${full ? 'disabled' : ''} title="${DECOR[d].line}">${DECOR[d].name}<small>${full ? 'no room' : `equip (${save.decor![d]})`}</small></button>`)
       .join('')}</div>`;
   }
 
@@ -594,9 +594,9 @@ export class CareMode {
     // Inside the Grand Sanctuary view the tank has its own Feed tool and Harmony stars, so the console leaves them out.
     const inTank = document.body.classList.contains('sanctuary-open');
     const feed = inTank ? '' : '<button type="button" class="big" data-act="feed">Feed kelp flakes <small>1 fibre</small></button>';
-    const clean = '<button type="button" data-act="clean">Clean tank</button>';
+    const clean = '<button type="button" data-act="clean">Filter water</button>';
     // Phase 21: routine feeding and cleaning of every tank in one press, once there are several.
-    const all = tanks(layout).length > 1 ? '<button type="button" data-act="care-all" title="Feed every hungry tank (1 kelp fibre each) and scrub every tank">Care for all</button>' : '';
+    const all = tanks(layout).length > 1 ? '<button type="button" data-act="care-all" title="Feed every hungry tank (1 kelp fibre each) and filter every tank">Care for all</button>' : '';
     const upgrade = this.upgradeButton();
     const overview = livingBases ? `<section class="habitat-care" aria-label="Habitat care">
       ${bar('Water quality', td.water, 'water')}

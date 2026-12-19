@@ -938,6 +938,7 @@ async function boot(): Promise<void> {
       persist();
     },
     onToast: (msg, merge) => hud.toast(msg, 'item', merge),
+    onNote: (kind, root) => sound.sanctuaryNote(kind, root),
     onSound: (kind) => {
       if (kind === 'pickup') sound.find('bag');
       else if (kind === 'feed') sound.toast('item');

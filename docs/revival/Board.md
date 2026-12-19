@@ -1,5 +1,7 @@
 # Earth revival board
 
+**P15 · Earth habitat and care · Integrated** — Painted dome keeps the planner and underlying hatch. Build preview marks blocked ports in amber. Grand Sanctuary opens at full width with Sunlit Lagoon and Kelp Canopy. Previous decor benefits remain. Touch replaces lure play, glass washing is cosmetic, Filter water services water quality. A trusted species shortens its Petrel stage by 20% without replacing prerequisites. Check connected rooms, HUD reach, gesture feel and sound on iPhone.
+
 [Start](Start.md) · [Direction](Direction.md) · [Fieldwork](Fieldwork.md)
 
 Work in milestone order unless Colin assigns a separate checkout. P12 repeats per region. P14 waits for Earth acceptance. P01 includes baseline capture.

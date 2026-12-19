@@ -1,5 +1,5 @@
 import type { BaseLayout } from '../game/base';
-import { keyHint, missingKey, PART_SECONDS, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds } from '../game/petrel';
+import { keyHint, missingKey, mentorFor, partSeconds, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds } from '../game/petrel';
 import { MATERIALS, type MaterialId, type SaveData } from '../game/state';
 import { europaArtUrl } from '../art/europaArt';
 import { COIL_COST, goodName, HOME_RECIPES, type HomeGood, type HomeRecipeId } from '../game/europa';
@@ -112,6 +112,7 @@ export class PetrelPanel {
     const done = petrelDone(save);
     const pct = Math.round(petrelFraction(save) * 100);
     const rows = PETREL_STAGES.map((s, i) => {
+      const mentor = mentorFor(save, s);
       const state = i < done ? 'done' : i === done ? 'now' : 'later';
       const parts = i < done ? s.parts : i === done ? save.petrel?.parts ?? 0 : 0;
       const keys = s.keys
@@ -143,11 +144,11 @@ export class PetrelPanel {
           </div>
           ${
             state === 'later'
-              ? `<p class="pw-why">${esc(s.why)}</p>
+              ? `<p class="pw-why">${esc(s.why)} ${mentor ? `♥ ${esc(mentor)} · 20% less build time` : "Earn a listed creature’s trust to shorten assembly."}</p>
             <p class="pw-why"><span class="pw-label">Will need</span> ${esc(stageNeeds(s))}</p>`
               : `
             <div class="pw-bar"><i style="width:${Math.round((parts / s.parts) * 100)}%"></i></div>
-            <p class="pw-why">${esc(s.why)}</p>
+            <p class="pw-why">${esc(s.why)} ${mentor ? `♥ ${esc(mentor)} · 20% less build time` : "Earn a listed creature’s trust to shorten assembly."}</p>
             <div class="pw-cols">
               <div><span class="pw-label">Creatures it learns from</span><ul class="pw-keys">${keys}</ul></div>
               <div><span class="pw-label">Each part takes</span><div class="pw-recipe">${recipe}</div></div>
@@ -161,7 +162,7 @@ export class PetrelPanel {
       st.state === 'done'
         ? 'The Petrel is whole. She waits on the platform for her launch.'
         : st.state === 'running'
-          ? `Working: ${esc(st.why)} About ${Math.ceil((1 - (save.petrel?.progress ?? 0)) * PART_SECONDS)} s to the next part.`
+          ? `Working: ${esc(st.why)} About ${Math.ceil((1 - (save.petrel?.progress ?? 0)) * partSeconds(save, PETREL_STAGES[done]))} s to the next part.`
           : esc(st.why) + (st.state === 'needs-key' && st.stage && keyHint(save, st.stage) ? ` ${esc(keyHint(save, st.stage)!)}` : '');
     const card = this.el.querySelector<HTMLDivElement>('.pw-card');
     if (!card) return;

@@ -203,7 +203,7 @@ export interface CreatureData {
   bond?: number;
   /** Phase 21: play time of its last hand feed (a treat can be given about once a minute). */
   handFedAt?: number;
-  /** Tank refinement (Nov 29, 2026): play time it last chased Kestrel's lure to the end, and last took a special treat. */
+  /** Tank refinement (Nov 29, 2026): play time it last greeted Kestrel, and last took a special treat. */
   playedAt?: number;
   treatAt?: number;
 }
@@ -243,8 +243,10 @@ export interface TankData {
   sanctuaryDecor?: { id: DecorId; x: number; y: number; flip?: boolean }[];
   /** Research Exchange: playSeconds until Rich Kelp Tonic wears off (faster breeding & boosted rare odds). */
   tonicUntil?: number;
-  /** Tank refinement (Nov 29, 2026): playSeconds until scrubbed glass stops slowing the dirt (Scrub Glass to 100%). */
+  /** Remaining legacy water-quality bonus, if any. */
   sparkleUntil?: number;
+  glassSoil?: number;
+  aquascape?: 'lagoon' | 'canopy';
   /** Tank refinement 2 (Nov 29, 2026): pairs chosen with Pair & Breed, by species. They court, and lay on the breeding timer. */
   pairs?: Partial<Record<SpeciesId, [number, number]>>;
 }
@@ -402,7 +404,10 @@ export interface SavedPiece {
   paid?: Partial<Record<MaterialId, number>>;
 }
 
+export const TRUSTED_BOND = 0.5;
 export interface SaveData {
+  /** First tank resident to teach each species' Petrel technique. */
+  petrelMentors?: Partial<Record<SpeciesId, string>>;
   v: 1;
   /**
    * Layout of the build site: 1 = the 11 × 3 shelf of milestones 3-4,
@@ -791,6 +796,7 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
       displayKits: typeof d.displayKits === 'number' ? d.displayKits : undefined,
       credits: typeof d.credits === 'number' && Number.isFinite(d.credits) && d.credits >= 0 ? Math.floor(d.credits) : undefined,
       roomDecor: Array.isArray(d.roomDecor) ? d.roomDecor : [],
+      petrelMentors: d.petrelMentors && typeof d.petrelMentors === 'object' ? d.petrelMentors : {},
       petrel:
         d.petrel && typeof d.petrel === 'object'
           ? {
