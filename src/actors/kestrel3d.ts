@@ -109,6 +109,8 @@ export interface Kestrel3DPose {
     /** The 2D rig's standing hip height (negative, y up is negative) and ankle height. */
     standHip: number;
     ankleH: number;
+    /** 0..1: how much the knees stay bent when the stride is longer than the legs reach (walking and running). */
+    stride?: number;
   };
   /** Continuous clock in seconds (glow pulses). */
   time: number;
@@ -776,6 +778,8 @@ export class Kestrel3D {
   private readonly tex: Texture;
   private yawMag = YAW_SIDE;
   private drop = 0;
+  /** 0..1 per leg: in the air (1) or on the floor (0), eased. */
+  private readonly swing = { L: 0, R: 0 };
   private readonly jointBuf = new Float32Array(MAX_JOINTS * 16);
   private static debugCount = 0;
 
@@ -863,7 +867,15 @@ export class Kestrel3D {
       for (const t of targets) {
         const g = geo[t.s];
         const ty = t.y + this.drop;
-        const d = clamp(Math.hypot(t.z, ty), Math.abs(g.l1 - g.l2) + 1e-4, g.l1 + g.l2 - 1e-4);
+        const full = g.l1 + g.l2;
+        let d = clamp(Math.hypot(t.z, ty), Math.abs(g.l1 - g.l2) + 1e-4, full - 1e-4);
+        // The stride is longer than these legs reach. Ease the leg out instead of locking the knee
+        // straight: well bent while it swings, nearly full length while it pushes off the floor.
+        this.swing[t.s] += ((t.ft.planted ? 0 : 1) - this.swing[t.s]) * Math.min(1, dt * 20);
+        const sw = this.swing[t.s];
+        const r = Math.hypot(t.z, ty) / full;
+        const from = 0.9 - 0.12 * sw, to = 0.985 - 0.035 * sw;
+        if (r > from) d += (full * (to - (to - from) * Math.exp(-(r - from) / (to - from))) - d) * (f.stride ?? 0);
         const beta = Math.atan2(t.z, -ty);
         const cosA = clamp((g.l1 * g.l1 + d * d - g.l2 * g.l2) / (2 * g.l1 * d), -1, 1);
         const a1 = beta + Math.acos(cosA); // knee forward

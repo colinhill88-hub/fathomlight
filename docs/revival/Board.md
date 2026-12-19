@@ -13,7 +13,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Done: dome frame by 39 min, Sanctuary tank not reached; fixed in P13k |
 | [P13k](#p13k-early-game-clarity-air-and-bag) | Early-game clarity (drone, goals, quartz and dive-light hints, scan target), starting air 90 s, bag recovery cap | Sonnet | Accepted |
 | [P13j](#p13j-the-four-p13h-fixes) | Load queue (one upload a frame), shared corridor/junction texture, old-tank message, stale build hint | Sonnet | Accepted |
-| Race-A through Race-D | Recover boots on the plateau, walk the Race through two sheltered stretches, raise the vane, then recover the interior grapple in the trawler. Both repairs use the Workshop. | Codex | Local review, awaiting Colin’s playtest |
+| Race-A through Race-D | Recover boots on the plateau, walk the Race through two sheltered stretches, raise the vane, then recover the interior grapple in the trawler. Both repairs use the Workshop. | Codex | Integrated (f0ba8bf) |
 | Kelp Forest pacing | Review the cluster of blueprint unlocks on first arrival. Map discovery → Lab decoding → Workshop crafting, then stagger rewards between dives. Preserve required traversal gear and existing saves. Check fresh-save timing and backtracking. | Open | Planned |
 | Swim-D | Near-bed wash, particles, kelp and ambient schools | Codex | Accepted by Colin |
 | Swim-C | Continuous 3D turns, propulsion poses and swim audio | Codex | Accepted by Colin |
@@ -64,25 +64,25 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P11b](#p11b-retire-the-creature-room) | Retire the Creature room: nothing new unlocks or points to it, old saves keep theirs | Claude | Accepted |
 | [P11c](#p11c-creature-tank-retired) | Creature tank retired: text points to the Sanctuary tank | Claude | Accepted |
 | [P11.1](#p111-less-gathering) | Cheaper Workshop (2 plating) and a one-time salvage haul at the sled recorder | Claude | Accepted |
-| [P12](Expeditions.md#p12) | Give one Earth region a landmark | Qwen 2.1 + GPT / Neon | P12a accepted. P12b softened Trench, P12c dark Fulmar approach and P12d Sanctum Great Hall approved and integrated. P12e Sanctum Deep Pool ready for review (local, uncommitted; evidence in `local-evidence/P12e/final`). Desktop and emulated mobile checks in local-evidence/P12b through P12e. |
-| P12f | Reef Top painted backdrop (`reeftop.webp` replacement & plate tuning) | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12f/final/`) |
-| P12g | Remove procedural mid-ground silhouettes (Colin's request) | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12g/after/`) |
-| P12h | Reef Top ground pilot: reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12h/final/`) |
-| P12i | Seagrass Meadow ground reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12i/final/`) |
-| P12j | Wreck Shelf ground reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12j/final/`) |
-| P12k | Kestrel Basin ground painted (no reshape) | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12k/final/`) |
-| P12l | Kelp Forest ground reshaped and painted; foreground kelp removed | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12l/final/`) |
-| P12m | Foreground rocks and coral silhouettes removed (Colin's request) | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12m/final/`) |
-| P12n | Grotto and East Cliff ground reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12n/final/`) |
-| P12o | Trench ledges ground reshaped and painted | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12o/final/`) |
-| P12p | Glass fangfish glow schools light the Trench | Qwen 2.1 (concept) / Blender 5.3 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12p/final/`) |
-| P12q | Dive-light tunnel reads as a carved passage | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12q/final/`) |
-| P12r | Fangfish schools batched | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12r/final/`) |
-| P12s | Stelly the spotted shark roams the Kelp Forest | Qwen 2.1 (concept) / Blender 5.3 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12s/final/`) |
-| P12t | Jellies and 3D wildlife batched | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12t/final/`) |
-| P12u | Corvina ground painted | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12u/final/`) |
-| P12v | West basin ground strip gaps closed, shallow backdrops dimmed at night, and `arc()` audit fixed | Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12v/final/`) |
-| P12w | Sanctum exterior overgrown (carved stone surround, pale sandy approach strip, tube-worm/sponge/sea-fan clusters & sparse upper-shaft growth) | Qwen 2.1 / Neon | Ready for review (local, uncommitted; evidence in `local-evidence/P12w/final/`) |
+| [P12](Expeditions.md#p12) | Give one Earth region a landmark | Qwen 2.1 + GPT / Neon | P12a accepted. P12b softened Trench, P12c dark Fulmar approach and P12d Sanctum Great Hall approved and integrated. P12e Sanctum Deep Pool integrated (evidence in `local-evidence/P12e/final`). Desktop and emulated mobile checks in local-evidence/P12b through P12e. |
+| P12f | Reef Top painted backdrop (`reeftop.webp` replacement & plate tuning) | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12f/final/`) |
+| P12g | Remove procedural mid-ground silhouettes (Colin's request) | Neon | Integrated (evidence in `local-evidence/P12g/after/`) |
+| P12h | Reef Top ground pilot: reshaped and painted | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12h/final/`) |
+| P12i | Seagrass Meadow ground reshaped and painted | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12i/final/`) |
+| P12j | Wreck Shelf ground reshaped and painted | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12j/final/`) |
+| P12k | Kestrel Basin ground painted (no reshape) | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12k/final/`) |
+| P12l | Kelp Forest ground reshaped and painted; foreground kelp removed | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12l/final/`) |
+| P12m | Foreground rocks and coral silhouettes removed (Colin's request) | Neon | Integrated (evidence in `local-evidence/P12m/final/`) |
+| P12n | Grotto and East Cliff ground reshaped and painted | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12n/final/`) |
+| P12o | Trench ledges ground reshaped and painted | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12o/final/`) |
+| P12p | Glass fangfish glow schools light the Trench | Qwen 2.1 (concept) / Blender 5.3 / Neon | Integrated (evidence in `local-evidence/P12p/final/`) |
+| P12q | Dive-light tunnel reads as a carved passage | Neon | Integrated (evidence in `local-evidence/P12q/final/`) |
+| P12r | Fangfish schools batched | Neon | Integrated (evidence in `local-evidence/P12r/final/`) |
+| P12s | Stelly the spotted shark roams the Kelp Forest | Qwen 2.1 (concept) / Blender 5.3 / Neon | Integrated (evidence in `local-evidence/P12s/final/`) |
+| P12t | Jellies and 3D wildlife batched | Neon | Integrated (evidence in `local-evidence/P12t/final/`) |
+| P12u | Corvina ground painted | Neon | Integrated (evidence in `local-evidence/P12u/final/`) |
+| P12v | West basin ground strip gaps closed, shallow backdrops dimmed at night, and `arc()` audit fixed | Neon | Integrated (evidence in `local-evidence/P12v/final/`) |
+| P12w | Sanctum exterior overgrown (carved stone surround, pale sandy approach strip, tube-worm/sponge/sea-fan clusters & sparse upper-shaft growth) | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12w/final/`) |
 | P12x | Dive-light tunnel back-wall depth (two-layer parallax limestone ribs/recesses, Z-depth dive-light falloff & drifting passage silt) and east basin terraces E1–E3 strip gaps tightened | Neon | Integrated (evidence in `local-evidence/P12x/final/`) |
 | P12y | The Fulmar debris field (pale silt strip & subsurface fill across 30640–32280, plinth/pylon/dish contact shadow & silt lip, 8-piece painterly wreckage & glass/salmon sponge atlas, lazy-loaded with trench and procedural fallback) | Qwen 2.1 / Neon | Integrated (evidence in `local-evidence/P12y/final/`; P12y2 follow-up in `local-evidence/P12y/final2/`: paler silt, five faint warm ambient bounce lights (no draw calls) and larger anchor/girder/rack/crate pieces so the field reads with the lamp off) |
 | P12z | Four ambient bioluminescent deep-Trench creatures (siphonophore, vampire squid, pyrosome, sea pen; sculpted rigged Blender GLBs baked to one shared sprite sheet, amber/gold/lime/red only, lazy-loaded with the trench biome, Sanctum door song takes priority over wildlife with the resonator, 2D fallback for `?creatures3d=off` and `?art=procedural`) | Sonnet 5.5 (taking over from Neon) | Integrated (evidence in `local-evidence/P12z/final/`) |
@@ -90,11 +90,12 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | P12z.2 | Lamp shadow edges no longer jag or crawl on the Fulmar hull and dish (pre-filtered occupancy in the mask's spare blue channel, steady march offset, same step count and no new pass). The Sanctum door displacement is the pale stalker's bite, an intended hazard, so no gameplay change | Sonnet 5.5 | Integrated (report `local-evidence/P12z2/report.md`) |
 | P15a | Earth base connections audit. Pier legs and braces under a raised piece now reach the body below instead of stopping 25 units above a corridor tube. A new geometry check (`scripts/test-base-connections.mjs`, run by `test-progression.mjs`) covers mating ports, doorways, ladders and walk-through reachability across seven layouts. No port, collision, placement or save change | Sonnet 5.5 | Integrated (report `local-evidence/P15a/report.md`) |
 | P15b | Earth base cohesion. Cliff braces, connected doorway sleeves, hull proportions, painted window alignment and smooth light falloff at wide zoom. Review floor transitions and lighting in motion on iPhone. | Sonnet + GPT | Accepted (local-evidence/P15b) |
-| P15c | Earth base polish. Floor lips and ladder sleeves, light placement, Moon Pool lenses and recessed roof supports. Two connected 19-piece layouts cover all 24 catalog entries and 26 orientations. The geometry test checks 783 side and 96 vertical port alignments. Local Qwen interiors for Choir Lantern and Cliff Bracket, powered lower-deck fill for five machinery rooms. Physical iPhone review pending. | GPT | Integrated, iPhone review pending (local-evidence/P15c) |
-| P16a | Sanctuary relationships. One familiar animal approaches on return, species-specific touch responses and individual calls. Care cooldown limits rewards while the animal can still respond. Show the existing Petrel bonus in the inspector. | GPT | Integrated, iPhone review pending (local-evidence/P15c/visit.mjs and crowd.mjs) |
-| P16b | Hand feeding. A personal bite and call for the chosen animal. Trust and food applied once at offer. | GPT | Integrated, iPhone review pending (local-evidence/P15c/meal.mjs) |
-| P16c | Optional glass washing. Swept strokes clear a translucent film. Rising spray, last patch guide and finish sweep. Filter water remains separate. | GPT | Integrated, iPhone review pending (local-evidence/P15c/meal.mjs) |
-| P16c.1 | Share the selected Lagoon or Canopy across the care screen, room and outside glass. Broaden the powered Grand Sanctuary light and reserve drawn seabed reflections for fallback. Close the gap beneath stacked storage pods. | GPT | Integrated, iPhone review pending |
+| P15c | Earth base polish. Floor lips and ladder sleeves, light placement, Moon Pool lenses and recessed roof supports. Two connected 19-piece layouts cover all 24 catalog entries and 26 orientations. The geometry test checks 783 side and 96 vertical port alignments. Local Qwen interiors for Choir Lantern and Cliff Bracket, powered lower-deck fill for five machinery rooms. | GPT | Accepted by Colin after playtest, 19 Dec 2026 (local-evidence/P15c) |
+| P16a | Sanctuary relationships. One familiar animal approaches on return, species-specific touch responses and individual calls. Care cooldown limits rewards while the animal can still respond. Show the existing Petrel bonus in the inspector. | GPT | Accepted by Colin after playtest, 19 Dec 2026 (local-evidence/P15c/visit.mjs and crowd.mjs) |
+| P16b | Hand feeding. A personal bite and call for the chosen animal. Trust and food applied once at offer. | GPT | Accepted by Colin after playtest, 19 Dec 2026 (local-evidence/P15c/meal.mjs) |
+| P16c | Optional glass washing. Swept strokes clear a translucent film. Rising spray, last patch guide and finish sweep. Filter water remains separate. | GPT | Accepted by Colin after playtest, 19 Dec 2026 (local-evidence/P15c/meal.mjs) |
+| P16c.1 | Share the selected Lagoon or Canopy across the care screen, room and outside glass. Broaden the powered Grand Sanctuary light and reserve drawn seabed reflections for fallback. Close the gap beneath stacked storage pods. | GPT | Accepted by Colin after playtest, 19 Dec 2026 |
+| Walk-A | Kestrel's run: the stride asked the 3D legs to reach further than they are long, so the knees locked straight. The legs now ease out with the knees bent; standing, ladders and jumps are unchanged. | Opus | Integrated |
 | [P13](Expeditions.md#p13) | Finish Earth and earn the Petrel | Claude | Accepted |
 | [P13b](#p13b-bred-patterns-and-the-choir-touched-source) | Say where bred patterns and the Choir-touched creature come from | Claude | Accepted |
 | [P13c](#p13c-plating-sources-uncounted-animals-exchange-condition-egg-times) | Petrel text: plating sources, animals that do not count, the Exchange condition, egg times | Claude | Accepted |
