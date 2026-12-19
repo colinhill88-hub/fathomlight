@@ -6,16 +6,21 @@ import {
   createBiomeGroundFill,
   createBiomeGroundStrip,
   createCaveEdgesMesh,
+  createCaveSiltMesh,
   createCaveTunnelMesh,
   createCorvinaContactShadow,
   createCorvinaSedimentFill,
   createCorvinaSedimentStrip,
+  createFulmarSiltFill,
+  createFulmarSiltStrip,
   createLedgeFillMesh,
   createLedgeStripMesh,
   createSanctumApproachStrip,
   type BiomeGroundId,
   type BiomeGroundSpec,
   type BiomeGroundTextures,
+  type CaveTunnelLayer,
+  type CaveTunnelState,
 } from '../art/biomeGround';
 import { materialFill, type Material, type WorldArt } from '../art/worldArt';
 import type { WaterMotion } from '../scene/waterMotion';
@@ -113,6 +118,8 @@ export interface PointLight {
   radius: number;
   intensity: number;
   color: [number, number, number];
+  /** How much the light shows up in the water (defaults to the lighting pass's own default). */
+  haze?: number;
 }
 
 /** A soft brush dab: a few stacked ellipses fading towards the edge. */
@@ -968,6 +975,19 @@ export class Scenery {
   };
   /** The cave's black throat (milestone 7: the dive light thins it). */
   caveDark!: Graphics;
+  private caveLayers: CaveTunnelLayer[] = [];
+  private readonly caveState: CaveTunnelState = {
+    camX: 9150,
+    camY: 640,
+    time: 0,
+    lampX: 9150,
+    lampY: 640,
+    lampPower: 0,
+    lampRadius: 980,
+    lampDirX: 1,
+    lampDirY: 0,
+    lampConeCos: 0.78,
+  };
   /** The painted ground and rock (and the painted reef on it), which the 3D terrain replaces. */
   private ground!: Container;
   private readonly paintedReef: Container[] = [];
@@ -1472,8 +1492,11 @@ export class Scenery {
       slot.fillSlot.addChild(createLedgeFillMesh(textures.fill));
       slot.stripSlot.addChild(createLedgeStripMesh(textures.strip));
     } else if (id === 'cliff' && slot.overlaySlot) {
-      slot.overlaySlot.addChild(createCaveTunnelMesh(textures.fill));
-      slot.overlaySlot.addChild(createCaveEdgesMesh(textures.strip));
+      const backWall = createCaveTunnelMesh(textures.fill);
+      const silt = createCaveSiltMesh();
+      this.caveLayers = [backWall, silt];
+      for (const layer of this.caveLayers) layer.update(this.caveState);
+      slot.overlaySlot.addChild(backWall.mesh, silt.mesh, createCaveEdgesMesh(textures.strip));
     } else if (id === 'shelf' && slot.frontSlot) {
       slot.frontSlot.addChild(
         createCorvinaContactShadow(),
@@ -1481,8 +1504,11 @@ export class Scenery {
         createCorvinaSedimentStrip(slot.spec, textures.strip),
       );
     } else if (id === 'trench') {
+      if (textures.fulmarSiltFill) slot.fillSlot.addChild(createFulmarSiltFill(textures.fulmarSiltFill));
+      if (textures.fulmarSiltStrip) slot.stripSlot.addChild(createFulmarSiltStrip(textures.fulmarSiltStrip));
       if (textures.approachStrip) slot.stripSlot.addChild(createSanctumApproachStrip(textures.approachStrip));
       this.trench?.setPaintedGround(true);
+      this.trench?.setFulmarField(textures.fulmarDebrisAtlas ?? null, textures.fulmarSiltStrip ?? null);
       this.sanctum?.setExteriorAtlas(textures.overgrowthAtlas ?? null);
     }
     for (const fb of slot.fallbacks) {
@@ -1496,9 +1522,11 @@ export class Scenery {
   clearBiomeGround(id: BiomeGroundId): void {
     const slot = this.biomeSlots.get(id);
     if (!slot) return;
+    if (id === 'cliff') this.caveLayers = [];
     this.clearSlotMeshes(slot);
     if (id === 'trench') {
       this.trench?.setPaintedGround(false);
+      this.trench?.setFulmarField(null, null);
       this.sanctum?.setExteriorAtlas(null);
     }
     for (const fb of slot.fallbacks) fb.suppressed = false;
@@ -2674,7 +2702,7 @@ export class Scenery {
     g.rect(-5, -11, 10, 1.6).fill({ color: 0xe0a92a, alpha: 0.8 });
     g.circle(19, -7, 3).fill({ color: 0x2a2e30 }); // cable gland
     for (let i = 0; i < 8; i++) g.circle(R(-18, 18), R(-16, 2), R(0.8, 1.8)).fill({ color: PAL.algae, alpha: 0.6 });
-    const t = new Text({ text: 'SLED 2 · REC', style: { fontFamily: 'Courier New, monospace', fontSize: 4.5, fontWeight: 'bold', fill: 0x2a2418 }, resolution: 6 });
+    const t = new Text({ text: 'SLED 2 Â· REC', style: { fontFamily: 'Courier New, monospace', fontSize: 4.5, fontWeight: 'bold', fill: 0x2a2418 }, resolution: 6 });
     t.anchor.set(0.5);
     t.position.set(0, -2.5);
     t.alpha = 0.75;
@@ -2950,6 +2978,33 @@ export class Scenery {
     const ex = BOOM_X - Math.sin(ga) * L;
     const ey = -72 + Math.cos(ga) * L;
     this.cable.clear().moveTo(x - 2, y - 30).quadraticCurveTo((x + ex) / 2, Math.max(y - 30, ey) + 20 * (1 - t), ex, ey).stroke({ color: 0x2a2622, width: 1.6, alpha: 0.9 });
+  }
+
+  /** Update parallax & dive-light uniforms for the East Cliff tunnel back wall and passage silt (no redraws). */
+  updateCaveTunnel(
+    camX: number,
+    camY: number,
+    time: number,
+    lampX: number,
+    lampY: number,
+    lampPower: number,
+    lampRadius: number,
+    lampDirX: number,
+    lampDirY: number,
+    lampConeCos: number,
+  ): void {
+    const st = this.caveState;
+    st.camX = camX;
+    st.camY = camY;
+    st.time = time;
+    st.lampX = lampX;
+    st.lampY = lampY;
+    st.lampPower = lampPower;
+    st.lampRadius = lampRadius;
+    st.lampDirX = lampDirX;
+    st.lampDirY = lampDirY;
+    st.lampConeCos = lampConeCos;
+    for (const layer of this.caveLayers) layer.update(st);
   }
 
   /** viewX0..viewX1 is the part of the world the camera can see. */

@@ -1,6 +1,7 @@
 import { Geometry, ImageSource, Mesh, Shader, Texture } from 'pixi.js';
 import { mobileProfile } from '../presets';
-import { CAVE, caveSpan, groundY, LEDGE, smooth, WORLD_H, WORLD_W, WORLD_X0 } from '../world/terrain';
+import { mulberry32 } from '../rng';
+import { CAVE, caveSpan, FULMAR, groundY, LEDGE, smooth, TRENCH_Y, WORLD_H, WORLD_W, WORLD_X0 } from '../world/terrain';
 
 /**
  * Reusable per-biome painted ground system (P12h pilot: Reef Top).
@@ -68,12 +69,18 @@ export interface BiomeGroundSpec {
   stripMobile: { file: string; width: number; height: number };
   fillDesktop: { file: string; size: number };
   fillMobile: { file: string; size: number };
-  /** Optional extra lazy-loaded textures sharing this biome's load/release lifecycle (e.g. P12w Sanctum exterior). */
+  /** Optional extra lazy-loaded textures sharing this biome's load/release lifecycle (e.g. P12w Sanctum exterior, P12y Fulmar debris field). */
   extras?: {
     approachStripDesktop: { file: string; width: number; height: number };
     approachStripMobile: { file: string; width: number; height: number };
     overgrowthDesktop: { file: string; width: number; height: number };
     overgrowthMobile: { file: string; width: number; height: number };
+    fulmarSiltStripDesktop?: { file: string; width: number; height: number };
+    fulmarSiltStripMobile?: { file: string; width: number; height: number };
+    fulmarSiltFillDesktop?: { file: string; size: number };
+    fulmarSiltFillMobile?: { file: string; size: number };
+    fulmarDebrisDesktop?: { file: string; width: number; height: number };
+    fulmarDebrisMobile?: { file: string; width: number; height: number };
   };
 }
 
@@ -90,8 +97,8 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     stripFadeEast: 24,
     // Fade the top strip cleanly off every steep riser (west wall drop, west stepped slope,
     // and the three east terrace risers) so risers show unsheared layered shale fill.
-    // West gaps are tightened to the steep mid-riser faces so adjacent tread strips extend
-    // all the way to each rounded lip and inner corner with no bare slab notch.
+    // Both west and east gaps are tightened to the steep mid-riser faces so adjacent tread strips
+    // extend all the way to each rounded lip and inner corner with no bare slab notch.
     stripGaps: [
       { x0: -3130, x1: -3098, fade: 10 }, // west wall drop down to WALL_NOOK ledge
       { x0: -2792, x1: -2764, fade: 10 }, // nook east riser (W1)
@@ -100,9 +107,9 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
       { x0: -2454, x1: -2430, fade: 10 }, // west step W4
       { x0: -2342, x1: -2318, fade: 10 }, // west step W5
       { x0: -2232, x1: -2204, fade: 10 }, // west step W6 down to main basin floor
-      { x0: -1080, x1: -1026, fade: 18 }, // east terrace riser E1
-      { x0: -632, x1: -578, fade: 18 },   // east terrace riser E2
-      { x0: -184, x1: -130, fade: 18 },   // east terrace riser E3
+      { x0: -1066, x1: -1040, fade: 10 }, // east terrace riser E1
+      { x0: -618, x1: -592, fade: 10 },   // east terrace riser E2
+      { x0: -170, x1: -144, fade: 10 },   // east terrace riser E3
     ],
     stripAbove: 22,
     stripDepth: 108,
@@ -311,6 +318,12 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
       approachStripMobile: { file: './ground/sanctum-approach-strip-mobile.webp', width: 512, height: 64 },
       overgrowthDesktop: { file: './ground/sanctum-overgrowth.webp', width: 1024, height: 1024 },
       overgrowthMobile: { file: './ground/sanctum-overgrowth-mobile.webp', width: 512, height: 512 },
+      fulmarSiltStripDesktop: { file: './ground/fulmar-silt-strip.webp', width: 1024, height: 128 },
+      fulmarSiltStripMobile: { file: './ground/fulmar-silt-strip-mobile.webp', width: 512, height: 64 },
+      fulmarSiltFillDesktop: { file: './ground/fulmar-silt-fill.webp', size: 512 },
+      fulmarSiltFillMobile: { file: './ground/fulmar-silt-fill-mobile.webp', size: 256 },
+      fulmarDebrisDesktop: { file: './ground/fulmar-debris.webp', width: 1024, height: 1024 },
+      fulmarDebrisMobile: { file: './ground/fulmar-debris-mobile.webp', width: 512, height: 512 },
     },
   },
 ];
@@ -320,6 +333,9 @@ export interface BiomeGroundTextures {
   fill: Texture;
   approachStrip?: Texture;
   overgrowthAtlas?: Texture;
+  fulmarSiltStrip?: Texture;
+  fulmarSiltFill?: Texture;
+  fulmarDebrisAtlas?: Texture;
 }
 
 const VERTEX = /* glsl */ `#version 300 es
@@ -704,11 +720,28 @@ export function createLedgeStripMesh(texture: Texture): Mesh<Geometry, Shader> {
   return mesh;
 }
 
+export interface CaveTunnelState {
+  camX: number;
+  camY: number;
+  time: number;
+  lampX: number;
+  lampY: number;
+  lampPower: number;
+  lampRadius: number;
+  lampDirX: number;
+  lampDirY: number;
+  lampConeCos: number;
+}
+
+export interface CaveTunnelLayer {
+  mesh: Mesh<Geometry, Shader>;
+  update: (state: CaveTunnelState) => void;
+}
+
 const CAVE_BACK_VERTEX = /* glsl */ `#version 300 es
 precision highp float;
 
 in vec2 aPosition;
-in vec2 aUV;
 in float aAcross;
 in vec2 aInfo; // x = passage height (wu), y = ceiling-overhang mask (0..1)
 
@@ -716,14 +749,12 @@ uniform mat3 uProjectionMatrix;
 uniform mat3 uWorldTransformMatrix;
 uniform mat3 uTransformMatrix;
 
-out vec2 vUV;
-out float vWorldX;
+out vec2 vWorldPos;
 out float vAcross;
 out vec2 vInfo;
 
 void main() {
-  vUV = aUV;
-  vWorldX = aPosition.x;
+  vWorldPos = aPosition;
   vAcross = aAcross;
   vInfo = aInfo;
   vec3 pos = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0);
@@ -734,46 +765,187 @@ void main() {
 const CAVE_BACK_FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 
-in vec2 vUV;
-in float vWorldX;
+in vec2 vWorldPos;
 in float vAcross;
 in vec2 vInfo;
 
 uniform sampler2D uTexture;
 uniform vec4 uColor;
-uniform vec4 uEdge; // x0, fadeWest, x1, fadeEast
+uniform vec4 uEdge;     // x0, fadeWest, x1, fadeEast
+uniform vec4 uParallax; // camCX, camCY, time, unused
+uniform vec4 uLamp;     // lampX, lampY, lampPower (0..1), lampRadius
+uniform vec4 uLampDir;  // dirX, dirY, coneCos, unused
 
 out vec4 finalColor;
 
 void main() {
-  float w = smoothstep(uEdge.x, uEdge.x + max(1.0, uEdge.y), vWorldX);
-  float e = 1.0 - smoothstep(uEdge.z - max(1.0, uEdge.w), uEdge.z, vWorldX);
+  float w = smoothstep(uEdge.x, uEdge.x + max(1.0, uEdge.y), vWorldPos.x);
+  float e = 1.0 - smoothstep(uEdge.z - max(1.0, uEdge.w), uEdge.z, vWorldPos.x);
   float edge = w * e;
 
-  // Soft 5-tap blur so the distant passage back wall sits softly behind the water column.
-  vec2 bo = vec2(0.0045, 0.0055);
-  vec3 tex = texture(uTexture, vUV).rgb * 0.40
-    + (texture(uTexture, vUV + vec2( bo.x,  bo.y)).rgb
-    +  texture(uTexture, vUV + vec2(-bo.x,  bo.y)).rgb
-    +  texture(uTexture, vUV + vec2( bo.x, -bo.y)).rgb
-    +  texture(uTexture, vUV + vec2(-bo.x, -bo.y)).rgb) * 0.15;
+  // Two receding back-rock depth planes anchored to the tunnel centre (9150, 640).
+  vec2 camOff = uParallax.xy - vec2(9150.0, 640.0);
 
-  // Desaturate and cool to deep slate-blue so it reads clearly behind the warmer solid rock.
-  float luma = dot(tex, vec3(0.299, 0.587, 0.114));
-  vec3 col = mix(tex, vec3(luma), 0.62) * vec3(0.48, 0.60, 0.76);
+  // 1. Far back wall: slower parallax (0.60x X, 0.72x Y), larger scale (~1280 wu), darker & cooler.
+  vec2 farWorld = vWorldPos - camOff * vec2(0.40, 0.28);
+  vec2 farUV = (farWorld + vec2(410.0, 270.0)) / 1280.0;
+  vec2 fbo = vec2(0.0032, 0.0040);
+  vec3 farRaw = texture(uTexture, farUV).rgb * 0.56
+    + (texture(uTexture, farUV + vec2( fbo.x,  fbo.y)).rgb
+    +  texture(uTexture, farUV + vec2(-fbo.x, -fbo.y)).rgb) * 0.22;
+  vec3 farStrata = clamp((farRaw - 0.020) * 2.15, 0.0, 1.0);
+  float farLuma = dot(farStrata, vec3(0.299, 0.587, 0.114));
+  float farHollow = 0.72 + 0.28 * sin(farWorld.x * 0.0085 + 0.6) * cos(farWorld.y * 0.0115);
+  vec3 farAlb = mix(farStrata, vec3(farLuma), 0.48) * vec3(0.32, 0.50, 0.68) * farHollow;
 
-  // Soft vignette darkening toward the passage centre.
+  // 2. Near back wall: subtle parallax (0.88x X, 0.92x Y), medium-large scale (~760 wu), recessed slate-limestone.
+  vec2 nearWorld = vWorldPos - camOff * vec2(0.12, 0.08);
+  vec2 nearUV = (nearWorld + vec2(170.0, 115.0)) / 760.0;
+  vec3 nearRaw = texture(uTexture, nearUV).rgb;
+  vec3 nearStrata = clamp((nearRaw - 0.022) * 1.80, 0.0, 1.0);
+  float nearLuma = dot(nearStrata, vec3(0.299, 0.587, 0.114));
+  vec3 nearAlb = mix(nearStrata, vec3(nearLuma), 0.38) * vec3(0.46, 0.57, 0.63);
+
+  // Break up the near back-wall silhouette into organic rock ribs/buttresses and softer deeper recesses.
+  // Tilt slightly along natural rock fractures and perturb edges by limestone strata so ribs feel carved, not periodic.
+  float slant = (vAcross - 0.5) * 34.0;
+  float rx = nearWorld.x + slant + (nearLuma - 0.30) * 44.0 + sin(vAcross * 4.6 + nearWorld.x * 0.011) * 18.0;
+  float p1 = sin(rx * 0.0145 + 0.5);
+  float p2 = sin(rx * 0.0310 + 2.3) * 0.52;
+  float p3 = cos(rx * 0.0078 - 1.1) * 0.42;
+  // Asymmetric vertical buttress bias: some ribs lean heavier toward the ceiling or floor.
+  float vertBias = (vAcross - 0.5) * sin(nearWorld.x * 0.0068 + 1.4) * 0.48;
+  float archFlare = pow(abs(vAcross - 0.5) * 2.0, 2.4) * 0.24;
+  float ribField = p1 + p2 + p3 + vertBias + archFlare;
+  float ribMask = smoothstep(-0.18, 0.62, ribField);
+  float ribCrest = smoothstep(0.32, 1.15, ribField);
+
+  // Horizontal flank slope of each rock rib/column so the side facing the dive light catches grazing light.
+  float dRib = 0.0145 * cos(rx * 0.0145 + 0.5)
+             + 0.0310 * 0.52 * cos(rx * 0.0310 + 2.3)
+             - 0.0078 * 0.42 * sin(rx * 0.0078 - 1.1);
+  float ribSlopeX = clamp(dRib * 34.0, -1.0, 1.0);
+
+  // Soft recess occlusion tucked behind near rock ribs onto the far wall + deeper alcove shadows.
+  float ribCastShadow = mix(0.44, 1.0, smoothstep(0.18, -0.52, ribField));
+  float deepPocket = mix(0.68, 1.0, smoothstep(-1.25, -0.25, ribField));
+
+  // 3. Depth-differentiated dive light response: near ribs light more & warmer with flank relief,
+  //    while the far wall sits deeper in Z and falls off faster into cold dark rock.
+  //    Lamp off (uLamp.z == 0): both layers stay at dark unlit base, near black in the throat as in P12q.
+  vec2 toPix = vWorldPos - uLamp.xy;
+  float dist2D = length(toPix);
+  float lampR = max(120.0, uLamp.w);
+  float cosA = dot(toPix / max(dist2D, 0.001), uLampDir.xy);
+  float softCone = smoothstep(uLampDir.z - 0.28, uLampDir.z + 0.05, cosA);
+  softCone = max(softCone, 1.0 - smoothstep(0.0, 120.0, dist2D));
+  float lampOn = clamp(uLamp.z, 0.0, 1.0) * softCone;
+
+  float dNear = length(vec3(toPix, 95.0));
+  float nearFall = pow(clamp(1.0 - dNear / (lampR * 1.02), 0.0, 1.0), 1.35);
+  float dFar = length(vec3(toPix, 275.0));
+  float farFall = pow(clamp(1.0 - dFar / (lampR * 0.82), 0.0, 1.0), 1.90);
+
+  float toLampX = (uLamp.x - vWorldPos.x) / max(dist2D, 40.0);
+  float flankLit = clamp(0.68 + 0.48 * (-ribSlopeX * toLampX), 0.26, 1.24);
+
+  vec3 farLit = farAlb * ribCastShadow * deepPocket * (vec3(0.22, 0.28, 0.35) + lampOn * farFall * vec3(0.64, 0.86, 1.08));
+  vec3 nearLit = nearAlb * (vec3(0.30, 0.34, 0.38) + lampOn * nearFall * flankLit * (0.94 + 0.32 * ribCrest) * vec3(1.04, 0.99, 0.92));
+  vec3 col = mix(farLit, nearLit, ribMask);
+
+  // Gentle vertical shaping + thin soft dark contact shadows tucked inside ceiling overhang and floor ledge.
   float fromCenter = abs(vAcross - 0.5) * 2.0;
-  float vignette = mix(0.36, 1.0, smoothstep(0.0, 0.94, fromCenter * fromCenter));
-
-  // Thin soft dark contact shadows tucked just inside the ceiling overhang and floor ledge.
+  float vignette = mix(0.80, 1.0, smoothstep(0.0, 0.94, fromCenter * fromCenter));
   float dTop = vAcross * vInfo.x;
   float dBot = (1.0 - vAcross) * vInfo.x;
-  float ceilAO = mix(1.0, mix(0.14, 1.0, smoothstep(0.0, 28.0, dTop)), vInfo.y);
-  float floorAO = mix(0.16, 1.0, smoothstep(0.0, 26.0, dBot));
+  float ceilAO = mix(1.0, mix(0.16, 1.0, smoothstep(0.0, 28.0, dTop)), vInfo.y);
+  float floorAO = mix(0.18, 1.0, smoothstep(0.0, 26.0, dBot));
 
   float shade = vignette * ceilAO * floorAO;
   finalColor = vec4(col * uColor.rgb * shade, uColor.a) * edge;
+}
+`;
+
+const CAVE_SILT_VERTEX = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 aCenter;
+in vec2 aQuad;
+in vec2 aUV;
+in vec4 aMeta; // x = phase, y = depth (0.15 far .. 0.95 near), z = baseAlpha, w = speed
+
+uniform mat3 uProjectionMatrix;
+uniform mat3 uWorldTransformMatrix;
+uniform mat3 uTransformMatrix;
+uniform vec4 uParallax; // camCX, camCY, time, unused
+
+out vec2 vUV;
+out vec2 vWorldPos;
+out float vDepth;
+out float vBaseAlpha;
+
+void main() {
+  float t = uParallax.z;
+  float phase = aMeta.x;
+  float depth = aMeta.y;
+  float spd = aMeta.w;
+
+  // Subtle horizontal parallax matching depth inside the passage + slow drifting silt oscillation.
+  float parX = mix(0.20, 0.03, depth);
+  vec2 drift = vec2(
+    sin(t * spd + phase) * (8.0 + 7.0 * depth) + cos(t * spd * 0.43 + phase * 1.7) * 4.0,
+    cos(t * spd * 0.68 + phase * 1.3) * 4.2 + sin(t * spd * 0.31 + phase) * 2.0
+  );
+  vec2 center = vec2(aCenter.x + (uParallax.x - 9150.0) * parX, aCenter.y) + drift;
+  vec2 wp = center + aQuad;
+
+  vUV = aUV;
+  vWorldPos = wp;
+  vDepth = depth;
+  vBaseAlpha = aMeta.z;
+
+  vec3 pos = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(wp, 1.0);
+  gl_Position = vec4(pos.xy, 0.0, 1.0);
+}
+`;
+
+const CAVE_SILT_FRAGMENT = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUV;
+in vec2 vWorldPos;
+in float vDepth;
+in float vBaseAlpha;
+
+uniform vec4 uColor;
+uniform vec4 uLamp;    // lampX, lampY, lampPower, lampRadius
+uniform vec4 uLampDir; // dirX, dirY, coneCos, unused
+
+out vec4 finalColor;
+
+void main() {
+  float r2 = dot(vUV, vUV);
+  if (r2 >= 1.0) discard;
+  float soft = pow(1.0 - r2, 2.2);
+
+  // Fade out cleanly near both cave mouths so silt stays inside the carved passage.
+  float mouthFade = smoothstep(8490.0, 8620.0, vWorldPos.x) * (1.0 - smoothstep(9710.0, 9830.0, vWorldPos.x));
+
+  vec2 toPix = vWorldPos - uLamp.xy;
+  float dist = length(toPix);
+  float lampR = max(120.0, uLamp.w);
+  float cosA = dot(toPix / max(dist, 0.001), uLampDir.xy);
+  float cone = smoothstep(uLampDir.z - 0.14, uLampDir.z + 0.06, cosA);
+  cone = max(cone, (1.0 - smoothstep(0.0, 85.0, dist)) * 0.45);
+  float zOff = mix(240.0, 50.0, vDepth);
+  float d3 = length(vec3(toPix, zOff));
+  float fall = pow(clamp(1.0 - d3 / (lampR * 0.92), 0.0, 1.0), 1.55);
+
+  // Nearly invisible with lamp off; catches the dive light faintly with nearer silt brighter than deep silt.
+  float lit = clamp(uLamp.z, 0.0, 1.0) * cone * fall * mix(0.45, 1.25, vDepth);
+  float a = soft * vBaseAlpha * mouthFade * (0.02 + lit * 0.98) * uColor.a;
+  vec3 siltCol = mix(vec3(0.56, 0.68, 0.74), vec3(0.86, 0.86, 0.78), vDepth) * uColor.rgb;
+  finalColor = vec4(siltCol * a, a);
 }
 `;
 
@@ -821,18 +993,17 @@ void main() {
 `;
 
 /**
- * Build the recessed, cooler, desaturated limestone back-wall Mesh for the East Cliff tunnel (1 draw call),
- * using the limestone fill at ~2x scale with a soft blur, centre vignette, and dark contact shadows
- * tucked just inside the ceiling and floor edges so the carved passage reads clearly under the dive light.
+ * Build the two-layer parallax limestone back-wall Mesh for the East Cliff tunnel (1 draw call):
+ * a cooler, darker far rock layer scrolling slower at a larger scale behind a sculpted near back
+ * wall of organic limestone ribs/columns and soft recessed alcoves, with depth-differentiated
+ * dive-light falloff and dark contact shadows tucked inside the ceiling and floor edges.
  */
-export function createCaveTunnelMesh(texture: Texture): Mesh<Geometry, Shader> {
+export function createCaveTunnelMesh(texture: Texture): CaveTunnelLayer {
   const x0 = CAVE.x0 - 40;
   const x1 = 9880; // East cliff face crosses caveBottom around x ≈ 9868
   const step = 8;
   const spans = Math.ceil((x1 - x0) / step);
-  const tile = 960;
   const positions = new Float32Array((spans + 1) * 4);
-  const uvs = new Float32Array((spans + 1) * 4);
   const across = new Float32Array((spans + 1) * 2);
   const info = new Float32Array((spans + 1) * 4);
   const indices = new Uint32Array(spans * 6);
@@ -848,10 +1019,8 @@ export function createCaveTunnelMesh(texture: Texture): Mesh<Geometry, Shader> {
     // Tuck slightly under the solid ceiling/floor edges inside the rock, never poking above groundY at mouths.
     const y0 = topY - (ct > ground + 2 ? 2 : 0);
     const y1 = botY + (botY > topY + 1 ? 2 : 0);
-    const u = (x + 290) / tile;
 
     positions.set([x, y0, x, y1], i * 4);
-    uvs.set([u, (y0 + 190) / tile, u, (y1 + 190) / tile], i * 4);
     across.set([0, 1], i * 2);
     info.set([openH, hasCeil, openH, hasCeil], i * 4);
 
@@ -864,7 +1033,6 @@ export function createCaveTunnelMesh(texture: Texture): Mesh<Geometry, Shader> {
   const geometry = new Geometry({
     attributes: {
       aPosition: positions,
-      aUV: uvs,
       aAcross: across,
       aInfo: info,
     },
@@ -874,14 +1042,128 @@ export function createCaveTunnelMesh(texture: Texture): Mesh<Geometry, Shader> {
     gl: { vertex: CAVE_BACK_VERTEX, fragment: CAVE_BACK_FRAGMENT, name: 'fathomlight-cave-backwall' },
     resources: {
       uTexture: texture.source,
-      edgeUniforms: {
+      caveUniforms: {
         uEdge: { value: new Float32Array([x0, 95, x1, 85]), type: 'vec4<f32>' },
+        uParallax: { value: new Float32Array([9150, 640, 0, 0]), type: 'vec4<f32>' },
+        uLamp: { value: new Float32Array([9150, 640, 0, 980]), type: 'vec4<f32>' },
+        uLampDir: { value: new Float32Array([1, 0, 0.78, 0]), type: 'vec4<f32>' },
       },
     },
   });
+  const u = shader.resources.caveUniforms.uniforms as {
+    uParallax: Float32Array;
+    uLamp: Float32Array;
+    uLampDir: Float32Array;
+  };
   const mesh = new Mesh({ geometry, shader, label: 'biomeGroundCave:cliff' });
   mesh.once('destroyed', () => geometry.destroy(true));
-  return mesh;
+  return {
+    mesh,
+    update(st) {
+      u.uParallax[0] = st.camX;
+      u.uParallax[1] = st.camY;
+      u.uParallax[2] = st.time;
+      u.uLamp[0] = st.lampX;
+      u.uLamp[1] = st.lampY;
+      u.uLamp[2] = st.lampPower;
+      u.uLamp[3] = st.lampRadius;
+      u.uLampDir[0] = st.lampDirX;
+      u.uLampDir[1] = st.lampDirY;
+      u.uLampDir[2] = st.lampConeCos;
+    },
+  };
+}
+
+/**
+ * Build a lightweight GPU-animated Mesh of faint drifting silt motes and suspended cave sediment
+ * wisps strictly inside the East Cliff tunnel (1 draw call, zero CPU per-frame redraws).
+ */
+export function createCaveSiltMesh(): CaveTunnelLayer {
+  const rand = mulberry32(0xcafe5117);
+  const moteCount = mobileProfile ? 42 : 58;
+  const wispCount = mobileProfile ? 12 : 18;
+  const total = moteCount + wispCount;
+
+  const centers = new Float32Array(total * 4 * 2);
+  const quads = new Float32Array(total * 4 * 2);
+  const uvs = new Float32Array(total * 4 * 2);
+  const metas = new Float32Array(total * 4 * 4);
+  const indices = new Uint32Array(total * 6);
+
+  for (let i = 0; i < total; i++) {
+    const isWisp = i >= moteCount;
+    const x = 8530 + rand() * 1260;
+    const [ct, cb] = caveSpan(x);
+    const pad = isWisp ? 26 : 16;
+    const topY = Math.max(ct, gy(x)) + pad;
+    const botY = Math.max(topY + 4, cb - pad);
+    const y = topY + rand() * (botY - topY);
+
+    const depth = 0.15 + rand() * 0.8;
+    const rx = isWisp ? 20 + rand() * 20 : 1.6 + depth * 2.3 + rand() * 0.9;
+    const ry = isWisp ? 5.5 + rand() * 5.5 : rx * (0.85 + rand() * 0.3);
+    const phase = rand() * Math.PI * 2;
+    const baseAlpha = isWisp ? 0.14 + rand() * 0.09 : 0.30 + depth * 0.28;
+    const speed = isWisp ? 0.14 + rand() * 0.1 : 0.22 + rand() * 0.24;
+
+    const v0 = i * 4;
+    const corners: [number, number, number, number][] = [
+      [-rx, -ry, -1, -1],
+      [rx, -ry, 1, -1],
+      [rx, ry, 1, 1],
+      [-rx, ry, -1, 1],
+    ];
+    for (let k = 0; k < 4; k++) {
+      const vi = v0 + k;
+      centers.set([x, y], vi * 2);
+      quads.set([corners[k][0], corners[k][1]], vi * 2);
+      uvs.set([corners[k][2], corners[k][3]], vi * 2);
+      metas.set([phase, depth, baseAlpha, speed], vi * 4);
+    }
+    indices.set([v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3], i * 6);
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aCenter: centers,
+      aQuad: quads,
+      aUV: uvs,
+      aMeta: metas,
+    },
+    indexBuffer: indices,
+  });
+  const shader = Shader.from({
+    gl: { vertex: CAVE_SILT_VERTEX, fragment: CAVE_SILT_FRAGMENT, name: 'fathomlight-cave-silt' },
+    resources: {
+      siltUniforms: {
+        uParallax: { value: new Float32Array([9150, 640, 0, 0]), type: 'vec4<f32>' },
+        uLamp: { value: new Float32Array([9150, 640, 0, 980]), type: 'vec4<f32>' },
+        uLampDir: { value: new Float32Array([1, 0, 0.78, 0]), type: 'vec4<f32>' },
+      },
+    },
+  });
+  const u = shader.resources.siltUniforms.uniforms as {
+    uParallax: Float32Array;
+    uLamp: Float32Array;
+    uLampDir: Float32Array;
+  };
+  const mesh = new Mesh({ geometry, shader, label: 'biomeGroundCaveSilt:cliff' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return {
+    mesh,
+    update(st) {
+      u.uParallax[0] = st.camX;
+      u.uParallax[1] = st.camY;
+      u.uParallax[2] = st.time;
+      u.uLamp[0] = st.lampX;
+      u.uLamp[1] = st.lampY;
+      u.uLamp[2] = st.lampPower;
+      u.uLamp[3] = st.lampRadius;
+      u.uLampDir[0] = st.lampDirX;
+      u.uLampDir[1] = st.lampDirY;
+      u.uLampDir[2] = st.lampConeCos;
+    },
+  };
 }
 
 /**
@@ -1239,6 +1521,242 @@ export function createSanctumApproachStrip(texture: Texture): Mesh<Geometry, Sha
   return mesh;
 }
 
+/**
+ * Weathered silt-veined basalt subsurface fill beneath the Fulmar debris field (P12y, 1 draw call).
+ * Spans x = 30640..32280 over the dark trench basalt fill, fading seamlessly into the trench drop
+ * to the west and into the Sanctum approach rock to the east, darkening cleanly with depth.
+ */
+export function createFulmarSiltFill(texture: Texture): Mesh<Geometry, Shader> {
+  const x0 = 30640;
+  const x1 = 32280;
+  const step = 12;
+  const spans = Math.ceil((x1 - x0) / step);
+  const tile = 512;
+  const rows = 4;
+  const botY = WORLD_H + 300;
+  const positions = new Float32Array((spans + 1) * rows * 2);
+  const uvs = new Float32Array((spans + 1) * rows * 2);
+  const alphas = new Float32Array((spans + 1) * rows);
+  const shades = new Float32Array((spans + 1) * rows);
+  const indices = new Uint32Array(spans * (rows - 1) * 6);
+
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const topY = gy(x) + 8;
+    const y1 = Math.min(botY, topY + 115);
+    const y2 = Math.min(botY, topY + 340);
+    const u = x / tile;
+    const vi = i * rows;
+    positions.set([x, topY, x, y1, x, y2, x, botY], vi * 2);
+    uvs.set([u, topY / tile, u, y1 / tile, u, y2 / tile, u, botY / tile], vi * 2);
+    alphas.set([1, 1, 0.85, 0], vi);
+    shades.set([0.74, 0.46, 0.28, 0.20], vi);
+    if (i < spans) {
+      let ptr = i * (rows - 1) * 6;
+      for (let r = 0; r < rows - 1; r++) {
+        const a = vi + r;
+        const b = vi + rows + r;
+        indices[ptr++] = a;
+        indices[ptr++] = b;
+        indices[ptr++] = a + 1;
+        indices[ptr++] = b;
+        indices[ptr++] = b + 1;
+        indices[ptr++] = a + 1;
+      }
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aUV: uvs,
+      aAlpha: alphas,
+      aShade: shades,
+    },
+    indexBuffer: indices,
+  });
+  const shader = createEdgeFadeShader(texture, x0, 240, x1, 240);
+  const mesh = new Mesh({ geometry, shader, label: 'fulmarSiltFill' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/**
+ * Pale abyssal silt ground strip across the Fulmar debris field (P12y, 1 draw call).
+ * Drapes along groundY(x) across x = 30640..32260, fading seamlessly from dark trench basalt on
+ * the west (30640..30880) and handing off cleanly beneath P12w's Sanctum approach strip on the east
+ * (31720..32260) so the pale floor reads continuously without disturbing Sanctum overgrowth.
+ */
+export function createFulmarSiltStrip(texture: Texture): Mesh<Geometry, Shader> {
+  const x0 = 30640;
+  const x1 = 32260;
+  const step = 8;
+  const spans = Math.ceil((x1 - x0) / step);
+  const tileWidth = 920;
+  const stripAbove = 14;
+  const stripDepth = 104;
+
+  const positions = new Float32Array((spans + 1) * 4);
+  const uvs = new Float32Array((spans + 1) * 4);
+  const alphas = new Float32Array((spans + 1) * 2);
+  const shades = new Float32Array((spans + 1) * 2);
+  const indices = new Uint32Array(spans * 6);
+
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const y = gy(x);
+    const u = (x - x0) / tileWidth;
+    const stationNear = smooth((x - 30900) / 260) * (1 - smooth((x - 32000) / 220));
+    const sTop = 0.92 + 0.08 * stationNear;
+    const sBot = 0.66 + 0.06 * stationNear;
+    positions.set([x, y - stripAbove, x, y + stripDepth], i * 4);
+    uvs.set([u, 0, u, 1], i * 4);
+    alphas.set([1, 1], i * 2);
+    shades.set([sTop, sBot], i * 2);
+    if (i < spans) {
+      const top = i * 2;
+      indices.set([top, top + 2, top + 1, top + 2, top + 3, top + 1], i * 6);
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aUV: uvs,
+      aAlpha: alphas,
+      aShade: shades,
+    },
+    indexBuffer: indices,
+  });
+  const shader = createEdgeFadeShader(texture, x0, 240, x1, 260);
+  const mesh = new Mesh({ geometry, shader, label: 'fulmarSiltStrip' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/** Visual-only pale silt bank gently rising against Fulmar's lower plinth (groundY unchanged). */
+function fulmarBankY(x: number): number {
+  const env = smooth((x - 31295) / 60) * (1 - smooth((x - 31870) / 60));
+  if (env <= 0) return gy(x);
+  const drift =
+    3.0 +
+    Math.exp(-(((x - 31436) / 75) ** 2)) * 5.0 +
+    Math.exp(-(((x - 31761) / 75) ** 2)) * 5.0 +
+    Math.sin(x * 0.021) * 2.2;
+  return gy(x) - drift * env;
+}
+
+/**
+ * Grounded dark contact shadow under the Fulmar's base plinth, two heavy support pylons,
+ * and overhanging east listening dish (P12y, 1 draw call). Purely visual.
+ */
+export function createFulmarContactShadow(): Mesh<Geometry, Shader> {
+  const x0 = FULMAR.x0 + 30; // 31280
+  const x1 = FULMAR.x1 - 25; // 32135
+  const step = 10;
+  const spans = Math.ceil((x1 - x0) / step);
+  const rows = 3;
+  const positions = new Float32Array((spans + 1) * rows * 2);
+  const alphas = new Float32Array((spans + 1) * rows);
+  const indices = new Uint32Array(spans * (rows - 1) * 6);
+  const floorBase = TRENCH_Y.floor + 4;
+
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const by = Math.min(fulmarBankY(x), floorBase);
+    // Main plinth contact shadow (31315..31905) + deeper AO lobes at west/east pylons (31436, 31761)
+    // + softer cast shadow pool under the overhanging east listening dish (31905..32120).
+    const plinthMask = smooth((x - 31290) / 48) * (1 - smooth((x - 31880) / 50));
+    const pylonW = Math.exp(-(((x - 31436) / 56) ** 2));
+    const pylonE = Math.exp(-(((x - 31761) / 56) ** 2));
+    const dishMask = smooth((x - 31885) / 55) * (1 - smooth((x - 32070) / 65));
+    const peakAlpha = Math.min(0.88, plinthMask * 0.68 + (pylonW + pylonE) * 0.24 + dishMask * 0.36);
+    const spreadUp = 28 + (pylonW + pylonE) * 14 + dishMask * 8;
+    const spreadDown = 18 + dishMask * 8;
+    const vi = i * rows;
+    positions.set([x, by - spreadUp, x, by + 2, x, by + spreadDown], vi * 2);
+    alphas.set([0, peakAlpha, 0], vi);
+    if (i < spans) {
+      let ptr = i * (rows - 1) * 6;
+      for (let r = 0; r < rows - 1; r++) {
+        const a = vi + r;
+        const b = vi + rows + r;
+        indices[ptr++] = a;
+        indices[ptr++] = b;
+        indices[ptr++] = a + 1;
+        indices[ptr++] = b;
+        indices[ptr++] = b + 1;
+        indices[ptr++] = a + 1;
+      }
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aAlpha: alphas,
+    },
+    indexBuffer: indices,
+  });
+  const shader = Shader.from({
+    gl: { vertex: CONTACT_SHADOW_VERTEX, fragment: CONTACT_SHADOW_FRAGMENT, name: 'fathomlight-fulmar-shadow' },
+    resources: {},
+  });
+  const mesh = new Mesh({ geometry, shader, label: 'fulmarContactShadow' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
+/**
+ * Low foreground pale-silt lip banked gently in front of the Fulmar plinth base (P12y, 1 draw call).
+ * Shares `fulmarSiltStrip`'s UV phase so the station sits rooted in sediment with zero flat seam.
+ */
+export function createFulmarSiltLip(texture: Texture): Mesh<Geometry, Shader> {
+  const x0 = 31275;
+  const x1 = 31940;
+  const step = 8;
+  const spans = Math.ceil((x1 - x0) / step);
+  const tileWidth = 920;
+  const stripAbove = 12;
+  const stripDepth = 46;
+
+  const positions = new Float32Array((spans + 1) * 4);
+  const uvs = new Float32Array((spans + 1) * 4);
+  const alphas = new Float32Array((spans + 1) * 2);
+  const shades = new Float32Array((spans + 1) * 2);
+  const indices = new Uint32Array(spans * 6);
+
+  for (let i = 0; i <= spans; i++) {
+    const x = Math.min(x1, x0 + i * step);
+    const by = fulmarBankY(x);
+    const u = (x - 30640) / tileWidth;
+    const hullMask = smooth((x - 31320) / 55) * (1 - smooth((x - 31870) / 55));
+    positions.set([x, by - stripAbove, x, by + stripDepth], i * 4);
+    // Sample upper pale silt band (v = 0..0.44) and feather cleanly at the bottom into the strip behind.
+    uvs.set([u, 0, u, 0.44], i * 4);
+    alphas.set([0.96, 0], i * 2);
+    shades.set([0.72 - 0.08 * hullMask, 0.56 - 0.06 * hullMask], i * 2);
+    if (i < spans) {
+      const top = i * 2;
+      indices.set([top, top + 2, top + 1, top + 2, top + 3, top + 1], i * 6);
+    }
+  }
+
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: positions,
+      aUV: uvs,
+      aAlpha: alphas,
+      aShade: shades,
+    },
+    indexBuffer: indices,
+  });
+  const shader = createEdgeFadeShader(texture, x0, 52, x1, 52);
+  const mesh = new Mesh({ geometry, shader, label: 'fulmarSiltLip' });
+  mesh.once('destroyed', () => geometry.destroy(true));
+  return mesh;
+}
+
 /** Load a standalone Texture bypassing Assets.cache so unload/reload lifecycle stays deterministic. */
 async function fetchTexture(
   url: string,
@@ -1360,10 +1878,16 @@ export class BiomeGroundLoader {
     const ex = spec.extras;
     const approachInfo = ex ? (mobileProfile ? ex.approachStripMobile : ex.approachStripDesktop) : null;
     const overgrowthInfo = ex ? (mobileProfile ? ex.overgrowthMobile : ex.overgrowthDesktop) : null;
+    const fulmarStripInfo = ex ? (mobileProfile ? ex.fulmarSiltStripMobile : ex.fulmarSiltStripDesktop) : null;
+    const fulmarFillInfo = ex ? (mobileProfile ? ex.fulmarSiltFillMobile : ex.fulmarSiltFillDesktop) : null;
+    const fulmarDebrisInfo = ex ? (mobileProfile ? ex.fulmarDebrisMobile : ex.fulmarDebrisDesktop) : null;
     const approachUrl = approachInfo ? files[approachInfo.file] : undefined;
     const overgrowthUrl = overgrowthInfo ? files[overgrowthInfo.file] : undefined;
+    const fulmarStripUrl = fulmarStripInfo ? files[fulmarStripInfo.file] : undefined;
+    const fulmarFillUrl = fulmarFillInfo ? files[fulmarFillInfo.file] : undefined;
+    const fulmarDebrisUrl = fulmarDebrisInfo ? files[fulmarDebrisInfo.file] : undefined;
 
-    const key = `${stripInfo.file}|${fillInfo.file}|${approachInfo?.file ?? ''}|${overgrowthInfo?.file ?? ''}`;
+    const key = `${stripInfo.file}|${fillInfo.file}|${approachInfo?.file ?? ''}|${overgrowthInfo?.file ?? ''}|${fulmarStripInfo?.file ?? ''}|${fulmarFillInfo?.file ?? ''}|${fulmarDebrisInfo?.file ?? ''}`;
     let slot = this.shared.get(key);
     if (!slot) {
       slot = { textures: null, promise: null, refs: 0 };
@@ -1393,18 +1917,30 @@ export class BiomeGroundLoader {
         overgrowthInfo && overgrowthUrl
           ? fetchTexture(overgrowthUrl, overgrowthInfo.width, overgrowthInfo.height, { repeatU: false, repeatV: false, mipmaps: useMips })
           : Promise.resolve(undefined),
+        fulmarStripInfo && fulmarStripUrl
+          ? fetchTexture(fulmarStripUrl, fulmarStripInfo.width, fulmarStripInfo.height, { repeatU: true, repeatV: false, mipmaps: useMips })
+          : Promise.resolve(undefined),
+        fulmarFillInfo && fulmarFillUrl
+          ? fetchTexture(fulmarFillUrl, fulmarFillInfo.size, fulmarFillInfo.size, { repeatU: true, repeatV: true, mipmaps: useMips })
+          : Promise.resolve(undefined),
+        fulmarDebrisInfo && fulmarDebrisUrl
+          ? fetchTexture(fulmarDebrisUrl, fulmarDebrisInfo.width, fulmarDebrisInfo.height, { repeatU: false, repeatV: false, mipmaps: useMips })
+          : Promise.resolve(undefined),
       ];
       promise = Promise.all(loads)
-        .then(([strip, fill, approachStrip, overgrowthAtlas]) => {
+        .then(([strip, fill, approachStrip, overgrowthAtlas, fulmarSiltStrip, fulmarSiltFill, fulmarDebrisAtlas]) => {
           s.promise = null;
           if (this.destroyed || !strip || !fill) {
             strip?.destroy(true);
             fill?.destroy(true);
             approachStrip?.destroy(true);
             overgrowthAtlas?.destroy(true);
+            fulmarSiltStrip?.destroy(true);
+            fulmarSiltFill?.destroy(true);
+            fulmarDebrisAtlas?.destroy(true);
             throw new Error('loader destroyed');
           }
-          s.textures = { strip, fill, approachStrip, overgrowthAtlas };
+          s.textures = { strip, fill, approachStrip, overgrowthAtlas, fulmarSiltStrip, fulmarSiltFill, fulmarDebrisAtlas };
           return s.textures;
         })
         .catch((err) => {
@@ -1448,6 +1984,9 @@ export class BiomeGroundLoader {
           slot.textures.fill.destroy(true);
           slot.textures.approachStrip?.destroy(true);
           slot.textures.overgrowthAtlas?.destroy(true);
+          slot.textures.fulmarSiltStrip?.destroy(true);
+          slot.textures.fulmarSiltFill?.destroy(true);
+          slot.textures.fulmarDebrisAtlas?.destroy(true);
           slot.textures = null;
           this.shared.delete(key);
         }
@@ -1464,6 +2003,9 @@ export class BiomeGroundLoader {
         slot.textures.fill.destroy(true);
         slot.textures.approachStrip?.destroy(true);
         slot.textures.overgrowthAtlas?.destroy(true);
+        slot.textures.fulmarSiltStrip?.destroy(true);
+        slot.textures.fulmarSiltFill?.destroy(true);
+        slot.textures.fulmarDebrisAtlas?.destroy(true);
         slot.textures = null;
       }
     }
