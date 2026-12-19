@@ -503,7 +503,9 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     ],
   },
 };
-export const PIECE_ORDER: PieceKind[] = ['dome', 'bedroom', 'corridor', 'turbine', 'storage', 'gtank', 'filter', 'feeder', 'press', 'dock', 'lab', 'workshop', 'sorter', 'recomp', 'crane', 'farm', 'revive', 'signal', 'thermal', 'lantern', 'works', 'shaft', 'junction', 'bracket'];
+export const PIECE_ORDER: PieceKind[] = ['dome', 'bedroom', 'corridor', 'turbine', 'storage', 'gtank', 'filter', 'feeder', 'press', 'dock', 'lab', 'workshop', 'sorter', 'crane', 'farm', 'revive', 'signal', 'thermal', 'lantern', 'works', 'shaft', 'junction', 'bracket'];
+/** Cut (Dec 19, 2026): its card shows only in a save that decoded it. Built ones keep working. */
+export const RETIRED_PIECES: PieceKind[] = ['recomp'];
 /** Each sorting pod's bay for every material. */
 export const SORT_BAY = 12;
 

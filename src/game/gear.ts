@@ -84,9 +84,9 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     id: 'welder',
     name: 'DR-2 welder blueprint',
     text: 'Reads the KD WELD control chip from the kelp caves: a hotter, steadier torch head for the build drone.',
-    // Pacing (Nov 27, 2026): decodes once you have seen the wreck shelf, where the dock and KS-1 (the big builds) come next.
+    // Pacing (Dec 19, 2026): decodes as soon as the chip is home, so the Kelp Forest pays out before the crowded Wreck Shelf.
     finds: ['weldchip'],
-    scans: ['wshelf'],
+    scans: [],
     seconds: 70,
   },
   tow: {
@@ -340,7 +340,17 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   },
 };
 // (Milestone 11: the Choir lantern is given at first contact, never decoded in a Lab, so it isn't in RESEARCH_ORDER.)
-export const RESEARCH_ORDER: BlueprintId[] = ['light', 'satchel', 'sorter', 'relay', 'welder', 'flare', 'visor', 'dash', 'cutter', 'recomp', 'crane', 'sonar', 'thermal', 'dart', 'rivet', 'rivet2', 'booster', 'ballast', 'tractor', 'sdome', 'habitat', 'psuit', 'revive', 'plating', 'psuit2', 'cowl', 'drill', 'signal', 'resonator'];
+export const RESEARCH_ORDER: BlueprintId[] = ['light', 'sorter', 'relay', 'welder', 'cutter', 'crane', 'sonar', 'thermal', 'rivet', 'booster', 'psuit', 'revive', 'plating', 'psuit2', 'drill', 'signal', 'resonator'];
+/**
+ * Fewer Lab unlocks (Colin, Dec 19, 2026). No new Lab offers these: the first six are earned
+ * elsewhere (trustgear.ts, the Hull Keeper, Linnea's first wish on Europa) and the rest are cut.
+ * Their definitions stay so a save that decoded, queued or was decoding one keeps it.
+ */
+export const RETIRED_RESEARCH: BlueprintId[] = ['satchel', 'dash', 'visor', 'cowl', 'rivet2', 'flare', 'recomp', 'dart', 'ballast', 'tractor', 'sdome', 'habitat'];
+/** What a Lab lists for this save: the current blueprints, plus any retired one already decoded or under way. */
+export function labList(save: SaveData): BlueprintId[] {
+  return [...RESEARCH_ORDER, ...RETIRED_RESEARCH.filter((id) => save.blueprints.includes(id) || !!save.labQueue?.includes(id) || jobRunning(save, `research:${id}`))];
+}
 /** Blueprints that unlock a base piece (build card) instead of Workshop gear. */
 export const PIECE_BLUEPRINTS: Partial<Record<BlueprintId, string>> = { sorter: 'sorter', recomp: 'recomp', crane: 'crane', revive: 'revive', signal: 'signal', thermal: 'thermal', lantern: 'lantern', works: 'works' };
 /** Milestone 10: blueprints that are fitted elsewhere (the dock) or built later, not in the Workshop. */
@@ -479,7 +489,7 @@ export const GEAR: Record<GearId, GearDef> = {
     id: 'flare',
     name: 'Flare launcher',
     code: 'FX-1',
-    job: 'A tube on the wrist. Press Flare (Z, the flame button, or LT on a gamepad) to fire a flare ahead: it lands and burns for 90 s, lighting dark water. Each flare uses 1 quartz.',
+    job: 'A tube on the wrist. Press Flare (Z, the flame button, or LT on a gamepad) to fire a flare ahead: it lands and burns for 90 s, lighting dark water. Free on Europa; on Earth each flare uses 1 quartz.',
     blueprint: 'flare',
     cost: { quartz: 4, copper: 2, moss: 2 },
     seconds: 50,
@@ -556,7 +566,12 @@ export function gearBlocker(save: SaveData, id: GearId): string | null {
     return `It can only be tuned to the Choir's song once the Signal array has decoded all four fragments (${save.signals.decoded.length} of 4 so far).`;
   return null;
 }
-export const GEAR_ORDER: GearId[] = ['light', 'satchel', 'cutter', 'boots', 'tow', 'welder', 'relay', 'flare', 'visor', 'dash', 'sonar', 'dart', 'rivet', 'rivet2', 'psuit', 'psuit2', 'cowl', 'resonator'];
+/** All the gear a save can still come to own, built in a Workshop or earned. */
+export const GEAR_ORDER: GearId[] = ['light', 'satchel', 'cutter', 'boots', 'tow', 'welder', 'relay', 'flare', 'visor', 'dash', 'sonar', 'rivet', 'rivet2', 'psuit', 'psuit2', 'cowl', 'resonator'];
+/** What a Workshop lists for this save: the stun dart was cut, but a save that decoded it can still build it. */
+export function shopList(save: SaveData): GearId[] {
+  return save.blueprints.includes('dart') || save.gear.includes('dart') ? [...GEAR_ORDER, 'dart'] : GEAR_ORDER;
+}
 /** Gear that is a kit you can build again and again (it isn't kept in save.gear). */
 export const KIT_GEAR: GearId[] = ['relay'];
 
@@ -583,6 +598,19 @@ export const DIVE_LIGHT = { radius: 980, intensity: 2.1, coneCos: 0.78 };
 
 export function hasGear(save: SaveData, g: GearId): boolean {
   return save.gear.includes(g);
+}
+
+/**
+ * The Hull Keeper's auto-core is the RD-2's drum: beating it upgrades the Rivet driver on the spot
+ * (Dec 19, 2026), with nothing to decode or build. Also run on load for saves that beat it before:
+ * one carrying the core, or decoding it, gets the carbine; a paid Workshop job finishes by itself.
+ */
+export function awardKeeperGear(save: SaveData): boolean {
+  save.finds = save.finds.filter((f) => f !== 'keepercore');
+  for (const [k, j] of Object.entries(save.jobs)) if (j.id === 'research:rivet2') delete save.jobs[k];
+  if (hasGear(save, 'rivet2') || jobRunning(save, 'build:rivet2')) return false;
+  save.gear.push('rivet2');
+  return true;
 }
 
 /** What still stops a research job from starting, or null. */
@@ -634,7 +662,7 @@ export function queueAllResearch(save: SaveData): BlueprintId[] {
 /** Drop queued blueprints that are decoded, running, or can no longer start. */
 function tidyQueue(save: SaveData): void {
   if (!save.labQueue) return;
-  save.labQueue = save.labQueue.filter((id) => RESEARCH[id] && !save.blueprints.includes(id) && !jobRunning(save, `research:${id}`) && !researchBlocker(save, RESEARCH[id]));
+  save.labQueue = save.labQueue.filter((id) => RESEARCH[id] && !save.blueprints.includes(id) && !save.gear.includes(id as GearId) && !jobRunning(save, `research:${id}`) && !researchBlocker(save, RESEARCH[id]));
   if (!save.labQueue.length) delete save.labQueue;
 }
 
@@ -653,7 +681,7 @@ function payGear(save: SaveData, cost: Partial<Record<MaterialId, number>>): boo
 
 /** Gear a Workshop could build: its blueprint is decoded, it isn't owned (kits excepted), nothing blocks it, and no Workshop is on it. */
 export function buildableNow(save: SaveData): GearId[] {
-  return GEAR_ORDER.filter((id) => {
+  return shopList(save).filter((id) => {
     const g = GEAR[id];
     if (KIT_GEAR.includes(id)) return false;
     if (save.gear.includes(id) || !save.blueprints.includes(g.blueprint)) return false;

@@ -1,7 +1,7 @@
 import { BaseLayout, isDone, pieceCode, Placed } from '../game/base';
 import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MaterialId, SaveData } from '../game/state';
-import { isRestoration, buildableNow, decodableNow, FINDS, GEAR, GEAR_ORDER, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, queueAllGear, queueAllResearch, RESEARCH, RESEARCH_ORDER, researchBlocker, startQueuedGear, startResearch } from '../game/gear';
+import { isRestoration, buildableNow, decodableNow, FINDS, GEAR, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, labList, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, queueAllGear, queueAllResearch, RESEARCH, researchBlocker, shopList, startQueuedGear, startResearch } from '../game/gear';
 import { payCost } from '../game/creatures';
 import { haveFor, missingText } from '../game/sub';
 import { entry } from '../game/scanner';
@@ -246,7 +246,7 @@ export class StationMode {
       if (lab) {
         const finds = save.finds.filter((f) => f !== 'nurserylog').map((f) => `<div class="mod"><div><b>${FINDS[f].name}</b><small>${FINDS[f].text}</small></div></div>`).join('');
         body += `<h3>Data finds carried</h3>${finds || '<p>None. Look for recorders, logs and samples out on the reef: the scanner log hints where.</p>'}`;
-        const rows = RESEARCH_ORDER.map((id) => {
+        const rows = labList(save).map((id) => {
           const r = RESEARCH[id];
           if (save.blueprints.includes(id))
             return `<div class="mod"><div><b>${r.name}</b><small>${PIECE_BLUEPRINTS[id] ? 'Decoded: its build card is in build mode now.' : (OTHER_BLUEPRINTS[id] ?? 'Decoded. Build it in a Workshop.')}</small></div></div>`;
@@ -273,7 +273,7 @@ export class StationMode {
         const clearBtn = queued ? `<button type="button" class="act" data-act="clear-queue">Clear the queue <small>${queued}</small></button>` : '';
         body += `<h3>Blueprints</h3>${allBtn || clearBtn ? `<div class="lab-queue">${allBtn}${clearBtn}</div>` : ''}${rows}<p>More blueprints wait out in the deeper zones.</p>`;
       } else {
-        const rows = GEAR_ORDER.map((id) => {
+        const rows = shopList(save).map((id) => {
           const g = GEAR[id];
           if (save.gear.includes(id)) return `<div class="mod"><div><b>${g.name} ${g.code}</b><small>Built and in use. ${g.job}</small></div></div>`;
           if (!save.blueprints.includes(g.blueprint) && id !== 'light') return '';

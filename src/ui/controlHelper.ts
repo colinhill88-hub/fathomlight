@@ -135,8 +135,9 @@ export function helperRows(c: HelperContext): HelperRow[] {
       if (!c.scan) add({ id: 'scan', keys: ['scan'], label: c.sonar ? 'Scan · Sonar' : 'Scan', hold: false });
       add({ id: 'lamp', keys: ['lamp'], label: 'Lamp' });
       // Dynamic upgrade dashboard slots: illuminate once unlocked/built, subtly recessed while locked.
-      add({ id: 'flare', keys: ['flare'], label: 'Flare', locked: !c.flare });
-      add({ id: 'dart', keys: ['dart'], label: 'Stun dart', locked: !c.dart });
+      // Flares come from Europa and the dart is cut, so neither shows an empty slot on Earth.
+      if (c.flare) add({ id: 'flare', keys: ['flare'], label: 'Flare' });
+      if (c.dart) add({ id: 'dart', keys: ['dart'], label: 'Stun dart' });
       add({ id: 'boots', keys: ['boots'], label: 'Mag-boots', locked: c.boots !== 'own' && c.boots !== 'offer' });
       if (c.sing) add({ id: 'sing', keys: ['sing'], label: 'Resonator' });
       if (c.haul) add({ id: 'haul', keys: ['haul'], label: 'Send KD-1 home' });

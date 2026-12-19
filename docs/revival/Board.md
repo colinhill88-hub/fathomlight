@@ -14,7 +14,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P13k](#p13k-early-game-clarity-air-and-bag) | Early-game clarity (drone, goals, quartz and dive-light hints, scan target), starting air 90 s, bag recovery cap | Sonnet | Accepted |
 | [P13j](#p13j-the-four-p13h-fixes) | Load queue (one upload a frame), shared corridor/junction texture, old-tank message, stale build hint | Sonnet | Accepted |
 | Race-A through Race-D | Recover boots on the plateau, walk the Race through two sheltered stretches, raise the vane, then recover the interior grapple in the trawler. Both repairs use the Workshop. | Codex | Integrated (f0ba8bf) |
-| Kelp Forest pacing | Review the cluster of blueprint unlocks on first arrival. Map discovery → Lab decoding → Workshop crafting, then stagger rewards between dives. Preserve required traversal gear and existing saves. Check fresh-save timing and backtracking. | Open | Planned |
+| Unlock trim (was Kelp Forest pacing) | 23 optional Lab unlocks become 17, 11 of them from the Lab. Five cut, the tractor beam joins the grabber arm, four pieces of gear are earned from creature trust, the Hull Keeper gives the RD-2 and the flare launcher moves to Europa. Older saves keep what they had. How soon trust arrives still needs Colin's playtest. | Opus | Integrated |
 | Swim-D | Near-bed wash, particles, kelp and ambient schools | Codex | Accepted by Colin |
 | Swim-C | Continuous 3D turns, propulsion poses and swim audio | Codex | Accepted by Colin |
 | Swim-B | Kestrel fin wake, boost wash and directional refraction | Codex | Accepted by Colin |

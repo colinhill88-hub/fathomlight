@@ -53,8 +53,8 @@ export interface PetrelStage {
 }
 
 /** One trusted teacher per stage is enough. Old bonded residents qualify too. */
-export function mentorFor(save: SaveData, stage: PetrelStage): string | undefined {
-  for (const { species } of stage.keys) {
+export function mentorFor(save: SaveData, of: PetrelStage | SpeciesId): string | undefined {
+  for (const species of typeof of === 'string' ? [of] : of.keys.map(k => k.species)) {
     const name = save.petrelMentors?.[species];
     if (name) return name;
     const resident = save.creatures.find(c => c.species === species && (c.bond ?? 0) >= TRUSTED_BOND);

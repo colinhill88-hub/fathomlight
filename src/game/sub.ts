@@ -61,7 +61,7 @@ export const MODULES: Record<SubModule, ModuleDef> = {
     id: 'grabber',
     name: 'Grabber arm',
     code: 'GA-S',
-    job: 'A folding claw under the bow. Hold Collect next to materials or young creatures to take them without climbing out.',
+    job: 'A folding claw under the bow. Drive slowly past loose materials and it gathers them by itself. Hold Collect next to a young creature to take it without climbing out.',
     cost: { plate: 3, copper: 2, scrap: 1 },
   },
   // ---- After milestone 12 ----
@@ -114,7 +114,13 @@ export const MODULES: Record<SubModule, ModuleDef> = {
     blueprint: 'drill',
   },
 };
-export const MODULE_ORDER: SubModule[] = ['cargo', 'lights', 'grabber', 'booster', 'ballast', 'tractor', 'sdome', 'habitat', 'drill'];
+export const MODULE_ORDER: SubModule[] = ['cargo', 'lights', 'grabber', 'booster', 'drill'];
+/** Cut, or folded into the grabber arm (Dec 19, 2026): not offered to new saves, kept by those that have them. */
+export const RETIRED_MODULES: SubModule[] = ['ballast', 'tractor', 'sdome', 'habitat'];
+/** The modules this save sees: the current ones, plus any retired one it decoded or fitted. */
+export function moduleList(save: SaveData): SubModule[] {
+  return [...MODULE_ORDER, ...RETIRED_MODULES.filter((m) => save.sub?.modules.includes(m) || moduleKnown(save, m))];
+}
 /** Is this module's blueprint decoded (or does it need none)? */
 export function moduleKnown(save: SaveData, m: SubModule): boolean {
   const b = MODULES[m].blueprint;

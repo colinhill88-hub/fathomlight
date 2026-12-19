@@ -1,6 +1,6 @@
 import { BRINE_POOLS, CAVE_AIR, CAVERNS, PLUMES, ceilY, DEAD_VENTS, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE, SEALS, type SealId } from '../world/europaTerrain';
 import { petrelComplete } from './petrel';
-import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, RAY_PACK_KG, type MaterialId, type SaveData } from './state';
+import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, RAY_PACK_KG, type GearId, type MaterialId, type SaveData } from './state';
 
 /**
  * Beyond Earth (Nov 27, 2026): Europa's rules. No drawing here.
@@ -706,10 +706,12 @@ export interface EuropaRequest {
   text: string;
   met: (save: SaveData) => boolean;
   reward: Partial<Record<EuropaMat, number>>;
+  /** Gear that comes with it. */
+  gear?: GearId;
 }
 const tankCs = (save: SaveData) => save.europa?.coldTank?.creatures ?? [];
 export const EUROPA_REQUESTS: EuropaRequest[] = [
-  { id: 'moths', text: 'Two grown rime moths in the cold tank. I want to see them flutter together.', met: (s) => tankCs(s).filter((c) => c.species === 'moth' && c.grown).length >= 2, reward: { frond: 3, brine: 2 } },
+  { id: 'moths', text: 'Two grown rime moths in the cold tank. I want to see them flutter together.', met: (s) => tankCs(s).filter((c) => c.species === 'moth' && c.grown).length >= 2, reward: { frond: 3, brine: 2 }, gear: 'flare' },
   { id: 'trio', text: 'A grown glasshorn and a grown lantern krill in the tank, at the same time.', met: (s) => tankCs(s).some((c) => c.species === 'glasshorn' && c.grown) && tankCs(s).some((c) => c.species === 'krill' && c.grown), reward: { rime: 3, brine: 2 } },
   { id: 'frost', text: 'A frost-blue one. Bred in the tank: the colour comes from the parents.', met: (s) => tankCs(s).some((c) => c.trait === 'frost'), reward: { rime: 4, frond: 2 } },
   { id: 'green', text: 'A sea-green one, like the leads under Jupiter.', met: (s) => tankCs(s).some((c) => c.trait === 'green'), reward: { brine: 4, frond: 3 } },
@@ -729,7 +731,13 @@ export function claimRequest(save: SaveData): Partial<Record<EuropaMat, number>>
   const e = europaOf(save);
   for (const [k, n] of Object.entries(r.reward) as [EuropaMat, number][]) e.stores[k] += n;
   e.requestsDone = (e.requestsDone ?? 0) + 1;
+  grantWishGear(save);
   return r.reward;
+}
+/** Gear from the wishes already met. Also run on load, for saves that met one before it gave gear. */
+export function grantWishGear(save: SaveData): void {
+  for (const r of EUROPA_REQUESTS.slice(0, save.europa?.requestsDone ?? 0))
+    if (r.gear && !save.gear.includes(r.gear)) save.gear.push(r.gear);
 }
 
 /** Fuel for one trip home, before and after the Brine still. */

@@ -92,8 +92,9 @@ function reach(level, start) {
  * Full connected layouts below cover placement, terrain and walking from home.
  */
 function checkPortPairs(base, buildBaseLevel) {
-  const { PIECE_ORDER, PIECES, BaseLayout, collarsOf, collarPoint, isTankKind } = base;
-  const variants = PIECE_ORDER.flatMap(kind => PIECES[kind].shapes.map((_, rot) => ({ kind, rot, gx: 0, gy: 0 })));
+  const { PIECE_ORDER, RETIRED_PIECES, PIECES, BaseLayout, collarsOf, collarPoint, isTankKind } = base;
+  // Retired pieces are checked too: older saves still stand on them.
+  const variants = [...PIECE_ORDER, ...RETIRED_PIECES].flatMap(kind => PIECES[kind].shapes.map((_, rot) => ({ kind, rot, gx: 0, gy: 0 })));
   let doors = 0, ladders = 0;
   const covered = new Set();
   for (const a of variants) for (const b of variants) {
@@ -192,7 +193,7 @@ export async function runBaseConnectionChecks(server) {
       assert.ok(ok, `${name}: ${r.kind} ${r.piece.id} cannot be reached on foot from the dome`);
     }
   }
-  for (const kind of base.PIECE_ORDER) {
+  for (const kind of [...base.PIECE_ORDER, ...base.RETIRED_PIECES]) {
     for (const rot of base.PIECES[kind].shapes.keys())
       assert.ok(catalog.has(kind + '/' + rot), 'Missing catalog layout for ' + kind + '/' + rot);
   }

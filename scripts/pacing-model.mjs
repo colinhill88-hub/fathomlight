@@ -53,12 +53,13 @@ try {
     research('light'), { queueZone: 'shallows' }, piece('press'),
     { label: 'Two CB-1 conveyors (store to press and back, about 3 cells each)', type: 'piece', id: 'belts', cost: { scrap: 4, copper: 2 }, secs: 8 },
     piece('corridor'), piece('workshop'), craft('light'),
-    { label: 'A tank for the shallows creatures', ...piece('tank') },
+    { label: 'A tank for the shallows creatures', ...piece('gtank') },
     { creatures: ['ray', 'glowfin', 'puffcap'] },
     { zone: 'kelp', milestone: 'Dark east cliff open (dive light)' },
-    research('cutter'), craft('cutter'), research('tow'), craft('tow'), research('hatch'), piece('hatch'),
+    research('cutter'), craft('cutter'),
     { creatures: ['crab', 'shrimp'] },
-    { zone: 'shelf', milestone: 'Race crossed (grapple), kelp wall cut' },
+    { zone: 'shelf', milestone: 'Kelp wall cut, the plateau reached' },
+    craft('boots'), craft('tow'), // both are found and restored in the Workshop: no Lab time
     piece('dock'), { label: 'KS-1 submersible', type: 'piece', id: 'sub', cost: sub.SUB_COST, secs: sub.SUB_BUILD_TIME, sub: true },
     research('psuit'), craft('psuit'),
     { zone: 'trench', milestone: 'Corvina solved, PS-1 built: trench open' },
@@ -70,14 +71,16 @@ try {
   ];
   // Optional blueprints a keen player decodes and builds as they unlock (zone = where the last requirement is).
   const OPTIONAL = {
-    shallows: ['satchel'],
-    // Pacing (Nov 27, 2026): welder, relay, dash and visor moved to the shelf; recomp, habitat and sdome to the trench.
-    kelp: ['sorter', 'flare'],
-    shelf: ['welder', 'crane', 'sonar', 'boots', 'dart', 'rivet', 'booster', 'ballast', 'tractor', 'relay', 'dash', 'visor', 'thermal', 'revive', 'rivet2'],
-    trench: ['plating', 'cowl', 'drill', 'recomp', 'habitat', 'sdome'],
+    // Fewer unlocks (Dec 19, 2026): 11 from the Lab. The rest are earned (EARNED below) or cut.
+    shallows: [],
+    kelp: ['sorter', 'welder', 'revive'],
+    shelf: ['relay', 'crane', 'sonar', 'thermal', 'rivet', 'booster'],
+    trench: ['plating', 'drill'],
   };
-  const optionalCraft = new Set(['satchel', 'relay', 'welder', 'flare', 'visor', 'dash', 'sonar', 'boots', 'dart', 'rivet', 'rivet2', 'cowl']);
-  const optionalPiece = { sorter: 'sorter', recomp: 'recomp', crane: 'crane', thermal: 'thermal', revive: 'revive' };
+  // Optional gear that needs no Lab or Workshop: creature trust, the Hull Keeper, Linnea's first wish.
+  const EARNED = { shallows: ['satchel'], kelp: ['dash', 'visor'], shelf: ['rivet2'], trench: ['cowl'], Europa: ['flare'] };
+  const optionalCraft = new Set(['relay', 'welder', 'sonar', 'rivet']);
+  const optionalPiece = { sorter: 'sorter', crane: 'crane', thermal: 'thermal', revive: 'revive' };
 
   // ---- State ----
   let t = 0;
@@ -301,6 +304,7 @@ try {
       const secs = ids.reduce((a, id) => a + gear.RESEARCH[id].seconds, 0);
       console.log(`- ${z}: ${ids.length} optional (${ids.join(', ')}), ${mm(secs)} of Lab time`);
     }
+    console.log('Earned without the Lab:', Object.entries(EARNED).map(([z, ids]) => `${z} ${ids.join(', ')}`).join(' · '));
   }
 } finally {
   await server.close();

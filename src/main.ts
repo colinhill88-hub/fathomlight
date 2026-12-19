@@ -211,6 +211,7 @@ import {
   feedCalf,
   tickRayCalf,
   claimRequest,
+  grantWishGear,
   WILD_RAYS,
   youngPresent,
   YOUNG_SPOTS,
@@ -307,7 +308,8 @@ import { RatesPanel } from './ui/rates';
 import { Factory, FARM_TRAY, FEEDER_MASH_CAP, HOPPER_CAP, machineData, PRESS_COPPER_CAP, PRESS_PLATE_CAP, PRESS_SCRAP_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
-import { DIVE_LIGHT, FINDS, GEAR, hasGear, jobOf, jobRunning, LAMP, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
+import { earnTrustGear } from './game/trustgear';
+import { awardKeeperGear, DIVE_LIGHT, FINDS, GEAR, hasGear, jobOf, jobRunning, LAMP, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
 import type { BlueprintId, CreatureData, GearId, SpeciesId } from './game/state';
 import { audio } from './audio/engine';
 import { SoundDirector, WorkKind, zoneMix } from './audio/director';
@@ -465,10 +467,9 @@ async function boot(): Promise<void> {
   // Opened passages count from the very first frame, so a diver saved inside one isn't pushed out (after milestone 12).
   hidden.open = !!save.hiddenOpen;
   seam.open = !!save.seamOpen;
-  // Retroactive unlock: saves that already beat the Corvina Hull Keeper receive its Auto-Core for the RD-2 upgrade.
-  if (keeperBeaten(save.corvina.engine) && !save.finds.includes('keepercore') && !save.blueprints.includes('rivet2') && !hasGear(save, 'rivet2')) {
-    save.finds.push('keepercore');
-  }
+  // Saves that already beat the Corvina's Hull Keeper, or met Linnea's first wish on Europa, get the gear it now gives.
+  if (keeperBeaten(save.corvina.engine)) awardKeeperGear(save);
+  grantWishGear(save);
   // Goals (Nov 30, 2026): a save from before goals existed records what it has already earned, quietly.
   if (save.achieved === undefined) checkAchievements(save);
   // The Petrel's rebalanced stages (Dec 2, 2026): a save's parts carried over to the new counts.
@@ -1651,7 +1652,7 @@ async function boot(): Promise<void> {
     weldchip: {
       research: 'welder',
       label: 'Pull the KD WELD control chip',
-      toast: 'KD WELD control chip taken! It is tuned for heavy hull work: once you have seen the wreck shelf, a Lab can decode it for the DR-2 welder (the build drone welds twice as fast).',
+      toast: 'KD WELD control chip taken! It is tuned for heavy hull work: a Lab can decode it for the DR-2 welder (the build drone welds twice as fast).',
       y: 0,
     },
     nurserylog: {
@@ -2751,6 +2752,14 @@ async function boot(): Promise<void> {
     if (Math.floor(time / 3) !== Math.floor((time - dt) / 3) && !intro.active) {
       for (const g of checkAchievements(save))
         hud.toast(`Goal reached: ${g.name}. ${g.line}`, 'big', { group: 'goal', item: g.name, summary: (it) => `Goals reached: ${it.join(', ')}` });
+      // Gear a trusted creature has taught Kestrel. An older save can earn several at once: those share one card.
+      const taught = earnTrustGear(save);
+      if (taught.length) {
+        if (taught.length === 1) grant(gearReward(taught[0].gear));
+        else grant(major('creature', 'Taught by friends', `${taught.length} new pieces of gear`, taught.map((t) => GEAR[t.gear].name).join(' · '), 'life'));
+        for (const t of taught) hud.toast(t.text, 'big');
+        persist();
+      }
     }
 
     // ---- Labs and Workshops (milestone 7) ----
@@ -5892,11 +5901,11 @@ async function boot(): Promise<void> {
       keeperBeaten: () => {
         const sec = (save.corvina.engine ??= { taken: [] });
         if (!sec.taken.includes(KEEPER_BEATEN)) sec.taken.push(KEEPER_BEATEN);
-        if (!save.finds.includes('keepercore') && !save.blueprints.includes('rivet2') && !hasGear(save, 'rivet2')) {
-          save.finds.push('keepercore');
-        }
-        grant(major('gear', 'Wreck cleared', 'The hull keeper is down', 'Its store is open — and you recovered its auto-core (decode in a Lab for the RD-2).'));
-        setTimeout(() => hud.toast("The hull keeper shudders, its core gutters out, and it folds over its own shield. You pry free its rotary auto-core — a Lab can decode it into an automatic RD-2 carbine. Somewhere a relay clicks and the store's shutter grinds up.", 'big'), 2400);
+        const carbine = awardKeeperGear(save);
+        if (combat) combat.rapid = hasGear(save, 'rivet2');
+        grant(major('gear', 'Wreck cleared', 'The hull keeper is down', 'Its store is open.'));
+        if (carbine) grant(gearReward('rivet2'));
+        setTimeout(() => hud.toast(`The hull keeper shudders, its core gutters out, and it folds over its own shield. ${carbine ? 'Its rotary auto-core locks straight onto the Rivet driver: hold Shoot for automatic fire. ' : ''}Somewhere a relay clicks and the store's shutter grinds up.`, 'big'), 2400);
         persist();
       },
     });
@@ -6633,10 +6642,15 @@ async function boot(): Promise<void> {
       persist();
     },
     claimRequest: () => {
+      const hadFlare = hasGear(save, 'flare');
       const got = claimRequest(save);
       if (typeof got === 'string') return hud.toast(got, 'warn');
       const what = Object.entries(got).map(([k, n]) => `${n} ${EUROPA_MAT[k as EuropaMat].plural.toLowerCase()}`).join(', ');
       grant(notable('piece', 'Linnea is delighted', 'A wish come true', `She shares what she's been saving: ${what}, into the hab's stores.`, 'life'));
+      if (!hadFlare && hasGear(save, 'flare')) {
+        grant(gearReward('flare'));
+        hud.toast("Linnea remembered where the Petrel keeps her signal flares. Press Flare (Z, the flame button, or LT) to light dark water: they're free on Europa.", 'big');
+      }
       persist();
     },
     chillTank: () => void doChillTank(),
@@ -8217,7 +8231,7 @@ async function boot(): Promise<void> {
       if (!hasGear(save, 'flare')) {
         if (time - noFlareAt > 6) {
           noFlareAt = time;
-          hud.toast('No flare launcher yet: a Lab can work one out from scans of the kelp caves and their black water.', 'warn');
+          hud.toast('Kestrel has no flare launcher yet.', 'warn');
         }
       } else if (save.bag.quartz + save.stored.quartz < 1) hud.toast('Each flare takes 1 quartz (none carried or in base storage)', 'warn');
       else {
@@ -8272,10 +8286,10 @@ async function boot(): Promise<void> {
     if (aboard && mods.includes('sdome')) {
       for (const m of pickups.materials()) if (Math.hypot(m.x - sub.x, m.y - sub.y) < 1900) marks.push({ x: m.x, y: m.y, teal: true });
     }
-    // Tractor beam: drive slowly and it draws the nearest loose material in, one every 1.2 s.
+    // The grabber arm (and an older save's tractor beam): drive slowly and it draws the nearest loose material in, one every 1.2 s.
     tractorBeamT = Math.max(0, tractorBeamT - dt);
     if (tractorBeamT <= 0) tractorBeam = null;
-    if (aboard && mods.includes('tractor') && S && !S.docked && Math.hypot(sub.vx, sub.vy) < 260) {
+    if (aboard && (mods.includes('grabber') || mods.includes('tractor')) && S && !S.docked && Math.hypot(sub.vx, sub.vy) < 260) {
       tractorAt -= dt;
       if (tractorAt <= 0) {
         tractorAt = 1.2;
@@ -8294,7 +8308,7 @@ async function boot(): Promise<void> {
           if (kind) {
             save.bag[kind]++;
             hud.refreshInventory(kind);
-            hud.toast(`+1 ${MATERIALS[kind].name} (tractor beam)`);
+            hud.toast(`+1 ${MATERIALS[kind].name} (${mods.includes('tractor') ? 'tractor beam' : 'grabber arm'})`);
             sound.tractor();
             tractorBeam = { x0: sub.x + sub.face * 98, y0: sub.y + 24, x1: b.x, y1: b.y };
             tractorBeamT = 0.6;
