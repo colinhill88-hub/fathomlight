@@ -30,15 +30,17 @@ kit.KINDS["squid_skin"] = dict(rough=0.42)
 kit.KINDS["squid_web"] = dict(rough=0.5)
 kit.KINDS["squid_eye"] = dict(rough=0.05)
 kit.KINDS["photophore_gold"] = dict(rough=0.2, emit=hexc("#ffcf5a"))
-kit.KINDS["zooid_lime"] = dict(rough=0.22, emit=hexc("#a8f03a"))
-kit.KINDS["zooid_band"] = dict(rough=0.2, alpha=0.8, emit=hexc("#e6ff8a"))
-kit.KINDS["pyro_lining"] = dict(rough=0.8)
+# Pyrosome (P12z.1): a see-through pale gold-green colony. Veil (outer tunic), lumen (inner wall), zooid points, rim.
+kit.KINDS["pyro_veil"] = dict(rough=0.25, alpha=0.13, emit=hexc("#6f8a3a"))
+kit.KINDS["pyro_lumen"] = dict(rough=0.6, alpha=0.26, emit=hexc("#c8a040"))
+kit.KINDS["zooid_point"] = dict(rough=0.25, alpha=0.92, emit=hexc("#f4e888"))
+kit.KINDS["pyro_rim"] = dict(rough=0.2, alpha=0.75, emit=hexc("#ffe9a8"))
 kit.KINDS["pen_stalk"] = dict(rough=0.55)
 kit.KINDS["pen_frond"] = dict(rough=0.35, emit=hexc("#d08a22"))
 kit.KINDS["pen_polyp"] = dict(rough=0.2, emit=hexc("#ffcf55"))
 kit.KINDS["pen_base"] = dict(rough=0.6)
 
-SEE = ("bell_glass", "thread_amber", "zooid_band")
+SEE = ("bell_glass", "thread_amber", "pyro_veil", "pyro_lumen", "zooid_point", "pyro_rim")
 
 
 class GlowModel(Model):

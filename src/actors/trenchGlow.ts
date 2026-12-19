@@ -51,12 +51,12 @@ const SPECS: Record<Kind, Spec> = {
     opts: { turn: 0.3, tilt: 0.1 }, glowAt: () => 0.8,
   },
   squid: {
-    kind: 'squid', model: 'vampire_squid', clip: 'Pulse', frames: 20, framesMobile: 12, scale: 150, rate: 0.2, px: [240, 120],
+    kind: 'squid', model: 'vampire_squid', clip: 'Pulse', frames: 20, framesMobile: 12, scale: 172, rate: 0.2, px: [240, 120],
     opts: { turn: 0.5, tilt: 0.34 }, glowAt: (ph) => 0.9 + 1.1 * pulseEnv(ph),
   },
   pyrosome: {
-    kind: 'pyrosome', model: 'pyrosome', clip: 'Roll', frames: 16, framesMobile: 10, scale: 112, rate: 0.3, px: [240, 120],
-    opts: { turn: 0.4, tilt: 0.1 }, glowAt: () => 0.3,
+    kind: 'pyrosome', model: 'pyrosome', clip: 'Roll', frames: 28, framesMobile: 18, scale: 134, rate: 0.13, px: [260, 130],
+    opts: { turn: 0.4, tilt: 0.1 }, glowAt: (ph) => 0.55 + 0.1 * Math.sin(ph * Math.PI * 2),
   },
   seapen: {
     kind: 'seapen', model: 'sea_pen', clip: 'Sway', frames: 16, framesMobile: 10, scale: 108, rate: 0.17, px: [240, 120],
@@ -123,6 +123,8 @@ interface Inst {
   face: number;
   phase: number;
   size: number;
+  /** Sea pens: rest lean in radians about the seated root. */
+  lean: number;
   speed: number;
   baseIntensity: number;
   lightRadius: number;
@@ -148,10 +150,19 @@ const PLACEMENTS: Placement[] = [
   { kind: 'pyrosome', x: 31560, y: 6660, area: { x0: 31260, x1: 31900, y0: 6540, y1: 6760 }, size: 0.9 },
   { kind: 'pyrosome', x: 32220, y: 6980, area: { x0: 32060, x1: 32300, y0: 6820, y1: 6960 }, size: 0.8 },
 ];
-/** Sea pens planted along the Trench floor through the debris field (x only; the floor gives y). */
-const PEN_XS: [number, number][] = [
-  [30770, 0.95], [30905, 1.15], [31035, 0.85], [31180, 1.05], [31520, 0.9],
-  [31625, 1.1], [31960, 0.95], [32110, 1.2], [32215, 0.9],
+/**
+ * Sea pens planted on the Trench floor through the debris field: [x, size, lean (radians, + leans right)].
+ * Irregular clusters with lone strays between them; each cluster shares one warm light. The floor gives y.
+ */
+const PEN_CLUSTERS: [number, number, number][][] = [
+  [[30742, 0.72, -0.11], [30781, 1.14, 0.03], [30820, 0.86, 0.13]],
+  [[30975, 0.95, 0.07]],
+  [[31104, 1.06, -0.05], [31139, 0.68, 0.12]],
+  [[31362, 0.6, -0.12]],
+  [[31566, 1.2, 0.02], [31603, 0.78, -0.1], [31641, 0.55, 0.14]],
+  [[31905, 0.9, -0.06]],
+  [[32024, 1.02, 0.09], [32061, 1.28, -0.02], [32094, 0.7, 0.12]],
+  [[32238, 0.84, -0.09]],
 ];
 
 export class TrenchGlow {
@@ -210,7 +221,7 @@ export class TrenchGlow {
       const inst: Inst = {
         kind: p.kind, sprite, halo, pool, light, area,
         x: p.x, y: p.y, vx: 0, vy: 0, tx: p.x, ty: p.y, retarget: 2 + rnd() * 5,
-        face: rnd() < 0.5 ? -1 : 1, phase: rnd(), size: p.size ?? 1,
+        face: rnd() < 0.5 ? -1 : 1, phase: rnd(), size: p.size ?? 1, lean: 0,
         speed: p.kind === 'squid' ? 30 : p.kind === 'siphonophore' ? 15 : 9,
         baseIntensity: c.li, lightRadius: c.lr,
       };
@@ -221,19 +232,24 @@ export class TrenchGlow {
       if (inst.area) this.pickTarget(inst, rnd);
       this.insts.push(inst);
     }
-    // Sea pens: planted on the floor; groups of three share one warm light.
-    PEN_XS.forEach(([x, size], i) => {
-      const y = groundY(x) + 3;
-      const inst = mk({ kind: 'seapen', x, y, size }, true);
-      this.insts.push(inst);
-      if (i % 3 === 1) {
-        const xs = [PEN_XS[i - 1][0], x, PEN_XS[Math.min(PEN_XS.length - 1, i + 1)][0]];
-        const lx = (xs[0] + xs[1] + xs[2]) / 3;
-        const l: Light = { x: lx, y: groundY(lx) - 46, radius: 210, intensity: 0, color: [1, 0.74, 0.32], haze: 0.01 };
-        this.clusterLights.push(l);
-        this.lights.push(l);
+    // Sea pens: planted on the floor in irregular clusters; each cluster shares one warm light.
+    for (const cluster of PEN_CLUSTERS) {
+      for (const [x, size, lean] of cluster) {
+        // roots sink a little into the silt (more for the bigger pens), so the red base is seated
+        const y = groundY(x) + 2 + 2 * size;
+        const inst = mk({ kind: 'seapen', x, y, size }, true);
+        inst.lean = lean;
+        if (inst.pool) {
+          // lay the pool along the floor under the root
+          inst.pool.rotation = Math.atan2(groundY(x + 26) - groundY(x - 26), 52);
+        }
+        this.insts.push(inst);
       }
-    });
+      const lx = cluster.reduce((a, p) => a + p[0], 0) / cluster.length;
+      const l: Light = { x: lx, y: groundY(lx) - 46, radius: 150 + 30 * cluster.length, intensity: 0, color: [1, 0.74, 0.32], haze: 0.01 };
+      this.clusterLights.push(l);
+      this.lights.push(l);
+    }
   }
 
   // -- lazy-load / release with the Trench biome -----------------------------------------------------
@@ -524,8 +540,8 @@ export class TrenchGlow {
         const x = 8 + i * 15 + (j % 2) * 7;
         const y = 16 + j * 14;
         const gr = g.createRadialGradient(x, y, 1, x, y, 9);
-        gr.addColorStop(0, '#e8ff9a');
-        gr.addColorStop(1, '#6a9a1a');
+        gr.addColorStop(0, 'rgba(250,244,170,0.92)');
+        gr.addColorStop(1, 'rgba(150,176,84,0.5)');
         g.fillStyle = gr;
         g.beginPath();
         g.arc(x, y, 8.5, 0, Math.PI * 2);
@@ -536,6 +552,9 @@ export class TrenchGlow {
     g.beginPath();
     g.ellipse(100, 30, 6, 21, 0, 0, Math.PI * 2);
     g.fill();
+    g.strokeStyle = 'rgba(255,236,170,0.85)';
+    g.lineWidth = 1.5;
+    g.stroke();
     g.restore();
     // sea pen: a stalk with pairs of amber fronds
     g.save();
@@ -684,7 +703,7 @@ export class TrenchGlow {
         const squash = i.kind === 'seapen' ? flip : Math.max(0.35, Math.abs(i.face)) * flip;
         sp.scale.set(k * squash, k);
         sp.alpha = 1;
-        sp.rotation = i.kind === 'seapen' ? 0 : Math.max(-0.2, Math.min(0.2, i.vy * 0.004)) * flip;
+        sp.rotation = i.kind === 'seapen' ? i.lean : Math.max(-0.2, Math.min(0.2, i.vy * 0.004)) * flip;
       } else {
         const tex = this.fallbackTexture(i.kind);
         sp.texture = tex;
@@ -699,7 +718,7 @@ export class TrenchGlow {
         if (i.kind === 'siphonophore') syy *= 1 + 0.06 * wob;
         sp.scale.set(sxx, syy);
         sp.skew.x = i.kind === 'seapen' ? 0.07 * wob : 0;
-        sp.rotation = 0;
+        sp.rotation = i.kind === 'seapen' ? i.lean : 0;
       }
       sp.position.set(i.x, i.y);
       if (i.halo) {
@@ -710,7 +729,7 @@ export class TrenchGlow {
       if (i.pool) {
         // warm pool on the silt under each sea pen, breathing with the light wave
         const wave = 0.8 + 0.2 * Math.sin(ph * Math.PI * 2 * 2 - 1);
-        i.pool.position.set(i.x, i.y - 2);
+        i.pool.position.set(i.x, i.y - 1 - 2 * i.size);
         i.pool.alpha = 0.32 * wave;
       }
       if (i.light) {
