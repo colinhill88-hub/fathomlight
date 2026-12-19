@@ -9,6 +9,48 @@ import { createServer } from 'vite';
  * room must be reachable on foot from the dome.
  */
 export const SCENES = {
+  catalog0: [
+    ['bracket', 20, 7, 0],
+    ['thermal', 21, 7, 0],
+    ['dome', 22, 7, 0],
+    ['shaft', 24, 7, 0],
+    ['gtank', 25, 7, 0],
+    ['feeder', 28, 7, 0],
+    ['recomp', 29, 7, 0],
+    ['junction', 31, 7, 0],
+    ['corridor', 31, 8, 1],
+    ['storage', 31, 9, 0],
+    ['press', 29, 9, 0],
+    ['workshop', 27, 9, 0],
+    ['farm', 25, 9, 0],
+    ['turbine', 23, 9, 0],
+    ['bedroom', 20, 9, 0],
+    ['sorter', 31, 10, 0],
+    ['lantern', 31, 11, 0],
+    ['filter', 30, 11, 0],
+    ['lab', 29, 11, 0],
+  ],
+  catalog1: [
+    ['bracket', 45, 9, 1],
+    ['works', 43, 9, 0],
+    ['signal', 41, 9, 0],
+    ['thermal', 40, 9, 0],
+    ['shaft', 39, 9, 0],
+    ['crane', 37, 9, 0],
+    ['dome', 35, 9, 0],
+    ['storage', 34, 9, 0],
+    ['junction', 34, 10, 0],
+    ['press', 37, 11, 0],
+    ['workshop', 35, 11, 0],
+    ['lab', 34, 11, 0],
+    ['dock', 30, 10, 0],
+    ['revive', 40, 11, 0],
+    ['corridor', 42, 11, 0],
+    ['turbine', 43, 11, 0],
+    ['sorter', 44, 11, 0],
+    ['filter', 45, 11, 0],
+    ['storage', 43, 10, 0],
+  ],
   chain: [['dome', 46, 11, 0], ['corridor', 48, 11, 0], ['turbine', 49, 11, 0], ['corridor', 50, 11, 0], ['feeder', 51, 11, 0], ['corridor', 52, 11, 0], ['press', 53, 11, 0], ['corridor', 55, 11, 0], ['workshop', 56, 11, 0]],
   direct: [['dome', 46, 11, 0], ['gtank', 48, 11, 0], ['recomp', 51, 11, 0], ['revive', 53, 11, 0], ['workshop', 55, 11, 0]],
   tall: [['dome', 46, 11, 0], ['corridor', 48, 11, 0], ['turbine', 49, 11, 0], ['corridor', 50, 11, 0], ['corridor', 50, 12, 0], ['thermal', 51, 11, 0], ['corridor', 52, 11, 0], ['bedroom', 53, 11, 0]],
@@ -45,15 +87,65 @@ function reach(level, start) {
   return seen;
 }
 
+/** Sweep every Earth port alignment, including both decks and rotated pieces.
+ * Use a separate dome only to enable the interior builder for isolated pairs.
+ * Full connected layouts below cover placement, terrain and walking from home.
+ */
+function checkPortPairs(base, buildBaseLevel) {
+  const { PIECE_ORDER, PIECES, BaseLayout, collarsOf, collarPoint, isTankKind } = base;
+  const variants = PIECE_ORDER.flatMap(kind => PIECES[kind].shapes.map((_, rot) => ({ kind, rot, gx: 0, gy: 0 })));
+  let doors = 0, ladders = 0;
+  const covered = new Set();
+  for (const a of variants) for (const b of variants) {
+    if (isTankKind(a.kind) && isTankKind(b.kind)) continue;
+    for (const c of collarsOf(a)) for (const d of collarsOf(b)) {
+      if ((c.dir !== 'R' && c.dir !== 'U') || d.dir !== OPP[c.dir]) continue;
+      const side = c.dir === 'R';
+      const p = { ...a, id: 1, gx: 30, gy: 8 };
+      const q = { ...b, id: 2, gx: p.gx + c.gx - d.gx + Number(side), gy: p.gy + c.gy - d.gy + Number(!side) };
+      const layout = new BaseLayout([p, q, { kind: 'dome', id: 3, rot: 0, gx: 40, gy: 8 }]);
+      const key = [a, b].map(v => v.kind + '/' + v.rot);
+      key.forEach(k => covered.add(k));
+      const label = key.join(side ? ' right to ' : ' up to ') + ' at ' + c.gx + ',' + c.gy;
+      const ca = { ...c, gx: p.gx + c.gx, gy: p.gy + c.gy };
+      const cb = { ...d, gx: q.gx + d.gx, gy: q.gy + d.gy };
+      assert.equal(layout.collarPartner(ca)?.id, q.id, label);
+      assert.equal(layout.collarPartner(cb)?.id, p.id, label);
+      const pt = collarPoint(ca), other = collarPoint(cb);
+      assert.ok(pt.x === other.x && pt.y === other.y && pt.dx === -other.dx && pt.dy === -other.dy, label);
+      const level = buildBaseLevel(layout, true);
+      const r = level.rooms.find(room => room.piece.id === p.id);
+      const x = r.tx0 + (c.gx + (side ? 1 : 0.5)) * r.tw / r.w;
+      const y = r.ty0 + r.th - (c.gy + Number(!side)) * r.th / r.h;
+      if (side) {
+        for (const tx of [x - 1, x]) {
+          assert.ok(level.doors.some(o => o.tx === tx && !o.sealed && o.floorTy === y - 1), label);
+          assert.ok('#='.includes(level.map[y - 1][tx]), label);
+          for (let row = y - 4; row < y - 1; row++) assert.ok(' H'.includes(level.map[row][tx]), label);
+        }
+        doors++;
+      } else {
+        for (let row = y - 1; row < y + r.th / r.h - 1; row++) assert.equal(level.map[row][x], 'H', label);
+        ladders++;
+      }
+    }
+  }
+  assert.equal(covered.size, variants.length);
+  console.log(`Earth port sweep: ${variants.length} variants, ${doors} door and ${ladders} ladder alignments`);
+}
+
 export async function runBaseConnectionChecks(server) {
   const base = await server.ssrLoadModule('/src/game/base.ts');
   const { buildBaseLevel } = await server.ssrLoadModule('/src/interior/baselevel.ts');
   const { BaseLayout, collarsOf, collarPoint, shapeOf, pieceRect } = base;
+  checkPortPairs(base, buildBaseLevel);
+  const catalog = new Set();
   for (const [name, list] of Object.entries(SCENES)) {
     const layout = new BaseLayout([]);
     let id = 1;
     for (const [kind, gx, gy, rot] of list) {
       const piece = { kind, gx, gy, rot };
+      if (name.startsWith('catalog')) catalog.add(kind + '/' + rot);
       assert.equal(layout.check(piece), null, `${name}: ${kind} at ${gx},${gy} must be a legal placement`);
       layout.set([...layout.pieces, { id: id++, ...piece }]);
     }
@@ -69,7 +161,7 @@ export async function runBaseConnectionChecks(server) {
         const o = layout.collarPartner(c);
         if (!o) continue;
         joins++;
-        const back = collarsOf(o).find((k) => k.dir === OPP[c.dir] && layout.collarPartner(k)?.id === p.id);
+        const back = collarsOf(o).find((k) => k.dir === OPP[c.dir] && k.gx === c.gx + pt.dx && k.gy === c.gy - pt.dy && layout.collarPartner(k)?.id === p.id);
         assert.ok(back, `${name}: ${p.kind} ${p.id} and ${o.kind} ${o.id} do not mate both ways`);
         const q = collarPoint(back);
         assert.ok(Math.abs(pt.x - q.x) < 0.01 && Math.abs(pt.y - q.y) < 0.01, `${name}: ${p.kind} ${p.id} and ${o.kind} ${o.id} meet at different points`);
@@ -77,7 +169,7 @@ export async function runBaseConnectionChecks(server) {
     }
     assert.ok(joins > 0, `${name}: no joins`);
     // Indoors.
-    const level = buildBaseLevel(layout);
+    const level = buildBaseLevel(layout, name.startsWith('catalog'));
     assert.ok(level, `${name}: base level`);
     const m = level.map;
     const at = (x, y) => (m[y] ?? '')[x] ?? 'X';
@@ -99,6 +191,10 @@ export async function runBaseConnectionChecks(server) {
       });
       assert.ok(ok, `${name}: ${r.kind} ${r.piece.id} cannot be reached on foot from the dome`);
     }
+  }
+  for (const kind of base.PIECE_ORDER) {
+    for (const rot of base.PIECES[kind].shapes.keys())
+      assert.ok(catalog.has(kind + '/' + rot), 'Missing catalog layout for ' + kind + '/' + rot);
   }
 }
 

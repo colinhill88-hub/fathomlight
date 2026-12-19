@@ -526,7 +526,7 @@ export class BaseHooks implements InteriorHooks {
       this.shells.hold(kind);
       for (const r of rooms) {
         this.paintedRooms.push(r);
-        const open = (tx: number) => level.doors.some((d) => d.tx === tx && d.floorTy === r.ty0 + r.th - 1 && !d.sealed);
+        const open = (tx: number) => level.doors.some((d) => d.tx === tx && d.floorTy >= r.ty0 && d.floorTy < r.ty0 + r.th && !d.sealed);
         this.shells.add(kind, art, r.piece.id, r.tx0 * T, r.ty0 * T, { left: open(r.tx0), right: open(r.tx0 + r.tw - 1) });
         const x = r.tx0 * T, y = r.ty0 * T;
         if (kind === 'press') {
@@ -1399,7 +1399,7 @@ export class BaseHooks implements InteriorHooks {
     const shelled = this.paintedRooms.includes(r);
     if (shelled && r.kind !== 'dome') {
       // A one-story painting is this room's walls, floor and equipment; its own lamps give the light.
-      for (const [x, y, style] of PAINTED_ROOMS[r.kind as keyof typeof PAINTED_ROOMS].lamps) addLamp(r.tx0 * T + x, r.ty0 * T + y, id, style);
+      for (const [x, y, style] of PAINTED_ROOMS[paintedKindOf(r) as keyof typeof PAINTED_ROOMS].lamps) addLamp(r.tx0 * T + x, r.ty0 * T + y, id, style);
     } else if (shelled) {
       // The painted layers are this room's walls, floors and ladder. The upper deck keeps its light
       // without a fitting (it is all windows); the lower one lights the painting's two ceiling lamps.
@@ -1463,9 +1463,11 @@ export class BaseHooks implements InteriorHooks {
     // The room's stencil code, high on the back wall.
     // (The Hatchery's goes over its console instead: its first heat lamp hangs here.)
     if (r.kind !== 'corridor' && r.kind !== 'hatch') addText(sign(code, b.ox + 70, b.oy + 26, 13));
-    // A red status lamp by the code (on the back wall behind Kestrel).
-    g.circle(b.ox + 22, b.oy + 26, 3).fill({ color: COL.red });
-    gl.circle(b.ox + 22, b.oy + 26, 8).fill({ color: COL.red, alpha: 0.35 });
+    // Only the drawn wall has a fitting for the stencil lamp.
+    if (!shelled) {
+      g.circle(b.ox + 22, b.oy + 26, 3).fill({ color: COL.red });
+      gl.circle(b.ox + 22, b.oy + 26, 8).fill({ color: COL.red, alpha: 0.35 });
+    }
 
     const bot = b.bottom;
     // (Colin, Nov 29, 2026: the painted walls have their own windows, so the drawn ones go.)
@@ -1922,6 +1924,7 @@ export class BaseHooks implements InteriorHooks {
         break;
       }
       case 'lantern': {
+        if (shelled) break; // Nacre and pearl are part of the painted wall.
         // Milestone 11: the Choir lantern's room. Carved nacre stone ring on the back wall (behind Kestrel on g).
         g.circle(b.cx, b.oy + 62, 36).fill({ color: 0x8f723c }).stroke({ color: 0x2a2110, width: 2 });
         g.circle(b.cx, b.oy + 62, 32).fill({ color: 0xb8c0d8 }).stroke({ color: 0x454a60, width: 1.5 });
@@ -3074,16 +3077,19 @@ export class BaseHooks implements InteriorHooks {
         de.rect(b.ox + 34, bot - 72, 44 * f.progress, 4).fill({ color: COL.lime, alpha: 0.85 });
       }
       if (r.kind === 'dome' && on) {
-        const cx2 = b.ox + b.ow - 120;
-        if (!getPropArt().interior.galley) {
-          d.rect(cx2 - 42, bot - 62, 38, 24).fill({ color: 0x9ad040, alpha: 0.55 + 0.1 * Math.sin(time * 3) });
-          d.rect(cx2 + 4, bot - 62, 38, 24).fill({ color: 0xc6f03a, alpha: 0.45 });
-          for (let k = 0; k < 4; k++) d.rect(cx2 - 38, bot - 58 + k * 5, 10 + ((time * 20 + k * 7) % 24), 2).fill({ color: 0x0c1418, alpha: 0.6 });
-        } else {
-          // Subtle live CRT glow pulse aligned to galley.webp's two recessed monitors (behind Kestrel on d).
-          const pulse = 0.22 + 0.06 * Math.sin(time * 2.6);
-          d.roundRect(cx2 - 34, bot - 52, 26, 17, 3).fill({ color: 0xc6f03a, alpha: pulse });
-          d.roundRect(cx2 + 8, bot - 52, 26, 17, 3).fill({ color: 0xc6f03a, alpha: pulse * 0.85 });
+        // Only the fallback includes the galley. Both versions retain the planner.
+        if (!this.painted) {
+          const cx2 = b.ox + b.ow - 120;
+          if (!getPropArt().interior.galley) {
+            d.rect(cx2 - 42, bot - 62, 38, 24).fill({ color: 0x9ad040, alpha: 0.55 + 0.1 * Math.sin(time * 3) });
+            d.rect(cx2 + 4, bot - 62, 38, 24).fill({ color: 0xc6f03a, alpha: 0.45 });
+            for (let k = 0; k < 4; k++) d.rect(cx2 - 38, bot - 58 + k * 5, 10 + ((time * 20 + k * 7) % 24), 2).fill({ color: 0x0c1418, alpha: 0.6 });
+          } else {
+            // Subtle live CRT glow pulse aligned to galley.webp's two recessed monitors (behind Kestrel on d).
+            const pulse = 0.22 + 0.06 * Math.sin(time * 2.6);
+            d.roundRect(cx2 - 34, bot - 52, 26, 17, 3).fill({ color: 0xc6f03a, alpha: pulse });
+            d.roundRect(cx2 + 8, bot - 52, 26, 17, 3).fill({ color: 0xc6f03a, alpha: pulse * 0.85 });
+          }
         }
         const px = b.ox + b.ow - 90;
         const f0 = b.floor(0);

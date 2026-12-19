@@ -102,12 +102,17 @@ export function zoneMix(x: number, y: number): ZoneMix {
 }
 
 export class SoundDirector {
-  sanctuaryNote(kind: 'wash' | 'greet' | 'trust' | 'shine' | 'lagoon' | 'canopy', root = 523.25): void {
+  sanctuaryNote(kind: 'answer' | 'wash' | 'greet' | 'trust' | 'shine' | 'lagoon' | 'canopy', root = 523.25): void {
     if (!audio.running) return;
     const t = audio.now;
+    if (kind === 'answer') {
+      audio.bell({ t, freq: root, gain: .013, decay: .55, ratio: 2, index: .16, send: .32 });
+      audio.bell({ t: t + .17, freq: root * .75, gain: .009, decay: .72, ratio: 2, index: .14, send: .32 });
+      return;
+    }
     if (kind === 'wash') {
-      audio.hiss({ t, dur: 0.16, gain: 0.016, type: 'lowpass', freq: 1700, to: 550 });
-      audio.tone({ t: t + 0.05, freq: 490 * jit(0.12), to: 830, dur: 0.06, gain: 0.013 });
+      audio.hiss({ t, dur: 0.21, gain: 0.012, type: 'lowpass', freq: 1250 + root, to: 650 });
+      audio.tone({ t: t + 0.05, freq: root * jit(0.05), to: root * 1.3, dur: 0.06, gain: 0.006 });
       return;
     }
     const melody = { greet: [1, 1.25], trust: [1, 1.25, 1.5, 2], shine: [1.5, 2, 2.5],
