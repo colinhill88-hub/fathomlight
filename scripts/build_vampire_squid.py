@@ -36,13 +36,16 @@ EYE_RING = hexc("#c8923a")
 EYE_DARK = hexc("#120405")
 
 
-def arm_pt(theta, s):
-    """Point on arm centre-line at s in [0, 1]: trails back and flares out like a cape."""
-    x = 0.105 - 0.30 * (s ** 1.15) - 0.03 * math.sin(s * math.pi)
-    r = 0.052 + 0.40 * (s ** 0.92)
+ARM_L = [1.0, 0.86, 1.10, 0.93, 1.06, 0.84, 1.12, 0.92]  # arms are not all the same length
+
+
+def arm_pt(theta, s, L=1.0):
+    """Point on arm centre-line at s in [0, 1]: trails back in a long cape instead of flaring into an umbrella."""
+    x = 0.105 - 0.36 * L * (s ** 1.15) - 0.03 * math.sin(s * math.pi)
+    r = 0.052 + 0.31 * (s ** 0.92)
     # the tips curl back in a little
-    x += -0.045 * (s ** 4)
-    r -= 0.030 * (s ** 4)
+    x += -0.050 * L * (s ** 4)
+    r -= 0.040 * (s ** 4)
     return V(x, r * math.cos(theta), r * math.sin(theta))
 
 
@@ -56,7 +59,7 @@ def build():
     m.bone("FinL", V(-0.07, -0.08, 0.05), V(-0.10, -0.24, 0.08), "Body")
     m.bone("FinR", V(-0.07, 0.08, 0.05), V(-0.10, 0.24, 0.08), "Body")
     for k, th in enumerate(thetas):
-        a0, a1, a2 = arm_pt(th, 0.0), arm_pt(th, 0.42), arm_pt(th, 1.0)
+        a0, a1, a2 = arm_pt(th, 0.0, ARM_L[k]), arm_pt(th, 0.42, ARM_L[k]), arm_pt(th, 1.0, ARM_L[k])
         m.bone(f"A{k}a", a0, a1, "Body")
         m.bone(f"A{k}b", a1, a2, f"A{k}a")
 
@@ -88,7 +91,7 @@ def build():
     # ---- eight arms ----
     arm_paths = []
     for k, th in enumerate(thetas):
-        pts = [arm_pt(th, s) for s in (0.0, 0.18, 0.4, 0.62, 0.82, 1.0)]
+        pts = [arm_pt(th, s, ARM_L[k]) for s in (0.0, 0.18, 0.4, 0.62, 0.82, 1.0)]
         arm_paths.append(pts)
 
         def acol(t, a, p, th=th):
@@ -97,18 +100,18 @@ def build():
 
         tube(arms, pts, lambda t: lerp(0.025, 0.0055, t ** 0.8), segs=7, nt=14, colfn=acol)
         # gold photophore at the tip
-        tp = arm_pt(th, 1.0)
-        sphere(glow, tp + V(-0.004, 0, 0), 0.0165, segs=8, rings=5,
-               colfn=lambda p, kk, tp=tp: mix(GOLD, GOLD_CORE, 1.0 - clamp((p - tp).length / 0.016)))
+        tp = arm_pt(th, 1.0, ARM_L[k])
+        sphere(glow, tp + V(-0.004, 0, 0), 0.0185, segs=8, rings=5,
+               colfn=lambda p, kk, tp=tp: mix(GOLD, GOLD_CORE, 1.0 - clamp((p - tp).length / 0.0185)))
 
     # ---- webbing between the arms (scalloped outer edge) ----
     dth = TAU / N_ARMS
     for k, th in enumerate(thetas):
-        def F(u, v, th=th):
+        def F(u, v, th=th, k=k):
             ang = th + dth * u
-            edge = 0.80 - 0.20 * math.sin(math.pi * u) ** 1.5
+            edge = 0.76 - 0.36 * math.sin(math.pi * u) ** 1.2  # deep scallops: arm tips stand free of the web
             s = 0.04 + v * (edge - 0.04)
-            return arm_pt(ang, s)
+            return arm_pt(ang, s, lerp(ARM_L[k], ARM_L[(k + 1) % N_ARMS], u))
 
         def thick(u, v):
             return 0.0042 * (1.0 - 0.5 * v)
@@ -153,7 +156,7 @@ def build():
     def arm_bind(p):
         th = math.atan2(p.z, p.y) % TAU
         r = math.hypot(p.y, p.z)
-        s = clamp(((r - 0.052) / 0.40)) ** (1 / 0.92) if r > 0.052 else 0.0
+        s = clamp(((r - 0.052) / 0.31)) ** (1 / 0.92) if r > 0.052 else 0.0
         f = ((th - theta0) / dth) % N_ARMS
         k0 = int(math.floor(f)) % N_ARMS
         k1 = (k0 + 1) % N_ARMS
@@ -185,8 +188,8 @@ def build():
             rad = V(0, math.cos(th), math.sin(th))
             axis = V(1, 0, 0).cross(rad)
             ripple = 0.06 * math.sin(w * 2.0 - k * 0.8)
-            pose[f"A{k}a"] = {"aa": (axis, 0.70 * closure + ripple * 0.5)}
-            pose[f"A{k}b"] = {"aa": (axis, 0.55 * closure + ripple)}
+            pose[f"A{k}a"] = {"aa": (axis, 0.95 * closure + ripple * 0.5)}
+            pose[f"A{k}b"] = {"aa": (axis, 0.80 * closure + ripple)}
         return pose
 
     m.anim("Pulse", pulse, 48)
