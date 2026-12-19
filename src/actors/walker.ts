@@ -1320,7 +1320,8 @@ export class Walker {
         near: side(0),
         far: side(1),
         guard: smoothstep(this.guard),
-        feet: { near: foot(0), far: foot(1), standHip: STAND_HIP, ankleH: ANKLE_H },
+        feet: { near: foot(0), far: foot(1), standHip: STAND_HIP, ankleH: ANKLE_H,
+          stride: mode === 'ground' ? this.walkAmt * Math.min(1, speed / 200) : 0 },
         time: this.time,
         kit: this.kit,
       });
