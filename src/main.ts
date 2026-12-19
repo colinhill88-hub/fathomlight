@@ -47,6 +47,7 @@ import { Light, Lighting } from './fx/lighting';
 import { Scenery } from './world/scenery';
 import { bagRestingPlace, EFFORT, Pickups } from './world/pickups';
 import { isFangfish3DLoaded, School, setFangfish3DEnabled } from './actors/school';
+import { TrenchGlow } from './actors/trenchGlow';
 import { Stelly } from './actors/stelly';
 import { releaseWildlifeBiome, releaseWildlifeSheets, wildlife3dStats } from './actors/wildlife3dPool';
 import { mulberry32 } from './rng';
@@ -515,6 +516,8 @@ async function boot(): Promise<void> {
   const backdrop3d = fullScenery || !shallowsArt ? Backdrop3D.create() : null;
   let scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases);
   const stelly = new Stelly();
+  // P12z: ambient bioluminescent siphonophores, vampire squid, pyrosomes and sea pens around the Fulmar and Sanctum.
+  const trenchGlow = new TrenchGlow();
   const stellyFront = new Container({ label: 'stelly-front' });
   const forestGroundDriven = useShallowsArt && visualMode('terrain');
   const biomeGrounds = new BiomeGroundLoader(
@@ -522,12 +525,18 @@ async function boot(): Promise<void> {
     fidelity,
     (id, textures) => {
       scenery.setBiomeGround(id, textures);
-      if (id === 'trench' && useShallowsArt) setFangfish3DEnabled(true);
+      if (id === 'trench' && useShallowsArt) {
+        setFangfish3DEnabled(true);
+        trenchGlow.setBiome(true);
+      }
       if (id === 'forest') stelly.setActive(true);
     },
     (id) => {
       scenery.clearBiomeGround(id);
-      if (id === 'trench') setFangfish3DEnabled(false);
+      if (id === 'trench') {
+        setFangfish3DEnabled(false);
+        trenchGlow.setBiome(false);
+      }
       if (id === 'forest') stelly.setActive(false);
       releaseWildlifeBiome(id);
     },
@@ -884,10 +893,10 @@ async function boot(): Promise<void> {
       baseView.front,
       scenery.over,
     );
-    emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, stelly.emissive, surfaceFx.view);
+    emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), trenchGlow.view, sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, stelly.emissive, surfaceFx.view);
     if (livingBases) emissiveCam.addChild(poolFx.view);
     if (wake) emissiveCam.addChildAt(wake.view, 0);
-    glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, linnea.glow, supplyBuoy.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
+    glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, linnea.glow, supplyBuoy.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), trenchGlow.glow, sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
     stelly.attachLayers(scenery.midCreatures, stellyFront);
   }
   populate();
@@ -4309,7 +4318,10 @@ async function boot(): Promise<void> {
     // The stranded drone takes the Collect button when the diver is next to it.
     const atDrone = drone.inReach && !diver.surfaced && blackout === 0 && !aboard;
     // Wild creatures: the specimen jar takes the Collect button when one is in reach.
-    const wt = wildlife.target;
+    // Keep a passing animal from stealing Collect during the three-second door song.
+    const atSongDoor = !aboard && !save.sanctum.door && hasGear(save, 'resonator') &&
+      Math.hypot(diver.x - SANCTUM.door.x, diver.y - (SANCTUM.door.y - 50)) < 150;
+    const wt = atSongDoor ? null : wildlife.target;
     const wtKnown = !!wt && save.scans.includes(SPECIES[wt.species].scan);
     const wildSpare = !!wt && wildAllowed(save, wt.species);
     // After milestone 12: the specimen satchel is a second slot.
@@ -4344,7 +4356,7 @@ async function boot(): Promise<void> {
       );
       persist();
     }
-    const wildTarget = wildlife.target && !atDrone && !diver.surfaced ? wildlife.target : null;
+    const wildTarget = !atSongDoor && wildlife.target && !atDrone && !diver.surfaced ? wildlife.target : null;
     // A creature the jar can't take (full, or not scanned yet) never hides a material in reach
     // (Colin, after the terrain pass: the grotto's nodules sat under the glowfin eggs).
     const wildBlocks = !!wildTarget && (wildOk || !pickups.target);
@@ -5406,6 +5418,7 @@ async function boot(): Promise<void> {
     for (const sc of basinSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     if (!onEuropa && !interior.active) {
       for (const sc of fangfishSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion, camY, camY + viewH);
+      trenchGlow.update(dt, time, diver.x, diver.y, camX, camX + viewW, camY, camY + viewH);
     }
     // Phase 21: creatures that know Kestrel swim to the glass when he is near (outside, or walking the base).
     tankLife.kestrel = interior.active ? null : { x: diver.x, y: diver.y };
@@ -5464,6 +5477,21 @@ async function boot(): Promise<void> {
     lampLight.coneCos = lampSpec.coneCos;
     lampLight.intensity = aboard ? 0 : lampSpec.intensity * diver.lamp * diver.view.alpha;
     scenery.caveDark.alpha = hasGear(save, 'light') && diver.lamp > 0.5 && !aboard ? 0.15 : 1;
+    if (camX + viewW > 8300 && camX < 10100) {
+      const caveLampPower = aboard ? 0 : diver.lamp * diver.view.alpha * (hasGear(save, 'light') ? 1 : 0.42);
+      scenery.updateCaveTunnel(
+        camCX,
+        camCY,
+        time,
+        lampLight.x,
+        lampLight.y,
+        caveLampPower,
+        lampLight.radius,
+        lampLight.dirX ?? 1,
+        lampLight.dirY ?? 0,
+        lampLight.coneCos ?? 0.78,
+      );
+    }
     wildlife.eyeShine(
       { x: lp.x, y: lp.y, dirX: lp.dirX, dirY: lp.dirY, radius: lampLight.radius, coneCos: lampLight.coneCos ?? 0.86, on: lampLight.intensity > 0.1 },
       fx.eyes ? preset.eyeShine : 0,
@@ -5475,7 +5503,7 @@ async function boot(): Promise<void> {
     diver.lensGlow.position.set(lp.x, lp.y);
     diver.lensGlow.alpha = diver.lamp * diver.view.alpha;
 
-    const lights: Light[] = [...(save.sub ? sub.lights : []), lampLight, ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fangfishSchools.map((s) => s.light!).filter(Boolean), ...fish.map((f) => f.light)];
+    const lights: Light[] = [...(save.sub ? sub.lights : []), lampLight, ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fangfishSchools.map((s) => s.light!).filter(Boolean), ...trenchGlow.lights, ...fish.map((f) => f.light)];
     // G2: soft contact shadows where things meet the seabed (the diver's, the sub's, the drone's and the base's feet).
     const contacts: [number, number, number, number][] = [];
     if (fx.contact && preset.contactShadows > 0) {
@@ -8966,6 +8994,7 @@ async function boot(): Promise<void> {
     zoneMap: () => zoneMap.show(save, { x: diver.x, y: diver.y }, () => {}),
     hunters,
     fangfish: { schools: fangfishSchools, loaded3d: () => isFangfish3DLoaded() },
+    trenchGlow: { stats: () => trenchGlow.stats(), view: trenchGlow.view },
     wildlife3d: () => wildlife3dStats(),
     enterBase: (id: number) => enterBase(id),
     baseHooks: () => baseHooks,

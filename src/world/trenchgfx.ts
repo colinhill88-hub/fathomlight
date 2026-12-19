@@ -1,4 +1,5 @@
-import { Container, Graphics, Sprite, Text } from 'pixi.js';
+import { Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
+import { createFulmarContactShadow, createFulmarSiltLip } from '../art/biomeGround';
 import { getPropArt } from '../art/propArt';
 import { materialFill, type WorldArt } from '../art/worldArt';
 import type { WaterMotion } from '../scene/waterMotion';
@@ -42,6 +43,27 @@ import { dab, rustStreaks, traceField, type PointLight } from './scenery';
 
 const gy = (x: number) => groundY(Math.max(WORLD_X0, Math.min(WORLD_W, x)));
 
+/** Sub-texture frames in the 1024×1024 desktop (512×512 mobile) Fulmar debris atlas (P12y). */
+const FULMAR_DEBRIS_RECTS = {
+  anchor: { x: 8, y: 54, w: 336, h: 260 },
+  girder: { x: 360, y: 60, w: 336, h: 247 },
+  rack: { x: 712, y: 75, w: 304, h: 218 },
+  crates: { x: 8, y: 444, w: 324, h: 168 },
+  ladder: { x: 404, y: 376, w: 211, h: 304 },
+  platesPipes: { x: 688, y: 473, w: 328, h: 110 },
+  glassSponges: { x: 59, y: 696, w: 393, h: 320 },
+  salmonSponges: { x: 569, y: 696, w: 397, h: 320 },
+} as const;
+type FulmarDebrisKey = keyof typeof FULMAR_DEBRIS_RECTS;
+/** [x, y, radius, intensity] of the faint ambient bounce lights over the Fulmar debris field (P12y2). */
+const FULMAR_AMBIENT_LIGHTS: readonly (readonly [number, number, number, number])[] = [
+  [30930, 7300, 440, 0.62],
+  [31230, 7290, 460, 0.68],
+  [31600, 7330, 540, 0.55],
+  [31930, 7290, 460, 0.68],
+  [32200, 7300, 440, 0.62],
+];
+
 export class TrenchScenery {
   readonly view = new Container();
   readonly emissive = new Container();
@@ -73,6 +95,17 @@ export class TrenchScenery {
   /** Procedural cliff-face glow dabs (suppressed while P12o painted trench ground is active). */
   private rockFaces = new Container();
   private terrain3dHidden = false;
+  /** P12y: Fulmar debris field back/front layers and foreground contact shadow + silt lip. */
+  private fulmarDebrisBack = new Container({ label: 'fulmarDebrisBack' });
+  private fulmarDebrisFallbackBack = new Container({ label: 'fulmarDebrisFallbackBack' });
+  private fulmarDebrisPaintedBack = new Container({ label: 'fulmarDebrisPaintedBack' });
+  private fulmarGroundFront = new Container({ label: 'fulmarGroundFront' });
+  private fulmarGroundFallbackFront = new Container({ label: 'fulmarGroundFallbackFront' });
+  private fulmarGroundPaintedFront = new Container({ label: 'fulmarGroundPaintedFront' });
+  private fulmarDebrisFront = new Container({ label: 'fulmarDebrisFront' });
+  private fulmarDebrisFallbackFront = new Container({ label: 'fulmarDebrisFallbackFront' });
+  private fulmarDebrisPaintedFront = new Container({ label: 'fulmarDebrisPaintedFront' });
+  private fulmarDebrisSubTextures: Texture[] = [];
   hideRock(): void {
     this.terrain3dHidden = true;
     this.rock.renderable = false;
@@ -531,9 +564,30 @@ export class TrenchScenery {
     // ---- The Fulmar deep station on the floor ----
     {
       const g = dg(FULMAR.x0 + 300);
+      // P12y: back-layer debris field behind the Fulmar hull (procedural fallback active until atlas loads).
+      this.buildFulmarFieldFallback();
+      this.fulmarDebrisBack.addChild(this.fulmarDebrisFallbackBack, this.fulmarDebrisPaintedBack);
+      this.fulmarDebrisPaintedBack.renderable = false;
+      decorL.addChild(this.fulmarDebrisBack);
+      this.slices.push({ obj: this.fulmarDebrisBack, x0: 30600, x1: 32360 });
+
       const g2 = new Graphics();
       decorL.addChild(g2);
       this.slices.push({ obj: g2, x0: FULMAR.x0 - 600, x1: FULMAR.x1 + 600 });
+
+      // P12y: contact shadow & low silt lip hugging Fulmar's base, plus sparse low front-layer debris.
+      this.fulmarGroundFront.addChild(this.fulmarGroundFallbackFront, this.fulmarGroundPaintedFront);
+      this.fulmarGroundPaintedFront.renderable = false;
+      this.fulmarDebrisFront.addChild(this.fulmarDebrisFallbackFront, this.fulmarDebrisPaintedFront);
+      this.fulmarDebrisPaintedFront.renderable = false;
+      decorL.addChild(this.fulmarGroundFront, this.fulmarDebrisFront);
+      this.slices.push({ obj: this.fulmarGroundFront, x0: 31150, x1: 32220 });
+      this.slices.push({ obj: this.fulmarDebrisFront, x0: 31150, x1: 32220 });
+      // P12y2: faint warm "moon-silt" bounce lights low over the debris field. They lift the pale silt and give the
+      // wreckage a soft top-lit silhouette without the headlamp (one uniform entry each, no per-frame redraws).
+      for (const [lx, ly, lr, li] of FULMAR_AMBIENT_LIGHTS) {
+        this.lights.push({ x: lx, y: ly, radius: lr, intensity: li, color: [1, 0.86, 0.6], haze: 0 });
+      }
       const f = TRENCH_Y.floor + 10;
       const pts: number[] = [];
       for (let x = FULMAR.x0; x <= FULMAR.x1; x += 6) pts.push(x, fulmarTop(x));
@@ -625,6 +679,173 @@ export class TrenchScenery {
       this.scanPoints.fulmar.push({ x: FULMAR.x0 + 300, y: f - 220 }, { x: hx, y: hy - 60 });
     }
     this.setCleft(false);
+  }
+
+  /**
+   * Swap the Fulmar debris field and base contact shadow/silt lip between the lazy-loaded trench
+   * WebP atlas and its procedural fallback (P12y). Destroys sub-texture wrappers cleanly on release.
+   */
+  setFulmarField(debrisAtlas: Texture | null, siltStrip: Texture | null): void {
+    for (const child of this.fulmarDebrisPaintedBack.removeChildren()) child.destroy();
+    for (const child of this.fulmarDebrisPaintedFront.removeChildren()) child.destroy();
+    for (const child of this.fulmarGroundPaintedFront.removeChildren()) child.destroy();
+    for (const tex of this.fulmarDebrisSubTextures) tex.destroy(false);
+    this.fulmarDebrisSubTextures = [];
+
+    if (!debrisAtlas) {
+      this.fulmarDebrisPaintedBack.renderable = false;
+      this.fulmarDebrisPaintedFront.renderable = false;
+      this.fulmarGroundPaintedFront.renderable = false;
+      this.fulmarDebrisFallbackBack.renderable = true;
+      this.fulmarDebrisFallbackFront.renderable = true;
+      this.fulmarGroundFallbackFront.renderable = true;
+      return;
+    }
+
+    // Grounded contact shadow under Fulmar base/pylons/dish + low pale silt lip banked against the plinth.
+    this.fulmarGroundPaintedFront.addChild(createFulmarContactShadow());
+    if (siltStrip) this.fulmarGroundPaintedFront.addChild(createFulmarSiltLip(siltStrip));
+
+    const sc = debrisAtlas.source.width / 1024;
+    const texMap = {} as Record<FulmarDebrisKey, Texture>;
+    for (const key of Object.keys(FULMAR_DEBRIS_RECTS) as FulmarDebrisKey[]) {
+      const r = FULMAR_DEBRIS_RECTS[key];
+      const sub = new Texture({
+        source: debrisAtlas.source,
+        frame: new Rectangle(r.x * sc, r.y * sc, r.w * sc, r.h * sc),
+      });
+      texMap[key] = sub;
+      this.fulmarDebrisSubTextures.push(sub);
+    }
+
+    const place = (
+      layer: Container,
+      key: FulmarDebrisKey,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      opts: { ax?: number; ay?: number; flipX?: boolean; rot?: number; alpha?: number; tint?: number } = {},
+    ) => {
+      const sp = new Sprite({ texture: texMap[key], label: `fulmarDebris:${key}` });
+      sp.anchor.set(opts.ax ?? 0.5, opts.ay ?? 0.92);
+      sp.position.set(x, y);
+      const r = FULMAR_DEBRIS_RECTS[key];
+      const sx = (w / (r.w * sc)) * (opts.flipX ? -1 : 1);
+      const sy = h / (r.h * sc);
+      sp.scale.set(sx, sy);
+      if (opts.rot) sp.rotation = opts.rot;
+      if (opts.alpha !== undefined) sp.alpha = opts.alpha;
+      if (opts.tint !== undefined) sp.tint = opts.tint;
+      layer.addChild(sp);
+    };
+
+    const back = this.fulmarDebrisPaintedBack;
+    const front = this.fulmarDebrisPaintedFront;
+
+    // 1. Far-west approach edge scatter (30785..31065), keeping lode-floor (30700),
+    //    bloom-floor0 (30860), bloom-floor1 (31120) and spider paths completely clear.
+    place(back, 'platesPipes', 30805, gy(30805) + 7, 92, 31, { rot: 0.05, alpha: 0.88 });
+    place(back, 'girder', 30950, gy(30950) + 14, 220, 160, { rot: -0.10, alpha: 0.90 });
+    place(back, 'glassSponges', 30988, gy(30988) + 8, 66, 54, { rot: -0.04, alpha: 0.92 });
+    place(back, 'platesPipes', 31034, gy(31034) + 7, 88, 30, { flipX: true, rot: -0.04, alpha: 0.90 });
+
+    // 2. West hero flank (31185..31385): denser wreckage edge mirroring approved concept 3,
+    //    well east of bloom-floor1 (31120) and clear of the Fulmar dome.
+    place(back, 'anchor', 31196, gy(31196) + 12, 205, 158, { rot: -0.04, tint: 0xeae4da });
+    place(back, 'girder', 31258, gy(31258) + 14, 154, 113, { rot: -0.22 });
+    place(back, 'glassSponges', 31318, gy(31318) + 8, 78, 64, { flipX: true });
+    place(back, 'crates', 31352, gy(31352) + 10, 150, 78, { flipX: true, rot: 0.06, alpha: 0.94 });
+    place(back, 'girder', 31376, gy(31376) + 16, 138, 102, { flipX: true, rot: 0.28, alpha: 0.88 });
+
+    // 3. Mid-station back accents (sparse so hull, dome and hatch stay crisp & uncluttered).
+    place(back, 'glassSponges', 31562, gy(31562) + 8, 62, 50, { alpha: 0.92 });
+    place(back, 'platesPipes', 31648, gy(31648) + 7, 82, 28, { rot: 0.04, alpha: 0.88 });
+    place(back, 'girder', 31838, gy(31838) + 16, 146, 107, { rot: 0.24, alpha: 0.90 });
+
+    // 4. East hero flank (31900..32175): toppled sample rack, salvage crates & fallen beams
+    //    sinking into silt beneath the dish, well below FULMAR_EAST_EXIT (32080, 7145) and
+    //    interleaved cleanly with P12w's Sanctum approach flora without colliding.
+    place(back, 'rack', 31918, gy(31918) + 14, 200, 144, { rot: 0.12 });
+    place(back, 'crates', 31990, gy(31990) + 11, 140, 73, { rot: -0.06 });
+    place(back, 'girder', 32024, gy(32024) + 14, 132, 96, { flipX: true, rot: -0.16, alpha: 0.94 });
+    place(back, 'platesPipes', 32064, gy(32064) + 8, 94, 32, { rot: 0.05, alpha: 0.92 });
+    place(back, 'salmonSponges', 32128, gy(32128) + 9, 68, 55, { flipX: true, alpha: 0.92 });
+    place(back, 'platesPipes', 32174, gy(32174) + 7, 66, 22, { flipX: true, alpha: 0.78 });
+
+    // 5. Front-layer pieces (in front of Fulmar's base plinth, still behind diver/creatures/pickups/UI):
+    //    strictly small and low for clear phone readability.
+    place(front, 'salmonSponges', 31332, gy(31332) + 10, 58, 47, { rot: -0.04 });
+    place(front, 'glassSponges', 31424, gy(31424) + 9, 52, 42);
+    place(front, 'ladder', 31526, gy(31526) + 17, 54, 76, { ax: 0.5, ay: 0.88, rot: 0.62, tint: 0xdcd6ca });
+    place(front, 'platesPipes', 31618, gy(31618) + 8, 78, 26, { flipX: true, rot: -0.03 });
+    place(front, 'glassSponges', 31772, gy(31772) + 9, 48, 39, { flipX: true });
+    place(front, 'salmonSponges', 31868, gy(31868) + 10, 54, 44);
+
+    this.fulmarDebrisFallbackBack.renderable = false;
+    this.fulmarDebrisFallbackFront.renderable = false;
+    this.fulmarGroundFallbackFront.renderable = false;
+    this.fulmarDebrisPaintedBack.renderable = true;
+    this.fulmarDebrisPaintedFront.renderable = true;
+    this.fulmarGroundPaintedFront.renderable = true;
+  }
+
+  /** Procedural fallback (`?art=procedural`) for the Fulmar pale silt bed, shadow & debris (no Choir colours). */
+  private buildFulmarFieldFallback(): void {
+    const backG = new Graphics({ label: 'fulmarDebrisFallbackBackGfx' });
+    const groundG = new Graphics({ label: 'fulmarGroundFallbackFrontGfx' });
+    const frontG = new Graphics({ label: 'fulmarDebrisFallbackFrontGfx' });
+
+    // Pale silt wash along the Fulmar trench floor (30720..32160).
+    for (let x = 30720; x < 32160; x += 18) {
+      const env = Math.min(1, (x - 30720) / 220) * Math.min(1, (32160 - x) / 220);
+      backG.rect(x, gy(x) - 2, 19, 12).fill({ color: 0xbcae92, alpha: 0.14 + env * 0.24 });
+    }
+    // Simple fallen girders & anchor silhouette on the flanks.
+    const drawBeam = (g: Graphics, x: number, dx: number, dy: number, w: number) => {
+      const y = gy(x) + 4;
+      g.moveTo(x, y).lineTo(x + dx, y + dy).stroke({ color: 0x4b463d, width: w, cap: 'butt' });
+      g.moveTo(x, y - 2).lineTo(x + dx, y + dy - 2).stroke({ color: 0x7c6848, width: 2, alpha: 0.7 });
+    };
+    drawBeam(backG, 30920, 76, -34, 10);
+    drawBeam(backG, 31235, 92, -62, 13);
+    drawBeam(backG, 31820, 88, -56, 12);
+    drawBeam(backG, 32010, -78, -42, 11);
+    // West anchor silhouette.
+    const ax = 31206;
+    const ay = gy(ax) + 2;
+    backG.moveTo(ax, ay - 6).lineTo(ax + 34, ay - 72).stroke({ color: 0x5d4c36, width: 7, cap: 'round' });
+    backG.circle(ax + 38, ay - 78, 8).stroke({ color: 0x6f5a3e, width: 3 });
+    backG.moveTo(ax - 24, ay - 26).quadraticCurveTo(ax, ay + 4, ax + 28, ay - 14).stroke({ color: 0x4b3d2c, width: 7, cap: 'round' });
+    // East toppled rack & crate silhouettes.
+    const rx = 31920;
+    const ry = gy(rx) + 2;
+    backG.roundRect(rx - 32, ry - 44, 64, 42, 4).stroke({ color: 0x685c48, width: 4 });
+    backG.roundRect(31960, gy(31960) - 34, 52, 34, 3).fill({ color: 0x584d3b }).stroke({ color: 0x2c2822, width: 2 });
+    // Pale glass sponge tufts & a couple of muted salmon sponge cushions.
+    for (const [sx, h, salmon] of [[30988, 30, false], [31318, 38, false], [31424, 24, false], [31772, 22, false], [31868, 26, true], [32128, 30, true]] as const) {
+      const y = gy(sx) + 2;
+      const host = sx >= 31330 && sx <= 31880 ? frontG : backG;
+      for (let k = -1; k <= 1; k++) {
+        host.roundRect(sx + k * 7 - 3, y - h * (1 - Math.abs(k) * 0.2), 6, h * (1 - Math.abs(k) * 0.2), 3).fill({ color: 0xd8d0be, alpha: 0.85 });
+      }
+      if (salmon) host.ellipse(sx + 12, y - 9, 13, 9).fill({ color: 0xb66c5e, alpha: 0.88 });
+    }
+    // Foreground contact shadow under Fulmar base & pylons + small sunken ladder.
+    groundG.ellipse(31610, TRENCH_Y.floor + 8, 310, 14).fill({ color: 0x0b1216, alpha: 0.52 });
+    groundG.ellipse(31436, TRENCH_Y.floor + 6, 52, 12).fill({ color: 0x080e12, alpha: 0.45 });
+    groundG.ellipse(31761, TRENCH_Y.floor + 6, 52, 12).fill({ color: 0x080e12, alpha: 0.45 });
+    const lx = 31526;
+    const ly = gy(lx) + 4;
+    frontG.moveTo(lx - 18, ly).lineTo(lx + 14, ly - 32).moveTo(lx - 4, ly + 2).lineTo(lx + 26, ly - 28).stroke({ color: 0x5c4a38, width: 3.5 });
+    for (let k = 1; k <= 3; k++) {
+      const f = k / 4;
+      frontG.moveTo(lx - 18 + 32 * f, ly - 32 * f).lineTo(lx - 4 + 30 * f, ly + 2 - 30 * f).stroke({ color: 0x7c6346, width: 2.5 });
+    }
+
+    this.fulmarDebrisFallbackBack.addChild(backG);
+    this.fulmarGroundFallbackFront.addChild(groundG);
+    this.fulmarDebrisFallbackFront.addChild(frontG);
   }
 
   setCleft(open: boolean): void {
