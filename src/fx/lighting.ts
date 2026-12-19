@@ -111,17 +111,22 @@ float lampReach(vec2 from, vec2 lightPos) {
   float len = length(d);
   float steps = uShadowCfg.x;
   float seg = len / steps;
-  float j = hash(from * 0.37 + fract(uTime * 0.61));
+  // P12z.2: the start offset is fixed per world position (no time term), so the shadow edge no longer crawls
+  // while the lamp or camera moves; the thickness reads the pre-filtered density (blue) so one step landing in
+  // or out of a hull edge changes it only a little, instead of flipping a whole step (the jagged dither).
+  float j = 0.5 + (hash(from * 0.37) - 0.5) * 0.3;
   float thick = 0.0;
   float free = 0.0;
   for (int s = 0; s < 32; s++) {
     if (float(s) >= steps) break;
     vec2 p = from + d * ((float(s) + j) / steps);
-    float o = texture(uMask, clamp((p - uOrigin) / uWorld, 0.0, 1.0)).g;
+    vec4 m = texture(uMask, clamp((p - uOrigin) / uWorld, 0.0, 1.0));
     // The pixel's own rock is its surface, not a shadow caster: only solid met after open water counts.
-    // Smooth open/solid ramps with a guard band around 0.5 prevent 1 px seams along grazing cell edges.
-    thick += free * smoothstep(0.45, 0.85, o) * seg;
-    free = max(free, 1.0 - smoothstep(0.05, 0.35, o));
+    // "Open" is read from the same soft density, so a gap narrower than the blur (the hull-to-dish seam) cannot
+    // flip the test on and off between neighbouring pixels. The density's low end is lifted so thin steel
+    // (struts, dish rim) still blocks rather than leaking.
+    thick += free * smoothstep(0.06, 0.62, m.b) * seg;
+    free = max(free, 1.0 - smoothstep(0.05, 0.35, m.b));
   }
   return exp(-thick / uShadowCfg.y);
 }

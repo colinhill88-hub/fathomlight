@@ -1146,6 +1146,23 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
         vis[j * w + i] = s / 5;
       }
   }
+  // P12z.2: a pre-filtered copy of the occupancy (blue channel, one 5-tap box blur each way, about 40 world units
+  // wide). The lamp's shadow march reads it as a smooth thickness density, so a hull edge or dish rim no longer
+  // flips whole steps in and out from pixel to pixel (the jagged, crawling shadow edge). The sharp copy stays in
+  // green for the "is this open water yet" test. Reuses `tmp` and one 1-byte-per-cell array.
+  const occSoft = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      let s = 0;
+      for (let k = -2; k <= 2; k++) s += occ[j * w + Math.min(w - 1, Math.max(0, i + k))];
+      tmp[j * w + i] = s / 5;
+    }
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      let s = 0;
+      for (let k = -2; k <= 2; k++) s += tmp[Math.min(h - 1, Math.max(0, j + k)) * w + i];
+      occSoft[j * w + i] = Math.round(s / 5);
+    }
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -1155,7 +1172,7 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
     const v = Math.round(Math.min(1, Math.max(0, vis[k])) * 255);
     img.data[k * 4] = v;
     img.data[k * 4 + 1] = occ[k];
-    img.data[k * 4 + 2] = v;
+    img.data[k * 4 + 2] = occSoft[k];
     img.data[k * 4 + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
