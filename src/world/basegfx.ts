@@ -2223,9 +2223,10 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     for (const x of [ladder - 8, ladder + 8]) wg.moveTo(x, 66).lineTo(x, 132).stroke({ color: 0x94876a, width: 2.8 });
     for (let y = 70; y < 132; y += 9) wg.moveTo(ladder - 8, y).lineTo(ladder + 8, y).stroke({ color: 0xd4b272, width: 2.3 });
 
-    for (const lx of [subCx - 66, subCx + 66]) {
-      windows.roundRect(lx - 3.5, 25, 7, 11, 2.5).fill({ color: 0xc6f03a, alpha: 0.75 });
-      windowGlow.circle(lx, 30, 13).fill({ color: 0xc6f03a, alpha: 0.25 });
+    // The two lens cores are already painted into the cropped dock texture.
+    for (const u of [0.26, 0.74]) {
+      const lens = paintedPoint(spr, u, 0.21);
+      windowGlow.circle(lens.x, lens.y, 11).fill({ color: 0xc6f03a, alpha: 0.18 });
     }
     windows.rect(diverCx - divPoolW + 8, waterY, (divPoolW - 8) * 2, 2.4).fill({ color: 0x9ef5d8, alpha: 0.72 });
     windowGlow.ellipse(diverCx, waterY + 6, divPoolW * 0.95, 16).fill({ color: 0x7ce6c4, alpha: 0.32 });
@@ -2997,7 +2998,13 @@ export class BaseView {
         // P15a: a leg that stops at the cell above a piece must reach the piece's body, not the empty top of its
         // cell. A horizontal tube sits (CELL - TUBE) / 2 down inside its cell, so legs used to hang 25 units short.
         const under = below >= 0 ? layout.pieceAt(gx, below) : undefined;
-        const sink = !under ? 0 : under.kind === 'corridor' && under.rot % 2 === 0 ? (CELL - TUBE) / 2 + 6 : 6;
+        // Seat both columns and their cross-brace behind the first solid roof.
+        // Several hulls have recessed roofs or only a narrow fitting at the cell edge.
+        const sink = !under ? 0
+          : under.kind === 'corridor' && under.rot % 2 === 0 ? (CELL - TUBE) / 2 + 6
+          : under.kind === 'storage' ? (CELL - storageHeight(CELL, CELL)) / 2 + 6
+          : under.kind === 'works' || under.kind === 'recomp' ? 34
+          : under.kind === 'press' ? 28 : 6;
         let hasLeg = false;
         for (const lx of [x0 + 22, x0 + CELL - 22]) {
           const top = beamY + 4;

@@ -1,3 +1,4 @@
+import { GlassFilm } from './glassFilm';
 import { PETREL_STAGES } from '../game/petrel';
 import { Assets, Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { Critter } from '../actors/critters';
@@ -77,7 +78,7 @@ export interface SanctuaryHooks {
   onSave(): void;
   /** A message; `merge` folds messages of one group that arrive together into one line (hud.toast). */
   onToast(msg: string, merge?: { group: string; item: string; summary: (items: string[]) => string }): void;
-  onNote(kind: 'wash' | 'greet' | 'trust' | 'shine' | 'lagoon' | 'canopy', root?: number): void;
+  onNote(kind: 'answer' | 'wash' | 'greet' | 'trust' | 'shine' | 'lagoon' | 'canopy', root?: number): void;
   onSound(kind: 'feed' | 'pickup' | 'bubble' | 'ui'): void;
   onOpenClassic(tankId: number): void;
   /** The jar, from the tank's own toolbar (Colin, Dec 2, 2026). What the jar holds ("Vesper, glowfin"), or null. */
@@ -129,22 +130,12 @@ interface FoodFlake {
   /** P10: a treat morsel meant for one creature (its effect was applied when it was paid for). */
   for?: number;
   res?: TreatResult;
+  hand?: { knowsNow: boolean; age: number };
 }
 
 const PLAY_TIME = 1.25;
 /** How many residents the Reef Shelter cove holds at once before others wait outside. */
 const SHELTER_ROOM = 6;
-
-interface AlgaePatch {
-  x: number;
-  y: number;
-  r: number;
-  alpha: number;
-  maxAlpha: number;
-  color: number;
-  /** Offsets and sizes of the smudges that make up its ragged shape. */
-}
-
 
 interface SparklePop {
   x: number;
@@ -243,7 +234,7 @@ export class SanctuaryView {
   private paintingRequest = 0;
   private touchId?: number;
   private hintTimer = 0;
-  private algae: AlgaePatch[] = [];
+  private film?: GlassFilm;
   private shineSweep = 0;
   private scrubCelebrated = false;
   private parX = 0;
@@ -303,7 +294,7 @@ export class SanctuaryView {
         <div class="sanct-toolbar">
           <button type="button" class="sanct-tool active" data-tool="play">${icon('flakes')}<span>Feed</span></button>
           <button type="button" class="sanct-tool" data-tool="touch"><span>♥ Touch</span></button>
-          <button type="button" class="sanct-tool" data-tool="scrub">${icon('scrub')}<span>Scrub glass</span></button>
+          <button type="button" class="sanct-tool" data-tool="scrub">${icon('scrub')}<span>Wash glass</span></button>
           <button type="button" class="sanct-tool" data-tool="breed">${icon('breed')}<span>Pair &amp; breed</span></button>
           <button type="button" class="sanct-tool" data-act="scape">Habitat</button>
           <button type="button" class="sanct-tool" data-tool="flora">${icon('flora')}<span>Flora</span></button>
@@ -343,9 +334,49 @@ export class SanctuaryView {
     }).catch(err => console.warn('Habitat unavailable', err));
   }
 
+  // One familiar resident can welcome Kestrel. This is a visit, not a care action:
+  // no bond, cooldown, Petrel credit or save mutation.
+  private welcome?: { id: number; x: number; y: number; until: number; answered: boolean };
+  private lastWelcomeAt = -Infinity;
+  private touchAnswered = false;
+  private hoverUntil = 0;
+
+  private beginWelcome(): void {
+    this.welcome = undefined;
+    if (!this.save || this.activeTankId === null || this.tool !== 'play' ||
+        performance.now() - this.lastWelcomeAt < 15000 ||
+        tankDataFor(this.save, this.activeTankId).water < NEED_SHOWS_BELOW) return;
+    let friend: SwimFish | undefined;
+    let best = -Infinity;
+    for (const s of this.swimmers) {
+      const c = s.data;
+      if (c.stage === 'egg' || (c.bond ?? 0) < KNOWS_KESTREL || c.sickness > 0 || c.fed < NEED_SHOWS_BELOW) continue;
+      const score = (c.bond ?? 0) - Math.abs(s.x - this.camX) / this.cssW;
+      if (score > best) { friend = s; best = score; }
+    }
+    if (!friend) return;
+    // Approach from its own swimming lane. A snail stays on the sand.
+    const floor = this.homeZone(friend.data.species).floor;
+    const run = floor ? 50 : friend.data.species === 'puffcap' ? 68 : 105;
+    const x = friend.x + (friend.x < this.camX ? run : -run);
+    const y = floor ? this.floorY(x) - 12 : Math.max(this.ceiling() + 14,
+      Math.min(this.floorY(x) - 32, friend.y + Math.max(-42, Math.min(42, this.camY - friend.y))));
+    this.welcome = { id: friend.data.id, x, y, until: this.time + 5, answered: false };
+  }
+
+  private voice(c: CreatureData): number {
+    const stage = PETREL_STAGES.findIndex(s => s.keys.some(k => k.species === c.species));
+    // Keep the ship theme's five roots, with a stable pitch for each individual.
+    return ([329.63, 392, 440, 493.88, 587.33][stage] ?? 440) * [1, 1.125, 1.25][c.id % 3];
+  }
+
   private greet(c: CreatureData, trusted: boolean): string {
+    this.hooks.onNote(trusted ? 'trust' : 'greet', this.voice(c));
+    return this.trustMessage(c);
+  }
+
+  private trustMessage(c: CreatureData): string {
     const index = PETREL_STAGES.findIndex(s => s.keys.some(k => k.species === c.species));
-    this.hooks.onNote(trusted ? 'trust' : 'greet', [329.63, 392, 440, 493.88, 587.33][index]);
     return '♥ ' + creatureName(c) + ' knows Kestrel! ' + (index >= 0 ? 'Petrel insight · ' + PETREL_STAGES[index].name : '');
   }
 
@@ -378,12 +409,17 @@ export class SanctuaryView {
     this.syncToolbar();
     this.syncTankContents(true);
     this.updateCamera(0, true);
+    this.pointer.active = false;
+    this.hoverUntil = 0;
+    this.beginWelcome();
     this.refreshHud();
   }
 
   close(): void {
     if (!this.active) return;
     this.endGesture();
+    this.film?.destroy();
+    this.film = undefined;
     this.paintingRequest++;
     this.activeTankId = null;
     this.selectedFishId = null;
@@ -775,6 +811,17 @@ export class SanctuaryView {
     for (const f of this.foods) {
       f.life -= dt;
       if (f.life <= 0) continue;
+      if (f.hand) {
+        const eater = this.swimmers.find(s => s.data.id === f.for);
+        if (!eater) continue;
+        f.hand.age += dt;
+        // The last few centimetres drift into the mouth, even for a stationary grazer.
+        const pull = 1 - Math.exp(-dt * (f.hand.age > .55 ? 9 : .55));
+        f.x += (eater.x - f.x) * pull;
+        f.y += (eater.y - f.y) * pull;
+        nextFoods.push(f);
+        continue;
+      }
       f.x += (f.vx + Math.sin(this.time * 3.2 + f.wob) * 14) * dt;
       f.y += f.vy * dt;
       f.vx *= Math.max(0, 1 - dt * 1.8);
@@ -832,6 +879,15 @@ export class SanctuaryView {
     const tdNow = this.save && this.activeTankId !== null ? tankDataFor(this.save, this.activeTankId) : null;
     const sb = this.shelterBounds();
     const ob = this.openBounds();
+    if (this.welcome && (this.time >= this.welcome.until || this.tool !== 'play' ||
+        this.pointer.down || this.foods.length || this.selectedFishId !== null ||
+        (tdNow?.water ?? 1) < NEED_SHOWS_BELOW)) this.welcome = undefined;
+    // A passing finger interests one nearby resident, and only briefly. A stationary
+    // mouse or a released touch must not pull a whole school out of its habitat.
+    const watcher = !this.welcome && this.pointer.active && this.tool === 'play' && this.time < this.hoverUntil
+      ? this.nearestSwimmer(this.pointer.x, this.pointer.y, 260, sw => sw.data.stage !== 'egg'
+          && sw.data.sickness <= 0 && sw.data.fed >= NEED_SHOWS_BELOW && (tdNow?.water ?? 1) >= NEED_SHOWS_BELOW)
+      : null;
     const activeNonEggs = this.swimmers.filter((q) => q.data.stage !== 'egg');
     // The cove only fits a few at once. Others visit, then wait their turn in their home waters.
     const inCove = (x: number, y: number) => x >= sb.x0 && x <= sb.x1 && y >= sb.y0 - 12 && y <= sb.y1 + 14;
@@ -872,6 +928,8 @@ export class SanctuaryView {
       let targetFood: FoodFlake | null = null;
       let bestFd = 320;
       for (const fl of this.foods) {
+        if (fl.life <= 0) continue;
+        if (fl.hand && fl.for === s.data.id) { targetFood = fl; break; }
         // A treat morsel is for the creature it was paid for; that one finds it from anywhere.
         if (fl.for !== undefined && fl.for !== s.data.id) continue;
         const d = Math.hypot(fl.x - s.x, fl.y - s.y) - (fl.for !== undefined ? 10000 : 0);
@@ -883,7 +941,7 @@ export class SanctuaryView {
       if (targetFood) bestFd = Math.hypot(targetFood.x - s.x, targetFood.y - s.y);
       let curious = 0;
       let touchHere = false;
-      if (!targetFood && this.touchPoint.on && this.touchId === s.data.id && this.save && playWait(this.save, s.data) <= 0) {
+      if (!targetFood && this.touchPoint.on && this.touchId === s.data.id && this.save) {
         const ldx = this.touchPoint.x - s.x;
         const ld = Math.hypot(ldx, this.touchPoint.y - s.y);
         const shy = s.data.species === 'puffcap';
@@ -891,15 +949,30 @@ export class SanctuaryView {
           touchHere = true;
           s.behavior = 'play';
           s.restTimer = 0;
-          s.tx = this.touchPoint.x + Math.cos(this.time * 2 + s.phase) * 18;
-          s.ty = zone.floor ? this.floorY(this.touchPoint.x) - 10 : Math.min(this.floorY(this.touchPoint.x) - 28, this.touchPoint.y + 14);
+          // A ray banks across the hand, a puffcap bobs, bottom dwellers stay grounded.
+          const sweep = s.data.species === 'ray' ? 36 : zone.floor ? 6 : 15;
+          const bob = shy ? 15 : s.data.species === 'horse' ? 9 : 4;
+          s.tx = Math.max(48, Math.min(right - 48, this.touchPoint.x + Math.cos(this.time * 1.6 + s.phase) * sweep));
+          s.ty = zone.floor ? this.floorY(s.tx) - 12 : Math.max(ceil, Math.min(this.floorY(s.tx) - 28,
+            this.touchPoint.y + 14 + Math.sin(this.time * 2 + s.phase) * bob));
           s.notice = 1;
           curious = 1;
           const close = zone.floor ? Math.abs(ldx) < 70 : ld < 72;
           const lively = this.touchPoint.speed < 75;
+          // The animal can always respond. Only the reward has a cooldown.
+          const resting = playWait(this.save, s.data) > 0;
           const t = Math.max(0, (this.chase.get(s.data.id) ?? 0) + (close && lively ? dt : -dt * 0.6));
-          this.chase.set(s.data.id, t);
-          if (t >= PLAY_TIME) this.finishPlay(s);
+          if (!this.touchAnswered && !resting) {
+            this.chase.set(s.data.id, t);
+            if (t >= PLAY_TIME) {
+              this.touchAnswered = true;
+              this.finishPlay(s);
+            }
+          } else if (!this.touchAnswered && close && lively && s.greetCooldown <= 0) {
+            this.touchAnswered = true;
+            s.greetCooldown = 4;
+            this.hooks.onNote('answer', this.voice(s.data));
+          }
         }
       }
       if (!touchHere && this.chase.has(s.data.id)) {
@@ -916,20 +989,48 @@ export class SanctuaryView {
         s.tx = targetFood.x;
         s.ty = targetFood.y;
         s.notice = 1;
-        if (bestFd < 24) {
+        if (bestFd < 24 && (!targetFood.hand || targetFood.hand.age >= .32)) {
           const kind = targetFood.kind;
           targetFood.life = 0;
           s.feeding = 1;
           // P10: bites are only for show. dropFood already charged the drop and applied its one
           // effect, so a bite never adds food, comfort or a second treat effect.
-          const res = targetFood.res;
-          if (res === 'grew') this.spawnPops(s.x, s.y - 10, 9, 0x92f4a8);
-          else if (res === 'tonic') this.spawnPops(s.x, s.y - 10, 11, 0xfff0b2);
-          else if (res === 'nudged' || res === 'made') this.spawnPops(s.x, s.y - 10, res === 'made' ? 16 : 9, 0xffc66e);
-          else this.spawnPops(s.x, s.y - 10, kind === 'flakes' ? 6 : 3, kind === 'flakes' ? 0x9ef5d0 : 0xc8d4d0);
-          this.hooks.onSound('bubble');
+          if (targetFood.hand) {
+            const { knowsNow } = targetFood.hand;
+            this.spawnPops(s.x, s.y - 10, knowsNow ? 8 : 3, 0xffe488);
+            s.vx *= .28;
+            if (!zone.floor) s.vy = s.data.species === 'puffcap' ? -40 : -16;
+            s.greetCooldown = 4;
+            this.greet(s.data, knowsNow);
+            if (knowsNow) this.hooks.onToast(this.trustMessage(s.data));
+          } else {
+            const res = targetFood.res;
+            if (res === 'grew') this.spawnPops(s.x, s.y - 10, 9, 0x92f4a8);
+            else if (res === 'tonic') this.spawnPops(s.x, s.y - 10, 11, 0xfff0b2);
+            else if (res === 'nudged' || res === 'made') this.spawnPops(s.x, s.y - 10, res === 'made' ? 16 : 9, 0xffc66e);
+            else this.spawnPops(s.x, s.y - 10, kind === 'flakes' ? 6 : 3, kind === 'flakes' ? 0x9ef5d0 : 0xc8d4d0);
+            this.hooks.onSound('bubble');
+          }
         }
-      } else if (this.pointer.active && this.tool === 'play') {
+      } else if (this.welcome?.id === s.data.id && s.data.sickness <= 0 && s.data.fed >= NEED_SHOWS_BELOW) {
+        const hello = this.welcome;
+        playerNear = true;
+        s.behavior = 'curious';
+        s.restTimer = 0;
+        s.tx = hello.x;
+        s.ty = hello.y;
+        s.notice = Math.min(1, s.notice + dt * 2);
+        curious = s.notice;
+        s.retarget = 0;
+        if (!hello.answered && Math.hypot(s.tx - s.x, s.ty - s.y) < 35) {
+          hello.answered = true;
+          hello.until = this.time + 1.2;
+          this.lastWelcomeAt = performance.now();
+          s.greetCooldown = 5;
+          this.hooks.onNote('answer', this.voice(s.data));
+          this.spawnPops(s.x, s.y - 12, 3, 0xffe490);
+        }
+      } else if (s === watcher) {
         // 2. Gentle "Tap the Glass" cursor curiosity & bonded greeting!
         const pd = Math.hypot(this.pointer.x - s.x, this.pointer.y - s.y);
         const bonded = (s.data.bond ?? 0) >= KNOWS_KESTREL;
@@ -1079,11 +1180,14 @@ export class SanctuaryView {
       }
 
       const needy = s.behavior === 'foraging' || s.behavior === 'gasping';
+      // Ease to a stop at the glass instead of repeatedly overshooting the hand.
+      const nearGlass = touchHere || (playerNear && this.welcome?.id === s.data.id);
       const maxSp = targetFood ? 140 : touchHere ? (zone.floor ? 82 : 145) : resting ? 20 : needy ? 30 : s.data.species === 'puffcap' ? 34 : zone.floor ? 42 : 66;
       const sp = Math.hypot(s.vx, s.vy);
-      if (sp > maxSp) {
-        s.vx *= maxSp / sp;
-        s.vy *= maxSp / sp;
+      const limit = nearGlass ? Math.min(maxSp, 5 + (zone.floor ? Math.abs(dx) : dist) * 1.7) : maxSp;
+      if (sp > limit) {
+        s.vx *= limit / sp;
+        s.vy *= limit / sp;
       }
       s.vx *= Math.max(0, 1 - dt * 0.65);
       s.vy *= Math.max(0, 1 - dt * 0.72);
@@ -1148,16 +1252,24 @@ export class SanctuaryView {
       const by = this.floorY(bx) - u * (h * 0.82);
       fx.circle(bx, by, 1.8 + (i % 3) * 1.1).stroke({ color: 0xdaf8f2, width: 1, alpha: Math.sin(u * Math.PI) * 0.35 });
     }
-    const vis = this.tool === 'scrub' ? 0.5 : 0.28;
-    for (const al of this.algae) {
-      if (al.alpha <= 0.02) continue;
-      fx.circle(al.x, al.y, al.r).fill({ color: al.color, alpha: al.alpha * vis * 0.55 });
+    this.film?.draw(this.cssW, this.cssH, this.tool === 'scrub');
+    const hint = this.film?.hint;
+    if (hint && this.tool === 'scrub' && this.film?.remaining && !this.pointer.down) {
+      const pulse = .5 + .5 * Math.sin(this.time * 4);
+      fx.circle(hint.x * this.cssW, hint.y * this.cssH, this.reach(19 + 5 * pulse))
+        .stroke({ color: 0xffedbd, width: this.reach(1.5), alpha: .75 - pulse * .4 });
     }
-    if (this.tool === 'scrub' && this.pointer.active) {
-      // PowerWash sponge ring cursor with active foam sheen!
-      const r = this.reach(this.pointer.down ? 44 : 38);
-      fx.circle(this.pointer.x, this.pointer.y, r).fill({ color: 0xd8fff8, alpha: this.pointer.down ? 0.14 : 0.06 })
-        .stroke({ color: 0xb8f8e8, width: 2.5, alpha: 0.85 });
+    if (this.tool === 'scrub' && this.pointer.active && this.film?.remaining) {
+      const r = this.reach(38);
+      const { x, y, down } = this.pointer;
+      fx.circle(x, y, r).stroke({ color: 0xd8fff8, width: this.reach(1.5), alpha: down ? .68 : .36 });
+      if (down) {
+        for (let i = 0; i < 12; i++) {
+          const a = i * 2.4, u = (this.time * 3 + i * .37) % 1;
+          fx.circle(x + Math.cos(a)*r*u, y + Math.sin(a)*r*u, this.reach(1.7))
+            .fill({ color: 0xe8fffc, alpha: .75*(1-u) });
+        }
+      }
     }
     // 100% Sparkling Clean celebratory diagonal glass shine sweep!
     if (this.shineSweep > 0) {
@@ -1170,7 +1282,7 @@ export class SanctuaryView {
 
     for (const f of this.foods) {
       const col = f.kind === 'growth' ? 0x7cf09e : f.kind === 'shimmer' ? 0xfff2b8 : f.kind === 'mineral' ? 0xe89c4c : 0xf4cf72;
-      fx.circle(f.x, f.y, f.size).fill({ color: col, alpha: Math.min(1, f.life * 0.5) });
+      fx.circle(f.x, f.y, f.size).fill({ color: col, alpha: f.hand ? 1 : Math.min(1, f.life * 0.5) });
       fx.circle(f.x - 1, f.y - 1, f.size * 0.45).fill({ color: 0xffffff, alpha: 0.85 });
     }
     const keptPops: SparklePop[] = [];
@@ -1263,6 +1375,7 @@ export class SanctuaryView {
   private endGesture(): void {
     this.pointer.down = false;
     this.touchId = undefined;
+    this.touchAnswered = false;
     this.chase.clear();
     if (this.washPending) {
       this.washPending = false;
@@ -1289,56 +1402,19 @@ export class SanctuaryView {
   }
 
   private seedAlgae(): void {
-    this.algae = [];
+    this.film?.destroy();
+    this.film = undefined;
+    this.shineSweep = 0;
     this.scrubCelebrated = false;
     if (!this.save || this.activeTankId === null) return;
-    const dirt = glassDirt(this.save, this.activeTankId);
-    this.initialFilm = dirt;
-    const count = Math.round(dirt * 38);
-    const tones = [0x4c7c4e, 0x5d8e56, 0x3e6e58, 0x6a965c];
-    // Spread over the framed glass, at sizes that keep their old look on screen when the frame is close.
-    const f = this.frameBox();
-    const k = Math.min(1, f.w / 600, f.h / 380);
-    for (let i = 0; i < count; i++) {
-      const perimeter = i < count * 0.72;
-      let x: number;
-      let y: number;
-      if (perimeter) {
-        const edge = i % 4;
-        x = edge === 0 ? (28 + Math.random() * 165) * k : edge === 1 ? f.w - (28 + Math.random() * 165) * k : 70 * k + Math.random() * (f.w - 140 * k);
-        y = edge === 2 ? (55 + Math.random() * 125) * k : edge === 3 ? f.h - (70 + Math.random() * 145) * k : 90 * k + Math.random() * (f.h - 180 * k);
-      } else {
-        x = 140 * k + Math.random() * (f.w - 280 * k);
-        y = 120 * k + Math.random() * (f.h - 250 * k);
-      }
-      y += f.top;
-      const ma = 0.65 + Math.random() * 0.35;
-      const r = (22 + Math.random() * 34) * k;
-      const blobs = Array.from({ length: 7 + Math.floor(Math.random() * 6) }, () => {
-        const a = Math.random() * Math.PI * 2;
-        const d = Math.random() * r * 0.85;
-        return { dx: Math.cos(a) * d, dy: Math.sin(a) * d * 0.8, r: r * (0.16 + Math.random() * 0.26) };
-      });
-      for (const b of blobs) {
-        // Keep the brush path reachable between the HUD and the bottom toolbar.
-        const pad = Math.min(f.h * 0.24, this.reach(74));
-        const py = Math.max(pad, Math.min(f.h - pad, y + b.dy));
-        this.algae.push({ x: Math.max(18, Math.min(f.w - 18, x + b.dx)), y: py, r: b.r, alpha: ma, maxAlpha: ma, color: tones[i % tones.length] });
-      }
-    }
+    this.initialFilm = glassDirt(this.save, this.activeTankId);
+    this.film = new GlassFilm(this.cssW, this.cssH, this.initialFilm, this.activeTankId);
+    this.worldContainer.addChildAt(this.film.sprite, this.worldContainer.getChildIndex(this.fxLayer));
     this.updateScrubMeter();
   }
 
   private cleanPercent(): number {
-    if (!this.algae.length) return 100;
-    let total = 0;
-    let left = 0;
-    for (const al of this.algae) {
-      total += al.maxAlpha;
-      left += al.alpha;
-    }
-    if (total <= 0.01) return 100;
-    return Math.min(100, Math.round((1 - left / total) * 100));
+    return Math.round(100 * (1 - (this.film?.remaining ?? 0)));
   }
 
   private updateScrubMeter(): void {
@@ -1346,8 +1422,15 @@ export class SanctuaryView {
     this.scrubBarEl.hidden = !show;
     if (!show) return;
     const pct = this.cleanPercent();
+    const track = this.scrubBarEl.querySelector<HTMLElement>('.sanct-scrub-track i');
+    const value = this.scrubBarEl.querySelector('strong');
+    if (pct > 0 && pct < 100 && track && value) {
+      track.style.width = pct + '%';
+      value.textContent = pct + '%';
+      return;
+    }
     this.scrubBarEl.innerHTML = `
-      <span>${icon('scrub')} ${this.algae.length ? 'Clean glass' : 'The glass is spotless'}</span>
+      <span>${icon('scrub')} ${this.film?.remaining ? 'Clean glass' : 'The glass is spotless'}</span>
       <div class="sanct-scrub-track"><i style="width:${pct}%"></i></div>
       <strong>${pct}%</strong>
     `;
@@ -1393,7 +1476,7 @@ export class SanctuaryView {
       this.renderTouchTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'scrub') {
-      hint.textContent = this.algae.length
+      hint.textContent = this.film?.remaining
         ? 'Sweep the glass for a clearer view · water quality is separate'
         : 'The glass is clean';
       this.trayEl.hidden = false;
@@ -1456,7 +1539,7 @@ export class SanctuaryView {
     const knows = here.filter((c) => (c.bond ?? 0) >= KNOWS_KESTREL).length;
     const ready = here.filter((c) => playWait(this.save!, c) <= 0).length;
     this.trayEl.innerHTML = here.length
-      ? `<span class="sanct-lure-stat">♥ <b>${knows}</b> of ${here.length} know Kestrel</span><span class="sanct-lure-stat">${icon('flakes')} <b>${ready}</b> ready to greet</span>`
+      ? `<span class="sanct-lure-stat">♥ <b>${knows}</b> of ${here.length} know Kestrel</span><span class="sanct-lure-stat">${icon('flakes')} <b>${ready}</b> ready for a care bonus</span>`
       : '<div class="sanct-tray-empty">No one here to play with yet.</div>';
   }
 
@@ -1466,9 +1549,9 @@ export class SanctuaryView {
     if (!this.save) return;
     const res = playWith(this.save, s.data);
     if (!res) return;
-    s.vy -= 140;
-    this.spawnPops(s.x, s.y - 14, 16, 0xffa6be);
-    this.spawnPops(s.x, s.y - 14, 8, 0xffe490);
+    s.greetCooldown = 4;
+    s.notice = 1;
+    this.spawnPops(s.x, s.y - 14, res.knowsNow ? 9 : 4, 0xffe490);
     const greeting = this.greet(s.data, res.knowsNow);
     const name = creatureName(s.data);
     if (res.knowsNow) this.hooks.onToast(greeting);
@@ -1520,6 +1603,8 @@ export class SanctuaryView {
     const habitGood = ct ? ct.target >= COMFORT_HAPPY : true;
     const why = this.save && this.layout ? careExplain(this.save, this.layout, c) : null;
     const handWait = this.save ? handFeedWait(this.save, c) : 0;
+    const lesson = (c.bond ?? 0) >= KNOWS_KESTREL
+      ? PETREL_STAGES.find(stage => stage.keys.some(key => key.species === c.species)) : undefined;
     const behaviorText = sw
       ? {
           shelter: 'Resting in the reef shelter',
@@ -1547,10 +1632,11 @@ export class SanctuaryView {
       </div>
       <div class="sanct-insp-sub">${col}, ${pat}${tr.radiant ? ' · ✨ Radiant' : ''}${tr.choir ? ' · ✦ Choir-touched' : ''}</div>
       ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
+      ${lesson ? `<div class="sanct-insp-bars">Petrel · ${lesson.name} · 20% less build time per part</div>` : ''}
       ${ct ? `<div data-resident="${c.id}" class="sanct-insp-habitat ${habitGood ? 'good' : 'need'}"><span>${floraNote ? (floraNote.good ? '✓ ' : '✗ ') + floraNote.text : ''}</span>${needs.map(n => `<span class="insp-need">✗ ${n.text}</span>`).join('')}<small>Comfort ${comfortPct}%${targetPct !== comfortPct ? ` → ${targetPct}%` : ''} · ${behaviorText}</small></div>` : ''}
       ${gift ? `<button type="button" class="sanct-chip sanct-gift reward" data-tool="flora">${icon('flora')}<span>Plant your free ${gift.toLowerCase()} <small>Open Flora · it raises comfort</small></span></button>` : ''}
       ${why ? `<div class="sanct-care-why">⏸ ${why.text}<small>${why.fix}</small></div>` : ''}
-      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `resting after play (${playWait(this.save, c)} s)` : 'ready to greet'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
+      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `next care bonus (${playWait(this.save, c)} s)` : 'ready for touch'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
       ${c.stage !== 'egg' ? `<div class="sanct-insp-btns">
         <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat"${handWait ? ` disabled title="Still nibbling the last treat"` : ''}>${icon('treat')}<span>${welcome ? 'Hand-feed a free first meal' : handWait ? `Hand-feed again in ${handWait} s` : 'Hand-feed a treat'} <small>${welcome ? 'free' : (c.bond ?? 0) >= 1 ? 'free · full trust' : `free · trust +${Math.round(Math.min(BOND_PER_FEED, 1 - (c.bond ?? 0)) * 100)}%`}</small></span></button>
       </div>` : ''}
@@ -1625,32 +1711,27 @@ export class SanctuaryView {
             const knowsNow = bondBefore < KNOWS_KESTREL && bond >= KNOWS_KESTREL;
             const sw = this.swimmers.find((x) => x.data.id === c.id);
             if (sw) {
-              // P10 bond response, with the existing swim and pops: it darts to the glass to take the
-              // treat, then (once it trusts Kestrel) leaps as it does after a greeting.
-              sw.feeding = 1;
-              sw.notice = 1;
-              sw.behavior = 'feeding';
+              // handFeed has already applied the meal. Leaving early cannot lose or repeat it.
+              this.welcome = undefined;
+              const floor = this.homeZone(c.species).floor;
+              const step = floor ? 32 : bondBefore >= KNOWS_KESTREL ? 60 : 40;
+              const x = sw.x + (sw.x < this.cssW / 2 ? step : -step);
+              const y = floor ? this.floorY(x) - 12 : Math.max(this.ceiling(), sw.y - 22);
+              this.foods.push({ x, y, vx: 0, vy: 0, size: this.reach(5), life: 3,
+                wob: 0, kind: 'flakes', for: c.id, hand: { knowsNow, age: 0 } });
               sw.restTimer = 0;
-              sw.greetCooldown = 0;
-              sw.tx = Math.max(52, Math.min(this.cssW - 52, sw.x + (this.camX - sw.x) * 0.25));
-              sw.ty = Math.max(this.ceiling() + 10, Math.min(this.floorY(sw.tx) - 24, sw.y - 16));
-              this.spawnPops(sw.x, sw.y - 12, 10, 0xffe488);
-              if (bond >= KNOWS_KESTREL) {
-                sw.vy -= knowsNow ? 140 : 70;
-                this.spawnPops(sw.x, sw.y - 14, knowsNow ? 16 : 6, 0xffa6be);
-              }
-            }
+              sw.notice = 1;
+            } else this.greet(c, knowsNow);
             const name = creatureName(c);
-            this.hooks.onToast(
-              firstTreat
-                ? `${name} takes its first meal from Kestrel's glove (free) · trust ${Math.round(bond * 100)}%`
-                : knowsNow
-              ? this.greet(c, true)
-                  : `♥ ${name} takes the treat · trust ${Math.round(bond * 100)}%`,
-            );
-            if (!knowsNow) this.greet(c, false);
+            this.hooks.onToast(firstTreat
+              ? name + " takes a first meal from Kestrel's glove"
+              : name + ' · trust ' + Math.round(bond * 100) + '%');
             this.hooks.onSave();
             this.showInspector(c, firstTreat);
+            if (this.screenH <= 480 && sw) {
+              this.inspectorEl.hidden = true;
+              this.selectedFishId = null;
+            }
           }
         }
         return;
@@ -1721,6 +1802,7 @@ export class SanctuaryView {
       const ey = pt.y;
       this.pointer.px = this.pointer.x;
       this.pointer.py = this.pointer.y;
+      this.hoverUntil = this.time + 1.8;
       this.pointer.x = ex;
       this.pointer.y = ey;
       this.pointer.active = true;
@@ -1729,32 +1811,17 @@ export class SanctuaryView {
 
     const wipe = (ex: number, ey: number) => {
       if (this.save && this.activeTankId !== null) {
-        // PowerWash-style tactile glass-scrubbing minigame!
-        let wiped = false;
         const { px, py } = this.pointer;
-        const dx = ex - px, dy = ey - py;
-        const len2 = dx * dx + dy * dy || 1;
-        for (const al of this.algae) {
-          if (!al.alpha) continue;
-          const t = Math.max(0, Math.min(1, ((al.x - px) * dx + (al.y - py) * dy) / len2));
-          if (Math.hypot(al.x - px - dx * t, al.y - py - dy * t) <= this.reach(44) + al.r * 0.5) {
-            al.alpha = 0;
-            wiped = true;
-          }
-        }
-        if (wiped) {
-          const pct = this.cleanPercent();
+        if (this.film?.wipe(px, py, ex, ey, this.reach(38))) {
           const td = tankDataFor(this.save, this.activeTankId);
-          td.glassSoil = this.initialFilm * (1 - pct / 100);
-          if (this.time - this.lastWashSound > 0.22) {
-            this.hooks.onNote('wash');
+          td.glassSoil = this.initialFilm * this.film.remaining;
+          if (this.time - this.lastWashSound > .115) {
+            this.hooks.onNote('wash', 400 + this.cleanPercent() * 3);
             this.lastWashSound = this.time;
+            this.spawnPops(ex, ey, 3, 0xe8fffc);
           }
-          this.spawnPops(ex, ey, 3, 0xe8fffc);
           this.updateScrubMeter();
-          if (pct >= 95 && !this.scrubCelebrated) {
-            this.algae = [];
-            this.updateScrubMeter();
+          if (!this.film.remaining && !this.scrubCelebrated) {
             this.scrubCelebrated = true;
             this.shineSweep = 1;
             sparkleTank(this.save, this.activeTankId);
@@ -1782,10 +1849,12 @@ export class SanctuaryView {
       this.pointer.down = true;
       this.pointer.active = true;
       if (this.tool === 'touch') {
-        this.touchId = this.nearestSwimmer(x, y, this.reach(155), s => s.data.stage !== 'egg' && playWait(this.save!, s.data) === 0)?.data.id;
+        this.touchId = this.nearestSwimmer(x, y, this.reach(155), s => s.data.stage !== 'egg')?.data.id;
         return;
       }
       if (this.tool === 'scrub') {
+        this.pointer.px = x;
+        this.pointer.py = y;
         wipe(x, y);
         return;
       }

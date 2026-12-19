@@ -29,6 +29,15 @@ const passageWall = new FillGradient({
   colorStops: [{ offset: 0, color: 0x3a7872 }, { offset: 0.55, color: 0x2d5f5b }, { offset: 1, color: 0x22403f }],
 });
 
+// Painted deck surfaces extend in front of the walk line. Match the near lip
+// at either end of the short passage without moving the walkable tiles.
+const deckLip = (kind?: string) => kind === 'shaft' ? 21 : kind === 'dome' ? 17 : 14;
+const threshold = new FillGradient({
+  type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 },
+  colorStops: [{ offset: 0, color: 0x645238 }, { offset: 0.4, color: 0xb29a70 },
+    { offset: 0.86, color: 0x9b8159 }, { offset: 1, color: 0x594832 }],
+});
+
 type Box ={ l: number; r: number; t: number; b: number };
 
 /** Shell profiles live in the registered indoor tile coordinates. The playable cavity fits inside them. */
@@ -102,7 +111,8 @@ export class HousingHull {
         if (c.dir !== 'U') continue;
         const other = layout.collarPartner(c);
         if (!other || !isDone(other)) continue;
-        const cx = x + (c.gx - room.piece.gx + 0.5) * w / room.w;
+        // The ladder is centred in tile CW / 2, half a tile right of the cell seam.
+        const cx = x + (c.gx - room.piece.gx + 0.5) * w / room.w + tile / 2;
         // A painted hatch is cleared by a joint that reaches past it, in this room and in the one above.
         const down = this.hatches.get(room.piece.id)?.ceil ?? (this.framed.has(room.piece.id) ? 26 : 38);
         this.drawJoint({ l: cx - 46, r: cx + 46, t: y - 35 - (this.hatches.get(other.id)?.floor ?? 0), b: y + down }, true);
@@ -115,7 +125,8 @@ export class HousingHull {
         const from = level.rooms.find((q) => q.tx0 + q.tw - 1 === d.tx && d.floorTy >= q.ty0 && d.floorTy < q.ty0 + q.th);
         // (A painted dome leaves its doorway open on this side too, so the sleeve stops short of its frame.)
         const reach = (id?: number) => (id !== undefined && this.shelled.has(id) ? 12 : 34);
-        this.drawJoint({ l: x - reach(from?.piece.id), r: x + reach(d.other.id), t: top - 15, b: d.floorTy * tile + 27 }, false, false, true);
+        this.drawPassage({ l: x - reach(from?.piece.id), r: x + reach(d.other.id), t: top - 15, b: d.floorTy * tile + 27 },
+          deckLip(from?.kind), deckLip(d.other.kind));
       }
       else if (d.sealed) {
         const side = d.dir === 'R' ? 1 : -1;
@@ -197,12 +208,8 @@ export class HousingHull {
     }
   }
 
-  private drawJoint(b: Box, vertical: boolean, sealed = false, passage = false): void {
+  private drawJoint(b: Box, vertical: boolean, sealed = false): void {
     const { l, r, t, b: y } = b;
-    if (passage) {
-      this.drawPassage(b);
-      return;
-    }
     this.mask.roundRect(l, t, r - l, y - t, 10).fill(0xffffff);
     this.shell.roundRect(l, t, r - l, y - t, 10).fill(0x212c2e);
     const g = this.trim;
@@ -234,7 +241,7 @@ export class HousingHull {
    * wall colour (not a shut slab), a threshold plate at the floor line, and the same thin jambs and
    * lintel every time. `b.b` is 27 below the floor surface.
    */
-  private drawPassage(b: Box): void {
+  private drawPassage(b: Box, leftLip: number, rightLip: number): void {
     const { l, r, t, b: y } = b;
     const floor = y - 27;
     this.mask.roundRect(l, t, r - l, y - t, 6).fill(0xffffff);
@@ -244,10 +251,15 @@ export class HousingHull {
     g.rect(l, floor, r - l, y - floor).fill(0x1c2729);
     g.rect(l, t, r - l, 7).fill(cast);
     g.rect(l, t + 7, r - l, 1.5).fill({ color: 0x0f171a, alpha: 0.7 });
-    // Threshold: one plate across the join, level with the painted floors, edged in brass.
-    g.rect(l - 2, floor - 1, r - l + 4, 8).fill(cast);
-    g.rect(l - 2, floor - 1, r - l + 4, 1.6).fill({ color: 0xc29e58, alpha: 0.85 });
-    g.rect(l - 2, floor + 6, r - l + 4, 1.2).fill({ color: 0x0f171a, alpha: 0.75 });
+    const a = l - 3, z = r + 3;
+    const nearL = floor + leftLip, nearR = floor + rightLip;
+    g.poly([a, floor - 6, z, floor - 6, z, nearR, a, nearL]).fill(threshold);
+    g.poly([a, nearL, z, nearR, z, nearR + 6, a, nearL + 6]).fill(cast);
+    g.moveTo(a, nearL).lineTo(z, nearR).stroke({ color: 0xb59859, width: 1.3 });
+    for (const x of [l + 2, r - 2]) {
+      g.circle(x, floor + 5, 1.25).fill(0x574833);
+      g.circle(x, floor + 4.6, 0.65).fill(0xdbc18c);
+    }
     // Slim jambs with a rivet or two, where each room's wall meets the sleeve.
     for (const px of [l, r - 4]) {
       g.rect(px, t, 4, floor - t).fill(cast);
@@ -262,7 +274,9 @@ export class HousingHull {
       if (this.layout?.pieceAt(room.piece.gx + k, room.piece.gy - 1)) continue;
       for (const u of [22 / CELL, 1 - 22 / CELL]) {
         const px = x + (k + u) * step;
-        const py = y + h - (room.kind === 'corridor' ? tile * 0.59 : tile * 0.45);
+        const py = this.shelled.has(room.piece.id)
+          ? y + h - tile + deckLip(room.kind) + 7
+          : y + h - (room.kind === 'corridor' ? tile * 0.59 : tile * 0.45);
         this.trim.poly([px - 22, py - 7, px + 22, py - 7, px + 15, py + 12, px - 15, py + 12]).fill(cast);
         this.trim.rect(px - 10, py + 10, 20, 4).fill(0x33494d);
       }

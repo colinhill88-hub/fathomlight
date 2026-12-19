@@ -16,7 +16,17 @@ import type { Light } from '../fx/lighting';
  * cut kelp), kept in a strip under the painting: x, y is where each sits in the room, ax, ay where it
  * is in the image.
  */
+// These passage paintings share the same pressure shell and registered openings.
+const passage = {
+  cells: 1, left: -11, top: 41, width: 341, height: 184,
+  lamps: [[48, 77, 'bare'], [267, 77, 'bare']],
+  sea: [[90, 83], [229, 83]],
+  hatch: { ceil: 80, floor: 14 },
+} as const;
+
 export const PAINTED_ROOMS = {
+  bracket: passage,
+  lantern: passage,
   lab: {
     cells: 1, left: -13, top: 18, width: 346, height: 202,
     /** The ceiling lamp and the desk lamp: 'bare' only casts light ('glow' would draw a bar over the painted lamp). */
@@ -95,12 +105,8 @@ export const PAINTED_ROOMS = {
     /** The ceiling hatch over the left cell: a joint to a room above reaches this far down (floor: none). */
     hatch: { ceil: 48, floor: 0 },
   },
-  junction: {
-    cells: 1, left: -11, top: 41, width: 341, height: 184,
-    lamps: [[48, 77, 'bare'], [74, 82, 'bare'], [267, 77, 'bare'], [240, 77, 'bare']],
-    sea: [[90, 83], [229, 83]],
-    hatch: { ceil: 80, floor: 14 },
-  },
+  // One source per full-size brass lamp. The small fittings already have painted spill.
+  junction: passage,
   /** The Moon pool dock (A5-03m): the pool bays are cleared for the live water; `console` is the painted dock console's screen. */
   dock: {
     cells: 4, left: -46, top: 0, width: 1379, height: 465,
@@ -146,15 +152,10 @@ export const PAINTED_ROOMS = {
     hatch: { ceil: 64, floor: 22 },
   },
   /** Corridors (A5-03i): the side-to-side one wears the junction's painting, the up/down one its own (`paintedKindOf`). */
-  corridor: {
-    cells: 1, left: -11, top: 41, width: 341, height: 184,
-    lamps: [[48, 77, 'bare'], [74, 82, 'bare'], [267, 77, 'bare'], [240, 77, 'bare']],
-    sea: [[90, 83], [229, 83]],
-    hatch: { ceil: 80, floor: 14 },
-  },
+  corridor: passage,
   vcorridor: {
     cells: 1, left: -11, top: 41, width: 341, height: 184,
-    lamps: [[48, 77, 'bare'], [74, 82, 'bare'], [267, 77, 'bare'], [240, 77, 'bare']],
+    lamps: [[48, 77, 'bare'], [267, 77, 'bare']],
     sea: [[90, 83], [229, 83], [18, 120], [299, 119]],
     hatch: { ceil: 80, floor: 14 },
   },
@@ -206,7 +207,7 @@ export interface Part { readonly x: number; readonly y: number; readonly w: numb
 /** The painted one-story rooms of one level. */
 export class PaintedShells {
   readonly view = new Container({ label: 'painted rooms, behind' });
-  private readonly rooms: { id: number; sprites: Sprite[]; sea: Light[] }[] = [];
+  private readonly rooms: { id: number; sprites: Sprite[]; lowerY: number; sea: Light[] }[] = [];
   /** Every live piece handed out by `part`, to free with the rest. */
   private readonly loose: Sprite[] = [];
   private readonly held: PaintedKind[] = [];
@@ -223,21 +224,31 @@ export class PaintedShells {
     const px = source.pixelWidth / spec.width;
     const sprites: Sprite[] = [];
     // A slice of the painting between two room x's, as a frame of the shared texture.
-    const slice = (x0: number, x1: number) => {
-      const frame = new Rectangle((x0 - spec.left) * px, 0, (x1 - x0) * px, spec.height * px);
+    // A little more reflected light below the machinery catwalks. Split the
+    // existing texture at the deck beam; no new shader light or texture upload.
+    const split = ['feeder', 'thermal', 'turbine', 'signal', 'crane'].includes(kind);
+    const slice = (x0: number, x1: number, top: number = spec.top, bottom = spec.top + spec.height) => {
+      const frame = new Rectangle((x0 - spec.left) * px, (top - spec.top) * px, (x1 - x0) * px, (bottom - top) * px);
       const s = new Sprite(new Texture({ source, frame }));
-      s.position.set(x + x0, y + spec.top);
+      s.position.set(x + x0, y + top);
       s.width = x1 - x0;
-      s.height = spec.height;
+      s.height = bottom - top;
       sprites.push(s);
       this.view.addChild(s);
     };
-    slice(0, roomW);
+    // Inset hulls (notably the Sanctuary and shaft) don't cover the whole cell.
+    // Sampling outside their frame stretched the edge pixels into the joint.
+    const left = Math.max(0, spec.left);
+    const right = Math.min(roomW, spec.left + spec.width);
+    if (split) {
+      slice(left, right, spec.top, 222);
+      slice(left, right, 222);
+    } else slice(left, right);
     // (A room whose hull has no port collar beyond its sides has nothing more to slice.)
     if (!open.left && spec.left < 0) slice(spec.left, 0);
     if (!open.right && spec.left + spec.width > roomW) slice(roomW, spec.left + spec.width);
     const sea = spec.sea.map(([lx, ly]): Light => ({ x: x + lx, y: y + ly, radius: 230, intensity: 0.55, color: [0.5, 0.82, 0.95] }));
-    this.rooms.push({ id, sprites, sea });
+    this.rooms.push({ id, sprites, sea, lowerY: split ? y + 222 : Infinity });
   }
 
   /** One more copy of a painting's live piece, at its place in the room whose top left is x, y. */
@@ -255,7 +266,7 @@ export class PaintedShells {
   update(powered: (id: number) => boolean): void {
     for (const r of this.rooms) {
       const tint = powered(r.id) ? POWERED : UNPOWERED;
-      for (const s of r.sprites) s.tint = tint;
+      for (const s of r.sprites) s.tint = tint === POWERED && s.y >= r.lowerY ? 0xfff4e7 : tint;
     }
   }
 

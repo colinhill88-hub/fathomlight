@@ -555,3 +555,26 @@ Local Qwen Image 2.1, 1920 × 960, 20 steps, CFG 1. Full-frame WebP at quality 0
 - src/art/kelp-canopy.webp from 2026-12-18_231024_studio_37f1e8/image-1_00001_.png, seed 152321. Prompt — A single continuous widescreen 2D side-view underwater ocean habitat background illustration, exquisite traditional painted gouache, subtle watercolor grain, luminous and tranquil. Entirely underwater. Emerald kelp forest glade at sunset. Soft gold shafts of light fan from rippling water along top through dusty suspended motes. The middle 70% is empty open muted clear deep teal water with subtle distant underwater misty blue rocky silhouettes, gentle low contrast for gameplay. Lower fifth is a continuous softly undulating warm amber sandy seabed with delicate caustic ripples. At the extreme edges two tall groves of undulating giant amber and emerald ribbon kelp growing up to the surface from dark rounded mossy rock outcrops, tiny orange fan corals nestled between rocks. A small sheltered hollow at the base on left. Beautiful depth, visible hand-painted brushwork. No animals, no fish, no people, no manmade objects, no text, no glass or border, no surface above water, no platforms, no floating rocks.
 
 - src/art/sunlit-lagoon.webp from 2026-12-18_230300_studio_a30c9b/image-1_00001_.png, seed 152320. Prompt — A single continuous widescreen 2D side-view underwater ocean habitat background illustration, exquisite traditional painted gouache, subtle watercolor grain, luminous and tranquil. Entirely underwater. Turquoise clear shallow lagoon. Soft gold shafts of light fan from rippling water along top through dusty suspended motes. The middle 70% is empty open muted clear deep teal water with subtle distant underwater misty blue rocky silhouettes, gentle low contrast for gameplay. Lower fifth is a continuous softly undulating pale gold sandy seabed with delicate caustic ripples. On far LEFT edge a single natural honey limestone arch with a dark swim-through grotto and pink branching coral growing from its base, ochre tube sponges. Far RIGHT edge tall graceful olive kelp rooted among mossy boulders. Small delicate warm coral clusters at the margins. Beautiful depth, visible hand-painted brushwork. No animals, no fish, no people, no manmade objects, no text, no glass or border, no surface above water, no platforms, no floating rocks.
+
+## P15c · Choir Lantern and Cliff Bracket interiors
+
+Local Qwen Image 2.1, edit preset, 1344 × 736. Reference for both initial edits was the existing junction.webp. Sources remain under C:/AI/Personal/Images/ in each job folder as image-1_00001_.png. The browser canvas preparation in local-evidence/P15c/plates.mjs fits the new wall art to the shared junction frame and reopens the portholes. The final RGBA WebPs use the on-demand room loader. Both original shots and the refinement were generated locally.
+
+- src/art/rooms/lantern.webp uses 2026-12-19_p15-lantern_1f337443 (seed 1118172825).
+- src/art/rooms/bracket.webp uses 2026-12-19_p15-bracket_b36302b0 (seed 1983392864), edited again as 2026-12-19_p15-bracket-wall_a76d4917 (seed 933357036) so there is no permanent ladder.
+
+Shared prompt
+
+> Edit this underwater game room artwork. Retain the exact camera, framing, aspect ratio, border, lighting, aged painterly brushwork, doors, ceiling, portholes and deck. Only change the flat central back wall below the two portholes and above the floor. Show the entire room, no cropping. No people, no lettering, no UI.
+
+Lantern continuation
+
+> Choir Lantern. In the LEFT HALF only mount a beautiful round, softly luminous nacre resonator on the teal rear wall, centered at 34% of image width and halfway down, outer diameter one third the room height. A carved mother of pearl iris, violet concentric etched ripples and a cyan luminous pearl at its heart, brass mounting, restrained local violet reflections. Thin winding brass conduit to a small analogue tuner at the far right. Keep the middle vertical strip blank for a ladder.
+
+Bracket continuation
+
+> Cliff Bracket. Retrofit the teal back wall as a heavy load-bearing undersea cliff anchor with two substantial patinated iron diagonal braces on either side like a wide V, bolted ochre brass gusset plates, large inset anchor bolts, slender copper hydraulic lines and a tension gauge. A few warm rust and ochre highlights. Keep the center vertical strip open for a ladder. No purple or luminous elements.
+
+Bracket second edit
+
+> Edit the reference image. Remove the thin vertical ladder and ALL horizontal rungs on the center of the background wall between the two diagonal iron braces. Replace only that ladder with continuous textured natural rock like the adjacent areas. Keep the two strong diagonal braces, rivets, gauge, portholes, both hatches, camera angle, lighting, metal frame and all other pixels unchanged. No lettering or characters.

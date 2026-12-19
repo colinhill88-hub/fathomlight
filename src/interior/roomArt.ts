@@ -12,6 +12,8 @@ import sorterBack from '../art/rooms/sorter.webp?url&no-inline';
 import feederBack from '../art/rooms/feeder.webp?url&no-inline';
 import recompBack from '../art/rooms/recomp.webp?url&no-inline';
 import worksBack from '../art/rooms/works.webp?url&no-inline';
+import lanternBack from '../art/rooms/lantern.webp?url&no-inline';
+import bracketBack from '../art/rooms/bracket.webp?url&no-inline';
 import junctionBack from '../art/rooms/junction.webp?url&no-inline';
 import turbineBack from '../art/rooms/turbine.webp?url&no-inline';
 import thermalBack from '../art/rooms/thermal.webp?url&no-inline';
@@ -47,6 +49,8 @@ const FILES = {
   feeder: { back: feederBack },
   recomp: { back: recompBack },
   works: { back: worksBack },
+  lantern: { back: lanternBack },
+  bracket: { back: bracketBack },
   junction: { back: junctionBack },
   turbine: { back: turbineBack },
   thermal: { back: thermalBack },
