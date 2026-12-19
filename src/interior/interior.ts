@@ -2373,19 +2373,38 @@ export class Interior {
         l.core.visible = l.halo.visible = on;
         l.light.intensity = on ? 1.05 : 0;
       }
-    // The nearest lights win (the shader adds up at most MAX_LIGHTS).
+    // Cull by the visible footprint; a lamp stays lit across room boundaries.
     const cx = this.cam.x + viewW / 2;
     const cy = this.cam.y + viewH / 2;
     const pool = [this.carLight, ...this.lamps.map((l) => l.light), ...(this.hooks ? this.hooks.lights() : this.power ? [] : this.emergency), ...(this.opts.lights ? this.opts.lights() : []), ...(this.opts.combat ? this.opts.combat.lights() : [])].filter(
       (l) => l.intensity > 0 && Math.abs(l.x - cx) < viewW / 2 + l.radius && Math.abs(l.y - cy) < viewH / 2 + l.radius,
     );
-    pool.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+
     // G2: only the helmet lamp casts dynamic wall shadows so room lamps never
     // snap wall-occlusion on and off when Kestrel runs past doorways.
     this.headLamp.shadow = true;
     for (const l of pool) l.shadow = false;
-    const lights: Light[] = [this.headLamp, ...pool.slice(0, MAX_LIGHTS - 1)];
-    const zoomLift = this.hooks ? Math.min(1, Math.max(0, (this.baseZoom - 1.15) / 1.4)) * 0.18 : 0;
+    const budget = MAX_LIGHTS - 1;
+    let lights: Light[];
+    if (this.hooks) {
+      // At wide zoom, fade only the outermost lights as they approach the
+      // shader limit. Distance reaches 1 exactly at the view culling boundary.
+      const ranked = pool.map(l => ({ l, distance: Math.max(
+        Math.abs(l.x - cx) / (viewW / 2 + l.radius),
+        Math.abs(l.y - cy) / (viewH / 2 + l.radius),
+      ) })).sort((a, b) => a.distance - b.distance);
+      const edge = ranked[budget]?.distance ?? 1;
+      lights = [this.headLamp];
+      for (let i = 0; i < Math.min(budget, ranked.length); i++) {
+        const { l, distance } = ranked[i];
+        const t = Math.min(1, (edge - distance) / 0.12);
+        lights.push(t === 1 ? l : { ...l, intensity: l.intensity * t * t * (3 - 2 * t) });
+      }
+    } else {
+      pool.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+      lights = [this.headLamp, ...pool.slice(0, budget)];
+    }
+    const zoomLift = this.hooks ? Math.min(1, Math.max(0, (this.viewNow / this.viewH - 1.15) / 1.4)) * 0.18 : 0;
     this.lighting.update({
       time: this.time,
       camX: this.cam.x,

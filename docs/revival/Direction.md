@@ -2,6 +2,12 @@
 
 [Start](Start.md) · [Board](Board.md)
 
+## Painted features and overlays (P15b)
+
+Every procedural overlay should look like part of the painting underneath it. Anchor light, motion and interaction effects to the actual glass, switch, joint or moving part in the source image. Apply the same crop, scale, rotation and placement to both layers. Preserve the shape of circular features. Omit decorative indicators without a matching feature and retain useful state feedback.
+
+Check the result at play scale and wide zoom. Powered rooms should stay lit as Kestrel crosses a threshold. Fade distant effects gradually within the existing mobile lighting budget.
+
 ## Grand Sanctuary art
 
 Colin wants entirely painted Grand Tank assets. Use separate original painted layers and sprites. Code handles placement, animation, interaction and UI. Replace missing visual assets with painted alternatives. Avoid procedural shape substitutes. See [A4](A4.md) for remaining artwork.

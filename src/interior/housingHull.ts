@@ -23,7 +23,13 @@ const spill = new FillGradient({
     { offset: 0.46, color: 'rgba(95,177,169,.11)' }, { offset: 1, color: 'rgba(74,137,149,0)' }],
 });
 
-type Box = { l: number; r: number; t: number; b: number };
+/** The lit wall of an open doorway sleeve: the passage rooms' teal, a little darker towards the floor. */
+const passageWall = new FillGradient({
+  type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 },
+  colorStops: [{ offset: 0, color: 0x3a7872 }, { offset: 0.55, color: 0x2d5f5b }, { offset: 1, color: 0x22403f }],
+});
+
+type Box ={ l: number; r: number; t: number; b: number };
 
 /** Shell profiles live in the registered indoor tile coordinates. The playable cavity fits inside them. */
 function shell(g: Graphics, b: Box, shoulder: number, heel: number, radius: number): Graphics {
@@ -107,8 +113,9 @@ export class HousingHull {
       const top = (d.floorTy - 3) * tile;
       if (!d.sealed && d.dir === 'R') {
         const from = level.rooms.find((q) => q.tx0 + q.tw - 1 === d.tx && d.floorTy >= q.ty0 && d.floorTy < q.ty0 + q.th);
-        const reach = (id?: number) => (id !== undefined && this.framed.has(id) ? 12 : 34);
-        this.drawJoint({ l: x - reach(from?.piece.id), r: x + reach(d.other.id), t: top - 15, b: d.floorTy * tile + 27 }, false);
+        // (A painted dome leaves its doorway open on this side too, so the sleeve stops short of its frame.)
+        const reach = (id?: number) => (id !== undefined && this.shelled.has(id) ? 12 : 34);
+        this.drawJoint({ l: x - reach(from?.piece.id), r: x + reach(d.other.id), t: top - 15, b: d.floorTy * tile + 27 }, false, false, true);
       }
       else if (d.sealed) {
         const side = d.dir === 'R' ? 1 : -1;
@@ -190,8 +197,12 @@ export class HousingHull {
     }
   }
 
-  private drawJoint(b: Box, vertical: boolean, sealed = false): void {
+  private drawJoint(b: Box, vertical: boolean, sealed = false, passage = false): void {
     const { l, r, t, b: y } = b;
+    if (passage) {
+      this.drawPassage(b);
+      return;
+    }
     this.mask.roundRect(l, t, r - l, y - t, 10).fill(0xffffff);
     this.shell.roundRect(l, t, r - l, y - t, 10).fill(0x212c2e);
     const g = this.trim;
@@ -215,6 +226,33 @@ export class HousingHull {
         }
       }
       if (sealed) g.roundRect((l + r) / 2 - 4, t + 7, 8, 4, 1.6).fill(0xe4b262);
+    }
+  }
+
+  /**
+   * P15b: an open side doorway reads as one passage between two rooms: a lit sleeve in the corridor's
+   * wall colour (not a shut slab), a threshold plate at the floor line, and the same thin jambs and
+   * lintel every time. `b.b` is 27 below the floor surface.
+   */
+  private drawPassage(b: Box): void {
+    const { l, r, t, b: y } = b;
+    const floor = y - 27;
+    this.mask.roundRect(l, t, r - l, y - t, 6).fill(0xffffff);
+    this.shell.roundRect(l, t, r - l, y - t, 6).fill(passageWall);
+    const g = this.trim;
+    // Hull below the floor, and the lintel above the opening.
+    g.rect(l, floor, r - l, y - floor).fill(0x1c2729);
+    g.rect(l, t, r - l, 7).fill(cast);
+    g.rect(l, t + 7, r - l, 1.5).fill({ color: 0x0f171a, alpha: 0.7 });
+    // Threshold: one plate across the join, level with the painted floors, edged in brass.
+    g.rect(l - 2, floor - 1, r - l + 4, 8).fill(cast);
+    g.rect(l - 2, floor - 1, r - l + 4, 1.6).fill({ color: 0xc29e58, alpha: 0.85 });
+    g.rect(l - 2, floor + 6, r - l + 4, 1.2).fill({ color: 0x0f171a, alpha: 0.75 });
+    // Slim jambs with a rivet or two, where each room's wall meets the sleeve.
+    for (const px of [l, r - 4]) {
+      g.rect(px, t, 4, floor - t).fill(cast);
+      g.rect(px + (px === l ? 3 : 0), t, 1, floor - t).fill({ color: 0x0f171a, alpha: 0.6 });
+      for (const py of [t + 24, (t + floor) / 2, floor - 22]) g.circle(px + 2, py, 1.1).fill({ color: 0xb89a58, alpha: 0.8 });
     }
   }
 

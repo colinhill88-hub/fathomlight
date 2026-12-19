@@ -228,6 +228,7 @@ function flangeV(g: Graphics, x: number, cy: number, h: number, w = 10): void {
 // ---------------------------------------------------------------------------
 
 interface PieceArt {
+  painted?: boolean;
   /** Lit art, behind the diver. */
   body: Container;
   /** Moving or switchable parts. */
@@ -630,7 +631,7 @@ function drawLantern(n: number): PieceArt {
     windows.circle(c, c, 8).fill({ color: 0x5ff0ff, alpha: 0.72 });
     windowGlow.circle(c, c, 44).fill({ color: 0xa27cff, alpha: 0.48 });
     body.addChild(stencil(`CL-${n}`, c, c + 46, 6));
-    return { body, windows, windowGlow, lamp: { x: CELL - 24, y: 24 } };
+    return { body, windows, windowGlow, painted: true, lamp: paintedPoint(spr, 0.5, 0.5) };
   }
   tubeH(g, 0, CELL, c, 0);
   tubeV(g, 0, CELL, c, 0);
@@ -915,7 +916,7 @@ function drawSorter(n: number, livingBases: boolean): PieceArt {
     body.addChild(spr);
     windowGlow.rect(24, 48, CELL - 48, 36).fill({ color: PAL.warm, alpha: 0.14 });
     body.addChild(stencil(`SP-${n}`, c, 20, 6));
-    return { body, windows, windowGlow, lamp: { x: c, y: 12 } };
+    return { body, windows, windowGlow, painted: true, lamp: paintedPoint(spr, 0.5, 0.32) };
   }
   drawMachineShell(g, 12, 14, CELL - 24, CELL - 26, 8, livingBases);
   g.roundRect(16, 18, 8, CELL - 34, 4).fill({ color: 0xffffff, alpha: 0.12 });
@@ -964,7 +965,7 @@ function drawRecomp(n: number): PieceArt {
     windows.circle(W / 2 - 36, H / 2 + 3, 12).fill({ color: 0xffe8b0, alpha: 0.35 });
     windowGlow.circle(W / 2 - 36, H / 2 + 3, 28).fill({ color: PAL.warm, alpha: 0.28 });
     body.addChild(stencil(`RC-${n}`, W / 2 + 44, H - 16, 6));
-    return { body, windows, windowGlow, lamp: { x: W - 30, y: 14 } };
+    return { body, windows, windowGlow, painted: true, lamp: paintedPoint(spr, 0.345, 0.44) };
   }
   g.roundRect(14, 14, W - 28, H - 24, (H - 24) / 2).fill({ color: 0x7a6a4a });
   g.roundRect(20, 18, W - 40, 10, 5).fill({ color: 0xffffff, alpha: 0.1 });
@@ -1004,10 +1005,11 @@ function drawCrane(n: number, livingBases: boolean): PieceArt {
     spr.scale.set(sc);
     spr.position.set(W / 2, H - 4);
     body.addChild(spr);
-    windows.roundRect(30, 50, 22, 10, 2).fill({ color: 0xffd98a, alpha: 0.45 });
-    windowGlow.roundRect(22, 42, 38, 28, 6).fill({ color: PAL.warm, alpha: 0.24 });
+    const cab = paintedPoint(spr, 0.31, 0.35);
+    windows.roundRect(cab.x - 10, cab.y - 6, 20, 12, 2).fill({ color: 0xffd98a, alpha: 0.23 });
+    windowGlow.ellipse(cab.x, cab.y, 18, 12).fill({ color: PAL.warm, alpha: 0.16 });
     body.addChild(stencil(`SC-${n}`, W / 2 + 20, H - 14, 6));
-    return { body, windows, windowGlow, lamp: { x: 45, y: 22 } };
+    return { body, windows, windowGlow, painted: true, lamp: paintedPoint(spr, 0.31, 0.35) };
   }
   // Base and breaking floor.
   drawMachineShell(g, 10, H - 60, W - 20, 52, 6, livingBases);
@@ -1308,7 +1310,7 @@ function drawFilter(n: number, livingBases: boolean): PieceArt {
     body.addChild(stencil(`FP-${n}`, c + 24, 68, 6, -Math.PI / 2));
     windows.circle(c - 12, 53, 15).fill({ color: 0xb8e6a0, alpha: 0.14 });
     windowGlow.circle(c - 12, 53, 24).fill({ color: 0xb8e6a0, alpha: 0.16 });
-    return { body, rotor, windows, windowGlow, lamp: { x: c + 26, y: 38 }, whorlAt: { x: 26, y: 30 } };
+    return { body, rotor, windows, windowGlow, painted: true, lamp: paintedPoint(spr, 0.74, 0.38), whorlAt: { x: 26, y: 30 } };
   }
   // Drum.
   drawMachineShell(g, 16, 18, CELL - 32, CELL - 30, 10, livingBases);
@@ -1375,9 +1377,10 @@ function drawFeeder(n: number, livingBases: boolean): PieceArt {
     spr.position.set(W / 2, H - 3);
     body.addChild(spr);
     body.addChild(stencil(`AF-${n}`, 72, 150, 6, -Math.PI / 2));
-    windows.rect(W - 40, 140, 10, 4).fill({ color: 0xfff1d0, alpha: 0.55 });
-    windowGlow.rect(W - 46, 132, 24, 18).fill({ color: PAL.warm, alpha: 0.22 });
-    return { body, windows, windowGlow, lamp: { x: W - 34, y: 182 }, whorlAt: { x: 80, y: 112 } };
+    const feed = paintedPoint(spr, 0.5, 0.73);
+    windows.ellipse(feed.x, feed.y, 7, 13).fill({ color: 0xffe090, alpha: 0.22 });
+    windowGlow.ellipse(feed.x, feed.y, 12, 21).fill({ color: PAL.warm, alpha: 0.15 });
+    return { body, windows, windowGlow, painted: true, lamp: feed, whorlAt: { x: 80, y: 112 } };
   }
   // Frame posts the whole height.
   g.rect(12, 20, 7, H - 26).fill({ color: PAL.steelDark });
@@ -1497,13 +1500,13 @@ function drawPress(n: number): PieceArt {
     const levels = new Graphics();
     body.addChild(ram, levels);
     body.addChild(stencil(`PP-${n}`, W / 2, 16, 7));
-    windows.rect(W / 2 + 30, 12, 10, 4).fill({ color: 0xfff1d0, alpha: 0.6 });
-    windowGlow.rect(W / 2 + 24, 6, 22, 16).fill({ color: PAL.warm, alpha: 0.22 });
+    const die = paintedPoint(spr, 0.49, 0.29);
+    windowGlow.ellipse(die.x, die.y, 14, 6).fill({ color: PAL.warm, alpha: 0.17 });
     return {
       body,
       windows,
       windowGlow,
-      lamp: { x: W / 2 - 34, y: 12 },
+      painted: true, lamp: paintedPoint(spr, 0.49, 0.29),
       whorlAt: { x: W / 2 + 30, y: 38 },
       press: { g: levels, ram, scrap: empty, copper: empty, rack: { x: 0, y: 0, w: 0 } },
     };
@@ -1964,7 +1967,37 @@ function drawWorks(n: number): PieceArt {
   return { body, windows, windowGlow, lamp: { x: W * 0.25, y: 4 } };
 }
 
-/** Painted exterior hulls for base modules (fallback to procedural if absent). */
+// Trim the ends beneath the collars so the porthole scales uniformly.
+const corridorFrames = new WeakMap<Texture, Texture>();
+function corridorBody(tex: Texture): Sprite {
+  const width = CELL + 4;
+  let frame = corridorFrames.get(tex);
+  if (!frame) {
+    const w = Math.min(tex.width, tex.height * width / (TUBE + 8));
+    frame = new Texture({ source: tex.source, frame: new Rectangle(
+      tex.frame.x + (tex.width - w) / 2, tex.frame.y, w, tex.height) });
+    corridorFrames.set(tex, frame);
+  }
+  const spr = new Sprite(frame);
+  spr.anchor.set(0.5);
+  spr.scale.set(width / frame.width);
+  return spr;
+}
+
+function storageHeight(w: number, h: number): number {
+  const tex = getPropArt().base.storage;
+  return tex ? Math.min(h - 8, (w + 4) * tex.height / tex.width) : h;
+}
+
+// Fractions of the cropped painting, measured inside the brass frames. Keep both
+// illumination layers in the same coordinate system as the painted hull.
+function paintedPoint(s: Sprite, u: number, v: number) {
+  const x = (u - s.anchor.x) * s.width;
+  const y = (v - s.anchor.y) * s.height;
+  const c = Math.cos(s.rotation), d = Math.sin(s.rotation);
+  return { x: s.x + x * c - y * d, y: s.y + x * d + y * c };
+}
+
 function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: boolean): PieceArt | null {
   const baseArt = getPropArt().base;
   // Beyond Earth: a painted Petrel works (src/art/base/works.*), when one exists.
@@ -1984,30 +2017,21 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     const windowGlow = new Graphics();
     windowGlow.circle(W / 2, H / 2, 40).fill({ color: 0xffb850, alpha: 0.2 });
     body.addChild(stencil(`PW-${n}`, W / 2, H - 14, 6.5));
-    return { body, windows, windowGlow, lamp: { x: W * 0.25, y: 6 } };
+    return { body, windows, windowGlow, lamp: paintedPoint(spr, 0.5, 0.5) };
   }
   if (kind === 'corridor' && baseArt.corridor) {
     const c = CELL / 2;
     const vert = rot % 2 === 1;
     const body = new Container();
-    const spr = new Sprite(baseArt.corridor);
-    spr.anchor.set(0.5, 0.5);
-    const natH = (CELL + 4) * (baseArt.corridor.height / Math.max(1, baseArt.corridor.width));
-    spr.width = CELL + 4;
-    spr.height = Math.min(CELL - 12, Math.max(TUBE + 12, natH));
+    const spr = corridorBody(baseArt.corridor);
     spr.position.set(c, c);
     if (vert) spr.rotation = Math.PI / 2;
     body.addChild(spr);
     const windows = new Graphics();
     const windowGlow = new Graphics();
-    // Match corridor.jpg's oval brass porthole snugly inside the bezel.
-    const px = vert ? c - 1 : c;
-    const py = vert ? c : c + 1;
-    const rx = vert ? 7.2 : 5.2;
-    const ry = vert ? 5.2 : 7.2;
-    windows.ellipse(px, py, rx, ry).fill({ color: PAL.glass, alpha: 0.42 });
-    windowGlow.ellipse(px, py, rx + 6, ry + 6).fill({ color: PAL.glass, alpha: 0.24 });
-    const lamp = vert ? { x: c + 14, y: CELL - 24 } : { x: CELL - 24, y: c - 14 };
+    const lamp = paintedPoint(spr, 0.5, 0.5);
+    windows.circle(lamp.x, lamp.y, 5.7).fill({ color: 0xffe9a6, alpha: 0.30 });
+    windowGlow.circle(lamp.x, lamp.y, 11).fill({ color: 0xffdf90, alpha: 0.16 });
     body.addChild(stencil(`C-${String(n).padStart(2, '0')}`, vert ? c - 20 : c + 26, vert ? c + 28 : c + 24, 6, vert ? -Math.PI / 2 : 0));
     return { body, windows, windowGlow, lamp };
   }
@@ -2025,21 +2049,18 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     }
     const windows = new Graphics();
     const windowGlow = new Graphics();
-    const natH = (CELL + 4) * (baseArt.corridor.height / Math.max(1, baseArt.corridor.width));
     for (let k = 0; k < 3; k++) {
       const cy = k * CELL + c;
-      const spr = new Sprite(baseArt.corridor);
-      spr.anchor.set(0.5, 0.5);
-      spr.width = CELL + 4;
-      spr.height = Math.min(CELL - 12, Math.max(TUBE + 12, natH));
+      const spr = corridorBody(baseArt.corridor);
       spr.position.set(c, cy);
       spr.rotation = Math.PI / 2;
       body.addChild(spr);
-      windows.ellipse(c - 1, cy, 7.2, 5.2).fill({ color: PAL.glass, alpha: 0.42 });
-      windowGlow.ellipse(c - 1, cy, 13, 11).fill({ color: PAL.glass, alpha: 0.24 });
+      const p = paintedPoint(spr, 0.5, 0.5);
+      windows.circle(p.x, p.y, 5.7).fill({ color: 0xffe9a6, alpha: 0.30 });
+      windowGlow.circle(p.x, p.y, 11).fill({ color: 0xffdf90, alpha: 0.16 });
     }
     body.addChild(stencil(`S-${String(n).padStart(2, '0')}`, c - 20, CELL + c + 28, 6, -Math.PI / 2));
-    return { body, windows, windowGlow, lamp: { x: c + 14, y: CELL * 3 - 24 } };
+    return { body, windows, windowGlow, lamp: { x: c, y: CELL * 2 + c } };
   }
   if (kind === 'dome' && baseArt.dome) {
     const W = CELL * 2;
@@ -2050,7 +2071,7 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     spr.anchor.set(0.5, 1);
     const natH = (W + 8) * (baseArt.dome.height / Math.max(1, baseArt.dome.width));
     spr.width = W + 8;
-    spr.height = Math.min(H - 6, natH * 1.28);
+    spr.height = Math.min(H - 6, natH);
     spr.position.set(cx, H - 2);
     body.addChild(spr);
     // Round brass-and-chrome entrance airlock hatch on the front drum.
@@ -2085,7 +2106,7 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     windows.circle(cx, ay, 17.5).stroke({ color: PAL.glass, width: 1.8, alpha: 0.85 });
     windowGlow.circle(cx, ay, 24).stroke({ color: PAL.glass, width: 5, alpha: 0.3 });
     body.addChild(stencil(`HAB-0${n}`, cx, H - 68, 7));
-    return { body, windows, windowGlow, lamp: { x: cx, y: Math.max(12, H - spr.height + 6) } };
+    return { body, windows, windowGlow, lamp: { x: cx, y: ay } };
   }
   if (kind === 'dock' && baseArt.dock) {
     const W = CELL * 4;
@@ -2238,7 +2259,7 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     scan.position.set(cx - 11, cy - 8);
     windows.addChild(scan);
     body.addChild(stencil(`LAB-${n}`, cx, H - 12, 6));
-    return { body, windows, windowGlow, lamp: { x: 24, y: 24 }, station: { bar: scan, y0: cy - 8, h: 16 } };
+    return { body, windows, windowGlow, lamp: paintedPoint(spr, 0.5, 0.5), station: { bar: scan, y0: cy - 8, h: 16 } };
   }
   if (kind === 'workshop' && baseArt.workshop) {
     const W = CELL * 2;
@@ -2259,7 +2280,7 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     arm.position.set(W / 2, H * 0.54 - 14);
     body.addChild(arm);
     body.addChild(stencil(`WS-${n}`, W / 2, 14, 7));
-    return { body, windows, windowGlow, lamp: { x: W - 30, y: 18 }, station: { arm, torch, armAt: { x: W / 2, y: H * 0.54 - 14 } } };
+    return { body, windows, windowGlow, lamp: paintedPoint(spr, 0.5, 0.5), station: { arm, torch, armAt: { x: W / 2, y: H * 0.54 - 14 } } };
   }
   if ((kind === 'tank' || kind === 'gtank') && baseArt.nursery) {
     const grand = kind === 'gtank';
@@ -2277,7 +2298,7 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     windows.roundRect(I.x + 10, I.y + 1, I.w - 20, 3, 1.5).fill({ color: 0xfff1d0, alpha: 0.72 });
     windowGlow.roundRect(I.x + 2, I.y, I.w - 4, I.h * 0.42, 4).fill({ color: PAL.warm, alpha: 0.14 });
     body.addChild(stencil(grand ? `GT-${n}` : `TK-${n}`, W / 2, H - 8, 6));
-    return { body, windows, windowGlow, lamp: { x: W - 30, y: 14 } };
+    return { body, windows, windowGlow, lamp: { x: I.x + I.w / 2, y: I.y + 2 } };
   }
   if (kind === 'turbine' && baseArt.turbine) {
     const W = CELL;
@@ -2298,23 +2319,16 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     g.roundRect(18, 6, W - 36, 12, 6).fill({ color: PAL.steelDark });
     g.rect(22, 16, 6, H - 28).fill({ color: 0xffffff, alpha: 0.08 });
     g.rect(W - 28, 16, 6, H - 28).fill({ color: PAL.steelDeep, alpha: 0.4 });
-    // Brass horizontal collar bands + segmented gold power spine (stops cleanly above & below the painted turbine!).
+    // The two vents are recessed. Keep each slit clear of the housing bands.
     g.rect(18, 52, W - 36, 4).fill({ color: 0x9c7b38 });
     g.rect(18, H - 56, W - 36, 4).fill({ color: 0x9c7b38 });
-    g.rect(cx - 3, 20, 6, 34).fill({ color: 0xb08020 });
-    g.rect(cx - 3, H - 54, 6, 34).fill({ color: 0xb08020 });
-    windows.rect(cx - 2, 20, 4, 34).fill({ color: 0xffc040, alpha: 0.8 });
-    windows.rect(cx - 2, H - 54, 4, 34).fill({ color: 0xffc040, alpha: 0.8 });
-    windowGlow.rect(cx - 5, 20, 10, 34).fill({ color: 0xffb030, alpha: 0.26 });
-    windowGlow.rect(cx - 5, H - 54, 10, 34).fill({ color: 0xffb030, alpha: 0.26 });
-    // Glowing lime intake/exhaust vent grilles in the upper & lower housings.
     for (const vy of [22, H - 48]) {
       g.roundRect(26, vy, W - 52, 24, 3).fill({ color: PAL.steelDeep });
       for (let k = 0; k < 4; k++) {
-        g.rect(29, vy + 3 + k * 5.2, W - 58, 2.8).fill({ color: 0x4a6a14 });
-        windows.rect(29, vy + 3 + k * 5.2, W - 58, 2.8).fill({ color: PAL.glass, alpha: 0.72 });
+        g.rect(29, vy + 3 + k * 5.2, W - 58, 2.8).fill({ color: 0x263633 });
+        windows.rect(29, vy + 3 + k * 5.2, W - 58, 2.8).fill({ color: 0xffd588, alpha: 0.47 });
       }
-      windowGlow.rect(26, vy, W - 52, 24).fill({ color: PAL.glass, alpha: 0.24 });
+      windowGlow.rect(26, vy, W - 52, 24).fill({ color: 0xffc46a, alpha: 0.10 });
     }
     rivets(g, 24, 14, W - 24, 14, 6);
     rivets(g, 24, H - 12, W - 24, H - 12, 6);
@@ -2358,7 +2372,7 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     windows.circle(cx, hubY + natH * 0.37, 2.8).fill({ color: 0xffc84a, alpha: 0.85 });
     windowGlow.circle(cx, hubY + natH * 0.37, 11).fill({ color: 0xffb830, alpha: 0.32 });
     body.addChild(stencil(`CT-${n}`, cx, 14, 6));
-    return { body, rotor, windows, windowGlow, lamp: { x: W - 26, y: 14 } };
+    return { body, rotor, windows, windowGlow, lamp: { x: cx, y: hubY + natH * 0.37 } };
   }
   if (kind === 'storage' && baseArt.storage) {
     const W = CELL;
@@ -2371,19 +2385,19 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     tubeH(g, W - 18, W, H / 2, 1);
     const spr = new Sprite(baseArt.storage);
     spr.anchor.set(0.5, 1);
-    const natH = (W + 4) * (baseArt.storage.height / Math.max(1, baseArt.storage.width));
     spr.width = W + 4;
-    spr.height = Math.min(H - 8, Math.max(H * 0.82, natH));
-    spr.position.set(W / 2, H - 2);
+    spr.height = storageHeight(W, H);
+    spr.position.set(W / 2, (H + spr.height) / 2);
     body.addChild(spr);
     const windows = new Graphics();
     const windowGlow = new Graphics();
-    windows.circle(W * 0.64, H - spr.height * 0.61, 2.2).fill({ color: PAL.glass, alpha: 0.7 });
-    windowGlow.circle(W * 0.64, H - spr.height * 0.61, 9).fill({ color: PAL.glass, alpha: 0.22 });
-    const gaugeBox = { x: W - 24, y: H - spr.height + 28, w: 5, h: 24 };
+    const lamp = paintedPoint(spr, 0.66, 0.35);
+    windows.circle(lamp.x, lamp.y, 1.6).fill({ color: PAL.glass, alpha: 0.7 });
+    windowGlow.circle(lamp.x, lamp.y, 6).fill({ color: PAL.glass, alpha: 0.16 });
+    const gaugeBox = { x: W - 24, y: spr.y - spr.height * 0.65, w: 4, h: spr.height * 0.32 };
     const gauge = new Graphics();
-    body.addChild(stencil(`ST-0${n}`, W / 2, H - spr.height + 12, 6));
-    return { body, windows, windowGlow, lamp: { x: W * 0.64, y: H - spr.height * 0.61 }, gauge, gaugeBox };
+    body.addChild(stencil(`ST-0${n}`, W / 2, spr.y - spr.height + 12, 6));
+    return { body, windows, windowGlow, lamp, gauge, gaugeBox };
   }
   if (kind === 'junction' && baseArt.junction) {
     const W = CELL;
@@ -2400,7 +2414,7 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     const windowGlow = new Graphics();
     windows.circle(c, c, 9.5).fill({ color: PAL.glass, alpha: 0.42 });
     windowGlow.circle(c, c, 18).fill({ color: PAL.glass, alpha: 0.24 });
-    return { body, windows, windowGlow, lamp: { x: W - 28, y: 28 } };
+    return { body, windows, windowGlow, lamp: { x: c, y: c } };
   }
   if (kind === 'thermal' && baseArt.thermal) {
     const W = CELL;
@@ -2431,7 +2445,7 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     windows.circle(cx, H / 2 - 2, 13).fill({ color: 0xff8a2a, alpha: 0.38 });
     windowGlow.circle(cx, H / 2 - 2, 32).fill({ color: 0xff7020, alpha: 0.34 });
     body.addChild(stencil(`CG-${n}`, cx, 16, 6));
-    return { body, windows, windowGlow, lamp: { x: W - 26, y: 16 } };
+    return { body, windows, windowGlow, lamp: paintedPoint(spr, 0.5, 0.5) };
   }
   if (kind === 'hatch' && baseArt.hatch) {
     const W = CELL * 2;
@@ -2449,7 +2463,7 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
       windowGlow.circle(W * fx, H * 0.47, 20).fill({ color: 0xffc870, alpha: 0.2 });
     }
     body.addChild(stencil(`HX-${n}`, W - 44, H - 14, 6));
-    return { body, windows, windowGlow, lamp: { x: 28, y: 16 } };
+    return { body, windows, windowGlow, lamp: paintedPoint(spr, 0.5, 0.45) };
   }
   if (kind === 'farm' && baseArt.farm) {
     const W = CELL * 2;
@@ -2462,10 +2476,12 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     body.addChild(spr);
     const windows = new Graphics();
     const windowGlow = new Graphics();
-    windows.roundRect(W * 0.26, H * 0.21, W * 0.48, 4, 2).fill({ color: PAL.lampOn, alpha: 0.65 });
-    windowGlow.roundRect(W * 0.24, H * 0.2, W * 0.52, H * 0.26, 8).fill({ color: PAL.glass, alpha: 0.16 });
+    const pane = paintedPoint(spr, 0.50, 0.33);
+    windows.roundRect(pane.x - spr.width * 0.245, pane.y - spr.height * 0.11, spr.width * 0.49, spr.height * 0.22, 3)
+      .fill({ color: 0xffecab, alpha: 0.12 });
+    windowGlow.ellipse(pane.x, pane.y, spr.width * 0.27, spr.height * 0.17).fill({ color: 0xffe6a5, alpha: 0.15 });
     body.addChild(stencil(`KF-${n}`, 44, H - 14, 6));
-    return { body, windows, windowGlow, lamp: { x: W - 28, y: 16 }, whorlAt: { x: W - 34, y: H - 36 } };
+    return { body, windows, windowGlow, lamp: pane, whorlAt: { x: W - 34, y: H - 36 } };
   }
   if (kind === 'revive' && baseArt.revive) {
     const W = CELL * 2;
@@ -2480,10 +2496,10 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     const windowGlow = new Graphics();
     // Flat-bottomed conservatory glow stopping cleanly at the brass sill.
     const sillY = H * 0.44;
-    windows.roundRect(W * 0.16, H * 0.15, W * 0.54, sillY - H * 0.15, 10).fill({ color: 0xfff0c0, alpha: 0.2 });
-    windowGlow.roundRect(W * 0.13, H * 0.12, W * 0.6, sillY - H * 0.1, 14).fill({ color: 0xffe8a8, alpha: 0.22 });
+    windows.roundRect(W * 0.24, H * 0.16, W * 0.52, sillY - H * 0.16, 10).fill({ color: 0xfff0c0, alpha: 0.2 });
+    windowGlow.roundRect(W * 0.2, H * 0.12, W * 0.6, sillY - H * 0.1, 14).fill({ color: 0xffe8a8, alpha: 0.22 });
     body.addChild(stencil(`RP-${n}`, W / 2, H - 14, 6));
-    return { body, windows, windowGlow, lamp: { x: W - 30, y: H * 0.54 } };
+    return { body, windows, windowGlow, lamp: paintedPoint(spr, 0.5, 0.3) };
   }
   if (kind === 'signal' && baseArt.signal) {
     const W = CELL * 2;
@@ -2498,11 +2514,10 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     body.addChild(spr);
     const windows = new Graphics();
     const windowGlow = new Graphics();
-    const py = H - spr.height * 0.32;
+    const py = H - 1 - spr.height * 0.32;
     windows.circle(W * 0.385, py, 12.5).fill({ color: 0xffd078, alpha: 0.32 });
     windowGlow.circle(W * 0.385, py, 26).fill({ color: 0xffb850, alpha: 0.26 });
-    const tipX = W * 0.745;
-    const tipY = H - spr.height + 6;
+    const { x: tipX, y: tipY } = paintedPoint(spr, 0.74, 0.035);
     windows.circle(tipX, tipY, 2.4).fill({ color: 0xffe4a0 });
     body.addChild(stencil(`SA-${n}`, W * 0.62, H - 18, 6));
     return { body, windows, windowGlow, lamp: { x: tipX, y: tipY } };
@@ -2525,14 +2540,18 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     body.addChild(spr);
     const windows = new Graphics();
     const windowGlow = new Graphics();
-    windows.roundRect(cx - W * 0.25, H * 0.24, W * 0.5, H * 0.24, 10).fill({ color: 0xffd596, alpha: 0.26 });
-    windowGlow.ellipse(cx, H * 0.36, W * 0.32, H * 0.18).fill({ color: 0xffc67a, alpha: 0.26 });
-    for (const px of [cx - W * 0.21, cx, cx + W * 0.21]) {
-      windows.circle(px, H * 0.67, 13).fill({ color: 0xffcf88, alpha: 0.34 });
-      windowGlow.circle(px, H * 0.67, 25).fill({ color: 0xffbc68, alpha: 0.22 });
+    const pane = paintedPoint(spr, 0.50, 0.285);
+    windows.roundRect(pane.x - spr.width * 0.245, pane.y - spr.height * 0.10, spr.width * 0.49, spr.height * 0.20, 6)
+      .fill({ color: 0xffdc99, alpha: 0.19 });
+    windowGlow.ellipse(pane.x, pane.y, spr.width * 0.26, spr.height * 0.13).fill({ color: 0xffc67a, alpha: 0.17 });
+    for (const u of [0.28, 0.5, 0.72]) {
+      const p = paintedPoint(spr, u, 0.70);
+      const radius = spr.width * 0.035;
+      windows.circle(p.x, p.y, radius).fill({ color: 0xffcf88, alpha: 0.29 });
+      windowGlow.circle(p.x, p.y, radius * 1.7).fill({ color: 0xffbc68, alpha: 0.17 });
     }
     body.addChild(stencil(`BR-${n}`, cx, H - 15, 6.5));
-    return { body, windows, windowGlow, lamp: { x: cx, y: 18 } };
+    return { body, windows, windowGlow, lamp: paintedPoint(spr, 0.5, 0.70) };
   }
   return null;
 }
@@ -2541,7 +2560,10 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
 export function drawPiece(kind: PieceKind, n: number, rot: number, seed: number, livingBases = false, housingOcean = livingBases, panorama = false): PieceArt {
   rand = mulberry32(WORLD_SEED ^ (seed * 7919 + 0x1b5e));
   const painted = drawPaintedHero(kind, n, rot, housingOcean);
-  if (painted) return painted;
+  if (painted) {
+    painted.painted = true;
+    return painted;
+  }
   if (kind === 'dome') return livingBases ? drawKestrelHabitat(n) : drawDome(n);
   if (kind === 'corridor') return livingBases ? drawPressureCorridor(n, rot, true, panorama) : drawCorridor(n, rot);
   if (kind === 'shaft') return drawShaft(n, livingBases);
@@ -2692,6 +2714,7 @@ function paintedCollar(layout: BaseLayout, c: Collar, joined: boolean, welding: 
   if (!tex) return null;
   const flush = !joined && capBlocked(layout, c);
   const s = new Sprite(flush ? flushCap(tex, c.dir) : tex);
+  s.tint = 0xd6cdbd;
   if (joined) s.anchor.set(0.5);
   // A trimmed cap's cut edge sits on the cell edge.
   else if (flush) s.anchor.set(across ? (c.dir === 'L' ? 0 : 1) : cap.x / tex.width, across ? cap.y / tex.height : c.dir === 'U' ? 0 : 1);
@@ -2875,7 +2898,7 @@ export class BaseView {
       if (art.gauge) root.addChild(art.gauge);
       // Keep solid lit panes, grille bars, and status dots inside root so Kestrel & KD-1 always swim in front of them.
       root.addChild(art.windows);
-      const lampG = new Graphics().circle(0, 0, 3).fill({ color: 0xffffff });
+      const lampG = new Graphics().circle(0, 0, art.painted ? 2.2 : 3).fill({ color: 0xffffff });
       lampG.position.set(art.lamp.x, art.lamp.y);
       root.addChild(lampG);
       root.position.set(r.x, r.y);
@@ -2886,7 +2909,7 @@ export class BaseView {
         art.sheen.position.set(r.x, r.y);
         this.front.addChild(art.sheen);
       }
-      const lampHalo = new Graphics().circle(0, 0, 12).fill({ color: 0xffffff, alpha: 0.6 });
+      const lampHalo = new Graphics().circle(0, 0, art.painted ? 7 : 12).fill({ color: 0xffffff, alpha: 0.6 });
       lampHalo.position.set(r.x + art.lamp.x, r.y + art.lamp.y);
       this.glow.addChild(lampHalo);
       const light: PointLight | null =
@@ -2969,7 +2992,8 @@ export class BaseView {
         let below = p.gy - 1;
         while (below >= 0 && !layout.pieceAt(gx, below)) below--;
         const x0 = r.x + i * CELL;
-        const beamY = r.y + r.h - (p.kind === 'corridor' && p.rot % 2 === 0 ? CELL / 2 - TUBE / 2 + 2 : 8);
+        // P15b: Crew Quarters' painted hull ends about 34 units above its cell bottom; the beam sat 8 up and left a gap.
+        const beamY = r.y + r.h - (p.kind === 'corridor' && p.rot % 2 === 0 ? CELL / 2 - TUBE / 2 + 2 : p.kind === 'bedroom' ? 34 : p.kind === 'storage' ? (r.h - storageHeight(r.w, r.h)) / 2 + 8 : 8);
         // P15a: a leg that stops at the cell above a piece must reach the piece's body, not the empty top of its
         // cell. A horizontal tube sits (CELL - TUBE) / 2 down inside its cell, so legs used to hang 25 units short.
         const under = below >= 0 ? layout.pieceAt(gx, below) : undefined;
@@ -3051,6 +3075,31 @@ export class BaseView {
           const midY = (top + 4 + bot - 6) / 2;
           g.circle(midX, midY, 4.2).fill({ color: 0x7c6334 }).stroke({ color: 0x141b1d, width: 1.1 });
           g.circle(midX - 0.6, midY - 0.6, 1.4).fill({ color: 0xe6ca80, alpha: 0.8 });
+        }
+        // P15b: beside a cliff one pier runs far below the other. Below the short pier's foot the long one stands bare,
+        // so brace it to the rock face with diagonal struts bolted to the cliff.
+        if (below < 0) {
+          const gl = groundY(Math.max(WORLD_X0, Math.min(WORLD_W, x0 + 22)));
+          const gr = groundY(Math.max(WORLD_X0, Math.min(WORLD_W, x0 + CELL - 22)));
+          if (Math.abs(gl - gr) > 60) {
+            const left = gl > gr;
+            const lx = left ? x0 + 22 : x0 + CELL - 22;
+            const dir = left ? 1 : -1;
+            const foot = Math.min(gl, gr);
+            for (let y = foot + 30; y < Math.max(gl, gr) - 40; y += 80) {
+              // Where the rock face is, a short way along, at the depth the strut reaches.
+              const ya = y + 44;
+              let ax = NaN;
+              for (let d = 8; d <= 90; d += 4) {
+                if (groundY(Math.max(WORLD_X0, Math.min(WORLD_W, lx + dir * d))) <= ya) { ax = lx + dir * (d - 2); break; }
+              }
+              if (Number.isNaN(ax)) continue;
+              g.moveTo(lx, y).lineTo(ax, ya).stroke({ color: 0x141b1d, width: 4.5 });
+              g.moveTo(lx, y).lineTo(ax, ya).stroke({ color: 0x3d484a, width: 2.2 });
+              g.circle(ax, ya, 4.2).fill({ color: 0x7c6334 }).stroke({ color: 0x141b1d, width: 1.1 });
+              g.circle(ax - 0.6, ya - 0.6, 1.4).fill({ color: 0xe6ca80, alpha: 0.8 });
+            }
+          }
         }
       }
     }
@@ -3276,17 +3325,18 @@ export class BaseView {
         }
       }
       const on = powered && l.build >= 1 ? 1 : 0;
-      const flick = on ? 0.9 + 0.1 * Math.sin(time * 7 + l.phase) * Math.sin(time * 3.1 + l.phase) : 0;
-      l.art.windows.alpha = flick * l.root.alpha;
-      l.art.windowGlow.alpha = flick * l.root.alpha;
-      if (l.light) l.light.intensity = 0.95 * flick;
-      // Status lamp: steady pale green with power, a slow red blink without,
-      // and a slow amber pulse while it is still a frame.
-      const blink = l.frame ? 0.35 + 0.35 * Math.sin(time * 2 + l.phase) : powered ? 1 : (time + l.phase) % 1.6 < 0.25 ? 1 : 0.12;
+      // Powered glass is the status indicator. A warning remains when a unit loses
+      // power, and scaffold amber stays visible until welding finishes.
+      const lit = on * l.root.alpha;
+      l.art.windows.alpha = lit;
+      l.art.windowGlow.alpha = lit;
+      if (l.light) l.light.intensity = 0.86 * on;
+      const status = l.frame ? 0.48 + 0.18 * Math.sin(time * 2 + l.phase)
+        : powered ? (l.art.painted ? 0 : 0.66) : 0.76 + 0.14 * Math.sin(time * 2 + l.phase);
       l.lampG.tint = l.frame ? 0xffb040 : powered ? PAL.lampOn : PAL.lampOff;
       l.lampHalo.tint = l.lampG.tint;
-      l.lampG.alpha = blink * l.root.alpha;
-      l.lampHalo.alpha = blink * 0.7 * l.root.alpha;
+      l.lampG.alpha = status;
+      l.lampHalo.alpha = status * 0.36 * l.root.alpha;
       if (l.art.rotor && l.placed.kind !== 'feeder') {
         if (l.placed.kind === 'filter') {
           // The filter impeller only spins with power.
