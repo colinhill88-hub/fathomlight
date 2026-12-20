@@ -1,3 +1,4 @@
+import { cargo, ease, type Shipment } from '../world/petrelCargo';
 import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, type Renderer, type Texture } from 'pixi.js';
 import { EarthBase3D } from '../scene/earthBase3d';
 import { DC, bolts, ceilingBeam, floorGrime, hazard, paintedWall, pipeRun, pipeUp, rivet, skirting, wallPanels } from './detail';
@@ -10,7 +11,7 @@ import { Critter } from '../actors/critters';
 import { traitsOf } from '../game/traits';
 import { HATCH_CAP, tankDataFor } from '../game/creatures';
 import { WHORLS_PER_PIECE } from '../game/factory';
-import { drawLoad, pointAlong } from '../world/linegfx';
+import { drawCase, drawLoad, pointAlong } from '../world/linegfx';
 import { drawPlant, TankLife } from '../world/tanklife';
 import type { TankArt } from '../art/tankArt';
 import { getPropArt } from '../art/propArt';
@@ -24,7 +25,7 @@ import type { OceanRegistration, OceanSource } from './oceanCapture';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY } from '../world/terrain';
 import { destroyTree } from '../scene/destroyTree';
-import { petrelDone, PETREL_STAGES } from '../game/petrel';
+import { petrelDone, PETREL_STAGES, worksStock } from '../game/petrel';
 import { PaintedDomes } from './paintedDome';
 import { PAINTED_KINDS, PAINTED_ROOMS, PaintedShells, paintedKindOf, paintedTint } from './paintedRoom';
 import { acquire, release } from './roomArt';
@@ -261,6 +262,9 @@ export function buildBaseLevel(layout: BaseLayout, livingBases = false): BaseLev
 // ---------------------------------------------------------------------------
 // The rooms' art and what you can do in them.
 
+// Cache recipe order once for the three material stations on the lathe.
+const worksInputs = PETREL_STAGES.map(stage => Object.keys(stage.recipe) as MaterialId[]);
+
 /** What the base rooms ask of the game. */
 export interface BaseCtx {
   save: SaveData;
@@ -286,6 +290,7 @@ export interface BaseCtx {
   tend(tankId: number): void;
   station(id: number): void;
   /** Beyond Earth: the Petrel works' panel. */
+  shipment(): Shipment | undefined;
   works(id: number): void;
   dock(id: number): void;
   build(): void;
@@ -766,7 +771,9 @@ export class BaseHooks implements InteriorHooks {
     const save = this.ctx.save;
     const stage = petrelDone(save);
     this.painted?.survey(stage === PETREL_STAGES.length ? 2 : save.scans.length ? 1 : 0, save.drone === 'active');
-    this.shells?.showKeepsakes(save, stage);
+    const load = this.ctx.shipment();
+    const fitting = load && load.parts === load.stage.parts && save.playSeconds - load.start < 1;
+    this.shells?.showKeepsakes(save, fitting ? stage - 1 : stage);
   }
 
   private syncClock = 0;
@@ -2932,7 +2939,62 @@ export class BaseHooks implements InteriorHooks {
       const on = this.powered(r.piece.id);
       const bot = b.bottom;
       const id = r.piece.id;
-      if (r.kind === 'dock') {
+      if (r.kind === 'works') {
+        const save = c.save;
+        const stage = PETREL_STAGES[petrelDone(save)];
+        const load = c.shipment();
+        const age = load?.works === id ? save.playSeconds - load.start : Infinity;
+        const painted = this.paintedRooms.includes(r);
+        const x = r.tx0 * T, y = r.ty0 * T;
+        const lathe = painted ? x + 222 : b.cx - 60;
+        const stand = painted ? x + 372 : b.cx + 40;
+        const hoist = painted ? x + 530 : b.ox + b.ow - 68;
+        const bench = painted ? y + 147 : b.floor(0) - 65;
+        const foot = painted ? y + 191 : b.floor(0) - 8;
+        const parts = save.petrel?.parts ?? 0;
+        if (stage) {
+          // One case per ingredient. The brass strip shows how much of the batch is ready.
+          const inputs = worksInputs[petrelDone(save)];
+          for (let i = 0; i < inputs.length; i++) {
+            const k = inputs[i];
+            const fraction = Math.min(1, worksStock(save, k) / stage.recipe[k]!);
+            const cx = lathe - 50 + 50 * i;
+            const cy = bench + 32;
+            d.roundRect(cx - 12, cy - 12, 24, 16, 2).fill(0x242925);
+            if (fraction > 0) {
+              drawCase(d, cx, cy - 1, k);
+              d.rect(cx - 10, cy + 1, 20 * fraction, 2).fill(fraction === 1 ? 0xffdb87 : 0xc48948);
+            }
+          }
+          // A small copy of each delivered part stays beside the model until fitting.
+          for (let i = 0; i < Math.min(parts, stage.parts); i++) {
+            if (i === parts - 1 && age < 1) break;
+            cargo(d, stage, stand + 58 + 21 * i, bench + 2, 20, 25);
+          }
+          const progress = save.petrel?.progress ?? 0;
+          if (progress > 0 && age >= 1 && on) {
+            const feed = ease(progress * 24);
+            if (feed < 1) {
+              for (let i = 0; i < inputs.length; i++) {
+                drawCase(d, lathe + (i - 1) * 50 * (1 - feed), bench - 12 * feed, inputs[i]);
+              }
+            } else cargo(d, stage, lathe, bench, 46, 34);
+            d.roundRect(lathe - 23, bench + 5, 46, 5, 2).fill(0x292b26);
+            d.rect(lathe - 22, bench + 6, 44 * progress, 3).fill(0xffce6d);
+          }
+        }
+        if (load && age >= 0 && age < 2.4) {
+          const travel = ease(age / 1.45);
+          const lift = ease((age - 1.45) / .95);
+          const px = lathe + (hoist - lathe) * travel;
+          const py = bench - 66 * Math.sin(Math.PI * travel) - (bench - y - 47) * lift;
+          cargo(d, load.stage, px, py, 48, 36);
+          if (age > .55 && age < 1.55) {
+            const pulse = Math.sin((age - .55) * Math.PI);
+            de.ellipse(stand, foot, 26 + 6 * pulse, 5).fill({ color: 0xffca76, alpha: pulse * .7 });
+          }
+        }
+      } else if (r.kind === 'dock') {
         // Dancing water-light caustic reflections shimmering up onto the Moon Pool ceiling.
         for (let k = 0; k < 5; k++) {
           const cx = b.ox + 56 + k * ((b.ow - 112) / 4) + Math.sin(time * 1.4 + k * 1.3) * 14;

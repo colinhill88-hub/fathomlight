@@ -1,5 +1,5 @@
 import type { BaseLayout } from '../game/base';
-import { needsCulture, keyHint, missingKey, mentorFor, partSeconds, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds } from '../game/petrel';
+import { worksStock, needsCulture, keyHint, missingKey, mentorFor, partSeconds, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds } from '../game/petrel';
 import { MATERIALS, type MaterialId, type SaveData } from '../game/state';
 import { europaArtUrl } from '../art/europaArt';
 import { COIL_COST, goodName, HOME_RECIPES, type HomeGood, type HomeRecipeId } from '../game/europa';
@@ -8,8 +8,7 @@ import { COIL_COST, goodName, HOME_RECIPES, type HomeGood, type HomeRecipeId } f
  * Beyond Earth (Nov 27, 2026): the Petrel works' panel. Opened at the works'
  * console inside the base. It shows the five stages of the ship, what the
  * current one needs from the tanks and from storage, and what each stage
- * gives when it is fitted. The works runs by itself; nothing here costs a
- * thing, so the panel only reads.
+ * gives when it is fitted. Shared storage feeds the works automatically. Hand delivery covers shortfalls.
  */
 
 export interface PetrelPanelDeps {
@@ -19,6 +18,7 @@ export interface PetrelPanelDeps {
   /** Phase 6 (Nov 29, 2026): Earth recipes with Europa's goods, and copper coils for Europa. */
   makeHome(id: HomeRecipeId): void;
   windCoil(): void;
+  deliver(): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
@@ -41,6 +41,7 @@ export class PetrelPanel {
       if (e.target === this.el || (e.target as HTMLElement).closest('[data-pw="close"]')) return this.close();
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pw]');
       if (b?.dataset.pw === 'make') this.deps.makeHome(b.dataset.id as HomeRecipeId);
+      if (b?.dataset.pw === 'deliver') this.deps.deliver();
       if (b?.dataset.pw === 'coil') this.deps.windCoil();
       if (b) this.render();
     });
@@ -128,11 +129,14 @@ export class PetrelPanel {
             : [],
         )
         .join('');
+      let hand = 0;
       const recipe = (Object.entries(s.recipe) as [MaterialId, number][])
         .map(([k, n]) => {
-          const have = save.stored[k] ?? 0;
+          const have = worksStock(save, k);
+          const tray = save.petrel?.delivered?.[k] ?? 0;
+          if (i === done) hand += Math.min(save.bag[k] ?? 0, Math.max(0, n - have));
           const short = i === done && have < n;
-          return `<span class="pw-mat${short ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}${i === done ? ` <em>(${have} stored)</em>` : ''}</span>`;
+          return `<span class="pw-mat${short ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}${i === done ? ` <em>(${save.stored[k]} stored${tray ? ` + ${tray} delivered` : ''})</em>` : ''}</span>`;
         })
         .join('');
       return `
@@ -152,7 +156,8 @@ export class PetrelPanel {
             <p class="pw-why">${esc(s.why)} ${mentor ? `♥ ${esc(mentor)} · 20% less build time` : "Earn a listed creature’s trust to shorten assembly."}</p>
             <div class="pw-cols">
               <div><span class="pw-label">Creatures it learns from</span><ul class="pw-keys">${keys}</ul></div>
-              <div><span class="pw-label">Each part takes</span><div class="pw-recipe">${recipe}</div></div>
+              <div><span class="pw-label">Each part takes</span><div class="pw-recipe">${recipe}</div>
+              ${hand && st.state !== "no-works" && st.state !== "locked" ? `<button type="button" class="eu-btn" style="min-height:44px" data-pw="deliver">Deliver ${hand} from bag</button>` : ""}</div>
             </div>
             ${i === done && keyHint(save, s) ? `<p class="pw-why pw-hint">${esc(keyHint(save, s)!)}</p>` : ''}
             <p class="pw-reward"><span class="pw-label">When fitted</span> ${esc(s.reward)}</p>`
@@ -172,7 +177,7 @@ export class PetrelPanel {
         <header class="pw-head">
           <div>
             <h2>Petrel works <span class="pw-code">${esc(this.deps.code())}</span></h2>
-            <span class="pw-sub">Parts go up the hoist to the launch platform above the base.</span>
+            <span class="pw-sub">Storage supplies the works. Deliver missing materials from your bag here.</span>
           </div>
           <div class="pw-ship"><span>${pct}%</span> of the ship</div>
           <button type="button" class="pw-close" data-pw="close" aria-label="Close">✕</button>

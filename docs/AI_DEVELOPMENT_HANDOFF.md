@@ -42,4 +42,6 @@ Search by feature, decision or milestone. Older notes may describe superseded be
 
 - Collect prompts: `hud.setCollect(label, progress, tap, info)` in `src/ui/hud.ts`. Real prompts go to the desktop control helper (`hud.collectOffer`); info-only lines (`info` true) show in `#collect-label.info`, styled in `src/style.css` under `ctl-helper-on` (P13f).
 
+P21c uses game/petrel.ts for hand delivery and shared storage costs, ui/petrelPanel.ts for the console, world/petrelCargo.ts for the shared part art, interior/baselevel.ts for the hoist and world/petrelView.ts for the deck. Run node scripts/test-petrel.mjs.
+
 P20 greenhouse first pass alongside P19, pending Colin’s playtest. See docs/revival/HomeLoop.md. Run node scripts/test-greenhouse.mjs and node scripts/test-petrel.mjs for the new one-time life support requirement. No new animal output or inventory slot.

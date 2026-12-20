@@ -633,3 +633,7 @@ Local Qwen Image 2.1 using `src/art/rooms/farm.webp` as reference. Masters in C:
 ## P21 · Conveyor case
 
 Local Qwen Image 2.1, seed 21001, 896 × 640. Master at `C:/AI/Personal/Images/2026-12-20_p21-case_8fa9faec/image-1_00001_.png`. Cropped and reduced to `src/art/interior/cargo_case.png` (64 × 34). Both views tint the same case by material and retain a drawn fallback.
+
+## P21c · Petrel freight
+
+Local Qwen Image 2.1, 640 × 512, seeds 21011 through 21015 in order. Steel girder, heat tiles, oxygen cartridge, lens and Choir ring. Masters in C:/AI/Personal/Images/2026-12-20_p21c-21011_81f81a3e, 21012_5c48ad53, 21013_2bd82e69, 21014_10407f08 and 21015_6353dc08 (same date and prefix). White keyed and cropped to transparent WebP, at most 96 × 80, in src/art/interior/petrel_{frame,shield,air,nav,core}.webp. The lathe, miniature display and launch deck share these textures.

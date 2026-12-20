@@ -69,6 +69,38 @@ export async function runPetrelChecks(server) {
     assert.equal(P.petrelStatus(save, layout).state, 'running');
   }
 
+  // Partial hand deliveries survive a reload. The works uses them before new stock.
+  {
+    const { save, layout } = setup();
+    grow(save, 'crab');
+    grow(save, 'ray');
+    Object.assign(save.stored, { scrap: 16, copper: 12, plate: 1 });
+    Object.assign(save.bag, { scrap: 5, plate: 2, quartz: 4 });
+    layout.powered.clear();
+    assert.equal(P.deliverToWorks(save, layout), 0);
+    layout.powered.add(1);
+    assert.equal(P.deliverToWorks(save, layout), 4);
+    assert.equal(save.bag.scrap, 3);
+    assert.equal(save.bag.quartz, 4);
+    assert.equal(P.deliverToWorks(save, layout), 0);
+    assert.equal(P.tickPetrel(save, layout, 90).length, 0);
+    const previous = globalThis.localStorage;
+    globalThis.localStorage = { getItem: () => JSON.stringify(save) };
+    const loaded = state.loadSave(0, 0).data;
+    globalThis.localStorage = previous;
+    assert.deepEqual(loaded.petrel.delivered, { scrap: 2, plate: 2 });
+    loaded.bag.plate = 3;
+    assert.equal(P.deliverToWorks(loaded, layout), 3);
+    loaded.stored.plate += 7;
+    const events = P.tickPetrel(loaded, layout, P.PART_SECONDS);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].works, 1);
+    assert.equal(events[0].parts, 1);
+    assert.equal(loaded.stored.plate, 7);
+    assert.equal(loaded.stored.scrap, 0);
+    assert.equal(loaded.petrel.delivered, undefined);
+  }
+
   // A part takes PART_SECONDS and spends its recipe from storage (never the bag); the stage ends with the grant.
   {
     const { save, layout } = setup();
@@ -195,7 +227,7 @@ export async function runPetrelChecks(server) {
     save.stored.plate = 0;
     const st = P.petrelStatus(save, layout);
     assert.equal(st.state, 'short');
-    assert.match(st.why, /Waiting for hull plating in base storage\. Hull plating comes from a Plate press \(2 scrap and 1 copper each; a second press makes it twice as fast\) or from salvage broken down at the Salvage crane/);
+    assert.match(st.why, /Waiting for hull plating in storage or at the works\. Hull plating comes from a Plate press \(2 scrap and 1 copper each; a second press makes it twice as fast\) or from salvage broken down at the Salvage crane/);
     const F = await server.ssrLoadModule('/src/game/factory.ts');
     assert.deepEqual({ ...F.PLATE_RECIPE }, { scrap: 2, copper: 1 });
     assert.equal(F.PRESS_RATE, 0.75); // one plate every 80 s: the text says "about every 80 seconds"
@@ -203,7 +235,7 @@ export async function runPetrelChecks(server) {
     assert.match(P.platingHow(), /a second press doubles that/); // each press keeps its own stroke and store (factory.ts), so two make twice as much
     // Even while scrap is the first thing short, the plating line shows (the player learns early); once plating is stocked it goes.
     save.stored.scrap = 0;
-    assert.match(P.petrelStatus(save, layout).why, /Waiting for scrap in base storage\. Hull plating comes from a Plate press/);
+    assert.match(P.petrelStatus(save, layout).why, /Waiting for scrap in storage or at the works\. Hull plating comes from a Plate press/);
     save.stored.scrap = 40; save.stored.plate = 6;
     assert.doesNotMatch(P.petrelStatus(save, layout).why || '', /Plate press/);
     save.stored.plate = 0;
