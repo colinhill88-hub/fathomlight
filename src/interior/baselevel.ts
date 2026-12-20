@@ -10,7 +10,7 @@ import { Critter } from '../actors/critters';
 import { traitsOf } from '../game/traits';
 import { HATCH_CAP, tankDataFor } from '../game/creatures';
 import { WHORLS_PER_PIECE } from '../game/factory';
-import { ITEM_COLOURS, pointAlong } from '../world/linegfx';
+import { drawLoad, pointAlong } from '../world/linegfx';
 import { drawPlant, TankLife } from '../world/tanklife';
 import type { TankArt } from '../art/tankArt';
 import { getPropArt } from '../art/propArt';
@@ -294,7 +294,7 @@ export interface BaseCtx {
   restInBed?(): void;
   /** Conveyors and feed pipes, and the live flow on each (part 2). */
   lines(): SavedLine[];
-  flow(id: number): { rate: number; item: MaterialId | null } | null;
+  flow(id: number): { phase: number; moved: number; item: MaterialId | null } | null;
   /** Ride a lift: put the walker at the other end. */
   lift(x: number, y: number): void;
   /** The moon pool: is the sub berthed in this dock, and climbing down into it. */
@@ -308,7 +308,7 @@ export interface BaseCtx {
   /** A one-line status for a machine. */
   status(p: Placed): string;
   /** Live machine readings for the art. */
-  pressing(id: number): boolean;
+  pressStroke(id: number): number;
   feederLevels(id: number): { hopper: number; mash: number; run: boolean };
   stationBusy(id: number): boolean;
   storedFrac(): number;
@@ -1085,6 +1085,11 @@ export class BaseHooks implements InteriorHooks {
   /** Is this point behind a painted room's front bars (paintedDome.ts)? */
   frontCovers(x: number, y: number): boolean {
     return this.painted?.covers(x, y) ?? false;
+  }
+
+  machineOffset(id: number, x: number, y: number) {
+    const r = this.level.rooms.find(room => room.piece.id === id);
+    return r && { x: (r.tx0 + r.tw / 2) * T - x, y: (r.ty0 + r.th / 2) * T - y };
   }
 
   private roomAt(x: number, y: number): Room | null {
@@ -2810,7 +2815,7 @@ export class BaseHooks implements InteriorHooks {
     // Things riding the lines: bundles of material on belts (their colour), soft pulses in pipes.
     for (const r of this.routes) {
       const fl = c.flow(r.id);
-      if (!fl || fl.rate <= 0.02) continue;
+      if (!fl || (r.kind === 'belt' ? fl.phase >= 1 : fl.moved <= 0)) continue;
       if (view) {
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const [px, py] of r.pts) {
@@ -2822,15 +2827,9 @@ export class BaseHooks implements InteriorHooks {
         if (!near(x0, y0, x1, y1)) continue;
       }
       if (r.kind === 'belt') {
-        const [col, hi] = ITEM_COLOURS[fl.item ?? 'fibre'];
-        const off = (time * (r.tier > 1 ? 44 : 24) * 2.2) % 28;
-        for (let dd = off; dd < r.len - 6; dd += 28) {
-          const [x, y] = pointAlong(r.pts, dd);
-          d.roundRect(x - 4.5, y - 7, 9, 6, 2).fill({ color: col });
-          d.rect(x - 4, y - 6.5, 8, 1.4).fill({ color: hi, alpha: 0.7 });
-        }
+        drawLoad(d, r.pts, r.len, fl.phase, fl.item!);
       } else {
-        const off = (time * (r.tier > 1 ? 70 : 40) * 2) % 60;
+        const off = fl.phase * 60;
         for (let dd = off; dd < r.len; dd += 60) {
           const [x, y] = pointAlong(r.pts, dd);
           de.circle(x, y, 3.4).fill({ color: 0xd8e6a0, alpha: 0.75 });
@@ -3292,8 +3291,8 @@ export class BaseHooks implements InteriorHooks {
       } else if (r.kind === 'press' && this.paintedRooms.includes(r)) {
         const spec = PAINTED_ROOMS.press;
         const live = this.liveParts.get(id);
-        const run = on && c.pressing(id);
-        const stroke = run ? (Math.sin(time * 2.4) + 1) / 2 : 0;
+        const stroke = on ? c.pressStroke(id) : 0;
+        const run = stroke > 0;
         const x = r.tx0 * T, y = r.ty0 * T;
         const drop = stroke * spec.stroke;
         if (live?.ram) {
@@ -3319,8 +3318,8 @@ export class BaseHooks implements InteriorHooks {
         if (run && stroke > 0.94) de.ellipse(x + ax, y + ay, 26, 2).fill({ color: 0xffd080, alpha: 0.4 });
       } else if (r.kind === 'press') {
         const px = b.ox + 160;
-        const run = on && c.pressing(id);
-        const stroke = run ? (Math.sin(time * 2.4) + 1) / 2 : 0;
+        const stroke = on ? c.pressStroke(id) : 0;
+        const run = stroke > 0;
         const intArt = getPropArt().interior;
         const hasPressArt = !!intArt.press_frame;
         const topY = b.oy + (hasPressArt ? 52 : 32);

@@ -1,3 +1,4 @@
+import type { FactoryCue } from '../game/factory';
 import { audio, BusName } from './engine';
 import { Ambience, ZoneMix } from './ambience';
 import { Music, MusicZone, zoneRoot } from './music';
@@ -173,6 +174,36 @@ export class SoundDirector {
   private suitClock = 0;
   private workClock = 0;
   private weldClock = 0;
+  private nextCargo = 0;
+  private nextMachine = 0;
+
+  factoryCue(kind: FactoryCue, item: string | undefined, dx: number, dy: number): void {
+    if (!audio.running) return;
+    const t = audio.now;
+    const cargo = kind === 'dispatch' || kind === 'arrival';
+    if (t < (cargo ? this.nextCargo : this.nextMachine)) return;
+    const g = 1 - Math.hypot(dx, dy) / 920;
+    if (g <= .04) return;
+    const pan = Math.max(-.8, Math.min(.8, dx / 640));
+    if (cargo) {
+      this.nextCargo = t + .12;
+      const landed = kind === 'arrival';
+      const freq = item === 'plate' ? 440 : item === 'copper' ? 392 : item === 'fibre' ? 220 : 294;
+      audio.thump({ t, freq: landed ? 145 : 105, gain: .065 * g, dur: .10, pan });
+      audio.tone({ t: t + .035, freq: freq * (landed ? 1.5 : 1), type: 'triangle', dur: landed ? .18 : .08, gain: .032 * g, pan });
+    } else {
+      this.nextMachine = t + .22;
+      if (kind === 'plate') {
+        audio.thump({ t, freq: 85, gain: .18 * g, dur: .32, pan });
+        audio.metal({ t: t + .025, freq: 175, gain: .05 * g, decay: .45, pan });
+      } else {
+        const mash = kind === 'mash';
+        audio.tone({ t, freq: mash ? 245 : 125, to: mash ? 95 : 265, type: 'triangle', dur: .15, gain: .06 * g, pan });
+        audio.hiss({ t: t + .055, dur: .16, gain: .025 * g, freq: 950, to: 410, q: 1, pan });
+      }
+    }
+  }
+
   private strokes = new Map<number, number>();
   private toastAt: Record<string, number> = {};
   private loops: {

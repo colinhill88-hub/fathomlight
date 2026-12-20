@@ -34,7 +34,7 @@ import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData } from '../game/state';
 import { GEAR, RESEARCH } from '../game/gear';
 import {
-  Factory,
+  Factory, accepts, SORT_INPUTS, sortRule,
   FEEDER_MASH_CAP,
   bedsOf, FARM_TRAY,
   FEEDER_RATE,
@@ -180,6 +180,7 @@ export interface BuildDeps {
   lineRoute(id: number): [number, number][] | null;
   /** Called after lines or fitted whorls changed. */
   linesChanged(): void;
+  saveRoutes(): void;
   /** Open the whole-base rates overview (milestone 5 part 2). */
   showRates(): void;
 }
@@ -252,6 +253,7 @@ export class BuildMode {
   private beltInBtn = document.getElementById('build-belt-in') as HTMLButtonElement;
   private pipeInBtn = document.getElementById('build-pipe-in') as HTMLButtonElement;
   private tierBtn = document.getElementById('build-tier') as HTMLButtonElement;
+  private sortBtn = document.getElementById('build-sort')!;
   private upgradeBtn = document.getElementById('build-upgrade') as HTMLButtonElement;
   private ratesBtn = document.getElementById('build-rates') as HTMLButtonElement;
   private whorlAddBtn = document.getElementById('build-whorl-add') as HTMLButtonElement;
@@ -405,6 +407,7 @@ export class BuildMode {
     tap(this.beltInBtn, () => this.startLink('belt', 'to'));
     tap(this.pipeInBtn, () => this.startLink('pipe', 'to'));
     tap(this.tierBtn, () => this.cycleTier());
+    tap(this.sortBtn, () => this.sortingPanel());
     tap(this.upgradeBtn, () => this.upgradeLine());
     tap(this.ratesBtn, () => this.deps.showRates());
     tap(this.whorlAddBtn, () => this.fitWhorl(1));
@@ -1688,7 +1691,77 @@ export class BuildMode {
     return { ok: !this.reason };
   }
 
-  /** Readout lines for a selected piece (milestone 5: machines, troughs, trays, rates, whorls). */
+  private sortingPanel(): void {
+    const { save, layout } = this.deps;
+    const panel = document.createElement('dialog');
+    panel.id = 'sorting-panel';
+    panel.setAttribute('aria-label', 'Sorting Pod routes');
+    panel.innerHTML = `
+      <header><strong>Sorting Pod</strong><button type="button">Done</button></header>
+      <p>All storage pods share these rules. Reserves stay available for hand use.</p>
+      <nav></nav>
+      <label>Send first to<select></select></label>
+      <div class="reserve">Keep in storage <button aria-label="Decrease reserve">−</button><output></output><button aria-label="Increase reserve">+</button></div>
+      <label class="overflow"><input type="checkbox">Use other machines if full or offline</label>
+      <small></small>`;
+    const select = panel.querySelector('select')!;
+    const overflow = panel.querySelector('input')!;
+    const count = panel.querySelector('output')!;
+    const [done, minus, plus] = panel.querySelectorAll('button');
+    const tabs = panel.querySelector('nav')!;
+    let key: MaterialId = 'fibre';
+    const outlets = new Set(layout.pieces.filter(p => isStoreKind(p.kind)).map(p => p.id));
+    const targets = new Set(save.lines.filter(l => l.kind === 'belt' && outlets.has(l.from)).map(l => l.to));
+    const show = (k: MaterialId) => {
+      key = k;
+      const rule = sortRule(save, k);
+      for (const tab of tabs.querySelectorAll('button')) tab.setAttribute('aria-pressed', String(tab.value === k));
+      select.replaceChildren(new Option('Any compatible machine', ''));
+      for (const p of layout.pieces) {
+        if (isStoreKind(p.kind) || !accepts(p.kind, k)) continue;
+        if (!targets.has(p.id)) continue;
+        select.add(new Option(pieceCode(layout, p) + ' · ' + PIECES[p.kind].name, String(p.id)));
+      }
+      if (rule.to !== null && !Array.from(select.options).some(o => o.value === String(rule.to)))
+        select.add(new Option('Disconnected machine', String(rule.to)));
+      select.value = String(rule.to ?? '');
+      count.value = String(rule.reserve);
+      minus.disabled = !rule.reserve;
+      plus.disabled = rule.reserve >= 99;
+      overflow.checked = !select.value || rule.overflow;
+      overflow.disabled = !select.value;
+      panel.querySelector('small')!.textContent = select.options.length === 1
+        ? 'Connect a belt from storage to a ' + (k === 'fibre' ? 'feeder.' : 'plate press.')
+        : save.stored[k] + ' in storage · ' + Math.max(0, save.stored[k] - rule.reserve) + ' available to send';
+    };
+    const apply = (delta = 0) => {
+      (save.sorting ??= {})[key] = {
+        reserve: Math.max(0, Math.min(99, Number(count.value) + delta)),
+        to: select.value ? Number(select.value) : null,
+        overflow: overflow.checked,
+      };
+      this.deps.saveRoutes();
+      show(key);
+    };
+    for (const k of SORT_INPUTS) {
+      const tab = document.createElement('button');
+      tab.textContent = MATERIALS[k].name;
+      tab.value = k;
+      tab.onclick = () => show(k);
+      tabs.append(tab);
+    }
+    minus.onclick = () => apply(-1);
+    plus.onclick = () => apply(1);
+    select.onchange = overflow.onchange = () => apply();
+    done.onclick = () => panel.close();
+    panel.onclose = () => panel.remove();
+    panel.onkeydown = e => e.stopPropagation();
+    panel.onpointerdown = e => e.stopPropagation();
+    document.body.append(panel);
+    show(key);
+    panel.showModal();
+  }
+
   private pieceDetails(p: Placed): string {
     const { save, layout, factory } = this.deps;
     const out: string[] = [];
@@ -1771,6 +1844,7 @@ export class BuildMode {
           `<span class="why">No conveyor here takes its ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(' or ')}: run another conveyor from this tank to a storage pod</span>`,
         );
     } else if (isStoreKind(p.kind)) {
+      if (p.kind === 'sorter') out.push('<span class="rate">Tap Routes to set priorities and reserves. Direct machine belts take priority over incoming storage.</span>');
       const total = MATERIAL_ORDER.reduce((a, k) => a + save.stored[k], 0);
       out.push(`<span class="rate">Base storage ${total}/${this.deps.capacity()}</span>`);
     }
@@ -1844,6 +1918,7 @@ export class BuildMode {
     this.removeBtn.classList.toggle('armed', Date.now() - this.removeArmed < 3000);
     this.cancelBtn.setAttribute('aria-label', g ? 'Put the piece back' : link ? 'Stop drawing the line' : 'Close build mode');
     const showTools = !!sel && !g && !link;
+    this.sortBtn.hidden = !(showTools && sel.kind === 'sorter' && isDone(sel));
     this.beltBtn.hidden = !(showTools && ports?.beltOut);
     this.pipeBtn.hidden = !(showTools && ports?.pipeOut);
     this.beltInBtn.hidden = !(showTools && ports?.beltIn);

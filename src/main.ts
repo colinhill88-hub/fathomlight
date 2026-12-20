@@ -310,7 +310,7 @@ import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite }
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
 import { RatesPanel } from './ui/rates';
-import { Factory, FARM_TRAY, bedsOf, machineData, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
+import { Factory, FARM_TRAY, bedsOf, machineData, PLATE_RECIPE, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
@@ -1193,6 +1193,16 @@ async function boot(): Promise<void> {
   // Milestone 7b: sound, all made by code. The first tap or key press starts it.
   audio.attachUnlock();
   const sound = new SoundDirector();
+  factory.cue = (kind, p, item) => {
+    if (inside === 'base') {
+      const offset = baseHooks?.machineOffset(p.id, interior.walker.x, interior.walker.y);
+      if (offset) sound.factoryCue(kind, item, offset.x, offset.y);
+    } else if (!inside && kind !== 'plate') {
+      // The exterior director already plays the hydraulic press.
+      const r = pieceRect(p);
+      sound.factoryCue(kind, item, r.x + r.w / 2 - diver.x, r.y + r.h / 2 - diver.y);
+    }
+  };
   // Phase 14: reward moments (animation and fanfare) for gear, upgrades, finds and solved puzzles.
   const reward = new Rewards();
   /** Show a reward card; `then` runs once the cards have closed (a reading panel, for example). */
@@ -1286,6 +1296,7 @@ async function boot(): Promise<void> {
     factory,
     lineAt: (x, y, reach) => linesView.lineAt(x, y, reach),
     lineRoute: (id) => linesView.route(id),
+    saveRoutes: () => persist(),
     linesChanged: () => {
       linesView.sync(save, layout);
       persist();
@@ -6379,10 +6390,7 @@ async function boot(): Promise<void> {
     trayCount: (id) => rackPlates(id) || MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(id)]?.out?.[k] ?? 0), 0),
     takeTray: (id) => takeTray(id),
     lines: () => save.lines,
-    flow: (id) => {
-      const f = factory.flows.get(id);
-      return f ? { rate: f.rate, item: f.item } : null;
-    },
+    flow: (id) => factory.flows.get(id) ?? null,
     subDocked: (id) => !!save.sub && save.sub.stage === 'built' && save.sub.docked && save.sub.dock === id,
     boardSub: () => {
       if (!save.sub || save.sub.hull <= 0) {
@@ -6478,11 +6486,13 @@ async function boot(): Promise<void> {
           return `${code}: the Choir's light · 100 W · ${watts}`;
         case 'feeder': {
           const f = readings.feeder(p.id);
-          return `${code}: hopper ${Math.round(f.hopper * 100)}% · mash ${Math.round(f.mash * 100)}%${f.run ? ' · pressing' : ''}`;
+          return `${code}: hopper ${Math.round(f.hopper * 100)}% · mash ${Math.round(f.mash * 100)}%${f.run ? ' · pressing' : factory.feederState.get(p.id) === 'full' ? ' · mash full' : ' · needs fibre'}`;
         }
         case 'press': {
           const r = readings.press(p.id);
-          return `${code}: ${r.run ? 'pressing' : r.plates >= PRESS_PLATE_CAP ? 'rack full' : 'waiting for scrap and copper'} · ${r.plates} plate${r.plates === 1 ? '' : 's'} on the rack`;
+          const m = machineData(save, p.id);
+          const missing = [m.scrap! < PLATE_RECIPE.scrap! && 'scrap', m.copper! < PLATE_RECIPE.copper! && 'copper'].filter(Boolean);
+          return `${code}: ${r.run ? 'pressing' : r.plates >= PRESS_PLATE_CAP ? 'rack full' : missing.length ? 'needs ' + missing.join(' + ') : 'ready'} · ${r.plates} plate${r.plates === 1 ? '' : 's'} on the rack`;
         }
         case 'filter':
           return `${code}: pumping clean water to the tanks joined to it`;
@@ -6500,7 +6510,11 @@ async function boot(): Promise<void> {
           return `${code}: ${PIECES[p.kind].name}`;
       }
     },
-    pressing: (id) => factory.pressState.get(id) === 'running',
+    pressStroke: (id) => {
+      const age = factory.stroke.get(id) ?? 99;
+      if (age < .55) return 1 - age / .55;
+      return factory.pressState.get(id) === 'running' ? Math.pow(readings.press(id).progress, 8) : 0;
+    },
     feederLevels: (id) => readings.feeder(id),
     stationBusy: (id) => readings.station(id),
     // ---- Milestone 9 ----

@@ -1,3 +1,4 @@
+import { getPropArt } from '../art/propArt';
 import { Container, Graphics, Text } from 'pixi.js';
 import { BaseLayout } from '../game/base';
 import { Factory, lineCode, lineRoute, lineLane, laneMap, LineKind, tierOf } from '../game/factory';
@@ -259,22 +260,15 @@ export class LinesView {
   }
 
   /** Items riding the running conveyors, pulses in the pumping pipes. */
-  update(dt: number, factory: Factory, viewX0: number, viewX1: number): void {
+  update(_dt: number, factory: Factory, viewX0: number, viewX1: number): void {
     const g = this.moving;
     g.clear();
     for (const [id, r] of this.routes) {
       const fl = factory.flows.get(id);
-      if (!fl || fl.rate <= 0.02 || r.x1 < viewX0 - 50 || r.x0 > viewX1 + 50) continue;
+      if (!fl || (r.kind === 'belt' ? fl.phase >= 1 : fl.moved <= 0) || r.x1 < viewX0 - 50 || r.x0 > viewX1 + 50) continue;
       if (r.kind === 'belt') {
-        fl.phase = (fl.phase + (dt * (r.tier > 1 ? 44 : 24)) / 28) % 1;
-        const [col, hi] = ITEM_COLOURS[fl.item ?? 'fibre'];
-        for (let d = fl.phase * 28; d < r.len - 6; d += 28) {
-          const [x, y] = pointAlong(r.pts, d);
-          g.roundRect(x - 3.5, y - 7, 7, 5, 1.5).fill({ color: col });
-          g.rect(x - 3, y - 6.5, 6, 1.2).fill({ color: hi, alpha: 0.7 });
-        }
+        drawLoad(g, r.pts, r.len, fl.phase, fl.item!);
       } else {
-        fl.phase = (fl.phase + (dt * (r.tier > 1 ? 70 : 40)) / 60) % 1;
         for (let d = fl.phase * 60; d < r.len; d += 60) {
           const [x, y] = pointAlong(r.pts, d);
           g.circle(x, y, 3.2).fill({ color: 0xd8e6a0, alpha: 0.5 });
@@ -310,4 +304,20 @@ function distToSegment(x: number, y: number, a: [number, number], b: [number, nu
   const l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
   return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+}
+
+/** One real dispatch per belt, shared by the ceiling and outside views. */
+export function drawLoad(g: Graphics, pts: [number, number][], len: number, phase: number, item: MaterialId): void {
+  const [x, y] = pointAlong(pts, phase * len);
+  const [col, hi] = ITEM_COLOURS[item];
+  const texture = getPropArt().interior.cargo_case;
+  if (texture) {
+    g.roundRect(x - 8, y - 9, 16, 9, 2).fill({ texture, textureSpace: 'local', color: hi })
+      .stroke({ color: 0x151c1d, width: 1 });
+  } else {
+    g.roundRect(x - 6, y - 8, 12, 9, 2).fill({ color: col }).stroke({ color: 0x151c1d, width: 1.5 });
+    g.rect(x - 5, y - 7, 10, 2).fill({ color: hi });
+    g.rect(x - 1, y - 8, 2, 9).fill({ color: 0xcba769 });
+  }
+  if (phase > .86) g.circle(x, y - 3, 7 + 24 * (phase - .86)).stroke({ color: 0xffdc91, alpha: (1 - phase) * 6, width: 2 });
 }

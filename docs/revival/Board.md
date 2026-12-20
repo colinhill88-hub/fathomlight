@@ -12,7 +12,7 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 | [P18](EarthProgress.md) | Visible home progression by room, starting with the dome and Workshop. | GPT | P18a–c ready for review, including the Lab, crane and KD-1 socket. Europa animals on hold |
 | [P19](HomeLoop.md#p19) | Pressurized glass washing, patch feedback and creature curiosity. | GPT | First pass ready for playtest |
 | [P20](HomeLoop.md#p20) | Six greenhouse beds, sweep harvest, conveyor collection and Petrel oxygen culture. | GPT | First pass ready for playtest |
-| [P21](HomeLoop.md#p21) | Visible factory flow, sorting and Petrel assembly. | GPT | Planned |
+| [P21](HomeLoop.md#p21) | Visible factory flow, sorting and Petrel assembly. | GPT | In progress · P21a–b routes, reserves and sound ready for playtest |
 | [P22](HomeLoop.md#p22) | Earth progression and performance review before Europa. | GPT / Colin | Planned |
 | P13m | Performance & crash investigation: Sanctuary 3D atlas cap/reap/compact, suspend duplicate TankLife, skip behind-Sanctuary post pass, P13l slowdown reproduced with simulated browser throttling + `adaptFrame(elapsedMS)` fix | Neon | Accepted. Colin's iPhone retest on Dec 17, 2026 (after P12g–k) found a steady frame rate, much improved |
 | P13h | Performance and compatibility audit with every painted room: memory, loading, entry frames, release, Sanctuary right joints, retired-room saves, touch | Sonnet | Accepted: Colin approved four fixes (P13j) |
