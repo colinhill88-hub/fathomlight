@@ -309,6 +309,10 @@ function distToSegment(x: number, y: number, a: [number, number], b: [number, nu
 /** One real dispatch per belt, shared by the ceiling and outside views. */
 export function drawLoad(g: Graphics, pts: [number, number][], len: number, phase: number, item: MaterialId): void {
   const [x, y] = pointAlong(pts, phase * len);
+  drawCase(g, x, y, item, phase);
+}
+
+export function drawCase(g: Graphics, x: number, y: number, item: MaterialId, phase = 0): void {
   const [col, hi] = ITEM_COLOURS[item];
   const texture = getPropArt().interior.cargo_case;
   if (texture) {

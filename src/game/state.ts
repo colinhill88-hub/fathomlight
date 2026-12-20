@@ -598,7 +598,7 @@ export interface SaveData {
   /** Research Exchange (Supply Buoy): Survey Credits earned by dispatching surplus raised creatures. */
   credits?: number;
   /** Beyond Earth (Nov 27, 2026): the Petrel's build (src/game/petrel.ts). Missing: not started. */
-  petrel?: { done: number; parts: number; progress: number; v?: number };
+  petrel?: import('./petrel').PetrelData;
   /** Beyond Earth (Nov 27, 2026): Europa (src/game/europa.ts). Missing: never been. */
   europa?: import('./europa').EuropaData;
   /** Owned Crew Quarters (BR-1) room cosmetics, shelf trinkets & enemy figurines. */
@@ -811,6 +811,7 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
               done: Math.max(0, Math.min(5, Math.floor(Number(d.petrel.done) || 0))),
               parts: Math.max(0, Math.floor(Number(d.petrel.parts) || 0)),
               progress: Math.max(0, Math.min(1, Number(d.petrel.progress) || 0)),
+              ...(d.petrel.delivered ? { delivered: cleanMaterials(d.petrel.delivered) } : {}),
               ...(d.petrel.v === 2 ? { v: 2 } : {}),
             }
           : undefined,
@@ -1087,23 +1088,25 @@ function cleanColdTank(v: unknown): import('./europa').ColdTank | undefined {
   };
 }
 
+function cleanMaterials(x: unknown): Partial<Record<MaterialId, number>> {
+  const out: Partial<Record<MaterialId, number>> = {};
+  if (x && typeof x === 'object')
+    for (const [k, n] of Object.entries(x)) if (MATERIAL_ORDER.includes(k as MaterialId) && typeof n === 'number' && Number.isFinite(n) && n > 0) out[k as MaterialId] = Math.floor(n);
+  return out;
+}
+
 /** Beyond Earth: the supply line from Earth, with anything malformed dropped. */
 function cleanSupply(v: unknown): import('./europa').SupplyData | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const o = v as Record<string, unknown>;
-  const items = (x: unknown): Partial<Record<MaterialId, number>> => {
-    const out: Partial<Record<MaterialId, number>> = {};
-    if (x && typeof x === 'object')
-      for (const [k, n] of Object.entries(x)) if (MATERIAL_ORDER.includes(k as MaterialId) && typeof n === 'number' && Number.isFinite(n) && n > 0) out[k as MaterialId] = Math.floor(n);
-    return out;
-  };
   const pod = o.pod as { items?: unknown; arriveAt?: unknown } | undefined;
+  const standing = cleanMaterials(o.standing);
   return {
     level: typeof o.level === 'number' && Number.isFinite(o.level) ? Math.max(1, Math.min(3, Math.floor(o.level))) : 1,
     pod:
       pod && typeof pod.arriveAt === 'number' && Number.isFinite(pod.arriveAt)
         ? {
-            items: items(pod.items),
+            items: cleanMaterials(pod.items),
             arriveAt: pod.arriveAt,
             // Phase 6: a pod going home with Europa's goods, or coming out with Earth's coils.
             home: (() => {
@@ -1119,9 +1122,9 @@ function cleanSupply(v: unknown): import('./europa').SupplyData | undefined {
             })(),
           }
         : undefined,
-    cargo: items(o.cargo),
+    cargo: cleanMaterials(o.cargo),
     // Late-game automation: a standing order, kept only when there is one.
-    ...(Object.keys(items(o.standing)).length ? { standing: items(o.standing) } : {}),
+    ...(Object.keys(standing).length ? { standing } : {}),
   };
 }
 

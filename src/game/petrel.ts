@@ -127,6 +127,8 @@ export const PETREL_SCALD = 0.6;
 export const PETREL_YIELD = 1.1;
 
 export interface PetrelData {
+  /** Handed in for this part, independent of the shared storage limit. */
+  delivered?: Partial<Record<MaterialId, number>>;
   /** Stages finished, 0..5. */
   done: number;
   /** Parts made toward the current stage. */
@@ -273,9 +275,29 @@ export function keyNote(save: SaveData, stage: PetrelStage): string | null {
   return null;
 }
 
-/** The first material the next part is short of, or null when storage holds a whole part. */
+/** Shared storage plus supplies set aside for the current part. */
+export function worksStock(save: SaveData, k: MaterialId): number {
+  return (save.stored[k] ?? 0) + (save.petrel?.delivered?.[k] ?? 0);
+}
+
+/** Take only this part's shortfall. Keep unrelated bag contents. */
+export function deliverToWorks(save: SaveData, layout: BaseLayout): number {
+  const stage = currentStage(save);
+  if (!stage || !save.sanctum?.contact || !hasWorks(layout)) return 0;
+  let moved = 0;
+  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) {
+    const count = Math.min(save.bag[k] ?? 0, n - worksStock(save, k));
+    if (count <= 0) continue;
+    const tray = petrelOf(save).delivered ??= {};
+    tray[k] = (tray[k] ?? 0) + count;
+    save.bag[k] -= count;
+    moved += count;
+  }
+  return moved;
+}
+
 export function shortOf(save: SaveData, stage: PetrelStage): MaterialId | null {
-  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) if ((save.stored[k] ?? 0) < n) return k;
+  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) if (worksStock(save, k) < n) return k;
   return null;
 }
 
@@ -313,7 +335,7 @@ export function petrelStatus(save: SaveData, layout: BaseLayout): PetrelStatus {
   }
   if (needsCulture(save, stage)) return { state: 'short', stage, why: 'Grow and harvest an oxygen culture at the Kelp farm console for life support.' };
   const short = shortOf(save, stage);
-  if (short) return { state: 'short', stage, why: `Waiting for ${short === 'plate' ? 'hull plating' : short} in base storage.${(stage.recipe.plate ?? 0) > (save.stored.plate ?? 0) ? ` ${platingHow(true)}` : ''}` };
+  if (short) return { state: 'short', stage, why: `Waiting for ${short === 'plate' ? 'hull plating' : short} in storage or at the works.${(stage.recipe.plate ?? 0) > worksStock(save, 'plate') ? ` ${platingHow(true)}` : ''}` };
   return { state: 'running', stage, why: `Making ${stage.part}.` };
 }
 
@@ -323,7 +345,7 @@ export function needsCulture(save: SaveData, stage: PetrelStage): boolean {
     (petrelDone(save) === 2 && !save.petrel?.parts && !save.petrel?.progress));
 }
 
-export type PetrelEvent = { type: 'part'; stage: PetrelStage; parts: number } | { type: 'stage'; stage: PetrelStage; index: number };
+export type PetrelEvent = { type: 'part'; stage: PetrelStage; parts: number; works: number } | { type: 'stage'; stage: PetrelStage; index: number };
 
 /** Run the works forward by dt seconds of play. */
 export function tickPetrel(save: SaveData, layout: BaseLayout, dt: number): PetrelEvent[] {
@@ -331,14 +353,24 @@ export function tickPetrel(save: SaveData, layout: BaseLayout, dt: number): Petr
   if (!save.sanctum?.contact) return out;
   const stage = currentStage(save);
   if (!stage || !hasWorks(layout) || missingKey(save, stage) || needsCulture(save, stage) || shortOf(save, stage)) return out;
-  const rate = Math.max(0, ...layout.pieces.filter((p) => p.kind === 'works' && isDone(p)).map((p) => layout.powerRate(p.id)));
+  let works = 0, rate = 0;
+  for (const p of layout.pieces) {
+    if (p.kind !== 'works' || !isDone(p) || !layout.powered.has(p.id)) continue;
+    const power = layout.powerRate(p.id);
+    if (power > rate) { works = p.id; rate = power; }
+  }
+  if (!rate) return out;
   const pd = petrelOf(save);
   pd.progress = Math.min(1, pd.progress + (dt * rate) / partSeconds(save, stage));
   if (pd.progress < 1) return out;
   pd.progress = 0;
-  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) save.stored[k] = Math.max(0, (save.stored[k] ?? 0) - n);
+  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) {
+    const fromStorage = Math.max(0, n - (pd.delivered?.[k] ?? 0));
+    save.stored[k] = (save.stored[k] ?? 0) - fromStorage;
+  }
+  delete pd.delivered;
   pd.parts++;
-  out.push({ type: 'part', stage, parts: pd.parts });
+  out.push({ type: 'part', stage, parts: pd.parts, works });
   if (pd.parts >= stage.parts) {
     const index = pd.done;
     pd.done++;

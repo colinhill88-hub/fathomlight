@@ -127,7 +127,7 @@ import {
 import { DeepHunters } from './actors/deep';
 import { FULMAR_MAP, FULMAR_OPTS, fulmarLayout } from './interior/fulmar';
 import { bredWords, hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
-import { PETREL_STAGES, petrelScald, petrelStatus, tickPetrel } from './game/petrel';
+import { PETREL_STAGES, deliverToWorks, worksStock, petrelScald, petrelStatus, tickPetrel } from './game/petrel';
 import { setSolidOverride } from './world/terrain';
 import {
   bagHasRoom,
@@ -1218,6 +1218,14 @@ async function boot(): Promise<void> {
     code: () => {
       const p = layout.pieces.find((q) => q.id === worksId);
       return p ? pieceCode(layout, p) : 'PW-1';
+    },
+    deliver: () => {
+      const n = deliverToWorks(save, layout);
+      if (!n) return;
+      sound.factoryCue('arrival', 'plate', 0, 0);
+      hud.refreshInventory();
+      hud.toast('Delivered ' + n + ' to Petrel Works');
+      persist();
     },
     makeHome: (id) => {
       const why = makeHome(save, id);
@@ -3229,7 +3237,12 @@ async function boot(): Promise<void> {
     // ---- Beyond Earth: the Petrel works makes the ship's parts from base storage ----
     for (const ev of tickPetrel(save, layout, dt)) {
       if (ev.type === 'part') {
+        petrelView.shipment = { stage: ev.stage, parts: ev.parts, start: save.playSeconds, works: ev.works };
         petrelView.refresh(save);
+        if (inside === 'base') {
+          const delta = baseHooks?.machineOffset(ev.works, interior.walker.x, interior.walker.y);
+          if (delta) sound.factoryCue('dispatch', 'plate', delta.x, delta.y);
+        }
         continue;
       }
       drone.cheer();
@@ -3272,12 +3285,12 @@ async function boot(): Promise<void> {
           if (st.state === 'short') {
             mode = 'stalled';
             const missing = (Object.entries(st.stage.recipe) as [MaterialId, number][])
-              .filter(([k, n]) => (save.stored[k] ?? 0) < n)
-              .map(([k, n]) => `${n - (save.stored[k] ?? 0)} ${k === 'plate' ? 'plating' : k}`);
+              .filter(([k, n]) => worksStock(save, k) < n)
+              .map(([k, n]) => `${n - worksStock(save, k)} ${k === 'plate' ? 'plating' : k}`);
             const bagHelps = (Object.entries(st.stage.recipe) as [MaterialId, number][])
-              .every(([k, n]) => (save.stored[k] ?? 0) + (save.bag[k] ?? 0) >= n);
-            note = `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'unload bag' : 'dive or Exchange'}`;
-            if (prevPetrelState === 'running') {
+              .every(([k, n]) => worksStock(save, k) + (save.bag[k] ?? 0) >= n);
+            note = !missing.length ? st.why : `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'deliver at Works' : 'dive or Exchange'}`;
+            if (missing.length && prevPetrelState === 'running') {
               hud.toast(`Petrel stalled: need ${missing.join(', ')} in base storage (dive for more or buy at the Research Exchange).`, 'warn');
             }
           } else if (st.state === 'needs-key' || st.state === 'no-works') {
@@ -4557,7 +4570,7 @@ async function boot(): Promise<void> {
     linnea.update(dt, time, aboard ? sub.x : diver.x, aboard ? sub.y : diver.y, true);
     supplyBuoy.update(time);
     petrelView.refresh(save);
-    petrelView.update(time);
+    petrelView.update(time, save);
     for (const ev of wildlife.update(dt, time, reachPt.x, reachPt.y, Math.hypot(diver.vx, diver.vy), aboard ? sub.thrust > 0 : diver.boosting, save, collectHeld && wildOk, camX - 200, camX + lastViewW + 200, motion)) {
       const caughtJar = { species: ev.species, stage: ev.stage, traits: wildlife.traitsOf(ev.id) };
       sound.holdDone('creature');
@@ -6436,6 +6449,7 @@ async function boot(): Promise<void> {
     },
     // The Lab and Workshop panel opens indoors too (Colin, after the terrain pass):
     // the camera frames the room and the walker waits while it is open.
+    shipment: () => petrelView.shipment,
     works: (id) => {
       worksId = id;
       sound.clip();

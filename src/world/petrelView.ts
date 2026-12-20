@@ -1,3 +1,4 @@
+import { cargo, ease, type Shipment } from './petrelCargo';
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { Creature3D, type CreatureModel } from '../actors/creature3d';
 import { getPropArt } from '../art/propArt';
@@ -75,6 +76,10 @@ export class PetrelView {
   readonly x = PETREL_X;
   y = DECK_Y;
 
+  shipment?: Shipment;
+  private readonly rack = new Graphics();
+  private rackCount = -1;
+  private readonly freight = new Graphics();
   private readonly chain = new Graphics();
   private readonly body = new Container();
   private readonly emBody = new Container();
@@ -93,7 +98,7 @@ export class PetrelView {
 
   constructor() {
     this.floorY = groundY(this.x);
-    this.view.addChild(this.chain, this.body);
+    this.view.addChild(this.chain, this.body, this.rack, this.freight);
     this.emissive.addChild(this.emBody);
     this.glow.addChild(this.glowBody);
     this.view.visible = this.emissive.visible = this.glow.visible = false;
@@ -102,6 +107,9 @@ export class PetrelView {
   /** Redraw for the save's progress (cheap to call: it only redraws when the ship changed). */
   refresh(save: SaveData): void {
     const show = !!save.sanctum?.contact;
+    // Keep the previous assembly in the cradle until the new fitting lands.
+    if (this.shipment && save.playSeconds - this.shipment.start >= 5) this.shipment = undefined;
+    if (this.shipment && this.shipment.parts === this.shipment.stage.parts) return;
     const done = petrelDone(save);
     const stage = PETREL_STAGES[done];
     const frac = stage ? Math.min(1, (save.petrel?.parts ?? 0) / stage.parts) : 0;
@@ -117,6 +125,7 @@ export class PetrelView {
     if (!show) return;
     this.hasCore = done >= 5;
     this.draw(done, frac);
+    this.rackCount = -1;
     // The 3D ship for this stage (a new model only when a stage is finished).
     if (done !== this.shipStage) {
       this.ship3d?.destroy();
@@ -125,7 +134,7 @@ export class PetrelView {
     }
   }
 
-  update(time: number): void {
+  update(time: number, save: SaveData): void {
     const dt = this.lastTime ? Math.min(0.1, Math.max(0, time - this.lastTime)) : 0;
     this.lastTime = time;
     if (!this.visible) return;
@@ -134,10 +143,33 @@ export class PetrelView {
     const bob = baseWaveHeight(this.x, time) * 0.35 + Math.sin(time * 0.9) * 1.6;
     const tilt = Math.sin(time * 0.6) * 0.012;
     this.y = DECK_Y + bob;
-    for (const c of [this.body, this.emBody, this.glowBody]) {
+    for (const c of [this.body, this.emBody, this.glowBody, this.rack, this.freight]) {
       c.position.set(this.x, this.y);
       c.rotation = tilt;
       c.scale.set(VIEW_SCALE);
+    }
+    const load = this.shipment;
+    const age = load ? save.playSeconds - load.start : Infinity;
+    const stage = load && age < 5 ? load.stage : PETREL_STAGES[petrelDone(save)];
+    const count = load && age < 5 ? load.parts - 1 : stage ? Math.min(stage.parts, save.petrel?.parts ?? 0) : 0;
+    if (count !== this.rackCount) {
+      this.rackCount = count;
+      this.rack.clear();
+      for (let i = 0; i < count; i++) cargo(this.rack, stage, 98 + 64 * i, 9, 57, 42);
+    }
+    const flying = !!load && age >= 2.4 && age < 5;
+    if (flying || this.freight.visible) this.freight.clear();
+    this.freight.visible = flying;
+    if (load && flying) {
+      // Clear the right pontoon, swing onto the deck, then settle on the rack.
+      const lift = ease((age - 2.4) / 1.35);
+      const swing = ease((age - 3.65) / .95);
+      const fitting = load.parts === load.stage.parts;
+      const target = fitting ? 0 : 98 + 64 * (load.parts - 1);
+      const x = 282 - swing * (282 - target);
+      const y = 128 - lift * 198 + ease((age - 4.6) / .4) * (fitting ? -48 : 79);
+      this.freight.moveTo(x, y - 36).lineTo(x, y - 61).stroke({ color: 0xefd190, width: 2 });
+      cargo(this.freight, load.stage, x, y, 57, 42);
     }
     const pulse = 0.5 + 0.5 * Math.sin(time * 2.6);
     this.beacon.alpha = 0.6 + pulse * 0.4;
