@@ -11,6 +11,7 @@ import labBack from '../art/rooms/lab.webp?url&no-inline';
 import filterBack from '../art/rooms/filter.webp?url&no-inline';
 import workshopBack from '../art/rooms/workshop.webp?url&no-inline';
 import pressBack from '../art/rooms/press.webp?url&no-inline';
+import garden from '../art/rooms/greenhouse.webp?url&no-inline';
 import farmBack from '../art/rooms/farm.webp?url&no-inline';
 import reviveBack from '../art/rooms/revive.webp?url&no-inline';
 import storageBack from '../art/rooms/storage.webp?url&no-inline';
@@ -48,7 +49,7 @@ const FILES = {
   filter: { back: filterBack },
   workshop: { back: workshopBack, detail: samples },
   press: { back: pressBack },
-  farm: { back: farmBack },
+  farm: { back: farmBack, detail: garden },
   revive: { back: reviveBack },
   storage: { back: storageBack },
   sorter: { back: sorterBack },

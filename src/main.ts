@@ -304,12 +304,13 @@ import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kin
 import { firstDiveCue } from './game/firstdive';
 import { nextStepCue } from './game/nextstep';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
-import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANT_ORDER, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
+import { greenhouse } from './ui/greenhouse';
+import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
 import { RatesPanel } from './ui/rates';
-import { Factory, FARM_TRAY, machineData, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
+import { Factory, FARM_TRAY, bedsOf, machineData, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
@@ -922,6 +923,7 @@ async function boot(): Promise<void> {
       persist();
     },
     onToast: (msg, merge) => hud.toast(msg, 'item', merge),
+    onJet: (on, impact) => sound.glassJet(on, impact),
     onNote: (kind, root) => sound.sanctuaryNote(kind, root),
     onSound: (kind) => {
       if (kind === 'pickup') sound.find('bag');
@@ -1349,6 +1351,7 @@ async function boot(): Promise<void> {
     },
   });
   // Milestone 9: the Hatchery's panel (it shares the care panel's frame).
+  const garden = greenhouse(save, id => layout.powered.has(id), () => persist(), hz => sound.sanctuaryNote('wash', hz));
   const hatchPanel = new HatchPanel({
     save,
     layout,
@@ -1617,7 +1620,7 @@ async function boot(): Promise<void> {
   });
 
   const zoomFree = () => !peek && !build.active && !care.active && !sanctuary.active && !dockUI.active &&
-    !station.active && !hatchPanel.active && !contact.active && !hud.reading && !zoneMap.open && !rates.open && !resonatorBar.open &&
+    !station.active && !garden.active && !hatchPanel.active && !contact.active && !hud.reading && !zoneMap.open && !rates.open && !resonatorBar.open &&
     !europaPanel.open && !coldTankView.active && !menus.paused && settingsPanel.hidden && logPanel.hidden && !padNav.active;
   const adjustZoom = (factor: number) => {
     if (inside) interior.adjustBaseZoom(factor);
@@ -2835,7 +2838,7 @@ async function boot(): Promise<void> {
       resetting = true;
     },
     panelOpen: () =>
-      intro.active || build.active || care.active || sanctuary.active || dockUI.active || station.active || hatchPanel.active || contact.active || zoneMap.open || hud.reading || rates.open || fieldKit.open || exchangePanel.open || petrelPanel.open || europaPanel.open || coldTankView.active || resonatorBar.open || !settingsPanel.hidden || !logPanel.hidden,
+      intro.active || build.active || care.active || sanctuary.active || dockUI.active || station.active || garden.active || hatchPanel.active || contact.active || zoneMap.open || hud.reading || rates.open || fieldKit.open || exchangePanel.open || petrelPanel.open || europaPanel.open || coldTankView.active || resonatorBar.open || !settingsPanel.hidden || !logPanel.hidden,
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !logPanel.hidden) document.getElementById('log-btn')!.click();
@@ -6489,10 +6492,9 @@ async function boot(): Promise<void> {
           return `${code}: pressure chamber ready`;
         case 'farm': {
           const m = machineData(save, p.id);
-          const grow = m.grow ?? 'fibre';
-          return `${code}: growing ${grow === 'fibre' ? 'kelp fibre' : grow === 'resin' ? 'bladder kelp for resin' : `${PLANTS[grow].name.toLowerCase()} cuttings`} · ${Math.round(Math.min(1, m.press) * 100)}%${
-            grow === 'fibre' ? ` · tray ${m.fibre}/${FARM_TRAY}` : grow === 'resin' ? ` · tray ${m.resin ?? 0}/${FARM_TRAY}` : ` · ${save.cuttings[grow] ?? 0} ready`
-          }`;
+          const beds = bedsOf(m);
+          const culture = beds.find(b => b?.crop === 'oxygen');
+          return `${code}: ${beds.filter(Boolean).length}/6 planted · ${beds.filter(b => b?.progress === 1).length} ripe · ${m.fibre} fibre, ${m.resin ?? 0} resin in tray${culture ? ' · oxygen ' + Math.floor(culture.progress * 100) + '%' : ''}`;
         }
         default:
           return `${code}: ${PIECES[p.kind].name}`;
@@ -6511,30 +6513,11 @@ async function boot(): Promise<void> {
         name: grow === 'fibre' ? 'kelp fibre' : grow === 'resin' ? 'resin' : `${PLANTS[grow].name.toLowerCase()} cuttings`,
         grow,
         progress: Math.min(1, m.press),
-        tray: grow === 'resin' ? (m.resin ?? 0) : m.fibre,
+        tray: m.fibre + (m.resin ?? 0),
         cap: FARM_TRAY,
       };
     },
-    farmCycle: (id) => {
-      const m = machineData(save, id);
-      const opts: ('fibre' | 'resin' | (typeof PLANT_ORDER)[number])[] = [
-        'fibre',
-        ...(save.scans.includes(PLANTS.bladder.scan) ? (['resin'] as const) : []),
-        ...PLANT_ORDER.filter((pl) => save.scans.includes(PLANTS[pl].scan)),
-      ];
-      const i = opts.indexOf(m.grow ?? 'fibre');
-      m.grow = opts[(i + 1) % opts.length];
-      m.press = 0;
-      sound.clip();
-      hud.toast(
-        m.grow === 'fibre'
-          ? 'The farm grows kelp fibre: into its tray, for a conveyor (to an auto feeder or storage), or take it by hand.'
-          : m.grow === 'resin'
-            ? 'The farm grows bladder kelp and taps its resin: one every 4 minutes into its tray, for a conveyor to storage. Grand tanks and sorting pods are built from it.'
-            : `The farm grows ${PLANTS[m.grow].name.toLowerCase()} cuttings (${save.cuttings[m.grow] ?? 0} ready). Planting it in a tank uses a cutting instead of materials.`,
-      );
-      persist();
-    },
+    openGreenhouse: id => garden.open(id),
     farmTake: (id) => {
       const m = machineData(save, id);
       const resin = m.resin ?? 0;
@@ -8345,7 +8328,7 @@ async function boot(): Promise<void> {
   function helperMode(): HelperMode {
     if (menus.paused || intro.active || blackout > 0 || boarding || hud.reading || zoneMap.open || contact.active || resonatorBar.open || padNav.active) return 'none';
     if (build.active) return 'build';
-    if (care.active || sanctuary.active || dockUI.active || station.active || petrelPanel.open || hatchPanel.active || rates.open || !settingsPanel.hidden || !logPanel.hidden) return 'none';
+    if (care.active || sanctuary.active || dockUI.active || station.active || petrelPanel.open || garden.active || hatchPanel.active || rates.open || !settingsPanel.hidden || !logPanel.hidden) return 'none';
     if (interior.active) return interior.swinging ? 'swing' : interior.pos.climbing ? 'climb' : 'foot';
     return save.sub?.aboard ? 'sub' : diver.clamped ? 'boots' : 'swim';
   }
@@ -8591,7 +8574,7 @@ async function boot(): Promise<void> {
   function interiorFrame(dt: number, deltaMS: number): void {
     // The full-screen tank, care and the other panels own the pointer while they are open, as in the
     // water (Colin, Nov 29, 2026: after feeding in the Great Creature case on a phone, the stick was stuck).
-    input.suspended = padNav.active || petrelPanel.open || care.active || sanctuary.active || dockUI.active || station.active || hatchPanel.active || build.active;
+    input.suspended = padNav.active || petrelPanel.open || care.active || sanctuary.active || dockUI.active || station.active || garden.active || hatchPanel.active || build.active;
     input.update();
     const s = input.state;
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
@@ -8643,6 +8626,7 @@ async function boot(): Promise<void> {
       if (care.available !== null && !care.active) care.setAvailable(null);
       if (station.available !== null && !station.active) station.setAvailable(null);
     }
+    if (inside !== 'base' && garden.active) garden.close();
     if (inside !== 'base' && hatchPanel.active) hatchPanel.close();
     if (inside !== 'base' && station.active) station.close();
     care.update(dt);
@@ -8669,7 +8653,7 @@ async function boot(): Promise<void> {
     tankLife.setSuspended(sanctuary.active);
     baseHooks?.tankLife.setSuspended(sanctuary.active);
     if (sanctuary.active) sanctuary.update(dt, cssW, cssH);
-    const frozen = care.active || sanctuary.active || hatchPanel.active || station.active || petrelPanel.open || contact.active || knockout > 0 || !!poolBoard;
+    const frozen = care.active || sanctuary.active || garden.active || hatchPanel.active || station.active || petrelPanel.open || contact.active || knockout > 0 || !!poolBoard;
     const poolAt = livingBases && inside === 'base' ? baseHooks?.moonpoolAt(interior.walker.x, interior.walker.y) : undefined;
     // The resonator sings at the song-lock, and while you answer the Choir.
     {

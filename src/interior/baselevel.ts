@@ -316,7 +316,7 @@ export interface BaseCtx {
   hatchery(id: number): void;
   nursery(): CreatureData[];
   farmCrop(id: number): { name: string; grow: 'fibre' | 'resin' | PlantId; progress: number; tray: number; cap: number };
-  farmCycle(id: number): void;
+  openGreenhouse(id: number): void;
   farmTake(id: number): void;
   reviveLabel(): { ok: boolean; text: string };
   revive(id: number): void;
@@ -1178,17 +1178,12 @@ export class BaseHooks implements InteriorHooks {
       case 'hatch':
         if (!on) return `${code}: no power. The eggs are cooling: join it to a current turbine.`;
         return { key: 'hatch', label: `Use the Creature room (${code}): ${nurseryCount(c.nursery())}`, seconds: 0.4, done: () => c.hatchery(p.id) };
-      case 'farm': {
-        const f = c.farmCrop(p.id);
-        return { key: 'farm', label: `Change the crop (growing ${f.name})`, seconds: 0.4, done: () => c.farmCycle(p.id) };
-      }
+      case 'farm':
+        return { key: 'farm', label: 'Tend greenhouse', seconds: 0.25, done: () => c.openGreenhouse(p.id) };
       case 'farmtray': {
         const f = c.farmCrop(p.id);
-        if (!on) return `${code}: no power. The grow lamps are off.`;
-        if ((f.grow === 'fibre' || f.grow === 'resin') && f.tray > 0) return { key: 'ftray', label: `Take ${f.tray} ${f.name} from the tray`, seconds: 0.5, done: () => c.farmTake(p.id) };
-        return f.grow === 'fibre' || f.grow === 'resin'
-          ? `${code}: growing ${f.grow === 'resin' ? 'bladder kelp for resin' : 'kelp fibre'} · ${Math.round(f.progress * 100)}% · tray ${f.tray}/${f.cap}`
-          : `${code}: growing ${f.name} cuttings · ${Math.round(f.progress * 100)}% · ready cuttings go to the planters`;
+        if (f.tray > 0) return { key: 'ftray', label: `Take harvest (${f.tray})`, seconds: 0.4, done: () => c.farmTake(p.id) };
+        return 'Tray empty. Harvest at the left console or connect a conveyor.';
       }
       case 'revive':
         if (!on) return `${code}: no power`;

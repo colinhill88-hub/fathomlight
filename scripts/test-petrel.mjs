@@ -20,6 +20,7 @@ export async function runPetrelChecks(server) {
     layout.netOf.set(1, { make: 40, draw: 6, rate: 1 });
     const save = state.freshSave(0, 0);
     save.pieces = [{ id: 1, kind: 'works', gx: 0, gy: 0, rot: 0 }];
+    save.oxygenCulture = true;
     save.sanctum.contact = true;
     return { save, layout };
   };
@@ -30,6 +31,24 @@ export async function runPetrelChecks(server) {
   const fill = (save, n = 99) => {
     for (const k of state.MATERIAL_ORDER) save.stored[k] = n;
   };
+
+  {
+    const { save, layout } = setup();
+    save.petrel = { done: 2, progress: 0, parts: 0, v: 2 };
+    delete save.oxygenCulture;
+    grow(save, 'puffcap');
+    grow(save, 'shrimp');
+    fill(save);
+    assert.match(P.petrelStatus(save, layout).why, /oxygen culture/);
+    P.tickPetrel(save, layout, 600);
+    assert.equal(save.petrel.parts, 0);
+    save.petrel.progress = .1;
+    assert.equal(P.petrelStatus(save, layout).state, 'running');
+    save.petrel.progress = 0;
+    save.oxygenCulture = true;
+    P.tickPetrel(save, layout, 600);
+    assert.equal(save.petrel.parts, 1);
+  }
 
   assert.equal(PIECES.works.blueprint, 'works', 'The Petrel works is unlocked by its own blueprint');
   assert.ok(POWER_DRAW.works > 0, 'The works draws power');

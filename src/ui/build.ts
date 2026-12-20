@@ -36,7 +36,7 @@ import { GEAR, RESEARCH } from '../game/gear';
 import {
   Factory,
   FEEDER_MASH_CAP,
-  FARM_TRAY,
+  bedsOf, FARM_TRAY,
   FEEDER_RATE,
   feederStatus,
   HOPPER_CAP,
@@ -1701,12 +1701,10 @@ export class BuildMode {
     if (!layout.powered.has(p.id) && (p.kind === 'farm' || p.kind === 'feeder' || p.kind === 'press')) return '';
     if (p.kind === 'farm') {
       const md = machineData(save, p.id);
-      const crop = md.grow ?? 'fibre';
-      if (crop === 'fibre' || crop === 'resin') {
-        const amount = md[crop] ?? 0;
-        out.push(amount >= FARM_TRAY ? '<span class="why">Tray full. Collect the harvest or connect a conveyor.</span>'
-          : `<span class="rate">Growing ${crop} · Tray ${amount}/${FARM_TRAY}</span>`);
-      }
+      const beds = bedsOf(md);
+      const ripe = beds.filter(b => b && b.progress >= 1).length;
+      out.push(`<span class="rate">${beds.filter(Boolean).length}/6 planted · ${ripe} ripe · Tray ${md.fibre}/${FARM_TRAY} fibre · ${md.resin ?? 0}/${FARM_TRAY} resin</span>`);
+      if (md.fibre >= FARM_TRAY || (md.resin ?? 0) >= FARM_TRAY) out.push('<span class="why">Tray full. Collect the harvest or connect a conveyor.</span>');
     } else if (p.kind === 'feeder') {
       const md = machineData(save, p.id);
       const state = factory.feederState.get(p.id);
@@ -1719,8 +1717,8 @@ export class BuildMode {
         else if (farm) {
           const crop = machineData(save, farm.id);
           status = crop.fibre > 0 ? 'Fibre ready. Waiting for the conveyor.'
-            : (crop.grow ?? 'fibre') === 'fibre' ? `Waiting for kelp harvest · ${Math.floor(crop.press * 100)}% grown`
-            : 'Switch the connected farm to kelp fibre.';
+            : bedsOf(crop).some(b => b?.crop === 'fibre') ? `Waiting for kelp harvest · ${Math.floor(crop.press * 100)}% grown`
+            : 'Plant fibre in the connected farm.';
         }
       }
       const rate = FEEDER_RATE * m * layout.powerRate(p.id);
