@@ -170,6 +170,8 @@ export interface DroppedBag {
   x: number;
   y: number;
   items: Partial<Record<MaterialId, number>>;
+  /** Europa's own materials, in a bag dropped there (save.europa.dropped). */
+  eu?: Partial<Record<keyof typeof EUROPA_KG, number>>;
 }
 
 /** Creatures you can keep (milestone 4). Rules are in src/game/creatures.ts. */
@@ -901,19 +903,21 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
     const b = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
     return { rime: num(b.rime), brine: num(b.brine), frond: num(b.frond), shard: num(b.shard) };
   };
-  const h = o.haul as Record<string, unknown> | undefined;
-  const seconds = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
-  const sentAt = seconds(h?.sentAt);
-  const dropAt = seconds(h?.dropAt);
-  const homeAt = seconds(h?.homeAt);
+  // Before KD-1 flew its Europa deliveries for real, a load on its way was timed: it goes straight into the stores.
+  const late = cleanMats((o.haul as Record<string, unknown> | undefined)?.cargo);
+  const dr = o.dropped as Record<string, unknown> | null | undefined;
+  const drItems = (dr?.items && typeof dr.items === 'object' ? dr.items : {}) as Record<string, unknown>;
+  const dropped: DroppedBag | null = dr && typeof dr === 'object' && Number.isFinite(dr.x) && Number.isFinite(dr.y)
+    ? { x: dr.x as number, y: dr.y as number, items: Object.fromEntries(MATERIAL_ORDER.filter((k) => num(drItems[k]) > 0).map((k) => [k, num(drItems[k])])), eu: cleanMats(dr.eu) }
+    : null;
   const w = o.welding as { id?: unknown; progress?: unknown } | undefined;
   return {
     visited: o.visited === true,
     here: o.here === true,
-    stores: { rime: num(st.rime), brine: num(st.brine), frond: num(st.frond), shard: num(st.shard) },
+    stores: { rime: num(st.rime) + late.rime, brine: num(st.brine) + late.brine, frond: num(st.frond) + late.frond, shard: num(st.shard) + late.shard },
     bag: cleanMats(o.bag),
-    haul: sentAt !== undefined && dropAt !== undefined && homeAt !== undefined && sentAt < dropAt && dropAt < homeAt
-      ? { cargo: cleanMats(h?.cargo), sentAt, dropAt, homeAt } : undefined,
+    cargo: cleanMats(o.cargo),
+    dropped,
     taken: o.taken && typeof o.taken === 'object' ? (Object.fromEntries(Object.entries(o.taken).filter(([, v]) => typeof v === 'number')) as Record<string, number>) : {},
     scans: Array.isArray(o.scans) ? o.scans.filter((x): x is string => typeof x === 'string') : [],
     learned: mods(o.learned),

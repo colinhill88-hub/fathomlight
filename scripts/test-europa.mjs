@@ -54,19 +54,26 @@ export async function runEuropaChecks(server) {
     const bag = E.europaBag(s);
     bag.rime = 3;
     bag.shard = 1;
-    assert.equal(E.sendEuropaHaul(s, 1200), null);
+    assert.equal(E.loadCargo(s), 4);
     assert.equal(bag.rime, 0);
-    assert.match(E.sendEuropaHaul(s, 1200), /back in/i);
-    assert.deepEqual(E.tickEuropaHaul(s), { delivered: 0, returned: false });
+    assert.equal(s.europa.stores.rime, 0, 'Nothing is stored until it gets there');
     bag.rime = 1;
-    s.playSeconds += 4;
-    assert.deepEqual(E.tickEuropaHaul(s), { delivered: 4, returned: false });
+    assert.equal(E.dropCargo(s), 4);
     assert.equal(s.europa.stores.rime, 3);
     assert.equal(bag.rime, 1);
-    assert.deepEqual(E.tickEuropaHaul(s), { delivered: 0, returned: false });
-    s.playSeconds += 4;
-    assert.deepEqual(E.tickEuropaHaul(s), { delivered: 0, returned: true });
-    assert.equal(s.europa.haul, undefined);
+    assert.equal(E.dropCargo(s), 0);
+
+    // What KD-1 welds next: the base's frames before the fitting, and welding it through finishes it.
+    assert.equal(E.europaWeld(s), null);
+    s.europa.base = { pieces: [{ id: 1, kind: 'workshop', gx: 0, gy: 0, progress: 0 }], nextId: 2 };
+    s.europa.welding = { id: 'bell', progress: 0 };
+    E.europaWeld(s).progress = 1;
+    assert.equal(E.tickBase(s, 0)?.kind, 'workshop');
+    const fit = E.europaWeld(s);
+    assert.ok(Math.abs(fit.rect.x + fit.rect.w / 2 - E.BELL_AT.x) < 1, 'Then the bell, where it will hang');
+    fit.progress = 1;
+    assert.equal(E.tickEuropa(s, 0), 'bell');
+    assert.equal(E.europaWeld(s), null);
   }
 
   // The solidity hook: while set, isSolid() is Europa's; cleared, Earth's again.

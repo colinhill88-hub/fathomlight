@@ -349,21 +349,80 @@ export type PickupEvent =
   | { type: 'tank'; id: string }
   | { type: 'whorl'; id: string }
   | { type: 'kit'; what: KitFind }
-  | { type: 'bag'; items: Partial<Record<MaterialId, number>>; left: number };
+  | BagEvent;
+export type BagEvent = { type: 'bag'; items: Partial<Record<MaterialId, number>>; eu: NonNullable<DroppedBag['eu']>; left: number };
+
+const total = (m: Partial<Record<string, number>>): number => Object.values(m).reduce<number>((a, b) => a + (b ?? 0), 0);
+
+/** The sample bag a blackout leaves on the seabed, on either world: its amber light blinks, and swimming up to it picks it up. */
+export class DroppedBagView {
+  readonly view = new Graphics();
+  readonly lamp = new Graphics();
+  readonly halo = new Graphics();
+  readonly light: PointLight = { x: 0, y: 0, radius: 160, intensity: 0, color: [1, 0.7, 0.3] };
+  /** Where it lies, if there is one (for the off-screen marker). */
+  pos: { x: number; y: number } | null = null;
+  /** It was touched with a full bag: don't repeat the message until Kestrel swims off (P13k). */
+  private blocked = false;
+
+  constructor() {
+    const { satchel } = getPropArt().kestrel;
+    if (satchel) {
+      this.view.ellipse(0, 6, 13, 3.2).fill({ color: 0x071214, alpha: 0.34 });
+      const spr = new Sprite(satchel);
+      spr.anchor.set(0.5, 0.85);
+      spr.scale.set(26 / Math.max(1, satchel.width));
+      spr.position.set(0, 6);
+      this.view.addChild(spr);
+    } else {
+      drawBag(this.view);
+    }
+    this.lamp.circle(0, 0, 2.2).fill({ color: 0xffc070 });
+    this.halo.circle(0, 0, 18).fill({ color: 0xffa040 });
+  }
+
+  /** `world` holds the bag: the save for Earth's, save.europa for Europa's. */
+  update(time: number, dx: number, dy: number, save: SaveData, world: { dropped?: DroppedBag | null }): BagEvent | null {
+    const bag = world.dropped;
+    this.pos = bag ? { x: bag.x, y: bag.y } : null;
+    this.view.visible = this.lamp.visible = this.halo.visible = !!bag;
+    this.light.intensity = 0;
+    if (!bag) return null;
+    this.view.position.set(bag.x, bag.y);
+    const blink = (time % 1.6) < 0.25 ? 1 : 0.25;
+    this.lamp.position.set(bag.x + 10.5, bag.y + 1);
+    this.halo.position.set(bag.x + 10.5, bag.y + 1);
+    this.lamp.alpha = blink;
+    this.halo.alpha = blink * 0.8;
+    this.light.x = bag.x + 10;
+    this.light.y = bag.y;
+    this.light.intensity = blink * 0.7;
+    const dist = Math.hypot(dx - bag.x, dy - bag.y);
+    if (dist >= 48) {
+      if (dist > 110) this.blocked = false;
+      return null;
+    }
+    // P13k: only what fits comes up; the rest stays at the marker (and says so once per visit).
+    const { taken, left, eu } = splitDropped(save, bag);
+    const nLeft = total(left) + total(eu.left);
+    if (total(taken) + total(eu.taken) === 0 && (nLeft === 0 || this.blocked)) return null;
+    if (nLeft > 0) {
+      bag.items = left;
+      if (bag.eu) bag.eu = eu.left;
+      this.blocked = true;
+    } else world.dropped = null;
+    return { type: 'bag', items: taken, eu: eu.taken, left: nLeft };
+  }
+}
 
 export class Pickups {
-  /** The dropped bag was touched with a full bag: don't repeat the message until Kestrel swims off (P13k). */
-  private bagBlocked = false;
   readonly view = new Container();
   readonly emissive = new Container();
   readonly glow = new Container();
   readonly lights: PointLight[] = [];
 
   private items: Item[] = [];
-  private bagView = new Graphics();
-  private bagLamp = new Graphics();
-  private bagHalo = new Graphics();
-  private bagLight: PointLight = { x: 0, y: 0, radius: 160, intensity: 0, color: [1, 0.7, 0.3] };
+  readonly bag: DroppedBagView;
   private tankLights = new Map<string, PointLight>();
   private whorls = new Map<string, WhorlArt>();
 
@@ -440,22 +499,11 @@ export class Pickups {
       }
     }
     rand = worldRand;
-    if (propArt.kestrel.satchel) {
-      this.bagView.ellipse(0, 6, 13, 3.2).fill({ color: 0x071214, alpha: 0.34 });
-      const spr = new Sprite(propArt.kestrel.satchel);
-      spr.anchor.set(0.5, 0.85);
-      spr.scale.set(26 / Math.max(1, propArt.kestrel.satchel.width));
-      spr.position.set(0, 6);
-      this.bagView.addChild(spr);
-    } else {
-      drawBag(this.bagView);
-    }
-    this.bagLamp.circle(0, 0, 2.2).fill({ color: 0xffc070 });
-    this.bagHalo.circle(0, 0, 18).fill({ color: 0xffa040 });
-    this.view.addChild(this.bagView);
-    this.emissive.addChild(this.bagLamp);
-    this.glow.addChild(this.bagHalo);
-    this.lights.push(this.bagLight);
+    this.bag = new DroppedBagView();
+    this.view.addChild(this.bag.view);
+    this.emissive.addChild(this.bag.lamp);
+    this.glow.addChild(this.bag.halo);
+    this.lights.push(this.bag.light);
   }
 
   /** Echo whorls still lying out in the world (for the scanner). */
@@ -463,8 +511,6 @@ export class Pickups {
     return this.items.filter((it) => it.spot.kind === 'whorl' && it.present).map((it) => ({ x: it.spot.x, y: it.spot.y }));
   }
 
-  /** Where the dropped bag is, if there is one (for the off-screen marker). */
-  bagPos: { x: number; y: number } | null = null;
   /** The material within reach that Collect would work on, if any. */
   target: { id: string; kind: ReefMaterial; x: number; y: number } | null = null;
   /** 0..1 work done on the target. */
@@ -619,35 +665,8 @@ export class Pickups {
     this.drawFx(dt, time);
 
     // The dropped sample bag.
-    const bag: DroppedBag | null = save.dropped;
-    this.bagPos = bag ? { x: bag.x, y: bag.y } : null;
-    this.bagView.visible = this.bagLamp.visible = this.bagHalo.visible = !!bag;
-    this.bagLight.intensity = 0;
-    if (bag) {
-      this.bagView.position.set(bag.x, bag.y);
-      const blink = (time % 1.6) < 0.25 ? 1 : 0.25;
-      this.bagLamp.position.set(bag.x + 10.5, bag.y + 1);
-      this.bagHalo.position.set(bag.x + 10.5, bag.y + 1);
-      this.bagLamp.alpha = blink;
-      this.bagHalo.alpha = blink * 0.8;
-      this.bagLight.x = bag.x + 10;
-      this.bagLight.y = bag.y;
-      this.bagLight.intensity = blink * 0.7;
-      const dist = Math.hypot(dx - bag.x, dy - bag.y);
-      if (dist < 48) {
-        // P13k: only what fits comes up; the rest stays at the marker (and says so once per visit).
-        const { taken, left } = splitDropped(save);
-        const nTaken = Object.values(taken).reduce((a, b) => a + (b ?? 0), 0);
-        const nLeft = Object.values(left).reduce((a, b) => a + (b ?? 0), 0);
-        if (nTaken > 0 || (nLeft > 0 && !this.bagBlocked)) {
-          events.push({ type: 'bag', items: taken, left: nLeft });
-          if (nLeft > 0) {
-            bag.items = left;
-            this.bagBlocked = true;
-          } else save.dropped = null;
-        }
-      } else if (dist > 110) this.bagBlocked = false;
-    }
+    const found = this.bag.update(time, dx, dy, save, save);
+    if (found) events.push(found);
     return events;
   }
 
