@@ -442,7 +442,21 @@ export type MachineState = 'running' | 'no-power' | 'frame' | 'no-input' | 'full
 /** Kept for older call sites. */
 export type FeederState = MachineState;
 
+export const SORT_INPUTS = ['fibre', 'scrap', 'copper'] as const;
+
+export function sortRule(save: SaveData, k: MaterialId) {
+  const rule = save.sorting?.[k];
+  return {
+    reserve: Number.isSafeInteger(rule?.reserve) ? Math.min(99, Math.max(0, rule!.reserve)) : 0,
+    to: Number.isSafeInteger(rule?.to) ? rule!.to : null,
+    overflow: rule?.overflow !== false,
+  };
+}
+
+export type FactoryCue = 'dispatch' | 'arrival' | 'pump' | 'mash' | 'plate';
+
 export class Factory {
+  cue?: (kind: FactoryCue, piece: Placed, item?: MaterialId) => void;
   readonly flows = new Map<number, LineFlow>();
   /** What each auto feeder or plate press is doing. */
   readonly feederState = new Map<number, MachineState>();
@@ -455,7 +469,7 @@ export class Factory {
   flow(id: number): LineFlow {
     let f = this.flows.get(id);
     if (!f) {
-      f = { acc: 0, moved: 0, rate: 0, phase: Math.random(), item: null, busy: 0 };
+      f = { acc: 0, moved: 0, rate: 0, phase: 1, item: null, busy: 0 };
       this.flows.set(id, f);
     }
     return f;
@@ -503,6 +517,30 @@ export class Factory {
       }
       return null;
     };
+    // Shared stock needs a single policy across all storage outlets.
+    const sorting = save.sorting && layout.pieces.some(p => p.kind === 'sorter' && isDone(p));
+    const dispatch = (dst: Placed, k: MaterialId) => {
+      if (!sorting || !save.sorting?.[k]) return true;
+      const rule = save.sorting[k]!;
+      if (save.stored[k] <= (Number.isSafeInteger(rule.reserve) ? Math.min(99, rule.reserve) : 0)) return false;
+      if (!Number.isSafeInteger(rule.to) || rule.to === dst.id) return true;
+      if (rule.overflow === false) return false;
+      const preferred = byId.get(rule.to!);
+      if (!preferred || !on(preferred) || want(preferred, k) === null) return true;
+      return !save.lines.some(line => {
+        if (line.kind !== 'belt' || line.to !== preferred.id) return false;
+        const source = byId.get(line.from)!;
+        return isStoreKind(source.kind) && on(source);
+      });
+    };
+    // A sorter catches overflow. Leave materials for a direct machine belt
+    // while its powered hopper has space, even if that belt is still charging.
+    const canRoute = (src: Placed, dst: Placed, k: MaterialId) =>
+      isStoreKind(src.kind) ? dispatch(dst, k) : dst.kind !== 'sorter' || !save.lines.some(line => {
+        if (line.kind !== 'belt' || line.from !== src.id) return false;
+        const target = byId.get(line.to)!;
+        return !isStoreKind(target.kind) && on(target) && want(target, k) !== null;
+      });
     const take = (p: Placed, k: MaterialId) => {
       if (isStoreKind(p.kind)) save.stored[k]--;
       else if (isTankKind(p.kind)) {
@@ -532,10 +570,10 @@ export class Factory {
       const dst = byId.get(l.to)!;
       let pick: MaterialId | null = null;
       const powered = on(src) && on(dst);
-      if (powered) {
+      if (powered && !(isStoreKind(src.kind) && isStoreKind(dst.kind))) {
         let best = Infinity;
         for (const k of MATERIAL_ORDER) {
-          if (!has(src, k)) continue;
+          if (!has(src, k) || !canRoute(src, dst, k)) continue;
           const w = want(dst, k);
           if (w !== null && w < best) {
             best = w;
@@ -560,7 +598,7 @@ export class Factory {
         fl.item = pick;
         // Pick again for the next item this tick (rare: only on long ticks).
         const k: MaterialId = pick;
-        pick = has(src, k) && want(dst, k) !== null ? k : null;
+        pick = has(src, k) && canRoute(src, dst, k) && want(dst, k) !== null ? k : null;
       }
     }
 
@@ -591,6 +629,7 @@ export class Factory {
           m.fibre--;
           m.mash += MASH_PER_FIBRE;
           pressed = 1;
+          this.cue?.('mash', f);
         }
       }
       this.feederState.set(f.id, state);
@@ -654,6 +693,7 @@ export class Factory {
           m.copper! -= PLATE_RECIPE.copper ?? 0;
           m.plate!++;
           this.stroke.set(p.id, 0);
+          this.cue?.('plate', p);
         }
       }
       this.pressState.set(p.id, state);
@@ -667,7 +707,7 @@ export class Factory {
         const src = byId.get(line.from)!;
         const dst = byId.get(line.to)!;
         const flow = this.flow(line.id);
-        if (flow.acc < 1 || !on(src) || !on(dst) || want(dst, material) === null) continue;
+        if (flow.acc < 1 || !on(src) || !on(dst) || !canRoute(src, dst, material) || want(dst, material) === null) continue;
         flow.acc--;
         give(dst, material);
         flow.moved++;
@@ -680,6 +720,16 @@ export class Factory {
 
     for (const l of save.lines) {
       const fl = this.flow(l.id);
+      // Visual receipts only. Inventory already moved, including direct tray bypass.
+      const before = fl.phase;
+      if (l.kind === 'belt') {
+        fl.phase = fl.moved ? 0 : Math.min(1, before + dt / (tierOf(l) > 1 ? 1.6 : 2.4));
+        if (fl.moved) this.cue?.('dispatch', byId.get(l.from)!, fl.item!);
+        else if (before < 1 && fl.phase === 1) this.cue?.('arrival', byId.get(l.to)!, fl.item!);
+      } else if (fl.moved > 0) {
+        fl.phase = (before + dt * (tierOf(l) > 1 ? 1.2 : 0.7)) % 1;
+        if (before === 1) this.cue?.('pump', byId.get(l.from)!);
+      } else fl.phase = 1;
       fl.rate += ((fl.moved / dt) * 60 - fl.rate) * Math.min(1, dt / 30);
       if (fl.rate < 0.005) fl.rate = 0;
     }

@@ -20,6 +20,8 @@ The first Petrel air cartridge needs a living oxygen culture. Grow it once at th
 
 ## P21
 
+First pass for review. A case marks a completed transfer. Inventory updates immediately. A belt into a Sorting Pod leaves material for a powered direct machine belt with hopper space, even when the sorter belt runs faster. Ordinary storage keeps its existing behavior. Check with `node scripts/test-factory-flow.mjs`. Select a completed Sorting Pod in Build and tap Routes. Fibre, scrap and copper each have a shared storage reserve and an optional first choice of connected machine. With overflow off, a disconnected or full preferred machine leaves stock in storage. With overflow on, another compatible belt can take it. Removing the last completed sorter suspends the rules. Hand use stays available. Listen for departure, arrival, pumping, mash and plate cues. Petrel deliveries remain open.
+
 - **P21a** · Show painted loads, feed pulses and machine strokes synchronized with real transfers and sounds. Make stalled inputs, full outputs and missing power understandable from the room.
 - **P21b** · Extend the Sorting Pod with material destinations, reserves and overflow. Give existing saves sensible default routing. Test loops, disconnects and competing destinations. Avoid compulsory ratio math.
 - **P21c** · Connect visible parts deliveries to Petrel Works, its miniature and the launch platform. Balance the full chain from crops and creature outputs to launch without adding unnecessary intermediates or blocking hand delivery.

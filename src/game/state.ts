@@ -492,6 +492,8 @@ export interface SaveData {
   forestKelpCut?: boolean;
   /** Conveyors and feed pipes between pieces (milestone 5). */
   lines: SavedLine[];
+  /** Shared storage dispatch rules. Absent on older saves. */
+  sorting?: Partial<Record<MaterialId, { reserve: number; to: number | null; overflow: boolean }>>;
   nextLineId: number;
   /** Base piece id -> what the machine holds (milestone 5). */
   machines: Record<string, MachineData>;
@@ -735,6 +737,7 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
         carrier: d.kit?.carrier === true,
       },
       droneCargo: d.droneCargo && typeof d.droneCargo === 'object' ? d.droneCargo : {},
+      sorting: d.sorting && typeof d.sorting === 'object' && !Array.isArray(d.sorting) ? d.sorting : undefined,
       lines: Array.isArray(d.lines) ? d.lines : [],
       machines: d.machines && typeof d.machines === 'object' ? d.machines : {},
       whorls: Array.isArray(d.whorls) ? d.whorls : [],
