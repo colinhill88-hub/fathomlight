@@ -244,8 +244,10 @@ export class SanctuaryView {
   private drops: TankDrop[] = [];
   private seabedBuiltW = 0;
   private seabedBuiltH = 0;
-  private lastSig = '';
-  private populationSig = '';
+  // Keep stage and tank by value: both can change on the same creature object.
+  private population: { data: CreatureData; stage: CreatureData['stage']; tank: CreatureData['tank'] }[] = [];
+  private output: Partial<Record<MaterialId, number>> = {};
+  private nonEggs: SwimFish[] = [];
 
   constructor(
     _worldArt: WorldArt | undefined,
@@ -550,7 +552,9 @@ export class SanctuaryView {
     this.swimmers = [];
     for (const dr of this.drops) destroyTree(dr.spr);
     this.drops = [];
-    this.lastSig = '';
+    this.population = [];
+    this.output = {};
+    this.nonEggs = [];
   }
 
   /** Sculpted organic seabed height at screen X (left sunlit reef, center sandy clearing, right warm vent terrace). */
@@ -600,20 +604,27 @@ export class SanctuaryView {
   private syncTankContents(force = false): void {
     if (!this.save || !this.layout || this.activeTankId === null) return;
     const td = tankDataFor(this.save, this.activeTankId);
+    const all = this.save.creatures;
+    let changed = all.length !== this.population.length;
+    for (let i = 0; !changed && i < all.length; i++) {
+      const c = all[i], prev = this.population[i];
+      changed = prev.data !== c || prev.stage !== c.stage || prev.tank !== c.tank;
+    }
+    if (changed) {
+      this.population = all.map(data => ({ data, stage: data.stage, tank: data.tank }));
+      this.refreshHud();
+    }
+    // No per-frame population strings, resident lists or material entry arrays.
+    if (!force && !changed && !this.outputChanged(td.out)) return;
+    this.output = { ...td.out };
     const list = creaturesIn(this.save, this.activeTankId);
-    const plants = this.activePlants(td);
-    const outSig = Object.entries(td.out ?? {}).map(([k, v]) => `${k}:${v}`).join(',');
-    const sig = `${list.map(c => `${c.id}:${c.stage}`).join(',')}|${plants.join(',')}|${outSig}`;
-    if (!force && sig === this.lastSig) return;
-    this.lastSig = sig;
-
 
     // 3. Sync full-detail animated Critter rigs.
     const existing = new Map(this.swimmers.map((s) => [s.data.id, s]));
     const nextSwimmers: SwimFish[] = [];
     for (const c of list) {
       const old = existing.get(c.id);
-      if (old && old.data.stage === c.stage) {
+      if (old && old.critter.stage === c.stage) {
         old.data = c;
         nextSwimmers.push(old);
         existing.delete(c.id);
@@ -690,6 +701,7 @@ export class SanctuaryView {
     }
     for (const stale of existing.values()) stale.critter.destroy();
     this.swimmers = nextSwimmers;
+    this.nonEggs = nextSwimmers.filter(s => s.data.stage !== 'egg');
 
     // 4. Sync clickable sparkling material drops from td.out!
     for (const dr of this.drops) destroyTree(dr.spr);
@@ -742,14 +754,11 @@ export class SanctuaryView {
     }
   }
 
-  private activePlants(td: ReturnType<typeof tankDataFor>): PlantId[] {
-    const out: PlantId[] = [];
-    for (const p of [td.plant, td.plant2, ...(td.sanctuaryPlants ?? [])]) {
-      if (p && !out.includes(p)) out.push(p);
-    }
-    return out;
+  private outputChanged(out: Partial<Record<MaterialId, number>> | undefined): boolean {
+    for (const k in out) if (out[k as MaterialId] !== this.output[k as MaterialId]) return true;
+    for (const k in this.output) if (out?.[k as MaterialId] !== this.output[k as MaterialId]) return true;
+    return false;
   }
-
 
   update(dt: number, cssW: number, cssH: number): void {
     if (!this.active) return;
@@ -765,14 +774,6 @@ export class SanctuaryView {
       this.syncTankContents(false);
     }
     this.updateCamera(dt, false);
-
-    // The header and Gather button count creatures. Deposits, transfers, releases and hatching
-    // can happen outside this view (the Habitat Console, the care tick), so watch the population.
-    const population = this.save?.creatures.map((c) => `${c.id}:${c.stage}:${c.tank}`).join() ?? '';
-    if (population !== this.populationSig) {
-      this.populationSig = population;
-      this.refreshHud();
-    }
 
     // Refresh the inspector live when open so comfort & behavior feedback stays accurate.
     if (this.selectedFishId !== null && !this.inspectorEl.hidden && this.save) {
@@ -889,7 +890,7 @@ export class SanctuaryView {
       ? this.nearestSwimmer(this.pointer.x, this.pointer.y, 260, sw => sw.data.stage !== 'egg'
           && sw.data.sickness <= 0 && sw.data.fed >= NEED_SHOWS_BELOW && (tdNow?.water ?? 1) >= NEED_SHOWS_BELOW)
       : null;
-    const activeNonEggs = this.swimmers.filter((q) => q.data.stage !== 'egg');
+    const activeNonEggs = this.nonEggs;
     // The cove only fits a few at once. Others visit, then wait their turn in their home waters.
     const inCove = (x: number, y: number) => x >= sb.x0 && x <= sb.x1 && y >= sb.y0 - 12 && y <= sb.y1 + 14;
     // Reserve places while travelling too. Passing through and following food remain unrestricted.

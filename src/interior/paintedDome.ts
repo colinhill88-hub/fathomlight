@@ -1,4 +1,4 @@
-import { Container, Mesh, MeshGeometry } from 'pixi.js';
+import { Container, Mesh, MeshGeometry, Sprite, Rectangle, Texture } from 'pixi.js';
 import type { RoomLayers } from './roomArt';
 import type { Light } from '../fx/lighting';
 
@@ -113,9 +113,27 @@ const UNPOWERED = 0xb4c4d8;
 export class PaintedDomes {
   readonly back = new Container({ label: 'painted dome, behind the room' });
   readonly front = new Container({ label: 'painted dome, in front of Kestrel' });
-  private readonly domes: { id: number; x: number; y: number; back: Mesh; front: Mesh; bars: number[][]; sea: Light[] }[] = [];
+  private readonly domes: { id: number; x: number; y: number; back: Mesh; chart?: Sprite; socket?: Sprite; front: Mesh; bars: number[][]; sea: Light[] }[] = [];
 
-  constructor(private readonly art: RoomLayers) {}
+  private readonly detailFrames: Texture[] = [];
+
+  constructor(private readonly art: RoomLayers) {
+    if (art.detail) {
+      const { source, height } = art.detail;
+      for (const left of [0, height, height * 2]) {
+        this.detailFrames.push(new Texture({ source, frame: new Rectangle(left, 0, height, height) }));
+      }
+    }
+  }
+
+  survey(stage: 0 | 1 | 2, repaired: boolean): void {
+    for (const { chart, socket } of this.domes) {
+      if (socket) socket.visible = repaired;
+      if (!chart) continue;
+      chart.visible = stage > 0;
+      if (stage) chart.texture = this.detailFrames[stage - 1];
+    }
+  }
 
   add(id: number, x: number, y: number, shape: DomeShape): void {
     const back = new Mesh({ geometry: geometry(BACK, shape, false), texture: this.art.back });
@@ -126,11 +144,31 @@ export class PaintedDomes {
     this.front.addChild(front);
     const bars = OCCLUDERS.map(([x0, y0, x1, y1]) => [x + roomX(x0), y + roomY(y0, shape.covered), x + roomX(x1), y + roomY(y1, shape.covered)]);
     const sea = SEA_LIGHT.map(([lx, ly, radius, intensity]): Light => ({ x: x + lx, y: y + ly, radius, intensity, color: [0.5, 0.82, 0.95] }));
-    this.domes.push({ id, x, y, back, front, bars, sea });
+    // Centre between the ladder and the first rib, above the wood trim.
+    const chart = this.detailFrames.length ? new Sprite(this.detailFrames[0]) : undefined;
+    if (chart) {
+      chart.anchor.set(0.5);
+      chart.position.set(x + roomX(BACK.x + 488), y + roomY(BACK.y + 813, shape.covered));
+      chart.width = chart.height = 78;
+      this.back.addChild(chart);
+    }
+    // Charging socket between the lower wall lamp and the hanging fern.
+    const socket = this.detailFrames[2] && new Sprite(this.detailFrames[2]);
+    if (socket) {
+      socket.anchor.set(0.5);
+      socket.position.set(x + roomX(BACK.x + 1175), y + roomY(BACK.y + 842, shape.covered));
+      socket.width = socket.height = 53;
+      this.back.addChild(socket);
+    }
+    this.domes.push({ id, x, y, back, front, chart, socket, bars, sea });
   }
 
   update(powered: (id: number) => boolean): void {
-    for (const d of this.domes) d.back.tint = d.front.tint = powered(d.id) ? POWERED : UNPOWERED;
+    for (const d of this.domes) {
+      d.back.tint = d.front.tint = powered(d.id) ? POWERED : UNPOWERED;
+      if (d.chart) d.chart.tint = d.back.tint;
+      if (d.socket) d.socket.tint = d.back.tint;
+    }
   }
 
   /** The sea light in whichever domes have no power. */
@@ -145,6 +183,7 @@ export class PaintedDomes {
 
   /** The geometry is shared and stays; the textures belong to roomArt.ts. */
   destroy(): void {
+    for (const frame of this.detailFrames) frame.destroy(false);
     for (const c of [this.back, this.front]) {
       for (const m of c.removeChildren()) m.destroy();
       c.destroy();

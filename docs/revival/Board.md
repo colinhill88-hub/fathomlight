@@ -8,6 +8,8 @@ Work in milestone order unless Colin assigns a separate checkout. P12 repeats pe
 
 | Prompt | Outcome | Lead | Status |
 |---|---|---|---|
+| [P17a](EarthProgress.md) | Earth performance and architecture audit. Isolate distant rendering cost before changing the frame loop. | GPT | P17b offscreen drawing and P17c Sanctuary update cleanup ready for review. Device check pending |
+| [P18](EarthProgress.md) | Visible home progression by room, starting with the dome and Workshop. | GPT | P18a–c ready for review, including the Lab, crane and KD-1 socket. Europa animals on hold |
 | P13m | Performance & crash investigation: Sanctuary 3D atlas cap/reap/compact, suspend duplicate TankLife, skip behind-Sanctuary post pass, P13l slowdown reproduced with simulated browser throttling + `adaptFrame(elapsedMS)` fix | Neon | Accepted. Colin's iPhone retest on Dec 17, 2026 (after P12g–k) found a steady frame rate, much improved |
 | P13h | Performance and compatibility audit with every painted room: memory, loading, entry frames, release, Sanctuary right joints, retired-room saves, touch | Sonnet | Accepted: Colin approved four fixes (P13j) |
 | P13i | 45-minute fresh-save playtest, first scan to dark cave, with no seeding | Sonnet | Done: dome frame by 39 min, Sanctuary tank not reached; fixed in P13k |

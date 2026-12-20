@@ -2808,6 +2808,9 @@ export class BaseView {
   private pieceLayer = new Container();
   private whorlLayer = new Container();
   private live = new Map<number, Live>();
+  /** The stretch the pieces stand on (not the whole build grid), for skipping the drawing out of view. */
+  private spanX0 = Infinity;
+  private spanX1 = -Infinity;
   private sparks: Spark[] = [];
 
   constructor(private readonly livingBases = false, private readonly housingOcean = livingBases, private readonly panorama = false) {
@@ -2957,7 +2960,14 @@ export class BaseView {
       if (isFresh) this.burst(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
     }
     this.lights.length = 0;
-    for (const l of this.live.values()) if (l.light) this.lights.push(l.light);
+    this.spanX0 = Infinity;
+    this.spanX1 = -Infinity;
+    for (const l of this.live.values()) {
+      if (l.light) this.lights.push(l.light);
+      const r = pieceRect(l.placed);
+      this.spanX0 = Math.min(this.spanX0, r.x);
+      this.spanX1 = Math.max(this.spanX1, r.x + r.w);
+    }
     this.drawJoins(layout);
     if (this.oceanFrames) {
       for (const child of this.oceanFrames.removeChildren()) child.destroy();
@@ -3196,8 +3206,9 @@ export class BaseView {
     weldId: number | null = null,
     readings: PieceReadings | null = null,
   ): void {
-    const visible = viewX1 > GRID_X0 - 300 && viewX0 < GRID_X0 + GRID_COLS * CELL + 300;
-    this.view.visible = this.front.visible = visible;
+    // Only the drawing stops out of view: readings, power, welds and sparks below still run every frame.
+    const visible = viewX1 > this.spanX0 - 300 && viewX0 < this.spanX1 + 300;
+    this.view.visible = this.front.visible = this.emissive.visible = this.glow.visible = visible;
     // Give finished pieces depth (a few a frame, so a big base does not stall the first one).
     let bakes = visible ? 3 : 0;
     for (const l of this.live.values()) {

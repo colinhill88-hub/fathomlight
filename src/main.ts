@@ -159,6 +159,7 @@ import { Sub } from './actors/sub';
 import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, holdKg, isSubSilent, SUB_AIR, SUB_BUILD_TIME, SUB_COST, SUB_HUNTER_DENT, subDock } from './game/sub';
 import { DockMode } from './ui/dock';
 import { BaseView, BuildOverlay, storageCapacity } from './world/basegfx';
+import { exteriorReadings } from './world/exteriorReadings';
 import { BuildMode } from './ui/build';
 import { Wildlife } from './world/wildlife';
 import { TankLife } from './world/tanklife';
@@ -308,11 +309,11 @@ import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite }
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
 import { RatesPanel } from './ui/rates';
-import { Factory, FARM_TRAY, FEEDER_MASH_CAP, HOPPER_CAP, machineData, PRESS_COPPER_CAP, PRESS_PLATE_CAP, PRESS_SCRAP_CAP, whorlMult, whorlsFree } from './game/factory';
+import { Factory, FARM_TRAY, machineData, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
-import { awardKeeperGear, DIVE_LIGHT, FINDS, GEAR, hasGear, jobOf, jobRunning, LAMP, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
+import { awardKeeperGear, DIVE_LIGHT, FINDS, GEAR, hasGear, jobRunning, LAMP, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
 import type { BlueprintId, CreatureData, DroppedBag, GearId, SpeciesId } from './game/state';
 import { audio } from './audio/engine';
 import { SoundDirector, WorkKind, zoneMix } from './audio/director';
@@ -828,28 +829,7 @@ async function boot(): Promise<void> {
   }
   const linesView = new LinesView();
   linesView.sync(save, layout);
-  const readings = {
-    whorls: (id: number) => save.fitted[String(id)] ?? 0,
-    feeder: (id: number) => {
-      const m = machineData(save, id);
-      return { hopper: Math.min(1, m.fibre / HOPPER_CAP), mash: Math.min(1, m.mash / FEEDER_MASH_CAP), run: factory.feederState.get(id) === 'running' };
-    },
-    station: (id: number) => {
-      const p = layout.pieces.find((q) => q.id === id);
-      return !!p && !!jobOf(save, p);
-    },
-    press: (id: number) => {
-      const m = machineData(save, id);
-      return {
-        scrap: Math.min(1, (m.scrap ?? 0) / PRESS_SCRAP_CAP),
-        copper: Math.min(1, (m.copper ?? 0) / PRESS_COPPER_CAP),
-        plates: Math.min(PRESS_PLATE_CAP, m.plate ?? 0),
-        progress: m.press,
-        since: factory.stroke.get(id) ?? 99,
-        run: factory.pressState.get(id) === 'running',
-      };
-    },
-  };
+  const readings = exteriorReadings(save, layout, factory);
   /** Seconds left on the quick ID (name tags over things already scanned). */
   let idTimer = 0;
   const lampLight: Light = {
