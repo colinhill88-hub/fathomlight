@@ -1,12 +1,14 @@
 import { EUROPA_MAT, EUROPA_MATS, EUROPA_MODULES, europaOf, fuelCost, canAfford, linneaEuropa, RAY_GEAR, RAY_GEAR_ORDER, RAY_TRUST, CORE_COST, EARTH_ORE_PER_VENT, SUPPLY_LEVELS, POD_FLIGHT, podCapacity, canStand, orderKg, oreAtHand, EUROPA_CREATURES, TANK_SPECIES, tankSize, TANK_MAKES, TRAY_MAX, isGrown, growthOf, tankFed, tankChill, FEED_COST, CHILL_COST, calfFed, CALF_FEED_COST, RAY_PACK, currentRequest, EUROPA_REQUESTS, EUROPA_PART, EUROPA_PARTS, ROOM_MAKES, HOP_COST, COIL_KG, HOME_RECIPES, goodAtHab, goodKg, goodName, homeKg, type HomeGood, type HomeGoods, PRODUCT, PRODUCTS, WARM_FEED_COST, warmSize, warmLevel, type ProductId, BASE_KINDS, BASE_ORDER, BASE_COLS, BASE_ROWS, baseKindLearned, canPlace, cellOwner, roomFor, roomKindFor, type BaseKind, type EuropaPart, type EuropaMat, type EuropaModuleId, type RayGearId } from '../game/europa';
 import { europaArtUrl } from '../art/europaArt';
+import { EUROPA_VIEW_TITLES, europaViewContent, whereToBuild, type EuropaSection, type EuropaView } from '../game/europaRooms';
 import { GEAR } from '../game/gear';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from '../game/state';
 
 /**
  * Beyond Earth (Nov 27, 2026): the Petrel hab's console on Europa. Europa's stores, the
  * pieces learned from the Choir kin's glyphs (KD-1 welds them onto the hab), the fuel for the
- * trip home, and Linnea in her jar by the porthole.
+ * trip home, and Linnea in her jar by the porthole. Each room of the base opens its own view of
+ * it (which sections: src/game/europaRooms.ts).
  */
 export interface EuropaPanelDeps {
   save(): SaveData;
@@ -66,6 +68,7 @@ export class EuropaPanel {
   private readonly el: HTMLDivElement;
   private timer = 0;
   private lastHtml = '';
+  private view: EuropaView = 'hab';
   /** What the next pod should bring (chosen here, sent with "Send the pod"). */
   private draft: Partial<Record<MaterialId, number>> = {};
   /** Phase 6 (Nov 29, 2026): copper coils in the next order, which way the pod is being loaded, and the load for home. */
@@ -153,7 +156,13 @@ export class EuropaPanel {
     });
   }
 
-  show(): void {
+  /** Open the hab console, or one room's controls. */
+  show(view: EuropaView = 'hab'): void {
+    window.clearInterval(this.timer);
+    this.view = view;
+    this.picked = null;
+    this.letGoAsk = null;
+    this.el.setAttribute('aria-label', EUROPA_VIEW_TITLES[view].name);
     this.open = true;
     this.el.hidden = false;
     this.el.innerHTML = '<div class="pw-card"></div>';
@@ -449,12 +458,14 @@ export class EuropaPanel {
       PRODUCTS.filter((k) => (e.products?.[k] ?? 0) > 0)
         .map((k) => `<span class="pw-mat prod">${productIcon(k)}${e.products![k]} ${esc((e.products![k] > 1 ? PRODUCT[k].plural : PRODUCT[k].name).toLowerCase())}</span>`)
         .join('');
+    const view = this.view;
+    const c = europaViewContent(save, view);
     // Built pieces are summed up in one compact row (the cold tank and ray pen have rows of their own);
     // only pieces still to build get a full card.
-    const shown = e.learned.filter((id) => !e.built.includes(id));
-    const builtList = e.built.filter((id) => id !== 'tank' && id !== 'pen');
+    const shown = c.cards;
+    const builtList = c.built;
     const builtRow = builtList.length
-      ? `<li class="pw-stage done"><div class="pw-stage-head"><strong>Built on the hab</strong><span class="pw-parts">${builtList.length}</span></div>
+      ? `<li class="pw-stage done"><div class="pw-stage-head"><strong>${view === 'hab' ? 'Built on the hab' : `Built in the ${esc(EUROPA_VIEW_TITLES[view].name.toLowerCase())}`}</strong><span class="pw-parts">${builtList.length}</span></div>
         <p class="pw-why">${builtList
           .map((id) => {
             const d = EUROPA_MODULES[id];
@@ -480,9 +491,17 @@ export class EuropaPanel {
             </li>`;
           })
           .join('')
-      : e.learned.length
-        ? builtRow
-        : '<li class="pw-stage later"><p class="pw-why">No Europa pieces yet. Earth’s hardware cracks in this cold: look for the glyphs the Choir’s kin carved into the ice, and the Petrel’s core will read them.</p></li>';
+      : '<li class="pw-stage later"><p class="pw-why">No Europa pieces yet. Earth’s hardware cracks in this cold: look for the glyphs the Choir’s kin carved into the ice, and the Petrel’s core will read them.</p></li>';
+    // Learned fittings whose controls are in a room: one line each, at the hab.
+    const pointerRow = c.pointers.length
+      ? `<li class="pw-stage later"><p class="pw-why">${c.pointers
+          .map((id) => {
+            const d = EUROPA_MODULES[id];
+            const where = esc(whereToBuild(save, id));
+            return `${esc(d.name)} <span class="pw-code">${d.code}</span>: ${e.welding?.id === id ? 'KD-1 is welding it' : `build it ${where}`}.`;
+          })
+          .join('<br>')}</p></li>`
+      : '';
     // The floe ray's gear, grown in the hab's brine vat: only what has been learned shows (one unlock at a time).
     const r = e.ray;
     let rayRows = '';
@@ -522,33 +541,39 @@ export class EuropaPanel {
     const fuel = fuelCost(save);
     const canGo = canAfford(save, fuel);
     const [l1, l2] = linneaEuropa(save);
-    const html = `
-      <header class="pw-head">
-        <div><h2>Petrel hab <span class="pw-code">EUROPA</span></h2><span class="pw-sub">Air, the console, and Linnea by the porthole.</span></div>
-        <button type="button" class="pw-close" data-eu="close" aria-label="Close">✕</button>
-      </header>
-      <div class="pw-status">Linnea: “${esc(l1)} ${esc(l2)}”</div>
-      <ol class="pw-stages">
-        <li class="pw-stage"><div class="pw-stage-head"><strong>Europa stores</strong></div><div class="pw-recipe">${stores}</div></li>
-        ${this.baseRow(save)}
-        ${this.workshopRow(save)}
-        ${shown.length ? builtRow : ''}
-        ${mods}
-        ${kinRow}
-        ${this.wishRow(save)}
-        ${this.tankRow(save)}
-        ${this.penRow(save)}
-        ${this.warmRow(save)}
-        ${rayRows}
-        ${this.supplyRow(save)}
-        ${e.built.includes('beacon') ? `<li class="pw-stage now"><div class="pw-stage-head"><strong>Landing beacon <span class="pw-code">LB-1</span></strong></div>
+    const part: Record<EuropaSection, () => string> = {
+      stores: () => `<li class="pw-stage"><div class="pw-stage-head"><strong>Europa stores</strong></div><div class="pw-recipe">${stores}</div></li>`,
+      base: () => this.baseRow(save),
+      linnea: () => `<li class="pw-stage now"><div class="pw-stage-head"><strong>Linnea</strong></div><p class="pw-why">“${esc(l1)} ${esc(l2)}”</p></li>`,
+      wish: () => this.wishRow(save),
+      makes: () => this.workshopRow(save),
+      built: () => builtRow,
+      cards: () => mods,
+      pointers: () => pointerRow,
+      kin: () => kinRow,
+      tank: () => this.tankRow(save),
+      pen: () => this.penRow(save),
+      warm: () => this.warmRow(save),
+      ray: () => rayRows,
+      supply: () => this.supplyRow(save),
+      beacon: () => `<li class="pw-stage now"><div class="pw-stage-head"><strong>Landing beacon <span class="pw-code">LB-1</span></strong></div>
           <p class="pw-why">The beacon floats in a plume’s crater in the plume fields. The Petrel can hop you there over the ice, and back from beside the beacon.</p>
-          <div class="pw-recipe">${costText(save, HOP_COST)}<button type="button" class="eu-btn" data-eu="hop" ${canAfford(save, HOP_COST) ? '' : 'disabled'}>Hop to the plume fields</button></div></li>` : ''}
-        <li class="pw-stage now">
+          <div class="pw-recipe">${costText(save, HOP_COST)}<button type="button" class="eu-btn" data-eu="hop" ${canAfford(save, HOP_COST) ? '' : 'disabled'}>Hop to the plume fields</button></div></li>`,
+      flyhome: () => `<li class="pw-stage now">
           <div class="pw-stage-head"><strong>Fly home</strong><span class="pw-parts">${e.built.includes('still') ? 'Brine still fitted: half the fuel' : ''}</span></div>
           <p class="pw-why">The Choir core carries the Petrel out here for nothing, but going home takes fuel refined from Europa's brine and rime. It all grows back near the hab.</p>
           <div class="pw-recipe">${costText(save, fuel)}<button type="button" class="eu-btn" data-eu="home" ${canGo ? '' : 'disabled'}>Fuel up and fly home</button></div>
-        </li>
+        </li>`,
+    };
+    const title = EUROPA_VIEW_TITLES[view];
+    const html = `
+      <header class="pw-head">
+        <div><h2>${esc(title.name)} <span class="pw-code">${title.code}</span></h2><span class="pw-sub">${esc(title.sub)}</span></div>
+        <button type="button" class="pw-close" data-eu="close" aria-label="Close">✕</button>
+      </header>
+      ${view === 'hab' ? `<div class="pw-status">Linnea: “${esc(l1)} ${esc(l2)}”</div>` : view === 'linnea' ? '' : `<div class="pw-status pw-recipe">${stores}</div>`}
+      <ol class="pw-stages">
+        ${c.sections.map((k) => part[k]()).join('') || '<li class="pw-stage later"><p class="pw-why">Nothing to do here yet.</p></li>'}
       </ol>`;
     // Only redraw when something changed, and preserve scroll position so live % ticks never jump back to top!
     if (html !== this.lastHtml) {

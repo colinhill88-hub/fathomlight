@@ -388,7 +388,7 @@ void main() {
 }
 `;
 
-function createEdgeFadeShader(texture: Texture, x0: number, fadeWest: number, x1: number, fadeEast: number): Shader {
+export function createEdgeFadeShader(texture: Texture, x0: number, fadeWest: number, x1: number, fadeEast: number): Shader {
   return Shader.from({
     gl: { vertex: VERTEX, fragment: FRAGMENT, name: 'fathomlight-biome-ground' },
     resources: {
@@ -1758,7 +1758,7 @@ export function createFulmarSiltLip(texture: Texture): Mesh<Geometry, Shader> {
 }
 
 /** Load a standalone Texture bypassing Assets.cache so unload/reload lifecycle stays deterministic. */
-async function fetchTexture(
+export async function fetchTexture(
   url: string,
   expectedW: number,
   expectedH: number,

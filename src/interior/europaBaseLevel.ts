@@ -29,6 +29,7 @@ import {
   type EuropaModuleId,
   type TankSpecies,
 } from '../game/europa';
+import { viewHasWork, type EuropaRoomView, type EuropaView } from '../game/europaRooms';
 import type { SaveData } from '../game/state';
 import { destroyTree } from '../scene/destroyTree';
 
@@ -150,9 +151,9 @@ export function buildEuropaLevel(save: SaveData): EuropaLevel {
 export interface EuropaBaseCtx {
   save(): SaveData;
   art(): Partial<Record<EuropaArtKey, Texture>> | undefined;
-  openConsole(): void;
+  /** Open the hab console, Linnea's lines, or one room's controls. */
+  openPanel(view: EuropaView): void;
   openTank(): void;
-  feedCalf(): void;
   /** Out into the water, by the hab's moon pool or the moon pool room's. */
   exit(via: 'hab' | 'moonpool'): void;
   /** The ocean around the hull, captured from the Europa scene (as Earth's base does). */
@@ -251,20 +252,21 @@ export class EuropaBaseHooks implements InteriorHooks {
     if (r.kind === 'hab') {
       const y = this.floorY(r);
       // The console on the west side, the moon pool in the middle, Linnea's jar upstairs.
-      this.stations.push({ x0: x0 + w * 0.08, x1: x0 + w * 0.38, y, act: () => ({ key: 'eu-console', label: 'Use the hab console (Linnea is here)', seconds: 0.4, done: () => this.ctx.openConsole() }) });
+      this.stations.push({ x0: x0 + w * 0.08, x1: x0 + w * 0.38, y, act: () => ({ key: 'eu-console', label: 'Use the hab console (stores, base, supply line)', seconds: 0.4, done: () => this.ctx.openPanel('hab') }) });
       this.stations.push({ x0: x0 + w * 0.42, x1: x0 + w * 0.6, y, act: () => ({ key: 'eu-out', label: 'Dive out through the hab’s moon pool', seconds: 0.6, done: () => this.ctx.exit('hab') }) });
-      this.stations.push({ x0: x0 + w * 0.55, x1: x0 + w * 0.95, y: this.floorY(r, 1), act: () => ({ key: 'eu-linnea', label: 'Talk to Linnea (the hab console)', seconds: 0.4, done: () => this.ctx.openConsole() }) });
+      this.stations.push({ x0: x0 + w * 0.55, x1: x0 + w * 0.95, y: this.floorY(r, 1), act: () => ({ key: 'eu-linnea', label: 'Talk to Linnea', seconds: 0.4, done: () => this.ctx.openPanel('linnea') }) });
       return;
     }
     const holds = BASE_KINDS[r.kind as BaseKind].holds;
     if (r.kind === 'tankroom') {
-      for (const [fit, level] of [['tank', 1], ['bigtank', 0]] as const)
-        this.stations.push({
-          x0: x0 + w * 0.35,
-          x1: x1,
-          y: this.floorY(r, level),
-          act: () => (save().europa?.built.includes(fit) ? { key: `eu-${fit}`, label: 'Look into the cold tank', seconds: 0.4, done: () => this.ctx.openTank() } : this.emptyNote(fit)),
-        });
+      // The upper level: the direct view of the tank once there is one. The lower level, and the room before the tank, open the room's controls.
+      this.stations.push({
+        x0: x0 + w * 0.35,
+        x1: x1,
+        y: this.floorY(r, 1),
+        act: () => (save().europa?.built.includes('tank') ? { key: 'eu-tank', label: 'Look into the cold tank', seconds: 0.4, done: () => this.ctx.openTank() } : this.roomAct('tankroom', 'tank')),
+      });
+      this.stations.push({ x0: x0 + w * 0.35, x1: x1, y: this.floorY(r, 0), act: () => this.roomAct('tankroom', 'bigtank', 'Use the tank room (care, tray, let one go)') });
       return;
     }
     if (r.kind === 'moonpool') {
@@ -275,51 +277,50 @@ export class EuropaBaseHooks implements InteriorHooks {
         y,
         act: () => {
           const s = save();
-          if (!s.europa?.built.includes('pen')) return this.emptyNote('pen');
-          const c = s.europa.ray?.calf;
-          if (c?.stage === 'calf') return { key: 'eu-calf', label: `Feed the calf two frost fronds (fed ${Math.round(calfFed(s) * 100)}%)`, seconds: 0.6, done: () => this.ctx.feedCalf() };
-          if (c?.stage === 'egg') return `The egg case, tethered under the water: ${Math.floor(c.growth * 100)}% to hatching`;
-          if (c?.stage === 'grown') return 'The pen is empty: your pack ray swims with you now';
-          return 'The ray pen: ride your floe ray to a wild one in the floe field to court';
+          const c = s.europa?.built.includes('pen') ? s.europa.ray?.calf : undefined;
+          const note = c?.stage === 'calf' ? `the calf is fed ${Math.round(calfFed(s) * 100)}%` : c?.stage === 'egg' ? `the egg case is ${Math.floor(c.growth * 100)}% to hatching` : c?.stage === 'grown' ? 'the pen is empty, your pack ray swims with you' : 'empty';
+          return this.roomAct('moonpool', 'pen', s.europa?.built.includes('pen') ? `Ray pen (${note}): use the moon pool` : 'Use the moon pool (ray pen, ray gear)');
         },
       });
       this.stations.push({ x0: x0 + w * 0.36, x1: x0 + w * 0.8, y, act: () => ({ key: 'eu-pool-out', label: 'Dive out through the moon pool', seconds: 0.6, done: () => this.ctx.exit('moonpool') }) });
       // The warm tank (Nov 29, 2026), by the far wall.
-      this.stations.push({
-        x0: x0 + w * 0.82,
-        x1: x1,
-        y,
-        act: () => (save().europa?.built.includes('warmtank') ? { key: 'eu-warmtank', label: 'Tend the warm tank (the hab console)', seconds: 0.4, done: () => this.ctx.openConsole() } : this.emptyNote('warmtank')),
-      });
+      this.stations.push({ x0: x0 + w * 0.82, x1: x1, y, act: () => this.roomAct('moonpool', 'warmtank') });
       return;
     }
     if (!holds) return;
     // Workshops and growing rooms: one fitting in each third of the floor.
     holds.forEach((fit, i) => {
       const sw = w / holds.length;
-      this.stations.push({ x0: x0 + i * sw, x1: x0 + (i + 1) * sw, y: this.floorY(r), act: () => this.fittingAct(fit) });
+      this.stations.push({ x0: x0 + i * sw, x1: x0 + (i + 1) * sw, y: this.floorY(r), act: () => this.roomAct(r.kind as EuropaRoomView, fit) });
     });
   }
 
-  private emptyNote(fit: EuropaModuleId): string {
+  /**
+   * A station in a room: it opens that room's controls (the hab console has the rest), and says
+   * what its fitting is doing. A room with nothing to show is an empty bay.
+   */
+  private roomAct(view: EuropaRoomView, fit: EuropaModuleId, fallback?: string): InteriorAct | string {
     const s = this.ctx.save();
-    return s.europa?.learned.includes(fit) ? `Room for the ${EUROPA_MODULES[fit].name.toLowerCase()}: build it at the hab console` : 'An empty bay';
-  }
-
-  private fittingAct(fit: EuropaModuleId): InteriorAct | string {
-    const s = this.ctx.save();
+    if (!viewHasWork(s, view)) return 'An empty bay';
     const e = s.europa;
-    if (!e?.built.includes(fit)) return e?.welding?.id === fit ? `KD-1 is welding the ${EUROPA_MODULES[fit].name.toLowerCase()} · ${Math.floor((e.welding.progress ?? 0) * 100)}%` : this.emptyNote(fit);
+    const place = BASE_KINDS[view].name.toLowerCase();
     const d = EUROPA_MODULES[fit];
-    const part = EUROPA_PARTS.find((p) => EUROPA_PART[p].maker === fit);
-    let what = '';
-    if (part) {
-      const q = e.queue?.[part];
-      what = q && q.n > 0 ? `making ${q.n} ${EUROPA_PART[part].plural.toLowerCase()} · ${Math.floor(q.progress * 100)}%` : 'idle';
-    }
-    const room = ROOM_MAKES[fit];
-    if (room) what = e.stores[room.mat] >= 40 ? 'resting, the stores are full' : `${Math.floor((e.roomProg?.[fit] ?? 0) * 100)}% to the next ${EUROPA_MAT[room.mat].name.toLowerCase()}`;
-    return { key: `eu-${fit}`, label: `${d.name} (${what})`, seconds: 0.4, done: () => this.ctx.openConsole() };
+    let label = fallback ?? `Use the ${place}`;
+    if (e?.built.includes(fit)) {
+      const part = EUROPA_PARTS.find((p) => EUROPA_PART[p].maker === fit);
+      const room = ROOM_MAKES[fit];
+      let what = '';
+      if (part) {
+        const q = e.queue?.[part];
+        what = q && q.n > 0 ? `making ${q.n} ${EUROPA_PART[part].plural.toLowerCase()} · ${Math.floor(q.progress * 100)}%` : 'idle';
+      }
+      if (room) what = e.stores[room.mat] >= 40 ? 'resting, the stores are full' : `${Math.floor((e.roomProg?.[fit] ?? 0) * 100)}% to the next ${EUROPA_MAT[room.mat].name.toLowerCase()}`;
+      if (fit === 'bigtank' || fit === 'warmtank') what = '';
+      if (what) label = `${d.name} (${what}): use the ${place}`;
+      else if (!fallback && fit !== 'pen') label = `${d.name}: use the ${place}`;
+    } else if (e?.welding?.id === fit) label = `${d.name}: KD-1 is welding · ${Math.floor((e.welding.progress ?? 0) * 100)}%`;
+    else if (e?.learned.includes(fit)) label = `Room for the ${d.name.toLowerCase()}: build it here`;
+    return { key: `eu-${fit}`, label, seconds: 0.4, done: () => this.ctx.openPanel(view) };
   }
 
   act(x: number, y: number): InteriorAct | string | null {

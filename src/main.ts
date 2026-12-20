@@ -170,6 +170,8 @@ import { PetrelView } from './world/petrelView';
 import { PetrelPanel } from './ui/petrelPanel';
 import { EuropaScene } from './scene/europaScene';
 import { EuropaPanel } from './ui/europaPanel';
+import { rayGearWhere, whereToBuild, type EuropaView } from './game/europaRooms';
+import { newRayCall, stepRayCall } from './game/rayCall';
 import { Finale } from './ui/finale';
 import { buildEuropaLevel, europaBaseSignature, EuropaBaseHooks } from './interior/europaBaseLevel';
 import { VoyageCutscene, type VoyageKind } from './ui/voyageCutscene';
@@ -6730,10 +6732,10 @@ async function boot(): Promise<void> {
     }
     if (n || young) persist();
   }
-  /** At the hab: unload, then open the console. */
-  function openHab(): void {
+  /** At the hab or in a room: unload, then open that place's controls (the hab console, Linnea, or a room). */
+  function openHab(view: EuropaView = 'hab'): void {
     unloadAtHab();
-    europaPanel.show();
+    europaPanel.show(view);
   }
 
   /** Into the Europa base on foot, by the hab's moon pool or the moon pool room's. */
@@ -6755,7 +6757,7 @@ async function boot(): Promise<void> {
     if (!save.tips.includes('eu-base-foot'))
       setTimeout(() => {
         save.tips.push('eu-base-foot');
-        hud.toast('Inside the base: dry air. Walk to the console to use it, and through the doors and up the ladders to the rooms. Each fitting tells you what it is doing.', 'big');
+        hud.toast('Inside the base: dry air. The console and Linnea are in the hab; each room has its own controls, through the doors and up the ladders. Hold Collect at a station, and each tells you what it is doing.', 'big');
       }, 900);
     persist();
   }
@@ -6799,15 +6801,8 @@ async function boot(): Promise<void> {
     },
     save: () => save,
     art: () => europaScene.art?.europa,
-    openConsole: () => openHab(),
+    openPanel: (view: EuropaView) => openHab(view),
     openTank: () => openColdTank(),
-    feedCalf: () => {
-      const why = feedCalf(save);
-      if (why) return hud.toast(why, 'warn');
-      sound.toast('item');
-      hud.toast('Two frost fronds for the calf: it gulps them down.', 'item');
-      persist();
-    },
     // Taken after the interior's update, not in the middle of it.
     exit: (via: 'hab' | 'moonpool') => void (euExitPending = via),
   };
@@ -6978,6 +6973,7 @@ async function boot(): Promise<void> {
     document.body.classList.remove('on-europa');
     setSolidOverride(null);
     europaScene.view.visible = false;
+    europaScene.leave();
     europaPanel.close();
     for (const l of worldLayers) l.visible = true;
     if (diverLitIndex >= 0) litCam.addChildAt(diver.view, Math.min(diverLitIndex, litCam.children.length));
@@ -7007,7 +7003,15 @@ async function boot(): Promise<void> {
   }
 
   /** The floe ray's moment-to-moment state (its place is saved in save.europa.ray). */
-  const rayRt = { vx: 0, vy: 0, facing: 1, pitch: 0, effort: 0, time: 0, calling: false };
+  const rayRt = { vx: 0, vy: 0, facing: 1, pitch: 0, effort: 0, time: 0, calling: false, call: newRayCall() };
+  function callRay(): void {
+    rayRt.calling = true;
+    rayRt.call = newRayCall();
+    hud.toast('You call. Far off, your floe ray turns and comes gliding.', 'item');
+  }
+  /** Collect is still held from the last ray action: these wait for a fresh press. */
+  let euRayHeld = false;
+  const RAY_HOLDS = new Set(['ray-mount', 'ray-off', 'ray-call']);
   /** Is there ice, rock or a floe where the ray's body would be? */
   function raySolid(x: number, y: number): boolean {
     return europaSolid(x, y) || europaSolid(x + 80, y) || europaSolid(x - 80, y) || europaSolid(x, y - 26) || europaSolid(x, y + 26);
@@ -7127,7 +7131,7 @@ async function boot(): Promise<void> {
       hud.toast(`A pod from Earth drops down the bore shaft: ${what}, in the crate at the hab.`, 'big');
       if (podWas?.coils && !save.tips.includes('eu-coils')) {
         save.tips.push('eu-coils');
-        setTimeout(() => hud.toast('The Petrel’s core reads the works’ drawings that came with the coils: a warm tank extension, and coil-heated workshops. Build them at the console.', 'big'), 2500);
+        setTimeout(() => hud.toast('The Petrel’s core reads the works’ drawings that came with the coils: a warm tank extension, and coil-heated workshops. Build them in the moon pool and the workshop (at the hab console until you have those rooms).', 'big'), 2500);
       }
       refreshEuropaHud();
       persist();
@@ -7210,20 +7214,10 @@ async function boot(): Promise<void> {
         ray.y = RAY_HOME.y + Math.sin(t * 2) * 80;
         rayRt.effort = 0.15;
       } else if (rayRt.calling) {
-        const dx = diver.x - ray.x;
-        const dy = diver.y + 40 - ray.y;
-        const d = Math.hypot(dx, dy);
-        if (d < 120) rayRt.calling = false;
-        else {
-          const step = Math.min(d, 380 * dt);
-          const nx = ray.x + (dx / d) * step;
-          const ny = ray.y + (dy / d) * step;
-          if (!raySolid(nx, ny)) {
-            ray.x = nx;
-            ray.y = ny;
-          } else rayRt.calling = false;
-          rayRt.facing = dx >= 0 ? 1 : -1;
-        }
+        rayRt.facing = diver.x >= ray.x ? 1 : -1;
+        const got = stepRayCall(ray, rayRt.call, diver.x, diver.y + 40, dt, raySolid);
+        if (got !== 'coming') rayRt.calling = false;
+        if (got === 'lost') hud.toast('Ice is in the way: your floe ray can\u2019t get any closer. Swim to it, or call again from open water.', 'warn');
         rayRt.effort = 0.6;
       } else rayRt.effort = 0.1;
     }
@@ -7232,8 +7226,7 @@ async function boot(): Promise<void> {
       if (ray.riding) dismountRay();
       else if (Math.hypot(diver.x - ray.x, diver.y - ray.y) < 320) mountRay();
       else {
-        rayRt.calling = true;
-        hud.toast('You call. Far off, your floe ray turns and comes gliding.', 'item');
+        callRay();
       }
     }
 
@@ -7580,12 +7573,12 @@ async function boot(): Promise<void> {
           readGlyph(save, g);
           if (g.module) {
             const m = EUROPA_MODULES[g.module];
-            grant(major('blueprint', 'Choir glyph read', m.name, 'The Petrel’s core drew it out. Build it at the hab’s console.', 'choir', m.code));
-            hud.showReading('A glyph in the ice', g.text, `${m.name} ${m.code}: build it at the hab’s console.`);
+            grant(major('blueprint', 'Choir glyph read', m.name, `The Petrel’s core drew it out. Build it ${whereToBuild(save, m.id)}.`, 'choir', m.code));
+            hud.showReading('A glyph in the ice', g.text, `${m.name} ${m.code}: build it ${whereToBuild(save, m.id)}.`);
           } else if (g.gear) {
             const m = RAY_GEAR[g.gear];
-            grant(major('creature', 'Floe ray gear', m.name, 'Grow it in the hab’s brine vat (the console).', 'choir'));
-            hud.showReading('A glyph in the ice', g.text, `${m.name}: grow it at the hab’s console, and it fits your floe ray.`);
+            grant(major('creature', 'Floe ray gear', m.name, `Grow it ${rayGearWhere(save)}.`, 'choir'));
+            hud.showReading('A glyph in the ice', g.text, `${m.name}: grow it ${rayGearWhere(save)}, and it fits your floe ray.`);
           } else if (g.tune) {
             // Biome 4: a tune. Its notes stay lit on the glyph.
             const words = g.tune.notes.map((n) => NOTE_NAMES[n]).join(', ');
@@ -7852,13 +7845,12 @@ async function boot(): Promise<void> {
         key: 'ray-call',
         label: 'Call your floe ray',
         seconds: 0.6,
-        done: () => {
-          rayRt.calling = true;
-          hud.toast('You call. Far off, your floe ray turns and comes gliding.', 'item');
-        },
+        done: () => callRay(),
       };
     if (act && act.key !== euHold.key) euHold = { key: act.key, progress: 0 };
-    const gatheringNow = !!(act && inControl && s.collect && (ray.riding || Math.hypot(diver.vx, diver.vy) < 90));
+    // Getting on, off or calling takes a fresh press: one long hold used to flip Kestrel on and off the ray.
+    if (!s.collect) euRayHeld = false;
+    const gatheringNow = !!(act && inControl && s.collect && !(euRayHeld && RAY_HOLDS.has(act.key)) && (ray.riding || Math.hypot(diver.vx, diver.vy) < 90));
     const isGatherSpot = !!(gatheringNow && bestSpot && act?.key === `spot-${bestSpot.id}`);
     diver.working = !ray.riding && isGatherSpot && bestSpot ? { x: bestSpot.x, y: bestSpot.y } : null;
     if (gatheringNow && act) {
@@ -7866,6 +7858,8 @@ async function boot(): Promise<void> {
       if (euHold.progress >= 1) {
         euHold = { key: '', progress: 0 };
         diver.working = null;
+        // (After anything: gathering from the saddle must not slide into getting off.)
+        euRayHeld = true;
         act.done();
         persist();
       }

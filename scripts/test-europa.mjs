@@ -13,6 +13,7 @@ export async function runEuropaChecks(server) {
     server.ssrLoadModule('/src/world/europaTerrain.ts'),
     server.ssrLoadModule('/src/world/terrain.ts'),
   ]);
+  const R = await server.ssrLoadModule('/src/game/rayCall.ts');
   const fresh = () => {
     const s = state.freshSave(0, 0);
     s.sanctum.contact = true;
@@ -28,6 +29,23 @@ export async function runEuropaChecks(server) {
   assert.ok(T.habAir(T.LANDER.x, T.ceilY(T.LANDER.x) + 150), 'There is air under the hab');
   for (const s of E.EUROPA_SPOTS) assert.ok(!T.europaSolid(s.x, s.y + (s.kind === 'rime' ? 8 : -6)), `${s.id} can be reached`);
   for (const g of E.GLYPHS) assert.ok(!T.europaSolid(g.x, g.y), `Glyph ${g.id} is in open water`);
+
+  // A called floe ray finds its way round ice, never through it, and gives up when it can't.
+  {
+    const solid = (x, y) => T.europaSolid(x, y) || T.europaSolid(x + 80, y) || T.europaSolid(x - 80, y) || T.europaSolid(x, y - 26) || T.europaSolid(x, y + 26);
+    const call = (ray, tx, ty, isSolid = solid) => {
+      const c = R.newRayCall();
+      for (let t = 0; t < 60; t += 1 / 60) {
+        const got = R.stepRayCall(ray, c, tx, ty + 40, 1 / 60, isSolid);
+        assert.ok(!isSolid(ray.x, ray.y), 'The ray stays out of the ice');
+        if (got !== 'coming') return got;
+      }
+      return 'never';
+    };
+    for (const [from, to] of [[[1300, 800], [5600, 700]], [[9600, 160], [12600, 160]], [[12600, 700], [9600, 200]]])
+      assert.equal(call({ x: from[0], y: from[1] }, to[0], to[1]), 'here', `Called from ${from} to ${to}, the ray arrives`);
+    assert.equal(call({ x: 0, y: 0 }, 1000, 0, (x) => x > 400), 'lost', 'Behind a solid wall, it gives up');
+  }
 
   // KD-1 keeps the old load separate from anything Kestrel gathers during the delivery.
   {
@@ -978,6 +996,145 @@ export async function runEuropaChecks(server) {
     assert.equal(sp.pod, undefined, 'It stops when Earth runs out');
     assert.equal(sp.cargo.copper, 9);
   }
+
+  // Each room opens its own controls (Dec 2026): in every save state, every control that applies is
+  // in exactly one view, and a station in the base opens that view. The hab console is the fallback.
+  {
+    const Rm = await server.ssrLoadModule('/src/game/europaRooms.ts');
+    const L = await server.ssrLoadModule('/src/interior/europaBaseLevel.ts');
+    const VIEWS = ['hab', 'linnea', 'workshop', 'greenhouse', 'tankroom', 'moonpool'];
+    const SPOT = { workshop: [7, 0], greenhouse: [7, 1], tankroom: [3, 0], moonpool: [4, 2] };
+    // The hooks' hull needs a canvas, so lay out the stations on a bare object (plan() is all they need).
+    const stationsOf = (s, ctx) => {
+      const hooks = Object.create(L.EuropaBaseHooks.prototype);
+      hooks.ctx = ctx;
+      hooks.stations = [];
+      hooks.level = L.buildEuropaLevel(s);
+      for (const r of hooks.level.rooms) hooks.plan(r);
+      return hooks;
+    };
+    const FITTINGS = Object.keys(E.EUROPA_MODULES);
+    const ROOM_FITS = { workshop: ['kiln', 'loom', 'press', 'coilworks'], greenhouse: ['garden', 'crib', 'pan'], tankroom: ['tank', 'bigtank'], moonpool: ['pen', 'warmtank', 'warmext'] };
+    const make = ({ rooms = [], welding = [], learned = [], built = [], ray = false, kin = false }) => {
+      const s = fresh();
+      E.arrive(s);
+      const e = E.europaOf(s);
+      e.learned = [...learned, ...built];
+      e.built = [...built];
+      let id = 1;
+      for (const k of rooms) E.baseOf(s).pieces.push({ id: id++, kind: k, gx: SPOT[k][0], gy: SPOT[k][1] });
+      for (const k of welding) E.baseOf(s).pieces.push({ id: id++, kind: k, gx: SPOT[k][0], gy: SPOT[k][1], progress: 0.4 });
+      if (ray) {
+        const r = E.rayOf(s);
+        r.trust = E.RAY_TRUST;
+        r.learned = ['saddle', 'bladder'];
+        r.gear = ['saddle'];
+      }
+      if (kin) E.kinOf(s).met = true;
+      return s;
+    };
+    const states = {
+      'fresh arrival': make({}),
+      'nothing learned, every room built': make({ rooms: Object.keys(SPOT) }),
+      'ray trusted, no rooms': make({ ray: true }),
+      'ray trusted, moon pool built': make({ ray: true, rooms: ['moonpool'] }),
+      'ray trusted, moon pool only welding': make({ ray: true, welding: ['moonpool'] }),
+      'everything learned, no rooms': make({ learned: FITTINGS, ray: true, kin: true }),
+      'old save: fittings built, no rooms': make({ built: FITTINGS, ray: true, kin: true }),
+      'everything built': make({ rooms: Object.keys(SPOT), built: FITTINGS, ray: true, kin: true }),
+    };
+    states['everything built, rooms half-welded'] = make({ built: FITTINGS, ray: true, kin: true, welding: Object.keys(SPOT) });
+    for (const room of Object.keys(SPOT)) {
+      states[`${room} alone, its fittings learned`] = make({ rooms: [room], learned: [...ROOM_FITS[room], 'still', 'beacon'], ray: true });
+      states[`${room} alone, its fittings built`] = make({ rooms: [room], built: ROOM_FITS[room], ray: true });
+      states[`${room} alone, fittings built elsewhere`] = make({ rooms: [room], built: FITTINGS.filter((f) => !ROOM_FITS[room].includes(f)), learned: ROOM_FITS[room], ray: true });
+    }
+    states['tank built in the tank room, extension learned'] = make({ rooms: ['tankroom'], built: ['tank'], learned: ['bigtank'] });
+    states['moon pool built, pen learned, warm tank built'] = make({ rooms: ['moonpool'], built: ['warmtank'], learned: ['pen'] });
+
+    for (const [name, s] of Object.entries(states)) {
+      const e = s.europa;
+      const say = (m) => `${name}: ${m}`;
+      // Walk the stations the base really has, and see which views they open.
+      const opened = new Set();
+      const ctx = { save: () => s, art: () => undefined, openPanel: (v) => opened.add(v), openTank: () => opened.add('tankview'), exit: () => {} };
+      const hooks = stationsOf(s, ctx);
+      for (const st of hooks.stations) {
+        const a = st.act();
+        if (a && typeof a === 'object') a.done();
+        else assert.equal(typeof a, 'string', say('a station says something or opens something'));
+      }
+      assert.ok(opened.has('hab') && opened.has('linnea'), say('the hab console and Linnea are always there'));
+      const content = Object.fromEntries(VIEWS.map((v) => [v, Rm.europaViewContent(s, v)]));
+      for (const v of VIEWS) {
+        const c = content[v];
+        if (opened.has(v)) assert.ok(c.sections.length > 0, say(`${v} is not empty`));
+        else assert.equal(c.sections.length, 0, say(`${v} shows nothing when no station opens it`));
+        if (!['hab', 'linnea'].includes(v)) assert.equal(c.sections.length > 0, opened.has(v), say(`${v}: a station opens it exactly when it has something`));
+      }
+      // Where each section is.
+      const where = (sec) => VIEWS.filter((v) => content[v].sections.includes(sec));
+      const once = (sec, want, why) => assert.deepEqual(where(sec), want ? [want] : [], say(`${sec} ${why}`));
+      const hasRoom = (k) => (e.base?.pieces ?? []).some((p) => p.kind === k && p.progress === undefined);
+      const roomOrHab = (k) => (hasRoom(k) ? k : 'hab');
+      for (const sec of ['stores', 'base', 'supply', 'flyhome']) once(sec, 'hab', 'is at the hab console');
+      once('linnea', 'linnea', 'is Linnea');
+      once('wish', e.built.includes('tank') ? 'linnea' : null, 'is Linnea’s, once there is a tank');
+      once('kin', e.kin?.met ? 'hab' : null, 'is at the hab console');
+      once('beacon', e.built.includes('beacon') ? 'hab' : null, 'is at the hab console');
+      once('makes', EUROPA_PARTS_BUILT(e) ? roomOrHab('workshop') : null, 'is in the workshop, or the hab without one');
+      once('tank', e.built.includes('tank') ? roomOrHab('tankroom') : null, 'is in the tank room, or the hab without one');
+      once('pen', e.built.includes('pen') ? roomOrHab('moonpool') : null, 'is in the moon pool, or the hab without one');
+      once('warm', e.built.includes('warmtank') ? roomOrHab('moonpool') : null, 'is in the moon pool, or the hab without one');
+      once('ray', e.ray?.trust > 0 ? roomOrHab('moonpool') : null, 'gear is in the moon pool, or the hab until there is one');
+      // Every fitting: its card, its line at the hab, or its place in the built list.
+      for (const f of FITTINGS) {
+        const cards = VIEWS.filter((v) => content[v].cards.includes(f));
+        const listed = VIEWS.filter((v) => content[v].built.includes(f));
+        const home = Rm.homeRoomOf(f);
+        const view = home && hasRoom(home) ? home : 'hab';
+        if (e.built.includes(f)) {
+          assert.deepEqual(cards, [], say(`${f} is built, so no card`));
+          assert.deepEqual(listed, f === 'tank' || f === 'pen' ? [] : [view], say(`${f} is listed where its controls are`));
+        } else if (e.learned.includes(f)) {
+          assert.deepEqual(cards, [view], say(`${f} has its build card in ${view}`));
+          assert.equal(content.hab.pointers.includes(f), view !== 'hab', say(`${f} has a line at the hab only when its card is in a room`));
+        } else assert.ok(!cards.length && !listed.length && !content.hab.pointers.includes(f), say(`${f} is not learned: nowhere`));
+      }
+      assert.ok(content.hab.sections.includes('cards') === (content.hab.cards.length > 0 || !e.learned.length), say('the hab shows the empty-hand line only with nothing learned'));
+    }
+
+    // Spot checks on the cases that matter most.
+    const rayEarly = Rm.europaViewContent(states['ray trusted, no rooms'], 'hab');
+    assert.ok(rayEarly.sections.includes('ray'), 'The ray gear is at the hab console until a moon pool is built');
+    assert.ok(!Rm.europaViewContent(states['ray trusted, moon pool built'], 'hab').sections.includes('ray'), 'then it moves to the moon pool');
+    assert.ok(Rm.europaViewContent(states['ray trusted, moon pool built'], 'moonpool').sections.includes('ray'));
+    assert.ok(Rm.europaViewContent(states['ray trusted, moon pool only welding'], 'hab').sections.includes('ray'), 'a moon pool still being welded is not a room yet');
+    assert.equal(Rm.viewOfFitting(states['everything built'], 'warmext'), 'moonpool');
+    assert.equal(Rm.viewOfFitting(states['everything built'], 'coilworks'), 'workshop');
+    assert.equal(Rm.viewOfFitting(states['everything built'], 'songcrystal'), 'hab');
+    assert.equal(Rm.viewOfFitting(states['old save: fittings built, no rooms'], 'kiln'), 'hab');
+    assert.match(Rm.whereToBuild(states['fresh arrival'], 'kiln'), /place one at the hab/);
+    assert.equal(Rm.whereToBuild(states['everything built'], 'kiln'), 'in the workshop');
+    assert.equal(Rm.whereToBuild(states['fresh arrival'], 'still'), 'at the hab’s console');
+
+    // An empty bay for a learned fitting opens its room's controls, to build it there.
+    {
+      const s = make({ rooms: ['greenhouse'], learned: ['garden'] });
+      const opened = [];
+      const hooks = stationsOf(s, { save: () => s, art: () => undefined, openPanel: (v) => opened.push(v), openTank: () => {}, exit: () => {} });
+      const acts = hooks.stations.map((st) => st.act()).filter((a) => a && typeof a === 'object' && /Room for the frond garden/.test(a.label));
+      assert.equal(acts.length, 1);
+      assert.match(acts[0].label, /build it here/);
+      acts[0].done();
+      assert.deepEqual(opened, ['greenhouse']);
+    }
+  }
+}
+
+/** Is a workshop built (so there are parts to make)? */
+function EUROPA_PARTS_BUILT(e) {
+  return ['kiln', 'loom', 'press'].some((m) => e.built.includes(m));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
