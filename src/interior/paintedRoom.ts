@@ -1,3 +1,4 @@
+import type { SaveData } from '../game/state';
 import { Container, Rectangle, Sprite, Texture } from 'pixi.js';
 import { release, type RoomLayers } from './roomArt';
 import type { Light } from '../fx/lighting';
@@ -204,8 +205,24 @@ const UNPOWERED = 0x93a4bd;
 export const paintedTint = (powered: boolean): number => (powered ? POWERED : UNPOWERED);
 export interface Part { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly ax: number; readonly ay: number }
 
-/** The painted one-story rooms of one level. */
+/** Finished ship stage, salvage slot, or a persistent scan or gear unlock. */
+type DetailKey = 'visor' | 'cowl' | 'cvlog' | 'kelp' | 'coral' | 'vents' | number | { load: number };
+
 export class PaintedShells {
+  private readonly salvage = new Set<number>();
+
+  hasSalvage(id: number): boolean { return this.salvage.has(id); }
+
+  private readonly details: { sprite: Sprite; key: DetailKey }[] = [];
+
+  showKeepsakes(save: SaveData, stage: number): void {
+    for (const { sprite, key } of this.details) {
+      sprite.visible = typeof key === 'number' ? stage === key
+        : typeof key === 'object' ? save.craneQueue >= key.load
+        : key === 'visor' || key === 'cowl' ? save.gear.includes(key) : save.scans.includes(key);
+    }
+  }
+
   readonly view = new Container({ label: 'painted rooms, behind' });
   private readonly rooms: { id: number; sprites: Sprite[]; lowerY: number; sea: Light[] }[] = [];
   /** Every live piece handed out by `part`, to free with the rest. */
@@ -247,6 +264,50 @@ export class PaintedShells {
     // (A room whose hull has no port collar beyond its sides has nothing more to slice.)
     if (!open.left && spec.left < 0) slice(spec.left, 0);
     if (!open.right && spec.left + spec.width > roomW) slice(roomW, spec.left + spec.width);
+    if (art.detail) {
+      // Own only subframes. The room loader owns the shared texture across visits.
+      const detail = art.detail;
+      const frame = (left: number, top: number, width: number, height: number,
+        cx: number, floor: number, w: number, h: number, key?: DetailKey) => {
+        const crop = new Rectangle(left, top, width, height);
+        const sprite = new Sprite(new Texture({ source: detail.source, frame: crop }));
+        sprite.anchor.set(0.5, 1);
+        sprite.position.set(x + cx, y + floor);
+        sprite.width = w;
+        sprite.height = h;
+        if (key !== undefined) this.details.push({ sprite, key });
+        sprites.push(sprite);
+        this.view.addChild(sprite);
+      };
+      if (kind === 'lab') {
+        // Replace the top shelf only. The roof rib separates kelp from the other jars.
+        const k = detail.width / 624;
+        frame(0, 0, 420 * k, detail.height, 123, 86, 73, 21);
+        const scans = ['kelp', 'coral', 'vents'] as const;
+        scans.forEach((key, i) => {
+          frame((426 + 66 * i) * k, 2 * k, 60 * k, 116 * k, [100, 130, 147][i], 86, 11, 21, key);
+        });
+      } else if (kind === 'crane') {
+        this.salvage.add(id);
+        // Two bins between the cradle jaws, with a third stacked in the middle.
+        for (const [i, cx, bottom] of [[1, 290, 371], [2, 350, 371], [3, 320, 341]]) {
+          frame(0, 0, detail.width, detail.height, cx, bottom, 58, 48, { load: i });
+        }
+      } else if (kind === 'workshop') {
+        const k = detail.width / 420;
+        frame(0, 0, 156 * k, detail.height, 123, 149, 43, 60, 'visor');
+        frame(162 * k, 24 * k, 252 * k, 168 * k, 540, 147, 56, 37, 'cowl');
+      } else if (kind === 'bedroom') {
+        // Between the desk lamp and the bookcase, clear of the collectible shelves.
+        frame(0, 0, detail.width, detail.height, 671, 350, 108, 56, 'cvlog');
+      } else if (kind === 'works') {
+        // Empty wall behind the brass stand, then one launch-platform miniature.
+        const step = detail.width / 6;
+        for (let i = 0; i <= 5; i++) {
+          frame(i * step, 0, step, detail.height, 372, 187, 78, 157, i || undefined);
+        }
+      }
+    }
     const sea = spec.sea.map(([lx, ly]): Light => ({ x: x + lx, y: y + ly, radius: 230, intensity: 0.55, color: [0.5, 0.82, 0.95] }));
     this.rooms.push({ id, sprites, sea, lowerY: split ? y + 222 : Infinity });
   }

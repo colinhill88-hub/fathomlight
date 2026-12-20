@@ -1,4 +1,10 @@
 import { ImageSource, Texture } from 'pixi.js';
+import domeDetails from '../art/rooms/dome-details.webp?url&no-inline';
+import specimens from '../art/rooms/lab-samples.webp?url&no-inline';
+import salvage from '../art/rooms/salvage-bin.webp?url&no-inline';
+import samples from '../art/rooms/workshop-samples.webp?url&no-inline';
+import sketch from '../art/rooms/voyage-sketch.webp?url&no-inline';
+import model from '../art/rooms/works-model.webp?url&no-inline';
 import domeBack from '../art/habitat/dome_back.webp?url&no-inline';
 import domeFront from '../art/habitat/dome_front.webp?url&no-inline';
 import labBack from '../art/rooms/lab.webp?url&no-inline';
@@ -37,10 +43,10 @@ import gtankBack from '../art/rooms/gtank.webp?url&no-inline';
  * paintedRoom.ts.
  */
 const FILES = {
-  dome: { back: domeBack, front: domeFront },
-  lab: { back: labBack },
+  dome: { back: domeBack, front: domeFront, detail: domeDetails },
+  lab: { back: labBack, detail: specimens },
   filter: { back: filterBack },
-  workshop: { back: workshopBack },
+  workshop: { back: workshopBack, detail: samples },
   press: { back: pressBack },
   farm: { back: farmBack },
   revive: { back: reviveBack },
@@ -48,7 +54,7 @@ const FILES = {
   sorter: { back: sorterBack },
   feeder: { back: feederBack },
   recomp: { back: recompBack },
-  works: { back: worksBack },
+  works: { back: worksBack, detail: model },
   lantern: { back: lanternBack },
   bracket: { back: bracketBack },
   junction: { back: junctionBack },
@@ -57,15 +63,15 @@ const FILES = {
   corridor: { back: junctionBack }, // shares junction's texture (see SAME)
   vcorridor: { back: vcorridorBack },
   shaft: { back: shaftBack },
-  crane: { back: craneBack },
+  crane: { back: craneBack, detail: salvage },
   dock: { back: dockBack },
   signal: { back: signalBack },
-  bedroom: { back: bedroomBack },
+  bedroom: { back: bedroomBack, detail: sketch },
   gtank: { back: gtankBack },
 };
 export type RoomArtKind = keyof typeof FILES;
 export const ROOM_ART_KINDS = Object.keys(FILES) as RoomArtKind[];
-export interface RoomLayers { back: Texture; front?: Texture }
+export interface RoomLayers { back: Texture; front?: Texture; detail?: Texture }
 
 /** How long unused art is kept once nothing is near it, and how long a failed load waits to retry. */
 const KEEP_SECONDS = 20;
@@ -148,14 +154,19 @@ async function load(kind: RoomArtKind, e: Entry): Promise<void> {
   e.loading = true;
   try {
     const scale = o.small ? 2 / 3 : 1;
-    const files: { back: string; front?: string } = FILES[kind];
-    const [back, front] = await Promise.all([files.back, files.front].map((url) => url ? decode(url, scale) : undefined));
+    const files: { back: string; front?: string; detail?: string } = FILES[kind];
+    const [back, front, detail] = await Promise.all([
+      decode(files.back, scale),
+      files.front ? decode(files.front, scale) : undefined,
+      // A missing keepsake must never cost the room its painting.
+      files.detail ? decode(files.detail, scale).catch(() => undefined) : undefined,
+    ]);
     // Sources of their own, outside Pixi's global cache, so destroying one really lets it go.
     const texture = (resource: HTMLImageElement | HTMLCanvasElement) =>
       new Texture({ source: new ImageSource({ resource, autoGenerateMipmaps: true }) });
-    e.layers = { back: texture(back!), front: front && texture(front) };
+    e.layers = { back: texture(back), front: front && texture(front), detail: detail && texture(detail) };
     // One upload a frame across every room, so loads never add up to a hitch.
-    for (const t of [e.layers.back, e.layers.front]) {
+    for (const t of [e.layers.back, e.layers.front, e.layers.detail]) {
       if (t) await queueUpload(t);
     }
   } catch (err) {
@@ -206,6 +217,7 @@ export function update(kind: RoomArtKind, dt: number, near: boolean, far: boolea
   if (e.layers && !e.loading && e.idle >= KEEP_SECONDS) {
     e.layers.back.destroy(true);
     e.layers.front?.destroy(true);
+    e.layers.detail?.destroy(true);
     e.layers = undefined;
   }
 }

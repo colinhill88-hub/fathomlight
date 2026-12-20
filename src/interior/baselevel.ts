@@ -24,6 +24,7 @@ import type { OceanRegistration, OceanSource } from './oceanCapture';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY } from '../world/terrain';
 import { destroyTree } from '../scene/destroyTree';
+import { petrelDone, PETREL_STAGES } from '../game/petrel';
 import { PaintedDomes } from './paintedDome';
 import { PAINTED_KINDS, PAINTED_ROOMS, PaintedShells, paintedKindOf, paintedTint } from './paintedRoom';
 import { acquire, release } from './roomArt';
@@ -553,6 +554,7 @@ export class BaseHooks implements InteriorHooks {
         }
       }
     }
+    this.syncKeepsakes();
     if (this.paintedRooms.length) {
       this.paintedBack = new Container({ label: 'painted rooms' });
       for (const layer of [this.painted?.back, this.shells?.view]) if (layer) this.paintedBack.addChild(layer);
@@ -760,6 +762,13 @@ export class BaseHooks implements InteriorHooks {
     this.paintedBack?.destroy();
     for (const c of [this.extraLit, this.extraEm, this.extraGlow]) destroyTree(c);
   }
+  private syncKeepsakes(): void {
+    const save = this.ctx.save;
+    const stage = petrelDone(save);
+    this.painted?.survey(stage === PETREL_STAGES.length ? 2 : save.scans.length ? 1 : 0, save.drone === 'active');
+    this.shells?.showKeepsakes(save, stage);
+  }
+
   private syncClock = 0;
   tick(dt: number, time: number, x0: number, x1: number): void {
     this.painted?.update((id) => this.powered(id));
@@ -768,6 +777,7 @@ export class BaseHooks implements InteriorHooks {
     this.syncClock -= dt;
     if (this.syncClock <= 0) {
       this.syncClock = 0.4;
+      this.syncKeepsakes();
       this.tankLife.sync(this.ctx.save, this.ctx.layout);
     }
     this.tankLife.update(dt, time, this.ctx.save, x0, x1);
@@ -3465,6 +3475,8 @@ export class BaseHooks implements InteriorHooks {
           d.moveTo(b.cx, f0 - 28).lineTo(b.cx + sway, f0 + 20).stroke({ color: COL.chromeDark, width: 2 });
           d.poly([b.cx + sway - 8, f0 + 20, b.cx + sway + 8, f0 + 20, b.cx + sway, f0 + 34]).fill({ color: COL.chrome });
         }
+        // Painted bins share the global salvage queue. Keep the drawn fallback.
+        if (this.shells?.hasSalvage(id)) continue;
         const q = c.save.craneQueue;
         for (let k = 0; k < Math.min(3, q); k++) d.roundRect(b.cx - 90 + k * 64, bot - (this.paintedRooms.includes(r) ? 100 : 70), 52, 40, 6).fill({ color: [0x5a4a38, 0x6a5a48, 0x4a4038][k] });
       }
