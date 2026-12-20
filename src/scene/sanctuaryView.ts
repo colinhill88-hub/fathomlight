@@ -1,3 +1,4 @@
+import { GlassSpray } from './glassSpray';
 import { loadAquascape } from '../art/tankArt';
 import { GlassFilm } from './glassFilm';
 import { PETREL_STAGES } from '../game/petrel';
@@ -80,6 +81,7 @@ export interface SanctuaryHooks {
   onSave(): void;
   /** A message; `merge` folds messages of one group that arrive together into one line (hud.toast). */
   onToast(msg: string, merge?: { group: string; item: string; summary: (items: string[]) => string }): void;
+  onJet(on: boolean, impact?: number): void;
   onNote(kind: 'answer' | 'wash' | 'greet' | 'trust' | 'shine' | 'lagoon' | 'canopy', root?: number): void;
   onSound(kind: 'feed' | 'pickup' | 'bubble' | 'ui'): void;
   onOpenClassic(tankId: number): void;
@@ -231,7 +233,10 @@ export class SanctuaryView {
   private touchPoint = { x: 0, y: 0, speed: 0, on: false };
   private chase = new Map<number, number>();
   private initialFilm = 0;
-  private lastWashSound = 0;
+  private readonly spray = new GlassSpray();
+  private washPointer?: number;
+  private lastLift = -1;
+  private washVisit?: { x: number; y: number; until: number; id: number };
   private washPending = false;
   private paintingRequest = 0;
   private touchId?: number;
@@ -270,6 +275,7 @@ export class SanctuaryView {
       this.fishGlow,
       this.fgDepthLayer,
       this.fxLayer,
+      this.spray.nozzle,
     );
     this.view.addChild(this.worldContainer, this.vignetteLayer);
 
@@ -421,6 +427,8 @@ export class SanctuaryView {
   close(): void {
     if (!this.active) return;
     this.endGesture();
+    this.spray.reset();
+    this.washVisit = undefined;
     this.film?.destroy();
     this.film = undefined;
     this.paintingRequest++;
@@ -886,6 +894,8 @@ export class SanctuaryView {
         (tdNow?.water ?? 1) < NEED_SHOWS_BELOW)) this.welcome = undefined;
     // A passing finger interests one nearby resident, and only briefly. A stationary
     // mouse or a released touch must not pull a whole school out of its habitat.
+    const visit = this.tool === 'scrub' && this.washVisit && this.time < this.washVisit.until
+      ? this.washVisit : undefined;
     const watcher = !this.welcome && this.pointer.active && this.tool === 'play' && this.time < this.hoverUntil
       ? this.nearestSwimmer(this.pointer.x, this.pointer.y, 260, sw => sw.data.stage !== 'egg'
           && sw.data.sickness <= 0 && sw.data.fed >= NEED_SHOWS_BELOW && (tdNow?.water ?? 1) >= NEED_SHOWS_BELOW)
@@ -1032,6 +1042,13 @@ export class SanctuaryView {
           this.hooks.onNote('answer', this.voice(s.data));
           this.spawnPops(s.x, s.y - 12, 3, 0xffe490);
         }
+      } else if (!targetFood && !this.welcome && s.data.id === visit?.id && visit) {
+        playerNear = true;
+        s.behavior = 'curious';
+        s.notice = Math.min(1, s.notice + dt * 2);
+        curious = s.notice;
+        s.tx = Math.max(52, Math.min(right - 52, visit.x));
+        s.ty = Math.max(ceil + 6, Math.min(this.floorY(s.tx) - 32, visit.y));
       } else if (s === watcher) {
         // 2. Gentle "Tap the Glass" cursor curiosity & bonded greeting!
         const pd = Math.hypot(this.pointer.x - s.x, this.pointer.y - s.y);
@@ -1261,18 +1278,9 @@ export class SanctuaryView {
       fx.circle(hint.x * this.cssW, hint.y * this.cssH, this.reach(19 + 5 * pulse))
         .stroke({ color: 0xffedbd, width: this.reach(1.5), alpha: .75 - pulse * .4 });
     }
-    if (this.tool === 'scrub' && this.pointer.active && this.film?.remaining) {
-      const r = this.reach(38);
-      const { x, y, down } = this.pointer;
-      fx.circle(x, y, r).stroke({ color: 0xd8fff8, width: this.reach(1.5), alpha: down ? .68 : .36 });
-      if (down) {
-        for (let i = 0; i < 12; i++) {
-          const a = i * 2.4, u = (this.time * 3 + i * .37) % 1;
-          fx.circle(x + Math.cos(a)*r*u, y + Math.sin(a)*r*u, this.reach(1.7))
-            .fill({ color: 0xe8fffc, alpha: .75*(1-u) });
-        }
-      }
-    }
+    this.spray.draw(fx, dt, this.time, this.reach(1), this.cssW, this.pointer.x, this.pointer.y,
+      this.reach(38), this.tool === 'scrub' && this.pointer.active && !!this.film?.remaining
+        && (!this.isTouch || this.pointer.down), this.pointer.down);
     // 100% Sparkling Clean celebratory diagonal glass shine sweep!
     if (this.shineSweep > 0) {
       this.shineSweep = Math.max(0, this.shineSweep - dt * 1.15);
@@ -1375,6 +1383,10 @@ export class SanctuaryView {
   }
 
   private endGesture(): void {
+    if (this.washPointer !== undefined) {
+      this.hooks.onJet(false);
+      this.washPointer = undefined;
+    }
     this.pointer.down = false;
     this.touchId = undefined;
     this.touchAnswered = false;
@@ -1424,15 +1436,20 @@ export class SanctuaryView {
     this.scrubBarEl.hidden = !show;
     if (!show) return;
     const pct = this.cleanPercent();
+    const patches = this.film?.mask;
+    const label = patches && this.film?.remaining ? `Patches ${patches.cleared}/${patches.patches}` : 'The glass is spotless';
+    const title = this.scrubBarEl.querySelector('span[data-wash]');
     const track = this.scrubBarEl.querySelector<HTMLElement>('.sanct-scrub-track i');
     const value = this.scrubBarEl.querySelector('strong');
-    if (pct > 0 && pct < 100 && track && value) {
+    if (track && value && title) {
+      if (title.textContent !== label) title.textContent = label;
+      if (value.textContent === pct + '%') return;
       track.style.width = pct + '%';
       value.textContent = pct + '%';
       return;
     }
     this.scrubBarEl.innerHTML = `
-      <span>${icon('scrub')} ${this.film?.remaining ? 'Clean glass' : 'The glass is spotless'}</span>
+      <span>${icon('scrub')} <span data-wash>${label}</span></span>
       <div class="sanct-scrub-track"><i style="width:${pct}%"></i></div>
       <strong>${pct}%</strong>
     `;
@@ -1479,7 +1496,7 @@ export class SanctuaryView {
       this.trayEl.hidden = false;
     } else if (this.tool === 'scrub') {
       hint.textContent = this.film?.remaining
-        ? 'Sweep the glass for a clearer view · water quality is separate'
+        ? 'Hold and sweep to rinse each patch · water quality is separate'
         : 'The glass is clean';
       this.trayEl.hidden = false;
       if (!this.save || this.activeTankId === null) return;
@@ -1765,7 +1782,9 @@ export class SanctuaryView {
           this.inspectorEl.hidden = true;
           this.selectedFishId = null;
         }
+        this.endGesture();
         this.tool = btn.dataset.tool as ToolMode;
+        if (this.tool === 'scrub') this.spray.prepare();
         this.breedFirstId = null;
         this.hooks.onSound('ui');
         this.syncToolbar();
@@ -1800,7 +1819,7 @@ export class SanctuaryView {
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!this.active) return;
+      if (!this.active || (this.washPointer !== undefined && e.pointerId !== this.washPointer)) return;
       const pt = this.screenToTank(e.clientX, e.clientY);
       const ex = pt.x;
       const ey = pt.y;
@@ -1816,16 +1835,31 @@ export class SanctuaryView {
     const wipe = (ex: number, ey: number) => {
       if (this.save && this.activeTankId !== null) {
         const { px, py } = this.pointer;
-        if (this.film?.wipe(px, py, ex, ey, this.reach(38))) {
+        const film = this.film;
+        if (!film) return;
+        const cleared = film.mask.cleared;
+        if (film.wipe(px, py, ex, ey, this.reach(38))) {
           const td = tankDataFor(this.save, this.activeTankId);
-          td.glassSoil = this.initialFilm * this.film.remaining;
-          if (this.time - this.lastWashSound > .115) {
-            this.hooks.onNote('wash', 400 + this.cleanPercent() * 3);
-            this.lastWashSound = this.time;
-            this.spawnPops(ex, ey, 3, 0xe8fffc);
+          td.glassSoil = this.initialFilm * film.remaining;
+          if (this.time - this.lastLift >= .035) {
+            this.lastLift = this.time;
+            this.hooks.onJet(true, film.mask.impact);
+            this.spray.lift(ex, ey, this.reach(1), film.mask.impact);
+          }
+          if (film.mask.cleared > cleared) {
+            if (film.remaining) {
+              const scale = [523, 587, 659, 784, 880, 1046];
+              this.hooks.onNote('wash', scale[cleared % scale.length]);
+              this.spawnPops(ex, ey, 6, 0xffe490);
+            }
+            const friend = this.nearestSwimmer(ex, ey, this.reach(185), sw =>
+              sw.data.stage !== 'egg' && !this.homeZone(sw.data.species).floor &&
+              sw.data.sickness <= 0 && sw.data.fed >= NEED_SHOWS_BELOW && td.water >= NEED_SHOWS_BELOW);
+            if (friend) this.washVisit = { x: ex, y: ey, until: this.time + 1.7, id: friend.data.id };
           }
           this.updateScrubMeter();
-          if (!this.film.remaining && !this.scrubCelebrated) {
+          if (!film.remaining && !this.scrubCelebrated) {
+            this.hooks.onJet(false);
             this.scrubCelebrated = true;
             this.shineSweep = 1;
             sparkleTank(this.save, this.activeTankId);
@@ -1838,11 +1872,16 @@ export class SanctuaryView {
       }
     };
 
-    window.addEventListener('pointerup', () => this.endGesture());
-    window.addEventListener('pointercancel', () => this.endGesture());
+    const release = (e: PointerEvent) => {
+      if (this.washPointer === undefined || e.pointerId === this.washPointer) this.endGesture();
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.endGesture(); });
     window.addEventListener('blur', () => this.endGesture());
 
     window.addEventListener('pointerdown', (e) => {
+      if (this.washPointer !== undefined) return;
       if (!this.active || !this.save || this.activeTankId === null) return;
       if ((e.target as HTMLElement).closest('#sanctuary-hud')) return;
       const pt = this.screenToTank(e.clientX, e.clientY);
@@ -1857,6 +1896,8 @@ export class SanctuaryView {
         return;
       }
       if (this.tool === 'scrub') {
+        this.washPointer = e.pointerId;
+        if (this.film?.remaining) this.hooks.onJet(true);
         this.pointer.px = x;
         this.pointer.py = y;
         wipe(x, y);

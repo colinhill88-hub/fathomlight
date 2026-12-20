@@ -102,6 +102,47 @@ export function zoneMix(x: number, y: number): ZoneMix {
 }
 
 export class SoundDirector {
+  private jet?: { source: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode };
+
+  /** One filtered noise voice per gesture. Dirt makes the spray rougher and brighter. */
+  glassJet(on: boolean, impact = 0): void {
+    const ctx = audio.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (!on) {
+      const jet = this.jet;
+      if (jet) {
+        jet.gain.gain.cancelScheduledValues(t);
+        jet.gain.gain.setTargetAtTime(0, t, .024);
+        jet.source.stop(t + .14);
+        this.jet = undefined;
+      }
+      return;
+    }
+    if (!audio.running) return;
+    if (!this.jet) {
+      const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+      source.buffer = audio.noise;
+      source.loop = true;
+      filter.type = 'bandpass';
+      filter.Q.value = .72;
+      gain.gain.value = 0;
+      source.connect(filter).connect(gain);
+      audio.route(gain, 'ui', .04);
+      source.start(t);
+      this.jet = { source, gain, filter };
+    }
+    const { gain, filter } = this.jet;
+    gain.gain.cancelScheduledValues(t);
+    filter.frequency.cancelScheduledValues(t);
+    gain.gain.setTargetAtTime(.026 + .048 * impact, t, .025);
+    filter.frequency.setTargetAtTime(1350 + 2100 * impact, t, .032);
+    if (impact) {
+      gain.gain.setTargetAtTime(.026, t + .06, .065);
+      filter.frequency.setTargetAtTime(1350, t + .06, .07);
+    }
+  }
+
   sanctuaryNote(kind: 'answer' | 'wash' | 'greet' | 'trust' | 'shine' | 'lagoon' | 'canopy', root = 523.25): void {
     if (!audio.running) return;
     const t = audio.now;
@@ -111,8 +152,7 @@ export class SoundDirector {
       return;
     }
     if (kind === 'wash') {
-      audio.hiss({ t, dur: 0.21, gain: 0.012, type: 'lowpass', freq: 1250 + root, to: 650 });
-      audio.tone({ t: t + 0.05, freq: root * jit(0.05), to: root * 1.3, dur: 0.06, gain: 0.006 });
+      audio.bell({ t, freq: root, gain: .018, decay: .46, ratio: 2.01, index: .10, send: .2 });
       return;
     }
     const melody = { greet: [1, 1.25], trust: [1, 1.25, 1.5, 2], shine: [1.5, 2, 2.5],

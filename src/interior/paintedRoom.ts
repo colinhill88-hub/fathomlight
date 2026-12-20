@@ -1,3 +1,4 @@
+import { bedsOf, machineData, strain } from '../game/factory';
 import type { SaveData } from '../game/state';
 import { Container, Rectangle, Sprite, Texture } from 'pixi.js';
 import { release, type RoomLayers } from './roomArt';
@@ -213,9 +214,27 @@ export class PaintedShells {
 
   hasSalvage(id: number): boolean { return this.salvage.has(id); }
 
+  private readonly racks: { id: number; plants: Sprite[] }[] = [];
   private readonly details: { sprite: Sprite; key: DetailKey }[] = [];
 
   showKeepsakes(save: SaveData, stage: number): void {
+    for (const { id, plants } of this.racks) {
+      const beds = bedsOf(machineData(save, id));
+      plants.forEach((sprite, i) => {
+        const bed = beds[i];
+        sprite.visible = !!bed;
+        if (!bed) return;
+        const t = sprite.texture;
+        const x = strain(bed.crop) * t.frame.width;
+        if (t.frame.x !== x) {
+          t.frame.x = x;
+          t.updateUvs();
+          t.update();
+        }
+        sprite.width = 44 + 72 * bed.progress;
+        sprite.height = 6 + 32 * bed.progress;
+      });
+    }
     for (const { sprite, key } of this.details) {
       sprite.visible = typeof key === 'number' ? stage === key
         : typeof key === 'object' ? save.craneQueue >= key.load
@@ -278,8 +297,20 @@ export class PaintedShells {
         if (key !== undefined) this.details.push({ sprite, key });
         sprites.push(sprite);
         this.view.addChild(sprite);
+        return sprite;
       };
-      if (kind === 'lab') {
+      if (kind === 'farm') {
+        // Replace only the glass inside the brass seals. Lower strip holds three strains.
+        const k = detail.height / 272;
+        const plants: Sprite[] = [];
+        for (const floor of [113, 177]) {
+          frame(0, 0, detail.width, 108 * k, 317, floor, 380, 43);
+          for (const cx of [192, 317, 442]) {
+            plants.push(frame(0, 110 * k, detail.width / 3, 162 * k, cx, floor - 2, 44, 6));
+          }
+        }
+        this.racks.push({ id, plants });
+      } else if (kind === 'lab') {
         // Replace the top shelf only. The roof rib separates kelp from the other jars.
         const k = detail.width / 624;
         frame(0, 0, 420 * k, detail.height, 123, 86, 73, 21);

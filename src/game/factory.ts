@@ -177,6 +177,61 @@ export const CUTTING_CAP = 3;
  * more farms) is built from it. Slower than fibre.
  */
 export const RESIN_SECONDS = 240;
+export type Crop = NonNullable<MachineData['grow']> | 'oxygen';
+export type Bed = { crop: Crop; progress: number };
+export function strain(c: Crop) {
+  return c === 'oxygen' ? 2 : c === 'resin' || c === 'bladder' ? 1 : 0;
+}
+export const OXYGEN_SECONDS = 45;
+
+// Keep the original plant and its fraction on the first visit, including unpowered farms.
+export function bedsOf(m: MachineData): (Bed | null)[] {
+  return m.beds ??= [{ crop: m.grow ?? 'fibre', progress: m.press }, null, null, null, null, null];
+}
+
+export function harvestBed(save: SaveData, m: MachineData, index: number): boolean {
+  const beds = bedsOf(m);
+  const bed = beds[index];
+  if (!bed || bed.progress < 1) return false;
+  const crop = bed.crop;
+  if (crop === 'oxygen') {
+    save.oxygenCulture = true;
+    beds[index] = null;
+  } else {
+    if (crop === 'fibre' || crop === 'resin') {
+      if ((m[crop] ?? 0) >= FARM_TRAY) return false;
+      m[crop] = (m[crop] ?? 0) + 1;
+    } else {
+      if ((save.cuttings[crop] ?? 0) >= CUTTING_CAP) return false;
+      save.cuttings[crop] = (save.cuttings[crop] ?? 0) + 1;
+    }
+    bed.progress = 0;
+  }
+  return true;
+}
+
+export function growBeds(save: SaveData, m: MachineData, seconds: number, belt: boolean): void {
+  const beds = bedsOf(m);
+  // Regular crops share lamp output. A full rack tops out at 1.5x the original farm.
+  let count = 0;
+  for (const b of beds) if (b && b.crop !== 'oxygen' && b.progress < 1) count++;
+  const share = seconds * (0.1 + 0.9 / Math.max(1, count));
+  let lead: Bed | undefined;
+  for (let i = 0; i < beds.length; i++) {
+    const b = beds[i];
+    if (!b) continue;
+    const c = b.crop;
+    const inc = c === 'oxygen' ? seconds / OXYGEN_SECONDS :
+      share / (c === 'fibre' ? FARM_SECONDS : c === 'resin' ? RESIN_SECONDS : CUTTING_SECONDS);
+    b.progress = Math.min(1, b.progress + inc);
+    if (belt && b.progress >= 1 && (c === 'fibre' || c === 'resin')) harvestBed(save, m, i);
+    if (c !== 'oxygen' && (!lead || c === 'fibre' && lead.crop !== 'fibre' || c === lead.crop && b.progress > lead.progress)) lead = b;
+  }
+  // Summary for older readouts and the procedural fallback.
+  m.grow = lead && lead.crop !== 'oxygen' ? lead.crop : undefined;
+  m.press = lead?.progress ?? 0;
+}
+
 /** After milestone 12: mash the Hatcheries' shared trough holds, per Hatchery. */
 export const NURSERY_TROUGH = 12;
 
@@ -513,30 +568,8 @@ export class Factory {
     for (const f of layout.pieces) {
       if (f.kind !== 'farm' || !on(f)) continue;
       const m = machineData(save, f.id);
-      const grow = m.grow ?? 'fibre';
-      const rate = whorlMult(save, f.id) * dt * pw(f);
-      if (grow === 'resin') {
-        if ((m.resin ?? 0) >= FARM_TRAY) continue;
-        m.press += rate / RESIN_SECONDS;
-        if (m.press >= 1) {
-          m.press = 0;
-          m.resin = (m.resin ?? 0) + 1;
-        }
-      } else if (grow === 'fibre') {
-        if (m.fibre >= FARM_TRAY) continue;
-        m.press += rate / FARM_SECONDS;
-        if (m.press >= 1) {
-          m.press = 0;
-          m.fibre++;
-        }
-      } else {
-        if ((save.cuttings[grow] ?? 0) >= CUTTING_CAP) continue;
-        m.press += rate / CUTTING_SECONDS;
-        if (m.press >= 1) {
-          m.press = 0;
-          save.cuttings[grow] = (save.cuttings[grow] ?? 0) + 1;
-        }
-      }
+      growBeds(save, m, whorlMult(save, f.id) * dt * pw(f),
+        save.lines.some(l => l.kind === 'belt' && l.from === f.id));
     }
 
     // ---- Auto feeders: press fibre into mash, pump it down feed pipes ----

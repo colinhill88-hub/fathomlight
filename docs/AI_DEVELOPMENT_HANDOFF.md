@@ -23,6 +23,7 @@ Use this page for navigation. Search for the symbol or file you need. Paths belo
 | What persists between devices? | `game/state.ts` functions `loadSave`, `importSave`, `restoreBackup` | `ui/menu.ts` method `openCode`. Transfers use a code or file. |
 | Why is a station idle? | `game/base.ts` class `BaseLayout` and `placementPower`, `game/factory.ts` | `ui/build.ts`, `ui/station.ts` |
 | What guides the way to the first dive light? | `game/nextstep.ts` derives one line (and a material checklist) after first care: Lab, sled recorder, storage, Plate press, conveyor, rack, Workshop, dark cave; no saved state beyond the `darkcave` tip | `main.ts` cue rendering and `takeRack`, `interior/baselevel.ts` press rack action |
+| What controls glass washing? | `scene/washMask.ts` tracks colony mass and swept strokes, `scene/glassFilm.ts` uploads pixels, `scene/glassSpray.ts` shows the jet | `scene/sanctuaryView.ts` handles gestures and curiosity, `audio/director.ts` owns the wash sound. Run `scripts/test-wash-mask.mjs`. |
 | What guides the first rescue? | `game/firstdive.ts` derives the cue from the save, including the live construction checklist (`rebuildCue`, `materialHint`, `powerCue`); collect reach lives in `game/reach.ts`, shared with `world/pickups.ts` | `main.ts` deposit and `#first-cue` rendering, `scene/sanctuaryView.ts` welcome, `game/creatures.ts` first meal |
 | What protects or rewards the first rescue? | `game/firstrescue.ts` (air-blackout jar protection, the free first cutting, `plantInSanctuary`) | `main.ts` `depositJar` and blackout, `scene/sanctuaryView.ts` Flora and resident card; `scripts/test-first-rescue.mjs` |
 | What does a base piece cost? | `game/base.ts` functions `pieceCost` (the only price, with the one-time Kestrel reconstruction discount), `buyPiece`, `releasePiece`, `refundOf` | `ui/build.ts` `place` and `removePiece`; `scripts/test-construction.mjs` |
@@ -40,3 +41,5 @@ Search by feature, decision or milestone. Older notes may describe superseded be
 - [Original design](../DESIGN.md) and [progression audit](phase-12-progression-audit.md) explain the original goals and route.
 
 - Collect prompts: `hud.setCollect(label, progress, tap, info)` in `src/ui/hud.ts`. Real prompts go to the desktop control helper (`hud.collectOffer`); info-only lines (`info` true) show in `#collect-label.info`, styled in `src/style.css` under `ctl-helper-on` (P13f).
+
+P20 greenhouse first pass alongside P19, pending Colin’s playtest. See docs/revival/HomeLoop.md. Run node scripts/test-greenhouse.mjs and node scripts/test-petrel.mjs for the new one-time life support requirement. No new animal output or inventory slot.

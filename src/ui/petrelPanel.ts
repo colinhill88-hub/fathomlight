@@ -1,5 +1,5 @@
 import type { BaseLayout } from '../game/base';
-import { keyHint, missingKey, mentorFor, partSeconds, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds } from '../game/petrel';
+import { needsCulture, keyHint, missingKey, mentorFor, partSeconds, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds } from '../game/petrel';
 import { MATERIALS, type MaterialId, type SaveData } from '../game/state';
 import { europaArtUrl } from '../art/europaArt';
 import { COIL_COST, goodName, HOME_RECIPES, type HomeGood, type HomeRecipeId } from '../game/europa';
@@ -140,6 +140,7 @@ export class PetrelPanel {
           <div class="pw-stage-head">
             <span class="pw-n">${i + 1}</span>
             <strong>${esc(s.name)}</strong>
+          ${s.id === "air" ? '<span class="pw-label">' + (needsCulture(save, s) ? "Grow oxygen culture at the Kelp farm" : "Oxygen culture secured") + "</span>" : ""}
             <span class="pw-parts">${state === 'done' ? 'Fitted' : `${parts}/${s.parts} ${esc(s.part)}`}</span>
           </div>
           ${

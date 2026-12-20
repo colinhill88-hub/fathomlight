@@ -311,9 +311,16 @@ export function petrelStatus(save: SaveData, layout: BaseLayout): PetrelStatus {
     const note = keyNote(save, stage);
     return { state: 'needs-key', stage, why: `Needs ${key}.${note ? ` ${note}` : ''}` };
   }
+  if (needsCulture(save, stage)) return { state: 'short', stage, why: 'Grow and harvest an oxygen culture at the Kelp farm console for life support.' };
   const short = shortOf(save, stage);
   if (short) return { state: 'short', stage, why: `Waiting for ${short === 'plate' ? 'hull plating' : short} in base storage.${(stage.recipe.plate ?? 0) > (save.stored.plate ?? 0) ? ` ${platingHow(true)}` : ''}` };
   return { state: 'running', stage, why: `Making ${stage.part}.` };
+}
+
+// A ship already assembling cartridges has a live starter in its loop.
+export function needsCulture(save: SaveData, stage: PetrelStage): boolean {
+  return stage.id === 'air' && !save.oxygenCulture && (petrelDone(save) < 2 ||
+    (petrelDone(save) === 2 && !save.petrel?.parts && !save.petrel?.progress));
 }
 
 export type PetrelEvent = { type: 'part'; stage: PetrelStage; parts: number } | { type: 'stage'; stage: PetrelStage; index: number };
@@ -323,7 +330,7 @@ export function tickPetrel(save: SaveData, layout: BaseLayout, dt: number): Petr
   const out: PetrelEvent[] = [];
   if (!save.sanctum?.contact) return out;
   const stage = currentStage(save);
-  if (!stage || !hasWorks(layout) || missingKey(save, stage) || shortOf(save, stage)) return out;
+  if (!stage || !hasWorks(layout) || missingKey(save, stage) || needsCulture(save, stage) || shortOf(save, stage)) return out;
   const rate = Math.max(0, ...layout.pieces.filter((p) => p.kind === 'works' && isDone(p)).map((p) => layout.powerRate(p.id)));
   const pd = petrelOf(save);
   pd.progress = Math.min(1, pd.progress + (dt * rate) / partSeconds(save, stage));

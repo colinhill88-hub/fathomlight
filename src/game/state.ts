@@ -337,6 +337,7 @@ export interface MachineData {
    * Milestone 9, the Kelp farm: what it grows ('fibre', 'resin' or a plant's id). Its fibre tray uses `fibre`,
    * its resin tray `resin` (after milestone 12), its progress `press`.
    */
+  beds?: ({ crop: 'fibre' | 'resin' | 'oxygen' | PlantId; progress: number } | null)[];
   grow?: 'fibre' | 'resin' | PlantId;
   resin?: number;
 }
@@ -481,6 +482,7 @@ export interface SaveData {
   /** After milestone 12: feed mash in the Hatcheries' shared trough (a feed pipe fills it, or a hand feed). */
   nurseryMash?: number;
   /** Milestone 9: plant cuttings grown in a Kelp farm, used instead of materials when planting. */
+  oxygenCulture?: boolean;
   cuttings: Partial<Record<PlantId, number>>;
   /** P10e: the first resident's free planting (src/game/firstrescue.ts). Missing: not awarded yet. */
   firstPlant?: PlantId | 'done';
@@ -720,6 +722,7 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
       wildCaught: d.wildCaught && typeof d.wildCaught === 'object' ? d.wildCaught : countWild(d),
       dormant: d.dormant && typeof d.dormant === 'object' ? d.dormant : {},
       nursery: Array.isArray(d.nursery) ? d.nursery : [],
+      oxygenCulture: d.oxygenCulture === true,
       cuttings: d.cuttings && typeof d.cuttings === 'object' ? d.cuttings : {},
       // P10e: an unknown value counts as already used, never as a second reward.
       firstPlant: d.firstPlant === undefined ? undefined : ['coral', 'kelp', 'grass', 'bladder', 'lumen'].includes(d.firstPlant) ? d.firstPlant : 'done',
