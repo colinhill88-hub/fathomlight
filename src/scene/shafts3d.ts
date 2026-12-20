@@ -1,6 +1,8 @@
 import { Geometry, Mesh, Shader, Texture, UniformGroup } from 'pixi.js';
 import { RT_VERTEX, GLSL_COMMON } from '../fx/shared';
 import { GLSL_SURFACE_MOTION, type SurfaceMotion } from '../fx/surfaceMotion';
+import { GLSL_EUROPA_SURFACE } from '../fx/europaLight';
+import { setSpans } from '../fx/lighting';
 import { WORLD_H, WORLD_SPAN, WORLD_X0 } from '../world/terrain';
 
 /**
@@ -17,7 +19,8 @@ import { WORLD_H, WORLD_SPAN, WORLD_X0 } from '../world/terrain';
  * scene. A small shader of its own for the same reason as sea3d.ts. `?water3d=off` turns it off.
  */
 
-const fragment = /* glsl */ `
+/** Earth's beams, or Europa's: fainter, cold and unchanging, and only under open water. */
+const buildFragment = (eu: boolean): string => /* glsl */ `
 precision highp float;
 
 in vec2 vUV;
@@ -32,16 +35,21 @@ uniform sampler2D uMask;
 uniform float uStrength;
 
 ${GLSL_COMMON}
-${GLSL_SURFACE_MOTION}
+${eu ? GLSL_EUROPA_SURFACE : GLSL_SURFACE_MOTION}
 
 void main() {
   finalColor = vec4(0.0);
   vec2 wp = uCam + vUV * uView;
   float d = wp.y;
   if (d < 2.0 || d > 1500.0 || uStrength <= 0.0) return;
-  float s = d - waterline(wp.x, uTime);
+  float s = d - ${eu ? '(openAt(wp.x) > 0.5 ? openWave(wp.x, uTime) : 0.0)' : 'waterline(wp.x, uTime)'};
   if (s < 0.0) return;
 
+  ${eu ? `
+  float sunX = 0.3;
+  float light = 1.0;
+  float overcast = 0.0;
+  ` : `
   // The sun, on water.ts's clock.
   float dayPhase = fract(uTime / 360.0 + 0.715);
   float sunAngle = (dayPhase - 0.25) * 6.2831853;
@@ -55,6 +63,7 @@ void main() {
   float sunVis = smoothstep(-0.18, 0.02, sunElev);
   float light = max(sunVis * mix(0.35, 1.0, dayAmt), moonVis * 0.25);
   if (light <= 0.01) return;
+  `}
 
   // Where the beams come from: above the surface, toward the sun (refraction keeps them steep).
   float cx = uCam.x + uView.x * 0.5;
@@ -75,8 +84,8 @@ void main() {
   float vis = texture(uMask, clamp((wp - uOrigin) / uWorld, 0.0, 1.0)).r;
   b *= vis;
 
-  vec3 tint = mix(vec3(0.42, 0.62, 0.82), vec3(0.78, 0.95, 0.90), dayAmt);
-  tint = mix(tint, vec3(1.0, 0.74, 0.48), duskAmt * 0.8);
+  ${eu ? 'vec3 tint = vec3(0.58, 0.82, 0.98);' : `vec3 tint = mix(vec3(0.42, 0.62, 0.82), vec3(0.78, 0.95, 0.90), dayAmt);
+  tint = mix(tint, vec3(1.0, 0.74, 0.48), duskAmt * 0.8);`}
   float k = uStrength * light * (1.0 - overcast * 0.65) * 0.42;
   finalColor = vec4(tint * b * k, 0.0);
 }
@@ -84,9 +93,9 @@ void main() {
 
 export class Shafts3D {
   readonly view: Mesh<Geometry, Shader>;
-  private readonly u: { uTime: number; uCam: Float32Array; uView: Float32Array; uStrength: number };
+  private readonly u: { uTime: number; uCam: Float32Array; uView: Float32Array; uStrength: number; uSpans?: Float32Array };
 
-  constructor(mask: Texture, surface: SurfaceMotion) {
+  constructor(mask: Texture, surface: SurfaceMotion, europa?: { w: number; h: number }) {
     const geometry = new Geometry({
       attributes: { aPosition: [0, 0, 1, 0, 1, 1, 0, 1] },
       indexBuffer: [0, 1, 2, 0, 2, 3],
@@ -95,25 +104,27 @@ export class Shafts3D {
       uTime: { value: 0, type: 'f32' },
       uCam: { value: new Float32Array([0, 0]), type: 'vec2<f32>' },
       uView: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
-      uWorld: { value: new Float32Array([WORLD_SPAN, WORLD_H]), type: 'vec2<f32>' },
-      uOrigin: { value: new Float32Array([WORLD_X0, 0]), type: 'vec2<f32>' },
+      uWorld: { value: new Float32Array(europa ? [europa.w, europa.h] : [WORLD_SPAN, WORLD_H]), type: 'vec2<f32>' },
+      uOrigin: { value: new Float32Array([europa ? 0 : WORLD_X0, 0]), type: 'vec2<f32>' },
       uStrength: { value: 1, type: 'f32' },
       uLivingWater: { value: 1, type: 'f32' },
       uImpacts: { value: surface.data, type: 'vec4<f32>', size: 4 },
+      ...(europa ? { uSpans: { value: new Float32Array(8), type: 'vec4<f32>' as const, size: 2 } } : {}),
     });
     this.u = uniforms.uniforms as Shafts3D['u'];
     this.view = new Mesh({
       geometry,
       shader: Shader.from({
-        gl: { vertex: RT_VERTEX, fragment, name: 'fathomlight-shafts3d' },
+        gl: { vertex: RT_VERTEX, fragment: buildFragment(!!europa), name: europa ? 'fathomlight-shafts3d-europa' : 'fathomlight-shafts3d' },
         resources: { shaftUniforms: uniforms, uMask: mask.source },
       }),
     });
   }
 
   /** The same camera as Water.update; strength 0 hides it (inside, or in caves). */
-  update(time: number, camX: number, camY: number, viewW: number, viewH: number, strength: number): void {
+  update(time: number, camX: number, camY: number, viewW: number, viewH: number, strength: number, spans?: [number, number][]): void {
     const u = this.u;
+    if (spans && u.uSpans) setSpans(u.uSpans, spans);
     u.uTime = time;
     u.uCam[0] = camX;
     u.uCam[1] = camY;

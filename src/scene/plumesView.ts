@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { EuropaArtKey } from '../art/europaArt';
+import type { Light } from '../fx/lighting';
 import { BEACON_AT } from '../game/europa';
 import { drawEel, drawSnail } from './ventLife';
 import { Creature3D } from '../actors/creature3d';
@@ -52,6 +53,8 @@ export class PlumesView {
   private readonly snails: { x: number; y: number; view: Container; c3?: Creature3D }[] = [];
   private readonly eels: { x: number; y: number; cx: number; cy: number; phase: number; g: Graphics; glow: Graphics; sprite: Sprite | null; c3?: Creature3D }[] = [];
   private lastT = -1;
+  /** The vents' heat and the beacon's lamp, for the shared lighting. */
+  readonly lights: Light[] = [];
 
   private readonly lightLayer: Container;
   /** The painted eels' glow sheets (added light), following them. */
@@ -125,9 +128,6 @@ export class PlumesView {
         g.ellipse(p.x, fy - 62, 18, 6).fill({ color: 0x120c0a });
         g.ellipse(p.x, fy - 62, 22, 8).stroke({ color: 0xd88a4a, width: 2, alpha: 0.6 });
       }
-      // The fissure's water line, open to the sky.
-      g.rect(p.x - p.half, 0, p.half * 2, 4).fill({ color: 0xbfe4f0, alpha: 0.5 });
-      g.rect(p.x - p.half, 4, p.half * 2, 26).fill({ color: 0x7fb4c8, alpha: 0.14 });
     }
   }
 
@@ -218,6 +218,7 @@ export class PlumesView {
   }
 
   update(t: number, play: number, save: SaveData): void {
+    this.lights.length = 0;
     const g = this.columns.clear();
     for (const [i, p] of PLUMES.entries()) {
       const k = plumeEruption(p, play);
@@ -228,6 +229,7 @@ export class PlumesView {
       const { water, spray, heat } = this.jets[i];
       heat.alpha = 0.15 + warn * 0.26 + (k >= 0 ? 0.24 : 0);
       heat.scale.set(1 + warn * 0.35);
+      this.lights.push({ x: p.x, y: fy - 10, radius: 520 + warn * 120, intensity: 0.75 + warn * 0.8 + (k >= 0 ? 0.7 : 0), color: [1, 0.66, 0.36], haze: 0.12 });
       water.visible = spray.visible = k >= 0;
       if (k >= 0) {
         const fade = Math.min(1, k * 6, (1 - k) * 4);
@@ -312,6 +314,7 @@ export class PlumesView {
       this.beacon.position.set(BEACON_AT.x, BEACON_AT.y - 30 + bob);
       this.beacon.rotation = Math.sin(t * 0.9) * 0.05;
       const on = Math.sin(t * 3) > -0.2;
+      this.lights.push({ x: BEACON_AT.x, y: BEACON_AT.y - 110 + bob, radius: 300, intensity: on ? 0.9 : 0.2, color: [1, 0.85, 0.56], haze: 0.15 });
       bg.circle(BEACON_AT.x, BEACON_AT.y - 110 + bob, on ? 60 : 30).fill({ color: 0xffd890, alpha: on ? 0.35 : 0.15 });
     }
   }

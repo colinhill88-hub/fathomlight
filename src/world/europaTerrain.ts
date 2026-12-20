@@ -153,6 +153,11 @@ export function setEuropaBroken(skylight: boolean, floes: string[], seals: strin
   broken = { skylight, floes: new Set(floes), seals: new Set(seals) };
 }
 
+/** Is this song seal still whole? */
+export const sealWhole = (id: string): boolean => !broken.seals.has(id);
+/** Changes whenever something is broken open (the light map is baked again then). */
+export const europaBrokenKey = (): string => `${broken.skylight ? 1 : 0}|${[...broken.floes].join()}|${[...broken.seals].join()}`;
+
 const smooth = (t: number) => {
   const u = Math.max(0, Math.min(1, t));
   return u * u * (3 - 2 * u);

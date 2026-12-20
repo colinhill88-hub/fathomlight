@@ -1,4 +1,5 @@
 import { AIR_POCKETS, FOREST, SANCTUM, TRENCH, TR_VENTS, WRECK_SHELF, groundY, inShape, raceAt, shapesField, sanctumShapes, smooth } from '../world/terrain';
+import { DEAD_VENTS, HEARTH, PLUMES, caveAir, floorY, habAir, inPassage, plumeEruption } from '../world/europaTerrain';
 
 export interface FlowSample { x: number; y: number; silt: number; energy: number }
 
@@ -12,6 +13,29 @@ const EDDY_LIFE = 1.85;
 const vents = TR_VENTS.map(({ x, h }) => ({ x, y: groundY(x) - h }));
 const choir = [...sanctumShapes()];
 
+/** Which world the water belongs to (null = Earth), with Europa's play clock for its plumes. */
+let europa: { play: number } | null = null;
+export function setWaterWorld(world: { play: number } | null): void { europa = world; }
+
+/** Europa's water: almost still, but for the passage's current and what rises off the vents and plumes. */
+function europaFlow(x: number, y: number, t: number, play: number, into: FlowSample): void {
+  let vx = Math.sin(x * 0.0031 + y * 0.0026 - t * 0.36) * 14 + Math.cos(y * 0.011 + t * 0.2) * 7 + 3;
+  let vy = Math.cos(x * 0.0052 - y * 0.0075 - t * 0.33) * 8;
+  if (inPassage(x)) vx -= 150;
+  if (x > 17900) for (const p of PLUMES) {
+    const off = Math.abs(x - p.x) / (p.half * 1.5);
+    if (off < 1 && y < floorY(p.x)) vy -= (1 - off * off) * (plumeEruption(p, play) >= 0 ? 420 : 42);
+  }
+  if (y > 3500 && x > 11300 && x < 13600) for (const v of [...DEAD_VENTS, HEARTH]) {
+    const off = Math.abs(x - v.x - Math.sin(y * 0.012 + t * 0.8) * 20) / 130;
+    if (off < 1) vy -= (1 - off) * 55;
+  }
+  into.x = vx;
+  into.y = vy;
+  into.silt = 0.1;
+  into.energy = 0.7;
+}
+
 export function ventLensAt(x: number, y: number): { x: number; y: number } | undefined {
   if (x < 29000 || x > 31000 || y < 3300 || y > 4500) return undefined;
   let closest: { x: number; y: number } | undefined;
@@ -24,6 +48,7 @@ export function ventLensAt(x: number, y: number): { x: number; y: number } | und
 }
 
 export function isWaterAir(x: number, y: number): boolean {
+  if (europa) return y < 0 || caveAir(x, y) || habAir(x, y);
   return y < 0 || (x > 15420 && x < 18700 && AIR_POCKETS.some((a) => y < a.waterY && inShape(a.shape, x, y)));
 }
 
@@ -65,6 +90,11 @@ export class WaterMotion {
 
   sample(x: number, y: number, into: FlowSample, ambientOnly = false): FlowSample {
     const t = this.time;
+    if (europa) {
+      europaFlow(x, y, t, europa.play, into);
+      if (!ambientOnly) this.addImpulses(x, y, into);
+      return into;
+    }
     const meadow = smooth((x - 6700) / 400) * (1 - smooth((x - 8170) / 550));
     const forest = smooth((x - FOREST.x0 + 500) / 870);
     const cave = smooth((x - 14500) / 900) * (1 - smooth((x - 18850) / 540));
@@ -95,9 +125,20 @@ export class WaterMotion {
       vx -= dy * 0.028 * ring;
       vy += dx * 0.028 * ring;
     }
-    const count = ambientOnly ? 0 : this.impulses.length;
-    for (let i = 0; i < count; i++) {
-      const p = this.impulses[i];
+    into.x = vx;
+    into.y = vy;
+    if (!ambientOnly) this.addImpulses(x, y, into);
+    into.silt = Math.min(1, (0.16 + meadow * 0.36 + cave * 0.31 + shelf * 0.53 - trench * 0.33) * (1 - choirWeight * 0.88));
+    into.energy = energy;
+    return into;
+  }
+
+  /** The eddies left by swimmers, added to the flow. */
+  private addImpulses(x: number, y: number, into: FlowSample): void {
+    const t = this.time;
+    let vx = into.x;
+    let vy = into.y;
+    for (const p of this.impulses) {
       const age = Math.max(0, t - p.time);
       const hasMomentum = p.spin !== undefined;
       const travel = hasMomentum ? (1 - Math.exp(-age * 1.5)) * 0.28 : age * 0.16;
@@ -114,8 +155,5 @@ export class WaterMotion {
     }
     into.x = vx;
     into.y = vy;
-    into.silt = Math.min(1, (0.16 + meadow * 0.36 + cave * 0.31 + shelf * 0.53 - trench * 0.33) * (1 - choirWeight * 0.88));
-    into.energy = energy;
-    return into;
   }
 }

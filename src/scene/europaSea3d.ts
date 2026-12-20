@@ -1,5 +1,7 @@
 import { Geometry, Mesh, Shader, UniformGroup } from 'pixi.js';
 import { RT_VERTEX, GLSL_COMMON } from '../fx/shared';
+import { GLSL_EUROPA_SURFACE } from '../fx/europaLight';
+import { setSpans } from '../fx/lighting';
 
 /**
  * Europa's open water in 3D (Colin, Dec 4, 2026: "europa water needs the same treatment as earth").
@@ -26,11 +28,11 @@ uniform float uTime;
 uniform vec2 uResolution;
 uniform vec2 uCam;
 uniform vec2 uView;
-uniform vec4 uSpans;
 uniform float uJupX;
 uniform float uPass;
 
 ${GLSL_COMMON}
+${GLSL_EUROPA_SURFACE}
 
 vec3 seaWave(vec2 p, float t, float fp, float ang, float len, float amp, float phase) {
   vec2 dir = vec2(sin(ang), cos(ang));
@@ -51,23 +53,14 @@ vec3 seaWaves(vec2 p, float t, float fp) {
     + seaWave(p, t, fp, 0.6, 11.0, 0.22, 6.8);
 }
 
-// The waterline: the same swell as the scene's meniscus line.
-float waterlineEu(float x, float t) {
-  return sin(x * 0.022 + t * 1.9) * 2.6 + sin(x * 0.056 - t * 2.8) * 1.1;
-}
-
-float inSpan(float x, vec2 s) {
-  return smoothstep(s.x - 4.0, s.x + 26.0, x) * (1.0 - smoothstep(s.y - 26.0, s.y + 4.0, x));
-}
-
 void main() {
   finalColor = vec4(0.0);
   vec2 wp = uCam + vUV * uView;
   float d = wp.y;
   if (d < -130.0 || d > 130.0) return;
-  float open = max(inSpan(wp.x, uSpans.xy), inSpan(wp.x, uSpans.zw));
+  float open = openAt(wp.x);
   if (open <= 0.0) return;
-  float wave = waterlineEu(wp.x, uTime);
+  float wave = openWave(wp.x, uTime);
   float s = d - wave;
   float edge = max(0.6, 0.85 * uView.y / uResolution.y);
   float above = 1.0 - smoothstep(-edge, edge, s);
@@ -163,7 +156,7 @@ export class EuropaSea3D {
     uJupX: number;
   };
 
-  constructor() {
+  constructor(impacts: Float32Array) {
     const geometry = new Geometry({
       attributes: { aPosition: [0, 0, 1, 0, 1, 1, 0, 1] },
       indexBuffer: [0, 1, 2, 0, 2, 3],
@@ -173,7 +166,9 @@ export class EuropaSea3D {
       uResolution: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
       uCam: { value: new Float32Array([0, 0]), type: 'vec2<f32>' },
       uView: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
-      uSpans: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
+      uSpans: { value: new Float32Array(8), type: 'vec4<f32>', size: 2 },
+      uLivingWater: { value: 1, type: 'f32' },
+      uImpacts: { value: impacts, type: 'vec4<f32>', size: 4 },
       uJupX: { value: 0, type: 'f32' },
     });
     const make = (pass: number) => Shader.from({
@@ -187,7 +182,7 @@ export class EuropaSea3D {
 
   /**
    * cam: the view's top-left in world units and its size; px: the drawing size in device pixels.
-   * spans: up to two open stretches [x0, x1] (none hides it); jupX: Jupiter's middle, world x.
+   * spans: up to four open stretches [x0, x1] (none hides it); jupX: Jupiter's middle, world x.
    */
   update(time: number, camX: number, camY: number, viewW: number, viewH: number, pxW: number, pxH: number, spans: [number, number][], jupX: number): void {
     const u = this.u;
@@ -198,12 +193,7 @@ export class EuropaSea3D {
     u.uView[1] = viewH;
     u.uResolution[0] = pxW;
     u.uResolution[1] = pxH;
-    const a = spans[0] ?? [0, 0];
-    const b = spans[1] ?? [0, 0];
-    u.uSpans[0] = a[0];
-    u.uSpans[1] = a[1];
-    u.uSpans[2] = b[0];
-    u.uSpans[3] = b[1];
+    setSpans(u.uSpans, spans);
     u.uJupX = jupX;
     // Nothing open in view: skip both passes.
     const on = spans.some(([x0, x1]) => x1 > camX - 40 && x0 < camX + viewW + 40) && camY < 140 && camY + viewH > -140;
