@@ -27,6 +27,8 @@ export const NOTE_COLOR = [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0];
  */
 export class CavernsView {
   private readonly deco = new Graphics();
+  /** Code-drawn crystal points and columns, hidden once the painted cave (art/europaGround.ts) is in. */
+  private readonly points = new Graphics();
   private readonly seals = new Container();
   private readonly crystals: { view: Container; glow: Sprite; flash: number }[] = [];
   private readonly bells: { x: number; y: number; home: number; phase: number; view: Container; body: Graphics | null; glow: Container; c3?: Creature3D }[] = [];
@@ -37,7 +39,7 @@ export class CavernsView {
   private art: Partial<Record<EuropaArtKey, Texture>> | undefined;
 
   constructor(objects: Container, light: Container) {
-    objects.addChild(this.deco, this.seals, this.gate);
+    objects.addChild(this.points, this.deco, this.seals, this.gate);
     light.addChild(this.gateGlow, this.memoryGlow);
     this.drawDeco();
     for (const c of CRYSTALS) {
@@ -79,9 +81,13 @@ export class CavernsView {
     return g;
   }
 
+  setPainted(on: boolean): void {
+    this.points.visible = !on;
+  }
+
   /** Crystal clusters along the roof and floor, the cliff's face, and frost in the throats. */
   private drawDeco(): void {
-    const g = this.deco;
+    let g = this.points;
     const rand = mulberry32(0xc4c4);
     for (let x = 14150; x < CAVERNS.x1 - 60; x += 40 + rand() * 70) {
       const tint = NOTE_COLOR[Math.floor(rand() * 4)];
@@ -107,6 +113,7 @@ export class CavernsView {
       if (Math.abs(k) === 3) g.rect(x - 9, top, 18, bot - top).fill({ color: 0xbfe0ee, alpha: 0.35 });
     }
     // The air dome's surface, a silver line under the vault.
+    g = this.deco;
     for (let x = CAVE_AIR.x - CAVE_AIR.half; x < CAVE_AIR.x + CAVE_AIR.half; x += 8) g.moveTo(x, ceilY(x) + 70).lineTo(x + 8, ceilY(x + 8) + 70);
     g.stroke({ color: 0xdff4ff, width: 2, alpha: 0.55 });
   }

@@ -17,6 +17,7 @@ import { Base3D } from './base3d';
 import { baseLayout } from '../world/baseMesh';
 import { ABYSS, BRINE_POOLS, CAVERNS, PLUME_FIELD, ceilY, DEAD_VENTS, EUROPA_W, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, OPEN, PASSAGE, SKYLIGHT } from '../world/europaTerrain';
 import { destroyTree } from './destroyTree';
+import { createEuropaGround, EuropaGround } from '../art/europaGround';
 
 /**
  * Beyond Earth (Nov 27, 2026): Europa's first biome, "Under the ice", drawn in code.
@@ -67,6 +68,13 @@ function europaLayer3d(layer: 'scenery3d' | 'terrain3d'): boolean {
   const q = new URLSearchParams(location.search);
   const on = (v: string | null) => v === 'on' || v === '1';
   return on(q.get('scenery3d')) || (layer === 'terrain3d' && on(q.get('terrain3d')));
+}
+
+/** Painted ice ceiling and seabed for biome 1; ?art=procedural, ?terrain=procedural and the 3D terrain keep the code-drawn look. */
+function icePaintEnabled(): boolean {
+  if (typeof location === 'undefined') return false;
+  const q = new URLSearchParams(location.search);
+  return q.get('art') !== 'procedural' && (q.get('terrain') ?? 'painted') === 'painted' && !europaLayer3d('terrain3d');
 }
 
 let beamTex: Texture | null = null;
@@ -464,6 +472,7 @@ export class EuropaScene {
   private kd1Away = false;
   private kd1Pos = { x: LANDER.x + 110, y: 280, facing: 1 };
   private fgRidge: TilingSprite | null = null;
+  private ridgeSunk = 0;
   private modSig = '';
   private brokenSig = '';
   private brokenFloes = new Set<string>();
@@ -502,6 +511,11 @@ export class EuropaScene {
    * brine pools stay 2D, drawn over it.
    */
   private readonly terrain3d = europaLayer3d('terrain3d') ? Terrain3D.create(EUROPA_TERRAIN3D) : null;
+  private readonly iceGround = new EuropaGround(
+    icePaintEnabled(),
+    typeof location === 'undefined' || new URLSearchParams(location.search).get('render') !== 'original',
+    () => this.drawTerrain(),
+  );
   /**
    * The base in 3D (base3d.ts; Colin, Dec 5, 2026): the hab, the rooms and corridors, their collars
    * and anchors, from one model shared with the inside. Retired in P10i: null unless ?base3d=on, so
@@ -532,6 +546,7 @@ export class EuropaScene {
   private caverns!: CavernsView;
   private skyArt: Sprite | null = null;
   private blackSpecks: TilingSprite | null = null;
+  private blackShape: number[] = [];
   private readonly ventSprites = new Container();
   private readonly kinSprites: Sprite[] = [];
   private readonly gateSprites: Sprite[] = [];
@@ -816,6 +831,17 @@ export class EuropaScene {
     return this.view.visible;
   }
 
+  /** Kestrel has flown home: free the painted ground until the next visit. */
+  leave(): void {
+    this.iceGround.release();
+  }
+
+  /** Frees the painted ice ground (its textures and meshes). */
+  dispose(): void {
+    this.iceGround.destroy();
+    for (const c of this.terrain.removeChildren()) destroyTree(c);
+  }
+
   /** Colin's painted art has loaded: swap it in wherever there is a picture (code art stays for the rest). */
   applyArt(art: EuropaArt): void {
     if (this.art) return;
@@ -869,6 +895,9 @@ export class EuropaScene {
       this.blackSpecks.blendMode = 'add';
       this.blackSpecks.alpha = 0.6;
       this.world.addChildAt(this.blackSpecks, this.world.getChildIndex(this.blackWater) + 1);
+      const clip = new Graphics().poly(this.blackShape).fill(0xffffff);
+      this.world.addChild(clip);
+      this.blackSpecks.mask = clip;
     }
     // The hab: the painting replaces the drawn capsule; its porthole lights move onto the painted portholes.
     if (T.hab && this.habG) {
@@ -910,7 +939,8 @@ export class EuropaScene {
         width: 2400,
         height: 260,
       });
-      ridge.alpha = 0.78;
+      ridge.alpha = 0.85;
+      ridge.tint = 0x66788c; // set back into the murk, so the seabed in front stays the brighter edge
       this.fgRidge = ridge;
       this.zoneBack.addChild(ridge);
     }
@@ -1342,13 +1372,19 @@ export class EuropaScene {
     }
 
     if (this.fgRidge) {
-      const rh = Math.round(screen.h * 0.36);
+      // It stands behind the seabed: it sinks out of view as the camera leaves the floor, and is hidden in the passage.
+      const rh = Math.round(screen.h * 0.22);
       const sc = rh / Math.max(1, this.fgRidge.texture.height);
+      const sunk = Math.max(0, (floorY(Math.max(0, Math.min(EUROPA_W, camCX))) - camCY) * 0.52 * z - screen.h * 0.5);
+      this.ridgeSunk += (sunk - this.ridgeSunk) * Math.min(1, dt * 4);
+      this.fgRidge.visible = this.ridgeSunk < rh && (camCX < PASSAGE.x0 || camCX > PASSAGE.x1);
       this.fgRidge.width = screen.w + 4;
-      this.fgRidge.height = rh;
+      this.fgRidge.height = rh - 2 * sc;
       this.fgRidge.tileScale.set(sc);
       this.fgRidge.tilePosition.x = -camCX * 0.52 * z;
-      this.fgRidge.position.set(-2, screen.h - rh + 2);
+      // (Skip the texture's clear top rows: sampled there, the tile's dark foot would wrap in as a line.)
+      this.fgRidge.tilePosition.y = -2 * sc;
+      this.fgRidge.position.set(-2, screen.h - rh + 2 * sc + 2 + this.ridgeSunk);
     }
     const fz = z * 1.24;
     this.euNearFg.scale.set(fz);
@@ -1581,6 +1617,9 @@ export class EuropaScene {
     for (const c of g.removeChildren()) c.destroy();
     const rand = mulberry32(0xe0e0b);
     const STEP = 16;
+    // Painted ground (art/europaGround.ts), once its textures are in; otherwise the code-drawn look.
+    const P = this.terrain3d ? null : this.iceGround.textures;
+    this.caverns?.setPainted(!!P);
     // The ice ceiling, in runs (it is open to the sky over the floe field and any broken skylight).
     const iceFill = new FillGradient({
       type: 'linear',
@@ -1594,16 +1633,18 @@ export class EuropaScene {
       textureSpace: 'local',
     });
     const at = (x: number) => ceilY(Math.max(0, Math.min(EUROPA_W, x)));
+    // The ice's top: kilometres up, except over the plume fields (biome 5), where the ice is thin
+    // and its snowy top lies just above the water, under the open sky.
+    const top = (px: number) => (px > PLUME_FIELD.x0 - 60 ? -70 + Math.sin(px * 0.013) * 8 : -3000);
     let run: number[] = [];
     const flush = (_x: number) => {
       // (In 3D the mesh is the ice: its face, its top and its snow.)
       if (run.length >= 4 && !this.terrain3d) {
-        // The ice's top: kilometres up, except over the plume fields (biome 5), where the ice is thin
-        // and its snowy top lies just above the water, under the open sky.
-        const top = (px: number) => (px > PLUME_FIELD.x0 - 60 ? -70 + Math.sin(px * 0.013) * 8 : -3000);
         const topEdge: number[] = [];
         for (let i = run.length - 2; i >= 0; i -= 2) topEdge.push(run[i], top(run[i]));
-        g.poly([...run, ...topEdge]).fill(this.art ? { color: 0x081521 } : iceFill);
+        // Painted: the flat ice only carries on above the painted ice, so it never shows between the icicles.
+        const under = P ? run.map((v, i) => (i % 2 ? Math.max(v - 200, top(run[i - 1])) : v)) : run;
+        g.poly([...under, ...topEdge]).fill(this.art ? { color: 0x081521 } : iceFill);
         if (run[run.length - 2] > PLUME_FIELD.x0 - 60) {
           // Snow on the thin ice, and its lit edge.
           const snow: number[] = [];
@@ -1614,15 +1655,17 @@ export class EuropaScene {
         const edge = () => {
           for (let i = 2; i < run.length; i += 2) g.moveTo(run[i - 2], run[i - 1]).lineTo(run[i], run[i + 1]);
         };
-        if (this.art) {
-          // A soft lit lip, whatever height the roof is at.
-          for (const [wd, al] of [[90, 0.12], [44, 0.2], [16, 0.3]] as const) {
-            edge();
-            g.stroke({ color: ICE_DEEP, width: wd, alpha: al, alignment: 1 });
+        if (!P) {
+          if (this.art) {
+            // A soft lit lip, whatever height the roof is at.
+            for (const [wd, al] of [[90, 0.12], [44, 0.2], [16, 0.3]] as const) {
+              edge();
+              g.stroke({ color: ICE_DEEP, width: wd, alpha: al, alignment: 1 });
+            }
           }
+          edge();
+          g.stroke({ color: ICE_HI, width: 3, alpha: 0.35 });
         }
-        edge();
-        g.stroke({ color: ICE_HI, width: 3, alpha: 0.35 });
       }
       run = [];
     };
@@ -1632,6 +1675,10 @@ export class EuropaScene {
       else run.push(x, c);
     }
     flush(EUROPA_W + 600);
+    // Painted ice mass and icicle edge along the roof, clean gaps where it is open to the sky.
+    const inX = (x: number) => Math.max(0, Math.min(EUROPA_W, x));
+    const ground = P ? createEuropaGround(P, (x) => floorY(inX(x)), at, top, OPEN, ABYSS.floor + 1500) : [];
+    for (const m of ground) if (m.label.includes('Roof')) g.addChild(m);
     for (let i = 0; i < 70; i++) {
       const x = rand() * ICE_WALL_X;
       const y = ceilY(x);
@@ -1639,13 +1686,27 @@ export class EuropaScene {
       // (The same draws either way, so the icicles below land in the same places.)
       const x2 = x + (rand() - 0.5) * 40;
       const y2 = y - 40 - rand() * 80;
-      if (!this.terrain3d) g.moveTo(x, y - 4).lineTo(x2, y2).stroke({ color: ICE_HI, width: 1, alpha: 0.18 });
+      if (!this.terrain3d && !P) g.moveTo(x, y - 4).lineTo(x2, y2).stroke({ color: ICE_HI, width: 1, alpha: 0.18 });
     }
     // The thin patch over biome 1 (lighter, cracked) until the crest breaks it; then a shaft up to the sky.
+    // (Painted: its own layer over the painted ice, a little brighter so it still reads as thin.)
     if (ceilY(SKYLIGHT.x) !== OPEN) {
       const y = ceilY(SKYLIGHT.x);
-      g.rect(SKYLIGHT.x - SKYLIGHT.half, y - 60, SKYLIGHT.half * 2, 60).fill({ color: ICE_HI, alpha: 0.28 });
-      for (let k = -2; k <= 2; k++) g.moveTo(SKYLIGHT.x + k * 24, y).lineTo(SKYLIGHT.x + k * 30 + 10, y - 50).stroke({ color: 0xffffff, width: 1.2, alpha: 0.4 });
+      const pg = P ? new Graphics() : g;
+      if (P) {
+        // Daylight soaking through the thin ice, with no hard edge.
+        for (const [w, h, al] of [[SKYLIGHT.half * 3, 150, 0.4], [SKYLIGHT.half * 1.8, 96, 0.5]] as const) {
+          const sp = new Sprite(softGlow());
+          sp.anchor.set(0.5);
+          sp.tint = ICE_HI;
+          sp.alpha = al;
+          sp.scale.set(w / 128, h / 128);
+          sp.position.set(SKYLIGHT.x, y - 26);
+          g.addChild(sp);
+        }
+        g.addChild(pg);
+      } else pg.rect(SKYLIGHT.x - SKYLIGHT.half, y - 60, SKYLIGHT.half * 2, 60).fill({ color: ICE_HI, alpha: 0.28 });
+      for (let k = -2; k <= 2; k++) pg.moveTo(SKYLIGHT.x + k * 24, y).lineTo(SKYLIGHT.x + k * 30 + 10, y - 50).stroke({ color: 0xffffff, width: 1.2, alpha: 0.4 });
     } else this.waterLine(g, SKYLIGHT.x - SKYLIGHT.half, SKYLIGHT.x + SKYLIGHT.half);
     // Icicles under the shelf (decoration only: they never snag the diver). Long and thick in the icicle forest.
     for (let x = 140; x < ICE_WALL_X - 60; x += 18 + rand() * 30) {
@@ -1655,6 +1716,7 @@ export class EuropaScene {
       if (y === OPEN) continue;
       const len = 14 + rand() * 40 + forest * (60 + rand() * 120);
       const w = 4 + rand() * 6 + forest * 6;
+      if (P) continue;
       g.poly([x - w, y, x + w, y, x + w * 0.15, y + len]).fill({ color: ICE, alpha: 0.95 });
       g.poly([x - w * 0.6, y, x - w * 0.1, y, x, y + len * 0.8]).fill({ color: ICE_HI, alpha: 0.35 });
     }
@@ -1709,8 +1771,8 @@ export class EuropaScene {
     const floorPts: number[] = [-600, ABYSS.floor + 1500];
     for (let x = -600; x <= EUROPA_W + 600; x += STEP) floorPts.push(x, floorY(Math.max(0, Math.min(EUROPA_W, x))));
     floorPts.push(EUROPA_W + 600, ABYSS.floor + 1500);
-    if (this.terrain3d) {
-      // The 3D seabed is the rock and its rime.
+    if (this.terrain3d || P) {
+      // The 3D seabed is the rock and its rime; the painted one is drawn below.
     } else if (A?.seabed_tile) {
       g.poly(floorPts).fill(SILT);
       const mask = new Graphics().poly(floorPts).fill(0xffffff);
@@ -1724,20 +1786,15 @@ export class EuropaScene {
       strata.mask = mask;
       g.addChild(mask, strata);
       // Natural snowy-blue rime frost rim hugging ONLY the top seabed contour (skipping near-vertical cliff drops!).
-      for (let x = 0; x < EUROPA_W; x += STEP) {
-        const y0 = floorY(x);
-        const y1 = floorY(x + STEP);
-        if (Math.abs(y1 - y0) > 24) continue;
-        g.moveTo(x, y0 + 2).lineTo(x + STEP, y1 + 2);
+      for (const [wd, al, color] of [[10, 0.52, 0x6c96b0], [4, 0.62, 0xbce0f2]] as const) {
+        const dy = wd > 5 ? 2 : 0;
+        for (let x = 0; x < EUROPA_W; x += STEP) {
+          const y0 = floorY(x);
+          const y1 = floorY(x + STEP);
+          if (Math.abs(y1 - y0) <= 24) g.moveTo(x, y0 + dy).lineTo(x + STEP, y1 + dy);
+        }
+        g.stroke({ color, width: wd, alpha: al, cap: 'round' });
       }
-      g.stroke({ color: 0x6c96b0, width: 10, alpha: 0.52, cap: 'round' });
-      for (let x = 0; x < EUROPA_W; x += STEP) {
-        const y0 = floorY(x);
-        const y1 = floorY(x + STEP);
-        if (Math.abs(y1 - y0) > 24) continue;
-        g.moveTo(x, y0).lineTo(x + STEP, y1);
-      }
-      g.stroke({ color: 0xbce0f2, width: 4, alpha: 0.62, cap: 'round' });
     } else {
       g.poly(floorPts).fill(SILT);
       for (let x = 0; x < EUROPA_W; x += STEP) g.moveTo(x, floorY(x)).lineTo(x + STEP, floorY(x + STEP));
@@ -1747,6 +1804,8 @@ export class EuropaScene {
         g.ellipse(x, floorY(x) + 6 + rand() * 30, 3 + rand() * 7, 2 + rand() * 3).fill({ color: SILT_HI, alpha: 0.5 });
       }
     }
+    for (const m of ground) if (!m.label.includes('Roof')) g.addChild(m);
+    const bg = P ? g.addChild(new Graphics()) : g;
     // The far shore of the floe field: ice rising out of the water.
     // Brine pools: a flat, glassy surface lying in the hollow.
     for (const p of BRINE_POOLS) {
@@ -1764,9 +1823,9 @@ export class EuropaScene {
         continue;
       }
       const poly = [pts[0], top, ...pts, pts[pts.length - 2], top];
-      g.poly(poly).fill({ color: BRINE, alpha: 0.92 });
-      g.moveTo(pts[0], top).lineTo(pts[pts.length - 2], top).stroke({ color: GLOW_TEAL, width: 2, alpha: 0.5 });
-      for (const side of [-1, 1]) g.ellipse(p.x + side * (p.w / 2 + 20), floorY(p.x + side * (p.w / 2 + 20)) - 2, 46, 8).fill({ color: 0xd8e4e4, alpha: 0.45 });
+      bg.poly(poly).fill({ color: BRINE, alpha: 0.92 });
+      bg.moveTo(pts[0], top).lineTo(pts[pts.length - 2], top).stroke({ color: GLOW_TEAL, width: 2, alpha: 0.5 });
+      for (const side of [-1, 1]) bg.ellipse(p.x + side * (p.w / 2 + 20), floorY(p.x + side * (p.w / 2 + 20)) - 2, 46, 8).fill({ color: 0xd8e4e4, alpha: 0.45 });
     }
   }
 
@@ -1778,8 +1837,22 @@ export class EuropaScene {
     this.surfaceGlow.addChild(warm);
     const b = this.blackWater;
     // Silky-smooth vertical gradients tucked behind the abyss cliffs (zero horizontal OR vertical edge lines!).
-    const bx = ABYSS.x0 - 120;
-    const bw = ABYSS.x1 - ABYSS.x0 + 240;
+    // (Its sides follow the cliffs, so the rock beside it keeps its own light.)
+    const wall = (y: number, side: 1 | -1) => {
+      let x: number = side > 0 ? ABYSS.x0 : ABYSS.x1;
+      while (floorY(x) < y && x > ABYSS.x0 - 1 && x < ABYSS.x1 + 1) x += side * 2;
+      return x - side * 4;
+    };
+    const band = (y0: number, y1: number) => {
+      const w: number[] = [];
+      const e: number[] = [];
+      for (let k = 0; k <= 20; k++) {
+        const y = y0 + ((y1 - y0) * k) / 20;
+        w.push(wall(y, 1), y);
+        e.unshift(wall(y, -1), y);
+      }
+      return [...w, ...e];
+    };
     const topFade = new FillGradient({
       type: 'linear',
       start: { x: 0, y: 0 },
@@ -1798,9 +1871,10 @@ export class EuropaScene {
         { offset: 1, color: 'rgba(0, 0, 0, 0)' },
       ],
     });
-    b.rect(bx, ABYSS.blackTop - 220, bw, 260).fill(topFade);
-    b.rect(bx, ABYSS.blackTop + 40, bw, ABYSS.blackBottom - ABYSS.blackTop + 120).fill({ color: 0x000000 });
-    b.rect(bx, ABYSS.blackBottom + 160, bw, 240).fill(botFade);
+    b.poly(band(ABYSS.blackTop - 220, ABYSS.blackTop + 40)).fill(topFade);
+    b.poly(band(ABYSS.blackTop + 40, ABYSS.blackBottom + 160)).fill({ color: 0x000000 });
+    b.poly(band(ABYSS.blackBottom + 160, ABYSS.blackBottom + 400)).fill(botFade);
+    this.blackShape = band(ABYSS.blackTop - 100, ABYSS.blackBottom + 100);
   }
 
   /** The vents: cold grey chimneys, or rekindled ones glowing amber; the hearth always faintly warm. */
@@ -2077,6 +2151,7 @@ export class EuropaScene {
   ): void {
     this.time += dt;
     const t = this.time;
+    if (this.view.visible) this.iceGround.update(dt);
     const e0 = save.europa;
     const bsig = `${e0?.skylight ? 1 : 0}|${(e0?.brokenFloes ?? []).join(',')}`;
     if (bsig !== this.brokenSig) {
