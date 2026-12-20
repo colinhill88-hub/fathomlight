@@ -1,6 +1,7 @@
 import { GLSL_SURFACE_MOTION, type SurfaceMotion } from './surfaceMotion';
 import { Geometry, Mesh, Shader, Texture } from 'pixi.js';
 import { RT_VERTEX, GLSL_COMMON, GLSL_DETAIL } from './shared';
+import { GLSL_EUROPA_LIGHT, GLSL_EUROPA_SURFACE } from './europaLight';
 import { AIR_POCKETS, WORLD_H, WORLD_SPAN, WORLD_X0 } from '../world/terrain';
 
 /**
@@ -24,7 +25,8 @@ export const MAX_LIGHTS = 32;
 export const MAX_CONTACTS = 12;
 export const MAX_WAKES = 4;
 
-const fragment = /* glsl */ `
+/** Earth's shader, or Europa's: the same light and water, over each world's own surface, colours and sky. */
+const buildFragment = (eu: boolean): string => /* glsl */ `
 precision highp float;
 
 in vec2 vUV;
@@ -52,7 +54,7 @@ uniform vec4 uFlags;
 
 ${GLSL_COMMON}
 ${GLSL_DETAIL}
-${GLSL_SURFACE_MOTION}
+${eu ? GLSL_EUROPA_SURFACE + GLSL_EUROPA_LIGHT : GLSL_SURFACE_MOTION}
 
 uniform vec4 uWaterLocal[${MAX_WAKES}];
 uniform vec4 uHeroPos; // x, y, clarityRadius, enabled (keeps Kestrel razor-sharp while water refracts around him)
@@ -60,7 +62,7 @@ uniform vec2 uWaterFlow;
 uniform vec2 uSwimAxis;
 
 bool inDryPocket(vec2 wp) {
-  ${AIR_POCKETS.map(({ shape: s, waterY }) => `
+  ${eu ? '' : AIR_POCKETS.map(({ shape: s, waterY }) => `
   if (wp.y < ${waterY.toFixed(1)} && length((wp - vec2(${s.x.toFixed(1)}, ${s.y.toFixed(1)})) / vec2(${s.rx.toFixed(1)}, ${s.ry.toFixed(1)})) < 0.97) return true;`).join('')}
   return false;
 }
@@ -125,6 +127,7 @@ float lampReach(vec2 from, vec2 lightPos) {
     // "Open" is read from the same soft density, so a gap narrower than the blur (the hull-to-dish seam) cannot
     // flip the test on and off between neighbouring pixels. The density's low end is lifted so thin steel
     // (struts, dish rim) still blocks rather than leaking.
+    ${eu ? 'm.b *= 1.0 - smoothstep(15.0, 115.0, -p.y); // the light map starts at the surface: open sky above it' : ''}
     thick += free * smoothstep(0.06, 0.62, m.b) * seg;
     free = max(free, 1.0 - smoothstep(0.05, 0.35, m.b));
   }
@@ -144,13 +147,13 @@ void main() {
   float wave = d > 65.0 ? 0.0 : waterline(wp.x, uTime);
   float surfaceDistance = d - wave;
   float edge = mix(1.0, max(0.25, 0.9 * uView.y * uDetail.y), uDetail.z);
-  float air = 1.0 - smoothstep(-edge, edge, surfaceDistance);
-  bool dry = uLivingWater > 0.5 && wp.x > 15420.0 && wp.x < 17440.0 && inDryPocket(wp);
+  float air = ${eu ? 'd < -75.0 ? 1.0 : ' : ''}1.0 - smoothstep(-edge, edge, surfaceDistance);
+  bool dry = ${eu ? 'false' : 'uLivingWater > 0.5 && wp.x > 15420.0 && wp.x < 17440.0 && inDryPocket(wp)'};
 
   // AAA Underwater optical refraction: living multi-frequency liquid shimmer strongest near
   // the sunlit wave zone, settling to a crisp slow current warp at depth, plus dynamic
   // slipstream refraction right behind Kestrel and KS-1.
-  float surfEnergy = exp(-max(d, 0.0) / 280.0);
+  float surfEnergy = exp(-max(d, 0.0) / 280.0)${eu ? ' * openAt(wp.x)' : ''};
   vec2 wob = vec2(
     sin(wp.y * 0.042 + uTime * 1.75) + 0.55 * sin(wp.x * 0.028 - uTime * 1.25),
     cos(wp.x * 0.036 + uTime * 1.45) + 0.55 * sin(wp.y * 0.025 + uTime * 1.05)
@@ -266,7 +269,7 @@ void main() {
   vec3 outRgb = vec3(0.0);
   if (c.a > 0.003) {
     float vis = texture(uMask, clamp((wp - uOrigin) / uWorld, 0.0, 1.0)).r;
-    vec3 sunCol = absorb(d);
+    vec3 sunCol = ${eu ? 'euSun' : 'absorb'}(d);
     float shade = 1.0;
     for (int k = 0; k < ${MAX_CONTACTS}; k++) {
       if (float(k) >= uContactCount) break;
@@ -278,7 +281,10 @@ void main() {
     vec3 Ls = normalize(vec3(0.12, -0.85, 0.55));
     float sunShape = mix(1.0, clamp(dot(nrm, Ls) / Ls.z, 0.25, 1.7), uShadowCfg.z * 0.7);
     vec3 sun = sunCol * vis * shade * 1.04 * sunShape;
-    vec3 ambient = sunCol * 0.2 + vec3(0.012, 0.028, 0.04);
+    ${eu
+    // Under the ice almost everything is seen by the water's own dim light: a little stronger from above, so shapes still read.
+    ? 'vec3 ambient = mix(uAmbient.rgb, vec3(0.86, 0.88, 0.9), air) * mix(1.0, shade, 0.7) * (1.0 - nrm.y * 0.45 * uShadowCfg.z);'
+    : 'vec3 ambient = sunCol * 0.2 + vec3(0.012, 0.028, 0.04);'}
 
     // Caustics, strongest in the shallows.
     float cK = uFlags.z * vis * shade * exp(-max(d, 0.0) / 430.0) * (1.0 - air);
@@ -304,13 +310,13 @@ void main() {
 
     // Depth fog pulls distant-looking colour towards the water. Our own
     // lights cut through it.
-    float fog = (0.12 + 0.3 * smoothstep(300.0, 1150.0, d)) * (1.0 - clamp(dot(lit, vec3(0.33)), 0.0, 0.85));
-    col = mix(col, waterColor(d) * mix(0.45, 1.0, vis) * c.a, fog * (1.0 - air * 0.8));
+    float fog = ${eu ? 'uFog.a' : '(0.12 + 0.3 * smoothstep(300.0, 1150.0, d))'} * (1.0 - clamp(dot(lit, vec3(0.33)), 0.0, 0.85));
+    col = mix(col, ${eu ? 'uFog.rgb' : 'waterColor(d) * mix(0.45, 1.0, vis)'} * c.a, fog * (1.0 - air * 0.8));
     outRgb = col;
   }
 
   // Light scattered by the water itself (visible beams), added on top.
-  float dark = 1.0 - 0.75 * clamp(dot(absorb(d), vec3(0.33)), 0.0, 1.0);
+  float dark = ${eu ? '0.42' : '1.0 - 0.75 * clamp(dot(absorb(d), vec3(0.33)), 0.0, 1.0)'};
   if (uLivingWater > 0.5 && !dry && d > 15.0 && max(haze.r, max(haze.g, haze.b)) > 0.005) {
     float drift = sin(wp.x * 0.018 + wp.y * 0.038 + uTime * 0.68);
     haze *= 0.95 + 0.105 * drift;
@@ -343,6 +349,12 @@ export interface Light {
   shadow?: boolean;
 }
 
+/** Europa's open stretches, packed for the shaders (unused slots are empty). */
+export function setSpans(into: Float32Array, spans: [number, number][]): void {
+  into.fill(0);
+  spans.slice(0, 4).forEach(([a, b], i) => into.set([a, b], i * 2));
+}
+
 export class Lighting {
   readonly view: Mesh<Geometry, Shader>;
   private readonly u: {
@@ -367,6 +379,9 @@ export class Lighting {
     uHeroPos: Float32Array;
     uSwimAxis: Float32Array;
     uWaterFlow: Float32Array;
+    uAmbient: Float32Array;
+    uFog: Float32Array;
+    uSpans: Float32Array;
   };
   private readonly shader: Shader;
   setWaterLocal(x: number, y: number, strength: number, radius: number, slot = 0): void {
@@ -395,24 +410,31 @@ export class Lighting {
     this.u.uWaterFlow[1] = y;
   }
 
+  /** Europa only: the area's own dim light, its haze, and the stretches of open water in view. */
+  setEuropa(look: { ambient: number[]; fog: number[] }, spans: [number, number][]): void {
+    this.u.uAmbient.set(look.ambient);
+    this.u.uFog.set(look.fog);
+    setSpans(this.u.uSpans, spans);
+  }
+
   /** How many lights the last update sent to the shader. */
   lightCount = 0;
 
-  constructor(scene: Texture, mask: Texture, surface?: SurfaceMotion) {
+  constructor(scene: Texture, mask: Texture, surface?: SurfaceMotion, europa?: { w: number; h: number }) {
     const geometry = new Geometry({
       attributes: { aPosition: [0, 0, 1, 0, 1, 1, 0, 1] },
       indexBuffer: [0, 1, 2, 0, 2, 3],
     });
     this.shader = Shader.from({
-      gl: { vertex: RT_VERTEX, fragment, name: 'fathomlight-lighting' },
+      gl: { vertex: RT_VERTEX, fragment: buildFragment(!!europa), name: europa ? 'fathomlight-lighting-europa' : 'fathomlight-lighting' },
       resources: {
         lightUniforms: {
           uTime: { value: 0, type: 'f32' },
           uResolution: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
           uCam: { value: new Float32Array([0, 0]), type: 'vec2<f32>' },
           uView: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
-          uWorld: { value: new Float32Array([WORLD_SPAN, WORLD_H]), type: 'vec2<f32>' },
-          uOrigin: { value: new Float32Array([WORLD_X0, 0]), type: 'vec2<f32>' },
+          uWorld: { value: new Float32Array(europa ? [europa.w, europa.h] : [WORLD_SPAN, WORLD_H]), type: 'vec2<f32>' },
+          uOrigin: { value: new Float32Array([europa ? 0 : WORLD_X0, 0]), type: 'vec2<f32>' },
           uLightCount: { value: 0, type: 'f32' },
           uLightA: { value: new Float32Array(4 * MAX_LIGHTS), type: 'vec4<f32>', size: MAX_LIGHTS },
           uLightB: { value: new Float32Array(4 * MAX_LIGHTS), type: 'vec4<f32>', size: MAX_LIGHTS },
@@ -430,6 +452,11 @@ export class Lighting {
           uHeroPos: { value: new Float32Array(4), type: 'vec4<f32>' },
           uSwimAxis: { value: new Float32Array(2), type: 'vec2<f32>' },
           uWaterFlow: { value: new Float32Array(2), type: 'vec2<f32>' },
+          ...(europa ? {
+            uAmbient: { value: new Float32Array([0.5, 0.5, 0.5, 1]), type: 'vec4<f32>' as const },
+            uFog: { value: new Float32Array(4), type: 'vec4<f32>' as const },
+            uSpans: { value: new Float32Array(8), type: 'vec4<f32>' as const, size: 2 },
+          } : {}),
         },
         uScene: scene.source,
         uMask: mask.source,

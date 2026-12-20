@@ -4,7 +4,9 @@ import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, 
 import type { SaveData } from '../game/state';
 import { drawBellwing } from './bellwing';
 import { drawEel, drawSnail } from './ventLife';
-import { canvasTexture, softGlow } from './softLight';
+import { softGlow } from './softLight';
+import type { Light } from '../fx/lighting';
+import type { SurfaceMotion } from '../fx/surfaceMotion';
 import { CavernsView, NOTE_COLOR } from './cavernsView';
 import { PlumesView } from './plumesView';
 import { mulberry32 } from '../rng';
@@ -22,9 +24,9 @@ import { createEuropaGround, EuropaGround } from '../art/europaGround';
 /**
  * Beyond Earth (Nov 27, 2026): Europa's first biome, "Under the ice", drawn in code.
  *
- * Its own scene, shown in place of the Earth ocean (like the wreck interiors). The Earth
- * lighting shader isn't used here: the art is painted dark and cold, and Kestrel's lamp and
- * the creatures' glow are added on top (additive light), so the lamp is what reveals it.
+ * Its own scene, shown in place of the Earth ocean (like the wreck interiors). It runs through Earth's
+ * water and lighting (P14d, fx/europaLight.ts): everything solid is in `lit`, which main.ts draws into the
+ * lit picture and lights with Kestrel's lamp and `lights`; the creatures' glow is added on top (`light`).
  *
  * Colours: ice in blue-whites, the seabed in cold grey-blue silt, the lander in the base kit's
  * Victorian gunmetal and brass with amber portholes. Europa's life glows icy white and pale
@@ -75,28 +77,6 @@ function icePaintEnabled(): boolean {
   if (typeof location === 'undefined') return false;
   const q = new URLSearchParams(location.search);
   return q.get('art') !== 'procedural' && (q.get('terrain') ?? 'painted') === 'painted' && !europaLayer3d('terrain3d');
-}
-
-let beamTex: Texture | null = null;
-function softBeam(): Texture {
-  beamTex ??= canvasTexture(256, 128, (c) => {
-    // Keep the short fade-in at the lens so the beam reads as attached.
-    for (let x = 0; x < 256; x++) {
-      const u = x / 255;
-      const rampIn = Math.min(1, x / 12);
-      const half = 0.9 + u * 62;
-      const a = Math.pow(1 - u, 1.65) * rampIn * rampIn;
-      const g = c.createLinearGradient(0, 64 - half, 0, 64 + half);
-      g.addColorStop(0, 'rgba(255,255,255,0)');
-      g.addColorStop(0.3, `rgba(255,255,255,${0.24 * a})`);
-      g.addColorStop(0.5, `rgba(255,255,255,${a})`);
-      g.addColorStop(0.7, `rgba(255,255,255,${0.24 * a})`);
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      c.fillStyle = g;
-      c.fillRect(x, 64 - half, 1, half * 2);
-    }
-  });
-  return beamTex;
 }
 
 const SKY_GRAD = new FillGradient({
@@ -422,6 +402,28 @@ export class RayView {
 /** Where each painted zone's layers run, left to right (for their slide across the screen). */
 const ZONE_SPAN = { ice: [0, ICE_WALL_X], passage: [ICE_WALL_X, FLOE_X0], floes: [FLOE_X0, FLOE_X1], deep: [ABYSS.x0, ABYSS.x1], caverns: [CAVERNS.x0, CAVERNS.x1], plumes: [PLUME_FIELD.x0, PLUME_FIELD.x1] } as const;
 
+/** The painted sky reaches a little below the waterline (so wave troughs show sky): its foot fades out, leaving no edge in the water. */
+function fadeFoot(tex: Texture): Texture {
+  const c = document.createElement('canvas');
+  c.width = tex.width;
+  c.height = tex.height;
+  const ctx = c.getContext('2d');
+  if (!ctx) return tex;
+  try {
+    ctx.drawImage(tex.source.resource as CanvasImageSource, 0, 0, c.width, c.height);
+  } catch {
+    return tex;
+  }
+  const h = c.height * 0.042;
+  const g = ctx.createLinearGradient(0, c.height - h, 0, c.height);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,0,0,1)');
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = g;
+  ctx.fillRect(0, c.height - h, c.width, h);
+  return Texture.from(c);
+}
+
 export class EuropaScene {
   readonly view = new Container();
   private readonly bg = new Graphics();
@@ -437,12 +439,16 @@ export class EuropaScene {
   /** Kestrel's view is moved in here while on Europa. */
   readonly actors = new Container();
   readonly light = new Container();
-  private readonly lamp = new Container();
-  private readonly beam = new Sprite();
-  private readonly halo = new Sprite();
-  private readonly aura = new Sprite();
+  /** Everything solid, in world coordinates: drawn into the lit picture and lit by the shared lighting (main.ts). */
+  readonly lit = new Container();
+  /** Where main.ts puts the light shafts, the lit picture, what lies on it unlit (the wake, splashes), and the specks (screen space). */
+  readonly shaftSlot = new Container();
+  readonly litSlot = new Container();
+  readonly overLit = new Container();
+  readonly specks = new Container();
+  /** This frame's lights: vents, portholes, crystals, creatures. */
+  readonly lights: Light[] = [];
   private readonly fg = new Graphics();
-  private readonly dust = new Graphics();
   private readonly spotViews = new Map<string, Container>();
   private readonly spotPulls = new Map<string, { sx: number; sy: number; tx: number; ty: number; t: number }>();
   private readonly pickupBursts: { x: number; y: number; age: number; col: number }[] = [];
@@ -499,10 +505,9 @@ export class EuropaScene {
   private readonly euMidLife = new Container();
   private readonly euMidFlocks: { g: Graphics; baseX: number; baseY: number; span: number; speed: number; phase: number; dir: number }[] = [];
   private readonly euNearFg = new Container();
-  private readonly euBokeh = new Graphics();
   private readonly waterFx = new Graphics();
   /** The open water in 3D (Dec 4, 2026); null with ?water3d=off. */
-  private readonly sea3d = europaSea3dEnabled() ? new EuropaSea3D() : null;
+  private readonly sea3d: EuropaSea3D | null;
   /** The real 3D background (ice overhead, seabed, ice props), seamless with the 2D ice and rock; it replaces the painted zone layers. */
   private readonly backdrop3d = europaLayer3d('scenery3d') ? Backdrop3D.create(EUROPA_SPEC) : null;
   /**
@@ -528,17 +533,8 @@ export class EuropaScene {
   private base3dMade: Base3D | null | undefined;
   private base3dShown = false;
   private habSprite: Sprite | null = null;
-  private readonly shaftPool: Sprite[] = [];
-  private readonly shaftLayer = new Container();
-  private readonly wakeFx = new Graphics();
   private readonly causticFx = new Graphics();
-  private readonly wakeTrail: { x: number; y: number; vx: number; vy: number; age: number; r: number }[] = [];
-  private readonly siltPuffs: { x: number; y: number; vx: number; vy: number; age: number; r: number }[] = [];
   private readonly splashDrops: { x: number; y: number; vx: number; vy: number; age: number; r: number }[] = [];
-  private prevDiverX = 0;
-  private prevDiverY = 0;
-  private wakeEmitClock = 0;
-  private siltEmitClock = 0;
   private zones: { id: 'ice' | 'passage' | 'floes' | 'deep' | 'caverns' | 'plumes'; bg?: Sprite; mid?: Sprite; fg?: Sprite }[] = [];
   /** Biome 5: the plume fields (Nov 29, 2026). */
   private plumes!: PlumesView;
@@ -561,23 +557,24 @@ export class EuropaScene {
   private bgH = 0;
   private time = 0;
 
-  constructor() {
+  constructor(surface: SurfaceMotion) {
+    this.sea3d = europaSea3dEnabled() ? new EuropaSea3D(surface.data) : null;
     this.light.blendMode = 'add';
-    this.world.addChild(this.sky, this.jupiter, this.surfaceGlow, this.far, this.terrain, this.causticFx, this.shaftLayer, this.objects, this.spotLayer, this.modules, this.wakeFx, this.actors, this.waterFx, this.fg, this.light, this.dust);
-    this.shaftLayer.blendMode = 'add';
+    this.lit.addChild(this.terrain, this.causticFx, this.objects, this.spotLayer, this.modules, this.actors);
+    this.world.addChild(this.sky, this.jupiter, this.surfaceGlow, this.far, this.shaftSlot, this.litSlot, this.overLit, this.waterFx, this.fg, this.light);
     // The 3D water: over the far layers, behind the floes, the ice, the scenery and Kestrel.
-    if (this.sea3d) this.world.addChildAt(this.sea3d.above, this.world.getChildIndex(this.terrain));
-    if (this.sea3d) this.world.addChildAt(this.sea3d.below, this.world.getChildIndex(this.terrain));
+    if (this.sea3d) this.world.addChildAt(this.sea3d.above, this.world.getChildIndex(this.shaftSlot));
+    if (this.sea3d) this.world.addChildAt(this.sea3d.below, this.world.getChildIndex(this.shaftSlot));
     if (this.terrain3d) {
-      this.world.addChildAt(this.terrain3d.view, this.world.getChildIndex(this.terrain));
+      this.lit.addChildAt(this.terrain3d.view, 0);
       this.terrain3d.grow([], []);
     }
-    this.view.addChild(this.bg, this.zoneBack, this.world, this.zoneFront);
+    this.view.addChild(this.bg, this.zoneBack, this.world, this.specks, this.zoneFront);
     if (this.backdrop3d) this.view.addChildAt(this.backdrop3d.view, this.view.getChildIndex(this.zoneBack) + 1);
     this.euFar.filters = [new BlurFilter({ strength: 1.15, quality: 2 })];
     this.zoneBack.addChild(this.euFar, this.euMid, this.euMidLife);
     this.euNearFg.filters = [new BlurFilter({ strength: 1.4, quality: 2 })];
-    this.zoneFront.addChild(this.euNearFg, this.euBokeh);
+    this.zoneFront.addChild(this.euNearFg);
     this.view.visible = false;
     this.surfaceGlow.alpha = 0.45;
     this.drawStatic();
@@ -593,7 +590,7 @@ export class EuropaScene {
     // In front of the base's rooms: the egg and calf live in the moon pool's window.
     const life = new Container();
     life.addChild(this.penLife, this.calf.view);
-    this.world.addChildAt(life, this.world.getChildIndex(this.modules) + 1);
+    this.lit.addChildAt(life, this.lit.getChildIndex(this.modules) + 1);
     this.light.addChild(this.calf.glow);
     this.calf.view.visible = this.calf.glow.visible = false;
     for (const [i, x] of [9800, 12600].entries()) {
@@ -613,15 +610,7 @@ export class EuropaScene {
     this.spawnCreatures();
     this.caverns = new CavernsView(this.objects, this.light);
     this.plumes = new PlumesView(this.objects, this.light);
-    for (const sp of [this.beam, this.halo, this.aura]) {
-      sp.texture = sp === this.beam ? softBeam() : softGlow();
-      sp.anchor.set(sp === this.beam ? 0 : 0.5, 0.5);
-    }
-    this.beam.tint = 0xf6efd8;
-    this.halo.tint = 0xf6efd8;
-    this.aura.tint = 0xbfe8f0;
-    this.lamp.addChild(this.aura, this.halo, this.beam);
-    this.light.addChild(this.lamp, this.habLights, this.baseLights, this.weldSpark);
+    this.light.addChild(this.habLights, this.baseLights, this.weldSpark);
     // Behind the hab: the pod slides down the shaft unseen and comes out under it.
     this.objects.addChildAt(this.podG, 0);
   }
@@ -674,7 +663,7 @@ export class EuropaScene {
       this.tank3d.clear();
       for (const c of this.tankLife.removeChildren()) destroyTree(c);
       // In front of the tank's glass (the pieces' layer is cleared and rebuilt, so not in it).
-      if (!this.tankLife.parent) this.world.addChildAt(this.tankLife, this.world.getChildIndex(this.modules) + 1);
+      if (!this.tankLife.parent) this.lit.addChildAt(this.tankLife, this.lit.getChildIndex(this.modules) + 1);
       for (const c of tank?.creatures ?? []) {
         const tex = this.art?.europa[c.species as TankSpecies];
         const w = (c.species === 'glasshorn' ? 28 : c.species === 'moth' ? 18 : c.species === 'bellwing' ? 16 : 10) * (c.grown ? 1 : 0.6);
@@ -867,7 +856,7 @@ export class EuropaScene {
     }
     // Keep distant flocks & foreground bokeh; hide procedural vector silhouettes where painted zone layers exist!
     this.zoneBack.addChild(this.euMid, this.euMidLife);
-    this.zoneFront.addChild(this.euNearFg, this.euBokeh);
+    this.zoneFront.addChild(this.euNearFg);
     if (this.zones.some((z) => z.bg)) this.euFar.visible = false;
     if (this.zones.some((z) => z.mid)) {
       this.far.visible = false;
@@ -879,7 +868,7 @@ export class EuropaScene {
     }
     // The floe field's sky, behind Jupiter, standing on the water line.
     if (T.floes_sky) {
-      this.skyArt = new Sprite(T.floes_sky);
+      this.skyArt = new Sprite(fadeFoot(T.floes_sky));
       this.world.addChildAt(this.skyArt, this.world.getChildIndex(this.jupiter));
     }
     if (T.jupiter) {
@@ -1336,14 +1325,13 @@ export class EuropaScene {
     this.euNearFg.addChild(fgG);
   }
 
-  /** Update Europa's 4-layer parallax, foreground bokeh, 2.5D perspective water surface, light shafts & swim wakes. */
+  /** Update Europa's 4-layer parallax, foreground bokeh, 2.5D and the open water's surface. */
   private updateParallaxAndWater(
     dt: number,
     t: number,
     cam: { x: number; y: number; zoom: number },
     screen: { w: number; h: number },
-    diver: { x: number; y: number; vx?: number; vy?: number; facing: number; lampOn: boolean },
-    ray: RayLook | null,
+    water: { time: number; spans: [number, number][] },
   ): void {
     const z = cam.zoom;
     const vw = screen.w / z;
@@ -1391,173 +1379,13 @@ export class EuropaScene {
     this.euNearFg.position.set(screen.w * 0.5 - camCX * 1.38 * fz, screen.h * 0.5 - camCY * 1.08 * fz + 44 * z);
     this.euNearFg.alpha = Math.max(0, Math.min(0.88, (1300 - vh) / 400));
 
-    // Layer 4 out-of-focus foreground bokeh ice motes streaming past at 1.55x-1.95x camera speed
-    const bk = this.euBokeh.clear();
-    const bw = screen.w + 80;
-    const bh = screen.h + 80;
-    for (let i = 0; i < 24; i++) {
-      const par = 1.55 + (i % 5) * 0.10;
-      const r = 4.5 + (i % 4) * 3.2;
-      const sx = (((i * 271.7 - camCX * par * z + t * (10 + (i % 4) * 5)) % bw) + bw) % bw - 40;
-      const sy = (((i * 157.3 - camCY * par * 0.65 * z + t * (6 + (i % 3) * 4)) % bh) + bh) % bh - 40;
-      bk.circle(sx, sy, r).fill({ color: 0xcbefff, alpha: 0.055 });
-      bk.circle(sx, sy, r * 0.52).fill({ color: 0xeaf8ff, alpha: 0.065 });
-    }
-
-    // Europa 2.5D Perspective Open-Water Surface + Jupiter Fresnel Glints + Ice-Filtered Volumetric Shafts
-    // Active over the open Floe Field (FLOE_X0..FLOE_X1) and the Skylight when near the surface!
-    const wf = this.waterFx.clear();
+    // The open water (the same wave as the lighting, the light shafts and the splashes).
     const viewX0 = cam.x - 80;
     const viewX1 = cam.x + vw + 80;
-    for (const sp of this.shaftPool) sp.visible = false;
-    let shaftIdx = 0;
-    const openSpans: [number, number][] = [[FLOE_X0 - 40, FLOE_X1 + 40]];
-    if (ceilY(SKYLIGHT.x) < 0) openSpans.push([SKYLIGHT.x - SKYLIGHT.half, SKYLIGHT.x + SKYLIGHT.half]);
     const dpr = typeof devicePixelRatio === 'number' ? Math.min(2, Math.max(1, devicePixelRatio)) : 1;
-    this.sea3d?.update(t, cam.x, cam.y, vw, vh, screen.w * dpr, screen.h * dpr, openSpans, cam.x * 0.88 + 2000);
-    if (cam.y < 520) {
-      const spans = openSpans;
-      const camAbove = Math.max(0, Math.min(1, (260 - camCY) / 300));
-      const planeH = 12 + camAbove * 20;
-      for (const [s0, s1] of spans) {
-        const x0 = Math.max(s0, viewX0);
-        const x1 = Math.min(s1, viewX1);
-        if (x1 <= x0) continue;
-        // 1) Organic, feathered volumetric light shafts (soft radial glow stretched & tilted — zero hard polygon edges!)
-        const startSlot = Math.floor(x0 / 230);
-        const endSlot = Math.ceil(x1 / 230);
-        for (let slot = startSlot; slot <= endSlot; slot++) {
-          const jitter = Math.sin(slot * 12.9898) * 78;
-          const sx = slot * 230 + jitter;
-          if (sx < s0 + 20 || sx > s1 - 20) continue;
-          let sp = this.shaftPool[shaftIdx];
-          if (!sp) {
-            sp = new Sprite(softGlow());
-            sp.anchor.set(0.5, 0.14);
-            this.shaftLayer.addChild(sp);
-            this.shaftPool.push(sp);
-          }
-          shaftIdx++;
-          const sway = Math.sin(t * 0.38 + slot * 1.73) * 0.045;
-          const wScale = (0.75 + 0.65 * (0.5 + 0.5 * Math.sin(slot * 4.17))) * 1.5;
-          const hScale = (2.8 + 1.4 * (0.5 + 0.5 * Math.cos(slot * 2.91))) * 1.35;
-          const pulse = 0.055 + 0.038 * Math.sin(t * 0.65 + slot * 2.13);
-          sp.visible = true;
-          sp.position.set(sx + Math.sin(t * 0.3 + slot) * 18, -10);
-          sp.rotation = -0.24 + sway + Math.sin(slot * 7.1) * 0.05;
-          sp.scale.set(wScale, hScale);
-          sp.tint = slot % 3 === 0 ? 0xd2e8f6 : 0x9cd4ea;
-          sp.alpha = pulse;
-        }
-        // 2) Slender 2.5D perspective liquid surface plane (calm flat distant horizon + live foreground ripples!)
-        const step = 18;
-        const waveAt = (wx: number) => {
-          let w = Math.sin(wx * 0.022 + t * 1.9) * 2.6 + Math.sin(wx * 0.056 - t * 2.8) * 1.1;
-          const dx = wx - diver.x;
-          if (Math.abs(diver.y) < 95 && Math.abs(dx) < 160) {
-            w += Math.sin(dx * 0.09 - t * 6.5) * 3.8 * Math.exp(-(dx * dx) / 4800);
-          }
-          return w;
-        };
-        const topPts: number[] = [];
-        const botPts: number[] = [];
-        for (let wx = x0; wx <= x1; wx += step) {
-          const farY = -planeH + Math.sin(wx * 0.003 + t * 0.35) * 1.2;
-          topPts.push(wx, farY);
-          botPts.push(wx, waveAt(wx));
-        }
-        const polyPts: number[] = [...topPts];
-        for (let i = botPts.length - 2; i >= 0; i -= 2) polyPts.push(botPts[i], botPts[i + 1]);
-        // Translucent cold-ocean Fresnel top plane (the 3D water draws its own, and its own glints).
-        if (!this.sea3d) wf.poly(polyPts).fill({ color: 0x3a647c, alpha: 0.42 + camAbove * 0.24 });
-        // Shimmering pale-amber Jupiter & icy silver Fresnel micro-glints across the receding surface
-        for (let wx = Math.floor(x0 / 48) * 48; wx < x1 && !this.sea3d; wx += 48) {
-          const wy = -planeH * (0.25 + 0.55 * (0.5 + 0.5 * Math.sin(wx * 0.037 + t * 0.8)));
-          const glint = 0.22 + 0.38 * Math.pow(0.5 + 0.5 * Math.sin(wx * 0.08 + t * 2.6), 4);
-          const col = (Math.floor(wx / 48) % 3 === 0) ? 0xe8c9a0 : 0xcbf0ff;
-          wf.ellipse(wx, wy, 14, 1.8).fill({ color: col, alpha: glint * (0.45 + camAbove * 0.45) });
-        }
-        // Crisp foreground surface-tension meniscus crest
-        wf.moveTo(botPts[0], botPts[1]);
-        for (let i = 2; i < botPts.length; i += 2) wf.lineTo(botPts[i], botPts[i + 1]);
-        wf.stroke({ color: 0xd8f4ff, width: 2.0, alpha: 0.72 });
-      }
-    }
-
-    // Localized optical-style slipstream water wakes behind Kestrel & Floe Ray
-    const dvx = diver.vx ?? (dt > 0.001 ? (diver.x - this.prevDiverX) / dt : 0);
-    const dvy = diver.vy ?? (dt > 0.001 ? (diver.y - this.prevDiverY) / dt : 0);
-    const dSpd = Math.hypot(dvx, dvy);
-    // Open-lead breach / plunge splash spray whenever Kestrel crosses y = 0 in open water!
-    const inOpenLead = (diver.x > FLOE_X0 - 40 && diver.x < FLOE_X1 + 40) || (ceilY(SKYLIGHT.x) < 0 && Math.abs(diver.x - SKYLIGHT.x) < SKYLIGHT.half);
-    if (inOpenLead && ((this.prevDiverY >= 0 && diver.y < 0) || (this.prevDiverY < 0 && diver.y >= 0)) && Math.abs(dvy) > 45) {
-      const nDrops = Math.min(18, 8 + Math.floor(Math.abs(dvy) / 28));
-      for (let i = 0; i < nDrops && this.splashDrops.length < 48; i++) {
-        const spread = (i / Math.max(1, nDrops - 1) - 0.5) * 2.2;
-        this.splashDrops.push({
-          x: diver.x + spread * 16,
-          y: -2,
-          vx: dvx * 0.25 + spread * (55 + (i % 3) * 28),
-          vy: -(95 + Math.min(180, Math.abs(dvy) * 0.55) + (i % 4) * 24),
-          age: 0,
-          r: 1.8 + (i % 3) * 0.9,
-        });
-      }
-    }
-    this.prevDiverX = diver.x;
-    this.prevDiverY = diver.y;
-    this.wakeEmitClock = Math.max(0, this.wakeEmitClock - dt);
-    if (dSpd > 42 && dSpd < 900 && diver.y > 4 && this.wakeEmitClock <= 0 && this.wakeTrail.length < 32) {
-      this.wakeTrail.push({ x: diver.x - (dvx / dSpd) * 20, y: diver.y - (dvy / dSpd) * 20, vx: dvx * 0.14, vy: dvy * 0.14, age: 0, r: 9 + Math.min(10, dSpd * 0.025) });
-      if (ray) {
-        this.wakeTrail.push({ x: ray.x - ray.facing * 52, y: ray.y + 4, vx: -ray.facing * 18, vy: 0, age: 0, r: 16 });
-      }
-      this.wakeEmitClock = 0.075;
-    }
-    // Cold seabed silt puffs when Kestrel or the Floe Ray skims close to the ocean floor!
-    this.siltEmitClock = Math.max(0, this.siltEmitClock - dt);
-    const floorDist = floorY(diver.x) - diver.y;
-    if (floorDist < 72 && floorDist > -20 && dSpd > 48 && this.siltEmitClock <= 0 && this.siltPuffs.length < 28) {
-      for (let i = 0; i < 3; i++) {
-        this.siltPuffs.push({
-          x: diver.x + (i - 1) * 14,
-          y: floorY(diver.x) - 4,
-          vx: -dvx * 0.12 + (i - 1) * 16,
-          vy: -(10 + i * 7),
-          age: 0,
-          r: 8 + i * 4,
-        });
-      }
-      this.siltEmitClock = 0.14;
-    }
-    const wk = this.wakeFx.clear();
-    for (let i = this.wakeTrail.length - 1; i >= 0; i--) {
-      const p = this.wakeTrail[i];
-      p.age += dt;
-      if (p.age >= 0.75) {
-        this.wakeTrail.splice(i, 1);
-        continue;
-      }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt - 4 * dt;
-      const u = p.age / 0.75;
-      const rr = p.r * (1 + u * 1.45);
-      wk.ellipse(p.x, p.y, rr * 1.35, rr * 0.55).stroke({ color: 0xa6e4f2, width: 1.5 * (1 - u), alpha: (1 - u) * 0.28 });
-    }
-    for (let i = this.siltPuffs.length - 1; i >= 0; i--) {
-      const s = this.siltPuffs[i];
-      s.age += dt;
-      if (s.age >= 1.35) {
-        this.siltPuffs.splice(i, 1);
-        continue;
-      }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.vx *= 1 - Math.min(1, dt * 1.8);
-      s.vy *= 1 - Math.min(1, dt * 1.2);
-      const u = s.age / 1.35;
-      wk.circle(s.x, s.y, s.r * (1 + u * 2.1)).fill({ color: 0x5c7a88, alpha: (1 - u) * 0.22 });
-    }
+    this.sea3d?.update(water.time, cam.x, cam.y, vw, vh, screen.w * dpr, screen.h * dpr, water.spans, cam.x * 0.88 + 2000);
+    // Drops falling back inside the air bell.
+    const wf = this.waterFx.clear();
     for (let i = this.splashDrops.length - 1; i >= 0; i--) {
       const d = this.splashDrops[i];
       d.age += dt;
@@ -1572,9 +1400,8 @@ export class EuropaScene {
       wf.circle(d.x, d.y, d.r).fill({ color: 0xe4f8ff, alpha: a * 0.85 });
     }
 
-    // Dancing icy-cyan caustics (Floe Field & Skylight), warm vent shimmer (Abyss & Plumes), & living Brine Pool haloclines!
+    // Living brine pool halocline ripples and rising wisps.
     const cf = this.causticFx.clear();
-    // 1) Living brine pool halocline ripples & rising wisps
     for (const bp of BRINE_POOLS) {
       if (bp.x + bp.w < viewX0 || bp.x - bp.w > viewX1) continue;
       const bx0 = bp.x - bp.w * 0.48;
@@ -1591,23 +1418,6 @@ export class EuropaScene {
         const rise = ((t * 14 + k * 19) % 34);
         cf.ellipse(wx + Math.sin(t * 1.8 + k) * 6, by - rise, 10 + rise * 0.25, 2.2).fill({ color: 0x7fd8c8, alpha: (1 - rise / 34) * 0.16 });
       }
-    }
-    // 2) Ice-refracted cyan caustics dancing along seabed & floe undersides in Floe Field & broken Skylight
-    const cStart = Math.max(FLOE_X0 - 40, Math.floor(viewX0 / 54) * 54);
-    const cEnd = Math.min(FLOE_X1 + 40, viewX1);
-    for (let x = cStart; x < cEnd; x += 54) {
-      const fy = floorY(x);
-      if (fy < cam.y + vh + 40 && fy > cam.y - 40) {
-        const wv = 0.5 + 0.5 * Math.sin(x * 0.045 + t * 2.4 + Math.sin(x * 0.017 - t * 1.1) * 1.8);
-        cf.ellipse(x + Math.sin(t * 1.3 + x * 0.03) * 10, fy - 4, 24 + wv * 18, 4.5).fill({ color: 0xaef0ff, alpha: (0.06 + wv * 0.12) * Math.exp(-Math.max(0, fy) / 1400) });
-      }
-    }
-    // 3) Warm copper-amber geothermal shimmer around Warm Deep vents & Plume Fields
-    for (const v of DEAD_VENTS) {
-      if (v.x < viewX0 - 220 || v.x > viewX1 + 220) continue;
-      const vy = floorY(v.x);
-      const pulse = 0.5 + 0.5 * Math.sin(t * 2.2 + v.x * 0.02);
-      cf.ellipse(v.x + Math.sin(t * 1.7 + v.x) * 8, vy - 14, 52 + pulse * 18, 12).fill({ color: 0xffa65c, alpha: 0.07 + pulse * 0.05 });
     }
   }
 
@@ -1707,7 +1517,7 @@ export class EuropaScene {
         g.addChild(pg);
       } else pg.rect(SKYLIGHT.x - SKYLIGHT.half, y - 60, SKYLIGHT.half * 2, 60).fill({ color: ICE_HI, alpha: 0.28 });
       for (let k = -2; k <= 2; k++) pg.moveTo(SKYLIGHT.x + k * 24, y).lineTo(SKYLIGHT.x + k * 30 + 10, y - 50).stroke({ color: 0xffffff, width: 1.2, alpha: 0.4 });
-    } else this.waterLine(g, SKYLIGHT.x - SKYLIGHT.half, SKYLIGHT.x + SKYLIGHT.half);
+    } else if (!this.sea3d) this.waterLine(g, SKYLIGHT.x - SKYLIGHT.half, SKYLIGHT.x + SKYLIGHT.half);
     // Icicles under the shelf (decoration only: they never snag the diver). Long and thick in the icicle forest.
     for (let x = 140; x < ICE_WALL_X - 60; x += 18 + rand() * 30) {
       const forest = Math.max(0, 1 - Math.abs(x - 4500) / 600);
@@ -1721,7 +1531,7 @@ export class EuropaScene {
       g.poly([x - w * 0.6, y, x - w * 0.1, y, x, y + len * 0.8]).fill({ color: ICE_HI, alpha: 0.35 });
     }
     // The open water's surface over the floe field, and the floes floating on it.
-    this.waterLine(g, FLOE_X0 - 60, FLOE_X1 + 200);
+    if (!this.sea3d) this.waterLine(g, FLOE_X0 - 60, FLOE_X1 + 200);
     const A = this.art?.europa;
     const paint = (t: Texture, x: number, y: number, w: number, ay: number) => {
       const sp = new Sprite(t);
@@ -1927,7 +1737,11 @@ export class EuropaScene {
    * world but Kestrel and the base's own hulls (the rooms are what you're standing in).
    */
   oceanLayers(): Container[] {
-    return this.world.children.filter((c) => c !== this.actors && c !== this.modules) as Container[];
+    // The windows have their own light, so the solid layers are drawn plainly here, in their usual place.
+    if (!this.lit.parent) this.world.addChildAt(this.lit, this.world.getChildIndex(this.litSlot));
+    this.actors.visible = this.modules.visible = false;
+    const skip: Container[] = [this.litSlot, this.shaftSlot, this.overLit];
+    return this.world.children.filter((c) => !skip.includes(c as Container)) as Container[];
   }
 
   /** Phase 7: the song crystal thrown up the great plume, a bright note rising into space. */
@@ -2145,12 +1959,18 @@ export class EuropaScene {
     save: SaveData,
     cam: { x: number; y: number; zoom: number },
     screen: { w: number; h: number },
-    diver: { x: number; y: number; vx?: number; vy?: number; lamp: { x: number; y: number; dirX: number; dirY: number; radius: number; intensity: number; coneCos: number }; facing: number; lampOn: boolean },
+    diver: { x: number; y: number; facing: number; lampOn: boolean },
+    water: { time: number; spans: [number, number][] },
     ray: RayLook | null = null,
     gland = false,
   ): void {
     this.time += dt;
     const t = this.time;
+    // Back outside: the solid layers are drawn through the lighting again, not into the base's windows.
+    if (this.lit.parent) {
+      this.lit.removeFromParent();
+      this.actors.visible = this.modules.visible = true;
+    }
     if (this.view.visible) this.iceGround.update(dt);
     const e0 = save.europa;
     const bsig = `${e0?.skylight ? 1 : 0}|${(e0?.brokenFloes ?? []).join(',')}`;
@@ -2210,7 +2030,7 @@ export class EuropaScene {
       this.ventSig = vsig;
       this.drawVents(kinState?.vents ?? []);
     }
-    this.blackWater.alpha = gland ? 0.55 : 0.97;
+    this.blackWater.alpha = gland ? 0.3 : 0.97;
     this.kinNoteK = Math.max(0, this.kinNoteK - dt * 1.6);
     const kg = this.kinG.clear();
     for (const ks of this.kinSprites) ks.visible = false;
@@ -2280,7 +2100,7 @@ export class EuropaScene {
     this.caverns.update(dt, t, save);
     this.plumes.update(t, save.playSeconds, save);
     this.updateZones(cam, screen);
-    this.updateParallaxAndWater(dt, t, cam, screen, diver, ray);
+    this.updateParallaxAndWater(dt, t, cam, screen, water);
     if (this.backdrop3d) {
       // Where the 3D background shows, the painted layers and the code-drawn silhouettes, flocks
       // and motes fade out (Colin, Dec 4, 2026).
@@ -2415,6 +2235,7 @@ export class EuropaScene {
       this.modSig = sig;
       this.drawModules(save);
     }
+    this.gatherLights(save, t);
     const sp = this.weldSpark.clear();
     const framing = e?.base?.pieces.find((p) => p.progress !== undefined);
     const haul = e?.haul;
@@ -2477,53 +2298,9 @@ export class EuropaScene {
         const len = 5 + ((k * 7 + t * 29) % 10);
         sp.moveTo(sx, sy).lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len).stroke({ color: k % 2 ? 0xffe498 : 0xffaa44, width: 1.3, alpha: 0.85 * flick });
       }
+      this.lights.push({ x: sx, y: sy, radius: 190, intensity: flick, color: [1, 0.85, 0.55], haze: 0.2 });
     }
 
-    // Use the same helmet pose and gear profile as the Earth swim frame.
-    const lamp = diver.lamp;
-    const rayPitch = ray?.pitch ?? 0;
-    const rayFacing = ray?.facing ?? diver.facing;
-    const lampX = gland && ray ? ray.x + 100 * rayFacing : lamp.x;
-    const lampY = gland && ray ? ray.y - 16 : lamp.y;
-    const bdx = gland ? rayFacing * Math.cos(rayPitch) : lamp.dirX;
-    const bdy = gland ? Math.sin(rayPitch) : lamp.dirY;
-    const beamLen = gland ? 900 : lamp.radius * 0.82;
-    const coneCos = gland ? 0.78 : Math.cos(Math.acos(lamp.coneCos) * 0.56);
-    const lampLit = gland || lamp.intensity > 0.01;
-    const strength = gland ? 0.42 : lamp.intensity * 0.16;
-    this.beam.visible = this.halo.visible = lampLit;
-    this.beam.position.set(lampX, lampY);
-    this.beam.width = beamLen;
-    this.beam.height = 2 * beamLen * Math.tan(Math.acos(coneCos));
-    this.beam.rotation = Math.atan2(bdy, bdx);
-    this.beam.alpha = strength;
-    this.beam.tint = gland ? 0xd8fff4 : 0xffebc7;
-    this.halo.position.set(lampX, lampY);
-    this.halo.scale.set((gland ? 210 : 96) / 128);
-    this.halo.alpha = strength * 0.32;
-    this.aura.position.set(diver.x, diver.y);
-    this.aura.scale.set(210 / 128);
-    this.aura.alpha = 0.12;
-
-    // Drifting ice motes pick up the same cone as the beam.
-    const dg = this.dust.clear();
-    for (let i = 0; i < 84; i++) {
-      const x = cam.x + ((i * 173.3 + t * (6 + (i % 4) * 2)) % 1680) - 200;
-      const y = cam.y + ((i * 97.1 + t * (3.5 + (i % 3) * 1.5)) % 1040);
-      let boost = 0;
-      if (lampLit) {
-        const dx = x - lampX;
-        const dy = y - lampY;
-        const dist = Math.hypot(dx, dy);
-        if (dist < beamLen * 0.85 && dist > 10) {
-          const align = (dx * bdx + dy * bdy) / dist;
-          if (align > coneCos) boost = ((align - coneCos) / (1 - coneCos)) * (1 - dist / (beamLen * 0.85));
-        }
-      }
-      const r = (1.1 + (i % 3) * 0.45) * (1 + boost * 0.85);
-      const col = boost > 0.15 ? (gland ? 0xd8fff4 : 0xfff4d6) : 0xdff4ff;
-      dg.circle(x, y, r).fill({ color: col, alpha: 0.22 + boost * 0.65 });
-    }
   }
 
   /**
@@ -2562,6 +2339,33 @@ export class EuropaScene {
       dpr,
       false,
     );
+  }
+
+  /** This frame's lights, from what glows: they light the ice, the rock and Kestrel around them. */
+  private gatherLights(save: SaveData, t: number): void {
+    const L = this.lights;
+    L.length = 0;
+    const amber: [number, number, number] = [1, 0.74, 0.42];
+    const teal: [number, number, number] = [0.6, 1, 0.9];
+    const add = (x: number, y: number, radius: number, intensity: number, color: [number, number, number], haze = 0.08) => void L.push({ x, y, radius, intensity, color, haze });
+    const top = ceilY(LANDER.x);
+    add(LANDER.x, top + 105, 330, 0.75, amber);
+    add(LANDER.x, top + 250, 260, 0.55, amber, 0.14);
+    for (const p of save.europa?.base?.pieces ?? []) {
+      if (p.progress !== undefined) continue;
+      const w = windowRect(p);
+      add(w.x + w.w / 2, w.y + w.h / 2, 120 + w.w * 0.6, 0.5, p.kind === 'tankroom' || p.kind === 'moonpool' ? [0.6, 0.86, 1] : amber, 0.05);
+    }
+    const lit = save.europa?.kin?.vents ?? [];
+    const ember = 0.92 + 0.08 * Math.sin(t * 5.3);
+    add(HEARTH.x, floorY(HEARTH.x) - 270, 780, 1.15 * ember, [1, 0.62, 0.32], 0.16);
+    for (const v of DEAD_VENTS) if (lit.includes(v.id)) add(v.x, floorY(v.x) - 190, 640, 1.05 * ember, [1, 0.6, 0.3], 0.15);
+    add(HEARTH.x, HEARTH.y - 120, 520, 0.3 + 0.5 * kinLight(save) + this.kinNoteK * 0.5, [0.62, 0.86, 1], 0.1);
+    if (kinRestored(save)) for (const p of [KIN_GATES.hab, KIN_GATES.deep]) add(p.x, p.y, 260, 0.6, [0.6, 0.85, 1]);
+    GLYPHS.forEach((gl, i) => add(gl.x, gl.y, 190, 0.55 * this.glyphGlow[i].alpha, [0.6, 0.82, 1], 0.05));
+    for (const m of this.moths) add(m.x, m.y, 105, 0.5 * m.glow.alpha, teal, 0.04);
+    for (const k of this.krill) add(k.x + Math.sin(t * 0.3 + k.phase) * 140, k.y + Math.cos(t * 0.5 + k.phase) * 40, 230, 0.4, [0.85, 0.97, 1], 0.06);
+    L.push(...this.caverns.lights, ...this.plumes.lights);
   }
 
   private drawModules(save: SaveData): void {

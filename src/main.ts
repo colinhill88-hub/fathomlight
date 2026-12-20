@@ -1,6 +1,6 @@
 import { ColdTankView } from './scene/coldTankView';
 import { loadEuropaArt } from './art/europaArt';
-import { Application, BlurFilter, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY, getMaxFragmentPrecision, getTestContext } from 'pixi.js';
+import { Application, BlurFilter, Container, Graphics, Matrix, RenderTexture, Sprite, Texture, UPDATE_PRIORITY, getMaxFragmentPrecision, getTestContext } from 'pixi.js';
 import { useSnapRenderer } from './ui/creatureSnap';
 import * as roomArt from './interior/roomArt';
 import { paintedKindOf } from './interior/paintedRoom';
@@ -18,7 +18,7 @@ import { Water } from './scene/water';
 import { Sea3D } from './scene/sea3d';
 import { Shafts3D } from './scene/shafts3d';
 import { SkyLife } from './scene/skyLife';
-import { isWaterAir, ventLensAt, WaterMotion } from './scene/waterMotion';
+import { isWaterAir, setWaterWorld, ventLensAt, WaterMotion } from './scene/waterMotion';
 import { SurfaceMotion } from './fx/surfaceMotion';
 import { moonpoolOf, POOL_HALF_WIDTH } from './world/moonpool';
 import { WaterWake } from './fx/waterWake';
@@ -44,6 +44,7 @@ import { SiltPuffs } from './fx/siltPuffs';
 import { Glowfin } from './actors/glowfin';
 import { Bubbles } from './fx/bubbles';
 import { Light, Lighting } from './fx/lighting';
+import { bakeEuropaLight, EUROPA_H, europaAreas, europaLook, europaOpenSpans, europaWave } from './fx/europaLight';
 import { Scenery } from './world/scenery';
 import { bagRestingPlace, EFFORT, Pickups } from './world/pickups';
 import { isFangfish3DLoaded, School, setFangfish3DEnabled } from './actors/school';
@@ -288,7 +289,7 @@ import {
   ringNote,
   hearMemory,
 } from './game/europa';
-import { ABYSS, BRINE_POOLS, caveAir, ceilY, DEAD_VENTS, EUROPA_W, europaSolid, inCaverns, inPlumeField, plumeAt, plumeEruption, PLUME_PERIOD, FLOE_X0, FLOES, HEARTH, inBlackWater, inWarmDeep, floorY, habAir, habSpawn, ICE_WALL_X, inPassage, LANDER, OPEN, openToSky, setEuropaBroken, SKYLIGHT } from './world/europaTerrain';
+import { ABYSS, BRINE_POOLS, caveAir, ceilY, DEAD_VENTS, EUROPA_W, europaBrokenKey, europaSolid, inCaverns, inPlumeField, plumeAt, plumeEruption, PLUME_PERIOD, PLUMES, FLOE_X0, FLOES, HEARTH, inBlackWater, inWarmDeep, floorY, habAir, habSpawn, ICE_WALL_X, inPassage, LANDER, OPEN, openToSky, setEuropaBroken, SKYLIGHT } from './world/europaTerrain';
 import { PETREL_X } from './world/petrelView';
 import { ExchangePanel } from './ui/exchange';
 import { readyContractCount, recordContractEvent } from './game/contracts';
@@ -561,9 +562,9 @@ async function boot(): Promise<void> {
   const siltPuffs = new SiltPuffs();
   let nextWash = 0;
   if (wake) wake.onWash = (x, y, dx, dy, strength) => {
-    if (onEuropa || diver.clamped || time < nextWash || strength < 0.54 || dy > 0.55) return;
+    if (diver.clamped || time < nextWash || strength < 0.54 || dy > 0.55) return;
     const floorX = x - dx * 18;
-    const bottom = groundY(floorX);
+    const bottom = onEuropa ? floorY(floorX) : groundY(floorX);
     const gap = bottom - y;
     const reach = 26 + strength * 35;
     if (gap < 0 || gap >= reach || isSolid(floorX, bottom - 5) || !isSolid(floorX, bottom + 3)) return;
@@ -987,8 +988,25 @@ async function boot(): Promise<void> {
   const interior = new Interior(renderer, paintedFace, paintedSuit?.walker, worldArt, redesigned, compact, livingBases, fidelity);
   hdrRoot.addChild(interior.view);
   // Beyond Earth (Nov 27, 2026): Europa, shown in place of the Earth ocean while Kestrel is there.
-  const europaScene = new EuropaScene();
+  const euSurface = new SurfaceMotion(europaWave);
+  const euSurfaceFx = new SurfaceFx(euSurface);
+  const europaScene = new EuropaScene(euSurface);
+  europaScene.overLit.addChild(euSurfaceFx.view);
   hdrRoot.addChild(europaScene.view);
+  /** P14d: Earth's lighting and light shafts with Europa's own light map; made on the first visit. */
+  let euLit: { canvas: HTMLCanvasElement; mask: Texture; key: string; lighting: Lighting; shafts: Shafts3D | null } | null = null;
+  const euWater = { play: 0 };
+  const euCamera = new Matrix();
+  const euGlandLight: Light = { x: 0, y: 0, radius: 980, intensity: 0, color: [0.84, 1, 0.95], coneCos: 0.78, coneSoft: 0.16, haze: 0.34, shadow: true };
+  /** Kestrel, his wake, bubbles and silt, the flares and the specks move between the two worlds. */
+  function attachToEuropa(): void {
+    if (wake) europaScene.overLit.addChildAt(wake.view, 0);
+    europaScene.actors.addChild(diver.view, siltPuffs.view, bubbles.view);
+    europaScene.light.addChild(gearFx.emissive);
+    europaScene.specks.addChild(snow.view);
+    snow.view.visible = true;
+    siltPuffs.view.tint = 0x9db8cc;
+  }
   const voyage = new VoyageCutscene();
   const europaHud = document.createElement('div');
   europaHud.id = 'europa-hud';
@@ -2325,6 +2343,7 @@ async function boot(): Promise<void> {
       if (terrain3d) scenery.useTerrain3d(terrain3d.view);
       builtDetail = preset.detail;
       populate();
+      if (onEuropa) attachToEuropa();
     }
     ui.refresh();
   }
@@ -3169,6 +3188,11 @@ async function boot(): Promise<void> {
       bloomGlowFeed: preset.bloomGlowFeed,
       // G3: rays only near the surface (they fade out with depth) and synced to water.ts's live 6-min Day/Night sun.
       ...(() => {
+        if (onEuropa && !interior.active) {
+          // Faint rays from the open water over the floe field: starlight and Jupiter, so no day or night.
+          const rays = fx.rays ? preset.godRays * 0.6 * europaAreas(camCX, camCY).floes * Math.exp(-Math.max(0, camCY) / 650) : 0;
+          return { rays, raySteps: preset.godRaySteps, rayPhase: camCX * 0.0016, raySunX: 0.6, rayTint: [0.6, 0.84, 1] as [number, number, number] };
+        }
         const rays = fx.rays && !interior.active && !onEuropa ? preset.godRays * Math.exp(-Math.max(0, camCY) / 650) : 0;
         if (!waterExp || rays <= 0.01) return { rays, raySteps: preset.godRaySteps, rayPhase: camCX * 0.0016 };
         const dayPhase = (((time + skyOffset) / 360 + 0.715) % 1 + 1) % 1;
@@ -6921,15 +6945,25 @@ async function boot(): Promise<void> {
       setTimeout(() => hud.toast(`KD-1 built a base under the ice and moved everything indoors: ${movedIn.map((k) => BASE_KINDS[k].name.toLowerCase()).join(', ')}.`, 'big'), 1500);
     for (const l of worldLayers) l.visible = false;
     releaseWildlifeSheets(true);
+    if (!euLit) {
+      const canvas = document.createElement('canvas');
+      bakeEuropaLight(canvas);
+      const euMask = Texture.from(canvas);
+      euMask.source.style.addressMode = 'clamp-to-edge';
+      euMask.source.style.scaleMode = 'linear';
+      const size = { w: EUROPA_W, h: EUROPA_H };
+      euLit = { canvas, mask: euMask, key: europaBrokenKey(), lighting: new Lighting(litRT, euMask, euSurface, size), shafts: water3d ? new Shafts3D(euMask, euSurface, size) : null };
+      europaScene.litSlot.addChild(euLit.lighting.view);
+      if (euLit.shafts) europaScene.shaftSlot.addChild(euLit.shafts.view);
+    }
+    setWaterWorld(euWater);
+    euSurfaceFx.reset();
+    // Earth's last glow picture must not bleed into Europa's bloom.
+    renderer.render({ container: new Container(), target: glowRT, clear: true, clearColor: [0, 0, 0, 0] });
     europaScene.view.visible = true;
     diverLitIndex = litCam.getChildIndex(diver.view);
-    if (wake) {
-      wake.reset();
-      europaScene.actors.addChild(wake.view);
-    }
-    europaScene.actors.addChild(diver.view);
-    europaScene.actors.addChild(bubbles.view);
-    europaScene.light.addChild(gearFx.emissive);
+    wake?.reset();
+    attachToEuropa();
     const at = habSpawn();
     diver.x = at.x;
     diver.y = at.y;
@@ -6976,9 +7010,12 @@ async function boot(): Promise<void> {
     europaScene.leave();
     europaPanel.close();
     for (const l of worldLayers) l.visible = true;
+    setWaterWorld(null);
+    hdrRoot.addChildAt(snow.view, hdrRoot.getChildIndex(interior.view));
+    siltPuffs.view.tint = 0xffffff;
     if (diverLitIndex >= 0) litCam.addChildAt(diver.view, Math.min(diverLitIndex, litCam.children.length));
     else litCam.addChild(diver.view);
-    litCam.addChild(bubbles.view);
+    litCam.addChild(siltPuffs.view, bubbles.view);
     emissiveCam.addChildAt(gearFx.emissive, 0);
     diver.ridingRay = false;
     resetWaterState(diver);
@@ -7167,6 +7204,80 @@ async function boot(): Promise<void> {
     }
   }
 
+  /** P14d: Europa through Earth's lighting. Its solid layers become the lit picture; its own lights, light map and colours do the rest. */
+  function europaLitFrame(dt: number, viewW: number, spans: [number, number][], driftX: number, driftY: number, gland: boolean, ridingWithGland: boolean): void {
+    if (!euLit) return;
+    const ray = rayOf(save);
+    if (euLit.key !== europaBrokenKey()) {
+      euLit.key = europaBrokenKey();
+      bakeEuropaLight(euLit.canvas);
+      euLit.mask.source.update();
+    }
+    const L = euLit.lighting;
+    const lp = diver.lampPose();
+    const spec = hasGear(save, 'light') ? DIVE_LIGHT : LAMP;
+    Object.assign(lampLight, { x: lp.x, y: lp.y, dirX: lp.dirX, dirY: lp.dirY, radius: spec.radius, coneCos: spec.coneCos, intensity: ridingWithGland ? 0 : spec.intensity * diver.lamp });
+    const pitch = rayRt.pitch;
+    Object.assign(euGlandLight, { x: ray.x + 100 * rayRt.facing, y: ray.y - 16, dirX: rayRt.facing * Math.cos(pitch), dirY: Math.sin(pitch), intensity: gland ? 2.2 : 0 });
+    // A little of the lamp's light falls back on his suit, so he reads in the dark.
+    const suit: Light = { x: diver.x, y: diver.y - 10, radius: 150, intensity: 0.5, color: [0.95, 0.97, 1], haze: 0.02 };
+    const lights: Light[] = [lampLight, euGlandLight, suit, ...gearFx.lights, ...europaScene.lights];
+
+    // Bent water: round Kestrel (or his ray), over an erupting plume, and above a hot vent.
+    const src = ray.riding ? { x: ray.x, y: ray.y, vx: rayRt.vx, vy: rayRt.vy } : diver;
+    const inWater = !isWaterAir(src.x, src.y) && !diver.surfaced;
+    motion?.setSwimmer(diver.x, diver.y, diver.vx, diver.vy, inWater && !ray.riding && !diver.clamped);
+    if (motion) {
+      const flow = motion.sample(camCX, camCY, cameraFlow);
+      L.setWaterFlow(flow.x, flow.y);
+    }
+    if (inWater && !ray.riding) L.setSwimmerFlow(src.x, src.y, src.vx, src.vy);
+    else L.setWaterLocal(src.x - src.vx * 0.24, src.y - src.vy * 0.24, inWater ? Math.min(0.79, Math.hypot(src.vx, src.vy) / 420) : 0, 130, 0);
+    L.setWaterLocal(0, 0, 0, 1, 1);
+    const plume = PLUMES.find((p) => Math.abs(p.x - camCX) < viewW / 2 + 120);
+    if (plume) L.setWaterLocal(plume.x, Math.max(90, Math.min(floorY(plume.x) - 130, camCY)), plumeEruption(plume, save.playSeconds) >= 0 ? 2.4 : 0.7, 190, 1);
+    else if (camCY > 3500) {
+      const hot = [HEARTH, ...DEAD_VENTS.filter((v) => save.europa?.kin?.vents?.includes(v.id))].find((v) => Math.abs(v.x - camCX) < viewW / 2);
+      if (hot) L.setWaterLocal(hot.x, floorY(hot.x) - 330, 1.7, 165, 1);
+    }
+    L.setHeroClarity(diver.x, diver.y, 76, waterExp);
+
+    const contacts: [number, number, number, number][] = [];
+    if (fx.contact && preset.contactShadows > 0)
+      for (const [x, y, r, k] of [[diver.x, diver.y, 70, 0.55], [ray.x, ray.y, 150, 0.45]] as const) {
+        const f = floorY(x);
+        const hgt = Math.max(0, f - y);
+        if (hgt < 420 && Math.abs(x - camCX) < viewW / 2 + r) contacts.push([x, f + 6, r + hgt * 0.25, k * Math.exp(-hgt / 220)]);
+      }
+    const areas = europaAreas(camCX, camCY);
+    L.setEuropa(europaLook(areas), spans);
+    L.update({
+      time, camX, camY, viewW, viewH, cssW, cssH, lights, maxLights: preset.maxLights,
+      chromatic: preset.chromaticCaustics,
+      skipHiddenCaustics: preset.skipHiddenCaustics && fx.causticSkip,
+      contacts,
+      shadowLights: fx.shadows ? preset.lightShadows : 0,
+      shadowSteps: preset.shadowSteps,
+      relief: fx.relief ? preset.relief : 0,
+      reliefWide: preset.reliefWide,
+      grime: fx.grime ? preset.grime : 0,
+      sheen: fx.sheen ? preset.sheen : 0,
+      fidelity,
+    });
+    euLit.shafts?.update(time, camX, camY, viewW, viewH, fx.rays ? 0.85 : 0, spans);
+    const snowLamps: SnowLight[] = fx.litSnow
+      ? lights
+          .filter((l) => l.intensity > 0.05 && Math.hypot(l.x - camCX, l.y - camCY) < viewW + l.radius)
+          .sort((a, b) => b.intensity * b.radius - a.intensity * a.radius)
+          .slice(0, 4)
+          .map((l) => ({ x: (l.x - camX) * zoom, y: (l.y - camY) * zoom, r: l.radius * zoom, k: preset.snowLight * Math.min(1.2, l.intensity), dirX: l.dirX ?? 0, dirY: l.dirY ?? 0, cone: l.coneCos ?? -2 }))
+      : [];
+    snow.update(dt, time, driftX, driftY, 0.7, snowLamps, motion, camX, camY, zoom);
+    perf.lights = L.lightCount;
+    euCamera.set(zoom, 0, 0, zoom, -camX * zoom, -camY * zoom);
+    perf.pass('lit', () => renderer.render({ container: europaScene.lit, target: litRT, transform: euCamera, clear: true, clearColor: [0, 0, 0, 0] }));
+  }
+
   function europaFrame(dt: number): void {
     if (coldTankView.active) coldTankView.update(dt, cssW, cssH);
     singBtn.hidden = !canSingResonator(save);
@@ -7317,13 +7428,30 @@ async function boot(): Promise<void> {
       const euWaterline = inBellNow ? BELL_AT.y + 42 : 0;
       if (diver.clamped) {
         const w = diver.walkFrame(dt, inControl ? s.moveX : 0, inControl && s.boost, inControl && s.lamp);
-        if (w.step) sound.magStep(Math.min(1, Math.abs(diver.vx) / 95));
+        // The boots kick up silt, as on Earth.
+        if (w.step) {
+          sound.magStep(Math.min(1, Math.abs(diver.vx) / 95));
+          siltPuffs.puff(w.stepX, w.stepY, 0.3);
+        }
+        if (w.landed > 0) {
+          sound.magLand(w.landed);
+          siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.35 + 0.65 * w.landed);
+        }
+        if (w.hopped) siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.25);
       } else {
         const drive = swimDrive(euSwim);
         // Europa waterline override: the bell's air, else the default.
         diver.slipstream = inSlipstream();
+        const euIncomingVY = diver.vy;
         diver.update(dt, drive.moveX, drive.moveY, drive.boost, drive.lamp, drive.freeSwimming, euWaterline);
-        if (diver.splash > 0) europaScene.splash(diver.x, euWaterline, diver.splash);
+        const [euHx, euHy] = diver.helmetPoint();
+        if (diver.splash > 0 && euWaterline) europaScene.splash(diver.x, euWaterline, diver.splash);
+        else if (diver.splash > 0) {
+          const strength = Math.min(1.25, diver.splash * 0.74 + Math.max(Math.abs(euIncomingVY), Math.abs(diver.vy)) / 580 + Math.abs(diver.vx) / 960);
+          euSurfaceFx.splash(euHx, strength, time, diver.vx, diver.splashEntering);
+          if (diver.splashEntering) bubbles.puff(euHx, 14, diver.vx * 0.28, 95, 11);
+        }
+        if (diver.exhale && euHy < 0) euSurfaceFx.breath(euHx + (euHx > diver.x ? 10 : -10), euHy - 4, euHx > diver.x ? 1 : -1);
       }
       // Swimming alone, the passage's current carries Kestrel straight back out.
       if (inPassage(diver.x) && !diver.clamped) {
@@ -7461,15 +7589,19 @@ async function boot(): Promise<void> {
     viewH = (ray.riding ? VIEW_H_SUB : VIEW_H) * swimZoom;
     const viewW = viewH * (cssW / cssH);
     const k = 1 - Math.exp(-3.2 * dt);
-    const fx = ray.riding ? rayRt.facing : diver.facing;
-    camCX += (at.x + fx * 80 - camCX) * k;
+    const ahead = ray.riding ? rayRt.facing : diver.facing;
+    const euPrevX = camCX;
+    const euPrevY = camCY;
+    camCX += (at.x + ahead * 80 - camCX) * k;
     camCY += (at.y - 20 - camCY) * k;
     camCX = Math.max(viewW / 2 - 200, Math.min(EUROPA_W + 200 - viewW / 2, camCX));
     camX = camCX - viewW / 2;
     camY = camCY - viewH / 2;
     zoom = cssH / viewH;
-    // Water swim animations on Europa: regulator/boost bubbles + fluid swimming slipstream wake & vortex eddies!
+    // The shared water: the surface, currents, bubbles, silt and swim wake.
+    euWater.play = save.playSeconds;
     motion?.advance(time);
+    euSurface.update(dt);
     const [euBx, euBy] = diver.bubblePoint();
     bubbles.update(dt, euBx, euBy, diver.vx, diver.vy, diver.takeBubbles(), (x) => {
       const c = ceilY(x);
@@ -7482,21 +7614,29 @@ async function boot(): Promise<void> {
       trackWake(dt, { x: at.x, y: at.y, vx: wvx, vy: wvy }, ray.riding ? 74 : null, !paused && (ray.riding || !diver.surfaced), time);
     }
     const gland = ridingWithGland && ray.glandLit === true;
-    const euLamp = diver.lampPose();
-    const euLampSpec = hasGear(save, 'light') ? DIVE_LIGHT : LAMP;
+    // The ray's wings lift silt as it skims the seabed.
+    if (ray.riding && !paused && time >= nextWash && Math.abs(rayRt.vx) > 110) {
+      const gap = floorY(ray.x) - ray.y;
+      if (gap > 0 && gap < 130) {
+        siltPuffs.puff(ray.x - rayRt.facing * 40, floorY(ray.x - rayRt.facing * 40) - 4, 0.8 * (1 - gap / 150), -rayRt.vx * 0.16);
+        nextWash = time + (mobileProfile ? 0.24 : 0.16);
+      }
+    }
+    siltPuffs.update(dt);
+    const euSpans = europaOpenSpans(camX, viewW);
     europaScene.update(
       dt,
       save,
       { x: camX, y: camY, zoom },
       { w: cssW, h: cssH },
-      {
-        x: diver.x, y: diver.y, vx: diver.vx, vy: diver.vy, facing: diver.facing, lampOn: !ridingWithGland && diver.lampOn,
-        lamp: { ...euLamp, ...euLampSpec, intensity: ridingWithGland ? 0 : euLampSpec.intensity * diver.lamp },
-      },
+      { x: diver.x, y: diver.y, facing: diver.facing, lampOn: !ridingWithGland && diver.lampOn },
+      { time, spans: euSpans },
       { x: ray.x, y: ray.y, facing: rayRt.facing, pitch: rayRt.pitch, effort: rayRt.effort, gear: ray.gear, glandLit: gland },
       gland,
     );
     diver.view.alpha = 1;
+    euSurfaceFx.update(dt, time, camX, camX + viewW, camY, diver.surfaced && openToSky(diver.x) ? { x: diver.helmetPoint()[0] } : null, euSpans);
+    europaLitFrame(dt, viewW, euSpans, (camCX - euPrevX) * zoom, (camCY - euPrevY) * zoom, gland, ridingWithGland);
     input.diverScreen = { x: (at.x - camX) * zoom, y: (at.y - camY) * zoom };
 
     // Air: the hab, a built air bell, the surface in the open leads, and the ray's air bladder.

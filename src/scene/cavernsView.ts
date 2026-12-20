@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { EuropaArtKey } from '../art/europaArt';
+import type { Light } from '../fx/lighting';
 import { CRYSTALS, CRYSTAL_GATE, sealOpen } from '../game/europa';
 import type { SaveData } from '../game/state';
 import { mulberry32 } from '../rng';
@@ -14,6 +15,8 @@ const pastel = (c: number): number => {
   const ch = (s: number) => Math.round(((c >> s) & 255) * 0.55 + 255 * 0.45);
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 };
+
+const rgb = (c: number): [number, number, number] => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
 
 /** The four notes' colours (cold, deep, warm, kin), as in the kin's song. */
 export const NOTE_COLOR = [0x6ff3ff, 0xb07cff, 0xff6ad5, 0xffe7a0];
@@ -36,6 +39,8 @@ export class CavernsView {
   private readonly gateGlow = new Graphics();
   private readonly memoryGlow = new Graphics();
   private sealSig = '-';
+  /** The crystals', bellwings' and memory chamber's light, for the shared lighting. */
+  readonly lights: Light[] = [];
   private art: Partial<Record<EuropaArtKey, Texture>> | undefined;
 
   constructor(objects: Container, light: Container) {
@@ -201,12 +206,15 @@ export class CavernsView {
         this.seals.addChild(g);
       }
     }
+    this.lights.length = 0;
     // The singing crystals: a slow breath of light, and a flare when rung.
     this.crystals.forEach((c, i) => {
       c.flash = Math.max(0, c.flash - dt * 1.4);
       c.glow.alpha = 0.26 + 0.06 * Math.sin(t * 1.3 + i) + c.flash * 0.6;
       c.glow.scale.set(1 + c.flash * 0.6);
       c.view.scale.set(1 + c.flash * 0.08);
+      const at = CRYSTALS[i];
+      this.lights.push({ x: at.x, y: at.y, radius: 400 + c.flash * 220, intensity: 0.85 + 0.12 * Math.sin(t * 1.3 + i) + c.flash * 1.4, color: rgb(NOTE_COLOR[at.note]), haze: 0.1 });
     });
     // Bellwings: a slow pulse up and down among the gallery's columns, drifting along.
     for (const b of this.bells) {
@@ -225,10 +233,12 @@ export class CavernsView {
       }
       b.glow.position.set(b.x, b.y);
       b.glow.alpha = 0.6 + 0.4 * beat;
+      this.lights.push({ x: b.x, y: b.y, radius: 190, intensity: 0.35 + 0.35 * beat, color: [0.62, 0.95, 1], haze: 0.06 });
     }
     // The memory chamber glows once the way to it is open, brighter once its song has been heard.
     const mg = this.memoryGlow.clear();
     if (sealOpen(save, 's2')) mg.circle(CAVERNS.memory, (ceilY(CAVERNS.memory) + floorY(CAVERNS.memory)) / 2, 260).fill({ color: 0xbfe6ff, alpha: (save.europa?.caverns?.memory ? 0.14 : 0.08) + 0.04 * Math.sin(t) });
+    if (sealOpen(save, 's2')) this.lights.push({ x: CAVERNS.memory, y: (ceilY(CAVERNS.memory) + floorY(CAVERNS.memory)) / 2, radius: 620, intensity: save.europa?.caverns?.memory ? 0.75 : 0.5, color: [0.74, 0.88, 1], haze: 0.06 });
     // The crystal gate: by the hab and in the hall, once the resonator is built.
     const built = !!save.europa?.built.includes('resonator');
     this.gate.visible = built;
