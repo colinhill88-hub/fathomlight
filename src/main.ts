@@ -46,7 +46,7 @@ import { Bubbles } from './fx/bubbles';
 import { Light, Lighting } from './fx/lighting';
 import { bakeEuropaLight, EUROPA_H, europaAreas, europaLook, europaOpenSpans, europaWave } from './fx/europaLight';
 import { Scenery } from './world/scenery';
-import { bagRestingPlace, EFFORT, Pickups } from './world/pickups';
+import { bagRestingPlace, DroppedBagView, EFFORT, Pickups, type BagEvent } from './world/pickups';
 import { isFangfish3DLoaded, School, setFangfish3DEnabled } from './actors/school';
 import { TrenchGlow } from './actors/trenchGlow';
 import { Stelly } from './actors/stelly';
@@ -102,7 +102,6 @@ import {
   SPAWN,
   START,
   WORLD_H,
-  WORLD_SPAN,
   WORLD_W,
   WORLD_X0,
   WU_PER_METRE,
@@ -222,8 +221,9 @@ import {
   euBagHasRoom,
   europaBag,
   unloadEuropa,
-  sendEuropaHaul,
-  tickEuropaHaul,
+  dropCargo,
+  europaWeld,
+  loadCargo,
   tickEuropa,
   tickBase,
   pieceRect as euPieceRect,
@@ -313,7 +313,7 @@ import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
 import { awardKeeperGear, DIVE_LIGHT, FINDS, GEAR, hasGear, jobOf, jobRunning, LAMP, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
-import type { BlueprintId, CreatureData, GearId, SpeciesId } from './game/state';
+import type { BlueprintId, CreatureData, DroppedBag, GearId, SpeciesId } from './game/state';
 import { audio } from './audio/engine';
 import { SoundDirector, WorkKind, zoneMix } from './audio/director';
 import { Lurkers } from './actors/lurker';
@@ -998,14 +998,33 @@ async function boot(): Promise<void> {
   const euWater = { play: 0 };
   const euCamera = new Matrix();
   const euGlandLight: Light = { x: 0, y: 0, radius: 980, intensity: 0, color: [0.84, 1, 0.95], coneCos: 0.78, coneSoft: 0.16, haze: 0.34, shadow: true };
-  /** Kestrel, his wake, bubbles and silt, the flares and the specks move between the two worlds. */
+  /** What moves between the two worlds (Kestrel, KD-1, the wake, bubbles, silt, flares and specks), and its place on Earth. */
+  const onLoan = new Map<Container, { parent: Container; index: number }>();
+  const europaLayers = [europaScene.overLit, europaScene.actors, europaScene.light, europaScene.specks];
+  function lend(view: Container, to: Container, index = to.children.length): void {
+    if (view.parent && !europaLayers.includes(view.parent)) {
+      onLoan.delete(view);
+      onLoan.set(view, { parent: view.parent, index: view.parent.getChildIndex(view) });
+    }
+    to.addChildAt(view, Math.min(index, to.children.length));
+  }
+  /** Europa's own dropped bag. */
+  const euBag = new DroppedBagView();
+  europaScene.actors.addChildAt(euBag.view, 0);
+  europaScene.light.addChild(euBag.lamp, euBag.halo);
   function attachToEuropa(): void {
-    if (wake) europaScene.overLit.addChildAt(wake.view, 0);
-    europaScene.actors.addChild(diver.view, siltPuffs.view, bubbles.view);
-    europaScene.light.addChild(gearFx.emissive);
-    europaScene.specks.addChild(snow.view);
+    if (wake) lend(wake.view, europaScene.overLit, 0);
+    for (const v of [drone.view, diver.view, siltPuffs.view, bubbles.view]) lend(v, europaScene.actors);
+    for (const v of [gearFx.emissive, drone.emissive, drone.glow]) lend(v, europaScene.light);
+    lend(snow.view, europaScene.specks);
     snow.view.visible = true;
     siltPuffs.view.tint = 0x9db8cc;
+  }
+  /** Everything back to its place on Earth (last out, first in, so the saved places still fit). */
+  function returnToEarth(): void {
+    for (const [view, { parent, index }] of [...onLoan].reverse()) parent.addChildAt(view, Math.min(index, parent.children.length));
+    onLoan.clear();
+    siltPuffs.view.tint = 0xffffff;
   }
   const voyage = new VoyageCutscene();
   const europaHud = document.createElement('div');
@@ -1043,6 +1062,7 @@ async function boot(): Promise<void> {
     }
     camCX = diver.x;
     camCY = diver.y;
+    drone.teleport(diver.x, diver.y);
     sound.clip();
     hud.toast(dest === 'hab' ? 'The Petrel lifts off the ice, hops back over the shelf and sets down over the bore shaft.' : 'The Petrel lifts off over the shaft, crosses the ice in one long hop, and sets down beside the beacon in the plume fields.', 'big');
     persist();
@@ -2284,6 +2304,341 @@ async function boot(): Promise<void> {
   const BLACK_HOLD = 2.6;
   const BLACK_OUT = 1.2;
 
+  // ---- The dive itself, the same on Earth and Europa: each world's frame says only what its own water is doing ----
+  /** How fast air goes, before any hard work: acclimated divers use less, and a heavy bag makes him breathe harder. */
+  const breathRate = () => (acclimated() ? 0.8 : 1) * (1 + 0.2 * Math.min(1.6, diver.load));
+
+  /** One frame of air. `fresh`: there is air here (`refill` once he has taken a breath of it); `turn`: what the 30-second warning tells him to do. */
+  function airFrame(dt: number, a: { fresh: boolean; refill: boolean; work: number; turn: string | null; low: () => string }): void {
+    const maxO2 = maxOxygen(save);
+    if (a.fresh) {
+      if (a.refill) save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
+      diveTime = 0;
+      lowWarned = false;
+      warned30 = false;
+    } else {
+      // Hard work uses air faster: boosting, and prying materials loose.
+      save.oxygen = Math.max(0, save.oxygen - dt * a.work * breathRate());
+      diveTime += dt;
+    }
+    const frac = save.oxygen / maxO2;
+    // P13k: an early warning at 30 s left, with the same alarm the low-air one uses.
+    if (save.oxygen > 34) warned30 = false;
+    if (save.oxygen <= 30 && !warned30 && !a.fresh && a.turn) {
+      warned30 = true;
+      sound.toast('warn'); // the existing warning chime; no new audio
+      hud.toast(`30 seconds of air left. ${a.turn}`, 'warn');
+    }
+    if (frac < 0.25 && !lowWarned && !a.fresh) {
+      lowWarned = true;
+      hud.toast(a.low(), 'warn');
+    }
+    hud.setLowOxygen(a.fresh ? 0 : Math.max(0, (0.25 - frac) / 0.25) * (0.75 + 0.25 * Math.sin(time * 5)));
+  }
+
+  /** P13k: at the start of a Collect hold, say so if the air will not last it (the work breathes harder, and a heavy bag more so). */
+  function holdAirNote(holding: boolean, seconds: number, fresh: boolean): void {
+    if (!holding) holdAirChecked = false;
+    else if (!holdAirChecked) {
+      holdAirChecked = true;
+      if (!fresh && save.oxygen - 5 < seconds * 1.3 * breathRate()) hud.toast('Not enough air to finish', 'warn');
+    }
+  }
+
+  /** One frame of the suit (milestone 8): it mends in air or calm water, scalds over a vent, and crumples past its rated depth (null: no weight on it). */
+  function suitFrame(dt: number, o: { mend: number; scald: number; depthM: number | null }): void {
+    suitCalm += dt;
+    if (o.mend > 0) save.suit = Math.min(1, save.suit + dt * o.mend);
+    else if (suitCalm > 8) save.suit = Math.min(1, save.suit + dt * 0.012);
+    if (o.scald > 0) {
+      // After milestone 12: the heat-shield cowl turns most of the heat away. Beyond Earth: spare Petrel heat tiles line the suit.
+      save.suit = Math.max(0, save.suit - dt * 0.09 * o.scald * (hasGear(save, 'cowl') ? 0.2 : 1) * petrelScald(save));
+      suitCalm = 0;
+      if (!save.tips.includes('scald')) {
+        save.tips.push('scald');
+        hud.toast('Scalding water! The plume lifts you and blisters the suit. Get out of it.', 'warn');
+      }
+    }
+    // ---- Milestone 10: crush depth. Past the rated depth the suit gives way, faster the deeper. ----
+    crushing = null;
+    crushClock -= dt;
+    if (o.depthM === null) return;
+    const lim = diverLimit();
+    const cr = crushRate(o.depthM, lim);
+    if (cr > 0) {
+      crushing = 'diver';
+      save.suit = Math.max(0, save.suit - cr * dt);
+      suitCalm = 0;
+      if (crushClock <= 0) {
+        crushClock = Math.max(0.3, 1.5 - cr * 10);
+        sound.creak(cr * 8);
+        hud.suitHit();
+        shake = Math.min(1, shake + 0.12);
+      }
+      if (!crushWarnDiver) {
+        crushWarnDiver = true;
+        hud.toast(`Crush depth! Your suit is rated to ${lim} m. The pressure is crumpling it: go back up.`, 'warn');
+      }
+    } else if (o.depthM < lim - 3) crushWarnDiver = false;
+  }
+
+  /** Out of air, or the suit gave way: everything goes dark (blackoutFrame does the rest). */
+  function blackOut(): void {
+    blackoutCause = save.suit <= 0 ? 'suit' : 'air';
+    blackout = 0.0001;
+    diver.cancelSurfaceReaction();
+    respawned = false;
+  }
+  /** How dark the screen is: 0..1. */
+  const blackoutDark = () =>
+    blackout <= 0 ? 0 : blackout < BLACK_IN ? blackout / BLACK_IN : blackout < BLACK_IN + BLACK_HOLD ? 1 : Math.max(0, 1 - (blackout - BLACK_IN - BLACK_HOLD) / BLACK_OUT);
+
+  /** Drop everything carried in a bag on the seabed (with whatever is still in one left there before). */
+  function dropBag(): void {
+    const eu = onEuropa ? europaBag(save) : null;
+    if (Object.values(save.bag).reduce((a, b) => a + b, 0) + (eu ? Object.values(eu).reduce((a, b) => a + b, 0) : 0) <= 0) return;
+    const world: { dropped?: DroppedBag | null } = eu ? europaOf(save) : save;
+    const empty = <K extends string>(bag: Record<K, number>, into: Partial<Record<K, number>>) => {
+      for (const k of Object.keys(bag) as K[]) {
+        if (bag[k] > 0) into[k] = (into[k] ?? 0) + bag[k];
+        bag[k] = 0;
+      }
+      return into;
+    };
+    const items = empty(save.bag, { ...world.dropped?.items });
+    world.dropped = { ...bagRestingPlace(diver.x, diver.y), items, ...(eu ? { eu: empty(eu, { ...world.dropped?.eu }) } : {}) };
+    hud.refreshInventory();
+  }
+  /** Blacking out: dark, the bag dropped, awake somewhere safe (`wake` puts him there), and light again. True when he woke indoors: this frame is over. */
+  function blackoutFrame(dt: number, wakeUp?: () => { where: string; note?: string; indoors?: () => void }): boolean {
+    if (blackout <= 0) return false;
+    blackout += dt;
+    if (blackout >= BLACK_IN && !respawned && wakeUp) {
+      respawned = true;
+      bagCueUntil = time + 24;
+      dropBag();
+      const { where, note = '', indoors } = wakeUp();
+      diver.vx = diver.vy = 0;
+      diver.surfaced = false;
+      camCX = diver.x;
+      camCY = diver.y;
+      save.oxygen = maxOxygen(save);
+      save.suit = 1;
+      diveTime = 0;
+      lowWarned = false;
+      hud.setLowOxygen(0);
+      const why = blackoutCause === 'suit' ? 'Your suit gave way and you blacked out' : 'You blacked out';
+      blackoutCause = 'air';
+      const left = (onEuropa ? europaOf(save) : save).dropped ? ' Your sample bag is on the seabed where you fell; its amber light is blinking.' : '';
+      blackoutMsg = `${why}. The crew pulled you back to ${where}.${left}${note}`;
+      blackout = BLACK_IN + 0.0001;
+      writeSave(Object.assign(save, { x: diver.x, y: diver.y }));
+      if (indoors) {
+        hud.setBlackout(1, blackoutMsg);
+        indoors();
+        return true;
+      }
+    }
+    hud.setBlackout(blackoutDark(), respawned ? blackoutMsg : '');
+    if (blackout >= BLACK_IN + BLACK_HOLD + BLACK_OUT) endBlackout();
+    return false;
+  }
+  /** The dropped bag was picked up (or as much of it as fits). */
+  function bagRecovered(ev: BagEvent): void {
+    let n = 0;
+    const take = <K extends string>(into: Record<K, number>, from: Partial<Record<K, number>>) => {
+      for (const k of Object.keys(from) as K[]) {
+        into[k] += from[k] ?? 0;
+        n += from[k] ?? 0;
+      }
+    };
+    take(save.bag, ev.items);
+    if (onEuropa) take(europaBag(save), ev.eu);
+    hud.refreshInventory();
+    sound.find('bag');
+    hud.toast(
+      ev.left > 0
+        ? `Bag full: ${n ? `${n} item${n === 1 ? '' : 's'} recovered, ` : ''}some cargo left at the marker. Free some room and come back.`
+        : `Sample bag recovered (${n} item${n === 1 ? '' : 's'})`,
+      'big',
+    );
+  }
+  const markBag = (p: { x: number; y: number } | null) =>
+    p ? hud.setBagMarker((p.x - camX) * zoom, (p.y - camY) * zoom, Math.hypot(p.x - diver.x, p.y - diver.y) / WU_PER_METRE) : hud.setBagMarker(null, 0, 0);
+  /** The dive bag getting heavy, then full. */
+  function bagWeightNote(): void {
+    const lim = bagLimits(save);
+    const kg = carriedKg(save);
+    const ls = kg >= lim.max - 0.01 ? 2 : kg > lim.rated + 0.01 ? 1 : 0;
+    if (ls > loadState && blackout === 0) {
+      if (ls === 1) {
+        if (!save.tips.includes('heavy')) {
+          save.tips.push('heavy');
+          hud.toast(`Dive bag heavy (over ${lim.rated} kg): you swim slower, sink when still and use more air. The watch shows the weight.`, 'big');
+        } else hud.toast('Dive bag heavy', 'warn');
+      } else hud.toast(`Dive bag full (${lim.max} kg)`, 'warn');
+    }
+    loadState = ls;
+  }
+  /** The suit bar (only once it is damaged: Colin, Nov 29, 2026) and the crush-depth chip (`near`: somewhere the limit matters). */
+  function suitHud(depthM: number, shown: boolean, near: boolean): void {
+    const suitShown = shown && save.suit < 0.995;
+    hud.setSuit(save.suit, suitShown);
+    const lim = diverLimit();
+    hud.setDepthLimit(shown && blackout === 0 && (near || depthM > lim - 8) ? lim : null, depthM, suitShown ? 156 : 122);
+  }
+
+  /** P05: the swim's inputs. Read at each use: menus and boosts can change between the pose and the swim. */
+  const swimContext = (s: typeof input.state, inControl: boolean): SwimContext => ({
+    inControl, suspended: input.suspended, s, thruster: save.kit.thruster, slipstream: inSlipstream(),
+    speed: acclimated() ? SWIM.acclimated : 1, busy: s.dart, hold: !!peek,
+  });
+  /** One frame of free swimming: kicks off rock, easing to a stop to gather, the swim itself, and the TH-3 dash. `waterline`: air here other than the open surface. */
+  function swimStep(dt: number, s: typeof input.state, inControl: boolean, waterline?: number): void {
+    // Without a thruster yet, Boost kicks off nearby rock/seabed; in open water, hint at the thruster.
+    let earlyKick = false;
+    if (inControl && s.boost && save.kit.thruster === 0) {
+      earlyKick = diver.tryWallKick(s.moveX, s.moveY, false);
+      if (!earlyKick && time - noThrusterAt > 6) {
+        noThrusterAt = time;
+        hud.toast('No thruster to boost with yet (press Boost near rock or the seabed to kick off!). A spare hip thruster lies near the drop-off beacon.', 'warn');
+      }
+    }
+    const drive = swimDrive(swimContext(s, inControl));
+    // Holding Collect in reach of a material eases Kestrel to a stop (P10f).
+    if (gatherHold && inControl && s.collect && !diver.boosting && !diver.surfaced) {
+      const keep = gatherBrake(Math.hypot(s.moveX, s.moveY), dt);
+      diver.vx = diver.current.x + (diver.vx - diver.current.x) * keep;
+      diver.vy = diver.current.y + (diver.vy - diver.current.y) * keep;
+    }
+    diver.slipstream = inSlipstream();
+    diver.update(dt, drive.moveX, drive.moveY, drive.boost, drive.lamp, drive.freeSwimming, waterline);
+    if (earlyKick || diver.kickedOff) {
+      const kp = diver.kickedOff ?? { x: diver.x, y: diver.y + 18 };
+      siltPuffs.puff(kp.x, kp.y, 0.32);
+      nextWash = time + 0.45;
+      sound.step(true);
+    }
+    // After milestone 12: the TH-3 dash head. A double tap of Boost dashes, every 3 s.
+    if (inControl && s.boost && hasGear(save, 'dash')) {
+      if (time - boostTapAt < 0.32 && time - dashAt > 3) {
+        dashAt = time;
+        const steering = Math.abs(s.moveX) > 0.2 || Math.abs(s.moveY) > 0.2;
+        const mx = steering ? s.moveX : diver.facing;
+        const my = steering ? s.moveY : 0;
+        const l = Math.hypot(mx, my) || 1;
+        diver.vx += (mx / l) * 1150;
+        diver.vy += (my / l) * 900;
+        diver.cueDash();
+        sound.dash();
+        if (!save.tips.includes('dash')) {
+          save.tips.push('dash');
+          hud.toast('Dash! The TH-3 head throws you a short way at once. It needs 3 s to recover.');
+        }
+      }
+      boostTapAt = time;
+    }
+  }
+  /** Phase 17b: one frame walking the seabed in clamped mag-boots. Jump (the same key as Boost) hops. `race`: 0..1, a current he leans into. */
+  function walkStep(dt: number, s: typeof input.state, inControl: boolean, moveX: number, race = 0): void {
+    const w = diver.walkFrame(dt, inControl ? moveX : 0, inControl && s.boost, inControl && s.lamp, race);
+    if (w.step) {
+      sound.magStep(Math.min(1, Math.abs(diver.vx) / 95), race);
+      if (race > 0.1) siltPuffs.puff(w.stepX, w.stepY, 0.45, -110 * race);
+      else siltPuffs.puff(w.stepX, w.stepY, 0.3);
+    }
+    if (w.landed > 0) {
+      sound.magLand(w.landed);
+      siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.35 + 0.65 * w.landed);
+      if (w.landed > 0.5) shake = Math.max(shake, 0.3 * w.landed);
+    }
+    if (w.hopped) siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.25);
+  }
+  /** The Boots action: clamp on, or let go. */
+  function toggleBoots(): void {
+    if (!hasGear(save, 'boots')) {
+      if (time - noBootsAt > 6) {
+        noBootsAt = time;
+        hud.toast("Find the salvage crew’s boots on the plateau before the Race. Restore them in a Workshop.", 'warn');
+      }
+      return;
+    }
+    diver.setClamped(!diver.clamped);
+    sound.magClamp(diver.clamped);
+    if (diver.clamped && !save.tips.includes('magwalk')) {
+      save.tips.push('magwalk');
+      const k = (a: 'boots' | 'jump') => keyName(keysFor(a)[0]);
+      hud.toast(`Mag-boots clamped on. Walk the seabed: currents can't push you. ${k('jump')} hops. Press ${k('boots')} again to let go and swim.`);
+      persist();
+    }
+  }
+  /** Is there something to stand on close below? (The Boots offer.) */
+  const footing = () => [60, 110, 170].some((d) => isSolid(diver.x, diver.y + d));
+  /** A current nobody can swim against: whatever he tried, he ends the frame no further east than he began it. */
+  function holdBack(x0: number, y0: number): void {
+    if (diver.x <= x0) return;
+    diver.x = x0;
+    if (isSolid(diver.x, diver.y)) diver.y = y0;
+    diver.vx = Math.min(0, diver.vx);
+  }
+
+  /** Ease the view to a height, and return its width. */
+  function easeView(dt: number, wantH: number, rate = 4): number {
+    viewH += (wantH - viewH) * (1 - Math.exp(-rate * dt));
+    zoom = cssH / viewH;
+    return (lastViewW = cssW / zoom);
+  }
+  /** Where the camera looks for a swimmer: a little ahead of him. */
+  function swimLook(dt: number): [number, number] {
+    const lead = Math.max(-110, Math.min(110, diver.vx * 0.38 + diver.facing * 28));
+    swimLead += (lead - swimLead) * (1 - Math.exp(-5 * dt));
+    return [diver.x + swimLead, diver.y + diver.vy * 0.25 + 30];
+  }
+  /** And for something he rides (KS-1, the floe ray): further ahead, but never off a narrow screen. */
+  const rideLook = (v: { x: number; y: number; vx: number; vy: number; face: number }): [number, number] =>
+    [v.x + Math.max(-0.3 * lastViewW, Math.min(0.3 * lastViewW, v.vx * 0.45 + v.face * 130)), v.y + v.vy * 0.25 + 20];
+  /** Ease the camera there, within the world, and shake it. `lift`: near the open surface, show more sky than rock. `sky`: how much sky it may show. */
+  function followCamera(dt: number, look: [number, number], o: { rate?: number; free?: boolean; lift: boolean; sky: number; x0: number; x1: number; h: number }): void {
+    const k = 1 - Math.exp(-(o.rate ?? 3.2) * dt);
+    const viewW = cssW / zoom;
+    camCX += (look[0] - camCX) * k;
+    camCY += (look[1] - camCY) * k;
+    if (!o.free) {
+      if (o.lift && look[1] < 420) {
+        const zoomOut = Math.max(0, (viewH - VIEW_H) / VIEW_H);
+        const nearSurf = Math.max(0, 1 - Math.max(0, look[1]) / 420);
+        camCY += (look[1] - zoomOut * nearSurf * 170 - camCY) * (1 - Math.exp(-3.2 * dt));
+      }
+      camCX = viewW >= o.x1 - o.x0 ? (o.x0 + o.x1) / 2 : Math.max(o.x0 + viewW / 2, Math.min(o.x1 - viewW / 2, camCX));
+      camCY = Math.max(viewH / 2 - o.sky, Math.min(o.h - viewH / 2, camCY));
+    }
+    // A jolt when the sub hits rock, the boots land hard, or the suit crumples.
+    shake = Math.max(0, shake - dt * 2.5);
+    const jx = shake > 0 ? Math.sin(time * 61) * shake * 9 : 0;
+    const jy = shake > 0 ? Math.cos(time * 53) * shake * 7 : 0;
+    camX = camCX - viewW / 2 + jx;
+    camY = camCY - viewH / 2 + jy;
+  }
+  /** Generous sky headroom near the surface, and more in a breach. */
+  const skyRoom = (breaching: boolean) => (breaching ? Math.max(260, viewH * 0.54) : Math.max(165, viewH * 0.44));
+
+  /** KD-1's propeller bends the water (light slot 2) and leaves a faint slipstream. */
+  function droneWake(dt: number, L: Lighting): void {
+    const dvx = dt > 0.001 ? (drone.x - prevDroneX) / dt : 0;
+    const dvy = dt > 0.001 ? (drone.y - prevDroneY) / dt : 0;
+    const dSpd = Math.hypot(dvx, dvy);
+    prevDroneX = drone.x;
+    prevDroneY = drone.y;
+    droneWakeWait = Math.max(0, droneWakeWait - dt);
+    if (dSpd > 38 && dSpd < 900 && !isWaterAir(drone.x, drone.y)) {
+      L.setWaterLocal(drone.x - dvx * 0.16, drone.y - dvy * 0.16, Math.min(0.42, dSpd / 420), 64, 2);
+      if (wake && droneWakeWait <= 0) {
+        wake.emit(drone.x - (dvx / dSpd) * 18, drone.y - (dvy / dSpd) * 18, dvx / dSpd, dvy / dSpd, Math.min(0.55, dSpd / 280), 12);
+        droneWakeWait = 0.16;
+      }
+    } else L.setWaterLocal(0, 0, 0, 1, 2);
+  }
+
   if (!mobileProfile && !loaded.loaded && !BENCH && urlq.has('notitle')) {
     setTimeout(() => hud.toast('Explore the shallows: scan new things and gather materials for the base', 'big'), 1500);
   } else if (save.oxygen <= 0) {
@@ -2570,12 +2925,12 @@ async function boot(): Promise<void> {
   // ---- KD-1's delivery run (Colin, after milestone 12) ----
   /** Items in KD-1's cargo cradle. */
   function cargoCount(): number {
-    let n = 0;
-    for (const k of MATERIALS_LIST) n += save.droneCargo?.[k] ?? 0;
-    return n;
+    if (onEuropa) return EUROPA_MATS.reduce((n, k) => n + (save.europa?.cargo?.[k] ?? 0), 0);
+    return MATERIALS_LIST.reduce((n, k) => n + (save.droneCargo?.[k] ?? 0), 0);
   }
   /** A point just above the powered storage pod nearest a spot, or null if there is none. */
   function haulPod(x: number, y: number): { x: number; y: number } | null {
+    if (onEuropa) return habSpawn();
     let best: { x: number; y: number } | null = null;
     let bd = Infinity;
     for (const p of layout.pieces) {
@@ -2592,7 +2947,7 @@ async function boot(): Promise<void> {
   }
   /** H (d-pad down, or the Send button): KD-1 takes the dive bag's materials to base storage. */
   function sendHaul(): void {
-    if (!save.kit.carrier) return;
+    if (!save.kit.carrier && !onEuropa) return;
     if (save.drone !== 'active') {
       hud.toast('KD-1 has to be repaired before it can carry anything (it lies in the survey sled wreck).', 'warn');
       return;
@@ -2607,7 +2962,7 @@ async function boot(): Promise<void> {
       return;
     }
     if (can !== 'ok') return;
-    const bagged = MATERIALS_LIST.reduce((t, k) => t + save.bag[k], 0);
+    const bagged = onEuropa ? EUROPA_MATS.reduce((t, k) => t + europaBag(save)[k], 0) : MATERIALS_LIST.reduce((t, k) => t + save.bag[k], 0);
     if (!bagged && !cargoCount()) {
       hud.toast('Your dive bag is empty: nothing for KD-1 to carry.', 'warn');
       return;
@@ -2623,17 +2978,20 @@ async function boot(): Promise<void> {
       return;
     }
     // Into the cradle: everything in the bag (creatures in the jar stay with you).
-    const cargo = (save.droneCargo ??= {});
-    for (const k of MATERIALS_LIST) {
-      if (!save.bag[k]) continue;
-      cargo[k] = (cargo[k] ?? 0) + save.bag[k];
-      save.bag[k] = 0;
+    if (onEuropa) loadCargo(save);
+    else {
+      const cargo = (save.droneCargo ??= {});
+      for (const k of MATERIALS_LIST) {
+        if (!save.bag[k]) continue;
+        cargo[k] = (cargo[k] ?? 0) + save.bag[k];
+        save.bag[k] = 0;
+      }
     }
     const n = cargoCount();
     if (build.active) build.close();
     hud.refreshInventory();
     sound.find('bag');
-    hud.toast(`KD-1 takes ${n} item${n === 1 ? '' : 's'} to base storage: back in about ${Math.ceil(eta)} s. No building until it's home.`, 'big');
+    hud.toast(`KD-1 takes ${n} item${n === 1 ? '' : 's'} to ${onEuropa ? 'the hab' : 'base storage'}: back in about ${Math.ceil(eta)} s. No building until it's home.`, 'big');
     if (!save.tips.includes('haul')) {
       save.tips.push('haul');
       setTimeout(() => hud.toast('KD-1 flies the long way round, through open water: the further from the base you are, the longer the trip.', 'big'), 3200);
@@ -2642,6 +3000,13 @@ async function boot(): Promise<void> {
   }
   /** KD-1 is over the storage pod: unload what fits. */
   function haulDrop(): void {
+    if (onEuropa) {
+      const n = dropCargo(save);
+      if (n) hud.toast(`KD-1 stored ${n} item${n === 1 ? '' : 's'} in the hab. Heading back.`, 'item');
+      refreshEuropaHud();
+      persist();
+      return;
+    }
     const cargo = save.droneCargo ?? {};
     let moved = 0;
     for (const k of MATERIALS_LIST) {
@@ -2657,6 +3022,10 @@ async function boot(): Promise<void> {
     else if (left) hud.toast(`Base storage is full: KD-1 keeps ${left} item${left === 1 ? '' : 's'} in its cradle. Build another storage pod.`, 'warn');
     hud.refreshInventory();
     persist();
+  }
+  function haulHome(): void {
+    const left = cargoCount();
+    hud.toast(left ? `KD-1 is back, still holding ${left} item${left === 1 ? '' : 's'} (storage was full). You can build again.` : 'KD-1 is back. You can build again.', 'big');
   }
   const haulBtn = document.getElementById('btn-haul') as HTMLButtonElement;
   // Benchmark runs only: a handle for headless checks of the delivery run.
@@ -2700,8 +3069,7 @@ async function boot(): Promise<void> {
         continue;
       }
       if (ev.type === 'haulHome') {
-        const left = cargoCount();
-        hud.toast(left ? `KD-1 is back, still holding ${left} item${left === 1 ? '' : 's'} (storage was full). You can build again.` : 'KD-1 is back. You can build again.', 'big');
+        haulHome();
         continue;
       }
       if (ev.type === 'subDone' && save.sub) {
@@ -3140,7 +3508,8 @@ async function boot(): Promise<void> {
       return;
     }
     post.view.visible = true;
-    overlayCam.visible = true;
+    // (Indoors, nothing outside is marked.)
+    overlayCam.visible = !interior.active || build.active;
     const dt = Math.min(deltaMS / 1000, 0.1);
     const at = save.sub?.aboard ? sub : diver;
     const target = zoneMix(at.x, at.y);
@@ -3300,14 +3669,14 @@ async function boot(): Promise<void> {
     if (menus.paused || introHoldingWorld || fieldKit.open || exchangePanel.open || voyage.active) {
       // P13k: sorting the bag underwater is not free: air drains at a quarter of the usual rate while the kit is open.
       // (The kit already holds the world still; this changes only the air.)
-      if (fieldKit.open && !menus.paused && !introHoldingWorld && !exchangePanel.open && !voyage.active && !onEuropa && !interior.active && !save.sub?.aboard && blackout === 0 && !diver.surfaced) {
-        const inPocket = AIR_POCKETS.some((a) => inShape(a.shape, diver.x, diver.y) && diver.y < a.waterY) || save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140);
+      if (fieldKit.open && !menus.paused && !introHoldingWorld && !exchangePanel.open && !voyage.active && !interior.active && !save.sub?.aboard && blackout === 0 && !diver.surfaced) {
+        const inPocket = onEuropa ? europaAir().fresh : AIR_POCKETS.some((a) => inShape(a.shape, diver.x, diver.y) && diver.y < a.waterY) || save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140);
         if (!inPocket && save.oxygen > 0) {
           if (!kitAirNoted) {
             kitAirNoted = true;
             hud.toast('Air still drains slowly while the kit is open.', 'item');
           }
-          save.oxygen = Math.max(0, save.oxygen - dt * 0.25 * (acclimated() ? 0.8 : 1) * (1 + 0.2 * Math.min(1.6, diver.load)));
+          save.oxygen = Math.max(0, save.oxygen - dt * 0.25 * breathRate());
           // Out of air: close the kit so the blackout can happen.
           if (save.oxygen <= 0) fieldKit.toggle();
         }
@@ -3430,14 +3799,8 @@ async function boot(): Promise<void> {
       else if (s.lastDevice === 'touch') resonatorBar.close();
     }
     const inControl = blackout === 0 && !build.active && !care.active && !dockUI.active && !station.active && !resonatorBar.open && !boarding && !flumeRide;
-    // P05: shared swim context. Earth overrides: acclimation speed, dart keeps the diver busy, peek holds free swim.
-    // Read at each use: peek, menus and boosts can change between the pose and the swim below.
-    const earthSwim = (): SwimContext => ({
-      inControl, suspended: input.suspended, s, thruster: save.kit.thruster, slipstream: inSlipstream(),
-      speed: acclimated() ? SWIM.acclimated : 1, busy: s.dart, hold: !!peek,
-    });
     if (redesigned) {
-      diver.visualAction = swimAction(earthSwim(), false);
+      diver.visualAction = swimAction(swimContext(s, inControl), false);
       diver.visualTarget = s.scan ? scanner.target : wildlife.target ?? scanner.target;
       diver.visualCurrent = motion ? visualCurrentOf(motion.sample(diver.x, diver.y, cameraFlow, true).x, diver.facing) : 0;
     }
@@ -3663,27 +4026,10 @@ async function boot(): Promise<void> {
     const bootsOwned = !aboard && hasGear(save, 'boots');
     // Offered on the control bar when the seabed is close below, or in the race.
     bootsNear = bootsOwned && !diver.clamped && !diver.surfaced && blackout === 0 &&
-      ([60, 110, 170].some((d) => isSolid(diver.x, diver.y + d)) || raceHere > 0.3);
+      (footing() || raceHere > 0.3);
     if (diver.clamped && (!bootsOwned || boarding || swimmingPool || peek || blackout > 0)) diver.setClamped(false);
-    if (s.boots && inControl && !input.suspended && !peek) {
-      if (aboard) {
-        /* KS-1 has no boots: the key does nothing aboard. */
-      } else if (!hasGear(save, 'boots')) {
-        if (time - noBootsAt > 6) {
-          noBootsAt = time;
-          hud.toast("Find the salvage crew’s boots on the plateau before the Race. Restore them in a Workshop.", 'warn');
-        }
-      } else if (!boarding && !swimmingPool && blackout === 0) {
-        diver.setClamped(!diver.clamped);
-        sound.magClamp(diver.clamped);
-        if (diver.clamped && !save.tips.includes('magwalk')) {
-          save.tips.push('magwalk');
-          const k = (a: 'boots' | 'jump') => keyName(keysFor(a)[0]);
-          hud.toast(`Mag-boots clamped on. Walk the seabed: currents can't push you. ${k('jump')} hops. Press ${k('boots')} again to let go and swim.`);
-          persist();
-        }
-      }
-    }
+    // (KS-1 has no boots: the key does nothing aboard.)
+    if (s.boots && inControl && !input.suspended && !peek && !aboard && !boarding && !swimmingPool) toggleBoots();
     // Milestone 8 part 2: the Corvina's state, and the hidden passage and salvage.
     cv.hatch = save.corvina.hatch;
     cv.door = save.corvina.door;
@@ -3800,29 +4146,8 @@ async function boot(): Promise<void> {
       // Phase 17b: walking the seabed in clamped mag-boots. Jump (the same key as Boost) hops.
       // Sink off the shelf lip before taking the first step on the deep floor.
       const sinking = raceBlocksEast(diver.x) && !diver.onFloor && groundY(diver.x) - diver.y > 100;
-      const w = diver.walkFrame(dt, inControl && !sinking ? s.moveX : 0, inControl && s.boost, inControl && s.lamp, raceHere);
-      if (w.step) {
-        sound.magStep(Math.min(1, Math.abs(diver.vx) / 95), raceHere);
-        if (raceHere > 0.1) siltPuffs.puff(w.stepX, w.stepY, 0.45, -110 * raceHere);
-        else siltPuffs.puff(w.stepX, w.stepY, 0.3);
-      }
-      if (w.landed > 0) {
-        sound.magLand(w.landed);
-        siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.35 + 0.65 * w.landed);
-        if (w.landed > 0.5) shake = Math.max(shake, 0.3 * w.landed);
-      }
-      if (w.hopped) siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.25);
+      walkStep(dt, s, inControl, sinking ? 0 : s.moveX, raceHere);
     } else if (!aboard) {
-      // Without a thruster yet, Boost kicks off nearby rock/seabed; in open water, hint at the thruster.
-      let earlyKick = false;
-      if (inControl && s.boost && save.kit.thruster === 0) {
-        earlyKick = diver.tryWallKick(s.moveX, s.moveY, false);
-        if (!earlyKick && time - noThrusterAt > 6) {
-          noThrusterAt = time;
-          hud.toast('No thruster to boost with yet (press Boost near rock or the seabed to kick off!). A spare hip thruster lies near the drop-off beacon.', 'warn');
-        }
-      }
-      const drive = swimDrive(earthSwim());
       const pocketWater = !pool
         ? (AIR_POCKETS.find((a) => inShape(a.shape, diver.x, diver.y, 14) && diver.y <= a.waterY + 75 && !isSolid(diver.x, a.waterY - 12)) ?? null)
         : null;
@@ -3830,48 +4155,13 @@ async function boot(): Promise<void> {
         diver.surfaced = false;
         diver.cancelSurfaceReaction();
       }
-      // Holding Collect in reach of a material eases Kestrel to a stop (P10f).
-      if (gatherHold && inControl && s.collect && !diver.boosting && !diver.surfaced) {
-        const keep = gatherBrake(Math.hypot(s.moveX, s.moveY), dt);
-        diver.vx = diver.current.x + (diver.vx - diver.current.x) * keep;
-        diver.vy = diver.current.y + (diver.vy - diver.current.y) * keep;
-      }
-      // Earth waterline override: the moon pool, then an air pocket, else the open surface.
-      diver.slipstream = inSlipstream();
-      diver.update(dt, drive.moveX, drive.moveY, drive.boost, drive.lamp, drive.freeSwimming, pool?.y ?? pocketWater?.waterY);
-      if (earlyKick || diver.kickedOff) {
-        const kp = diver.kickedOff ?? { x: diver.x, y: diver.y + 18 };
-        siltPuffs.puff(kp.x, kp.y, 0.32);
-        nextWash = time + 0.45;
-        sound.step(true);
-      }
-      // After milestone 12: the TH-3 dash head. A double tap of Boost dashes, every 3 s.
-      if (inControl && s.boost && hasGear(save, 'dash')) {
-        if (time - boostTapAt < 0.32 && time - dashAt > 3) {
-          dashAt = time;
-          const mx = Math.abs(s.moveX) > 0.2 || Math.abs(s.moveY) > 0.2 ? s.moveX : diver.facing;
-          const my = Math.abs(s.moveX) > 0.2 || Math.abs(s.moveY) > 0.2 ? s.moveY : 0;
-          const l = Math.hypot(mx, my) || 1;
-          diver.vx += (mx / l) * 1150;
-          diver.vy += (my / l) * 900;
-          diver.cueDash();
-          sound.dash();
-          if (!save.tips.includes('dash')) {
-            save.tips.push('dash');
-            hud.toast('Dash! The TH-3 head throws you a short way at once. It needs 3 s to recover.');
-          }
-        }
-        boostTapAt = time;
-      }
+      // Earth's waterline: the moon pool, then an air pocket, else the open surface.
+      swimStep(dt, s, inControl, pool?.y ?? pocketWater?.waterY);
     }
 
     // The unturned vane drives water across the full water column, including
     // the surface. Neither impulse chaining nor a breach can swim upstream.
-    if (!aboard && !diver.clamped && raceBlocksEast(raceStartX) && diver.x > raceStartX) {
-      diver.x = raceStartX;
-      if (isSolid(diver.x, diver.y)) diver.y = raceStartY;
-      diver.vx = Math.min(0, diver.vx);
-    }
+    if (!aboard && !diver.clamped && raceBlocksEast(raceStartX)) holdBack(raceStartX, raceStartY);
     const poolLadder = !!pool && diver.surfaced && Math.abs(diver.x - pool.ladder) < 16;
     if (pool && swimmingPool) {
       const dock = swimmingPool;
@@ -4161,80 +4451,27 @@ async function boot(): Promise<void> {
     if ((build.active || care.active || dockUI.active || station.active) && blackout === 0) {
       // Planning the base, or tending a tank, pauses the air clock.
     } else if (blackout === 0) {
-      if (atSurface || domeAir || subAir || freshAir) {
+      const fresh = atSurface || domeAir || subAir || freshAir;
+      airFrame(dt, {
+        fresh,
         // Air comes in from the first breath after breaking the surface.
-        if (domeAir || subAir || freshAir || aboard || diver.surfaceTime > 0.4) save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
-        diveTime = 0;
-        lowWarned = false;
-        warned30 = false;
-      } else {
-        // Hard work uses air faster: boosting, and prying materials loose.
-        // A heavy dive bag makes the diver breathe harder too.
-        const work = diver.boosting ? 1.8 : pickups.working || drone.repairProgress > 0 ? 1.3 : 1;
-        const o2Scale = acclimated() ? 0.8 : 1;
-        save.oxygen = Math.max(0, save.oxygen - dt * work * o2Scale * (1 + 0.2 * Math.min(1.6, diver.load)));
-        diveTime += dt;
-      }
-      const frac = save.oxygen / maxO2;
-      // P13k: an early warning at 30 s left, with the same alarm the low-air one uses.
-      if (save.oxygen > 34) warned30 = false;
-      if (save.oxygen <= 30 && !warned30 && !atSurface && !domeAir && !subAir && !freshAir && !aboard) {
-        warned30 = true;
-        sound.toast('warn'); // the existing warning chime; no new audio
-        hud.toast('30 seconds of air left. Start heading up.', 'warn');
-      }
-      if (frac < 0.25 && !lowWarned && !atSurface && !domeAir && !subAir && !freshAir) {
-        lowWarned = true;
-        const sAir = save.sub && save.sub.stage === 'built' && save.sub.air > 20 && save.sub.hull > 0 && !aboard;
-        hud.toast(
-          layout.powered.size && layout.count('dome')
+        refill: domeAir || subAir || freshAir || aboard || diver.surfaceTime > 0.4,
+        work: diver.boosting ? 1.8 : pickups.working || drone.repairProgress > 0 ? 1.3 : 1,
+        turn: aboard ? null : 'Start heading up.',
+        low: () => {
+          const sAir = save.sub && save.sub.stage === 'built' && save.sub.air > 20 && save.sub.hull > 0 && !aboard;
+          return layout.powered.size && layout.count('dome')
             ? `Oxygen low: head for the surface${sAir ? ', the sub' : ''} or the dome`
-            : `Oxygen low: head for the surface${sAir ? ' or the sub' : ''}`,
-          'warn',
-        );
-      }
-      hud.setLowOxygen(atSurface || domeAir || subAir || freshAir ? 0 : Math.max(0, (0.25 - frac) / 0.25) * (0.75 + 0.25 * Math.sin(time * 5)));
-      // ---- Suit integrity (milestone 8) ----
-      suitCalm += dt;
-      if (recompHere) save.suit = Math.min(1, save.suit + dt * 0.6);
-      else if (atSurface || domeAir || subAir || relayAir) save.suit = Math.min(1, save.suit + dt * 0.25);
-      else if (suitCalm > 8) save.suit = Math.min(1, save.suit + dt * 0.012);
-      if (scald > 0 && !aboard) {
-        // After milestone 12: the heat-shield cowl turns most of the heat away.
-        if (hasGear(save, 'cowl')) scald *= 0.2;
-        // Beyond Earth: spare Petrel heat tiles line the suit.
-        scald *= petrelScald(save);
-        save.suit = Math.max(0, save.suit - dt * 0.09 * scald);
-        suitCalm = 0;
-        if (!save.tips.includes('scald')) {
-          save.tips.push('scald');
-          hud.toast('Scalding water! The plume lifts you and blisters the suit. Get out of it.', 'warn');
-        }
-      }
-      // ---- Milestone 10: crush depth. Past the rated depth the suit (or the sub's hull) gives way, faster the deeper. ----
-      crushing = null;
-      crushClock -= dt;
-      if (!aboard) {
-        const dM = Math.max(0, diver.y - SURFACE_Y + 6) / WU_PER_METRE;
-        const lim = diverLimit();
+            : `Oxygen low: head for the surface${sAir ? ' or the sub' : ''}`;
+        },
+      });
+      suitFrame(dt, {
+        mend: recompHere ? 0.6 : atSurface || domeAir || subAir || relayAir ? 0.25 : 0,
+        scald: aboard ? 0 : scald,
         // Milestone 11: the Choir's water in the sanctum holds no weight.
-        const cr = inSanctum(diver.x, diver.y) ? 0 : crushRate(dM, lim);
-        if (cr > 0) {
-          crushing = 'diver';
-          save.suit = Math.max(0, save.suit - cr * dt);
-          suitCalm = 0;
-          if (crushClock <= 0) {
-            crushClock = Math.max(0.3, 1.5 - cr * 10);
-            sound.creak(cr * 8);
-            hud.suitHit();
-            shake = Math.min(1, shake + 0.12);
-          }
-          if (!crushWarnDiver) {
-            crushWarnDiver = true;
-            hud.toast(`Crush depth! Your suit is rated to ${lim} m. The pressure is crumpling it: go back up.`, 'warn');
-          }
-        } else if (dM < lim - 3) crushWarnDiver = false;
-      } else if (S && S.stage === 'built' && !S.docked) {
+        depthM: aboard || inSanctum(diver.x, diver.y) ? null : Math.max(0, diver.y - SURFACE_Y + 6) / WU_PER_METRE,
+      });
+      if (aboard && S && S.stage === 'built' && !S.docked) {
         const sd = Math.max(0, sub.y - SURFACE_Y) / WU_PER_METRE;
         const sl = subLimit();
         const sc = crushRate(sd, sl);
@@ -4257,89 +4494,47 @@ async function boot(): Promise<void> {
         } else if (sd < sl - 3) crushWarnSub = false;
       }
       if (save.oxygen <= 0 || save.suit <= 0) {
-        blackoutCause = save.suit <= 0 ? 'suit' : 'air';
         // Blacking out aboard: the crew pull the diver out of the sub first.
         if (aboard) leaveSub(true);
-        blackout = 0.0001;
-        diver.cancelSurfaceReaction();
-        respawned = false;
+        blackOut();
       }
     }
-    if (blackout > 0) {
-      blackout += dt;
-      let dark = 0;
-      if (blackout < BLACK_IN) dark = blackout / BLACK_IN;
-      else if (blackout < BLACK_IN + BLACK_HOLD) dark = 1;
-      else dark = Math.max(0, 1 - (blackout - BLACK_IN - BLACK_HOLD) / BLACK_OUT);
-      if (blackout >= BLACK_IN && !respawned) {
-        // Drop everything carried in a bag on the seabed, and wake up at the Kestrel buoy.
-        respawned = true;
-        bagCueUntil = time + 24;
-        const carried = Object.values(save.bag).reduce((a, b) => a + b, 0);
-        if (carried > 0) {
-          const place = bagRestingPlace(diver.x, diver.y);
-          const items: Partial<Record<keyof typeof save.bag, number>> = { ...(save.dropped?.items ?? {}) };
-          for (const [k, v] of Object.entries(save.bag) as [keyof typeof save.bag, number][]) {
-            if (v > 0) items[k] = (items[k] ?? 0) + v;
-            save.bag[k] = 0;
-          }
-          save.dropped = { x: place.x, y: place.y, items };
-          hud.refreshInventory();
+    const wokeInside = blackoutFrame(dt, () => {
+      // The specimen jar: a creature taken from a tank goes back to it; a wild one swims home,
+      // except the protected first rescue (P10e), which stays in the jar.
+      let note = '';
+      // Both slots: the satchel's catch is handled the same way as the jar's.
+      const rescued = emptyJarForBlackout(save, blackoutCause, (j) => {
+        const k = j.keep;
+        if (k && layout.pieces.some((p) => p.id === k.tank)) {
+          save.creatures.push(k);
+          note = ` The crew put the ${SPECIES[j.species].name.toLowerCase()} from your jar back in its tank.`;
+        } else if (k && layout.pieces.some((p) => p.kind === 'hatch' && isDone(p))) {
+          // Milestone 9: one from the Hatchery or the Revival pool (no tank yet) goes back to the Hatchery.
+          k.tank = -1;
+          save.nursery.push(k);
+          note = ` The crew put the ${SPECIES[j.species].name.toLowerCase()} from your jar in the Creature room.`;
+        } else {
+          wildlife.release(j.species, j.stage, save);
+          note = ` The specimen jar came open; the ${SPECIES[j.species].name.toLowerCase()} swam home.`;
         }
-        // The specimen jar: a creature taken from a tank goes back to it; a wild one swims home,
-        // except the protected first rescue (P10e), which stays in the jar.
-        let jarMsg = '';
-        // Both slots: the satchel's catch is handled the same way as the jar's.
-        const rescued = emptyJarForBlackout(save, blackoutCause, (j) => {
-          const k = j.keep;
-          if (k && layout.pieces.some((p) => p.id === k.tank)) {
-            save.creatures.push(k);
-            jarMsg = ` The crew put the ${SPECIES[j.species].name.toLowerCase()} from your jar back in its tank.`;
-          } else if (k && layout.pieces.some((p) => p.kind === 'hatch' && isDone(p))) {
-            // Milestone 9: one from the Hatchery or the Revival pool (no tank yet) goes back to the Hatchery.
-            k.tank = -1;
-            save.nursery.push(k);
-            jarMsg = ` The crew put the ${SPECIES[j.species].name.toLowerCase()} from your jar in the Creature room.`;
-          } else {
-            wildlife.release(j.species, j.stage, save);
-            jarMsg = ` The specimen jar came open; the ${SPECIES[j.species].name.toLowerCase()} swam home.`;
-          }
-          tankLife.sync(save, layout);
-        });
-        rescueNote = !!rescued;
-        const home = respawnPoint(diver.x, diver.y);
-        diver.x = home.x;
-        diver.y = home.y;
-        if (home.sub) boardSub(true);
-        const homeDome = home.dome ? layout.pieces.find((p) => p.kind === 'dome' && layout.powered.has(p.id)) : null;
-        drone.teleport(home.x, home.y, layout);
-        diver.vx = diver.vy = 0;
-        diver.surfaced = false;
-        camCX = diver.x;
-        camCY = diver.y;
-        save.oxygen = maxO2;
-        diveTime = 0;
-        lowWarned = false;
-        hud.setLowOxygen(0);
-        const where = home.sub ? 'the sub, KS-1' : home.dome ? 'the dome habitat' : home.relay ? 'the nearest air relay' : 'the Kestrel buoy';
-        save.suit = 1;
-        const why = blackoutCause === 'suit' ? 'Your suit gave way and you blacked out' : 'You blacked out';
-        blackoutCause = 'air';
-        blackoutMsg = save.dropped
-          ? `${why}. The crew pulled you back to ${where}. Your sample bag is on the seabed where you fell; its amber light is blinking.${jarMsg}`
-          : `${why}. The crew pulled you back to ${where}.${jarMsg}`;
-        blackout = BLACK_IN + 0.0001;
-        writeSave(Object.assign(save, { x: diver.x, y: diver.y }));
+        tankLife.sync(save, layout);
+      });
+      rescueNote = !!rescued;
+      const home = respawnPoint(diver.x, diver.y);
+      diver.x = home.x;
+      diver.y = home.y;
+      if (home.sub) boardSub(true);
+      const homeDome = home.dome ? layout.pieces.find((p) => p.kind === 'dome' && layout.powered.has(p.id)) : null;
+      drone.teleport(home.x, home.y, layout);
+      return {
+        where: home.sub ? 'the sub, KS-1' : home.dome ? 'the dome habitat' : home.relay ? 'the nearest air relay' : 'the Kestrel buoy',
+        note,
         // "You wake here after a blackout": inside the dome, by its airlock.
-        if (homeDome) {
-          hud.setBlackout(1, blackoutMsg);
-          enterBase(homeDome.id, true);
-          return;
-        }
-      }
-      hud.setBlackout(dark, respawned ? blackoutMsg : '');
-      if (blackout >= BLACK_IN + BLACK_HOLD + BLACK_OUT) endBlackout();
-    }
+        indoors: homeDome ? () => enterBase(homeDome.id, true) : undefined,
+      };
+    });
+    if (wokeInside) return;
 
     // ---- Pickups ----
     const speed = Math.hypot(diver.vx, diver.vy);
@@ -4459,19 +4654,7 @@ async function boot(): Promise<void> {
           hud.scanAnnounce('whorl');
         }
       } else {
-        let n = 0;
-        for (const [k, v] of Object.entries(ev.items) as [keyof typeof save.bag, number][]) {
-          save.bag[k] += v;
-          n += v;
-        }
-        hud.refreshInventory();
-        sound.find('bag');
-        hud.toast(
-          ev.left > 0
-            ? `Bag full: ${n ? `${n} item${n === 1 ? '' : 's'} recovered, ` : ''}some cargo left at the marker. Free some room and come back.`
-            : `Sample bag recovered (${n} item${n === 1 ? '' : 's'})`,
-          'big',
-        );
+        bagRecovered(ev);
       }
       persist();
     }
@@ -4495,17 +4678,8 @@ async function boot(): Promise<void> {
     }
     const missing = atDrone ? repairMissing() : [];
     const repairing = atDrone && collectHeld && !missing.length && speed < 70;
-    // P13k: at the start of a Collect hold, say so if the air will not last it (the work breathes harder, and a heavy bag more so).
-    {
-      const holding = !aboard && blackout === 0 && (repairing || (gatherHold && !!pt));
-      if (!holding) holdAirChecked = false;
-      else if (!holdAirChecked) {
-        holdAirChecked = true;
-        const secs = repairing ? REPAIR_SECONDS : (EFFORT[pt!.kind as keyof typeof EFFORT]?.seconds ?? 2);
-        const rate = 1.3 * (acclimated() ? 0.8 : 1) * (1 + 0.2 * Math.min(1.6, diver.load));
-        if (!atSurface && !pocketAir && !relayAir && save.oxygen - 5 < secs * rate) hud.toast('Not enough air to finish', 'warn');
-      }
-    }
+    holdAirNote(!aboard && blackout === 0 && (repairing || (gatherHold && !!pt)),
+      repairing ? REPAIR_SECONDS : (EFFORT[pt?.kind as keyof typeof EFFORT]?.seconds ?? 2), atSurface || pocketAir || relayAir);
     const workAt =
       wildlife.working && wildTarget ? { x: wildTarget.x, y: wildTarget.y } : pickups.working && pt ? { x: pt.x, y: pt.y } : repairing ? drone.scanPoint() : null;
     diver.working = aboard ? null : workAt;
@@ -5193,16 +5367,7 @@ async function boot(): Promise<void> {
     // ---- Dive bag weight messages ----
     const lim = bagLimits(save);
     const kg = bagWeight(save.bag);
-    const ls = kg >= lim.max - 0.01 ? 2 : kg > lim.rated + 0.01 ? 1 : 0;
-    if (ls > loadState && blackout === 0) {
-      if (ls === 1) {
-        if (!save.tips.includes('heavy')) {
-          save.tips.push('heavy');
-          hud.toast(`Dive bag heavy (over ${lim.rated} kg): you swim slower, sink when still and use more air. The watch shows the weight.`, 'big');
-        } else hud.toast('Dive bag heavy', 'warn');
-      } else hud.toast(`Dive bag full (${lim.max} kg)`, 'warn');
-    }
-    loadState = ls;
+    bagWeightNote();
 
     simBase(dt, { x: diver.x, y: diver.y, face: aboard ? sub.face : diver.facing, speed, repairing, aboard });
 
@@ -5297,18 +5462,8 @@ async function boot(): Promise<void> {
             : aboard
               ? VIEW_H_SUB * swimZoom
               : VIEW_H * swimZoom * benchZoom;
-    viewH += (wantH - viewH) * (1 - Math.exp(-(build.active ? 10 : 4) * dt));
-    zoom = cssH / viewH;
-    const viewW = cssW / zoom;
-    lastViewW = viewW;
-    const lead = Math.max(-110, Math.min(110, diver.vx * 0.38 + diver.facing * 28));
-    swimLead += (lead - swimLead) * (1 - Math.exp(-5 * dt));
-    let lookX = diver.x + swimLead;
-    let lookY = diver.y + diver.vy * 0.25 + 30;
-    if (aboard) {
-      lookX = sub.x + sub.vx * 0.45 + sub.face * 130;
-      lookY = sub.y + sub.vy * 0.25 + 20;
-    }
+    const viewW = easeView(dt, wantH, build.active ? 10 : 4);
+    let [lookX, lookY] = aboard ? rideLook(sub) : swimLook(dt);
     if (build.active) {
       lookX = build.cam.x;
       lookY = build.cam.y;
@@ -5338,31 +5493,13 @@ async function boot(): Promise<void> {
         lookY = r.y + r.h / 2 + 10;
       }
     }
-    const k = 1 - Math.exp(-(build.active ? 10 : 3.2) * dt);
     const prevX = camCX;
     const prevY = camCY;
-    camCX += (lookX - camCX) * k;
-    camCY += (lookY - camCY) * k;
-    if (!build.active) {
-      // Gently lift the camera toward the open sky when near the surface and zoomed out,
-      // instead of wasting the lower half of the viewport on solid black rock below the seabed.
-      if (!care.active && !dockUI.active && !station.active && lookY < 420) {
-        const zoomOut = Math.max(0, (viewH - VIEW_H) / VIEW_H);
-        const nearSurf = Math.max(0, 1 - Math.max(0, lookY) / 420);
-        camCY += (lookY - zoomOut * nearSurf * 170 - camCY) * (1 - Math.exp(-3.2 * dt));
-      }
-      // Keep the camera inside the world, allowing generous sky headroom when zoomed out near the surface.
-      camCX = viewW >= WORLD_SPAN ? WORLD_X0 + WORLD_SPAN / 2 : Math.max(WORLD_X0 + viewW / 2, Math.min(WORLD_W - viewW / 2, camCX));
-      const breachingNow = (!aboard && diver.breaching) || (aboard && sub.breaching);
-      const skyAllowance = care.active ? 0 : breachingNow ? Math.max(260, viewH * 0.54) : Math.max(165, viewH * 0.44);
-      camCY = Math.max(viewH / 2 - skyAllowance, Math.min(WORLD_H - viewH / 2, camCY));
-    }
-    // A jolt when the sub hits rock.
-    shake = Math.max(0, shake - dt * 2.5);
-    const jx = shake > 0 ? Math.sin(time * 61) * shake * 9 : 0;
-    const jy = shake > 0 ? Math.cos(time * 53) * shake * 7 : 0;
-    camX = camCX - viewW / 2 + jx;
-    camY = camCY - viewH / 2 + jy;
+    const panelView = care.active || dockUI.active || station.active;
+    followCamera(dt, [lookX, lookY], {
+      rate: build.active ? 10 : 3.2, free: build.active, lift: !panelView,
+      sky: care.active ? 0 : skyRoom(aboard ? sub.breaching : diver.breaching), x0: WORLD_X0, x1: WORLD_W, h: WORLD_H,
+    });
     if (wake && motion) {
       const source = aboard ? sub : diver;
       const active = blackout === 0 && !peek && !isWaterAir(source.x, source.y) && (aboard ? !S?.docked : !diver.surfaced && !pocketAir);
@@ -5385,21 +5522,7 @@ async function boot(): Promise<void> {
           lighting.setWaterLocal(0, 0, 0, 1, 1);
         }
         // Slot 2: KD-1 propeller optical wake & subtle slipstream emission when moving underwater.
-        const dvx = dt > 0.001 ? (drone.x - prevDroneX) / dt : 0;
-        const dvy = dt > 0.001 ? (drone.y - prevDroneY) / dt : 0;
-        const dSpd = Math.hypot(dvx, dvy);
-        prevDroneX = drone.x;
-        prevDroneY = drone.y;
-        droneWakeWait = Math.max(0, droneWakeWait - dt);
-        if (dSpd > 38 && dSpd < 900 && !isWaterAir(drone.x, drone.y)) {
-          lighting.setWaterLocal(drone.x - dvx * 0.16, drone.y - dvy * 0.16, Math.min(0.42, dSpd / 420), 64, 2);
-          if (droneWakeWait <= 0) {
-            wake.emit(drone.x - (dvx / dSpd) * 18, drone.y - (dvy / dSpd) * 18, dvx / dSpd, dvy / dSpd, Math.min(0.55, dSpd / 280), 12);
-            droneWakeWait = 0.16;
-          }
-        } else {
-          lighting.setWaterLocal(0, 0, 0, 1, 2);
-        }
+        droneWake(dt, lighting);
         // Slot 3: Nearest active Glowfin wakePoint or nearby school optical disturbance.
         let bestW: { x: number; y: number; d2: number; strength: number; radius: number } | null = null;
         for (const f of fish) {
@@ -5645,20 +5768,8 @@ async function boot(): Promise<void> {
     const depthM = Math.max(0, diver.y - SURFACE_Y + 6) / WU_PER_METRE;
     if (domeAir || subAir) diveTime = 0;
     watch.draw(performance.now(), save.oxygen, maxO2, atSurface ? 0 : depthM, diveTime, atSurface, { kg, ...lim }, save.suit, aboard ? subLimit() : inSanctum(diver.x, diver.y) ? 999 : diverLimit());
-    // The suit bar under the watch: once the wreck shelf has been reached, or whenever the suit is damaged.
-    // Minimal UI (Colin, Nov 29, 2026): only once the suit is damaged.
-    const suitShown = !aboard && save.suit < 0.995;
-    hud.setSuit(save.suit, suitShown);
-    // Milestone 10: the crush-depth chip, near the trench or near the limit.
-    {
-      const lim = diverLimit();
-      const held = inSanctum(diver.x, diver.y);
-      hud.setDepthLimit(!aboard && blackout === 0 && !held && (diver.x > TRENCH.x0 - 900 || depthM > lim - 8) ? lim : null, depthM, suitShown ? 156 : 122);
-    }
-    if (pickups.bagPos) {
-      const p = pickups.bagPos;
-      hud.setBagMarker((p.x - camX) * zoom, (p.y - camY) * zoom, Math.hypot(p.x - diver.x, p.y - diver.y) / WU_PER_METRE);
-    } else hud.setBagMarker(null, 0, 0);
+    suitHud(depthM, !aboard, !inSanctum(diver.x, diver.y) && diver.x > TRENCH.x0 - 900);
+    markBag(pickups.bag.pos);
 
     // ---- Sound (milestone 7b) ----
     {
@@ -5671,8 +5782,6 @@ async function boot(): Promise<void> {
       // Phase 16: how far along the work is, so the strokes can build towards the release.
       const workProgress = !work ? 0 : holdAct && collectHeld && speed < 70 ? holdProgress : wildlife.working ? wildlife.progress : pickups.working ? pickups.progress : 0;
       const workX = workAt?.x ?? diver.x;
-      let dark = 0;
-      if (blackout > 0) dark = blackout < BLACK_IN ? blackout / BLACK_IN : blackout < BLACK_IN + BLACK_HOLD ? 1 : Math.max(0, 1 - (blackout - BLACK_IN - BLACK_HOLD) / BLACK_OUT);
       const presses: { id: number; x: number; y: number; stroke: number }[] = [];
       const feeders: { x: number; y: number }[] = [];
       for (const p of layout.pieces) {
@@ -5694,7 +5803,7 @@ async function boot(): Promise<void> {
         surfaced: !aboard && diver.surfaced,
         aboard,
         inDome: domeAir,
-        blackout: dark,
+        blackout: blackoutDark(),
         panel: build.active ? 'build' : care.active ? 'care' : dockUI.active ? 'dock' : station.active ? 'station' : !settingsPanel.hidden ? 'settings' : !logPanel.hidden ? 'log' : '',
         speed,
         boosting: !aboard && diver.boosting,
@@ -6498,8 +6607,7 @@ async function boot(): Promise<void> {
     },
   };
   // ---- Beyond Earth (Nov 27, 2026): Europa ----
-  /** Where Kestrel was on Earth (to put the litCam order back), and Europa's own clocks. */
-  let diverLitIndex = -1;
+  /** Europa's own clocks. */
   let euHold = { key: '', progress: 0 };
   let euScan = { key: '', progress: 0 };
   /** P05: where Kestrel looks and reaches when scanning on Europa (last frame's local scan target). */
@@ -6739,7 +6847,8 @@ async function boot(): Promise<void> {
 
   /** Inside the hab: unload the bag into its stores and let the jar's young into the cold tank. */
   function unloadAtHab(): void {
-    const n = unloadEuropa(save);
+    // (And what KD-1 still holds from a trip that was cut short.)
+    const n = unloadEuropa(save) + (drone.hauling ? 0 : dropCargo(save));
     if (n) {
       hud.toast(`Unloaded ${n} into the hab's stores`, 'big');
       sound.find('bag');
@@ -6839,7 +6948,9 @@ async function boot(): Promise<void> {
     input.update();
     const s = input.state;
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
-    const paused = hud.reading || europaPanel.open || coldTankView.active;
+    // Waking up in the hab after a blackout: the screen fades back in here.
+    blackoutFrame(dt);
+    const paused = hud.reading || europaPanel.open || coldTankView.active || blackout > 0;
     if (!paused) save.playSeconds += dt;
     if (combat) {
       combat.armed = hasGear(save, 'rivet');
@@ -6961,7 +7072,6 @@ async function boot(): Promise<void> {
     // Earth's last glow picture must not bleed into Europa's bloom.
     renderer.render({ container: new Container(), target: glowRT, clear: true, clearColor: [0, 0, 0, 0] });
     europaScene.view.visible = true;
-    diverLitIndex = litCam.getChildIndex(diver.view);
     wake?.reset();
     attachToEuropa();
     const at = habSpawn();
@@ -6972,8 +7082,14 @@ async function boot(): Promise<void> {
     diver.ridingRay = false;
     resetWaterState(diver);
     euLook = null;
+    // Earth's scanner stays behind: its frame and prompt go with it.
+    scanner.target = null;
+    hud.setScanTarget(null, 0);
+    scanner.overlay.visible = false;
     if (diver.clamped) diver.setClamped(false);
     diver.lampOn = true;
+    gatherHold = false;
+    drone.teleport(diver.x, diver.y);
     save.oxygen = maxOxygen(save);
     camCX = diver.x;
     camCY = diver.y;
@@ -7011,24 +7127,18 @@ async function boot(): Promise<void> {
     europaPanel.close();
     for (const l of worldLayers) l.visible = true;
     setWaterWorld(null);
-    hdrRoot.addChildAt(snow.view, hdrRoot.getChildIndex(interior.view));
-    siltPuffs.view.tint = 0xffffff;
-    if (diverLitIndex >= 0) litCam.addChildAt(diver.view, Math.min(diverLitIndex, litCam.children.length));
-    else litCam.addChild(diver.view);
-    litCam.addChild(siltPuffs.view, bubbles.view);
-    emissiveCam.addChildAt(gearFx.emissive, 0);
+    returnToEarth();
     diver.ridingRay = false;
     resetWaterState(diver);
     // Earth's scan and wildlife targets are from before the trip: refreshed on Earth's next scan pass.
     scanner.target = null;
+    scanner.overlay.visible = true;
     wildlife.target = null;
     if (diver.clamped) diver.setClamped(false);
-    if (wake) {
-      wake.reset();
-      emissiveCam.addChildAt(wake.view, 0);
-    }
+    wake?.reset();
     diver.x = PETREL_X - 160;
     diver.y = 120;
+    drone.teleport(diver.x, diver.y, layout);
     diver.vx = diver.vy = 0;
     save.oxygen = maxOxygen(save);
     camCX = diver.x;
@@ -7104,12 +7214,20 @@ async function boot(): Promise<void> {
   /** Europa's clocks: ray gear, workshops and rooms, the calf, the cold tank, the supply pod and KD-1's welding (outside and indoors). */
   function europaTicks(dt: number): void {
     const e = europaOf(save);
-    const haul = tickEuropaHaul(save);
-    if (haul.delivered) hud.toast(`KD-1 deposited ${haul.delivered} materials at the hab. Heading back.`, 'item');
-    if (haul.returned) hud.toast('KD-1 is back from the hab.', 'item');
-    if (haul.delivered || haul.returned) {
-      refreshEuropaHud();
-      persist();
+    // KD-1: the same drone as on Earth, following, welding what is on order and carrying the bag to the hab.
+    const outside = !interior.active;
+    const ride = rayOf(save);
+    const v = outside && ride.riding ? rayRt : diver;
+    const here = outside ? diver : habSpawn();
+    drone.cradle = true;
+    drone.loaded = cargoCount() > 0;
+    for (const ev of drone.update(dt, time, {
+      diverX: here.x, diverY: here.y, diverFace: outside ? diver.facing : 1, diverSpeed: outside ? Math.hypot(v.vx, v.vy) : 0,
+      repairing: false, home: habSpawn(), rate: droneWeldRate(save), extra: europaWeld(save),
+      gap: outside && ride.riding ? { x: 165, y: 86 } : undefined,
+    })) {
+      if (ev.type === 'haulDrop') haulDrop();
+      else if (ev.type === 'haulHome') haulHome();
     }
     // The hab's brine vat: ray gear grows, then fits itself.
     const grown = tickRayGear(save, dt);
@@ -7174,8 +7292,8 @@ async function boot(): Promise<void> {
       persist();
     }
 
-    // KD-1 welding the base's frames (one at a time, before the fittings).
-    const framed = e.haul ? null : tickBase(save, dt);
+    // What KD-1 has finished welding: the base's frames (one at a time), then the fittings.
+    const framed = tickBase(save, 0);
     if (framed) {
       const d = BASE_KINDS[framed.kind];
       if (framed.kind === 'corridor') hud.toast('Corridor welded and sealed.', 'item');
@@ -7186,9 +7304,8 @@ async function boot(): Promise<void> {
       persist();
     }
 
-    // KD-1's welding on the hab.
     const learnedBefore = e.learned.length;
-    const finished = e.haul ? null : tickEuropa(save, dt);
+    const finished = tickEuropa(save, 0);
     if (finished) {
       const d = EUROPA_MODULES[finished];
       grant(major('piece', 'Europa piece', d.name, d.job, 'kestrel', d.code));
@@ -7221,12 +7338,12 @@ async function boot(): Promise<void> {
     Object.assign(euGlandLight, { x: ray.x + 100 * rayRt.facing, y: ray.y - 16, dirX: rayRt.facing * Math.cos(pitch), dirY: Math.sin(pitch), intensity: gland ? 2.2 : 0 });
     // A little of the lamp's light falls back on his suit, so he reads in the dark.
     const suit: Light = { x: diver.x, y: diver.y - 10, radius: 150, intensity: 0.5, color: [0.95, 0.97, 1], haze: 0.02 };
-    const lights: Light[] = [lampLight, euGlandLight, suit, ...gearFx.lights, ...europaScene.lights];
+    const lights: Light[] = [lampLight, euGlandLight, suit, ...gearFx.lights, ...drone.lights, euBag.light, ...europaScene.lights];
 
     // Bent water: round Kestrel (or his ray), over an erupting plume, and above a hot vent.
     const src = ray.riding ? { x: ray.x, y: ray.y, vx: rayRt.vx, vy: rayRt.vy } : diver;
     const inWater = !isWaterAir(src.x, src.y) && !diver.surfaced;
-    motion?.setSwimmer(diver.x, diver.y, diver.vx, diver.vy, inWater && !ray.riding && !diver.clamped);
+    motion?.setSwimmer(diver.x, diver.y, diver.vx - diver.current.x, diver.vy - diver.current.y, inWater && !ray.riding && !diver.clamped);
     if (motion) {
       const flow = motion.sample(camCX, camCY, cameraFlow);
       L.setWaterFlow(flow.x, flow.y);
@@ -7240,6 +7357,7 @@ async function boot(): Promise<void> {
       const hot = [HEARTH, ...DEAD_VENTS.filter((v) => save.europa?.kin?.vents?.includes(v.id))].find((v) => Math.abs(v.x - camCX) < viewW / 2);
       if (hot) L.setWaterLocal(hot.x, floorY(hot.x) - 330, 1.7, 165, 1);
     }
+    droneWake(dt, L);
     L.setHeroClarity(diver.x, diver.y, 76, waterExp);
 
     const contacts: [number, number, number, number][] = [];
@@ -7278,6 +7396,15 @@ async function boot(): Promise<void> {
     perf.pass('lit', () => renderer.render({ container: europaScene.lit, target: litRT, transform: euCamera, clear: true, clearColor: [0, 0, 0, 0] }));
   }
 
+  /** The air on Europa: the hab, a built air bell, the surface in the open leads, the vault's, and the ray's air bladder. */
+  function europaAir(): { atSurface: boolean; fresh: boolean } {
+    const ray = rayOf(save);
+    // At the surface of open water (a lead, or a broken skylight): Kestrel's head is out, so he breathes.
+    const atSurface = diver.surfaced || (!ray.riding && openToSky(diver.x) && diver.y < 64) || (ray.riding && openToSky(ray.x) && ray.y < 60);
+    const fresh = atSurface || habAir(diver.x, diver.y) || EuropaScene.inBell(save, diver.x, diver.y) || caveAir(diver.x, diver.y) || (ray.riding && hasRayGear(save, 'bladder'));
+    return { atSurface, fresh };
+  }
+
   function europaFrame(dt: number): void {
     if (coldTankView.active) coldTankView.update(dt, cssW, cssH);
     singBtn.hidden = !canSingResonator(save);
@@ -7290,27 +7417,16 @@ async function boot(): Promise<void> {
       else if (s.lastDevice === 'touch') resonatorBar.close();
     }
     const paused = hud.reading || europaPanel.open || kinSong.active || coldTankView.active || resonatorBar.open;
-    const inControl = !paused;
+    const inControl = !paused && blackout === 0;
     // The play clock runs on Europa too (Nov 28, 2026 fix: it used to stand still here, so the
     // workshops, rooms, cold tank, calf and supply pod never moved on while Kestrel was on Europa).
     if (!paused) save.playSeconds += dt;
     const e = europaOf(save);
     const ray = rayOf(save);
     const trusted = rayTrusts(save);
-    if (inControl && s.haul && !input.suspended) {
-      const hab = habSpawn();
-      const reason = sendEuropaHaul(save, Math.hypot(diver.x - hab.x, diver.y - hab.y));
-      if (reason) hud.toast(reason, 'warn');
-      else {
-        const eta = Math.ceil(e.haul!.homeAt - save.playSeconds);
-        hud.toast(`KD-1 is taking the Europa dive bag to the hab. Back in about ${eta} s.`, 'item');
-        sound.find('bag');
-        refreshEuropaHud();
-        persist();
-      }
-    }
+    if (inControl && s.haul && !input.suspended) sendHaul();
     haulBtn.hidden = false;
-    haulBtn.classList.toggle('away', !!e.haul);
+    haulBtn.classList.toggle('away', drone.hauling);
     setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
     rayRt.time += dt;
 
@@ -7405,47 +7521,35 @@ async function boot(): Promise<void> {
         persist();
       }
       diver.update(dt, 0, 0, false, !hasGland && inControl && s.lamp, false);
+      diver.current.x = diver.current.y = 0;
     } else {
       diver.ridingRay = false;
       diver.load = bagLoad(save);
-      // P05: shared swim context. Europa overrides: no acclimation or dart; no body current (the passage
-      // nudges position below), so its visual current comes from the passage alone.
-      const euSwim: SwimContext = { inControl, suspended: input.suspended, s, thruster: save.kit.thruster, slipstream: inSlipstream() };
-      diver.current.x = diver.current.y = 0;
+      diver.noSink = paused;
+      // Currents carry the body, as on Earth: the freezing water pouring out of the passage, and an erupting plume.
+      const x0 = diver.x;
+      const y0 = diver.y;
+      const inFlow = inPassage(x0);
+      const p = plumeAt(x0, Math.max(0, y0));
+      const roaring = !!p && plumeEruption(p, save.playSeconds) >= 0;
+      diver.current.x = inFlow ? -PASSAGE_CURRENT * 0.9 : roaring && p!.great ? -480 : 0;
+      diver.current.y = roaring && y0 > 0 ? -560 : 0;
       if (redesigned) {
         diver.visualTarget = euLook; // Europa's own scan candidates.
-        diver.visualAction = swimAction(euSwim);
-        diver.visualCurrent = inPassage(diver.x) && !diver.clamped ? visualCurrentOf(-PASSAGE_CURRENT * 0.9, diver.facing) : 0;
+        diver.visualAction = swimAction(swimContext(s, inControl));
+        diver.visualCurrent = motion && !diver.clamped ? visualCurrentOf(motion.sample(x0, y0, cameraFlow, true).x, diver.facing) : 0;
       }
       // Mag-boots on Europa: clamp onto the seabed and walk!
-      const euBootsOwned = hasGear(save, 'boots');
-      if (diver.clamped && !euBootsOwned) diver.setClamped(false);
-      if (s.boots && inControl && !input.suspended && euBootsOwned) {
-        diver.setClamped(!diver.clamped);
-        sound.magClamp(diver.clamped);
-      }
-      const inBellNow = EuropaScene.inBell(save, diver.x, diver.y);
-      const euWaterline = inBellNow ? BELL_AT.y + 42 : 0;
-      if (diver.clamped) {
-        const w = diver.walkFrame(dt, inControl ? s.moveX : 0, inControl && s.boost, inControl && s.lamp);
-        // The boots kick up silt, as on Earth.
-        if (w.step) {
-          sound.magStep(Math.min(1, Math.abs(diver.vx) / 95));
-          siltPuffs.puff(w.stepX, w.stepY, 0.3);
-        }
-        if (w.landed > 0) {
-          sound.magLand(w.landed);
-          siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.35 + 0.65 * w.landed);
-        }
-        if (w.hopped) siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.25);
-      } else {
-        const drive = swimDrive(euSwim);
-        // Europa waterline override: the bell's air, else the default.
-        diver.slipstream = inSlipstream();
+      if (diver.clamped && (!hasGear(save, 'boots') || blackout > 0)) diver.setClamped(false);
+      if (s.boots && inControl && !input.suspended) toggleBoots();
+      if (diver.clamped) walkStep(dt, s, inControl, s.moveX);
+      else {
+        // Europa's waterline: the bell's air, else the open surface.
+        const bellLine = EuropaScene.inBell(save, x0, y0) ? BELL_AT.y + 42 : undefined;
         const euIncomingVY = diver.vy;
-        diver.update(dt, drive.moveX, drive.moveY, drive.boost, drive.lamp, drive.freeSwimming, euWaterline);
+        swimStep(dt, s, inControl, bellLine);
         const [euHx, euHy] = diver.helmetPoint();
-        if (diver.splash > 0 && euWaterline) europaScene.splash(diver.x, euWaterline, diver.splash);
+        if (diver.splash > 0 && bellLine) europaScene.splash(diver.x, bellLine, diver.splash);
         else if (diver.splash > 0) {
           const strength = Math.min(1.25, diver.splash * 0.74 + Math.max(Math.abs(euIncomingVY), Math.abs(diver.vy)) / 580 + Math.abs(diver.vx) / 960);
           euSurfaceFx.splash(euHx, strength, time, diver.vx, diver.splashEntering);
@@ -7453,29 +7557,14 @@ async function boot(): Promise<void> {
         }
         if (diver.exhale && euHy < 0) euSurfaceFx.breath(euHx + (euHx > diver.x ? 10 : -10), euHy - 4, euHx > diver.x ? 1 : -1);
       }
-      // Swimming alone, the passage's current carries Kestrel straight back out.
-      if (inPassage(diver.x) && !diver.clamped) {
-        const nx = diver.x - PASSAGE_CURRENT * 0.9 * dt;
-        if (!europaSolid(nx, diver.y)) diver.x = nx;
-        if (!save.tips.includes('eu-current-swim')) {
-          save.tips.push('eu-current-swim');
-          hud.toast('A freezing current pours out of the passage. Nobody could swim against it.', 'warn');
-        }
+      if ((inFlow && !diver.clamped) || (roaring && p!.great)) holdBack(x0, y0);
+      if (inFlow && !diver.clamped && !save.tips.includes('eu-current-swim')) {
+        save.tips.push('eu-current-swim');
+        hud.toast('A freezing current pours out of the passage. Nobody could swim against it.', 'warn');
       }
     }
-    // Flares & touch buttons on Europa: keep Mag-Boots and Flares usable here too!
-    if (s.flare && inControl && !input.suspended && !ray.riding && hasGear(save, 'flare')) {
-      const lp = diver.lampPose();
-      gearFx.fireFlare(lp.x, lp.y, diver.facing);
-      sound.flare();
-    }
-    gearFx.update(dt, time, [], null, zoom);
-    bootsBtn.hidden = ray.riding || !hasGear(save, 'boots');
-    if (bootsBtn.classList.contains('on') !== diver.clamped) {
-      bootsBtn.classList.toggle('on', diver.clamped);
-      bootsBtn.setAttribute('aria-pressed', String(diver.clamped));
-    }
-    flareBtn.hidden = ray.riding || !hasGear(save, 'flare');
+    bootsNear = hasGear(save, 'boots') && !ray.riding && !diver.clamped && !diver.surfaced && blackout === 0 && footing();
+    gearFx.update(dt, time, handGear(s, inControl && !input.suspended, !ray.riding), null, zoom);
     // First time out into the floe field.
     const at = ray.riding ? ray : diver;
     if (at.x > FLOE_X0 && !e.scans.includes('eu_floes')) {
@@ -7498,7 +7587,8 @@ async function boot(): Promise<void> {
       setTimeout(() => hud.showReading(EUROPA_LOG.eu_plumes.name, EUROPA_LOG.eu_plumes.text, 'The fissures above the vents are open to the sky: you can breathe there between eruptions.'), 3600);
       persist();
     }
-    // Biome 5: an erupting plume throws whoever is in its column up toward the sky, and scalds the suit once.
+    // Biome 5: an erupting plume throws whoever is in its column up toward the sky, and scalds the suit.
+    let scald = 0;
     {
       const p = plumeAt(at.x, at.y);
       const k = p ? plumeEruption(p, save.playSeconds) : -1;
@@ -7511,22 +7601,20 @@ async function boot(): Promise<void> {
         }
       } else if (p && k >= 0) {
         // The great plume never sleeps: it also throws you back the way you came.
-        if (p.great) {
-          if (ray.riding) {
-            const nx = ray.x - 520 * dt;
-            if (!europaSolid(nx, ray.y)) ray.x = nx;
-            diver.x = ray.x;
-          } else diver.vx = Math.min(diver.vx, -480);
-        }
+        // (Swimming, it is a current: see the swim above.)
         if (ray.riding) {
+          const nx = ray.x - 520 * dt;
+          if (p.great && !europaSolid(nx, ray.y)) ray.x = nx;
           const ny = ray.y - 620 * dt;
           if (!europaSolid(ray.x, ny)) ray.y = ny;
+          diver.x = ray.x;
           diver.y = ray.y - 52;
-        } else diver.vy = Math.min(diver.vy, -560);
+        }
+        scald = 1;
         const cycle = `${p.id}:${Math.floor((save.playSeconds + p.phase) / PLUME_PERIOD)}`;
         if (euScalded !== cycle) {
           euScalded = cycle;
-          save.suit = Math.max(0.2, save.suit - 0.12);
+          if (!save.tips.includes('scald')) save.tips.push('scald');
           sound.clamps(true);
           hud.toast(
             p.great
@@ -7585,19 +7673,17 @@ async function boot(): Promise<void> {
       persist();
     }
 
-    // Camera: follow Kestrel (or his ray, a little wider), respecting player zoom on Europa too!
-    viewH = (ray.riding ? VIEW_H_SUB : VIEW_H) * swimZoom;
-    const viewW = viewH * (cssW / cssH);
-    const k = 1 - Math.exp(-3.2 * dt);
-    const ahead = ray.riding ? rayRt.facing : diver.facing;
+    europaTicks(dt);
+
+    // Camera: follow Kestrel (or his ray, a little wider), as on Earth.
     const euPrevX = camCX;
     const euPrevY = camCY;
-    camCX += (at.x + ahead * 80 - camCX) * k;
-    camCY += (at.y - 20 - camCY) * k;
-    camCX = Math.max(viewW / 2 - 200, Math.min(EUROPA_W + 200 - viewW / 2, camCX));
-    camX = camCX - viewW / 2;
-    camY = camCY - viewH / 2;
-    zoom = cssH / viewH;
+    const viewW = easeView(dt, (ray.riding ? VIEW_H_SUB : VIEW_H) * swimZoom);
+    followCamera(dt, ray.riding ? rideLook({ x: ray.x, y: ray.y, vx: rayRt.vx, vy: rayRt.vy, face: rayRt.facing }) : swimLook(dt), {
+      lift: openToSky(at.x) || (at.x > FLOE_X0 && !inCaverns(at.x)), sky: skyRoom(diver.breaching), x0: -200, x1: EUROPA_W + 200, h: EUROPA_H,
+    });
+    overlayCam.scale.set(zoom);
+    overlayCam.position.set(-camX * zoom, -camY * zoom);
     // The shared water: the surface, currents, bubbles, silt and swim wake.
     euWater.play = save.playSeconds;
     motion?.advance(time);
@@ -7634,40 +7720,49 @@ async function boot(): Promise<void> {
       { x: ray.x, y: ray.y, facing: rayRt.facing, pitch: rayRt.pitch, effort: rayRt.effort, gear: ray.gear, glandLit: gland },
       gland,
     );
-    diver.view.alpha = 1;
+    for (const v of [diver.view, drone.view, drone.emissive, drone.glow]) v.alpha = 1;
     euSurfaceFx.update(dt, time, camX, camX + viewW, camY, diver.surfaced && openToSky(diver.x) ? { x: diver.helmetPoint()[0] } : null, euSpans);
     europaLitFrame(dt, viewW, euSpans, (camCX - euPrevX) * zoom, (camCY - euPrevY) * zoom, gland, ridingWithGland);
     input.diverScreen = { x: (at.x - camX) * zoom, y: (at.y - camY) * zoom };
 
-    // Air: the hab, a built air bell, the surface in the open leads, and the ray's air bladder.
+    // Air, the suit and blacking out.
     const maxO2 = maxOxygen(save);
-    // At the surface of open water (a lead, or a broken skylight): Kestrel's head is out, so he breathes.
-    const atSurface = diver.surfaced || (!ray.riding && openToSky(diver.x) && diver.y < 64) || (ray.riding && openToSky(ray.x) && ray.y < 60);
-    const breathing = habAir(diver.x, diver.y) || EuropaScene.inBell(save, diver.x, diver.y) || caveAir(diver.x, diver.y) || atSurface || (ray.riding && hasRayGear(save, 'bladder'));
-    if (breathing) {
-      save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
-      diveTime = 0;
-    } else if (!paused) {
-      save.oxygen = Math.max(0, save.oxygen - dt * (1 + 0.2 * Math.min(1.6, diver.load)));
-      diveTime += dt;
-    }
-    if (save.oxygen <= 0) {
-      if (ray.riding) dismountRay();
-      const sp = habSpawn();
-      diver.x = sp.x;
-      diver.y = sp.y;
-      diver.vx = diver.vy = 0;
-      save.oxygen = maxO2;
-      diveTime = 0;
-      camCX = diver.x;
-      camCY = diver.y;
-      hud.toast('Out of air: everything goes dark… You come to in the hab, Linnea tapping at her jar.', 'warn');
-    }
+    const { atSurface, fresh: breathing } = europaAir();
     const ceilHere = ceilY(diver.x);
-    const depthM = Math.max(0, (diver.y - (ceilHere === OPEN ? 0 : ceilHere)) / 75);
-    watch.draw(performance.now(), save.oxygen, maxO2, breathing && atSurface ? 0 : depthM, diveTime, breathing, { kg: carriedKg(save), ...bagLimits(save) }, save.suit);
-
-    europaTicks(dt);
+    const depthM = Math.max(0, (diver.y - (ceilHere === OPEN ? 0 : ceilHere)) / WU_PER_METRE);
+    if (blackout === 0 && (!paused || breathing)) {
+      airFrame(dt, {
+        fresh: breathing,
+        refill: !diver.surfaced || diver.surfaceTime > 0.4,
+        work: !ray.riding && diver.boosting ? 1.8 : diver.working ? 1.3 : 1,
+        turn: 'Head back for air.',
+        low: () => `Oxygen low: head for the hab${save.europa?.built.includes('bell') ? ', the air bell' : ''} or open water`,
+      });
+      suitFrame(dt, { mend: breathing ? 0.25 : 0, scald, depthM });
+      if (save.oxygen <= 0 || save.suit <= 0) {
+        if (ray.riding) dismountRay();
+        blackOut();
+      }
+    }
+    if (blackoutFrame(dt, () => {
+      const hab = habSpawn();
+      diver.x = hab.x;
+      diver.y = hab.y;
+      drone.teleport(hab.x, hab.y);
+      euHold = { key: '', progress: 0 };
+      refreshEuropaHud();
+      return { where: 'the hab', indoors: () => enterEuropaBase('hab') };
+    })) return;
+    const found = euBag.update(time, diver.x, diver.y, save, e);
+    if (found) {
+      bagRecovered(found);
+      refreshEuropaHud();
+      persist();
+    }
+    markBag(euBag.pos);
+    bagWeightNote();
+    watch.draw(performance.now(), save.oxygen, maxO2, breathing && atSurface ? 0 : depthM, diveTime, breathing, { kg: carriedKg(save), ...bagLimits(save) }, save.suit, diverLimit());
+    suitHud(depthM, true, false);
 
     // Hold Collect: the nearest thing in reach.
     type Act = { key: string; label: string; seconds: number; done: () => void };
@@ -7971,6 +8066,7 @@ async function boot(): Promise<void> {
         done: () => {
           if (takeSpot(save, sp)) {
             europaScene.collectSpot(sp.id, at.x, at.y);
+            drone.cheer();
             hud.toast(`+1 ${m.name} in your bag (unload it at the hab)`, 'item');
             sound.find('bag');
             refreshEuropaHud();
@@ -7993,6 +8089,8 @@ async function boot(): Promise<void> {
     const gatheringNow = !!(act && inControl && s.collect && !(euRayHeld && RAY_HOLDS.has(act.key)) && (ray.riding || Math.hypot(diver.vx, diver.vy) < 90));
     const isGatherSpot = !!(gatheringNow && bestSpot && act?.key === `spot-${bestSpot.id}`);
     diver.working = !ray.riding && isGatherSpot && bestSpot ? { x: bestSpot.x, y: bestSpot.y } : null;
+    gatherHold = !ray.riding && inControl && s.collect && !!bestSpot && act?.key === `spot-${bestSpot.id}`;
+    holdAirNote(gatherHold, act?.seconds ?? 2, breathing);
     if (gatheringNow && act) {
       euHold.progress += dt / act.seconds;
       if (euHold.progress >= 1) {
@@ -8045,17 +8143,20 @@ async function boot(): Promise<void> {
     else hud.setCollect(null, 0);
 
     refreshEuropaHud();
+    const hearX = inCaverns(at.x) || inWarmDeep(at.x, at.y) ? SANCTUM.heart.x : at.x > FLOE_X0 ? 3500 : -1200;
+    const hearY = Math.max(60, Math.min(3600, at.y + 300));
     // Drive Europa ambient music, underwater swim/exhale audio & gathering work sounds.
     sound.update({
       dt,
-      x: inCaverns(at.x) || inWarmDeep(at.x, at.y) ? SANCTUM.heart.x : at.x > FLOE_X0 ? 3500 : -1200,
-      y: Math.max(60, Math.min(3600, at.y + 300)),
+      x: hearX,
+      y: hearY,
       depthM: breathing && atSurface ? 0 : depthM,
       surfaced: atSurface,
       aboard: false,
       inDome: false,
-      blackout: 0,
+      blackout: blackoutDark(),
       panel: paused ? 'read' : '',
+      // (KD-1 is placed by its real distance from him: the x and y above only pick the music.)
       speed: Math.hypot(ray.riding ? rayRt.vx : diver.vx, ray.riding ? rayRt.vy : diver.vy),
       boosting: !ray.riding && diver.boosting,
         thruster: save.kit.thruster,
@@ -8063,14 +8164,14 @@ async function boot(): Promise<void> {
         finPower: ray.riding ? 0 : diver.strokeWake.strength,
         flowSpeed: ray.riding ? undefined : Math.hypot(diver.vx - diver.current.x, diver.vy - diver.current.y),
       lampOn: diver.lampOn,
-      lowAir: Math.max(0, 1 - save.oxygen / Math.max(1, maxO2 * 0.25)),
+      lowAir: breathing || blackout > 0 ? 0 : Math.max(0, 1 - save.oxygen / Math.max(1, maxO2 * 0.25)),
       freeAir: breathing,
       work: isGatherSpot ? 'ore' : null,
       workX: at.x,
       workProgress: euHold.progress,
       indoors: null,
       scanning: scanTarget && inControl && s.scan && euScan.progress > 0 ? euScan.progress : null,
-      drone: { x: 0, y: 0, welding: !!(e.welding || e.base?.pieces.some((p) => p.progress !== undefined)) },
+      drone: { x: hearX + drone.x - at.x, y: hearY + drone.y - at.y, welding: drone.weldingSub },
       presses: [],
       feeders: [],
       sub: null,
@@ -8341,27 +8442,19 @@ async function boot(): Promise<void> {
     persist();
   }
 
-  function gearFrame(dt: number, aboard: boolean, s: typeof input.state, inControl: boolean): void {
-    const S = save.sub;
-    const mods = S && S.stage === 'built' ? S.modules : [];
-    const live = inControl && blackout === 0;
-    // The satchel's second slot moves into the jar once the jar is emptied.
-    if (!save.jar && save.jar2) {
-      save.jar = save.jar2;
-      save.jar2 = null;
-    }
-    // Phase 15: release the creature in the jar (J, d-pad left, or the release button).
-    releaseBtn.hidden = !(jarReleaseLabel() && !aboard);
+  /** What Kestrel carries in his hands and on his suit, on either world: the boots button, flares, the stun dart and the Echo visor (its marks are returned). */
+  function handGear(s: typeof input.state, live: boolean, free: boolean): { x: number; y: number; teal?: boolean; young?: boolean }[] {
     // Phase 17b: the Boots button shows once the boots are built, and stays lit while they are clamped.
-    bootsBtn.hidden = aboard || !hasGear(save, 'boots');
+    bootsBtn.hidden = !free || !hasGear(save, 'boots');
     if (bootsBtn.classList.contains('on') !== diver.clamped) {
       bootsBtn.classList.toggle('on', diver.clamped);
       bootsBtn.setAttribute('aria-pressed', String(diver.clamped));
     }
-    if (releaseArm && time > releaseArm.until) releaseArm = null;
-    if (s.release && live && !aboard) releaseFromJar();
+    flareBtn.hidden = !free || !hasGear(save, 'flare');
+    dartBtn.hidden = !free || !hasGear(save, 'dart');
+    if (!free) return [];
     // Flare launcher (Z, LT, or the flare button).
-    if (s.flare && live && !aboard) {
+    if (s.flare && live) {
       if (!hasGear(save, 'flare')) {
         if (time - noFlareAt > 6) {
           noFlareAt = time;
@@ -8378,25 +8471,22 @@ async function boot(): Promise<void> {
       }
     }
     // Stun dart (X, RT, or the dart button): the nearest predator ahead, sharing the sonar's cooldown.
-    if (s.dart && live && !aboard && hasGear(save, 'dart')) {
+    if (s.dart && live && hasGear(save, 'dart')) {
       if (time - sonarAt < 6) hud.toast(`The harpoon is recharging (${Math.ceil(6 - (time - sonarAt))} s)`, 'warn');
       else {
         const lp = diver.lampPose();
         let best: { x: number; y: number; hit: () => boolean } | null = null;
         let bd = 700;
-        const consider = (x: number, y: number, hit: () => boolean) => {
+        // (Europa has no predators yet: there it flies wide, and recharges as any miss does.)
+        for (const p of onEuropa ? [] : [...lurkers.list, ...hunters.list]) {
+          const { x, y } = 'head' in p ? p.head() : p;
           const dx = x - diver.x;
           const d = Math.hypot(dx, y - diver.y);
           if (dx * diver.facing > -60 && d < bd) {
             bd = d;
-            best = { x, y, hit };
+            best = { x, y, hit: () => p.scare() };
           }
-        };
-        for (const l of lurkers.list) {
-          const h = l.head();
-          consider(h.x, h.y, () => l.scare());
         }
-        for (const h of hunters.list) consider(h.x, h.y, () => h.scare());
         sonarAt = time;
         const b = best as { x: number; y: number; hit: () => boolean } | null;
         if (b) {
@@ -8411,12 +8501,29 @@ async function boot(): Promise<void> {
         }
       }
     }
-    // Marks: the Echo visor (materials and young, about 20 m) and the sonar dome (materials, about 25 m).
-    const marks: { x: number; y: number; teal?: boolean; young?: boolean }[] = [];
-    if (!aboard && hasGear(save, 'visor') && !interior.active) {
-      for (const m of pickups.materials()) if (Math.hypot(m.x - diver.x, m.y - diver.y) < 1500) marks.push({ x: m.x, y: m.y });
-      for (const w of wildlife.youngSpots()) if (Math.hypot(w.x - diver.x, w.y - diver.y) < 1500) marks.push({ x: w.x, y: w.y, young: true });
+    // Marks: the Echo visor (materials and young, about 20 m) and, in gearFrame, the sonar dome (materials, about 25 m).
+    if (!hasGear(save, 'visor') || interior.active) return [];
+    const close = (p: { x: number; y: number }) => Math.hypot(p.x - diver.x, p.y - diver.y) < 1500;
+    const [loose, young] = onEuropa
+      ? [EUROPA_SPOTS.filter((p) => isPresent(save, p)), YOUNG_SPOTS.filter((y) => youngPresent(save, y))]
+      : [pickups.materials(), wildlife.youngSpots()];
+    return [...loose.filter(close).map((m) => ({ x: m.x, y: m.y })), ...young.filter(close).map((w) => ({ x: w.x, y: w.y, young: true }))];
+  }
+
+  function gearFrame(dt: number, aboard: boolean, s: typeof input.state, inControl: boolean): void {
+    const S = save.sub;
+    const mods = S && S.stage === 'built' ? S.modules : [];
+    const live = inControl && blackout === 0;
+    // The satchel's second slot moves into the jar once the jar is emptied.
+    if (!save.jar && save.jar2) {
+      save.jar = save.jar2;
+      save.jar2 = null;
     }
+    // Phase 15: release the creature in the jar (J, d-pad left, or the release button).
+    releaseBtn.hidden = !(jarReleaseLabel() && !aboard);
+    if (releaseArm && time > releaseArm.until) releaseArm = null;
+    if (s.release && live && !aboard) releaseFromJar();
+    const marks = handGear(s, live, !aboard);
     if (aboard && mods.includes('sdome')) {
       for (const m of pickups.materials()) if (Math.hypot(m.x - sub.x, m.y - sub.y) < 1900) marks.push({ x: m.x, y: m.y, teal: true });
     }
@@ -8495,8 +8602,6 @@ async function boot(): Promise<void> {
     lodeArt.update(save, time);
     gearFx.update(dt, time, marks, tractorBeam, zoom);
     if (S) sub.setLook(!!S.plating, !!save.sanctum.contact);
-    flareBtn.hidden = !hasGear(save, 'flare') || aboard;
-    dartBtn.hidden = !hasGear(save, 'dart') || aboard;
     singBtn.hidden = aboard || !canSingResonator(save);
   }
   const flareBtn = document.getElementById('btn-flare') as HTMLButtonElement;
@@ -8683,12 +8788,7 @@ async function boot(): Promise<void> {
       }
     }
     // Waking up in the dome after a blackout: the screen fades back in here.
-    if (blackout > 0) {
-      blackout += dt;
-      const dark = blackout < BLACK_IN + BLACK_HOLD ? 1 : Math.max(0, 1 - (blackout - BLACK_IN - BLACK_HOLD) / BLACK_OUT);
-      hud.setBlackout(dark, blackoutMsg);
-      if (blackout >= BLACK_IN + BLACK_HOLD + BLACK_OUT) endBlackout();
-    }
+    blackoutFrame(dt);
     for (const e of evs) {
       if (e.type === 'exit') {
         if (inside === 'fulmar') exitFulmar();

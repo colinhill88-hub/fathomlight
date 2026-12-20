@@ -1,6 +1,6 @@
 import { BRINE_POOLS, CAVE_AIR, CAVERNS, PLUMES, ceilY, DEAD_VENTS, FLOE_X0, FLOE_X1, FLOES, floorY, HEARTH, ICE_WALL_X, LANDER, PASSAGE, SEALS, type SealId } from '../world/europaTerrain';
 import { petrelComplete } from './petrel';
-import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, RAY_PACK_KG, type GearId, type MaterialId, type SaveData } from './state';
+import { bagLimits, carriedKg, EUROPA_KG, MATERIALS, MATERIAL_ORDER, RAY_PACK_KG, type DroppedBag, type GearId, type MaterialId, type SaveData } from './state';
 
 /**
  * Beyond Earth (Nov 27, 2026): Europa's rules. No drawing here.
@@ -817,12 +817,10 @@ export interface EuropaData {
   stores: Record<EuropaMat, number>;
   /** Europa materials in Kestrel's dive bag, not yet unloaded at the hab (Colin, Nov 28, 2026). */
   bag?: Record<EuropaMat, number>;
-  haul?: {
-    cargo: Record<EuropaMat, number>;
-    sentAt: number;
-    dropAt: number;
-    homeAt: number;
-  };
+  /** What KD-1 holds in its cradle, on its way to the hab (Earth's is save.droneCargo). */
+  cargo?: Record<EuropaMat, number>;
+  /** The dive bag, where Kestrel blacked out on Europa (Earth's is save.dropped). */
+  dropped?: DroppedBag | null;
   /** Spot id -> play time it was taken. */
   taken: Record<string, number>;
   /** Europa log entries and glyphs read. */
@@ -1432,46 +1430,44 @@ export function takeSpot(save: SaveData, spot: EuropaSpot): boolean {
   return true;
 }
 
-/** KD-1 takes Europa's bag to the hab, then returns. Times use the play clock. */
-export function sendEuropaHaul(save: SaveData, distance: number): string | null {
-  const e = europaOf(save);
-  if (e.haul) return `KD-1 is delivering to the hab. Back in about ${Math.max(1, Math.ceil(e.haul.homeAt - save.playSeconds))} s.`;
-  if (e.welding || e.base?.pieces.some((p) => p.progress !== undefined)) return 'KD-1 is welding. Send it after the build finishes.';
-  const bag = europaBag(save);
-  if (!EUROPA_MATS.some((k) => bag[k] > 0)) return 'Your Europa dive bag is empty.';
-  const sentAt = save.playSeconds;
-  const oneWay = 2 + Math.max(0, distance) / 600;
-  e.haul = { cargo: { ...bag }, sentAt, dropAt: sentAt + oneWay, homeAt: sentAt + oneWay * 2 };
-  for (const k of EUROPA_MATS) bag[k] = 0;
-  return null;
-}
-
-export function tickEuropaHaul(save: SaveData): { delivered: number; returned: boolean } {
-  const e = save.europa;
-  const haul = e?.haul;
-  if (!e || !haul || save.playSeconds < haul.dropAt) return { delivered: 0, returned: false };
-  let delivered = 0;
-  for (const k of EUROPA_MATS) {
-    delivered += haul.cargo[k];
-    e.stores[k] += haul.cargo[k];
-    haul.cargo[k] = 0;
-  }
-  const returned = save.playSeconds >= haul.homeAt;
-  if (returned) delete e.haul;
-  return { delivered, returned };
-}
-
-/** Unload the dive bag's Europa materials into the hab's stores. Returns how many. */
-export function unloadEuropa(save: SaveData): number {
-  const e = europaOf(save);
-  const b = europaBag(save);
+/** Move every Europa material from one place to another. Returns how many. */
+function moveMats(from: Record<EuropaMat, number>, to: Record<EuropaMat, number>): number {
   let n = 0;
   for (const k of EUROPA_MATS) {
-    e.stores[k] += b[k];
-    n += b[k];
-    b[k] = 0;
+    to[k] += from[k];
+    n += from[k];
+    from[k] = 0;
   }
   return n;
+}
+/** KD-1 takes Europa's bag into its cradle, and later sets it down in the hab's stores. */
+export const loadCargo = (save: SaveData): number => moveMats(europaBag(save), (europaOf(save).cargo ??= noMats()));
+export const dropCargo = (save: SaveData): number => moveMats((europaOf(save).cargo ??= noMats()), europaOf(save).stores);
+
+/** Unload the dive bag's Europa materials into the hab's stores. Returns how many. */
+export const unloadEuropa = (save: SaveData): number => moveMats(europaBag(save), europaOf(save).stores);
+
+/** What KD-1 should weld next on Europa: the base's frames first, then the fitting on order. */
+export function europaWeld(save: SaveData): { rect: { x: number; y: number; w: number; h: number }; progress: number; buildTime: number } | null {
+  const frame = save.europa?.base?.pieces.find((p) => p.progress !== undefined);
+  const job = frame ?? save.europa?.welding;
+  if (!job) return null;
+  let rect;
+  if (frame) rect = pieceRect(frame);
+  else {
+    const { id } = save.europa!.welding!;
+    const spot = fittingSpot(save, id);
+    const c = id === 'bell' ? BELL_AT
+      : id === 'songcrystal' ? { x: SONG_CRYSTAL_X, y: ceilY(SONG_CRYSTAL_X) + 190 }
+        : spot ? { x: spot.cx, y: spot.cy } : { x: LANDER.x + 150, y: ceilY(LANDER.x) + 100 };
+    rect = { x: c.x - 50, y: c.y - 35, w: 100, h: 70 };
+  }
+  return {
+    rect,
+    get progress() { return job.progress ?? 1; },
+    set progress(v: number) { job.progress = v; },
+    buildTime: frame ? BASE_KINDS[frame.kind].seconds : EUROPA_MODULES[save.europa!.welding!.id].seconds,
+  };
 }
 
 export function fuelCost(save: SaveData): Partial<Record<EuropaMat, number>> {
@@ -1538,7 +1534,7 @@ export function startModule(save: SaveData, id: EuropaModuleId): string | null {
   return null;
 }
 
-/** Run the welding forward. Returns the piece finished this tick, if any. */
+/** Run the welding forward (the game passes 0: KD-1 has done the work, see europaWeld). Returns the piece finished, if any. */
 export function tickEuropa(save: SaveData, dt: number): EuropaModuleId | null {
   const w = save.europa?.welding;
   if (!w) return null;
@@ -1640,6 +1636,7 @@ export function flyHome(save: SaveData): string | null {
   const cost = fuelCost(save);
   // What's in the bag goes into the hab first (it counts toward the fuel, and stays on Europa).
   unloadEuropa(save);
+  dropCargo(save);
   if (!canAfford(save, cost)) return `The return tanks still need ${missingText(save, cost)}.`;
   pay(save, cost);
   const e = europaOf(save);
@@ -1806,7 +1803,7 @@ export function placeBase(save: SaveData, k: BaseKind, gx: number, gy: number): 
   return null;
 }
 
-/** KD-1 welds the base's frames, one at a time. Returns a piece finished this tick. */
+/** The base's frames, one at a time (the game passes 0, as for tickEuropa). Returns a piece finished this tick. */
 export function tickBase(save: SaveData, dt: number): BasePiece | null {
   const p = save.europa?.base?.pieces.find((q) => q.progress !== undefined);
   if (!p) return null;

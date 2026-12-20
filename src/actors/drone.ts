@@ -122,10 +122,13 @@ export interface DroneInput {
   diverSpeed: number;
   /** The diver is holding Collect next to the stranded drone, with the parts to fix it. */
   repairing: boolean;
-  layout: BaseLayout;
+  /** The base whose frames it welds (Earth's). */
+  layout?: BaseLayout;
+  /** Where to wait when the diver is far off, instead of over that base (Europa's hab). */
+  home?: { x: number; y: number };
   /** Welding speed (1 = normal). */
   rate: number;
-  /** The sub frame to weld after the base frames (milestone 6). */
+  /** One more thing to weld after the base frames: the sub's frame, or whatever is next on Europa. */
   extra?: WeldJob | null;
   /** How far beside and above the one it follows to keep (bigger for the sub). */
   gap?: { x: number; y: number };
@@ -418,11 +421,11 @@ export class Drone {
   }
 
   /** Put the drone straight next to a point (after loading, or when the crew brings the diver back). */
-  teleport(x: number, y: number, layout: BaseLayout): void {
+  teleport(x: number, y: number, layout?: BaseLayout): void {
     if (this.mode === 'stranded' || this.mode === 'waking') return;
     // A trip in progress ends (what it carried stays in the cradle, for the next trip).
     this.haul = null;
-    const f = layout.frames()[0];
+    const f = layout?.frames()[0];
     if (f) {
       const r = pieceRect(f);
       this.x = r.x + r.w / 2;
@@ -517,8 +520,9 @@ export class Drone {
   }
 
   /** Where to wait when parked: just above the middle of what is built (or the shelf). */
-  private home(layout: BaseLayout): { x: number; y: number } {
-    if (!layout.pieces.length) return { x: GRID_X1 - 5 * CELL, y: GRID_BASE - GRID_ROWS * CELL - 30 };
+  private home({ layout, home }: DroneInput): { x: number; y: number } {
+    if (home) return home;
+    if (!layout?.pieces.length) return { x: GRID_X1 - 5 * CELL, y: GRID_BASE - GRID_ROWS * CELL - 30 };
     let x = 0;
     let top = Infinity;
     for (const p of layout.pieces) {
@@ -531,7 +535,7 @@ export class Drone {
 
   /** Base frames oldest first, then the sub frame if there is one. */
   private static jobs(inp: DroneInput): Job[] {
-    const out: Job[] = inp.layout.frames().map((p) => ({
+    const out: Job[] = (inp.layout?.frames() ?? []).map((p) => ({
       id: p.id,
       rect: pieceRect(p),
       piece: p,
@@ -698,7 +702,7 @@ export class Drone {
         }
       } else if (this.mode === 'parked') {
         // Hover over the base, waiting for the diver to come back.
-        const home = this.home(inp.layout);
+        const home = this.home(inp);
         tx = home.x + Math.sin(this.time * 0.25) * 110;
         ty = home.y + Math.sin(this.time * 0.7) * 8;
         lookX = tx + this.face * 100;

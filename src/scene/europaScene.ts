@@ -472,11 +472,7 @@ export class EuropaScene {
   private readonly penLife = new Graphics();
   private calfPos = { x: 0, y: 0, facing: 1 };
   private readonly modules = new Container();
-  private readonly weldSpark = new Graphics();
   /** Live 3D KD-1 robot accompanying Kestrel on Europa and physically welding base pieces. */
-  private kd13d: Vehicle3D | null = null;
-  private kd1Away = false;
-  private kd1Pos = { x: LANDER.x + 110, y: 280, facing: 1 };
   private fgRidge: TilingSprite | null = null;
   private ridgeSunk = 0;
   private modSig = '';
@@ -610,7 +606,7 @@ export class EuropaScene {
     this.spawnCreatures();
     this.caverns = new CavernsView(this.objects, this.light);
     this.plumes = new PlumesView(this.objects, this.light);
-    this.light.addChild(this.habLights, this.baseLights, this.weldSpark);
+    this.light.addChild(this.habLights, this.baseLights);
     // Behind the hab: the pod slides down the shaft unseen and comes out under it.
     this.objects.addChildAt(this.podG, 0);
   }
@@ -2236,71 +2232,6 @@ export class EuropaScene {
       this.drawModules(save);
     }
     this.gatherLights(save, t);
-    const sp = this.weldSpark.clear();
-    const framing = e?.base?.pieces.find((p) => p.progress !== undefined);
-    const haul = e?.haul;
-    const isWelding = !haul && !!(e?.welding || framing);
-    if (!this.kd13d) {
-      this.kd13d = Vehicle3D.forKD1();
-      if (this.kd13d) this.actors.addChild(this.kd13d.sprite);
-    }
-    let kdTargetX = diver.x - diver.facing * 64;
-    let kdTargetY = diver.y - 44 + Math.sin(t * 2.1) * 7;
-    if (isWelding) {
-      const fr = framing ? pieceRect(framing) : null;
-      const spot = e?.welding ? fittingSpot(save, e.welding.id) : null;
-      const at = fr ? { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 } : e!.welding!.id === 'bell' ? BELL_AT : e!.welding!.id === 'songcrystal' ? { x: SONG_CRYSTAL_X, y: ceilY(SONG_CRYSTAL_X) + 190 } : spot ? { x: spot.cx, y: spot.cy } : { x: LANDER.x + 150, y: ceilY(LANDER.x) + 100 };
-      kdTargetX = at.x + Math.sin(t * 2.0) * 34;
-      kdTargetY = at.y - 26 + Math.cos(t * 2.9) * 14;
-    }
-    let kdAlpha = 1;
-    if (haul) {
-      const toHab = Math.sign(LANDER.x - diver.x) || 1;
-      const outbound = Math.min(1, Math.max(0, save.playSeconds - haul.sentAt));
-      const inbound = Math.min(1, Math.max(0, 1 - (haul.homeAt - save.playSeconds)));
-      kdAlpha = Math.max(1 - outbound, inbound);
-      kdTargetX += toHab * 340 * (1 - inbound);
-      if (this.kd1Away && inbound > 0) {
-        this.kd1Pos.x = kdTargetX;
-        this.kd1Pos.y = kdTargetY;
-      }
-    }
-    this.kd1Away = kdAlpha === 0;
-    const kdBlend = 1 - Math.exp(-(isWelding ? 3.8 : 2.6) * dt);
-    const prevKdX = this.kd1Pos.x;
-    this.kd1Pos.x += (kdTargetX - this.kd1Pos.x) * kdBlend;
-    this.kd1Pos.y += (kdTargetY - this.kd1Pos.y) * kdBlend;
-    const kdDx = this.kd1Pos.x - prevKdX;
-    if (Math.abs(kdDx) > 0.4) this.kd1Pos.facing = kdDx > 0 ? 1 : -1;
-    else if (!isWelding) this.kd1Pos.facing = diver.facing;
-    if (this.kd13d?.ready) {
-      this.kd13d.sprite.visible = kdAlpha > 0;
-      this.kd13d.sprite.alpha = kdAlpha;
-      this.kd13d.sprite.position.set(this.kd1Pos.x, this.kd1Pos.y);
-      this.kd13d.render(dt, {
-        face: this.kd1Pos.facing,
-        pitch: Math.max(-0.25, Math.min(0.25, (kdTargetY - this.kd1Pos.y) * 0.004)),
-        size: 62,
-        time: t,
-        mods: isWelding ? new Set(['Mod_WeldArm']) : undefined,
-      });
-    } else if (isWelding) {
-      sp.circle(this.kd1Pos.x, this.kd1Pos.y, 8).fill({ color: BRASS, alpha: 0.9 });
-    }
-    if (isWelding) {
-      // Crisp tiny golden welding arc + spark streaks from KD-1's torch (no giant yellow circle!).
-      const sx = this.kd1Pos.x + this.kd1Pos.facing * 14;
-      const sy = this.kd1Pos.y + 10;
-      const flick = 0.65 + 0.35 * Math.sin(t * 47);
-      sp.circle(sx, sy, 2.5 + flick * 2).fill({ color: 0xfff6d4, alpha: 0.95 });
-      for (let k = 0; k < 5; k++) {
-        const ang = ((t * 17 + k * 1.43) % (Math.PI * 2));
-        const len = 5 + ((k * 7 + t * 29) % 10);
-        sp.moveTo(sx, sy).lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len).stroke({ color: k % 2 ? 0xffe498 : 0xffaa44, width: 1.3, alpha: 0.85 * flick });
-      }
-      this.lights.push({ x: sx, y: sy, radius: 190, intensity: flick, color: [1, 0.85, 0.55], haze: 0.2 });
-    }
-
   }
 
   /**
