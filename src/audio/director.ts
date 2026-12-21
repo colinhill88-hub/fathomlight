@@ -1090,6 +1090,18 @@ export class SoundDirector {
     });
   }
 
+  gather(count: number, full: boolean): void {
+    if (!audio.running) return;
+    const t = audio.now;
+    const notes = [392, 494, 587, 784];
+    const n = Math.min(count, notes.length);
+    for (let i = 0; i < n; i++) audio.bell({
+      t: t + i * 0.07, freq: notes[i], gain: 0.03, decay: 0.32,
+      ratio: 2.02, index: 0.32, bus: 'ui', send: 0.22,
+    });
+    if (full) audio.bell({ t: t + 0.46, freq: 988, gain: 0.027, decay: 0.85, ratio: 2, index: 0.3, bus: 'ui', send: 0.38 });
+  }
+
   /** Close glass tones, resolving upward as the socket locks. */
   tuneWhorl(step: number): void {
     if (!audio.running) return;
