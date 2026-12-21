@@ -637,3 +637,30 @@ Local Qwen Image 2.1, seed 21001, 896 × 640. Master at `C:/AI/Personal/Images/2
 ## P21c · Petrel freight
 
 Local Qwen Image 2.1, 640 × 512, seeds 21011 through 21015 in order. Steel girder, heat tiles, oxygen cartridge, lens and Choir ring. Masters in C:/AI/Personal/Images/2026-12-20_p21c-21011_81f81a3e, 21012_5c48ad53, 21013_2bd82e69, 21014_10407f08 and 21015_6353dc08 (same date and prefix). White keyed and cropped to transparent WebP, at most 96 × 80, in src/art/interior/petrel_{frame,shield,air,nav,core}.webp. The lathe, miniature display and launch deck share these textures.
+
+## Earth menus · Title and pause
+
+Local Qwen Image 2.1. Masters under C:/AI/Personal/Images/ in each named folder as image-1_00001_.png. Encoded as WebP in src/art at quality 86 for the title, 92 for the panel.
+
+- 2026-12-21_p23-menu_3cd4bb49, seed 23010, 896 × 1088. Enamel pause panel reduced to menu_plate.webp at 672 × 816.
+- 2026-12-21_linnea-seal_2c96b947, seed 24001, 768 × 512. Gold axolotl face cropped, thickened and composited over a clean patch of enamel in place of the shell.
+- 2026-12-21_p23-wordmark_e3159f9f, seed 23011, 1408 × 448. Cropped lettering and keyed black to alpha for menu_lettering.webp at 1080 × 306.
+- 2026-12-21_p23-dive_59399b88, seed 23012, 1536 × 896. Title painting menu_dive.webp at original size.
+
+## P24 · Field kit, scanner journal and controls
+
+Local Qwen Image 2.1. Masters under C:/AI/Personal/Images/ in each named folder as image-1_00001_.png. WebP exports at quality 80 in src/art.
+
+- 2026-12-21_kestrel-materials_92cc6716, seed 24002, 1024 × 1024. Center 384 × 384 of each quadrant reduced to 320 × 320 for menu_paper.webp, menu_canvas.webp, menu_plans.webp and menu_enamel.webp.
+- 2026-12-21_kestrel-journal_28942611, seed 24003, 1280 × 384. Four pen illustrations cropped together to 1280 × 320 and reduced to menu_journal.webp at 640 × 160.
+- 2026-12-21_linnea-seal_2c96b947, seed 24001, 768 × 512. Cropped gold face with black keyed out for menu_linnea.webp at 168 × 88. The bag uses the existing HUD pickup art.
+
+## P24 · Workshop, Lab, construction, Sanctuary and Petrel Works
+
+Local Qwen Image 2.1, 640 × 512 each. Masters in C:/AI/Personal/Images/ under the folders below as image-1_00001_.png. Removed connected white backgrounds, cropped and packed left to right into five 160 × 144 cells in src/art/menu_devices.webp (quality 88, 32,728 bytes). Stage buttons reuse the P21c freight artwork.
+
+- 24010 · 2026-12-21_p24-device-0_1c3f9e26 · wrench and cog
+- 24011 · 2026-12-21_p24-device-1_0d82cdcf · sample flask
+- 24012 · 2026-12-21_p24-device-2_9a092332 · drafting compass and plan
+- 24013 · 2026-12-21_p24-device-3_48ebaf09 · axolotl and kelp
+- 24014 · 2026-12-21_p24-device-4_103902ea · rocket

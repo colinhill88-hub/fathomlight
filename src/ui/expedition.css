@@ -1,0 +1,407 @@
+/* P24. Painted materials sit behind live controls, never the swimming view. */
+:root {
+  --brass: #edc17b;
+  --edge: #ae8852;
+  --linen: #f2e7ce url('../art/menu_paper.webp');
+  --enamel: linear-gradient(#05191680, #031715aa), #123127 url('../art/menu_enamel.webp');
+  --canvas: #30241b url('../art/menu_canvas.webp');
+  --plans: linear-gradient(#091e2b50, #091e2b70), #112d40 url('../art/menu_plans.webp');
+  --linnea: url('../art/menu_linnea.webp') center / contain no-repeat;
+}
+#field-kit .fk-card, #hud #settings-panel, #save-code .code-card,
+#station-panel, #care-panel, #dock-panel, #rates-panel, #petrel-panel .pw-card,
+#zone-map .zm-card, #read-panel .read-card, .ex-card, .cc-card {
+  --m-text: #fff1da;
+  --m-dim: #d4c8af;
+  --m-faint: #b5aa95;
+  --m-accent: var(--brass);
+  --m-line: #dbba7638;
+  --m-line-strong: #dfbd785e;
+  --m-radius-sm: 4px;
+  --ui-dim: var(--m-dim);
+  --ui-text: var(--m-text);
+  --ui-line: var(--m-line);
+  background: var(--stock, var(--enamel)) !important;
+  border: 2px ridge var(--edge) !important;
+  border-radius: 7px !important;
+  box-shadow: inset 0 0 0 2px #0a1613, inset 0 0 0 3px #d8ae5d59, 0 8px 24px #0006 !important;
+}
+#field-kit .fk-card, .ex-card { --stock: var(--canvas); }
+#station-panel, #dock-panel, #rates-panel, #petrel-panel .pw-card, #zone-map .zm-card {
+  --stock: var(--plans);
+  --m-dim: #c8d8de;
+  --m-line: #a3cfdd4a;
+}
+#field-kit .fk-head h2, #hud #settings-panel h2, #save-code .code-card h2,
+#station-panel .head b, #dock-panel .head b, #care-panel .care-head > b,
+#petrel-panel .pw-head h2, .ex-card .ex-head h2, #read-panel .read-card h2 {
+  font: italic 22px/1.12 Georgia, serif !important;
+  color: #ffdfa1 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+#field-kit .fk-head, #field-kit .fk-foot {
+  background: var(--enamel) !important;
+  border-color: var(--edge) !important;
+  padding-inline: 15px;
+}
+#field-kit .fk-head .tab {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  font: 17px Georgia, serif !important;
+  color: #e3d9be !important;
+}
+#field-kit .fk-head .tab.on {
+  box-shadow: inset 0 -3px var(--brass) !important;
+  background: linear-gradient(transparent,#efc58020) !important;
+  color: #ffdb95 !important;
+}
+#field-kit .fk-head .tab:hover { color: white !important; }
+#field-kit .fk-close { min-width: 44px; min-height: 44px; }
+#field-kit .fk-foot::before, #hud #settings-panel h2:first-of-type::before {
+  content: '';
+  display: inline-block;
+  width: 39px;
+  height: 21px;
+  background: var(--linnea);
+  margin-right: auto;
+  vertical-align: middle;
+}
+#hud #settings-panel h2:first-of-type::before { margin-right: 10px; }
+#field-kit .fk-portrait, #field-kit .fk-cargo:not(.asking), #field-kit .fk-slot:not(.unknown,.lit) {
+  border: 1px dashed #d9b47b88 !important;
+  background: #ad805522 !important;
+  border-radius: 5px !important;
+}
+#field-kit .fk-portrait { background: var(--plans) !important; }
+#field-kit .fk-text small, #field-kit .fk-portrait figcaption, #field-kit .fk-load small {
+  color: #e2d3b8 !important;
+  opacity: 1;
+}
+#field-kit .fk-slot.unknown { opacity: .7; }
+#field-kit .fk-freed:empty { margin: 0; min-height: 0; }
+#field-kit .bag-art {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  background: var(--linen);
+  border-radius: 3px;
+}
+.bag-art :is(canvas, svg) { width: 38px; height: 38px; }
+#field-kit .fk-drop button:not(.fk-yes) { background: #21170e99 !important; }
+#hud #settings-panel, #hud #log-panel {
+  width: min(405px, max(45vw, 340px), 94vw);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#hud #settings-panel .vol { color: #ede4cc; }
+#hud #settings-panel input[type=range] { accent-color: var(--brass); }
+#hud #settings-panel button[aria-checked=true],
+#hud #settings-panel button[aria-pressed=true] {
+  background: #ead29e !important;
+  color: #1a3026 !important;
+}
+#hud #log-panel {
+  --m-text: #182f30;
+  --m-dim: #4a5146;
+  --m-line: #7666464d;
+  --ui-line: var(--m-line);
+  background: linear-gradient(90deg, #815c3126, transparent 18px), var(--linen) !important;
+  color: #253933 !important;
+  border: 3px solid #65432a !important;
+  border-left-width: 7px !important;
+  border-radius: 3px 9px 9px 3px !important;
+  padding: 0 17px 18px;
+  text-shadow: none !important;
+}
+#hud #log-panel :is(p, li, span, b, h3, .note) {
+  color: #34423a !important;
+  opacity: 1;
+  text-shadow: none !important;
+}
+#hud #log-panel h2 {
+  scroll-margin-top: 54px;
+  font: italic 24px Georgia, serif !important;
+  color: #20463c !important;
+  margin: 12px 0 6px;
+}
+#hud #log-panel .log li { border-color: #6b583a42 !important; }
+#hud #log-panel .log b { font: bold 16px Georgia, serif !important; }
+#hud #log-panel .row span { font: italic 14px Georgia, serif; color: #834a2a !important; }
+#hud #log-panel .log p { font: 15px/1.38 Georgia, serif; }
+#hud #log-panel .journal-index {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  margin: 0 -17px;
+  background: var(--enamel);
+  border-bottom: 2px solid var(--edge);
+}
+#hud #log-panel .journal-index button {
+  min-height: 44px;
+  flex: 1;
+  padding: 0 3px;
+  color: #ffe5b6 !important;
+  border: none !important;
+  font: 16px Georgia, serif;
+}
+#hud #log-panel .journal-index button:is(:hover,:focus-visible) { background: #fff2 !important; }
+@media (max-width: 680px) {
+  #field-kit .fk-head { gap: 4px; padding-inline: 6px; }
+  #field-kit .fk-head h2 { display: none; }
+  #field-kit .fk-head .tab { padding-inline: 5px; font-size: 15px !important; }
+  #field-kit .fk-head .tabs { gap: 0; overflow-x: auto; }
+  #field-kit .fk-cargo { flex-wrap: wrap; }
+  #field-kit .fk-drop { width: 100%; }
+}
+#field-kit .fk-cargo:first-child { margin-top: 8px; }
+#field-kit .fk-grid:empty { display: none; }
+#hud #log-panel h2::after {
+  display: block !important;
+  content: '';
+  float: right;
+  width: 56px;
+  height: 56px;
+  margin: -8px 0 0 10px;
+  background: url('../art/menu_journal.webp') left center / 400% 100% no-repeat !important;
+  mix-blend-mode: multiply;
+}
+#hud #log-panel #journal-materials::after { background-position-x: 33.333% !important; }
+#hud #log-panel #journal-base::after { background-position-x: 66.667% !important; }
+#hud #log-panel #journal-gear::after { background-position-x: 100% !important; }
+#hud #log-panel #journal-life::after { display: none !important; }
+@media (max-height: 480px) {
+  #field-kit .fk-body { padding-block: 7px; }
+  #field-kit .fk-cargo { padding-block: 3px; }
+}
+
+/* One small sheet, in order: wrench, sample flask, compass, Linnea, rocket. */
+#station-btn[data-kind]::before, #station-panel .head::before, #build-ui #build-title::before,
+#sanctuary-hud .sanct-title-card::before, #petrel-panel .pw-head::before {
+  content: '';
+  display: block;
+  flex: none;
+  width: var(--device-size, 50px);
+  aspect-ratio: 10 / 9;
+  background: url('../art/menu_devices.webp') var(--device-x, 0%) center / 500% 100% no-repeat;
+  pointer-events: none;
+}
+
+#station-btn[data-kind] { --device-size: 24px; }
+#station-btn[data-kind=lab] { --device-x: 25%; }
+#station-btn[data-kind] svg { display: none; }
+
+/* Workshop tool drawers and Lab specimen records share the station controls. */
+#station-panel[data-room=workshop] {
+  --stock: var(--canvas);
+  --trim: #e7ac67;
+  --plate: #42291c;
+  --m-dim: #edd6b7;
+  --m-line: #d08d555e;
+}
+#station-panel[data-room=lab] {
+  --stock: linear-gradient(#0a2526bd,#0a2526bd), var(--plans);
+  --trim: #b1e0b4;
+  --plate: #103834;
+  --device-x: 25%;
+  --m-dim: #d0e6d7;
+  --m-line: #95cdbf50;
+}
+#station-panel[data-room] {
+  width: min(406px, max(46vw, 354px), 94vw);
+  padding: 0 14px 14px;
+  scroll-padding-top: 65px;
+}
+#station-panel[data-room] .head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -14px 8px;
+  padding: 5px 10px;
+  background: var(--plate) !important;
+  border-bottom: 1px solid var(--trim) !important;
+}
+#station-panel[data-room] .head b { color: var(--trim) !important; }
+#station-panel[data-room] .head span { flex: none; opacity: 1; }
+#station-panel[data-room] .station-code { color: var(--m-dim); font: 12px monospace; }
+#station-panel[data-room] .power-state { margin-left: auto; color: #ffb697; }
+#station-panel[data-room] .online { color: #cbe89b; }
+#station-panel[data-room] .power-state::before { content: '● '; font-size: 10px; }
+#station-panel[data-room] .x { min-width: 44px; min-height: 44px; margin: 0; }
+#station-panel[data-room] h3 {
+  color: var(--trim) !important;
+  letter-spacing: .1em !important;
+  margin: 13px 0 6px;
+}
+#station-panel[data-room] .mod {
+  border: 1px solid var(--m-line) !important;
+  border-radius: 3px !important;
+  background: #120c0744 !important;
+  padding: 10px;
+}
+#station-panel[data-room=workshop] .mod {
+  box-shadow: inset 0 2px #e3ac6333, inset 0 -3px #10070577 !important;
+  border-left: 3px solid var(--trim) !important;
+}
+#station-panel[data-room=workshop] .fitted { border-left-color: #afbc87 !important; }
+#station-panel[data-room=lab] .mod {
+  border-width: 0 0 1px !important;
+  background: #8ecfb00a !important;
+}
+#station-panel[data-room] .mod > div > b { font: bold 16px Georgia, serif; }
+#station-panel[data-room] .mod small { color: var(--m-dim) !important; opacity: 1; }
+#station-panel[data-room] button.act:not(:disabled,.armed) {
+  color: #152320 !important;
+  background: var(--trim) !important;
+  min-height: 44px;
+}
+
+/* Construction drafting table. Keep the center of the plan clear. */
+#build-ui #build-title, #build-ui #build-info, #build-ui #build-bar {
+  background: var(--plans) !important;
+  border: 1px solid #a1bac5aa !important;
+  border-radius: 3px !important;
+}
+#build-ui #build-title {
+  --device-x: 50%;
+  --device-size: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  white-space: nowrap;
+  font: 15px Georgia, serif;
+  color: #fff2ce !important;
+}
+#build-ui #build-title .pw { font: bold 12px monospace; }
+#build-ui #build-bar .bar-tab {
+  border-radius: 2px !important;
+  background: transparent !important;
+  color: #dfecf6 !important;
+}
+#build-ui #build-bar .bar-tab.on {
+  color: #102940 !important;
+  background: #f4d699 !important;
+}
+#build-ui #build-bar .piece-card {
+  background: #0d263cc2 !important;
+  border: 1px solid #a2cada7a !important;
+  border-radius: 2px !important;
+  opacity: 1;
+}
+#build-ui #build-bar .piece-card b { color: #fff2db !important; }
+#build-ui #build-bar .piece-card[aria-pressed=true] {
+  background: #305269 !important;
+  border-color: var(--brass) !important;
+  box-shadow: inset 0 -3px var(--brass) !important;
+}
+#build-ui #build-bar .cost.short { color: #ffb394 !important; }
+#build-ui #build-bar .time { color: #b8ccd8 !important; }
+
+/* Sanctuary. A botanical nameplate and warm coral selection, without glass filters. */
+#sanctuary-hud .sanct-title-card {
+  --device-x: 75%;
+  --device-size: 56px;
+  background: var(--linen) !important;
+  border: 2px solid #977247 !important;
+  border-radius: 6px 20px 6px 20px !important;
+  padding: 6px 14px 7px 9px;
+}
+#sanctuary-hud .sanct-title-card::before { float: left; margin: 0 8px 0 0; }
+#sanctuary-hud .sanct-eyebrow {
+  color: #194435 !important;
+  font: italic 19px Georgia, serif !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+#sanctuary-hud .sanct-stats, #sanctuary-hud .sanct-stats span {
+  color: #2a493b !important;
+  text-shadow: none !important;
+  opacity: 1;
+}
+#sanctuary-hud .sanct-stats .sanct-stars { color: #975621 !important; }
+#sanctuary-hud :is(.sanct-toolbar,.sanct-tray,.sanct-inspector,.sanct-btn) {
+  background: var(--enamel) !important;
+  border: 1px solid #a3b68a !important;
+  border-radius: 12px !important;
+  color: #fff2da !important;
+}
+#sanctuary-hud .sanct-toolbar .sanct-tool.active {
+  background: #ffc4a5 !important;
+  color: #382318 !important;
+  border-color: #ffc4a5 !important;
+}
+#sanctuary-hud .sanct-actions .sanct-btn { min-height: 40px; }
+@media (max-width: 900px) {
+  #sanctuary-hud .sanct-title-card { --device-size: 46px; }
+  #sanctuary-hud .sanct-stats { flex-wrap: wrap; gap: 2px 6px; }
+  #sanctuary-hud .sanct-title-card { max-width: 40vw; }
+  #sanctuary-hud .sanct-actions .sanct-btn { padding-inline: 6px; }
+}
+
+/* Petrel launch control. The progress readout stays visible while browsing stages. */
+#petrel-panel .pw-card { --stock: linear-gradient(#101725cc,#101725cc), var(--plans); }
+#petrel-panel .pw-head {
+  --device-x: 100%;
+  --device-size: 52px;
+  background: #223649 !important;
+  border-bottom: 2px solid #e27f52 !important;
+  padding: 8px 14px;
+}
+#petrel-panel .pw-head h2 { color: #fff0cf !important; font-style: normal !important; }
+#petrel-panel .pw-ship { margin-left: 0; border: 0 !important; background: none !important; }
+#petrel-panel .pw-ship span { font: bold 22px monospace; color: #ffc49a; }
+#petrel-panel .stage-rail { display: flex; margin-left: auto; }
+#petrel-panel .stage-rail button {
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+  font: bold 12px monospace;
+  color: #bed0df !important;
+  background: #122234 !important;
+  border: 1px solid #536577 !important;
+  border-radius: 2px !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  gap: 1px;
+}
+#petrel-panel .stage-rail button::after {
+  content: '';
+  width: 28px;
+  height: 28px;
+  background: var(--part) center / contain no-repeat;
+}
+.stage-rail [data-id=frame] { --part: url('../art/interior/petrel_frame.webp'); }
+.stage-rail [data-id=shield] { --part: url('../art/interior/petrel_shield.webp'); }
+.stage-rail [data-id=air] { --part: url('../art/interior/petrel_air.webp'); }
+.stage-rail [data-id=nav] { --part: url('../art/interior/petrel_nav.webp'); }
+.stage-rail [data-id=core] { --part: url('../art/interior/petrel_core.webp'); }
+#petrel-panel .stage-rail button[aria-current] { background: #ffab72 !important; color: #152433 !important; }
+#petrel-panel .stage-rail button.fitted { color: #aeebac !important; }
+#petrel-panel .stage-rail button:hover { border-color: white !important; }
+#petrel-panel .pw-stage { border-radius: 3px !important; }
+#petrel-panel .pw-stage.now { border-left: 4px solid #ffab72 !important; background: #27394bb8 !important; }
+#petrel-panel .pw-stage.later { opacity: .8; }
+#petrel-panel .pw-stage-head strong { font: bold 16px Georgia, serif; }
+#petrel-panel .pw-label { color: #ffc49a !important; }
+#petrel-panel .pw-close { min-width: 44px; min-height: 44px; }
+@media (max-width: 760px) {
+  #petrel-panel .pw-head { gap: 5px; padding: 5px 8px; flex-wrap: wrap; }
+  #petrel-panel .pw-head { --device-size: 36px; }
+  #petrel-panel .pw-sub, #petrel-panel .pw-code { display: none; }
+  #petrel-panel .pw-ship { padding: 2px; }
+  #petrel-panel .pw-head h2 { font-size: 17px !important; }
+}
+@media (max-width: 600px) {
+  #petrel-panel .stage-rail { order: 1; width: 100%; justify-content: center; }
+  #petrel-panel .pw-ship { margin-left: auto; }
+  #station-panel[data-room] .station-code { display: none; }
+  #sanctuary-hud .sanct-title-card { max-width: 96vw; }
+  #sanctuary-hud .sanct-title-card::before { display: none; }
+  #build-ui #build-title::before { display: none; }
+}

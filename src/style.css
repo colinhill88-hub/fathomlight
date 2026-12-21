@@ -8685,36 +8685,6 @@ summary:focus-visible {
 }
 
 /* ---- The title screen: a word and three choices ---- */
-#title-screen {
-  background: radial-gradient(ellipse at 50% 45%, rgba(10, 20, 24, 0.25), rgba(6, 10, 12, 0.82) 75%) !important;
-}
-.title-card {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  padding: 24px !important;
-}
-.title-card h1 {
-  font-size: clamp(34px, 5.6vw, 60px) !important;
-  font-weight: 300 !important;
-  letter-spacing: 0.32em !important;
-  text-transform: uppercase !important;
-  margin-right: -0.32em;
-}
-.title-card h1::after {
-  display: none !important;
-}
-.title-card .title-tag {
-  font-size: 14px;
-  margin: 14px 0 30px !important;
-}
-.title-buttons {
-  gap: 10px !important;
-}
-.title-buttons button {
-  min-height: 44px;
-}
-
 /* ---- Toasts ---- */
 .toast {
   border-radius: var(--m-radius-sm) !important;
@@ -8731,21 +8701,6 @@ summary:focus-visible {
   color: var(--m-accent) !important;
   text-shadow: none !important;
 }
-#title-screen {
-  background:
-    radial-gradient(ellipse at 50% 40%, rgba(8, 16, 19, 0.12), rgba(5, 9, 11, 0.55) 80%),
-    var(--title-art, none) center / cover no-repeat !important;
-}
-
-.title-card .title-tag,
-.title-card .title-foot,
-.title-card .title-save {
-  color: var(--m-dim) !important;
-}
-.title-card .title-foot {
-  color: var(--m-faint) !important;
-}
-
 /* ---- Minimal HUD ---- */
 #hud button,
 #build-ui button {
@@ -9547,3 +9502,90 @@ body.intro-playing #toasts {
 #sorting-panel .reserve button:first-child { margin-left: auto; }
 #sorting-panel .overflow { justify-content: start; }
 #sorting-panel input { width: 22px; height: 22px; accent-color: #edc781; }
+
+/* Painted expedition menus. Keep the action list clear of the diver on the right. */
+#title-screen {
+  justify-content: flex-start;
+  background: #05211f url('./art/menu_dive.webp') center / cover no-repeat;
+}
+#title-screen, #pause-menu {
+  overflow-y: auto;
+  align-items: safe center;
+}
+#title-screen .title-card {
+  margin-left: 3vw;
+  width: min(43vw, 660px);
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+#title-screen h1 {
+  padding: 0;
+  margin: 0 0 clamp(10px, 4vh, 48px);
+}
+#title-screen h1 img { display: block; width: 100%; height: auto; }
+#title-screen h1::after, #pause-menu h2::after { display: none !important; }
+#title-screen .title-buttons, #pause-menu .pause-card { gap: 0; }
+#title-screen .title-buttons { width: min(80%, 270px); }
+#pause-menu .pause-card {
+  width: min(340px, 100%);
+  max-width: none;
+  padding: 36px 42px 52px;
+  background: #10251a url('./art/menu_plate.webp') center / 100% 100% no-repeat !important;
+  border: none !important;
+  border-radius: 7px !important;
+  box-shadow: 0 14px 42px #0009 !important;
+}
+#pause-menu h2 {
+  font: italic 34px Georgia, serif !important;
+  color: #ffedcc !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  margin: 0 0 16px;
+}
+#title-screen button, #pause-menu button {
+  min-height: 46px;
+  padding: 7px 8px;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  color: #f4e9d2 !important;
+  font: 19px Georgia, 'Times New Roman', serif !important;
+  letter-spacing: .02em !important;
+  text-transform: none !important;
+}
+#title-screen button.primary, #pause-menu button.primary {
+  color: #ffe0a2 !important;
+  font-size: 24px !important;
+  border-block: 1px solid #e9bc7066 !important;
+  margin-bottom: 5px;
+}
+#title-screen button.armed { color: #ffb094 !important; font-size: 16px !important; }
+:is(#pause-menu, #title-screen) button:is(:hover, :focus-visible, :active) {
+  background: linear-gradient(90deg, transparent, #ffd69924, transparent) !important;
+  color: white !important;
+}
+#title-screen .title-save, #pause-menu .pause-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: #d4c4a7 !important;
+}
+#title-screen .title-foot { color: #9cafa6 !important; }
+@media (max-height: 520px) {
+  #title-screen .title-card { width: min(42vw, 38vh + 160px); }
+  #title-screen h1 { margin-bottom: 5px; }
+  #pause-menu .pause-card { padding: 17px 36px 35px; width: 300px; }
+  #pause-menu h2 { font-size: 25px !important; margin-bottom: 6px; }
+  #title-screen button, #pause-menu button { min-height: 44px; font-size: 17px !important; padding: 4px; }
+  #title-screen button.primary, #pause-menu button.primary { font-size: 21px !important; margin-bottom: 0; }
+  #title-screen .title-save, #pause-menu .pause-note, #title-screen .title-foot { margin-top: 4px; }
+}
+@media (orientation: portrait) {
+  #title-screen {
+    justify-content: center;
+    background-image: linear-gradient(#03151255, #031512c9), url('./art/menu_dive.webp');
+    background-position: 68% center;
+  }
+  #title-screen .title-card { width: min(92%, 540px); margin: 0; }
+}

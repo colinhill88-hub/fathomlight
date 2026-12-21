@@ -390,8 +390,9 @@ export class SkyLife {
   private shootingStars: ShootingStar[] = [];
   private rainSplashes: RainSplash[] = [];
   private nextStarAt = 4;
+  // Start partway through a random wait so short sessions can still get lucky.
   private ufoState: { active: boolean; x: number; y: number; vx: number; t: number; nextAt: number } = {
-    active: false, x: 0, y: 0, vx: 0, t: 0, nextAt: 42,
+    active: false, x: 0, y: 0, vx: 0, t: 0, nextAt: Math.random() * 1200,
   };
 
   constructor() {
@@ -528,7 +529,7 @@ export class SkyLife {
           this.ufoState.x = fromLeft ? -70 : cssW + 70;
           this.ufoState.y = Math.max(26, horizonScreenY * (0.18 + Math.random() * 0.34));
           this.ufoState.vx = (fromLeft ? 1 : -1) * (88 + Math.random() * 34);
-          this.ufoState.nextAt = 95 + Math.random() * 110;
+          this.ufoState.nextAt = 600 + Math.random() * 800;
         }
       }
     }
@@ -558,8 +559,8 @@ export class SkyLife {
       const uy = this.ufoState.y + Math.sin(this.ufoState.t * 2.6) * 10;
       this.ufoView.visible = nightVis > 0.05;
       this.ufoView.position.set(this.ufoState.x, uy);
-      // A little smaller than it was (Colin, Dec 4, 2026): about three quarters.
-      const sc = Math.max(0.32, Math.min(0.56, cssH / 1600)) * 0.75;
+      // The painted saucer and 3D hull share this scale.
+      const sc = Math.max(0.32, Math.min(0.56, cssH / 1600)) * 0.375;
       this.ufoSprite.scale.set(sc);
       this.ufoView.rotation = Math.sin(this.ufoState.t * 2.1) * 0.08 + (zip > 1 ? Math.sign(this.ufoState.vx) * 0.12 : 0);
       this.ufoView.alpha = Math.min(0.92, nightVis * 1.15);
