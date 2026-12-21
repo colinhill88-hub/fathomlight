@@ -33,19 +33,18 @@ export async function runUnlockChecks(server) {
     const results = Array.from({ length: 16 }, () => tick(true, true)).filter(Boolean);
     assert.deepEqual(results, ['ray']);
     assert.deepEqual(scanner.discoveries, []);
-    assert.ok(gear.researchBlocker(s, gear.RESEARCH.light));
     s.finds.push('recorder');
-    assert.equal(gear.researchBlocker(s, gear.RESEARCH.light), null);
+    assert.ok(!gear.decodableNow(s).includes('light'), 'The recorder is a log now: a glowfin teaches the light');
     scanner.overlay.destroy();
   }
 
-  // ---- A new save is offered 17 blueprints, however much it has scanned ----
+  // ---- A new save is offered 15 blueprints, however much it has scanned ----
   {
     const s = fresh();
     s.scans = [...new Set(Object.values(gear.RESEARCH).flatMap((r) => r.scans))];
     s.finds = Object.keys(gear.FINDS);
     const offered = gear.decodableNow(s);
-    assert.equal(gear.RESEARCH_ORDER.length, 17);
+    assert.equal(gear.RESEARCH_ORDER.length, 15);
     for (const id of gear.RETIRED_RESEARCH) {
       assert.ok(!gear.RESEARCH_ORDER.includes(id) && !offered.includes(id), `${id} is not offered`);
       assert.ok(gear.RESEARCH[id], `${id} keeps its definition for older saves`);
@@ -93,6 +92,33 @@ export async function runUnlockChecks(server) {
       assert.ok(got[0].text.includes(care.creatureName(c)), 'It names its teacher');
     }
     assert.equal(s.gear.filter((g) => g === 'dash').length, 1);
+    // ---- P26b: three teach a recipe, and the Workshop builds it ----
+    const teach = (species) => {
+      const c = add(species);
+      feed(c);
+      feed(c);
+      return trust.earnTrustGear(s);
+    };
+    for (const [species, g] of [['glowfin', 'light'], ['puffcap', 'sonar']]) {
+      assert.ok(trust.trustHint(s, species));
+      assert.deepEqual(teach(species).map((x) => [x.gear, x.recipe]), [[g, true]]);
+      assert.ok(!s.gear.includes(g) && gear.buildableNow(s).includes(g), `${g}: learned, still to build`);
+      assert.equal(trust.trustHint(s, species), null);
+    }
+    assert.deepEqual(teach('crab'), [], 'No grapple yet, so nothing to free');
+    assert.match(trust.trustHint(s, 'crab'), /once Kestrel finds it/);
+    s.finds.push('towcoil');
+    assert.deepEqual(trust.earnTrustGear(s).map((x) => x.gear), ['tow']);
+    assert.ok(gear.buildableNow(s).includes('tow') && !s.finds.includes('towcoil'));
+    assert.deepEqual(trust.earnTrustGear(s), [], 'Lessons are given once');
+    // An older save with a Lab part-way through one, or with it decoded, is left alone.
+    for (const set of [(o) => (o.jobs['1'] = { id: 'research:light', progress: 0.5 }), (o) => o.blueprints.push('light')]) {
+      const o = fresh();
+      o.petrelMentors = { glowfin: 'Pip' };
+      o.gear = ['satchel'];
+      set(o);
+      assert.deepEqual(trust.earnTrustGear(o), []);
+    }
     // An older save whose animals already know Kestrel earns them at once, without a mentor record.
     const old = fresh();
     old.kit.thruster = 2;
@@ -107,6 +133,38 @@ export async function runUnlockChecks(server) {
     mid.gear = ['satchel'];
     mid.jobs['1'] = { id: 'build:visor', progress: 0.5 };
     assert.deepEqual(trust.earnTrustGear(mid), []);
+  }
+
+  // ---- P26b: the guide leads to a glowfin, its trust, then the Workshop ----
+  {
+    const { nextStepCue } = await load('/src/game/nextstep.ts');
+    const s = fresh();
+    const l = new base.BaseLayout([]);
+    const say = (inside = false) => {
+      const c = nextStepCue(s, l, { x: 3000, y: 600, inside, grottoX: 6155, caveX: 8790, room: () => 99 });
+      return c && `${c.title} | ${c.text}`;
+    };
+    assert.equal(say(), null, 'Not before first care');
+    s.tips.push('care');
+    s.gear.push('satchel');
+    assert.match(say(), /Find a glowfin.*grotto/, 'What a friend taught does not end the guide');
+    s.jar = { species: 'glowfin', stage: 'young' };
+    assert.match(say(), /Bring the glowfin home/);
+    s.jar = null;
+    const c = care.newCreature(s, 'glowfin', 'egg', 1);
+    assert.match(say(), /egg/);
+    c.stage = 'young';
+    assert.match(say(), /Go inside.*50% more trust/);
+    care.handFeed(s, c);
+    assert.match(say(true), /again in \d+ s\. 25% more trust/);
+    s.playSeconds += care.HAND_FEED_COOLDOWN + 1;
+    care.handFeed(s, c);
+    trust.earnTrustGear(s);
+    assert.match(say(), /Hull plating|Storage/, 'Then what the Workshop needs');
+    s.gear.push('cutter');
+    assert.equal(say(), null, 'Workshop gear means an older save, long past this');
+    s.gear.push('light');
+    assert.match(say(), /Explore/);
   }
 
   // ---- The Hull Keeper gives the carbine itself ----

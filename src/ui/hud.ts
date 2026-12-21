@@ -494,10 +494,8 @@ export class Hud {
         save.gear.includes('light')
           ? 'Dive light DL-1: built and in use. It opens the dark cave in the east cliff.'
           : save.blueprints.includes('light')
-            ? `Dive light blueprint decoded: build it in a Workshop (${GEAR.light.cost.plate} hull plating, ${GEAR.light.cost.quartz} quartz, ${GEAR.light.cost.copper} copper).`
-            : save.finds.includes('recorder')
-              ? 'Carrying the SLED 2 recorder: decode it in a Lab.'
-              : 'The survey sled wreck\'s recorder holds a dive light design. Hold Collect at the blinking recorder.'
+            ? `Dive light recipe learned: build it in a Workshop (${GEAR.light.cost.plate} hull plating, ${GEAR.light.cost.quartz} quartz, ${GEAR.light.cost.copper} copper).`
+            : 'Dive light: a glowfin from the grotto under the ledge can show you how, once it trusts you. Hand-feed it in the Sanctuary tank.'
       }</p>
       <p class="note">${save.boomOpen ? 'Survey boom gate: open. The sub can cross into the kelp forest.' : 'Survey boom gate: closed. Its winch is on the kelp forest side.'}</p>
       ${this.cavesNotes(save)}

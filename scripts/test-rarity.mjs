@@ -246,9 +246,8 @@ export async function runRarityChecks(server) {
     const { BaseLayout } = await server.ssrLoadModule('/src/game/base.ts');
     assert.equal(care.BREED_SECONDS, 1080, 'A pair lays every 18 minutes (slowed again on Nov 25, 2026)');
     assert.equal(care.GROW_SECONDS, 720, 'Young take 12 minutes to grow');
-    // The unified Grand Sanctuary Tank (Nov 25, 2026): every tank has room for all your creatures.
-    assert.ok(care.tankCapacity(new BaseLayout([{ id: 1, kind: 'tank', gx: 0, gy: 0, rot: 0 }]), 1) >= 999, 'Tanks have room for every creature');
-    // With room for everyone (Nov 25, 2026), crowding no longer slows breeding.
+    assert.equal(care.tankCapacity(new BaseLayout([{ id: 1, kind: 'tank', gx: 0, gy: 0, rot: 0 }]), 1), 12, 'A tank holds twelve (P26b)');
+    // Crowding does not slow breeding (Nov 25, 2026).
     assert.equal(care.crowding(6, 12), 1);
     assert.equal(care.crowding(12, 12), 1, 'A busy tank breeds at full speed');
     const world = () => {
@@ -277,22 +276,21 @@ export async function runRarityChecks(server) {
       assert.ok(save.creatures.includes(c));
       const d = young(save, 'ray');
       assert.equal(care.settleYoung(save, layout, d), 2, 'Otherwise to a tank with its favourite plant');
-      // Every species gets along since the Nov 25, 2026 redesign (no dislikes), so puffcaps in both
-      // tanks no longer push a young glowfin out to the reserve: it goes to its parents' tank.
+      // Puffcaps don't bother glowfins (P26b keeps three clashes only), so it goes to its parents' tank.
       care.newCreature(save, 'puffcap', 'grown', 1);
       care.newCreature(save, 'puffcap', 'grown', 2);
       const e = young(save, 'glowfin', 1);
       assert.equal(care.settleYoung(save, layout, e), 1, "Its parents' tank, puffcaps and all");
     }
     {
-      // Tanks never fill now (Nov 25, 2026): a young one settles into its parents' tank however busy it is.
+      // P26b: a young one goes to the reserve when its parents' tank is full.
       const layout = new BaseLayout([{ id: 1, kind: 'tank', gx: 0, gy: 0, rot: 0 }]);
       layout.powered.add(1);
       const save = state.freshSave(0, 0);
       save.tankData[1] = { water: 1, plant: 'coral' };
       while (care.creaturesIn(save, 1).length < 12) care.newCreature(save, 'snail', 'grown', 1);
       const c = young(save, 'snail', 1);
-      assert.equal(care.settleYoung(save, layout, c), 1, 'A busy tank still takes it');
+      assert.equal(care.settleYoung(save, layout, c), 'reserve', 'A full tank sends it to the reserve');
       assert.ok(!save.nursery.includes(c));
     }
     {
@@ -330,7 +328,7 @@ export async function runRarityChecks(server) {
         return t;
       };
       const roomy = lays(2);
-      const packed = lays(12);
+      const packed = lays(11);
       assert.ok(roomy >= care.BREED_SECONDS - 10 && roomy <= care.BREED_SECONDS * 1.2, `A happy pair lays in about ${care.BREED_SECONDS / 60} minutes (${roomy} s)`);
       assert.ok(Math.abs(packed - roomy) <= 10, `A busy tank lays as fast (${packed} s vs ${roomy} s)`);
     }

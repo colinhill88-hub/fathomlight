@@ -1,5 +1,7 @@
 import { audio } from '../audio/engine';
 import { ChoirForm } from '../interior/sanctum';
+import tubUrl from '../art/intro/intro_03_hold.webp';
+import tubLitUrl from '../art/contact/tub-choir.webp';
 import { OUTSTANDING_LINE, type ChoirSong, type SongWord } from '../game/choirSong';
 
 /**
@@ -12,6 +14,8 @@ import { OUTSTANDING_LINE, type ChoirSong, type SongWord } from '../game/choirSo
  *     colours in order. A wrong note only makes it sing the phrase again,
  *     slower: there is no way to fail. Each colour is named after one of the
  *     glow patterns your own creatures taught you.
+ *     On the very last note (P26c) the scene cuts to the bathtub of the opening for a few
+ *     seconds, where the Choir's colours light the toy diver, and back.
  *  3. It sings back every pattern you raised, as if naming them, and opens
  *     out to fill the room, with a few lines of text.
  *  4. Credits, then "Keep exploring": the game carries on, with its gifts.
@@ -59,7 +63,14 @@ const LINES = [
   'It has waited a very long time for someone to grow light, not only carry it.',
 ];
 
-type Phase = 'rise' | 'sing' | 'answer' | 'joy' | 'companion' | 'name' | 'credits' | 'done';
+/** P26c: the bathtub, in seconds: the warm shot, the Choir's light coming up on it, then back to the heart. */
+const TUB = { light: 1.1, lit: 2.9, fade: 4.8, end: 5.6 };
+const ease = (a: number, b: number, t: number) => {
+  const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+
+type Phase = 'rise' | 'sing' | 'answer' | 'tub' | 'joy' | 'companion' | 'name' | 'credits' | 'done';
 
 export class Contact {
   active = false;
@@ -86,6 +97,9 @@ export class Contact {
   private mate: ContactCompanion | null = null;
   private mateStep = 0;
   private replay = false;
+  /** P26c: the bathtub shot and the same shot in the Choir's light. */
+  private tub: { box: HTMLDivElement; shots: HTMLImageElement[] } | null = null;
+  private tubNote = 0;
   /** Phase 23: the companion's bubble of light (0..1) and its glow, for main.ts to draw it. */
   companionK = 0;
   companionGlow = 0;
@@ -154,7 +168,23 @@ export class Contact {
       return b;
     });
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.tub = null;
+    if (!this.replay) {
+      const box = document.createElement('div');
+      box.className = 'contact-tub';
+      const shots = [tubUrl, tubLitUrl].map((src) => {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = src;
+        box.appendChild(img);
+        return img;
+      });
+      el.prepend(box);
+      this.tub = { box, shots };
+    }
     document.body.appendChild(el);
+    // The scene has the screen to itself (style.css).
+    document.body.classList.add('contact-playing');
     this.el = el;
     window.addEventListener('keydown', this.keyFn);
     this.say(this.replay ? 'You sing the first notes, and light gathers in the well again, and rises.' : 'Light gathers in the well below the plinth, and rises.');
@@ -211,13 +241,29 @@ export class Contact {
       return;
     }
     if (this.answer.length === want.length) {
-      this.phase = 'joy';
-      this.t = 0;
       this.setPads(false);
-      this.say(this.round === 0 ? 'The rings flare. It heard you.' : this.round === 1 ? 'It answers with a ripple that runs right round the room.' : 'Every ring lights at once.');
-      // A little flourish up the scale.
-      for (let n = 0; n < 4; n++) audio.tone({ t: audio.now + n * 0.12, freq: NOTE_HZ[n] * 2, dur: 1.2, attack: 0.02, gain: 0.03, type: 'sine', bus: 'music', send: 1 });
+      // Only with both shots loaded: a slow connection goes straight on.
+      if (this.round === PHRASES.length - 1 && this.tub?.shots.every((s) => s.complete && s.naturalWidth)) this.cutToTub();
+      else this.rejoice();
     }
+  }
+
+  private rejoice(): void {
+    this.phase = 'joy';
+    this.t = 0;
+    this.say(this.round === 0 ? 'The rings flare. It heard you.' : this.round === 1 ? 'It answers with a ripple that runs right round the room.' : 'Every ring lights at once.');
+    // A little flourish up the scale.
+    for (let n = 0; n < 4; n++) audio.tone({ t: audio.now + n * 0.12, freq: NOTE_HZ[n] * 2, dur: 1.2, attack: 0.02, gain: 0.03, type: 'sine', bus: 'music', send: 1 });
+  }
+
+  /** P26c: a hard cut on the last note, to the boy, the bath and the toy diver, and the opening's music box. */
+  private cutToTub(): void {
+    this.phase = 'tub';
+    this.t = 0;
+    this.tubNote = 0;
+    this.caption.classList.remove('show');
+    this.el!.classList.add('tub');
+    for (const [i, f] of [659.25, 783.99, 1046.5].entries()) audio.tone({ t: audio.now + 0.15 + i * 0.24, freq: f, dur: 2.2, attack: 0.04, gain: 0.05, type: 'sine', bus: 'music', send: 0.6 });
   }
 
   /** For tests on slow machines: run the sequence faster. */
@@ -273,6 +319,31 @@ export class Contact {
       }
       case 'answer':
         break;
+      case 'tub': {
+        const { box, shots } = this.tub!;
+        shots[1].style.opacity = String(ease(TUB.light, TUB.lit, this.t));
+        box.style.opacity = String(1 - ease(TUB.fade, TUB.end, this.t));
+        // The opening's slow push in on this shot.
+        for (const s of shots) s.style.transform = `scale(${(1.03 + 0.08 * Math.min(1, this.t / TUB.end)).toFixed(4)})`;
+        // The Choir's four notes, far off, as its light comes up.
+        if (this.tubNote < 4 && this.t >= TUB.light + this.tubNote * 0.45) {
+          audio.tone({ freq: NOTE_HZ[this.tubNote], dur: 2.4, attack: 0.15, gain: 0.035, type: 'sine', bus: 'music', send: 1 });
+          this.tubNote++;
+        }
+        // Back to the Choir, further open than he left it.
+        this.choir.bloom = 0.6;
+        if (this.t >= TUB.fade) {
+          this.choir.note = 3;
+          this.choir.noteK = 1;
+        }
+        if (this.t >= TUB.end) {
+          this.el!.classList.remove('tub');
+          box.remove();
+          this.tub = null;
+          this.rejoice();
+        }
+        break;
+      }
       case 'joy':
         this.choir.bloom = Math.min(0.25 * (this.round + 1), this.choir.bloom + dt * 0.2);
         if (this.t > 2.6) {
@@ -431,6 +502,8 @@ export class Contact {
     window.removeEventListener('keydown', this.keyFn);
     this.el?.remove();
     this.el = null;
+    this.tub = null;
+    document.body.classList.remove('contact-playing');
     this.choir.rise = 0;
     this.choir.bloom = 0;
     this.choir.note = -1;

@@ -40,6 +40,11 @@ import {
   treatRecipients,
   vigour,
   gatherAllIntoSanctuary,
+  fitNote,
+  moveCreature,
+  RESERVE_CAP,
+  formatTankRoom,
+  tankCapacity,
   handFeed,
   PLANTS,
   PLANT_ORDER,
@@ -93,6 +98,8 @@ export interface SanctuaryHooks {
   toJar(c: CreatureData): string | null;
   /** Put the jar's creature into this tank. */
   fromJar(tankId: number): void;
+  /** The catch's one like or dislike, and whether this tank suits it. */
+  jarFit(tankId: number): { text: string; good: boolean } | null;
   onClose(): void;
 }
 
@@ -310,7 +317,7 @@ export class SanctuaryView {
           <button type="button" class="sanct-tool" data-tool="breed">${icon('breed')}<span>Pair &amp; breed</span></button>
           <button type="button" class="sanct-tool" data-act="scape">Habitat</button>
           <button type="button" class="sanct-tool" data-tool="flora">${icon('flora')}<span>Flora</span></button>
-          <button type="button" class="sanct-tool" data-tool="jar">${icon('jar')}<span>Jar</span></button>
+          <button type="button" class="sanct-tool" data-tool="jar">${icon('jar')}<span>Jar &amp; reserve</span></button>
           <span class="sanct-hint" data-role="hint">Click water to toss treats · Click eggs to warm &amp; hatch</span>
         </div>
       </div>
@@ -570,7 +577,8 @@ export class SanctuaryView {
   /** Sculpted organic seabed height at screen X (left sunlit reef, center sandy clearing, right warm vent terrace). */
   private floorY(x: number): number {
     const u = x / Math.max(1, this.cssW);
-    const base = this.cssH * 0.85;
+    // On the open sand, above the tool tray: a crab or snail must be easy to tap (P26b).
+    const base = this.cssH * 0.755;
     const leftReef = -Math.exp(-Math.pow((u - 0.14) / 0.16, 2)) * this.cssH * 0.08;
     const rightVent = -Math.exp(-Math.pow((u - 0.86) / 0.17, 2)) * this.cssH * 0.10;
     const wave = Math.sin(u * Math.PI * 5.2) * 10 + Math.sin(u * Math.PI * 11.4 + 1.2) * 4;
@@ -1408,7 +1416,7 @@ export class SanctuaryView {
     const stars = '★'.repeat(h.stars) + '☆'.repeat(Math.max(0, 5 - h.stars));
     this.topStatsEl.innerHTML = `
       <span class="sanct-stars" title="Harmony: the tank's score">${stars}</span>
-      <span>${list.length - eggs} creature${list.length - eggs === 1 ? '' : 's'}${eggs > 0 ? ` · ${eggs} egg${eggs === 1 ? '' : 's'}` : ''}</span>
+      <span>${formatTankRoom(list.length, tankCapacity(this.layout, this.activeTankId, this.save))} creatures${eggs > 0 ? ` · ${eggs} egg${eggs === 1 ? '' : 's'}` : ''}</span>
       ${h.nextTip ? `<span class="sanct-tip">${h.nextTip}</span>` : ''}
     `;
     const otherFish = this.save.creatures.filter((c) => c.tank !== this.activeTankId).length;
@@ -1536,9 +1544,21 @@ export class SanctuaryView {
     const held = this.hooks.jarLabel();
     this.hudEl.querySelector<HTMLElement>('[data-role="hint"]')!.textContent = held
       ? 'Choose “Put it in the tank” to settle your catch.' : 'Tap a creature to carry it in the jar';
+    const fit = held && this.activeTankId !== null ? this.hooks.jarFit(this.activeTankId) : null;
     this.trayEl.innerHTML = held
-      ? `<span class="sanct-lure-stat">${icon('jar')} ${held}</span><button type="button" class="sanct-chip" data-act="from-jar">Put it in the tank</button>`
+      ? `<span class="sanct-lure-stat">${icon('jar')} ${held}</span>${fit ? `<span class="sanct-lure-stat sanct-fit${fit.good ? '' : ' need'}">${fit.good ? '✓' : '✗'} ${fit.text}</span>` : ''}<button type="button" class="sanct-chip" data-act="from-jar">Put it in the tank</button>`
       : '<div class="sanct-tray-empty">The jar is empty. Tap a creature to carry it.</div>';
+    // The reserve (P26b): who rests there, and whether each would suit this tank.
+    const resting = this.save?.reserve ?? [];
+    if (!this.save || !this.layout || this.activeTankId === null || !resting.length) return;
+    const id = this.activeTankId;
+    const full = creaturesIn(this.save, id).length >= tankCapacity(this.layout, id, this.save);
+    this.trayEl.innerHTML += `${full ? '<span class="sanct-lure-stat sanct-fit need">The tank is full</span>' : ''}<span class="sanct-lure-stat">Resting ${resting.length}/${RESERVE_CAP}</span>${resting
+      .map((c) => {
+        const fit = fitNote(this.save!, id, c.species);
+        return `<button type="button" class="sanct-chip" data-act="wake" data-id="${c.id}"${full ? ' disabled' : ''}><span>${creatureName(c)} <small>${SPECIES[c.species].name.toLowerCase()} · ${fit.good ? '✓' : '✗'} ${fit.text}</small></span></button>`;
+      })
+      .join('')}`;
   }
 
   /** The Pair & Breed tray: each courting pair and how long until its egg. */
@@ -1666,12 +1686,15 @@ export class SanctuaryView {
       ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `next care bonus (${playWait(this.save, c)} s)` : 'ready for touch'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
       ${c.stage !== 'egg' ? `<div class="sanct-insp-btns">
         <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat"${handWait ? ` disabled title="Still nibbling the last treat"` : ''}>${icon('treat')}<span>${welcome ? 'Hand-feed a free first meal' : handWait ? `Hand-feed again in ${handWait} s` : 'Hand-feed a treat'} <small>${welcome ? 'free' : (c.bond ?? 0) >= 1 ? 'free · full trust' : `free · trust +${Math.round(Math.min(BOND_PER_FEED, 1 - (c.bond ?? 0)) * 100)}%`}</small></span></button>
+        <button type="button" class="sanct-chip" data-act="rest"><span>Rest in the reserve <small>no care needed</small></span></button>
       </div>` : ''}
     `;
     if (scrollTop) this.inspectorEl.querySelector('.sanct-insp-habitat')?.scrollTo(0, scrollTop);
   }
 
   private bindEvents(): void {
+    // The live refresh rebuilds the inspector's buttons: hold it off during a press, or the tap is lost.
+    this.inspectorEl.addEventListener('pointerdown', () => (this.inspClock = -1));
     this.hudEl.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-act], [data-tool], [data-flora], [data-treat]');
       if (!btn || !this.save || !this.layout || this.activeTankId === null) return;
@@ -1719,6 +1742,25 @@ export class SanctuaryView {
           if (resident.stage !== 'egg') this.showInspector(resident);
           this.updateCamera(0, true);
         } else this.renderJarTray();
+        return;
+      }
+      if (act === 'wake' || (act === 'rest' && this.selectedFishId !== null)) {
+        const cid = act === 'wake' ? Number(btn.dataset.id) : this.selectedFishId!;
+        const c = [...this.save.creatures, ...(this.save.reserve ?? [])].find((x) => x.id === cid);
+        const fit = c && act === 'wake' ? fitNote(this.save, this.activeTankId, c.species) : null;
+        const why = moveCreature(this.save, this.layout, cid, act === 'wake' ? this.activeTankId : 'reserve');
+        if (why || !c) this.hooks.onToast(why ?? 'It has moved already.');
+        else {
+          this.hooks.onToast(act === 'rest' ? `${creatureName(c)} rests in the reserve. Find it again under Jar & reserve.`
+            : `${creatureName(c)} is back in the tank.${fit && !fit.good ? ` ${fit.text}.` : ''}`);
+          this.hooks.onSound('pickup');
+          this.hooks.onSave();
+          this.syncTankContents(true);
+          this.refreshHud();
+          this.selectedFishId = null;
+          this.inspectorEl.hidden = true;
+        }
+        if (this.tool === 'jar') this.renderJarTray();
         return;
       }
       if (act === 'insp-close') {

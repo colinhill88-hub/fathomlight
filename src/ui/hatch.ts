@@ -1,6 +1,6 @@
 import { BaseLayout, pieceCode } from '../game/base';
 import { careForAll, cleanTank, crowding, feedTank, PLANTS, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
-import { BREED_SECONDS, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
+import { BREED_SECONDS, fitNote, TANK_FULL, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
 import { CreatureData, SaveData, SpeciesId } from '../game/state';
 import { COLOURS, eggOdds, formText, genText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
 import { book, kindKey } from '../game/collection';
@@ -223,7 +223,7 @@ export class HatchPanel {
   private toTank(id: number, tankId: number): void {
     const { save, layout } = this.deps;
     if (creaturesIn(save, tankId).length >= tankCapacity(layout, tankId, save)) {
-      this.deps.toast('That tank is full', 'warn');
+      this.deps.toast(TANK_FULL, 'warn');
       return;
     }
     const c = this.take(id);
@@ -367,7 +367,7 @@ export class HatchPanel {
       })
       .join('');
     const chips = species.length > 1 ? `<div class="filters"><span>Show:</span>${[['all', 'All'], ...species.map((sp) => [sp, SPECIES[sp].name])].map(([id, l]) => `<button type="button" data-act="r-filter" data-id="${id}" class="${this.resFilter === id ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
-    return `<p class="note">The reserve is the Creature room's cool holding bay. Creatures here rest safely: they need no food or cleaning, don't grow or make anything, and aren't on show. Move one in from the Tanks tab or any Habitat console, and back to any tank from here.</p>${chips}${
+    return `<p class="note">The reserve is the Sanctuary tank's cool holding bay. Creatures here rest safely: they need no food or cleaning, don't grow or make anything, and aren't on show. Move one in from the Tanks tab or any Habitat console, and back to any tank from here.</p>${chips}${
       rows ? `<div class="nest">${rows}</div>` : '<p class="note">Nobody is resting here.</p>'
     }`;
   }
@@ -464,8 +464,8 @@ export class HatchPanel {
             const code = pieceCode(layout, tk);
             const cap = tankCapacity(layout, tk.id, save);
             return `<button type="button" data-act="h-tank" data-id="${c.id}" data-tank="${tk.id}"${
-              full ? ` disabled title="${code} is full (${formatTankRoom(n, cap)})"` : ` title="Move it into ${code}"`
-            }>${code} <small>${full ? 'full' : formatTankRoom(n, cap)}</small></button>`;
+              full ? ` disabled title="${code} is full (${formatTankRoom(n, cap)})"` : ` title="${fitNote(save, tk.id, c.species).text}"`
+            }>${code} <small>${full ? 'full' : `${formatTankRoom(n, cap)} · ${fitNote(save, tk.id, c.species).text.toLowerCase()}`}</small></button>`;
           })
           .join('');
         const warm = gift ? `<button type="button" data-act="h-warm" data-id="${c.id}" ${nurseryRoom(save, layout) > 0 ? '' : 'disabled title="Every cradle is taken"'}>Warm in a cradle</button>` : '';

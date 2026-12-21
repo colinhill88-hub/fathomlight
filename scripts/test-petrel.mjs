@@ -247,7 +247,8 @@ export async function runPetrelChecks(server) {
     const stage3 = P.PETREL_STAGES[2]; // puffcap and shrimp
     assert.equal(P.keyNote(s3, stage3), null);
     s3.reserve = [{ id: 1, species: 'puffcap', tank: 0, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0 }];
-    assert.match(P.keyNote(s3, stage3), /A grown puffcap is resting in the Hatchery reserve; only animals in a tank count/);
+    // P26b: the tank has limited room, so one resting in the reserve still counts.
+    assert.equal(P.missingKey(s3, stage3), 'a grown lantern shrimp at the base');
     s3.reserve = [];
     s3.dormant = { puffcap: 1 };
     assert.match(P.keyNote(s3, stage3), /A dormant puffcap waits in storage; wake it at the Revival pool/);
@@ -257,15 +258,13 @@ export async function runPetrelChecks(server) {
     s3.creatures.length = 0;
     s3.jar = { species: 'puffcap', keep: { id: 3, species: 'puffcap', tank: 0, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0 } };
     assert.match(P.keyNote(s3, stage3), /specimen jar/);
-    // the note rides on the needs-key status and Linnea's line, and the rule it explains is the real one: only save.creatures count
-    s3.jar = null;
-    s3.reserve = [{ id: 1, species: 'puffcap', tank: 0, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0 }];
+    // the note rides on the needs-key status and Linnea's line, and the rule it explains is the real one: the jar does not count
     const lay = new BaseLayout([{ id: 1, kind: 'works', gx: 0, gy: 0, rot: 0 }]);
     lay.powered.add(1); lay.netOf.set(1, { make: 40, draw: 6, rate: 1 });
     s3.pieces = [{ id: 1, kind: 'works', gx: 0, gy: 0, rot: 0 }];
     const st3 = P.petrelStatus(s3, lay);
     assert.equal(st3.state, 'needs-key');
-    assert.match(st3.why, /Needs a grown puffcap in a tank\. A grown puffcap is resting in the Hatchery reserve/);
+    assert.match(st3.why, /Needs a grown puffcap at the base\. A grown puffcap is in your specimen jar/);
     assert.equal(P.missingKey(s3, stage3) !== null, true);
     // 4. egg timing: the numbers the hints quote are the real ones (18 minutes a lay, 12 to grow, 90 s to hatch: about 31 minutes)
     assert.equal(C.BREED_SECONDS, 1080);

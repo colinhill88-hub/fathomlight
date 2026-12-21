@@ -49,17 +49,18 @@ try {
   const craft = (id) => ({ type: 'craft', id, cost: gear.GEAR[id].cost, secs: gear.GEAR[id].seconds ?? 60 });
   const route = [
     { zone: 'shallows', label: 'Repair KD-1', type: 'piece', id: 'drone', cost: state.DRONE_REPAIR_COST, secs: 5 },
-    piece('dome'), piece('turbine'), piece('storage'), piece('corridor'), piece('lab'),
-    research('light'), { queueZone: 'shallows' }, piece('press'),
+    piece('dome'), piece('turbine'), piece('gtank'), piece('storage'),
+    // P26b: a glowfin that trusts Kestrel teaches the dive light, so no Lab is needed for it.
+    { creatures: ['ray', 'glowfin', 'puffcap'] },
+    piece('press'),
     { label: 'Two CB-1 conveyors (store to press and back, about 3 cells each)', type: 'piece', id: 'belts', cost: { scrap: 4, copper: 2 }, secs: 8 },
     piece('corridor'), piece('workshop'), craft('light'),
-    { label: 'A tank for the shallows creatures', ...piece('gtank') },
-    { creatures: ['ray', 'glowfin', 'puffcap'] },
+    piece('corridor'), piece('lab'), { queueZone: 'shallows' },
     { zone: 'kelp', milestone: 'Dark east cliff open (dive light)' },
     research('cutter'), craft('cutter'),
     { creatures: ['crab', 'shrimp'] },
     { zone: 'shelf', milestone: 'Kelp wall cut, the plateau reached' },
-    craft('boots'), craft('tow'), // both are found and restored in the Workshop: no Lab time
+    craft('boots'), craft('tow'), // both are found and restored in the Workshop: no Lab time (the crab above teaches the grapple)
     piece('dock'), { label: 'KS-1 submersible', type: 'piece', id: 'sub', cost: sub.SUB_COST, secs: sub.SUB_BUILD_TIME, sub: true },
     research('psuit'), craft('psuit'),
     { zone: 'trench', milestone: 'Corvina solved, PS-1 built: trench open' },
@@ -71,7 +72,7 @@ try {
   ];
   // Optional blueprints a keen player decodes and builds as they unlock (zone = where the last requirement is).
   const OPTIONAL = {
-    // Fewer unlocks (Dec 19, 2026): 11 from the Lab. The rest are earned (EARNED below) or cut.
+    // Fewer unlocks (Dec 19 and 21, 2026): 10 from the Lab, and the sonar, which a puffcap teaches. The rest are earned (EARNED below) or cut.
     shallows: [],
     kelp: ['sorter', 'welder', 'revive'],
     shelf: ['relay', 'crane', 'sonar', 'thermal', 'rivet', 'booster'],
@@ -275,7 +276,7 @@ try {
     }
     while (optionalQueue.length) {
       const id = optionalQueue.shift();
-      doGoal({ type: 'research', id, secs: gear.RESEARCH[id].seconds, label: `(optional) decode ${id}` });
+      if (gear.RESEARCH_ORDER.includes(id)) doGoal({ type: 'research', id, secs: gear.RESEARCH[id].seconds, label: `(optional) decode ${id}` });
       const g = optionalCraft.has(id) ? { ...craft(id), label: `(optional) craft ${id}` } : optionalPiece[id] ? { ...piece(optionalPiece[id]), label: `(optional) build ${id}` } : null;
       if (!g) continue;
       if (canSource(g.cost)) doGoal(g);

@@ -374,6 +374,8 @@ body.touch #btn-scan {
 }
 @media (max-height: 480px) {
   #sanctuary-hud .sanct-chip small { display: none; }
+  /* The reserve's likes and dislikes are the choice itself (P26b). */
+  #sanctuary-hud .sanct-chip[data-act="wake"] small { display: inline; }
   .sanct-care-why { margin: 2px 0; padding: 3px 6px; }
 }
 
@@ -3453,10 +3455,11 @@ body.on-foot #depth-chip {
 /* Phase 23: the name of each pattern as the Choir sings it back, in its creature's glow colour. */
 #contact .contact-word {
   position: absolute;
-  top: calc(var(--safe-top) + 108px);
+  /* Where the answer pads were: clear of the Choir's light. */
+  bottom: calc(var(--safe-bottom) + 26px);
   left: 50%;
   transform: translateX(-50%);
-  font-size: 15px;
+  font-size: 20px;
   font-style: italic;
   letter-spacing: 0.04em;
   color: var(--wc, #ffe7a0);
@@ -3469,6 +3472,40 @@ body.on-foot #depth-chip {
   0% { opacity: 0; transform: translateX(-50%) translateY(4px); }
   25% { opacity: 1; transform: translateX(-50%) translateY(0); }
   100% { opacity: 0.6; transform: translateX(-50%) translateY(-3px); }
+}
+/* P26b: creatures behind the tray's empty parts can still be tapped. */
+#sanctuary-hud .sanct-tray { pointer-events: none; }
+#sanctuary-hud .sanct-tray button { pointer-events: auto; }
+
+/* P26c: the scene has the screen to itself. */
+body.contact-playing > :not(#game, #contact, #blackout, #rotate-hint, #boot-error),
+#contact.tub .contact-pads,
+#contact.tub .contact-word {
+  visibility: hidden !important;
+}
+#contact::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgba(5, 3, 16, 0.75), transparent 26%),
+    radial-gradient(ellipse 80vh 95vh at 50% 48%, transparent 58%, #050310 100%);
+  animation: contact-dark 3s ease both;
+}
+#contact .contact-tub {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #141210;
+  visibility: hidden;
+}
+#contact.tub .contact-tub { visibility: visible; }
+#contact .contact-tub img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 #contact .contact-pads {
   position: absolute;
@@ -3557,6 +3594,12 @@ body.on-foot #depth-chip {
 @keyframes contact-roll {
   from { transform: translateY(0); }
   to { transform: translateY(calc(-100vh - 60%)); }
+}
+/* First contact's card is three lines: it fades in and stays, clear of its button. The finale's credits roll. */
+#contact:not(.finale) .roll {
+  top: 42%;
+  transform: translateY(-50%);
+  animation: contact-dark 2.5s ease 0.6s both;
 }
 #contact .roll h1 {
   font-size: 34px;
@@ -7786,6 +7829,9 @@ body.intro-playing #scan-bar {
 .sanct-lure-stat b {
   color: #ffc2d0;
 }
+.sanct-fit.need {
+  color: #ffcf9a;
+}
 body.sanctuary-open #care-panel {
   z-index: 48;
   top: calc(var(--safe-top) + 64px);
@@ -9572,6 +9618,9 @@ body.intro-playing #toasts {
   color: #d4c4a7 !important;
 }
 #title-screen .title-foot { color: #9cafa6 !important; }
+#title-screen .title-broken { max-width: 34ch; margin: 0 0 12px; font-size: 16px; line-height: 1.45; color: #ffd9a8 !important; }
+#title-screen .title-buttons [data-slot] { font-size: 17px !important; }
+#boot-error button { min-height: 44px; margin: 4px; padding: 8px 14px; font: inherit; color: inherit; background: #ffffff14; border: 1px solid #ffffff40; border-radius: 8px; }
 @media (max-height: 520px) {
   #title-screen .title-card { width: min(42vw, 38vh + 160px); }
   #title-screen h1 { margin-bottom: 5px; }

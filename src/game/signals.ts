@@ -43,7 +43,7 @@ export const DECODE_SECONDS = 150;
 /** The base's light vocabulary: different glow patterns among grown creatures in tanks. */
 export function vocabulary(save: SaveData): number {
   const words = new Set<string>();
-  for (const c of save.creatures) if (c.stage === 'grown') words.add(`${c.species}:${c.traits?.pattern ?? 0}`);
+  for (const c of [...save.creatures, ...(save.reserve ?? [])]) if (c.stage === 'grown') words.add(`${c.species}:${c.traits?.pattern ?? 0}`);
   return words.size;
 }
 
@@ -54,7 +54,7 @@ export function hasBredWord(save: SaveData): boolean {
 /** Different glow patterns shown by grown creatures bred at the base. */
 export function bredWords(save: SaveData): number {
   const words = new Set<string>();
-  for (const c of save.creatures) if (c.stage === 'grown' && (c.traits?.gen ?? 1) >= 2) words.add(`${c.species}:${c.traits?.pattern ?? 0}`);
+  for (const c of [...save.creatures, ...(save.reserve ?? [])]) if (c.stage === 'grown' && (c.traits?.gen ?? 1) >= 2) words.add(`${c.species}:${c.traits?.pattern ?? 0}`);
   return words.size;
 }
 

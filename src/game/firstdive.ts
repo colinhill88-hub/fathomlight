@@ -2,7 +2,7 @@ import { available, BaseLayout, GRID_BASE, GRID_X0, GRID_X1, isDone, isTankKind,
 import { PLANTS } from './creatures';
 import { pendingPlant } from './firstrescue';
 import { inCollectReach } from './reach';
-import { MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
+import { DRONE_REPAIR_COST, MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
 
 export const JAR_SPOT = { x: 2770 };
 export const DRONE_SPOT = { x: 4540 };
@@ -21,6 +21,12 @@ export interface FirstDiveCue {
   title?: string;
   items?: CueItem[];
   state?: 'gather' | 'ready' | 'welding' | 'power';
+  /** Materials this goal is short of, when it has no checklist of its own. */
+  wants?: MaterialId[];
+}
+/** The materials the current goal still needs: Collect takes these first when several things are in reach. */
+export function goalMaterials(cue: FirstDiveCue | null): MaterialId[] {
+  return cue?.wants ?? cue?.items?.filter((i) => i.have < i.need).map((i) => i.id) ?? [];
 }
 /** Where the nearest loose material of a kind lies (the live pickups), for a checklist hint. */
 export type FindMaterial = (k: MaterialId) => { x: number; y: number } | null;
@@ -164,11 +170,12 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
   // P10e: a protected rescue can still be in the jar while the bag lies on the seabed.
   // P13k: the bag keeps its own marker; its line only leads the goal for a short while after a blackout (the caller says when).
   if (bagCue && save.dropped && (!held || essentialSteps(save).some((s) => !s.done))) return toward('bag', save.dropped.x - x, 'Dropped bag', 'Swim into the blinking amber bag on the seabed.');
-  if (!save.kit.jar) return save.scans.length
-    ? toward('jar', JAR_SPOT.x - x, 'Old specimen jar by the anchor', 'Hold Collect by the anchor to take the jar.') : null;
+  if (!save.kit.jar) return toward('jar', JAR_SPOT.x - x, 'Old specimen jar by the anchor', 'Hold Collect by the anchor to take the jar.');
   if (save.drone !== 'active') {
     const cost = '2 scrap, 1 copper, 1 fibre';
-    return toward('drone', DRONE_SPOT.x - x, 'The small drone near the sled wreck · ' + cost, 'Hold Collect by the small drone (KD-1) to repair it with ' + cost + '.', 500);
+    const have = available(save.bag, save.stored);
+    const wants = MATERIAL_ORDER.filter((k) => have[k] < (DRONE_REPAIR_COST[k] ?? 0));
+    return { wants, ...toward('drone', DRONE_SPOT.x - x, 'The small drone near the sled wreck · ' + cost, 'Hold Collect by the small drone (KD-1) to repair it with ' + cost + '.', 500) };
   }
   if (!held) {
     const known = save.scans.includes('puffcap') ? 'puffcap' : save.scans.includes('ray') ? 'dapple ray' : null;

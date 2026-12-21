@@ -27,13 +27,13 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'glowfin',
     name: 'Glowfin',
     category: 'Creature',
-    text: 'A round striped fish that dangles a glowing lure above its head. Shy, and found only in the dark under the ledge, where it lays clutches of glowing eggs. Keep: likes branch coral and other glowfins; puffcap threads sting it.',
+    text: 'A round striped fish that dangles a glowing lure above its head. Shy, and found only in the dark under the ledge, where it lays clutches of glowing eggs. Keep: likes branch coral and another glowfin.',
   },
   {
     id: 'puffcap',
     name: 'Puffcap',
     category: 'Creature',
-    text: 'A small jelly with a frilled rim, glowing spots and two dark eye spots. It drifts over the drop-off, pulsing gently. Young ones fit in the specimen jar. Keep: likes ribbon kelp to drift by and space to itself.',
+    text: 'A small jelly with a frilled rim, glowing spots and two dark eye spots. It drifts over the drop-off, pulsing gently. Young ones fit in the specimen jar. Keep: likes ribbon kelp to drift by; tinker crabs snip its ribbons.',
   },
   {
     id: 'ray',
@@ -87,7 +87,7 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'sled',
     name: 'Survey sled wreck',
     category: 'Wreckage',
-    text: 'A towed survey sled from an earlier expedition. Its recorder was torn loose and lies on the sand just west of the sled, its amber beacon blinking. It still holds part of a dive light design: hold Collect at it and take it to a Lab to decode.',
+    text: 'A towed survey sled from an earlier expedition. Its recorder was torn loose and lies on the sand just west of the sled, its amber beacon blinking. It still holds a short log and a few spare parts: hold Collect at it to take them.',
   },
   {
     id: 'drone',
@@ -326,20 +326,20 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'snail',
     name: 'Cinder snail',
     category: 'Creature',
-    text: 'A snail with an iron-scaled foot and a coiled iron shell, its seams glowing like embers. It creeps over the vent chimneys grazing their crust. Keep: likes lumen moss and others of its kind; tinker crabs pick at its scales. Grown, it sheds vent ore, and it can graze a chimney away.',
+    text: 'A snail with an iron-scaled foot and a coiled iron shell, its seams glowing like embers. It creeps over the vent chimneys grazing their crust. Keep: likes lumen moss and another cinder snail. Grown, it sheds vent ore, and it can graze a chimney away.',
   },
   // Phase 22: the two new species.
   {
     id: 'eel',
     name: 'Kiln eel',
     category: 'Creature',
-    text: 'A slender, sooty eel with a soft ribbon fin along its back and ember lights down its sides. It threads through the rubble at the trench floor\'s quiet east end, past the Fulmar\'s stern, nosing for old metal, and watches you with big gentle eyes. Young ones fit in the jar. Keep: likes lumen moss and any company, but puffcap threads sting its fin. Grown, it polishes the tank gravel\'s old metal into brass fittings.',
+    text: 'A slender, sooty eel with a soft ribbon fin along its back and ember lights down its sides. It threads through the rubble at the trench floor\'s quiet east end, past the Fulmar\'s stern, nosing for old metal, and watches you with big gentle eyes. Young ones fit in the jar. Keep: likes lumen moss, but puffcap threads sting its fin. Grown, it polishes the tank gravel\'s old metal into brass fittings.',
   },
   {
     id: 'horse',
     name: 'Chime seahorse',
     category: 'Creature',
-    text: 'An ivory seahorse with a crown of pale filaments that glow at their tips. It drifts upright in the antechamber at the sanctum\'s edge and hums: a tiny three-note chime, falling, almost like the song-locks. Young ones fit in the jar. Keep: likes seagrass to hold with its tail, and others of its kind; tinker crabs snip its filaments. Grown, it now and then grows a glowing bloom where it sleeps.',
+    text: 'An ivory seahorse with a crown of pale filaments that glow at their tips. It drifts upright in the antechamber at the sanctum\'s edge and hums: a tiny three-note chime, falling, almost like the song-locks. Young ones fit in the jar. Keep: likes seagrass to hold with its tail; tinker crabs snip its filaments. Grown, it now and then grows a glowing bloom where it sleeps.',
   },
   {
     id: 'lanternjaw',

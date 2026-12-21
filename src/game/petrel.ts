@@ -16,7 +16,7 @@ import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
  * A finished, powered Petrel works PW-1 makes the current stage's parts from
  * base storage, one part at a time (it never takes from the dive bag). A
  * stage only starts once the base has grown the creatures whose biology the
- * system needs (grown, in a tank: they lend the works their know-how, they
+ * system needs (grown, in the tank or the reserve: they lend the works their know-how, they
  * are never used up). When a stage's last part is made it is fitted to the
  * ship at once and pays off with a reward.
  *
@@ -180,18 +180,21 @@ export function hasWorks(layout: BaseLayout): boolean {
   return layout.pieces.some((p) => p.kind === 'works' && isDone(p) && layout.powered.has(p.id));
 }
 
+/** Everyone living at the base: in the tank or resting in the reserve (P26b: the tank has limited room). */
+const kept = (save: SaveData) => [...save.creatures, ...(save.reserve ?? [])];
+
 /** One unmet key, in words, or null when the stage's creatures are all there. */
 export function missingKey(save: SaveData, stage: PetrelStage): string | null {
   for (const k of stage.keys) {
-    const grown = save.creatures.filter((c) => c.species === k.species && c.stage === 'grown');
+    const grown = kept(save).filter((c) => c.species === k.species && c.stage === 'grown');
     const need = k.count ?? 1;
-    if (grown.length < need) return `${need > 1 ? `${need} grown` : 'a grown'} ${SPECIES_NAME[k.species]}${need > 1 ? 's' : ''} in a tank`;
+    if (grown.length < need) return `${need > 1 ? `${need} grown` : 'a grown'} ${SPECIES_NAME[k.species]}${need > 1 ? 's' : ''} at the base`;
     if (k.patterns) {
       const pats = new Set(grown.map((c) => traitsOf(c).pattern));
       if (pats.size < k.patterns) return `${SPECIES_NAME[k.species]}s showing ${k.patterns} different glow patterns (you have ${pats.size})`;
     }
   }
-  if (stage.choir && !save.creatures.some((c) => traitsOf(c).choir)) return 'a Choir-touched creature in the base (an egg counts)';
+  if (stage.choir && !kept(save).some((c) => traitsOf(c).choir)) return 'a Choir-touched creature in the base (an egg counts)';
   return null;
 }
 
@@ -209,11 +212,11 @@ export function patternHow(species: SpeciesId, short = false): string {
 export function keyHint(save: SaveData, stage: PetrelStage, short = false): string | null {
   const k = bredPatternKey(stage);
   if (k) {
-    const pats = new Set(save.creatures.filter((c) => c.species === k.species && c.stage === 'grown').map((c) => traitsOf(c).pattern));
+    const pats = new Set(kept(save).filter((c) => c.species === k.species && c.stage === 'grown').map((c) => traitsOf(c).pattern));
     if (pats.size < (k.patterns ?? 0)) return patternHow(k.species, short);
   }
   // (P13b) A stage that wants a Choir-touched creature says where one comes from.
-  if (stage.choir && !save.creatures.some((c) => traitsOf(c).choir)) return choirHow(short);
+  if (stage.choir && !kept(save).some((c) => traitsOf(c).choir)) return choirHow(short);
   return null;
 }
 
@@ -252,7 +255,7 @@ export function platingHow(short = false): string {
 /** The first unmet species in a stage's keys, or null (the same tests as missingKey). */
 function unmetSpecies(save: SaveData, stage: PetrelStage): SpeciesId | null {
   for (const k of stage.keys) {
-    const grown = save.creatures.filter((c) => c.species === k.species && c.stage === 'grown');
+    const grown = kept(save).filter((c) => c.species === k.species && c.stage === 'grown');
     if (grown.length < (k.count ?? 1)) return k.species;
     if (k.patterns && new Set(grown.map((c) => traitsOf(c).pattern)).size < k.patterns) return k.species;
   }
@@ -260,7 +263,7 @@ function unmetSpecies(save: SaveData, stage: PetrelStage): SpeciesId | null {
 }
 
 /**
- * P13c: only grown creatures in a tank count as a stage's key (missingKey reads save.creatures, the tank animals).
+ * P13c, P26b: grown creatures in the tank or the reserve count as a stage's key (missingKey reads both).
  * When one of the missing species exists somewhere that does not count, say where, so the player moves it rather than hunting another.
  */
 export function keyNote(save: SaveData, stage: PetrelStage): string | null {
@@ -268,10 +271,9 @@ export function keyNote(save: SaveData, stage: PetrelStage): string | null {
   if (!sp) return null;
   const name = SPECIES_NAME[sp];
   const is = (c: CreatureData | null | undefined, stages: string[]) => !!c && c.species === sp && stages.includes(c.stage);
-  if ((save.reserve ?? []).some((c) => is(c, ['grown']))) return `A grown ${name} is resting in the Hatchery reserve; only animals in a tank count.`;
-  if (is(save.jar?.keep, ['grown']) || is(save.jar2?.keep, ['grown'])) return `A grown ${name} is in your specimen jar; only animals in a tank count.`;
+  if (is(save.jar?.keep, ['grown']) || is(save.jar2?.keep, ['grown'])) return `A grown ${name} is in your specimen jar; put it in the Sanctuary tank.`;
   if (save.dormant?.[sp]) return `A dormant ${name} waits in storage; wake it at the Revival pool.`;
-  if ([...save.creatures, ...save.nursery].some((c) => is(c, ['egg', 'young']))) return `A young ${name} is still growing; only grown animals in a tank count.`;
+  if ([...save.creatures, ...save.nursery].some((c) => is(c, ['egg', 'young']))) return `A young ${name} is still growing; only grown animals count.`;
   return null;
 }
 
