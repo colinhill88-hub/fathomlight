@@ -205,8 +205,6 @@ interface Ghost {
 
 /** How far above a piece's port its marker floats (world units), at marker scale 1. */
 const MARK_LIFT = 30;
-/** A port marker's radius at marker scale 1 (world units). */
-const MARK_R = 12;
 
 /** A port marker: where it is drawn (x, y) and the port it stands over (px, py). */
 export interface PortMarker {
@@ -399,7 +397,14 @@ export class BuildMode {
     };
     tap(this.placeBtn, () => this.place());
     tap(this.rotateBtn, () => this.rotate());
-    tap(this.cancelBtn, () => (this.ghost ? this.pick(null) : this.close()));
+    tap(this.cancelBtn, () => {
+      if (this.link) {
+        this.endPortDrag();
+        this.link = null;
+        this.refresh();
+      } else if (this.ghost) this.pick(null);
+      else this.close();
+    });
     tap(this.removeBtn, () => this.remove());
     tap(this.fitBtn, () => this.fit());
     tap(this.beltBtn, () => this.startLink('belt', 'from'));
@@ -741,12 +746,13 @@ export class BuildMode {
 
   /**
    * Start drawing a conveyor or pipe at the selected piece. `anchor` says
-   * which end the selected piece is: 'from' (Conveyor to…) or 'to'
-   * (Conveyor from…).
+   * which end the selected piece is: 'from' (Send) or 'to'
+   * (Receive).
    */
   startLink(kind: LineKind, anchor: 'from' | 'to' = 'from', fit = true): void {
     const p = this.selected;
     if (!p) return;
+    this.hoverWhy = null;
     this.link = { kind, from: anchor === 'from' ? p.id : null, to: anchor === 'to' ? p.id : null, anchor, tier: this.bestTier(kind) };
     this.selectedLine = null;
     if (fit) this.fitLink();
@@ -761,7 +767,9 @@ export class BuildMode {
   private fitLink(): void {
     const a = this.linkAnchor();
     if (!a) return;
-    const rects = [a, ...this.dropTargets().map((t) => t.piece)].map((q) => pieceRect(q));
+    const targets = this.linkTargets();
+    if (this.isTouch() && targets.length === 1) this.setLinkOther(targets[0].id);
+    const rects = [a, ...targets].map((q) => pieceRect(q));
     let x0 = Infinity;
     let y0 = Infinity;
     let x1 = -Infinity;
@@ -779,7 +787,7 @@ export class BuildMode {
     // (a short phone screen has less of it).
     const short = H < 520;
     const top = short ? 0.48 : 0.22;
-    const bot = short ? 0.92 : 0.76;
+    const bot = short ? 0.82 : 0.76;
     const needH = Math.max((y1 - y0) / (bot - top), ((x1 - x0) / 0.9) * (H / W));
     const vw = (c.h * W) / H;
     const inView = x0 >= c.x - vw / 2 && x1 <= c.x + vw / 2 && y0 >= c.y + (top - 0.5) * c.h && y1 <= c.y + (bot - 0.5) * c.h;
@@ -793,12 +801,10 @@ export class BuildMode {
 
   /** Choose the far end of the line being drawn (a tap on a piece, or on its name in the bar). */
   private chooseTarget(id: number): void {
-    const l = this.link;
-    const a = this.linkAnchor();
-    const t = this.dropTargets().find((q) => q.piece.id === id);
-    if (!l || !a || !t) return;
-    if (t.anchor !== l.anchor) this.link = { ...l, anchor: t.anchor, from: t.anchor === 'from' ? a.id : t.piece.id, to: t.anchor === 'to' ? a.id : t.piece.id };
-    else this.setLinkOther(t.piece.id);
+    const target = this.piece(id);
+    if (!target || this.linkWhy(target)) return;
+    this.hoverWhy = null;
+    this.setLinkOther(id);
     this.refresh();
   }
 
@@ -875,71 +881,35 @@ export class BuildMode {
     return document.body.classList.contains('touch');
   }
 
-  /**
-   * How big port markers are drawn (1 = 12 world units across the radius).
-   * Sized on screen, so they stay a thumb's size on a phone however far out the view is.
-   */
   markScale(): number {
-    return Math.max(0.9, this.wpp() * (this.isTouch() ? 1.3 : 1));
+    return this.wpp() * (this.isTouch() ? 1.3 : 1);
   }
 
-  /**
-   * After milestone 12: the port markers build mode shows on every finished
-   * piece that takes or sends lines (one per kind: amber conveyors, teal
-   * pipes), and which way they go. Drag from one to another piece to connect.
-   */
+  /** Only the selected room has drag handles. Leave the rest of the base free for taps and pans. */
   portMarkers(): PortMarker[] {
+    const p = this.selected;
+    if (!p || this.ghost || !isDone(p)) return [];
+    const ports = PIECES[p.kind].ports;
+    if (!ports) return [];
     const out: PortMarker[] = [];
-    const s = this.markScale();
-    const lift = 14 + 16 * s;
-    // Markers on one piece stand at least this far apart, so neither hides the other.
-    const gap = MARK_R * s * 2.5;
-    for (const p of this.deps.layout.pieces) {
-      if (!isDone(p)) continue;
-      const ports = PIECES[p.kind].ports;
-      if (!ports) continue;
-      const mine: PortMarker[] = [];
-      for (const kind of ['belt', 'pipe'] as const) {
-        const o = !!ports[kind === 'belt' ? 'beltOut' : 'pipeOut'];
-        const i = !!ports[kind === 'belt' ? 'beltIn' : 'pipeIn'];
-        if (!o && !i) continue;
-        // A press takes in and sends out at opposite ends: two markers.
-        if (p.kind === 'press' && o && i) {
-          const a = portPoint(p, kind, 'in');
-          const b = portPoint(p, kind, 'out');
-          mine.push({ piece: p, kind, x: a.x, y: a.y - lift, px: a.x, py: a.y, out: false, in: true }, { piece: p, kind, x: b.x, y: b.y - lift, px: b.x, py: b.y, out: true, in: false });
-          continue;
-        }
-        const pt = portPoint(p, kind, o ? 'out' : 'in');
-        mine.push({ piece: p, kind, x: pt.x, y: pt.y - lift, px: pt.x, py: pt.y, out: o, in: i });
+    const rect = pieceRect(p);
+    const scale = this.wpp();
+    for (const kind of ['belt', 'pipe'] as const) {
+      for (const dir of ['in', 'out'] as const) {
+        const sends = dir === 'out';
+        const limit = kind === 'belt' ? (sends ? ports.beltOut : ports.beltIn) : (sends ? ports.pipeOut : ports.pipeIn);
+        if (!limit || (this.link && (this.link.kind !== kind || sends !== (this.link.anchor === 'from')))) continue;
+        const pt = portPoint(p, kind, dir);
+        const x = rect.x + rect.w / 2 + (sends ? 1 : -1) * Math.max(rect.w * 0.27, 25 * scale);
+        out.push({ piece: p, kind, x, y: rect.y + Math.min(rect.h * 0.22, 13 * scale), px: pt.x, py: pt.y, out: sends, in: !sends });
       }
-      out.push(...mine);
-    }
-    // Spread markers that would overlap (on one piece, or neighbours seen from far out) sideways.
-    for (let pass = 0; pass < 4; pass++) {
-      let moved = false;
-      for (let i = 0; i < out.length; i++)
-        for (let j = i + 1; j < out.length; j++) {
-          const a = out[i];
-          const b = out[j];
-          if (Math.abs(a.y - b.y) >= gap) continue;
-          const dx = b.x - a.x;
-          if (Math.abs(dx) >= gap - 0.01) continue;
-          // Ties keep the conveyor marker on the left.
-          const dir = dx > 0.01 || (Math.abs(dx) <= 0.01 && a.kind === 'belt') ? 1 : -1;
-          const push = (gap - Math.abs(dx)) / 2;
-          a.x -= dir * push;
-          b.x += dir * push;
-          moved = true;
-        }
-      if (!moved) break;
     }
     return out;
   }
 
   /** The port marker under a world point, if any (a thumb-sized reach on a phone). */
   private markerAt(x: number, y: number): PortMarker | null {
-    const reach = Math.max((this.isTouch() ? 30 : 18) * this.wpp(), MARK_R * this.markScale() * 1.3);
+    const reach = (this.isTouch() ? 23 : 14) * this.wpp();
     let best: PortMarker | null = null;
     let bd = reach;
     for (const m of this.portMarkers()) {
@@ -952,87 +922,25 @@ export class BuildMode {
     return best;
   }
 
-  /** Which ends a line of this kind can have at a piece: 'from' if it sends, 'to' if it takes. */
-  private endsOf(p: Placed, kind: LineKind): ('from' | 'to')[] {
-    const ports = PIECES[p.kind].ports;
-    const out: ('from' | 'to')[] = [];
-    if (ports?.[kind === 'belt' ? 'beltOut' : 'pipeOut']) out.push('from');
-    if (ports?.[kind === 'belt' ? 'beltIn' : 'pipeIn']) out.push('to');
-    return out;
-  }
-
-  /**
-   * Every piece the line being drawn could go to, and which end the anchor
-   * would be. A piece that sends and takes the same kind (storage) can go
-   * either way, so it is tried both ways (the way it was started first).
-   */
-  private dropTargets(): { piece: Placed; anchor: 'from' | 'to' }[] {
-    const l = this.link;
-    const a = this.linkAnchor();
-    if (!l || !a) return [];
-    const { save, layout } = this.deps;
-    const dirs = this.endsOf(a, l.kind).sort((p, q) => (p === l.anchor ? -1 : 0) - (q === l.anchor ? -1 : 0));
-    const out: { piece: Placed; anchor: 'from' | 'to' }[] = [];
-    for (const dir of dirs)
-      for (const p of layout.pieces) {
-        if (p.id === a.id || out.some((t) => t.piece.id === p.id)) continue;
-        const why = dir === 'from' ? linkProblem(save, layout, l.kind, a, p) : linkProblem(save, layout, l.kind, p, a);
-        if (!why) out.push({ piece: p, anchor: dir });
-      }
-    return out;
-  }
-
-  /**
-   * Where a line aimed at a world point would land: the target nearest the
-   * point, measured to the piece's outline or its port marker, within a
-   * forgiving reach (so a finger doesn't have to cover the piece exactly).
-   * Over a piece that can't take the line, nothing (and hoverWhy says why).
-   */
-  private dropAt(x: number, y: number): { piece: Placed; anchor: 'from' | 'to' } | null {
-    const l = this.link;
+  /** Prefer the whole room under the finger, then snap to a nearby compatible edge. */
+  private dropAt(x: number, y: number): Placed | null {
     const a = this.linkAnchor();
     this.hoverWhy = null;
-    if (!l || !a) return null;
-    const targets = this.dropTargets();
-    // A target's own marker wins (markers float above their piece, over whatever is above it).
-    const markers = this.portMarkers();
-    // A thumb can cover both feeder ports. Rank only compatible destinations during a drag.
-    if (this.isTouch()) {
-      let nearest: typeof targets[number] | undefined;
-      let distance = 32 * this.wpp();
-      for (const port of markers) {
-        if (port.kind !== l.kind) continue;
-        const target = targets.find(t => t.piece.id === port.piece.id && (t.anchor === 'from' ? port.in : port.out));
-        const d = Math.hypot(port.x - x, port.y - y);
-        if (target && d < distance) {
-          nearest = target;
-          distance = d;
-        }
-      }
-      if (nearest) return nearest;
-    }
-    const m = this.markerAt(x, y);
-    const onMarker = m && m.kind === l.kind ? targets.find((q) => q.piece.id === m.piece.id) : undefined;
-    if (onMarker) return onMarker;
+    if (!a) return null;
+    const targets = this.linkTargets();
     const c = cellAt(x, y);
     const under = this.deps.layout.pieceAt(c.gx, c.gy);
     if (under) {
-      const t = targets.find((q) => q.piece.id === under.id);
-      if (t) return t;
-      if (under.id !== a.id) {
-        this.hoverWhy = this.linkWhy(under);
-        return null;
-      }
+      if (targets.some(t => t.id === under.id)) return under;
+      if (under.id !== a.id) this.hoverWhy = this.linkWhy(under);
+      return null;
     }
-    const k = this.wpp();
-    const s = this.markScale();
-    let best: { piece: Placed; anchor: 'from' | 'to' } | null = null;
-    let bd = (this.isTouch() ? 48 : 28) * k;
+    let best: Placed | null = null;
+    let bd = (this.isTouch() ? 32 : 16) * this.wpp();
     for (const t of targets) {
-      const r = pieceRect(t.piece);
-      let d = Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
-      for (const m of markers) if (m.piece.id === t.piece.id && m.kind === l.kind) d = Math.min(d, Math.max(0, Math.hypot(m.x - x, m.y - y) - MARK_R * s));
-      if (d < bd - 1e-6) {
+      const r = pieceRect(t);
+      const d = Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
+      if (d < bd) {
         bd = d;
         best = t;
       }
@@ -1048,10 +956,7 @@ export class BuildMode {
     const why = this.hoverWhy;
     const drop = this.dropAt(x, y);
     const before = `${l.anchor}|${l.from}|${l.to}`;
-    if (drop) {
-      if (drop.anchor !== l.anchor) this.link = { ...l, anchor: drop.anchor, from: drop.anchor === 'from' ? a.id : drop.piece.id, to: drop.anchor === 'to' ? a.id : drop.piece.id };
-      else this.setLinkOther(drop.piece.id);
-    } else this.setLinkOther(null);
+    this.setLinkOther(drop?.id ?? null);
     const l2 = this.link!;
     if (before !== `${l2.anchor}|${l2.from}|${l2.to}` || why !== this.hoverWhy) this.refresh();
   }
@@ -1077,7 +982,7 @@ export class BuildMode {
    * pans that way, so a piece off screen can still be reached.
    */
   tick(dt: number): void {
-    if (!this.active || !this.portDrag || !this.dragScreen || !this.link) return;
+    if (!this.active || !this.portDrag?.moved || !this.dragScreen || !this.link) return;
     const { x, y } = this.dragScreen;
     const W = window.innerWidth;
     const H = window.innerHeight;
@@ -1121,8 +1026,7 @@ export class BuildMode {
       drag = { x0: pt.x, y0: pt.y, x1: this.dragPoint.x, y1: this.dragPoint.y, kind: l.kind };
     }
     const other = this.piece(this.linkOther()) ?? null;
-    // While dragging, storage can go either way, so light up both kinds of target.
-    const targets = this.portDrag ? this.dropTargets().map((t) => t.piece) : this.linkTargets();
+    const targets = this.linkTargets();
     return { from: anchor, other, targets, route, ok: !this.reason, drag };
   }
 
@@ -1144,22 +1048,12 @@ export class BuildMode {
     }
     const line = { id: save.nextLineId++, kind: l.kind, from: from.id, to: to.id, tier: l.tier };
     save.lines.push(line);
-    const def = LINES[l.kind];
+    const first = !save.tips.includes('lines');
+    if (first) save.tips.push('lines');
     this.deps.toast(
-      `${lineCode(line)} ${def.name.toLowerCase()} built: ${pieceCode(layout, from)} to ${pieceCode(layout, to)} (${cells} cell${cells > 1 ? 's' : ''}). It moves up to ${lineRate(line)} ${def.unit}.`,
+      `${pieceCode(layout, from)} → ${pieceCode(layout, to)} connected.${first ? ' Tap the line to see its flow.' : ''}`,
       'big',
     );
-    if (!save.tips.includes('lines')) {
-      save.tips.push('lines');
-      setTimeout(
-        () =>
-          this.deps.toast(
-            'Tap a conveyor or pipe to see how much it moves per minute. Conveyors carry whatever the far end needs: kelp fibre to a feeder, scrap and copper to a plate press, anything to storage.',
-            'big',
-          ),
-        2600,
-      );
-    }
     this.link = null;
     this.deps.linesChanged();
     this.deps.refreshInventory();
@@ -1373,9 +1267,10 @@ export class BuildMode {
     // After milestone 12: press on a port marker and drag to another piece to draw a line.
     if (!this.ghost) {
       const m = this.markerAt(w.x, w.y);
-      // With a line already waiting, a marker on a piece it can go to is a tap on that piece (handled in up()).
-      const waitingFor = m && this.link && this.linkAnchor()?.id !== m.piece.id && this.dropTargets().some((t) => t.piece.id === m.piece.id);
-      if (m && !waitingFor) {
+      // At low zoom a socket's touch area can overlap a neighbouring destination.
+      const cell = cellAt(w.x, w.y);
+      const under = m && this.link ? this.deps.layout.pieceAt(cell.gx, cell.gy) : null;
+      if (m && (!under || this.linkWhy(under))) {
         // Pressing the waiting line's own marker again picks it back up to drag.
         const same = !!this.link && this.link.kind === m.kind && this.linkAnchor()?.id === m.piece.id;
         if (!same) {
@@ -1394,7 +1289,6 @@ export class BuildMode {
         } catch {
           /* not capturable: fine */
         }
-        this.markTip();
         this.refresh();
         return;
       }
@@ -1422,6 +1316,7 @@ export class BuildMode {
     const pd = this.portDrag;
     if (pd && pd.id === e.pointerId && this.link) {
       if (Math.hypot(e.clientX - pd.sx, e.clientY - pd.sy) > 8) pd.moved = true;
+      if (!pd.moved) return;
       const w = this.deps.toWorld(e.clientX, e.clientY);
       this.dragPoint = { x: w.x, y: w.y };
       this.dragScreen = { x: e.clientX, y: e.clientY };
@@ -1491,7 +1386,7 @@ export class BuildMode {
       if (!this.active || !this.link) return;
       // Dropped on (or near) a piece that can take it: build the line. Anywhere else, or a
       // tap on the marker, leaves the line waiting for a tap on its far end.
-      if (this.linkOther() !== null) this.place();
+      if (pd.moved && this.linkOther() !== null) this.place();
       else if (pd.moved && why) this.deps.toast(why, 'warn');
       // A tap on the marker (no drag): show every piece the line can go to, for the second tap.
       else if (!pd.moved) this.fitLink();
@@ -1796,8 +1691,8 @@ export class BuildMode {
       }
       const rate = FEEDER_RATE * m * layout.powerRate(p.id);
       if (!save.lines.some(l => l.from === p.id && l.kind === 'pipe'))
-        out.push('<span class="why">No feed pipe. Connect the feeder to a tank to deliver mash.</span>');
-      out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${status}</span>`);
+        out.push('<span class="why">Send feed to a tank.</span>');
+      out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${this.isTouch() && state === 'no-belt' ? 'Receive items to supply kelp fibre.' : status}</span>`);
       if (this.isTouch()) out.push(`<span class="rate">Hopper ${md.fibre}/${HOPPER_CAP} · Mash ${Math.round(md.mash)}/${FEEDER_MASH_CAP} L</span>`);
       else out.push(
         `<span class="rate">${pieceCode(layout, p)} presses up to ${fmt(rate)} kelp fibre/min → ${fmt(rate * MASH_PER_FIBRE)} L/min${whorlNote} · hopper ${Math.floor(md.fibre)}/${HOPPER_CAP} · mash ${Math.round(md.mash)}/${FEEDER_MASH_CAP} L</span>`,
@@ -1910,7 +1805,8 @@ export class BuildMode {
     }
     const sel = this.selected;
     const ports = sel ? PIECES[sel.kind].ports : undefined;
-    this.placeBtn.hidden = !g && !link;
+    this.placeBtn.hidden = !g && (!(linkFrom && linkTo) || !!this.portDrag);
+    this.placeBtn.setAttribute('aria-label', link ? 'Connect' : 'Build here');
     this.placeBtn.disabled = !!this.reason;
     this.rotateBtn.hidden = !g || PIECES[g.kind].shapes.length < 2;
     this.removeBtn.hidden = (!sel && this.selectedLine === null) || !!g || !!link;
@@ -1959,46 +1855,32 @@ export class BuildMode {
       const costTxt = MATERIAL_ORDER.filter((k) => linkCost[k])
         .map((k) => `<span class="cost ${have[k] >= linkCost[k]! ? '' : 'short'}">${MATERIAL_ICONS[k]}${linkCost[k]}</span>`)
         .join(' ');
-      const aName = `${PIECES[linkAnchor.kind].name.toLowerCase()} (${pieceCode(layout, linkAnchor)})`;
-      text = `<b>${td.code} ${def.name.toLowerCase()}</b> (${def.carries}, up to ${td.rate} ${def.unit}) ${link.anchor === 'from' ? 'from' : 'into'} the ${aName}.`;
+      const targets = this.portDrag ? [] : this.linkTargets();
+      const sending = link.anchor === 'from';
       if (linkFrom && linkTo) {
-        const other = link.anchor === 'from' ? linkTo : linkFrom;
-        text += ` ${link.anchor === 'from' ? 'To' : 'From'} the ${PIECES[other.kind].name.toLowerCase()} (${pieceCode(layout, other)}): ${linkCells} cell${linkCells > 1 ? 's' : ''} · ${costTxt}`;
+        const cargo = link.kind === 'pipe' ? 'Feed mash' : linkTo.kind === 'feeder' ? 'Kelp fibre'
+          : linkFrom.kind === 'press' ? 'Hull plating' : linkTo.kind === 'press' ? 'Scrap & copper'
+          : linkFrom.kind === 'farm' ? 'Fibre & resin' : 'Tank output';
+        text = `<b>${pieceCode(layout, linkFrom)} → ${pieceCode(layout, linkTo)}</b> · ${cargo} · up to ${td.rate} ${def.unit}<br>${costTxt}`;
+        if (this.reason) text += `<span class="why">${this.reason}</span>`;
+        else if (this.portDrag) text += ' · Release to connect';
+      } else {
+        text = `<b>${pieceCode(layout, linkAnchor)} · ${def.name}</b>`;
+        if (this.hoverWhy) text += `<span class="why">${this.hoverWhy}</span>`;
+        else if (this.portDrag) text += ' · Drag to a highlighted room';
+        else if (!targets.length) text += '<span class="why">No compatible rooms in reach with a free port.</span>';
+        else text += sending ? ' · Choose a destination' : ' · Choose a source';
       }
-      const touch = this.isTouch();
-      text +=
-        !linkFrom || !linkTo
-          ? this.hoverWhy
-            ? `<span class="why">${this.hoverWhy}</span>`
-            : this.portDrag
-              ? `<span class="ok">Drag onto a piece that lights up${touch ? ' (near it is close enough; the view pans at the edges)' : ''}</span>`
-              : `<span class="ok">${touch ? 'Tap' : 'Click'} a piece that lights up, or drag from the marker. ${touch ? 'Tap' : 'Click'} empty water to cancel.</span>`
-          : this.reason
-            ? `<span class="why">${this.reason}</span>`
-            : this.portDrag
-              ? '<span class="ok">Let go to connect (no welding needed)</span>'
-              : '<span class="ok">Tap ✓ to build it (no welding needed)</span>';
-      if ((!linkFrom || !linkTo) && !this.dropTargets().length)
-        text += `<span class="why">Nothing here can ${link.anchor === 'from' ? 'take it' : 'feed it'} yet.</span>`;
-      // The pieces it can go to, nearest first, by name: tap one instead of hunting for it.
-      if (!this.portDrag) {
+      if (targets.length > 1 || (targets.length && !this.linkOther())) {
         const ac = pieceRect(linkAnchor);
         const chosen = this.linkOther();
-        const chips = this.dropTargets()
-          .map((t) => {
-            const r = pieceRect(t.piece);
-            return { t, d: Math.hypot(r.x + r.w / 2 - (ac.x + ac.w / 2), r.y + r.h / 2 - (ac.y + ac.h / 2)) };
-          })
-          .sort((p, q) => p.d - q.d)
-          .slice(0, 8)
-          .map(({ t }) => {
-            const from = t.anchor === 'from' ? linkAnchor : t.piece;
-            const to = t.anchor === 'from' ? t.piece : linkAnchor;
-            const cells = lineRoute(from, to, link.kind, newLineLane(save, layout, link.kind, from, to)).cells;
-            return `<button type="button" class="link-target${chosen === t.piece.id ? ' on' : ''}" data-link-target="${t.piece.id}">${pieceCode(layout, t.piece)} · ${PIECES[t.piece.kind].name} · ${cells} cell${cells > 1 ? 's' : ''}</button>`;
-          })
-          .join('');
-        if (chips) text += `<div class="link-targets">${chips}</div>`;
+        const chips = targets.map(p => {
+          const r = pieceRect(p);
+          return { p, distance: Math.hypot(r.x + r.w / 2 - (ac.x + ac.w / 2), r.y + r.h / 2 - (ac.y + ac.h / 2)) };
+        }).sort((a, b) => a.distance - b.distance).map(({ p }) =>
+          `<button type="button" class="link-target" aria-pressed="${chosen === p.id}" data-link-target="${p.id}">${PIECES[p.kind].name} · ${pieceCode(layout, p)}</button>`
+        ).join('');
+        text += `<div class="link-targets">${chips}</div>`;
       }
     } else if (g) {
       text = `<b>${PIECES[g.kind].name}</b>: ${PIECES[g.kind].job}${POWER_MAKE[g.kind] ? ` <span class="rate">Makes ${POWER_MAKE[g.kind]} W</span>` : POWER_DRAW[g.kind] ? ` <span class="rate">Draws ${POWER_DRAW[g.kind]} W</span>` : ''}`;
@@ -2041,6 +1923,7 @@ export class BuildMode {
       const details = this.pieceDetails(sel);
       const job = this.isTouch() && (details || !layout.powered.has(sel.id)) ? '' : ': ' + PIECES[sel.kind].job;
       text = `<b>${PIECES[sel.kind].name}</b>${job}${this.powerNote(sel)}${details}`;
+      if (ports && !this.isTouch()) text += '<span class="rate">Choose Send or Receive, or drag a socket.</span>';
     } else if (!drone) {
       text = `Plan freely, but nothing can be built yet.<span class="why">${NO_DRONE}</span>`;
     } else if (!layout.pieces.length) {
@@ -2048,14 +1931,19 @@ export class BuildMode {
     } else {
       const unpowered = layout.pieces.filter((p) => isDone(p) && !layout.powered.has(p.id)).length;
       const frames = layout.frames().length;
-      text = `Pick a plan or tap a piece or line. ${
+      text = `Tap a room to connect it or a line to inspect it. ${
         document.body.classList.contains('touch') ? 'Drag to pan. Pinch to zoom.' : 'Drag or WASD to look around, wheel to zoom, F to fit.'
       }${frames ? `<span class="ok">${frames} frame${frames > 1 ? 's' : ''} waiting for the drone</span>` : ''}${
         unpowered ? `<span class="why">${unpowered} piece${unpowered > 1 ? 's have' : ' has'} no power</span>` : ''
       }${layout.nets.some((n) => n.rate < 1) ? '<span class="why">Short of power: machines run slower. Add a power source (tap one to see its watts).</span>' : ''}`;
     }
-    if (!this.link && !g && drone) text += this.lineGuide();
-    if (this.info.innerHTML !== text) this.info.innerHTML = text;
+    if (!this.link && !g && drone && !sel && !selLine) text += this.lineGuide();
+    if (this.info.innerHTML !== text) {
+      const offset = this.info.querySelector('.link-targets')?.scrollLeft ?? 0;
+      this.info.innerHTML = text;
+      const row = this.info.querySelector('.link-targets');
+      if (row) row.scrollLeft = offset;
+    }
     // Milestone 12: the power meter in the title.
     const tot = layout.powerTotals();
     const short = layout.nets.some((n) => n.rate < 1);
@@ -2063,13 +1951,6 @@ export class BuildMode {
     if (this.titleEl.innerHTML !== title) this.titleEl.innerHTML = title;
   }
 
-  /** After milestone 12: the first time a port marker is used, say how lines work. */
-  private markTip(): void {
-    const { save } = this.deps;
-    if (save.tips.includes('portdrag')) return;
-    save.tips.push('portdrag');
-    this.deps.toast('Drag to a piece that lights up and let go to connect. Amber markers are conveyors (solid items), teal ones are feed pipes (mash). ▲ sends out, ▼ takes in.', 'big');
-  }
 
   /**
    * After milestone 12: a short first-time guide to lines, shown once the base
@@ -2087,14 +1968,14 @@ export class BuildMode {
       });
     if (!done('feeder') || !done('storage') || !layout.pieces.some((p) => isTankKind(p.kind) && isDone(p))) return '';
     const steps = [
-      { ok: has('belt', isStoreKind, (k) => k === 'feeder'), text: 'Drag from the storage pod\'s amber ▲ marker to the auto feeder: a conveyor carries kelp fibre to it.' },
-      { ok: has('pipe', (k) => k === 'feeder', isTankKind), text: 'Drag from the auto feeder\'s teal ▲ marker to the Sanctuary tank: a feed pipe fills its trough with mash.' },
-      { ok: has('belt', isTankKind, isStoreKind), text: 'Drag from the tank\'s amber ▲ marker to storage: what its creatures make is carried away.' },
+      { ok: has('belt', isStoreKind, (k) => k === 'feeder'), text: 'Select storage, then Send items to the feeder.' },
+      { ok: has('pipe', (k) => k === 'feeder', isTankKind), text: 'Select the feeder, then Send feed to the tank.' },
+      { ok: has('belt', isTankKind, isStoreKind), text: 'Select the tank, then Send items to storage.' },
     ];
     const i = steps.findIndex((st) => !st.ok);
     if (i < 0) {
       save.tips.push('lineguide-done');
-      this.deps.toast('Your first production line is running: fibre to the feeder, mash to the tank, and what the creatures make back to storage. Tap a line to see its rate.', 'big');
+      this.deps.toast('Feeding loop connected. Tap a line to check its flow.', 'big');
       return '';
     }
     return `<span class="guide">Lines ${i + 1}/3: ${steps[i].text}</span>`;
