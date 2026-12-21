@@ -3,6 +3,7 @@ import { isKey } from '../controls/bindings';
 import {
   CLEAN_AMOUNT,
   careExplain,
+  careFactor,
   comfortTarget,
   creaturesIn,
   dropFood,
@@ -587,7 +588,7 @@ export class CareMode {
           filtered ? 'good' : 'bad'
         }" title="${filtered ? 'Filter pump keeps the water clean' : 'No filter pump: the water slowly gets dirty'}">${filtered ? '✓ Filter' : '✗ No filter'}</li>${
           piped ? `<li class="good" title="Feed pipe: ${Math.round(td.mash ?? 0)}/${TROUGH_CAP} L of mash in the trough">✓ Pipe ${Math.round(td.mash ?? 0)}/${TROUGH_CAP}L</li>` : ''
-        }${livingBases ? '' : trayLine(save, td, false)}${mult > 1 ? `<li class="good" title="${mult - 1} Echo whorl${mult > 2 ? 's' : ''}: ×${mult} output, eats and fouls ×${mult}">✓ ×${mult} whorl</li>` : ''}</ul></details>`;
+        }${livingBases ? '' : trayLine(save, td, false)}${mult > 1 ? `<li class="good" title="${mult - 1} Echo whorl${mult > 2 ? 's' : ''}: ×${mult} output, eats and fouls ×${careFactor(mult)}">✓ ×${mult} whorl</li>` : ''}</ul></details>`;
     }
     const armed = Date.now() - this.releaseArmed < 3000;
     const capacity = tankCapacity(layout, this.tankId, save);

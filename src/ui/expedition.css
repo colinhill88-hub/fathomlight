@@ -438,3 +438,11 @@ body.build-linking #build-info .link-targets { touch-action: pan-x; }
   body.touch.build-linking #build-ui #build-info { width: min(62vw, 520px); }
   #build-ui #build-tools { max-width: calc(100vw - 204px - var(--safe-left) - var(--safe-right)); gap: 4px; }
 }
+
+#build-info .echo-benefit, #build-info .echo-limit { display: block; }
+#build-info .echo-benefit { color: #a8f4ff; font-weight: 700; }
+#build-info .echo-limit { color: #f6d499; }
+#build-ui #build-tools #build-whorl-add { border-color: #a8f4ff !important; background: #103449 !important; }
+@media (max-height: 520px) {
+  #build-ui #build-tools :is(#build-whorl-add,#build-whorl-take) { min-height: 44px; padding-inline: 6px; }
+}

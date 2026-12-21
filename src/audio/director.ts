@@ -1090,6 +1090,17 @@ export class SoundDirector {
     });
   }
 
+  /** Close glass tones, resolving upward as the socket locks. */
+  tuneWhorl(step: number): void {
+    if (!audio.running) return;
+    const t = audio.now;
+    const notes = step > 0 ? [330, 495, 660, 990] : [660, 440];
+    notes.forEach((freq, i) => audio.bell({
+      t: t + i * 0.085, freq, gain: 0.038, decay: i === notes.length - 1 ? 1.15 : 0.36,
+      ratio: 3.01, index: 0.45, bus: 'ui', send: 0.45,
+    }));
+  }
+
   /** A bigger find: an air tank upgrade, an echo whorl or the recovered sample bag. */
   find(kind: 'tank' | 'whorl' | 'bag'): void {
     if (!audio.running) return;

@@ -69,7 +69,8 @@ import {
   whorlsFree,
   WHORLS_PER_PIECE,
 } from '../game/factory';
-import { creaturesIn, HUNGER_RATE, makeRate, payCost, SPECIES, tankNumber } from '../game/creatures';
+import { whorlPreview } from '../game/whorlPreview';
+import { careFactor, creaturesIn, HUNGER_RATE, makeRate, payCost, SPECIES, tankNumber } from '../game/creatures';
 import { MATERIAL_ICONS } from './hud';
 import { WHORL_ICON } from '../world/whorl';
 
@@ -180,6 +181,7 @@ export interface BuildDeps {
   lineRoute(id: number): [number, number][] | null;
   /** Called after lines or fitted whorls changed. */
   linesChanged(): void;
+  whorlSound(step: number): void;
   saveRoutes(): void;
   /** Open the whole-base rates overview (milestone 5 part 2). */
   showRates(): void;
@@ -1106,22 +1108,19 @@ export class BuildMode {
     const { save } = this.deps;
     const k = String(p.id);
     const n = save.fitted[k] ?? 0;
+    if (!isDone(p) || (step < 0 && !n)) return;
+    const preview = whorlPreview(save, this.deps.layout, p, step);
     if (step > 0) {
       if (n >= WHORLS_PER_PIECE) return this.deps.toast(`Two whorls is the most one piece can hold`, 'warn');
       if (!whorlsFree(save)) return this.deps.toast('No spare Echo whorls. They are rare: look in hidden corners of the reef.', 'warn');
       save.fitted[k] = n + 1;
     } else {
-      if (!n) return;
       if (n > 1) save.fitted[k] = n - 1;
       else delete save.fitted[k];
     }
-    const m = whorlMult(save, p.id);
-    this.deps.toast(
-      step > 0
-        ? `Echo whorl fitted: the ${PIECES[p.kind].name.toLowerCase()} works ×${m} as fast, and uses its ${isTankKind(p.kind) ? 'feed (and fouls the water)' : 'kelp fibre'} ×${m} as fast too`
-        : `Echo whorl taken out (×${m} now)`,
-      'big',
-    );
+    this.deps.whorlSound(step);
+    const action = step > 0 ? 'Whorl fitted' : 'Whorl removed';
+    this.deps.toast([action, preview.benefit].join(' · '), 'big');
     this.deps.linesChanged();
     this.refresh();
   }
@@ -1662,11 +1661,13 @@ export class BuildMode {
     const out: string[] = [];
     const m = whorlMult(save, p.id);
     const fitted = save.fitted[String(p.id)] ?? 0;
+    let tankRate: number | undefined;
     const whorlNote = fitted ? ` · ${WHORL_ICON}×${m}` : '';
     const ins = save.lines.filter((l) => l.to === p.id).map((l) => `${lineCode(l)} in`);
     const outs = save.lines.filter((l) => l.from === p.id).map((l) => `${lineCode(l)} out`);
     // An unpowered machine's power note explains the stop. Tanks and storage keep their contents.
-    if (!layout.powered.has(p.id) && (p.kind === 'farm' || p.kind === 'feeder' || p.kind === 'press')) return '';
+    if (!layout.powered.has(p.id) && (p.kind === 'farm' || p.kind === 'feeder' || p.kind === 'press'))
+      return fitted || whorlsFree(save) ? '<span class="echo-limit">Whorls need power to work</span>' : '';
     if (p.kind === 'farm') {
       const md = machineData(save, p.id);
       const beds = bedsOf(md);
@@ -1710,7 +1711,7 @@ export class BuildMode {
     } else if (isTankKind(p.kind)) {
       const td = save.tankData[String(p.id)];
       const cs = creaturesIn(save, p.id).filter((c) => c.stage !== 'egg');
-      const eat = cs.length * mashPerCreature(HUNGER_RATE) * m;
+      const eat = cs.length * mashPerCreature(HUNGER_RATE) * careFactor(m);
       let make = 0;
       const kinds = new Set<string>();
       for (const c of cs) {
@@ -1720,6 +1721,7 @@ export class BuildMode {
           kinds.add(SPECIES[c.species].makes === 'fibre' ? 'kelp fibre' : SPECIES[c.species].makes);
         }
       }
+      tankRate = make;
       const pipes = save.lines.filter((l) => l.kind === 'pipe' && l.to === p.id).length;
       const belt = save.lines.some((l) => l.kind === 'belt' && l.from === p.id);
       const tray = trayCount(td);
@@ -1730,7 +1732,7 @@ export class BuildMode {
       );
       out.push(
         `<span class="${tray >= TRAY_CAP ? 'why' : 'rate'}">Output tray ${tray}/${TRAY_CAP}${
-          belt ? ' · a conveyor carries it off' : ' · no conveyor out: swim up to take it, or tap Conveyor to…'
+          belt ? ' · a conveyor carries it off' : ' · no conveyor out: swim up to take it, or tap Send items'
         }${tray >= TRAY_CAP ? belt ? ' · full, new output can ship if there is room' : ' · full, making paused' : ''}</span>`,
       );
       const stuck = stuckInTray(save, layout, p.id);
@@ -1744,7 +1746,13 @@ export class BuildMode {
       out.push(`<span class="rate">Base storage ${total}/${this.deps.capacity()}</span>`);
     }
     if (!this.isTouch() && (ins.length || outs.length)) out.push(`<span class="rate">Lines: ${[...ins, ...outs].join(', ')}</span>`);
-    if (PIECES[p.kind].whorls && fitted) out.push(`<span class="rate">${fitted} Echo whorl${fitted > 1 ? 's' : ''} fitted: works ×${m}, and uses its inputs ×${m}</span>`);
+    if (PIECES[p.kind].whorls && (fitted || whorlsFree(save))) {
+      const add = fitted < WHORLS_PER_PIECE && whorlsFree(save) > 0;
+      const { benefit, hint } = whorlPreview(save, layout, p, add ? 1 : 0, tankRate);
+      const title = add ? (fitted ? 'Second whorl' : 'First whorl') : fitted + ' fitted';
+      out.unshift('<span class="echo-benefit">' + title + ' · ' + benefit + '</span>' +
+        (hint ? '<span class="echo-limit">' + hint + '</span>' : ''));
+    }
     return out.join('');
   }
 
@@ -1845,8 +1853,15 @@ export class BuildMode {
     this.whorlAddBtn.hidden = !canWhorl || fittedHere >= WHORLS_PER_PIECE || whorlsFree(save) === 0;
     this.whorlTakeBtn.hidden = !canWhorl || fittedHere === 0;
     const free = whorlsFree(save);
-    this.whorlAddBtn.innerHTML = `${WHORL_ICON}<span>Fit whorl (${free} spare)</span>`;
-    this.whorlTakeBtn.innerHTML = `${WHORL_ICON}<span>Take out whorl</span>`;
+    if (canWhorl) {
+      const compact = this.isTouch() && window.innerWidth < 850;
+      const add = WHORL_ICON + '<span>' + (compact ? 'Fit (' + free + ')' : 'Fit whorl (' + free + ' spare)') + '</span>';
+      const take = WHORL_ICON + '<span>' + (compact ? 'Take out' : 'Take out whorl') + '</span>';
+      if (this.whorlAddBtn.innerHTML !== add) this.whorlAddBtn.innerHTML = add;
+      if (this.whorlTakeBtn.innerHTML !== take) this.whorlTakeBtn.innerHTML = take;
+      this.whorlAddBtn.setAttribute('aria-label', 'Fit Echo whorl, ' + free + ' spare');
+      this.whorlTakeBtn.setAttribute('aria-label', 'Take out Echo whorl');
+    }
 
     let text = '';
     if (link && linkAnchor) {

@@ -219,12 +219,16 @@ export function harvestBed(save: SaveData, m: MachineData, index: number): boole
   return true;
 }
 
+export function lampShare(count: number): number {
+  return 0.1 + 0.9 / Math.max(1, count);
+}
+
 export function growBeds(save: SaveData, m: MachineData, seconds: number, belt: boolean): void {
   const beds = bedsOf(m);
   // Regular crops share lamp output. A full rack tops out at 1.5x the original farm.
   let count = 0;
   for (const b of beds) if (b && b.crop !== 'oxygen' && b.progress < 1) count++;
-  const share = seconds * (0.1 + 0.9 / Math.max(1, count));
+  const share = seconds * lampShare(count);
   let lead: Bed | undefined;
   for (let i = 0; i < beds.length; i++) {
     const b = beds[i];

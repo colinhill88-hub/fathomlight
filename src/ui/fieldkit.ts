@@ -552,7 +552,7 @@ export class FieldKit {
       <h3>Finds</h3>
       <div class="fk-stats">
         ${stat('tank', 'Air tank upgrades', s.tanks.length, TOTAL_AIR_TANKS, `${BASE_OXYGEN} s base, +${TANK_BONUS} s each`)}
-        ${stat('whorl', 'Echo whorls', s.whorls.length, WHORLS_TOTAL, 'Multiply a tank or feeder', true)}
+        ${stat('whorl', 'Echo whorls', s.whorls.length, WHORLS_TOTAL, 'Boost tanks, farms, feeders or presses', true)}
         ${stat('data', 'Scanner log', scans, SCAN_ENTRIES.length, 'Creatures, plants, wrecks and places')}
         ${stat('gear', 'Drill lodes', lodes, LODES.length, 'First drills of each mineral lode')}
       </div>

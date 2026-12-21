@@ -673,8 +673,12 @@ export type CareEvent =
   | { type: 'laid'; c: CreatureData; parents: [CreatureData, CreatureData] }
   | { type: 'nursery-hatched'; c: CreatureData; home?: number | 'reserve' | null };
 
+export function careFactor(mult: number): number {
+  return 1 + (mult - 1) * 0.5;
+}
+
 function whorlCareMult(save: SaveData, tankId: number): number {
-  return 1 + (whorlMult(save, tankId) - 1) * 0.5;
+  return careFactor(whorlMult(save, tankId));
 }
 
 function mashWanted(fed: number): number {
