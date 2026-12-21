@@ -152,6 +152,7 @@ import { Drone, REPAIR_SECONDS } from './actors/drone';
 import { Scanner } from './game/scanner';
 import { SurfaceFx } from './fx/surface';
 import { Hud } from './ui/hud';
+import { diving, homecoming, produced, firstDelivery, type DiveOutput } from './game/homecoming';
 import { DiveWatch } from './ui/watch';
 import { BaseLayout, berthOf, cellOpen, GRID_BASE, GRID_X0, GRID_X1, isDone, onSeabed, isStoreKind, isTankKind, pieceCode, PIECES, pieceRect, POWER_MAKE, TURBINE_LIMIT, Placed, shapeOf, SORT_BAY, STORAGE_PER_POD } from './game/base';
 import { Sub } from './actors/sub';
@@ -309,7 +310,7 @@ import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite }
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
 import { RatesPanel } from './ui/rates';
-import { Factory, FARM_TRAY, bedsOf, machineData, spareCopper, PLATE_RECIPE, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
+import { Factory, TRAY_CAP, FARM_TRAY, bedsOf, machineData, spareCopper, PLATE_RECIPE, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
@@ -817,6 +818,8 @@ async function boot(): Promise<void> {
     return free;
   };
 
+  let away: DiveOutput | undefined;
+  const atKestrel = (x: number, y: number) => x > GRID_X0 - 260 && x < GRID_X1 + 260 && y < GRID_BASE + 120;
   function tickBaseProduction(dt: number): ReturnType<typeof tickCare> {
     let events: ReturnType<typeof tickCare> = [];
     factory.tick(save, layout, dt, storageRoom, ship => { events = tickCare(save, layout, dt, ship); });
@@ -1192,7 +1195,9 @@ async function boot(): Promise<void> {
   // Milestone 7b: sound, all made by code. The first tap or key press starts it.
   audio.attachUnlock();
   const sound = new SoundDirector();
+  factory.harvested = item => produced(away, item);
   factory.cue = (kind, p, item) => {
+    if (kind === 'plate') produced(away, 'plate');
     if (inside === 'base') {
       const offset = baseHooks?.machineOffset(p.id, interior.walker.x, interior.walker.y);
       if (offset) sound.factoryCue(kind, item, offset.x, offset.y);
@@ -1205,9 +1210,19 @@ async function boot(): Promise<void> {
   // Phase 14: reward moments (animation and fanfare) for gear, upgrades, finds and solved puzzles.
   const reward = new Rewards();
   /** Show a reward card; `then` runs once the cards have closed (a reading panel, for example). */
-  const grant = (spec: RewardSpec, then?: () => void) => {
+  const grant = (spec: RewardSpec | { tier: 'automation'; line: string }, then?: () => void) => {
+    if (spec.tier === 'automation') {
+      hud.toast(spec.line, 'scan', { group: 'automation', item: spec.line, summary: lines => lines.join(' · ') });
+      return;
+    }
     reward.show(spec);
     if (then) reward.whenClear(then);
+  };
+  factory.delivered = kind => {
+    const line = firstDelivery(save, kind);
+    if (!line) return;
+    grant({ tier: 'automation', line });
+    saveTimer = 5; // Save at the end of this frame, after both machines and creatures have ticked.
   };
   // Beyond Earth: the Petrel works' panel (opened at its console indoors).
   let worksId = 0;
@@ -1896,6 +1911,20 @@ async function boot(): Promise<void> {
   }
   /** Hull plating waiting on a plate press's rack (P11: it can be taken off by hand). */
   const rackPlates = (id: number) => (layout.pieces.some((p) => p.id === id && p.kind === 'press') ? save.machines[String(id)]?.plate ?? 0 : 0);
+  function gathered(stacks: [MaterialId, number][], full: boolean, partial = false): void {
+    const origin = inside === 'base' ? interior.walkerScreenPosition()
+      : { x: (diver.x - camX) * zoom / cssW, y: (diver.y - camY) * zoom / cssH };
+    const receipt = stacks.map(([k, n]) => {
+      const label = k === 'plate' ? (n === 1 ? 'hull plate' : 'hull plates') : (n === 1 ? MATERIALS[k].name : MATERIALS[k].plural).toLowerCase();
+      return '+' + n + ' ' + label;
+    });
+    hud.dismissToasts('While you were away');
+    hud.gather(stacks.map(([k]) => k), origin, full);
+    sound.gather(stacks.reduce((sum, [, n]) => sum + n, 0), full);
+    hud.toast(receipt.join(' · ') + (partial ? ' · Rest left in place' : full ? ' · Full haul' : ''), full ? 'scan' : 'item');
+    persist();
+  }
+
   function takeRack(id: number): void {
     const m = save.machines[String(id)];
     let n = 0;
@@ -1905,16 +1934,14 @@ async function boot(): Promise<void> {
       n++;
     }
     if (!n) return void hud.toast('Dive bag full: unload first, the plating stays on the rack', 'warn');
-    hud.toast(`Took `+n+` hull plating off the rack`+(m!.plate ? ' · the rest is still there' : ''), 'item');
-    hud.refreshInventory();
-    persist();
+    gathered([['plate', n]], n >= PRESS_PLATE_CAP, !!m.plate);
   }
   function takeTray(tankId: number): void {
     if (rackPlates(tankId)) return takeRack(tankId);
     const out = save.tankData[String(tankId)]?.out;
     if (!out) return;
     let took = 0;
-    const what: string[] = [];
+    const what: [MaterialId, number][] = [];
     for (const k of MATERIALS_LIST) {
       let n = 0;
       while ((out[k] ?? 0) > 0 && bagHasRoom(save, k)) {
@@ -1923,14 +1950,11 @@ async function boot(): Promise<void> {
         n++;
       }
       if (!out[k]) delete out[k];
-      if (n) what.push(`${n} ${MATERIALS[k].name.toLowerCase()}`);
+      if (n) what.push([k, n]);
       took += n;
     }
     if (took) {
-      const partial = livingBases && MATERIALS_LIST.some((k) => (out[k] ?? 0) > 0);
-      hud.toast(`Took ${what.join(' and ')} from tank ${tankNumber(layout, tankId)}'s output tray${partial ? ' · Remaining items are still in the tray' : ''}`, 'item');
-      hud.refreshInventory();
-      persist();
+      gathered(what, took >= TRAY_CAP, MATERIALS_LIST.some(k => (out[k] ?? 0) > 0));
     } else hud.toast('Dive bag full: the output tray stays where it is', 'warn');
   }
   /** The storage pods the diver (or the sub) is next to. */
@@ -3039,6 +3063,7 @@ async function boot(): Promise<void> {
    * foot (Colin: the base keeps working while you're in it).
    */
   function simBase(dt: number, at: { x: number; y: number; face: number; speed: number; repairing: boolean; aboard: boolean }): void {
+    away = !inside && !atKestrel(at.x, at.y) ? diving(save, dt) : undefined;
     // ---- The build drone ----
     const subFrame = save.sub && save.sub.stage === 'frame' ? save.sub : null;
     const subJob = subFrame
@@ -3237,6 +3262,7 @@ async function boot(): Promise<void> {
     // ---- Beyond Earth: the Petrel works makes the ship's parts from base storage ----
     for (const ev of tickPetrel(save, layout, dt)) {
       if (ev.type === 'part') {
+        if (away) away.parts++;
         petrelView.shipment = { stage: ev.stage, parts: ev.parts, start: save.playSeconds, works: ev.works };
         petrelView.refresh(save);
         if (inside === 'base') {
@@ -3247,6 +3273,7 @@ async function boot(): Promise<void> {
       }
       drone.cheer();
       petrelView.refresh(save);
+      if (away) away.stage = ev.index;
       const n = ev.index + 1;
       grant(major('ship', `Petrel · stage ${n} of ${PETREL_STAGES.length}`, ev.stage.name, ev.stage.reward, n === PETREL_STAGES.length ? 'choir' : 'kestrel'));
       hud.toast(
@@ -3434,7 +3461,8 @@ async function boot(): Promise<void> {
         );
       else if (ev.type === 'made') {
         const belt = save.lines.some((l) => l.kind === 'belt' && l.from === ev.c.tank);
-        hud.toast(`+1 ${MATERIALS[ev.kind].name} from the ${name.toLowerCase()} (${ev.shipped ? 'sent by conveyor' : `in ${where}'s output tray`})`);
+        produced(away, ev.kind);
+        if (!away) hud.toast(`+1 ${MATERIALS[ev.kind].name} from the ${name.toLowerCase()} (${ev.shipped ? 'sent by conveyor' : `in ${where}'s output tray`})`);
         if (!belt && !save.tips.includes('tray')) {
           save.tips.push('tray');
           setTimeout(
@@ -3711,7 +3739,7 @@ async function boot(): Promise<void> {
     surfaceMotion?.update(dt);
     const incomingVY = diver.vy;
     // Build mode: only at the Kestrel site, and not while blacking out.
-    const atSite = diver.x > GRID_X0 - 260 && diver.x < GRID_X1 + 260 && diver.y < GRID_BASE + 120;
+    const atSite = atKestrel(diver.x, diver.y);
     build.setAvailable(atSite && blackout === 0 && !care.active && !dockUI.active && !station.active);
     const aboardNow = !!save.sub?.aboard;
     if (!padNav.active) build.pollPad(dt);
@@ -6561,11 +6589,12 @@ async function boot(): Promise<void> {
       if (m.fibre <= 0 && resin <= 0) return;
       save.bag.fibre += m.fibre;
       save.bag.resin += resin;
-      hud.toast(`+${[m.fibre ? `${m.fibre} kelp fibre` : '', resin ? `${resin} resin` : ''].filter(Boolean).join(' and ')} from the farm's tray`);
+      const stacks: [MaterialId, number][] = [];
+      if (m.fibre) stacks.push(['fibre', m.fibre]);
+      if (resin) stacks.push(['resin', resin]);
       m.fibre = 0;
       m.resin = 0;
-      hud.refreshInventory();
-      persist();
+      gathered(stacks, stacks.some(([, n]) => n >= FARM_TRAY));
     },
     reviveLabel: () => {
       const sp = SPECIES_ORDER.find((k) => (save.dormant[k] ?? 0) > 0);
@@ -8236,12 +8265,15 @@ async function boot(): Promise<void> {
     baseCameraCut = !waking;
     if (!waking && !viaPool) sound.hatchCue(true);
     const fieldNote = !waking && fieldResearch(save).find(r => !save.tips.includes(`returned:${r.id}`));
+    away = undefined;
+    const report = homecoming(save, waking || !!fieldNote || !save.tips.includes('basefoot') || reward.busy || hud.announcementActive);
     if (fieldNote) {
       save.tips.push(`returned:${fieldNote.id}`);
       hud.toast(`Back at Kestrel with new research. Decode the ${fieldNote.name} at a powered Lab when you're ready.`, 'big');
-    } else if (!save.tips.includes('basefoot'))
+    } else if (!save.tips.includes('basefoot')) {
+      save.tips.push('basefoot');
       setTimeout(() => {
-        save.tips.push('basefoot');
+        if (inside !== 'base') return;
         hud.toast(
           input.state.lastDevice === 'touch'
             ? 'Inside the base: dry air, and everything is used from in here. Walk with the stick, push up or down at a ladder to climb, and hold Collect at a console, a storage rack or a tank window.'
@@ -8249,7 +8281,7 @@ async function boot(): Promise<void> {
           'big',
         );
       }, 900);
-    else if (!waking && !viaPool) hud.toast('Dome habitat: dry air · progress saved');
+    } else if (report) hud.toast(report, 'home');
     persist();
   }
   function exitBase(domeId: number): void {

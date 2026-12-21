@@ -223,7 +223,7 @@ export function lampShare(count: number): number {
   return 0.1 + 0.9 / Math.max(1, count);
 }
 
-export function growBeds(save: SaveData, m: MachineData, seconds: number, belt: boolean): void {
+export function growBeds(save: SaveData, m: MachineData, seconds: number, belt: boolean, harvested?: (item: MaterialId) => void): void {
   const beds = bedsOf(m);
   // Regular crops share lamp output. A full rack tops out at 1.5x the original farm.
   let count = 0;
@@ -237,7 +237,7 @@ export function growBeds(save: SaveData, m: MachineData, seconds: number, belt: 
     const inc = c === 'oxygen' ? seconds / OXYGEN_SECONDS :
       share / (c === 'fibre' ? FARM_SECONDS : c === 'resin' ? RESIN_SECONDS : CUTTING_SECONDS);
     b.progress = Math.min(1, b.progress + inc);
-    if (belt && b.progress >= 1 && (c === 'fibre' || c === 'resin')) harvestBed(save, m, i);
+    if (belt && b.progress >= 1 && (c === 'fibre' || c === 'resin') && harvestBed(save, m, i)) harvested?.(c);
     if (c !== 'oxygen' && (!lead || c === 'fibre' && lead.crop !== 'fibre' || c === lead.crop && b.progress > lead.progress)) lead = b;
   }
   // Summary for older readouts and the procedural fallback.
@@ -469,6 +469,8 @@ export function sortRule(save: SaveData, k: MaterialId) {
 export type FactoryCue = 'dispatch' | 'arrival' | 'pump' | 'mash' | 'plate';
 
 export class Factory {
+  harvested?: (item: MaterialId) => void;
+  delivered?: (kind: 'feed' | 'plate') => void;
   cue?: (kind: FactoryCue, piece: Placed, item?: MaterialId) => void;
   readonly flows = new Map<number, LineFlow>();
   /** What each auto feeder or plate press is doing. */
@@ -614,6 +616,7 @@ export class Factory {
         fl.acc -= 1;
         take(src, pick);
         give(dst, pick);
+        if (pick === 'plate' && src.kind === 'press' && isStoreKind(dst.kind)) this.delivered?.('plate');
         fl.moved += 1;
         fl.item = pick;
         // Pick again for the next item this tick (rare: only on long ticks).
@@ -627,7 +630,7 @@ export class Factory {
       if (f.kind !== 'farm' || !on(f)) continue;
       const m = machineData(save, f.id);
       growBeds(save, m, whorlMult(save, f.id) * dt * pw(f),
-        save.lines.some(l => l.kind === 'belt' && l.from === f.id));
+        save.lines.some(l => l.kind === 'belt' && l.from === f.id), this.harvested);
     }
 
     // ---- Auto feeders: press fibre into mash, pump it down feed pipes ----
@@ -748,7 +751,10 @@ export class Factory {
         else if (before < 1 && fl.phase === 1) this.cue?.('arrival', byId.get(l.to)!, fl.item!);
       } else if (fl.moved > 0) {
         fl.phase = (before + dt * (tierOf(l) > 1 ? 1.2 : 0.7)) % 1;
-        if (before === 1) this.cue?.('pump', byId.get(l.from)!);
+        if (before === 1) {
+          if (isTankKind(byId.get(l.to)!.kind)) this.delivered?.('feed');
+          this.cue?.('pump', byId.get(l.from)!);
+        }
       } else fl.phase = 1;
       fl.rate += ((fl.moved / dt) * 60 - fl.rate) * Math.min(1, dt / 30);
       if (fl.rate < 0.005) fl.rate = 0;

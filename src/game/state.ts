@@ -618,6 +618,8 @@ export interface SaveData {
   /** Dungeon climax shortcuts: Kelp Caves outflow flume and Fulmar east escape hatch. */
   kcFlumeOpen?: boolean;
   fulmarEscape?: boolean;
+  diveOutput?: import('./homecoming').DiveOutput;
+  lastHomeNote?: number;
   playSeconds: number;
   savedAt: number;
 }
@@ -712,6 +714,13 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
     const data: SaveData = {
       ...fresh,
       ...d,
+      diveOutput: d.diveOutput && Number.isFinite(d.diveOutput.seconds) ? {
+        seconds: Math.max(0, d.diveOutput.seconds),
+        made: cleanMaterials(d.diveOutput.made),
+        parts: Number.isSafeInteger(d.diveOutput.parts) ? Math.max(0, d.diveOutput.parts) : 0,
+        stage: Number.isSafeInteger(d.diveOutput.stage) ? d.diveOutput.stage : undefined,
+      } : undefined,
+      lastHomeNote: Number.isFinite(d.lastHomeNote) ? d.lastHomeNote : undefined,
       bag: { ...fresh.bag, ...(d.bag ?? {}) },
       stored: { ...fresh.stored, ...(d.stored ?? {}) },
       pieces: Array.isArray(d.pieces) ? d.pieces : [],

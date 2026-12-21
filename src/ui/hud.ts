@@ -230,6 +230,42 @@ export class Hud {
     return this.chipEls.get(id)?.el ?? null;
   }
 
+  /** One short flight per material, independent of stack size. No simulation work. */
+  gather(items: MaterialId[], origin: { x: number; y: number }, full: boolean): void {
+    this.refreshInventory(items[0]);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const kit = document.getElementById('kit-btn');
+    const x = Math.max(24, Math.min(innerWidth - 24, origin.x * innerWidth));
+    const y = Math.max(40, Math.min(innerHeight - 24, origin.y * innerHeight));
+    const flights = items.slice(0, 4).map(item => {
+      const chip = this.chip(item);
+      const target = chip?.offsetWidth ? chip : kit;
+      return { item, target, rect: target?.getBoundingClientRect() };
+    });
+    flights.forEach(({ item, target, rect }, i) => {
+      if (!target || !rect?.width) return;
+      const token = document.createElement('span');
+      token.className = 'gather-token';
+      token.setAttribute('aria-hidden', 'true');
+      token.innerHTML = MATERIAL_ICONS[item];
+      document.body.appendChild(token);
+      const tx = rect.x + rect.width / 2;
+      const ty = rect.y + rect.height / 2;
+      const pose = (x: number, y: number, k: number) => 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')';
+      const flight = token.animate([
+        { transform: pose(x, y, 0.5), opacity: 0 },
+        { transform: pose(x + 12 * i, y - 30, full ? 1.35 : 1), opacity: 1, offset: 0.24 },
+        { transform: pose((x + tx) / 2, Math.max(20, (y + ty) / 2 - 60), 1), opacity: 1, offset: 0.67 },
+        { transform: pose(tx, ty, 0.45), opacity: 0.6 },
+      ], { duration: 520, delay: i * 75, easing: 'ease-in', fill: 'backwards' });
+      flight.oncancel = () => token.remove();
+      flight.onfinish = () => {
+        token.remove();
+        if (target.isConnected) target.animate([{ filter: 'brightness(1.8)' }, { filter: 'brightness(1)' }], 260);
+      };
+    });
+  }
+
   refreshInventory(bump?: MaterialId): void {
     const { bag, stored } = this.getSave();
     let hasBag = false;
@@ -262,7 +298,7 @@ export class Hud {
    */
   toast(
     text: string,
-    kind: 'item' | 'scan' | 'big' | 'warn' = 'item',
+    kind: 'item' | 'scan' | 'big' | 'warn' | 'home' = 'item',
     merge?: { group: string; item: string; summary: (items: string[]) => string },
   ): void {
     const live = [...this.toasts.children].filter((c) => !c.classList.contains('fade')) as HTMLDivElement[];
@@ -296,6 +332,10 @@ export class Hud {
     this.lifeToast(el, text, kind);
   }
 
+  get announcementActive(): boolean {
+    return !!this.toasts.querySelector('.toast:is(.big,.scan,.warn):not(.fade)');
+  }
+
   /** Take down any message showing that starts with this text (a hint that no longer applies). */
   dismissToasts(startsWith: string): void {
     for (const c of [...this.toasts.children] as HTMLDivElement[]) {
@@ -308,7 +348,7 @@ export class Hud {
     // After milestone 8 part 2 (Colin: messages vanished too fast): longer messages
     // stay longer, about a quarter of a second a word, and a tap dismisses one.
     const words = text.split(/\s+/).length;
-    const base = kind === 'big' ? 4200 : kind === 'scan' ? 3200 : 2200;
+    const base = kind === 'home' ? 5400 : kind === 'big' ? 4200 : kind === 'scan' ? 3200 : 2200;
     const life = Math.min(14000, Math.max(base, words * (kind === 'big' || kind === 'warn' ? 280 : 200)));
     window.clearTimeout(Number(el.dataset.fadeT ?? 0));
     window.clearTimeout(Number(el.dataset.goneT ?? 0));
