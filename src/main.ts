@@ -1304,6 +1304,7 @@ async function boot(): Promise<void> {
     lineAt: (x, y, reach) => linesView.lineAt(x, y, reach),
     lineRoute: (id) => linesView.route(id),
     saveRoutes: () => persist(),
+    whorlSound: step => sound.tuneWhorl(step),
     linesChanged: () => {
       linesView.sync(save, layout);
       persist();
@@ -4649,10 +4650,10 @@ async function boot(): Promise<void> {
           'big',
         );
       } else if (ev.type === 'whorl') {
-        grant(notable('whorl', 'Echo whorl', `Echo whorl ${save.whorls.length}`, 'Fit it to a tank or feeder to multiply its output.', 'choir'));
+        grant(notable('whorl', 'Echo whorl', `Echo whorl ${save.whorls.length}`, 'Boost a tank, farm, feeder or press. Take it back anytime.', 'choir'));
         drone.cheer();
         hud.toast(
-          `Echo whorl found (${save.whorls.length})! In build mode, select a creature tank or an auto feeder and fit it: ×2 output with one, ×3 with two, but it uses its inputs that much faster too.`,
+          `Echo whorl found (${save.whorls.length})! Select a tank, farm, feeder or press in Build to preview the boost. Move it for free.`,
           'big',
         );
         if (!save.scans.includes('whorl')) {
@@ -6444,8 +6445,6 @@ async function boot(): Promise<void> {
       const p = layout.pieces.find((q) => q.id === id);
       if (!p) return;
       build.fitWhorlOn(p, step);
-      sound.clip();
-      persist();
     },
     // Before milestone 11 (Colin): the lift car carries you, instead of a jump cut.
     lift: (x, y) => {

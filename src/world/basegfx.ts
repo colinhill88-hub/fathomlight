@@ -2742,6 +2742,7 @@ interface Live {
   frame: { mask: Graphics; scaffold: Graphics; seam: Graphics; seamGlow: Graphics; shown: number } | null;
   /** Fitted Echo whorls (milestone 5). */
   whorls: WhorlArt[];
+  tunedAt?: number;
   /** Last drawn feeder levels. */
   levelKey: string;
   /** Given depth in the 3D base (earthBase3d.ts): its painting baked, its still parts hidden here. */
@@ -3220,8 +3221,12 @@ export class BaseView {
     for (const l of this.live.values()) {
       if (readings) {
         const n = l.frame ? 0 : readings.whorls(l.placed.id);
+        if (n > l.whorls.length) l.tunedAt = time;
         if (n !== l.whorls.length) this.syncWhorls(l, n);
-        for (const w of l.whorls) w.pulse(time, l.powered ? 1 : 0.4);
+        if (n) {
+          const flash = Math.max(0, 1 - (time - (l.tunedAt ?? -10)) / 0.85);
+          for (const w of l.whorls) w.pulse(time * (1 + n * 0.25), (l.powered ? 1.22 : 0.4) + flash);
+        }
         const lv = l.art.levels;
         const f = lv && !l.frame ? readings.feeder(l.placed.id) : null;
         if (lv && f) {

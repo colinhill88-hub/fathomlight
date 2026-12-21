@@ -1,5 +1,5 @@
 import { BaseLayout, isDone, isTankKind, pieceCode, PIECES, Placed } from '../game/base';
-import { creaturesIn, HUNGER_RATE, isHappy, makeRate, SPECIES, thrivingTanks } from '../game/creatures';
+import { careFactor, creaturesIn, HUNGER_RATE, isHappy, makeRate, SPECIES, thrivingTanks } from '../game/creatures';
 import {
   Factory,
   FEEDER_MASH_CAP,
@@ -85,15 +85,15 @@ export function baseRates(save: SaveData, layout: BaseLayout, factory: Factory):
         if (c.stage === 'egg') continue;
         const sp = SPECIES[c.species];
         if (c.stage === 'grown' && isHappy(save, c)) add(sp.makes, 'made', `${sp.name.toLowerCase()}s`, makeRate(save, layout, c, thriving).perMin);
-        if (piped) add('mash', 'used', `${sp.name.toLowerCase()}s`, mashPerCreature(HUNGER_RATE) * mult);
+        if (piped) add('mash', 'used', `${sp.name.toLowerCase()}s`, mashPerCreature(HUNGER_RATE) * careFactor(mult));
         else handFed++;
       }
     } else if (p.kind === 'feeder' && factory.feederState.get(p.id) === 'running') {
-      const r = FEEDER_RATE * mult;
+      const r = FEEDER_RATE * mult * layout.powerRate(p.id);
       add('fibre', 'used', pieceCode(layout, p), r);
       add('mash', 'made', pieceCode(layout, p), r * MASH_PER_FIBRE);
     } else if (p.kind === 'press' && factory.pressState.get(p.id) === 'running') {
-      const r = PRESS_RATE * mult;
+      const r = PRESS_RATE * mult * layout.powerRate(p.id);
       add('plate', 'made', pieceCode(layout, p), r);
       for (const k of MATERIAL_ORDER) add(k, 'used', pieceCode(layout, p), r * (PLATE_RECIPE[k] ?? 0));
     }
@@ -273,15 +273,15 @@ export class RatesPanel {
       const m = machineData(save, p.id);
       const st = factory.feederState.get(p.id);
       const ok = st === 'running' || st === 'full';
-      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${feederStatus(st)}</span><small>${fmt(FEEDER_RATE * mult)} fibre → ${fmt(
-        FEEDER_RATE * mult * MASH_PER_FIBRE,
+      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${feederStatus(st)}</span><small>${fmt(FEEDER_RATE * mult * layout.powerRate(p.id))} fibre → ${fmt(
+        FEEDER_RATE * mult * layout.powerRate(p.id) * MASH_PER_FIBRE,
       )} L/min max${w} · hopper ${Math.floor(m.fibre)}/${HOPPER_CAP} · mash ${Math.round(m.mash)}/${FEEDER_MASH_CAP} L</small></li>`;
     }
     if (p.kind === 'press') {
       const m = machineData(save, p.id);
       const st = factory.pressState.get(p.id);
       const ok = st === 'running' || st === 'full';
-      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${pressStatus(st, save, p.id)}</span><small>${fmt(PRESS_RATE * mult)} plating/min max${w} · ${m.scrap}/${PRESS_SCRAP_CAP} scrap, ${m.copper}/${PRESS_COPPER_CAP} copper · rack ${m.plate}/${PRESS_PLATE_CAP}</small></li>`;
+      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${pressStatus(st, save, p.id)}</span><small>${fmt(PRESS_RATE * mult * layout.powerRate(p.id))} plating/min max${w} · ${m.scrap}/${PRESS_SCRAP_CAP} scrap, ${m.copper}/${PRESS_COPPER_CAP} copper · rack ${m.plate}/${PRESS_PLATE_CAP}</small></li>`;
     }
     if (isTankKind(p.kind)) {
       const cs = creaturesIn(save, p.id);

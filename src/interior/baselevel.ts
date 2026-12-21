@@ -11,6 +11,7 @@ import { Vehicle3D } from '../actors/vehicle3d';
 import { Critter } from '../actors/critters';
 import { traitsOf } from '../game/traits';
 import { HATCH_CAP, tankDataFor } from '../game/creatures';
+import { whorlPreview } from '../game/whorlPreview';
 import { WHORLS_PER_PIECE } from '../game/factory';
 import { drawCase, drawLoad, pointAlong } from '../world/linegfx';
 import { drawPlant, TankLife } from '../world/tanklife';
@@ -620,7 +621,18 @@ export class BaseHooks implements InteriorHooks {
    * the terrain pass): two sockets that glow when a whorl is fitted, and blink
    * softly while a spare is waiting to go in.
    */
-  private whorlPlates = new Map<number, { em: Graphics; key: string }>();
+  private tuneCache?: { id: number; n: number; step: number; until: number; label: string };
+  private tuneLabel(p: Placed, n: number, step: -1 | 1): string {
+    const t = performance.now();
+    const prev = this.tuneCache;
+    if (prev && prev.id === p.id && prev.n === n && prev.step === step && t < prev.until) return prev.label;
+    const { benefit, hint } = whorlPreview(this.ctx.save, this.ctx.layout, p, step);
+    const label = [step > 0 ? 'Fit Echo whorl' : 'Remove whorl', benefit, hint].filter(Boolean).join(' · ');
+    this.tuneCache = { id: p.id, n, step, until: t + 500, label };
+    return label;
+  }
+
+  private whorlPlates = new Map<number, { em: Graphics; key: string; count: number; fittedAt: number }>();
   private syncWhorlPlates(time: number): void {
     for (const sp of this.spots) {
       if (sp.what !== 'tune') continue;
@@ -641,18 +653,23 @@ export class BaseHooks implements InteriorHooks {
         this.extraLit.addChild(g);
         const em = new Graphics();
         this.extraEm.addChild(em);
-        pl = { em, key: '' };
+        pl = { em, key: '', count: -1, fittedAt: -10 };
         this.whorlPlates.set(id, pl);
       }
       const n = this.ctx.whorlsFitted(id);
+      if (n > pl.count && pl.count >= 0) pl.fittedAt = time;
+      pl.count = n;
+      const flash = Math.max(0, 1 - (time - pl.fittedAt) / 0.85);
       const spare = this.ctx.whorlsFree() > 0;
       const blink = spare && n < WHORLS_PER_PIECE ? 0.35 + 0.35 * Math.sin(time * 3) : 0;
-      const key = `${n}:${blink.toFixed(2)}`;
+      const key = `${n}:${Math.round(blink * 12)}:${Math.round(flash * 24)}`;
       if (key === pl.key) continue;
       pl.key = key;
       const em = pl.em.clear();
       [-11, 11].forEach((dx, i) => {
         if (i < n) {
+          em.circle(x + dx, y + 1, 10).fill({ color: 0x8ff4ff, alpha: 0.2 });
+          if (flash && i === n - 1) em.circle(x + dx, y + 1, 7 + 30 * (1 - flash)).stroke({ color: 0xc8fcff, width: 2, alpha: flash });
           em.circle(x + dx, y + 1, 6).fill({ color: 0x8ff4ff, alpha: 0.9 });
           em.circle(x + dx - 2, y - 1, 2).fill({ color: 0xffffff, alpha: 0.8 });
         } else if (i === n && blink > 0) em.circle(x + dx, y + 1, 6.5).stroke({ color: COL.lime, width: 1.6, alpha: blink });
@@ -1186,8 +1203,8 @@ export class BaseHooks implements InteriorHooks {
         const n = c.whorlsFitted(p.id);
         if (!isDone(p)) return `${code} is still a frame: whorls fit once it is built`;
         if (n < WHORLS_PER_PIECE && free > 0)
-          return { key: 'tune+' + n, label: `Fit an Echo whorl to ${code} (${n}/${WHORLS_PER_PIECE} fitted · ${free} spare)`, seconds: 0.8, done: () => c.fitWhorl(p.id, 1) };
-        if (n > 0) return { key: 'tune-' + n, label: `Take an Echo whorl out of ${code} (${n}/${WHORLS_PER_PIECE} fitted)`, seconds: 0.8, done: () => c.fitWhorl(p.id, -1) };
+          return { key: 'tune+' + n, label: this.tuneLabel(p, n, 1), seconds: 0.8, done: () => c.fitWhorl(p.id, 1) };
+        if (n > 0) return { key: 'tune-' + n, label: this.tuneLabel(p, n, -1), seconds: 0.8, done: () => c.fitWhorl(p.id, -1) };
         return `${code}: no spare Echo whorls. They hide in quiet corners of the reef.`;
       }
       case 'sealed':
