@@ -10,6 +10,8 @@ import { runPetrelChecks } from './test-petrel.mjs';
 import { runEuropaChecks } from './test-europa.mjs';
 import { runFirstRescueChecks } from './test-first-rescue.mjs';
 import { runUnlockChecks } from './test-unlocks.mjs';
+import { runSaveChecks } from './test-saves.mjs';
+import { runCollectChecks } from './test-collect.mjs';
 
 const server = await createServer({ server: { middlewareMode: true, watch: null }, appType: 'custom' });
 
@@ -23,6 +25,7 @@ try {
   ]);
   const { buildBaseLevel } = await server.ssrLoadModule('/src/interior/baselevel.ts');
   await runUnlockChecks(server);
+  await runCollectChecks(server);
 
   // The first crossing must work without hopping or any other propulsion.
   {
@@ -58,9 +61,9 @@ try {
   // P07: the first-dive cue follows the save, in any order, and ends with the first resident.
   const { firstDiveCue, JAR_SPOT } = await server.ssrLoadModule('/src/game/firstdive.ts');
   const dive = state.freshSave(terrain.START.x, terrain.START.y);
-  assert.equal(firstDiveCue(dive, terrain.START.x), null, 'no cue before the first scan');
+  assert.match(firstDiveCue(dive, terrain.START.x).text, /jar.*20 m east/, 'a new game opens with one goal, close by');
+  assert.ok(terrain.START.x > terrain.BUOY_X && terrain.START.x < JAR_SPOT.x, 'it starts between the buoy and the jar');
   dive.scans.push('coral');
-  assert.match(firstDiveCue(dive, terrain.START.x).text, /jar.*east/);
   assert.equal(firstDiveCue(dive, JAR_SPOT.x + 3000).dir, -1, 'points back west when past it');
   assert.equal(firstDiveCue(dive, JAR_SPOT.x).dir, 0);
   dive.kit.jar = true;
@@ -1062,6 +1065,7 @@ try {
   // Beyond Earth: the Petrel.
   await runPetrelChecks(server);
   await runEuropaChecks(server);
+  await runSaveChecks(server); // last: it ends with saving locked, as before a reload
 
   console.log('Progression checks passed.');
 } finally {

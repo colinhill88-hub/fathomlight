@@ -1,4 +1,4 @@
-import { describeSave, exportSaveCode, hasBackup, importSave, readSaveCode, restoreBackup, SaveData } from '../game/state';
+import { type BackupSlot, describeSave, exportSaveCode, importSave, listBackups, readSaveCode, restoreBackup, SaveData, saveLabel, setAsideUnreadable, unreadableSave } from '../game/state';
 
 import lettering from '../art/menu_lettering.webp';
 
@@ -19,6 +19,8 @@ export interface MenuDeps {
   getSave(): SaveData;
   /** Was a save loaded at start (Continue), or is this a fresh game? */
   hadSave: boolean;
+  /** There is a save on this device that could not be opened (nothing has been written over it). */
+  unreadable?: boolean;
   persist(): void;
   resetProgress(): void;
   openSettings(): void;
@@ -42,12 +44,31 @@ function el(html: string): HTMLDivElement {
   return d.firstElementChild as HTMLDivElement;
 }
 
+/** A button for each earlier save on this device. */
+function earlierSaves(attr: string): string {
+  return listBackups().map((b) => `<button type="button" ${attr}="restore" data-slot="${b.slot}">${saveLabel(b)}</button>`).join('');
+}
+
+function download(text: string, name: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 1000);
+}
+
 export class Menus {
   private title: HTMLDivElement | null = null;
   private pause: HTMLDivElement | null = null;
   private code: HTMLDivElement | null = null;
   private padPrev = false;
   private wasPaused = false;
+  /** The player began again after a save that would not open. */
+  private startedOver = false;
   /** Was a game panel open last frame? (Escape that just closed one shouldn't also pause.) */
   private panelWas = false;
 
@@ -86,7 +107,9 @@ export class Menus {
     const pad = (navigator.getGamepads?.() ?? []).find((q) => !!q);
     const start = !!pad?.buttons[9]?.pressed;
     if (start && !this.padPrev) {
-      if (this.title) {
+      if (this.title && this.deps.unreadable && !this.startedOver) {
+        /* the player has to choose what to do with the save first */
+      } else if (this.title) {
         this.hideTitle();
         this.deps.onBegin?.();
       } else if (this.code) this.closeCode();
@@ -101,19 +124,23 @@ export class Menus {
 
   showTitle(): void {
     this.title?.remove();
-    const has = this.deps.hadSave || (this.deps.getSave().savedAt ?? 0) > 0;
+    const broken = !!this.deps.unreadable && !this.startedOver;
+    const has = !broken && (this.deps.hadSave || (this.deps.getSave().savedAt ?? 0) > 0);
     const save = this.deps.getSave();
+    const earlier = broken ? earlierSaves('data-t') : '';
     const minutes = Math.floor((save.playSeconds ?? 0) / 60);
     const summary = [save.savedAt && new Date(save.savedAt).toLocaleDateString(),
       Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm played'].filter(Boolean).join('  ·  ');
     const t = el(`<div id="title-screen" role="dialog" aria-label="Fathomlight">
       <div class="title-card">
         <h1><img src="${lettering}" width="1080" height="306" alt="Fathomlight"></h1>
+        ${broken ? `<p class="title-save title-broken" role="alert">Your save on this device could not be opened. It has not been changed or erased.${earlier ? ' You can go back to an earlier copy:' : ' Keep a copy of it before you start again.'}</p>` : ''}
         <div class="title-buttons">
-          <button type="button" data-t="go" class="primary">${has ? 'Continue' : 'Begin the dive'}</button>
+          ${broken
+            ? `${earlier}<button type="button" data-t="keep">Keep a copy of the save</button><button type="button" data-t="over">Start a new game</button>`
+            : `<button type="button" data-t="go" class="primary">${has ? 'Continue' : 'Begin the dive'}</button>`}
           ${has ? '<button type="button" data-t="new">New game</button>' : ''}
-          <button type="button" data-t="move">Move a save</button>
-          <button type="button" data-t="settings">Settings</button>
+          ${broken ? '' : '<button type="button" data-t="move">Move a save</button><button type="button" data-t="settings">Settings</button>'}
         </div>
         ${has ? `<p class="title-save">${summary}</p>` : ''}
         <p class="title-foot">${this.deps.buildId}</p>
@@ -128,13 +155,26 @@ export class Menus {
       if (act === 'go') {
         this.hideTitle();
         this.deps.onBegin?.();
+      } else if (act === 'restore') this.goBack(b.dataset.slot as BackupSlot, (m) => (b.textContent = m));
+      else if (act === 'keep') {
+        const raw = unreadableSave();
+        if (raw) download(raw, 'fathomlight-unreadable-save.txt');
+      } else if (act === 'over') {
+        // The unreadable save moves aside under its own name; only then can a new game be saved.
+        if (!setAsideUnreadable()) {
+          b.textContent = 'No room to keep the old save. Keep a copy first.';
+          return;
+        }
+        this.startedOver = true;
+        this.hideTitle();
+        this.deps.onBegin?.();
       } else if (act === 'new') {
         if (Date.now() - armed < 4000) {
           this.deps.resetProgress();
           return;
         }
         armed = Date.now();
-        b.textContent = 'Tap again to erase this save and start over';
+        b.textContent = 'Tap again to start over (this save becomes the backup)';
         b.classList.add('armed');
         setTimeout(() => {
           b.textContent = 'New game';
@@ -150,6 +190,18 @@ export class Menus {
     document.body.classList.add('title-up');
     this.title = t;
     this.sync();
+  }
+
+  /** Put an earlier save back and restart into it. */
+  private goBack(slot: BackupSlot, say: (text: string) => void): boolean {
+    if (!restoreBackup(slot)) {
+      say('This device could not put that save back.');
+      return false;
+    }
+    this.deps.beforeReload?.();
+    say('Going back. Restarting…');
+    setTimeout(() => location.reload(), 400);
+    return true;
   }
 
   hideTitle(): void {
@@ -218,6 +270,7 @@ export class Menus {
     const previousTime = save.savedAt; // persist refreshes the timestamp even on the title screen.
     this.deps.persist();
     const canShare = typeof navigator.share === 'function';
+    const earlier = earlierSaves('data-c');
     const c = el(`<div id="save-code" role="dialog" aria-label="Move a save">
       <div class="code-card">
         <div class="head"><b>Move a save</b><button type="button" class="x" data-c="close" aria-label="Close">✕</button></div>
@@ -236,8 +289,8 @@ export class Menus {
         <div class="row">
           <button type="button" data-c="load">Review save</button>
           <button type="button" data-c="open">Open a file…</button>
-          ${hasBackup() ? '<button type="button" data-c="undo">Put the backup back</button>' : ''}
         </div>
+        ${earlier ? `<h3>Earlier saves on this device</h3><p class="note">Go back to one of these. Your current save is kept as the backup.</p><div class="row">${earlier}</div>` : ''}
         <div class="save-review" hidden>
           <p class="note current"></p>
           <p class="note incoming"></p>
@@ -332,15 +385,7 @@ export class Menus {
         }
       } else if (act === 'file') {
         if (!code) return;
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
-        a.download = `fathomlight-save-${new Date().toISOString().slice(0, 10)}.txt`;
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-          URL.revokeObjectURL(a.href);
-          a.remove();
-        }, 1000);
+        download(code, `fathomlight-save-${new Date().toISOString().slice(0, 10)}.txt`);
         say('Saved as a file.');
       } else if (act === 'load') await preview(inp.value);
       else if (act === 'cancel') cancel();
@@ -354,14 +399,9 @@ export class Menus {
         setTimeout(() => location.reload(), 400);
       }
       else if (act === 'open') { cancel(); file.click(); }
-      else if (act === 'undo') {
-        if (restoreBackup()) {
-          restarting = true;
-          cancel();
-          this.deps.beforeReload?.();
-          say('The backup is back. Restarting…');
-          setTimeout(() => location.reload(), 400);
-        }
+      else if (act === 'restore') {
+        cancel();
+        restarting = this.goBack(b!.dataset.slot as BackupSlot, say);
       }
     });
     file.addEventListener('change', async () => {

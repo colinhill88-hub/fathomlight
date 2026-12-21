@@ -702,14 +702,33 @@ function countWild(d: Partial<SaveData>): Partial<Record<SpeciesId, number>> {
   return out;
 }
 
-export function loadSave(spawnX: number, spawnY: number): { data: SaveData; loaded: boolean } {
+/**
+ * The save on this device, or a fresh one. `unreadable` means there is a save here that could not be opened:
+ * it stays where it is, and nothing is written over it until setAsideUnreadable() or restoreBackup().
+ */
+export function loadSave(spawnX: number, spawnY: number): { data: SaveData; loaded: boolean; unreadable?: boolean } {
   const fresh = freshSave(spawnX, spawnY);
   if (BENCH_RUN) return { data: fresh, loaded: false };
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return { data: fresh, loaded: false };
+    raw = localStorage.getItem(KEY);
+  } catch {
+    /* storage blocked: nothing to load, and nothing to protect */
+  }
+  saveHeld = false;
+  if (!raw) return { data: fresh, loaded: false };
+  const data = readSave(raw, spawnX, spawnY);
+  if (data) return { data, loaded: true };
+  saveHeld = true;
+  return { data: fresh, loaded: false, unreadable: true };
+}
+
+/** A stored save as play data, or null if it can't be opened. */
+function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null {
+  const fresh = freshSave(spawnX, spawnY);
+  try {
     const d = JSON.parse(raw) as Partial<SaveData>;
-    if (d.v !== 1) return { data: fresh, loaded: false };
+    if (d.v !== 1) return null;
     // Fill in anything missing, so older or damaged saves still load.
     const data: SaveData = {
       ...fresh,
@@ -878,33 +897,101 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
       data.x = spawnX;
       data.y = spawnY;
     }
-    return { data, loaded: true };
+    return data;
   } catch {
-    return { data: fresh, loaded: false };
+    return null;
   }
 }
 
 /** Set after importSave / restoreBackup so pagehide/autosave cannot overwrite the newly loaded save before reload. */
 let saveLocked = false;
+/** The save on this device could not be opened, so nothing may be written over it yet. */
+let saveHeld = false;
+/** The last write was refused by the device (storage full or blocked). */
+let writeFailed = false;
 
-export function writeSave(d: SaveData): boolean {
-  if (saveLocked) return false;
-  d.savedAt = Date.now();
-  if (BENCH_RUN) return true;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(d));
-    return true;
-  } catch {
-    return false;
-  }
+/** Did the device refuse the last save? (False while saving is deliberately held or locked.) */
+export function saveFailed(): boolean {
+  return writeFailed;
 }
 
+export function writeSave(d: SaveData): boolean {
+  if (saveLocked || saveHeld) return false;
+  d.savedAt = Date.now();
+  if (BENCH_RUN) return true;
+  const text = JSON.stringify(d);
+  rollBackups(d.playSeconds);
+  try {
+    localStorage.setItem(KEY, text);
+    writeFailed = false;
+  } catch {
+    // Full: the live save matters more than the oldest automatic copy.
+    try {
+      localStorage.removeItem(AUTO_KEYS.older);
+      localStorage.setItem(KEY, text);
+      writeFailed = false;
+    } catch {
+      writeFailed = true;
+    }
+  }
+  return !writeFailed;
+}
+
+/** Start over. The old save becomes the backup, so a mistaken New game can be undone from Move a save. */
 export function clearSave(): void {
   if (BENCH_RUN) return;
+  try {
+    const old = localStorage.getItem(KEY);
+    if (old && !saveHeld) localStorage.setItem(BACKUP_KEY, old);
+  } catch {
+    /* no room for a backup: the player asked to erase it anyway */
+  }
   try {
     localStorage.removeItem(KEY);
   } catch {
     /* storage blocked: nothing to clear */
+  }
+}
+
+// ---- Automatic copies ----
+//
+// Two rolling copies of the save, spaced by play time: `recent` is at most about 10 minutes behind, and `older`
+// trails it by 10 to 70 minutes (it is replaced about once an hour). Each copy is the previous successful write, never the one being written.
+
+const AUTO_KEYS = { recent: 'fathomlight.save.recent', older: 'fathomlight.save.older' } as const;
+const UNREADABLE_KEY = 'fathomlight.save.unreadable';
+export const RECENT_SECONDS = 600;
+export const OLDER_SECONDS = 3600;
+
+function playedOf(key: string): number | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<SaveData> | null;
+    return d && Number.isFinite(d.playSeconds) ? d.playSeconds! : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Play time of each automatic copy; read from storage once, then kept here. */
+let copied: { recent: number | null; older: number | null } | null = null;
+
+function rollBackups(played: number): void {
+  try {
+    copied ??= { recent: playedOf(AUTO_KEYS.recent), older: playedOf(AUTO_KEYS.older) };
+    const { recent, older } = copied;
+    // A smaller play time than the copy's is another world (a new game): give it time before it replaces the old one.
+    const due = recent === null ? played >= 60 : played < recent ? played >= RECENT_SECONDS : played - recent >= RECENT_SECONDS;
+    if (!due) return;
+    const last = localStorage.getItem(KEY);
+    if (!last) return;
+    if (recent !== null && (older === null || (recent < older ? recent >= OLDER_SECONDS : recent - older >= OLDER_SECONDS))) {
+      localStorage.setItem(AUTO_KEYS.older, localStorage.getItem(AUTO_KEYS.recent)!);
+      copied.older = recent;
+    }
+    localStorage.setItem(AUTO_KEYS.recent, last);
+    copied.recent = played;
+  } catch {
+    /* no room for a copy: the save itself still goes ahead */
   }
 }
 
@@ -1269,24 +1356,62 @@ export function importSave(d: Partial<SaveData>): boolean {
   }
 }
 
-/** Is there a backup from before the last loaded code? */
-export function hasBackup(): boolean {
+/** One line for a button that goes back to an earlier save. */
+export function saveLabel(d: { savedAt: number; playSeconds: number }): string {
+  const m = Math.floor(d.playSeconds / 60);
+  return `${d.savedAt ? new Date(d.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Earlier save'} · ${Math.floor(m / 60)}h\u00a0${m % 60}m\u00a0played`;
+}
+
+export type BackupSlot = 'backup' | 'recent' | 'older';
+const slotKey = (s: BackupSlot): string => (s === 'backup' ? BACKUP_KEY : AUTO_KEYS[s]);
+
+/** The earlier saves on this device that open, newest first. */
+export function listBackups(): { slot: BackupSlot; savedAt: number; playSeconds: number }[] {
+  const out: { slot: BackupSlot; savedAt: number; playSeconds: number }[] = [];
+  for (const slot of ['backup', 'recent', 'older'] as const) {
+    try {
+      const raw = localStorage.getItem(slotKey(slot));
+      const d = raw ? readSave(raw, 0, 0) : null;
+      if (d && !out.some((o) => o.savedAt === d.savedAt)) out.push({ slot, savedAt: d.savedAt, playSeconds: d.playSeconds });
+    } catch {
+      /* storage blocked */
+    }
+  }
+  return out.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** Go back to an earlier save. The current one becomes the backup (or is set aside, if it could not be opened). */
+export function restoreBackup(slot: BackupSlot = 'backup'): boolean {
   try {
-    return !!localStorage.getItem(BACKUP_KEY);
+    const b = localStorage.getItem(slotKey(slot));
+    if (!b) return false;
+    const cur = localStorage.getItem(KEY);
+    if (cur) localStorage.setItem(readSave(cur, 0, 0) ? BACKUP_KEY : UNREADABLE_KEY, cur);
+    localStorage.setItem(KEY, b);
+    saveLocked = true;
+    return true;
   } catch {
     return false;
   }
 }
 
-/** Put the backup back (swapping it with the current save). */
-export function restoreBackup(): boolean {
+/** The text of a save that would not open, to keep as a file. */
+export function unreadableSave(): string | null {
   try {
-    const b = localStorage.getItem(BACKUP_KEY);
-    if (!b) return false;
-    const cur = localStorage.getItem(KEY);
-    localStorage.setItem(KEY, b);
-    if (cur) localStorage.setItem(BACKUP_KEY, cur);
-    saveLocked = true;
+    return localStorage.getItem(saveHeld ? KEY : UNREADABLE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** The player chose to begin again: keep the unreadable save under its own name, then let saving resume. */
+export function setAsideUnreadable(): boolean {
+  if (!saveHeld) return true;
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) localStorage.setItem(UNREADABLE_KEY, raw);
+    localStorage.removeItem(KEY);
+    saveHeld = false;
     return true;
   } catch {
     return false;

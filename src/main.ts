@@ -139,12 +139,17 @@ import {
   diverLimits,
   DRONE_REPAIR_COST,
   droneWeldRate,
+  listBackups,
   loadSave,
   MATERIAL_ORDER as MATERIALS_LIST,
   MATERIALS,
   type MaterialId,
   maxOxygen,
+  RECENT_SECONDS,
+  restoreBackup,
   SaveData,
+  saveFailed,
+  saveLabel,
   TANK_BONUS,
   writeSave,
 } from './game/state';
@@ -301,7 +306,7 @@ import { SanctuaryView } from './scene/sanctuaryView';
 import { CreatureCard } from './ui/creatureCard';
 import { HatchReveal } from './ui/hatchReveal';
 import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
-import { firstDiveCue } from './game/firstdive';
+import { firstDiveCue, goalMaterials, type FirstDiveCue } from './game/firstdive';
 import { nextStepCue } from './game/nextstep';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { greenhouse } from './ui/greenhouse';
@@ -2270,6 +2275,8 @@ async function boot(): Promise<void> {
   cueEl.setAttribute('role', 'status');
   document.body.appendChild(cueEl);
   let cueHtml = '';
+  /** The goal line on screen: Collect serves it first when targets overlap. */
+  let goalCue: FirstDiveCue | null = null;
   const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   /** P10c: the nearest loose material of a kind still lying out, for the checklist's hint. */
   const nearestMaterial = (k: MaterialId) => {
@@ -2289,6 +2296,7 @@ async function boot(): Promise<void> {
 
   // ---- Saving ----
   let saveTimer = 0;
+  let saveWarnAt = -Infinity;
   function persist(): void {
     if (blackout > 0) return; // save once the diver is back at the buoy
     const pool = swimmingPool && moonpoolOf(swimmingPool);
@@ -2301,7 +2309,10 @@ async function boot(): Promise<void> {
       save.sub.y = sub.y;
       save.sub.face = sub.face;
     }
-    writeSave(save);
+    if (!writeSave(save) && saveFailed() && performance.now() - saveWarnAt > 120_000) {
+      saveWarnAt = performance.now();
+      hud.toast('This device could not save your progress. Free some storage, or keep a copy with Move a save in the pause menu.', 'warn');
+    }
     saveTimer = 0;
   }
 
@@ -2665,11 +2676,7 @@ async function boot(): Promise<void> {
     } else L.setWaterLocal(0, 0, 0, 1, 2);
   }
 
-  if (!mobileProfile && !loaded.loaded && !BENCH && urlq.has('notitle')) {
-    setTimeout(() => hud.toast('Explore the shallows: scan new things and gather materials for the base', 'big'), 1500);
-  } else if (save.oxygen <= 0) {
-    save.oxygen = maxOxygen(save);
-  }
+  if (save.oxygen <= 0) save.oxygen = maxOxygen(save);
 
   let cssW = window.innerWidth;
   let cssH = window.innerHeight;
@@ -2860,6 +2867,7 @@ async function boot(): Promise<void> {
   const menus = new Menus({
     getSave: () => save,
     hadSave: loaded.loaded,
+    unreadable: !!loaded.unreadable,
     persist: () => persist(),
     resetProgress: () => {
       clearSave();
@@ -2874,6 +2882,8 @@ async function boot(): Promise<void> {
     buildId: __BUILD_ID__,
     onPause: (p) => audio.setPaused(p),
     onBegin: () => {
+      // Ask the browser not to clear a real save when it tidies up.
+      if (save.playSeconds > RECENT_SECONDS) navigator.storage?.persist?.().catch(() => undefined);
       if (!BENCH && !save.tips.includes('intro') && save.playSeconds < 5) triggerIntro(true);
     },
     replayIntro: () => triggerIntro(false),
@@ -2927,9 +2937,6 @@ async function boot(): Promise<void> {
       },
       onFinish: () => {
         introHoldingWorld = false;
-        if (isNewGame && !mobileProfile) {
-          setTimeout(() => hud.toast('Explore the shallows: scan new things and gather materials for the base', 'big'), 900);
-        }
       },
     });
   };
@@ -3685,6 +3692,7 @@ async function boot(): Promise<void> {
       const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
       const cue = !show ? null : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
         ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, recorderX: RECORDER_X, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }));
+      goalCue = cue;
       const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
       const html = !cue?.title
@@ -3740,7 +3748,9 @@ async function boot(): Promise<void> {
     const incomingVY = diver.vy;
     // Build mode: only at the Kestrel site, and not while blacking out.
     const atSite = atKestrel(diver.x, diver.y);
-    build.setAvailable(atSite && blackout === 0 && !care.active && !dockUI.active && !station.active);
+    // Nothing can be welded before the drone works, so Build waits for it (the site reaches as far as the starting buoy).
+    const canBuild = atSite && (save.drone === 'active' || save.pieces.length > 0);
+    build.setAvailable(canBuild && blackout === 0 && !care.active && !dockUI.active && !station.active);
     const aboardNow = !!save.sub?.aboard;
     if (!padNav.active) build.pollPad(dt);
     build.tick(dt);
@@ -3816,7 +3826,7 @@ async function boot(): Promise<void> {
     }
     if (build.active) hud.dismissToasts('Kestrel site: ');
     input.suspended = build.active || care.active || sanctuary.active || dockUI.active || station.active || petrelPanel.open || resonatorBar.open || padNav.active;
-    if (atSite && (!mobileProfile || save.playSeconds > 30) && !save.tips.includes('build') && blackout === 0) {
+    if (canBuild && !save.tips.includes('build') && blackout === 0) {
       save.tips.push('build');
       hud.toast(
         input.state.lastDevice === 'touch'
@@ -4582,7 +4592,10 @@ async function boot(): Promise<void> {
     const focusChimney = !aboard && !save.cleftOpen &&
       Math.hypot(diver.x - (CLEFT.plug.x1 + 5), diver.y - (CLEFT.y - 15)) < 67;
     // The stranded drone takes the Collect button when the diver is next to it.
-    const atDrone = drone.inReach && !diver.surfaced && blackout === 0 && !aboard;
+    // ...unless the repair is short of something the hand can already reach (a copper nodule lies beside it).
+    const goalNeeds = goalMaterials(goalCue);
+    const goalHere = !!pickups.target && goalNeeds.includes(pickups.target.kind);
+    const atDrone = drone.inReach && !diver.surfaced && blackout === 0 && !aboard && !(goalHere && repairMissing().length > 0);
     // Wild creatures: the specimen jar takes the Collect button when one is in reach.
     // Keep a passing animal from stealing Collect during the three-second door song.
     const atSongDoor = !aboard && !save.sanctum.door && hasGear(save, 'resonator') &&
@@ -4592,7 +4605,9 @@ async function boot(): Promise<void> {
     const wildSpare = !!wt && wildAllowed(save, wt.species);
     // After milestone 12: the specimen satchel is a second slot.
     const jarFull = !jarRoom(save);
-    const wildOk = !!wt && wtKnown && wildSpare && save.kit.jar && !jarFull && !diver.surfaced && !atDrone;
+    // The jar, an air tank or a whorl in reach, or a material the goal is short of, comes before a passing animal.
+    const goalFirst = !aboard && (!!pickups.relic || (goalHere && goalCue?.id !== 'catch' && bagHasRoom(save, pickups.target!.kind)));
+    const wildOk = !!wt && wtKnown && wildSpare && save.kit.jar && !jarFull && !diver.surfaced && !atDrone && !goalFirst;
     // Phase 18: Linnea at her current spot; she turns to Kestrel (or KS-1) as it comes near.
     linnea.setSpot(linneaPlan(save).spot);
     linnea.update(dt, time, aboard ? sub.x : diver.x, aboard ? sub.y : diver.y, true);
@@ -4625,7 +4640,7 @@ async function boot(): Promise<void> {
     const wildTarget = !atSongDoor && wildlife.target && !atDrone && !diver.surfaced ? wildlife.target : null;
     // A creature the jar can't take (full, or not scanned yet) never hides a material in reach
     // (Colin, after the terrain pass: the grotto's nodules sat under the glowfin eggs).
-    const wildBlocks = !!wildTarget && (wildOk || !pickups.target);
+    const wildBlocks = !!wildTarget && !goalFirst && (wildOk || !pickups.target);
     if (wildTarget && wildBlocks && collectHeld && !wildOk && time - fullWarnAt > 4) {
       fullWarnAt = time;
       hud.toast(
@@ -4649,7 +4664,7 @@ async function boot(): Promise<void> {
       hud.toast(fullBagText(save, prevT!.kind, open), 'warn');
     }
     // The sub's grabber arm reaches further than a diver's hand (after milestone 7b: Colin found it hard to line up).
-    for (const ev of pickups.update(dt, time, reachPt.x, reachPt.y, save, collectHeld && !atDrone && !focusChimney && !bagFull && !wildBlocks, speed, grab ? GRAB_REACH : undefined)) {
+    for (const ev of pickups.update(dt, time, reachPt.x, reachPt.y, save, collectHeld && !atDrone && !focusChimney && !bagFull && !wildBlocks, speed, grab ? GRAB_REACH : undefined, goalNeeds)) {
       if (ev.type === 'material') {
         save.bag[ev.kind]++;
         sound.pickup(ev.kind);
@@ -4727,7 +4742,7 @@ async function boot(): Promise<void> {
     const collectRaw = inControl && s.collect && !diver.surfaced;
     const collectTap = collectRaw && !collectWas;
     collectWas = collectRaw;
-    const otherTarget = atDrone || !!wildTarget || (!!pt && !focusChimney && (!aboard || grab));
+    const otherTarget = atDrone || !!pickups.relic || !!wildTarget || (!!pt && !focusChimney && (!aboard || grab));
     // Milestone 7: hold-to-do actions out in the world (the sled recorder, the boom winch).
     let holdAct: { key: string; label: string; seconds: number; done: () => void; door?: boolean } | null = null;
     let infoAct = '';
@@ -5372,7 +5387,8 @@ async function boot(): Promise<void> {
         fullWarnAt = time;
         hud.toast(`Missing: ${missing.join(', ')}`, 'warn');
       }
-    } else if (wildTarget && wildBlocks) {
+    } else if (pickups.relic && !diver.surfaced) hud.setCollect(Pickups.relicLabel(pickups.relic.kind), 0, true);
+    else if (wildTarget && wildBlocks) {
       const sp = SPECIES[wildTarget.species];
       hud.setCollect(
         !save.kit.jar
@@ -9346,6 +9362,24 @@ boot().catch((err) => {
   console.error(err);
   const box = document.getElementById('boot-error')!;
   box.hidden = false;
-  box.textContent =
-    'Fathomlight could not start its graphics. ' + 'Please send this message to Colin: ' + String(err?.message ?? err);
+  const say = document.createElement('div');
+  say.textContent = 'Fathomlight could not start. Your save has not been changed. Please send this message to Colin: ' + String(err?.message ?? err);
+  // A save can open and still stop the game from starting: offer the earlier copies.
+  const saves = listBackups();
+  if (saves.length) {
+    const note = document.createElement('p');
+    note.textContent = 'If it keeps happening after a reload, go back to an earlier save. The current one is kept.';
+    say.append(note);
+    for (const b of saves) {
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.textContent = saveLabel(b);
+      go.addEventListener('click', () => {
+        if (restoreBackup(b.slot)) location.reload();
+        else note.textContent = 'This device could not put that save back.';
+      });
+      say.append(go, ' ');
+    }
+  }
+  box.replaceChildren(say);
 });

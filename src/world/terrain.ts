@@ -73,11 +73,11 @@ export const WU_PER_METRE = 75;
 /** Where the diver starts, and comes back to after blacking out: the Kestrel buoy at the surface. */
 export const SPAWN = { x: 900, y: 40 };
 /**
- * Where a new game starts (Colin, after the terrain pass): at the surface just
- * off the build trench's western lip, looking east down the whole site. Blacking
- * out still brings you back to the buoy (SPAWN).
+ * Where a new game starts (Colin, Dec 21, 2026): just east of the Kestrel buoy, with the arch and the old
+ * anchor ahead. The build site lies west and is found later, once the drone works. (Before, a new game
+ * began at the far west end of the site, 76 m from its first goal.)
  */
-export const START = { x: -2950, y: 40 };
+export const START = { x: 1240, y: 40 };
 export const BUOY_X = 900;
 export const BEACON_X = 4785;
 export const SLED_X = 4120;

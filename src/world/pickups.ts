@@ -511,6 +511,8 @@ export class Pickups {
     return this.items.filter((it) => it.spot.kind === 'whorl' && it.present).map((it) => ({ x: it.spot.x, y: it.spot.y }));
   }
 
+  /** A one-off find (kit, air tank or whorl) in reach of a hand: Collect takes it before any material. */
+  relic: { id: string; kind: 'tank' | 'whorl' | KitFind } | null = null;
   /** The material within reach that Collect would work on, if any. */
   target: { id: string; kind: ReefMaterial; x: number; y: number } | null = null;
   /** 0..1 work done on the target. */
@@ -535,14 +537,38 @@ export class Pickups {
 
   /**
    * now: play time in seconds (save.playSeconds). held: the Collect control
-   * is held. speed: how fast the diver is moving.
+   * is held. speed: how fast the diver is moving. wants: what the current goal is
+   * short of, taken before anything else in reach.
    */
-  update(dt: number, time: number, dx: number, dy: number, save: SaveData, held: boolean, speed: number, reach = COLLECT_REACH): PickupEvent[] {
+  update(dt: number, time: number, dx: number, dy: number, save: SaveData, held: boolean, speed: number, reach = COLLECT_REACH, wants: readonly MaterialId[] = []): PickupEvent[] {
     this.ensureFx();
     const now = save.playSeconds;
     const events: PickupEvent[] = [];
     let best: Item | null = null;
     let bestD = reach;
+    let wanted: Item | null = null;
+    let wantedD = reach;
+    let relic: Item | null = null;
+    let relicD = reach;
+    const byHand = reach === COLLECT_REACH;
+    const take = (it: Item) => {
+      const { spot } = it;
+      it.pull = 0.0001;
+      if (isKit(spot.kind)) {
+        if (spot.kind === 'jar') save.kit.jar = true;
+        else if (spot.kind === 'carrier') save.kit.carrier = true;
+        else save.kit.thruster = Math.max(save.kit.thruster, spot.kind === 'thruster' ? 1 : 2) as 1 | 2;
+        events.push({ type: 'kit', what: spot.kind });
+      } else if (spot.kind === 'whorl') {
+        save.whorls.push(spot.id);
+        events.push({ type: 'whorl', id: spot.id });
+      } else {
+        save.tanks.push(spot.id);
+        events.push({ type: 'tank', id: spot.id });
+      }
+      const l = this.tankLights.get(spot.id);
+      if (l) l.intensity = 0;
+    };
     for (const it of this.items) {
       const { spot } = it;
       const isWhorl = spot.kind === 'whorl';
@@ -606,28 +632,28 @@ export class Pickups {
 
       const dist = Math.hypot(dx - spot.x, dy - spot.y);
       if (isTank) {
-        if (dist < 46) {
-          it.pull = 0.0001;
-          if (kit) {
-            if (kit === 'jar') save.kit.jar = true;
-            else if (kit === 'carrier') save.kit.carrier = true;
-            else save.kit.thruster = Math.max(save.kit.thruster, kit === 'thruster' ? 1 : 2) as 1 | 2;
-            events.push({ type: 'kit', what: kit });
-          } else if (isWhorl) {
-            save.whorls.push(spot.id);
-            events.push({ type: 'whorl', id: spot.id });
-          } else {
-            save.tanks.push(spot.id);
-            events.push({ type: 'tank', id: spot.id });
-          }
-          if (l) l.intensity = 0;
+        if (dist < 46) take(it);
+        else if (byHand && inCollectReach(dx, dy, spot.x, spot.y, relicD)) {
+          relicD = dist;
+          relic = it;
         }
-      } else if (reach === COLLECT_REACH ? inCollectReach(dx, dy, spot.x, spot.y, bestD) : dist < bestD) {
-        // (The sub's grabber passes its own longer reach, and works as it did.)
+        continue;
+      }
+      // (The sub's grabber passes its own longer reach, and works as it did.)
+      const within = (d: number) => (byHand ? inCollectReach(dx, dy, spot.x, spot.y, d) : dist < d);
+      if (within(bestD)) {
         bestD = dist;
         best = it;
       }
+      if (wants.includes(spot.kind as MaterialId) && within(wantedD)) {
+        wantedD = dist;
+        wanted = it;
+      }
     }
+    // One-off finds first, then what the goal is short of, then whatever is nearest.
+    best = relic ? null : wanted ?? best;
+    this.relic = relic ? { id: relic.spot.id, kind: relic.spot.kind as 'tank' | 'whorl' | KitFind } : null;
+    if (relic && held && speed < COLLECT_STILL_SPEED) take(relic);
 
     // ---- Working on a material ----
     const t = best ? { id: best.spot.id, kind: best.spot.kind as ReefMaterial, x: best.spot.x, y: best.spot.y } : null;
@@ -767,6 +793,11 @@ export class Pickups {
     const top = cy - rad - 9 - beat * 3;
     r.poly([t.x - 6, top - 6, t.x + 6, top - 6, t.x, top + 1]).fill({ color: 0xffe9b8 }).stroke({ color: 0x3a2a10, width: 1.2, alpha: 0.7 });
     if (this.progress > 0) r.moveTo(t.x, cy - rad - 4).arc(t.x, cy, rad + 4, -Math.PI / 2, -Math.PI / 2 + this.progress * Math.PI * 2).stroke({ color: 0xfff1d0, width: 3, alpha: 0.95 });
+  }
+
+  /** The label for the Collect button beside a one-off find. */
+  static relicLabel(kind: 'tank' | 'whorl' | KitFind): string {
+    return { jar: 'Take the specimen jar', thruster: 'Take the hip thruster', thruster2: 'Take the thruster head', carrier: 'Take the cargo cradle', tank: 'Take the air tank', whorl: 'Take the Echo whorl' }[kind];
   }
 
   /** The label for the Collect button, e.g. "Chip off quartz". */
