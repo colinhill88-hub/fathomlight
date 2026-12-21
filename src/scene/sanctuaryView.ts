@@ -288,7 +288,7 @@ export class SanctuaryView {
     this.hudEl.innerHTML = `
       <div class="sanct-top">
         <div class="sanct-title-card">
-          <div class="sanct-eyebrow">Grand Sanctuary tank</div>
+          <div class="sanct-eyebrow">Grand Sanctuary</div>
           <div class="sanct-stats" data-role="stats"></div>
         </div>
         <div class="sanct-actions">

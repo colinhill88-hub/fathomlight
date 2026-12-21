@@ -2048,8 +2048,8 @@ export class BuildMode {
     } else {
       const unpowered = layout.pieces.filter((p) => isDone(p) && !layout.powered.has(p.id)).length;
       const frames = layout.frames().length;
-      text = `Pick a piece to add, or tap a piece or line to select it. ${
-        document.body.classList.contains('touch') ? 'Drag to look around, pinch to zoom.' : 'Drag or WASD to look around, wheel to zoom, F to fit.'
+      text = `Pick a plan or tap a piece or line. ${
+        document.body.classList.contains('touch') ? 'Drag to pan. Pinch to zoom.' : 'Drag or WASD to look around, wheel to zoom, F to fit.'
       }${frames ? `<span class="ok">${frames} frame${frames > 1 ? 's' : ''} waiting for the drone</span>` : ''}${
         unpowered ? `<span class="why">${unpowered} piece${unpowered > 1 ? 's have' : ' has'} no power</span>` : ''
       }${layout.nets.some((n) => n.rate < 1) ? '<span class="why">Short of power: machines run slower. Add a power source (tap one to see its watts).</span>' : ''}`;
@@ -2059,7 +2059,7 @@ export class BuildMode {
     // Milestone 12: the power meter in the title.
     const tot = layout.powerTotals();
     const short = layout.nets.some((n) => n.rate < 1);
-    const title = `Building · ${layout.nets.length > 1 ? 'All grids' : 'Kestrel site'} <span class="pw${short ? ' short' : ''}">⚡ ${tot.draw} / ${tot.make} W</span>`;
+    const title = `Plans · ${layout.nets.length > 1 ? 'All grids' : 'Kestrel site'} <span class="pw${short ? ' short' : ''}">⚡ ${tot.draw} / ${tot.make} W</span>`;
     if (this.titleEl.innerHTML !== title) this.titleEl.innerHTML = title;
   }
 

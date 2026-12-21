@@ -1,7 +1,6 @@
 import { describeSave, exportSaveCode, hasBackup, importSave, readSaveCode, restoreBackup, SaveData } from '../game/state';
 
-/** The painted title backdrop, if it has been made (src/art/title_backdrop.webp); the game works without it. */
-const TITLE_BACKDROP = Object.values(import.meta.glob('../art/title_backdrop.webp', { eager: true, query: '?url', import: 'default' }))[0] as string | undefined;
+import lettering from '../art/menu_lettering.webp';
 
 /**
  * Milestone 12: the menus.
@@ -103,17 +102,20 @@ export class Menus {
   showTitle(): void {
     this.title?.remove();
     const has = this.deps.hadSave || (this.deps.getSave().savedAt ?? 0) > 0;
+    const save = this.deps.getSave();
+    const minutes = Math.floor((save.playSeconds ?? 0) / 60);
+    const summary = [save.savedAt && new Date(save.savedAt).toLocaleDateString(),
+      Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm played'].filter(Boolean).join('  ·  ');
     const t = el(`<div id="title-screen" role="dialog" aria-label="Fathomlight">
       <div class="title-card">
-        <h1>Fathomlight</h1>
-        <p class="title-tag">Dive, build, raise the deep's creatures, and answer the light below.</p>
+        <h1><img src="${lettering}" width="1080" height="306" alt="Fathomlight"></h1>
         <div class="title-buttons">
           <button type="button" data-t="go" class="primary">${has ? 'Continue' : 'Begin the dive'}</button>
           ${has ? '<button type="button" data-t="new">New game</button>' : ''}
           <button type="button" data-t="move">Move a save</button>
           <button type="button" data-t="settings">Settings</button>
         </div>
-        ${has ? `<p class="title-save">${describeSave(this.deps.getSave())}</p>` : ''}
+        ${has ? `<p class="title-save">${summary}</p>` : ''}
         <p class="title-foot">${this.deps.buildId}</p>
       </div>
     </div>`);
@@ -144,8 +146,6 @@ export class Menus {
         this.deps.openSettings();
       }
     });
-    // The optional painted title backdrop (docs/art/prompts/ui-minimal.md), under the vignette.
-    if (TITLE_BACKDROP) t.style.setProperty('--title-art', `url("${TITLE_BACKDROP}")`);
     document.body.appendChild(t);
     document.body.classList.add('title-up');
     this.title = t;
@@ -172,7 +172,7 @@ export class Menus {
         <button type="button" data-p="log">Scanner log</button>
         <button type="button" data-p="move">Move a save</button>
         <button type="button" data-p="title">Title screen</button>
-        <p class="pause-note">Saved just now. The game saves itself as you play.</p>
+        <p class="pause-note">Saved just now</p>
       </div>
     </div>`);
     p.addEventListener('pointerdown', (e) => e.stopPropagation());

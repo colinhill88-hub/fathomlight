@@ -40,6 +40,10 @@ export class PetrelPanel {
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el || (e.target as HTMLElement).closest('[data-pw="close"]')) return this.close();
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pw]');
+      if (b?.dataset.pw === 'stage') {
+        this.el.querySelector('[data-stage="' + b.dataset.id + '"]')?.scrollIntoView({ block: 'start' });
+        return;
+      }
       if (b?.dataset.pw === 'make') this.deps.makeHome(b.dataset.id as HomeRecipeId);
       if (b?.dataset.pw === 'deliver') this.deps.deliver();
       if (b?.dataset.pw === 'coil') this.deps.windCoil();
@@ -140,7 +144,7 @@ export class PetrelPanel {
         })
         .join('');
       return `
-        <li class="pw-stage ${state}">
+        <li class="pw-stage ${state}" data-stage="${s.id}">
           <div class="pw-stage-head">
             <span class="pw-n">${i + 1}</span>
             <strong>${esc(s.name)}</strong>
@@ -164,6 +168,10 @@ export class PetrelPanel {
           }
         </li>`;
     }).join('');
+    const stages = PETREL_STAGES.map((s, i) =>
+      `<button type="button" data-pw="stage" data-id="${s.id}" aria-label="${esc(s.name)}${i < done ? ', fitted' : ''}" title="${esc(s.name)}"
+        class="${i < done ? 'fitted' : ''}" ${i === done ? 'aria-current="step"' : ''}>${i < done ? '✓' : i + 1}</button>`
+    ).join('');
     const stateLine =
       st.state === 'done'
         ? 'The Petrel is whole. She waits on the platform for her launch.'
@@ -176,9 +184,10 @@ export class PetrelPanel {
     const html = `
         <header class="pw-head">
           <div>
-            <h2>Petrel works <span class="pw-code">${esc(this.deps.code())}</span></h2>
-            <span class="pw-sub">Storage supplies the works. Deliver missing materials from your bag here.</span>
+            <h2>Petrel Works <span class="pw-code">${esc(this.deps.code())}</span></h2>
+            <span class="pw-sub">Use storage or deliver parts from your bag.</span>
           </div>
+          <nav class="stage-rail" aria-label="Assembly stages">${stages}</nav>
           <div class="pw-ship"><span>${pct}%</span> of the ship</div>
           <button type="button" class="pw-close" data-pw="close" aria-label="Close">✕</button>
         </header>

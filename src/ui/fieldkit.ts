@@ -1,3 +1,4 @@
+import { fillBagIcon } from './hud';
 import { isKey } from '../controls/bindings';
 import { DiscardAsk, showKg } from '../game/bag';
 import { SPECIES, SPECIES_ORDER } from '../game/creatures';
@@ -271,6 +272,9 @@ export class FieldKit {
         <button type="button" data-act="map" ${this.deps.canMap() ? '' : 'hidden'}>Zone map</button>
       </footer>
     </div>`;
+    if (this.tab === 'bag') {
+      this.el.querySelectorAll<HTMLElement>('.bag-art').forEach(icon => fillBagIcon(icon, icon.dataset.material as MaterialId));
+    }
     // The live portrait canvas survives redraws: put it back in its frame.
     this.el.querySelector('.fk-portrait .fk-rig-box')?.appendChild(this.portrait.canvas);
     this.lightUp();
@@ -278,9 +282,10 @@ export class FieldKit {
 
   private card(sl: Slot): string {
     const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const cls = `fk-slot${sl.have ? (sl.dim ? ' dim' : '') : ' unknown'}`;
+    if (!sl.have) return '';
+    const cls = sl.dim ? 'fk-slot dim' : 'fk-slot';
     const inner = `<div class="fk-icon">${emblemSvg(sl.icon)}</div>
-      <div class="fk-text"><b>${sl.have ? esc(sl.name) : '???'}${sl.have && sl.code ? ` <span class="fk-code">${esc(sl.code)}</span>` : ''}</b><small>${sl.have ? esc(sl.line) : 'Not found yet'}</small></div>`;
+      <div class="fk-text"><b>${esc(sl.name)}${sl.code ? ` <span class="fk-code">${esc(sl.code)}</span>` : ''}</b><small>${esc(sl.line)}</small></div>`;
     // Phase 17a: cards for something Kestrel wears are buttons (hover, tap or pad) that light it on the portrait.
     if (sl.part) return `<button type="button" class="${cls}" data-part="${sl.part}" data-id="${sl.part}" aria-pressed="false">${inner}</button>`;
     return `<div class="${cls}">${inner}</div>`;
@@ -301,6 +306,7 @@ export class FieldKit {
         ? `<button type="button" class="fk-yes" data-act="bag-yes">Discard for good</button>`
         : `<button type="button" data-act="bag-${all ? 'all' : 'one'}" data-id="${k}">${ask ? 'Keep' : label}</button>`;
       return `<li class="fk-cargo${ask ? ' asking' : ''}">
+        <span class="bag-art" data-material="${k}" aria-hidden="true"></span>
         <div class="fk-text"><b>${m.name} <span>×${n}</span></b><small>${ask ? `Discard ${what}? It is gone for good. Frees ${showKg((ask.all ? n : 1) * m.kg)} kg.` : `${m.kg} kg each · ${showKg(n * m.kg)} kg`}</small></div>
         <div class="fk-drop">${button(false, 'Discard 1')}${button(true, `Discard all ${n}`)}</div>
       </li>`;

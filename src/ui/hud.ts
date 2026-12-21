@@ -125,6 +125,21 @@ export const MATERIAL_ICONS: Record<MaterialId, string> = {
     '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="17" rx="9" ry="4" fill="#4a5a34"/><circle cx="7" cy="14" r="3" fill="#8aa84a"/><circle cx="12" cy="12.5" r="3.6" fill="#a8c860"/><circle cx="17" cy="14" r="3" fill="#8aa84a"/><circle cx="9" cy="12" r="1" fill="#f0f8b0"/><circle cx="14" cy="11" r="1.1" fill="#f0f8b0"/><circle cx="17.5" cy="13" r=".8" fill="#f0f8b0"/></svg>',
 };
 
+// Reuse the keyed HUD art in the bag without decoding or keying a second set.
+const paintedMaterials = new Map<MaterialId, HTMLCanvasElement>();
+export function fillBagIcon(holder: HTMLElement, id: MaterialId): void {
+  const art = paintedMaterials.get(id);
+  if (!art?.classList.contains('ready')) {
+    holder.innerHTML = MATERIAL_ICONS[id];
+    return;
+  }
+  const copy = document.createElement('canvas');
+  copy.width = art.width;
+  copy.height = art.height;
+  copy.getContext('2d')?.drawImage(art, 0, 0);
+  holder.appendChild(copy);
+}
+
 /** The submersible line in the log (milestone 6). */
 function subNote(save: SaveData): string {
   const s = save.sub;
@@ -178,11 +193,18 @@ export class Hud {
         iconCanvas.width = 44;
         iconCanvas.height = 44;
         el.insertBefore(iconCanvas, el.firstChild);
+        paintedMaterials.set(id, iconCanvas);
         paintHudIcon(artUrl, iconCanvas);
       }
       this.chips.appendChild(el);
       this.chipEls.set(id, { el, count: el.querySelector('span')!, stored: el.querySelector('small')! });
     }
+    this.logPanel.addEventListener('click', e => {
+      const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-page]');
+      if (!button) return;
+      if (button.dataset.page === 'close') this.logBtn.click();
+      else this.logPanel.querySelector('#journal-' + button.dataset.page)?.scrollIntoView({ block: 'start' });
+    });
     this.logBtn.addEventListener('click', () => {
       const open = this.logPanel.hidden;
       this.logPanel.hidden = !open;
@@ -403,14 +425,22 @@ export class Hud {
         ].join(' · ')
       : 'Nothing built yet. Swim to the Kestrel buoy and tap Build.';
     this.logPanel.innerHTML = `
-      <h2>Scanner log</h2>
+      <div class="journal-index">
+        <button type="button" data-page="notes">Log</button>
+        <button type="button" data-page="materials">Cargo</button>
+        <button type="button" data-page="base">Base</button>
+        <button type="button" data-page="gear">Gear</button>
+        <button type="button" data-page="life">Life</button>
+        <button type="button" data-page="close" aria-label="Close scanner log">✕</button>
+      </div>
+      <h2 id="journal-notes">Scanner log</h2>
       <p class="note">Swim near plants and places to log them automatically. Hold Scan when brackets appear.</p>
       ${discoveries.length ? `<h3>Field notes</h3><ul class="note">${discoveries.map(note => `<li>${note}</li>`).join('')}</ul>` : ''}
       <ul class="log">${rows}</ul>
-      <h2>Materials</h2>
+      <h2 id="journal-materials">Materials</h2>
       <p class="note">Dive bag: ${kg.toFixed(1)} kg of ${lim.max} kg. Past ${lim.rated} kg you swim and climb slower, sink when still and use more air. Unload at a storage pod.</p>
       <ul class="log">${mats}</ul>
-      <h2>Outpost Kestrel</h2>
+      <h2 id="journal-base">Outpost Kestrel</h2>
       <p class="note">${base}</p>
       <p class="note">${
         save.drone === 'active'
@@ -418,7 +448,7 @@ export class Hud {
           : 'Build drone: missing. It was lost near the survey sled wreck in the sand channel.'
       }</p>
       <p class="note">${subNote(save)}</p>
-      <h2>Gear and blueprints</h2>
+      <h2 id="journal-gear">Gear and blueprints</h2>
       ${research.length ? `<p class="note">Ready to decode at the Lab · ${research.map(item => item.name).join(' · ')}</p>` : ''}
       <p class="note">${
         save.gear.includes('light')
@@ -432,7 +462,7 @@ export class Hud {
       <p class="note">${save.boomOpen ? 'Survey boom gate: open. The sub can cross into the kelp forest.' : 'Survey boom gate: closed. Its winch is on the kelp forest side.'}</p>
       ${this.cavesNotes(save)}
       ${this.trenchNotes(save)}
-      <h2>Creatures</h2>
+      <h2 id="journal-life">Creatures</h2>
       ${this.creatureNotes(save)}
       <p class="note">Air tank upgrades found: ${save.tanks.length} / ${TOTAL_AIR_TANKS} · Dive time ${maxOxygen(save)} s</p>
       <p class="note">Echo whorls found: ${save.whorls.length}${
