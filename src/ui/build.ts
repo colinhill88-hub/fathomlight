@@ -1698,7 +1698,7 @@ export class BuildMode {
     panel.setAttribute('aria-label', 'Sorting Pod routes');
     panel.innerHTML = `
       <header><strong>Sorting Pod</strong><button type="button">Done</button></header>
-      <p>All storage pods share these rules. Reserves stay available for hand use.</p>
+      <p>Reserves stop outgoing storage belts. You and Petrel Works can still use that stock.</p>
       <nav></nav>
       <label>Send first to<select></select></label>
       <div class="reserve">Keep in storage <button aria-label="Decrease reserve">−</button><output></output><button aria-label="Increase reserve">+</button></div>
@@ -1806,7 +1806,7 @@ export class BuildMode {
       const md = machineData(save, p.id);
       const state = factory.pressState.get(p.id);
       const rate = PRESS_RATE * m * layout.powerRate(p.id);
-      out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${pressStatus(state)}</span>`);
+      out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${pressStatus(state, save, p.id)}</span>`);
       out.push(
         `<span class="rate">${pieceCode(layout, p)} · 2 scrap + 1 copper → 1 plating · up to ${fmt(rate)}/min${whorlNote} · hopper ${md.scrap ?? 0}/${PRESS_SCRAP_CAP} scrap, ${
           md.copper ?? 0

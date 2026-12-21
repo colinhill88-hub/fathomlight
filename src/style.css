@@ -7109,6 +7109,7 @@ body.coldtank-open #hint { display: none !important; }
   gap: 12px;
   flex-wrap: wrap;
 }
+/* Avoid backdrop blur over the live aquarium, especially on the first frame. */
 .sanct-title-card {
   pointer-events: auto;
   padding: 10px 16px;
@@ -7116,7 +7117,6 @@ body.coldtank-open #hint { display: none !important; }
   background: rgba(9, 24, 29, 0.78);
   border: 1.5px solid rgba(212, 178, 102, 0.55);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
-  backdrop-filter: blur(8px);
 }
 .sanct-eyebrow {
   font-size: 11px;
@@ -7153,7 +7153,6 @@ body.coldtank-open #hint { display: none !important; }
   color: #f4ebd2;
   font: 600 13px/1 inherit;
   cursor: pointer;
-  backdrop-filter: blur(8px);
   transition: transform 0.12s, background 0.15s, border-color 0.15s;
 }
 .sanct-btn:hover {
@@ -7175,7 +7174,6 @@ body.coldtank-open #hint { display: none !important; }
   background: rgba(9, 24, 29, 0.86);
   border: 1.5px solid rgba(255, 218, 132, 0.55);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(8px);
 }
 .sanct-insp-head {
   display: flex;
@@ -7256,7 +7254,6 @@ body.coldtank-open #hint { display: none !important; }
   border-radius: 14px;
   background: rgba(9, 24, 29, 0.86);
   border: 1.5px solid rgba(212, 178, 102, 0.5);
-  backdrop-filter: blur(8px);
 }
 .sanct-tray-empty {
   font-size: 12.5px;
@@ -7297,7 +7294,6 @@ body.coldtank-open #hint { display: none !important; }
   background: rgba(9, 24, 29, 0.84);
   border: 1.5px solid rgba(212, 178, 102, 0.55);
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(8px);
 }
 .sanct-tool {
   padding: 7px 13px;
@@ -9280,8 +9276,8 @@ body.touch #btn-sing:not([hidden]) {
 body.touch *,
 body.touch *::before,
 body.touch *::after {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 /* ---- Touch: one row for the pill buttons that come and go (no overlaps; Dec 2, 2026) ---- */
 #touch-stack {

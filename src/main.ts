@@ -310,7 +310,7 @@ import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite }
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
 import { RatesPanel } from './ui/rates';
-import { Factory, FARM_TRAY, bedsOf, machineData, PLATE_RECIPE, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
+import { Factory, FARM_TRAY, bedsOf, machineData, spareCopper, PLATE_RECIPE, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
@@ -3125,7 +3125,7 @@ async function boot(): Promise<void> {
           setTimeout(
             () =>
               hud.toast(
-                'Start breeding early: a happy grown pair in a tank lays an egg about every 18 minutes, and babies raised here can show glow patterns the wild never does. The Signal array will want those later.',
+                'Try Pair & breed with two happy adults of one species. Different glow patterns shorten the wait from 18 to 12 minutes. The Signal array needs patterns bred at home.',
                 'big',
               ),
             2600,
@@ -5013,10 +5013,10 @@ async function boot(): Promise<void> {
           grant(notable('fragment', 'Signal found', 'Pattern spool', 'A Signal array could read it.', 'choir'));
           hud.toast(text, 'big');
           // Streamlining (Colin, Nov 30, 2026): the deepest spools need patterns bred at the base, and a
-          // round of breeding takes over half an hour. Say so with the first spool, not when the array asks.
+          // round of breeding includes hatching and growth. Say so with the first spool, not when the array asks.
           if (!save.tips.includes('breed-early') && bredWords(save) < 2) {
             save.tips.push('breed-early');
-            setTimeout(() => hud.toast('The deepest spools only answer to glow patterns your base has bred itself, and a round of breeding takes over half an hour. Start now: pick a pair with Pair & breed in the Grand Sanctuary tank.', 'big'), 4200);
+            setTimeout(() => hud.toast('The deepest spools need homebred patterns. Pick two grown creatures of the same species with different patterns in Pair & breed. Give their young time to grow.', 'big'), 4200);
           }
         },
       });
@@ -6401,6 +6401,19 @@ async function boot(): Promise<void> {
     },
     deposit: (id) => depositJar(id),
     trayCount: (id) => rackPlates(id) || MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(id)]?.out?.[k] ?? 0), 0),
+    takeCopper: (id) => {
+      const m = save.machines[id];
+      let n = 0;
+      while (spareCopper(m) && bagHasRoom(save, 'copper')) {
+        m.copper!--;
+        save.bag.copper++;
+        n++;
+      }
+      if (!n) return void hud.toast(spareCopper(m) ? 'Dive bag full' : 'Copper already routed');
+      hud.toast('Recovered ' + n + ' spare copper', 'item');
+      hud.refreshInventory();
+      persist();
+    },
     takeTray: (id) => takeTray(id),
     lines: () => save.lines,
     flow: (id) => factory.flows.get(id) ?? null,

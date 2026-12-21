@@ -271,7 +271,7 @@ export async function runPetrelChecks(server) {
     assert.equal(C.BREED_SECONDS, 1080);
     assert.equal(C.GROW_SECONDS, 720);
     assert.equal(C.HATCH_SECONDS, 90);
-    assert.ok((C.BREED_SECONDS + C.HATCH_SECONDS + C.GROW_SECONDS) / 60 > 30, 'over half an hour from lay to grown, as the first-spool toast says');
+    assert.equal((C.COURT_SECONDS + C.HATCH_SECONDS + C.GROW_SECONDS) / 60, 25.5);
   }
   // P13e: the first-trip fuel line reads the real amounts, and follows the still.
   {
@@ -302,12 +302,14 @@ export async function runPetrelChecks(server) {
   {
     const s = state.freshSave(0, 0);
     s.sanctum.contact = true;
+    s.glowfinMisses = 2;
     s.petrel = { done: 2, parts: 4, progress: 0.5 };
     const raw = JSON.parse(JSON.stringify(s));
     const store = new Map();
     globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     store.set('fathomlight.save.v1', JSON.stringify(raw));
     const loaded = state.loadSave(0, 0).data;
+    assert.equal(loaded.glowfinMisses, 2);
     assert.deepEqual(loaded.petrel, { done: 2, parts: 4, progress: 0.5 }, 'The ship survives a save and load');
     assert.ok(loaded.blueprints.includes('works') && loaded.scans.includes('farmoon'), 'Contact saves get the works and the memory');
     delete raw.petrel;

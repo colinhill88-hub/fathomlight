@@ -3,7 +3,7 @@ import { BaseLayout, isDone, isTankKind, Placed } from './base';
 import { petrelYield } from './petrel';
 import { CreatureData, JarData, MaterialId, MATERIAL_ORDER, MATERIALS, PlantId, SaveData, SpeciesId, TankData } from './state';
 import { EAT_BELOW, MASH_FED, NURSERY_TROUGH, TRAY_CAP, trayCount, whorlMult } from './factory';
-import { ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildForms, wildTraits, type Traits } from './traits';
+import { CARE_MAX, ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildForms, wildTraits, type Traits } from './traits';
 
 /**
  * Creature care (milestone 4). No drawing here, just the rules.
@@ -799,13 +799,28 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
 }
 
 // ---- Milestone 9: breeding (Colin's choices) ----
-/**
- * A happy, grown pair of one species in a tank lays an egg about this often
- * (18 minutes of play: 1080 s; it was 6 and then 10 minutes, and was slowed again on Nov 25, 2026), while the base has a
- * powered Hatchery with room. Add a minute and a half to hatch and 12 minutes to grow: about 31 minutes from a lay to a grown
- * creature. A crowded tank breeds more slowly (`crowding`).
- */
+/** Base cycle for a happy pair. A chosen pair can court without a Hatchery. */
 export const BREED_SECONDS = 1080;
+export const COURT_SECONDS = 720;
+
+/** Deliberately pairing different patterns rewards hands-on breeding. */
+function courtSeconds(pair: [CreatureData, CreatureData] | null): number {
+  return pair && traitsOf(pair[0]).pattern !== traitsOf(pair[1]).pattern ? COURT_SECONDS : BREED_SECONDS;
+}
+
+export function complementaryGlowfins(a: CreatureData, b: CreatureData): boolean {
+  if (a.species !== 'glowfin' || b.species !== 'glowfin') return false;
+  const left = traitsOf(a).pattern, right = traitsOf(b).pattern;
+  return (left === 0 && right === 1) || (left === 1 && right === 0);
+}
+
+/** Use the same tank bonuses for the planner and the actual egg. */
+export function eggPower(save: SaveData, a: CreatureData, b: CreatureData): number {
+  const care = carePower(save, a, b);
+  if (a.tank < 0 || a.tank !== b.tank) return care;
+  const tonic = (tankDataFor(save, a.tank).tonicUntil ?? 0) > save.playSeconds;
+  return Math.min(CARE_MAX, care + (tonic ? 0.45 : 0) + tankHarmony(save, a.tank).rareBonus);
+}
 /** Eggs (and young waiting for a home) one Creature room holds. */
 export const HATCH_CAP = 4;
 
@@ -882,6 +897,9 @@ export function breedNote(save: SaveData, layout: BaseLayout, c: CreatureData): 
   const chosen = chosenPair(save, c.tank, c.species);
   const pairs = hatcheries(layout).length ? pairsIn(save, c.tank, c.species) : 0;
   if (!pairs && !chosen) return { text: `No courting pair: choose one with Pair & Breed in the tank`, good: false };
+  if (chosen && !pairs && !chosen.every(parent => isHappy(save, parent))) {
+    return { text: 'Courting paused until both parents are happy', good: false };
+  }
   const min = breedMinutes(save, c.tank, c.species, hatcheries(layout).length > 0);
   const mine = chosen?.some((x) => x.id === c.id);
   return { text: `${mine ? 'Courting' : 'A breeding pair here'}: next egg in about ${min} min`, good: true };
@@ -890,7 +908,7 @@ export function breedNote(save: SaveData, layout: BaseLayout, c: CreatureData): 
 /**
  * Pair & Breed (Colin, Nov 25, 2026; made to take the breeding time, Nov 29): two grown creatures
  * of the same species are chosen as a courting pair. They don't lay at once: the tank's breeding
- * timer for that species runs as usual (BREED_SECONDS for one pair), and when it is due the egg
+ * timer keeps its progress, and when it is due the egg
  * comes from the chosen pair. A chosen pair also lets a tank breed without a Creature room.
  */
 export function breedPairInTank(
@@ -922,21 +940,15 @@ export function chosenPair(save: SaveData, tankId: number, sp: SpeciesId): [Crea
   return a && b ? [a, b] : null;
 }
 
-/** How many pairs drive a species' breeding timer in a tank (0: it isn't running). */
-function breedingPairs(save: SaveData, tankId: number, sp: SpeciesId, hatchery: boolean): number {
-  const pairs = hatchery ? pairsIn(save, tankId, sp) : 0;
-  const chosen = chosenPair(save, tankId, sp);
-  const chosenReady = chosen && isHappy(save, chosen[0]) && isHappy(save, chosen[1]) ? 1 : 0;
-  return Math.max(pairs, chosenReady);
-}
-
 /** Minutes until the next egg of a species in a tank, from its chosen pair (or its happy pairs). */
 export function breedMinutes(save: SaveData, tankId: number, sp: SpeciesId, hatchery = false): number {
   const td = tankDataFor(save, tankId);
-  const pairs = Math.max(1, breedingPairs(save, tankId, sp, hatchery));
+  const pairs = hatchery ? Math.max(1, pairsIn(save, tankId, sp)) : 1;
+  const chosen = chosenPair(save, tankId, sp);
+  const ready = chosen && isHappy(save, chosen[0]) && isHappy(save, chosen[1]) ? chosen : null;
   const tonic = (td.tonicUntil ?? 0) > save.playSeconds ? 1.5 : 1;
   const prog = td.breed?.[sp] ?? 0;
-  return Math.max(1, Math.ceil(((1 - prog) * BREED_SECONDS) / pairs / tonic / 60));
+  return Math.max(1, Math.ceil(((1 - prog) * courtSeconds(ready)) / pairs / tonic / 60));
 }
 
 /** Gently warm a nesting egg in the Sanctuary Tank (+26% hatch progress per tap; hatches when full!). */
@@ -996,37 +1008,41 @@ function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEv
     for (const sp of SPECIES_ORDER) {
       const chosen = chosenPair(save, t.id, sp);
       if (!chosen && td.pairs?.[sp]) delete td.pairs[sp];
-      const b = breeders(save, t.id, sp);
       // Happy pairs breed on their own with a Creature room; a chosen pair courts with or without one.
-      const pairs = breedingPairs(save, t.id, sp, hatch.length > 0);
+      const ready = chosen && isHappy(save, chosen[0]) && isHappy(save, chosen[1]) ? chosen : null;
+      const pairs = Math.max(ready ? 1 : 0, hatch.length ? pairsIn(save, t.id, sp) : 0);
       if (!pairs) {
-        if (td.breed?.[sp]) delete td.breed[sp];
+        // A chosen pair can resume after a meal without losing courtship.
+        if (!chosen && td.breed?.[sp]) delete td.breed[sp];
         continue;
       }
       td.breed ??= {};
       const tonic = (td.tonicUntil ?? 0) > save.playSeconds;
-      const prog = Math.min(1, (td.breed[sp] ?? 0) + (pairs * dt * (tonic ? 1.5 : 1)) / BREED_SECONDS);
+      const prog = Math.min(1, (td.breed[sp] ?? 0) + (pairs * dt * (tonic ? 1.5 : 1)) / courtSeconds(ready));
       td.breed[sp] = prog;
       if (prog < 1) continue;
       td.breed[sp] = 0;
       // The chosen pair are the parents; otherwise two of the happy grown ones.
       let pa: CreatureData;
       let pb: CreatureData;
-      if (chosen) [pa, pb] = chosen;
+      if (ready) [pa, pb] = ready;
       else {
+        const b = breeders(save, t.id, sp);
         const i = Math.floor(Math.random() * b.length);
         let j = Math.floor(Math.random() * (b.length - 1));
         if (j >= i) j++;
         pa = b[i];
         pb = b[j];
       }
-      const harm = tankHarmony(save, t.id);
-      const power = Math.min(1, carePower(save, pa, pb) + (tonic ? 0.45 : 0) + harm.rareBonus);
+      const power = eggPower(save, pa, pb);
+      const eligible = complementaryGlowfins(pa, pb);
       const contact = !!save.sanctum?.contact;
       const eggTraits = inherit(ensureTraits(pa), ensureTraits(pb), Math.random, power, {
         contact,
         pity: contact ? (save.choirDry ?? 0) : 0,
+        newPattern: eligible && (save.glowfinMisses ?? 0) >= 2,
       });
+      if (eligible) save.glowfinMisses = eggTraits.pattern === 2 ? 0 : (save.glowfinMisses ?? 0) + 1;
       if (contact) {
         save.choirDry = eggTraits.choir ? 0 : (save.choirDry ?? 0) + 1;
       }

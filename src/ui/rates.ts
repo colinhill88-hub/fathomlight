@@ -281,7 +281,7 @@ export class RatesPanel {
       const m = machineData(save, p.id);
       const st = factory.pressState.get(p.id);
       const ok = st === 'running' || st === 'full';
-      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${pressStatus(st)}</span><small>${fmt(PRESS_RATE * mult)} plating/min max${w} · ${m.scrap}/${PRESS_SCRAP_CAP} scrap, ${m.copper}/${PRESS_COPPER_CAP} copper · rack ${m.plate}/${PRESS_PLATE_CAP}</small></li>`;
+      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${pressStatus(st, save, p.id)}</span><small>${fmt(PRESS_RATE * mult)} plating/min max${w} · ${m.scrap}/${PRESS_SCRAP_CAP} scrap, ${m.copper}/${PRESS_COPPER_CAP} copper · rack ${m.plate}/${PRESS_PLATE_CAP}</small></li>`;
     }
     if (isTankKind(p.kind)) {
       const cs = creaturesIn(save, p.id);

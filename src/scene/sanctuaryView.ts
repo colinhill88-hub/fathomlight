@@ -12,6 +12,8 @@ import { getPropArt } from '../art/propArt';
 import type { BaseLayout } from '../game/base';
 import {
   breedMinutes,
+  complementaryGlowfins,
+  isHappy,
   breedPairInTank,
   chosenPair,
   comfortTarget,
@@ -1505,7 +1507,7 @@ export class SanctuaryView {
     } else if (this.tool === 'breed') {
       hint.textContent = this.breedFirstId !== null
         ? 'Now pick its partner'
-        : 'Pick two grown creatures of one species to court';
+        : 'Same species, different patterns for faster eggs';
       this.renderBreedTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'jar') {
@@ -1546,7 +1548,11 @@ export class SanctuaryView {
     const rows = SPECIES_ORDER.map((sp) => {
       const pair = chosenPair(this.save!, this.activeTankId!, sp);
       if (!pair) return '';
-      return `<span class="sanct-lure-stat">${icon('breed')} <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: egg in about ${breedMinutes(this.save!, this.activeTankId!, sp, hatch)} min</span>`;
+      if (!pair.every(parent => isHappy(this.save!, parent))) {
+        return '<span class="sanct-lure-stat">Courting paused · check both parents’ food and comfort</span>';
+      }
+      const hint = complementaryGlowfins(...pair) && (this.save!.glowfinMisses ?? 0) >= 2 ? ' · third pattern next' : '';
+      return `<span class="sanct-lure-stat">${icon('breed')} <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: egg in about ${breedMinutes(this.save!, this.activeTankId!, sp, hatch)} min${hint}</span>`;
     }).filter(Boolean);
     this.trayEl.innerHTML = rows.length ? rows.join('') : '<div class="sanct-tray-empty">No courting pairs yet.</div>';
   }

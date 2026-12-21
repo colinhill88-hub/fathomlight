@@ -389,6 +389,38 @@ export async function runCreatureCareChecks(server) {
     assert.equal(save.tankData[2].pairs?.glowfin, undefined);
   }
 
+  // P22: a chosen pair keeps progress during a missed meal and can earn
+  // the navigation pattern without a Hatchery or a lucky roll.
+  {
+    const { save, layout } = base();
+    layout.powered.delete(3);
+    const [a, b] = [0, 1].map(pattern => care.newCreature(save, 'glowfin', 'grown', 2, { colour: 1, pattern, gen: 1 }));
+    for (const c of [a, b]) Object.assign(c, { fed: 1, comfort: 1, bond: 1 });
+    assert.equal(care.breedPairInTank(save, 2, a.id, b.id).minutes, 12);
+    assert.equal(care.eggPower(save, a, b), 2);
+    const td = save.tankData[2];
+    care.tickCare(save, layout, 30);
+    assert.equal(td.breed.glowfin, 30 / care.COURT_SECONDS);
+    a.fed = 0.35; // hungry, above the sickness threshold
+    care.tickCare(save, layout, 1);
+    assert.equal(td.breed.glowfin, 30 / care.COURT_SECONDS);
+    a.fed = 1;
+    td.tonicUntil = save.playSeconds + 500;
+    assert.equal(care.breedMinutes(save, 2, 'glowfin'), 8);
+    const original = Math.random;
+    try {
+      Math.random = () => 0.99;
+      for (const misses of [1, 2, 0]) {
+        td.breed.glowfin = 0.9999;
+        care.tickCare(save, layout, 1);
+        assert.equal(save.glowfinMisses, misses);
+      }
+    } finally { Math.random = original; }
+    assert.equal(save.creatures.at(-1).traits.pattern, 2);
+    assert.deepEqual(traits.eggOdds(a.traits, b.traits, 2, { newPattern: true }).pattern, [0, 0, 1]);
+    assert.equal(care.complementaryGlowfins(a, a), false);
+  }
+
   // ---- Rare eggs go into the tank (Dec 2, 2026): not a Creature room the player may not have ----
   {
     const sv = state.freshSave(0, 0);
