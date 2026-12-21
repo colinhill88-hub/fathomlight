@@ -109,7 +109,7 @@ try {
   assert.equal(firstDiveCue(dive, 0), null, 'first successful feed ends guidance');
 
   const save = state.freshSave(0, 0);
-  assert.match(discovery.creatureSiteHint(save, 'snail'), /Scan it/);
+  assert.match(discovery.creatureSiteHint(save, 'snail'), /Swim closer/);
   save.scans.push('chimney');
   assert.match(discovery.creatureSiteHint(save, 'snail'), /feeding trails/);
   save.tips.push('site:snail:seen', 'site:snail:return');

@@ -10,6 +10,7 @@ import { CinderRig, LanternShrimpRig, PuffcapRig, ShoreRig, TinkerRig, type Stro
 import { batchAll } from './animkit';
 import { ChimeHorseRig, EEL_LOOKS, HORSE_LOOKS, KilnEelRig } from './deepCreatureRigs';
 import { Creature3D, type CreatureModel } from './creature3d';
+import { mobileProfile } from '../presets';
 import { wildlife3dPool } from './wildlife3dPool';
 import { destroyTree } from '../scene/destroyTree';
 
@@ -267,7 +268,9 @@ export class Critter {
     // then return to the shared baked sheet and release their atlas slot. Puffcaps are radially
     // symmetric domes and stay on the baked sheet at full round width at all times.
     const turningLive = this.species !== 'puffcap' && Math.abs(this.faceAnim) < 0.82;
-    const res = wildlife3dPool.sample(this.species, this.look, clip, cfg, LOOK3D[this.species][this.look], this.c3Phase);
+    // The meadow adult outgrows the 160px sheet. Let the live atlas scale with desktop zoom.
+    const largeRay = !mobileProfile && this.species === 'ray' && this.stage === 'grown' && (pose.size ?? 1) >= 2;
+    const res = largeRay ? 'full' : wildlife3dPool.sample(this.species, this.look, clip, cfg, LOOK3D[this.species][this.look], this.c3Phase);
 
     if (turningLive || res === 'full') {
       if (!this.c3) {

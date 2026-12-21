@@ -1,9 +1,7 @@
 import { Graphics } from 'pixi.js';
 
 /**
- * The hand scanner. Swim near something you have not recorded yet and a
- * bracket appears around it; hold Scan for a moment and it goes into the
- * scanner log. In later milestones the Lab turns scans into blueprints.
+ * Log scenery in passing. Only deliberate scans compete for the bracket.
  *
  * The scanner's light is warm amber on purpose: cyan, violet and magenta
  * are kept for the Choir (DESIGN.md, Art direction).
@@ -436,6 +434,16 @@ export const SCAN_ENTRIES: ScanEntry[] = [
   },
 ];
 
+// Background discoveries share the same IDs as older hand scans and Lab recipes.
+const automatic = new Set(SCAN_ENTRIES
+  .filter(e => e.category === 'Plant' || e.category === 'Place')
+  .map(e => e.id));
+for (const id of ['silverbar', 'anemone', 'buoy', 'anchor', 'sled', 'drone', 'beacon']) automatic.add(id);
+
+export function logsInPassing(id: string): boolean {
+  return automatic.has(id);
+}
+
 export interface ScanCandidate {
   id: string;
   points: () => { x: number; y: number }[];
@@ -447,6 +455,8 @@ const SCAN_TIME = 1.4;
 export class Scanner {
   /** Drawn in world space on top of the scene: bracket, beam and progress ring. */
   readonly overlay = new Graphics();
+  /** Nearby entries recorded on this update, reused between frames. */
+  readonly discoveries: string[] = [];
   target: { id: string; x: number; y: number } | null = null;
   progress = 0;
   private pulse = 0;
@@ -477,28 +487,30 @@ export class Scanner {
     // Keep a locked target while the button is held, otherwise pick the nearest new thing.
     let best: { id: string; x: number; y: number } | null = null;
     let bestD = RANGE;
-    // The companion drone follows close behind, so it would always be nearest: it is only taken when nothing else is in range (P13k).
-    let spare: { id: string; x: number; y: number } | null = null;
-    let spareD = RANGE;
+    this.discoveries.length = 0;
     if (enabled) {
       for (const c of this.candidates) {
         if (done.has(c.id)) continue;
-        const last = c.id === 'drone';
+        if (logsInPassing(c.id)) {
+          for (const p of c.points()) {
+            if ((p.x - dx) ** 2 + (p.y - dy) ** 2 < RANGE * RANGE) {
+              this.discoveries.push(c.id);
+              break;
+            }
+          }
+          continue;
+        }
         for (const p of c.points()) {
           // A target already being scanned is "stickier", so it is not lost to a closer one.
           const sticky = held && this.target?.id === c.id ? 1.25 : 1;
           const d = Math.hypot(p.x - dx, p.y - dy) / sticky;
-          if (last ? d < spareD : d < bestD) {
-            if (last) spareD = d;
-            else bestD = d;
-            const hit = { id: c.id, x: p.x, y: p.y };
-            if (last) spare = hit;
-            else best = hit;
+          if (d < bestD) {
+            bestD = d;
+            best = { id: c.id, x: p.x, y: p.y };
           }
         }
       }
     }
-    best = best ?? spare;
     if (best && this.target && best.id !== this.target.id) this.progress = 0;
     this.target = best;
 

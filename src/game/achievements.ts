@@ -27,7 +27,7 @@ const ended = (save: SaveData) => !!save.europa?.finale?.answered;
 
 export const ACHIEVEMENTS: Achievement[] = [
   // The story.
-  { id: 'first-scan', name: 'Field notes', line: 'Scan something new.', test: (s) => s.scans.length > 0 },
+  { id: 'first-scan', name: 'Field notes', line: 'Record your first discovery.', test: (s) => s.scans.length > 0 },
   { id: 'home', name: 'A home below', line: 'Finish the dome habitat.', test: (s) => s.pieces.some((p) => p.kind === 'dome' && isDone(p)) },
   { id: 'light', name: 'Into the dark', line: 'Build the dive light.', test: (s) => s.gear.includes('light') },
   { id: 'keeper', name: 'Keeper', line: 'Keep a creature in a tank.', test: (s) => s.creatures.some((c) => c.tank >= 0) },

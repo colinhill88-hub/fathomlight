@@ -4,7 +4,7 @@ import { MATERIAL_ORDER, MaterialId, SaveData } from '../game/state';
 import { isRestoration, buildableNow, decodableNow, FINDS, GEAR, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, labList, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, queueAllGear, queueAllResearch, RESEARCH, researchBlocker, shopList, startQueuedGear, startResearch } from '../game/gear';
 import { payCost } from '../game/creatures';
 import { haveFor, missingText } from '../game/sub';
-import { entry } from '../game/scanner';
+import { entry, logsInPassing } from '../game/scanner';
 import { MATERIAL_ICONS } from './hud';
 
 /**
@@ -258,8 +258,12 @@ export class StationMode {
           const qi = save.labQueue?.indexOf(id) ?? -1;
           if (qi >= 0) return `<div class="mod"><div><b>${r.name}</b><small>In the queue (${qi + 1} of ${save.labQueue!.length}).</small><div class="costs"><span class="cost">${r.seconds} s</span></div></div></div>`;
           const why = researchBlocker(save, r);
-          const missingScans = r.scans.filter(scan => !save.scans.includes(scan)).map(scan => entry(scan)?.name ?? scan);
-          const instructions = missingScans.length ? `Still need to scan ${missingScans.join(', ')}.` : why ?? r.text;
+          const missing = r.scans.filter(id => !save.scans.includes(id));
+          const names = (ids: string[]) => ids.map(id => entry(id)?.name ?? id).join(', ');
+          const nearby = names(missing.filter(logsInPassing));
+          const manual = names(missing.filter(id => !logsInPassing(id)));
+          const instructions = [nearby && 'Swim near ' + nearby + '.', manual && 'Scan ' + manual + '.']
+            .filter(Boolean).join(' ') || (why ?? r.text);
           const busy = !!j;
           return `<div class="mod"><div><b>${r.name}</b><small>${instructions}</small><div class="costs"><span class="cost">${r.seconds} s</span></div></div>
             <button type="button" class="act" data-act="research" data-id="${id}" ${why || busy || !powered ? 'disabled' : ''}>Decode</button></div>`;

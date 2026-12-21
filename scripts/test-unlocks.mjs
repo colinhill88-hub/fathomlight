@@ -15,6 +15,30 @@ export async function runUnlockChecks(server) {
     return l;
   };
 
+  // Earth field notes should never compete with a creature or require a return trip.
+  {
+    const { Scanner } = await load('/src/game/scanner.ts');
+    const point = (id, x) => ({ id, points: () => [{ x, y: 0 }, { x, y: 0 }] });
+    const scanner = new Scanner([point('bladder', 10), point('forest', 15), point('drone', 1),
+      point('gkelp', 20), point('ray', 90), point('grass', 300)]);
+    const s = fresh();
+    const tick = (enabled, held) => scanner.update(0.1, 0, 0, held, new Set(s.scans), 0, 0, enabled);
+    tick(false, false);
+    assert.deepEqual(scanner.discoveries, []);
+    tick(true, false);
+    assert.deepEqual(scanner.discoveries, ['bladder', 'forest', 'drone', 'gkelp']);
+    assert.equal(scanner.target?.id, 'ray');
+    s.scans.push(...scanner.discoveries);
+    assert.equal(gear.researchBlocker(s, gear.RESEARCH.sorter), null);
+    const results = Array.from({ length: 16 }, () => tick(true, true)).filter(Boolean);
+    assert.deepEqual(results, ['ray']);
+    assert.deepEqual(scanner.discoveries, []);
+    assert.ok(gear.researchBlocker(s, gear.RESEARCH.light));
+    s.finds.push('recorder');
+    assert.equal(gear.researchBlocker(s, gear.RESEARCH.light), null);
+    scanner.overlay.destroy();
+  }
+
   // ---- A new save is offered 17 blueprints, however much it has scanned ----
   {
     const s = fresh();
