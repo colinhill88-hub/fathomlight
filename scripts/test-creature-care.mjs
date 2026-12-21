@@ -132,10 +132,12 @@ export async function runCreatureCareChecks(server) {
   // ---- Capacity: upgrades, the display aquarium, the reserve, moving, care for all ----
   {
     const { save, layout } = base();
-    // Colin's unified Grand Sanctuary Tank (Nov 25, 2026): every tank has room for all your creatures,
-    // and the TX-1 / DR-1 size kits are gone.
-    assert.ok(care.tankCapacity(layout, 1, save) >= 999 && care.tankCapacity(layout, 2, save) >= 999, 'Room for every creature');
-    assert.match(care.upgradeTank(save, layout, 1), /unlimited room/, 'No size upgrades any more');
+    // P26b (Dec 21, 2026): limited room again. An older save that fitted a size kit keeps its extra room.
+    assert.equal(care.tankCapacity(layout, 1, save), 12, 'A tank holds twelve');
+    save.tankData[2].level = 1;
+    assert.equal(care.tankCapacity(layout, 2, save), 18, 'An extended tank keeps its room');
+    save.tankData[2].level = 0;
+    assert.match(care.upgradeTank(save, layout, 1), /no more upgrades/, 'No size upgrades any more');
     assert.ok(care.isDisplay(save, layout, 2), 'The Grand tank is the display aquarium');
     assert.equal(care.decorSlots(save, layout, 2), 8, 'The Grand tank has 8 decoration sockets');
     // The reserve: rest, no care, and back again.
@@ -151,11 +153,11 @@ export async function runCreatureCareChecks(server) {
     assert.equal(r.tank, 2);
     assert.ok(r.fed >= 0.75, 'It comes back fed');
     assert.equal(save.reserve.length, 0);
-    // A crowded tank still takes one more (no tank fills up now).
+    // A tank over its room keeps everyone, but takes no more; the reserve is the way out.
     for (let i = 0; i < 20; i++) care.newCreature(save, 'glowfin', 'young', 1);
-    assert.equal(care.moveCreature(save, layout, r.id, 1), null);
-    assert.equal(r.tank, 1);
-    assert.equal(care.moveCreature(save, layout, r.id, 2), null, 'And back to the Grand tank');
+    assert.equal(care.moveCreature(save, layout, r.id, 1), care.TANK_FULL);
+    assert.equal(r.tank, 2, 'Nothing moved');
+    assert.ok(care.creaturesIn(save, 1).length >= 20, 'Nobody is turned out');
     // The reserve opens with any tank now (it used to need the Creature room); with no tank, none.
     const bare = new BaseLayout([{ id: 1, kind: 'dome', gx: 0, gy: 0, rot: 0 }]);
     assert.ok(care.moveCreature(save, bare, r.id, 'reserve'), 'No tank, no reserve');
@@ -461,10 +463,55 @@ export async function runCreatureCareChecks(server) {
     const pfAfter = care.comfortTarget(save, layout, pf);
     assert.ok(pfAfter.notes.some((n) => n.good && /open swim lane/i.test(n.text)), 'Planting ribbon kelp satisfies open-water species');
 
-    // Open-cap display text never leaks "/999".
-    assert.equal(care.formatTankRoom(1, care.tankCapacity(layout, 2, save)), '1 here');
-    assert.equal(care.formatTankRoom(60, care.tankCapacity(layout, 2, save)), '60 here');
-    assert.equal(care.formatTankRoom(3, 12), '3/12');
+    assert.equal(care.formatTankRoom(3, care.tankCapacity(layout, 2, save)), '3/12');
+
+    // ---- P26b: one like or dislike per species, shown before it goes in ----
+    for (const id of care.SPECIES_ORDER) {
+      const sp = care.SPECIES[id];
+      assert.equal(sp.dislikes.length > 0, sp.company === 'peace', `${id} has one like or one dislike, not both`);
+      assert.match(care.companyText(id), /^(Likes|Dislikes) /);
+    }
+    const tank = (...kinds) => {
+      const s = state.freshSave(0, 0);
+      const l = new BaseLayout([{ id: 1, kind: 'gtank', gx: 0, gy: 0, rot: 0 }]);
+      l.powered.add(1);
+      s.tankData[1] = { water: 1, plant: null, sanctuaryPlants: ['coral', 'kelp', 'grass', 'bladder', 'lumen'] };
+      return { s, l, made: kinds.map((k) => care.newCreature(s, k, 'grown', 1)) };
+    };
+    for (const [hurt, by] of [['puffcap', 'crab'], ['horse', 'crab'], ['eel', 'puffcap']]) {
+      const { s, l, made } = tank(hurt, by);
+      const t = care.comfortTarget(s, l, made[0]).target;
+      assert.ok(t < care.COMFORT_HAPPY && t > care.SICK_BELOW, `${hurt} with ${by}: unhappy, not sick (${t})`);
+      const alone = tank(hurt);
+      assert.equal(care.comfortTarget(alone.s, alone.l, alone.made[0]).target, 1, `${hurt} by itself is content`);
+      assert.deepEqual(care.fitNote(alone.s, 1, by), { good: false, text: `${care.SPECIES[hurt].name}s dislike ${care.SPECIES[by].name.toLowerCase()}s, and one lives here` }, 'The newcomer is flagged before it goes in');
+      assert.equal(care.fitNote(tank(by).s, 1, hurt).good, false, 'and the other way round');
+      // The young one keeps clear of the clash by itself.
+      const y = { id: 900, species: hurt, tank: -1, stage: 'young', growth: 0, fed: 1, comfort: 0.5, sickness: 0, make: 0 };
+      const other = tank(by);
+      other.s.nursery.push(y);
+      assert.equal(care.settleYoung(other.s, other.l, y), 'reserve');
+      // An older save's tank-mates are used to each other: nothing turns unhappy, once per save.
+      assert.equal(care.settleOldMates(s), true);
+      assert.ok(care.comfortTarget(s, l, made[0]).target >= care.COMFORT_HAPPY);
+      assert.equal(care.settleOldMates(s), false);
+      assert.ok(!care.newCreature(s, hurt, 'grown', 1).easy, 'A newcomer is not');
+    }
+    // A tank far over its room is no less comfortable, and a full one holds its egg back.
+    {
+      const { s, l, made } = tank(...Array(40).fill('glowfin'));
+      assert.equal(care.comfortTarget(s, l, made[0]).target, 1);
+      for (const c of s.creatures) Object.assign(c, { fed: 1, comfort: 1 });
+      assert.equal(care.breedPairInTank(s, 1, made[0].id, made[1].id).ok, true);
+      s.tankData[1].breed.glowfin = 0.99999;
+      care.tickCare(s, l, 1);
+      assert.equal(s.creatures.length, 40, 'No egg while it is full');
+      assert.match(care.breedNote(s, l, made[0]).text, /No room for an egg/);
+      for (const c of s.creatures.slice(11)) care.moveCreature(s, l, c.id, 'reserve');
+      assert.equal(s.creatures.length, 11, 'Creatures can always leave');
+      care.tickCare(s, l, 1);
+      assert.equal(s.creatures.length, 12, 'The egg comes once there is room');
+    }
 
     // Crowded legacy tank (60 residents): preserves all residents, no cap, fast O(N) simulation.
     const crowded = state.freshSave(0, 0);

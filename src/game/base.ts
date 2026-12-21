@@ -267,7 +267,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   lab: {
     kind: 'lab',
     name: 'Lab',
-    job: 'Reads scans and data finds (like the sled recorder) and decodes them into blueprints. Tap Lab beside it.',
+    job: 'Reads scans and data finds (like the kelp cave logs) and decodes them into blueprints. Tap Lab beside it.',
     cost: { scrap: 3, quartz: 3, copper: 2 },
     buildTime: 26,
     shapes: [
@@ -285,7 +285,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   workshop: {
     kind: 'workshop',
     name: 'Workshop',
-    job: 'Builds gear from the blueprints the Lab decodes. Tap Workshop beside it.',
+    job: 'Builds gear from what your creatures teach and the Lab decodes. Tap Workshop beside it.',
     cost: { plate: 2, scrap: 3, copper: 2 },
     buildTime: 36,
     shapes: [{ w: 2, h: 1, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 1, cy: 0, dir: 'R' }] }],
@@ -294,7 +294,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   gtank: {
     kind: 'gtank',
     name: 'Sanctuary tank',
-    job: 'One grand 3×2 living aquarium for all your creatures, with full-screen feeding, aquascaping, and in-tank breeding (only one per base). Connect multiple auto feeders and filter pumps as your collection grows.',
+    job: 'One grand 3×2 living aquarium for up to 12 creatures, with full-screen feeding, aquascaping, and in-tank breeding (only one per base). Connect multiple auto feeders and filter pumps as your collection grows. Others rest in the reserve.',
     cost: { scrap: 3, quartz: 4, fibre: 2, copper: 2 },
     buildTime: 30,
     ports: { pipeIn: Infinity, beltOut: 2 },

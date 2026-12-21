@@ -7,15 +7,17 @@
 import { available, BaseLayout, isDone, isStoreKind, pieceCode, pieceCost, type PieceKind, type Placed } from './base';
 import { lineCost, lineRoute, newLineLane, PRESS_PLATE_CAP, PRESS_RATE, PLATE_RECIPE, whorlMult } from './factory';
 import { materialHint, toward, WHERE, type CueItem, type FindMaterial, type FirstDiveCue } from './firstdive';
+import { creatureName, handFeedWait, KNOWS_KESTREL, SPECIES } from './creatures';
 import { GEAR, hasGear, jobSecondsLeft, RESEARCH } from './gear';
+import { TRUST_GEAR } from './trustgear';
 import { MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
 
 export interface NextStepView {
   x: number;
   y: number;
   inside: boolean;
-  /** Where the survey sled, its recorder and the dark cave are (world x). */
-  recorderX: number;
+  /** Where the glowfins' grotto and the dark cave are (world x). */
+  grottoX: number;
   caveX: number;
   /** Room left in base storage (main.ts storageRoom). */
   room(k: MaterialId): number;
@@ -46,7 +48,8 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
 
   if (hasGear(save, 'light'))
     return go('Explore', view.caveX, 'The dark cave in the east cliff', 'Switch on your Lamp and swim into the dark cave.');
-  if (save.gear.length) return null;
+  // Anything built in a Workshop means an older save, long past this. What friends teach doesn't count.
+  if (save.gear.some((g) => !TRUST_GEAR.some((t) => t.gear === g))) return null;
 
   const pieces = (is: (k: PieceKind) => boolean) => layout.pieces.filter((p) => is(p.kind));
   const best = (is: (k: PieceKind) => boolean): Placed | undefined => {
@@ -86,13 +89,19 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
 
   const decoded = save.blueprints.includes(RESEARCH.light.id);
   const decoding = job('research:light');
-  if (!decoded && !decoding) {
-    const wait = building('Build a Lab', 'lab', 'a Lab');
-    if (wait) return wait;
-    if (save.labQueue?.includes('light')) return cue('Decode', 'The Dive light is in the Lab queue.');
-    const held = save.finds.includes('recorder');
-    if (!held) return go('Recorder', view.recorderX, 'The sled recorder', 'Hold Collect at the blinking recorder west of the sled.');
-    return cue('Decode', 'Use the Lab and decode the Dive light blueprint.');
+  // P26b: a glowfin that trusts Kestrel teaches the light. Only an older save still has a Lab on it.
+  if (!decoded && !decoding && !save.labQueue?.includes('light')) {
+    const friends = save.creatures.filter((c) => c.species === 'glowfin');
+    const friend = friends.filter((c) => c.stage !== 'egg').sort((a, b) => (b.bond ?? 0) - (a.bond ?? 0))[0];
+    if (friend) {
+      const left = Math.max(1, Math.round((KNOWS_KESTREL - (friend.bond ?? 0)) * 100));
+      const wait = handFeedWait(save, friend);
+      return cue('Win a glowfin’s trust', `${inside ? '' : 'Go inside. '}At the Sanctuary tank, hand-feed ${creatureName(friend)}${wait ? ` again in ${wait} s` : ''}. ${left}% more trust and it shows Kestrel how it glows.`);
+    }
+    if (friends.length) return cue('A glowfin egg', 'It is hatching in the Sanctuary tank. Hand-feed the fry to win its trust.');
+    if ([save.jar, save.jar2].some((j) => j?.species === 'glowfin')) return cue('Bring the glowfin home', 'Put it in the Sanctuary tank, then hand-feed it.');
+    if (save.reserve?.some((c) => c.species === 'glowfin')) return cue('Wake a glowfin', 'Move your glowfin from the reserve into the Sanctuary tank, then hand-feed it.');
+    return go('Find a glowfin', view.grottoX, `Glowfins live in ${SPECIES.glowfin.home}`, 'Collect a young glowfin or an egg clutch in the dark grotto.');
   }
   const researching = decoding ? ` Lab decoding: ${jobSecondsLeft(decoding[1])} s left.` : '';
 

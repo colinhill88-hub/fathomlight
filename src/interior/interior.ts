@@ -134,6 +134,8 @@ export interface InteriorFocus {
   h: number;
   /** Width of the panel on the right, in CSS px: the focus is centred in what is left. */
   panelPx: number;
+  /** P26c: frame it dead centre, even past the level's edge (first contact, whose vignette covers the edge). */
+  centred?: boolean;
   /** Presentation multiplier for close inspection views with reflective glass. */
   lampGain?: number;
 }
@@ -2253,7 +2255,7 @@ export class Interior {
     const maxX = this.W * T - viewW;
     const maxY = this.H * T - viewH;
     // Just in from the water, the level's edges take hold gradually, so Kestrel doesn't jump on screen.
-    const hold = 1 - this.settling / 0.7;
+    const hold = f?.centred ? 0 : 1 - this.settling / 0.7;
     this.settling = Math.max(0, this.settling - dt);
     this.cam.x += ((maxX < 0 ? maxX / 2 : Math.max(0, Math.min(maxX, this.cam.x))) - this.cam.x) * hold * hold;
     this.cam.y += ((maxY < 0 ? maxY / 2 : Math.max(0, Math.min(maxY, this.cam.y))) - this.cam.y) * hold * hold;

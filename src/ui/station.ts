@@ -184,7 +184,7 @@ export class StationMode {
     const g = GEAR[id as keyof typeof GEAR];
     if (!p || !g || jobOf(save, p) || (save.gear.includes(g.id) && !KIT_GEAR.includes(g.id))) return;
     if (!layout.powered.has(p.id)) return this.deps.toast('The Workshop needs power: join it to a current turbine', 'warn');
-    if (!save.blueprints.includes(g.blueprint)) return this.deps.toast('Decode its blueprint in a Lab first', 'warn');
+    if (!save.blueprints.includes(g.blueprint)) return this.deps.toast(id === 'light' ? 'A glowfin that trusts Kestrel can teach him this' : 'Its blueprint is not known yet', 'warn');
     const block = gearBlocker(save, g.id);
     if (block) return this.deps.toast(block, 'warn');
     if (jobRunning(save, `build:${g.id}`)) return this.deps.toast('Another Workshop is already building that', 'warn');
@@ -313,7 +313,7 @@ export class StationMode {
           const ok = known && !block && haveFor(save, g.cost) && powered && !busy;
           const carried = id === 'relay' ? save.relayKits : id === 'tankkit' ? save.tankKits ?? 0 : id === 'displaykit' ? save.displayKits ?? 0 : 0;
           const kits = KIT_GEAR.includes(id) && carried ? ` <b>${carried} ${id === 'relay' ? 'carried, ready to plant' : 'ready to fit at a Habitat console'}.</b>` : '';
-          return `<div class="mod"><div><b>${known ? title : 'Unknown gear'}</b><small>${known ? (block ? `<b>${block}</b> ` : '') + g.job + kits : 'Decode a blueprint in a Lab to build this.'}</small>${
+          return `<div class="mod"><div><b>${title}</b><small>${known ? (block ? `<b>${block}</b> ` : '') + g.job + kits : 'A glowfin that trusts Kestrel can teach him how. Hand-feed one in the Sanctuary tank.'}</small>${
             known ? `<div class="costs">${costChips(save, g.cost)}<span class="cost">${g.seconds} s</span></div>` : ''
           }</div><button type="button" class="act" data-act="make" data-id="${id}" ${ok ? '' : 'disabled'}>${isRestoration(g.blueprint) ? 'Restore' : 'Build'}</button></div>`;
         }).join('');

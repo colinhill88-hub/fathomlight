@@ -1,4 +1,4 @@
-import type { Graphics } from 'pixi.js';
+import { Container, Mesh, PlaneGeometry, type Graphics, type Texture } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import type { InteriorOptions } from './interior';
 
@@ -20,6 +20,9 @@ import type { InteriorOptions } from './interior';
  * The map is built by code (carved rooms in solid stone) so its shape is easy
  * to change.
  */
+/** P26c: the painted Choir's height when fully risen (level units), and how far down the painting its heart is. */
+const CHOIR_HEIGHT = 540;
+const CHOIR_HEART = 0.43;
 export const HEART_W = 90;
 export const HEART_H = 34;
 /** The middle of the Choir's chamber, where the Choir rises (level units). */
@@ -93,10 +96,33 @@ export class ChoirForm {
   private light: Light = { x: CHOIR_AT.x, y: CHOIR_AT.y, radius: 900, intensity: 0, color: [0.6, 0.6, 1], haze: 0.12 };
   static readonly COLOURS = [0x5ff0ff, 0xa27cff, 0xff5ad8, 0xffe7a0];
 
+  /** P26c: the painted Choir (src/art/contact), added to the level as an actor. The code drawing stands in until it loads. */
+  readonly view = new Container();
+  readonly emissive = new Container();
+  readonly glow = new Container();
+  private painted: { w: number; h: number; geometry: PlaneGeometry; rest: Float32Array; body: Mesh; flare: Mesh; halo: Mesh | null } | null = null;
+
   constructor(private readonly living = false) {}
+
+  /** The painting is translucent; its flare is the same painting, tinted and added. `halo` also feeds the blurred glow layer. */
+  setPainted(texture: Texture, halo: boolean): void {
+    if (this.painted) return;
+    const { width: w, height: h } = texture;
+    const geometry = new PlaneGeometry({ width: w, height: h, verticesX: 9, verticesY: 15 });
+    const layer = (to: Container, add: boolean) => {
+      const m = new Mesh({ geometry, texture });
+      m.pivot.set(w / 2, h * CHOIR_HEART);
+      if (add) m.blendMode = 'add';
+      m.visible = false;
+      to.addChild(m);
+      return m;
+    };
+    this.painted = { w, h, geometry, rest: new Float32Array(geometry.getBuffer('aPosition').data), body: layer(this.emissive, false), flare: layer(this.emissive, true), halo: halo ? layer(this.glow, false) : null };
+  }
 
   draw(_d: Graphics, de: Graphics, t: number): void {
     const k = this.rise;
+    this.view.visible = this.emissive.visible = this.glow.visible = k > 0.001;
     if (k <= 0.001) {
       this.light.intensity = 0;
       return;
@@ -106,7 +132,8 @@ export class ChoirForm {
     const C = ChoirForm.COLOURS;
     const sing = this.note >= 0 ? this.noteK : 0;
     const big = 1 + this.bloom * 0.8 + sing * 0.15;
-    if (this.living) this.drawMantle(de, t, x, y, k, sing, big);
+    if (this.painted) this.drawPainted(de, t, x, y - this.bloom * 40, k, sing, 1 + this.bloom * 0.45 + sing * 0.06);
+    else if (this.living) this.drawMantle(de, t, x, y, k, sing, big);
     else this.drawRings(de, t, x, y, k, sing, big);
     this.drawEcho(de, t, x, y, k, big);
     let col = this.note >= 0 && sing > 0.05 ? C[this.note] : 0xb0b8ff;
@@ -115,6 +142,42 @@ export class ChoirForm {
     this.light.y = y;
     this.light.color = [((col >> 16) & 255) / 255, ((col >> 8) & 255) / 255, (col & 255) / 255];
     this.light.intensity = (0.9 + 1.2 * sing + this.bloom) * k;
+  }
+
+  /** The painting, its veils trailing in the water. It flares in the colour it sings, and a ring of that colour runs out from its heart. */
+  private drawPainted(de: Graphics, t: number, x: number, y: number, rise: number, sing: number, big: number): void {
+    const { w, h, geometry, rest, body, flare, halo } = this.painted!;
+    const at = geometry.getBuffer('aPosition');
+    for (let i = 0; i < rest.length; i += 2) {
+      const u = rest[i] / w - 0.5;
+      const v = rest[i + 1] / h;
+      const hang = Math.max(0, (v - 0.3) / 0.7) ** 2;
+      at.data[i] = rest[i] + w * (Math.sin(t * 1.25 - v * 6 + u * 2) * 0.055 * hang + u * 0.07 * Math.sin(t * 1.1 - v * 2) * v);
+      at.data[i + 1] = rest[i + 1] + h * Math.cos(t * 0.9 - u * 5) * 0.014 * hang;
+    }
+    at.update();
+    const flash = this.flash >= 0 && this.flashK > sing;
+    const colour = flash ? this.flash : this.note >= 0 ? ChoirForm.COLOURS[this.note] : 0xffffff;
+    const lit = flash ? this.flashK : sing;
+    const s = (CHOIR_HEIGHT * big * (0.35 + 0.65 * rise)) / h;
+    for (const m of [body, flare, halo]) {
+      if (!m) continue;
+      m.visible = true;
+      m.position.set(x, y);
+      m.rotation = Math.sin(t * 0.5) * 0.02;
+      m.scale.set(s * (0.6 + 0.4 * rise), s);
+    }
+    body.alpha = 0.96 * rise;
+    flare.tint = colour;
+    flare.alpha = 0.4 * lit * rise;
+    if (halo) {
+      halo.tint = lit > 0.05 ? colour : 0xffffff;
+      halo.alpha = (0.16 + 0.22 * lit) * rise;
+    }
+    if (lit > 0.02) {
+      const r = (70 + (1 - lit) * 330) * big;
+      de.ellipse(x, y, r, r * 0.3).stroke({ color: colour, width: 1.5 + 3 * lit, alpha: 0.75 * lit * rise });
+    }
   }
 
   private drawRings(de: Graphics, t: number, x: number, y: number, k: number, sing: number, big: number): void {

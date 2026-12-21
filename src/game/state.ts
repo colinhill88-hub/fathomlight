@@ -208,6 +208,8 @@ export interface CreatureData {
   /** Tank refinement (Nov 29, 2026): play time it last greeted Kestrel, and last took a special treat. */
   playedAt?: number;
   treatAt?: number;
+  /** P26b: it shared a tank before dislikes came back, so its tank-mates don't bother it. */
+  easy?: boolean;
 }
 
 /** What is in the specimen jar the diver carries (one creature or one egg clutch). */

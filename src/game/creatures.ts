@@ -42,9 +42,10 @@ export interface SpeciesDef {
    * 'same': likes others of its kind. 'any': likes any tank-mate. 'space':
    * needs room to drift: content while its tank is no more than half full
    * (Colin, Nov 22, 2026: scales with the tank, see `driftRoom`). 'clients' (milestone 7, the lantern shrimp): content
-   * when it has another species to clean.
+   * when it has another species to clean. 'peace' (P26b): content while nothing it dislikes is there.
+   * One like or one dislike per species, never both, so a tank reads at a glance.
    */
-  company: 'same' | 'any' | 'space' | 'clients';
+  company: 'same' | 'any' | 'space' | 'clients' | 'peace';
   dislikes: SpeciesId[];
   makes: MaterialId;
   makesText: string;
@@ -75,8 +76,8 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     home: 'the open water over the drop-off',
     habitat: 'open',
     plant: 'kelp',
-    company: 'any',
-    dislikes: [],
+    company: 'peace',
+    dislikes: ['crab'],
     makes: 'fibre',
     makesText: 'sheds tough threads from its frill that twist into kelp fibre',
     scan: 'puffcap',
@@ -148,8 +149,8 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     home: "the trench floor's east end, past the Fulmar's stern",
     habitat: 'shelter',
     plant: 'lumen',
-    company: 'any',
-    dislikes: [],
+    company: 'peace',
+    dislikes: ['puffcap'],
     makes: 'brass',
     makesText: 'noses through the tank gravel for old metal and polishes it into bright brass fittings',
     scan: 'eel',
@@ -163,8 +164,8 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     home: "the antechamber at the sanctum's edge",
     habitat: 'open',
     plant: 'grass',
-    company: 'same',
-    dislikes: [],
+    company: 'peace',
+    dislikes: ['crab'],
     makes: 'bloom',
     makesText: 'hums to the seagrass at night, and now and then a glowing bloom opens where it sleeps',
     scan: 'horse',
@@ -173,15 +174,13 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
 export const SPECIES_ORDER: SpeciesId[] = ['glowfin', 'puffcap', 'ray', 'crab', 'shrimp', 'snail', 'eel', 'horse'];
 
 /**
- * Pairings (milestone 7; DESIGN.md, mixed tanks). Clashes: puffcap threads
- * sting glowfins, and tinker crabs snip puffcap ribbons. The lantern shrimp
+ * Pairings (P26b). Three clashes, each with a reason you can picture: tinker crabs snip puffcap
+ * ribbons and seahorse filaments, and puffcap threads sting the kiln eel. The lantern shrimp
  * is a cleaner: every tank-mate of another species makes more, and its tank
  * fouls more slowly.
  */
 export const CLASH_TEXT: Partial<Record<SpeciesId, (other: string) => string>> = {
-  glowfin: (o) => `Stung by the ${o}'s threads`,
   puffcap: (o) => `Ribbons snipped by the ${o}`,
-  snail: (o) => `Scales picked at by the ${o}`,
   eel: (o) => `Fin stung by the ${o}'s threads`,
   horse: (o) => `Filaments snipped by the ${o}`,
 };
@@ -266,30 +265,62 @@ export function takeFromJar(save: SaveData): JarData | null {
 }
 
 /**
- * Creatures per tank (eggs count too). Colin (after Session B): creatures are drawn much
- * smaller in the tanks now, so tanks hold three times as many (a small tank 4 → 12, a
- * Grand tank 8 → 24; extended 18 and 36; the display aquarium 60).
+ * Creatures the Sanctuary tank holds, eggs included (P26b, Colin, Dec 21, 2026: limited room again,
+ * so who lives there is a choice; the rest rest in the reserve, which needs no care). Index =
+ * TankData.level: older saves that fitted an extension or display kit keep the extra room. A tank
+ * that already holds more keeps everyone: it only takes no more until there is room.
  */
-export const TANK_CAPACITY = 12;
-/** Milestone 7 part 2: the Grand tank. */
-export const GTANK_CAPACITY = 24;
-/**
- * Phase 21, room for more creatures (Colin, Nov 22, 2026): a TX-1 extension kit from the
- * Workshop takes a small tank from 4 to 6 and a Grand tank from 8 to 12; a display refit
- * (DR-1) then makes a Grand tank the display aquarium, for 20. Index = TankData.level.
- */
-export const TANK_LEVELS: Record<'tank' | 'gtank', number[]> = { tank: [TANK_CAPACITY, 18], gtank: [GTANK_CAPACITY, 36, 60] };
+export const TANK_ROOM = [12, 18, 24];
 /** A tank's level: 0 as built, 1 extended, 2 the display aquarium (Grand tanks only). */
 export function tankLevel(save: SaveData | undefined, id: number): number {
   return Math.max(0, Math.floor(save?.tankData[String(id)]?.level ?? 0));
 }
-/** How many creatures (and eggs) the Grand Sanctuary Tank holds (open cap, Colin Nov 25, 2026). */
-export function tankCapacity(_layout: BaseLayout, _id: number, _save?: SaveData): number {
-  return 999;
+/** How many creatures (and eggs) this tank holds. */
+export function tankCapacity(_layout: BaseLayout, id: number, save?: SaveData): number {
+  return TANK_ROOM[Math.min(TANK_ROOM.length - 1, tankLevel(save, id))];
 }
-/** Human-readable occupancy text that respects the Sanctuary's open cap. */
+/** Occupancy in words: "5/12". */
 export function formatTankRoom(count: number, capacity: number): string {
-  return capacity >= 999 ? `${count} here` : `${count}/${capacity}`;
+  return `${count}/${capacity}`;
+}
+/** What to say when a tank takes no more. */
+export const TANK_FULL = 'The Sanctuary tank is full. Rest a creature in the reserve to make room.';
+/** Each species' one like or dislike, in a few words. */
+export function companyText(species: SpeciesId): string {
+  const sp = SPECIES[species];
+  if (sp.dislikes.length) return `Dislikes ${sp.dislikes.map((d) => `${SPECIES[d].name.toLowerCase()}s`).join(' and ')}`;
+  if (sp.company === 'same') return `Likes another ${sp.name.toLowerCase()}`;
+  if (sp.company === 'clients') return 'Likes another species to clean';
+  return sp.company === 'space' ? 'Likes room to drift' : 'Likes any tank-mate';
+}
+/** The species already in this tank that would clash with a newcomer, either way round. */
+export function clashesIn(save: SaveData, tankId: number, species: SpeciesId): SpeciesId[] {
+  const here = new Set(creaturesIn(save, tankId).map((c) => c.species));
+  return SPECIES_ORDER.filter((o) => here.has(o) && (SPECIES[species].dislikes.includes(o) || SPECIES[o].dislikes.includes(species)));
+}
+/** Shown before a creature goes in: its one like or dislike, and whether this tank suits it. */
+export function fitNote(save: SaveData, tankId: number, species: SpeciesId): ComfortNote {
+  const [other] = clashesIn(save, tankId, species);
+  if (other) {
+    const [hurt, by] = SPECIES[species].dislikes.includes(other) ? [species, other] : [other, species];
+    return { good: false, text: `${SPECIES[hurt].name}s dislike ${SPECIES[by].name.toLowerCase()}s, and one lives here` };
+  }
+  const sp = SPECIES[species];
+  const mates = creaturesIn(save, tankId).filter((c) => c.stage !== 'egg');
+  const met = sp.company === 'same' ? mates.some((c) => c.species === species)
+    : sp.company === 'clients' ? mates.some((c) => c.species !== species)
+    : sp.company === 'any' ? mates.length > 0 : true;
+  return { good: met, text: `${companyText(species)}${sp.dislikes.length ? ' (none here)' : met ? ' (here already)' : ' (none here yet)'}` };
+}
+/**
+ * P26b, once per save: creatures already sharing a tank when likes and dislikes came back are used
+ * to each other, so nobody's tank turns unhappy because of the update.
+ */
+export function settleOldMates(save: SaveData): boolean {
+  if (save.tips.includes('mates:v1')) return false;
+  for (const c of save.creatures) if (c.tank >= 0) c.easy = true;
+  save.tips.push('mates:v1');
+  return true;
 }
 /** Is this the display aquarium? Always true for the unified Grand Sanctuary Tank. */
 export function isDisplay(save: SaveData, layout: BaseLayout, id: number): boolean {
@@ -298,7 +329,7 @@ export function isDisplay(save: SaveData, layout: BaseLayout, id: number): boole
 }
 /** Tank-size upgrade kits removed for the unified Grand Sanctuary Tank. */
 export function nextUpgrade(_save: SaveData, _layout: BaseLayout, _id: number): { kit: 'tankkit' | 'displaykit'; to: number } | { blocked: string } {
-  return { blocked: 'The Grand Sanctuary Tank already has unlimited room for all your creatures' };
+  return { blocked: 'The Sanctuary tank has no more upgrades' };
 }
 /** Fit the next upgrade from a carried kit. Null when done, or why not. */
 export function upgradeTank(save: SaveData, layout: BaseLayout, id: number): string | null {
@@ -419,7 +450,8 @@ export function tankHasPlant(td: TankData, p: PlantId): boolean {
 
 /** Gather all creatures, plants, and decor from other tanks into one unified Sanctuary tank (save-safe). */
 export function gatherAllIntoSanctuary(save: SaveData, layout: BaseLayout, targetId: number): number {
-  const cap = Math.max(24, tankCapacity(layout, targetId, save));
+  // Older bases with several tanks fold into one: everyone comes along, whatever its room.
+  const cap = Infinity;
   const td = tankDataFor(save, targetId);
   td.sanctuaryPlants ??= [];
   if (td.plant && !td.sanctuaryPlants.includes(td.plant)) td.sanctuaryPlants.push(td.plant);
@@ -594,6 +626,11 @@ export function comfortTarget(save: SaveData, layout: BaseLayout, c: CreatureDat
     const clients = mates.filter((m) => m.species !== c.species).length;
     if (clients) t += 0.2;
     notes.push({ text: clients ? 'Has tank-mates to clean' : 'Idle: likes another species to clean', good: clients > 0 });
+  } else if (sp.company === 'peace') {
+    if (c.easy || !mates.some((m) => sp.dislikes.includes(m.species))) {
+      t += 0.2;
+      notes.push({ text: `No ${sp.dislikes.map((d) => SPECIES[d].name.toLowerCase()).join(' or ')} to bother it`, good: true });
+    }
   } else {
     const room = driftRoom(tankCapacity(layout, c.tank, save));
     const roomy = mates.length + 1 <= room;
@@ -601,9 +638,10 @@ export function comfortTarget(save: SaveData, layout: BaseLayout, c: CreatureDat
     notes.push({ text: roomy ? 'Room to drift' : `Crowded: likes space to drift (at most ${room} in this tank)`, good: roomy });
   }
   if (c.species !== 'shrimp' && mates.some((m) => m.species === 'shrimp')) notes.push({ text: 'Kept clean by the lantern shrimp (more output)', good: true });
-  const bad = mates.filter((m) => sp.dislikes.includes(m.species));
+  const bad = c.easy ? [] : mates.filter((m) => sp.dislikes.includes(m.species));
   if (bad.length) {
-    t -= 0.4;
+    // Enough to stop it growing or making anything, never enough by itself to make it sick.
+    t -= 0.2;
     const other = SPECIES[bad[0].species].name.toLowerCase();
     notes.push({ text: (CLASH_TEXT[c.species] ?? ((o: string) => `Bothered by the ${o}`))(other), good: false });
   }
@@ -611,9 +649,6 @@ export function comfortTarget(save: SaveData, layout: BaseLayout, c: CreatureDat
     t -= 0.4;
     notes.push({ text: 'Tank has no power: no light or flow', good: false });
   }
-  // Crowding starts once a tank is nearly full (3 in a tank, 7 in a Grand tank).
-  const roomy = tankCapacity(layout, c.tank, save) - 1;
-  if (all.length > roomy) t -= 0.1 * (all.length - roomy);
   return { target: Math.max(0, Math.min(1, t)), notes };
 }
 
@@ -828,9 +863,7 @@ export function eggPower(save: SaveData, a: CreatureData, b: CreatureData): numb
 /** Eggs (and young waiting for a home) one Creature room holds. */
 export const HATCH_CAP = 4;
 
-/**
- * Crowding penalty removed for the unified Grand Sanctuary Tank (Colin, Nov 25, 2026).
- */
+/** A full tank takes no more creatures and lays no eggs, but nobody in it suffers for it (P26b). */
 export function crowding(_count: number, _capacity: number): number {
   return 1;
 }
@@ -898,6 +931,7 @@ export function pairsIn(save: SaveData, tankId: number, sp: SpeciesId): number {
 export function breedNote(save: SaveData, layout: BaseLayout, c: CreatureData): ComfortNote | null {
   if (c.stage !== 'grown') return null;
   if (!isHappy(save, c)) return { text: `Too unsettled to breed`, good: false };
+  if (creaturesIn(save, c.tank).length >= tankCapacity(layout, c.tank, save)) return { text: 'No room for an egg: rest a creature in the reserve', good: false };
   const chosen = chosenPair(save, c.tank, c.species);
   const pairs = hatcheries(layout).length ? pairsIn(save, c.tank, c.species) : 0;
   if (!pairs && !chosen) return { text: `No courting pair: choose one with Pair & Breed in the tank`, good: false };
@@ -1024,7 +1058,8 @@ function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEv
       const tonic = (td.tonicUntil ?? 0) > save.playSeconds;
       const prog = Math.min(1, (td.breed[sp] ?? 0) + (pairs * dt * (tonic ? 1.5 : 1)) / courtSeconds(ready));
       td.breed[sp] = prog;
-      if (prog < 1) continue;
+      // A full tank holds the egg back until a creature rests in the reserve.
+      if (prog < 1 || creaturesIn(save, t.id).length >= tankCapacity(layout, t.id, save)) continue;
       td.breed[sp] = 0;
       // The chosen pair are the parents; otherwise two of the happy grown ones.
       let pa: CreatureData;
@@ -1470,7 +1505,7 @@ export function moveCreature(save: SaveData, layout: BaseLayout, id: number, to:
   }
   if (inTank && inTank.tank === to) return 'Already in that tank';
   if (!tanks(layout).some((t) => t.id === to)) return 'No such tank';
-  if (creaturesIn(save, to).length >= tankCapacity(layout, to, save)) return 'That tank is full';
+  if (creaturesIn(save, to).length >= tankCapacity(layout, to, save)) return TANK_FULL;
   if (inRes) {
     save.reserve = (save.reserve ?? []).filter((x) => x.id !== id);
     save.creatures.push(c);

@@ -76,10 +76,10 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   // 1. The first gear gate: the dark cave in the east cliff needs the dive light.
   if (!light) {
     if (bp(save, 'light') || researching(save, 'light'))
-      return { spot: 'cliff', hint: 'cliff-build', lines: ['Your Lab has worked out the light, hasn\'t it? I can tell.', 'Once a Workshop builds it, the dark in there won\'t be so dark.'] };
-    if (found(save, 'recorder'))
-      return { spot: 'cliff', hint: 'cliff-lab', lines: ['You found the sled\'s little recorder!', 'A Lab at your base could read what it remembers.'] };
-    return { spot: 'cliff', hint: 'cliff-sled', lines: ['It\'s so dark in that cave... I\'d never swim in without a proper light.', 'The old sled\'s recorder holds a light design: a Lab decodes it, then a Workshop builds the dive light.'] };
+      return { spot: 'cliff', hint: 'cliff-build', lines: ['The glowfin showed you its light, didn\'t it? I can tell.', 'Once a Workshop builds it, the dark in there won\'t be so dark.'] };
+    if ([...save.creatures, ...(save.reserve ?? [])].some((c) => c.species === 'glowfin'))
+      return { spot: 'cliff', hint: 'cliff-trust', lines: ['Your glowfin is shy. Feed it from your hand until it trusts you.', 'Then it might show you how it glows.'] };
+    return { spot: 'cliff', hint: 'cliff-glowfin', lines: ['It\'s so dark in that cave... but the little glowfins in the grotto carry their own light.', 'Maybe one would like to come home with you.'] };
   }
   const tow = has(save, 'tow');
   // 2. Just through the cliff: the Kelp Forest, until Kestrel has seen the caves' mouth.
@@ -108,6 +108,7 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   // 4. The plateau above the race, until Kestrel has reached the Corvina.
   if (!psuit && !seen(save, CORVINA_X)) {
     if (!save.vane) return { spot: 'shelf', hint: 'shelf-vane', lines: ['Fill your air tank. Clamp the boots here and walk east.', 'Wind the winch across the Race to open a calm route overhead.'] };
+    if (!tow && !bp(save, 'tow') && found(save, 'towcoil')) return { spot: 'shelf', hint: 'tow-crab', lines: ['Oh, its drum is stuck fast. Tinker crabs from the kelp love stuck things.', 'Maybe one would help, once it trusts you.'] };
     if (!tow && !bp(save, 'tow')) return { spot: 'shelf', hint: 'trawler', lines: ['The first wreck past the winch is a trawler.', 'Cut open its wheelhouse for a grapple to swing across gaps.'] };
     if (!tow) return { spot: 'shelf', hint: 'tow-repair', lines: ['A Workshop can repair that grapple.', 'Take it inside the Corvina to cross the gaps.'] };
     return { spot: 'shelf', hint: 'shelf-race', lines: ['The upper water is calm now.', 'Follow the wrecks east to the Corvina.'] };

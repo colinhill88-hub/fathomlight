@@ -509,12 +509,19 @@ try {
       for (const line of p.lines) assert.ok(line.length <= 120, `Lines stay short: ${line}`);
       if (spots[spots.length - 1] !== p.spot) spots.push(p.spot);
     };
-    step('cliff', 'cliff-sled', 'A new save: at the dark east cliff, hinting at the sled recorder');
+    step('cliff', 'cliff-glowfin', 'A new save: at the dark east cliff, hinting at the grotto glowfins');
     g.finds.push('recorder');
-    step('cliff', 'cliff-lab', 'Carrying the recorder: the Lab');
+    step('cliff', 'cliff-glowfin', 'The sled recorder alone teaches no light');
     g.finds = [];
+    g.reserve = [care.newCreature(g, 'glowfin', 'grown', 1)];
+    g.creatures = [];
+    step('cliff', 'cliff-trust', 'A glowfin in the reserve: earn its trust');
+    g.creatures = g.reserve;
+    g.reserve = [];
+    step('cliff', 'cliff-trust', 'A glowfin in the tank: earn its trust');
+    g.creatures = [];
     g.blueprints.push('light');
-    step('cliff', 'cliff-build', 'Decoded: the Workshop');
+    step('cliff', 'cliff-build', 'Taught: the Workshop');
     g.gear.push('light');
     step('forest', 'forest-east', 'With the dive light she waits on the kelp side');
     g.sub = { aboard: false };
@@ -535,6 +542,8 @@ try {
     step('shelf', 'shelf-vane');
     g.vane = true;
     step('shelf', 'trawler');
+    g.finds.push('towcoil');
+    step('shelf', 'tow-crab', 'The stuck grapple in hand: a tinker crab can help');
     g.blueprints.push('tow');
     step('shelf', 'tow-repair');
     g.gear.push('tow');
@@ -598,23 +607,26 @@ try {
   // ---- Puffcaps' room to drift scales with the tank (Colin, Nov 22, 2026) ----
   {
     // Colin (after Session B): tanks hold three times as many, so puffcaps get three times the room.
-    assert.equal(care.driftRoom(care.TANK_CAPACITY), 6, 'A small tank: six puffcaps drift happily');
-    assert.equal(care.driftRoom(care.GTANK_CAPACITY), 12, 'A Grand tank: twelve');
+    assert.equal(care.driftRoom(care.TANK_ROOM[0]), 6, 'A tank of twelve: six have room to drift');
+    assert.equal(care.driftRoom(care.TANK_ROOM[2]), 12, 'A tank of twenty-four: twelve');
     assert.equal(care.driftRoom(4), 2, 'Half full, as before');
-    const comfortOf = (kind, n) => {
+    const notesOf = (kind, n, species) => {
       const s = state.freshSave(0, 0);
       const lay = new BaseLayout([{ id: 1, kind, gx: 0, gy: 0, rot: 0 }]);
       lay.powered.add(1);
       s.tankData[1] = { water: 1, plant: 'kelp' };
       const made = [];
-      for (let i = 0; i < n; i++) made.push(care.newCreature(s, 'puffcap', 'grown', 1));
-      return care.comfortTarget(s, lay, made[0]).notes.find((x) => /tank-mate/.test(x.text));
+      for (let i = 0; i < n; i++) made.push(care.newCreature(s, species, 'grown', 1));
+      return care.comfortTarget(s, lay, made[0]).notes;
     };
-    // Colin's "new tank" commit (Nov 25, 2026) made puffcaps like any tank-mate instead of space to drift
-    // (no species uses the drift rule now; driftRoom above still holds for one that does).
-    assert.equal(comfortOf('tank', 1).good, false, 'A lone puffcap is lonely');
-    assert.equal(comfortOf('tank', 2).good, true, 'Two puffcaps have tank-mates to follow');
-    assert.equal(comfortOf('gtank', 12).good, true, 'Twelve puffcaps are fine in a Grand tank');
+    const comfortOf = (kind, n) => notesOf(kind, n, 'ray').find((x) => /tank-mate/.test(x.text));
+    // Each species has one simple like or dislike: dapple rays like any tank-mate, puffcaps only dislike
+    // tinker crabs (no species uses the drift rule now; driftRoom above still holds for one that does).
+    assert.equal(comfortOf('tank', 1).good, false, 'A lone dapple ray is lonely');
+    assert.equal(comfortOf('tank', 2).good, true, 'Two dapple rays have tank-mates to follow');
+    assert.equal(comfortOf('gtank', 12).good, true, 'Twelve dapple rays are fine in a Grand tank');
+    for (const [kind, n] of [['tank', 1], ['tank', 2], ['gtank', 12]])
+      assert.deepEqual(notesOf(kind, n, 'puffcap').filter((x) => !x.good && /tank-mate|Lonely|Crowded|drift/.test(x.text)), [], `${n} puffcaps are neither lonely nor crowded`);
   }
 
   // ---- Phase 19: combat inside the wrecks ----

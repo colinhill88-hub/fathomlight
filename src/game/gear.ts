@@ -32,7 +32,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   tankkit: {
     id: 'tankkit',
     name: 'Tank extension TX-1 blueprint',
-    text: 'Legacy tank extension plans preserved for older saves. The Grand Sanctuary tank already has open room for all your creatures.',
+    text: 'Legacy tank extension plans, kept for older saves.',
     finds: [],
     scans: ['glowfin', 'puffcap', 'ray'],
     seconds: 70,
@@ -41,7 +41,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   display: {
     id: 'display',
     name: 'Display aquarium DR-1 plans',
-    text: "Linnea's legacy display aquarium plans preserved for older saves. The Grand Sanctuary tank already opens as a full-screen display aquarium with open room.",
+    text: "Linnea's legacy display aquarium plans preserved for older saves. The Sanctuary tank already opens as a full-screen display aquarium.",
     finds: [],
     scans: [],
     seconds: 1,
@@ -58,7 +58,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   gtank: {
     id: 'gtank',
     name: 'Grand tank GT-1 blueprint',
-    text: 'From your scans of the tinker crab, the lantern shrimp and the giant kelp: a grand 3 × 2 Sanctuary aquarium with open room for all your creatures and every biome plant.',
+    text: 'From your scans of the tinker crab, the lantern shrimp and the giant kelp: a grand 3 × 2 Sanctuary aquarium for every biome plant.',
     finds: [],
     scans: ['crab', 'shrimp', 'gkelp'],
     seconds: 90,
@@ -340,13 +340,13 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   },
 };
 // (Milestone 11: the Choir lantern is given at first contact, never decoded in a Lab, so it isn't in RESEARCH_ORDER.)
-export const RESEARCH_ORDER: BlueprintId[] = ['light', 'sorter', 'relay', 'welder', 'cutter', 'crane', 'sonar', 'thermal', 'rivet', 'booster', 'psuit', 'revive', 'plating', 'psuit2', 'drill', 'signal', 'resonator'];
+export const RESEARCH_ORDER: BlueprintId[] = ['sorter', 'relay', 'welder', 'cutter', 'crane', 'thermal', 'rivet', 'booster', 'psuit', 'revive', 'plating', 'psuit2', 'drill', 'signal', 'resonator'];
 /**
- * Fewer Lab unlocks (Colin, Dec 19, 2026). No new Lab offers these: the first six are earned
+ * Fewer Lab unlocks (Colin, Dec 19 and 21, 2026). No new Lab offers these: the first eight are earned
  * elsewhere (trustgear.ts, the Hull Keeper, Linnea's first wish on Europa) and the rest are cut.
  * Their definitions stay so a save that decoded, queued or was decoding one keeps it.
  */
-export const RETIRED_RESEARCH: BlueprintId[] = ['satchel', 'dash', 'visor', 'cowl', 'rivet2', 'flare', 'recomp', 'dart', 'ballast', 'tractor', 'sdome', 'habitat'];
+export const RETIRED_RESEARCH: BlueprintId[] = ['light', 'sonar', 'satchel', 'dash', 'visor', 'cowl', 'rivet2', 'flare', 'recomp', 'dart', 'ballast', 'tractor', 'sdome', 'habitat'];
 /** What a Lab lists for this save: the current blueprints, plus any retired one already decoded or under way. */
 export function labList(save: SaveData): BlueprintId[] {
   return [...RESEARCH_ORDER, ...RETIRED_RESEARCH.filter((id) => save.blueprints.includes(id) || !!save.labQueue?.includes(id) || jobRunning(save, `research:${id}`))];
@@ -380,7 +380,7 @@ export const GEAR: Record<GearId, GearDef> = {
     id: 'tankkit',
     name: 'Tank extension kit',
     code: 'TX-1',
-    job: 'Legacy kit kept for older saves. The Grand Sanctuary tank already has open room for all your creatures.',
+    job: 'Legacy kit kept for older saves.',
     blueprint: 'tankkit',
     cost: { plate: 2, quartz: 3, resin: 1 },
     seconds: 40,
@@ -389,7 +389,7 @@ export const GEAR: Record<GearId, GearDef> = {
     id: 'displaykit',
     name: 'Display refit kit',
     code: 'DR-1',
-    job: 'Legacy kit kept for older saves. The Grand Sanctuary tank is already a full-screen display aquarium with open room.',
+    job: 'Legacy kit kept for older saves. The Sanctuary tank is already a full-screen display aquarium.',
     blueprint: 'display',
     cost: { plate: 4, quartz: 6, brass: 3, resin: 2 },
     seconds: 90,
@@ -576,10 +576,10 @@ export function shopList(save: SaveData): GearId[] {
 export const KIT_GEAR: GearId[] = ['relay'];
 
 export const FINDS: Record<FindId, { name: string; text: string }> = {
-  recorder: { name: 'SLED 2 recorder', text: 'A scuffed data cartridge from the survey sled. The Lab can read it.' },
+  recorder: { name: 'SLED 2 recorder', text: "The survey sled's log: the first crew learned their dive lamp from the glowfins in the grotto." },
   relaylog: { name: 'KS RELAY 2 log', text: 'The memory card from a toppled air relay buoy in the kelp caves.' },
   weldchip: { name: 'KD WELD control chip', text: 'A drone welder controller from a broken crate in the caves.' },
-  towcoil: { name: 'Damaged grapple', text: 'Salvage launcher from the trawler on the Wreck Shelf.' },
+  towcoil: { name: 'Damaged grapple', text: 'Salvage launcher from the trawler, its drum seized solid. A tinker crab that trusts Kestrel could free it.' },
   cache: { name: 'Survey cache cartridge', text: 'The data cartridge from the earlier expedition\'s cache, deep in the kelp caves.' },
   sonardata: { name: 'Corvina sonar logs', text: "Test logs from the Corvina's lab: a pulse sonar her crew were building." },
   suitplans: { name: 'Pressure suit drawings', text: "A waterproof roll of drawings from the Corvina's lab: a deep-water suit." },

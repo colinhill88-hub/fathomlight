@@ -310,7 +310,7 @@ import { firstDiveCue, goalMaterials, type FirstDiveCue } from './game/firstdive
 import { nextStepCue } from './game/nextstep';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { greenhouse } from './ui/greenhouse';
-import { keepOldNames, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
+import { clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
@@ -338,6 +338,9 @@ import { markSeen, ZoneMap } from './ui/zonemap';
 import { PadNav } from './ui/padnav';
 import { Menus } from './ui/menu';
 import { IntroCutscene } from './ui/introCutscene';
+import { loadImageTexture } from './art/imageAssets';
+import choirUrl from './art/contact/choir.webp';
+import choirMobileUrl from './art/contact/choir-mobile.webp';
 import { GearFx } from './world/gearfx';
 import { initSoundUI } from './ui/sound';
 import { Rewards, type RewardSpec } from './ui/reward';
@@ -939,6 +942,7 @@ async function boot(): Promise<void> {
       else sound.clip();
     },
     jarLabel: () => jarText(),
+    jarFit: (id) => (save.jar ? fitNote(save, id, save.jar.species) : null),
     toJar: (c) => {
       if (!save.kit.jar) return 'You have no specimen jar yet.';
       if (!jarRoom(save)) return hasGear(save, 'satchel') ? 'The jar and the satchel are both full.' : 'The specimen jar is already full.';
@@ -1090,6 +1094,7 @@ async function boot(): Promise<void> {
   book(save);
   // Phase 20: names suggested at hatching are better mixed now; creatures already kept keep theirs.
   keepOldNames(save);
+  settleOldMates(save);
   initFirstRescue(save);
   wildlife.applyRestock(save);
   /** Phase 21: a bred creature let go restocks the reef with its looks. */
@@ -1488,7 +1493,12 @@ async function boot(): Promise<void> {
   let suitCalm = 99;
   let blackoutCause: 'air' | 'suit' = 'air';
   // Older saves may already have emptied the wheelhouse.
-  if (save.hatches.includes('trawler') && !save.blueprints.includes('tow') && !hasGear(save, 'tow')) save.blueprints.push('tow');
+  if (save.hatches.includes('trawler') && !save.blueprints.includes('tow') && !hasGear(save, 'tow') && !save.finds.includes('towcoil')) save.finds.push('towcoil');
+  // P26b: the Corvina's sonar logs teach the pulse by themselves now, with no Lab.
+  if (save.finds.includes('sonardata')) {
+    save.finds = save.finds.filter((f) => f !== 'sonardata');
+    if (!save.blueprints.includes('sonar')) save.blueprints.push('sonar');
+  }
   scenery.setHatches(save.hatches);
   // After milestone 7 part 2 (Colin): the mouse wheel (or - and = keys) zooms the swimming view
   // in and out, like build mode. 1 = the normal view; bigger shows more. Saved on the device.
@@ -1772,7 +1782,7 @@ async function boot(): Promise<void> {
       if (isTankKind(p.kind)) {
         for (const c of save.creatures.filter((q) => q.tank === p.id)) {
           const home = layout.pieces.find(
-            (t) => isTankKind(t.kind) && t.id !== p.id && !buried.includes(t) && creaturesIn(save, t.id).length < tankCapacity(layout, t.id, save),
+            (t) => isTankKind(t.kind) && t.id !== p.id && !buried.includes(t),
           );
           if (home) {
             c.tank = home.id;
@@ -1880,9 +1890,11 @@ async function boot(): Promise<void> {
     const j = save.jar;
     if (!j) return;
     if (creaturesIn(save, tankId).length >= tankCapacity(layout, tankId, save)) {
-      hud.toast(`Tank ${tankNumber(layout, tankId)} is full (${tankCapacity(layout, tankId, save)} creatures). Upgrade the Sanctuary tank for more room.`, 'warn');
+      hud.toast(TANK_FULL, 'warn');
       return;
     }
+    const [clash] = clashesIn(save, tankId, j.species);
+    if (clash) hud.toast(`${fitNote(save, tankId, j.species).text}. Rest one in the reserve and both will thrive.`, 'warn');
     if (j.keep) {
       j.keep.tank = tankId;
       save.creatures.push(j.keep);
@@ -3178,8 +3190,9 @@ async function boot(): Promise<void> {
       // Gear a trusted creature has taught Kestrel. An older save can earn several at once: those share one card.
       const taught = earnTrustGear(save);
       if (taught.length) {
-        if (taught.length === 1) grant(gearReward(taught[0].gear));
-        else grant(major('creature', 'Taught by friends', `${taught.length} new pieces of gear`, taught.map((t) => GEAR[t.gear].name).join(' · '), 'life'));
+        if (taught.length === 1 && taught[0].recipe) grant(researchReward(GEAR[taught[0].gear].name, 'Ready to build in a Workshop.', 'Taught by a friend'));
+        else if (taught.length === 1) grant(gearReward(taught[0].gear));
+        else grant(major('creature', 'Taught by friends', `${taught.length} new lessons`, taught.map((t) => GEAR[t.gear].name).join(' · '), 'life'));
         for (const t of taught) hud.toast(t.text, 'big');
         persist();
       }
@@ -3691,7 +3704,7 @@ async function boot(): Promise<void> {
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
       const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
       const cue = !show ? null : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
-        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, recorderX: RECORDER_X, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }));
+        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }));
       goalCue = cue;
       const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
@@ -3813,7 +3826,7 @@ async function boot(): Promise<void> {
       hud.toast(
         stationHere.kind === 'lab'
           ? `Lab: tap Lab${input.state.lastDevice === 'touch' ? '' : ` (${keyLabel('lab')})`} to decode data finds and scans into blueprints`
-          : `Workshop: tap Workshop${input.state.lastDevice === 'touch' ? '' : ` (${keyLabel('lab')})`} to build gear from the blueprints the Lab decodes`,
+          : `Workshop: tap Workshop${input.state.lastDevice === 'touch' ? '' : ` (${keyLabel('lab')})`} to build gear from the designs you have learned`,
         'big',
       );
     }
@@ -4436,7 +4449,7 @@ async function boot(): Promise<void> {
           : exitDepth !== null
             ? `Hatch at ${Math.ceil(exitDepth)} m · suit rated to ${diverLimit()} m. ${time < pressureExitUntil ? 'Press Exit again to leave the sub.' : 'Ascend before exiting.'}`
           : inCave && !hasLight
-        ? 'Pitch black ahead. The shoulder lamp barely dents this darkness. A proper dive light would open the way: decode the sled recorder in a Lab, then build the light in a Workshop.'
+        ? 'Pitch black ahead. The shoulder lamp barely dents this darkness. A proper dive light would open the way. The glowfins in the grotto carry their own: win one\'s trust, and a Workshop can build it.'
         : inCave && !lit
           ? 'Too dark to go on: switch your dive light on (Lamp).'
           : !save.vane && (aboard ? raceAt(sub.x, sub.y) > 0.12 : diver.x > BOOT_LOCKER_X - 80 && diver.x < RACE.x1 && !diver.clamped)
@@ -4766,7 +4779,8 @@ async function boot(): Promise<void> {
           done: () => {
             save.finds.push('recorder');
             drone.cheer();
-            grant(notable('data', 'Data found', 'SLED 2 recorder', 'A Lab can decode it.'));
+            grant(notable('data', 'Log found', 'SLED 2 recorder', 'The first crew\'s lamp notes.'));
+            if (!save.blueprints.includes('light')) hud.showReading('SLED 2 recorder', 'A crackle, then a tired, happy voice.\n\n"Lamp trial nine. We stopped fighting the dark and went to ask the experts. The little glowfins under the ledge gather their light, they don\'t burn it. Took one home, fed it by hand. Second supper, it showed us everything."', 'The glowfins live in the dark grotto under the ledge.');
             // P11.1: the sled's salvage, once a save. Older saves that already took the recorder never get here.
             if (!save.tips.includes('recorderhaul')) {
               save.tips.push('recorderhaul');
@@ -4804,7 +4818,7 @@ async function boot(): Promise<void> {
           };
       }
       if (!hasGear(save, 'tow') && near({ x: CV_HATCH.x, y: CV_HATCH.y - 30 }, 90))
-        infoAct = save.blueprints.includes('tow') ? 'Restore your grapple in the Workshop before entering.' : 'Recover the grapple from the trawler west of here first.';
+        infoAct = save.blueprints.includes('tow') ? 'Restore your grapple in the Workshop before entering.' : save.finds.includes('towcoil') ? 'Your grapple is seized. A tinker crab that trusts Kestrel can free it.' : 'Recover the grapple from the trawler west of here first.';
       else if (!save.corvina.hatch && near({ x: CV_HATCH.x, y: CV_HATCH.y - 30 }, 90)) {
         if (hasGear(save, 'cutter'))
           holdAct = {
@@ -4902,9 +4916,9 @@ async function boot(): Promise<void> {
                 save.tanks.push('tank-trawler');
                 save.oxygen = maxOxygen(save);
                 grant(tankReward(TANK_BONUS));
-                if (!save.blueprints.includes('tow') && !hasGear(save, 'tow')) save.blueprints.push('tow');
-                grant(notable('gear', 'Recovered', 'Damaged grapple', 'Restore in the Workshop.'));
-                hud.toast('An emergency air cylinder and a damaged grapple! Restore the launcher in a Workshop to swing across gaps inside the Corvina.', 'big');
+                if (!save.blueprints.includes('tow') && !hasGear(save, 'tow') && !save.finds.includes('towcoil')) save.finds.push('towcoil');
+                grant(notable('gear', 'Recovered', 'Damaged grapple', 'Its drum is seized solid.'));
+                hud.toast('An emergency air cylinder and a damaged grapple! Its drum is seized. A tinker crab that trusts Kestrel could pick it free.', 'big');
               } else {
                 save.bag.plate += 3;
                 save.bag.brass += 2;
@@ -5332,7 +5346,7 @@ async function boot(): Promise<void> {
         const sp = SPECIES[save.jar.species];
         const full = creaturesIn(save, id).length >= tankCapacity(layout, id, save);
         const what = save.jar.stage === 'egg' ? sp.eggName : save.jar.stage === 'young' ? sp.youngName : sp.name.toLowerCase();
-        baseAct = { label: full ? `Tank ${tankNumber(layout, id)} is full` : `Put ${what} in tank ${tankNumber(layout, id)}`, run: () => depositJar(id) };
+        baseAct = { label: full ? `Tank ${tankNumber(layout, id)} is full` : `Put ${what} in tank ${tankNumber(layout, id)} · ${fitNote(save, id, save.jar.species).text.toLowerCase()}`, run: () => depositJar(id) };
       } else if (tankHere && trayN) {
         const id = tankHere.id;
         baseAct = { label: `Take ${trayN} from tank ${tankNumber(layout, id)}'s tray`, run: () => takeTray(id) };
@@ -6301,6 +6315,7 @@ async function boot(): Promise<void> {
     save.sanctum.taken = save.sanctum.taken.filter((t) => t !== '9');
     interior.enter(HEART_MAP, { breakers: [], taken: save.sanctum.taken }, null, heartOptions(choir, save.sanctum.contact),
       oceanCapture?.source({ x: SANCTUM.hall.x - 670, y: SANCTUM.hall.y - 420, sx: 0.63, sy: 1.22 }));
+    showChoir(true);
     inside = 'sanctum';
     goOnFoot();
     sound.hatchCue(true);
@@ -6324,9 +6339,21 @@ async function boot(): Promise<void> {
       }, 900);
     persist();
   }
+  /** P26c: the painted Choir, loaded on the way in, well before it rises. */
+  let choirShown = false;
+  function showChoir(on: boolean): void {
+    if (on === choirShown) return;
+    choirShown = on;
+    if (!on) return interior.removeActor(choir.view, choir.emissive, choir.glow);
+    interior.addActor(choir.view, choir.emissive, choir.glow);
+    void (mobileProfile ? loadImageTexture(choirMobileUrl, 512, 640) : loadImageTexture(choirUrl, 768, 960))
+      .then((art) => choir.setPainted(art, !mobileProfile))
+      .catch((e) => console.warn('The painted Choir did not load; drawing it in code.', e));
+  }
   function exitHeart(at: { x: number; y: number } = { x: SANCTUM.heart.x, y: SANCTUM.heart.y - 70 }): void {
     input.lockDoors();
     interior.leave();
+    showChoir(false);
     inside = null;
     backToWater();
     diver.x = at.x;
@@ -6439,7 +6466,7 @@ async function boot(): Promise<void> {
       if (!j) return null;
       const sp = SPECIES[j.species];
       const what = j.stage === 'egg' ? sp.eggName : j.stage === 'young' ? sp.youngName : sp.name.toLowerCase();
-      return creaturesIn(save, id).length >= tankCapacity(layout, id, save) ? `Tank ${tankNumber(layout, id)} is full` : `Put ${what} in tank ${tankNumber(layout, id)}`;
+      return creaturesIn(save, id).length >= tankCapacity(layout, id, save) ? `Tank ${tankNumber(layout, id)} is full` : `Put ${what} in tank ${tankNumber(layout, id)} · ${fitNote(save, id, j.species).text.toLowerCase()}`;
     },
     deposit: (id) => depositJar(id),
     trayCount: (id) => rackPlates(id) || MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(id)]?.out?.[k] ?? 0), 0),
@@ -8705,7 +8732,8 @@ async function boot(): Promise<void> {
       interior.focus = f ? { ...f, panelPx: Math.min(380, cssW * 0.46) + 24 } : null;
     } else if (inside === 'sanctum' && contact.active) {
       // First contact: the camera draws back to frame the Choir's chamber.
-      interior.focus = { x: CHOIR_AT.x, y: CHOIR_AT.y + 60, h: 1000, panelPx: 0 };
+      // On a phone the answer pads take the bottom quarter, so the floor sits above them.
+      interior.focus = { x: CHOIR_AT.x, y: CHOIR_AT.y + (cssH < 500 ? 110 : 40), h: cssH < 500 ? 1000 : 900, panelPx: 0, centred: true };
     } else {
       interior.focus = null;
       if (care.available !== null && !care.active) care.setAvailable(null);
@@ -9019,8 +9047,8 @@ async function boot(): Promise<void> {
                   : notable('piece', 'Salvage', 'A salvage crate', 'Brass fittings and hull plating.'),
         );
         if (e.id === '1') {
-          if (!save.finds.includes('sonardata') && !save.blueprints.includes('sonar')) save.finds.push('sonardata');
-          hud.showReading('Sonar test logs', "Pages of pulse tests from the Corvina's lab: echoes off rock, off silt, off something large that moved between pings.\n\nA Lab can decode these into the sonar pulse: it maps hollows hidden behind silt and rock, and sends hunters back into their dens.", 'Taken: decode it in a Lab.');
+          if (!save.blueprints.includes('sonar')) save.blueprints.push('sonar');
+          hud.showReading('Sonar test logs', "Pages of pulse tests from the Corvina's lab: echoes off rock, off silt, off something large that moved between pings.\n\nWith these a Workshop can build the sonar pulse: it maps hollows hidden behind silt and rock, and sends hunters back into their dens.", 'The Workshop can build it now.');
         } else if (e.id === '2') {
           if (!save.finds.includes('suitplans') && !save.blueprints.includes('psuit')) save.finds.push('suitplans');
           const startSurge = triggersCorvinaSurge('2', save);
