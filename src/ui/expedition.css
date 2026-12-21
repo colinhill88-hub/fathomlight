@@ -405,3 +405,36 @@
   #sanctuary-hud .sanct-title-card::before { display: none; }
   #build-ui #build-title::before { display: none; }
 }
+
+/* P25a. The selected room owns the sockets. Leave a clear strip for routes. */
+#build-ui #build-tools :is(#build-belt,#build-belt-in,#build-pipe,#build-pipe-in) {
+  background: #132e39 !important;
+  border-color: #f3c273 !important;
+  min-height: 44px;
+  padding-inline: 8px;
+}
+#build-ui #build-tools :is(#build-pipe,#build-pipe-in) { border-color: #87d4c1 !important; }
+body.build-linking #build-ui #build-info .link-target {
+  background: #132e39 !important;
+  min-height: 44px;
+  touch-action: pan-x;
+}
+body.build-linking #build-ui #build-info .link-target[aria-pressed=true],
+body.build-linking #build-ui #build-place:not(:disabled) {
+  background: #f4d699 !important;
+  color: #122634 !important;
+}
+body.build-linking #build-ui #build-place {
+  width: auto;
+  padding: 0 14px;
+  height: 52px;
+  gap: 5px;
+}
+body.build-linking #build-ui #build-place svg { display: none; }
+body.build-linking #build-place::after { content: 'Connect'; font-size: 15px; }
+body.build-linking #build-info .link-targets { touch-action: pan-x; }
+@media (max-height: 520px) {
+  body.build-linking #build-ui :is(#build-actions,#build-tools) { bottom: calc(var(--safe-bottom) + 10px); }
+  body.touch.build-linking #build-ui #build-info { width: min(62vw, 520px); }
+  #build-ui #build-tools { max-width: calc(100vw - 204px - var(--safe-left) - var(--safe-right)); gap: 4px; }
+}

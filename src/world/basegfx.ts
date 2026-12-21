@@ -3464,31 +3464,15 @@ export class BuildOverlay {
   ): void {
     const lg = this.links;
     lg.clear();
-    // After milestone 12: port markers on pieces that take or send lines (amber conveyors, teal pipes; ▲ out, ▼ in).
+    // Small brass sockets belong to the selected room. The whole destination is a drop target.
     const pk = this.ports.clear();
-    if (!ghost) {
+    for (const m of markers) {
+      const color = m.kind === 'belt' ? 0xf3c273 : 0x87d4c1;
       const k = markScale;
-      for (const m of markers) {
-        const col = m.kind === 'belt' ? 0xffb040 : 0x3cd8e8;
-        const isAnchor = !!link && link.from.id === m.piece.id && (!link.drag || link.drag.kind === m.kind);
-        const isTarget = !!link && link.targets.some((t) => t.id === m.piece.id) && (link.drag ? link.drag.kind === m.kind : true);
-        const isSnap = isTarget && !!link?.other && link.other.id === m.piece.id;
-        const dim = !!link && !isAnchor && !isTarget;
-        const r = (isAnchor || isSnap ? 15 : 12) * k * (isTarget && !isSnap ? 1 + 0.12 * Math.sin(time * 6) : 1);
-        const a = dim ? 0.25 : 0.95;
-        // A stem down to the port it stands for (markers are spread apart, so it may lean).
-        pk.moveTo(m.x, m.y + r).lineTo(m.px, m.py - 4).stroke({ color: col, width: 2 * k, alpha: a * 0.7 });
-        if (isSnap) pk.circle(m.x, m.y, r + 7 * k).stroke({ color: 0xffffff, width: 2.5 * k, alpha: 0.9 });
-        pk.circle(m.x, m.y, r + 2.5 * k).fill({ color: 0x0a1418, alpha: a * 0.85 });
-        pk.circle(m.x, m.y, r).fill({ color: col, alpha: a });
-        const t = r * 0.5;
-        const tri = (dy: number, up: boolean) =>
-          pk.poly(up ? [m.x - t, m.y + dy + t * 0.55, m.x + t, m.y + dy + t * 0.55, m.x, m.y + dy - t * 0.65] : [m.x - t, m.y + dy - t * 0.55, m.x + t, m.y + dy - t * 0.55, m.x, m.y + dy + t * 0.65]).fill({ color: 0x0a1418, alpha: a });
-        if (m.out && m.in) {
-          tri(-r * 0.32, true);
-          tri(r * 0.36, false);
-        } else tri(0, m.out);
-      }
+      pk.moveTo(m.px, m.py).lineTo(m.x, m.y).stroke({ color, width: 1.5 * k, alpha: 0.8 });
+      pk.circle(m.x, m.y, 8 * k).fill(0x10252a).stroke({ color, width: 1.6 * k });
+      if (m.out) pk.circle(m.x, m.y, 4 * k).fill(color);
+      else pk.circle(m.x, m.y, 4 * k).stroke({ color, width: 1.2 * k });
     }
     if (link?.drag) {
       const d = link.drag;
