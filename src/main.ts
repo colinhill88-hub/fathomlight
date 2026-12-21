@@ -58,7 +58,6 @@ import {
   bakeSkyVisibility,
   CAVE,
   CAVE_GATE_X,
-  SLED_X,
   caveBottom,
   caveTop,
   boom,
@@ -3656,7 +3655,7 @@ async function boot(): Promise<void> {
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
       const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
       const cue = !show ? null : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
-        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, sledX: SLED_X, recorderX: RECORDER_X, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }));
+        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, recorderX: RECORDER_X, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }));
       const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
       const html = !cue?.title
@@ -4386,7 +4385,7 @@ async function boot(): Promise<void> {
     // First time through to the kelp forest.
     if (!aboard && diver.x > FOREST.x0 - 150 && blackout === 0 && !save.tips.includes('forest')) {
       save.tips.push('forest');
-      hud.toast('The kelp forest! Giant kelp from the floor to the surface, dim green light, and things watching your lamp. Scan what you find: the Lab will want it.', 'big');
+      hud.toast('The kelp forest! Giant kelp from the floor to the surface, dim green light, and things watching your lamp. Swim close to kelp to log it for the Lab.', 'big');
       persist();
     }
     const domeHere = blackout === 0 && !build.active && !aboard ? domeAround(diver.x, diver.y) : null;
@@ -4724,10 +4723,6 @@ async function boot(): Promise<void> {
             save.finds.push('recorder');
             drone.cheer();
             grant(notable('data', 'Data found', 'SLED 2 recorder', 'A Lab can decode it.'));
-            hud.toast(
-              `SLED 2 recorder unclipped! It weighs nothing. A Lab at the base (build card 10) can decode it${save.scans.includes('sled') ? '' : ' once you have scanned the sled wreck too'}.`,
-              'big',
-            );
             // P11.1: the sled's salvage, once a save. Older saves that already took the recorder never get here.
             if (!save.tips.includes('recorderhaul')) {
               save.tips.push('recorderhaul');
@@ -5134,7 +5129,7 @@ async function boot(): Promise<void> {
             ? save.signals.decoded.length >= 4
               ? 'The door hears only its own song: build the alien resonator in a Workshop.'
               : "A door of pale stone. It doesn't open to touch. Decode the Choir's fragments: they speak of a door."
-            : 'A disc of pale stone in the floor, leaking light. Scan it.';
+            : 'A disc of pale stone in the floor, leaking light. Swim closer.';
       }
       // The song-locks across the narrows.
       SANCTUM.locks.forEach((l, i) => {
@@ -5382,6 +5377,8 @@ async function boot(): Promise<void> {
     const done = new Set(save.scans);
     const lpose = aboard ? sub.domePoint() : diver.lampPose();
     const scanned = scanner.update(dt, diver.x, diver.y, inControl && s.scan, done, lpose.x, lpose.y, inControl);
+    // Let autosave batch background discoveries instead of writing on every fly-by.
+    if (scanner.discoveries.length) save.scans.push(...scanner.discoveries);
     if (scanned) {
       save.scans.push(scanned);
       drone.cheer();
@@ -5446,8 +5443,8 @@ async function boot(): Promise<void> {
     if (Math.hypot(s.moveX, s.moveY) > 0.2 && hintTimer === 0) hintTimer = 0.001;
     if (mobileProfile && hintTimer <= 8) {
       const next = !hintTimer ? 'Drag on the left to swim'
-        : save.scans.length ? 'Stop near materials and hold Collect'
         : scanner.target ? 'Hold the crosshair button to scan'
+        : save.scans.length ? 'Stop near materials and hold Collect'
         : 'Swim closer to a plant or creature';
       if (touchHint.textContent !== next) touchHint.textContent = next;
     }

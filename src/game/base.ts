@@ -364,7 +364,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   farm: {
     kind: 'farm',
     name: 'Kelp farm',
-    job: 'Tend six beds at the left console. Grow the Petrel’s oxygen culture here. Harvest fibre and resin into the right tray by hand or with a conveyor. Scan plants to grow tank cuttings.',
+    job: 'Tend six beds at the left console. Grow the Petrel’s oxygen culture here. Harvest fibre and resin into the right tray by hand or with a conveyor. Swim near wild plants to unlock tank cuttings.',
     cost: { fibre: 4, resin: 3, quartz: 2, copper: 2 },
     buildTime: 32,
     ports: { beltOut: 2 },

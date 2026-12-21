@@ -51,7 +51,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     name: 'Dive light blueprint',
     text: 'Reads the SLED 2 recorder: the earlier expedition was testing a sealed, high-output dive light for the caves.',
     finds: ['recorder'],
-    scans: ['sled'],
+    scans: [],
     seconds: 75,
   },
   // Milestone 7 part 2 (Colin's choices: costs as proposed, research 60–120 s).

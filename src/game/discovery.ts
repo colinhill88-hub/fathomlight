@@ -42,7 +42,7 @@ export function creatureSiteHint(save: SaveData, species: CreatureSite): string 
       (save.scans.includes(site.scan) && save.scans.includes(species)))
     return `Raise a ${animal} with ${plant} in a tank. Once grown, bring it here in the specimen jar.`;
   if (save.scans.includes(site.scan)) return site.evidence;
-  return site.observation + ' Scan it for a closer look.';
+  return site.observation + (species === 'snail' ? ' Swim closer to investigate.' : ' Scan it for a closer look.');
 }
 
 export function creatureMilestone(save: SaveData, species: keyof typeof SPECIES): string {

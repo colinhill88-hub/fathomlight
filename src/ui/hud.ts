@@ -345,12 +345,9 @@ export class Hud {
   renderLog(): void {
     const save = this.getSave();
     const done = new Set(save.scans);
-    const rows = SCAN_ENTRIES.map((e) => {
-      const ok = done.has(e.id);
-      return `<li class="${ok ? 'ok' : 'unknown'}"><div class="row"><b>${ok ? e.name : 'Unknown'}</b><span>${e.category}</span></div>${
-        ok ? `<p>${e.text}</p>` : ''
-      }</li>`;
-    }).join('');
+    const rows = SCAN_ENTRIES.filter(e => done.has(e.id)).map(e =>
+      `<li class="ok"><div class="row"><b>${e.name}</b><span>${e.category}</span></div><p>${e.text}</p></li>`
+    ).join('');
     const discoveries = discoveryNotes(save);
     const research = fieldResearch(save);
     const mats = MATERIAL_ORDER.map(
@@ -406,7 +403,8 @@ export class Hud {
         ].join(' · ')
       : 'Nothing built yet. Swim to the Kestrel buoy and tap Build.';
     this.logPanel.innerHTML = `
-      <h2>Scanner log <small>${done.size} / ${SCAN_ENTRIES.length}</small></h2>
+      <h2>Scanner log</h2>
+      <p class="note">Swim near plants and places to log them automatically. Hold Scan when brackets appear.</p>
       ${discoveries.length ? `<h3>Field notes</h3><ul class="note">${discoveries.map(note => `<li>${note}</li>`).join('')}</ul>` : ''}
       <ul class="log">${rows}</ul>
       <h2>Materials</h2>
@@ -429,7 +427,7 @@ export class Hud {
             ? `Dive light blueprint decoded: build it in a Workshop (${GEAR.light.cost.plate} hull plating, ${GEAR.light.cost.quartz} quartz, ${GEAR.light.cost.copper} copper).`
             : save.finds.includes('recorder')
               ? 'Carrying the SLED 2 recorder: decode it in a Lab.'
-              : 'The survey sled wreck\'s recorder holds a dive light design. Scan the sled, then unclip the recorder.'
+              : 'The survey sled wreck\'s recorder holds a dive light design. Hold Collect at the blinking recorder.'
       }</p>
       <p class="note">${save.boomOpen ? 'Survey boom gate: open. The sub can cross into the kelp forest.' : 'Survey boom gate: closed. Its winch is on the kelp forest side.'}</p>
       ${this.cavesNotes(save)}
@@ -482,8 +480,8 @@ export class Hud {
       })
       .join('');
     const pieces = [
-      ['gtank', 'Grand tank GT-1 (scan the tinker crab, lantern shrimp and giant kelp, then decode it in a Lab)'],
-      ['sorter', 'Sorting pod SP-1 (scan giant kelp and bladder kelp, then decode it in a Lab)'],
+      ['gtank', 'Grand tank GT-1 (scan the tinker crab and lantern shrimp and swim near giant kelp, then decode it in a Lab)'],
+      ['sorter', 'Sorting pod SP-1 (swim near giant kelp and bladder kelp, then decode it in a Lab)'],
     ]
       .map(([bp, how]) => `<li>${save.blueprints.includes(bp as never) ? `${how.split(' (')[0]}: build card unlocked` : how}</li>`)
       .join('');

@@ -15,7 +15,6 @@ export interface NextStepView {
   y: number;
   inside: boolean;
   /** Where the survey sled, its recorder and the dark cave are (world x). */
-  sledX: number;
   recorderX: number;
   caveX: number;
   /** Room left in base storage (main.ts storageRoom). */
@@ -91,11 +90,8 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
     const wait = building('Build a Lab', 'lab', 'a Lab');
     if (wait) return wait;
     if (save.labQueue?.includes('light')) return cue('Decode', 'The Dive light is in the Lab queue.');
-    const scanned = save.scans.includes('sled');
     const held = save.finds.includes('recorder');
-    if (!scanned && !held) return go('Survey sled', view.sledX, 'Survey sled wreck: scan it, then unclip its recorder', 'Scan the sled wreck, then hold Collect at its blinking recorder.');
     if (!held) return go('Recorder', view.recorderX, 'The sled recorder', 'Hold Collect at the blinking recorder west of the sled.');
-    if (!scanned) return go('Scan the sled', view.sledX, 'Scan the survey sled wreck for the Lab', 'Scan the survey sled wreck: the Lab needs it too.');
     return cue('Decode', 'Use the Lab and decode the Dive light blueprint.');
   }
   const researching = decoding ? ` Lab decoding: ${jobSecondsLeft(decoding[1])} s left.` : '';
