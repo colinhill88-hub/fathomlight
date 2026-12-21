@@ -119,9 +119,10 @@ export const WILD_PATTERNS = 2;
  * and the Fieldkit share. `name` is one species ("glowfin"), or none for creatures in general.
  */
 export function bredPatternHow(name?: string, short = false): string {
+  const bonus = name === 'glowfin' ? ' With both wild glowfin patterns as parents, at least one in three consecutive eggs gets the third pattern.' : '';
   const who = name ? `Wild ${name}s` : 'Wild creatures';
   if (short) return `${who} only ever show two patterns${name ? '' : ' of a species'}. The third has to be bred.`;
-  return `${who} show only two of ${name ? 'their' : 'a species\''} three patterns; the third is bred-only. Pair two grown ${name ?? 'creature'}s${name ? '' : ' of a species'} with Pair & breed: about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and Mystery Rare Eggs at the Exchange can carry it too, once you have scanned or raised that species.`;
+  return `${who} show only two of ${name ? 'their' : 'a species\''} three patterns; the third is bred-only. Pair two grown ${name ?? 'creature'}s${name ? '' : ' of a species'} with Pair & breed: about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and Mystery Rare Eggs at the Exchange can carry it too, once you have scanned or raised that species.${bonus}`;
 }
 
 /** Where a Choir-touched creature comes from, in words: bred eggs after first contact, certain by the ninth in a row. */
@@ -194,6 +195,8 @@ export interface InheritOpts {
   contact?: boolean;
   /** Consecutive post-contact eggs laid without Choir light (bad-luck protection). */
   pity?: number;
+  /** The next eligible glowfin egg must show the third pattern. */
+  newPattern?: boolean;
 }
 
 /** An egg's traits from two parents (`care` from carePower in src/game/collection.ts; 1 = the old odds). */
@@ -201,7 +204,7 @@ export function inherit(a: Traits, b: Traits, rand: () => number = Math.random, 
   const k = Math.max(1, Math.min(CARE_MAX, care));
   const colour = rand() < MUTATION * k ? Math.floor(rand() * 4) : rand() < 0.5 ? a.colour : b.colour;
   let pattern = rand() < 0.5 ? a.pattern : b.pattern;
-  if (rand() < PATTERN_MUTATION * k) {
+  if (opts.newPattern || rand() < PATTERN_MUTATION * k) {
     const fresh = [0, 1, 2].filter((p) => p !== a.pattern && p !== b.pattern);
     pattern = fresh.length ? fresh[Math.floor(rand() * fresh.length)] : Math.floor(rand() * 3);
   }
@@ -272,7 +275,7 @@ export function eggOdds(a: Traits, b: Traits, care = 1, opts: InheritOpts = {}):
   const k = Math.max(1, Math.min(CARE_MAX, care));
   const cm = Math.min(1, MUTATION * k);
   const colour = [0, 1, 2, 3].map((c) => cm / 4 + (1 - cm) * (0.5 * Number(a.colour === c) + 0.5 * Number(b.colour === c)));
-  const pm = Math.min(1, PATTERN_MUTATION * k);
+  const pm = opts.newPattern ? 1 : Math.min(1, PATTERN_MUTATION * k);
   const fresh = [0, 1, 2].filter((p) => p !== a.pattern && p !== b.pattern);
   const pattern = [0, 1, 2].map((p) => {
     const keep = 0.5 * Number(a.pattern === p) + 0.5 * Number(b.pattern === p);

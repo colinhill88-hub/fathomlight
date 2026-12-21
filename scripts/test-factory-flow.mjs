@@ -75,5 +75,33 @@ try {
   stock.lines = [{ id: 5, kind: 'belt', from: 1, to: 2 }];
   run(15);
   assert.equal(network.flow(5).moved, 0);
+  // Legacy surplus returns on the real output belt, bounded by room and rate.
+  const legacy = freshSave(0, 0);
+  const old = new F.Factory();
+  const press = F.machineData(legacy, 2);
+  Object.assign(press, { scrap: 2, copper: 3 });
+  const pieces2 = [{ id: 1, kind: 'sorter' }, { id: 2, kind: 'press' }];
+  const powered = { pieces: pieces2, powered: new Set([1, 2]), powerRate: () => 1 };
+  legacy.pieces = pieces2;
+  legacy.lines = [{ id: 1, kind: 'belt', from: 2, to: 1 }, { id: 2, kind: 'belt', from: 1, to: 2 }];
+  assert.equal(F.spareCopper(press), 2);
+  old.tick(legacy, powered, 15, () => 0);
+  assert.equal(press.copper, 3);
+  old.tick(legacy, powered, 15, () => 10);
+  assert.equal(press.copper, 2);
+  assert.equal(old.flow(1).item, 'copper');
+  old.tick(legacy, powered, 15, () => 10);
+  assert.equal(press.copper, 1);
+  assert.equal(legacy.stored.copper, 2);
+  old.tick(legacy, powered, 40, () => 10);
+  assert.equal(press.plate, 1);
+  assert.equal(press.copper, 0);
+  legacy.stored.scrap = 1;
+  old.tick(legacy, powered, 30, () => 10);
+  assert.equal(legacy.stored.copper, 2, 'One scrap cannot hold any copper');
+  legacy.sorting = { copper: { reserve: 2, to: null, overflow: true } };
+  legacy.stored.scrap++;
+  old.tick(legacy, powered, 20, () => 10);
+  assert.match(F.pressStatus(old.pressState.get(2), legacy, 2), /reserved/);
   console.log('Factory flow checks passed.');
 } finally { await server.close(); }

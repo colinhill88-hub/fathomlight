@@ -1,3 +1,4 @@
+import { spareCopper } from '../game/factory';
 import { cargo, ease, type Shipment } from '../world/petrelCargo';
 import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, type Renderer, type Texture } from 'pixi.js';
 import { EarthBase3D } from '../scene/earthBase3d';
@@ -286,6 +287,7 @@ export interface BaseCtx {
   jarLabel(tankId: number): string | null;
   deposit(tankId: number): void;
   trayCount(tankId: number): number;
+  takeCopper(id: number): void;
   takeTray(tankId: number): void;
   tend(tankId: number): void;
   station(id: number): void;
@@ -1126,6 +1128,9 @@ export class BaseHooks implements InteriorHooks {
     // P11: plating can be lifted off the press rack by hand, with no second conveyor.
     const plates = p.kind === 'press' && best.what === 'info' ? c.trayCount(p.id) : 0;
     if (plates) return { key: `rack-`+p.id, label: `Take `+plates+` hull plating from the rack`, seconds: 0.5, done: () => c.takeTray(p.id) };
+    if (p.kind === 'press' && best.what === 'info' && spareCopper(c.save.machines[p.id])) {
+      return { key: 'copper-' + p.id, label: 'Recover spare copper', seconds: 0.5, done: () => c.takeCopper(p.id) };
+    }
     switch (best.what) {
       case 'airlock':
         return { key: 'airlock', label: 'Go out through the airlock', seconds: 0.8, done: () => c.exit(p.id) };

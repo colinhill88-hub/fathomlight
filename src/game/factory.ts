@@ -154,6 +154,15 @@ export const PRESS_SCRAP_CAP = 6;
 export const PRESS_COPPER_CAP = 3;
 export const PRESS_PLATE_CAP = 4;
 
+/** Reserve copper only for complete scrap batches already in this hopper. */
+function copperCapacity(m: MachineData): number {
+  return Math.min(PRESS_COPPER_CAP, Math.floor((m.scrap ?? 0) / PLATE_RECIPE.scrap!) * PLATE_RECIPE.copper!);
+}
+
+export function spareCopper(m: MachineData | undefined): number {
+  return m ? Math.max(0, (m.copper ?? 0) - copperCapacity(m)) : 0;
+}
+
 // ---- Creature tank output (milestone 5 part 2) ----
 /** Items a tank's output tray holds. When it is full its creatures pause making. */
 export const TRAY_CAP = 4;
@@ -502,7 +511,11 @@ export class Factory {
     const has = (p: Placed, k: MaterialId): boolean => {
       if (isStoreKind(p.kind)) return save.stored[k] > 0;
       if (isTankKind(p.kind)) return (save.tankData[String(p.id)]?.out?.[k] ?? 0) > 0;
-      if (p.kind === 'press') return k === 'plate' && (machineData(save, p.id).plate ?? 0) > 0;
+      if (p.kind === 'press') {
+        if (k === 'plate') return (machineData(save, p.id).plate ?? 0) > 0;
+        // Older saves can have unmatched copper. Send it back on the output belt.
+        return k === 'copper' && spareCopper(save.machines[p.id]) > 0;
+      }
       if (p.kind === 'farm') return k === 'fibre' ? machineData(save, p.id).fibre > 0 : k === 'resin' && (machineData(save, p.id).resin ?? 0) > 0;
       return false;
     };
@@ -513,7 +526,7 @@ export class Factory {
       if (p.kind === 'press') {
         const m = machineData(save, p.id);
         if (k === 'scrap') return m.scrap! < PRESS_SCRAP_CAP ? m.scrap! / PRESS_SCRAP_CAP : null;
-        if (k === 'copper') return m.copper! < PRESS_COPPER_CAP ? m.copper! / PRESS_COPPER_CAP : null;
+        if (k === 'copper') return m.copper! < copperCapacity(m) ? m.copper! / PRESS_COPPER_CAP : null;
       }
       return null;
     };
@@ -547,8 +560,11 @@ export class Factory {
         const o = save.tankData[String(p.id)]!.out!;
         o[k] = (o[k] ?? 0) - 1;
         if (!o[k]) delete o[k];
-      } else if (p.kind === 'press') machineData(save, p.id).plate!--;
-      else if (p.kind === 'farm') {
+      } else if (p.kind === 'press') {
+        const m = machineData(save, p.id);
+        if (k === 'copper') m.copper!--;
+        else m.plate!--;
+      } else if (p.kind === 'farm') {
         const m = machineData(save, p.id);
         if (k === 'resin') m.resin = (m.resin ?? 0) - 1;
         else m.fibre--;
@@ -756,7 +772,17 @@ export function feederStatus(state: MachineState | undefined): string {
 }
 
 /** Plain-language status of a plate press. */
-export function pressStatus(state: MachineState | undefined): string {
+export function pressStatus(state: MachineState | undefined, save?: SaveData, id?: number): string {
+  if (state === 'no-input' && save && id !== undefined) {
+    const m = save.machines[id];
+    const item = (m?.scrap ?? 0) < PLATE_RECIPE.scrap! ? 'scrap' : 'copper';
+    const reserve = save.sorting?.[item]?.reserve ?? 0;
+    const fromStorage = reserve > 0 && save.pieces.some(p => p.kind === 'sorter' && isDone(p))
+      && save.lines.some(l => l.kind === 'belt' && l.to === id && save.pieces.some(p => p.id === l.from && isStoreKind(p.kind)));
+    if (fromStorage && save.stored[item] > 0 && save.stored[item] <= reserve)
+      return 'All stored ' + item + ' is reserved. Lower the reserve in Sorting Pod → Routes or add more.';
+    return item === 'scrap' ? 'Waiting for 2 scrap before taking copper' : 'Waiting for 1 copper';
+  }
   switch (state) {
     case 'frame':
       return 'Still a frame: the drone has to finish it';

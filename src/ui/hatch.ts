@@ -1,6 +1,6 @@
 import { BaseLayout, pieceCode } from '../game/base';
 import { careForAll, cleanTank, crowding, feedTank, PLANTS, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
-import { BREED_SECONDS, carePower, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
+import { BREED_SECONDS, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
 import { CreatureData, SaveData, SpeciesId } from '../game/state';
 import { COLOURS, eggOdds, formText, genText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
 import { book, kindKey } from '../game/collection';
@@ -396,10 +396,10 @@ export class HatchPanel {
       .join('');
     let result = '<p class="note">Pick two parents.</p>';
     if (a && b) {
-      const care = carePower(save, a, b);
+      const care = eggPower(save, a, b);
       const contact = !!save.sanctum?.contact;
       const pity = contact ? (save.choirDry ?? 0) : 0;
-      const odds = eggOdds(traitsOf(a), traitsOf(b), care, { contact, pity });
+      const odds = eggOdds(traitsOf(a), traitsOf(b), care, { contact, pity, newPattern: complementaryGlowfins(a, b) && (save.glowfinMisses ?? 0) >= 2 });
       const base = eggOdds(traitsOf(a), traitsOf(b), 1, { contact });
       const ta = traitsOf(a);
       const tb = traitsOf(b);
@@ -410,7 +410,7 @@ export class HatchPanel {
       const row = (label: string, p: number, rare = false) => (p > 0.0005 ? `<li class="${rare ? 'rare' : ''}"><span>${label}</span><b>${oddsText(p)}</b></li>` : '');
       const together = a.tank >= 0 && a.tank === b.tank;
       result = `<div class="plan">
-        <p class="care-bonus ${care >= 1.9 ? 'good' : care > 1.05 ? 'ok' : ''}">Care bonus ×${care.toFixed(1)}: ${care >= 1.9 ? 'a content, well-kept pair. Rare results are twice as likely.' : care > 1.05 ? 'happier parents would make rare results likelier still (up to ×2).' : 'just getting by. Feed, clean, decorate and hand-feed them to make rare results up to twice as likely.'}</p>
+        <p class="care-bonus ${care >= 1.9 ? 'good' : care > 1.05 ? 'ok' : ''}">Breeding bonus ×${care.toFixed(1)}: ${care >= 1.9 ? 'a content, well-kept pair. Rare results are twice as likely.' : care > 1.05 ? 'happier parents would make rare results likelier still (up to ×2).' : 'just getting by. Feed, clean, decorate and hand-feed them to make rare results up to twice as likely.'}</p>
         <div class="odds"><div><h4>Colour</h4><ul>${COLOURS[sp].map((n, i) => row(n, odds.colour[i], i === RARE_COLOUR)).join('')}</ul></div>
         <div><h4>Glow pattern</h4><ul>${PATTERNS[sp].map((n, i) => row(n, odds.pattern[i], i >= WILD_PATTERNS)).join('')}</ul></div></div>
         <div class="odds"><div><h4>Size</h4><ul>${row('Tiny', odds.tiny)}${row('Giant', odds.giant)}${row('Ordinary', 1 - odds.tiny - odds.giant)}</ul></div>
@@ -497,7 +497,7 @@ export class HatchPanel {
     const html = `${head}
       <p class="status">${
         laying.length
-          ? `Laying: ${laying.join(', ')}. A pair lays about one egg every ${Math.round(BREED_SECONDS / 60)} minutes (more slowly in a crowded tank). Young swim to a tank that suits them by themselves.`
+          ? `Laying: ${laying.join(', ')}. A pair lays about one egg every ${Math.round(BREED_SECONDS / 60)} minutes. Choose different patterns in Pair &amp; breed for a 12-minute cycle. Young swim to a tank that suits them by themselves.`
           : 'No pairs laying. Two happy, grown creatures of one species in a tank make a breeding pair.'
       }</p>
       ${this.troughRow()}

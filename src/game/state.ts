@@ -613,6 +613,8 @@ export interface SaveData {
   suitShield?: number;
   /** Post-contact bad-luck protection: consecutive eggs laid after first contact without Choir light. */
   choirDry?: number;
+  /** Consecutive eggs from complementary wild glowfin patterns without the third pattern. */
+  glowfinMisses?: number;
   /** Dungeon climax shortcuts: Kelp Caves outflow flume and Fulmar east escape hatch. */
   kcFlumeOpen?: boolean;
   fulmarEscape?: boolean;
@@ -817,6 +819,7 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
           : undefined,
       europa: cleanEuropa(d.europa),
       defeatedFoes: Array.isArray(d.defeatedFoes) ? d.defeatedFoes : [],
+      glowfinMisses: Number.isInteger(d.glowfinMisses) ? Math.max(0, Math.min(2, d.glowfinMisses!)) : 0,
       choirDry: typeof d.choirDry === 'number' && Number.isFinite(d.choirDry) && d.choirDry >= 0 ? Math.floor(d.choirDry) : undefined,
       kcFlumeOpen: d.kcFlumeOpen === true ? true : undefined,
       fulmarEscape: d.fulmarEscape === true ? true : undefined,
