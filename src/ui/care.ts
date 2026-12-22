@@ -643,7 +643,7 @@ export class CareMode {
       : '';
       const decorHtml = this.decorRow();
     const html = `
-      <div class="care-head"><b>${livingBases ? 'Habitat console' : this.code()}${this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${livingBases ? `${this.code()} · ` : ''}${formatTankRoom(list.length, capacity)}${powered ? '' : ' · no power'}</span>
+      <div class="care-head"><b>${livingBases ? 'Habitat console' : this.code()}${!livingBases && this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${livingBases ? `${this.code()} · ` : ''}${formatTankRoom(list.length, capacity)}${powered ? '' : ' · no power'}</span>
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>
       ${inTank ? '' : harmBanner}
       ${overview}

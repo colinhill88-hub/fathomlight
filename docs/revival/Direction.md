@@ -78,6 +78,8 @@ First contact has the screen to itself (Dec 21, 2026, Colin): no HUD, the Choir 
 
 Dungeon walls are paintings of real rooms, drawn to Kestrel's scale, and carry no gameplay: platforms, foes and finds are always drawn in front of them. Human wrecks are riveted, worn and industrial. The Choir's rooms are grown from shell and nacre, with no pipes, lamps or metal.
 
+Menus use three materials. Green enamel is for menus, rooms and tank controls. Blueprint is for plans: Build, dock, rates, zone map, Lab, Petrel and the Europa panel. Paper is for the scanner log and the Sanctuary's title. All share one brass frame, one italic heading, one button set and one close cross, set at the top of `src/ui/expedition.css` and the end of `src/style.css`. A pale fill means chosen, or the one main action.
+
 Creatures are company, not only supply (P28b, Dec 21, 2026, Colin): each hums its own pattern, quietly, at most four at once, in a scale that cannot sound the Choir's chord. One that trusts Kestrel can dive beside him. The lightless grotto is the glowfin's place, and the glowfin has to trust him first. Crawlers stay in the jar until they reach their own work.
 
 The tank has no modes for affection (P28c, Dec 21, 2026, Colin): a tap opens a creature’s card, a hold is a touch, and choosing a mate starts from the card and shows what the young might look like. New ways to care for a creature go on the creature, not in the toolbar. Resting creatures in the reserve stays the player’s own choice, even when the tank is full.

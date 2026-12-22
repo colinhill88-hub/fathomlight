@@ -397,9 +397,6 @@ body.touch #btn-scan {
 .sanct-insp-btns i {
   font-style: normal;
 }
-#sanctuary-hud .sanct-chip.dim:not(.on) {
-  opacity: 0.6;
-}
 .sanct-care-why {
   margin: 4px 0 6px;
   padding: 5px 9px;
@@ -1262,7 +1259,7 @@ body.building #log-btn {
 /* ---- Milestone 3 follow-up: build drone and dive bag weight ---- */
 .piece-card .time {
   font-size: 11px;
-  opacity: 0.6;
+  opacity: 0.75;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1377,11 +1374,6 @@ body.caring #build-btn {
   gap: 8px;
 }
 
-#care-panel.habitat-console {
-  background: linear-gradient(145deg, rgba(26, 58, 59, .98), rgba(13, 30, 38, .98) 70%);
-  border-color: #5c8581;
-  box-shadow: 0 12px 38px #06161c99, inset 0 1px #b6ded34d;
-}
 
 #care-panel .habitat-care {
   margin: 10px 0 12px;
@@ -1496,9 +1488,6 @@ body.caring #build-btn {
   background: rgba(255, 255, 255, 0.07);
   font-size: 12px;
   font-weight: 600;
-}
-#care-panel .nest .egg .row button:disabled {
-  opacity: 0.35;
 }
 #care-panel .nest .egg .traits {
   display: block;
@@ -1627,9 +1616,12 @@ body.caring #build-btn {
   opacity: 0.7;
 }
 
-#care-panel .acts .armed {
-  background: #a8402e;
-  border-color: #a8402e;
+#care-panel .acts .armed,
+.ex-card .ex-go.armed,
+#station-panel .act.armed,
+#dock-panel .act.armed {
+  border-color: var(--m-bad) !important;
+  color: var(--m-bad) !important;
 }
 
 @media (max-height: 440px) {
@@ -1652,7 +1644,6 @@ body.caring #build-btn {
   bottom: 0;
   margin: 0 -14px;
   padding: 8px 14px 12px;
-  background: rgba(16, 38, 58, 0.97);
   grid-template-columns: 1fr 1fr 1fr;
 }
 #care-panel .acts .big {
@@ -1738,12 +1729,6 @@ body.caring #build-btn {
   border: 1px dashed rgba(200, 230, 225, 0.45);
   background: rgba(4, 14, 20, 0.55);
   color: #b4c6c8;
-}
-@media (hover: hover) {
-  #care-panel .acts .armed:hover {
-    background-color: #b94a36;
-    border-color: #b94a36;
-  }
 }
 /* An unscanned plant is still pressable (it explains what to scan), so it stays readable. */
 #care-panel .plant.locked {
@@ -1993,6 +1978,7 @@ body.building #watch-wrap {
 }
 
 #rates-panel {
+  animation: ui-fade-in 0.22s ease-out both;
   position: fixed;
   top: calc(var(--safe-top) + 10px);
   bottom: calc(var(--safe-bottom) + 10px);
@@ -2000,9 +1986,6 @@ body.building #watch-wrap {
   transform: translateX(-50%);
   width: min(960px, calc(100vw - var(--safe-left) - var(--safe-right) - 20px));
   padding: 12px 16px 16px;
-  border-radius: 14px;
-  border: 1px solid var(--ui-line);
-  background: rgba(8, 26, 33, 0.94);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   overflow-y: auto;
@@ -2034,21 +2017,12 @@ body.rates-open #build-info {
 
 .rates-head h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: #ffd9a0;
-  letter-spacing: 0.02em;
 }
 
 .rates-head button {
   width: 44px;
   height: 44px;
   flex: none;
-  border-radius: 50%;
-  border: 1px solid var(--ui-line);
-  background: transparent;
-  color: var(--ui-text);
-  font-size: 18px;
   cursor: pointer;
 }
 
@@ -2133,7 +2107,7 @@ body.rates-open #build-info {
 }
 
 .rates-table tr.idle {
-  opacity: 0.45;
+  opacity: 0.6;
 }
 
 .rates-cols {
@@ -2145,11 +2119,6 @@ body.rates-open #build-info {
 
 .rates-cols h3 {
   margin: 6px 0 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ui-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .rates-mach,
@@ -2680,11 +2649,6 @@ body.caring #dock-btn {
   cursor: default;
 }
 
-#dock-panel .act.armed {
-  border-color: #e05a40;
-  color: #ffb39a;
-}
-
 #dock-panel .costs {
   display: inline-flex;
   flex-wrap: wrap;
@@ -2856,10 +2820,6 @@ body.caring #station-btn {
 #station-panel .act:disabled {
   opacity: 0.45;
   cursor: default;
-}
-#station-panel .act.armed {
-  border-color: #e05a40;
-  color: #ffb39a;
 }
 #station-panel .costs {
   display: inline-flex;
@@ -3116,19 +3076,11 @@ body.docking #suit-bar {
   max-height: 100%;
   overflow-y: auto;
   padding: 18px 22px;
-  border-radius: 14px;
-  border: 1px solid rgba(201, 162, 74, 0.6);
-  background: #1b2224;
-  color: #e8e4d8;
   font-family: Georgia, 'Times New Roman', serif;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
 }
 
 #read-panel h2 {
   margin: 0 0 10px;
-  font-size: 18px;
-  color: #e8c870;
-  letter-spacing: 0.02em;
 }
 
 #read-panel .read-body p {
@@ -3151,10 +3103,6 @@ body.docking #suit-bar {
 #read-panel button {
   min-height: 44px;
   width: 100%;
-  border-radius: 10px;
-  border: 1px solid rgba(201, 162, 74, 0.6);
-  background: transparent;
-  color: #e8e4d8;
   font-size: 15px;
   cursor: pointer;
 }
@@ -3703,12 +3651,8 @@ body.contact-playing > :not(#game, #contact, #blackout, #rotate-hint, #boot-erro
   max-height: 100%;
   overflow-y: auto;
   padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(162, 124, 255, 0.55);
-  background: #141a1e;
   color: var(--ui-text);
   font: 13px/1.4 -apple-system, system-ui, sans-serif;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
 }
 #zone-map .zm-head {
   display: flex;
@@ -3723,11 +3667,6 @@ body.contact-playing > :not(#game, #contact, #blackout, #rotate-hint, #boot-erro
 #zone-map .x {
   min-width: 44px;
   min-height: 44px;
-  border-radius: 10px;
-  border: 1px solid var(--ui-line);
-  background: transparent;
-  color: var(--ui-text);
-  font-size: 16px;
   cursor: pointer;
 }
 #zone-map canvas {
@@ -3888,9 +3827,6 @@ body.pad-in-use .pad-focus {
   max-height: 100%;
   overflow-y: auto;
   padding: 14px 16px 16px;
-  border-radius: 16px;
-  background: rgba(10, 28, 44, 0.96);
-  border: 1px solid rgba(160, 220, 230, 0.22);
   font-size: 13px;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -3901,20 +3837,8 @@ body.pad-in-use .pad-focus {
   align-items: center;
   font-size: 15px;
 }
-.code-card .x {
-  background: none;
-  border: none;
-  color: #cfe;
-  font-size: 18px;
-  padding: 4px 8px;
-  cursor: pointer;
-}
 .code-card h3 {
   margin: 14px 0 4px;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #ffd9a0;
 }
 .code-card .note {
   margin: 0 0 6px;
@@ -4744,6 +4668,30 @@ button.fk-slot.unknown.lit {
   display: grid;
   place-items: center;
 }
+/* The Collection's creatures: a small window with the animal in it. */
+.fk-pic {
+  flex: none;
+  width: 72px;
+  height: 50px;
+  border-radius: 6px;
+  border: 1px solid #c9a24a80;
+  background: radial-gradient(ellipse at 50% 40%, #28555a, #12292f 75%);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.fk-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+}
+.fk-slot.unknown .fk-pic {
+  border-color: rgba(200, 230, 225, 0.2);
+}
+.fk-slot.unknown .fk-pic img {
+  filter: brightness(0) opacity(0.55);
+}
 .fk-icon svg {
   width: 74%;
   height: 74%;
@@ -4783,7 +4731,7 @@ button.fk-slot.unknown.lit {
   filter: brightness(0) opacity(0.45);
 }
 .fk-slot.unknown .fk-text b {
-  color: #6f8784;
+  color: #b5aa95;
 }
 .fk-slot.dim {
   border-color: rgba(201, 162, 74, 0.2);
@@ -5114,7 +5062,7 @@ body.on-foot #btn-dart {
   place-items: center;
   font-size: 12px;
   letter-spacing: 0.12em;
-  color: rgba(200, 220, 225, 0.55);
+  color: rgba(200, 220, 225, 0.65);
 }
 .bk-cell i {
   position: absolute;
@@ -5206,24 +5154,15 @@ body.on-foot #btn-dart {
   grid-template-columns: 200px 1fr;
   gap: 14px;
   padding: 14px;
-  border-radius: 16px;
-  border: 1px solid rgba(201, 162, 74, 0.55);
-  background: linear-gradient(160deg, rgba(18, 44, 52, 0.98), rgba(8, 20, 26, 0.98));
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
   color: var(--ui-text);
   font-size: 13px;
 }
-.cc-card.radiant { border-color: #e8c25a; box-shadow: 0 0 24px rgba(255, 210, 110, 0.35), 0 18px 60px rgba(0, 0, 0, 0.55); }
 .cc-card .x {
   position: absolute;
   top: 8px;
   right: 8px;
   width: 44px;
   height: 44px;
-  border-radius: 22px;
-  border: 1px solid var(--ui-line);
-  background: rgba(10, 32, 40, 0.8);
-  color: var(--ui-text);
   font: inherit;
   cursor: pointer;
 }
@@ -5237,7 +5176,6 @@ body.on-foot #btn-dart {
   align-self: start;
 }
 .cc-portrait img { width: 100%; height: 100%; object-fit: contain; }
-.cc-info h3 { margin: 0 48px 2px 0; font-size: 22px; color: #ffe6a8; }
 .cc-pen {
   min-width: 36px;
   min-height: 36px;
@@ -5285,10 +5223,8 @@ body.on-foot #btn-dart {
 .rtag.heirloom { background: linear-gradient(90deg, rgba(240, 226, 196, 0.3), rgba(201, 162, 74, 0.35)); color: #fff4dc; border: 1px solid #d9bd7a; }
 /* Phase 23: Choir-touched creatures are the one exception to the colour rule, so their tag carries the Choir's colours. */
 .rtag.choir { background: linear-gradient(90deg, rgba(95, 240, 255, 0.28), rgba(162, 124, 255, 0.32), rgba(255, 90, 216, 0.28)); color: #f2f6ff; border: 1px solid rgba(190, 170, 255, 0.8); box-shadow: 0 0 8px rgba(162, 124, 255, 0.55); }
-.cc-card.heirloom { border-color: #d9bd7a; box-shadow: 0 0 22px rgba(240, 220, 170, 0.3), 0 18px 60px rgba(0, 0, 0, 0.55); }
 .cc-card.choir { border-color: #a27cff; box-shadow: 0 0 26px rgba(95, 240, 255, 0.25), 0 0 40px rgba(255, 90, 216, 0.18), 0 18px 60px rgba(0, 0, 0, 0.55); }
-#hatch-reveal.heirloom .hr-card { border-color: #d9bd7a; box-shadow: 0 0 26px rgba(240, 220, 170, 0.4), 0 12px 40px rgba(0, 0, 0, 0.5); }
-#hatch-reveal.choir .hr-card { border-color: #a27cff; box-shadow: 0 0 28px rgba(95, 240, 255, 0.35), 0 0 44px rgba(255, 90, 216, 0.22), 0 12px 40px rgba(0, 0, 0, 0.5); }
+#hatch-reveal.choir .hr-card { border-color: #a27cff !important; box-shadow: 0 0 28px rgba(95, 240, 255, 0.35), 0 0 44px rgba(255, 90, 216, 0.22), 0 12px 40px rgba(0, 0, 0, 0.5); }
 .cc-content { margin-top: 8px; }
 .cc-content .row { display: flex; justify-content: space-between; font-weight: 700; }
 .cc-content .track { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; margin: 3px 0 4px; }
@@ -5297,7 +5233,7 @@ body.on-foot #btn-dart {
 .cc-content .track i.lo { background: #d8492e; }
 .cc-content .notes { list-style: none; margin: 0; padding: 0; font-size: 12px; }
 .cc-content .notes .good { color: #c6f56a; }
-.cc-content .notes .bad { opacity: 0.75; }
+.cc-content .notes .bad { opacity: 0.9; }
 @media (max-height: 500px), (max-width: 620px) {
   .cc-card { grid-template-columns: 150px 1fr; gap: 10px; padding: 10px; }
   .cc-info h3 { font-size: 18px; }
@@ -5320,15 +5256,10 @@ body.on-foot #btn-dart {
   gap: 12px;
   align-items: center;
   padding: 10px 12px;
-  border-radius: 16px;
-  border: 1px solid rgba(201, 162, 74, 0.6);
-  background: linear-gradient(160deg, rgba(20, 46, 52, 0.96), rgba(8, 20, 26, 0.97));
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
   color: var(--ui-text);
   font-size: 13px;
   animation: hr-in 0.35s ease-out both;
 }
-#hatch-reveal.tier-major .hr-card, #hatch-reveal.radiant .hr-card { border-color: #e8c25a; box-shadow: 0 0 26px rgba(255, 210, 110, 0.4), 0 12px 40px rgba(0, 0, 0, 0.5); }
 .hr-stage { position: relative; width: 120px; height: 90px; border-radius: 12px; background: radial-gradient(ellipse at 50% 60%, rgba(110, 170, 165, 0.55), rgba(10, 30, 36, 0.4) 75%); }
 .hr-egg {
   position: absolute;
@@ -5377,15 +5308,11 @@ body.on-foot #btn-dart {
 .hr-name .keep, .hr-book {
   min-height: 40px;
   padding: 0 16px;
-  border-radius: 20px;
-  border: 1px solid #c9a24a;
-  background: rgba(201, 162, 74, 0.25);
-  color: #ffe6a8;
   font: inherit;
   font-weight: 800;
   cursor: pointer;
 }
-.hr-book { margin-top: 6px; min-height: 34px; border-color: var(--ui-line); background: rgba(10, 32, 40, 0.8); color: var(--ui-text); font-weight: 700; }
+.hr-book { margin-top: 6px; min-height: 34px; font-weight: 700; }
 @keyframes hr-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes hr-wobble {
   0%, 100% { transform: rotate(0); }
@@ -5495,7 +5422,7 @@ body.on-foot #btn-dart {
 #care-panel .thead b { font-size: 14px; letter-spacing: 0.04em; }
 #care-panel .thead span { flex: 1; opacity: 0.75; }
 #care-panel .thead button, #care-panel .tsel button, #care-panel .tsel select { min-height: 32px; padding: 3px 10px; border-radius: 9px; border: 1px solid var(--ui-line); background: rgba(255, 255, 255, 0.07); color: var(--ui-text); font: inherit; font-size: 12px; font-weight: 600; }
-#care-panel .thead button:disabled { opacity: 0.35; }
+#care-panel .thead button:disabled { opacity: 0.5; }
 #care-panel .tnote { margin: 4px 0 6px; font-size: 11.5px; opacity: 0.85; }
 #care-panel .tnote em.bad { font-style: normal; color: #ffb27a; font-weight: 700; }
 #care-panel .tchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
@@ -5603,21 +5530,13 @@ body.on-foot #btn-dart {
 #dock-panel,
 #station-panel,
 #rates-panel {
-  background: var(--ui-panel-bg);
-  border: 1px solid var(--ui-brass-line);
-  box-shadow: var(--ui-shadow);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
 
-#care-panel.habitat-console {
-  background: linear-gradient(160deg, rgba(22, 52, 56, 0.97), rgba(9, 24, 31, 0.98) 72%);
-  border-color: rgba(201, 162, 74, 0.5);
-  box-shadow: 0 16px 46px rgba(2, 12, 16, 0.62), inset 0 1px 0 rgba(214, 242, 232, 0.18);
-}
 
 #care-panel .acts {
-  background: linear-gradient(180deg, rgba(10, 26, 34, 0.9), rgba(7, 19, 26, 0.99) 28%);
+  background: var(--enamel);
   border-top: 1px solid rgba(201, 162, 74, 0.22);
 }
 
@@ -5627,8 +5546,7 @@ body.on-foot #btn-dart {
   animation: ui-slide-in 0.24s var(--ui-ease) both;
 }
 
-#hud .panel:not([hidden]),
-#rates-panel:not([hidden]) {
+#hud .panel:not([hidden]) {
   animation: ui-panel-in 0.22s var(--ui-ease) both;
 }
 
@@ -5654,17 +5572,7 @@ body.on-foot #btn-dart {
   animation: ui-panel-in 0.26s var(--ui-ease) both;
 }
 
-.pause-card,
-.code-card {
-  background: var(--ui-panel-bg);
-  border: 1px solid var(--ui-brass-line);
-  box-shadow: 0 0 0 3px rgba(8, 18, 24, 0.55), var(--ui-shadow);
-}
 
-.fk-card {
-  border-color: rgba(201, 162, 74, 0.52);
-  box-shadow: 0 0 0 4px rgba(8, 18, 24, 0.58), 0 22px 64px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(242, 212, 136, 0.16);
-}
 
 /* ---- Title screen atmosphere & typography ---- */
 :is(#title-screen, #boot-screen) {
@@ -5717,20 +5625,9 @@ body.on-foot #btn-dart {
 }
 
 /* ---- Consistent brass headers & section dividers across panels ---- */
-#hud .panel h2,
-#dock-panel h3,
-#station-panel h3,
-#care-panel h3,
-.rates-head h2 {
-  color: var(--ui-brass-hi);
-}
 
 #hud .panel h2 {
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-size: 12.5px;
   padding-bottom: 5px;
-  border-bottom: 1px solid rgba(201, 162, 74, 0.22);
 }
 
 #dock-panel .head,
@@ -5964,33 +5861,12 @@ body.on-foot #btn-dart {
    ============================================================================ */
 
 /* ---- Bold brass-crowned terminal framing on every console & modal ---- */
-#care-panel,
-#dock-panel,
-#station-panel,
-#hud .panel,
-#rates-panel,
-.pause-card,
-.code-card,
-.fk-card,
-.cc-card,
-.hr-card {
-  border-top: 3px solid var(--ui-brass);
-  border-left: 1px solid rgba(201, 162, 74, 0.34);
-  border-right: 1px solid rgba(201, 162, 74, 0.34);
-  border-bottom: 1px solid rgba(130, 185, 178, 0.28);
-  background: linear-gradient(170deg, rgba(17, 44, 52, 0.96) 0%, rgba(9, 24, 32, 0.98) 52%, rgba(5, 15, 22, 0.99) 100%);
-  box-shadow:
-    0 20px 54px rgba(1, 8, 12, 0.7),
-    0 0 0 1px rgba(4, 14, 20, 0.85),
-    inset 0 1px 0 rgba(242, 212, 136, 0.32);
-}
 
 #care-panel,
 #dock-panel,
 #station-panel {
   width: min(432px, 46vw);
   padding: 14px 16px 0;
-  border-radius: 16px;
 }
 
 #dock-panel,
@@ -6650,14 +6526,6 @@ body.on-foot #btn-dart {
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
-  border-top: 3px solid var(--ui-brass);
-  border-left: 1px solid rgba(201, 162, 74, 0.36);
-  border-right: 1px solid rgba(201, 162, 74, 0.36);
-  border-bottom: 1px solid rgba(130, 185, 178, 0.3);
-  background: linear-gradient(170deg, rgba(17, 44, 52, 0.97) 0%, rgba(8, 22, 30, 0.98) 60%, rgba(5, 14, 20, 0.99) 100%);
-  box-shadow: 0 22px 64px rgba(0, 0, 0, 0.65), 0 0 0 4px rgba(8, 18, 24, 0.58), inset 0 1px 0 rgba(242, 212, 136, 0.24);
-  color: var(--ui-text);
   overflow: hidden;
   animation: ui-panel-in 0.24s var(--ui-ease) both;
 }
@@ -6668,16 +6536,10 @@ body.on-foot #btn-dart {
   gap: 12px;
   flex-wrap: wrap;
   padding: 12px 16px;
-  border-bottom: 1px solid rgba(201, 162, 74, 0.35);
-  background: linear-gradient(90deg, rgba(201, 162, 74, 0.16), transparent 65%);
 }
 
 .ex-head h2 {
   margin: 0;
-  font-size: 16px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #f6dc96;
 }
 
 .ex-sub {
@@ -6695,21 +6557,12 @@ body.on-foot #btn-dart {
 .ex-tabs .tab {
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 22px;
-  border: 1px solid var(--ui-line);
-  background: rgba(10, 32, 40, 0.85);
-  color: var(--ui-text);
   font: inherit;
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.ex-tabs .tab.on {
-  border-color: var(--ui-brass);
-  background: rgba(201, 162, 74, 0.24);
-  color: #ffe8a8;
-}
 
 .ex-credits {
   padding: 6px 13px;
@@ -6758,28 +6611,13 @@ body.on-foot #btn-dart {
 .ex-egg-btn {
   min-height: 44px;
   padding: 6px 14px;
-  border-radius: 11px;
-  border: 1px solid var(--ui-line);
-  background: rgba(14, 38, 46, 0.85);
-  color: var(--ui-text);
   font: inherit;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.ex-subtabs button.on {
-  border-color: var(--ui-brass);
-  background: rgba(201, 162, 74, 0.22);
-  color: #ffe8a8;
-}
 
-.ex-batch {
-  background: linear-gradient(180deg, #e2be68 0%, #c1963c 100%);
-  border-color: #f4dc98;
-  color: #16130b;
-  font-weight: 800;
-}
 
 .ex-batch:disabled,
 .ex-buy:disabled,
@@ -6787,9 +6625,6 @@ body.on-foot #btn-dart {
 .ex-egg-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-  background: rgba(6, 18, 24, 0.55);
-  border: 1px dashed rgba(200, 230, 225, 0.35);
-  color: #9ab0b4;
 }
 
 .ex-note {
@@ -6859,23 +6694,11 @@ body.on-foot #btn-dart {
 .ex-go {
   padding: 6px 11px;
   font-size: 12px;
-  border-color: rgba(201, 162, 74, 0.5);
-  background: rgba(201, 162, 74, 0.16);
-  color: #ffe8a8;
   white-space: nowrap;
-}
-.ex-go.armed {
-  border-color: #e05a40;
-  background: rgba(216, 73, 46, 0.35);
-  color: #ffd0c0;
 }
 
 .ex-sec-title {
   margin: 14px 0 8px;
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #f2d488;
 }
 .ex-sec-title:first-child {
   margin-top: 0;
@@ -6963,13 +6786,6 @@ body.on-foot #btn-dart {
   font-size: 11px;
   font-weight: 500;
   color: #f2d488;
-}
-.ex-tonic-btn.active {
-  border-color: #c6f03a;
-  background: rgba(198, 240, 58, 0.14);
-}
-.ex-tonic-btn.active small {
-  color: #d8ff7a;
 }
 
 .ex-empty {
@@ -7140,12 +6956,6 @@ body.on-foot #btn-dart {
 .ex-contract.ready .ex-c-track i {
   background: linear-gradient(90deg, #d8a842, #ffe28c);
 }
-.ex-go.claim {
-  background: linear-gradient(180deg, #e5bf62, #b88a32);
-  color: #102022;
-  border-color: #ffe39a;
-  font-weight: 800;
-}
 
 /* ---- Grand Sanctuary Tank Full-Screen HUD (Colin, Nov 25, 2026) ---- */
 body.sanctuary-open #hud,
@@ -7270,20 +7080,12 @@ body.coldtank-open #hint { display: none !important; }
   margin-top: 10px;
   padding: 12px 15px;
   min-width: 240px;
-  border-radius: 14px;
-  background: rgba(9, 24, 29, 0.86);
-  border: 1.5px solid rgba(255, 218, 132, 0.55);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
 }
 .sanct-insp-head {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 4px;
-}
-.sanct-insp-head strong {
-  font-size: 15px;
-  color: #ffe294;
 }
 .sanct-insp-head span {
   font-size: 12px;
@@ -7351,9 +7153,6 @@ body.coldtank-open #hint { display: none !important; }
   gap: 6px;
   max-width: min(880px, 94vw);
   padding: 9px 14px;
-  border-radius: 14px;
-  background: rgba(9, 24, 29, 0.86);
-  border: 1.5px solid rgba(212, 178, 102, 0.5);
 }
 .sanct-tray-empty {
   font-size: 12.5px;
@@ -7390,10 +7189,6 @@ body.coldtank-open #hint { display: none !important; }
   flex-wrap: wrap;
   justify-content: center;
   padding: 7px 14px;
-  border-radius: 999px;
-  background: rgba(9, 24, 29, 0.84);
-  border: 1.5px solid rgba(212, 178, 102, 0.55);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
 }
 .sanct-tool {
   padding: 7px 13px;
@@ -7405,9 +7200,6 @@ body.coldtank-open #hint { display: none !important; }
   cursor: pointer;
 }
 .sanct-tool.active {
-  background: linear-gradient(180deg, #e5bf62, #b88a32);
-  color: #102022;
-  border-color: #ffe39a;
   font-weight: 800;
 }
 .sanct-hint {
@@ -8022,8 +7814,7 @@ body.sanctuary-open #care-panel .filters button {
 .pw-stages { list-style: none; margin: 0; padding: 10px 16px 16px; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; gap: 8px; }
 .pw-stage { border: 1px solid var(--ui-line); border-radius: 12px; padding: 9px 12px; background: var(--ui-card-bg); }
 .pw-stage.now { border-color: var(--ui-brass); background: rgba(201, 162, 74, 0.08); }
-.pw-stage.done { opacity: 0.72; }
-.pw-stage.later { opacity: 0.55; }
+.pw-stage.done, .pw-stage.later { opacity: 0.8; }
 .pw-stage-head { display: flex; align-items: center; gap: 10px; }
 .pw-stage-head strong { font-size: 14px; }
 .pw-n {
@@ -8167,7 +7958,7 @@ body.on-europa #inventory {
   line-height: 1;
   cursor: pointer;
 }
-.eu-step:disabled { opacity: 0.35; cursor: default; }
+.eu-step:disabled { cursor: default; }
 /* While singing with the Choir's kin, the screen is theirs: no swim controls or tips under the pads. */
 body.kin-singing #controls,
 body.kin-singing #hint,
@@ -8329,7 +8120,7 @@ body.kin-singing #europa-hud { display: none; }
   --m-line-strong: rgba(255, 255, 255, 0.18);
   --m-text: #ece8df;
   --m-dim: rgba(236, 232, 223, 0.58);
-  --m-faint: rgba(236, 232, 223, 0.38);
+  --m-faint: rgba(236, 232, 223, 0.54);
   --m-accent: #d8c9a6;
   --m-good: #a9c7a1;
   --m-bad: #dc9a7e;
@@ -8353,22 +8144,7 @@ body.kin-singing #europa-hud { display: none; }
 /* ---- Surfaces ---- */
 .title-card,
 .pause-card,
-.code-card,
-.fk-card,
-.ex-card,
-.pw-card,
-.cc-card,
-#zone-map .zm-card,
-#read-panel .read-card,
-#care-panel,
-#dock-panel,
-#station-panel,
-#rates-panel,
-#settings-panel,
 #ctl-helper,
-#build-bar,
-#build-title,
-#build-info,
 #inventory,
 #suit-bar,
 #jar-chip,
@@ -8377,15 +8153,8 @@ body.kin-singing #europa-hud { display: none; }
 .toast,
 #banner,
 #linnea-say,
-#sanctuary-hud .sanct-title-card,
-#sanctuary-hud .sanct-toolbar,
-#sanctuary-hud .sanct-tray,
-#sanctuary-hud .sanct-inspector,
 #sanctuary-hud .sanct-scrub-meter,
-#sanctuary-hud .sanct-lock-plaque,
-#coldtank-hud .sanct-title-card,
-#coldtank-hud .sanct-toolbar,
-#coldtank-hud .sanct-inspector {
+#sanctuary-hud .sanct-lock-plaque {
   background: var(--m-surface) !important;
   background-image: none !important;
   border: 1px solid var(--m-line) !important;
@@ -8395,19 +8164,7 @@ body.kin-singing #europa-hud { display: none; }
   text-shadow: none !important;
 }
 .title-card,
-.pause-card,
-.code-card,
-.fk-card,
-.ex-card,
-.pw-card,
-.cc-card,
-#zone-map .zm-card,
-#read-panel .read-card,
-#care-panel,
-#dock-panel,
-#station-panel,
-#rates-panel,
-#settings-panel {
+.pause-card {
   border-radius: var(--m-radius) !important;
 }
 /* Small HUD pieces and bars: tighter corners, no shadow. */
@@ -8416,15 +8173,8 @@ body.kin-singing #europa-hud { display: none; }
 #jar-chip,
 #sub-chip,
 #depth-chip,
-#sanctuary-hud .sanct-title-card,
-#sanctuary-hud .sanct-toolbar,
-#sanctuary-hud .sanct-tray,
 #sanctuary-hud .sanct-scrub-meter,
-#coldtank-hud .sanct-title-card,
-#coldtank-hud .sanct-toolbar,
-#ctl-helper,
-#build-title,
-#build-info {
+#ctl-helper {
   border-radius: var(--m-radius-sm) !important;
   box-shadow: none !important;
 }
@@ -8451,20 +8201,7 @@ body.kin-singing #europa-hud { display: none; }
 .title-card h1,
 #contact h1,
 .pause-card h2,
-.fk-head h2,
-.pw-head h2,
-.ex-head h2,
-.rates-head h2,
-#read-panel .read-card h2,
-#settings-panel h2,
-#hud .panel h2,
-#zone-map .zm-head b,
-#care-panel .care-head b,
 #care-panel .hero-meta h3,
-#dock-panel .care-head b,
-#station-panel .care-head b,
-#build-title,
-.sanct-eyebrow,
 .reward-name {
   color: var(--m-text) !important;
   text-shadow: none !important;
@@ -8472,28 +8209,8 @@ body.kin-singing #europa-hud { display: none; }
   letter-spacing: 0 !important;
   font-weight: 600 !important;
 }
-.fk-head h2,
-.pw-head h2,
-.ex-head h2,
-.rates-head h2,
-#read-panel .read-card h2,
-#zone-map .zm-head b,
-#care-panel .care-head b,
-#dock-panel .care-head b,
-#station-panel .care-head b {
-  font-size: 17px !important;
-}
 .pause-card h2 {
   font-size: 20px !important;
-}
-#settings-panel h2,
-#hud .panel h2 {
-  font-size: 13px !important;
-  color: var(--m-dim) !important;
-  border-bottom: 0 !important;
-}
-.sanct-eyebrow {
-  font-size: 13px !important;
 }
 #care-panel .care-head b {
   min-width: 0;
@@ -8502,11 +8219,7 @@ body.kin-singing #europa-hud { display: none; }
   text-overflow: ellipsis;
 }
 /* P10h: the Sanctuary's drawer. Its title wraps instead of cutting off, "To jar / Release"
-   scrolls with the content (held at the foot it covered the Hand-feed row), and it is opaque
-   so the wing card behind it does not read through. */
-body.sanctuary-open #care-panel {
-  background: rgba(18, 24, 26, 0.985) !important;
-}
+   scrolls with the content (held at the foot it covered the Hand-feed row). */
 body.sanctuary-open #care-panel .care-head b {
   white-space: normal;
 }
@@ -8551,20 +8264,21 @@ body.sanctuary-open #care-panel > .acts {
     margin-bottom: 4px;
   }
 }
-/* Small section labels: quiet uppercase, the one place for tracking. */
+/* Section headings inside panels. */
 #care-panel h4,
 .fk-card h3,
 .pw-card h3,
 .ex-card h3,
+.code-card h3,
 #station-panel h3,
 #dock-panel h3,
+#rates-panel h3,
 .fk-sec-title,
 .pw-label {
-  color: var(--m-faint) !important;
-  font-size: 11px !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.08em !important;
-  text-transform: uppercase;
+  color: #d4c8af !important;
+  font: 15px/1.25 Georgia, serif !important;
+  letter-spacing: normal !important;
+  text-transform: none;
   text-shadow: none !important;
 }
 small,
@@ -8603,7 +8317,10 @@ small,
 #dock-panel button,
 #station-panel button,
 #rates-panel button,
-#settings-panel button,
+#hud #settings-panel button:not(.x),
+#hatch-reveal button,
+#sorting-panel :is(button, select),
+.greenhouse :is(header, nav) button,
 #hud button,
 #build-ui button,
 #sanctuary-hud button,
@@ -8629,64 +8346,78 @@ small,
 /* Selected and toggled: a light fill. */
 .fk-card button.on,
 .fk-card [aria-selected='true'],
+.ex-card button.on,
+.ex-card .ex-tonic-btn.active,
+.pw-card .eu-pick.on,
+#petrel-panel .stage-rail button[aria-current],
 #care-panel button.on,
+#care-panel .filters button.on,
 #care-panel .tab.care-tile.on,
 #station-panel button.on,
 #build-ui button.on,
 #build-ui button[aria-pressed='true'],
-#hud button[aria-pressed='true'],
+#hud .panel button[aria-pressed='true'],
+#hud #settings-panel button:is([aria-pressed='true'], [aria-checked='true']),
+#sorting-panel button[aria-pressed='true'],
+.greenhouse :is(header, nav) button[aria-pressed='true'],
 #sanctuary-hud .sanct-tool.active,
 #sanctuary-hud .sanct-chip.on,
 #sanctuary-hud .sanct-btn.active,
 #coldtank-hud .sanct-btn.active {
+  background: var(--pick) !important;
+  border-color: var(--pick) !important;
+  color: var(--pick-ink) !important;
+}
+/* The HUD's own toggles, outside any panel, keep their quiet pale fill. */
+#hud button[aria-pressed='true']:not(:where(.panel button)) {
   background: var(--m-select) !important;
   border-color: rgba(236, 232, 223, 0.42) !important;
   color: var(--m-text) !important;
 }
+/* Whatever sits inside a selected button takes its dark ink. */
+#care-panel .tab.care-tile.on :is(span, small, i),
+#build-ui .piece-card[aria-pressed='true'] :is(b, span, small),
+.ex-card .ex-tonic-btn.active small,
+.pw-card .eu-pick.on small,
+.fk-card .bk-tab.on small,
+#sanctuary-hud .sanct-chip.on small {
+  color: var(--pick-ink) !important;
+  opacity: 0.85;
+}
 /* The one main action: filled. */
-.title-buttons button.primary,
-.pause-card button.primary,
-#care-panel .acts .big,
-.fk-card button.primary,
-.pw-card button.primary,
-.ex-card button.primary {
-  background: var(--m-text) !important;
-  border-color: var(--m-text) !important;
-  color: #161d20 !important;
+#care-panel .acts .big:not(:disabled),
+.fk-card button.primary:not(:disabled),
+.pw-card button.primary:not(:disabled),
+.ex-card button.primary:not(:disabled),
+#station-panel .lab-queue .decode-all:not(:disabled),
+#hatch-reveal .hr-name .keep:not(:disabled),
+body.build-linking #build-ui #build-place:not(:disabled) {
+  background: var(--pick) !important;
+  border-color: var(--pick) !important;
+  color: var(--pick-ink) !important;
   font-weight: 600;
 }
-.title-buttons button.primary small,
-#care-panel .acts .big small {
-  color: rgba(22, 29, 32, 0.6) !important;
-}
-#care-panel .acts .armed {
-  border-color: var(--m-bad) !important;
-  color: var(--m-bad) !important;
+#care-panel .acts .big:not(:disabled) small,
+#station-panel .lab-queue .decode-all:not(:disabled) small {
+  color: var(--pick-ink) !important;
+  opacity: 0.85;
 }
 @media (hover: hover) {
-  .title-buttons button:not(:disabled):hover,
-  .pause-card button:not(:disabled):hover,
-  .code-card button:not(:disabled):hover,
-  .fk-card button:not(:disabled):hover,
-  .ex-card button:not(:disabled):hover,
-  .pw-card button:not(:disabled):hover,
-  #care-panel button:not(:disabled):hover,
-  #dock-panel button:not(:disabled):hover,
-  #station-panel button:not(:disabled):hover,
-  #settings-panel button:not(:disabled):hover,
-  #hud button:not(:disabled):hover,
-  #build-ui button:not(:disabled):hover,
-  #sanctuary-hud button:not(:disabled):hover,
-  #coldtank-hud button:not(:disabled):hover {
+  .code-card button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  .fk-card button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  .ex-card button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  .pw-card button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  #care-panel button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  #dock-panel button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  #station-panel button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  #settings-panel button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  #hud button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  #build-ui button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  #sanctuary-hud button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
+  #coldtank-hud button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover {
     background: var(--m-hover) !important;
     border-color: rgba(236, 232, 223, 0.36) !important;
     transform: none !important;
-  }
-  .title-buttons button.primary:not(:disabled):hover,
-  .pause-card button.primary:not(:disabled):hover,
-  #care-panel .acts .big:not(:disabled):hover {
-    background: #ffffff !important;
-    border-color: #ffffff !important;
   }
 }
 button:disabled {
@@ -8700,12 +8431,7 @@ summary:focus-visible {
 }
 
 /* ---- One close button: a quiet cross ---- */
-.x,
-.fk-close,
-.pw-close,
-#care-panel .x,
-.rates-head [data-act='close'],
-.sanct-insp-x {
+:is(.x, .fk-close, .pw-close, .sanct-insp-x, .rates-head [data-act='close'], #care-panel .x) {
   width: 32px !important;
   height: 32px !important;
   min-width: 0 !important;
@@ -8722,16 +8448,19 @@ summary:focus-visible {
   line-height: 1 !important;
   box-shadow: none !important;
 }
+body.touch :is(.x, .fk-close, .pw-close, .sanct-insp-x, .rates-head [data-act='close'], #care-panel .x) {
+  width: 40px !important;
+  height: 40px !important;
+}
 @media (hover: hover) {
-  .x:hover,
-  .fk-close:hover,
-  .pw-close:hover,
-  .rates-head [data-act='close']:hover,
-  .sanct-insp-x:hover {
+:is(.x, .fk-close, .pw-close, .sanct-insp-x, .rates-head [data-act='close'], #care-panel .x):hover {
     background: var(--m-hover) !important;
     color: var(--m-text) !important;
   }
 }
+
+/* Always at the right end of its heading. */
+#station-panel[data-room=lab] .head .x, #europa-panel .pw-close { margin-left: auto !important; }
 
 /* P28c: a card's buttons and the possible mates are things to press, so they are not muted. */
 #sanctuary-hud .sanct-insp-btns .sanct-chip:not(:disabled),
@@ -8816,10 +8545,15 @@ summary:focus-visible {
   text-shadow: none !important;
 }
 /* ---- Minimal HUD ---- */
-#hud button,
-#build-ui button {
+#hud button:not(:where(.panel button)) {
   background: var(--m-surface) !important;
   border-color: var(--m-line) !important;
+}
+#build-ui button {
+  background: #112d40 !important;
+}
+#build-ui :where(#build-bar, #build-info) button {
+  background: transparent !important;
 }
 #inventory .chip {
   background: transparent !important;
@@ -9028,8 +8762,6 @@ summary:focus-visible {
   display: none !important;
 }
 /* Radio choices (the Graphics preset, the Control helper) show which one is chosen. */
-#settings-panel button[aria-checked='true'],
-#settings-panel button[aria-pressed='true'],
 .title-buttons button[aria-checked='true'] {
   background: var(--m-select) !important;
   border-color: rgba(236, 232, 223, 0.55) !important;
@@ -9052,15 +8784,6 @@ summary:focus-visible {
 #station-panel .lab-queue .act {
   flex: 1;
   min-height: 40px;
-}
-#station-panel .lab-queue .decode-all {
-  background: var(--m-text) !important;
-  border-color: var(--m-text) !important;
-  color: #161d20 !important;
-  font-weight: 600;
-}
-#station-panel .lab-queue .decode-all small {
-  color: rgba(22, 29, 32, 0.6) !important;
 }
 #care-panel .tab.care-tile .tile-tag {
   position: absolute;
@@ -9210,11 +8933,6 @@ body.touch #btn-sing:not([hidden]) {
 #resonator-bar .res-card {
   width: min(460px, 92vw);
   padding: 14px 16px;
-  border-radius: var(--m-radius, 10px);
-  border: 1px solid var(--m-line);
-  background: var(--m-surface);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
-  color: var(--m-text);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -9226,8 +8944,6 @@ body.touch #btn-sing:not([hidden]) {
   gap: 10px;
 }
 #resonator-bar .res-head b {
-  font-size: 14px;
-  font-weight: 600;
 }
 #resonator-bar .res-phrase {
   display: flex;
@@ -9294,7 +9010,7 @@ body.touch #btn-sing:not([hidden]) {
   min-height: 44px;
   padding: 8px 10px;
   border-radius: var(--m-radius-sm, 8px);
-  border: 1px solid var(--m-line);
+  border: 1px solid var(--m-line-strong);
   background: transparent;
   color: var(--m-text);
   display: flex;
@@ -9579,11 +9295,7 @@ body.intro-playing #toasts {
   overflow: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  border: 1px solid #ab8d55;
-  border-radius: 18px;
   padding: 12px 16px;
-  background: #162728;
-  color: #fff2d4;
   font: 15px/1.3 system-ui, sans-serif;
 }
 #sorting-panel::backdrop { background: #061213b8; }
@@ -9594,13 +9306,8 @@ body.intro-playing #toasts {
   gap: 6px;
   min-height: 46px;
 }
-#sorting-panel strong { font-size: 19px; }
-#sorting-panel p, #sorting-panel small { margin: 4px 0; color: #c7d4c9; }
+#sorting-panel p, #sorting-panel small { margin: 4px 0; color: var(--m-dim); }
 #sorting-panel :is(button, select) {
-  border: 1px solid #738784;
-  background: #243c3e;
-  color: inherit;
-  border-radius: 10px;
   min-height: 44px;
   min-width: 44px;
   padding: 0 10px;
@@ -9610,7 +9317,6 @@ body.intro-playing #toasts {
 #sorting-panel button:disabled { opacity: .45; }
 #sorting-panel nav { margin: 6px 0; }
 #sorting-panel nav button { flex: 1; padding: 0 3px; font-size: 14px; }
-#sorting-panel button[aria-pressed=true], #sorting-panel header button { background: #edc781; color: #182623; }
 #sorting-panel select { max-width: 65%; }
 #sorting-panel output { width: 3ch; text-align: center; }
 #sorting-panel .reserve button:first-child { margin-left: auto; }

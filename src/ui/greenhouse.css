@@ -1,17 +1,15 @@
 .greenhouse {
   width: min(730px, 93vw); max-height: 92dvh; box-sizing: border-box; overflow: auto;
-  background: #102a2b; border: 1px solid #b79a60; border-radius: 16px;
-  padding: 12px; color: #fff3cf; font: 14px/1.3 system-ui;
+  padding: 12px; font: 14px/1.3 system-ui;
 }
 .greenhouse::backdrop { background: #03151dbb; }
+.greenhouse header strong { margin-right: auto; }
 .greenhouse header, .greenhouse nav { display: flex; align-items: center; gap: 8px; }
-.greenhouse strong { margin-right: auto; font-size: 18px; }
 .greenhouse nav { overflow-x: auto; padding: 5px 0; }
 .greenhouse button {
-  font: inherit; color: inherit; border: 1px solid #81988a; background: #203d3e;
-  border-radius: 9px; padding: 8px 12px; white-space: nowrap; cursor: pointer;
+  font: inherit; color: inherit; border: 1px solid var(--m-line-strong); background: transparent;
+  border-radius: 4px; padding: 8px 12px; white-space: nowrap; cursor: pointer;
 }
-.greenhouse button[aria-pressed=true] { background: #ffdf92; color: #172f2b; }
 .greenhouse button:disabled { opacity: .55; }
 .greenhouse p, .greenhouse footer { margin: 5px 0; }
 .greenhouse section { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; touch-action: none; }

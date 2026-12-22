@@ -18,6 +18,7 @@ import { allKept, creatureName } from '../game/creatures';
 import { COLOURS, PATTERNS, RARE_COLOUR, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
 import type { CreatureData, SpeciesId } from '../game/state';
 import { snapImg } from './creatureSnap';
+import { europaArtUrl } from '../art/europaArt';
 import { ACHIEVEMENTS, afterSong } from '../game/achievements';
 import { EUROPA_CREATURES, isWarm, RAY_TRUST, TANK_TRAITS, type EuropaSpecies, type TankTrait } from '../game/europa';
 
@@ -527,8 +528,10 @@ export class FieldKit {
       const grown = kept.filter((c) => c.stage === 'grown').length;
       const bred = kept.some((c) => (c.traits?.gen ?? 1) >= 2) || s.nursery.some((c) => c.species === id && (c.traits?.gen ?? 1) >= 2);
       const patterns = new Set(kept.filter((c) => c.stage === 'grown').map((c) => c.traits?.pattern ?? 0)).size;
+      // One of Kestrel's own if there is one, else the common look.
+      const own = known ? (kept.find((c) => c.stage === 'grown') ?? kept[0]) : undefined;
       return `<div class="fk-slot${known ? '' : ' unknown'}">
-        <div class="fk-icon">${emblemSvg('creature')}</div>
+        <div class="fk-pic">${snapImg(id, own ? traitsOf(own) : { colour: 0, pattern: 0 })}</div>
         <div class="fk-text"><b>${known ? sp.name : '???'}</b><small>${
           known ? `${kept.length + nursery} kept · ${grown} grown${patterns ? ` · ${patterns} pattern${patterns === 1 ? '' : 's'}` : ''}${bred ? ' · bred' : ''}` : 'Not scanned yet'
         }</small></div>
@@ -586,7 +589,7 @@ export class FieldKit {
         line = `${kept.length} in the cold tank · ${kept.filter((c) => c.grown).length} grown${looks.length ? ` · ${looks.join(', ')}` : ''}`;
       }
       return `<div class="fk-slot${known ? '' : ' unknown'}">
-        <div class="fk-icon">${emblemSvg('creature')}</div>
+        <div class="fk-pic"><img src="${europaArtUrl(sp === 'floeray' ? 'floe_ray' : sp) ?? ''}" alt="" draggable="false"></div>
         <div class="fk-text"><b>${known ? EUROPA_CREATURES[sp].name : '???'}</b><small>${line}</small></div>
       </div>`;
     });

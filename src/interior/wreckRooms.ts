@@ -32,7 +32,7 @@ export interface WallSection {
 /** How far each site's paintings sit back: a tint over the picture, then its brightness (1 = as painted). */
 export const WALL_LOOK: Record<WreckSite, { tint: number; brightness: number; sea?: 'deep' | 'violet' }> = {
   corvina: { tint: 0xffffff, brightness: 0.9 },
-  engine: { tint: 0xffffff, brightness: 0.85 },
+  engine: { tint: 0xffffff, brightness: 1 },
   fulmar: { tint: 0xffffff, brightness: 0.88, sea: 'deep' },
   heart: { tint: 0xffffff, brightness: 0.84, sea: 'violet' },
 };
