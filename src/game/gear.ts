@@ -412,7 +412,7 @@ export const GEAR: Record<GearId, GearDef> = {
     code: 'PS-2',
     job: 'The Fulmar crew\'s deep suit: vent-ore rings and a forged collar, safe to 110 m. The trench floor and the drowned station.',
     blueprint: 'psuit2',
-    cost: { ore: 8, brass: 4, plate: 4, quartz: 2 },
+    cost: { ore: 5, brass: 4, plate: 4, quartz: 2 },
     seconds: 100,
   },
   resonator: {

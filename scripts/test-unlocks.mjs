@@ -343,7 +343,7 @@ export async function runUnlockChecks(server) {
     s.bag = Object.fromEntries(Object.keys(s.bag).map((k) => [k, 0]));
     s.stored = { ...s.bag, plate: 4, quartz: 2, brass: 4, ore: 1 };
     s.blueprints.push('psuit2');
-    assert.match(goalFor(s, 'fulmar-deep').near, /^Still needs 7 .*ore.*hot vents/i);
+    assert.match(goalFor(s, 'fulmar-deep').near, /^Still needs 4 .*ore.*hot vents/i);
     s.stored.ore = 8;
     assert.match(goalFor(s, 'fulmar-deep').near, /Build it in the Workshop/);
     // Short of glow patterns, or of a spool, the array says which.
