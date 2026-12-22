@@ -1110,34 +1110,6 @@ function drawFarm(n: number): PieceArt {
 }
 
 /**
- * Revival pool RP-1 (milestone 9): a low brass-rimmed basin under a glass
- * hood, its still water lit warm from below.
- */
-function drawRevive(n: number, livingBases: boolean): PieceArt {
-  const W = CELL * 2;
-  const H = CELL;
-  const body = new Container();
-  const g = body.addChild(new Graphics());
-  const windows = new Graphics();
-  const windowGlow = new Graphics();
-  tubeH(g, 0, 18, H / 2, 1);
-  tubeH(g, W - 18, W, H / 2, 1);
-  drawMachineShell(g, 14, 30, W - 28, H - 40, 12, livingBases);
-  g.moveTo(26, 34).bezierCurveTo(30, 4, W - 30, 4, W - 26, 34).fill({ color: 0x86b3ae, alpha: 0.25 });
-  g.moveTo(26, 34).bezierCurveTo(30, 4, W - 30, 4, W - 26, 34).stroke({ color: PAL.chrome, width: 2 });
-  g.roundRect(30, 46, W - 60, 22, 10).fill({ color: 0xa8822e });
-  g.roundRect(34, 50, W - 68, 14, 7).fill({ color: 0x1a2620 });
-  windows.roundRect(36, 52, W - 72, 10, 5).fill({ color: 0xfff0c0, alpha: 0.6 });
-  windows.circle(W / 2, 57, 3).fill({ color: 0xffffff, alpha: 0.9 });
-  windowGlow.ellipse(W / 2, 50, W / 2 - 20, 26).fill({ color: 0xfff0c0, alpha: 0.25 });
-  rivets(g, 34, 48, W - 34, 48, 12);
-  goldTraces(g, 22, H - 20, W - 44, 3);
-  body.addChild(stencil(`RP-${n}`, W / 2, H - 14, 6));
-  algaeLine(g, 14, W - 14, H - 10, 18);
-  return { body, windows, windowGlow, lamp: { x: W - 30, y: 34 } };
-}
-
-/**
  * Signal array SA-1 (milestone 10): a squat brass-and-charcoal hull with a
  * listening dish raised on a mast, a ring of receiver rods and a decoder window.
  */
@@ -2487,24 +2459,6 @@ function drawPaintedHero(kind: PieceKind, n: number, rot: number, housingOcean: 
     body.addChild(stencil(`KF-${n}`, 44, H - 14, 6));
     return { body, windows, windowGlow, lamp: pane, whorlAt: { x: W - 34, y: H - 36 } };
   }
-  if (kind === 'revive' && baseArt.revive) {
-    const W = CELL * 2;
-    const H = CELL;
-    const body = new Container();
-    const spr = new Sprite(baseArt.revive);
-    spr.width = W + 6;
-    spr.height = H - 4;
-    spr.position.set(-3, 2);
-    body.addChild(spr);
-    const windows = new Graphics();
-    const windowGlow = new Graphics();
-    // Flat-bottomed conservatory glow stopping cleanly at the brass sill.
-    const sillY = H * 0.44;
-    windows.roundRect(W * 0.24, H * 0.16, W * 0.52, sillY - H * 0.16, 10).fill({ color: 0xfff0c0, alpha: 0.2 });
-    windowGlow.roundRect(W * 0.2, H * 0.12, W * 0.6, sillY - H * 0.1, 14).fill({ color: 0xffe8a8, alpha: 0.22 });
-    body.addChild(stencil(`RP-${n}`, W / 2, H - 14, 6));
-    return { body, windows, windowGlow, lamp: paintedPoint(spr, 0.5, 0.3) };
-  }
   if (kind === 'signal' && baseArt.signal) {
     const W = CELL * 2;
     const H = CELL * 2;
@@ -2583,7 +2537,6 @@ export function drawPiece(kind: PieceKind, n: number, rot: number, seed: number,
   if (kind === 'crane') return drawCrane(n, livingBases);
   if (kind === 'hatch') return drawHatchery(n, livingBases);
   if (kind === 'farm') return drawFarm(n);
-  if (kind === 'revive') return drawRevive(n, livingBases);
   if (kind === 'signal') return drawSignal(n, livingBases);
   if (kind === 'filter') return drawFilter(n, livingBases);
   if (kind === 'feeder') return drawFeeder(n, livingBases);
@@ -2895,7 +2848,7 @@ export class BaseView {
       this.e3d?.removePiece(id);
       this.live.delete(id);
     }
-    const counts: Record<PieceKind, number> = { works: 0, dome: 0, bedroom: 0, corridor: 0, turbine: 0, storage: 0, tank: 0, filter: 0, feeder: 0, press: 0, dock: 0, lab: 0, workshop: 0, gtank: 0, sorter: 0, recomp: 0, crane: 0, hatch: 0, farm: 0, revive: 0, shaft: 0, junction: 0, bracket: 0, signal: 0, lantern: 0, thermal: 0 };
+    const counts: Record<PieceKind, number> = { works: 0, dome: 0, bedroom: 0, corridor: 0, turbine: 0, storage: 0, tank: 0, filter: 0, feeder: 0, press: 0, dock: 0, lab: 0, workshop: 0, gtank: 0, sorter: 0, recomp: 0, crane: 0, hatch: 0, farm: 0, shaft: 0, junction: 0, bracket: 0, signal: 0, lantern: 0, thermal: 0 };
     for (const p of [...layout.pieces].sort((a, b) => a.id - b.id)) {
       counts[p.kind]++;
       if (this.live.has(p.id)) continue;

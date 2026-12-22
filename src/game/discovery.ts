@@ -9,7 +9,7 @@ const sites = {
     scan: 'crablock',
     observation: 'Paired scratches curl around a tiny, rusted keyhole.',
     evidence: 'The scratches look like the marks tinker crabs leave when they tease metal out of the kelp holdfasts.',
-    resolved: 'Opened. The Revival pool drawings were inside.',
+    resolved: 'Opened. Glowing blooms had grown in the dark inside.',
     mature: 'Its fine claws can now work a seized lock. Take it in the jar to the salvage strongbox on the west side of the kelp forest.',
   },
   snail: {

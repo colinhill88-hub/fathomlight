@@ -200,8 +200,8 @@ export const PLANTS: Record<PlantId, { name: string; cost: Partial<Record<Materi
 export const PLANT_ORDER: PlantId[] = ['coral', 'kelp', 'grass', 'bladder', 'lumen'];
 
 /**
- * Take a founding pair from the wild, then breed in tanks. A lost founder
- * (or one dormant in an older save) can be replaced even before the player has the Revival pool.
+ * Take a founding pair from the wild, then breed in tanks. A lost
+ * founder can be replaced.
  */
 export const WILD_CAP = 2;
 export function wildAllowed(save: SaveData, sp: SpeciesId): boolean {
@@ -1160,7 +1160,7 @@ export function payCost(save: SaveData, cost: Partial<Record<MaterialId, number>
 
 /** A new creature for a tank, from what was in the jar. */
 export function newCreature(save: SaveData, species: SpeciesId, stage: 'egg' | 'young', tank: number, traits?: Traits): CreatureData {
-  // Milestone 9: wild ones get wild traits; young from the Hatchery or the Revival pool bring theirs.
+  // Milestone 9: wild ones get wild traits; young from the Hatchery bring theirs.
   const c: CreatureData = { id: save.nextCreatureId++, species, tank, stage, growth: 0, fed: 0.75, comfort: 0.5, sickness: 0, make: 0, traits: traits ?? { ...wildTraits(), ...wildForms() } };
   save.creatures.push(c);
   return c;
@@ -1176,7 +1176,7 @@ const NAMES = [
 /**
  * A stable name from the creature's id (and species), so nothing new is
  * saved and every save already has names. The same creature keeps its name
- * through the jar, the Hatchery and the Revival pool (they keep the id).
+ * through the jar and the Hatchery (they keep the id).
  */
 export function creatureName(c: { id: number; species: SpeciesId; name?: string }): string {
   // Phase 20: a name chosen at hatching wins.

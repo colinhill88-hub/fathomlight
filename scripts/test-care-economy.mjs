@@ -311,7 +311,7 @@ export async function runCareEconomyChecks(server) {
     assert.match(why.text, /Growth paused/);
     assert.match(why.text, /no power/, 'One explanation names the power');
     assert.match(why.fix, /turbine/);
-    assert.equal(w.save.dormant[SP] ?? 0, 0, 'Not dormant during the outage');
+    assert.ok(!w.save.reserve?.length, 'Nobody goes to rest during the outage');
     // Power restored.
     w.layout.set([...w.layout.pieces, turbine]);
     let resumedAt = -1;
@@ -349,7 +349,7 @@ export async function runCareEconomyChecks(server) {
     let hatchedAt = -1;
     const ev = run(w, 2 * 3600, (t) => { if (hatchedAt < 0 && egg.stage !== 'egg') hatchedAt = t; });
     assert.ok(hatchedAt > 0 && hatchedAt <= care.HATCH_SECONDS + 1, `The egg hatches (${hatchedAt} s)`);
-    assert.equal(ev.filter((e) => e.type === 'sick' || e.type === 'dormant').length, 0, 'No sickness or dormancy on a long expedition');
+    assert.equal(ev.filter((e) => e.type === 'sick' || e.type === 'rested').length, 0, 'Nobody sickens or goes to rest on a long expedition');
     assert.ok(w.save.creatures.filter((c) => c.stage !== 'egg').every((c) => c.fed >= care.HAPPY_AT && c.sickness === 0));
     assert.ok(w.save.tankData[4].water > 0.9);
     assert.equal(egg.stage, 'grown', 'The hatchling grows up while Kestrel is away');
@@ -374,7 +374,7 @@ export async function runCareEconomyChecks(server) {
     }
     assert.ok(sickAt > 0, `Unfed, they sicken (${sickAt} s)`);
     run(w, care.SICK_SECONDS / 2);
-    assert.equal(w.save.dormant[SP] ?? 0, 0, `Sick for ${care.SICK_SECONDS / 2} s: still time to help before it goes to rest`);
+    assert.ok(!w.save.reserve?.length, `Sick for ${care.SICK_SECONDS / 2} s: still time to help before it goes to rest`);
     w.save.stored.fibre = 1;
     assert.equal(care.dropFood(w.save, w.tank, 'flakes').ok, true);
     const waterWas = w.save.tankData[w.tank].water;
@@ -389,7 +389,6 @@ export async function runCareEconomyChecks(server) {
     // Left alone far longer, they go to rest in the reserve by themselves: idle, but whole.
     Object.assign(kids[0], { bond: 0.75, name: 'Pip' });
     run(w, 3 * 3600);
-    assert.equal(w.save.dormant[SP] ?? 0, 0, 'Neglect never loses a creature');
     assert.deepEqual(w.save.reserve.map((c) => c.id).sort(), kids.map((k) => k.id).sort(), 'Neglected for hours: all resting in the reserve');
     assert.equal(w.save.creatures.length, 0);
     assert.deepEqual([kids[0].name, kids[0].bond, kids[0].sickness], ['Pip', 0.75, 0], 'with their name and trust, no longer sick');

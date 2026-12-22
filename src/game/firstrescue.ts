@@ -22,10 +22,10 @@ export function initFirstRescue(save: SaveData): void {
   if (save.tips.includes(CHECKED)) return;
   save.tips.push(CHECKED);
   const kept: CreatureData[] = allKept(save);
-  const history = save.tips.includes('care') || Object.values(save.dormant).some((n) => (n ?? 0) > 0) || Object.keys(save.book ?? {}).length > 0;
+  const history = save.tips.includes('care') || Object.keys(save.book ?? {}).length > 0;
   if (!history && !kept.length) return;
   if (!save.tips.includes(SETTLED)) save.tips.push(SETTLED);
-  const eggsOnly = kept.length > 0 && kept.every((c) => c.stage === 'egg') && !Object.values(save.dormant).some((n) => (n ?? 0) > 0) && !Object.keys(save.book ?? {}).length;
+  const eggsOnly = kept.length > 0 && kept.every((c) => c.stage === 'egg') && !Object.keys(save.book ?? {}).length;
   if (!eggsOnly) save.firstPlant ??= 'done';
 }
 

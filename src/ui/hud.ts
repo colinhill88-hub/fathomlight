@@ -1,7 +1,7 @@
 import { airClock, MODULES } from '../game/sub';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TOTAL_AIR_TANKS, maxOxygen, bagLimits, carriedKg } from '../game/state';
 import { SCAN_ENTRIES, entry } from '../game/scanner';
-import { SPECIES, SPECIES_ORDER, statusLine } from '../game/creatures';
+import { SPECIES, statusLine } from '../game/creatures';
 import { discoveryNotes } from '../game/discovery';
 import { PATTERN_NOTE } from '../game/signals';
 import { GEAR } from '../game/gear';
@@ -444,7 +444,6 @@ export class Hud {
       ['crane', 'Salvage crane'],
       ['hatch', 'Creature room'],
       ['farm', 'Kelp farm'],
-      ['revive', 'Revival pool'],
       ['shaft', 'Riser shaft'],
       ['junction', 'Cross junction'],
       ['lantern', 'Choir lantern'],
@@ -569,13 +568,10 @@ export class Hud {
     const rows = save.creatures
       .map((c) => `<li class="ok"><div class="row"><b>${c.stage === 'egg' ? `${SPECIES[c.species].name} eggs` : SPECIES[c.species].name}${c.stage === 'young' ? ' (young)' : ''}</b><span>Tank</span></div><p>${statusLine(save, c)}</p></li>`)
       .join('');
-    const dormant = SPECIES_ORDER.filter((s) => save.dormant[s])
-      .map((s) => `${save.dormant[s]} ${SPECIES[s].name.toLowerCase()}`)
-      .join(', ');
     const jars = [save.jar, save.jar2].filter((j): j is NonNullable<typeof save.jar> => !!j);
     return `${rows ? `<ul class="log">${rows}</ul>` : '<p class="note">No creatures kept yet. Scan a creature, then hold Collect by a young one (or a glowfin egg clutch) to put it in the specimen jar, and bring it to the Sanctuary tank.</p>'}${
       jars.length ? `<p class="note">In the specimen jar: ${jars.map((j) => (j.stage === 'egg' ? SPECIES[j.species].eggName : j.stage === 'young' ? SPECIES[j.species].youngName : SPECIES[j.species].name.toLowerCase())).join(' and ')}.</p>` : ''
-    }${dormant ? `<p class="note">Dormant remains in storage: ${dormant}. A Revival pool could wake them (its blueprint is in a strongbox on the west side of the kelp forest).</p>` : ''}`;
+    }`;
   }
 
   /** The specimen jar chip under the watch. */

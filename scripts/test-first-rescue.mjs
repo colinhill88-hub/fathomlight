@@ -186,7 +186,6 @@ export async function runFirstRescueChecks(server) {
     for (const [name, mutate] of Object.entries({
       'with a resident': (s) => care.newCreature(s, 'puffcap', 'young', TANK),
       'whose residents were all released': (s) => s.tips.push('care'),
-      'with only a dormant one': (s) => (s.dormant.ray = 1),
       'with a named creature in the jar': (s) => (s.jar = { species: 'ray', stage: 'young', keep: { id: 9, species: 'ray', stage: 'young', tank: TANK } }),
     })) {
       const s = older(mutate);

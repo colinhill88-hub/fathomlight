@@ -44,7 +44,6 @@ Dome, Workshop, Crew Quarters, Petrel Works, Lab and Salvage Crane prototypes re
 | Plate Press and Salvage Crane | Tie material stacks and hanging loads to actual work and pickup state. |
 | Turbine and Core Generator | Retain recognizable moving and powered states. Seat earned upgrades in existing housings. |
 | Signal Array and Choir Lantern | Let decoded patterns appear in the receiver and resonator. Reserve Choir colors for this story. |
-| Revival Pool | Show a bloom in the cradle during a real revival. |
 | Corridor, shaft, junction and cliff bracket | Keep travel space clear. Use continuous structural detail, no reward badges or extra lights. |
 | Legacy Creature Room and recompression room | Preserve existing saves and fallbacks. No new progression depends on them. |
 

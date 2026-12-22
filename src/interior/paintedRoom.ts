@@ -6,7 +6,7 @@ import type { Light } from '../fx/lighting';
 
 /**
  * Painted one-story rooms (A5-03c: the Lab; A5-03d: the Filter pump and Workshop; A5-03e: the Plate
- * press, Kelp farm and Revival pool; A5-03f: the Storage and Sorting pods, the first with a ceiling and floor
+ * press and Kelp farm; A5-03f: the Storage and Sorting pods, the first with a ceiling and floor
  * hatch: `hatch` is how far a joint to a room above or below must reach to cover that painted hatch). One painting per kind, behind everything in the room:
  * walls, equipment, floor and hull in one layer, its windows clear so the live ocean shows through.
  * Nothing in a one-story room passes in front of Kestrel, so there is no front layer. Render only:
@@ -183,13 +183,6 @@ export const PAINTED_ROOMS = {
     sea: [[81, 95], [22, 105], [55, 310]],
     hopper: { x: 140, y: 104, w: 48, h: 48 },
     mash: [164, 364, 23],
-  },
-  revive: {
-    cells: 2, left: -12, top: 9, width: 664, height: 211,
-    lamps: [[212, 56, 'bare'], [323, 56, 'bare'], [416, 56, 'bare']],
-    sea: [[115, 66], [552, 66]],
-    /** The middle of the pool's surface. */
-    water: [321, 124],
   },
 } as const;
 export type PaintedKind = keyof typeof PAINTED_ROOMS;

@@ -122,8 +122,7 @@ try {
   assert.match(discovery.discoveryNotes(save).join(' '), /Fulmar cargo pod/);
 
   save.wildCaught.crab = 2;
-  save.dormant.crab = 2;
-  assert.equal(care.wildAllowed(save, 'crab'), true, 'Dormancy cannot lock the player out of founding a pair');
+  assert.equal(care.wildAllowed(save, 'crab'), true, 'Losing both founders cannot lock the player out of a pair');
   save.jar = { species: 'crab', stage: 'young' };
   assert.equal(care.wildAllowed(save, 'crab'), true);
   save.jar2 = { species: 'crab', stage: 'young' };
@@ -312,7 +311,7 @@ try {
       bigFactory.tick(big, bigLayout, 10, () => 0, (ship) => care.tickCare(big, bigLayout, 10, ship));
     }
     assert.equal(big.creatures.filter((c) => c.stage === 'grown').length, 50, 'All 50 whorled Sanctuary creatures survive an hour with 2 feeders & 3 filters');
-    assert.equal(Object.keys(big.dormant).length, 0, 'No mass dormancy in a well-equipped Sanctuary Tank');
+    assert.equal(big.reserve?.length ?? 0, 0, 'Nobody goes to rest from neglect in a well-equipped Sanctuary Tank');
     assert.ok(big.tankData[1].water > 0.9, `Sanctuary water stays clean (${big.tankData[1].water})`);
   }
 
@@ -413,7 +412,7 @@ try {
   for (let id = 1; id <= 400; id++)
     for (const sp of ['glowfin', 'ray', 'crab', 'snail']) assert.match(care.creatureName({ id, species: sp }), /^[A-Z][a-z]+$/, `creature ${id} (${sp}) has a name`);
 
-  // Phase 16: the satchel's second slot works indoors too (Habitat console, Hatchery, Revival pool).
+  // Phase 16: the satchel's second slot works indoors too (Habitat console, Hatchery).
   const sj = state.freshSave(0, 0);
   sj.kit.jar = true;
   assert.equal(care.jarRoom(sj), 'jar');

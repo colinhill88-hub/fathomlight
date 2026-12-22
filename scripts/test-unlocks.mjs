@@ -38,13 +38,13 @@ export async function runUnlockChecks(server) {
     scanner.overlay.destroy();
   }
 
-  // ---- A new save can learn 15 blueprints, however much it has scanned ----
+  // ---- A new save can learn 14 blueprints, however much it has scanned ----
   {
     const s = fresh();
     s.scans = [...new Set(Object.values(gear.RESEARCH).flatMap((r) => r.scans))];
     s.finds = Object.keys(gear.FINDS);
     const got = gear.learnBlueprints(s);
-    assert.equal(gear.RESEARCH_ORDER.length, 15);
+    assert.equal(gear.RESEARCH_ORDER.length, 14);
     for (const id of [...gear.RETIRED_RESEARCH, 'boots', 'tow', 'light']) {
       assert.ok(!gear.RESEARCH_ORDER.includes(id) && !got.includes(id) && !s.blueprints.includes(id), `${id} is never offered`);
       assert.ok(gear.RESEARCH[id], `${id} keeps its definition for older saves`);
@@ -336,6 +336,23 @@ export async function runUnlockChecks(server) {
     s.creatures = [];
     s.europa = { visited: true };
     assert.equal(at(), null);
+  }
+  // The Revival pool is gone (Dec 22, 2026). A base that had one keeps its shape: two corridors stand in its place.
+  {
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    const s = fresh();
+    s.site = 2;
+    s.pieces = [{ id: 1, kind: 'dome', gx: 26, gy: 3, rot: 0, progress: 1 }, { id: 4, kind: 'revive', gx: 28, gy: 3, rot: 0, progress: 1 }, { id: 7, kind: 'storage', gx: 30, gy: 3, rot: 0, progress: 1 }];
+    s.blueprints = ['cutter', 'revive'];
+    s.finds = ['poolplans', 'recorder'];
+    store.set('fathomlight.save.v1', JSON.stringify(s));
+    const back = state.loadSave(0, 0).data;
+    delete globalThis.localStorage;
+    assert.deepEqual(back.pieces.map((p) => [p.id, p.kind, p.gx]), [[1, 'dome', 26], [4, 'corridor', 28], [8, 'corridor', 29], [7, 'storage', 30]]);
+    const l = new base.BaseLayout(back.pieces);
+    assert.ok(l.links.get(8).includes(7) && l.links.get(4).includes(1), 'Still joined through');
+    assert.ok(!back.blueprints.includes('revive') && !back.finds.includes('poolplans') && back.finds.includes('recorder'));
   }
   console.log('Unlock checks passed');
 }

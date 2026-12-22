@@ -59,7 +59,7 @@ const FAMILY: Record<PieceKind, WallFamily> = {
   workshop: 'works', press: 'works', recomp: 'works', crane: 'works', works: 'works', turbine: 'works', thermal: 'works',
   lab: 'lab', signal: 'lab', lantern: 'lab',
   storage: 'stores', sorter: 'stores', filter: 'stores', feeder: 'stores',
-  tank: 'wet', gtank: 'wet', dock: 'wet', hatch: 'wet', revive: 'wet', farm: 'wet',
+  tank: 'wet', gtank: 'wet', dock: 'wet', hatch: 'wet', farm: 'wet',
 };
 export const wallFamily = (k: PieceKind): WallFamily => FAMILY[k] ?? 'passage';
 /** Each family's light, as a gentle tint on the painted props standing in it. */
@@ -327,14 +327,12 @@ export interface BaseCtx {
   feederLevels(id: number): { hopper: number; mash: number; run: boolean };
   stationBusy(id: number): boolean;
   storedFrac(): number;
-  /** Milestone 9: the Hatchery's panel, the Kelp farm's crop and tray, and the Revival pool. */
+  /** Milestone 9: the Hatchery's panel, and the Kelp farm's crop and tray. */
   hatchery(id: number): void;
   nursery(): CreatureData[];
   farmCrop(id: number): { name: string; grow: 'fibre' | 'resin' | PlantId; progress: number; tray: number; cap: number };
   openGreenhouse(id: number): void;
   farmTake(id: number): void;
-  reviveLabel(): { ok: boolean; text: string };
-  revive(id: number): void;
   /** Milestone 10: the Signal array's console (status, and reading the latest decoded fragment). */
   signalLabel(): { ok: boolean; text: string };
   signalRead(): void;
@@ -429,7 +427,7 @@ interface Spot {
   x: number;
   y: number;
   r: number;
-  what: 'airlock' | 'planner' | 'unload' | 'tank' | 'habitat' | 'habitat-tray' | 'station' | 'dock' | 'recomp' | 'info' | 'sealed' | 'lift' | 'board' | 'tune' | 'hatch' | 'farm' | 'farmtray' | 'revive' | 'signal' | 'rest' | 'works' | 'recipe';
+  what: 'airlock' | 'planner' | 'unload' | 'tank' | 'habitat' | 'habitat-tray' | 'station' | 'dock' | 'recomp' | 'info' | 'sealed' | 'lift' | 'board' | 'tune' | 'hatch' | 'farm' | 'farmtray' | 'signal' | 'rest' | 'works' | 'recipe';
   other?: Placed;
   to?: { x: number; y: number };
   up?: boolean;
@@ -1047,9 +1045,6 @@ export class BaseHooks implements InteriorHooks {
         add(b.ox + b.ow - 60, b.bottom, 'farmtray', 60);
         add(b.cx, b.bottom, 'info', 120);
         break;
-      case 'revive':
-        add(b.cx, b.bottom, 'revive', 140);
-        break;
       case 'signal':
         add(b.cx, b.bottom, 'signal', 160);
         break;
@@ -1247,12 +1242,6 @@ export class BaseHooks implements InteriorHooks {
         const f = c.farmCrop(p.id);
         if (f.tray > 0) return { key: 'ftray', label: `Take harvest (${f.tray})`, seconds: 0.4, done: () => c.farmTake(p.id) };
         return 'Tray empty. Harvest at the left console or connect a conveyor.';
-      }
-      case 'revive':
-        if (!on) return `${code}: no power`;
-      {
-        const l = c.reviveLabel();
-        return l.ok ? { key: 'revive', label: l.text, seconds: 1.4, done: () => c.revive(p.id) } : l.text;
       }
       case 'signal': {
         if (!on) return `${code}: no power. Join it to a current turbine.`;
@@ -2707,41 +2696,6 @@ export class BaseHooks implements InteriorHooks {
         hazard(g, b.ox + 110, bot - 6, b.ow - 220, 6);
         break;
       }
-      case 'revive': {
-        if (shelled) {
-          // The pool and hood are in the painting; the warm light over its water stays live.
-          const [wx, wy] = PAINTED_ROOMS.revive.water;
-          gl.ellipse(r.tx0 * T + wx, r.ty0 * T + wy, 150, 26).fill({ color: 0xfff0c0, alpha: 0.14 });
-          this.screens.push({ x: r.tx0 * T + wx, y: r.ty0 * T + wy - 10, radius: 260, intensity: 0.65, color: [1, 0.93, 0.7], zone: id } as Light);
-          break;
-        }
-        // Milestone 9: a still, warm pool in a brass rim, under a glass hood.
-        const py = bot - 34;
-        const reviveTex = getPropArt().interior.revive_pool;
-        if (reviveTex) {
-          const spr = new Sprite(reviveTex);
-          spr.anchor.set(0.5, 1);
-          spr.scale.set(360 / Math.max(1, reviveTex.width));
-          spr.position.set(b.cx, bot);
-          g.addChild(spr);
-        } else {
-          g.roundRect(b.cx - 170, py - 12, 340, 46, 18).fill({ color: 0xa8822e });
-          g.roundRect(b.cx - 160, py - 6, 320, 30, 14).fill({ color: 0x14221c });
-          bolts(g, b.cx - 160, py - 9, b.cx + 160, py - 9, 24, 1.3);
-          g.moveTo(b.cx - 150, py - 12).bezierCurveTo(b.cx - 140, b.oy + 10, b.cx + 140, b.oy + 10, b.cx + 150, py - 12).stroke({ color: COL.chromeHi, width: 2, alpha: 0.45 });
-          g.moveTo(b.cx - 100, py - 50).quadraticCurveTo(b.cx - 70, b.oy + 40, b.cx - 20, b.oy + 36).stroke({ color: 0xffffff, width: 3, alpha: 0.12 });
-        }
-        gl.ellipse(b.cx, py, 180, 40).fill({ color: 0xfff0c0, alpha: 0.14 });
-        this.screens.push({ x: b.cx, y: py - 10, radius: 260, intensity: 0.65, color: [1, 0.93, 0.7], zone: id } as Light);
-        if (!reviveTex) {
-          for (const x of [b.cx - 220, b.cx + 220]) {
-            g.roundRect(x - 18, bot - 120, 36, 120, 6).fill({ color: COL.wallDark });
-            e.rect(x - 10, bot - 110, 20, 3).fill({ color: 0xfff0c0, alpha: 0.6 });
-          }
-        }
-        addText(sign('REVIVAL POOL', b.cx, b.oy + 36, 10, 0xfff0c0, 0.75));
-        break;
-      }
       case 'signal': {
         // Milestone 10: the decoder: a big round pattern screen in a brass ring, receiver racks either side.
         const signalTex = shelled ? undefined : getPropArt().interior.signal_dish;
@@ -3165,22 +3119,6 @@ export class BaseHooks implements InteriorHooks {
         }
         const [gx, gy] = PAINTED_ROOMS.farm.progress;
         if (on) de.rect(r.tx0 * T + gx - 22, r.ty0 * T + gy, 44 * f.progress, 4).fill({ color: COL.lime, alpha: 0.85 });
-      } else if (r.kind === 'revive' && on) {
-        // Slow rings drifting out across the still, warm water + rising warm revival motes.
-        const painted = this.paintedRooms.includes(r);
-        const water = PAINTED_ROOMS.revive.water;
-        const px = painted ? r.tx0 * T + water[0] : b.cx;
-        const py = painted ? r.ty0 * T + water[1] : bot - 22;
-        for (let k = 0; k < 3; k++) {
-          const u = ((time * 0.25 + k / 3) % 1);
-          de.ellipse(px, py, 20 + u * (painted ? 115 : 130), 3 + u * (painted ? 9 : 8)).stroke({ color: 0xfff0c0, width: 1.4, alpha: 0.5 * (1 - u) });
-        }
-        for (let k = 0; k < 7; k++) {
-          const u = ((time * 0.18 + k * 0.19) % 1);
-          const mx = px + Math.sin(k * 2.4 + time * 0.8) * 76;
-          const my = py - 4 - u * (painted ? 46 : 54);
-          de.circle(mx, my, 1.3 + (k % 2) * 0.6).fill({ color: 0xffe4a0, alpha: (1 - u) * 0.55 });
-        }
       } else if (r.kind === 'hatch' && on) {
         // Warm rising incubation bubbles & soft golden glow motes over the Hatchery cradle.
         const eggs = c.nursery().length;

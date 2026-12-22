@@ -255,9 +255,6 @@ export async function runPetrelChecks(server) {
     // P26b: the tank has limited room, so one resting in the reserve still counts.
     assert.equal(P.missingKey(s3, stage3), 'a grown lantern shrimp at the base');
     s3.reserve = [];
-    s3.dormant = { puffcap: 1 };
-    assert.match(P.keyNote(s3, stage3), /A dormant puffcap waits in storage; wake it at the Revival pool/);
-    s3.dormant = {};
     s3.creatures.push({ id: 2, species: 'puffcap', tank: 9, stage: 'young', growth: 0.3, fed: 1, comfort: 1, sickness: 0, make: 0 });
     assert.match(P.keyNote(s3, stage3), /A young puffcap is still growing/);
     s3.creatures.length = 0;

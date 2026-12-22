@@ -338,22 +338,6 @@ const ROOMS = {
     windows: [[156, 530, 17, 165]],
     points: { lamp: [215, 395], windowArch: [154, 424], core: [508, 520], coreEdge: [583, 520] },
   },
-  revive: {
-    cells: 2,
-    hull: [83, 1705],
-    walk: 582,
-    rise: 2.72,
-    outline: [
-      'M205 64 L1588 64 C1660 67 1702 124 1702 205 L1702 550 C1702 606 1668 634 1614 634'
-      + ' L173 634 C119 634 86 606 86 550 L86 205 C88 124 130 67 205 64 Z',
-      'M84 285 Q62 288 57 320 Q53 360 57 400 Q63 428 84 430 Z',
-      'M1704 283 Q1724 286 1729 320 Q1733 360 1729 400 Q1724 428 1704 430 Z',
-    ],
-    windows: [[375, 218, 28], [1481, 218, 28]],
-    /** The painted glow on the water, taken down so the live rings and motes read: [x, y, rx, ry]. */
-    soften: [900, 368, 370, 72],
-    points: { leftLamp: [620, 190], midLamp: [902, 190], rightLamp: [1137, 190], windowLeft: [375, 218], windowRight: [1481, 218], water: [897, 374] },
-  },
 };
 
 /** Output pixels per room unit (phones take two thirds of this: src/interior/roomArt.ts). */

@@ -23,7 +23,7 @@ export interface Traits {
   /** 0..2. */
   pattern: number;
   radiant?: boolean;
-  /** 1 = caught in the wild (or revived); 2 = its young, and so on. */
+  /** 1 = caught in the wild; 2 = its young, and so on. */
   gen?: number;
   /** Phase 22: the occasional tiny or giant one. Missing: ordinary size. */
   size?: Size;

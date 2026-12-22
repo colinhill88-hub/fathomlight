@@ -21,11 +21,11 @@ const MAX_DIM: Record<string, number> = {
 
 /**
  * Art whose pale areas are paint, not background: the cut-out must not treat enclosed white
- * there as holes (it punched dark gashes in the pale sanctum and shallows shelves, panes out of
- * the revive dome, a hole in the jar and specks in the lantern's nacre ring; art audit, Nov 28, 2026).
+ * there as holes (it punched dark gashes in the pale sanctum and shallows shelves,
+ * a hole in the jar and specks in the lantern's nacre ring; art audit, Nov 28, 2026).
  */
 const KEEP_PALE = new Set([
-  'kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows', 'base/revive',
+  'kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows',
   'vehicles/sub_choir_trim', 'sky/sun', 'sky/moon', 'sky/gull_body', 'sky/gull_wing',
   'landmarks/whorl', 'landmarks/sanctum_plinth', 'landmarks/sanctum_lift', 'landmarks/sanctum_callstone', 'landmarks/sanctum_ledge', 'interior/wreck_plans_tube',
 ]);

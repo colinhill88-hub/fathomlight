@@ -316,10 +316,10 @@ import { nextStepCue } from './game/nextstep';
 import { storyCue } from './game/storygoal';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { greenhouse } from './ui/greenhouse';
-import { clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
+import { clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, PLANTS, SPECIES, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { creatureMilestone, creatureSiteHint, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
-import { traitsOf, traitText, wildTraits } from './game/traits';
+import { traitsOf, traitText } from './game/traits';
 import { RatesPanel } from './ui/rates';
 import { Factory, TRAY_CAP, FARM_TRAY, bedsOf, heldIn, hold, machineData, pressRecipe, PRESS_MAIN, PRESS_SECOND, recipeText, setPressRecipe, spareCopper, type PressMakes, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
@@ -4672,7 +4672,7 @@ async function boot(): Promise<void> {
           save.creatures.push(k);
           note = ` The crew put the ${SPECIES[j.species].name.toLowerCase()} from your jar back in its tank.`;
         } else if (k && layout.pieces.some((p) => p.kind === 'hatch' && isDone(p))) {
-          // Milestone 9: one from the Hatchery or the Revival pool (no tank yet) goes back to the Hatchery.
+          // Milestone 9: one from the Hatchery (no tank yet) goes back to the Hatchery.
           k.tank = -1;
           save.nursery.push(k);
           note = ` The crew put the ${SPECIES[j.species].name.toLowerCase()} from your jar in the Creature room.`;
@@ -4973,16 +4973,15 @@ async function boot(): Promise<void> {
             seconds: 2.6,
             done: () => {
               save.lockerOpen = true;
-              // Its own bigger card below says what was learned.
-              if (!save.blueprints.includes('revive')) save.finds.push('poolplans');
-              learnBlueprints(save);
+              save.bag.bloom += 3;
+              hud.refreshInventory();
               scenery.setLocker(true);
               drone.cheer();
-              grant(major('blueprint', 'Puzzle solved', 'Revival pool drawings', 'The strongbox gives way.', 'life'));
+              grant(notable('creature', 'Puzzle solved', '3 glowing blooms', 'The strongbox gives way.', 'life'));
               hud.showReading(
-                'Revival pool drawings',
-                `${crabName === 'the tinker crab' ? 'The crab' : crabName} clambers onto the padlock, works its fine claws into the keyhole, and with a crunch of rust the shackle drops. Inside, wrapped in oilcloth: drawings for a warm, still pool where a dormant creature can be woken by the light of a glowing bloom.\n\nGlowing blooms grow only where no lamp has ever shone.`,
-                `Learned: its build card is in build mode. ${crabName === 'the tinker crab' ? 'The crab' : crabName} climbs back into the jar.`,
+                'The scored strongbox',
+                `${crabName === 'the tinker crab' ? 'The crab' : crabName} clambers onto the padlock, works its fine claws into the keyhole, and with a crunch of rust the shackle drops. Inside, rooted in the damp lining: three glowing blooms.\n\nThey grow only where no lamp has ever shone. A shut box is dark enough. So is the deepest water in the kelp caves.`,
+                `3 glowing blooms are in your bag. ${crabName === 'the tinker crab' ? 'The crab' : crabName} climbs back into the jar.`,
               );
             },
           };
@@ -6729,27 +6728,6 @@ async function boot(): Promise<void> {
       m.fibre = 0;
       m.resin = 0;
       gathered(stacks, stacks.some(([, n]) => n >= FARM_TRAY));
-    },
-    reviveLabel: () => {
-      const sp = SPECIES_ORDER.find((k) => (save.dormant[k] ?? 0) > 0);
-      if (!sp) return { ok: false, text: 'Revival pool: no dormant creatures in storage. Nothing needs waking.' };
-      const n = SPECIES_ORDER.reduce((a, k) => a + (save.dormant[k] ?? 0), 0);
-      if (save.bag.bloom + save.stored.bloom < 1)
-        return { ok: false, text: `Revival pool: ${n} dormant · each waking needs a glowing bloom (they grow only where no lamp has ever shone)` };
-      if (!save.kit.jar) return { ok: false, text: 'Revival pool: the woken creature needs a specimen jar to go into' };
-      if (!jarRoom(save)) return { ok: false, text: `Revival pool: empty your specimen ${hasGear(save, 'satchel') ? 'jar or satchel' : 'jar'} first (the woken creature goes into it)` };
-      return { ok: true, text: `Wake a dormant ${SPECIES[sp].name.toLowerCase()} (1 glowing bloom)` };
-    },
-    revive: () => {
-      const sp = SPECIES_ORDER.find((k) => (save.dormant[k] ?? 0) > 0);
-      if (!sp || !jarRoom(save) || !payCost(save, { bloom: 1 })) return;
-      save.dormant[sp] = (save.dormant[sp] ?? 0) - 1;
-      const c = { id: save.nextCreatureId++, species: sp, tank: -1, stage: 'young' as const, growth: 0, fed: 0.7, comfort: 0.5, sickness: 0, make: 0, traits: wildTraits() };
-      putInJar(save, { species: sp, stage: 'young', keep: c, traits: c.traits });
-      grant(major('creature', 'Revived', `${creatureName(c)} the ${SPECIES[sp].name.toLowerCase()}`, 'A dormant creature wakes in the still water.', 'life'));
-      hud.refreshInventory();
-      hud.toast(`The bloom's light sinks into the still water, and a young ${SPECIES[sp].name.toLowerCase()} stirs. It is in your specimen ${save.jar2 ? 'satchel' : 'jar'}: put it in a tank.`, 'big');
-      persist();
     },
     // ---- Milestone 10: the Signal array ----
     // Milestone 11: the console opens the zone map, which also reads the decoded fragments.

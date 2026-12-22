@@ -162,7 +162,7 @@ export const BRACKETS = [17660, 17960, 18240, 18520].map((x) => ({ x, y: ellBott
 /** The kelp wall across the side passage (milestone 7 part 2: the cutter torch cuts it). */
 export const KELP_WALL = { x0: 15500, x1: 15690, y0: 1322, y1: 1372 };
 export const kelpWall = { cut: false };
-/** West kelp forest floor pocket: choked by a kelp wall (cutter torch opens it), holding the Revival pool strongbox. */
+/** West kelp forest floor pocket: choked by a kelp wall (cutter torch opens it), holding the strongbox a tinker crab picks. */
 export const FOREST_HOLLOW = {
   tunnel: cap(10360, 1245, 58, 10360, 1455, 56),
   room: ell(10360, 1515, 130, 74),

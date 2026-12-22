@@ -45,11 +45,11 @@ export const MATERIALS: Record<MaterialId, { name: string; plural: string; blurb
     blurb: 'Heavy valves, portholes and fittings unbolted from wrecks on the shelf. Green with age, bright underneath. Wreck shelf base pieces and pressure gear.',
     kg: 3,
   },
-  // Milestone 9: the rare glowing bloom (the Revival pool uses one per revival).
+  // Milestone 9: the rare glowing bloom.
   bloom: {
     name: 'Glowing bloom',
     plural: 'Glowing blooms',
-    blurb: 'A soft flower of light that grows only where no lamp has ever shone. The Revival pool uses one to wake a dormant creature.',
+    blurb: 'A soft flower of light that grows only where no lamp has ever shone. The resonator and the Petrel need them.',
     kg: 0.3,
   },
   // Milestone 10: the trench's own material.
@@ -233,7 +233,7 @@ export interface JarData {
   stage: 'egg' | 'young' | 'grown';
   /** Set when it was taken out of a tank: it keeps its needs and growth when put back. */
   keep?: CreatureData;
-  /** Milestone 9: a creature from the Hatchery or the Revival pool carries its traits. */
+  /** Milestone 9: a creature from the Hatchery carries its traits. */
   traits?: Traits;
 }
 
@@ -405,9 +405,9 @@ export interface SubData {
 /** Milestone 7: gear built in the Workshop (rules in src/game/gear.ts). */
 export type GearId = 'tankkit' | 'displaykit' | 'light' | 'cutter' | 'tow' | 'welder' | 'relay' | 'sonar' | 'psuit' | 'psuit2' | 'resonator' | 'dart' | 'flare' | 'boots' | 'satchel' | 'cowl' | 'visor' | 'dash' | 'rivet' | 'rivet2';
 /** Blueprints the Lab decodes. Each one lets the Workshop build something, or unlocks a base piece. */
-export type BlueprintId = 'tankkit' | 'display' | 'light' | 'cutter' | 'tow' | 'welder' | 'relay' | 'gtank' | 'sorter' | 'sonar' | 'psuit' | 'recomp' | 'crane' | 'revive' | 'psuit2' | 'plating' | 'signal' | 'resonator' | 'lantern' | 'thermal' | 'hatch' | 'dart' | 'flare' | 'boots' | 'satchel' | 'cowl' | 'visor' | 'dash' | 'booster' | 'sdome' | 'tractor' | 'ballast' | 'habitat' | 'drill' | 'rivet' | 'rivet2' | 'works';
+export type BlueprintId = 'tankkit' | 'display' | 'light' | 'cutter' | 'tow' | 'welder' | 'relay' | 'gtank' | 'sorter' | 'sonar' | 'psuit' | 'recomp' | 'crane' | 'psuit2' | 'plating' | 'signal' | 'resonator' | 'lantern' | 'thermal' | 'hatch' | 'dart' | 'flare' | 'boots' | 'satchel' | 'cowl' | 'visor' | 'dash' | 'booster' | 'sdome' | 'tractor' | 'ballast' | 'habitat' | 'drill' | 'rivet' | 'rivet2' | 'works';
 /** Data finds the diver brings back to the Lab (they weigh nothing). */
-export type FindId = 'recorder' | 'relaylog' | 'weldchip' | 'towcoil' | 'cache' | 'sonardata' | 'suitplans' | 'poolplans' | 'hulllogs' | 'ps2plans' | 'resonplans' | 'nurserylog' | 'rivetplans' | 'keepercore';
+export type FindId = 'recorder' | 'relaylog' | 'weldchip' | 'towcoil' | 'cache' | 'sonardata' | 'suitplans' | 'hulllogs' | 'ps2plans' | 'resonplans' | 'nurserylog' | 'rivetplans' | 'keepercore';
 /** What a Lab or Workshop is busy with. */
 export interface StationJob {
   /** 'research:light' or 'build:light'. */
@@ -419,7 +419,7 @@ export interface StationJob {
 /** A base piece as saved (see src/game/base.ts). */
 export interface SavedPiece {
   id: number;
-  kind: 'dome' | 'corridor' | 'turbine' | 'storage' | 'tank' | 'filter' | 'feeder' | 'press' | 'dock' | 'bedroom' | 'lab' | 'workshop' | 'gtank' | 'sorter' | 'recomp' | 'crane' | 'hatch' | 'farm' | 'revive' | 'shaft' | 'junction' | 'bracket' | 'signal' | 'lantern' | 'thermal' | 'works';
+  kind: 'dome' | 'corridor' | 'turbine' | 'storage' | 'tank' | 'filter' | 'feeder' | 'press' | 'dock' | 'bedroom' | 'lab' | 'workshop' | 'gtank' | 'sorter' | 'recomp' | 'crane' | 'hatch' | 'farm' | 'shaft' | 'junction' | 'bracket' | 'signal' | 'lantern' | 'thermal' | 'works';
   gx: number;
   gy: number;
   rot: number;
@@ -498,8 +498,6 @@ export interface SaveData {
    * spares WILD_CAP of each; more come from breeding. See wildAllowed in src/game/creatures.ts.
    */
   wildCaught: Partial<Record<SpeciesId, number>>;
-  /** Creatures lost to neglect before Dec 22, 2026, kept as dormant remains for the Revival pool. Nothing adds to it now. */
-  dormant: Partial<Record<SpeciesId, number>>;
   /**
    * Milestone 9: eggs laid by pairs in the tanks, incubating in the base's
    * Hatchery, and the young that hatched from them waiting to be placed.
@@ -681,7 +679,6 @@ export function freshSave(spawnX: number, spawnY: number): SaveData {
     kit: { jar: false, thruster: 0 },
     caught: {},
     wildCaught: {},
-    dormant: {},
     nursery: [],
     cuttings: {},
     lockerOpen: false,
@@ -768,7 +765,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       lastHomeNote: Number.isFinite(d.lastHomeNote) ? d.lastHomeNote : undefined,
       bag: { ...fresh.bag, ...(d.bag ?? {}) },
       stored: { ...fresh.stored, ...(d.stored ?? {}) },
-      pieces: Array.isArray(d.pieces) ? d.pieces : [],
+      pieces: withoutPool(Array.isArray(d.pieces) ? d.pieces : []),
       tips: Array.isArray(d.tips) ? d.tips : [],
       scans: Array.isArray(d.scans) ? d.scans : [],
       tanks: Array.isArray(d.tanks) ? d.tanks : [],
@@ -778,7 +775,6 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       tankData: d.tankData && typeof d.tankData === 'object' ? d.tankData : {},
       caught: d.caught && typeof d.caught === 'object' ? d.caught : {},
       wildCaught: d.wildCaught && typeof d.wildCaught === 'object' ? d.wildCaught : countWild(d),
-      dormant: d.dormant && typeof d.dormant === 'object' ? d.dormant : {},
       nursery: Array.isArray(d.nursery) ? d.nursery : [],
       oxygenCulture: d.oxygenCulture === true,
       cuttings: d.cuttings && typeof d.cuttings === 'object' ? d.cuttings : {},
@@ -801,8 +797,8 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       sub: d.sub && typeof d.sub === 'object' ? { ...d.sub, modules: Array.isArray(d.sub.modules) ? d.sub.modules : [], hold: d.sub.hold ?? {} } : null,
       site: typeof d.site === 'number' ? d.site : 1,
       gear: Array.isArray(d.gear) ? d.gear : [],
-      blueprints: Array.isArray(d.blueprints) ? d.blueprints : [],
-      finds: Array.isArray(d.finds) ? d.finds : [],
+      blueprints: Array.isArray(d.blueprints) ? d.blueprints.filter((b: string) => b !== 'revive') : [],
+      finds: Array.isArray(d.finds) ? d.finds.filter((f: string) => f !== 'poolplans') : [],
       jobs: d.jobs && typeof d.jobs === 'object' ? d.jobs : {},
       labQueue: Array.isArray(d.labQueue) ? d.labQueue.filter((x: unknown) => typeof x === 'string') : undefined,
       shopQueue: Array.isArray(d.shopQueue) ? d.shopQueue.filter((x: unknown) => typeof x === 'string') : undefined,
@@ -1129,6 +1125,16 @@ function cleanEuropa(e: unknown): SaveData['europa'] {
       return { seals: [...new Set(seals)], memory: c.memory === true ? true : undefined };
     })(),
   };
+}
+
+/** The Revival pool was cut (Dec 22, 2026). An older base keeps its shape: two corridors stand where the pool was. */
+function withoutPool(pieces: SavedPiece[]): SavedPiece[] {
+  let next = Math.max(0, ...pieces.map((p) => p.id));
+  return pieces.flatMap((p) => {
+    if ((p.kind as string) !== 'revive') return [p];
+    const c: SavedPiece = { ...p, kind: 'corridor', rot: 0 };
+    return [c, { ...c, id: ++next, gx: p.gx + 1 }];
+  });
 }
 
 /** Beyond Earth: the Europa base's pieces, with anything malformed dropped. */

@@ -123,14 +123,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     finds: ['suitplans'],
     scans: [],
   },
-  // Milestone 9: the strongbox on the west side of the kelp forest a tinker crab picks open.
-  revive: {
-    id: 'revive',
-    name: 'Revival pool RP-1 blueprint',
-    text: "Reads the drawings from the kelp forest's rusted strongbox: a warm, still pool that wakes a dormant creature with the light of a glowing bloom. Unlocks a build card.",
-    finds: ['poolplans'],
-    scans: [],
-  },
   // Milestone 10: the trench.
   plating: {
     id: 'plating',
@@ -301,7 +293,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   },
 };
 // (Milestone 11: the Choir lantern is given at first contact, never decoded in a Lab, so it isn't in RESEARCH_ORDER.)
-export const RESEARCH_ORDER: BlueprintId[] = ['sorter', 'relay', 'welder', 'cutter', 'crane', 'thermal', 'rivet', 'booster', 'psuit', 'revive', 'plating', 'psuit2', 'drill', 'signal', 'resonator'];
+export const RESEARCH_ORDER: BlueprintId[] = ['sorter', 'relay', 'welder', 'cutter', 'crane', 'thermal', 'rivet', 'booster', 'psuit', 'plating', 'psuit2', 'drill', 'signal', 'resonator'];
 /**
  * Fewer unlocks (Colin, Dec 19 and 21, 2026). Finds and scans no longer teach these: the first eight are earned
  * elsewhere (trustgear.ts, the Hull Keeper, Linnea's first wish on Europa) and the rest are cut.
@@ -309,7 +301,7 @@ export const RESEARCH_ORDER: BlueprintId[] = ['sorter', 'relay', 'welder', 'cutt
  */
 export const RETIRED_RESEARCH: BlueprintId[] = ['light', 'sonar', 'satchel', 'dash', 'visor', 'cowl', 'rivet2', 'flare', 'recomp', 'dart', 'ballast', 'tractor', 'sdome', 'habitat'];
 /** Blueprints that unlock a base piece (build card) instead of Workshop gear. */
-export const PIECE_BLUEPRINTS: Partial<Record<BlueprintId, string>> = { sorter: 'sorter', recomp: 'recomp', crane: 'crane', revive: 'revive', signal: 'signal', thermal: 'thermal', lantern: 'lantern', works: 'works' };
+export const PIECE_BLUEPRINTS: Partial<Record<BlueprintId, string>> = { sorter: 'sorter', recomp: 'recomp', crane: 'crane', signal: 'signal', thermal: 'thermal', lantern: 'lantern', works: 'works' };
 /** Milestone 10: blueprints that are fitted elsewhere (the dock) or built later, not in the Workshop. */
 export const OTHER_BLUEPRINTS: Partial<Record<BlueprintId, string>> = {
   plating: 'Fit it to KS-1 at a Moon pool dock (the Dock panel).',
@@ -540,7 +532,6 @@ export const FINDS: Record<FindId, { name: string; text: string }> = {
   cache: { name: 'Survey cache cartridge', text: 'The data cartridge from the earlier expedition\'s cache, deep in the kelp caves.' },
   sonardata: { name: 'Corvina sonar logs', text: "Test logs from the Corvina's lab: a pulse sonar her crew were building." },
   suitplans: { name: 'Pressure suit drawings', text: "A waterproof roll of drawings from the Corvina's lab: a deep-water suit." },
-  poolplans: { name: 'Revival pool drawings', text: "Oilcloth drawings from the kelp forest's rusted strongbox: a pool that wakes dormant creatures." },
   hulllogs: { name: 'Fulmar probe hull logs', text: "The stress recorder from the crushed deep probe on the trench's first ledge: where its hull buckled, and why." },
   ps2plans: { name: 'PS-2 suit drawings', text: "Drawings from a Fulmar cargo pod in the cleft: her divers' deep suit." },
   resonplans: { name: 'Resonator drawings', text: "The Fulmar crew's drawings for a device that sings the Choir's patterns back." },

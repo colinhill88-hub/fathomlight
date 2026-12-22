@@ -80,7 +80,7 @@ export const SITE = (() => {
 /** How many cells of the site are open water. */
 export const OPEN_CELLS = OPEN.filter(Boolean).length;
 
-export type PieceKind = 'dome' | 'corridor' | 'turbine' | 'storage' | 'tank' | 'filter' | 'feeder' | 'press' | 'dock' | 'lab' | 'workshop' | 'gtank' | 'sorter' | 'recomp' | 'crane' | 'hatch' | 'farm' | 'revive' | 'shaft' | 'junction' | 'bracket' | 'signal' | 'lantern' | 'thermal' | 'bedroom' | 'works';
+export type PieceKind = 'dome' | 'corridor' | 'turbine' | 'storage' | 'tank' | 'filter' | 'feeder' | 'press' | 'dock' | 'lab' | 'workshop' | 'gtank' | 'sorter' | 'recomp' | 'crane' | 'hatch' | 'farm' | 'shaft' | 'junction' | 'bracket' | 'signal' | 'lantern' | 'thermal' | 'bedroom' | 'works';
 /** Creature tanks of either size (milestone 7 part 2 added the Grand tank). */
 export function isTankKind(k: PieceKind): boolean {
   return k === 'tank' || k === 'gtank';
@@ -371,15 +371,6 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     whorls: true,
     shapes: [{ w: 2, h: 1, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 1, cy: 0, dir: 'R' }, { cx: 1, cy: 0, dir: 'U' }] }],
   },
-  revive: {
-    kind: 'revive',
-    name: 'Revival pool',
-    job: 'Wakes a dormant creature with one glowing bloom: it comes back young, into your jar.',
-    cost: { brass: 4, quartz: 4, moss: 3, plate: 2 },
-    buildTime: 44,
-    blueprint: 'revive',
-    shapes: [{ w: 2, h: 1, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 1, cy: 0, dir: 'R' }] }],
-  },
   // Milestone 10: the trench's piece (DESIGN.md: the Signal array maps zones and decodes alien signals).
   signal: {
     kind: 'signal',
@@ -503,7 +494,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     ],
   },
 };
-export const PIECE_ORDER: PieceKind[] = ['dome', 'bedroom', 'corridor', 'turbine', 'storage', 'gtank', 'filter', 'feeder', 'press', 'dock', 'workshop', 'sorter', 'crane', 'farm', 'revive', 'signal', 'thermal', 'lantern', 'works', 'shaft', 'junction', 'bracket'];
+export const PIECE_ORDER: PieceKind[] = ['dome', 'bedroom', 'corridor', 'turbine', 'storage', 'gtank', 'filter', 'feeder', 'press', 'dock', 'workshop', 'sorter', 'crane', 'farm', 'signal', 'thermal', 'lantern', 'works', 'shaft', 'junction', 'bracket'];
 /** Cut: a card shows only in a save that knows its blueprint (the Lab's, P28a, never). Built ones stay. */
 export const RETIRED_PIECES: PieceKind[] = ['recomp', 'lab'];
 /** Each sorting pod's bay for every material. */
@@ -680,7 +671,7 @@ export const POWER_MAKE: Partial<Record<PieceKind, number>> = { turbine: 12, the
 export const TURBINE_LIMIT = 3;
 export const POWER_DRAW: Record<PieceKind, number> = {
   dome: 1, bedroom: 1, corridor: 0, turbine: 0, storage: 1, tank: 1, filter: 1, feeder: 1, press: 3, dock: 3, lab: 2, workshop: 3,
-  gtank: 2, sorter: 2, recomp: 2, crane: 3, hatch: 2, farm: 1, revive: 2, shaft: 0, junction: 0, bracket: 0, signal: 4, lantern: 0, thermal: 0, works: 6,
+  gtank: 2, sorter: 2, recomp: 2, crane: 3, hatch: 2, farm: 1, shaft: 0, junction: 0, bracket: 0, signal: 4, lantern: 0, thermal: 0, works: 6,
 };
 export interface PowerNet {
   make: number;
@@ -946,7 +937,6 @@ const CODE_PREFIX: Record<PieceKind, string> = {
   crane: 'SC-',
   hatch: 'HX-',
   farm: 'KF-',
-  revive: 'RP-',
   shaft: 'SH-',
   junction: 'JX-',
   bracket: 'BR-',

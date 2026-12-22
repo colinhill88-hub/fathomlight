@@ -281,7 +281,6 @@ export function keyNote(save: SaveData, stage: PetrelStage): string | null {
   const name = SPECIES_NAME[sp];
   const is = (c: CreatureData | null | undefined, stages: string[]) => !!c && c.species === sp && stages.includes(c.stage);
   if (is(save.jar?.keep, ['grown']) || is(save.jar2?.keep, ['grown'])) return `A grown ${name} is in your specimen jar; put it in the Sanctuary tank.`;
-  if (save.dormant?.[sp]) return `A dormant ${name} waits in storage; wake it at the Revival pool.`;
   if ([...save.creatures, ...save.nursery].some((c) => is(c, ['egg', 'young']))) return `A young ${name} is still growing; only grown animals count.`;
   return null;
 }

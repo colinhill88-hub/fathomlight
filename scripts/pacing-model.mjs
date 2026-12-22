@@ -73,16 +73,16 @@ try {
   ];
   // Optional blueprints a keen player builds as they unlock (zone = where the last requirement is).
   const OPTIONAL = {
-    // Fewer unlocks (Dec 19 and 21, 2026): 10 from finds and scans, and the sonar, which a puffcap teaches. The rest are earned (EARNED below) or cut.
+    // Fewer unlocks (Dec 19 and 21, 2026): 9 from finds and scans, and the sonar, which a puffcap teaches. The rest are earned (EARNED below) or cut.
     shallows: [],
-    kelp: ['sorter', 'welder', 'revive'],
+    kelp: ['sorter', 'welder'],
     shelf: ['relay', 'crane', 'sonar', 'thermal', 'rivet', 'booster'],
     trench: ['plating', 'drill'],
   };
   // Optional gear that needs no blueprint from finds or scans: creature trust, the Hull Keeper, Linnea's first wish.
   const EARNED = { shallows: ['satchel'], kelp: ['dash', 'visor'], shelf: ['rivet2'], trench: ['cowl'], Europa: ['flare'] };
   const optionalCraft = new Set(['relay', 'welder', 'sonar', 'rivet']);
-  const optionalPiece = { sorter: 'sorter', crane: 'crane', thermal: 'thermal', revive: 'revive' };
+  const optionalPiece = { sorter: 'sorter', crane: 'crane', thermal: 'thermal' };
 
   const mm = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 

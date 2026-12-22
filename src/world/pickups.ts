@@ -87,7 +87,7 @@ const SPOTS: Spot[] = (() => {
   s.push({ id: 'tank-forest', kind: 'tank', x: 14860, y: surfaceAt(14860, 1100) - 12 });
   // Milestone 8: brass fittings on the wreck shelf. Two lie in front of lurker dens, on purpose.
   add('brass', [22480, 23000, 23300, 24050, 24400, 25000, 25460, 26300]);
-  // Milestone 9: glowing blooms (for the Revival pool) and an Echo whorl in the hidden grotto
+  // Milestone 9: glowing blooms and an Echo whorl in the hidden grotto
   // past the lightless passage. Only a grown glowfin's light gets you there.
   add('bloom', [[16250, 1600], [16430, 1600], [16590, 1600]]);
   s.push({ id: 'whorl-grotto', kind: 'whorl', x: 16330, y: surfaceAt(16330, 1600) - 9 });
