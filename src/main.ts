@@ -2006,20 +2006,6 @@ async function boot(): Promise<void> {
       gathered(what, took >= TRAY_CAP, MATERIALS_LIST.some(k => (out[k] ?? 0) > 0));
     } else hud.toast('Dive bag full: the output tray stays where it is', 'warn');
   }
-  /** The storage pods the diver (or the sub) is next to. */
-  function podNear(): { by: boolean; powered: boolean; frame: boolean } {
-    const out = { by: false, powered: false, frame: false };
-    for (const p of layout.pieces) {
-      if (!isStoreKind(p.kind)) continue;
-      const r = pieceRect(p);
-      if (diver.x > r.x - 40 && diver.x < r.x + r.w + 40 && diver.y > r.y - 40 && diver.y < r.y + r.h + 40) {
-        out.by = true;
-        out.powered ||= layout.powered.has(p.id);
-        out.frame ||= !isDone(p);
-      }
-    }
-    return out;
-  }
   function unloadAtPod(pod: { powered: boolean; frame: boolean }): void {
     if (pod.frame) {
       hud.toast('This storage pod is still a frame: the drone has to finish it first', 'warn');
@@ -3796,7 +3782,8 @@ async function boot(): Promise<void> {
         : `<b>${escapeHtml(cue.title)}</b>${cue.items?.length ? `<span class="cue-items">${cue.items
             .map((i) => `<span class="${i.have >= i.need ? 'got' : 'need'}">${i.have >= i.need ? '✓' : '○'} ${escapeHtml(i.label)} ${Math.min(i.have, i.need)}/${i.need}</span>`)
             .join('')}</span>` : ''}<span class="cue-line">${escapeHtml(line)}</span>`;
-      if (cueHtml !== html) {
+      // With no goal the box fades out still holding its last words, never as an empty pill.
+      if (cue && cueHtml !== html) {
         cueHtml = html;
         cueEl.innerHTML = html;
       }
@@ -4914,7 +4901,10 @@ async function boot(): Promise<void> {
       const near = (p: { x: number; y: number }, r = 100) => Math.hypot(diver.x - p.x, diver.y - p.y) < r;
       // The walkable base: in through a dome's airlock.
       for (const p of layout.pieces) {
-        if (p.kind !== 'dome' || !near(airlockOutside(p), 95)) continue;
+        if (p.kind !== 'dome') continue;
+        const r = pieceRect(p);
+        const atDome = diver.x > r.x + 10 && diver.x < r.x + r.w - 10 && diver.y > r.y - 45 && diver.y < r.y + r.h + 45;
+        if (!atDome && !near(airlockOutside(p), 95)) continue;
         if (!isDone(p)) infoAct = 'Dome habitat: still a frame. The drone has to finish it before the airlock works.';
         else
           holdAct = {
@@ -5442,7 +5432,6 @@ async function boot(): Promise<void> {
     if (!otherTarget && blackout === 0 && inControl && !diver.surfaced) {
       const trayN = tankHere ? MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(tankHere.id)]?.out?.[k] ?? 0), 0) : 0;
       const carried = MATERIALS_LIST.reduce((a, k) => a + save.bag[k], 0);
-      const pod = carried && false ? podNear() : null;
       if (tankHere && save.jar) {
         const id = tankHere.id;
         const sp = SPECIES[save.jar.species];
@@ -5460,26 +5449,12 @@ async function boot(): Promise<void> {
       } else if (Math.hypot(supplyBuoy.x - (aboard ? sub.x : diver.x), supplyBuoy.y - (aboard ? sub.y : diver.y)) < 140 + (aboard ? 60 : 0)) {
         const readyC = readyContractCount(save);
       baseAct = { label: readyC > 0 ? `Open Research Exchange (EX-1 · ${readyC} ready)` : 'Open Research Exchange (EX-1)', run: () => exchangePanel.show() };
-      } else if (pod?.by) {
-        baseAct = {
-          label: pod.frame ? 'Storage pod: still a frame' : `Unload ${carried} item${carried === 1 ? '' : 's'} into storage`,
-          run: () => unloadAtPod(pod),
-        };
       } else if (carried > 0 && Math.hypot(BUOY_X - (aboard ? sub.x : diver.x), groundY(BUOY_X) - 20 - (aboard ? sub.y : diver.y)) < 115) {
         baseAct = {
           label: `Stash ${carried} item${carried === 1 ? '' : 's'} in intake locker`,
           run: () => unloadAtPod({ powered: true, frame: false }),
         };
       }
-    }
-    if (baseAct && !save.tips.includes('baseact') && false) {
-      save.tips.push('baseact');
-      hud.toast(
-        input.state.lastDevice === 'touch'
-          ? 'Tap Collect to unload at a storage pod, take what waits in a tank\'s output tray, or put the creature in your jar into a tank. Swimming past no longer moves anything.'
-          : `Press ${keyLabel('collect')} (${padName(padFor('collect')[0])} on a gamepad) to unload at a storage pod, take what waits in a tank\'s output tray, or put the creature in your jar into a tank. Swimming past no longer moves anything.`,
-        'big',
-      );
     }
     if (baseAct && collectTap) baseAct.run();
 
@@ -5488,6 +5463,8 @@ async function boot(): Promise<void> {
       fullWarnAt = time;
       hud.toast('Too far from the drone: swim right up to it (within about 2 m)', 'warn');
     }
+    // Holding Collect steadies Kestrel for a creature, the drone or a find as it does for a material.
+    gatherHold ||= !aboard && collectHeld && (wildOk || (atDrone && !missing.length) || (!!holdAct && !holdAct.door));
     if (pool && diver.surfaced) {
       hud.setCollect(null, 0);
       hud.setBanner(poolLadder ? 'Swim up to climb onto the catwalk' : 'Swim to the ladder on the right');
@@ -8615,7 +8592,7 @@ async function boot(): Promise<void> {
       }
     const parts = (Object.entries(got) as [MaterialId, number][]).map(([k, n]) => `${n} ${n === 1 ? MATERIALS[k].name.toLowerCase() : MATERIALS[k].plural.toLowerCase()}`);
     if (!parts.length) {
-      hud.toast('The cuttings spill away: the dive bag is full. Unload at a storage pod or the dock, then drill again.', 'warn');
+      hud.toast('The cuttings spill away: the dive bag is full. Unload in the base or at the dock, then drill again.', 'warn');
       return;
     }
     save.lodes = { ...(save.lodes ?? {}), [l.id]: save.playSeconds };

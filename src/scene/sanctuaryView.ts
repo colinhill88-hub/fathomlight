@@ -2185,6 +2185,9 @@ export class SanctuaryView {
         }
       }
 
+      // Only the Feed tool feeds: a tap on the water while planting must not spend kelp fibre.
+      if (this.tool !== 'play') return;
+
       // 3. Otherwise: drop the selected food where you tapped. P10: it is paid for and its effect
       // applied first (dropFood); a refused drop spawns nothing and only explains what to do.
       const drop = dropFood(this.save, this.activeTankId, this.treat);

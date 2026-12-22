@@ -190,12 +190,18 @@ export async function runUnlockChecks(server) {
     assert.match(say(true), /again in \d+ s\. 25% more trust/);
     s.playSeconds += care.HAND_FEED_COOLDOWN + 1;
     care.handFeed(s, c);
+    assert.match(say(true), /trusts Kestrel/, 'Trust won, before the lesson lands');
+    assert.doesNotMatch(say(true), /more trust/);
     trust.earnTrustGear(s);
     assert.match(say(), /Hull plating|Storage/, 'Then what the Workshop needs');
+    c.sickness = 0.3;
+    c.fed = 0.1;
+    assert.match(say(), /^Look after .*Go inside.*hunger.*kelp flakes/, 'A sick resident comes before the errand');
+    c.sickness = 0;
     s.gear.push('cutter');
     assert.equal(say(), null, 'Workshop gear means an older save, long past this');
     s.gear.push('light');
-    assert.match(say(), /Explore/);
+    assert.match(say(), /^Next: the dark cave \| The dark cave in the east cliff · \d+ m east/);
   }
 
   // ---- The Hull Keeper gives the carbine itself ----

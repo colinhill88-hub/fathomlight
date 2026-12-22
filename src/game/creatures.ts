@@ -717,8 +717,8 @@ export function statusLine(save: SaveData, c: CreatureData): string {
   if (c.stage === 'young')
     return needsMet(save, c)
       ? `Healthy and growing: ${Math.floor(c.growth * 100)}% grown.`
-      : c.comfort < COMFORT_HAPPY && w.value >= HAPPY_AT
-        ? `Settling in. Needs ${Math.round(COMFORT_HAPPY * 100)}% comfort to grow. Plant ${PLANTS[sp.plant].name.toLowerCase()}. One youngster with its own plant uses food and clean water more slowly.`
+      : c.comfort < COMFORT_HAPPY && c.fed >= HAPPY_AT && tankDataFor(save, c.tank).water >= HAPPY_AT
+        ? `Settling in. Needs ${Math.round(COMFORT_HAPPY * 100)}% comfort to grow. ${tankHasPlant(tankDataFor(save, c.tank), sp.plant) ? 'It has its plant, so give it time.' : `Plant ${PLANTS[sp.plant].name.toLowerCase()}. One youngster with its own plant uses food and clean water more slowly.`}`
         : `Settling in. Needs food and water above ${Math.round(HAPPY_AT * 100)}% to grow.`;
   return needsMet(save, c)
     ? `Grown and thriving. It ${sp.makesText}.`

@@ -68,7 +68,7 @@ export function snapUrl(species: SpeciesId, t: Traits, stage: 'young' | 'grown' 
 export function snapImg(species: SpeciesId, t: Traits, cls = '', stage: 'young' | 'grown' | 'egg' = 'grown', alt = ''): string {
   const url = snapUrl(species, t, stage);
   const key = snapKey(species, t, stage);
-  return `<img class="snap ${cls}" data-snap="${key}" alt="${alt.replace(/"/g, '')}" ${url ? `src="${url}"` : 'src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-wait="1"'} draggable="false">`;
+  return `<img class="snap ${cls}" data-snap="${key}" alt="${alt.replace(/"/g, '')}" ${url ? `src="${url}"` : 'src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-wait="1"'} draggable="false">`;
 }
 
 async function pump(): Promise<void> {
@@ -91,7 +91,7 @@ async function pump(): Promise<void> {
       cache.set(job.key, url);
     } catch (err) {
       console.warn('Creature portrait failed', err);
-      cache.set(job.key, 'data:image/gif;base64,R0lGODlhAQABAAAAACw=');
+      cache.set(job.key, 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7');
     }
     for (const img of document.querySelectorAll<HTMLImageElement>(`img[data-snap="${job.key}"]`)) {
       img.src = cache.get(job.key)!;

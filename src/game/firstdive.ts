@@ -188,5 +188,6 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
   const rebuild = rebuildCue(save, x, y, find, layout);
   if (rebuild || !dome) return rebuild ?? say('home', 'Open Build at Kestrel and place a dome.');
   const r = pieceRect(dome);
-  return toward('deposit', r.x + r.w / 2 - x, 'Dome airlock', 'Hold Collect at the dome airlock, then walk to the tank.', 200);
+  const near = y < r.y - 150 ? 'The dome airlock is below you. Swim down to it.' : 'Hold Collect at the dome airlock, then walk to the tank.';
+  return toward('deposit', r.x + r.w / 2 - x, 'Dome airlock', near, 200);
 }

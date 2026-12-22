@@ -63,6 +63,8 @@
   border: 1px solid var(--edge) !important;
   box-shadow: 0 8px 24px #0006 !important;
 }
+/* The console's button while it is open: filled like every other selected button, so its dark ink reads. */
+#sanctuary-hud .sanct-actions .sanct-btn.active, #coldtank-hud .sanct-btn.active { background: var(--pick) !important; }
 /* One heading; the code chip beside one stays upright. */
 .pw-code { font-style: normal; }
 #field-kit .fk-head h2, #hud #settings-panel h2, #save-code .code-card .head b,

@@ -4,10 +4,10 @@
  * from the save alone: a reload, a cancelled job or building out of order just re-reads it.
  * No drawing and no saved state of its own.
  */
-import { available, BaseLayout, isDone, isStoreKind, pieceCode, pieceCost, type PieceKind, type Placed } from './base';
+import { available, BaseLayout, isDone, isStoreKind, isTankKind, pieceCode, pieceCost, pieceRect, type PieceKind, type Placed } from './base';
 import { lineCost, lineRoute, newLineLane, PRESS_PLATE_CAP, PRESS_RATE, PLATE_RECIPE, whorlMult } from './factory';
 import { materialHint, toward, WHERE, type CueItem, type FindMaterial, type FirstDiveCue } from './firstdive';
-import { creatureName, handFeedWait, KNOWS_KESTREL, SPECIES } from './creatures';
+import { creatureName, handFeedWait, KNOWS_KESTREL, SPECIES, worstNeed } from './creatures';
 import { GEAR, hasGear, jobSecondsLeft, RESEARCH } from './gear';
 import { TRUST_GEAR } from './trustgear';
 import { MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
@@ -46,8 +46,18 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
     return cue(title, c.text, { dir: c.dir });
   };
 
+  // A sick resident comes before any errand: left alone it goes dormant.
+  const sick = save.creatures.filter((c) => c.stage !== 'egg' && c.sickness > 0.02).sort((a, b) => b.sickness - a.sickness)[0];
+  if (sick) {
+    const need = worstNeed(save, sick).which;
+    const cure = need === 'fed' ? 'is sick with hunger. At the tank, choose Feed and drop kelp flakes (1 kelp fibre).'
+      : need === 'water' ? 'is sick from dirty water. At the tank, open the Console and choose Filter water.'
+      : `is unsettled and sick. At the tank, choose Flora and plant what it likes.`;
+    return cue('', `${inside ? '' : 'Go inside. '}${creatureName(sick)} ${cure}`, { title: `Look after ${creatureName(sick)}` });
+  }
+
   if (hasGear(save, 'light'))
-    return go('Explore', view.caveX, 'The dark cave in the east cliff', 'Switch on your Lamp and swim into the dark cave.');
+    return { ...go('Explore', view.caveX, 'The dark cave in the east cliff', 'Switch on your Lamp and swim into the dark cave, about 7 m down in the cliff.'), title: 'Next: the dark cave' };
   // Anything built in a Workshop means an older save, long past this. What friends teach doesn't count.
   if (save.gear.some((g) => !TRUST_GEAR.some((t) => t.gear === g))) return null;
 
@@ -93,12 +103,20 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
     const friends = save.creatures.filter((c) => c.species === 'glowfin');
     const friend = friends.filter((c) => c.stage !== 'egg').sort((a, b) => (b.bond ?? 0) - (a.bond ?? 0))[0];
     if (friend) {
+      // The lesson itself is given a moment after the trust is won.
+      if ((friend.bond ?? 0) >= KNOWS_KESTREL) return cue('Win a glowfin’s trust', `${creatureName(friend)} trusts Kestrel and is showing him how it glows.`);
       const left = Math.max(1, Math.round((KNOWS_KESTREL - (friend.bond ?? 0)) * 100));
       const wait = handFeedWait(save, friend);
       return cue('Win a glowfin’s trust', `${inside ? '' : 'Go inside. '}At the Sanctuary tank, hand-feed ${creatureName(friend)}${wait ? ` again in ${wait} s` : ''}. ${left}% more trust and it shows Kestrel how it glows.`);
     }
     if (friends.length) return cue('A glowfin egg', 'It is hatching in the Sanctuary tank. Hand-feed the fry to win its trust.');
-    if ([save.jar, save.jar2].some((j) => j?.species === 'glowfin')) return cue('Bring the glowfin home', 'Put it in the Sanctuary tank, then hand-feed it.');
+    if ([save.jar, save.jar2].some((j) => j?.species === 'glowfin')) {
+      const line = 'Put it in the Sanctuary tank, then hand-feed it.';
+      const tank = best(isTankKind);
+      if (inside || !tank) return cue('Bring the glowfin home', line);
+      const r = pieceRect(tank);
+      return go('Bring the glowfin home', r.x + r.w / 2, 'Kestrel', `Go in through the dome airlock. ${line}`);
+    }
     if (save.reserve?.some((c) => c.species === 'glowfin')) return cue('Wake a glowfin', 'Move your glowfin from the reserve into the Sanctuary tank, then hand-feed it.');
     return go('Find a glowfin', view.grottoX, `Glowfins live in ${SPECIES.glowfin.home}`, 'Collect a young glowfin or an egg clutch in the dark grotto.');
   }

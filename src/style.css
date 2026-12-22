@@ -5138,7 +5138,8 @@ body.on-foot #btn-dart {
 #creature-card {
   position: fixed;
   inset: 0;
-  z-index: 46;
+  /* Above the Sanctuary's own console, which opens it (48, and 60 on short screens). */
+  z-index: 61;
   display: grid;
   place-items: center;
   padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 10px) calc(var(--safe-left) + 12px);
@@ -8463,7 +8464,7 @@ body.touch :is(.x, .fk-close, .pw-close, .sanct-insp-x, .rates-head [data-act='c
 #station-panel[data-room=lab] .head .x, #europa-panel .pw-close { margin-left: auto !important; }
 
 /* P28c: a card's buttons and the possible mates are things to press, so they are not muted. */
-#sanctuary-hud .sanct-insp-btns .sanct-chip:not(:disabled),
+#sanctuary-hud .sanct-insp-btns .sanct-chip:not(:disabled, .on),
 #sanctuary-hud .sanct-tray .sanct-chip[data-act^="mate"]:not(:disabled) {
   color: var(--m-text) !important;
 }

@@ -169,6 +169,7 @@ export class Rewards {
   private sparks: Spark[] = [];
   private rings: Ring[] = [];
   private queue: RewardSpec[] = [];
+  private readWait = 0;
   private cur: Running | null = null;
   private raf = 0;
   private last = 0;
@@ -251,7 +252,8 @@ export class Rewards {
 
   show(spec: RewardSpec): void {
     this.queue.push(spec);
-    if (!this.cur) this.next();
+    // Next tick, so a reading panel opened by the same find is up first and the card waits for it.
+    if (!this.cur) queueMicrotask(() => !this.cur && this.next());
   }
 
   // ---------------------------------------------------------------------------
@@ -270,6 +272,12 @@ export class Rewards {
   }
 
   private next(): void {
+    // A card never lands on top of a found recording's words: it follows once they are closed.
+    if (this.queue.length && document.getElementById('read-panel')) {
+      clearTimeout(this.readWait);
+      this.readWait = window.setTimeout(() => !this.cur && this.next(), 150);
+      return;
+    }
     const spec = this.queue.shift();
     if (!spec) return;
     const flavour = spec.flavour ?? 'kestrel';

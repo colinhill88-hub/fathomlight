@@ -75,5 +75,5 @@ export function kgShort(d: SaveData, kind: MaterialId): number {
 /** The full-bag warning. `open` says how to get to the Bag tab on the player's device. */
 export function fullBagText(d: SaveData, kind: MaterialId, open: string): string {
   const m = MATERIALS[kind];
-  return `Won't fit: you carry ${showKg(carriedKg(d))} of ${bagLimits(d).max} kg. ${m.name} weighs ${m.kg} kg, so free ${kgShort(d, kind)} kg. ${open} to discard cargo, or unload at a storage pod.`;
+  return `Won't fit: you carry ${showKg(carriedKg(d))} of ${bagLimits(d).max} kg. ${m.name} weighs ${m.kg} kg, so free ${kgShort(d, kind)} kg. ${open} to discard cargo, or unload at a storage pod inside the base.`;
 }
