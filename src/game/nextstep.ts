@@ -89,7 +89,7 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
     const p = best((k) => k === kind || (kind === 'storage' && isStoreKind(k)));
     if (!p) {
       const list = items(pieceCost(kind, save).cost);
-      return gather(title, list) ?? cue(title, `${inside ? 'Go outside, open' : 'Open'} Build at Kestrel and join ${name} to the base.`, { items: list, state: 'ready' });
+      return gather(title, list) ?? cue(title, `${inside ? 'Go outside, open' : 'Open'} Build at Kestrel and join ${name} to the base. No free collar? Add a Cross junction first.`, { items: list, state: 'ready' });
     }
     if (!isDone(p)) return cue(title, `Drone welding ${name} · ${Math.floor((p.progress ?? 0) * 100)}%.`, { state: 'welding' });
     if (!layout.powered.has(p.id)) return cue(title, `No power at ${pieceCode(layout, p)}. In Build, join it to a current turbine.`, { state: 'power' });

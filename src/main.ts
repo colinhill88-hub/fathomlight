@@ -324,7 +324,7 @@ import { Factory, TRAY_CAP, FARM_TRAY, bedsOf, heldIn, hold, machineData, pressR
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
-import { awardKeeperGear, DIVE_LIGHT, FINDS, GEAR, hasGear, LAMP, learnBlueprints, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
+import { awardKeeperGear, DIVE_LIGHT, FINDS, GEAR, hasGear, LAMP, learnBlueprints, signalArrayNote, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
 import type { BlueprintId, FindId, CreatureData, DroppedBag, GearId, SpeciesId } from './game/state';
 import { audio } from './audio/engine';
 import { SoundDirector, WorkKind, zoneMix } from './audio/director';
@@ -5230,7 +5230,7 @@ async function boot(): Promise<void> {
             },
           };
         if (!save.signals.found.includes('sig2') && near({ x: CLEFT_FINDS.spool.x, y: fy }, 70))
-          holdAct = takeSpool('sig2', 'Take the pattern spool from the pod', 'A second pattern spool, labelled in grease pencil: "FULMAR · ANSWER?" A Signal array could read it.');
+          holdAct = takeSpool('sig2', 'Take the pattern spool from the pod', 'A second pattern spool, labelled in grease pencil: "FULMAR · ANSWER?" ' + signalArrayNote(save));
       }
       // The Fulmar's airlock hatch, on top of the station, plus the east hydrophone shortcut hatch.
       if (near({ x: FULMAR_HATCH.x, y: FULMAR_HATCH.y - 50 }, 100)) {
@@ -9072,10 +9072,10 @@ async function boot(): Promise<void> {
         );
         if (e.id === '4') {
           if (!save.signals.found.includes('sig3')) save.signals.found.push('sig3');
-          hud.toast('A pattern spool from the comms rack, labelled "NIGHT 3,104 · BELOW". A Signal array could read it.', 'big');
+          hud.toast('A pattern spool from the comms rack, labelled "NIGHT 3,104 · BELOW". ' + signalArrayNote(save), 'big');
         } else if (e.id === '5') {
           if (!save.signals.found.includes('sig4')) save.signals.found.push('sig4');
-          hud.toast('The last spool, still threaded in the array\'s reader: "LAST NIGHT · THE DOOR". A Signal array could read it.', 'big');
+          hud.toast('The last spool, still threaded in the array\'s reader: "LAST NIGHT · THE DOOR". ' + signalArrayNote(save), 'big');
         } else if (e.id === '6') {
           if (!save.blueprints.includes('resonator')) takeFind('resonplans');
           hud.showReading(

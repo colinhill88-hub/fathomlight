@@ -274,6 +274,8 @@
   white-space: nowrap;
 }
 #build-ui #build-title .pw { font: bold 12px monospace; }
+/* A room whose design isn't known yet stays out of the list (its card is only marked hidden). */
+#build-ui #build-bar .piece-card[hidden] { display: none !important; }
 #build-ui #build-bar .piece-card {
   opacity: 1;
 }

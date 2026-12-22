@@ -191,7 +191,7 @@ try {
   const feed = whorlPreview(trial, trialLayout, pieces[2], 1);
   assert.match(feed.benefit, /7.2 → 14.4/);
   assert.match(feed.hint, /10 L/);
-  assert.match(whorlPreview(trial, trialLayout, tank, 1).hint, /happy adults.*1.5/);
+  assert.match(whorlPreview(trial, trialLayout, tank, 1).hint, /^Hunger.*1\.5.*happy adults/);
   const H = await server.ssrLoadModule('/src/game/homecoming.ts');
   const dive = freshSave(0, 0);
   assert.equal(H.homecoming(dive), '');

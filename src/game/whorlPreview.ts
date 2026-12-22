@@ -21,7 +21,8 @@ export function whorlPreview(save: SaveData, layout: BaseLayout, p: Placed, step
     const full = trayCount(save.tankData[id]) >= TRAY_CAP;
     const benefit = rate ? pair(m => fmt(rate * m / now)) + ' items/min' : 'Yield ' + scale;
     const hint = !rate ? 'Needs happy adults' : full ? 'Tray full · collect or ship' : '';
-    return { benefit, hint: [hint, 'Hunger & fouling ×' + careFactor(next)].filter(Boolean).join(' · ') };
+    // The price comes first: a long prompt is cut off at its end.
+    return { benefit, hint: ['Hunger & fouling ×' + careFactor(next), hint].filter(Boolean).join(' · ') };
   }
   const power = layout.powerRate(id);
   if (!power || !layout.powered.has(id)) return { benefit: 'Speed ' + scale, hint: 'No output until powered' };

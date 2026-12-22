@@ -33,7 +33,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'keeper', name: 'Keeper', line: 'Keep a creature in a tank.', test: (s) => s.creatures.some((c) => c.tank >= 0) },
   { id: 'first-brood', name: 'First brood', line: 'Raise a creature bred at the base.', test: (s) => allKept(s).some((c) => (c.traits?.gen ?? 1) >= 2) },
   { id: 'forest', name: 'Under the canopy', line: 'Reach the kelp forest.', test: (s) => s.scans.includes('forest') },
-  { id: 'wreck', name: 'Wreck diver', line: 'Find the Corvina.', test: (s) => s.scans.includes('corvina') },
+  { id: 'wreck', name: 'Wreck diver', line: 'Find the Corvina.', test: (s) => s.scans.includes('corvina') || !!s.corvina?.hatch },
   { id: 'hull-keeper', name: 'Rust and rivets', line: 'Beat the Hull Keeper.', test: (s) => s.gear.includes('rivet2') || s.finds.includes('keepercore') || s.blueprints.includes('rivet2') },
   { id: 'trench', name: 'The deep', line: 'Reach the trench.', test: (s) => s.tips.includes('trench') },
   { id: 'fragments', name: 'The language of light', line: 'Decode all four signal fragments.', test: (s) => s.signals.decoded.length >= 4 },

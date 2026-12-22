@@ -598,6 +598,15 @@ export function jobRunning(save: SaveData, id: string): boolean {
  * P28a (Colin, Dec 21, 2026): finding the item teaches the blueprint. Learns everything whose finds and scans are all in
  * hand, uses those finds up, and returns what is new. An older save's Lab hands over whatever it had started or queued.
  */
+/** What a found pattern spool says about reading it: the array's design comes from three scans. */
+export function signalArrayNote(save: SaveData): string {
+  if (save.blueprints.includes('signal')) return 'A Signal array can read it.';
+  const names: Record<string, string> = { trench: 'the trench', vents: 'its vent field', cvlog: 'the Corvina’s log' };
+  const left = RESEARCH.signal.scans.filter((s) => !save.scans.includes(s)).map((s) => names[s] ?? s);
+  const list = left.length > 1 ? `${left.slice(0, -1).join(', ')} and ${left[left.length - 1]}` : left[0];
+  return `A Signal array could read it.${list ? ` To learn how to build one, scan ${list}.` : ''}`;
+}
+
 export function learnBlueprints(save: SaveData): BlueprintId[] {
   const out: BlueprintId[] = [];
   const learn = (id: BlueprintId) => {
