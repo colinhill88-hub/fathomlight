@@ -953,14 +953,34 @@ export class Creature3D {
     this.guess = opts.units ?? 2;
     this.maxUnits = Math.min(MAX_UNITS, opts.maxUnits ?? MAX_UNITS);
     this.throttlePhase = this.uid & 1;
-    if (!A) return;
-    void A.model(name).then((m) => {
+    if (A) Creature3D.made.add(name);
+  }
+
+  /** Models something has asked to use, whether or not they have been fetched. */
+  private static readonly made = new Set<CreatureModel>();
+  private asked = false;
+
+  /** Fetch the model the first time the creature is on screen; its 2D body stands in until then. */
+  private want(): void {
+    this.asked = true;
+    void atlasMaybe?.model(this.name).then((m) => {
       if (!this.dead) this.model = m;
     });
   }
 
-  /** True once it can draw (its model has loaded). */
+  /**
+   * Fetch, one at a time, the models of creatures that are out there but have not been seen, so they
+   * are already in 3D when Kestrel meets them. Europa's wait for Europa. Call once the paintings are in.
+   */
+  static async loadUnseen(): Promise<void> {
+    // The saucer is a rare sight, and by far the biggest: last.
+    const names = [...Creature3D.made].filter((n) => !n.startsWith('europa_')).sort((a, b) => Number(a === 'ufo') - Number(b === 'ufo'));
+    for (const n of names) await atlasMaybe?.model(n);
+  }
+
+  /** True once it can draw (its model has loaded). Asking counts as wanting it. */
   get ready(): boolean {
+    if (!this.asked) this.want();
     return !!this.model && !!atlasMaybe;
   }
 
@@ -1014,6 +1034,7 @@ export class Creature3D {
 
   /** Pose, draw into its cell, and place the sprite. Returns false (and hides it) if it cannot draw yet. */
   render(f: Creature3DFrame): boolean {
+    if (!this.asked) this.want();
     const A = atlasMaybe;
     const m = this.model;
     if (!A || !m || !m.prims.length || this.dead) {

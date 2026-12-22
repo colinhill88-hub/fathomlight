@@ -1,14 +1,15 @@
 import { Texture } from 'pixi.js';
 import type { SpeciesId } from '../game/state';
+import { streamTexture } from './artStream';
+import sizes from './cut/sizes.json';
 
 /**
  * Painted creature body textures (Colin, Nov 23, 2026).
  *
  * Generated `.webp` plates live in `src/art/creatures/<species>.webp` on a clean
- * pure-white background. At startup we decode each plate onto an offscreen canvas,
- * flood-fill from the four outer corners to key out only the exterior white
- * (keeping white eye catchlights untouched), soften the 1-pixel edge fringe, crop
- * tightly to the painted silhouette, and cache a PixiJS Texture.
+ * pure-white background. `scripts/prep-cutouts.mjs` cuts them out ahead of time with
+ * `cutOutWhite` below (a flood-fill from the outer edge that keeps white eye catchlights,
+ * a softened fringe and a tight crop) into `src/art/cut/creatures`, which the game loads.
  *
  * Missing textures or `?art=procedural` fall back cleanly to the code-drawn rigs.
  */
@@ -47,10 +48,8 @@ export type CreatureArtKey =
   | 'linnea_gill';
 export type CreatureArt = Partial<Record<CreatureArtKey, Texture>>;
 
-const webps = import.meta.glob<string>('./creatures/*.webp', { eager: true, import: 'default', query: '?url&no-inline' });
-const pngs = import.meta.glob<string>('./creatures/*.png', { eager: true, import: 'default', query: '?url&no-inline' });
-
-const TARGET_MAX_DIM = 320;
+const cuts = import.meta.glob<string>('./cut/creatures/*.webp', { eager: true, import: 'default', query: '?url&no-inline' });
+const cutSizes = sizes as unknown as Record<string, [number, number]>;
 
 let activeArt: CreatureArt = {};
 
@@ -76,7 +75,7 @@ export function loadImage(url: string): Promise<HTMLImageElement> {
  * Crops tightly to the non-transparent silhouette for predictable rig fitting.
  */
 /** removeEnclosedWhite: also key out enclosed white pockets; a number sets the smallest pocket removed (default 12 px). */
-export function keyOutWhiteAndCrop(img: HTMLImageElement, mipmaps: boolean, maxDim = TARGET_MAX_DIM, removeEnclosedWhite: boolean | number = false): Texture {
+export function cutOutWhite(img: HTMLImageElement, maxDim: number, removeEnclosedWhite: boolean | number = false): HTMLCanvasElement {
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.max(1, Math.round(img.naturalWidth * scale));
   const h = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -261,8 +260,11 @@ export function keyOutWhiteAndCrop(img: HTMLImageElement, mipmaps: boolean, maxD
   out.width = cw;
   out.height = ch;
   out.getContext('2d')!.drawImage(src, x0, y0, cw, ch, 0, 0, cw, ch);
+  return out;
+}
 
-  const texture = Texture.from(out);
+export function keyOutWhiteAndCrop(img: HTMLImageElement, mipmaps: boolean, maxDim: number, removeEnclosedWhite: boolean | number = false): Texture {
+  const texture = Texture.from(cutOutWhite(img, maxDim, removeEnclosedWhite));
   if (mipmaps) texture.source.autoGenerateMipmaps = true;
   return texture;
 }
@@ -276,23 +278,14 @@ const SPECIES_FILES: readonly CreatureArtKey[] = [
   'horse_seg', 'horse_fin', 'linnea_seg', 'linnea_tail', 'linnea_gill',
 ];
 
-/** Parts with tattered webbing or loops where enclosed pure-white holes should also become transparent. */
-const ENCLOSED_WHITE_PARTS = new Set<CreatureArtKey>(['angler_tail', 'angler_fin']);
-
-export async function loadCreatureArt(mipmaps = false): Promise<CreatureArt> {
-  const entries = await Promise.all(
-    SPECIES_FILES.map(async (sp) => {
-      const url = webps[`./creatures/${sp}.webp`] ?? pngs[`./creatures/${sp}.png`];
-      if (!url) return [sp, undefined] as const;
-      try {
-        const img = await loadImage(url);
-        return [sp, keyOutWhiteAndCrop(img, mipmaps, TARGET_MAX_DIM, ENCLOSED_WHITE_PARTS.has(sp) ? 6 : false)] as const;
-      } catch (err) {
-        console.warn(`Creature artwork ${sp} could not be loaded. Using procedural rig.`, err);
-        return [sp, undefined] as const;
-      }
-    }),
-  );
-  activeArt = Object.fromEntries(entries);
-  return activeArt;
+/** Every creature is wanted early: they swim everywhere, and the tank and the journal draw them. */
+export function loadCreatureArt(mipmaps = false): CreatureArt {
+  const art: CreatureArt = {};
+  for (const sp of SPECIES_FILES) {
+    const url = cuts[`./cut/creatures/${sp}.webp`];
+    const size = cutSizes[`creatures/${sp}`];
+    if (url && size) art[sp] = streamTexture(url, size[0], size[1], { near: true, mipmaps });
+  }
+  activeArt = art;
+  return art;
 }

@@ -551,6 +551,7 @@ export class EarthBase3D {
   private pieces = new Map<number, PieceGpu>();
   private column: WebGLTexture | null = null;
   private girder: WebGLTexture | null = null;
+  private pierArt: { column?: Texture; girder?: Texture } = {};
   private source: CanvasSource | null = null;
   private size = '';
 
@@ -593,7 +594,14 @@ export class EarthBase3D {
   }
 
   /** The paintings for the columns and girders (src/art/base/pier_*.webp), once loaded. */
-  setPierArt(column: Texture | undefined, girder: Texture | undefined): void {
+  setPierArt(column?: Texture, girder?: Texture): void {
+    this.pierArt = { column, girder };
+    this.takePierArt();
+  }
+
+  /** The paintings stream in, so ask again until both are here. */
+  private takePierArt(): void {
+    const { column, girder } = this.pierArt;
     if (!this.column && column) this.column = this.image(column, true);
     if (!this.girder && girder) this.girder = this.image(girder, false);
   }
@@ -705,6 +713,7 @@ export class EarthBase3D {
     const ok = show && this.ready;
     this.sprite.visible = ok;
     if (!ok) return;
+    this.takePierArt();
     const gl = this.gl;
     const res = Math.min(2, Math.max(0.5, pxPerCss));
     const w = Math.max(2, Math.min(3600, Math.round(cssW * res)));

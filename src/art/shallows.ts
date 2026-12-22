@@ -1,9 +1,10 @@
 import { Container, MeshSimple, Rectangle, Sprite, Texture } from 'pixi.js';
 import { shallowNightTint } from '../fx/shared';
 import { ANCHOR_X, BUOY_X, groundY, smooth } from '../world/terrain';
-import { featherTextureEdges, loadImageTexture, loadRgbaPngTexture } from './imageAssets';
+import { artNear, streamTexture } from './artStream';
+import { featherEdges } from './imageAssets';
 
-const images = import.meta.glob<string>('./sunlit-shallows/*.png', {
+const images = import.meta.glob<string>('./cut/sunlit-shallows/*.webp', {
   eager: true,
   import: 'default',
   query: '?url&no-inline',
@@ -25,62 +26,41 @@ interface ShallowsArt {
   reef: ReefTextures;
 }
 
-/** All three images are optional. Publish the art only as a complete set. */
-export async function loadShallowsArt(mipmaps = false): Promise<ShallowsArt | null> {
-  const farUrl = images['./sunlit-shallows/reef-far.png'];
-  const midUrl = images['./sunlit-shallows/reef-mid.png'];
-  const atlasUrl = images['./sunlit-shallows/reef-atlas.png'];
-  if (!farUrl || !midUrl || !atlasUrl) return null;
+const near = (): boolean => artNear(BUOY_X, 5050);
 
-  try {
-    const [farRaw, midRaw, atlas] = await Promise.all([
-      loadImageTexture(farUrl, 2048, 1024),
-      loadImageTexture(midUrl, 2048, 1024),
-      loadImageTexture(atlasUrl, 1024, 512),
-    ]);
-    const far = featherTextureEdges(farRaw, 0.16, 0.06);
-    const mid = featherTextureEdges(midRaw, 0.16, 0.06);
-    far.source.autoGenerateMipmaps = mid.source.autoGenerateMipmaps = mipmaps;
-    const frames = Array.from({ length: 8 }, (_, index) => {
-      const x = (index % 4) * TILE + PADDING;
-      const y = Math.floor(index / 4) * TILE + PADDING;
-      return new Texture({ source: atlas.source, frame: new Rectangle(x, y, FRAME, FRAME) });
-    });
-    return { far, mid, reef: { coral: frames.slice(0, 3), fan: frames.slice(3, 6), rock: frames.slice(6) } };
-  } catch (error) {
-    console.warn('Sunlit Shallows artwork could not be loaded. Using procedural scenery.', error);
-    return null;
-  }
+/** All three images are optional. Publish the art only as a complete set. */
+export function loadShallowsArt(mipmaps = false): ShallowsArt | null {
+  const farUrl = images['./cut/sunlit-shallows/reef-far.webp'];
+  const midUrl = images['./cut/sunlit-shallows/reef-mid.webp'];
+  const atlasUrl = images['./cut/sunlit-shallows/reef-atlas.webp'];
+  if (!farUrl || !midUrl || !atlasUrl) return null;
+  const plate = { near: near(), mipmaps, paint: featherEdges(0.16, 0.06) };
+  const atlas = streamTexture(atlasUrl, 1024, 512, { near: near() });
+  const frames = Array.from({ length: 8 }, (_, index) => {
+    const x = (index % 4) * TILE + PADDING;
+    const y = Math.floor(index / 4) * TILE + PADDING;
+    return new Texture({ source: atlas.source, frame: new Rectangle(x, y, FRAME, FRAME) });
+  });
+  return {
+    far: streamTexture(farUrl, 2048, 1024, plate),
+    mid: streamTexture(midUrl, 2048, 1024, plate),
+    reef: { coral: frames.slice(0, 3), fan: frames.slice(3, 6), rock: frames.slice(6) },
+  };
 }
 
 const SEABED_WIDTH = ANCHOR_X - BUOY_X;
 const SEABED_DEPTH = 192;
 
-export async function loadShallowsSeabed(): Promise<Texture | null> {
-  const url = images['./sunlit-shallows/seabed-strip.png'];
-  if (!url) return null;
-
-  try {
-    return await loadImageTexture(url, 1960, SEABED_DEPTH);
-  } catch (error) {
-    console.warn('Sunlit Shallows seabed artwork could not be loaded. Using procedural terrain.', error);
-    return null;
-  }
+export function loadShallowsSeabed(): Texture | null {
+  const url = images['./cut/sunlit-shallows/seabed-strip.webp'];
+  return url ? streamTexture(url, 1960, SEABED_DEPTH, { near: near() }) : null;
 }
 
-export async function loadShallowsKelp(): Promise<readonly Texture[] | null> {
-  const ribbon = images['./sunlit-shallows/kelp-ribbon.png'];
-  const narrow = images['./sunlit-shallows/kelp-narrow.png'];
-  const torn = images['./sunlit-shallows/kelp-torn.png'];
-  if (!ribbon || !narrow || !torn) return null;
-
-  try {
-    // MeshRope follows the texture's logical height. At 2x it stays 48 world units wide.
-    return await Promise.all([ribbon, narrow, torn].map((url) => loadRgbaPngTexture(url, 512, 96, 2)));
-  } catch (error) {
-    console.warn('Sunlit Shallows kelp artwork could not be loaded. Using procedural kelp.', error);
-    return null;
-  }
+export function loadShallowsKelp(): readonly Texture[] | null {
+  const urls = ['ribbon', 'narrow', 'torn'].map((n) => images[`./cut/sunlit-shallows/kelp-${n}.webp`]);
+  if (!urls.every(Boolean)) return null;
+  // MeshRope follows the texture's logical height. At 2x it stays 48 world units wide.
+  return urls.map((url) => streamTexture(url, 512, 96, { near: near(), resolution: 2 }));
 }
 
 /** The strip is drawn inside the existing ground silhouette at world scale. */

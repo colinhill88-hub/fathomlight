@@ -10,6 +10,8 @@ Colin lifted the "all art is drawn by code" rule on Nov 22, 2026 (see "Colin's d
 - the prompt, or a short summary of it;
 - any edits made (cropped, recoloured, resized, converted to `.webp`).
 
+**Cut-outs:** the game loads `src/art/cut/`, which `node scripts/prep-cutouts.mjs` makes from the paintings listed here (white background removed, cropped, resized). Run it after adding or changing a painting in one of those folders. Never edit `src/art/cut/` by hand. The rules, including the white cleared from between the leaves of `reef-mid`, are in `src/dev/cutouts.ts`.
+
 **Rules:**
 - The tool's licence must allow selling the game, since Colin may sell it on Steam. If unsure, ask Colin before using an image.
 - Images must be original: never a recreation of another game's, film's or artist's characters, creatures or look.

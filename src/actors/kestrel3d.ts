@@ -1,3 +1,4 @@
+import { waitForNear } from '../art/artStream';
 import { Sprite, Texture } from 'pixi.js';
 import type { KitLook } from './diver';
 
@@ -533,7 +534,8 @@ class KestrelRig {
 
     const url = Object.values(glbFiles)[0];
     if (url && this.gl && Kestrel3D.hasModel()) {
-      void this.loadGlb(url);
+      // He is on screen from the first moment, so the title waits for him too.
+      waitForNear(this.loadGlb(url), 30);
     }
   }
 

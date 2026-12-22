@@ -926,8 +926,23 @@ function meadowFloorDelta(x: number): number {
   return delta * env * creviceGuard;
 }
 
+// The seabed never moves, and start-up asks for the same few thousand spots millions of times
+// (the shadow bake and the cave outlines), so the last answers are kept.
+const SEEN = 8192;
+const seenX = new Float64Array(SEEN).fill(NaN);
+const seenY = new Float64Array(SEEN);
+
 /** Height of the seabed at x: the first solid y below the water (ignoring the ledge and the cave). */
 export function groundY(x: number): number {
+  const at = (x * 2) & (SEEN - 1);
+  if (seenX[at] === x) return seenY[at];
+  const y = seabedAt(x);
+  seenX[at] = x;
+  seenY[at] = y;
+  return y;
+}
+
+function seabedAt(x: number): number {
   if (x < 380) {
     // The basin (milestone 5). East of 380 the shallows are unchanged.
     let y = basinGround(x);

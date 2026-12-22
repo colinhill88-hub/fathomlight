@@ -1,14 +1,15 @@
 import { Texture } from 'pixi.js';
 import type { DecorId } from '../game/state';
-import { keyOutWhiteAndCrop, loadImage } from './creatureArt';
+import { artAtBase, artNear, streamTexture } from './artStream';
+import sizes from './cut/sizes.json';
 
 /**
  * Painted 2D cutout textures for Kestrel, vehicles, base modules, wrecks,
  * interior consoles/trays, tank decor, and wreck combat machines (Colin, Nov 23, 2026).
  *
- * Uses the same 4-corner white-background flood-fill & tight crop as creatureArt.
- * Supports `.webp`, `.jpg`, and `.png`. Missing files or `?art=procedural` fall
- * back cleanly to the code-drawn art.
+ * The paintings in `src/art/<group>/` are the masters. `scripts/prep-cutouts.mjs` cuts them
+ * out ahead of time (the rules are in `src/dev/cutouts.ts`) into `src/art/cut/<group>/`,
+ * which the game loads. Missing files or `?art=procedural` fall back cleanly to the code-drawn art.
  */
 export type VehicleArtKey =
   | 'sub' | 'drone' | 'buoy' | 'buoy_anchor'
@@ -75,17 +76,8 @@ export interface PropArt {
 }
 
 const collarFiles = import.meta.glob<string>('./collars/*.webp', { eager: true, import: 'default', query: '?url&no-inline' });
-const kestrelFiles = import.meta.glob<string>('./kestrel/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const vehicleFiles = import.meta.glob<string>('./vehicles/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const baseFiles = import.meta.glob<string>('./base/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const wreckFiles = import.meta.glob<string>('./wrecks/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const interiorFiles = import.meta.glob<string>('./interior/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const decorFiles = import.meta.glob<string>('./decor/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const foeFiles = import.meta.glob<string>('./foes/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const pickupFiles = import.meta.glob<string>('./pickups/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const bottomFiles = import.meta.glob<string>('./bottom/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const landmarkFiles = import.meta.glob<string>('./landmarks/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
-const skyFiles = import.meta.glob<string>('./sky/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url&no-inline' });
+const cuts = import.meta.glob<string>('./cut/{kestrel,vehicles,base,wrecks,interior,decor,foes,pickups,bottom,landmarks,sky}/*.webp', { eager: true, import: 'default', query: '?url&no-inline' });
+const cutSizes = sizes as unknown as Record<string, [number, number]>;
 
 let activePropArt: PropArt = { collars: {}, kestrel: {}, vehicles: {}, base: {}, wrecks: {}, interior: {}, decor: {}, foes: {}, pickups: {}, bottom: {}, landmarks: {}, sky: {} };
 
@@ -94,82 +86,18 @@ export function getPropArt(): PropArt {
   return activePropArt;
 }
 
-function findUrl(globMap: Record<string, string>, prefix: string, key: string): string | undefined {
-  return globMap[`./${prefix}/${key}.webp`] ?? globMap[`./${prefix}/${key}.jpg`] ?? globMap[`./${prefix}/${key}.png`];
-}
-
-/**
- * Art whose pale areas are paint, not background: the cut-out must not treat enclosed white
- * there as holes (it punched dark gashes in the pale sanctum and shallows shelves, panes out of
- * the revive dome, a hole in the jar and specks in the lantern's nacre ring; art audit, Nov 28, 2026).
- */
-const KEEP_PALE = new Set([
-  'kestrel/head', 'kestrel/jar', 'landmarks/shelf_sanctum', 'landmarks/shelf_shallows', 'base/revive',
-  'vehicles/sub_choir_trim', 'sky/sun', 'sky/moon', 'sky/gull_body', 'sky/gull_wing',
-  'landmarks/whorl', 'landmarks/sanctum_plinth', 'landmarks/sanctum_lift', 'landmarks/sanctum_callstone', 'landmarks/sanctum_ledge', 'interior/wreck_plans_tube',
-]);
-/** Only large pockets are background here (the lantern's open centre, not the specks in its nacre; the filter vat's frame, not a pale patch in its glass). */
-const BIG_POCKETS_ONLY: Record<string, number> = { 'base/lantern': 400, 'interior/filter_vat': 4000, 'landmarks/nacre_vault': 600, 'interior/wreck_anchor_ring': 300, 'landmarks/fulmar_hatch_open': 300 };
-
-async function loadGroup<K extends string>(
-  globMap: Record<string, string>,
-  prefix: string,
-  keys: readonly K[],
-  maxDim: number,
-  _mipmaps: boolean,
-): Promise<Partial<Record<K, Texture>>> {
-  const entries = await Promise.all(
-    keys.map(async (key) => {
-      const url = findUrl(globMap, prefix, key);
-      if (!url) return null;
-      try {
-        const img = await loadImage(url);
-        if (prefix === 'interior' && (key.startsWith('wall_') || key.startsWith('deck_'))) {
-          const tmp = document.createElement('canvas');
-          // The room walls are seen big, one copy per cell: they keep more detail than the props.
-          const lim = key.startsWith('wall_') && key !== 'wall_bulkhead' ? 1024 : maxDim;
-          const sc = Math.min(1, lim / Math.max(img.naturalWidth, img.naturalHeight));
-          const tw = Math.max(1, Math.round(img.naturalWidth * sc));
-          const th = Math.max(1, Math.round(img.naturalHeight * sc));
-          tmp.width = tw;
-          tmp.height = th;
-          const tctx = tmp.getContext('2d')!;
-          tctx.drawImage(img, 0, 0, tw, th);
-          let y0 = 0;
-          let y1 = th - 1;
-          if (key.startsWith('deck_')) {
-            // Trim any pure-white top/bottom margins from horizontal deck strips so they tile cleanly.
-            const px = tctx.getImageData(0, 0, tw, th).data;
-            const rowIsWhite = (y: number): boolean => {
-              let whiteCount = 0;
-              for (let x = 0; x < tw; x++) {
-                const o = (y * tw + x) * 4;
-                if (px[o] >= 242 && px[o + 1] >= 242 && px[o + 2] >= 242) whiteCount++;
-              }
-              return whiteCount >= tw * 0.85;
-            };
-            while (y0 < y1 && rowIsWhite(y0)) y0++;
-            while (y1 > y0 && rowIsWhite(y1)) y1--;
-          }
-          const ch = Math.max(1, y1 - y0 + 1);
-          const canvas = document.createElement('canvas');
-          canvas.width = tw;
-          canvas.height = ch;
-          canvas.getContext('2d')!.drawImage(tmp, 0, y0, tw, ch, 0, 0, tw, ch);
-          const tex = Texture.from({ resource: canvas, autoGenerateMipmaps: true });
-          tex.source.style.addressMode = 'repeat';
-          return [key, tex] as const;
-        }
-        const id = `${prefix}/${key}`;
-        const stripHoles = KEEP_PALE.has(id) ? false : (BIG_POCKETS_ONLY[id] ?? true);
-        return [key, keyOutWhiteAndCrop(img, true, maxDim, stripHoles)] as const;
-      } catch {
-        return null;
-      }
-    }),
-  );
+function group<K extends string>(prefix: string, keys: readonly K[], near: boolean | ((key: K) => boolean)): Partial<Record<K, Texture>> {
   const out: Partial<Record<K, Texture>> = {};
-  for (const e of entries) if (e) out[e[0]] = e[1];
+  for (const key of keys) {
+    const url = cuts[`./cut/${prefix}/${key}.webp`];
+    const size = cutSizes[`${prefix}/${key}`];
+    if (!url || !size) continue;
+    out[key] = streamTexture(url, size[0], size[1], {
+      near: typeof near === 'boolean' ? near : near(key),
+      mipmaps: true,
+      repeat: prefix === 'interior' && /^(wall|deck)_/.test(key),
+    });
+  }
   return out;
 }
 
@@ -227,35 +155,48 @@ const LANDMARK_KEYS: readonly LandmarkArtKey[] = [
 ];
 const SKY_KEYS: readonly SkyArtKey[] = ['sun', 'moon', 'ufo', 'gull_body', 'gull_wing'];
 
-/** Already transparent and sized to the grid: no white keying, no crop. */
-async function loadCollars(): Promise<PropArt['collars']> {
-  const out: PropArt['collars'] = {};
-  await Promise.all(Object.entries(collarFiles).map(async ([path, url]) => {
-    try {
-      const key = path.slice(path.lastIndexOf('/') + 1, -'.webp'.length) as CollarArtKey;
-      out[key] = Texture.from({ resource: await loadImage(url), autoGenerateMipmaps: true });
-    } catch {
-      // The code-drawn collar stays.
-    }
-  }));
-  return out;
+/** The exterior connections, already clear and sized to the grid. */
+const COLLAR_SIZES: Record<CollarArtKey, [number, number]> = {
+  join_h: [160, 336],
+  join_v: [336, 160],
+  cap_left: [179, 336],
+  cap_right: [176, 336],
+  cap_top: [336, 190],
+  cap_bottom: [336, 186],
+  build_h: [160, 336],
+  build_v: [336, 160],
+};
+
+const TOOLS = new Set<KestrelArtKey>(['jar', 'lamp', 'harpoon', 'dart', 'flare', 'satchel', 'hose', 'resonator']);
+
+/** Landmarks that stand far from the first waters, and how far along the world they are. */
+function landmarkNear(key: LandmarkArtKey): boolean {
+  if (/^(sanctum|petrel_[2-5]|nacre|trench|cleft|probe|fulmar|shelf_(trench|sanctum))/.test(key)) return artNear(26000, 34000);
+  return true;
 }
 
-export async function loadPropArt(mipmaps = false): Promise<PropArt> {
-  const [kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks, sky, collars] = await Promise.all([
-    loadGroup(kestrelFiles, 'kestrel', KESTREL_KEYS, 320, mipmaps),
-    loadGroup(vehicleFiles, 'vehicles', VEHICLE_KEYS, 384, mipmaps),
-    loadGroup(baseFiles, 'base', BASE_KEYS, 512, mipmaps),
-    loadGroup(wreckFiles, 'wrecks', WRECK_KEYS, 960, mipmaps),
-    loadGroup(interiorFiles, 'interior', INTERIOR_KEYS, 384, mipmaps),
-    loadGroup(decorFiles, 'decor', DECOR_KEYS, 220, mipmaps),
-    loadGroup(foeFiles, 'foes', FOE_KEYS, 320, mipmaps),
-    loadGroup(pickupFiles, 'pickups', PICKUP_KEYS, 180, mipmaps),
-    loadGroup(bottomFiles, 'bottom', BOTTOM_KEYS, 200, mipmaps),
-    loadGroup(landmarkFiles, 'landmarks', LANDMARK_KEYS, 512, mipmaps),
-    loadGroup(skyFiles, 'sky', SKY_KEYS, 384, mipmaps),
-    loadCollars(),
-  ]);
-  activePropArt = { collars, kestrel, vehicles, base, wrecks, interior, decor, foes, pickups, bottom, landmarks, sky };
+export function loadPropArt(): PropArt {
+  const base = artAtBase();
+  const collars: PropArt['collars'] = {};
+  for (const [key, [w, h]] of Object.entries(COLLAR_SIZES) as [CollarArtKey, [number, number]][]) {
+    const url = collarFiles[`./collars/${key}.webp`];
+    if (url) collars[key] = streamTexture(url, w, h, { near: base, mipmaps: true });
+  }
+  activePropArt = {
+    collars,
+    // His 3D body comes with him (actors/kestrel3d.ts); the painted parts are for the seabed walk and his tools.
+    kestrel: group('kestrel', KESTREL_KEYS, (key) => TOOLS.has(key)),
+    vehicles: group('vehicles', VEHICLE_KEYS, true),
+    pickups: group('pickups', PICKUP_KEYS, true),
+    bottom: group('bottom', BOTTOM_KEYS, true),
+    sky: group('sky', SKY_KEYS, true),
+    landmarks: group('landmarks', LANDMARK_KEYS, landmarkNear),
+    base: group('base', BASE_KEYS, base),
+    // Indoors comes straight after: Kestrel always starts out in the water.
+    interior: group('interior', INTERIOR_KEYS, false),
+    decor: group('decor', DECOR_KEYS, base),
+    wrecks: group('wrecks', WRECK_KEYS, artNear(19000, 34000)),
+    foes: group('foes', FOE_KEYS, artNear(19000, 34000)),
+  };
   return activePropArt;
 }

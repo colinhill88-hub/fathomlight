@@ -15,19 +15,16 @@ export async function loadImageTexture(url: string, width: number, height: numbe
  * using a cubic smoothstep alpha curve so adjacent biome plates blend together
  * without any faint vertical or horizontal seams.
  */
-export function featherTextureEdges(texture: Texture, sideFrac = 0.18, vertFrac = 0.08): Texture {
-  const res = texture.source.resource as CanvasImageSource | undefined;
-  const w = texture.source.pixelWidth;
-  const h = texture.source.pixelHeight;
-  if (!res || !w || !h || typeof document === 'undefined') return texture;
+export function featherEdges(sideFrac = 0.18, vertFrac = 0.08): (image: HTMLImageElement, w: number, h: number) => HTMLCanvasElement {
+  return (image, w, h) => feather(image, w, h, sideFrac, vertFrac);
+}
 
+function feather(image: HTMLImageElement, w: number, h: number, sideFrac: number, vertFrac: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return texture;
-
-  ctx.drawImage(res, 0, 0, w, h);
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(image, 0, 0, w, h);
   ctx.globalCompositeOperation = 'destination-in';
 
   // Horizontal smoothstep feather (left & right edges)
@@ -68,10 +65,7 @@ export function featherTextureEdges(texture: Texture, sideFrac = 0.18, vertFrac 
     ctx.fillRect(0, 0, w, h);
   }
 
-  const out = Texture.from(canvas);
-  out.source.style.addressMode = 'clamp-to-edge';
-  out.source.style.scaleMode = 'linear';
-  return out;
+  return canvas;
 }
 
 /** Validate the encoded PNG before Pixi decodes it and loses the original color type. */

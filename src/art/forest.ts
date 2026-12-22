@@ -1,31 +1,19 @@
-import { featherTextureEdges, loadRgbaPngTexture } from './imageAssets';
+import type { Texture } from 'pixi.js';
+import { artNear, streamTexture } from './artStream';
+import { featherEdges } from './imageAssets';
 
-const images = import.meta.glob<string>('./kelp-forest/*.png', {
+const images = import.meta.glob<string>('./cut/kelp-forest/*.webp', {
   eager: true,
   import: 'default',
   query: '?url&no-inline',
 });
 
-export async function loadForestMidground() {
-  const url = images['./kelp-forest/forest-mid.png'];
-  if (!url) return undefined;
-
-  try {
-    return featherTextureEdges(await loadRgbaPngTexture(url, 2048, 1024, 1), 0.16, 0);
-  } catch (error) {
-    console.warn('Kelp Forest midground could not be loaded. Using procedural silhouettes.', error);
-    return undefined;
-  }
+export function loadForestMidground(): Texture | undefined {
+  const url = images['./cut/kelp-forest/forest-mid.webp'];
+  return url ? streamTexture(url, 2048, 1024, { near: artNear(11020, 13680), paint: featherEdges(0.16, 0) }) : undefined;
 }
 
-export async function loadForestOutcrop() {
-  const url = images['./kelp-forest/central-outcrop.png'];
-  if (!url) return undefined;
-
-  try {
-    return await loadRgbaPngTexture(url, 1280, 512, 2);
-  } catch (error) {
-    console.warn('Kelp Forest outcrop could not be loaded. Using procedural rock.', error);
-    return undefined;
-  }
+export function loadForestOutcrop(): Texture | undefined {
+  const url = images['./cut/kelp-forest/central-outcrop.webp'];
+  return url ? streamTexture(url, 1280, 512, { near: artNear(11020, 13680), resolution: 2 }) : undefined;
 }

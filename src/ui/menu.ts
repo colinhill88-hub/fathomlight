@@ -30,6 +30,8 @@ export interface MenuDeps {
   onPause(paused: boolean): void;
   /** Called when the player starts or resumes play from the title screen. */
   onBegin?(): void;
+  /** How much of the art where the save opens has loaded, 0 to 1. The title waits for it. */
+  loading?(): number;
   /** Replay the claymation opening cutscene from the pause menu. */
   replayIntro?(): void;
   /** Called right before reloading into an imported or restored save so pagehide doesn't overwrite it. */
@@ -109,10 +111,8 @@ export class Menus {
     if (start && !this.padPrev) {
       if (this.title && this.deps.unreadable && !this.startedOver) {
         /* the player has to choose what to do with the save first */
-      } else if (this.title) {
-        this.hideTitle();
-        this.deps.onBegin?.();
-      } else if (this.code) this.closeCode();
+      } else if (this.title) this.begin();
+      else if (this.code) this.closeCode();
       else if (this.pause) this.closePause();
       else if (!this.panelWas) this.openPause();
     }
@@ -152,10 +152,8 @@ export class Menus {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
       const act = b.dataset.t;
-      if (act === 'go') {
-        this.hideTitle();
-        this.deps.onBegin?.();
-      } else if (act === 'restore') this.goBack(b.dataset.slot as BackupSlot, (m) => (b.textContent = m));
+      if (act === 'go') this.begin();
+      else if (act === 'restore') this.goBack(b.dataset.slot as BackupSlot, (m) => (b.textContent = m));
       else if (act === 'keep') {
         const raw = unreadableSave();
         if (raw) download(raw, 'fathomlight-unreadable-save.txt');
@@ -188,8 +186,52 @@ export class Menus {
     });
     document.body.appendChild(t);
     document.body.classList.add('title-up');
+    this.takeOver(t);
     this.title = t;
     this.sync();
+  }
+
+  /** The loading picture (index.html) is this same painting: the lettering slides up from there and the buttons fade in. */
+  private takeOver(t: HTMLElement): void {
+    const boot = document.getElementById('boot-screen');
+    if (!boot) return;
+    const card = t.querySelector<HTMLElement>('.title-card')!;
+    t.style.animation = card.style.animation = 'none';
+    const h1 = card.querySelector('h1')!;
+    const up = (boot.querySelector('h1')?.getBoundingClientRect().top ?? 0) - h1.getBoundingClientRect().top;
+    boot.remove();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    h1.animate([{ transform: `translateY(${up}px)` }, { transform: 'none' }], { duration: 450, easing: 'ease-out' });
+    for (const el of card.querySelectorAll(':scope > :not(h1)')) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-in' });
+  }
+
+  /** Dive, as soon as the water around the save has been painted. */
+  private begin(): void {
+    const title = this.title;
+    const go = title?.querySelector<HTMLButtonElement>('[data-t="go"]');
+    if (!title || go?.disabled) return;
+    const label = go?.textContent ?? '';
+    let last = -1;
+    let moved = 0;
+    const check = (): void => {
+      if (this.title !== title) return;
+      const done = this.deps.loading?.() ?? 1;
+      if (done !== last) moved = performance.now();
+      last = done;
+      // A stuck download does not keep the player out: the rest arrives while they swim.
+      if (done >= 1 || performance.now() - moved > 12000) {
+        this.hideTitle();
+        this.deps.onBegin?.();
+        return;
+      }
+      if (go) {
+        go.disabled = true;
+        go.textContent = `Loading ${Math.floor(done * 100)}%`;
+        go.setAttribute('aria-label', `${label}, loading`);
+      }
+      setTimeout(check, 120);
+    };
+    check();
   }
 
   /** Put an earlier save back and restart into it. */

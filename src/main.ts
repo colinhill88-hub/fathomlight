@@ -159,7 +159,7 @@ import { SurfaceFx } from './fx/surface';
 import { Hud } from './ui/hud';
 import { diving, homecoming, produced, firstDelivery, type DiveOutput } from './game/homecoming';
 import { DiveWatch } from './ui/watch';
-import { BaseLayout, berthOf, cellOpen, GRID_BASE, GRID_X0, GRID_X1, isDone, onSeabed, isStoreKind, isTankKind, pieceCode, PIECES, pieceRect, POWER_MAKE, TURBINE_LIMIT, Placed, shapeOf, SORT_BAY, STORAGE_PER_POD } from './game/base';
+import { BaseLayout, berthOf, CELL, cellOpen, GRID_BASE, GRID_X0, GRID_X1, isDone, onSeabed, isStoreKind, isTankKind, pieceCode, PIECES, pieceRect, POWER_MAKE, TURBINE_LIMIT, Placed, shapeOf, SORT_BAY, STORAGE_PER_POD } from './game/base';
 import { Sub } from './actors/sub';
 import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, holdKg, isSubSilent, SUB_AIR, SUB_BUILD_TIME, SUB_COST, SUB_HUNTER_DENT, subDock } from './game/sub';
 import { DockMode } from './ui/dock';
@@ -170,7 +170,9 @@ import { Wildlife } from './world/wildlife';
 import { TankLife } from './world/tanklife';
 import { loadTankArt } from './art/tankArt';
 import { loadCreatureArt } from './art/creatureArt';
+import { Creature3D } from './actors/creature3d';
 import { getPropArt, loadPropArt } from './art/propArt';
+import { artLoaded, nearArtProgress, setArtPlace } from './art/artStream';
 import { SupplyBuoy } from './world/supplyBuoy';
 import { PetrelView } from './world/petrelView';
 import { PetrelPanel } from './ui/petrelPanel';
@@ -339,7 +341,7 @@ import { choirSong, companion, companionWord, type ChoirSong } from './game/choi
 import { markSeen, ZoneMap } from './ui/zonemap';
 import { PadNav } from './ui/padnav';
 import { Menus } from './ui/menu';
-import { IntroCutscene } from './ui/introCutscene';
+import { IntroCutscene, preloadIntro } from './ui/introCutscene';
 import { loadImageTexture } from './art/imageAssets';
 import choirUrl from './art/contact/choir.webp';
 import choirMobileUrl from './art/contact/choir-mobile.webp';
@@ -506,20 +508,28 @@ async function boot(): Promise<void> {
   const compact = redesigned && urlq.get('character') !== 'phase9';
   // art=procedural still switches the whole Shallows pilot back to procedural art.
   const useShallowsArt = visualMode('art', 'shallows');
-  const [shallowsArt, shallowsSeabed, shallowsKelp, paintedFace, paintedSuit, forestMidground, forestOutcrop, shelfMidground, worldArt, tankArt] = await Promise.all([
-    useShallowsArt ? loadShallowsArt(fidelity) : null,
-    useShallowsArt && visualMode('terrain') ? loadShallowsSeabed() : null,
-    useShallowsArt && visualMode('kelp') ? loadShallowsKelp() : null,
+  // The paintings stream in behind the title, nearest first (art/artStream.ts). Nothing here waits for them.
+  // A new game opens on the bathtub, so its pictures go first.
+  if (!loaded.loaded) preloadIntro();
+  setArtPlace(save.x, save.pieces.some((p) => Math.abs(GRID_X0 + p.gx * CELL - save.x) < 3500));
+  const propsOn = useShallowsArt && visualMode('worldArt');
+  if (propsOn) loadPropArt();
+  if (propsOn && livingCreatures) loadCreatureArt(fidelity);
+  const shallowsArt = useShallowsArt ? loadShallowsArt(fidelity) : null;
+  const shallowsSeabed = useShallowsArt && visualMode('terrain') ? loadShallowsSeabed() : null;
+  const shallowsKelp = useShallowsArt && visualMode('kelp') ? loadShallowsKelp() : null;
+  const worldArt = visualMode('worldArt') ? loadWorldArt(fidelity) : undefined;
+  const forestMidground = visualMode('forest') ? loadForestMidground() : undefined;
+  const forestOutcrop = visualMode('forestTerrain') ? loadForestOutcrop() : undefined;
+  const shelfMidground = visualMode('shelf') ? loadWreckShelfMidground() : undefined;
+  const tankArt = propsOn ? loadTankArt(fidelity) : undefined;
+  const [paintedFace, paintedSuit] = await Promise.all([
     !redesigned && visualMode('diver') ? loadPaintedDiver() : undefined,
     !redesigned && visualMode('suit') ? loadPaintedSuit() : undefined,
-    visualMode('forest') ? loadForestMidground() : undefined,
-    visualMode('forestTerrain') ? loadForestOutcrop() : undefined,
-    visualMode('shelf') ? loadWreckShelfMidground() : undefined,
-    visualMode('worldArt') ? loadWorldArt(fidelity) : undefined,
-    useShallowsArt && visualMode('worldArt') ? loadTankArt(fidelity) : undefined,
-    useShallowsArt && visualMode('worldArt') && livingCreatures ? loadCreatureArt(fidelity) : undefined,
-    useShallowsArt && visualMode('worldArt') ? loadPropArt(fidelity) : undefined,
   ]);
+  void artLoaded('all').then(() => Creature3D.loadUnseen());
+  // Without a title to load behind (benchmarks and jumps to a place), wait for all of it.
+  if (urlq.has('notitle') || urlq.has('at') || urlq.has('bench')) await artLoaded('all');
   // Painted rooms load when Kestrel comes near them, not at boot (interior/roomArt.ts).
   if (useShallowsArt && visualMode('worldArt') && modularHousing)
     roomArt.enableRoomArt({ small: mobileProfile, upload: (t) => app.renderer.texture.initSource(t.source) });
@@ -2917,6 +2927,8 @@ async function boot(): Promise<void> {
       if (!BENCH && !save.tips.includes('intro') && save.playSeconds < 5) triggerIntro(true);
     },
     replayIntro: () => triggerIntro(false),
+    // A new game has the bathtub to watch while the sea loads.
+    loading: () => (save.tips.includes('intro') || save.playSeconds >= 5 ? nearArtProgress() : 1),
     beforeReload: () => {
       resetting = true;
     },
@@ -2927,6 +2939,8 @@ async function boot(): Promise<void> {
     if (e.key === 'Escape' && !logPanel.hidden) document.getElementById('log-btn')!.click();
   });
   if (!urlq.has('notitle') && !urlq.has('at') && !urlq.has('bench')) menus.showTitle();
+  else document.body.classList.remove('title-up');
+  document.getElementById('boot-screen')?.remove();
   let pausedFrames = 0;
 
   let resetting = false;
@@ -9310,6 +9324,8 @@ async function boot(): Promise<void> {
     if (el) el.textContent = c ? `${new Date(c.at).toLocaleString()}: ${c.trail.join(' → ')}${c.error ? ` · error: ${c.error}` : ''}` : 'None';
   }
   (window as unknown as { __fathom: unknown }).__fathom = {
+    artReady: () => nearArtProgress(),
+    artLoaded,
     propArt: () => getPropArt(),
     finale: () => finale,
     enterHeart: () => enterHeart(),
@@ -9438,6 +9454,7 @@ async function boot(): Promise<void> {
 
 boot().catch((err) => {
   console.error(err);
+  document.getElementById('boot-screen')?.remove();
   const box = document.getElementById('boot-error')!;
   box.hidden = false;
   const say = document.createElement('div');

@@ -3771,7 +3771,7 @@ body.pad-in-use .pad-focus {
 }
 
 /* ---- Milestone 12: title screen, pause menu, moving a save ---- */
-#title-screen,
+:is(#title-screen, #boot-screen),
 #pause-menu,
 #save-code {
   position: fixed;
@@ -3784,7 +3784,7 @@ body.pad-in-use .pad-focus {
   color: #e8f4f2;
   touch-action: pan-y;
 }
-#title-screen {
+:is(#title-screen, #boot-screen) {
   background: radial-gradient(ellipse at 50% 30%, rgba(20, 70, 90, 0.35), rgba(3, 12, 22, 0.86) 70%);
 }
 #pause-menu {
@@ -5620,7 +5620,7 @@ body.on-foot #btn-dart {
 }
 
 /* Modal backdrops & centered cards */
-#title-screen,
+:is(#title-screen, #boot-screen),
 #pause-menu,
 #save-code,
 #field-kit:not([hidden]),
@@ -5654,7 +5654,7 @@ body.on-foot #btn-dart {
 }
 
 /* ---- Title screen atmosphere & typography ---- */
-#title-screen {
+:is(#title-screen, #boot-screen) {
   background:
     radial-gradient(ellipse at 50% 24%, rgba(36, 102, 114, 0.34), transparent 56%),
     radial-gradient(ellipse at 50% 60%, rgba(12, 42, 54, 0.45), rgba(3, 10, 16, 0.88) 76%);
@@ -5925,7 +5925,7 @@ body.on-foot #btn-dart {
   #dock-panel,
   #station-panel,
   #rates-panel,
-  #title-screen,
+  :is(#title-screen, #boot-screen),
   #pause-menu,
   #save-code,
   #field-kit,
@@ -9605,15 +9605,15 @@ body.intro-playing #toasts {
 #sorting-panel input { width: 22px; height: 22px; accent-color: #edc781; }
 
 /* Painted expedition menus. Keep the action list clear of the diver on the right. */
-#title-screen {
+:is(#title-screen, #boot-screen) {
   justify-content: flex-start;
   background: #05211f url('./art/menu_dive.webp') center / cover no-repeat;
 }
-#title-screen, #pause-menu {
+:is(#title-screen, #boot-screen), #pause-menu {
   overflow-y: auto;
   align-items: safe center;
 }
-#title-screen .title-card {
+:is(#title-screen, #boot-screen) .title-card {
   margin-left: 3vw;
   width: min(43vw, 660px);
   padding: 0 !important;
@@ -9621,12 +9621,12 @@ body.intro-playing #toasts {
   border: none !important;
   box-shadow: none !important;
 }
-#title-screen h1 {
+:is(#title-screen, #boot-screen) h1 {
   padding: 0;
   margin: 0 0 clamp(10px, 4vh, 48px);
 }
-#title-screen h1 img { display: block; width: 100%; height: auto; }
-#title-screen h1::after, #pause-menu h2::after { display: none !important; }
+:is(#title-screen, #boot-screen) h1 img { display: block; width: 100%; height: auto; }
+:is(#title-screen, #boot-screen) h1::after, #pause-menu h2::after { display: none !important; }
 #title-screen .title-buttons, #pause-menu .pause-card { gap: 0; }
 #title-screen .title-buttons { width: min(80%, 270px); }
 #pause-menu .pause-card {
@@ -9673,12 +9673,16 @@ body.intro-playing #toasts {
   color: #d4c4a7 !important;
 }
 #title-screen .title-foot { color: #9cafa6 !important; }
+#title-screen button:disabled { opacity: 1; cursor: progress; }
+.boot-note { margin: 0; font: 19px Georgia, 'Times New Roman', serif; color: #d4c4a7; animation: boot-note 1.6s ease-in-out infinite alternate; }
+@keyframes boot-note { from { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .boot-note { animation: none; } }
 #title-screen .title-broken { max-width: 34ch; margin: 0 0 12px; font-size: 16px; line-height: 1.45; color: #ffd9a8 !important; }
 #title-screen .title-buttons [data-slot] { font-size: 17px !important; }
 #boot-error button { min-height: 44px; margin: 4px; padding: 8px 14px; font: inherit; color: inherit; background: #ffffff14; border: 1px solid #ffffff40; border-radius: 8px; }
 @media (max-height: 520px) {
-  #title-screen .title-card { width: min(42vw, 38vh + 160px); }
-  #title-screen h1 { margin-bottom: 5px; }
+  :is(#title-screen, #boot-screen) .title-card { width: min(42vw, 38vh + 160px); }
+  :is(#title-screen, #boot-screen) h1 { margin-bottom: 5px; }
   #pause-menu .pause-card { padding: 17px 36px 35px; width: 300px; }
   #pause-menu h2 { font-size: 25px !important; margin-bottom: 6px; }
   #title-screen button, #pause-menu button { min-height: 44px; font-size: 17px !important; padding: 4px; }
@@ -9686,10 +9690,10 @@ body.intro-playing #toasts {
   #title-screen .title-save, #pause-menu .pause-note, #title-screen .title-foot { margin-top: 4px; }
 }
 @media (orientation: portrait) {
-  #title-screen {
+  :is(#title-screen, #boot-screen) {
     justify-content: center;
     background-image: linear-gradient(#03151255, #031512c9), url('./art/menu_dive.webp');
     background-position: 68% center;
   }
-  #title-screen .title-card { width: min(92%, 540px); margin: 0; }
+  :is(#title-screen, #boot-screen) .title-card { width: min(92%, 540px); margin: 0; }
 }

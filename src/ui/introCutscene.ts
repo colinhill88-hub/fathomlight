@@ -93,6 +93,11 @@ const SHOTS: ShotSpec[] = [
   },
 ];
 
+/** Fetch the bathtub's pictures ahead of time, so the first shot is there when the film starts. */
+export function preloadIntro(): void {
+  for (const { url } of SHOTS) new Image().src = url;
+}
+
 interface BubbleParticle {
   x: number;
   y: number;
@@ -254,8 +259,14 @@ export class IntroCutscene {
     let prevNow = 0;
     let curtainSpawned = false;
 
+    const opened = performance.now();
     const tick = (now: number) => {
       if (!this._active) return;
+      // On a slow connection the film waits a moment for its first picture.
+      if (t0 === 0 && !imgs[0].complete && now - opened < 5000) {
+        this.raf = requestAnimationFrame(tick);
+        return;
+      }
       if (t0 === 0) {
         t0 = now;
         prevNow = now;

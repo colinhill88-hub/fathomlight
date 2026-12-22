@@ -17,10 +17,20 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <link rel="icon" type="image/png" href="./icon-192.png" />
+    <!-- The title painting comes down before the code, so there is something to look at straight away. -->
+    <link rel="preload" as="image" fetchpriority="high" href="./src/art/menu_dive.webp" />
+    <link rel="preload" as="image" fetchpriority="high" href="./src/art/menu_lettering.webp" />
     <link rel="stylesheet" href="./src/style.css" />
     <link rel="stylesheet" href="./src/ui/expedition.css" />
   </head>
-  <body>
+  <body class="title-up">
+    <!-- The title painting, up before any of the game's code has arrived (src/main.ts takes it down). -->
+    <div id="boot-screen" aria-label="Fathomlight is loading">
+      <div class="title-card">
+        <h1><img src="./src/art/menu_lettering.webp" width="1080" height="306" alt="Fathomlight" /></h1>
+        <p class="boot-note" role="status">Loading</p>
+      </div>
+    </div>
     <div id="game"></div>
     <div id="low-o2"></div>
 

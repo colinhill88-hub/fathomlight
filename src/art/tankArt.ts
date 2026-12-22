@@ -1,5 +1,6 @@
 import { Assets, type Texture } from 'pixi.js';
 import type { PlantId } from '../game/state';
+import { artAtBase, streamTexture } from './artStream';
 
 /**
  * Painted aquarium tank backdrops (one per plant plus a bare reef default).
@@ -15,22 +16,13 @@ const pngs = import.meta.glob<string>('./tanks/*.png', { eager: true, import: 'd
 
 const KINDS: readonly TankBackdropKind[] = ['bare', 'coral', 'kelp', 'grass', 'bladder', 'lumen'];
 
-export async function loadTankArt(mipmaps = false): Promise<TankArt> {
-  const entries = await Promise.all(
-    KINDS.map(async (kind) => {
-      const url = webps[`./tanks/${kind}.webp`] ?? pngs[`./tanks/${kind}.png`];
-      if (!url) return [kind, undefined] as const;
-      try {
-        const texture = await Assets.load<Texture>(url);
-        if (mipmaps) texture.source.autoGenerateMipmaps = true;
-        return [kind, texture] as const;
-      } catch (error) {
-        console.warn(`Tank artwork ${kind} could not be loaded. Using the procedural backdrop.`, error);
-        return [kind, undefined] as const;
-      }
-    }),
-  );
-  return Object.fromEntries(entries);
+export function loadTankArt(mipmaps = false): TankArt {
+  const art: TankArt = {};
+  for (const kind of KINDS) {
+    const url = webps[`./tanks/${kind}.webp`] ?? pngs[`./tanks/${kind}.png`];
+    if (url) art[kind] = streamTexture(url, 1024, 572, { near: artAtBase(), mipmaps });
+  }
+  return art;
 }
 
 /** Keep one Pixi cache key per habitat across the base, ocean and care screen. */
