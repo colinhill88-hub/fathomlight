@@ -4,7 +4,7 @@ import { petrelYield } from './petrel';
 import { CreatureData, JarData, MaterialId, MATERIAL_ORDER, MATERIALS, PlantId, SaveData, SpeciesId, TankData } from './state';
 import { addFine } from './fine';
 import { EAT_BELOW, MASH_FED, NURSERY_TROUGH, TRAY_CAP, trayCount, whorlMult } from './factory';
-import { CARE_MAX, ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildForms, wildTraits, type Traits } from './traits';
+import { CARE_MAX, ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildForms, wildTraits, type InheritOpts, type Traits } from './traits';
 
 /**
  * Creature care (milestone 4). No drawing here, just the rules.
@@ -891,6 +891,12 @@ export function complementaryGlowfins(a: CreatureData, b: CreatureData): boolean
   return (left === 0 && right === 1) || (left === 1 && right === 0);
 }
 
+/** What else an egg of these two depends on: the same for the preview and the actual egg. */
+export function eggOpts(save: SaveData, a: CreatureData, b: CreatureData): InheritOpts {
+  const contact = !!save.sanctum?.contact;
+  return { contact, pity: contact ? (save.choirDry ?? 0) : 0, newPattern: complementaryGlowfins(a, b) && (save.glowfinMisses ?? 0) >= 2 };
+}
+
 /** Use the same tank bonuses for the planner and the actual egg. */
 export function eggPower(save: SaveData, a: CreatureData, b: CreatureData): number {
   const care = carePower(save, a, b);
@@ -972,7 +978,7 @@ export function breedNote(save: SaveData, layout: BaseLayout, c: CreatureData): 
   if (creaturesIn(save, c.tank).length >= tankCapacity(layout, c.tank, save)) return { text: 'No room for an egg: rest a creature in the reserve', good: false };
   const chosen = chosenPair(save, c.tank, c.species);
   const pairs = hatcheries(layout).length ? pairsIn(save, c.tank, c.species) : 0;
-  if (!pairs && !chosen) return { text: `No courting pair: choose one with Pair & Breed in the tank`, good: false };
+  if (!pairs && !chosen) return { text: `No courting pair: tap one in the tank and choose Find a mate`, good: false };
   if (chosen && !pairs && !chosen.every(parent => isHappy(save, parent))) {
     return { text: 'Courting paused until both parents are happy', good: false };
   }
@@ -982,7 +988,7 @@ export function breedNote(save: SaveData, layout: BaseLayout, c: CreatureData): 
 }
 
 /**
- * Pair & Breed (Colin, Nov 25, 2026; made to take the breeding time, Nov 29): two grown creatures
+ * Pairing (Colin, Nov 25, 2026; chosen from a creature's card since P28c; made to take the breeding time, Nov 29): two grown creatures
  * of the same species are chosen as a courting pair. They don't lay at once: the tank's breeding
  * timer keeps its progress, and when it is due the egg
  * comes from the chosen pair. A chosen pair also lets a tank breed without a Creature room.
@@ -1004,7 +1010,7 @@ export function breedPairInTank(
   (td.pairs ??= {})[pa.species] = [pa.id, pb.id];
   // A new pair keeps the timer's progress (the tank was already working toward an egg).
   if (!was && td.breed?.[pa.species] === undefined) (td.breed ??= {})[pa.species] = 0;
-  return { ok: true, minutes: breedMinutes(save, tankId, pa.species), species: pa.species };
+  return { ok: true, minutes: breedMinutes(save, tankId, pa.species, false, [pa, pb]), species: pa.species };
 }
 
 /** The chosen courting pair of a species in a tank, if both are still there and grown. */
@@ -1016,12 +1022,12 @@ export function chosenPair(save: SaveData, tankId: number, sp: SpeciesId): [Crea
   return a && b ? [a, b] : null;
 }
 
-/** Minutes until the next egg of a species in a tank, from its chosen pair (or its happy pairs). */
-export function breedMinutes(save: SaveData, tankId: number, sp: SpeciesId, hatchery = false): number {
+/** Minutes until the next egg of a species in a tank, from its chosen pair (or its happy pairs). Give `pair` to ask about one not chosen yet. */
+export function breedMinutes(save: SaveData, tankId: number, sp: SpeciesId, hatchery = false, pair?: [CreatureData, CreatureData]): number {
   const td = tankDataFor(save, tankId);
   const pairs = hatchery ? Math.max(1, pairsIn(save, tankId, sp)) : 1;
   const chosen = chosenPair(save, tankId, sp);
-  const ready = chosen && isHappy(save, chosen[0]) && isHappy(save, chosen[1]) ? chosen : null;
+  const ready = pair ?? (chosen && isHappy(save, chosen[0]) && isHappy(save, chosen[1]) ? chosen : null);
   const tonic = (td.tonicUntil ?? 0) > save.playSeconds ? 1.5 : 1;
   const prog = td.breed?.[sp] ?? 0;
   return Math.max(1, Math.ceil(((1 - prog) * courtSeconds(ready)) / pairs / tonic / 60));
@@ -1119,11 +1125,7 @@ function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEv
       const power = eggPower(save, pa, pb);
       const eligible = complementaryGlowfins(pa, pb);
       const contact = !!save.sanctum?.contact;
-      const eggTraits = inherit(ensureTraits(pa), ensureTraits(pb), Math.random, power, {
-        contact,
-        pity: contact ? (save.choirDry ?? 0) : 0,
-        newPattern: eligible && (save.glowfinMisses ?? 0) >= 2,
-      });
+      const eggTraits = inherit(ensureTraits(pa), ensureTraits(pb), Math.random, power, eggOpts(save, pa, pb));
       if (eligible) save.glowfinMisses = eggTraits.pattern === 2 ? 0 : (save.glowfinMisses ?? 0) + 1;
       if (contact) {
         save.choirDry = eggTraits.choir ? 0 : (save.choirDry ?? 0) + 1;
@@ -1372,7 +1374,7 @@ export function dropFood(save: SaveData, tankId: number, kind: FoodKind): FoodDr
   if (kind === 'flakes') {
     if (!eaters.some((c) => c.fed < FULL_AT)) {
       const low = Math.round(Math.min(...eaters.map((c) => c.fed)) * 100);
-      return refuse(`They have all eaten (the hungriest is ${low}% fed)`, 'Flakes help again below 95%. Hand-feed or use Touch to build trust meanwhile.');
+      return refuse(`They have all eaten (the hungriest is ${low}% fed)`, 'Flakes help again below 95%. Hand-feed one, or hold near it, to build trust meanwhile.');
     }
     if (!afford || !payCost(save, FOOD_COST)) return refuse('Kelp flakes take 1 kelp fibre and you have none', fibreRecovery(save));
     for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
@@ -1389,7 +1391,7 @@ export function dropFood(save: SaveData, tankId: number, kind: FoodKind): FoodDr
       return refuse('The tank already has three minutes of tonic', 'Wait for some tonic to wear off.');
     }
     const next = Math.min(...fits.map((c) => treatWait(save, c)));
-    return refuse(`${FOOD_LABEL[kind]} will not work yet: each creature rests ${TREAT_COOLDOWN} s between treats`, `Ready again in ${next} s. Try Touch meanwhile.`);
+    return refuse(`${FOOD_LABEL[kind]} will not work yet: each creature rests ${TREAT_COOLDOWN} s between treats`, `Ready again in ${next} s. Hold near one meanwhile: a gentle touch builds trust.`);
   }
   if (!afford || !payCost(save, FOOD_COST)) return refuse(`${FOOD_LABEL[kind]} take 1 kelp fibre and you have none`, fibreRecovery(save));
   const treats: { id: number; res: TreatResult }[] = [];

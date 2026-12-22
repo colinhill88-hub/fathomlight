@@ -1735,7 +1735,7 @@ async function boot(): Promise<void> {
     nurserylog: {
       research: 'hatch',
       label: 'Take the Kestrel nursery log',
-      toast: "The Kestrel nursery log: the first crew raised their young right in the tank. The wild only spares two of each kind, so pick a grown pair with Pair & breed and their eggs will hatch where they're laid.",
+      toast: "The Kestrel nursery log: the first crew raised their young right in the tank. The wild only spares two of each kind, so tap a grown one, choose Find a mate, and their eggs will hatch where they're laid.",
       y: 0,
     },
     cache: {
@@ -3216,7 +3216,7 @@ async function boot(): Promise<void> {
           setTimeout(
             () =>
               hud.toast(
-                'Try Pair & breed with two happy adults of one species. Different glow patterns shorten the wait from 18 to 12 minutes.',
+                'Tap a happy adult in the tank and choose Find a mate. Different glow patterns shorten the wait from 18 to 12 minutes.',
                 'big',
               ),
             2600,
@@ -4700,7 +4700,7 @@ async function boot(): Promise<void> {
       const left = WILD_CAP - (save.wildCaught[ev.species] ?? 0);
       if (left <= 0 && !save.tips.includes(`wildcap-${ev.species}`)) {
         save.tips.push(`wildcap-${ev.species}`);
-        setTimeout(() => hud.toast(`That's the last ${SPECIES[ev.species].name.toLowerCase()} the wild will spare. For more, choose two grown ones with Pair & breed in the Sanctuary tank.`, 'big'), 4500);
+        setTimeout(() => hud.toast(`That's the last ${SPECIES[ev.species].name.toLowerCase()} the wild will spare. For more, tap a grown one in the Sanctuary tank and choose Find a mate.`, 'big'), 4500);
       }
       drone.cheer();
       const sp = SPECIES[ev.species];
@@ -4727,7 +4727,7 @@ async function boot(): Promise<void> {
           : !save.scans.includes(SPECIES[wildTarget.species].scan)
             ? `Scan the ${SPECIES[wildTarget.species].name.toLowerCase()} first, to learn how to keep it`
             : !wildAllowed(save, wildTarget.species)
-              ? `You already keep a founding group of ${SPECIES[wildTarget.species].name.toLowerCase()}s. To raise more, choose a grown pair with Pair & breed in the Sanctuary tank.`
+              ? `You already keep a founding group of ${SPECIES[wildTarget.species].name.toLowerCase()}s. To raise more, tap a grown one in the Sanctuary tank and choose Find a mate.`
               : 'The specimen jar is full. Put its creature in a tank first.',
         'warn',
       );

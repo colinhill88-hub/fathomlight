@@ -171,7 +171,7 @@ export async function runPetrelChecks(server) {
     save.petrel = { done: 3, parts: 0, progress: 0 };
     grow(save, 'glowfin', 3, 0);
     save.creatures.forEach((c) => (c.traits.pattern = c.id % 2));
-    assert.match(P.keyHint(save, P.PETREL_STAGES[3]), /Pair & breed/);
+    assert.match(P.keyHint(save, P.PETREL_STAGES[3]), /Find a mate/);
     assert.match(P.keyHint(save, P.PETREL_STAGES[3]), /1 egg in 5/);
     assert.equal(P.keyHint(save, P.PETREL_STAGES[0]), null); // stages with no bred-only pattern have no hint
     save.creatures[0].traits.pattern = 2;
@@ -190,7 +190,7 @@ export async function runPetrelChecks(server) {
     save.petrel = { done: 4, parts: 0, progress: 0 };
     grow(save, 'horse');
     const hint = P.keyHint(save, P.PETREL_STAGES[4], true);
-    assert.match(hint, /After first contact, eggs from Pair & breed can hatch Choir-touched, and one is certain by egg 9/);
+    assert.match(hint, /After first contact, eggs laid in your tank can hatch Choir-touched, and one is certain by egg 9/);
     assert.match(P.stageNeeds(P.PETREL_STAGES[4]), /chime seahorse, a Choir-touched creature\. After first contact/);
     assert.match(P.keyHint(save, P.PETREL_STAGES[4], false), /1 in 150 at first.*1 in 12/);
     save.creatures[0].traits.choir = true;

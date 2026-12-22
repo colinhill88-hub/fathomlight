@@ -5,6 +5,8 @@ import { PETREL_STAGES } from '../game/petrel';
 import { trustHint } from '../game/trustgear';
 import { SPECIES_GLOW } from '../game/choirSong';
 import { divesWith } from '../game/companions';
+import { COURT_FED, courtship, matesFor, stopCourting } from '../game/mates';
+import { snapImg } from '../ui/creatureSnap';
 import { HUM_STEP, HUM_STEPS, humBar, hummers, humPhrase, type HumNote } from '../game/hum';
 import { Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { Critter } from '../actors/critters';
@@ -14,16 +16,12 @@ import type { WorldArt } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
 import type { BaseLayout } from '../game/base';
 import {
-  breedMinutes,
-  complementaryGlowfins,
   isHappy,
   breedPairInTank,
   chosenPair,
   comfortTarget,
   COMFORT_HAPPY,
   contentment,
-  hatcheries,
-  SPECIES_ORDER,
   creatureName,
   creaturesIn,
   cleanTank,
@@ -48,7 +46,6 @@ import {
   RESERVE_CAP,
   formatTankRoom,
   tankCapacity,
-  tankFull,
   handFeed,
   PLANTS,
   PLANT_ORDER,
@@ -158,6 +155,12 @@ interface FoodFlake {
 }
 
 const PLAY_TIME = 1.25;
+/** P28c: a press this long near a creature becomes a touch (ms)... */
+const HOLD_MS = 300;
+/** ...but one let go this soon was a slow tap, not a touch (ms). It is well short of PLAY_TIME. */
+const TAP_MS = 500;
+/** A press that slides further than this is no tap (screen px). */
+const TAP_SLIDE = 14;
 /** How many residents the Reef Shelter cove holds at once before others wait outside. */
 const SHELTER_ROOM = 6;
 
@@ -181,7 +184,7 @@ interface TankDrop {
 }
 
 
-type ToolMode = 'play' | 'touch' | 'scrub' | 'breed' | 'flora' | 'jar';
+type ToolMode = 'play' | 'scrub' | 'flora' | 'jar';
 
 interface CourtshipDance {
   idA: number;
@@ -245,7 +248,12 @@ export class SanctuaryView {
   private tool: ToolMode = 'play';
   private treat: TreatKind = 'flakes';
   private selectedFishId: number | null = null;
-  private breedFirstId: number | null = null;
+  /** P28c: the creature a mate is being chosen for, from its card. */
+  private mateFor: number | null = null;
+  /** The one press being followed. `on` is the creature under it when it landed; `at` is event time, `seen` page time. */
+  private press: { id: number; x: number; y: number; cx: number; cy: number; at: number; seen: number; still: boolean; hold: boolean; on?: number } | null = null;
+  /** No tray refresh before this time, so a chip is never rebuilt under a finger. */
+  private trayHold = 0;
   private courtship: CourtshipDance | null = null;
   private pointer = { x: -999, y: -999, px: -999, py: -999, active: false, down: false };
 
@@ -328,9 +336,7 @@ export class SanctuaryView {
         <div class="sanct-tray" data-role="tray" hidden></div>
         <div class="sanct-toolbar">
           <button type="button" class="sanct-tool active" data-tool="play">${icon('flakes')}<span>Feed</span></button>
-          <button type="button" class="sanct-tool" data-tool="touch"><span>♥ Touch</span></button>
           <button type="button" class="sanct-tool" data-tool="scrub">${icon('scrub')}<span>Wash glass</span></button>
-          <button type="button" class="sanct-tool" data-tool="breed">${icon('breed')}<span>Pair &amp; breed</span></button>
           <button type="button" class="sanct-tool" data-act="scape">Habitat</button>
           <button type="button" class="sanct-tool" data-tool="flora">${icon('flora')}<span>Flora</span></button>
           <button type="button" class="sanct-tool" data-tool="jar">${icon('jar')}<span>Jar &amp; reserve</span></button>
@@ -425,7 +431,7 @@ export class SanctuaryView {
     this.zenMode = false;
     this.hudEl.classList.remove('zen');
     this.selectedFishId = null;
-    this.breedFirstId = null;
+    this.mateFor = null;
     this.courtship = null;
     this.foods = [];
     this.pops = [];
@@ -913,15 +919,16 @@ export class SanctuaryView {
       }
     }
 
-    // The Play tray's counts change as creatures rest; refresh it now and then.
-    if (Math.floor(this.time / 2) !== Math.floor((this.time - dt) / 2)) {
-      if (this.tool === 'touch') this.renderTouchTray();
-      else if (this.tool === 'breed') this.renderBreedTray();
+    // The trays' counts change as creatures rest; refresh them now and then.
+    if (Math.floor(this.time / 2) !== Math.floor((this.time - dt) / 2) && this.time >= this.trayHold) {
+      if (this.mateFor !== null) this.renderMateTray();
       else if (this.tool === 'play') this.renderTreatTray();
     }
     const touchWas = this.touchPoint.on;
-    this.touchPoint.on = this.tool === 'touch' && this.pointer.active && this.pointer.down;
+    // Holding near a creature is a touch, whichever tool is in hand. The first one close enough answers.
+    this.touchPoint.on = !!this.press?.hold && performance.now() - this.press.seen >= HOLD_MS;
     if (this.touchPoint.on) {
+      this.touchId ??= this.nearestSwimmer(this.pointer.x, this.pointer.y, this.reach(155), (q) => q.data.stage !== 'egg')?.data.id;
       const tx = this.pointer.x;
       const ty = Math.min(this.floorY(this.pointer.x) - 20, Math.max(70, this.pointer.y));
       if (!touchWas) {
@@ -1366,8 +1373,8 @@ export class SanctuaryView {
     }
     this.pops = keptPops;
 
-    // Egg hatch-progress halos + Pair & Breed partner highlight rings!
-    const breedFirst = this.breedFirstId !== null ? this.swimmers.find((s) => s.data.id === this.breedFirstId) : null;
+    // Egg hatch-progress halos, and a ring on each possible mate.
+    const suitor = this.mateFor !== null ? this.swimmers.find((s) => s.data.id === this.mateFor) : undefined;
     for (const s of this.swimmers) {
       if (s.data.stage === 'egg') {
         const prog = Math.max(0.06, Math.min(1, s.data.growth));
@@ -1376,28 +1383,21 @@ export class SanctuaryView {
         fx.circle(s.x, s.y, 22).stroke({ color: 0xffe08a, width: 1.5, alpha: 0.25 });
         fx.moveTo(s.x, s.y - 22).arc(s.x, s.y, 22, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2)
           .stroke({ color: ready ? 0x9ef5c8 : 0xffd670, width: 3.2, alpha: 0.72 + 0.28 * pulse, cap: 'round' });
-      } else if (this.tool === 'breed' && s.data.stage === 'grown') {
-        if (s.data.id === this.breedFirstId) {
-          fx.circle(s.x, s.y, 34 + Math.sin(this.time * 6) * 3).stroke({ color: 0xffa6be, width: 2.8, alpha: 0.92 });
-        } else if (breedFirst && s.data.species === breedFirst.data.species) {
-          fx.circle(s.x, s.y, 30 + Math.sin(this.time * 5 + s.phase) * 3).stroke({ color: 0xffd278, width: 2.2, alpha: 0.8 });
-        } else if (!breedFirst && s.data.fed >= 0.55) {
-          fx.circle(s.x, s.y, 26).stroke({ color: 0xffe49c, width: 1.3, alpha: 0.36 });
-        }
+      } else if (s === suitor) {
+        fx.circle(s.x, s.y, 34 + Math.sin(this.time * 6) * 3).stroke({ color: 0xffa6be, width: 2.8, alpha: 0.92 });
+      } else if (suitor && s.data.stage === 'grown' && s.data.species === suitor.data.species && s.data.fed >= COURT_FED) {
+        fx.circle(s.x, s.y, 30 + Math.sin(this.time * 5 + s.phase) * 3).stroke({ color: 0xffd278, width: 2.4, alpha: 0.85 });
       }
     }
 
-    // Pair & Breed: a soft pink thread between each courting pair.
-    if (this.tool === 'breed' && this.save && this.activeTankId !== null) {
-      for (const sp of SPECIES_ORDER) {
-        const pair = chosenPair(this.save, this.activeTankId, sp);
-        if (!pair) continue;
-        const a = this.swimmers.find((q) => q.data.id === pair[0].id);
-        const b = this.swimmers.find((q) => q.data.id === pair[1].id);
-        if (!a || !b) continue;
+    // A soft pink thread between a courting pair, while one of them is looked at.
+    const looked = suitor ?? (this.selectedFishId !== null ? this.swimmers.find((s) => s.data.id === this.selectedFishId) : undefined);
+    if (looked && this.save && this.activeTankId !== null) {
+      const pair = chosenPair(this.save, this.activeTankId, looked.data.species);
+      const [a, b] = pair?.some((p) => p.id === looked.data.id) ? pair.map((p) => this.swimmers.find((q) => q.data.id === p.id)) : [];
+      if (a && b) {
         const mx = (a.x + b.x) / 2;
-        const my = Math.min(a.y, b.y) - 40;
-        fx.moveTo(a.x, a.y).quadraticCurveTo(mx, my, b.x, b.y).stroke({ color: 0xffa6be, width: 2, alpha: 0.5 });
+        fx.moveTo(a.x, a.y).quadraticCurveTo(mx, Math.min(a.y, b.y) - 40, b.x, b.y).stroke({ color: 0xffa6be, width: 2, alpha: 0.5 });
         fx.circle(mx, (a.y + b.y) / 2 - 20 + Math.sin(this.time * 3) * 3, 4).fill({ color: 0xffb8c6, alpha: 0.85 });
       }
     }
@@ -1446,6 +1446,7 @@ export class SanctuaryView {
       this.washPointer = undefined;
     }
     this.pointer.down = false;
+    this.press = null;
     this.touchId = undefined;
     this.touchAnswered = false;
     this.chase.clear();
@@ -1541,16 +1542,16 @@ export class SanctuaryView {
 
   private syncToolbar(): void {
     this.hudEl.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.tool === this.tool);
+      b.classList.toggle('active', this.mateFor === null && b.dataset.tool === this.tool);
     });
     const hint = this.hudEl.querySelector<HTMLElement>('[data-role="hint"]')!;
-    if (this.tool === 'play') {
-      hint.textContent = 'Tap the water to drop food (1 kelp fibre) · tap a creature to hand-feed it free';
-      this.renderTreatTray();
+    if (this.mateFor !== null) {
       this.trayEl.hidden = false;
-    } else if (this.tool === 'touch') {
-      hint.textContent = 'Hold still near a creature and let it come to your fingertip';
-      this.renderTouchTray();
+      hint.textContent = 'Tap a glowing partner, or choose one here';
+      this.renderMateTray();
+    } else if (this.tool === 'play') {
+      hint.textContent = 'Tap the water to drop food (1 kelp fibre) · tap a creature to hand-feed it free · hold near one to touch it';
+      this.renderTreatTray();
       this.trayEl.hidden = false;
     } else if (this.tool === 'scrub') {
       hint.textContent = this.film?.remaining
@@ -1560,12 +1561,6 @@ export class SanctuaryView {
       if (!this.save || this.activeTankId === null) return;
       const quality = tankDataFor(this.save, this.activeTankId).water;
       this.trayEl.innerHTML = `<button type="button" class="sanct-chip" data-act="filter" ${quality >= .99 ? 'disabled' : ''}>Filter water · ${Math.round(quality * 100)}%</button>`;
-    } else if (this.tool === 'breed') {
-      hint.textContent = this.breedFirstId !== null
-        ? 'Now pick its partner'
-        : 'Same species, different patterns for faster eggs';
-      this.renderBreedTray();
-      this.trayEl.hidden = false;
     } else if (this.tool === 'jar') {
       this.renderJarTray();
       this.trayEl.hidden = false;
@@ -1609,34 +1604,63 @@ export class SanctuaryView {
       .join('')}`;
   }
 
-  /** The Pair & Breed tray: each courting pair and how long until its egg. */
-  private renderBreedTray(): void {
-    if (!this.save || !this.layout || this.activeTankId === null) return;
-    const hatch = hatcheries(this.layout).length > 0;
-    const full = tankFull(this.save, this.layout, this.activeTankId);
-    const rows = SPECIES_ORDER.map((sp) => {
-      const pair = chosenPair(this.save!, this.activeTankId!, sp);
-      if (!pair) return '';
-      if (!pair.every(parent => isHappy(this.save!, parent))) {
-        return '<span class="sanct-lure-stat">Courting paused · check both parents’ food and comfort</span>';
-      }
-      const hint = complementaryGlowfins(...pair) && (this.save!.glowfinMisses ?? 0) >= 2 ? ' · third pattern next' : '';
-      const due = full && (tankDataFor(this.save!, this.activeTankId!).breed?.[sp] ?? 0) >= 1;
-      if (due) return `<span class="sanct-lure-stat sanct-fit need">${icon('breed')} <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: an egg is ready, but the tank is full. Rest a creature in the reserve.</span>`;
-      return `<span class="sanct-lure-stat">${icon('breed')} <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: egg in about ${breedMinutes(this.save!, this.activeTankId!, sp, hatch)} min${hint}${full ? ' · needs room in the tank' : ''}</span>`;
-    }).filter(Boolean);
-    this.trayEl.innerHTML = rows.length ? rows.join('') : '<div class="sanct-tray-empty">No courting pairs yet.</div>';
+  /** P28c: who could court the chosen creature, and what their young might look like. */
+  private renderMateTray(): void {
+    const c = this.save?.creatures.find((x) => x.id === this.mateFor && x.tank === this.activeTankId && x.stage === 'grown');
+    if (!this.save || !c) {
+      this.leaveMates();
+      return;
+    }
+    const name = creatureName(c);
+    const kind = SPECIES[c.species].name.toLowerCase();
+    const mates = matesFor(this.save, c);
+    const hungry = c.fed < COURT_FED;
+    const resting = this.save.reserve?.find((r) => r.species === c.species && r.stage === 'grown');
+    const lead = hungry ? `<b>${name}</b> is hungry. Feed it first.`
+      : mates.some((m) => !m.wait) ? `A mate for <b>${name}</b>`
+      : mates.length ? `No ${kind} here is ready for <b>${name}</b> yet`
+      : resting ? `<b>${creatureName(resting)}</b> could be ${name}’s mate. Bring it back from Jar & reserve.`
+      : `No other ${kind} here for <b>${name}</b> yet`;
+    this.trayEl.innerHTML = `<span class="sanct-lure-stat">${icon('breed')} ${lead}</span>${mates.map((m) => {
+      const pattern = PATTERNS[c.species][traitsOf(m.c).pattern];
+      const when = m.wait ?? `${m.mine ? 'courting' : pattern} · egg in ${m.minutes} min${m.unsettled ? ' once happy' : ''}`;
+      const young = m.wait ? '' : m.young.map((y) =>
+        `<span class="sanct-young${y.fresh ? ' fresh' : ''}" title="${PATTERNS[c.species][y.traits.pattern]}${y.fresh ? ', new to your book' : ''}">${snapImg(c.species, y.traits, 'mini', 'grown', '')}<small>${PATTERNS[c.species][y.traits.pattern]}</small><small>${Math.round(y.chance * 100)}%${y.fresh ? ' · new' : ''}</small></span>`).join('');
+      return `<button type="button" class="sanct-chip sanct-mate${m.mine ? ' on' : ''}" data-act="mate" data-id="${m.c.id}"${m.wait || hungry ? ' disabled' : ''}><span><b>${creatureName(m.c)}</b><small>${when}</small></span>${young}</button>`;
+    }).join('')}${mates.some((m) => m.mine) ? '<button type="button" class="sanct-chip" data-act="mate-stop">Stop courting</button>' : ''}<button type="button" class="sanct-chip" data-act="mate-cancel">Back</button>`;
   }
 
-  /** The Play tool's tray: who knows Kestrel, and who has the energy to play. */
-  private renderTouchTray(): void {
-    if (!this.save || this.activeTankId === null) return;
-    const here = creaturesIn(this.save, this.activeTankId).filter((c) => c.stage !== 'egg');
-    const knows = here.filter((c) => (c.bond ?? 0) >= KNOWS_KESTREL).length;
-    const ready = here.filter((c) => playWait(this.save!, c) <= 0).length;
-    this.trayEl.innerHTML = here.length
-      ? `<span class="sanct-lure-stat">♥ <b>${knows}</b> of ${here.length} know Kestrel</span><span class="sanct-lure-stat">${icon('flakes')} <b>${ready}</b> ready for a care bonus</span>`
-      : '<div class="sanct-tray-empty">No one here to play with yet.</div>';
+  /** Stop choosing, and go back to the tool in hand. */
+  private leaveMates(): void {
+    this.mateFor = null;
+    this.syncToolbar();
+  }
+
+  /** The chosen two dance, and the tank's breeding timer does the rest. */
+  private court(mateId: number): void {
+    if (!this.save || this.activeTankId === null || this.mateFor === null) return;
+    const [first, second] = [this.mateFor, mateId].map((id) => this.save!.creatures.find((c) => c.id === id));
+    if (!first || !second) return this.leaveMates();
+    if (chosenPair(this.save, this.activeTankId, first.species)?.every((p) => p === first || p === second)) return this.leaveMates();
+    const res = breedPairInTank(this.save, this.activeTankId, first.id, second.id);
+    if (!res.ok) {
+      this.hooks.onToast(res.why);
+      return;
+    }
+    this.leaveMates();
+    const [a, b] = [first, second].map((c) => this.swimmers.find((q) => q.data.id === c.id));
+    if (a && b) {
+      const cx = (a.x + b.x) / 2;
+      const cy = Math.max(this.ceiling() + 40, Math.min(this.floorY(cx) - 50, (a.y + b.y) / 2));
+      this.courtship = { idA: first.id, idB: second.id, cx, cy, t: 0, dur: 2.3 };
+      this.spawnPops(cx, cy, 16, 0xffb8c6);
+    }
+    const happy = isHappy(this.save, first) && isHappy(this.save, second);
+    this.hooks.onToast(`${creatureName(first)} and ${creatureName(second)} are courting. ${happy
+      ? `Their ${SPECIES[res.species].eggName} will be laid here in about ${res.minutes} min.` : 'Their egg waits until both are fed and happy.'}`);
+    this.hooks.onSound('pickup');
+    this.hooks.onSave();
+    this.refreshHud();
   }
 
   /** Reward one creature per touch. */
@@ -1658,7 +1682,6 @@ export class SanctuaryView {
         summary: (it) => `♥ ${it.slice(0, -1).join(', ')} and ${it[it.length - 1]} came to your touch`,
       });
     this.hooks.onSave();
-    if (this.tool === 'touch') this.renderTouchTray();
     if (this.selectedFishId === s.data.id) this.showInspector(s.data);
   }
 
@@ -1702,6 +1725,7 @@ export class SanctuaryView {
     const lesson = (c.bond ?? 0) >= KNOWS_KESTREL
       ? PETREL_STAGES.find(stage => stage.keys.some(key => key.species === c.species)) : undefined;
     const teach = this.save && c.stage !== 'egg' ? trustHint(this.save, c.species) : null;
+    const love = this.save && this.layout ? courtship(this.save, this.layout, c) : null;
     const make = this.save && this.layout && c.stage === 'grown' ? makeRate(this.save, this.layout, c).perMin : 0;
     // Minutes to grown at this trust. While something pauses growth, the why line says so instead.
     const grow = c.stage === 'young' && !why ? Math.max(1, Math.ceil(((1 - c.growth) * growSeconds(c)) / 60)) : 0;
@@ -1738,13 +1762,15 @@ export class SanctuaryView {
       ${ct ? `<div data-resident="${c.id}" class="sanct-insp-habitat ${habitGood ? 'good' : 'need'}"><span>${floraNote ? (floraNote.good ? '✓ ' : '✗ ') + floraNote.text : ''}</span>${needs.map(n => `<span class="insp-need">✗ ${n.text}</span>`).join('')}<small>Comfort ${comfortPct}%${targetPct !== comfortPct ? ` → ${targetPct}%` : ''} · ${behaviorText}</small></div>` : ''}
       ${gift ? `<button type="button" class="sanct-chip sanct-gift reward" data-tool="flora">${icon('flora')}<span>Plant your free ${gift.toLowerCase()} <small>Open Flora · it raises comfort</small></span></button>` : ''}
       ${why ? `<div class="sanct-care-why">⏸ ${why.text}<small>${why.fix}</small></div>` : ''}
-      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `next care bonus (${playWait(this.save, c)} s)` : 'ready for touch'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
+      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `next care bonus (${playWait(this.save, c)} s)` : 'hold near it for a care bonus'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
+      ${love ? `<div class="sanct-insp-bars sanct-insp-love${love.ok ? '' : ' need'}">♥ ${love.text}</div>` : ''}
       ${grow ? `<div class="sanct-insp-bars">Grown in about ${grow} min${(c.bond ?? 0) < 1 ? ' · trust speeds it up' : ''}</div>` : ''}
-      ${make ? `<div class="sanct-insp-bars">Makes ${make.toFixed(2)} ${MATERIALS[sp.makes].name.toLowerCase()} a minute · ${fine}% fine${fine < 100 ? ' · trust and Harmony raise it' : ''}</div>` : ''}
+      ${make ? `<div class="sanct-insp-bars sanct-insp-make">Makes ${make.toFixed(2)} ${MATERIALS[sp.makes].name.toLowerCase()} a minute · ${fine}% fine${fine < 100 ? ' · trust and Harmony raise it' : ''}</div>` : ''}
       ${c.stage !== 'egg' ? `<div class="sanct-insp-btns">
-        <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat"${handWait ? ` disabled title="Still nibbling the last treat"` : ''}>${icon('treat')}<span>${welcome ? 'Hand-feed a free first meal' : handWait ? `Hand-feed again in ${handWait} s` : 'Hand-feed a treat'} <small>${welcome ? 'free' : (c.bond ?? 0) >= 1 ? 'free · full trust' : `free · trust +${Math.round(Math.min(BOND_PER_FEED, 1 - (c.bond ?? 0)) * 100)}%`}</small></span></button>
+        <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat"${handWait ? ` disabled title="Still nibbling the last treat"` : ''}>${icon('treat')}<span>${welcome ? 'Hand-feed a free first meal' : handWait ? `Hand-feed again in ${handWait} s` : 'Hand-feed<i> a treat</i>'} <small>${welcome ? 'free' : (c.bond ?? 0) >= 1 ? 'free · full trust' : `free · trust +${Math.round(Math.min(BOND_PER_FEED, 1 - (c.bond ?? 0)) * 100)}%`}</small></span></button>
         ${divesWith(c) ? `<button type="button" class="sanct-chip" data-act="dive">${icon('jar')}<span>Dive together <small>swims beside Kestrel</small></span></button>` : ''}
-        <button type="button" class="sanct-chip" data-act="rest"><span>Rest in the reserve <small>no care needed</small></span></button>
+        ${c.stage === 'grown' && !welcome ? `<button type="button" class="sanct-chip" data-act="mates">${icon('breed')}<span>${love ? 'Change mate' : 'Find a mate'} <small>see their young</small></span></button>` : ''}
+        <button type="button" class="sanct-chip" data-act="rest"><span>Rest<i> in the reserve</i> <small>no care needed</small></span></button>
       </div>` : ''}
     `;
     if (scrollTop) this.inspectorEl.querySelector('.sanct-insp-habitat')?.scrollTo(0, scrollTop);
@@ -1753,6 +1779,7 @@ export class SanctuaryView {
   private bindEvents(): void {
     // The live refresh rebuilds the inspector's buttons: hold it off during a press, or the tap is lost.
     this.inspectorEl.addEventListener('pointerdown', () => (this.inspClock = -1));
+    this.trayEl.addEventListener('pointerdown', () => (this.trayHold = this.time + 1.5));
     this.hudEl.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-act], [data-tool], [data-flora], [data-treat]');
       if (!btn || !this.save || !this.layout || this.activeTankId === null) return;
@@ -1835,6 +1862,30 @@ export class SanctuaryView {
         if (this.tool === 'jar') this.renderJarTray();
         return;
       }
+      if (act === 'mates' && this.selectedFishId !== null) {
+        this.mateFor = this.selectedFishId;
+        this.selectedFishId = null;
+        this.inspectorEl.hidden = true;
+        this.hooks.onSound('ui');
+        this.syncToolbar();
+        this.trayEl.scrollLeft = 0;
+        return;
+      }
+      if (act === 'mate') {
+        this.court(Number(btn.dataset.id));
+        return;
+      }
+      if (act === 'mate-stop' || act === 'mate-cancel') {
+        const c = this.save.creatures.find((x) => x.id === this.mateFor);
+        if (c && act === 'mate-stop' && stopCourting(this.save, c)) {
+          this.hooks.onToast(`${creatureName(c)} has stopped courting.`);
+          this.hooks.onSave();
+        }
+        this.hooks.onSound('ui');
+        this.leaveMates();
+        if (c) this.showInspector(c);
+        return;
+      }
       if (act === 'insp-close') {
         this.selectedFishId = null;
         this.inspectorEl.hidden = true;
@@ -1846,7 +1897,7 @@ export class SanctuaryView {
           const firstTreat = this.save.tips.includes('first-meal-pending');
           const bondBefore = c.bond ?? 0;
           const err = handFeed(this.save, c);
-          if (err) this.hooks.onToast(`${err}. Try a gentle touch meanwhile to build trust.`);
+          if (err) this.hooks.onToast(`${err}. Hold near it meanwhile: a gentle touch builds trust too.`);
           else {
             const bond = c.bond ?? 0;
             const knowsNow = bondBefore < KNOWS_KESTREL && bond >= KNOWS_KESTREL;
@@ -1905,7 +1956,7 @@ export class SanctuaryView {
         this.endGesture();
         this.tool = btn.dataset.tool as ToolMode;
         if (this.tool === 'scrub') this.spray.prepare();
-        this.breedFirstId = null;
+        this.mateFor = null;
         this.hooks.onSound('ui');
         this.syncToolbar();
         return;
@@ -1940,6 +1991,10 @@ export class SanctuaryView {
 
     window.addEventListener('pointermove', (e) => {
       if (!this.active || (this.washPointer !== undefined && e.pointerId !== this.washPointer)) return;
+      if (this.press) {
+        if (e.pointerId !== this.press.id) return;
+        if (Math.hypot(e.clientX - this.press.cx, e.clientY - this.press.cy) > TAP_SLIDE) this.press.still = false;
+      }
       const pt = this.screenToTank(e.clientX, e.clientY);
       const ex = pt.x;
       const ey = pt.y;
@@ -1993,17 +2048,24 @@ export class SanctuaryView {
     };
 
     const release = (e: PointerEvent) => {
-      if (this.washPointer === undefined || e.pointerId === this.washPointer) this.endGesture();
+      if (this.washPointer !== undefined && e.pointerId !== this.washPointer) return;
+      const press = this.press;
+      if (press && e.pointerId !== press.id) return;
+      this.endGesture();
+      if (press?.still && e.type === 'pointerup' && e.timeStamp - press.at <= TAP_MS) tap(press.x, press.y, press.on);
     };
-    window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', release);
+    // Caught first, so a card that swallows the release cannot leave a press held.
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.endGesture(); });
     window.addEventListener('blur', () => this.endGesture());
 
     window.addEventListener('pointerdown', (e) => {
-      if (this.washPointer !== undefined) return;
+      // A second finger never interrupts the first (a new first finger does: its release may have been lost).
+      if (this.washPointer !== undefined || (this.press && !e.isPrimary) || e.button > 0) return;
       if (!this.active || !this.save || this.activeTankId === null) return;
-      if ((e.target as HTMLElement).closest('#sanctuary-hud')) return;
+      // Only the tank itself: never a card, drawer or button lying over it.
+      if (!(e.target instanceof HTMLCanvasElement)) return;
       const pt = this.screenToTank(e.clientX, e.clientY);
       const x = pt.x;
       const y = pt.y;
@@ -2011,11 +2073,7 @@ export class SanctuaryView {
       this.pointer.y = y;
       this.pointer.down = true;
       this.pointer.active = true;
-      if (this.tool === 'touch') {
-        this.touchId = this.nearestSwimmer(x, y, this.reach(155), s => s.data.stage !== 'egg')?.data.id;
-        return;
-      }
-      if (this.tool === 'scrub') {
+      if (this.tool === 'scrub' && this.mateFor === null) {
         this.washPointer = e.pointerId;
         if (this.film?.remaining) this.hooks.onJet(true);
         this.pointer.px = x;
@@ -2023,7 +2081,19 @@ export class SanctuaryView {
         wipe(x, y);
         return;
       }
+      // Quick: a tap, answered on release. Held near a creature: a touch (see update). An egg is only tapped.
+      const on = this.nearestSwimmer(x, y, this.reach(38), () => true)?.data;
+      this.touchId = undefined;
+      this.touchAnswered = false;
+      this.press = { id: e.pointerId, x, y, cx: e.clientX, cy: e.clientY, at: e.timeStamp, seen: performance.now(),
+        still: true, hold: this.mateFor === null && on?.stage !== 'egg', on: on?.id };
+    });
 
+    const tap = (x: number, y: number, on?: number) => {
+      if (!this.active || !this.save || this.activeTankId === null) return;
+      // What was under the finger when it landed. It may have swum on since, and another may have swum in.
+      const hit = this.swimmers.find((q) => q.data.id === on);
+      const fish = hit?.data.stage === 'egg' ? undefined : hit;
 
       // 0. Clicking any nesting egg on the seabed gently warms it (+26% progress) or hatches it when ready!
       {
@@ -2046,44 +2116,18 @@ export class SanctuaryView {
         }
       }
 
-      // 0b. In Pair & Breed mode: click two grown creatures of the same species to trigger a courtship dance & lay an egg!
-      if (this.tool === 'breed') {
-        {
-          const sw = this.nearestSwimmer(x, y, this.reach(38), (s) => s.data.stage !== 'egg');
-          if (sw) {
-            if (sw.data.stage !== 'grown') {
-              this.hooks.onToast(`${creatureName(sw.data)} is still young — only grown creatures can pair!`);
-              return;
-            }
-            if (this.breedFirstId === null || this.breedFirstId === sw.data.id) {
-              this.breedFirstId = sw.data.id;
-              this.spawnPops(sw.x, sw.y - 10, 8, 0xffb2c6);
-              this.hooks.onSound('ui');
-              this.syncToolbar();
-              return;
-            }
-            const firstSw = this.swimmers.find((q) => q.data.id === this.breedFirstId);
-            const res = breedPairInTank(this.save, this.activeTankId, this.breedFirstId, sw.data.id);
-            this.breedFirstId = null;
-            this.syncToolbar();
-            if (!res.ok) {
-              this.hooks.onToast(res.why);
-              return;
-            }
-            const cx = firstSw ? (firstSw.x + sw.x) / 2 : sw.x;
-            const cy = Math.max(this.ceiling() + 40, Math.min(this.floorY(cx) - 50, firstSw ? (firstSw.y + sw.y) / 2 : sw.y));
-            this.courtship = { idA: firstSw?.data.id ?? sw.data.id, idB: sw.data.id, cx, cy, t: 0, dur: 2.3 };
-            this.spawnPops(cx, cy, 16, 0xffb8c6);
-            this.hooks.onToast(`${creatureName(firstSw?.data ?? sw.data)} and ${creatureName(sw.data)} are courting. Their ${SPECIES[res.species].eggName} will be laid here in about ${res.minutes} min.`);
-            this.hooks.onSound('pickup');
-            this.hooks.onSave();
-            this.syncTankContents(true);
-            this.refreshHud();
-            return;
-          }
+      // 0b. Choosing a mate: tap one of its kind. Another creature opens its card, and open water goes back.
+      if (this.mateFor !== null) {
+        const suitor = this.save.creatures.find((c) => c.id === this.mateFor);
+        const sw = fish;
+        if (sw && suitor && sw.data.id !== suitor.id && sw.data.species === suitor.species) {
+          if (sw.data.stage !== 'grown') this.hooks.onToast(`${creatureName(sw.data)} is still young. Only grown creatures can pair.`);
+          else this.court(sw.data.id);
+          return;
         }
-        this.breedFirstId = null;
-        this.syncToolbar();
+        this.leaveMates();
+        if (sw) this.showInspector(sw.data);
+        this.hooks.onSound('ui');
         return;
       }
 
@@ -2117,7 +2161,7 @@ export class SanctuaryView {
 
       // The Jar tool: tap a creature (not an egg) to carry it.
       if (this.tool === 'jar') {
-        const sw = this.nearestSwimmer(x, y, this.reach(40), (q) => q.data.stage !== 'egg');
+        const sw = fish;
         if (!sw) return;
         const why = this.hooks.toJar(sw.data);
         if (why) this.hooks.onToast(why);
@@ -2133,7 +2177,7 @@ export class SanctuaryView {
 
       // 2. Check clicking on a creature to inspect it!
       {
-        const sw = this.nearestSwimmer(x, y, this.reach(36), () => true);
+        const sw = hit;
         if (sw) {
           this.showInspector(sw.data);
           this.hooks.onSound('ui');
@@ -2181,7 +2225,7 @@ export class SanctuaryView {
       this.hooks.onSave();
       this.renderTreatTray();
       this.refreshHud();
-    });
+    };
 
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
@@ -2189,7 +2233,8 @@ export class SanctuaryView {
         if (document.body.classList.contains('caring')) return;
         e.preventDefault();
         e.stopPropagation();
-        this.close();
+        if (this.mateFor !== null) this.leaveMates();
+        else this.close();
       } else if (e.key.toLowerCase() === 'h') {
         e.preventDefault();
         this.toggleZen();
@@ -2239,6 +2284,8 @@ export class SanctuaryView {
       openBox: this.openBounds(),
       foods: this.foods.length,
       lastDrop: this.lastDrop,
+      mateFor: this.mateFor,
+      touching: this.touchPoint.on ? (this.touchId ?? -1) : null,
       swimmers: this.swimmers.map((s) => {
         const pt = this.tankToScreen(s.x, s.y);
         return {

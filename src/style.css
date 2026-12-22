@@ -330,13 +330,13 @@ body.touch #btn-scan {
   margin-bottom: 6px;
 }
 /* P10j: the feed tray is one row (it scrolls sideways if it must), so it stays off the reef floor. */
-#sanctuary-hud .sanct-tray:has([data-treat]) {
+#sanctuary-hud .sanct-tray:has([data-treat], [data-act^="mate"]) {
   flex-wrap: nowrap;
   justify-content: safe center;
   overflow-x: auto;
   max-width: 96vw;
 }
-#sanctuary-hud .sanct-tray:has([data-treat]) > * {
+#sanctuary-hud .sanct-tray:has([data-treat], [data-act^="mate"]) > * {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -353,6 +353,45 @@ body.touch #btn-scan {
   font-weight: 500;
   opacity: 0.78;
   margin-left: 4px;
+}
+/* P28c: a possible mate, with small pictures of the young they might have. */
+#sanctuary-hud .sanct-mate {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 13px;
+  text-align: left;
+  color: #f3ecda;
+}
+#sanctuary-hud .sanct-mate small {
+  display: block;
+  margin: 2px 0 0;
+  opacity: 0.9;
+}
+#sanctuary-hud .sanct-young {
+  text-align: center;
+}
+/* The portrait leaves room round the animal: show its middle, larger. */
+#sanctuary-hud .sanct-young img {
+  display: block;
+  width: 60px;
+  height: 32px;
+  margin: 0 auto;
+  object-fit: cover;
+  transform: scale(1.5);
+}
+#sanctuary-hud .sanct-young.fresh small {
+  color: #ffe294;
+  opacity: 1;
+}
+#sanctuary-hud .sanct-insp-love {
+  color: #ffc4d2;
+}
+#sanctuary-hud .sanct-insp-love.need {
+  color: #f0cf92;
+}
+.sanct-insp-btns i {
+  font-style: normal;
 }
 #sanctuary-hud .sanct-chip.dim:not(.on) {
   opacity: 0.6;
@@ -376,6 +415,11 @@ body.touch #btn-scan {
   #sanctuary-hud .sanct-chip small { display: none; }
   /* The reserve's likes and dislikes are the choice itself (P26b). */
   #sanctuary-hud .sanct-chip[data-act="wake"] small { display: inline; }
+  #sanctuary-hud .sanct-mate small { display: block; }
+  /* The card's buttons keep to one row, and a courtship takes the place of what it makes. */
+  .sanct-insp-btns i { display: none; }
+  .sanct-insp-love ~ .sanct-insp-make,
+  .sanct-care-why ~ .sanct-insp-love.need { display: none; }
   .sanct-care-why { margin: 2px 0; padding: 3px 6px; }
 }
 
@@ -7572,7 +7616,8 @@ body.coldtank-open #hint { display: none !important; }
   .sanct-hint {
     display: none;
   }
-  /* An open creature card has the room to itself. */
+  /* An open creature card has the room to itself, and so does the row of possible mates. */
+  #sanctuary-hud:has(.sanct-tray [data-act^="mate"]) .sanct-hint.flash,
   #sanctuary-hud:has(.sanct-inspector:not([hidden])) .sanct-hint.flash {
     display: none;
   }
@@ -8673,6 +8718,12 @@ summary:focus-visible {
     background: var(--m-hover) !important;
     color: var(--m-text) !important;
   }
+}
+
+/* P28c: a card's buttons and the possible mates are things to press, so they are not muted. */
+#sanctuary-hud .sanct-insp-btns .sanct-chip:not(:disabled),
+#sanctuary-hud .sanct-tray .sanct-chip[data-act^="mate"]:not(:disabled) {
+  color: var(--m-text) !important;
 }
 
 /* ---- Pills, chips and status: flat, muted colour ---- */

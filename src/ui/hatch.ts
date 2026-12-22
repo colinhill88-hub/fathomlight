@@ -497,7 +497,7 @@ export class HatchPanel {
     const html = `${head}
       <p class="status">${
         laying.length
-          ? `Laying: ${laying.join(', ')}. A pair lays about one egg every ${Math.round(BREED_SECONDS / 60)} minutes. Choose different patterns in Pair &amp; breed for a 12-minute cycle. Young swim to a tank that suits them by themselves.`
+          ? `Laying: ${laying.join(', ')}. A pair lays about one egg every ${Math.round(BREED_SECONDS / 60)} minutes. In the tank, Find a mate with a different pattern makes it 12. Young swim to a tank that suits them by themselves.`
           : 'No pairs laying. Two happy, grown creatures of one species in a tank make a breeding pair.'
       }</p>
       ${this.troughRow()}

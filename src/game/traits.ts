@@ -122,14 +122,14 @@ export function bredPatternHow(name?: string, short = false): string {
   const bonus = name === 'glowfin' ? ' With both wild glowfin patterns as parents, at least one in three consecutive eggs gets the third pattern.' : '';
   const who = name ? `Wild ${name}s` : 'Wild creatures';
   if (short) return `${who} only ever show two patterns${name ? '' : ' of a species'}. The third has to be bred.`;
-  return `${who} show only two of ${name ? 'their' : 'a species\''} three patterns; the third is bred-only. Pair two grown ${name ?? 'creature'}s${name ? '' : ' of a species'} with Pair & breed: about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and Mystery Rare Eggs at the Exchange can carry it too, once you have scanned or raised that species.${bonus}`;
+  return `${who} show only two of ${name ? 'their' : 'a species\''} three patterns; the third is bred-only. Pair two grown ${name ?? 'creature'}s${name ? '' : ' of a species'} (tap one in the tank, then Find a mate): about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and Mystery Rare Eggs at the Exchange can carry it too, once you have scanned or raised that species.${bonus}`;
 }
 
 /** Where a Choir-touched creature comes from, in words: bred eggs after first contact, certain by the ninth in a row. */
 export function choirHow(short = false): string {
   const certain = CHOIR_PITY_GUARANTEE + 1;
-  if (short) return `After first contact, eggs from Pair & breed can hatch Choir-touched, and one is certain by egg ${certain}.`;
-  return `After first contact, any egg from Pair & breed can hatch Choir-touched: about 1 in ${Math.round(1 / CHOIR_ODDS)} at first, rising with each egg that is not, and certain by egg ${certain} in a row. A Choir-touched parent makes it 1 in ${Math.round(1 / CHOIR_LINE[1])}. The egg counts; it does not need to hatch.`;
+  if (short) return `After first contact, eggs laid in your tank can hatch Choir-touched, and one is certain by egg ${certain}.`;
+  return `After first contact, any egg laid in your tank can hatch Choir-touched: about 1 in ${Math.round(1 / CHOIR_ODDS)} at first, rising with each egg that is not, and certain by egg ${certain} in a row. A Choir-touched parent makes it 1 in ${Math.round(1 / CHOIR_LINE[1])}. The egg counts; it does not need to hatch.`;
 }
 
 /** Chance an egg is radiant, by how many parents are. */

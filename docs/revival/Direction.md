@@ -52,7 +52,7 @@ Starter construction (P10c): the first dome, current turbine and Sanctuary tank 
 
 Creature tank retired; the Sanctuary tank is the only creature tank (P11c, Dec 16).
 
-Creature room retired (Dec 16, Colin): eggs are laid into the tank and hatch there, and Pair & breed needs no room. New players cannot unlock or build it; rooms in older saves keep working, so `PieceKind` `hatch`, its drawing and its panel stay.
+Creature room retired (Dec 16, Colin): eggs are laid into the tank and hatch there, and pairing needs no room. New players cannot unlock or build it; rooms in older saves keep working, so `PieceKind` `hatch`, its drawing and its panel stay.
 
 One water and one lighting system on both worlds (Dec 19, 2026, Colin): Europa uses Earth's distortion, shadows, light shafts, surface waves, splashes, wake, silt and drifting specks. Only its values differ: cold, dim water, daylight only through open water and thin ice, warm vents and glowing crystals. Add new water or light effects to the shared code, not to one planet.
 
@@ -73,6 +73,8 @@ The tank asks for a choice (Dec 21, 2026, Colin): it holds 12, and each species 
 First contact has the screen to itself (Dec 21, 2026, Colin): no HUD, the Choir centred, and on the last note the opening's bathtub in the Choir's colours. The bathtub returns only at moments like this.
 
 Creatures are company, not only supply (P28b, Dec 21, 2026, Colin): each hums its own pattern, quietly, at most four at once, in a scale that cannot sound the Choir's chord. One that trusts Kestrel can dive beside him. The lightless grotto is the glowfin's place, and the glowfin has to trust him first. Crawlers stay in the jar until they reach their own work.
+
+The tank has no modes for affection (P28c, Dec 21, 2026, Colin): a tap opens a creature’s card, a hold is a touch, and choosing a mate starts from the card and shows what the young might look like. New ways to care for a creature go on the creature, not in the toolbar. Resting creatures in the reserve stays the player’s own choice, even when the tank is full.
 
 A new game opens by the buoy with one goal on screen (Dec 21, 2026, Colin). The build site is found later, once the drone works. When several things are in reach, Collect takes a one-off find first, then what the current goal is short of, then the nearest.
 

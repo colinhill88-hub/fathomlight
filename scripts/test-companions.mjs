@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 
 export async function runCompanionChecks(server) {
-  const [hum, mates, state, { BaseLayout }, care, { CHOIR_NOTE_HZ }, terrain, { discoveryNotes }] = await Promise.all(
-    ['/src/game/hum.ts', '/src/game/companions.ts', '/src/game/state.ts', '/src/game/base.ts', '/src/game/creatures.ts', '/src/game/songs.ts', '/src/world/terrain.ts', '/src/game/discovery.ts'].map((p) => server.ssrLoadModule(p)),
+  const [hum, mates, state, { BaseLayout }, care, { CHOIR_NOTE_HZ }, terrain, { discoveryNotes }, court, traits] = await Promise.all(
+    ['/src/game/hum.ts', '/src/game/companions.ts', '/src/game/state.ts', '/src/game/base.ts', '/src/game/creatures.ts', '/src/game/songs.ts', '/src/world/terrain.ts', '/src/game/discovery.ts', '/src/game/mates.ts', '/src/game/traits.ts'].map((p) => server.ssrLoadModule(p)),
   );
 
   // Every pattern has a phrase of its own that fits one bar and never makes the Choir's chord.
@@ -68,6 +68,53 @@ export async function runCompanionChecks(server) {
   assert.ok(discoveryNotes(save).some((n) => n.startsWith('Lightless water')));
   save.tips.push('grottohum');
   assert.equal(discoveryNotes(save).filter((n) => n.startsWith('Lightless')).length, 1);
+
+  // Find a mate (P28c): who can court, what the young may look like, and the timer on both cards.
+  {
+    const s = state.freshSave(0, 0);
+    s.tankData[1] = { water: 1, plant: 'coral' };
+    const make = (sp, pattern, more = {}) => Object.assign(care.newCreature(s, sp, more.stage ?? 'grown', 1, { colour: pattern, pattern, gen: 1 }), { fed: 1, comfort: 1, bond: 0 }, more);
+    const [me, same, other, hungry, young] = [make('glowfin', 0), make('glowfin', 0), make('glowfin', 1), make('glowfin', 1, { fed: 0.3 }), make('glowfin', 1, { stage: 'young' })];
+    make('ray', 0);
+    // The book knows both wild patterns, so only the third is news.
+    s.book = Object.fromEntries([[0, 0], [1, 1]].map(([c, p]) => [`glowfin:${c}:${p}`, { n: 1 }]));
+    const list = court.matesFor(s, me);
+    assert.deepEqual(new Set(list.map((m) => m.c.id)), new Set([same.id, other.id, hungry.id, young.id]), 'Its own kind only');
+    assert.equal(list[0].c.id, other.id, 'The likeliest new pattern comes first');
+    assert.equal(list[0].minutes, 12);
+    assert.equal(list.find((m) => m.c.id === same.id).minutes, 18);
+    assert.ok(list.find((m) => m.c.id === hungry.id).wait && list.find((m) => m.c.id === young.id).wait);
+    for (const m of list.filter((x) => !x.wait)) {
+      assert.ok(Math.abs(m.young.reduce((n, y) => n + y.chance, 0) - 1) < 0.02, 'The pictures cover every likely pattern');
+      assert.deepEqual(m.young.filter((y) => y.fresh).map((y) => y.traits.pattern), [2]);
+    }
+    // The preview gives the egg's own odds, bad-luck protection included.
+    const power = care.eggPower(s, me, other);
+    let third = 0;
+    for (let i = 0; i < 20000; i++) if (traits.inherit(me.traits, other.traits, Math.random, power, care.eggOpts(s, me, other)).pattern === 2) third++;
+    assert.ok(Math.abs(third / 20000 - list[0].young.find((y) => y.traits.pattern === 2).chance) < 0.02);
+    s.glowfinMisses = 2;
+    assert.deepEqual(court.likelyYoung(s, me, other).map((y) => [y.traits.pattern, y.chance]), [[2, 1]]);
+    // Choosing: both cards count down, a third creature's does not, and unhappiness pauses it.
+    assert.equal(court.courtship(s, layout, me), null);
+    assert.equal(care.breedPairInTank(s, 1, me.id, other.id).minutes, 12);
+    assert.match(court.courtship(s, layout, me).text, /12 min · third pattern next/);
+    assert.ok(court.courtship(s, layout, other).ok);
+    assert.equal(court.courtship(s, layout, same), null);
+    assert.equal(court.matesFor(s, me).find((m) => m.mine).c.id, other.id);
+    other.comfort = 0;
+    assert.equal(court.courtship(s, layout, me).ok, false);
+    assert.equal(court.matesFor(s, me).find((m) => m.c.id === other.id).unsettled, true);
+    other.comfort = 1;
+    // Changing partner keeps the timer. Stopping clears it.
+    s.tankData[1].breed.glowfin = 0.5;
+    care.breedPairInTank(s, 1, me.id, same.id);
+    assert.equal(s.tankData[1].breed.glowfin, 0.5);
+    assert.equal(court.stopCourting(s, me), true);
+    assert.equal(court.stopCourting(s, me), false);
+    assert.equal(court.courtship(s, layout, me), null);
+    assert.equal(s.tankData[1].breed.glowfin, undefined);
+  }
 
   // A full tank holds an egg back, says so once, harms nobody, and lays it as soon as there is room.
   {
