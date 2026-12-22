@@ -3804,8 +3804,10 @@ async function boot(): Promise<void> {
       cueEl.classList.toggle('list', !!cue?.title);
       cueEl.dataset.state = cue?.state ?? '';
     }
-    // The title screen, pause menu, and claymation intro hold the world still.
-    if (menus.paused || introHoldingWorld || fieldKit.open || exchangePanel.open || voyage.active) {
+    // The title screen, pause menu, and claymation intro hold the world still. So does a found recording in Earth's
+    // open water: Kestrel can't move while it is up, so his air must not run either (rooms and Europa hold their own).
+    const readingOutside = hud.reading && !onEuropa && !interior.active && blackout === 0;
+    if (menus.paused || introHoldingWorld || fieldKit.open || exchangePanel.open || voyage.active || readingOutside) {
       // P13k: sorting the bag underwater is not free: air drains at a quarter of the usual rate while the kit is open.
       // (The kit already holds the world still; this changes only the air.)
       if (fieldKit.open && !menus.paused && !introHoldingWorld && !exchangePanel.open && !voyage.active && !interior.active && !save.sub?.aboard && blackout === 0 && !diver.surfaced) {

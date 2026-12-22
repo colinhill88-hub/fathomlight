@@ -1791,7 +1791,7 @@ export class BuildMode {
           return `<span class="cost ${have[k] >= need ? '' : 'short'}">${MATERIAL_ICONS[k]}${have[k]}/${need}</span>`;
         })
         .join('');
-      const recon = price.recon ? `<small class="recon" title="${RECON_NOTE}">Kestrel parts · was ${costKg(def.cost)} kg</small>` : '';
+      const recon = price.recon ? `<small class="recon" title="${RECON_NOTE}">Was ${costKg(def.cost)} kg</small>` : '';
       const html = `${PIECE_ICONS[kind]}<div><b>${def.name}</b><div class="costs">${cost}<span class="time">${def.buildTime} s</span></div>${recon}</div>`;
       if (card.innerHTML !== html) card.innerHTML = html;
       card.classList.toggle('short', !afford);
