@@ -23,7 +23,8 @@ export interface MenuDeps {
   unreadable?: boolean;
   persist(): void;
   resetProgress(): void;
-  openSettings(): void;
+  /** `closed` is called when the player closes it again. */
+  openSettings(closed: () => void): void;
   openLog(): void;
   buildId: string;
   /** Called when the world should stop or start. */
@@ -69,6 +70,8 @@ export class Menus {
   private code: HTMLDivElement | null = null;
   private padPrev = false;
   private wasPaused = false;
+  /** The title or pause menu waiting behind Settings: the world stays stopped, and closing Settings returns to it. */
+  private behind: HTMLElement | null = null;
   /** The player began again after a save that would not open. */
   private startedOver = false;
   /** Was a game panel open last frame? (Escape that just closed one shouldn't also pause.) */
@@ -108,7 +111,7 @@ export class Menus {
   update(): void {
     const pad = (navigator.getGamepads?.() ?? []).find((q) => !!q);
     const start = !!pad?.buttons[9]?.pressed;
-    if (start && !this.padPrev) {
+    if (start && !this.padPrev && !this.behind) {
       if (this.title && this.deps.unreadable && !this.startedOver) {
         /* the player has to choose what to do with the save first */
       } else if (this.title) this.begin();
@@ -180,8 +183,7 @@ export class Menus {
         }, 4000);
       } else if (act === 'move') this.openCode();
       else if (act === 'settings') {
-        this.hideTitle();
-        this.deps.openSettings();
+        this.settingsOver(t);
       }
     });
     document.body.appendChild(t);
@@ -246,6 +248,16 @@ export class Menus {
     return true;
   }
 
+  private settingsOver(menu: HTMLElement): void {
+    this.behind = menu;
+    document.body.classList.add('settings-over');
+    this.deps.openSettings(() => {
+      this.behind = null;
+      document.body.classList.remove('settings-over');
+      menu.querySelector<HTMLElement>('[data-t="settings"], [data-p="settings"]')?.focus({ preventScroll: true });
+    });
+  }
+
   hideTitle(): void {
     this.title?.remove();
     this.title = null;
@@ -279,8 +291,7 @@ export class Menus {
       const act = b?.dataset.p;
       if (act === 'resume') this.closePause();
       else if (act === 'settings') {
-        this.closePause();
-        this.deps.openSettings();
+        this.settingsOver(p);
       } else if (act === 'log') {
         this.closePause();
         this.deps.openLog();

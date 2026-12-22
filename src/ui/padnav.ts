@@ -15,6 +15,7 @@
 
 /** Panels, most on top first. The first one on screen gets the pad. */
 const ROOTS = [
+  '#settings-panel', // opens over the title and pause menus, which stay behind it
   '#title-screen',
   '#save-code',
   '#pause-menu',
@@ -23,7 +24,6 @@ const ROOTS = [
   '#field-kit',
   '#contact',
   '#zone-map',
-  '#settings-panel',
   '#log-panel',
   '#rates-panel',
   '#station-panel',

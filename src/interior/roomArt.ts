@@ -1,3 +1,4 @@
+import { stillContext } from '../art/stillCanvas';
 import { ImageSource, Texture } from 'pixi.js';
 import domeDetails from '../art/rooms/dome-details.webp?url&no-inline';
 import specimens from '../art/rooms/lab-samples.webp?url&no-inline';
@@ -146,7 +147,7 @@ async function decode(url: string, scale: number): Promise<HTMLImageElement | HT
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(img.naturalWidth * scale);
   canvas.height = Math.round(img.naturalHeight * scale);
-  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  stillContext(canvas)!.drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
 

@@ -2,11 +2,13 @@
  * Graphics presets (DESIGN.md, Platform and tech).
  *
  * A preset is just a bundle of numbers that the scene reads. Every effect is
- * on in both presets; Ultra turns the dials up and adds a few extras that the
- * phone does not need (see PROGRESS.md for the full table).
+ * on in High and Ultra; Ultra turns the dials up and adds a few extras that the
+ * phone does not need (see PROGRESS.md for the full table). Low is for old laptops:
+ * the phone's smaller art, fewer pixels and none of the costly effects. The rules,
+ * creatures, rewards and saves are the same in all three.
  */
 
-export type PresetId = 'high' | 'ultra';
+export type PresetId = 'low' | 'high' | 'ultra';
 export type PresetChoice = PresetId | 'auto';
 
 export interface Preset {
@@ -16,6 +18,8 @@ export interface Preset {
   maxFps: number;
   /** Most pixels per CSS pixel we will render (iPhone screens are 3x). */
   maxPixelRatio: number;
+  /** Fewest pixels per CSS pixel. Below 1 the sea is drawn smaller than the window and stretched (the lettering stays sharp). */
+  minPixelRatio: number;
   /** Upper bound on the drawing surface, so Ultra stops at 4K. */
   maxBackbufferPixels: number;
   /** Drifting specks of "marine snow" per 1000x1000 CSS pixels of screen. */
@@ -59,6 +63,8 @@ export interface Preset {
    * but the world's own edges (rock ridges, emissive shapes) do on a screen that is not very dense. Ultra only.
    */
   hdrMsaa: boolean;
+  /** Antialias the picture everything solid is drawn into. */
+  litMsaa: boolean;
   // ---- Graphics session G2: light with form and shadow. Each has a Settings toggle (FxToggles). ----
   /** How many lights cast shadows (the diver's lamp, the sub's lights), and how many steps each shadow march takes. */
   lightShadows: number;
@@ -154,6 +160,54 @@ export function saveFx(fx: FxToggles): void {
 const FOUR_K = 3840 * 2160;
 
 export const PRESETS: Record<PresetId, Preset> = {
+  low: {
+    id: 'low',
+    label: 'Low',
+    maxFps: 60,
+    maxPixelRatio: 1,
+    minPixelRatio: 0.5,
+    // About 1330 x 750.
+    maxBackbufferPixels: 1_000_000,
+    particleDensity: 110,
+    parallaxLayers: 3,
+    softShadows: false,
+    maxLights: 10,
+    chromaticCaustics: false,
+    glowResolution: 0.25,
+    glowQuality: 1,
+    detail: 1,
+    hdr: false,
+    toneMap: 0,
+    grade: 1,
+    bloom: 0,
+    bloomLevels: 1,
+    bloomScale: 0.25,
+    bloomThreshold: 1.0,
+    bloomGlowFeed: 0,
+    vignette: 1,
+    grain: 0,
+    skipHiddenCaustics: true,
+    hdrMsaa: false,
+    litMsaa: false,
+    lightShadows: 0,
+    shadowSteps: 0,
+    relief: 0,
+    reliefWide: false,
+    contactShadows: 4,
+    contactStrength: 0.4,
+    zoneAlpha: 0.8,
+    godRays: 0,
+    godRaySteps: 0,
+    snowLight: 0.9,
+    bokeh: 0,
+    dof: 0,
+    shimmer: 0.6,
+    grime: 0,
+    sheen: 0,
+    glassStreak: 0.7,
+    eyeShine: 1,
+    supersample: 1,
+  },
   high: {
     id: 'high',
     label: 'High',
@@ -161,6 +215,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     // 2x is still sharp on a Retina phone and leaves headroom for the heavy
     // effects coming in milestone 1. Revisit once those exist.
     maxPixelRatio: 2,
+    minPixelRatio: 1,
     maxBackbufferPixels: FOUR_K,
     particleDensity: 220,
     parallaxLayers: 3,
@@ -183,6 +238,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     grain: 0.6,
     skipHiddenCaustics: true,
     hdrMsaa: false,
+    litMsaa: true,
     // G2: the phone gets the lamp only, short marches, plain relief and few contact shadows.
     lightShadows: 1,
     shadowSteps: 10,
@@ -210,6 +266,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     label: 'Ultra',
     maxFps: 120,
     maxPixelRatio: 4,
+    minPixelRatio: 1,
     maxBackbufferPixels: FOUR_K,
     particleDensity: 600,
     parallaxLayers: 5,
@@ -231,6 +288,7 @@ export const PRESETS: Record<PresetId, Preset> = {
     grain: 1,
     skipHiddenCaustics: true,
     hdrMsaa: true,
+    litMsaa: true,
     lightShadows: 3,
     shadowSteps: 22,
     relief: 0.8,
@@ -254,23 +312,43 @@ export const PRESETS: Record<PresetId, Preset> = {
 
 const STORAGE_KEY = 'fathomlight.graphicsPreset';
 
-/**
- * Auto-detect: anything with a touch screen as its main pointer (iPhone,
- * iPad) gets High; a computer with a mouse gets Ultra.
- */
-export function detectPreset(): PresetId {
+/** A phone or tablet: a touch screen is its main pointer. */
+function touchDevice(): boolean {
   const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
   const iOS =
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  return coarse || iOS ? 'high' : 'ultra';
+  return coarse || iOS;
+}
+
+/**
+ * Auto-detect: phones and tablets get High. A computer gets Ultra, or Low when
+ * the browser says it has 4 GB of memory or less (Chrome and Edge do).
+ */
+export function detectPreset(): PresetId {
+  if (touchDevice()) return 'high';
+  const memory = (navigator as { deviceMemory?: number }).deviceMemory;
+  return memory && memory <= 4 ? 'low' : 'ultra';
 }
 
 // Compare both paths on one device without changing saved settings.
 const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const mobile = params.get('mobile');
-export const mobileProfile = mobile === '1' ||
-  (mobile !== '0' && typeof window !== 'undefined' && detectPreset() === 'high');
+/** Played by touch: what the hints say and how long they stay. */
+export const touchProfile = mobile === '1' || (mobile !== '0' && typeof window !== 'undefined' && touchDevice());
+
+// A link with ?graphics=low (or high, ultra, auto) sets the choice once, for sending to someone.
+const asked = params.get('graphics');
+if (asked && isChoice(asked)) {
+  saveChoice(asked);
+  params.delete('graphics');
+  const rest = params.toString();
+  history.replaceState(history.state, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
+}
+/** Low is running. It picks which art is loaded, so changing to or from it restarts the game. */
+export const lowProfile = typeof window !== 'undefined' && resolveChoice(loadChoice()).id === 'low';
+/** The smaller art and simpler scenery: phones, and Low on a computer. */
+export const mobileProfile = touchProfile || (lowProfile && mobile !== '0');
 
 export function sceneryEnabled(layer?: 'terrain3d' | 'base3d'): boolean {
   const all = params.get('scenery3d');
@@ -283,10 +361,14 @@ export function sceneryEnabled(layer?: 'terrain3d' | 'base3d'): boolean {
   return !mobileProfile || ['on', '1'].includes(specific ?? all ?? '');
 }
 
+function isChoice(v: string | null): v is PresetChoice {
+  return v === 'low' || v === 'high' || v === 'ultra' || v === 'auto';
+}
+
 export function loadChoice(): PresetChoice {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
-    if (v === 'high' || v === 'ultra' || v === 'auto') return v;
+    if (isChoice(v)) return v;
   } catch {
     /* private browsing can block storage; fall back to auto */
   }
@@ -321,5 +403,5 @@ export function pixelRatioFor(preset: Preset, cssW: number, cssH: number): numbe
   let r = Math.min(window.devicePixelRatio || 1, mobileProfile ? 1.5 : preset.maxPixelRatio) * renderBoost.v * renderScale.v;
   const pixels = cssW * cssH * r * r;
   if (pixels > preset.maxBackbufferPixels) r *= Math.sqrt(preset.maxBackbufferPixels / pixels);
-  return Math.max(1, r);
+  return Math.max(preset.minPixelRatio, r);
 }

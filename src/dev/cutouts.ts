@@ -5,6 +5,7 @@
  * module in Chrome and writes what the game loads to `src/art/cut/`, already cut out, cropped and at
  * the size it is drawn. Run it again after adding or changing a painting. Nothing here ships.
  */
+import { stillContext } from '../art/stillCanvas';
 import { cutOutWhite, loadImage } from '../art/creatureArt';
 
 const masters = import.meta.glob<string>(
@@ -87,7 +88,7 @@ function tileStrip(img: HTMLImageElement, key: string, maxDim: number): HTMLCanv
   const tmp = document.createElement('canvas');
   tmp.width = tw;
   tmp.height = th;
-  const ctx = tmp.getContext('2d')!;
+  const ctx = stillContext(tmp)!;
   ctx.drawImage(img, 0, 0, tw, th);
   let y0 = 0;
   let y1 = th - 1;
@@ -109,7 +110,7 @@ function tileStrip(img: HTMLImageElement, key: string, maxDim: number): HTMLCanv
   const out = document.createElement('canvas');
   out.width = tw;
   out.height = ch;
-  out.getContext('2d')!.drawImage(tmp, 0, y0, tw, ch, 0, 0, tw, ch);
+  stillContext(out)!.drawImage(tmp, 0, y0, tw, ch, 0, 0, tw, ch);
   return out;
 }
 
@@ -137,7 +138,7 @@ export async function make(id: string, quality: number): Promise<Cut> {
     const c = document.createElement('canvas');
     c.width = img.naturalWidth;
     c.height = img.naturalHeight;
-    const ctx = c.getContext('2d')!;
+    const ctx = stillContext(c)!;
     ctx.drawImage(img, 0, 0);
     if (WHITE_LEFT.has(id)) clearWhite(ctx, c.width, c.height);
     return encode(id, c, quality);

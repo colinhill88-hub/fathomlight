@@ -1,3 +1,4 @@
+import { stillContext } from '../art/stillCanvas';
 import { BlurFilter, Container, FillGradient, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EuropaArt, EuropaArtKey } from '../art/europaArt';
 import { BELL_AT, EUROPA_CREATURES, EUROPA_SPOTS, GLYPHS, isPresent, KIN_GATES, kinLight, kinRestored, type EuropaSpecies, YOUNG_SPOTS, youngPresent, type TankSpecies, type EuropaModuleId, type BasePiece, BASE_CELL, BASE_KINDS, cellOwner, cellXY, fittingSpot, hullRect, pieceRect, windowRect, SONG_CRYSTAL_X } from '../game/europa';
@@ -407,7 +408,7 @@ function fadeFoot(tex: Texture): Texture {
   const c = document.createElement('canvas');
   c.width = tex.width;
   c.height = tex.height;
-  const ctx = c.getContext('2d');
+  const ctx = stillContext(c);
   if (!ctx) return tex;
   try {
     ctx.drawImage(tex.source.resource as CanvasImageSource, 0, 0, c.width, c.height);

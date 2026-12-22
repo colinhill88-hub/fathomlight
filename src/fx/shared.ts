@@ -29,6 +29,44 @@ float noise(vec2 p) {
              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+// Sunlight focused by the waves overhead (Dec 22, 2026). A wave bends the light passing through it in
+// proportion to its slope, so where the surface curves the rays crowd together and draw bright lines.
+// For a spot on the seabed: step back to where its light came through the surface, then ask how much the
+// waves squeezed the light there (the determinant; near zero, rays cross). Red, green and blue focus at
+// slightly different depths, so split gives the rainbow edge for next to nothing.
+// The same six waves make both functions: their slopes, then how sharply they curve.
+vec2 causticSlope(vec2 q, float t) {
+  return
+    vec2(0.405, 0.136) * cos(dot(q, vec2(0.92, 0.31)) + t * 0.83)
+    + vec2(-0.169, 0.374) * cos(dot(q, vec2(-0.47, 1.04)) + t * 0.97)
+    + vec2(0.254, -0.181) * cos(dot(q, vec2(1.21, -0.86)) + t * -1.12)
+    + vec2(0.099, 0.267) * cos(dot(q, vec2(0.58, 1.57)) + t * -1.21)
+    + vec2(-0.212, -0.057) * cos(dot(q, vec2(-1.93, -0.52)) + t * 1.37)
+    + vec2(0.095, 0.139) * cos(dot(q, vec2(1.36, 1.98)) + t * 1.58);
+}
+
+vec3 causticBend(vec2 q, float t) {
+  return
+    vec3(0.372, 0.042, 0.125) * sin(dot(q, vec2(0.92, 0.31)) + t * 0.83)
+    + vec3(0.080, 0.389, -0.176) * sin(dot(q, vec2(-0.47, 1.04)) + t * 0.97)
+    + vec3(0.307, 0.155, -0.219) * sin(dot(q, vec2(1.21, -0.86)) + t * -1.12)
+    + vec3(0.057, 0.419, 0.155) * sin(dot(q, vec2(0.58, 1.57)) + t * -1.21)
+    + vec3(0.410, 0.030, 0.110) * sin(dot(q, vec2(-1.93, -0.52)) + t * 1.37)
+    + vec3(0.129, 0.274, 0.188) * sin(dot(q, vec2(1.36, 1.98)) + t * 1.58);
+}
+
+vec3 caustics(vec2 wp, float t, float split) {
+  vec2 p = wp / 15.0;
+  // A slow drift, so the pattern never settles into a repeat.
+  p += vec2(sin(p.y * 0.19 - t * 0.17) + 0.6 * sin(p.x * 0.11 + t * 0.13), cos(p.x * 0.16 + t * 0.15)) * 0.9;
+  vec2 q = p - causticSlope(p, t) * 1.15;
+  q = p - causticSlope(q, t) * 1.15;
+  vec3 m = -causticBend(q, t);
+  vec3 focus = 1.15 * vec3(1.0 - split, 1.0, 1.0 + split);
+  vec3 squeeze = (1.0 + focus * m.x) * (1.0 + focus * m.y) - focus * focus * m.z * m.z;
+  return clamp(0.26 / (abs(squeeze) + 0.15) - 0.19, 0.0, 1.5);
+}
+
 // Milestone 5: below about 11 m light fades more slowly, so the floor of the
 // 22 m Kestrel basin (where the factory goes) stays readable instead of black.
 float depthLook(float d) {

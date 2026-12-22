@@ -1,3 +1,4 @@
+import { stillContext } from './stillCanvas';
 import { Assets, Texture } from 'pixi.js';
 
 /** Load a bundled image and check the pixel grid expected by its consumers. */
@@ -23,7 +24,7 @@ function feather(image: HTMLImageElement, w: number, h: number, sideFrac: number
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = stillContext(canvas)!;
   ctx.drawImage(image, 0, 0, w, h);
   ctx.globalCompositeOperation = 'destination-in';
 

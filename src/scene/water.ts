@@ -63,10 +63,9 @@ void main() {
   float x = (wp.x * 0.8 + d * 0.42 + surfWave * 3.8) / 560.0;
   if (uLivingWater > 0.5) x += 0.09 * sin(wp.x * 0.002 + uTime * 0.22) + 0.12 * sin(d * 0.006 - uTime * 0.47);
   float shafts = 0.0;
-  shafts += pow(0.5 + 0.5 * sin(x * 5.0 + uTime * 0.15), 6.0) * 0.55;
-  shafts += pow(0.5 + 0.5 * sin(x * 8.3 - uTime * 0.11 + 1.7), 8.0) * 0.40;
-  shafts += pow(0.5 + 0.5 * sin(x * 13.1 + uTime * 0.07 + 4.1), 10.0) * 0.25;
-  shafts *= 0.6 + 0.4 * noise(vec2(x * 3.0, uTime * 0.2));
+  // Noise, not sines: beams of uneven width at uneven distances, forming and fading in place.
+  shafts += smoothstep(0.50, 0.98, noise(vec2(x * 1.9, uTime * 0.09))) * 0.70;
+  shafts += smoothstep(0.52, 0.98, noise(vec2(x * 4.7 + 31.0, uTime * 0.13))) * 0.45;
   shafts *= exp(-max(d, 0.0) / 450.0) * vis;
   vec3 shaftTint = mix(vec3(0.42, 0.62, 0.82), vec3(0.75, 0.92, 0.88), dayAmt);
   shaftTint = mix(shaftTint, vec3(1.0, 0.72, 0.46), duskAmt * 0.82);
@@ -79,10 +78,7 @@ void main() {
 
   // G3: dancing subsurface caustic net + subtle drifting liquid current ribbons through the open water.
   if (uShimmer > 0.0 && d < 520.0) {
-    vec2 q = wp * 0.019;
-    float n1 = abs(sin(q.x * 1.7 + sin(q.y * 1.3 + uTime * 0.65) * 1.45 + uTime * 0.55));
-    float n2 = abs(sin(q.y * 2.1 + sin(q.x * 1.1 - uTime * 0.48) * 1.65 - uTime * 0.42));
-    float net = pow(1.0 - min(n1, n2), 6.5);
+    float net = caustics(wp * vec2(0.62, 0.5), uTime * 0.7, 0.0).g;
     col += shaftTint * net * uShimmer * exp(-max(d, 0.0) / 220.0) * vis * smoothstep(6.0, 52.0, d) * (0.4 + 0.6 * noise(wp * 0.008 + uTime * 0.06)) * 0.135;
   }
   // Barely-there flowing liquid current silk so the open water itself reads as dense, moving fluid.
@@ -90,8 +86,14 @@ void main() {
   float currSilk = smoothstep(0.56, 0.86, curr) * exp(-max(d, 0.0) / 980.0) * vis * 0.042;
   col += shaftTint * currSilk;
 
+  // Underwater murk stays strictly below the waterline so it never mottles or distorts the sky!
+  float murk = noise(vec2(wp.x / 280.0 + uTime * 0.02, wp.y / 280.0 - uTime * 0.01));
+  col *= 0.93 + 0.1 * murk;
+
+  // Everything from here on is the sky and the surface. Deeper than any wave trough reaches, none of it shows.
+  if (d < 110.0) {
   // The crisp horizon separating ocean water (below wave) from pure steady open sky (above wave).
-  float wave = d > 65.0 ? 0.0 : waterline(wp.x, uTime);
+  float wave = waterline(wp.x, uTime);
   float surfaceDistance = d - wave;
   float edge = mix(1.2, max(0.25, 0.85 * uView.y / uResolution.y), uFidelity);
   float above = 1.0 - smoothstep(-edge, edge, surfaceDistance);
@@ -191,10 +193,6 @@ void main() {
   // Soft coastal rain-mist veil hovering just over the waves during a squall.
   sky = mix(sky, stormHor, rainAmt * (1.0 - smoothstep(0.0, 0.35, skyH)) * 0.32);
 
-  // Underwater murk stays strictly below the waterline so it never mottles or distorts the sky!
-  float murk = noise(vec2(wp.x / 280.0 + uTime * 0.02, wp.y / 280.0 - uTime * 0.01));
-  col *= 0.93 + 0.1 * murk;
-
   // Clean separation: pure sky above the wave crest, rippling ocean below.
   col = mix(col, sky, above);
 
@@ -269,6 +267,7 @@ void main() {
   col += mix(vec3(0.94, 0.98, 0.97), reflCol, 0.62 - whitecap * 0.42)
     * crestLine
     * (0.36 + 0.48 * glitter * (sunVis + moonVis * 0.55) + whitecap * 0.46);
+  }
 
   // Tiny per-pixel noise hides colour banding on smooth gradients.
   col += (hash(vUV * uResolution + fract(uTime)) - 0.5) / 255.0;

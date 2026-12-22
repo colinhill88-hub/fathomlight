@@ -72,9 +72,10 @@ void main() {
   float a = atan(rel.x, rel.y);
   // Parallax: the beams lie deep, so they slide by slower than the world.
   float ph = a * 18.0 + cx * 0.0008;
-  float b = pow(0.5 + 0.5 * sin(ph + uTime * 0.11), 8.0) * 0.6
-    + pow(0.5 + 0.5 * sin(ph * 1.73 - uTime * 0.08 + 2.1), 12.0) * 0.5
-    + pow(0.5 + 0.5 * sin(ph * 2.9 + uTime * 0.05 + 4.0), 16.0) * 0.35;
+  // Beams of uneven width at uneven distances (noise, not sines, which repeated like a fence).
+  float b = smoothstep(0.50, 1.0, noise(vec2(ph * 0.42, uTime * 0.05))) * 0.75
+    + smoothstep(0.55, 1.0, noise(vec2(ph * 1.15 + 17.0, uTime * 0.07))) * 0.6
+    + smoothstep(0.60, 1.0, noise(vec2(ph * 2.9 + 53.0, uTime * 0.10))) * 0.4;
   // Broken up along their length, and flickering with the waves overhead.
   float along = rel.y;
   b *= 0.3 + 0.7 * noise(vec2(ph * 1.3, along * 0.0035 - uTime * 0.07));

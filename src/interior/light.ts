@@ -1,3 +1,4 @@
+import { stillContext } from '../art/stillCanvas';
 import { Geometry, Mesh, Shader, Texture } from 'pixi.js';
 import { RT_VERTEX, GLSL_DETAIL } from '../fx/shared';
 import type { Light } from '../fx/lighting';
@@ -161,7 +162,7 @@ export class InteriorLighting {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
-    const ctx = c.getContext('2d')!;
+    const ctx = stillContext(c)!;
     const img = ctx.createImageData(w, h);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {

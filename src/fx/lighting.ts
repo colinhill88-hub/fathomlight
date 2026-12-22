@@ -67,44 +67,6 @@ bool inDryPocket(vec2 wp) {
   return false;
 }
 
-vec2 hash2(vec2 p) {
-  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-  return fract(sin(p) * 43758.5453);
-}
-
-// Distance from the nearest cell edge in moving cellular noise. Thin bright
-// lines where it is small make the caustic net.
-float cellEdge(vec2 p, float t) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  float f1 = 8.0;
-  float f2 = 8.0;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      vec2 g = vec2(float(x), float(y));
-      vec2 o = hash2(i + g);
-      o = 0.5 + 0.42 * sin(t + 6.2831 * o);
-      float d = length(g + o - f);
-      if (d < f1) { f2 = f1; f1 = d; }
-      else if (d < f2) { f2 = d; }
-    }
-  }
-  return f2 - f1;
-}
-
-float caustics(vec2 wp, float t) {
-  vec2 p = wp / 72.0;
-  if (uLivingWater > 0.5) {
-    p += vec2(sin(p.y * 0.42 + p.x * 0.26 - t * 0.58) * 0.49, cos(p.x * 0.53 + t * 0.41) * 0.31)
-      + uWaterFlow * (sin(t * 0.29) / 105.0);
-    t += sin(p.x * 0.38 - p.y * 0.29 + t * 0.29) * 0.73;
-  }
-  p += vec2(sin(p.y * 0.7 + t * 0.4), cos(p.x * 0.6 + t * 0.3)) * 0.35;
-  float a = 1.0 - smoothstep(0.0, 0.16, cellEdge(p, t * 0.9));
-  float b = 1.0 - smoothstep(0.0, 0.2, cellEdge(p * 1.37 + 3.7, t * 1.15));
-  return a * 0.55 + b * 0.35 + a * b * 0.7;
-}
-
 // How much of a light reaches a point: march from the point towards the light through the baked
 // occupancy (the mask's green channel). Thick rock or steel in between blocks it; a thin skin of
 // rock only dims it, so lit rock surfaces still glow a little at their edge.
@@ -217,14 +179,16 @@ void main() {
   // G4: material. Greyish, bright pixels read as hardware (chrome, brass, hull plates); rock and water are colourful.
   float mx = 0.0;
   float hard = 0.0;
+  vec4 here = vec4(0.0); // the baked map: daylight in red, solid ground in green
   if (c.a > 0.003) {
+    here = texture(uMask, clamp((wp - uOrigin) / uWorld, 0.0, 1.0));
     vec3 sc = c.rgb / max(c.a, 0.01);
     mx = max(sc.r, max(sc.g, sc.b));
     float sat = (mx - min(sc.r, min(sc.g, sc.b))) / max(mx, 0.01);
     hard = smoothstep(0.6, 0.15, sat) * smoothstep(0.08, 0.3, mx);
     // Painterly grime and grain anchored to the world, so it never swims with the camera.
     if (uMat.x > 0.0) {
-      float n = noise(wp * 0.045) * 0.6 + noise(wp * 0.19) * 0.3 + noise(vec2(wp.x * 0.21, wp.y * 0.013)) * 0.5;
+      float n = noise(wp * 0.045) * 0.6 + noise(wp * 0.19) * 0.3 + noise(vec2(wp.x * 0.21, wp.y * 0.013)) * 0.5 * (1.0 - here.g); // rust runs down steel, not sand
       float fine = hash(floor(wp * 0.8)) - 0.5;
       c.rgb *= 1.0 - uMat.x * (0.03 + 0.3 * hard) * n + fine * uMat.x * (0.01 + 0.07 * hard);
     }
@@ -268,7 +232,7 @@ void main() {
 
   vec3 outRgb = vec3(0.0);
   if (c.a > 0.003) {
-    float vis = texture(uMask, clamp((wp - uOrigin) / uWorld, 0.0, 1.0)).r;
+    float vis = here.r;
     vec3 sunCol = ${eu ? 'euSun' : 'absorb'}(d);
     float shade = 1.0;
     for (int k = 0; k < ${MAX_CONTACTS}; k++) {
@@ -289,17 +253,11 @@ void main() {
     // Caustics, strongest in the shallows.
     float cK = uFlags.z * vis * shade * exp(-max(d, 0.0) / 430.0) * (1.0 - air);
     vec3 caus = vec3(0.0);
-    // G1: the caustic net is the most expensive part of this shader (a hundred or so
-    // transcendental operations per pixel). Where it would add less than about one level
+    // G1: where the caustic net would add less than about one level
     // of 255 (deep water, caves, shade, anywhere the sun cannot reach) it is skipped.
     // uFlags.w turns the skip off, so it can be compared.
     if (uFlags.w < 0.5 || cK * max(sunCol.r, max(sunCol.g, sunCol.b)) > 0.0025) {
-      if (uFlags.x > 0.5) {
-        // Subtle chromatic prism dispersion on sunlit caustic filaments.
-        caus = vec3(caustics(wp + vec2(2.6, 0.9), uTime), caustics(wp, uTime), caustics(wp - vec2(2.6, 0.9), uTime));
-      } else {
-        caus = vec3(caustics(wp, uTime));
-      }
+      caus = caustics(wp + uWaterFlow * sin(uTime * 0.29) * 0.7, uTime, uFlags.x > 0.5 ? 0.05 : 0.0);
       // Caustics lie on surfaces that face up, not on walls and undersides.
       caus *= cK * 1.26 * sunCol * mix(1.0, smoothstep(-0.15, 0.45, -nrm.y), uShadowCfg.z);
     }
@@ -505,7 +463,8 @@ export class Lighting {
     u.uDetail[2] = opts.fidelity ? 1 : 0;
     u.uFlags[0] = opts.chromatic ? 1 : 0;
     u.uFlags[1] = 1.1; // distortion, in CSS pixels
-    u.uFlags[2] = 0.75; // caustic strength
+    // Caustic strength. Relief keeps them off anything that doesn't face up, so the more relief, the more is needed.
+    u.uFlags[2] = 0.5 / (1 - 0.6 * opts.relief);
     u.uFlags[3] = opts.skipHiddenCaustics ? 1 : 0;
     u.uMat[0] = opts.grime;
     u.uMat[1] = opts.sheen;

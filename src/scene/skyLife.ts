@@ -1,3 +1,4 @@
+import { stillContext } from '../art/stillCanvas';
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { Creature3D } from '../actors/creature3d';
@@ -37,7 +38,7 @@ function makeSunTextures(): { disc: Texture; rays: Texture } {
   // 1. Painterly Sun disc with warm limb darkening & subtle surface brushwork.
   const c1 = document.createElement('canvas');
   c1.width = c1.height = S;
-  const g1 = c1.getContext('2d')!;
+  const g1 = stillContext(c1)!;
   const aura = g1.createRadialGradient(cx, cy, 24, cx, cy, 122);
   aura.addColorStop(0, 'rgba(255, 252, 232, 0.96)');
   aura.addColorStop(0.28, 'rgba(255, 236, 178, 0.72)');
@@ -75,7 +76,7 @@ function makeSunTextures(): { disc: Texture; rays: Texture } {
   // 2. Soft rotating painterly solar corona rays.
   const c2 = document.createElement('canvas');
   c2.width = c2.height = S;
-  const g2 = c2.getContext('2d')!;
+  const g2 = stillContext(c2)!;
   g2.translate(cx, cy);
   const rayCount = 14;
   for (let i = 0; i < rayCount; i++) {
@@ -108,7 +109,7 @@ function makeMoonTexture(): Texture {
   const cy = S / 2;
   const c = document.createElement('canvas');
   c.width = c.height = S;
-  const g = c.getContext('2d')!;
+  const g = stillContext(c)!;
 
   // Cool silver-blue atmospheric aura.
   const halo = g.createRadialGradient(cx, cy, 24, cx, cy, 118);
@@ -185,7 +186,7 @@ function makeUfoTexture(): Texture {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
-  const g = c.getContext('2d')!;
+  const g = stillContext(c)!;
 
   // Soft ethereal greenish-ivory underside glow.
   const glow = g.createRadialGradient(cx, cy + 8, 6, cx, cy + 12, 54);

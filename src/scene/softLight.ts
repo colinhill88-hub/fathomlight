@@ -1,10 +1,11 @@
+import { stillContext } from '../art/stillCanvas';
 import { Texture } from 'pixi.js';
 
 export function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  draw(canvas.getContext('2d')!);
+  draw(stillContext(canvas)!);
   return Texture.from(canvas);
 }
 

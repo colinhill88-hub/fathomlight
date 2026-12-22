@@ -13,7 +13,7 @@ import { ControlHelper, type HelperMode, type HelperPref } from './ui/controlHel
 import { perf, PerfOverlay } from './dev/perf';
 import { PostStack, ZoneWeights } from './fx/post';
 import { Bench, BENCH, BENCH_SCENES, STILL, scenePos, seedBenchSave } from './dev/bench';
-import { mobileProfile, FxToggles, loadChoice, loadFx, pixelRatioFor, renderBoost, renderScale, RENDER_SCALE_MIN, Preset, PresetChoice, resolveChoice, saveChoice, saveFx } from './presets';
+import { mobileProfile, touchProfile, lowProfile, FxToggles, loadChoice, loadFx, pixelRatioFor, renderBoost, renderScale, RENDER_SCALE_MIN, Preset, PresetChoice, resolveChoice, saveChoice, saveFx } from './presets';
 import { Water } from './scene/water';
 import { Sea3D } from './scene/sea3d';
 import { Shafts3D } from './scene/shafts3d';
@@ -439,7 +439,7 @@ async function boot(): Promise<void> {
   mask.source.style.scaleMode = 'linear';
 
   // Off-screen pictures for the lit layer and the glow layer.
-  const litRT = RenderTexture.create({ width: 4, height: 4, antialias: true });
+  const litRT = RenderTexture.create({ width: 4, height: 4, antialias: preset.litMsaa });
   const glowRT = RenderTexture.create({ width: 4, height: 4 });
   // Graphics session G1: the world is drawn into one picture (half-float where the device can), then
   // the post stack (bloom, tone mapping, grading, vignette, grain) turns it into the screen.
@@ -2739,7 +2739,7 @@ async function boot(): Promise<void> {
     surroundCapture?.setHighQuality(fidelity && preset.id === 'ultra');
     // G2: the interiors' lighting follows the same settings (the helmet lamp and the nearest room lamps cast shadows).
     interior.look = {
-      shadowLights: fx.shadows ? preset.lightShadows + 1 : 0,
+      shadowLights: fx.shadows && preset.lightShadows ? preset.lightShadows + 1 : 0,
       shadowSteps: Math.min(32, Math.round(preset.shadowSteps * 1.3)),
       relief: fx.relief ? preset.relief : 0,
       fidelity,
@@ -2781,7 +2781,22 @@ async function boot(): Promise<void> {
   // Too slow: step the render scale down by 0.1. Comfortably at the cap for 8 s
   // (and 30 s after the last step down): step it back up. Only the render
   // targets are resized, not the scene.
-  const adapt = { ms: 0, n: 0, good: 0, sinceDown: 99 };
+  const adapt = { ms: 0, n: 0, good: 0, sinceDown: 99, slow: 0 };
+  /** A computer still struggling at the lowest resolution hears about Low, once. */
+  function suggestLow(slow: boolean): void {
+    if (lowProfile || touchProfile || menus.paused) return;
+    adapt.slow = slow ? adapt.slow + 1 : 0;
+    if (adapt.slow < 4) return;
+    adapt.slow = -Infinity;
+    const KEY = 'fathomlight.lowTip';
+    try {
+      if (localStorage.getItem(KEY)) return;
+      localStorage.setItem(KEY, '1');
+    } catch {
+      return;
+    }
+    hud.toast('Running slowly? Settings has a Low graphics option for older computers.', 'big');
+  }
   function resizeTargets(): void {
     const res = pixelRatioFor(preset, cssW, cssH);
     if (fidelity && res === renderer.resolution) return;
@@ -2814,6 +2829,7 @@ async function boot(): Promise<void> {
     adapt.sinceDown += 2;
     // Preserve native detail at a healthy 60 Hz even if the Ultra cap allows 120 fps.
     const budget = 1000 / (fidelity ? Math.min(60, preset.maxFps) : preset.maxFps);
+    suggestLow(avg > 34 && renderScale.v <= RENDER_SCALE_MIN + 0.001);
     if (avg > budget * 1.18 && renderScale.v > RENDER_SCALE_MIN + 0.001) {
       renderScale.v = Math.max(RENDER_SCALE_MIN, Math.round((renderScale.v - 0.1) * 10) / 10);
       adapt.good = 0;
@@ -2860,6 +2876,12 @@ async function boot(): Promise<void> {
     setChoice: (c) => {
       choice = c;
       saveChoice(c);
+      // Low loads smaller art, so moving to or from it starts the game again.
+      if ((resolveChoice(c).id === 'low') !== lowProfile) {
+        persist();
+        location.reload();
+        return;
+      }
       preset = resolveChoice(c);
       renderBoost.v = fx.supersample ? preset.supersample : 1;
       rebuild();
@@ -2914,8 +2936,8 @@ async function boot(): Promise<void> {
       resetting = true;
       location.reload();
     },
-    openSettings: () => {
-      ui.open();
+    openSettings: (closed) => {
+      ui.open(closed);
       soundUI.refresh();
     },
     openLog: () => document.getElementById('log-btn')!.click(),
@@ -3724,7 +3746,8 @@ async function boot(): Promise<void> {
       perf.width = app.canvas.width;
       perf.height = app.canvas.height;
       // Paused: draw a few frames to settle, then stop drawing (saves the battery; the picture stays).
-      if (pausedFrames > 3) return;
+      // (Settings over a menu keeps drawing, so a graphics change shows.)
+      if (pausedFrames > 3 && settingsPanel.hidden) return;
       if (baseCameraCut) {
         // Keep the last presented frame until the destination camera has drawn its own targets.
         baseCameraCut = false;
@@ -5573,7 +5596,7 @@ async function boot(): Promise<void> {
     siltPuffs.update(dt);
 
     if (Math.hypot(s.moveX, s.moveY) > 0.2 && hintTimer === 0) hintTimer = 0.001;
-    if (mobileProfile && hintTimer <= 8) {
+    if (touchProfile && hintTimer <= 8) {
       const next = !hintTimer ? 'Drag on the left to swim'
         : scanner.target ? 'Hold the crosshair button to scan'
         : save.scans.length ? 'Stop near materials and hold Collect'
@@ -5583,7 +5606,7 @@ async function boot(): Promise<void> {
 
     if (hintTimer > 0) {
       hintTimer += dt;
-      if (hintTimer > (mobileProfile ? 8 : 2.5)) hintEl.classList.add('gone');
+      if (hintTimer > (touchProfile ? 8 : 2.5)) hintEl.classList.add('gone');
     }
 
     // Zoom out while building (the build camera is steered by pan and pinch).

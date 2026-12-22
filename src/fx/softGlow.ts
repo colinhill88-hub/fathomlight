@@ -1,3 +1,4 @@
+import { stillContext } from '../art/stillCanvas';
 import { Container, FillGradient, Rectangle, Sprite, Texture, type TextureSource } from 'pixi.js';
 
 const cache = new Map<string, FillGradient>();
@@ -54,7 +55,7 @@ function getSharedGlowAtlas(): SharedGlowAtlas | null {
   const c = document.createElement('canvas');
   c.width = 192;
   c.height = 128;
-  const ctx = c.getContext('2d');
+  const ctx = stillContext(c);
   if (!ctx) return null;
 
   // 0..128 x 0..128: smooth white radial halo matching softGlowFill stops

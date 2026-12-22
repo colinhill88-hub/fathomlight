@@ -1,4 +1,6 @@
+import { stillContext } from './stillCanvas';
 import { Texture, TextureSource } from 'pixi.js';
+import { mobileProfile } from '../presets';
 
 /**
  * Paintings that arrive after the game has started.
@@ -39,7 +41,7 @@ function plain(image: HTMLImageElement, width: number, height: number): HTMLCanv
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;
-  c.getContext('2d')!.drawImage(image, 0, 0, width, height);
+  stillContext(c)!.drawImage(image, 0, 0, width, height);
   return c;
 }
 
@@ -100,7 +102,9 @@ export function streamTexture(url: string, width: number, height: number, o: Str
     tries: 0,
     fill: (image) => {
       if (source.destroyed) return;
-      source.resource = (o.paint ?? plain)(image, width, height);
+      // Phones and Low keep the picture itself: the browser can drop its pixels once they're on the GPU.
+      const asIs = mobileProfile && !o.paint && image.naturalWidth === width && image.naturalHeight === height;
+      source.resource = asIs ? image : (o.paint ?? plain)(image, width, height);
       source.uploadMethodId = 'image';
       source.autoGarbageCollect = true;
       source.update();

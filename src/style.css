@@ -122,6 +122,10 @@ label[for] {
   gap: 6px;
 }
 
+.preset-row.graphics {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .preset-row button {
   min-height: 44px;
   border-radius: 10px;
@@ -3986,6 +3990,15 @@ body.menu-up #toasts {
   .title-buttons button {
     padding: 8px 14px;
   }
+}
+/* Settings opened from the title or pause menu: that menu's own picture stays behind it, without its buttons. */
+body.settings-over #hud {
+  z-index: 63;
+}
+body.settings-over #hud .hud-buttons,
+body.settings-over .title-card,
+body.settings-over .pause-card {
+  visibility: hidden;
 }
 body.title-up #hud > *:not(#settings-panel):not(#log-panel),
 body.title-up #watch-wrap,

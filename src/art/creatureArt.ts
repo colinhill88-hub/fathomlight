@@ -1,3 +1,4 @@
+import { stillContext } from './stillCanvas';
 import { Texture } from 'pixi.js';
 import type { SpeciesId } from '../game/state';
 import { streamTexture } from './artStream';
@@ -259,7 +260,7 @@ export function cutOutWhite(img: HTMLImageElement, maxDim: number, removeEnclose
   const out = document.createElement('canvas');
   out.width = cw;
   out.height = ch;
-  out.getContext('2d')!.drawImage(src, x0, y0, cw, ch, 0, 0, cw, ch);
+  stillContext(out)!.drawImage(src, x0, y0, cw, ch, 0, 0, cw, ch);
   return out;
 }
 

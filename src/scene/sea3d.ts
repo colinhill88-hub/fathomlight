@@ -48,15 +48,19 @@ vec3 seaWave(vec2 p, float t, float fp, float ang, float len, float amp, float p
   float k = 6.2831853 / len;
   // Deep-water waves: longer ones run faster (gravity softened for a calm, readable sea).
   float omega = sqrt(380.0 * k);
-  float a = amp * exp(-k * k * fp * fp * 0.9);
+  float a = amp * exp(-k * k * fp * fp * 1.8);
   float ph = dot(dir, p) * k - omega * t + phase;
   float c = cos(ph);
   return vec3(a * sin(ph), a * k * dir.x * c, a * k * dir.y * c);
 }
 
 vec3 seaWaves(vec2 p, float t, float wind, float fp) {
-  float big = 1.0 + wind * 1.8;
-  float small = 1.0 + wind * 0.7;
+  // Real crests are short: they run a little way, bend and die out. Without this each wave was one
+  // endless straight ridge, and toward the horizon they stacked up into stripes.
+  p += (vec2(noise(p * 0.011 + t * 0.05), noise(p * 0.011 + 41.0 - t * 0.04)) - 0.5) * 70.0;
+  float group = mix(0.25, 1.35, noise(p * vec2(0.016, 0.009) - t * 0.09));
+  float big = (1.0 + wind * 1.8) * group;
+  float small = (1.0 + wind * 0.7) * mix(1.25, 0.6, group * 0.7);
   return seaWave(p, t, fp, 0.25, 96.0, 2.4 * big, 0.0)
     + seaWave(p, t, fp, -0.65, 58.0, 1.4 * big, 1.7)
     + seaWave(p, t, fp, 1.15, 35.0, 0.85 * small, 3.4)

@@ -1,4 +1,4 @@
-import { FxToggles, Preset, PresetChoice, detectPreset, renderScale } from './presets';
+import { FxToggles, Preset, PresetChoice, PRESETS, detectPreset, renderScale } from './presets';
 
 interface SettingsDeps {
   getChoice(): PresetChoice;
@@ -57,14 +57,25 @@ export function initSettingsUI(deps: SettingsDeps) {
     }
     setOpen(panel.hidden === true);
   });
+  /** Settings opened over the title or pause menu goes back to it. */
+  let closed: (() => void) | null = null;
   function setOpen(on: boolean): void {
     panel.hidden = !on;
     btn.setAttribute('aria-expanded', String(on));
     refresh();
+    if (on) panel.scrollTop = 0;
+    else {
+      const back = closed;
+      closed = null;
+      back?.();
+    }
   }
   panel.querySelector('[data-close]')?.addEventListener('click', () => setOpen(false));
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !panel.hidden) setOpen(false);
+    if (e.key !== 'Escape' || panel.hidden) return;
+    // One press, one step back: the menu behind stays.
+    if (closed) e.stopImmediatePropagation();
+    setOpen(false);
   });
 
   for (const b of presetButtons) {
@@ -83,7 +94,7 @@ export function initSettingsUI(deps: SettingsDeps) {
   function refresh(): void {
     const choice = deps.getChoice();
     for (const b of presetButtons) b.setAttribute('aria-checked', String(b.dataset.preset === choice));
-    const autoLabel = detectPreset() === 'high' ? 'High' : 'Ultra';
+    const autoLabel = PRESETS[detectPreset()].label;
     const autoBtn = presetButtons.find((b) => b.dataset.preset === 'auto');
     if (autoBtn) autoBtn.textContent = `Auto (${autoLabel})`;
     const p = deps.getPreset();
@@ -113,5 +124,8 @@ export function initSettingsUI(deps: SettingsDeps) {
     }
   }
 
-  return { refresh, tick, open: () => setOpen(true), close: () => setOpen(false) };
+  return { refresh, tick, open: (onClose?: () => void) => {
+    setOpen(true);
+    closed = onClose ?? null;
+  }, close: () => setOpen(false) };
 }

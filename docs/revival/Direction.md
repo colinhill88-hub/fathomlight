@@ -30,6 +30,10 @@ Tear down Pixi trees with `destroyTree` (`scene/destroyTree.ts`), not `destroy({
 
 PC browser is Colin’s preferred experience. Preserve rich scenery, lighting, sharp text and detailed equipment. Aim for smooth 60 fps or better on the reference PC where practical. On iPhone 16 Pro aim for sustained, evenly paced 30 fps with responsive touch. Faster is welcome. Keep simulation, content, rewards and saves identical. Do not force desktop to use phone quality.
 
+Low is for computers that cannot run the rest (P29b, Dec 22, 2026, Colin asked for it): it uses the phone's smaller art and drops the costly light effects, and nothing about play changes. A computer starts on Low only when its browser reports 4 GB of memory or less. Any other computer gets at most one hint that Low exists. Switching to or from it saves and restarts. `?graphics=low` on the address chooses it once, for sending to someone.
+
+A canvas painted once gets its context from `stillContext` (`art/stillCanvas.ts`), or the browser keeps a second copy in graphics memory. Canvases redrawn every frame do not.
+
 Move a save already supports code and file transfer with a destination backup. Validate this first. Between devices, transfer the latest copy before continuing and avoid advancing two independent copies. A backup is not conflict resolution. For automatic continuation, make a separate decision on account identity, hosting, privacy and operating cost. Require offline local play, revision checks, explicit conflict choice and recoverable previous versions before enabling remote writes.
 
 ## Keep the game, replace specific parts

@@ -1,3 +1,4 @@
+import { stillContext } from '../art/stillCanvas';
 import { mulberry32, WORLD_SEED } from '../rng';
 
 /**
@@ -1181,7 +1182,7 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = stillContext(canvas)!;
   const img = ctx.createImageData(w, h);
   for (let k = 0; k < w * h; k++) {
     const v = Math.round(Math.min(1, Math.max(0, vis[k])) * 255);

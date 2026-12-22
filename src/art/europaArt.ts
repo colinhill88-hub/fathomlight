@@ -1,3 +1,4 @@
+import { stillContext } from './stillCanvas';
 import { Texture } from 'pixi.js';
 import { keyOutWhiteAndCrop, loadImage } from './creatureArt';
 
@@ -78,7 +79,7 @@ function fitTexture(im: HTMLImageElement, max: number): Texture {
   const c = document.createElement('canvas');
   c.width = Math.round(w * k);
   c.height = Math.round(h * k);
-  c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height);
+  stillContext(c)!.drawImage(im, 0, 0, c.width, c.height);
   return Texture.from(c);
 }
 

@@ -1,3 +1,4 @@
+import { stillContext } from '../art/stillCanvas';
 import { ABYSS, CAVERNS, EUROPA_W, FLOE_X0, FLOE_X1, OPEN, PLUMES, PLUME_FIELD, SEALS, SKYLIGHT, ceilY, floeAt, floorY, sealWhole } from '../world/europaTerrain';
 
 /*
@@ -174,7 +175,7 @@ export function bakeEuropaLight(canvas: HTMLCanvasElement): void {
   blur(tmp, soft, false);
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = stillContext(canvas)!;
   const img = ctx.createImageData(w, h);
   for (let k = 0; k < w * h; k++) {
     img.data[k * 4] = Math.round(Math.min(1, vis[k]) * 255);
