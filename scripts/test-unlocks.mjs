@@ -201,6 +201,11 @@ export async function runUnlockChecks(server) {
     s.gear.push('cutter');
     assert.equal(say(), null, 'Workshop gear means an older save, long past this');
     s.gear.push('light');
+    assert.match(say(), /dark cave/, 'No tank yet: straight to the cave');
+    const tanked = new base.BaseLayout([{ id: 1, kind: 'gtank', gx: 20, gy: 3, rot: 0, progress: 1 }]);
+    const pump = nextStepCue(s, tanked, { x: 3000, y: 600, inside: false, grottoX: 6155, caveX: 8790, room: () => 99 });
+    assert.match(pump.title, /Filter pump/, 'With residents and no pump, that comes before the long trips');
+    assert.deepEqual(pump.items.map((i) => i.id).sort(), ['copper', 'fibre', 'scrap']);
     assert.match(say(), /^Next: the dark cave \| The dark cave in the east cliff · \d+ m east/);
   }
 
@@ -280,6 +285,57 @@ export async function runUnlockChecks(server) {
     const back = state.loadSave(0, 0).data;
     delete globalThis.localStorage;
     assert.deepEqual([back.blueprints, back.gear], [whole.blueprints, whole.gear]);
+  }
+  // The goal line after the dive light: one goal for every hint Linnea has, along the whole route.
+  {
+    const { storyCue, goalFor } = await load('/src/game/storygoal.ts');
+    const { linneaPlan } = await load('/src/game/linnea.ts');
+    const { readFileSync } = await import('node:fs');
+    const s = fresh();
+    const at = (o = {}) => storyCue(s, { x: 0, inside: false, baseX: 0, petrelX: 1380, full: true, ...o });
+    assert.equal(at(), null, 'Before the light, the first guides lead');
+    s.gear.push('light');
+    const hints = [...readFileSync(new URL('../src/game/linnea.ts', import.meta.url), 'utf8').matchAll(/hint: '([a-z0-9-]+)'/g)].map((m) => m[1]).filter((h) => !h.startsWith('cliff-'));
+    assert.ok(hints.length > 25);
+    for (const h of hints) {
+      const g = goalFor(s, h);
+      assert.ok(g?.title && g.near, h + ' has a goal');
+      assert.ok(g.x === undefined || g.place, h + ' names its place');
+      assert.ok(g.title.length <= 34, h + ' has a short title');
+    }
+    const steps = [
+      ['forest-east', () => {}], ['caves-moss', () => (s.mapSeen = '1'.repeat(83))], ['caves-cache', () => s.brackets.fill(true)],
+      ['caves-cutter', () => s.blueprints.push('cutter')], ['boots-locker', () => s.gear.push('cutter')], ['boots-repair', () => s.blueprints.push('boots')],
+      ['shelf-vane', () => s.gear.push('boots')], ['trawler', () => (s.vane = true)], ['tow-crab', () => s.finds.push('towcoil')],
+      ['tow-repair', () => s.blueprints.push('tow')], ['shelf-race', () => s.gear.push('tow')], ['corvina-hatch', () => (s.mapSeen = '1'.repeat(140))],
+      ['corvina-power', () => (s.corvina.hatch = true)], ['corvina-hold', () => s.corvina.breakers.fill(true)], ['corvina-suit', () => s.blueprints.push('psuit')],
+      ['rim-chimney', () => s.gear.push('psuit')], ['fulmar-deep', () => (s.cleftOpen = true)], ['fulmar-hatch', () => s.gear.push('psuit2')],
+      ['fulmar-power', () => (s.fulmar.open = true)], ['fulmar-spools', () => s.fulmar.breakers.fill(true)], ['sanctum-array', () => (s.signals.found = ['sig1', 'sig2', 'sig3', 'sig4'])],
+      ['sanctum-resonator', () => (s.signals.decoded = ['sig1', 'sig2', 'sig3', 'sig4'])], ['sanctum-door', () => s.gear.push('resonator')],
+      ['sanctum-heart', () => (s.sanctum.door = true)], ['home-works', () => (s.sanctum.contact = true)],
+    ];
+    const titles = new Set();
+    for (const [hint, step] of steps) {
+      step();
+      assert.equal(linneaPlan(s).hint, hint, 'The route reaches ' + hint);
+      titles.add(at().title);
+    }
+    assert.equal(titles.size, steps.length, 'Each step has its own goal');
+    s.pieces.push({ id: 90, kind: 'works', gx: 0, gy: 0, rot: 0, progress: 1 });
+    assert.match(at().title, /^The Petrel: /);
+    // Far off it gives a direction; once read, only the name and distance stay; indoors it never points.
+    s.sanctum.contact = false;
+    assert.equal(at().dir, 1);
+    assert.match(at({ full: false }).text, /^Meet the Choir · \d+ m east$/);
+    assert.equal(at({ inside: true }).dir, 0);
+    // A sick resident comes first, and Europa keeps its own story.
+    const c = care.newCreature(s, 'puffcap', 'grown', 1);
+    Object.assign(c, { fed: 0.1, sickness: 0.3 });
+    if (!s.creatures.includes(c)) s.creatures.push(c);
+    assert.match(at().title, /^Look after /);
+    s.creatures = [];
+    s.europa = { visited: true };
+    assert.equal(at(), null);
   }
   console.log('Unlock checks passed');
 }

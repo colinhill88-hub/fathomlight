@@ -313,6 +313,7 @@ import { HatchReveal } from './ui/hatchReveal';
 import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
 import { firstDiveCue, goalMaterials, type FirstDiveCue } from './game/firstdive';
 import { nextStepCue } from './game/nextstep';
+import { storyCue } from './game/storygoal';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { greenhouse } from './ui/greenhouse';
 import { clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
@@ -2307,6 +2308,9 @@ async function boot(): Promise<void> {
   let cueHtml = '';
   /** The goal line on screen: Collect serves it first when targets overlap. */
   let goalCue: FirstDiveCue | null = null;
+  /** The story goal last shown, and until when its whole line stays up before it shrinks to a name and a distance. */
+  let storyTitle = '';
+  let storyFullUntil = 0;
   const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   /** P10c: the nearest loose material of a kind still lying out, for the checklist's hint. */
   const nearestMaterial = (k: MaterialId) => {
@@ -3536,13 +3540,8 @@ async function boot(): Promise<void> {
       }
       else if (ev.type === 'sick') hud.toast(`${who} in ${where} is sick (${ev.why}). Tend it soon.`, 'warn');
       else if (ev.type === 'better') hud.toast(`${who} in ${where} is feeling better`);
-      else if (ev.type === 'dormant')
-        hud.toast(
-          `${who} in ${where} went dormant. Its remains are kept in storage: ${
-            layout.pieces.some((q) => q.kind === 'revive') ? 'a glowing bloom in the Revival pool can wake it' : 'a Revival pool could wake it, if one were found'
-          }.`,
-          'warn',
-        );
+      else if (ev.type === 'rested')
+        hud.toast(`${who} was sick too long and has gone to rest in the reserve. It is safe there, but makes nothing. Bring it back from Jar & reserve at the tank.`, 'warn');
       else if (ev.type === 'made') {
         const belt = save.lines.some((l) => l.kind === 'belt' && l.from === ev.c.tank);
         produced(away, ev.kind);
@@ -3767,13 +3766,22 @@ async function boot(): Promise<void> {
     // Update before early returns so old directions never follow Kestrel through a doorway.
     {
       const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open && !voyage.active &&
-        !onEuropa && (!interior.active || inside === 'base') && !peek && !save.sub?.aboard &&
+        !onEuropa && (!interior.active || inside === 'base') && !peek &&
         blackout === 0 && !input.suspended && !sanctuary.active && !care.active && !build.active && !hud.reading;
       // P11: once the first resident is cared for, the same line leads on to the dive light.
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
       const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
-      const cue = !show ? null : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
-        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }));
+      const story = () => {
+        const at = { x: save.sub?.aboard ? sub.x : diver.x, inside: interior.active, baseX: baseOutside().x, petrelX: PETREL_X };
+        const whole = storyCue(save, { ...at, full: true });
+        if ((whole?.title ?? '') !== storyTitle) {
+          storyTitle = whole?.title ?? '';
+          storyFullUntil = time + 20;
+        }
+        return time < storyFullUntil || whole?.title?.startsWith('Look after') ? whole : storyCue(save, { ...at, full: false });
+      };
+      const cue = !show ? null : save.sub?.aboard ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
+        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }) ?? story());
       goalCue = cue;
       const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
@@ -3789,6 +3797,7 @@ async function boot(): Promise<void> {
       }
       cueEl.classList.toggle('on', !!cue);
       cueEl.classList.toggle('list', !!cue?.title);
+      cueEl.classList.toggle('low', hasGear(save, 'light'));
       cueEl.dataset.state = cue?.state ?? '';
     }
     // The title screen, pause menu, and claymation intro hold the world still. So does a found recording in Earth's

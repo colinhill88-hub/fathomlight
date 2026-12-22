@@ -82,8 +82,12 @@ Menus use three materials. Green enamel is for menus, rooms and tank controls. B
 
 Creatures are company, not only supply (P28b, Dec 21, 2026, Colin): each hums its own pattern, quietly, at most four at once, in a scale that cannot sound the Choir's chord. One that trusts Kestrel can dive beside him. The lightless grotto is the glowfin's place, and the glowfin has to trust him first. Crawlers stay in the jar until they reach their own work.
 
-The tank has no modes for affection (P28c, Dec 21, 2026, Colin): a tap opens a creature’s card, a hold is a touch, and choosing a mate starts from the card and shows what the young might look like. New ways to care for a creature go on the creature, not in the toolbar. Resting creatures in the reserve stays the player’s own choice, even when the tank is full.
+The tank has no modes for affection (P28c, Dec 21, 2026, Colin): a tap opens a creature’s card, a hold is a touch, and choosing a mate starts from the card and shows what the young might look like. New ways to care for a creature go on the creature, not in the toolbar. Making room in a full tank by resting creatures in the reserve stays the player’s own choice.
 
 A new game opens by the buoy with one goal on screen (Dec 21, 2026, Colin). The build site is found later, once the drone works. When several things are in reach, Collect takes a one-off find first, then what the current goal is short of, then the nearest.
+
+Neglect costs work, never the animal (P29f, Dec 22, 2026, Colin): one left sick too long goes to rest in the reserve by itself, with its name, looks and trust, and makes nothing until the player brings it back. Nothing goes dormant any more; the Revival pool wakes those lost in older saves.
+
+The goal line runs the whole story (P29f, Dec 22, 2026, Colin). After the dive light it follows Linnea's steps to the Petrel's launch: it says where to go, she hints at how. It shows in full for 20 seconds, then shrinks to a name and a distance. A sick resident comes first.
 
 Care economy (P10): every food action has one cost and one effect, checked and paid before anything appears. Kelp flakes and each special treat cost 1 kelp fibre; flakes feed every eater once, treats never feed. Hand-feeding stays free on its cooldown and builds trust; after the free first meal it only tops hunger up to 50%, so meals come from fibre or a powered feeder. Care advances only with play time. Trust earned by hand-feeding and lure play stays permanently with each resident, including progress below the recognition threshold. Automation sustains needs without earning trust. Special treats consume fibre only if at least one resident benefits.

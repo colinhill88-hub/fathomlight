@@ -202,7 +202,7 @@ export interface CreatureData {
   growth: number;
   fed: number;
   comfort: number;
-  /** 0 = healthy. Rises while a need stays very low; at 1 it goes dormant. */
+  /** 0 = healthy. Rises while a need stays very low; at 1 it goes to rest in the reserve. */
   sickness: number;
   /** 0..1 towards the next material it makes, once grown and happy. */
   make: number;
@@ -498,7 +498,7 @@ export interface SaveData {
    * spares WILD_CAP of each; more come from breeding. See wildAllowed in src/game/creatures.ts.
    */
   wildCaught: Partial<Record<SpeciesId, number>>;
-  /** Creatures that died of neglect, kept in storage as dormant remains (revived later). */
+  /** Creatures lost to neglect before Dec 22, 2026, kept as dormant remains for the Revival pool. Nothing adds to it now. */
   dormant: Partial<Record<SpeciesId, number>>;
   /**
    * Milestone 9: eggs laid by pairs in the tanks, incubating in the base's

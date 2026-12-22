@@ -485,6 +485,10 @@ body.touch #btn-scan {
     padding: 4px 10px;
     font-size: 12px;
   }
+  /* By the dive light the materials fill two rows on a phone: the goal sits under them. */
+  #first-cue.low {
+    top: calc(var(--safe-top, 0px) + 74px);
+  }
   #first-cue .cue-items {
     font-size: 11px;
     gap: 0 9px;

@@ -374,7 +374,7 @@ export async function runCareEconomyChecks(server) {
     }
     assert.ok(sickAt > 0, `Unfed, they sicken (${sickAt} s)`);
     run(w, care.SICK_SECONDS / 2);
-    assert.equal(w.save.dormant[SP] ?? 0, 0, `Sick for ${care.SICK_SECONDS / 2} s: still time to help before dormancy`);
+    assert.equal(w.save.dormant[SP] ?? 0, 0, `Sick for ${care.SICK_SECONDS / 2} s: still time to help before it goes to rest`);
     w.save.stored.fibre = 1;
     assert.equal(care.dropFood(w.save, w.tank, 'flakes').ok, true);
     const waterWas = w.save.tankData[w.tank].water;
@@ -386,11 +386,21 @@ export async function runCareEconomyChecks(server) {
     }
     run(w, 120);
     assert.ok(kids.every((k) => k.sickness === 0), 'One paid meal (and a free scrub) cures them');
-    // Left alone far longer, they go dormant; dormancy is recoverable (kept for the Revival pool, and the wild stays open).
+    // Left alone far longer, they go to rest in the reserve by themselves: idle, but whole.
+    Object.assign(kids[0], { bond: 0.75, name: 'Pip' });
     run(w, 3 * 3600);
-    assert.equal(w.save.dormant[SP], 3, 'Neglected for hours: dormant, not lost');
-    assert.equal(care.wildAllowed(w.save, SP), true, 'and the species can be caught again');
-    report.push(`scarcity: 1 fibre fed 3 once; sick at ${sickAt} s; water ${(waterWas * 100).toFixed(0)}%, so one paid meal + free scrubs cured all; long neglect → 3 dormant, recoverable`);
+    assert.equal(w.save.dormant[SP] ?? 0, 0, 'Neglect never loses a creature');
+    assert.deepEqual(w.save.reserve.map((c) => c.id).sort(), kids.map((k) => k.id).sort(), 'Neglected for hours: all resting in the reserve');
+    assert.equal(w.save.creatures.length, 0);
+    assert.deepEqual([kids[0].name, kids[0].bond, kids[0].sickness], ['Pip', 0.75, 0], 'with their name and trust, no longer sick');
+    assert.equal(care.moveCreature(w.save, w.layout, kids[0].id, w.tank), null, 'and they come back when asked');
+    // With no room to rest, one stays in its tank, sick and idle, and is still not lost.
+    w.save.reserve = Array.from({ length: care.RESERVE_CAP }, (_, i) => ({ ...kids[1], id: 5000 + i }));
+    run(w, 2 * 3600);
+    assert.equal(w.save.creatures.length, 1, 'A full reserve keeps it in the tank');
+    assert.equal(kids[0].sickness, 1);
+    w.save.reserve = [];
+    report.push(`scarcity: 1 fibre fed 3 once; sick at ${sickAt} s; water ${(waterWas * 100).toFixed(0)}%, so one paid meal + free scrubs cured all; long neglect → all 3 rest in the reserve`);
   }
 
   for (const line of report) console.log(`  P10 ${line}`);

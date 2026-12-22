@@ -21,8 +21,8 @@ import { CARE_MAX, ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildFo
  *
  * A creature whose needs stay met grows up, glows brighter and then makes a
  * material for the base now and then. If a need stays very low it gets sick
- * (visibly pale and slow), and if that lasts it goes dormant: its remains are
- * kept in storage until a Revival pool is found (DESIGN.md, Creature care).
+ * (visibly pale and slow), and if that lasts it goes to rest in the
+ * reserve, idle but whole (restNeglected). Before Dec 22, 2026 it went dormant.
  *
  * Everything runs on play time, like regrowing materials, so closing the app
  * never lets anything starve.
@@ -200,8 +200,8 @@ export const PLANTS: Record<PlantId, { name: string; cost: Partial<Record<Materi
 export const PLANT_ORDER: PlantId[] = ['coral', 'kelp', 'grass', 'bladder', 'lumen'];
 
 /**
- * Take a founding pair from the wild, then breed in tanks. A lost or dormant
- * founder can be replaced even before the player has the Revival pool.
+ * Take a founding pair from the wild, then breed in tanks. A lost founder
+ * (or one dormant in an older save) can be replaced even before the player has the Revival pool.
  */
 export const WILD_CAP = 2;
 export function wildAllowed(save: SaveData, sp: SpeciesId): boolean {
@@ -385,7 +385,7 @@ export const CLEAN_AMOUNT = 0.4;
 const SHELTER_USE = 0.6;
 /** Below this, a need makes the creature sick. */
 export const SICK_BELOW = 0.25;
-/** Sick this long without help and it goes dormant (6 minutes). */
+/** Sick this long without help and it goes to rest in the reserve (6 minutes; before Dec 22, 2026 it went dormant). */
 export const SICK_SECONDS = 360;
 /** Needs at or above this let it grow and make materials. */
 export const HAPPY_AT = 0.6;
@@ -739,7 +739,7 @@ export type CareEvent =
   | { type: 'grown'; c: CreatureData }
   | { type: 'sick'; c: CreatureData; why: string }
   | { type: 'better'; c: CreatureData }
-  | { type: 'dormant'; c: CreatureData }
+  | { type: 'rested'; c: CreatureData }
   | { type: 'made'; c: CreatureData; kind: MaterialId; shipped: boolean; fine: boolean }
   | { type: 'laid'; c: CreatureData; parents: [CreatureData, CreatureData] }
   /** P28b: an egg is due but the tank is full (once, when it falls due). */
@@ -832,12 +832,10 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
     const w = worstNeed(save, c);
     if (w.value < SICK_BELOW) {
       const was = c.sickness;
-      c.sickness += dt / SICK_SECONDS;
+      c.sickness = Math.min(1, c.sickness + dt / SICK_SECONDS);
       if (was === 0) ev.push({ type: 'sick', c, why: { fed: 'hungry', comfort: 'unsettled', water: 'dirty water' }[w.which] });
-      if (c.sickness >= 1) {
-        save.creatures = save.creatures.filter((x) => x.id !== c.id);
-        save.dormant[c.species] = (save.dormant[c.species] ?? 0) + 1;
-        ev.push({ type: 'dormant', c });
+      if (c.sickness >= 1 && restNeglected(save, layout, c)) {
+        ev.push({ type: 'rested', c });
         continue;
       }
     } else if (c.sickness > 0) {
@@ -1063,13 +1061,9 @@ function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEv
     }
     if (c.fed < SICK_BELOW) {
       const was = c.sickness;
-      c.sickness += dt / SICK_SECONDS;
+      c.sickness = Math.min(1, c.sickness + dt / SICK_SECONDS);
       if (was === 0) ev.push({ type: 'sick', c, why: 'hungry' });
-      if (c.sickness >= 1) {
-        save.nursery = save.nursery.filter((x) => x.id !== c.id);
-        save.dormant[c.species] = (save.dormant[c.species] ?? 0) + 1;
-        ev.push({ type: 'dormant', c });
-      }
+      if (c.sickness >= 1 && restNeglected(save, layout, c)) ev.push({ type: 'rested', c });
     } else if (c.sickness > 0) c.sickness = Math.max(0, c.sickness - dt / 90);
   }
   if (hatch.length)
@@ -1525,6 +1519,20 @@ export const RESERVE_CAP = 30;
 /** The reserve bay is open as soon as the Sanctuary Tank is built (no Hatchery needed). */
 export function reserveOpen(layout: BaseLayout): boolean {
   return tanks(layout).length > 0;
+}
+/**
+ * Neglect costs work, never the animal (Colin, Dec 22, 2026): one left sick too long goes to rest in the
+ * reserve by itself, keeping its name, looks, growth and trust. It makes nothing until it is moved back.
+ * With no room there it stays in its tank, sick and idle, until it is tended. False then.
+ */
+function restNeglected(save: SaveData, layout: BaseLayout, c: CreatureData): boolean {
+  if (!reserveOpen(layout) || (save.reserve ?? []).length >= RESERVE_CAP) return false;
+  save.creatures = save.creatures.filter((x) => x.id !== c.id);
+  save.nursery = save.nursery.filter((x) => x.id !== c.id);
+  c.tank = -2;
+  c.sickness = 0;
+  (save.reserve ??= []).push(c);
+  return true;
 }
 /** Every creature you keep, wherever it is (tanks, reserve, Hatchery, rare eggs waiting, the jar). */
 export function allKept(save: SaveData): CreatureData[] {

@@ -26,6 +26,18 @@ export interface NextStepView {
 
 type Cost = Partial<Record<MaterialId, number>>;
 
+/** A sick resident comes before any errand: left alone it stops working and goes to rest in the reserve. */
+export function careCue(save: SaveData, inside: boolean): FirstDiveCue | null {
+  const sick = save.creatures.filter((c) => c.stage !== 'egg' && c.sickness > 0.02).sort((a, b) => b.sickness - a.sickness)[0];
+  if (!sick) return null;
+  const name = creatureName(sick);
+  const need = worstNeed(save, sick).which;
+  const cure = need === 'fed' ? 'is sick with hunger. At the tank, choose Feed and drop kelp flakes (1 kelp fibre).'
+    : need === 'water' ? 'is sick from dirty water. At the tank, open the Console and choose Filter water.'
+    : 'is unsettled and sick. At the tank, choose Flora and plant what it likes.';
+  return { id: 'next', dir: 0, title: `Look after ${name}`, text: `${inside ? '' : 'Go inside. '}${name} ${cure}` };
+}
+
 export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepView): FirstDiveCue | null {
   const { inside } = view;
   if (!save.tips.includes('care') || save.tips.includes('first-meal-pending')) return null;
@@ -46,20 +58,13 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
     return cue(title, c.text, { dir: c.dir });
   };
 
-  // A sick resident comes before any errand: left alone it goes dormant.
-  const sick = save.creatures.filter((c) => c.stage !== 'egg' && c.sickness > 0.02).sort((a, b) => b.sickness - a.sickness)[0];
-  if (sick) {
-    const need = worstNeed(save, sick).which;
-    const cure = need === 'fed' ? 'is sick with hunger. At the tank, choose Feed and drop kelp flakes (1 kelp fibre).'
-      : need === 'water' ? 'is sick from dirty water. At the tank, open the Console and choose Filter water.'
-      : `is unsettled and sick. At the tank, choose Flora and plant what it likes.`;
-    return cue('', `${inside ? '' : 'Go inside. '}${creatureName(sick)} ${cure}`, { title: `Look after ${creatureName(sick)}` });
-  }
+  const care = careCue(save, inside);
+  if (care) return care;
 
-  if (hasGear(save, 'light'))
-    return { ...go('Explore', view.caveX, 'The dark cave in the east cliff', 'Switch on your Lamp and swim into the dark cave, about 7 m down in the cliff.'), title: 'Next: the dark cave' };
+  const lit = hasGear(save, 'light');
+  const toCave = () => ({ ...go('Explore', view.caveX, 'The dark cave in the east cliff', 'Switch on your Lamp and swim into the dark cave, about 7 m down in the cliff.'), title: 'Next: the dark cave' });
   // Anything built in a Workshop means an older save, long past this. What friends teach doesn't count.
-  if (save.gear.some((g) => !TRUST_GEAR.some((t) => t.gear === g))) return null;
+  if (!lit && save.gear.some((g) => !TRUST_GEAR.some((t) => t.gear === g))) return null;
 
   const pieces = (is: (k: PieceKind) => boolean) => layout.pieces.filter((p) => is(p.kind));
   const best = (is: (k: PieceKind) => boolean): Placed | undefined => {
@@ -96,6 +101,14 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
     return null;
   };
   const slow = (p: Placed) => (layout.powerRate(p.id) < 1 ? ' Short of power: add a turbine.' : '');
+
+  // The trips get long from here, so the tank should keep itself clean first. A player who swims on
+  // into the cave without one has moved past this line.
+  if (lit) {
+    if (!save.creatures.some((c) => c.stage !== 'egg') || !best(isTankKind)) return toCave();
+    const pump = building('', 'filter', 'a Filter pump');
+    return pump ? { ...pump, title: 'Before a long trip: a Filter pump keeps the tank clean' } : toCave();
+  }
 
   const decoded = save.blueprints.includes(RESEARCH.light.id);
   // P26b: a glowfin that trusts Kestrel teaches the light.
