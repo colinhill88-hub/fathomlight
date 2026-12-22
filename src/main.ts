@@ -126,7 +126,7 @@ import {
 import { DeepHunters } from './actors/deep';
 import { FULMAR_MAP, FULMAR_OPTS, fulmarLayout } from './interior/fulmar';
 import { bredWords, hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
-import { PETREL_STAGES, deliverToWorks, worksStock, petrelScald, petrelStatus, tickPetrel } from './game/petrel';
+import { PETREL_STAGES, deliverToWorks, partHow, worksValue, petrelScald, petrelStatus, tickPetrel } from './game/petrel';
 import { setSolidOverride } from './world/terrain';
 import {
   bagHasRoom,
@@ -315,7 +315,7 @@ import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite }
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
 import { RatesPanel } from './ui/rates';
-import { Factory, TRAY_CAP, FARM_TRAY, bedsOf, machineData, spareCopper, PLATE_RECIPE, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
+import { Factory, TRAY_CAP, FARM_TRAY, bedsOf, heldIn, hold, machineData, pressRecipe, PRESS_MAIN, PRESS_SECOND, recipeText, setPressRecipe, spareCopper, type PressMakes, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
@@ -1207,7 +1207,7 @@ async function boot(): Promise<void> {
   const sound = new SoundDirector();
   factory.harvested = item => produced(away, item);
   factory.cue = (kind, p, item) => {
-    if (kind === 'plate') produced(away, 'plate');
+    if (kind === 'plate') produced(away, item ?? 'plate');
     if (inside === 'base') {
       const offset = baseHooks?.machineOffset(p.id, interior.walker.x, interior.walker.y);
       if (offset) sound.factoryCue(kind, item, offset.x, offset.y);
@@ -1329,6 +1329,7 @@ async function boot(): Promise<void> {
     lineAt: (x, y, reach) => linesView.lineAt(x, y, reach),
     lineRoute: (id) => linesView.route(id),
     saveRoutes: () => persist(),
+    setRecipe,
     whorlSound: step => sound.tuneWhorl(step),
     linesChanged: () => {
       linesView.sync(save, layout);
@@ -1926,8 +1927,20 @@ async function boot(): Promise<void> {
     }
     persist();
   }
-  /** Hull plating waiting on a plate press's rack (P11: it can be taken off by hand). */
-  const rackPlates = (id: number) => (layout.pieces.some((p) => p.id === id && p.kind === 'press') ? save.machines[String(id)]?.plate ?? 0 : 0);
+  /** Parts waiting on a press's rack (P11: they can be taken off by hand). */
+  const rackPlates = (id: number) => {
+    const m = save.machines[String(id)];
+    return layout.pieces.some((p) => p.id === id && p.kind === 'press') ? heldIn(m, pressRecipe(m).makes) : 0;
+  };
+  /** P27a: set what a press makes, from its room or from build mode. */
+  function setRecipe(id: number, makes: PressMakes): void {
+    if (!setPressRecipe(save, id, makes)) return;
+    const p = layout.pieces.find((q) => q.id === id);
+    const r = pressRecipe(save.machines[String(id)]);
+    hud.toast(`${p ? pieceCode(layout, p) : 'The press'} now makes ${MATERIALS[makes].name.toLowerCase()} from ${recipeText(r)}. What it held is in storage.`, 'item');
+    hud.refreshInventory();
+    persist();
+  }
   function gathered(stacks: [MaterialId, number][], full: boolean, partial = false): void {
     const origin = inside === 'base' ? interior.walkerScreenPosition()
       : { x: (diver.x - camX) * zoom / cssW, y: (diver.y - camY) * zoom / cssH };
@@ -1944,14 +1957,15 @@ async function boot(): Promise<void> {
 
   function takeRack(id: number): void {
     const m = save.machines[String(id)];
+    const k = pressRecipe(m).makes;
     let n = 0;
-    while (m && (m.plate ?? 0) > 0 && bagHasRoom(save, 'plate')) {
-      m.plate!--;
-      save.bag.plate++;
+    while (m && heldIn(m, k) > 0 && bagHasRoom(save, k)) {
+      hold(m, k, -1);
+      save.bag[k]++;
       n++;
     }
-    if (!n) return void hud.toast('Dive bag full: unload first, the plating stays on the rack', 'warn');
-    gathered([['plate', n]], n >= PRESS_PLATE_CAP, !!m.plate);
+    if (!n) return void hud.toast(`Dive bag full: unload first, the ${k === 'plate' ? 'plating' : MATERIALS[k].name.toLowerCase()} stays on the rack`, 'warn');
+    gathered([[k, n]], n >= PRESS_PLATE_CAP, heldIn(m, k) > 0);
   }
   function takeTray(tankId: number): void {
     if (rackPlates(tankId)) return takeRack(tankId);
@@ -3332,13 +3346,14 @@ async function boot(): Promise<void> {
           if (st.state === 'short') {
             mode = 'stalled';
             const missing = (Object.entries(st.stage.recipe) as [MaterialId, number][])
-              .filter(([k, n]) => worksStock(save, k) < n)
-              .map(([k, n]) => `${n - worksStock(save, k)} ${k === 'plate' ? 'plating' : k}`);
+              .filter(([k, n]) => worksValue(save, k) < n)
+              .map(([k, n]) => `${n - worksValue(save, k)} ${k === 'plate' ? 'plating' : MATERIALS[k].name.toLowerCase()}`);
+            const how = (Object.entries(st.stage.recipe) as [MaterialId, number][]).filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);
             const bagHelps = (Object.entries(st.stage.recipe) as [MaterialId, number][])
-              .every(([k, n]) => worksStock(save, k) + (save.bag[k] ?? 0) >= n);
-            note = !missing.length ? st.why : `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'deliver at Works' : 'dive or Exchange'}`;
+              .every(([k, n]) => worksValue(save, k) + (save.bag[k] ?? 0) >= n);
+            note = !missing.length ? st.why : `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'deliver at Works' : how ? 'press more' : 'dive or Exchange'}`;
             if (missing.length && prevPetrelState === 'running') {
-              hud.toast(`Petrel stalled: need ${missing.join(', ')} in base storage (dive for more or buy at the Research Exchange).`, 'warn');
+              hud.toast(`Petrel stalled: need ${missing.join(', ')} in base storage. ${how || 'Dive for more or buy at the Research Exchange.'}`, 'warn');
             }
           } else if (st.state === 'needs-key' || st.state === 'no-works') {
             mode = 'stalled';
@@ -3482,7 +3497,11 @@ async function boot(): Promise<void> {
       else if (ev.type === 'made') {
         const belt = save.lines.some((l) => l.kind === 'belt' && l.from === ev.c.tank);
         produced(away, ev.kind);
-        if (!away) hud.toast(`+1 ${MATERIALS[ev.kind].name} from the ${name.toLowerCase()} (${ev.shipped ? 'sent by conveyor' : `in ${where}'s output tray`})`);
+        if (!away) hud.toast(`+1 ${ev.fine ? `fine ${MATERIALS[ev.kind].name.toLowerCase()}` : MATERIALS[ev.kind].name} from the ${name.toLowerCase()} (${ev.shipped ? 'sent by conveyor' : `in ${where}'s output tray`})`);
+        if (ev.fine && !away && !save.tips.includes('fine')) {
+          save.tips.push('fine');
+          hud.toast(`${name} made a fine piece. Fine materials go twice as far in a press and at the Petrel works. Trust and tank Harmony bring more of them.`, 'big');
+        }
         if (!belt && !save.tips.includes('tray')) {
           save.tips.push('tray');
           setTimeout(
@@ -6483,6 +6502,7 @@ async function boot(): Promise<void> {
       hud.refreshInventory();
       persist();
     },
+    setRecipe,
     takeTray: (id) => takeTray(id),
     lines: () => save.lines,
     flow: (id) => factory.flows.get(id) ?? null,
@@ -6585,8 +6605,10 @@ async function boot(): Promise<void> {
         case 'press': {
           const r = readings.press(p.id);
           const m = machineData(save, p.id);
-          const missing = [m.scrap! < PLATE_RECIPE.scrap! && 'scrap', m.copper! < PLATE_RECIPE.copper! && 'copper'].filter(Boolean);
-          return `${code}: ${r.run ? 'pressing' : r.plates >= PRESS_PLATE_CAP ? 'rack full' : missing.length ? 'needs ' + missing.join(' + ') : 'ready'} · ${r.plates} plate${r.plates === 1 ? '' : 's'} on the rack`;
+          const { main, second, makes } = pressRecipe(m);
+          const missing = [heldIn(m, main) < PRESS_MAIN && main, heldIn(m, second) < PRESS_SECOND && second].filter(Boolean);
+          const part = makes === 'plate' ? `plate${r.plates === 1 ? '' : 's'}` : MATERIALS[makes].name.toLowerCase();
+          return `${code}: ${r.run ? 'pressing' : r.plates >= PRESS_PLATE_CAP ? 'rack full' : missing.length ? 'needs ' + missing.join(' + ') : 'ready'} · ${r.plates} ${part} on the rack`;
         }
         case 'filter':
           return `${code}: pumping clean water to the tanks joined to it`;

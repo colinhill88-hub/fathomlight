@@ -247,7 +247,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   press: {
     kind: 'press',
     name: 'Plate press',
-    job: 'Presses scrap and copper into hull plating. Conveyors in and out.',
+    job: 'Presses scrap and copper into hull plating, and later other parts. Conveyors in and out.',
     cost: { scrap: 4, copper: 2, quartz: 1 },
     buildTime: 34,
     shapes: [{ w: 2, h: 1, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 1, cy: 0, dir: 'R' }] }],

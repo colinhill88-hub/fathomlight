@@ -1,4 +1,4 @@
-import { spareCopper } from '../game/factory';
+import { openRecipes, pressRecipe, recipeText, spareCopper, type PressMakes } from '../game/factory';
 import { cargo, ease, type Shipment } from '../world/petrelCargo';
 import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, type Renderer, type Texture } from 'pixi.js';
 import { EarthBase3D } from '../scene/earthBase3d';
@@ -10,10 +10,11 @@ import type { CreatureData, MaterialId, PlantId, SaveData, SavedLine, SubModule 
 import { Vehicle3D } from '../actors/vehicle3d';
 import { Critter } from '../actors/critters';
 import { traitsOf } from '../game/traits';
+import { MATERIALS } from '../game/state';
 import { HATCH_CAP, tankDataFor } from '../game/creatures';
 import { whorlPreview } from '../game/whorlPreview';
 import { WHORLS_PER_PIECE } from '../game/factory';
-import { drawCase, drawLoad, pointAlong } from '../world/linegfx';
+import { drawCase, drawLoad, ITEM_COLOURS, pointAlong } from '../world/linegfx';
 import { drawPlant, TankLife } from '../world/tanklife';
 import type { TankArt } from '../art/tankArt';
 import { getPropArt } from '../art/propArt';
@@ -27,7 +28,7 @@ import type { OceanRegistration, OceanSource } from './oceanCapture';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY } from '../world/terrain';
 import { destroyTree } from '../scene/destroyTree';
-import { petrelDone, PETREL_STAGES, worksStock } from '../game/petrel';
+import { petrelDone, PETREL_STAGES, worksValue } from '../game/petrel';
 import { PaintedDomes } from './paintedDome';
 import { PAINTED_KINDS, PAINTED_ROOMS, PaintedShells, paintedKindOf, paintedTint } from './paintedRoom';
 import { acquire, release } from './roomArt';
@@ -264,6 +265,11 @@ export function buildBaseLevel(layout: BaseLayout, livingBases = false): BaseLev
 // ---------------------------------------------------------------------------
 // The rooms' art and what you can do in them.
 
+/** P27a: the rack's painted plates, tinted for the press's other parts. */
+const RACK_TINT: Partial<Record<PressMakes, number>> = { glass: 0xf4e2a4, weave: 0xb4c46c };
+/** Where the press's recipe selector hangs, in from the room's left wall. */
+const RECIPE_X = 120;
+
 // Cache recipe order once for the three material stations on the lathe.
 const worksInputs = PETREL_STAGES.map(stage => Object.keys(stage.recipe) as MaterialId[]);
 
@@ -289,6 +295,7 @@ export interface BaseCtx {
   deposit(tankId: number): void;
   trayCount(tankId: number): number;
   takeCopper(id: number): void;
+  setRecipe(id: number, makes: PressMakes): void;
   takeTray(tankId: number): void;
   tend(tankId: number): void;
   station(id: number): void;
@@ -422,7 +429,7 @@ interface Spot {
   x: number;
   y: number;
   r: number;
-  what: 'airlock' | 'planner' | 'unload' | 'tank' | 'habitat' | 'habitat-tray' | 'station' | 'dock' | 'recomp' | 'info' | 'sealed' | 'lift' | 'board' | 'tune' | 'hatch' | 'farm' | 'farmtray' | 'revive' | 'signal' | 'rest' | 'works';
+  what: 'airlock' | 'planner' | 'unload' | 'tank' | 'habitat' | 'habitat-tray' | 'station' | 'dock' | 'recomp' | 'info' | 'sealed' | 'lift' | 'board' | 'tune' | 'hatch' | 'farm' | 'farmtray' | 'revive' | 'signal' | 'rest' | 'works' | 'recipe';
   other?: Placed;
   to?: { x: number; y: number };
   up?: boolean;
@@ -1050,6 +1057,7 @@ export class BaseHooks implements InteriorHooks {
         // Over the painting the rack is on the right: one spot reaches it and the press.
         if (this.paintedRooms.includes(r)) add(b.ox + 420, b.bottom, 'info', 170);
         else add(b.cx, b.bottom, 'info', 130);
+        if (openRecipes(this.ctx.save).length > 1) add(b.ox + RECIPE_X, b.bottom, 'recipe', 70);
         break;
       default:
         add(b.cx, b.bottom, 'info', 130);
@@ -1118,6 +1126,21 @@ export class BaseHooks implements InteriorHooks {
     return r && { x: (r.tx0 + r.tw / 2) * T - x, y: (r.ty0 + r.th / 2) * T - y };
   }
 
+  /** P27a: a brass selector on the press room's wall: one lamp per open recipe, in its part's colour. */
+  private recipeDial(d: Graphics, x: number, y: number, id: number, on: boolean): void {
+    const open = openRecipes(this.ctx.save);
+    if (open.length < 2) return;
+    const now = pressRecipe(this.ctx.save.machines[id]);
+    const w = open.length * 19 + 8;
+    d.roundRect(x - w / 2, y - 14, w, 28, 5).fill(0x242925).stroke({ color: 0x8f723c, width: 2 });
+    open.forEach((r, i) => {
+      const cx = x - w / 2 + 13.5 + i * 19;
+      const lit = r === now;
+      d.circle(cx, y, 8).fill(0x12181a).stroke({ color: lit ? 0xffdb87 : 0x5c4a28, width: lit ? 2.2 : 1.4 });
+      d.circle(cx, y, 5.4).fill({ color: ITEM_COLOURS[r.makes][lit ? 1 : 0], alpha: lit ? (on ? 1 : 0.55) : 0.3 });
+    });
+  }
+
   private roomAt(x: number, y: number): Room | null {
     for (const r of this.level.rooms) if (x >= r.tx0 * T && x < (r.tx0 + r.tw) * T && y > r.ty0 * T && y <= (r.ty0 + r.th) * T) return r;
     return null;
@@ -1144,7 +1167,7 @@ export class BaseHooks implements InteriorHooks {
     const code = pieceCode(c.layout, p);
     // P11: plating can be lifted off the press rack by hand, with no second conveyor.
     const plates = p.kind === 'press' && best.what === 'info' ? c.trayCount(p.id) : 0;
-    if (plates) return { key: `rack-`+p.id, label: `Take `+plates+` hull plating from the rack`, seconds: 0.5, done: () => c.takeTray(p.id) };
+    if (plates) return { key: `rack-`+p.id, label: `Take `+plates+` `+MATERIALS[pressRecipe(c.save.machines[p.id]).makes].name.toLowerCase()+` from the rack`, seconds: 0.5, done: () => c.takeTray(p.id) };
     if (p.kind === 'press' && best.what === 'info' && spareCopper(c.save.machines[p.id])) {
       return { key: 'copper-' + p.id, label: 'Recover spare copper', seconds: 0.5, done: () => c.takeCopper(p.id) };
     }
@@ -1206,6 +1229,12 @@ export class BaseHooks implements InteriorHooks {
           return { key: 'tune+' + n, label: this.tuneLabel(p, n, 1), seconds: 0.8, done: () => c.fitWhorl(p.id, 1) };
         if (n > 0) return { key: 'tune-' + n, label: this.tuneLabel(p, n, -1), seconds: 0.8, done: () => c.fitWhorl(p.id, -1) };
         return `${code}: no spare Echo whorls. They hide in quiet corners of the reef.`;
+      }
+      case 'recipe': {
+        const open = openRecipes(c.save);
+        const now = pressRecipe(c.save.machines[p.id]);
+        const next = open[(open.indexOf(now) + 1) % open.length];
+        return { key: 'recipe-' + next.makes, label: `Make ${MATERIALS[next.makes].name.toLowerCase()}: ${recipeText(next)}`, seconds: 0.6, done: () => c.setRecipe(p.id, next.makes) };
       }
       case 'sealed':
         return `Sealed hatch: ${PIECES[best.other!.kind].name.toLowerCase()} beyond is still a frame`;
@@ -2979,7 +3008,7 @@ export class BaseHooks implements InteriorHooks {
           const inputs = worksInputs[petrelDone(save)];
           for (let i = 0; i < inputs.length; i++) {
             const k = inputs[i];
-            const fraction = Math.min(1, worksStock(save, k) / stage.recipe[k]!);
+            const fraction = Math.min(1, worksValue(save, k) / stage.recipe[k]!);
             const cx = lathe - 50 + 50 * i;
             const cy = bench + 32;
             d.roundRect(cx - 12, cy - 12, 24, 16, 2).fill(0x242925);
@@ -3373,6 +3402,7 @@ export class BaseHooks implements InteriorHooks {
         }
         if (churning) d.circle(b.ox + b.ow - 50, bot - 170, 4).fill({ color: COL.lime });
       } else if (r.kind === 'press' && this.paintedRooms.includes(r)) {
+        this.recipeDial(d, b.ox + RECIPE_X + 16, bot - 146, id, on);
         const spec = PAINTED_ROOMS.press;
         const live = this.liveParts.get(id);
         const stroke = on ? c.pressStroke(id) : 0;
@@ -3387,7 +3417,7 @@ export class BaseHooks implements InteriorHooks {
         const held = c.trayCount(id);
         live?.plates?.forEach((s, k) => {
           s.visible = k < held;
-          s.tint = paintedTint(on);
+          s.tint = (on && RACK_TINT[pressRecipe(c.save.machines[id]).makes]) || paintedTint(on);
         });
         const [ax, ay] = spec.anvil;
         if (run && stroke > 0.76) {
@@ -3401,6 +3431,7 @@ export class BaseHooks implements InteriorHooks {
         }
         if (run && stroke > 0.94) de.ellipse(x + ax, y + ay, 26, 2).fill({ color: 0xffd080, alpha: 0.4 });
       } else if (r.kind === 'press') {
+        this.recipeDial(d, b.ox + RECIPE_X + 16, bot - 146, id, on);
         const px = b.ox + 160;
         const stroke = on ? c.pressStroke(id) : 0;
         const run = stroke > 0;

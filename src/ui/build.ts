@@ -34,7 +34,7 @@ import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData } from '../game/state';
 import { GEAR, RESEARCH } from '../game/gear';
 import {
-  Factory, accepts, SORT_INPUTS, sortRule,
+  Factory, accepts, sortInputs, sortRule, heldIn, openRecipes, pressRecipe, recipeText, type PressMakes,
   FEEDER_MASH_CAP,
   bedsOf, FARM_TRAY,
   FEEDER_RATE,
@@ -53,10 +53,9 @@ import {
   machineData,
   MASH_PER_FIBRE,
   mashPerCreature,
-  PRESS_COPPER_CAP,
+  PRESS_MAIN_CAP,
   PRESS_PLATE_CAP,
-  PRESS_RATE,
-  PRESS_SCRAP_CAP,
+  PRESS_SECOND_CAP,
   pressStatus,
   stuckInTray,
   tierDef,
@@ -183,6 +182,8 @@ export interface BuildDeps {
   linesChanged(): void;
   whorlSound(step: number): void;
   saveRoutes(): void;
+  /** P27a: set what a press makes. */
+  setRecipe(id: number, makes: PressMakes): void;
   /** Open the whole-base rates overview (milestone 5 part 2). */
   showRates(): void;
 }
@@ -254,6 +255,7 @@ export class BuildMode {
   private pipeInBtn = document.getElementById('build-pipe-in') as HTMLButtonElement;
   private tierBtn = document.getElementById('build-tier') as HTMLButtonElement;
   private sortBtn = document.getElementById('build-sort')!;
+  private recipeBtn = document.getElementById('build-recipe')!;
   private upgradeBtn = document.getElementById('build-upgrade') as HTMLButtonElement;
   private ratesBtn = document.getElementById('build-rates') as HTMLButtonElement;
   private whorlAddBtn = document.getElementById('build-whorl-add') as HTMLButtonElement;
@@ -415,6 +417,7 @@ export class BuildMode {
     tap(this.pipeInBtn, () => this.startLink('pipe', 'to'));
     tap(this.tierBtn, () => this.cycleTier());
     tap(this.sortBtn, () => this.sortingPanel());
+    tap(this.recipeBtn, () => this.nextRecipe());
     tap(this.upgradeBtn, () => this.upgradeLine());
     tap(this.ratesBtn, () => this.deps.showRates());
     tap(this.whorlAddBtn, () => this.fitWhorl(1));
@@ -700,7 +703,7 @@ export class BuildMode {
     // What a machine holds goes back too (a feeder's fibre, a press's scrap,
     // copper and plates, a tank's output tray); fitted whorls come off.
     const m = save.machines[String(p.id)];
-    if (m) this.refund({ fibre: Math.floor(m.fibre), scrap: m.scrap ?? 0, copper: m.copper ?? 0, plate: m.plate ?? 0 });
+    if (m) this.refund(Object.fromEntries(MATERIAL_ORDER.map((k) => [k, Math.floor(heldIn(m, k))])));
     const tray = save.tankData[String(p.id)]?.out;
     if (tray) this.refund(tray);
     delete save.machines[String(p.id)];
@@ -1585,6 +1588,17 @@ export class BuildMode {
     return { ok: !this.reason };
   }
 
+  /** P27a: step the selected press to its next open recipe. */
+  private nextRecipe(): void {
+    const { save } = this.deps;
+    const p = this.selected;
+    if (p?.kind !== 'press') return;
+    const open = openRecipes(save);
+    const at = open.indexOf(pressRecipe(save.machines[String(p.id)]));
+    this.deps.setRecipe(p.id, open[(at + 1) % open.length].makes);
+    this.refresh();
+  }
+
   private sortingPanel(): void {
     const { save, layout } = this.deps;
     const panel = document.createElement('dialog');
@@ -1612,7 +1626,7 @@ export class BuildMode {
       for (const tab of tabs.querySelectorAll('button')) tab.setAttribute('aria-pressed', String(tab.value === k));
       select.replaceChildren(new Option('Any compatible machine', ''));
       for (const p of layout.pieces) {
-        if (isStoreKind(p.kind) || !accepts(p.kind, k)) continue;
+        if (isStoreKind(p.kind) || !accepts(p.kind, k, save.machines[String(p.id)])) continue;
         if (!targets.has(p.id)) continue;
         select.add(new Option(pieceCode(layout, p) + ' · ' + PIECES[p.kind].name, String(p.id)));
       }
@@ -1625,7 +1639,7 @@ export class BuildMode {
       overflow.checked = !select.value || rule.overflow;
       overflow.disabled = !select.value;
       panel.querySelector('small')!.textContent = select.options.length === 1
-        ? 'Connect a belt from storage to a ' + (k === 'fibre' ? 'feeder.' : 'plate press.')
+        ? 'Connect a belt from storage to a ' + (k === 'fibre' ? 'feeder.' : k === 'scrap' || k === 'copper' ? 'plate press.' : 'press set to use it.')
         : save.stored[k] + ' in storage · ' + Math.max(0, save.stored[k] - rule.reserve) + ' available to send';
     };
     const apply = (delta = 0) => {
@@ -1637,7 +1651,7 @@ export class BuildMode {
       this.deps.saveRoutes();
       show(key);
     };
-    for (const k of SORT_INPUTS) {
+    for (const k of sortInputs(save)) {
       const tab = document.createElement('button');
       tab.textContent = MATERIALS[k].name;
       tab.value = k;
@@ -1701,12 +1715,13 @@ export class BuildMode {
     } else if (p.kind === 'press') {
       const md = machineData(save, p.id);
       const state = factory.pressState.get(p.id);
-      const rate = PRESS_RATE * m * layout.powerRate(p.id);
+      const r = pressRecipe(md);
+      const rate = r.rate * m * layout.powerRate(p.id);
       out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${pressStatus(state, save, p.id)}</span>`);
       out.push(
-        `<span class="rate">${pieceCode(layout, p)} · 2 scrap + 1 copper → 1 plating · up to ${fmt(rate)}/min${whorlNote} · hopper ${md.scrap ?? 0}/${PRESS_SCRAP_CAP} scrap, ${
-          md.copper ?? 0
-        }/${PRESS_COPPER_CAP} copper · rack ${md.plate ?? 0}/${PRESS_PLATE_CAP}${state === 'running' ? ` · next ${Math.round(md.press * 100)}%` : ''}</span>`,
+        `<span class="rate">${pieceCode(layout, p)} · ${recipeText(r)} → 1 ${r.makes === 'plate' ? 'plating' : MATERIALS[r.makes].name.toLowerCase()} (2 if every piece is fine) · up to ${fmt(rate)}/min${whorlNote} · hopper ${heldIn(md, r.main)}/${PRESS_MAIN_CAP} ${r.main}, ${
+          heldIn(md, r.second)
+        }/${PRESS_SECOND_CAP} ${r.second} · rack ${heldIn(md, r.makes)}/${PRESS_PLATE_CAP}${state === 'running' ? ` · next ${Math.round(md.press * 100)}%` : ''}</span>`,
       );
     } else if (isTankKind(p.kind)) {
       const td = save.tankData[String(p.id)];
@@ -1823,6 +1838,8 @@ export class BuildMode {
     this.cancelBtn.setAttribute('aria-label', g ? 'Put the piece back' : link ? 'Stop drawing the line' : 'Close build mode');
     const showTools = !!sel && !g && !link;
     this.sortBtn.hidden = !(showTools && sel.kind === 'sorter' && isDone(sel));
+    this.recipeBtn.hidden = !(showTools && sel.kind === 'press' && isDone(sel) && openRecipes(save).length > 1);
+    if (!this.recipeBtn.hidden) this.recipeBtn.textContent = `Makes: ${MATERIALS[pressRecipe(save.machines[String(sel!.id)]).makes].name}`;
     this.beltBtn.hidden = !(showTools && ports?.beltOut);
     this.pipeBtn.hidden = !(showTools && ports?.pipeOut);
     this.beltInBtn.hidden = !(showTools && ports?.beltIn);
@@ -1874,7 +1891,8 @@ export class BuildMode {
       const sending = link.anchor === 'from';
       if (linkFrom && linkTo) {
         const cargo = link.kind === 'pipe' ? 'Feed mash' : linkTo.kind === 'feeder' ? 'Kelp fibre'
-          : linkFrom.kind === 'press' ? 'Hull plating' : linkTo.kind === 'press' ? 'Scrap & copper'
+          : linkFrom.kind === 'press' ? MATERIALS[pressRecipe(save.machines[String(linkFrom.id)]).makes].name
+          : linkTo.kind === 'press' ? (({ main, second }) => `${MATERIALS[main].name} & ${second}`)(pressRecipe(save.machines[String(linkTo.id)]))
           : linkFrom.kind === 'farm' ? 'Fibre & resin' : 'Tank output';
         text = `<b>${pieceCode(layout, linkFrom)} → ${pieceCode(layout, linkTo)}</b> · ${cargo} · up to ${td.rate} ${def.unit}<br>${costTxt}`;
         if (this.reason) text += `<span class="why">${this.reason}</span>`;

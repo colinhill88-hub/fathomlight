@@ -2,6 +2,7 @@ import { TRUSTED_BOND } from './state';
 import { BaseLayout, isDone, isTankKind, Placed } from './base';
 import { petrelYield } from './petrel';
 import { CreatureData, JarData, MaterialId, MATERIAL_ORDER, MATERIALS, PlantId, SaveData, SpeciesId, TankData } from './state';
+import { addFine } from './fine';
 import { EAT_BELOW, MASH_FED, NURSERY_TROUGH, TRAY_CAP, trayCount, whorlMult } from './factory';
 import { CARE_MAX, ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildForms, wildTraits, type Traits } from './traits';
 
@@ -413,6 +414,30 @@ export const REEF_BONUS = 0.1;
 /** up to this. A tank thrives with at least two grown, happy creatures. */
 export const REEF_MAX = 0.5;
 
+/** P27a: a fully trusting creature makes this much more. */
+export const TRUST_MAKE = 0.5;
+/** ...and a radiant one that knows Kestrel at all makes this much more of its output fine. */
+export const RADIANT_FINE = 0.1;
+
+/**
+ * P27a: how much of what it makes is fine (0..1): its trust times the tank's Harmony stars out of five. Hand-feeding and
+ * play raise the first, looking after the tank the second, so both kinds of care reach the factory.
+ */
+export function fineShare(save: SaveData, c: CreatureData, harmony = tankHarmony(save, c.tank)): number {
+  const trust = Math.min(1, c.bond ?? 0);
+  if (c.stage !== 'grown' || !trust) return 0;
+  return Math.min(1, (trust * harmony.stars) / 5 + (traitsOf(c).radiant ? RADIANT_FINE : 0));
+}
+
+/** It has just made a piece: is it a fine one? Its share adds up, so 40% is two in every five, never luck. */
+function finishPiece(save: SaveData, c: CreatureData, share: number): boolean {
+  c.fine = (c.fine ?? 0) + share;
+  if (c.fine < 0.999) return false;
+  c.fine = Math.max(0, c.fine - 1);
+  addFine(save, SPECIES[c.species].makes);
+  return true;
+}
+
 /** Is this creature happy enough to grow and make things? */
 export function isHappy(save: SaveData, c: CreatureData): boolean {
   return c.stage !== 'egg' && c.sickness === 0 && needsMet(save, c);
@@ -516,7 +541,7 @@ export function makeRate(
   thriving = thrivingTanks(save, layout),
   precomputedAll?: CreatureData[],
   precomputedHarmony?: TankHarmony,
-): { perMin: number; shoal: number; reef: number; whorl: number; clean: number; radiant: number; harmony: number } {
+): { perMin: number; shoal: number; reef: number; whorl: number; clean: number; radiant: number; harmony: number; trust: number } {
   const inTank = precomputedAll ?? creaturesIn(save, c.tank);
   const happyMates = inTank.filter((m) => m.id !== c.id && isHappy(save, m));
   const mates = happyMates.length;
@@ -529,8 +554,9 @@ export function makeRate(
   const base = c.stage === 'grown' && isHappy(save, c) ? 60 / MAKE_SECONDS : 0;
   // Milestone 9: a radiant creature makes a quarter more.
   const radiant = traitsOf(c).radiant ? RADIANT_MAKE : 1;
+  const trust = TRUST_MAKE * Math.min(1, c.bond ?? 0);
   // Beyond Earth: the Petrel's spare navigation lenses focus the tank lamps.
-  return { perMin: base * (1 + shoal + clean) * (1 + reef) * (1 + harmony) * whorl * radiant * petrelYield(save), shoal, reef, whorl, clean, radiant, harmony };
+  return { perMin: base * (1 + trust) * (1 + shoal + clean) * (1 + reef) * (1 + harmony) * whorl * radiant * petrelYield(save), shoal, reef, whorl, clean, radiant, harmony, trust };
 }
 
 export function tankDataFor(save: SaveData, tankId: number): TankData {
@@ -704,7 +730,7 @@ export type CareEvent =
   | { type: 'sick'; c: CreatureData; why: string }
   | { type: 'better'; c: CreatureData }
   | { type: 'dormant'; c: CreatureData }
-  | { type: 'made'; c: CreatureData; kind: MaterialId; shipped: boolean }
+  | { type: 'made'; c: CreatureData; kind: MaterialId; shipped: boolean; fine: boolean }
   | { type: 'laid'; c: CreatureData; parents: [CreatureData, CreatureData] }
   | { type: 'nursery-hatched'; c: CreatureData; home?: number | 'reserve' | null };
 
@@ -825,10 +851,10 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
           td.out ??= {};
           td.out[kind] = (td.out[kind] ?? 0) + 1;
           c.make = 0;
-          ev.push({ type: 'made', c, kind, shipped: false });
+          ev.push({ type: 'made', c, kind, shipped: false, fine: finishPiece(save, c, fineShare(save, c, harmonyByTank.get(c.tank))) });
         } else if (ship?.(c.tank, kind)) {
           c.make = 0;
-          ev.push({ type: 'made', c, kind, shipped: true });
+          ev.push({ type: 'made', c, kind, shipped: true, fine: finishPiece(save, c, fineShare(save, c, harmonyByTank.get(c.tank))) });
         } else c.make = 1;
       }
     }
@@ -1457,6 +1483,7 @@ export function eatTreat(save: SaveData, tankId: number, c: CreatureData, kind: 
   const mat = SPECIES[c.species].makes;
   td.out ??= {};
   td.out[mat] = (td.out[mat] ?? 0) + 1;
+  finishPiece(save, c, fineShare(save, c));
   return 'made';
 }
 /** Cosmetic film grows in play time, independent of the filter and water quality. */

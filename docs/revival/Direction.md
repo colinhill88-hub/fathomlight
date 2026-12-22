@@ -62,6 +62,8 @@ Fewer unlocks (Dec 19, 2026, Colin): cutting something already built is fine whe
 
 Creatures are the raw material source (Dec 21, 2026, Colin): in place of a factory game's resource nodes, the tank supplies the materials, the factory refines them into parts, and the Petrel, then Europa, is the growing project that uses them.
 
+Care decides the supply (P27a, Dec 21, 2026, Colin): trust raises how fast a creature works, and trust with its tank's Harmony decides how many of its pieces are fine. A fine piece counts double at the press and the works, so good care shortens the ship. Keep the factory deeper, not wider: one press with three recipes, no new machines, and at most three inputs for a Petrel part. Nothing may need fine pieces.
+
 Trust teaches the gear that opens the map (Dec 21, 2026, Colin): a glowfin the dive light, a tinker crab the seized grapple, a puffcap the sonar pulse. The Workshop builds them and the Lab has no part in it. Befriending a species must be possible before its gear is needed, which is why the sonar is not the chime seahorse's: it lives past the places sonar opens.
 
 The tank asks for a choice (Dec 21, 2026, Colin): it holds 12, and each species has one like or one dislike, shown before the animal goes in. A disliked neighbour stops growth and materials but never makes anyone sick. The rest wait in the reserve, which still counts for patterns and Petrel keys. Animals already together in older saves are used to each other, and nobody is turned out of an over-full tank.

@@ -87,6 +87,43 @@ export async function runCreatureCareChecks(server) {
     assert.equal(care.handFeed(save, c), null, 'Ready again after the cooldown');
     const egg = care.newCreature(save, 'glowfin', 'egg', 2);
     const ship = await server.ssrLoadModule('/src/game/petrel.ts');
+    // P27a: trust and tank Harmony decide how much a creature makes and how much of it is fine.
+    {
+      const C = await server.ssrLoadModule('/src/game/creatures.ts');
+      const { freshSave } = await server.ssrLoadModule('/src/game/state.ts');
+      const { fineOf } = await server.ssrLoadModule('/src/game/fine.ts');
+      const s = freshSave(0, 0);
+      const crab = { id: 1, species: 'crab', tank: 5, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } };
+      s.creatures = [crab];
+      s.pieces = [{ id: 5, kind: 'gtank', gx: 0, gy: 0, rot: 0 }];
+      const grid = { pieces: s.pieces, powered: new Set([5]), powerRate: () => 1, links: new Map() };
+      const plain = C.makeRate(s, grid, crab).perMin;
+      assert.ok(plain > 0);
+      assert.equal(C.fineShare(s, crab), 0, 'A stranger makes nothing fine');
+      crab.bond = 0.5;
+      const stars = C.tankHarmony(s, 5).stars;
+      assert.ok(Math.abs(C.makeRate(s, grid, crab).perMin / plain - 1.25) < 1e-9, 'Half trust: a quarter more');
+      assert.ok(Math.abs(C.fineShare(s, crab) - 0.5 * stars / 5) < 1e-9);
+      crab.bond = 1;
+      assert.ok(Math.abs(C.makeRate(s, grid, crab).perMin / plain - 1.5) < 1e-9, 'Full trust: half as much again');
+      assert.equal(C.fineShare(s, crab, { ...C.tankHarmony(s, 5), stars: 5 }), 1, 'Full trust in a five-star tank: all fine');
+      crab.stage = 'young';
+      assert.equal(C.fineShare(s, crab), 0);
+      crab.stage = 'grown';
+      // The share adds up over real pieces: no luck, and none counted without a piece in the tray.
+      let made = 0, fine = 0;
+      const share = C.fineShare(s, crab);
+      for (let i = 0; i < 4000 && made < 20; i++) {
+        Object.assign(crab, { fed: 1, comfort: 1, sickness: 0 });
+        s.tankData['5'].water = 1;
+        for (const ev of C.tickCare(s, grid, 2)) if (ev.type === 'made') { made++; if (ev.fine) fine++; }
+        const out = s.tankData['5'].out;
+        if (out?.scrap) { s.stored.scrap += out.scrap; delete out.scrap; }
+      }
+      assert.equal(made, 20);
+      assert.ok(Math.abs(fine - 20 * share) <= 1, `${fine} fine of 20 at ${share}`);
+      assert.equal(fineOf(s, 'scrap'), fine);
+    }
     const nav = ship.PETREL_STAGES.find(stage => stage.id === 'nav');
     assert.equal(save.petrelMentors.glowfin, care.creatureName(c));
     const later = { ...save, creatures: [] };

@@ -12,11 +12,13 @@ import {
   machineData,
   MASH_PER_FIBRE,
   mashPerCreature,
-  PLATE_RECIPE,
-  PRESS_COPPER_CAP,
+  heldIn,
+  PRESS_MAIN,
+  PRESS_MAIN_CAP,
   PRESS_PLATE_CAP,
-  PRESS_RATE,
-  PRESS_SCRAP_CAP,
+  pressRecipe,
+  PRESS_SECOND,
+  PRESS_SECOND_CAP,
   pressStatus,
   stuckInTray,
   tierOf,
@@ -93,9 +95,11 @@ export function baseRates(save: SaveData, layout: BaseLayout, factory: Factory):
       add('fibre', 'used', pieceCode(layout, p), r);
       add('mash', 'made', pieceCode(layout, p), r * MASH_PER_FIBRE);
     } else if (p.kind === 'press' && factory.pressState.get(p.id) === 'running') {
-      const r = PRESS_RATE * mult * layout.powerRate(p.id);
-      add('plate', 'made', pieceCode(layout, p), r);
-      for (const k of MATERIAL_ORDER) add(k, 'used', pieceCode(layout, p), r * (PLATE_RECIPE[k] ?? 0));
+      const recipe = pressRecipe(save.machines[String(p.id)]);
+      const r = recipe.rate * mult * layout.powerRate(p.id);
+      add(recipe.makes, 'made', pieceCode(layout, p), r);
+      add(recipe.main, 'used', pieceCode(layout, p), r * PRESS_MAIN);
+      add(recipe.second, 'used', pieceCode(layout, p), r * PRESS_SECOND);
     }
   }
   const stored = new Map<Row, number>();
@@ -109,9 +113,8 @@ export function baseRates(save: SaveData, layout: BaseLayout, factory: Factory):
       holding.set('fibre', (holding.get('fibre') ?? 0) + Math.floor(m.fibre));
     }
     if (p.kind === 'press' && m) {
-      holding.set('scrap', (holding.get('scrap') ?? 0) + (m.scrap ?? 0));
-      holding.set('copper', (holding.get('copper') ?? 0) + (m.copper ?? 0));
-      holding.set('plate', (holding.get('plate') ?? 0) + (m.plate ?? 0));
+      const r = pressRecipe(m);
+      for (const k of [r.main, r.second, r.makes]) holding.set(k, (holding.get(k) ?? 0) + heldIn(m, k));
     }
     if (isTankKind(p.kind)) {
       const td = save.tankData[String(p.id)];
@@ -279,9 +282,10 @@ export class RatesPanel {
     }
     if (p.kind === 'press') {
       const m = machineData(save, p.id);
+      const r = pressRecipe(m);
       const st = factory.pressState.get(p.id);
       const ok = st === 'running' || st === 'full';
-      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${pressStatus(st, save, p.id)}</span><small>${fmt(PRESS_RATE * mult * layout.powerRate(p.id))} plating/min max${w} · ${m.scrap}/${PRESS_SCRAP_CAP} scrap, ${m.copper}/${PRESS_COPPER_CAP} copper · rack ${m.plate}/${PRESS_PLATE_CAP}</small></li>`;
+      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${pressStatus(st, save, p.id)}</span><small>${fmt(r.rate * mult * layout.powerRate(p.id))} ${r.makes === 'plate' ? 'plating' : MATERIALS[r.makes].name.toLowerCase()}/min max${w} · ${heldIn(m, r.main)}/${PRESS_MAIN_CAP} ${r.main}, ${heldIn(m, r.second)}/${PRESS_SECOND_CAP} ${r.second} · rack ${heldIn(m, r.makes)}/${PRESS_PLATE_CAP}</small></li>`;
     }
     if (isTankKind(p.kind)) {
       const cs = creaturesIn(save, p.id);

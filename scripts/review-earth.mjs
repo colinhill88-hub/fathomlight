@@ -12,6 +12,13 @@ try {
   console.log('Ship alone', bill);
   const nav = P.PETREL_STAGES.find(stage => stage.id === 'nav');
   const reserve = nav.parts * nav.recipe.copper; // after the final plating job
+  // P27a: the raw pieces behind every pressed part.
+  const raw = {};
+  for (const [k, n] of Object.entries(bill)) {
+    const r = F.PRESS_RECIPES[k];
+    for (const [m, per] of r ? [[r.main, F.PRESS_MAIN], [r.second, F.PRESS_SECOND]] : [[k, 1]]) raw[m] = (raw[m] ?? 0) + n * per;
+  }
+  console.log('Raw pieces behind it', raw);
 
   // Isolate press logistics. Assume the Works is built, all animal keys met,
   // no mentors, ample storage, full power and exact materials except plating.
@@ -30,12 +37,12 @@ try {
     const farm = F.machineData(save, 4);
     farm.beds = [{ crop: 'oxygen', progress: 0 }, null, null, null, null, null];
     if (mode !== 'stocked') {
-      save.stored.plate = 0;
-      for (const [k, n] of Object.entries(F.PLATE_RECIPE)) save.stored[k] += n * bill.plate;
+      for (const k of Object.keys(save.stored)) save.stored[k] = raw[k] ?? 0;
+      if (mode === 'fine') save.fine = { ...raw };
       save.lines = [{ id: 1, kind: 'belt', from: 2, to: 3 }];
       if (mode !== 'manual') save.lines.push({ id: 2, kind: 'belt', from: 3, to: 2 });
       if (mode === 'automatic' || mode === 'overreserved') {
-        const keep = mode === 'overreserved' ? bill.copper : reserve;
+        const keep = mode === 'overreserved' ? 99 : reserve;
         save.sorting = { copper: { reserve: keep, to: null, overflow: true } };
       }
     }
@@ -43,13 +50,20 @@ try {
     const fitted = [];
     for (let t = 0.5; t <= 7200; t += 0.5) {
       factory.tick(save, grid, 0.5, () => 1000);
+      // The player sets the press to whatever the ship is short of. Manual play notices at the next visit.
+      if (mode !== 'stocked' && (mode !== 'manual' || t % 180 === 0)) {
+        const now = P.currentStage(save);
+        const need = now && Object.keys(now.recipe).find(k => F.PRESS_RECIPES[k] && P.worksStock(save, k) + F.heldIn(press, k) < now.recipe[k] * (now.parts - (save.petrel?.parts ?? 0)));
+        if (need) F.setPressRecipe(save, 3, need);
+      }
       if (!save.oxygenCulture && farm.beds[0]?.progress >= 1) assert.ok(F.harvestBed(save, farm, 0));
       // Collect by hand every three minutes. No travel cost or other bag contents.
-      if (mode === 'manual' && t % 180 === 0 && press.plate) {
+      if (mode === 'manual' && t % 180 === 0 && F.heldIn(press, F.pressRecipe(press).makes)) {
         trips++;
-        while (press.plate && S.bagHasRoom(save, 'plate')) {
-          save.bag.plate++;
-          press.plate--;
+        const k = F.pressRecipe(press).makes;
+        while (F.heldIn(press, k) && S.bagHasRoom(save, k)) {
+          save.bag[k]++;
+          F.hold(press, k, -1);
         }
       }
       if (mode === 'manual' && t % 180 === 0) P.deliverToWorks(save, grid);
@@ -62,11 +76,11 @@ try {
     }
     const stage = P.currentStage(save);
     return {
-      fitted, trips, stage: stage.id, parts: save.petrel.parts, short: P.shortOf(save, stage),
+      fitted, trips, stage: stage.id, parts: save.petrel?.parts ?? 0, short: P.shortOf(save, stage),
       storedCopper: save.stored.copper, hopper: press.copper,
     };
   }
-  for (const mode of ['stocked', 'manual', 'automatic', 'unrestricted', 'overreserved']) {
+  for (const mode of ['stocked', 'manual', 'automatic', 'unrestricted', 'fine', 'overreserved']) {
     const result = run(mode);
     console.log(mode, result);
     if (mode !== 'overreserved') assert.ok(result.seconds, mode + ' must reach launch');

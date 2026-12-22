@@ -1,5 +1,5 @@
 import type { BaseLayout } from '../game/base';
-import { type Factory, FEEDER_MASH_CAP, HOPPER_CAP, machineData, PRESS_COPPER_CAP, PRESS_PLATE_CAP, PRESS_SCRAP_CAP } from '../game/factory';
+import { type Factory, FEEDER_MASH_CAP, HOPPER_CAP, heldIn, machineData, PRESS_MAIN_CAP, PRESS_PLATE_CAP, PRESS_SECOND_CAP, pressRecipe } from '../game/factory';
 import type { SaveData } from '../game/state';
 
 /** What the readings need from the factory: its live machine states, not its simulation. */
@@ -20,10 +20,12 @@ export function exteriorReadings(save: SaveData, layout: BaseLayout, factory: Ma
     station: (id: number) => !!save.jobs[String(id)] && layout.pieces.some((p) => p.id === id),
     press: (id: number) => {
       const m = machineData(save, id);
+      const r = pressRecipe(m);
       return {
-        scrap: Math.min(1, (m.scrap ?? 0) / PRESS_SCRAP_CAP),
-        copper: Math.min(1, (m.copper ?? 0) / PRESS_COPPER_CAP),
-        plates: Math.min(PRESS_PLATE_CAP, m.plate ?? 0),
+        makes: r.makes,
+        main: Math.min(1, heldIn(m, r.main) / PRESS_MAIN_CAP),
+        second: Math.min(1, heldIn(m, r.second) / PRESS_SECOND_CAP),
+        plates: Math.min(PRESS_PLATE_CAP, heldIn(m, r.makes)),
         progress: m.press,
         since: factory.stroke.get(id) ?? 99,
         run: factory.pressState.get(id) === 'running',

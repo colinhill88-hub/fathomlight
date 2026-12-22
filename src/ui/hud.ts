@@ -121,6 +121,10 @@ export const MATERIAL_ICONS: Record<MaterialId, string> = {
     '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#a8822e"/><circle cx="12" cy="12" r="5" fill="#2c3a3f"/><circle cx="12" cy="12" r="4" fill="#5d7f7a" opacity=".6"/><circle cx="12" cy="4.5" r="1.2" fill="#e8c870"/><circle cx="19.5" cy="12" r="1.2" fill="#e8c870"/><circle cx="12" cy="19.5" r="1.2" fill="#e8c870"/><circle cx="4.5" cy="12" r="1.2" fill="#e8c870"/><path d="M6 8a8 8 0 0 1 6-4" stroke="#7fa88a" stroke-width="1.5" fill="none"/></svg>',
   bloom:
     '<svg viewBox="0 0 24 24"><path d="M12 22c-1-4 0-7 0-9" stroke="#6a7a4a" stroke-width="1.6" fill="none"/><g fill="#fff8e8"><ellipse cx="12" cy="6" rx="3" ry="3.6"/><ellipse cx="7" cy="9.5" rx="3.6" ry="2.8"/><ellipse cx="17" cy="9.5" rx="3.6" ry="2.8"/><ellipse cx="9" cy="13" rx="3" ry="2.4"/><ellipse cx="15" cy="13" rx="3" ry="2.4"/></g><circle cx="12" cy="10" r="2.6" fill="#ffe060"/></svg>',
+  glass:
+    '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#a8822e"/><circle cx="12" cy="12" r="6.8" fill="#e6ead6"/><path d="M7 14a5.5 5.5 0 0 1 6-7.4" stroke="#fffdf0" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M13 17.4a5.6 5.6 0 0 0 4.2-3.6" stroke="#a9b09a" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="12" cy="3.6" r="1" fill="#e8c870"/><circle cx="12" cy="20.4" r="1" fill="#e8c870"/></svg>',
+  weave:
+    '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="#7a5f2a"/><g stroke="#d8b45a" stroke-width="2.2" stroke-linecap="round"><path d="M4.5 8h15M4.5 12h15M4.5 16h15"/></g><g stroke="#8aa84a" stroke-width="2.2" stroke-linecap="round"><path d="M7 6.5v3M7 14.5v3M12 10.5v3M17 6.5v3M17 14.5v3"/></g><circle cx="12" cy="7.6" r="1.2" fill="#dff09a"/><circle cx="7" cy="12" r="1" fill="#dff09a"/></svg>',
   moss:
     '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="17" rx="9" ry="4" fill="#4a5a34"/><circle cx="7" cy="14" r="3" fill="#8aa84a"/><circle cx="12" cy="12.5" r="3.6" fill="#a8c860"/><circle cx="17" cy="14" r="3" fill="#8aa84a"/><circle cx="9" cy="12" r="1" fill="#f0f8b0"/><circle cx="14" cy="11" r="1.1" fill="#f0f8b0"/><circle cx="17.5" cy="13" r=".8" fill="#f0f8b0"/></svg>',
 };
@@ -181,7 +185,7 @@ export class Hud {
     for (const id of MATERIAL_ORDER) {
       const el = document.createElement('div');
       // Hull plating (made at the base) and the kelp forest materials: their chips hide until there is some.
-      el.className = id === 'plate' || id === 'resin' || id === 'moss' || id === 'brass' || id === 'bloom' ? 'chip optional' : 'chip';
+      el.className = id === 'plate' || id === 'resin' || id === 'moss' || id === 'brass' || id === 'bloom' || id === 'glass' || id === 'weave' ? 'chip optional' : 'chip';
       el.title = MATERIALS[id].name;
       el.innerHTML = `${MATERIAL_ICONS[id]}<span></span><small></small>`;
       const artUrl = !procedural

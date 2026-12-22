@@ -53,6 +53,8 @@ import {
   tankHarmony,
   tankHasPlant,
   warmEggInTank,
+  fineShare,
+  makeRate,
 } from '../game/creatures';
 import { recordContractEvent } from '../game/contracts';
 import { pendingPlant, plantInSanctuary } from '../game/firstrescue';
@@ -1651,6 +1653,8 @@ export class SanctuaryView {
     const lesson = (c.bond ?? 0) >= KNOWS_KESTREL
       ? PETREL_STAGES.find(stage => stage.keys.some(key => key.species === c.species)) : undefined;
     const teach = this.save && c.stage !== 'egg' ? trustHint(this.save, c.species) : null;
+    const make = this.save && this.layout && c.stage === 'grown' ? makeRate(this.save, this.layout, c).perMin : 0;
+    const fine = this.save && make ? Math.round(fineShare(this.save, c) * 100) : 0;
     const behaviorText = sw
       ? {
           shelter: 'Resting in the reef shelter',
@@ -1684,6 +1688,7 @@ export class SanctuaryView {
       ${gift ? `<button type="button" class="sanct-chip sanct-gift reward" data-tool="flora">${icon('flora')}<span>Plant your free ${gift.toLowerCase()} <small>Open Flora · it raises comfort</small></span></button>` : ''}
       ${why ? `<div class="sanct-care-why">⏸ ${why.text}<small>${why.fix}</small></div>` : ''}
       ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `next care bonus (${playWait(this.save, c)} s)` : 'ready for touch'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
+      ${make ? `<div class="sanct-insp-bars">Makes ${make.toFixed(2)} ${MATERIALS[sp.makes].name.toLowerCase()} a minute · ${fine}% fine${fine < 100 ? ' · trust and Harmony raise it' : ''}</div>` : ''}
       ${c.stage !== 'egg' ? `<div class="sanct-insp-btns">
         <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat"${handWait ? ` disabled title="Still nibbling the last treat"` : ''}>${icon('treat')}<span>${welcome ? 'Hand-feed a free first meal' : handWait ? `Hand-feed again in ${handWait} s` : 'Hand-feed a treat'} <small>${welcome ? 'free' : (c.bond ?? 0) >= 1 ? 'free · full trust' : `free · trust +${Math.round(Math.min(BOND_PER_FEED, 1 - (c.bond ?? 0)) * 100)}%`}</small></span></button>
         <button type="button" class="sanct-chip" data-act="rest"><span>Rest in the reserve <small>no care needed</small></span></button>

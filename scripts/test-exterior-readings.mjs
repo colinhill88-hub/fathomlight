@@ -22,7 +22,7 @@ try {
   // Nothing fitted, filled or running yet.
   assert.equal(r.whorls(3), 0);
   assert.deepEqual(r.feeder(3), { hopper: 0, mash: 0, run: false });
-  assert.deepEqual(r.press(4), { scrap: 0, copper: 0, plates: 0, progress: 0, since: 99, run: false });
+  assert.deepEqual(r.press(4), { makes: 'plate', main: 0, second: 0, plates: 0, progress: 0, since: 99, run: false });
   assert.equal(r.station(2), false);
 
   // They follow the save and the factory live, with no copy taken when they were made.
@@ -34,7 +34,7 @@ try {
   factory.stroke.set(4, 0.2);
   assert.equal(r.whorls(3), 2);
   assert.deepEqual(r.feeder(3), { hopper: 0.5, mash: 0.25, run: true });
-  assert.deepEqual(r.press(4), { scrap: 0.5, copper: 1, plates: 2, progress: 0.4, since: 0.2, run: true });
+  assert.deepEqual(r.press(4), { makes: 'plate', main: 0.5, second: 1, plates: 2, progress: 0.4, since: 0.2, run: true });
 
   // Overfull machines stop at the top of their gauges; a blocked one is not running.
   Object.assign(save.machines['3'], { fibre: 99, mash: 99 });
@@ -42,7 +42,7 @@ try {
   factory.feederState.set(3, 'full');
   factory.pressState.set(4, 'full');
   assert.deepEqual(r.feeder(3), { hopper: 1, mash: 1, run: false });
-  assert.deepEqual([r.press(4).scrap, r.press(4).copper, r.press(4).plates, r.press(4).run], [1, 1, 4, false]);
+  assert.deepEqual([r.press(4).main, r.press(4).second, r.press(4).plates, r.press(4).run], [1, 1, 4, false]);
 
   // A station works only while it has a job and still stands, including after the piece list is replaced.
   save.jobs['2'] = { id: 'research:test', progress: 0 };

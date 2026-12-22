@@ -1,6 +1,8 @@
 import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, Texture, type Renderer } from 'pixi.js';
 import { EarthBase3D } from '../scene/earthBase3d';
 import { MATERIAL_ORDER } from '../game/state';
+import { PRESS_RECIPES, type PressMakes } from '../game/factory';
+import { ITEM_COLOURS } from './linegfx';
 import { getPropArt } from '../art/propArt';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY, WORLD_W, WORLD_X0 } from './terrain';
@@ -36,8 +38,8 @@ export interface PieceReadings {
   whorls(id: number): number;
   /** An auto feeder's hopper and mash levels (0..1) and whether it is pressing. */
   feeder(id: number): { hopper: number; mash: number; run: boolean } | null;
-  /** A plate press (milestone 5 part 2): hopper levels (0..1), plates on the rack, stroke progress, seconds since the last plate. */
-  press(id: number): { scrap: number; copper: number; plates: number; progress: number; since: number; run: boolean } | null;
+  /** A plate press (milestone 5 part 2): what it makes, its two hopper levels (0..1), parts on the rack, stroke progress, seconds since the last part. */
+  press(id: number): { makes: PressMakes; main: number; second: number; plates: number; progress: number; since: number; run: boolean } | null;
   /** A Lab or Workshop (milestone 7): is it working on a job? */
   station?(id: number): boolean;
 }
@@ -3281,13 +3283,13 @@ export class BaseView {
         const pa = l.art.press;
         const pr = pa && !l.frame ? readings.press(l.placed.id) : null;
         if (pa && pr) {
-          const key = `${pr.scrap.toFixed(2)}|${pr.copper.toFixed(2)}|${pr.plates}`;
+          const key = `${pr.makes}|${pr.main.toFixed(2)}|${pr.second.toFixed(2)}|${pr.plates}`;
           if (key !== l.levelKey) {
             l.levelKey = key;
             const g = pa.g.clear();
             for (const [b, v, col, hi] of [
-              [pa.scrap, pr.scrap, 0x7a5a48, 0xa8402e],
-              [pa.copper, pr.copper, 0x6e5440, 0x5f9a72],
+              [pa.scrap, pr.main, ...(pr.makes === 'plate' ? [0x7a5a48, 0xa8402e] as const : ITEM_COLOURS[PRESS_RECIPES[pr.makes].main])],
+              [pa.copper, pr.second, ...(pr.makes === 'plate' ? [0x6e5440, 0x5f9a72] as const : ITEM_COLOURS[PRESS_RECIPES[pr.makes].second])],
             ] as const) {
               const h = b.h * v;
               if (h > 0.5) {
@@ -3297,7 +3299,7 @@ export class BaseView {
             }
             if (pa.rack.w > 0) for (let i = 0; i < pr.plates; i++) {
               const y = pa.rack.y - 6 - i * 7;
-              g.rect(pa.rack.x, y, pa.rack.w, 6).fill({ color: 0x8e9a9c });
+              g.rect(pa.rack.x, y, pa.rack.w, 6).fill({ color: ITEM_COLOURS[pr.makes][0] });
               g.rect(pa.rack.x, y, pa.rack.w, 1.5).fill({ color: 0xffffff, alpha: 0.3 });
               g.circle(pa.rack.x + 5, y + 3.5, 1).fill({ color: PAL.steelDeep });
               g.circle(pa.rack.x + pa.rack.w - 5, y + 3.5, 1).fill({ color: PAL.steelDeep });

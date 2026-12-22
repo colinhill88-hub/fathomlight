@@ -1,5 +1,6 @@
 import type { BaseLayout } from '../game/base';
-import { worksStock, needsCulture, keyHint, missingKey, mentorFor, partSeconds, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds } from '../game/petrel';
+import { worksStock, worksValue, needsCulture, keyHint, missingKey, mentorFor, partSeconds, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds } from '../game/petrel';
+import { fineOf } from '../game/fine';
 import { MATERIALS, type MaterialId, type SaveData } from '../game/state';
 import { europaArtUrl } from '../art/europaArt';
 import { COIL_COST, goodName, HOME_RECIPES, type HomeGood, type HomeRecipeId } from '../game/europa';
@@ -136,11 +137,12 @@ export class PetrelPanel {
       let hand = 0;
       const recipe = (Object.entries(s.recipe) as [MaterialId, number][])
         .map(([k, n]) => {
-          const have = worksStock(save, k);
+          const have = worksValue(save, k);
+          const fine = Math.min(fineOf(save, k), worksStock(save, k));
           const tray = save.petrel?.delivered?.[k] ?? 0;
           if (i === done) hand += Math.min(save.bag[k] ?? 0, Math.max(0, n - have));
           const short = i === done && have < n;
-          return `<span class="pw-mat${short ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}${i === done ? ` <em>(${save.stored[k]} stored${tray ? ` + ${tray} delivered` : ''})</em>` : ''}</span>`;
+          return `<span class="pw-mat${short ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}${i === done ? ` <em>(${save.stored[k]} stored${tray ? ` + ${tray} delivered` : ''}${fine ? `, ${fine} fine: count double` : ''})</em>` : ''}</span>`;
         })
         .join('');
       return `

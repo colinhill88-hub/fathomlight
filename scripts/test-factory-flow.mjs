@@ -103,6 +103,70 @@ try {
   legacy.stored.scrap++;
   old.tick(legacy, powered, 20, () => 10);
   assert.match(F.pressStatus(old.pressState.get(2), legacy, 2), /reserved/);
+  // P27a: one press, three recipes, and fine materials.
+  {
+    const s = freshSave(0, 0);
+    const f = new F.Factory();
+    const pcs = [{ id: 1, kind: 'storage' }, { id: 2, kind: 'press' }, { id: 3, kind: 'farm' }];
+    const grid = { pieces: pcs, powered: new Set([1, 2, 3]), powerRate: () => 1 };
+    s.pieces = pcs;
+    s.lines = [{ id: 1, kind: 'belt', from: 1, to: 2 }, { id: 2, kind: 'belt', from: 2, to: 1 }];
+    const m = F.machineData(s, 2);
+    const total = (k) => s.stored[k] + F.heldIn(m, k);
+    assert.equal(F.setPressRecipe(s, 2, 'glass'), false, 'Only plating before first contact');
+    assert.deepEqual(F.sortInputs(s), ['fibre', 'scrap', 'copper']);
+    s.sanctum.contact = true;
+    Object.assign(s.stored, { scrap: 6, copper: 3, quartz: 8, brass: 4 });
+    f.tick(s, grid, 100, () => 99);
+    assert.ok(F.heldIn(m, 'scrap') > 0);
+    assert.ok(F.setPressRecipe(s, 2, 'glass'));
+    assert.equal(F.heldIn(m, 'scrap') + F.heldIn(m, 'copper') + F.heldIn(m, 'plate'), 0, 'It is emptied');
+    assert.equal(s.stored.scrap / 2 + s.stored.plate, 3, 'Nothing is lost on a switch');
+    assert.equal(s.stored.copper + s.stored.plate, 3);
+    assert.ok(F.accepts('press', 'quartz', m) && !F.accepts('press', 'scrap', m));
+    assert.equal(F.accepts('press', 'scrap'), true, 'A new press makes plating');
+    const scrap = s.stored.scrap;
+    for (let i = 0; i < 900; i++) f.tick(s, grid, 1, () => 99);
+    assert.equal(s.stored.scrap, scrap, 'Glass leaves scrap alone');
+    assert.deepEqual([total('glass'), total('quartz'), total('brass')], [4, 0, 0], '2 quartz and 1 brass each');
+    assert.match(F.pressStatus('running', s, 2), /Pressing lens glass$/);
+    assert.match(F.pressStatus('no-input', s, 2), /Waiting for 2 quartz before taking brass/);
+    // A full batch of fine pieces makes two. Ordinary ones make one, however many fine ones there are of the other.
+    Object.assign(s.stored, { quartz: 8, brass: 4, glass: 0 });
+    s.fine = { quartz: 5, brass: 2 };
+    for (let i = 0; i < 900; i++) f.tick(s, grid, 1, () => 99);
+    assert.equal(total('glass'), 6, 'Two fine batches and two ordinary');
+    assert.deepEqual(s.fine, {}, 'No fine count outlives the pieces');
+    // The rack never holds more than it shows.
+    s.lines.pop();
+    Object.assign(s.stored, { quartz: 20, brass: 10 });
+    s.fine = { quartz: 20, brass: 10 };
+    for (let i = 0; i < 900; i++) { f.tick(s, grid, 1, () => 99); assert.ok(F.heldIn(m, 'glass') <= F.PRESS_PLATE_CAP); }
+    assert.equal(F.heldIn(m, 'glass'), 4);
+    // Other costs run down ordinary pieces first.
+    s.fine = { copper: 2 };
+    s.stored.copper = 5;
+    s.stored.copper -= 2;
+    f.tick(s, grid, 0.1, () => 99);
+    assert.equal(s.fine.copper, 2);
+    s.stored.copper = 1;
+    f.tick(s, grid, 0.1, () => 99);
+    assert.equal(s.fine.copper, 1);
+    // An older save's press and stock load as before; the new fields survive a reload.
+    const prev = globalThis.localStorage;
+    globalThis.localStorage = { getItem: () => JSON.stringify(s) };
+    const back = loadSave(0, 0).data;
+    assert.equal(back.machines[2].makes, 'glass');
+    assert.deepEqual(back.fine, { copper: 1 });
+    const older = JSON.parse(JSON.stringify(s));
+    for (const k of ['glass', 'weave']) { delete older.stored[k]; delete older.bag[k]; }
+    delete older.fine;
+    older.machines = { 2: { fibre: 0, mash: 0, press: 0.5, scrap: 2, copper: 1, plate: 3 } };
+    globalThis.localStorage = { getItem: () => JSON.stringify(older) };
+    const o = loadSave(0, 0).data;
+    globalThis.localStorage = prev;
+    assert.deepEqual([o.stored.glass, o.bag.weave, o.fine, F.pressRecipe(o.machines[2]).makes, o.machines[2].plate], [0, 0, undefined, 'plate', 3]);
+  }
   const { whorlPreview } = await server.ssrLoadModule('/src/game/whorlPreview.ts');
   const preview = () => whorlPreview(legacy, powered, pieces2[1], 1);
   const before = JSON.stringify(legacy);

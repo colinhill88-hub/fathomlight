@@ -1,5 +1,6 @@
-import { TRUSTED_BOND } from './state';
+import { MATERIALS, TRUSTED_BOND } from './state';
 import { BaseLayout, isDone } from './base';
+import { fineOf, spendFine } from './fine';
 import { PETREL_AIR, type CreatureData, type MaterialId, type SaveData, type SpeciesId } from './state';
 import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
 
@@ -10,7 +11,7 @@ import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
  * After first contact the Choir shows Kestrel its kin under the ice of a far
  * moon. The Petrel is the ship that will carry him there. It is built in five
  * stages on a launch platform at the surface above the base, and every stage
- * is one of the ship's systems, made from what a pair of creatures gives:
+ * is one of the ship's systems, made from what a pair of creatures gives (P27a: refined in the press first):
  * the base's creature care becomes the launch programme.
  *
  * A finished, powered Petrel works PW-1 makes the current stage's parts from
@@ -71,7 +72,7 @@ export const PETREL_STAGES: PetrelStage[] = [
     name: 'Frame and launch platform',
     part: 'girders',
     parts: 3,
-    recipe: { scrap: 18, copper: 12, plate: 6 },
+    recipe: { plate: 6 },
     keys: [{ species: 'crab' }, { species: 'ray' }],
     why: 'Tinker crabs know old metal and dapple rays know copper: together they show the works how to draw girders that flex instead of crack.',
     reward: 'The platform and the Petrel’s frame rise at the surface, and Kestrel HQ sends a survey grant of 150 SC.',
@@ -81,7 +82,7 @@ export const PETREL_STAGES: PetrelStage[] = [
     name: 'Heat shield and engine bells',
     part: 'heat tiles',
     parts: 3,
-    recipe: { brass: 12, ore: 12, plate: 6 },
+    recipe: { plate: 4, ore: 10, brass: 8 },
     keys: [{ species: 'eel' }, { species: 'snail' }],
     why: 'Kiln eels and cinder snails live beside the vents without burning. Their brass and cooled vent ore make tiles that shrug off fire.',
     reward: 'Spare heat tiles line Kestrel’s suit: vent heat scalds 40% less.',
@@ -91,7 +92,7 @@ export const PETREL_STAGES: PetrelStage[] = [
     name: 'Life support',
     part: 'air cartridges',
     parts: 3,
-    recipe: { fibre: 15, moss: 10, resin: 5 },
+    recipe: { weave: 4, resin: 4 },
     keys: [{ species: 'puffcap' }, { species: 'shrimp' }],
     why: 'Puffcap threads and lantern-shrimp moss make a living air garden: a sealed loop that keeps breathing on its own.',
     reward: 'A spare air cartridge fits Kestrel’s pack: +20 seconds of air on every dive.',
@@ -101,7 +102,7 @@ export const PETREL_STAGES: PetrelStage[] = [
     name: 'Navigation and viewports',
     part: 'lenses',
     parts: 3,
-    recipe: { quartz: 15, copper: 5, brass: 5 },
+    recipe: { glass: 4, copper: 5 },
     keys: [{ species: 'glowfin', count: 3, patterns: 3 }],
     why: 'Glowfins steer by light. Three glowfins with three different patterns teach the works to grind lenses that read the stars.',
     reward: 'The spare lenses focus the tank lamps: every creature makes 10% more.',
@@ -111,7 +112,7 @@ export const PETREL_STAGES: PetrelStage[] = [
     name: 'The Choir core',
     part: 'core rings',
     parts: 2,
-    recipe: { bloom: 12, brass: 12, quartz: 12 },
+    recipe: { bloom: 10, glass: 3, weave: 3 },
     keys: [{ species: 'horse' }],
     choir: true,
     why: 'Chime seahorses hum the Choir’s pitch, and a Choir-touched creature carries its light. The core is grown, not built: it sings the ship awake.',
@@ -140,9 +141,9 @@ export interface PetrelData {
 }
 
 /**
- * Rebalanced (Colin, Dec 2, 2026: less building time, 50% more materials). Each stage now takes 2 or 3
- * parts instead of 8 to 12, each part a bigger batch: a stage's total materials are half as much
- * again as before, and the whole ship takes about 17 minutes of works time instead of 65.
+ * Rebalanced (Colin, Dec 2, 2026: less building time). Each stage takes 2 or 3 parts instead of 8 to 12, each part a
+ * bigger batch, and the whole ship takes about 17 minutes of works time instead of 65.
+ * P27a (Dec 21, 2026): each part is made from the press's parts, and what no recipe refines, instead of raw materials.
  * The old part counts, to carry a save's progress into the new ones (petrelData.v).
  */
 const OLD_PARTS = [12, 12, 10, 10, 8];
@@ -252,6 +253,14 @@ export function platingHow(short = false): string {
   return 'Hull plating comes from a Plate press (2 scrap and 1 copper make one, about every 80 seconds, and a second press doubles that; send it to storage by conveyor, or take it off the press rack) and from heavy salvage lowered into the Salvage crane (1 plating a piece).';
 }
 
+/** Where a part the press makes comes from, or '' for anything else. */
+export function partHow(k: MaterialId): string {
+  if (k === 'plate') return platingHow(true);
+  if (k === 'glass') return 'Lens glass comes from a press set to it: 2 quartz and 1 brass each.';
+  if (k === 'weave') return 'Living weave comes from a press set to it: 2 kelp fibre and 1 moss each.';
+  return '';
+}
+
 /** The first unmet species in a stage's keys, or null (the same tests as missingKey). */
 function unmetSpecies(save: SaveData, stage: PetrelStage): SpeciesId | null {
   for (const k of stage.keys) {
@@ -282,13 +291,19 @@ export function worksStock(save: SaveData, k: MaterialId): number {
   return (save.stored[k] ?? 0) + (save.petrel?.delivered?.[k] ?? 0);
 }
 
+/** What that stock is worth to the works: a fine piece counts as two. */
+export function worksValue(save: SaveData, k: MaterialId): number {
+  const stock = worksStock(save, k);
+  return stock + Math.min(fineOf(save, k), stock);
+}
+
 /** Take only this part's shortfall. Keep unrelated bag contents. */
 export function deliverToWorks(save: SaveData, layout: BaseLayout): number {
   const stage = currentStage(save);
   if (!stage || !save.sanctum?.contact || !hasWorks(layout)) return 0;
   let moved = 0;
   for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) {
-    const count = Math.min(save.bag[k] ?? 0, n - worksStock(save, k));
+    const count = Math.min(save.bag[k] ?? 0, n - worksValue(save, k));
     if (count <= 0) continue;
     const tray = petrelOf(save).delivered ??= {};
     tray[k] = (tray[k] ?? 0) + count;
@@ -299,8 +314,29 @@ export function deliverToWorks(save: SaveData, layout: BaseLayout): number {
 }
 
 export function shortOf(save: SaveData, stage: PetrelStage): MaterialId | null {
-  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) if (worksStock(save, k) < n) return k;
+  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) if (worksValue(save, k) < n) return k;
   return null;
+}
+
+/** Spend one part's materials: fine pieces first (two for one), from what was delivered, then from storage. */
+function spendPart(save: SaveData, stage: PetrelStage): void {
+  const pd = petrelOf(save);
+  const tray = pd.delivered ?? {};
+  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) {
+    const stock = worksStock(save, k);
+    const fine = Math.min(fineOf(save, k), stock);
+    let used = Math.min(fine, Math.floor(n / 2));
+    // An odd one out is an ordinary piece, unless only fine ones are left.
+    if (n - used * 2 > stock - fine) used = Math.min(fine, used + 1);
+    const items = used + Math.max(0, n - used * 2);
+    spendFine(save, k, used);
+    const fromTray = Math.min(tray[k] ?? 0, items);
+    tray[k] = (tray[k] ?? 0) - fromTray;
+    save.stored[k] = (save.stored[k] ?? 0) - (items - fromTray);
+  }
+  // Anything delivered and not needed goes to storage (a fine piece did for two, or an older recipe asked for it).
+  for (const [k, n] of Object.entries(tray) as [MaterialId, number][]) save.stored[k] = (save.stored[k] ?? 0) + n;
+  delete pd.delivered;
 }
 
 /** Which species each stage leans on (for the panel). */
@@ -337,7 +373,10 @@ export function petrelStatus(save: SaveData, layout: BaseLayout): PetrelStatus {
   }
   if (needsCulture(save, stage)) return { state: 'short', stage, why: 'Grow and harvest an oxygen culture at the Kelp farm console for life support.' };
   const short = shortOf(save, stage);
-  if (short) return { state: 'short', stage, why: `Waiting for ${short === 'plate' ? 'hull plating' : short} in storage or at the works.${(stage.recipe.plate ?? 0) > worksStock(save, 'plate') ? ` ${platingHow(true)}` : ''}` };
+  if (short) {
+    const how = (Object.entries(stage.recipe) as [MaterialId, number][]).filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);
+    return { state: 'short', stage, why: `Waiting for ${MATERIALS[short].name.toLowerCase()} in storage or at the works.${how ? ` ${how}` : ''}` };
+  }
   return { state: 'running', stage, why: `Making ${stage.part}.` };
 }
 
@@ -366,11 +405,7 @@ export function tickPetrel(save: SaveData, layout: BaseLayout, dt: number): Petr
   pd.progress = Math.min(1, pd.progress + (dt * rate) / partSeconds(save, stage));
   if (pd.progress < 1) return out;
   pd.progress = 0;
-  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) {
-    const fromStorage = Math.max(0, n - (pd.delivered?.[k] ?? 0));
-    save.stored[k] = (save.stored[k] ?? 0) - fromStorage;
-  }
-  delete pd.delivered;
+  spendPart(save, stage);
   pd.parts++;
   out.push({ type: 'part', stage, parts: pd.parts, works });
   if (pd.parts >= stage.parts) {

@@ -1,7 +1,7 @@
 import { isDone, isTankKind, type BaseLayout, type Placed } from './base';
 import { creaturesIn, makeRate, careFactor } from './creatures';
 import { bedsOf, CUTTING_SECONDS, FARM_SECONDS, FEEDER_RATE, lineRate, MASH_PER_FIBRE,
-  OXYGEN_SECONDS, PLATE_RECIPE, PRESS_RATE, PRESS_PLATE_CAP, RESIN_SECONDS, TRAY_CAP, trayCount, whorlMult,
+  OXYGEN_SECONDS, heldIn, PRESS_MAIN, PRESS_PLATE_CAP, pressRecipe, PRESS_SECOND, RESIN_SECONDS, TRAY_CAP, trayCount, whorlMult,
   FEEDER_MASH_CAP, lampShare } from './factory';
 import type { SaveData } from './state';
 
@@ -39,8 +39,10 @@ export function whorlPreview(save: SaveData, layout: BaseLayout, p: Placed, step
     return { benefit, hint: growing.length > 1 && share < 1 ? 'Beds share lamp light' : '' };
   }
   const press = p.kind === 'press';
-  const rate = (press ? PRESS_RATE : FEEDER_RATE * MASH_PER_FIBRE) * power;
-  const benefit = press ? pair(m => fmt(60 / (rate * m)) + 's') + ' per plate'
+  const recipe = pressRecipe(data);
+  const part = recipe.makes === 'plate' ? 'plate' : 'part';
+  const rate = (press ? recipe.rate : FEEDER_RATE * MASH_PER_FIBRE) * power;
+  const benefit = press ? pair(m => fmt(60 / (rate * m)) + 's') + ' per ' + part
     : pair(m => fmt(rate * m)) + ' L/min mash';
   let cap = 0;
   for (const line of save.lines) {
@@ -49,16 +51,16 @@ export function whorlPreview(save: SaveData, layout: BaseLayout, p: Placed, step
     if (!other || !isDone(other) || (press && !layout.powered.has(other.id))) continue;
     cap += lineRate(line) * (press ? Math.min(power, layout.powerRate(other.id)) : power);
   }
-  if (press) cap /= PLATE_RECIPE.scrap! + PLATE_RECIPE.copper!;
+  if (press) cap /= PRESS_MAIN + PRESS_SECOND;
   let hint = '';
-  if (press && (data.plate ?? 0) >= PRESS_PLATE_CAP) hint = 'Rack full · collect plates';
+  if (press && heldIn(data, recipe.makes) >= PRESS_PLATE_CAP) hint = 'Rack full · collect ' + part + 's';
   else if (!cap) hint = press ? 'Connect powered storage' : 'Connect a feed pipe';
   else if (cap < rate * next) {
-    const limit = press ? 'Belt limit · ' + fmt(60 / cap) + 's per plate' : 'Pipe limit · ' + fmt(cap) + ' L/min';
+    const limit = press ? 'Belt limit · ' + fmt(60 / cap) + 's per ' + part : 'Pipe limit · ' + fmt(cap) + ' L/min';
     hint = step > 0 && cap <= rate * now ? limit + ' · upgrade first' : limit;
   } else if (!press && data.mash > FEEDER_MASH_CAP - MASH_PER_FIBRE) hint = 'Mash full · check tank demand';
   else if (!press && data.fibre < 1) hint = 'Supply kelp fibre';
-  else if (press && (data.scrap ?? 0) < PLATE_RECIPE.scrap!) hint = 'Waiting for scrap';
-  else if (press && (data.copper ?? 0) < PLATE_RECIPE.copper!) hint = 'Waiting for copper';
+  else if (press && heldIn(data, recipe.main) < PRESS_MAIN) hint = 'Waiting for ' + recipe.main;
+  else if (press && heldIn(data, recipe.second) < PRESS_SECOND) hint = 'Waiting for ' + recipe.second;
   return { benefit, hint };
 }

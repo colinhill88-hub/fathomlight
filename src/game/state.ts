@@ -9,9 +9,9 @@ import { cleanTraits, type Traits } from './traits';
  * planned for milestone 11.
  */
 
-export type MaterialId = 'scrap' | 'copper' | 'quartz' | 'fibre' | 'plate' | 'resin' | 'moss' | 'brass' | 'bloom' | 'ore';
-/** Materials found on the reef. Hull plating (milestone 5 part 2) is only made by the plate press. */
-export type ReefMaterial = Exclude<MaterialId, 'plate'>;
+export type MaterialId = 'scrap' | 'copper' | 'quartz' | 'fibre' | 'plate' | 'resin' | 'moss' | 'brass' | 'bloom' | 'ore' | 'glass' | 'weave';
+/** Materials found on the reef. Hull plating, lens glass and living weave are only made by a press. */
+export type ReefMaterial = Exclude<MaterialId, 'plate' | 'glass' | 'weave'>;
 
 /** kg: how heavy one piece is in the dive bag (milestone 3 follow-up, Colin's idea). */
 export const MATERIALS: Record<MaterialId, { name: string; plural: string; blurb: string; kg: number }> = {
@@ -59,8 +59,21 @@ export const MATERIALS: Record<MaterialId, { name: string; plural: string; blurb
     blurb: 'Dark, metal-rich crust chipped from the mineral chimneys of the trench vents, still warm. Pressure gear, depth plating and the Signal array.',
     kg: 3.5,
   },
+  // P27a: the press's two later recipes, for the Petrel.
+  glass: {
+    name: 'Lens glass',
+    plural: 'Lens glass',
+    blurb: 'Glowfin quartz pressed clear in a kiln-eel brass rim. For the Petrel’s navigation lenses and core.',
+    kg: 2,
+  },
+  weave: {
+    name: 'Living weave',
+    plural: 'Living weave',
+    blurb: 'Puffcap fibre pressed with lantern-shrimp moss that goes on growing. For the Petrel’s life support and core.',
+    kg: 1,
+  },
 };
-export const MATERIAL_ORDER: MaterialId[] = ['scrap', 'copper', 'quartz', 'fibre', 'plate', 'resin', 'moss', 'brass', 'bloom', 'ore'];
+export const MATERIAL_ORDER: MaterialId[] = ['scrap', 'copper', 'quartz', 'fibre', 'plate', 'resin', 'moss', 'brass', 'bloom', 'ore', 'glass', 'weave'];
 
 /** Oxygen, in seconds of breathing, for the starting tank and for each tank upgrade. */
 export const BASE_OXYGEN = 90;
@@ -210,6 +223,8 @@ export interface CreatureData {
   treatAt?: number;
   /** P26b: it shared a tank before dislikes came back, so its tank-mates don't bother it. */
   easy?: boolean;
+  /** P27a: 0..1 towards its next fine piece (src/game/fine.ts). */
+  fine?: number;
 }
 
 /** What is in the specimen jar the diver carries (one creature or one egg clutch). */
@@ -342,6 +357,13 @@ export interface MachineData {
   beds?: ({ crop: 'fibre' | 'resin' | 'oxygen' | PlantId; progress: number } | null)[];
   grow?: 'fibre' | 'resin' | PlantId;
   resin?: number;
+  /** P27a: what a press makes. Missing: hull plating. Its hoppers and rack use the material's own name. */
+  makes?: 'glass' | 'weave';
+  quartz?: number;
+  brass?: number;
+  moss?: number;
+  glass?: number;
+  weave?: number;
 }
 
 /** Modules that fit the submersible's slots (milestone 6; rules in src/game/sub.ts). */
@@ -439,6 +461,8 @@ export interface SaveData {
   recon?: ('dome' | 'turbine' | 'gtank')[];
   /** Materials in the base's storage pods. Safe from blackouts. */
   stored: Record<MaterialId, number>;
+  /** P27a: how many of the pieces held are fine (src/game/fine.ts). Missing: none. */
+  fine?: Partial<Record<MaterialId, number>>;
   /** The build drone: still stuck in the sled wreck, or repaired and working. */
   drone: 'stranded' | 'active';
   /** Creatures in the base's tanks (milestone 4). */
@@ -640,7 +664,7 @@ export function freshSave(spawnX: number, spawnY: number): SaveData {
     y: spawnY,
     oxygen: BASE_OXYGEN,
     lampOn: true,
-    bag: { scrap: 0, copper: 0, quartz: 0, fibre: 0, plate: 0, resin: 0, moss: 0, brass: 0, bloom: 0, ore: 0 },
+    bag: { scrap: 0, copper: 0, quartz: 0, fibre: 0, plate: 0, resin: 0, moss: 0, brass: 0, bloom: 0, ore: 0, glass: 0, weave: 0 },
     scans: [],
     tanks: [],
     taken: {},
@@ -648,7 +672,7 @@ export function freshSave(spawnX: number, spawnY: number): SaveData {
     pieces: [],
     nextPieceId: 1,
     recon: [],
-    stored: { scrap: 0, copper: 0, quartz: 0, fibre: 0, plate: 0, resin: 0, moss: 0, brass: 0, bloom: 0, ore: 0 },
+    stored: { scrap: 0, copper: 0, quartz: 0, fibre: 0, plate: 0, resin: 0, moss: 0, brass: 0, bloom: 0, ore: 0, glass: 0, weave: 0 },
     drone: 'stranded',
     creatures: [],
     nextCreatureId: 1,
@@ -848,6 +872,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
             }
           : undefined,
       europa: cleanEuropa(d.europa),
+      fine: d.fine ? cleanMaterials(d.fine) : undefined,
       defeatedFoes: Array.isArray(d.defeatedFoes) ? d.defeatedFoes : [],
       glowfinMisses: Number.isInteger(d.glowfinMisses) ? Math.max(0, Math.min(2, d.glowfinMisses!)) : 0,
       choirDry: typeof d.choirDry === 'number' && Number.isFinite(d.choirDry) && d.choirDry >= 0 ? Math.floor(d.choirDry) : undefined,

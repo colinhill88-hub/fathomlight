@@ -1,6 +1,6 @@
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from './state';
 import { PETREL_STAGES } from './petrel';
-import { FARM_TRAY, PRESS_PLATE_CAP, TRAY_CAP, trayCount } from './factory';
+import { FARM_TRAY, heldIn, pressRecipe, PRESS_PLATE_CAP, TRAY_CAP, trayCount } from './factory';
 
 export interface DiveOutput {
   seconds: number;
@@ -22,8 +22,8 @@ export function produced(trip: DiveOutput | undefined, item: MaterialId): void {
 
 function fullTray(save: SaveData): string {
   for (const p of save.pieces) {
-    if (p.kind === 'press' && (save.machines[p.id]?.plate ?? 0) >= PRESS_PLATE_CAP) return 'Plate rack full';
     const m = save.machines[p.id];
+    if (p.kind === 'press' && heldIn(m, pressRecipe(m).makes) >= PRESS_PLATE_CAP) return m?.makes ? 'Press rack full' : 'Plate rack full';
     if (p.kind === 'farm' && m && (m.fibre >= FARM_TRAY || (m.resin ?? 0) >= FARM_TRAY)) return 'Farm tray full';
     if (trayCount(save.tankData[p.id]) >= TRAY_CAP && !save.lines.some(l => l.from === p.id && l.kind === 'belt'))
       return 'Tank tray full';

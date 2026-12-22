@@ -1,4 +1,5 @@
 import { BaseLayout, CELL, isDone, isStoreKind, isTankKind, PieceKind, PIECES, pieceRect, Placed } from './base';
+import { fineOf, settleFine, spendFine } from './fine';
 import { MachineData, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TankData } from './state';
 
 /**
@@ -149,18 +150,78 @@ export const EAT_BELOW = 0.95;
 export const PRESS_RATE = 0.75;
 /** What one plate takes. */
 export const PLATE_RECIPE: Partial<Record<MaterialId, number>> = { scrap: 2, copper: 1 };
-/** What the press's hoppers and output rack hold. */
-export const PRESS_SCRAP_CAP = 6;
-export const PRESS_COPPER_CAP = 3;
+/** What the press's hoppers (the main input, then the second) and output rack hold. */
+export const PRESS_MAIN_CAP = 6;
+export const PRESS_SECOND_CAP = 3;
 export const PRESS_PLATE_CAP = 4;
 
-/** Reserve copper only for complete scrap batches already in this hopper. */
-function copperCapacity(m: MachineData): number {
-  return Math.min(PRESS_COPPER_CAP, Math.floor((m.scrap ?? 0) / PLATE_RECIPE.scrap!) * PLATE_RECIPE.copper!);
+/**
+ * P27a: one press, three recipes, each joining what two species make. Two of the main input and one of the second make
+ * one part. Glass and weave are softer work than plate, so they press twice as fast, and open with the Petrel works.
+ */
+export type PressMakes = 'plate' | NonNullable<MachineData['makes']>;
+export interface PressRecipe {
+  makes: PressMakes;
+  main: MaterialId;
+  second: MaterialId;
+  /** Batches per minute, before Echo whorls. */
+  rate: number;
+}
+export const PRESS_MAIN = 2;
+export const PRESS_SECOND = 1;
+export const PRESS_RECIPES: Record<PressMakes, PressRecipe> = {
+  plate: { makes: 'plate', main: 'scrap', second: 'copper', rate: PRESS_RATE },
+  glass: { makes: 'glass', main: 'quartz', second: 'brass', rate: PRESS_RATE * 2 },
+  weave: { makes: 'weave', main: 'fibre', second: 'moss', rate: PRESS_RATE * 2 },
+};
+export function pressRecipe(m: MachineData | undefined): PressRecipe {
+  return PRESS_RECIPES[m?.makes ?? 'plate'] ?? PRESS_RECIPES.plate;
+}
+/** The recipes a press can be set to now. */
+export function openRecipes(save: SaveData): PressRecipe[] {
+  return save.sanctum?.contact ? Object.values(PRESS_RECIPES) : [PRESS_RECIPES.plate];
+}
+/** "2 quartz + 1 brass" */
+export function recipeText(r: PressRecipe): string {
+  return `${PRESS_MAIN} ${r.main} + ${PRESS_SECOND} ${r.second}`;
+}
+/** What a machine holds, by material. */
+export function heldIn(m: MachineData | undefined, k: MaterialId): number {
+  return (m as Partial<Record<MaterialId, number>> | undefined)?.[k] ?? 0;
+}
+export function hold(m: MachineData, k: MaterialId, by: number): void {
+  (m as Partial<Record<MaterialId, number>>)[k] = heldIn(m, k) + by;
 }
 
+/** Set what a press makes. What it holds goes back to storage, so nothing is lost. */
+export function setPressRecipe(save: SaveData, id: number, makes: PressMakes): boolean {
+  const m = machineData(save, id);
+  const old = pressRecipe(m);
+  if (old.makes === makes || !openRecipes(save).some((r) => r.makes === makes)) return false;
+  for (const k of [old.main, old.second, old.makes]) {
+    save.stored[k] += heldIn(m, k);
+    hold(m, k, -heldIn(m, k));
+  }
+  m.press = 0;
+  if (makes === 'plate') delete m.makes;
+  else m.makes = makes;
+  return true;
+}
+
+/** Will the next batch be all fine pieces? It makes two parts, once the rack has room for both. */
+export function fineBatch(save: SaveData, m: MachineData): boolean {
+  const r = pressRecipe(m);
+  return heldIn(m, r.makes) + 2 <= PRESS_PLATE_CAP && fineOf(save, r.main) >= PRESS_MAIN && fineOf(save, r.second) >= PRESS_SECOND;
+}
+
+/** Room for the second input only for complete batches of the main one already in the hopper. */
+function secondCapacity(m: MachineData): number {
+  return Math.min(PRESS_SECOND_CAP, Math.floor(heldIn(m, pressRecipe(m).main) / PRESS_MAIN) * PRESS_SECOND);
+}
+
+/** Older saves can hold copper with no scrap to go with it. */
 export function spareCopper(m: MachineData | undefined): number {
-  return m ? Math.max(0, (m.copper ?? 0) - copperCapacity(m)) : 0;
+  return m && pressRecipe(m).second === 'copper' ? Math.max(0, (m.copper ?? 0) - secondCapacity(m)) : 0;
 }
 
 // ---- Creature tank output (milestone 5 part 2) ----
@@ -376,23 +437,23 @@ export function upgradeCost(kind: LineKind, cells: number, tier: number): Partia
 }
 
 /** Solid materials a piece can send out on a conveyor (null: anything it holds). */
-function sends(kind: PieceKind): MaterialId[] | null {
+function sends(kind: PieceKind, m?: MachineData): MaterialId[] | null {
   if (kind === 'storage' || kind === 'sorter' || kind === 'tank' || kind === 'gtank') return null;
-  if (kind === 'press') return ['plate'];
+  if (kind === 'press') return [pressRecipe(m).makes];
   if (kind === 'farm') return ['fibre', 'resin'];
   return [];
 }
 /** Solid materials a piece takes in from a conveyor (null: anything). */
-function takes(kind: PieceKind): MaterialId[] | null {
+function takes(kind: PieceKind, m?: MachineData): MaterialId[] | null {
   if (kind === 'storage' || kind === 'sorter') return null;
   if (kind === 'feeder') return ['fibre'];
-  if (kind === 'press') return ['scrap', 'copper'];
+  if (kind === 'press') return [pressRecipe(m).main, pressRecipe(m).second];
   return [];
 }
 
-/** Does a conveyor into this kind of piece accept this material? */
-export function accepts(kind: PieceKind, k: MaterialId): boolean {
-  const t = takes(kind);
+/** Does a conveyor into this kind of piece accept this material? (A press: only what its recipe uses.) */
+export function accepts(kind: PieceKind, k: MaterialId, m?: MachineData): boolean {
+  const t = takes(kind, m);
   return t === null || t.includes(k);
 }
 
@@ -402,7 +463,7 @@ export function stuckInTray(save: SaveData, layout: BaseLayout, tankId: number):
   if (!out) return [];
   const targets = save.lines.filter((l) => l.kind === 'belt' && l.from === tankId).map((l) => layout.pieces.find((p) => p.id === l.to));
   if (!targets.length) return [];
-  return MATERIAL_ORDER.filter((k) => out[k] && !targets.some((t) => t && accepts(t.kind, k)));
+  return MATERIAL_ORDER.filter((k) => out[k] && !targets.some((t) => t && accepts(t.kind, k, save.machines[t.id])));
 }
 
 const PORT_NAME = (kind: LineKind, dir: 'in' | 'out') => (kind === 'belt' ? (dir === 'in' ? 'beltIn' : 'beltOut') : dir === 'in' ? 'pipeIn' : 'pipeOut');
@@ -419,8 +480,8 @@ export function linkProblem(save: SaveData, layout: BaseLayout, kind: LineKind, 
   if (!inLimit) return `A ${nameB} can't take a ${line} in`;
   if (isStoreKind(from.kind) && isStoreKind(to.kind)) return 'Storage pods already share everything they hold';
   if (kind === 'belt') {
-    const s = sends(from.kind);
-    const t = takes(to.kind);
+    const s = sends(from.kind, save.machines[from.id]);
+    const t = takes(to.kind, save.machines[to.id]);
     if (s && t && !s.some((k) => t.includes(k)))
       return `A ${nameA} sends ${s.map((k) => MATERIALS[k].name.toLowerCase()).join(', ')}; a ${nameB} has no use for it`;
   }
@@ -455,7 +516,10 @@ export type MachineState = 'running' | 'no-power' | 'frame' | 'no-input' | 'full
 /** Kept for older call sites. */
 export type FeederState = MachineState;
 
-export const SORT_INPUTS = ['fibre', 'scrap', 'copper'] as const;
+/** Materials a Sorting pod can route: what the feeder and the open press recipes take. */
+export function sortInputs(save: SaveData): MaterialId[] {
+  return save.sanctum?.contact ? ['fibre', 'scrap', 'copper', 'quartz', 'brass', 'moss'] : ['fibre', 'scrap', 'copper'];
+}
 
 export function sortRule(save: SaveData, k: MaterialId) {
   const rule = save.sorting?.[k];
@@ -502,6 +566,7 @@ export class Factory {
     produce?: (ship: (tankId: number, material: MaterialId) => boolean) => void,
   ): void {
     if (dt <= 0) return;
+    settleFine(save);
     const byId = new Map(layout.pieces.map((p) => [p.id, p]));
     // Lines and fitted whorls whose pieces are gone go too (removing a piece
     // refunds its lines in build mode; this is a safety net).
@@ -518,9 +583,10 @@ export class Factory {
       if (isStoreKind(p.kind)) return save.stored[k] > 0;
       if (isTankKind(p.kind)) return (save.tankData[String(p.id)]?.out?.[k] ?? 0) > 0;
       if (p.kind === 'press') {
-        if (k === 'plate') return (machineData(save, p.id).plate ?? 0) > 0;
+        const m = machineData(save, p.id);
+        if (k === pressRecipe(m).makes) return heldIn(m, k) > 0;
         // Older saves can have unmatched copper. Send it back on the output belt.
-        return k === 'copper' && spareCopper(save.machines[p.id]) > 0;
+        return k === 'copper' && spareCopper(m) > 0;
       }
       if (p.kind === 'farm') return k === 'fibre' ? machineData(save, p.id).fibre > 0 : k === 'resin' && (machineData(save, p.id).resin ?? 0) > 0;
       return false;
@@ -531,8 +597,10 @@ export class Factory {
       if (p.kind === 'feeder') return k === 'fibre' && machineData(save, p.id).fibre < HOPPER_CAP ? machineData(save, p.id).fibre / HOPPER_CAP : null;
       if (p.kind === 'press') {
         const m = machineData(save, p.id);
-        if (k === 'scrap') return m.scrap! < PRESS_SCRAP_CAP ? m.scrap! / PRESS_SCRAP_CAP : null;
-        if (k === 'copper') return m.copper! < copperCapacity(m) ? m.copper! / PRESS_COPPER_CAP : null;
+        const r = pressRecipe(m);
+        const n = heldIn(m, k);
+        if (k === r.main) return n < PRESS_MAIN_CAP ? n / PRESS_MAIN_CAP : null;
+        if (k === r.second) return n < secondCapacity(m) ? n / PRESS_SECOND_CAP : null;
       }
       return null;
     };
@@ -567,9 +635,7 @@ export class Factory {
         o[k] = (o[k] ?? 0) - 1;
         if (!o[k]) delete o[k];
       } else if (p.kind === 'press') {
-        const m = machineData(save, p.id);
-        if (k === 'copper') m.copper!--;
-        else m.plate!--;
+        hold(machineData(save, p.id), k, -1);
       } else if (p.kind === 'farm') {
         const m = machineData(save, p.id);
         if (k === 'resin') m.resin = (m.resin ?? 0) - 1;
@@ -579,11 +645,7 @@ export class Factory {
     const give = (p: Placed, k: MaterialId) => {
       if (isStoreKind(p.kind)) save.stored[k]++;
       else if (p.kind === 'feeder') machineData(save, p.id).fibre++;
-      else if (p.kind === 'press') {
-        const m = machineData(save, p.id);
-        if (k === 'scrap') m.scrap!++;
-        else if (k === 'copper') m.copper!++;
-      }
+      else if (p.kind === 'press') hold(machineData(save, p.id), k, 1);
     };
     for (const l of save.lines) {
       if (l.kind !== 'belt') continue;
@@ -695,28 +757,35 @@ export class Factory {
       }
     }
 
-    // ---- Plate presses: 2 scrap + 1 copper -> 1 hull plating ----
+    // ---- Presses: 2 of one material + 1 of another -> 1 part, or 2 from an all-fine batch ----
     for (const p of layout.pieces) {
       if (p.kind !== 'press') continue;
       const m = machineData(save, p.id);
       const mult = whorlMult(save, p.id);
       const beltIn = save.lines.some((l) => l.kind === 'belt' && l.to === p.id);
       const beltOut = save.lines.some((l) => l.kind === 'belt' && l.from === p.id);
-      const enough = MATERIAL_ORDER.every((k) => ((m as unknown as Record<string, number>)[k] ?? 0) >= (PLATE_RECIPE[k] ?? 0));
+      const r = pressRecipe(m);
+      const enough = heldIn(m, r.main) >= PRESS_MAIN && heldIn(m, r.second) >= PRESS_SECOND;
       let state: MachineState = 'running';
       if (!isDone(p)) state = 'frame';
       else if (!on(p)) state = 'no-power';
-      else if (m.plate! >= PRESS_PLATE_CAP) state = beltOut ? 'full' : 'no-out';
+      else if (heldIn(m, r.makes) >= PRESS_PLATE_CAP) state = beltOut ? 'full' : 'no-out';
       else if (!enough) state = beltIn ? 'no-input' : 'no-belt';
       else {
-        m.press += ((PRESS_RATE * mult) / 60) * dt * pw(p);
+        m.press += ((r.rate * mult) / 60) * dt * pw(p);
         if (m.press >= 1) {
           m.press -= 1;
-          m.scrap! -= PLATE_RECIPE.scrap ?? 0;
-          m.copper! -= PLATE_RECIPE.copper ?? 0;
-          m.plate!++;
+          const fine = fineBatch(save, m);
+          if (fine) {
+            spendFine(save, r.main, PRESS_MAIN);
+            spendFine(save, r.second, PRESS_SECOND);
+            this.harvested?.(r.makes);
+          }
+          hold(m, r.main, -PRESS_MAIN);
+          hold(m, r.second, -PRESS_SECOND);
+          hold(m, r.makes, fine ? 2 : 1);
           this.stroke.set(p.id, 0);
-          this.cue?.('plate', p);
+          this.cue?.('plate', p, r.makes);
         }
       }
       this.pressState.set(p.id, state);
@@ -785,29 +854,32 @@ export function feederStatus(state: MachineState | undefined): string {
 export function pressStatus(state: MachineState | undefined, save?: SaveData, id?: number): string {
   if (state === 'no-input' && save && id !== undefined) {
     const m = save.machines[id];
-    const item = (m?.scrap ?? 0) < PLATE_RECIPE.scrap! ? 'scrap' : 'copper';
+    const r = pressRecipe(m);
+    const item = heldIn(m, r.main) < PRESS_MAIN ? r.main : r.second;
     const reserve = save.sorting?.[item]?.reserve ?? 0;
     const fromStorage = reserve > 0 && save.pieces.some(p => p.kind === 'sorter' && isDone(p))
       && save.lines.some(l => l.kind === 'belt' && l.to === id && save.pieces.some(p => p.id === l.from && isStoreKind(p.kind)));
     if (fromStorage && save.stored[item] > 0 && save.stored[item] <= reserve)
       return 'All stored ' + item + ' is reserved. Lower the reserve in Sorting Pod → Routes or add more.';
-    return item === 'scrap' ? 'Waiting for 2 scrap before taking copper' : 'Waiting for 1 copper';
+    return item === r.main ? `Waiting for ${PRESS_MAIN} ${r.main} before taking ${r.second}` : `Waiting for ${PRESS_SECOND} ${r.second}`;
   }
+  const m = id === undefined ? undefined : save?.machines[id];
+  const r = pressRecipe(m);
   switch (state) {
     case 'frame':
       return 'Still a frame: the drone has to finish it';
     case 'no-power':
       return 'No power: join it to a current turbine';
     case 'no-belt':
-      return 'Needs scrap and copper: run a conveyor to it from a storage pod';
+      return `Needs ${r.main} and ${r.second}: run a conveyor to it from a storage pod`;
     case 'no-input':
-      return 'Waiting for scrap and copper (2 scrap + 1 copper per plate)';
+      return `Waiting for ${r.main} and ${r.second} (${recipeText(r)} each)`;
     case 'no-out':
-      return 'Plate rack full: take it by hand inside, or run a conveyor to a storage pod';
+      return 'Rack full: take it by hand inside, or run a conveyor to a storage pod';
     case 'full':
-      return 'Plate rack full: waiting for room in storage';
+      return 'Rack full: waiting for room in storage';
     default:
-      return 'Pressing hull plating';
+      return `Pressing ${MATERIALS[r.makes].name.toLowerCase()}${save && m && fineBatch(save, m) ? ' from fine materials: 2 from this batch' : ''}`;
   }
 }
 

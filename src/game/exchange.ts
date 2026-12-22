@@ -177,7 +177,7 @@ export function spendCredits(save: SaveData, cost: number): boolean {
 
 /** Survey Credits per unit sold from base storage. Resale is below the Exchange's purchase prices. */
 export const MATERIAL_SALE_PRICE: Readonly<Record<MaterialId, number>> = {
-  scrap: 1, copper: 2, quartz: 1, fibre: 1, plate: 5, resin: 2, moss: 1, brass: 5, bloom: 8, ore: 4,
+  scrap: 1, copper: 2, quartz: 1, fibre: 1, plate: 5, resin: 2, moss: 1, brass: 5, bloom: 8, ore: 4, glass: 8, weave: 4,
 };
 
 export function sellStoredMaterial(save: SaveData, material: MaterialId, quantity: number): number {
