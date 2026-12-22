@@ -310,7 +310,7 @@ export async function runUnlockChecks(server) {
       ['tow-repair', () => s.blueprints.push('tow')], ['shelf-race', () => s.gear.push('tow')], ['corvina-hatch', () => (s.mapSeen = '1'.repeat(140))],
       ['corvina-power', () => (s.corvina.hatch = true)], ['corvina-hold', () => s.corvina.breakers.fill(true)], ['corvina-suit', () => s.blueprints.push('psuit')],
       ['rim-chimney', () => s.gear.push('psuit')], ['fulmar-deep', () => (s.cleftOpen = true)], ['fulmar-hatch', () => s.gear.push('psuit2')],
-      ['fulmar-power', () => (s.fulmar.open = true)], ['fulmar-spools', () => s.fulmar.breakers.fill(true)], ['sanctum-array', () => (s.signals.found = ['sig1', 'sig2', 'sig3', 'sig4'])],
+      ['fulmar-power', () => (s.fulmar.open = true)], ['fulmar-spools', () => s.fulmar.breakers.fill(true)], ['sanctum-array', () => { s.signals.found = ['sig1', 'sig2', 'sig3', 'sig4']; s.blueprints.push('resonator'); }],
       ['sanctum-resonator', () => (s.signals.decoded = ['sig1', 'sig2', 'sig3', 'sig4'])], ['sanctum-door', () => s.gear.push('resonator')],
       ['sanctum-heart', () => (s.sanctum.door = true)], ['home-works', () => (s.sanctum.contact = true)],
     ];
@@ -333,8 +333,31 @@ export async function runUnlockChecks(server) {
     Object.assign(c, { fed: 0.1, sickness: 0.3 });
     if (!s.creatures.includes(c)) s.creatures.push(c);
     assert.match(at().title, /^Look after /);
+    Object.assign(c, { fed: 0.9, comfort: 0.9 });
+    s.tankData = { ...s.tankData, [c.tank]: { water: 1, plant: null } };
+    assert.match(at().title, /^Meet the Choir/, 'Fed again, it gets better without asking');
     s.creatures = [];
+    // Past the stone door the line never points back at the door.
+    assert.deepEqual([at({ sanctum: true }).dir, at({ sanctum: true, full: false }).title], [0, 'Meet the Choir']);
+    // A Workshop job names what is missing and where it comes from.
+    s.bag = Object.fromEntries(Object.keys(s.bag).map((k) => [k, 0]));
+    s.stored = { ...s.bag, plate: 4, quartz: 2, brass: 4, ore: 1 };
+    s.blueprints.push('psuit2');
+    assert.match(goalFor(s, 'fulmar-deep').near, /^Still needs 7 .*ore.*hot vents/i);
+    s.stored.ore = 8;
+    assert.match(goalFor(s, 'fulmar-deep').near, /Build it in the Workshop/);
+    // Short of glow patterns, or of a spool, the array says which.
+    s.pieces.push({ id: 91, kind: 'signal', gx: 0, gy: 0, rot: 0, progress: 1 });
+    s.signals = { ...s.signals, found: ['sig1', 'sig2'], decoded: ['sig1'] };
+    assert.match(goalFor(s, 'sanctum-array').near, /needs 4 different glow patterns/);
+    s.signals.decoded = ['sig1', 'sig2'];
+    assert.match(goalFor(s, 'sanctum-array').near, /Fulmar/);
+    // Home from Europa the ship is still the way on, until its story is told.
+    s.sanctum.contact = true;
+    s.petrel = { done: 5, parts: 0, progress: 0 };
     s.europa = { visited: true };
+    assert.equal(at().title, 'Fly back to Europa');
+    s.europa.finale = { answered: true };
     assert.equal(at(), null);
   }
   // The Revival pool is gone (Dec 22, 2026). A base that had one keeps its shape: two corridors stand in its place.

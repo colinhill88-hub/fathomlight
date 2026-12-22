@@ -2552,11 +2552,11 @@ async function boot(): Promise<void> {
     loadState = ls;
   }
   /** The suit bar (only once it is damaged: Colin, Nov 29, 2026) and the crush-depth chip (`near`: somewhere the limit matters). */
-  function suitHud(depthM: number, shown: boolean, near: boolean): void {
+  function suitHud(depthM: number, shown: boolean, near: boolean, limited = true): void {
     const suitShown = shown && save.suit < 0.995;
     hud.setSuit(save.suit, suitShown);
     const lim = diverLimit();
-    hud.setDepthLimit(shown && blackout === 0 && (near || depthM > lim - 8) ? lim : null, depthM, suitShown ? 156 : 122);
+    hud.setDepthLimit(shown && limited && blackout === 0 && (near || depthM > lim - 8) ? lim : null, depthM, suitShown ? 156 : 122);
   }
 
   /** P05: the swim's inputs. Read at each use: menus and boosts can change between the pose and the swim. */
@@ -3311,7 +3311,14 @@ async function boot(): Promise<void> {
 
     // ---- Milestone 10: the Signal array decodes pattern spools ----
     for (const ev of tickSignals(save, layout, dt)) {
-      if (ev.type !== 'decoded') continue;
+      if (ev.type === 'stuck') {
+        // Said once for each spool: nothing else shows that the array has stopped, or why.
+        if (save.tips.includes(`stuck:${ev.id}`)) continue;
+        save.tips.push(`stuck:${ev.id}`);
+        hud.toast(`The Signal array can't read the next spool yet: it needs ${ev.need} different glow patterns among grown creatures, and you have ${ev.have}. Raise another kind.`, 'big');
+        persist();
+        continue;
+      }
       drone.cheer();
       const n = FRAGMENTS.findIndex((f) => f.id === ev.id) + 1;
       const learned = SONGS.find((sg) => sg.fragment === ev.id);
@@ -3476,6 +3483,7 @@ async function boot(): Promise<void> {
       }
     }
     // ---- Creature care: needs run on play time ----
+    const rested = careEvents.filter((ev) => ev.type === 'rested');
     for (const ev of careEvents) {
       const name = SPECIES[ev.c.species].name;
       // Phase 13: kept creatures are named (hatching eggs are still a clutch).
@@ -3540,8 +3548,15 @@ async function boot(): Promise<void> {
       }
       else if (ev.type === 'sick') hud.toast(`${who} in ${where} is sick (${ev.why}). Tend it soon.`, 'warn');
       else if (ev.type === 'better') hud.toast(`${who} in ${where} is feeling better`);
-      else if (ev.type === 'rested')
-        hud.toast(`${who} was sick too long and has gone to rest in the reserve. It is safe there, but makes nothing. Bring it back from Jar & reserve at the tank.`, 'warn');
+      else if (ev.type === 'rested') {
+        if (ev === rested[0])
+          hud.toast(
+            rested.length > 1
+              ? `${rested.length} creatures were sick too long and have gone to rest in the reserve. They are safe there, but make nothing. Bring them back from Jar & reserve at the tank.`
+              : `${who} was sick too long and has gone to rest in the reserve. It is safe there, but makes nothing. Bring it back from Jar & reserve at the tank.`,
+            'warn',
+          );
+      }
       else if (ev.type === 'made') {
         const belt = save.lines.some((l) => l.kind === 'belt' && l.from === ev.c.tank);
         produced(away, ev.kind);
@@ -3772,7 +3787,7 @@ async function boot(): Promise<void> {
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
       const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
       const story = () => {
-        const at = { x: save.sub?.aboard ? sub.x : diver.x, inside: interior.active, baseX: baseOutside().x, petrelX: PETREL_X };
+        const at = { x: save.sub?.aboard ? sub.x : diver.x, inside: interior.active, baseX: baseOutside().x, petrelX: PETREL_X, sanctum: !interior.active && inSanctum(diver.x, diver.y) };
         const whole = storyCue(save, { ...at, full: true });
         if ((whole?.title ?? '') !== storyTitle) {
           storyTitle = whole?.title ?? '';
@@ -4574,7 +4589,7 @@ async function boot(): Promise<void> {
             ? 'This habitat has no power. Join it to a current turbine (directly or through corridors) to get air here.'
             : aboard && !subSilent && sub.x > TRENCH.x0 - 200 && hunters.anyHunting(sub.x, sub.y, 820)
               ? 'Predator tracking KS-1 · switch off Floodlights and ease off Thrusters to run silent'
-            : !aboard && canLaunch(save) && diver.surfaced && Math.abs(diver.x - PETREL_X) < 220 && diver.y < 260
+            : !aboard && canLaunch(save) && diver.surfaced && Math.abs(diver.x - PETREL_X) < 220
               ? 'Dive a little to climb aboard the Petrel'
             : '',
     );
@@ -4864,7 +4879,7 @@ async function boot(): Promise<void> {
     let holdAct: { key: string; label: string; seconds: number; done: () => void; door?: boolean } | null = null;
     let infoAct = '';
     // Beyond Earth: under the Petrel's platform, once she is whole, climb aboard and fly to Europa.
-    if (!aboard && blackout === 0 && canLaunch(save) && Math.abs(diver.x - PETREL_X) < 220 && diver.y < 260) {
+    if (!aboard && blackout === 0 && canLaunch(save) && Math.abs(diver.x - PETREL_X) < 220 && diver.y < 480) {
       const first = !save.europa?.visited;
       // Collect only holds under the water (collectHeld), so at the surface a banner says to dive instead of showing a hold that cannot fill.
       if (!diver.surfaced) holdAct = { key: 'launch', label: first ? 'Climb aboard the Petrel and launch' : 'Climb aboard the Petrel and fly to Europa', seconds: 1.4, done: () => startVoyage(first ? 'launch' : 'out') };
@@ -5918,7 +5933,7 @@ async function boot(): Promise<void> {
     const depthM = Math.max(0, diver.y - SURFACE_Y + 6) / WU_PER_METRE;
     if (domeAir || subAir) diveTime = 0;
     watch.draw(performance.now(), save.oxygen, maxO2, atSurface ? 0 : depthM, diveTime, atSurface, { kg, ...lim }, save.suit, aboard ? subLimit() : inSanctum(diver.x, diver.y) ? 999 : diverLimit());
-    suitHud(depthM, !aboard, !inSanctum(diver.x, diver.y) && diver.x > TRENCH.x0 - 900);
+    suitHud(depthM, !aboard, diver.x > TRENCH.x0 - 900, !inSanctum(diver.x, diver.y));
     markBag(pickups.bag.pos);
 
     // ---- Sound (milestone 7b) ----
@@ -7187,6 +7202,7 @@ async function boot(): Promise<void> {
     const first = arrive(save);
     onEuropa = true;
     document.body.classList.add('on-europa');
+    hud.setPetrel(null);
     // Kestrel always arrives (or wakes) beside the hab, off the ray; it waits where it was left.
     if (save.europa?.ray) save.europa.ray.riding = false;
     setEuropaBroken(!!save.europa?.skylight, save.europa?.brokenFloes ?? [], save.europa?.caverns?.seals ?? []);

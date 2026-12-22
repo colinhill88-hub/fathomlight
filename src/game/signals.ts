@@ -74,7 +74,10 @@ export function tickSignals(save: SaveData, layout: BaseLayout, dt: number): Sig
   const f = nextFragment(save);
   if (!f) return out;
   const have = vocabulary(save);
-  if (have < f.need) return out;
+  if (have < f.need) {
+    out.push({ type: 'stuck', id: f.id, need: f.need, have });
+    return out;
+  }
   const rate = Math.max(0, ...layout.pieces.filter((p) => p.kind === 'signal' && isDone(p)).map((p) => layout.powerRate(p.id)));
   save.signals.progress = Math.min(1, save.signals.progress + (dt * rate) / DECODE_SECONDS);
   if (save.signals.progress >= 1) {

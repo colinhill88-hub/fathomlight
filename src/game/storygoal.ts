@@ -6,12 +6,13 @@
  */
 import { BOOT_LOCKER_X, CLEFT, CV_HATCH, FULMAR, SANCTUM, SITE_MOUTH, WRECKS } from '../world/terrain';
 import { toward, type FirstDiveCue } from './firstdive';
-import { hasGear, signalArrayNote } from './gear';
+import { GEAR, hasGear, signalArrayNote } from './gear';
 import { linneaPlan } from './linnea';
 import { careCue } from './nextstep';
-import { currentStage, keyHint, missingKey } from './petrel';
-import { fragmentNeed, FRAGMENTS, vocabulary } from './signals';
-import type { SaveData } from './state';
+import { currentStage, keyHint, missingKey, needsCulture, partHow, shortOf } from './petrel';
+import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
+import { MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
+import { missingText } from './sub';
 
 export interface StoryView {
   x: number;
@@ -20,6 +21,8 @@ export interface StoryView {
   /** The Kestrel base and the Petrel (world x). */
   baseX: number;
   petrelX: number;
+  /** Past the round stone door, in the Choir's water. */
+  sanctum?: boolean;
   /** The goal is new, or there is time to read: show its line as well as its name. */
   full: boolean;
 }
@@ -37,6 +40,24 @@ const CAVES_MOUTH = SITE_MOUTH.x;
 const RACE = 19150;
 const TRAWLER = WRECKS[0].hatchX;
 
+/** Where the materials past the first reef come from, for a Workshop job that is short of one. */
+const SOURCE: Partial<Record<MaterialId, string>> = {
+  brass: 'Brass lies in and around the wrecks.',
+  plate: 'The Plate press makes it.',
+  ore: 'Vent ore lies by the hot vents in the trench.',
+  bloom: 'Glowing blooms open in the dark cleft by the vents.',
+};
+/** A Workshop job: what it is still short of, or that it can be built now. */
+function shop(save: SaveData, id: GearId, title: string, ready: string): Goal {
+  const cost = GEAR[id].cost;
+  const short = MATERIAL_ORDER.filter((k) => save.bag[k] + save.stored[k] < (cost[k] ?? 0));
+  if (!short.length) return { title, near: ready };
+  // The longest errand is the one worth a direction.
+  const lack = (k: MaterialId) => (cost[k] ?? 0) - save.bag[k] - save.stored[k];
+  const from = [...short].sort((p, q) => lack(q) - lack(p)).map((k) => SOURCE[k]).find(Boolean);
+  return { title, near: `Still needs ${missingText(save, cost)}.${from ? ` ${from}` : ''}` };
+}
+
 /** One goal for each of Linnea's hints (src/game/linnea.ts). */
 export function goalFor(save: SaveData, hint: string): Goal | null {
   switch (hint) {
@@ -48,11 +69,11 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'caves-cache':
       return { title: 'Reach the end of the caves', x: CAVES_MOUTH, place: 'The kelp caves', near: 'The way is lit. See what lies at the far end.' };
     case 'caves-cutter':
-      return { title: 'Build the cutter torch', near: 'The drawings are in hand. Build it in the Workshop.' };
+      return shop(save, 'cutter', 'Build the cutter torch', 'The drawings are in hand. Build it in the Workshop.');
     case 'boots-locker':
       return { title: 'Find the crew’s boot locker', x: BOOT_LOCKER_X, place: 'The plateau above the Race', near: 'It stands just before the drop.' };
     case 'boots-repair':
-      return { title: 'Restore the mag-boots', near: 'Restore them in the Workshop.' };
+      return shop(save, 'boots', 'Restore the mag-boots', 'Restore them in the Workshop.');
     case 'shelf-vane':
       return { title: 'Cross the Race', x: RACE, place: 'The plateau above the Race', near: 'Clamp your mag-boots and walk east to the winch.' };
     case 'trawler':
@@ -60,7 +81,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'tow-crab':
       return { title: 'Free the grapple', near: 'A tinker crab that trusts Kestrel could free its drum.' };
     case 'tow-repair':
-      return { title: 'Repair the grapple', near: 'Repair it in the Workshop.' };
+      return shop(save, 'tow', 'Repair the grapple', 'Repair it in the Workshop.');
     case 'shelf-race':
       return { title: 'Find the Corvina', x: CV_HATCH.x, place: 'East, past the wrecks', near: 'She lies on the Wreck Shelf.' };
     case 'corvina-hatch':
@@ -70,12 +91,14 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'corvina-hold':
       return { title: 'Search the Corvina’s hold', x: CV_HATCH.x, place: 'Her deck hatch', near: 'Her power is on. Look below.' };
     case 'corvina-suit':
-      return { title: 'Build the PS-1 pressure suit', near: 'Build it in the Workshop. It opens the trench.' };
+      return shop(save, 'psuit', 'Build the PS-1 pressure suit', 'Build it in the Workshop. It opens the trench.');
     case 'rim-snail-ready':
     case 'rim-chimney':
       return { title: 'Open the sealed cleft', x: CLEFT.x, place: 'The vent field in the trench', near: hint === 'rim-snail-ready' ? 'Hold your grown cinder snail by the chimney.' : 'Something grazes on the chimney that seals it. Raise one.' };
     case 'fulmar-deep':
-      return { title: 'Build the PS-2 pressure suit', near: 'The trench floor is too deep for PS-1. Build it in the Workshop.' };
+      if (!save.blueprints.includes('psuit2'))
+        return { title: 'Search the open cleft', x: CLEFT.x, place: 'The vent field in the trench', near: 'The way in is clear. See what the crew left inside.' };
+      return shop(save, 'psuit2', 'Build the PS-2 pressure suit', 'The trench floor is too deep for PS-1. Build it in the Workshop.');
     case 'fulmar-hatch':
       return { title: 'Get inside the Fulmar', x: FULMAR.hatchX, place: 'The station on the trench floor', near: 'Her airlock is on top.' };
     case 'fulmar-power':
@@ -83,14 +106,17 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'fulmar-spools':
       return { title: 'Find the Choir’s patterns', x: FULMAR.hatchX, place: 'The Fulmar', near: 'Pattern spools are hidden inside.' };
     case 'sanctum-array': {
-      const next = FRAGMENTS.find((f) => !save.signals.decoded.includes(f.id));
+      const next = nextFragment(save);
+      const lost = FRAGMENTS.find((f) => !save.signals.found.includes(f.id));
       const near = !save.pieces.some((p) => p.kind === 'signal') ? signalArrayNote(save)
-        : next ? `The next spool needs ${fragmentNeed(next)} among grown creatures. You have ${vocabulary(save)}.`
+        : next && vocabulary(save) < next.need ? `The next spool needs ${fragmentNeed(next)} among grown creatures. You have ${vocabulary(save)}: raise another kind.`
+        : next ? 'The Signal array is reading the spools.'
+        : lost ? `One more spool is out there: ${lost.where}.`
         : 'The Signal array is reading the spools.';
       return { title: 'Read the Choir’s patterns', near };
     }
     case 'sanctum-resonator':
-      return { title: 'Build the resonator', near: 'All four patterns are read. Build it in the Workshop.' };
+      return shop(save, 'resonator', 'Build the resonator', 'All four patterns are read. Build it in the Workshop.');
     case 'sanctum-door':
       return { title: 'Open the round stone door', x: SANCTUM.door.x, place: 'The trench floor, past the Fulmar', near: 'It is listening for a song.' };
     case 'sanctum-heart':
@@ -104,9 +130,17 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     const stage = currentStage(save);
     if (!stage) return null;
     const key = missingKey(save, stage);
-    return { title: `The Petrel: ${stage.name.toLowerCase()}`, near: key ? (keyHint(save, stage, true) ?? `It needs ${key}.`) : 'The works builds it from storage. Keep materials coming.' };
+    return { title: `The Petrel: ${stage.name.toLowerCase()}`, near: key ? (keyHint(save, stage, true) ?? `It needs ${key}.`) : worksNote(save, stage) };
   }
   return null;
+}
+
+/** What the Petrel works is doing, or waiting for, once the stage's creature is home. */
+function worksNote(save: SaveData, stage: NonNullable<ReturnType<typeof currentStage>>): string {
+  if (needsCulture(save, stage)) return 'Life support needs an oxygen culture. Grow one at the Kelp farm’s console.';
+  const short = shortOf(save, stage);
+  if (short) return `The works is waiting for ${MATERIALS[short].name.toLowerCase()}. ${SOURCE[short] ?? partHow(short)}`.trim();
+  return 'The works is building it from storage.';
 }
 
 export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
@@ -114,9 +148,15 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   if (!hasGear(save, 'light')) return null;
   const care = careCue(save, view.inside);
   if (care) return care;
-  if (save.europa?.visited) return null;
-  const goal = goalFor(save, linneaPlan(save).hint);
+  const hint = linneaPlan(save).hint;
+  // Back on Earth after the first flight, the way on is the Petrel again, until Europa's story is told.
+  const flown = !!save.europa?.visited && hint === 'home-petrel-whole';
+  if (flown && save.europa?.finale?.answered) return null;
+  // Past the stone door every way leads down: a distance back to the door would send Kestrel the wrong way.
+  if (view.sanctum && hint === 'sanctum-heart') return { id: 'next', dir: 0, title: 'Meet the Choir', text: 'Follow the water down. They are waiting at the bottom.' };
+  const goal = goalFor(save, hint);
   if (!goal) return null;
+  if (flown) goal.title = 'Fly back to Europa';
   const away = goal.x !== undefined;
   const x = goal.x === undefined ? view.baseX : Number.isNaN(goal.x) ? view.petrelX : goal.x;
   if (view.inside) return { id: 'next', dir: 0, title: goal.title, text: away ? `${goal.place}.` : goal.near };

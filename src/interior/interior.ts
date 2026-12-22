@@ -443,6 +443,12 @@ export class Interior {
   private ladderTop(tx: number, ty: number): boolean {
     return this.ladder(tx, ty) && !this.ladder(tx, ty - 1);
   }
+  /** A ladder tile that holds you up: its top, or where it passes through a floor you can walk along. */
+  private ladderFloor(tx: number, ty: number): boolean {
+    if (!this.ladder(tx, ty)) return false;
+    if (this.ladderTop(tx, ty)) return true;
+    return [tx - 1, tx + 1].some((x) => '#='.includes(this.ch(x, ty)) && !this.solidTile(x, ty - 1) && !this.solidTile(x, ty - 2));
+  }
   private rectHits(x0: number, y0: number, x1: number, y1: number): boolean {
     for (let ty = Math.floor(y0 / T); ty <= Math.floor((y1 - 0.01) / T); ty++)
       for (let tx = Math.floor(x0 / T); tx <= Math.floor((x1 - 0.01) / T); tx++) if (this.solidTile(tx, ty)) return true;
@@ -1634,7 +1640,7 @@ export class Interior {
       const hitSolid = this.rectHits(w.x - HALF_W, w.y - 1, w.x + HALF_W, w.y);
       let hitGrate = false;
       if (this.dropTimer <= 0 && prevY <= ty * T + 1)
-        for (let tx = Math.floor((w.x - HALF_W) / T); tx <= Math.floor((w.x + HALF_W - 0.01) / T); tx++) if (this.ch(tx, ty) === '=' || this.ladderTop(tx, ty)) hitGrate = true;
+        for (let tx = Math.floor((w.x - HALF_W) / T); tx <= Math.floor((w.x + HALF_W - 0.01) / T); tx++) if (this.ch(tx, ty) === '=' || this.ladderFloor(tx, ty)) hitGrate = true;
       if (hitSolid || hitGrate) {
         w.y = ty * T;
         if (this.fallFrom && w.y - this.fallFrom > 260) ev.push({ type: 'land', hard: w.y - this.fallFrom > 420 });
@@ -1656,11 +1662,11 @@ export class Interior {
     // Ladders: push up on one to climb it, or down while standing on its top.
     const ltx = Math.floor(w.x / T);
     const lc = ltx * T + T / 2;
-    if (Math.abs(w.x - lc) < 16) {
+    {
       const onBody = this.ladder(ltx, Math.floor((w.y - 10) / T)) || this.ladder(ltx, Math.floor((w.y - 50) / T));
       const footTy = Math.floor((w.y + 2) / T);
       if (inp.moveY < -0.5 && onBody) this.climbing = true;
-      else if (inp.moveY > 0.5 && w.onGround && this.ladderTop(ltx, footTy) && Math.abs(inp.moveX) < 0.5) {
+      else if (inp.moveY > 0.5 && w.onGround && this.ladderFloor(ltx, footTy) && Math.abs(inp.moveX) < 0.5) {
         this.climbing = true;
         w.y += 6;
       }
@@ -1680,10 +1686,12 @@ export class Interior {
     const dir = Math.abs(inp.moveY) > 0.25 ? Math.sign(inp.moveY) : 0;
     // Step off sideways where the ladder passes a floor.
     if (Math.abs(inp.moveX) > 0.6 && dir === 0) {
-      const fy = Math.round(w.y / T) * T;
-      const under = this.ch(Math.floor((w.x + Math.sign(inp.moveX) * T) / T), fy / T);
-      if (Math.abs(w.y - fy) < 14 && (under === '#' || under === '=')) {
-        w.y = fy;
+      // Anywhere within a step of the floor counts, whichever side it is on.
+      const row = Math.round(w.y / T);
+      const side = tx + Math.sign(inp.moveX);
+      for (const ty of [row, row + (w.y > row * T ? 1 : -1)]) {
+        if (Math.abs(w.y - ty * T) > 34 || !this.ladderFloor(tx, ty) || !'#='.includes(this.ch(side, ty)) || this.solidTile(side, ty - 1) || this.solidTile(side, ty - 2)) continue;
+        w.y = ty * T;
         this.climbing = false;
         w.onGround = true;
         return;

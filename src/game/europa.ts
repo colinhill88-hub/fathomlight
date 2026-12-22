@@ -1562,8 +1562,10 @@ export function offerFrond(save: SaveData): 'no-frond' | 'trusting' | 'trusts' |
   const e = europaOf(save);
   const r = rayOf(save);
   if (r.trust >= RAY_TRUST) return 'already';
-  if (e.stores.frond < 1) return 'no-frond';
-  e.stores.frond--;
+  // From the dive bag first: that is what he is holding out.
+  const from = europaBag(save).frond > 0 ? europaBag(save) : e.stores;
+  if (from.frond < 1) return 'no-frond';
+  from.frond--;
   r.trust++;
   if (r.trust < RAY_TRUST) return 'trusting';
   // Trusting Kestrel at last: Linnea thinks of a saddle.

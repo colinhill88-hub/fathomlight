@@ -145,7 +145,7 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   }
   // 8. By the round stone door in the trench floor, until first contact.
   if (!save.sanctum.contact) {
-    if (save.signals.decoded.length < 4 && !bp(save, 'resonator') && !has(save, 'resonator'))
+    if (save.signals.decoded.length < 4 && !has(save, 'resonator'))
       return { spot: 'sanctum', hint: 'sanctum-array', lines: ['Your Signal array needs to understand the light.', 'The more kinds of glowing friends you raise, the more it can read.'] };
     if (!has(save, 'resonator'))
       return { spot: 'sanctum', hint: 'sanctum-resonator', lines: ['All four pieces of the song! A Workshop could make something that sings.'] };

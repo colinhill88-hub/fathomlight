@@ -33,6 +33,7 @@ import {
 import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData } from '../game/state';
 import { GEAR } from '../game/gear';
+import { signalStatus } from '../game/signals';
 import {
   Factory, accepts, sortInputs, sortRule, heldIn, openRecipes, pressRecipe, recipeText, type PressMakes,
   FEEDER_MASH_CAP,
@@ -582,6 +583,15 @@ export class BuildMode {
     this.refresh();
   }
 
+  /** Why the piece in hand can't go here. With no free collar anywhere it fits, say what would make one. */
+  private placeProblem(g: Omit<Placed, 'id'>): string | null {
+    const { layout } = this.deps;
+    const why = layout.check(g);
+    if (!why || !layout.pieces.length || g.kind === 'junction' || !/^(Line up|Something is)/.test(why)) return why;
+    for (let rot = 0; rot < PIECES[g.kind].shapes.length; rot++) if (layout.validSpots(g.kind, rot).length) return why;
+    return layout.validSpots('junction', 0).length ? `No free collar fits a ${PIECES[g.kind].name.toLowerCase()}. Join a Cross junction to the base first` : why;
+  }
+
   place(): void {
     if (this.link) {
       this.buildLink();
@@ -590,7 +600,7 @@ export class BuildMode {
     const g = this.ghost;
     if (!g) return;
     const { save, layout } = this.deps;
-    const why = layout.check(g);
+    const why = this.placeProblem(g);
     if (why) {
       this.deps.toast(why, 'warn');
       return;
@@ -1815,7 +1825,7 @@ export class BuildMode {
         ? 'No far end yet'
         : linkProblem(save, layout, link.kind, linkFrom, linkTo) ??
           (MATERIAL_ORDER.some((k) => have[k] < (linkCost[k] ?? 0)) ? `Need more ${MATERIAL_ORDER.filter((k) => have[k] < (linkCost[k] ?? 0)).map((k) => MATERIALS[k].plural.toLowerCase()).join(' and ')}` : null);
-    } else this.reason = g ? (drone ? layout.check(g) : 'Needs the build drone first (lost by the survey sled wreck)') : null;
+    } else this.reason = g ? (drone ? this.placeProblem(g) : 'Needs the build drone first (lost by the survey sled wreck)') : null;
     if (g && !this.reason && !canAfford(pieceCost(g.kind, save).cost, save.bag, save.stored)) {
       const missing = missingFor(pieceCost(g.kind, save).cost, save.bag, save.stored).map((k) => MATERIALS[k].plural.toLowerCase());
       this.reason = `Need more ${missing.join(' and ')}`;
@@ -1952,6 +1962,7 @@ export class BuildMode {
       const details = this.pieceDetails(sel);
       const job = this.isTouch() && (details || !layout.powered.has(sel.id)) ? '' : ': ' + PIECES[sel.kind].job;
       text = `<b>${PIECES[sel.kind].name}</b>${job}${this.powerNote(sel)}${details}`;
+      if (sel.kind === 'signal' && layout.powered.has(sel.id)) text += `<span class="rate">${signalStatus(save, layout)}</span>`;
       if (ports && !this.isTouch()) text += '<span class="rate">Choose Send or Receive, or drag a socket.</span>';
     } else if (!drone) {
       text = `Plan freely, but nothing can be built yet.<span class="why">${NO_DRONE}</span>`;

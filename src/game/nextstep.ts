@@ -7,7 +7,7 @@
 import { available, BaseLayout, isDone, isStoreKind, isTankKind, pieceCode, pieceCost, pieceRect, type PieceKind, type Placed } from './base';
 import { lineCost, lineRoute, newLineLane, PRESS_PLATE_CAP, PRESS_RATE, PLATE_RECIPE, whorlMult } from './factory';
 import { materialHint, toward, WHERE, type CueItem, type FindMaterial, type FirstDiveCue } from './firstdive';
-import { creatureName, handFeedWait, KNOWS_KESTREL, SPECIES, worstNeed } from './creatures';
+import { creatureName, handFeedWait, KNOWS_KESTREL, SICK_BELOW, SPECIES, worstNeed } from './creatures';
 import { GEAR, hasGear, jobSecondsLeft, RESEARCH } from './gear';
 import { TRUST_GEAR } from './trustgear';
 import { MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
@@ -28,14 +28,16 @@ type Cost = Partial<Record<MaterialId, number>>;
 
 /** A sick resident comes before any errand: left alone it stops working and goes to rest in the reserve. */
 export function careCue(save: SaveData, inside: boolean): FirstDiveCue | null {
-  const sick = save.creatures.filter((c) => c.stage !== 'egg' && c.sickness > 0.02).sort((a, b) => b.sickness - a.sickness)[0];
+  // Once its need is met it gets better on its own, so there is nothing left to ask for.
+  const all = save.creatures.filter((c) => c.stage !== 'egg' && c.sickness > 0.02 && worstNeed(save, c).value < SICK_BELOW).sort((a, b) => b.sickness - a.sickness);
+  const sick = all[0];
   if (!sick) return null;
   const name = creatureName(sick);
   const need = worstNeed(save, sick).which;
   const cure = need === 'fed' ? 'is sick with hunger. At the tank, choose Feed and drop kelp flakes (1 kelp fibre).'
     : need === 'water' ? 'is sick from dirty water. At the tank, open the Console and choose Filter water.'
     : 'is unsettled and sick. At the tank, choose Flora and plant what it likes.';
-  return { id: 'next', dir: 0, title: `Look after ${name}`, text: `${inside ? '' : 'Go inside. '}${name} ${cure}` };
+  return { id: 'next', dir: 0, title: `Look after ${name}${all.length > 1 ? ` and ${all.length - 1} more` : ''}`, text: `${inside ? '' : 'Go inside. '}${name} ${cure}` };
 }
 
 export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepView): FirstDiveCue | null {
