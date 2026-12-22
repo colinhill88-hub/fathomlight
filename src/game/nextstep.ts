@@ -88,9 +88,8 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
   const slow = (p: Placed) => (layout.powerRate(p.id) < 1 ? ' Short of power: add a turbine.' : '');
 
   const decoded = save.blueprints.includes(RESEARCH.light.id);
-  const decoding = job('research:light');
-  // P26b: a glowfin that trusts Kestrel teaches the light. Only an older save still has a Lab on it.
-  if (!decoded && !decoding && !save.labQueue?.includes('light')) {
+  // P26b: a glowfin that trusts Kestrel teaches the light.
+  if (!decoded) {
     const friends = save.creatures.filter((c) => c.species === 'glowfin');
     const friend = friends.filter((c) => c.stage !== 'egg').sort((a, b) => (b.bond ?? 0) - (a.bond ?? 0))[0];
     if (friend) {
@@ -103,7 +102,6 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
     if (save.reserve?.some((c) => c.species === 'glowfin')) return cue('Wake a glowfin', 'Move your glowfin from the reserve into the Sanctuary tank, then hand-feed it.');
     return go('Find a glowfin', view.grottoX, `Glowfins live in ${SPECIES.glowfin.home}`, 'Collect a young glowfin or an egg clutch in the dark grotto.');
   }
-  const researching = decoding ? ` Lab decoding: ${jobSecondsLeft(decoding[1])} s left.` : '';
 
   const workshop = best((k) => k === 'workshop');
   const shopJob = job('build:light');
@@ -153,13 +151,12 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
     }
     const secs = Math.max(1, Math.ceil(((Math.max(1, rest) - (m?.press ?? 0)) * 60) / (PRESS_RATE * whorlMult(save, p.id) * (layout.powerRate(p.id) || 1))));
     const meanwhile = workshop && total.quartz < GEAR.light.cost.quartz! ? ' Meanwhile, chip quartz for the light.' : '';
-    return cue(title, `${code} pressing: about ${secs < 90 ? `${secs} s` : `${Math.ceil(secs / 60)} min`} more.${slow(p) || meanwhile || researching}`, { items: feed });
+    return cue(title, `${code} pressing: about ${secs < 90 ? `${secs} s` : `${Math.ceil(secs / 60)} min`} more.${slow(p) || meanwhile}`, { items: feed });
   }
 
   // ---- The Workshop, then the light ----
   const shop = building('Workshop', 'workshop', 'a Workshop');
   if (shop) return shop;
-  if (!decoded) return cue('Decode', `${researching.trim()}${slow(best((k) => k === 'lab') ?? workshop!)}`);
   const list = items(GEAR.light.cost);
   return gather('Materials for the light', list) ?? cue('Build it', `Use the Workshop and build the Dive light.${slow(workshop!)}`, { items: list, state: 'ready' });
 }

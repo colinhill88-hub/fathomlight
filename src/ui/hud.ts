@@ -2,8 +2,8 @@ import { airClock, MODULES } from '../game/sub';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TOTAL_AIR_TANKS, maxOxygen, bagLimits, carriedKg } from '../game/state';
 import { SCAN_ENTRIES, entry } from '../game/scanner';
 import { SPECIES, SPECIES_ORDER, statusLine } from '../game/creatures';
-import { discoveryNotes, fieldResearch } from '../game/discovery';
-import { BRED_NOTE } from '../game/signals';
+import { discoveryNotes } from '../game/discovery';
+import { PATTERN_NOTE } from '../game/signals';
 import { GEAR } from '../game/gear';
 
 const PICKUP_URLS = import.meta.glob<string>('../art/pickups/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url' });
@@ -415,7 +415,6 @@ export class Hud {
       `<li class="ok"><div class="row"><b>${e.name}</b><span>${e.category}</span></div><p>${e.text}</p></li>`
     ).join('');
     const discoveries = discoveryNotes(save);
-    const research = fieldResearch(save);
     const mats = MATERIAL_ORDER.map(
       (id) =>
         `<li class="mat">${MATERIAL_ICONS[id]}<div><b>${MATERIALS[id].plural}: ${save.bag[id]} carried${
@@ -493,7 +492,6 @@ export class Hud {
       }</p>
       <p class="note">${subNote(save)}</p>
       <h2 id="journal-gear">Gear and blueprints</h2>
-      ${research.length ? `<p class="note">Ready to decode at the Lab · ${research.map(item => item.name).join(' · ')}</p>` : ''}
       <p class="note">${
         save.gear.includes('light')
           ? 'Dive light DL-1: built and in use. It opens the dark cave in the east cliff.'
@@ -520,7 +518,7 @@ export class Hud {
     const n = save.signals.decoded.length;
     return `<h2>The trench</h2>
       <p class="note">Crush depth: you wear ${suit}; ${sub}.</p>
-      <p class="note">Signal fragments: ${save.signals.found.length} of 4 spools found, ${n} decoded${n ? ' (read them above, as Artefacts)' : ''}. A Signal array reads them once your grown creatures show enough different glow patterns; the last two also want patterns bred at the base. ${BRED_NOTE}</p>${
+      <p class="note">Signal fragments: ${save.signals.found.length} of 4 spools found, ${n} decoded${n ? ' (read them above, as Artefacts)' : ''}. A Signal array reads them once your grown creatures show enough different glow patterns. ${PATTERN_NOTE}</p>${
         n >= 4 || save.gear.includes('resonator')
           ? `<h2>The sanctum</h2>
       <p class="note">The resonator: ${save.gear.includes('resonator') ? 'built and worn' : 'all four fragments decoded: build it in a Workshop'}.</p>
@@ -544,16 +542,15 @@ export class Hud {
         const state = g
           ? 'built'
           : save.blueprints.includes(bp as never)
-            ? 'blueprint decoded: build it in a Workshop'
+            ? 'blueprint learned: build it in a Workshop'
             : save.finds.includes(f as never)
-              ? 'carrying the find: decode it in a Lab'
+              ? f === 'relaylog' ? 'carrying the log: scan the Corvina to learn it' : 'carrying the find'
               : `find the ${where}`;
         return `<li>${what}: ${state}</li>`;
       })
       .join('');
     const pieces = [
-      ['gtank', 'Grand tank GT-1 (scan the tinker crab and lantern shrimp and swim near giant kelp, then decode it in a Lab)'],
-      ['sorter', 'Sorting pod SP-1 (swim near giant kelp and bladder kelp, then decode it in a Lab)'],
+      ['sorter', 'Sorting pod SP-1 (swim near giant kelp and bladder kelp)'],
     ]
       .map(([bp, how]) => `<li>${save.blueprints.includes(bp as never) ? `${how.split(' (')[0]}: build card unlocked` : how}</li>`)
       .join('');

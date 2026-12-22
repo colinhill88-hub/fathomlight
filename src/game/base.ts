@@ -267,7 +267,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   lab: {
     kind: 'lab',
     name: 'Lab',
-    job: 'Reads scans and data finds (like the kelp cave logs) and decodes them into blueprints. Tap Lab beside it.',
+    job: 'The first crew’s bench. Kestrel works out blueprints as he finds them now, so this keeps the records.',
     cost: { scrap: 3, quartz: 3, copper: 2 },
     buildTime: 26,
     shapes: [
@@ -285,7 +285,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   workshop: {
     kind: 'workshop',
     name: 'Workshop',
-    job: 'Builds gear from what your creatures teach and the Lab decodes. Tap Workshop beside it.',
+    job: 'Builds gear from what your creatures teach and the drawings you find. Tap Workshop beside it.',
     cost: { plate: 2, scrap: 3, copper: 2 },
     buildTime: 36,
     shapes: [{ w: 2, h: 1, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 1, cy: 0, dir: 'R' }] }],
@@ -503,9 +503,9 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     ],
   },
 };
-export const PIECE_ORDER: PieceKind[] = ['dome', 'bedroom', 'corridor', 'turbine', 'storage', 'gtank', 'filter', 'feeder', 'press', 'dock', 'lab', 'workshop', 'sorter', 'crane', 'farm', 'revive', 'signal', 'thermal', 'lantern', 'works', 'shaft', 'junction', 'bracket'];
-/** Cut (Dec 19, 2026): its card shows only in a save that decoded it. Built ones keep working. */
-export const RETIRED_PIECES: PieceKind[] = ['recomp'];
+export const PIECE_ORDER: PieceKind[] = ['dome', 'bedroom', 'corridor', 'turbine', 'storage', 'gtank', 'filter', 'feeder', 'press', 'dock', 'workshop', 'sorter', 'crane', 'farm', 'revive', 'signal', 'thermal', 'lantern', 'works', 'shaft', 'junction', 'bracket'];
+/** Cut: a card shows only in a save that knows its blueprint (the Lab's, P28a, never). Built ones stay. */
+export const RETIRED_PIECES: PieceKind[] = ['recomp', 'lab'];
 /** Each sorting pod's bay for every material. */
 export const SORT_BAY = 12;
 

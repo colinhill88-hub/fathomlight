@@ -125,7 +125,7 @@ import {
 } from './world/terrain';
 import { DeepHunters } from './actors/deep';
 import { FULMAR_MAP, FULMAR_OPTS, fulmarLayout } from './interior/fulmar';
-import { bredWords, hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
+import { hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
 import { PETREL_STAGES, deliverToWorks, partHow, worksValue, petrelScald, petrelStatus, tickPetrel } from './game/petrel';
 import { setSolidOverride } from './world/terrain';
 import {
@@ -311,7 +311,7 @@ import { nextStepCue } from './game/nextstep';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { greenhouse } from './ui/greenhouse';
 import { clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, payCost, PLANTS, SPECIES, SPECIES_ORDER, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
-import { creatureMilestone, creatureSiteHint, fieldResearch, type CreatureSite } from './game/discovery';
+import { creatureMilestone, creatureSiteHint, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText, wildTraits } from './game/traits';
 import { RatesPanel } from './ui/rates';
@@ -319,8 +319,8 @@ import { Factory, TRAY_CAP, FARM_TRAY, bedsOf, heldIn, hold, machineData, pressR
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
-import { awardKeeperGear, DIVE_LIGHT, FINDS, GEAR, hasGear, jobRunning, LAMP, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
-import type { BlueprintId, CreatureData, DroppedBag, GearId, SpeciesId } from './game/state';
+import { awardKeeperGear, DIVE_LIGHT, FINDS, GEAR, hasGear, LAMP, learnBlueprints, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
+import type { BlueprintId, FindId, CreatureData, DroppedBag, GearId, SpeciesId } from './game/state';
 import { audio } from './audio/engine';
 import { SoundDirector, WorkKind, zoneMix } from './audio/director';
 import { Lurkers } from './actors/lurker';
@@ -1592,11 +1592,11 @@ async function boot(): Promise<void> {
       if (recorderOut()) targets.push({ label: 'a survey recorder', x: RECORDER_X, y: groundY(RECORDER_X) - 22 });
       for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
         const f = FIND_INFO[k];
-        const got = save.finds.includes(k) || save.blueprints.includes(f.research) || jobRunning(save, `research:${f.research}`);
+        const got = save.finds.includes(k) || save.blueprints.includes(f.research);
         if (!got) targets.push({ label: 'a survey log', x: KC_FINDS[k].x, y: f.y });
       }
       if (!save.signals.found.includes('sig1')) targets.push({ label: 'a pattern spool', x: TR_BUOY.x, y: groundY(TR_BUOY.x) - 40 });
-      if (!save.finds.includes('hulllogs') && !save.blueprints.includes('plating') && !jobRunning(save, 'research:plating'))
+      if (!save.finds.includes('hulllogs') && !save.blueprints.includes('plating'))
         targets.push({ label: 'a deep probe log', x: TR_PROBE.x, y: groundY(TR_PROBE.x) - 60 });
       if (!save.signals.found.includes('sig2')) targets.push({ label: 'a pattern spool', x: CLEFT_FINDS.spool.x, y: CLEFT.room.y + CLEFT.room.ry - 40 });
       let nearest: { label: string; x: number; y: number; d: number } | null = null;
@@ -1719,13 +1719,13 @@ async function boot(): Promise<void> {
     relaylog: {
       research: 'relay',
       label: 'Take the KS RELAY 2 log',
-      toast: 'KS RELAY 2 log taken! Its notes are about long dives round a big wreck: once you have seen one, a Lab can decode it into the Air relay AR-1.',
+      toast: 'KS RELAY 2 log taken! Its notes are about long dives round a big wreck. See one for yourself and the Air relay AR-1 will make sense.',
       y: 0,
     },
     weldchip: {
       research: 'welder',
       label: 'Pull the KD WELD control chip',
-      toast: 'KD WELD control chip taken! It is tuned for heavy hull work: a Lab can decode it for the DR-2 welder (the build drone welds twice as fast).',
+      toast: 'KD WELD control chip taken! It is tuned for heavy hull work. A Workshop can build the DR-2 welder from it, and the build drone will weld twice as fast.',
       y: 0,
     },
     nurserylog: {
@@ -1737,7 +1737,7 @@ async function boot(): Promise<void> {
     cache: {
       research: 'cutter',
       label: 'Open the survey cache',
-      toast: 'The survey cache! Its cartridge holds the cutter torch design. Decode it in a Lab, then build the torch in a Workshop.',
+      toast: 'The survey cache! Its cartridge holds the cutter torch design. A Workshop can build the torch now.',
       y: 0,
     },
   };
@@ -2166,9 +2166,9 @@ async function boot(): Promise<void> {
     };
   }
   let noThrusterAt = -99;
-  /** The SLED 2 recorder still lies out on the sand (not taken, decoded or being decoded). */
+  /** The SLED 2 recorder still lies out on the sand. */
   function recorderOut(): boolean {
-    return !save.finds.includes('recorder') && !save.blueprints.includes('light') && !hasGear(save, 'light') && !Object.values(save.jobs).some((j) => j.id === 'research:light');
+    return !save.finds.includes('recorder') && !save.blueprints.includes('light') && !hasGear(save, 'light');
   }
   /** Text for the jar chip (shows both slots when the upgraded satchel is carried). */
   function jarText(): string | null {
@@ -3091,6 +3091,35 @@ async function boot(): Promise<void> {
   if (BENCH) (window as unknown as { __haul: unknown }).__haul = { drone, save, send: sendHaul, cargo: cargoCount };
 
   /**
+   * P28a: learn every blueprint whose finds and scans are all in hand, with one moment for however many that is.
+   * `quiet` leaves out the toast, for a find that has its own words.
+   */
+  function learnNow(quiet = false): BlueprintId[] {
+    const got = learnBlueprints(save);
+    if (!got.length) return got;
+    drone.cheer();
+    const names = got.map((id) => RESEARCH[id].name.replace(/ blueprint$/i, ''));
+    const where = (id: BlueprintId) => (PIECE_BLUEPRINTS[id] ? 'A new build card is ready in build mode.' : (OTHER_BLUEPRINTS[id] ?? 'Ready to build in a Workshop.'));
+    if (got.length === 1) grant(researchReward(names[0], where(got[0])));
+    else grant(researchReward(`${got.length} new blueprints`, names.join(' · ')));
+    if (!quiet) {
+      if (got.length === 1) hud.toast(`Kestrel has worked out the ${names[0]}. ${where(got[0])}`, 'big');
+      else hud.toast(`${got.length} blueprints learned: ${names.join(', ')}. New build cards are in build mode; gear plans go to a Workshop.`, 'big');
+    }
+    if (got.some((id) => !PIECE_BLUEPRINTS[id] && !OTHER_BLUEPRINTS[id]) && !layout.pieces.some((p) => p.kind === 'workshop'))
+      setTimeout(() => hud.toast('A Workshop builds gear. First it needs hull plating: Storage pod, conveyor, then a Plate press.', 'big'), 2600);
+    persist();
+    return got;
+  }
+  /** Take a data find: it teaches its blueprint on the spot, or waits for the scan that completes it. */
+  function takeFind(f: FindId): void {
+    if (!save.finds.includes(f)) save.finds.push(f);
+    if (learnNow(true).length) return;
+    drone.cheer();
+    grant(notable('data', 'Data found', FINDS[f].name, 'One more clue will make sense of it.'));
+  }
+
+  /**
    * The base's own clock: the build drone, Labs and Workshops, salvage cranes,
    * the factory lines and creature care. Runs outside, and inside the base on
    * foot (Colin: the base keeps working while you're in it).
@@ -3183,7 +3212,7 @@ async function boot(): Promise<void> {
           setTimeout(
             () =>
               hud.toast(
-                'Try Pair & breed with two happy adults of one species. Different glow patterns shorten the wait from 18 to 12 minutes. The Signal array needs patterns bred at home.',
+                'Try Pair & breed with two happy adults of one species. Different glow patterns shorten the wait from 18 to 12 minutes.',
                 'big',
               ),
             2600,
@@ -3212,51 +3241,37 @@ async function boot(): Promise<void> {
       }
     }
 
-    // ---- Labs and Workshops (milestone 7) ----
+    // ---- Blueprints from scans, and Workshops (milestone 7) ----
+    learnNow();
     for (const ev of tickStations(save, layout, dt)) {
-      // Decode all: a Lab picking up the next queued blueprint needs no fanfare (its finish gets one).
-      if (ev.type === 'queued-start') continue;
       if (ev.type === 'queued-build') {
         hud.refreshInventory?.();
         continue;
       }
       drone.cheer();
-      if (ev.type === 'decoded') {
-        grant(researchReward(RESEARCH[ev.id].name, PIECE_BLUEPRINTS[ev.id] ? 'A new build card is ready in build mode.' : (OTHER_BLUEPRINTS[ev.id] ?? 'Ready to build in a Workshop.')));
-        hud.toast(
-          `${pieceCode(layout, ev.piece)} decoded the ${RESEARCH[ev.id].name.toLowerCase()}! ${
-            PIECE_BLUEPRINTS[ev.id] ? 'Its build card is in build mode now.' : (OTHER_BLUEPRINTS[ev.id] ?? 'Build it in a Workshop.')
-          }`,
-          'big',
-          { group: 'decoded', item: RESEARCH[ev.id].name.replace(/ blueprint$/i, ''), summary: (it) => `${it.length} blueprints decoded: ${it.join(', ')}. New build cards are in build mode; gear plans go to a Workshop.` },
-        );
-        if (!layout.pieces.some((p) => p.kind === 'workshop'))
-          setTimeout(() => hud.toast('A Workshop (build card 11) builds it. First it needs hull plating: Storage pod, conveyor, then a Plate press.', 'big'), 2600);
-      } else {
-        const g = GEAR[ev.id];
-        // Phase 21: tank kits are built again and again, so a smaller card.
-        if (ev.id === 'tankkit' || ev.id === 'displaykit') grant({ ...notable('tank', 'Kit built', g.name, 'Fit it at a Habitat console.', 'life'), code: g.code });
-        else grant(gearReward(ev.id));
-        hud.toast(
-          ev.id === 'tankkit' || ev.id === 'displaykit'
-            ? `${g.name} ${g.code} built! Stand at a tank's Habitat console and choose Upgrade to fit it.`
-            : ev.id === 'light'
-            ? `${g.name} ${g.code} built and clipped to your suit! It replaces the shoulder lamp: much brighter and wider. The dark cave in the east cliff is open to you now.`
-            : ev.id === 'psuit'
-              ? `${g.name} ${g.code} built! You wear it from now on: rated to 60 m instead of 30. The trench's upper ledges are in reach.`
-              : ev.id === 'psuit2'
-                ? `${g.name} ${g.code} built! Rated to 110 m: the trench floor, and the drowned station, are in reach.`
-                : ev.id === 'resonator'
-                  ? `${g.name} ${g.code} built! Its hoop rides on your pack and its bracer on your arm, humming in colours nothing on the reef makes. The fourth fragment said: down and east, past the trench floor. Look for a door at the floor's far end.`
-                  : ev.id === 'rivet'
-                    ? `${g.name} ${g.code} built and strapped to your forearm, its guard plate folded along the barrel. It only works on foot. The welded engine room door in the Corvina's hold can be forced now.`
-                    : ev.id === 'rivet2'
-                      ? `${g.name} ${g.code} built and strapped to your forearm! Hold Shoot to fire automatic bursts of heavier, faster rivets — built for the deeper decks of the Fulmar.`
-                      : `${g.name} ${g.code} built!`,
-          'big',
-          { group: 'built', item: `${g.name} ${g.code}`, summary: (it) => `${it.length} pieces of gear built: ${it.join(', ')}. Check the Field kit for what each one opens.` },
-        );
-      }
+      const g = GEAR[ev.id];
+      // Phase 21: tank kits are built again and again, so a smaller card.
+      if (ev.id === 'tankkit' || ev.id === 'displaykit') grant({ ...notable('tank', 'Kit built', g.name, 'Fit it at a Habitat console.', 'life'), code: g.code });
+      else grant(gearReward(ev.id));
+      hud.toast(
+        ev.id === 'tankkit' || ev.id === 'displaykit'
+          ? `${g.name} ${g.code} built! Stand at a tank's Habitat console and choose Upgrade to fit it.`
+          : ev.id === 'light'
+          ? `${g.name} ${g.code} built and clipped to your suit! It replaces the shoulder lamp: much brighter and wider. The dark cave in the east cliff is open to you now.`
+          : ev.id === 'psuit'
+            ? `${g.name} ${g.code} built! You wear it from now on: rated to 60 m instead of 30. The trench's upper ledges are in reach.`
+            : ev.id === 'psuit2'
+              ? `${g.name} ${g.code} built! Rated to 110 m: the trench floor, and the drowned station, are in reach.`
+              : ev.id === 'resonator'
+                ? `${g.name} ${g.code} built! Its hoop rides on your pack and its bracer on your arm, humming in colours nothing on the reef makes. The fourth fragment said: down and east, past the trench floor. Look for a door at the floor's far end.`
+                : ev.id === 'rivet'
+                  ? `${g.name} ${g.code} built and strapped to your forearm, its guard plate folded along the barrel. It only works on foot. The welded engine room door in the Corvina's hold can be forced now.`
+                  : ev.id === 'rivet2'
+                    ? `${g.name} ${g.code} built and strapped to your forearm! Hold Shoot to fire automatic bursts of heavier, faster rivets — built for the deeper decks of the Fulmar.`
+                    : `${g.name} ${g.code} built!`,
+        'big',
+        { group: 'built', item: `${g.name} ${g.code}`, summary: (it) => `${it.length} pieces of gear built: ${it.join(', ')}. Check the Field kit for what each one opens.` },
+      );
       persist();
     }
 
@@ -3844,7 +3859,7 @@ async function boot(): Promise<void> {
       save.tips.push('station-' + stationHere.kind);
       hud.toast(
         stationHere.kind === 'lab'
-          ? `Lab: tap Lab${input.state.lastDevice === 'touch' ? '' : ` (${keyLabel('lab')})`} to decode data finds and scans into blueprints`
+          ? 'Lab: the bench keeps a record of every blueprint'
           : `Workshop: tap Workshop${input.state.lastDevice === 'touch' ? '' : ` (${keyLabel('lab')})`} to build gear from the designs you have learned`,
         'big',
       );
@@ -4131,7 +4146,7 @@ async function boot(): Promise<void> {
     cleft.open = save.cleftOpen;
     scenery.trench.setCleft(save.cleftOpen);
     scenery.trench.setFulmar(save.fulmar.open);
-    scenery.trench.setProbeLogs(save.finds.includes('hulllogs') || save.blueprints.includes('plating') || jobRunning(save, 'research:plating'));
+    scenery.trench.setProbeLogs(save.finds.includes('hulllogs') || save.blueprints.includes('plating'));
     scenery.trench.setBuoySpool(save.signals.found.includes('sig1'));
     // Milestone 11: the sanctum's doors and the Choir gates.
     if (sanctum.door !== save.sanctum.door) scenery.sanctum.setDoor(save.sanctum.door);
@@ -4456,7 +4471,7 @@ async function boot(): Promise<void> {
     // First time through to the kelp forest.
     if (!aboard && diver.x > FOREST.x0 - 150 && blackout === 0 && !save.tips.includes('forest')) {
       save.tips.push('forest');
-      hud.toast('The kelp forest! Giant kelp from the floor to the surface, dim green light, and things watching your lamp. Swim close to kelp to log it for the Lab.', 'big');
+      hud.toast('The kelp forest! Giant kelp from the floor to the surface, dim green light, and things watching your lamp. Swim close to kelp to log it.', 'big');
       persist();
     }
     const domeHere = blackout === 0 && !build.active && !aboard ? domeAround(diver.x, diver.y) : null;
@@ -4885,14 +4900,16 @@ async function boot(): Promise<void> {
             seconds: 2.6,
             done: () => {
               save.lockerOpen = true;
-              if (!save.finds.includes('poolplans') && !save.blueprints.includes('revive')) save.finds.push('poolplans');
+              // Its own bigger card below says what was learned.
+              if (!save.blueprints.includes('revive')) save.finds.push('poolplans');
+              learnBlueprints(save);
               scenery.setLocker(true);
               drone.cheer();
               grant(major('blueprint', 'Puzzle solved', 'Revival pool drawings', 'The strongbox gives way.', 'life'));
               hud.showReading(
                 'Revival pool drawings',
-                `${crabName === 'the tinker crab' ? 'The crab' : crabName} clambers onto the padlock, works its fine claws into the keyhole, and with a crunch of rust the shackle drops. Inside, wrapped in oilcloth: drawings for a warm, still pool where a dormant creature can be woken by the light of a glowing bloom.\n\nA Lab can decode them. Glowing blooms grow only where no lamp has ever shone.`,
-                `Taken: decode it in a Lab. ${crabName === 'the tinker crab' ? 'The crab' : crabName} climbs back into the jar.`,
+                `${crabName === 'the tinker crab' ? 'The crab' : crabName} clambers onto the padlock, works its fine claws into the keyhole, and with a crunch of rust the shackle drops. Inside, wrapped in oilcloth: drawings for a warm, still pool where a dormant creature can be woken by the light of a glowing bloom.\n\nGlowing blooms grow only where no lamp has ever shone.`,
+                `Learned: its build card is in build mode. ${crabName === 'the tinker crab' ? 'The crab' : crabName} climbs back into the jar.`,
               );
             },
           };
@@ -5001,17 +5018,19 @@ async function boot(): Promise<void> {
       // Milestone 7 part 2: the finds in the kelp caves.
       for (const k of Object.keys(KC_FINDS) as (keyof typeof KC_FINDS)[]) {
         const f = FIND_INFO[k];
-        const got = save.finds.includes(k) || save.blueprints.includes(f.research) || jobRunning(save, `research:${f.research}`);
+        const got = save.finds.includes(k) || save.blueprints.includes(f.research);
         if (!got && Math.hypot(diver.x - KC_FINDS[k].x, diver.y - f.y) < 120)
           holdAct = {
             key: 'find-' + k,
             label: f.label,
             seconds: 1.8,
             done: () => {
-              save.finds.push(k);
-              drone.cheer();
               // P11b: the nursery log is lore only since the Creature room was retired.
-              grant(notable('data', 'Data found', FINDS[k].name, k === 'nurserylog' ? 'The first crew wrote about raising young.' : 'A Lab can decode it.'));
+              if (k === 'nurserylog') {
+                save.finds.push(k);
+                drone.cheer();
+                grant(notable('data', 'Log found', FINDS[k].name, 'The first crew wrote about raising young.'));
+              } else takeFind(k);
               hud.toast(f.toast, 'big');
             },
           };
@@ -5084,12 +5103,6 @@ async function boot(): Promise<void> {
           drone.cheer();
           grant(notable('fragment', 'Signal found', 'Pattern spool', 'A Signal array could read it.', 'choir'));
           hud.toast(text, 'big');
-          // Streamlining (Colin, Nov 30, 2026): the deepest spools need patterns bred at the base, and a
-          // round of breeding includes hatching and growth. Say so with the first spool, not when the array asks.
-          if (!save.tips.includes('breed-early') && bredWords(save) < 2) {
-            save.tips.push('breed-early');
-            setTimeout(() => hud.toast('The deepest spools need homebred patterns. Pick two grown creatures of the same species with different patterns in Pair & breed. Give their young time to grow.', 'big'), 4200);
-          }
         },
       });
       if (!save.signals.found.includes('sig1') && near({ x: TR_BUOY.x, y: groundY(TR_BUOY.x) - 40 }, 130))
@@ -5099,17 +5112,15 @@ async function boot(): Promise<void> {
           'A pattern spool: hours of recorded light, rings and ribbons in colours nothing on the reef makes. A Signal array at the base could read it.',
         );
       // The crushed probe on ledge A: its hull stress logs (depth plating).
-      const gotLogs = save.finds.includes('hulllogs') || save.blueprints.includes('plating') || jobRunning(save, 'research:plating');
+      const gotLogs = save.finds.includes('hulllogs') || save.blueprints.includes('plating');
       if (!gotLogs && near({ x: TR_PROBE.x, y: groundY(TR_PROBE.x) - 60 }, 130))
         holdAct = {
           key: 'hulllogs',
           label: "Pull the probe's stress recorder",
           seconds: 2,
           done: () => {
-            save.finds.push('hulllogs');
-            drone.cheer();
-            grant(notable('data', 'Data found', FINDS.hulllogs.name, 'A Lab can decode it.'));
-            hud.toast("The probe's stress recorder: where its hull buckled, and the stronger skin its makers drew next. A Lab can decode it into depth plating for KS-1.", 'big');
+            takeFind('hulllogs');
+            hud.toast("The probe's stress recorder: where its hull buckled, and the stronger skin its makers drew next: depth plating for KS-1. Fit it at a Moon pool dock.", 'big');
           },
         };
       // The sealed chimney across the cleft: a grown cinder snail grazes it away.
@@ -5139,20 +5150,18 @@ async function boot(): Promise<void> {
       // In the cleft: a Fulmar cargo pod with the PS-2 drawings and a pattern spool.
       if (save.cleftOpen) {
         const fy = CLEFT.room.y + CLEFT.room.ry - 40;
-        const gotPlans = save.finds.includes('ps2plans') || save.blueprints.includes('psuit2') || jobRunning(save, 'research:psuit2');
+        const gotPlans = save.finds.includes('ps2plans') || save.blueprints.includes('psuit2');
         if (!gotPlans && near({ x: CLEFT_FINDS.plans.x, y: fy }, 90))
           holdAct = {
             key: 'ps2plans',
             label: 'Take the drawings from the cargo pod',
             seconds: 1.8,
             done: () => {
-              save.finds.push('ps2plans');
-              drone.cheer();
-              grant(notable('blueprint', 'Drawings found', 'PS-2 suit drawings', 'A Lab can decode them.'));
+              takeFind('ps2plans');
               hud.showReading(
                 'PS-2 suit drawings',
-                "A Fulmar cargo pod, fallen from a supply run and wedged in the cleft. Inside, in a sealed tube: drawings for the station's own deep suit. Vent-ore rings, a forged collar, rated to 110 m.\n\nA Lab can decode them. With it you could reach the trench floor, and the station.",
-                'Taken: decode it in a Lab.',
+                "A Fulmar cargo pod, fallen from a supply run and wedged in the cleft. Inside, in a sealed tube: drawings for the station's own deep suit. Vent-ore rings, a forged collar, rated to 110 m.\n\nA Workshop can build it. With it you could reach the trench floor, and the station.",
+                'Learned: a Workshop can build it.',
               );
             },
           };
@@ -5280,7 +5289,7 @@ async function boot(): Promise<void> {
               hud.toast(
                 layout.pieces.some((p) => p.kind === 'crane')
                   ? 'Salvage hooked! Take it home and lower it onto the salvage crane.'
-                  : 'Salvage hooked! A salvage crane at the base (decode it in a Lab) could break it down.',
+                  : 'Salvage hooked! A salvage crane at the base could break it down.',
                 'big',
               );
             },
@@ -8329,13 +8338,9 @@ async function boot(): Promise<void> {
     goOnFoot();
     baseCameraCut = !waking;
     if (!waking && !viaPool) sound.hatchCue(true);
-    const fieldNote = !waking && fieldResearch(save).find(r => !save.tips.includes(`returned:${r.id}`));
     away = undefined;
-    const report = homecoming(save, waking || !!fieldNote || !save.tips.includes('basefoot') || reward.busy || hud.announcementActive);
-    if (fieldNote) {
-      save.tips.push(`returned:${fieldNote.id}`);
-      hud.toast(`Back at Kestrel with new research. Decode the ${fieldNote.name} at a powered Lab when you're ready.`, 'big');
-    } else if (!save.tips.includes('basefoot')) {
+    const report = homecoming(save, waking || !save.tips.includes('basefoot') || reward.busy || hud.announcementActive);
+    if (!save.tips.includes('basefoot')) {
       save.tips.push('basefoot');
       setTimeout(() => {
         if (inside !== 'base') return;
@@ -8994,18 +8999,14 @@ async function boot(): Promise<void> {
         }
         if (!save.fulmar.taken.includes(e.id)) save.fulmar.taken.push(e.id);
         const needsRivetPlans = e.id === '8' && !save.finds.includes('rivetplans') && !save.blueprints.includes('rivet') && !hasGear(save, 'rivet');
-        grant(
+        if (e.id !== '6' && !needsRivetPlans) grant(
           e.id === '4' || e.id === '5'
             ? notable('fragment', 'Signal found', 'Pattern spool', 'A Signal array could read it.', 'choir')
-            : e.id === '6'
-              ? notable('blueprint', 'Drawings found', 'Resonator drawings', 'A Lab can decode them.', 'choir')
-              : e.id === '7'
-                ? notable('data', 'Log found', 'The Fulmar’s listening log')
-                : needsRivetPlans
-                  ? notable('blueprint', 'Drawings found', 'Rivet driver drawings', 'Backup station schematic — decode in a Lab.')
-                  : e.id === '8'
-                    ? notable('piece', 'Salvage', 'Airlock countermeasure locker', 'Spare brass fittings and hull plating.')
-                    : notable('piece', 'Salvage', 'A supply locker', 'Vent ore, brass and a glowing bloom.'),
+            : e.id === '7'
+              ? notable('data', 'Log found', 'The Fulmar’s listening log')
+              : e.id === '8'
+                ? notable('piece', 'Salvage', 'Airlock countermeasure locker', 'Spare brass fittings and hull plating.')
+                : notable('piece', 'Salvage', 'A supply locker', 'Vent ore, brass and a glowing bloom.'),
         );
         if (e.id === '4') {
           if (!save.signals.found.includes('sig3')) save.signals.found.push('sig3');
@@ -9014,11 +9015,11 @@ async function boot(): Promise<void> {
           if (!save.signals.found.includes('sig4')) save.signals.found.push('sig4');
           hud.toast('The last spool, still threaded in the array\'s reader: "LAST NIGHT · THE DOOR". A Signal array could read it.', 'big');
         } else if (e.id === '6') {
-          if (!save.finds.includes('resonplans') && !save.blueprints.includes('resonator')) save.finds.push('resonplans');
+          if (!save.blueprints.includes('resonator')) takeFind('resonplans');
           hud.showReading(
             'Resonator drawings',
-            "Pinned over the array's reader: drawings for a ring of tuned crystal and vent ore, with the Choir's patterns written round it like music. The crew's last note: \"It sings their words back. The doors below answer to nothing else.\"\n\nA Lab can decode them.",
-            'Taken: decode it in a Lab.',
+            "Pinned over the array's reader: drawings for a ring of tuned crystal and vent ore, with the Choir's patterns written round it like music. The crew's last note: \"It sings their words back. The doors below answer to nothing else.\"",
+            save.signals.decoded.length >= 4 ? 'Learned: a Workshop can build it.' : 'Learned: a Workshop can tune it once the Signal array has read all four spools.',
           );
         } else if (e.id === '7') {
           if (!save.scans.includes('fulmarlog')) save.scans.push('fulmarlog');
@@ -9026,11 +9027,11 @@ async function boot(): Promise<void> {
           hud.showReading("The Fulmar's listening log", entry.text, FIND_NOTE);
         } else if (e.id === '8') {
           if (needsRivetPlans) {
-            save.finds.push('rivetplans');
+            takeFind('rivetplans');
             hud.showReading(
               'Airlock countermeasure locker',
-              "Sealed in an emergency cylinder beside the Fulmar's airlock: duplicate Kestrel fleet drawings for the RD-1 Rivet Driver and its fold-out guard plate.\n\nA grease-pencil warning on the lid reads: \"Lower reactor & turbine decks overrun by maintenance drones and striders. Do NOT descend without a Rivet driver — decode and build one at your station first.\"",
-              'Taken: decode it in a Lab.',
+              "Sealed in an emergency cylinder beside the Fulmar's airlock: duplicate Kestrel fleet drawings for the RD-1 Rivet Driver and its fold-out guard plate.\n\nA grease-pencil warning on the lid reads: \"Lower reactor & turbine decks overrun by maintenance drones and striders. Do NOT descend without a Rivet driver. Build one at your station first.\"",
+              'Learned: a Workshop can build it.',
             );
           } else {
             save.stored.brass = (save.stored.brass ?? 0) + 2;
@@ -9057,29 +9058,25 @@ async function boot(): Promise<void> {
         );
         persist();
       } else if (e.type === 'find') {
-        grant(
+        if (e.id !== '2' && e.id !== '6') grant(
           e.id === '1'
-            ? notable('data', 'Data found', 'Sonar test logs', 'A Lab can decode them.')
-            : e.id === '2'
-              ? notable('blueprint', 'Drawings found', 'Pressure suit drawings', 'A Lab can decode them.')
-              : e.id === '3'
-                ? notable('data', 'Log found', 'The Corvina’s log')
-                : e.id === '6'
-                  ? notable('blueprint', 'Drawings found', 'Rivet driver drawings', 'A Lab can decode them.')
-                  : notable('piece', 'Salvage', 'A salvage crate', 'Brass fittings and hull plating.'),
+            ? save.blueprints.includes('sonar') ? notable('data', 'Data found', 'Sonar test logs') : researchReward(GEAR.sonar.name, 'Ready to build in a Workshop.')
+            : e.id === '3'
+              ? notable('data', 'Log found', 'The Corvina’s log')
+              : notable('piece', 'Salvage', 'A salvage crate', 'Brass fittings and hull plating.'),
         );
         if (e.id === '1') {
           if (!save.blueprints.includes('sonar')) save.blueprints.push('sonar');
           hud.showReading('Sonar test logs', "Pages of pulse tests from the Corvina's lab: echoes off rock, off silt, off something large that moved between pings.\n\nWith these a Workshop can build the sonar pulse: it maps hollows hidden behind silt and rock, and sends hunters back into their dens.", 'The Workshop can build it now.');
         } else if (e.id === '2') {
-          if (!save.finds.includes('suitplans') && !save.blueprints.includes('psuit')) save.finds.push('suitplans');
+          if (!save.blueprints.includes('psuit')) takeFind('suitplans');
           const startSurge = triggersCorvinaSurge('2', save);
           hud.showReading(
             'Pressure suit drawings',
             startSurge
               ? "A waterproof roll of drawings: a deep-water suit, brass-ringed and pressure-sealed, safe far below the Kestrel suit.\n\nAs you lift the tube from its cradle, a rusted ballast valve groans below deck and cold seawater begins surging into the hold! Race down to the lower hold's west bulkhead wheel to vent and unseal the seaward shortcut!"
-              : 'A waterproof roll of drawings: a deep-water suit, brass-ringed and pressure-sealed, safe far below the Kestrel suit.\n\nA Lab can decode them. You will need it for the trench.',
-            startSurge ? 'Taken! Unseal the seaward bulkhead wheel (lower hold, far left)!' : 'Taken: decode it in a Lab.',
+              : 'A waterproof roll of drawings: a deep-water suit, brass-ringed and pressure-sealed, safe far below the Kestrel suit.\n\nA Workshop can build it. You will need it for the trench.',
+            startSurge ? 'Taken! Unseal the seaward bulkhead wheel (lower hold, far left)!' : 'Learned: a Workshop can build it.',
           );
           if (startSurge) {
             corvinaSurge = 0.001;
@@ -9092,11 +9089,11 @@ async function boot(): Promise<void> {
           hud.showReading("The Corvina's log", entry.text, FIND_NOTE);
         } else if (e.id === '6') {
           // Phase 19: the Rivet driver drawings, beside the welded engine room door.
-          if (!save.finds.includes('rivetplans') && !save.blueprints.includes('rivet') && !hasGear(save, 'rivet')) save.finds.push('rivetplans');
+          if (!save.blueprints.includes('rivet') && !hasGear(save, 'rivet')) takeFind('rivetplans');
           hud.showReading(
             "The bosun's locker",
-            "Oilcloth drawings stamped HULL KEEPER COUNTERMEASURE: a rivet driver that straps to the forearm, grown from a harpoon's barrel, with a guard plate that folds out to brace behind. Pencilled on the back: \"For when the keeper's machines take a diver for fouling. The engine room door is welded. Don't open it without one of these.\"\n\nA Lab can decode them.",
-            'Taken: decode it in a Lab.',
+            "Oilcloth drawings stamped HULL KEEPER COUNTERMEASURE: a rivet driver that straps to the forearm, grown from a harpoon's barrel, with a guard plate that folds out to brace behind. Pencilled on the back: \"For when the keeper's machines take a diver for fouling. The engine room door is welded. Don't open it without one of these.\"",
+            'Learned: a Workshop can build it.',
           );
         } else {
           save.bag.brass += 3;

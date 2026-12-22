@@ -245,7 +245,7 @@ export async function runRarityChecks(server) {
   {
     const { BaseLayout } = await server.ssrLoadModule('/src/game/base.ts');
     assert.equal(care.BREED_SECONDS, 1080, 'A pair lays every 18 minutes (slowed again on Nov 25, 2026)');
-    assert.equal(care.GROW_SECONDS, 720, 'Young take 12 minutes to grow');
+    assert.equal(care.GROW_SECONDS, 480, 'Young take 8 minutes to grow');
     assert.equal(care.tankCapacity(new BaseLayout([{ id: 1, kind: 'tank', gx: 0, gy: 0, rot: 0 }]), 1), 12, 'A tank holds twelve (P26b)');
     // Crowding does not slow breeding (Nov 25, 2026).
     assert.equal(care.crowding(6, 12), 1);

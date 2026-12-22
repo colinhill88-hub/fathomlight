@@ -137,6 +137,27 @@ try {
   for (let second = 0; second < 820; second++) care.tickCare(habitat, layout, 1);
   assert.equal(snail.stage, 'grown', 'A prepared solitary habitat supports a full growth cycle between visits');
 
+  // P28a: young grow in 8 minutes, and up to 50% faster with trust.
+  {
+    for (const [bond, seconds] of [[undefined, 480], [0, 480], [0.5, 384], [1, 320], [2, 320]]) assert.equal(care.growSeconds({ bond }), seconds, `trust ${bond}`);
+    const grownAfter = (bond) => {
+      const sv = state.freshSave(0, 0);
+      sv.tankData[1] = { water: 1, plant: 'lumen' };
+      const young = care.newCreature(sv, 'snail', 'young', 1);
+      young.fed = 1;
+      young.bond = bond;
+      for (let second = 1; second <= 900; second++) {
+        care.tickCare(sv, layout, 1);
+        if (young.stage === 'grown') return second;
+      }
+      return Infinity;
+    };
+    const plain = grownAfter(0);
+    const trusted = grownAfter(1);
+    assert.ok(plain >= 480 && plain < 900, `No trust: ${plain} s`);
+    assert.ok(trusted >= 320 && trusted < plain - 100, `A trusted young one grows up sooner: ${trusted} s against ${plain} s`);
+  }
+
   // A blocked material in a mixed tank cannot stop a different material from shipping.
   const { Factory, lineRate, linkProblem } = await server.ssrLoadModule('/src/game/factory.ts');
   // P08. A spare turbine on the right cannot help the five presses until the bridge is finished.
@@ -700,7 +721,7 @@ try {
       assert.ok(Math.hypot(sp.x - terrain.CV_BOLLARD.x, sp.y - terrain.CV_BOLLARD.y) < 230, 'It is in scan reach of the bollard, the way in');
       assert.ok(Math.hypot(sp.x - terrain.CV_HATCH.x, sp.y - terrain.CV_HATCH.y) < 230, 'and of the deck hatch');
     }
-    // The weapon comes the usual way: drawings, a Lab, the Workshop.
+    // The weapon comes the usual way: drawings, then the Workshop.
     assert.deepEqual(gearMod.RESEARCH.rivet.finds, ['rivetplans']);
     assert.equal(gearMod.GEAR.rivet.blueprint, 'rivet');
     assert.equal(gearMod.GEAR.rivet.code, 'RD-1');
@@ -828,56 +849,26 @@ try {
   }
 
   // Phases 20 and 21: the collection book, care, capacity, requests and restocking.
-  // ---- Decode all (Colin, Nov 30, 2026): queued blueprints take their own time, one after another ----
+  // ---- P28a: the Choir's fragments read off wild creatures; bred patterns are never needed ----
   {
-    const g = await server.ssrLoadModule('/src/game/gear.ts');
-    const sv = state.freshSave(0, 0);
-    const pick = g.RESEARCH_ORDER.slice(0, 4);
-    sv.scans = [...new Set(pick.flatMap((id) => g.RESEARCH[id].scans))];
-    sv.finds = [...new Set(pick.flatMap((id) => g.RESEARCH[id].finds))];
-    const ready = g.decodableNow(sv);
-    assert.ok(ready.length >= 2, `Several blueprints ready to decode (${ready.length})`);
-    const lab = new BaseLayout([{ id: 1, kind: 'lab', gx: 0, gy: 0, rot: 0 }]);
-    lab.powered.add(1);
-    lab.powerRate = () => 1; // full power (no turbine in this test)
-    const added = g.queueAllResearch(sv);
-    assert.deepEqual(added, ready);
-    assert.deepEqual(g.queueAllResearch(sv), [], 'Queuing again adds nothing');
-    const total = ready.reduce((t, id) => t + g.RESEARCH[id].seconds, 0);
-    let t = 0;
-    const done = [];
-    while (done.length < ready.length && t < total * 3 + 60) {
-      for (const ev of g.tickStations(sv, lab, 0.5)) if (ev.type === 'decoded') done.push([ev.id, t]);
-      t += 0.5;
-    }
-    assert.deepEqual(done.map(([id]) => id), ready, 'One Lab decodes the queue in order');
-    assert.ok(t >= total - 1, `No time is skipped: ${t} s for ${total} s of decoding`);
-    assert.ok(t <= total + ready.length + 2, `And none is lost between jobs: ${t} s for ${total} s`);
-    assert.equal(sv.labQueue, undefined, 'The queue empties');
-    for (const id of ready) assert.ok(sv.blueprints.includes(id));
-    // Two Labs share the queue and work in parallel.
-    const sv2 = state.freshSave(0, 0);
-    sv2.scans = sv.scans.slice();
-    sv2.finds = [...new Set(pick.flatMap((id) => g.RESEARCH[id].finds))];
-    const two = new BaseLayout([{ id: 1, kind: 'lab', gx: 0, gy: 0, rot: 0 }, { id: 2, kind: 'lab', gx: 4, gy: 0, rot: 0 }]);
-    two.powered.add(1);
-    two.powered.add(2);
-    g.queueAllResearch(sv2);
-    g.tickStations(sv2, two, 0.1);
-    assert.equal(Object.keys(sv2.jobs).length, 2, 'Both Labs take a queued blueprint');
-    // An unpowered Lab doesn't pick anything up.
-    const sv3 = state.freshSave(0, 0);
-    sv3.scans = sv.scans.slice();
-    sv3.finds = [...new Set(pick.flatMap((id) => g.RESEARCH[id].finds))];
-    g.queueAllResearch(sv3);
-    g.tickStations(sv3, new BaseLayout([{ id: 1, kind: 'lab', gx: 0, gy: 0, rot: 0 }]), 1);
-    assert.equal(Object.keys(sv3.jobs).length, 0, 'No power, no decoding');
-    // The queue survives a save and load.
-    const store = new Map();
-    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-    store.set('fathomlight.save.v1', JSON.stringify(sv3));
-    assert.deepEqual(state.loadSave(0, 0).data.labQueue, sv3.labQueue, 'The queue is saved');
-    delete globalThis.localStorage;
+    const sig = await server.ssrLoadModule('/src/game/signals.ts');
+    const array = new BaseLayout([{ id: 1, kind: 'signal', gx: 0, gy: 0, rot: 0 }]);
+    array.powered.add(1);
+    array.powerRate = () => 1; // full power (no turbine in this test)
+    const kinds = ['glowfin', 'puffcap', 'ray', 'crab', 'shrimp', 'snail'];
+    const read = (n) => {
+      const sv = state.freshSave(0, 0);
+      sv.signals.found = ['sig1', 'sig2', 'sig3', 'sig4'];
+      sv.creatures = kinds.slice(0, n).map((species, i) => ({ id: i + 1, species, tank: 1, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } }));
+      for (let t = 0; t < sig.FRAGMENTS.length * sig.DECODE_SECONDS + 5; t++) sig.tickSignals(sv, array, 1);
+      return sv;
+    };
+    assert.deepEqual(sig.FRAGMENTS.map((f) => f.need), [2, 4, 5, 6]);
+    const six = read(6);
+    assert.equal(sig.bredWords(six), 0);
+    assert.deepEqual(six.signals.decoded, ['sig1', 'sig2', 'sig3', 'sig4'], 'Six wild patterns read all four');
+    assert.deepEqual(read(5).signals.decoded, ['sig1', 'sig2', 'sig3'], 'Five are not enough for the last');
+    assert.deepEqual(read(1).signals.decoded, [], 'One pattern reads nothing');
   }
 
   // ---- Build all (Nov 30, 2026): queued gear is paid as it starts and keeps its own time ----

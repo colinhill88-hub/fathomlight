@@ -7572,6 +7572,10 @@ body.coldtank-open #hint { display: none !important; }
   .sanct-hint {
     display: none;
   }
+  /* An open creature card has the room to itself. */
+  #sanctuary-hud:has(.sanct-inspector:not([hidden])) .sanct-hint.flash {
+    display: none;
+  }
   /* Phones: a tool's hint shows for a few seconds above the bars when the tool is picked. */
   .sanct-hint.flash {
     display: block;

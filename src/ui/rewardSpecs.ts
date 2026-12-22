@@ -51,7 +51,7 @@ export function moduleReward(m: SubModule): RewardSpec {
   return { tier: 'major', icon: 'module', ribbon: 'KS-1 upgrade', title: d.name, code: d.code, line: firstSentence(d.job) };
 }
 
-export function researchReward(name: string, line: string, ribbon = 'Blueprint decoded'): RewardSpec {
+export function researchReward(name: string, line: string, ribbon = 'Blueprint learned'): RewardSpec {
   return { tier: 'notable', icon: 'blueprint', ribbon, title: name.replace(/ blueprint$/i, ''), line };
 }
 

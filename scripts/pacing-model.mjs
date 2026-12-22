@@ -1,15 +1,17 @@
 /**
  * Pacing model (Nov 27, 2026): a simulated, efficient player on a fresh save, stepped one
- * second at a time, using the game's real numbers (costs, research and build times, pickup
+ * second at a time, using the game's real numbers (costs, build and decoding times, pickup
  * spots and regrow times, carry limits, creature output). It answers "how long does each
  * stage of the game take, what holds it up, and when do blueprints unlock?".
  *
  * It is a model, not a recording of play: puzzles, caves, fights and getting lost are not
  * in it (they are added as flat "exploring" minutes per zone, listed below), and it
  * plays efficiently. Treat its minutes as a floor for a first-time player.
+ * Blueprints take no time and no Lab (they are learned on arrival), and young creatures grow at
+ * the no-trust rate.
  *
  *   node scripts/pacing-model.mjs            critical path, plus the optional blueprints as they unlock
- *   node scripts/pacing-model.mjs --critical critical path only (decode only what the route needs)
+ *   node scripts/pacing-model.mjs --critical critical path only (build only what the route needs)
  */
 import { createServer } from 'vite';
 
@@ -17,7 +19,7 @@ const CRITICAL_ONLY = process.argv.includes('--critical');
 const server = await createServer({ server: { middlewareMode: true, watch: null }, appType: 'custom', logLevel: 'error' });
 
 try {
-  const [state, base, gear, factory, sub, pick, creatures] = await Promise.all([
+  const [state, base, gear, factory, sub, pick, creatures, signals] = await Promise.all([
     server.ssrLoadModule('/src/game/state.ts'),
     server.ssrLoadModule('/src/game/base.ts'),
     server.ssrLoadModule('/src/game/gear.ts'),
@@ -25,6 +27,7 @@ try {
     server.ssrLoadModule('/src/game/sub.ts'),
     server.ssrLoadModule('/src/world/pickups.ts'),
     server.ssrLoadModule('/src/game/creatures.ts'),
+    server.ssrLoadModule('/src/game/signals.ts'),
   ]);
   const MATS = state.MATERIAL_ORDER.filter((k) => k !== 'plate');
 
@@ -45,43 +48,43 @@ try {
 
   // ---- The route: goals in order. 'zone' is reached when the goal before it is done. ----
   const piece = (k) => ({ type: 'piece', id: k, cost: base.PIECES[k].cost, secs: base.PIECES[k].buildTime });
-  const research = (id) => ({ type: 'research', id, secs: gear.RESEARCH[id].seconds });
   const craft = (id) => ({ type: 'craft', id, cost: gear.GEAR[id].cost, secs: gear.GEAR[id].seconds ?? 60 });
   const route = [
     { zone: 'shallows', label: 'Repair KD-1', type: 'piece', id: 'drone', cost: state.DRONE_REPAIR_COST, secs: 5 },
     piece('dome'), piece('turbine'), piece('gtank'), piece('storage'),
-    // P26b: a glowfin that trusts Kestrel teaches the dive light, so no Lab is needed for it.
+    // P26b: a glowfin that trusts Kestrel teaches the dive light.
     { creatures: ['ray', 'glowfin', 'puffcap'] },
     piece('press'),
     { label: 'Two CB-1 conveyors (store to press and back, about 3 cells each)', type: 'piece', id: 'belts', cost: { scrap: 4, copper: 2 }, secs: 8 },
     piece('corridor'), piece('workshop'), craft('light'),
-    piece('corridor'), piece('lab'), { queueZone: 'shallows' },
     { zone: 'kelp', milestone: 'Dark east cliff open (dive light)' },
-    research('cutter'), craft('cutter'),
+    craft('cutter'),
     { creatures: ['crab', 'shrimp'] },
     { zone: 'shelf', milestone: 'Kelp wall cut, the plateau reached' },
-    craft('boots'), craft('tow'), // both are found and restored in the Workshop: no Lab time (the crab above teaches the grapple)
+    craft('boots'), craft('tow'), // both are found and restored in the Workshop (the crab above teaches the grapple)
     piece('dock'), { label: 'KS-1 submersible', type: 'piece', id: 'sub', cost: sub.SUB_COST, secs: sub.SUB_BUILD_TIME, sub: true },
-    research('psuit'), craft('psuit'),
+    craft('psuit'),
     { zone: 'trench', milestone: 'Corvina solved, PS-1 built: trench open' },
     { creatures: ['snail'] },
-    research('psuit2'), craft('psuit2'), research('signal'), piece('signal'), research('resonator'),
-    { breedFor: 8, bred: 2 },
+    craft('psuit2'), piece('signal'),
+    { fragments: 2 },
     craft('resonator'),
     { milestone: 'Resonator built: the sanctum and first contact' },
   ];
-  // Optional blueprints a keen player decodes and builds as they unlock (zone = where the last requirement is).
+  // Optional blueprints a keen player builds as they unlock (zone = where the last requirement is).
   const OPTIONAL = {
-    // Fewer unlocks (Dec 19 and 21, 2026): 10 from the Lab, and the sonar, which a puffcap teaches. The rest are earned (EARNED below) or cut.
+    // Fewer unlocks (Dec 19 and 21, 2026): 10 from finds and scans, and the sonar, which a puffcap teaches. The rest are earned (EARNED below) or cut.
     shallows: [],
     kelp: ['sorter', 'welder', 'revive'],
     shelf: ['relay', 'crane', 'sonar', 'thermal', 'rivet', 'booster'],
     trench: ['plating', 'drill'],
   };
-  // Optional gear that needs no Lab or Workshop: creature trust, the Hull Keeper, Linnea's first wish.
+  // Optional gear that needs no blueprint from finds or scans: creature trust, the Hull Keeper, Linnea's first wish.
   const EARNED = { shallows: ['satchel'], kelp: ['dash', 'visor'], shelf: ['rivet2'], trench: ['cowl'], Europa: ['flare'] };
   const optionalCraft = new Set(['relay', 'welder', 'sonar', 'rivet']);
   const optionalPiece = { sorter: 'sorter', crane: 'crane', thermal: 'thermal', revive: 'revive' };
+
+  const mm = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
   // ---- State ----
   let t = 0;
@@ -94,7 +97,6 @@ try {
   let creaturesOwned = []; // { species, growUntil }
   const log = [];
   const unlocks = []; // { t, zone, id }
-  let labFreeAt = 0;
   let workshopFreeAt = 0;
   let droneFreeAt = 0;
   const waits = {}; // material -> seconds spent waiting for regrow
@@ -211,10 +213,6 @@ try {
       zoneEnter[g.zone] = t;
       if (!CRITICAL_ONLY) queueOptional(g.zone);
     }
-    if (g.queueZone) {
-      if (!CRITICAL_ONLY) queueOptional(g.queueZone);
-      return;
-    }
     if (g.milestone) {
       log.push({ t, what: `**${g.milestone}**` });
       return;
@@ -224,35 +222,28 @@ try {
       log.push({ t, what: `Catch 2 young each: ${g.creatures.join(', ')} (grown in ${Math.round(creatures.GROW_SECONDS / 60)} min)` });
       return;
     }
-    if (g.breedFor) {
-      // Breeding for new patterns: a pair lays every BREED_SECONDS, an egg hatches in HATCH_SECONDS, the young grow in GROW_SECONDS.
-      // Two bred words, from pairs laying in parallel, need one full cycle; the 8 patterns come from the wild founders plus these.
-      const cycle = creatures.BREED_SECONDS + creatures.HATCH_SECONDS + creatures.GROW_SECONDS;
-      tick(cycle);
-      log.push({ t, what: `Breed for ${g.bred} new patterns (${g.breedFor} in all): one lay, hatch and grow cycle, ${Math.round(cycle / 60)} min, then fragments 3 and 4 decode` });
-      tick(300); // decoding fragments 3 and 4 at 150 s each
+    if (g.fragments) {
+      // P28a: the wild creatures' own patterns are enough, so only their growing up is waited for.
+      const wait = Math.max(0, ...creaturesOwned.map((c) => c.growUntil - t));
+      if (wait) tick(wait);
+      tick(g.fragments * signals.DECODE_SECONDS);
+      log.push({ t, what: `Wild creatures grown (${mm(wait)} more wait), then fragments 3 and 4 decode (${g.fragments * signals.DECODE_SECONDS} s)` });
       return;
     }
     const start = t;
-    if (g.type === 'research') {
-      t = Math.max(t, labFreeAt);
+    afford(g.cost);
+    pay(g.cost);
+    if (g.id === 'press') hasPress = true;
+    if (g.sub) hasSub = true;
+    if (g.id === 'welder') welder = 2;
+    if (g.type === 'craft') {
+      t = Math.max(t, workshopFreeAt);
       tick(g.secs);
-      labFreeAt = t;
+      workshopFreeAt = t;
     } else {
-      afford(g.cost);
-      pay(g.cost);
-      if (g.id === 'press') hasPress = true;
-      if (g.sub) hasSub = true;
-      if (g.id === 'welder') welder = 2;
-      if (g.type === 'craft') {
-        t = Math.max(t, workshopFreeAt);
-        tick(g.secs);
-        workshopFreeAt = t;
-      } else {
-        t = Math.max(t, droneFreeAt);
-        tick(g.secs / welder);
-        droneFreeAt = t;
-      }
+      t = Math.max(t, droneFreeAt);
+      tick(g.secs / welder);
+      droneFreeAt = t;
     }
     log.push({ t, what: `${g.label ?? `${g.type} ${g.id}`}`, took: t - start });
   }
@@ -265,7 +256,7 @@ try {
       optionalQueue.push(id);
     }
   }
-  // Optional work is done between critical goals: decode one, then build or craft it.
+  // Optional work is done between critical goals: build or craft what has been learned.
   // Crafts that need a material not found in any zone reached yet wait for a later zone.
   const deferred = [];
   const canSource = (cost) => Object.keys(cost).every((k) => k === 'plate' || spots.some((sp) => sp.k === k && reachable().includes(sp.z)));
@@ -276,7 +267,6 @@ try {
     }
     while (optionalQueue.length) {
       const id = optionalQueue.shift();
-      if (gear.RESEARCH_ORDER.includes(id)) doGoal({ type: 'research', id, secs: gear.RESEARCH[id].seconds, label: `(optional) decode ${id}` });
       const g = optionalCraft.has(id) ? { ...craft(id), label: `(optional) craft ${id}` } : optionalPiece[id] ? { ...piece(optionalPiece[id]), label: `(optional) build ${id}` } : null;
       if (!g) continue;
       if (canSource(g.cost)) doGoal(g);
@@ -287,11 +277,10 @@ try {
   for (const g of route) {
     doGoal(g);
     if (!CRITICAL_ONLY && g.zone && !g.milestone) doOptional();
-    if (!CRITICAL_ONLY && (g.milestone || g.queueZone)) doOptional();
+    if (!CRITICAL_ONLY && g.milestone) doOptional();
   }
 
   // ---- Report ----
-  const mm = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
   console.log(`\n## Pacing model: ${CRITICAL_ONLY ? 'critical path only' : 'critical path plus optional blueprints as they unlock'}\n`);
   console.log('| Time (h:mm) | Step |');
   console.log('| --- | --- |');
@@ -299,13 +288,12 @@ try {
   console.log('\nZone reached at (h:mm):', Object.entries(zoneEnter).map(([z, s]) => `${z} ${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`).join(' · '));
   console.log('Minutes spent waiting for pickups to regrow, by material:', Object.entries(waits).map(([k, s]) => `${k} ${Math.round(s / 60)}`).join(' · '));
   if (!CRITICAL_ONLY) {
-    console.log('\nBlueprints that become decodable, by zone:');
+    console.log('\nBlueprints learned, by zone:');
     for (const z of ZONES) {
       const ids = unlocks.filter((u) => u.zone === z).map((u) => u.id);
-      const secs = ids.reduce((a, id) => a + gear.RESEARCH[id].seconds, 0);
-      console.log(`- ${z}: ${ids.length} optional (${ids.join(', ')}), ${mm(secs)} of Lab time`);
+      console.log(`- ${z}: ${ids.length} optional (${ids.join(', ')})`);
     }
-    console.log('Earned without the Lab:', Object.entries(EARNED).map(([z, ids]) => `${z} ${ids.join(', ')}`).join(' · '));
+    console.log('Earned another way:', Object.entries(EARNED).map(([z, ids]) => `${z} ${ids.join(', ')}`).join(' · '));
   }
 } finally {
   await server.close();

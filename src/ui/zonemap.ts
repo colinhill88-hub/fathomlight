@@ -80,7 +80,7 @@ const FIND_SITE: Record<string, string> = {
   ps2plans: 'Cleft',
   resonplans: 'Fulmar',
 };
-/** A find is still out there if it isn't carried and its blueprint isn't decoded or being decoded. */
+/** A find is still out there if it isn't carried and its blueprint isn't known. */
 export function findLeft(save: SaveData, id: string): boolean {
   if (save.finds.includes(id as never)) return false;
   return !Object.values(RESEARCH).some((r) => (r.finds as string[]).includes(id) && (save.blueprints.includes(r.id) || jobRunning(save, `research:${r.id}`)));

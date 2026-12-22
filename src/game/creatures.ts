@@ -363,7 +363,7 @@ export const TANKS_PER_FILTER = 2;
 export const FEED_COST: MaterialId = 'fibre';
 
 // Rates, per second of play. Single numbers, easy to tune after Colin plays.
-/** Full to empty in about 21 minutes (Colin, after Session B: smaller creatures eat less; was 15, and young now take 12 minutes to grow). */
+/** Full to empty in about 21 minutes (Colin, after Session B: smaller creatures eat less; was 15). */
 export const HUNGER_RATE = 1 / 1300;
 /** How much one feed adds. */
 export const FEED_AMOUNT = 0.6;
@@ -396,8 +396,14 @@ function needsMet(save: SaveData, c: CreatureData): boolean {
   const w = tankDataFor(save, c.tank).water;
   return c.fed >= HAPPY_AT && w >= HAPPY_AT && c.comfort >= COMFORT_HAPPY;
 }
-/** Young to grown, with needs met (12 minutes; Colin, after Session B: was 8). */
-export const GROW_SECONDS = 720;
+/** Young to grown, with needs met (8 minutes; P28a, Dec 21, 2026: was 12). */
+export const GROW_SECONDS = 480;
+/** P28a: one that fully trusts Kestrel grows this much faster. */
+export const TRUST_GROW = 0.5;
+/** Seconds for this young creature to grow up from nothing, at its present trust. */
+export function growSeconds(c: CreatureData): number {
+  return GROW_SECONDS / (1 + TRUST_GROW * Math.min(1, c.bond ?? 0));
+}
 /** Egg to young, in any tank (90 seconds). */
 export const HATCH_SECONDS = 90;
 /** A grown, happy creature makes one material this often (4 minutes), before bonuses. */
@@ -834,7 +840,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
     }
     const happy = needsMet(save, c) && c.sickness === 0;
     if (c.stage === 'young' && happy) {
-      c.growth += dt / GROW_SECONDS;
+      c.growth += dt / growSeconds(c);
       if (c.growth >= 1) {
         c.stage = 'grown';
         c.growth = 1;

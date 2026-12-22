@@ -1,6 +1,5 @@
 import { BaseLayout, isDone } from './base';
 import type { SaveData } from './state';
-import { bredPatternHow } from './traits';
 
 /**
  * Milestone 10: the Signal array and the Choir's story fragments. No drawing
@@ -12,7 +11,8 @@ import { bredPatternHow } from './traits';
  * Signal array SA-1 decodes them one at a time, in the order they were found,
  * but only once the base knows enough "words": the number of different glow
  * patterns among grown creatures in the base's tanks (each species and
- * pattern pair counts once). Breeding for new patterns is the way to more.
+ * pattern pair counts once). P28a (Colin, Dec 21, 2026): caught animals are
+ * enough. The one bred pattern the story asks for is the Petrel's.
  */
 
 export interface FragmentDef {
@@ -21,24 +21,22 @@ export interface FragmentDef {
   where: string;
   /** Different glow patterns the tanks must show before it can be read. */
   need: number;
-  /** After milestone 12 (Colin): how many of those patterns must be shown by creatures bred at the base. */
-  bred?: number;
 }
 
 export const FRAGMENTS: FragmentDef[] = [
   { id: 'sig1', where: 'the relay buoy on the trench rim', need: 2 },
   { id: 'sig2', where: 'the cargo pod in the cleft', need: 4 },
-  { id: 'sig3', where: 'the Fulmar deep station', need: 6, bred: 1 },
-  { id: 'sig4', where: 'the Fulmar deep station', need: 8, bred: 2 },
+  { id: 'sig3', where: 'the Fulmar deep station', need: 5 },
+  { id: 'sig4', where: 'the Fulmar deep station', need: 6 },
 ];
 /** One line on what a fragment asks for, shared by the array, the Fieldkit and the log (P13b). */
 export function fragmentNeed(f: FragmentDef): string {
-  return `${f.need} different glow patterns${f.bred ? `, ${f.bred} of them bred at the base` : ''}`;
+  return `${f.need} different glow patterns`;
 }
-/** Why bred patterns are needed and how to get them, in the Petrel's words (traits.ts). */
-export const BRED_NOTE = bredPatternHow(undefined, true);
+/** How to show it more patterns. */
+export const PATTERN_NOTE = 'Each kind of creature you raise shows at least one.';
 /** Seconds of decoding per fragment (with power). */
-export const DECODE_SECONDS = 150;
+export const DECODE_SECONDS = 40;
 
 /** The base's light vocabulary: different glow patterns among grown creatures in tanks. */
 export function vocabulary(save: SaveData): number {
@@ -47,10 +45,6 @@ export function vocabulary(save: SaveData): number {
   return words.size;
 }
 
-/** Is there a grown creature bred at the base (2nd generation or later) in a tank? Its pattern is a word the base made itself. */
-export function hasBredWord(save: SaveData): boolean {
-  return bredWords(save) > 0;
-}
 /** Different glow patterns shown by grown creatures bred at the base. */
 export function bredWords(save: SaveData): number {
   const words = new Set<string>();
@@ -81,7 +75,6 @@ export function tickSignals(save: SaveData, layout: BaseLayout, dt: number): Sig
   if (!f) return out;
   const have = vocabulary(save);
   if (have < f.need) return out;
-  if (f.bred && bredWords(save) < f.bred) return out;
   const rate = Math.max(0, ...layout.pieces.filter((p) => p.kind === 'signal' && isDone(p)).map((p) => layout.powerRate(p.id)));
   save.signals.progress = Math.min(1, save.signals.progress + (dt * rate) / DECODE_SECONDS);
   if (save.signals.progress >= 1) {
@@ -102,8 +95,6 @@ export function signalStatus(save: SaveData, layout: BaseLayout): string {
   if (!f) return save.signals.found.length ? `Signal array: all ${n} fragment${n === 1 ? '' : 's'} found so far decoded. More spools wait in the trench.` : 'Signal array: listening. No pattern spools to read yet: look for them in the trench.';
   const have = vocabulary(save);
   if (have < f.need)
-    return `Signal array: the next fragment needs ${f.need} different glow patterns among your grown creatures (you have ${have}). Breed for new patterns.`;
-  if (f.bred && bredWords(save) < f.bred)
-    return `Signal array: this fragment answers only to patterns the base has made itself: ${f.bred} different pattern${f.bred > 1 ? 's' : ''} among grown creatures bred at the base with Pair & breed (you have ${bredWords(save)}). ${BRED_NOTE}`;
+    return `Signal array: the next fragment needs ${f.need} different glow patterns among your grown creatures (you have ${have}). ${PATTERN_NOTE}`;
   return `Signal array: decoding fragment ${FRAGMENTS.indexOf(f) + 1} · ${Math.round(save.signals.progress * 100)}% · about ${Math.ceil((1 - save.signals.progress) * DECODE_SECONDS)} s`;
 }

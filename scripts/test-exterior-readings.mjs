@@ -11,7 +11,7 @@ try {
   const save = freshSave(900, 200);
   save.pieces = [
     { id: 1, kind: 'dome', gx: 22, gy: 7, rot: 0 },
-    { id: 2, kind: 'lab', gx: 24, gy: 7, rot: 0 },
+    { id: 2, kind: 'workshop', gx: 24, gy: 7, rot: 0 },
     { id: 3, kind: 'feeder', gx: 26, gy: 7, rot: 0 },
     { id: 4, kind: 'press', gx: 27, gy: 7, rot: 0 },
   ];
@@ -45,8 +45,8 @@ try {
   assert.deepEqual([r.press(4).main, r.press(4).second, r.press(4).plates, r.press(4).run], [1, 1, 4, false]);
 
   // A station works only while it has a job and still stands, including after the piece list is replaced.
-  save.jobs['2'] = { id: 'research:test', progress: 0 };
-  save.jobs['9'] = { id: 'research:gone', progress: 0 };
+  save.jobs['2'] = { id: 'build:light', progress: 0 };
+  save.jobs['9'] = { id: 'build:visor', progress: 0 };
   assert.equal(r.station(2), true);
   assert.equal(r.station(9), false);
   layout.set(layout.pieces.filter((p) => p.id !== 2));

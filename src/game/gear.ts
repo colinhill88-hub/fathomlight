@@ -4,11 +4,10 @@ import { MATERIAL_ORDER, type BlueprintId, type FindId, type GearId, type Materi
 /**
  * Milestone 7: the first gear gate. No drawing here, just the rules.
  *
- *  - The Lab reads data finds (like the survey sled's recorder) and scans,
- *    and decodes them into blueprints. Each research job runs for a while
- *    of play time, and only while the Lab has power.
- *  - The Workshop builds gear from a blueprint the Lab has decoded, paying
- *    its materials up front. It also only works with power.
+ *  - A blueprint is learned the moment its last clue is in hand: a data find,
+ *    a scan, or both (P28a: there is no Lab step any more).
+ *  - The Workshop builds gear from a known blueprint, paying its materials up
+ *    front. It only works with power.
  *  - Gear opens places the diver could already see, as in Zelda: the dive
  *    light opens the dark cave in the east cliff.
  *
@@ -18,13 +17,12 @@ import { MATERIAL_ORDER, type BlueprintId, type FindId, type GearId, type Materi
 export interface ResearchDef {
   id: BlueprintId;
   name: string;
-  /** What the Lab says while it works. */
+  /** Where it comes from and what it makes. */
   text: string;
   /** Data finds it uses up. */
   finds: FindId[];
   /** Scanner log entries it needs. */
   scans: string[];
-  seconds: number;
 }
 
 export const RESEARCH: Record<BlueprintId, ResearchDef> = {
@@ -35,7 +33,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'Legacy tank extension plans, kept for older saves.',
     finds: [],
     scans: ['glowfin', 'puffcap', 'ray'],
-    seconds: 70,
   },
   // Linnea's third request gives these plans (never decoded in a Lab, so not in RESEARCH_ORDER).
   display: {
@@ -44,7 +41,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "Linnea's legacy display aquarium plans preserved for older saves. The Sanctuary tank already opens as a full-screen display aquarium.",
     finds: [],
     scans: [],
-    seconds: 1,
   },
   light: {
     id: 'light',
@@ -52,7 +48,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'Reads the SLED 2 recorder: the earlier expedition was testing a sealed, high-output dive light for the caves.',
     finds: ['recorder'],
     scans: [],
-    seconds: 75,
   },
   // Milestone 7 part 2 (Colin's choices: costs as proposed, research 60–120 s).
   gtank: {
@@ -61,7 +56,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of the tinker crab, the lantern shrimp and the giant kelp: a grand 3 × 2 Sanctuary aquarium for every biome plant.',
     finds: [],
     scans: ['crab', 'shrimp', 'gkelp'],
-    seconds: 90,
   },
   sorter: {
     id: 'sorter',
@@ -69,7 +63,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of giant kelp (its holdfast resin) and bladder kelp: resin-sealed storage with a separate bay for every material, so one kind can never crowd out the rest. Unlocks a build card.',
     finds: [],
     scans: ['gkelp', 'bladder'],
-    seconds: 60,
   },
   relay: {
     id: 'relay',
@@ -78,7 +71,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     // Pacing (Nov 27, 2026): decodes once you have seen the Corvina, where long dives round a wreck begin.
     finds: ['relaylog'],
     scans: ['corvina'],
-    seconds: 80,
   },
   welder: {
     id: 'welder',
@@ -87,7 +79,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     // Pacing (Dec 19, 2026): decodes as soon as the chip is home, so the Kelp Forest pays out before the crowded Wreck Shelf.
     finds: ['weldchip'],
     scans: [],
-    seconds: 70,
   },
   tow: {
     id: 'tow',
@@ -95,7 +86,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'Restore the trawler launcher in the Workshop.',
     finds: ['towcoil'],
     scans: [],
-    seconds: 100,
   },
   cutter: {
     id: 'cutter',
@@ -103,7 +93,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'Reads the survey cache\'s data cartridge: a cutting torch that burns through kelp walls and, later, sealed wreck hatches.',
     finds: ['cache'],
     scans: [],
-    seconds: 120,
   },
   // Milestone 8 part 2: the wreck shelf.
   recomp: {
@@ -112,7 +101,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of the wreck shelf, the wreck lurker and the trench: a brass pressure chamber that mends a cracked suit fast and prepares you for the deep. Unlocks a build card.',
     finds: [],
     scans: ['wshelf', 'lurker', 'trench'],
-    seconds: 90,
   },
   crane: {
     id: 'crane',
@@ -120,7 +108,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of the sealed wrecks and the Corvina: a crane that breaks heavy salvage the sub brings home into scrap, brass and plating. Unlocks a build card.',
     finds: [],
     scans: ['wreck', 'corvina'],
-    seconds: 80,
   },
   sonar: {
     id: 'sonar',
@@ -128,7 +115,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "Reads the Corvina's sonar test logs: a pulse that maps hollows behind rock and silt, and drives hunters back into their dens.",
     finds: ['sonardata'],
     scans: [],
-    seconds: 100,
   },
   psuit: {
     id: 'psuit',
@@ -136,7 +122,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "The Corvina's drawings for a deep-water suit, brass-ringed and pressure-sealed: safe far deeper than the Kestrel suit. For the trench.",
     finds: ['suitplans'],
     scans: [],
-    seconds: 140,
   },
   // Milestone 9: the strongbox on the west side of the kelp forest a tinker crab picks open.
   revive: {
@@ -145,7 +130,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "Reads the drawings from the kelp forest's rusted strongbox: a warm, still pool that wakes a dormant creature with the light of a glowing bloom. Unlocks a build card.",
     finds: ['poolplans'],
     scans: [],
-    seconds: 90,
   },
   // Milestone 10: the trench.
   plating: {
@@ -154,7 +138,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "Reads the crushed Fulmar probe's hull stress logs, with your scan of the trench: a bolted second skin of plate and vent ore that takes KS-1 to 120 m. Fitted at a Moon pool dock.",
     finds: ['hulllogs'],
     scans: ['trench'],
-    seconds: 110,
   },
   psuit2: {
     id: 'psuit2',
@@ -162,7 +145,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "The Fulmar's drawings for her own divers' suit: vent-ore rings and a forged collar, safe to 110 m. For the trench floor.",
     finds: ['ps2plans'],
     scans: [],
-    seconds: 150,
   },
   signal: {
     id: 'signal',
@@ -170,7 +152,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "From your scans of the trench, its vent field and the Corvina's log: a listening dish and pattern decoder, like the one the Fulmar's crew built. It reads the Choir's light patterns off spools. Unlocks a build card.",
     finds: [],
     scans: ['trench', 'vents', 'cvlog'],
-    seconds: 120,
   },
   // Milestone 12: the middle power tier.
   thermal: {
@@ -179,7 +160,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "Reads the Corvina's log: the engineering pages for her sealed power core, which ran the whole survey ship with no current to turn it. 40 W, anywhere on the site. Unlocks a build card.",
     finds: [],
     scans: ['cvlog'],
-    seconds: 120,
   },
   // ---- After milestone 12: the Hatchery's notes, suit attachments and sub modules ----
   // P11b (Dec 16): the Creature room is retired. Not in RESEARCH_ORDER, so no Lab offers it; kept
@@ -190,7 +170,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'Reads the Kestrel nursery log from the kelp caves: warm cradles that take the eggs a happy pair lays, and keep the young until they have a tank. Unlocks a build card.',
     finds: ['nurserylog'],
     scans: [],
-    seconds: 70,
   },
   satchel: {
     id: 'satchel',
@@ -198,7 +177,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of the shallows\' young creatures: a padded second jar for the belt, so a breeding pair comes home in one trip.',
     finds: [],
     scans: ['glowfin', 'puffcap', 'ray'],
-    seconds: 45,
   },
   flare: {
     id: 'flare',
@@ -206,7 +184,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of the kelp caves and their black water: a wrist tube that fires quartz flares. Each burns for a minute and a half wherever it lands.',
     finds: [],
     scans: ['kcaves', 'blackwater'],
-    seconds: 55,
   },
   visor: {
     id: 'visor',
@@ -214,7 +191,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of an Echo whorl, the lumen moss and the silt slump on the shelf: a lime band in the helmet glass that shows nearby materials and creatures through rock.',
     finds: [],
     scans: ['whorl', 'lumen', 'hidden'],
-    seconds: 60,
   },
   boots: {
     id: 'boots',
@@ -222,7 +198,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'Restore the boots from the maintenance locker in the Workshop.',
     finds: [],
     scans: ['race', 'ring'],
-    seconds: 60,
   },
   dart: {
     id: 'dart',
@@ -230,7 +205,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of a wreck lurker: a charge for the harpoon on your back that stuns a predator and sends it away (it shares the sonar\'s cooldown).',
     finds: [],
     scans: ['lurker', 'wreck'],
-    seconds: 60,
   },
   // Phase 19 (Colin, Nov 22, 2026): the weapon for the infested wrecks.
   rivet: {
@@ -239,7 +213,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "Reads the drawings from the Corvina's bosun's locker: a forearm rivet driver grown from the harpoon's barrel, with a guard plate that folds out to brace behind. Made by her crew for when the hull keeper's machines mistook a diver for fouling.",
     finds: ['rivetplans'],
     scans: [],
-    seconds: 80,
   },
   dash: {
     id: 'dash',
@@ -247,7 +220,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of the caves\' cold surge and the race: a third nozzle for the hip thruster. Double-tap Boost to dash, every few seconds.',
     finds: [],
     scans: ['surge', 'race'],
-    seconds: 65,
   },
   cowl: {
     id: 'cowl',
@@ -255,7 +227,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of the vent field and a chimney: a chrome cowl and shoulder cape that turn the vent plumes\' scalding heat away.',
     finds: [],
     scans: ['vents', 'chimney'],
-    seconds: 70,
   },
   booster: {
     id: 'booster',
@@ -263,7 +234,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of the race current and the flow vane: a second burner for KS-1. Boost is faster and burns three times as long. Fitted at the dock.',
     finds: [],
     scans: ['race', 'vane'],
-    seconds: 70,
   },
   ballast: {
     id: 'ballast',
@@ -271,7 +241,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of the wreck shelf and its race: trim tanks that hold KS-1 steady, so currents barely move it. Fitted at the dock.',
     finds: [],
     scans: ['wshelf', 'race'],
-    seconds: 60,
   },
   tractor: {
     id: 'tractor',
@@ -279,7 +248,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of an Echo whorl and the salvage: a lime beam that draws loose materials into KS-1 while you drive past. Fitted at the dock.',
     finds: [],
     scans: ['whorl', 'salvage'],
-    seconds: 75,
   },
   sdome: {
     id: 'sdome',
@@ -287,7 +255,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "From the Corvina's log and your scan of the trench: a dome for KS-1's back that pings the dark water around it and marks every material within a long reach, through rock. Fitted at the dock.",
     finds: [],
     scans: ['cvlog', 'trench'],
-    seconds: 70,
   },
   habitat: {
     id: 'habitat',
@@ -295,7 +262,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: 'From your scans of an air pocket, the Corvina and the trench: a pressurised pod with air scrubbers for long dives. Aboard, your own air refills and the sub\'s reserve barely falls. Fitted at the dock.',
     finds: [],
     scans: ['airpocket', 'corvina', 'trench'],
-    seconds: 80,
   },
   drill: {
     id: 'drill',
@@ -303,7 +269,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "From your scans of the trench and the crushed probe: a cutting nose for KS-1 that bores through soft rock and mines the hard mineral lodes along the sub's routes. A soft seam glints in the wall under the trench's rim. Fitted at the dock.",
     finds: [],
     scans: ['trench', 'probe'],
-    seconds: 90,
   },
   lantern: {
     id: 'lantern',
@@ -311,7 +276,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "The Choir's gift: a seed of its light that powers the base. Unlocks a build card.",
     finds: [],
     scans: ['contact'],
-    seconds: 1,
   },
   // Beyond Earth (Nov 27, 2026): given at first contact with the Choir's memory of the far moon, never decoded in a Lab.
   works: {
@@ -320,7 +284,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "The Choir's memory, drawn out like a blueprint: a ship on a platform at the surface, and the shop that makes her parts. Unlocks a build card.",
     finds: [],
     scans: ['contact'],
-    seconds: 1,
   },
   rivet2: {
     id: 'rivet2',
@@ -328,7 +291,6 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "Decoded from the Corvina Hull Keeper's salvaged pneumatic actuator core: a heavy drum-fed automatic rivet carbine that cycles twice as fast and hits harder while Shoot is held.",
     finds: ['keepercore'],
     scans: [],
-    seconds: 80,
   },
   resonator: {
     id: 'resonator',
@@ -336,21 +298,16 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     text: "Reads the Fulmar's resonator drawings: a ring of tuned crystal and vent ore that sings back the Choir's own patterns. The doors below answer only to it. The Workshop can only tune it once the Signal array has decoded all four of the Choir's fragments.",
     finds: ['resonplans'],
     scans: [],
-    seconds: 160,
   },
 };
 // (Milestone 11: the Choir lantern is given at first contact, never decoded in a Lab, so it isn't in RESEARCH_ORDER.)
 export const RESEARCH_ORDER: BlueprintId[] = ['sorter', 'relay', 'welder', 'cutter', 'crane', 'thermal', 'rivet', 'booster', 'psuit', 'revive', 'plating', 'psuit2', 'drill', 'signal', 'resonator'];
 /**
- * Fewer Lab unlocks (Colin, Dec 19 and 21, 2026). No new Lab offers these: the first eight are earned
+ * Fewer unlocks (Colin, Dec 19 and 21, 2026). Finds and scans no longer teach these: the first eight are earned
  * elsewhere (trustgear.ts, the Hull Keeper, Linnea's first wish on Europa) and the rest are cut.
  * Their definitions stay so a save that decoded, queued or was decoding one keeps it.
  */
 export const RETIRED_RESEARCH: BlueprintId[] = ['light', 'sonar', 'satchel', 'dash', 'visor', 'cowl', 'rivet2', 'flare', 'recomp', 'dart', 'ballast', 'tractor', 'sdome', 'habitat'];
-/** What a Lab lists for this save: the current blueprints, plus any retired one already decoded or under way. */
-export function labList(save: SaveData): BlueprintId[] {
-  return [...RESEARCH_ORDER, ...RETIRED_RESEARCH.filter((id) => save.blueprints.includes(id) || !!save.labQueue?.includes(id) || jobRunning(save, `research:${id}`))];
-}
 /** Blueprints that unlock a base piece (build card) instead of Workshop gear. */
 export const PIECE_BLUEPRINTS: Partial<Record<BlueprintId, string>> = { sorter: 'sorter', recomp: 'recomp', crane: 'crane', revive: 'revive', signal: 'signal', thermal: 'thermal', lantern: 'lantern', works: 'works' };
 /** Milestone 10: blueprints that are fitted elsewhere (the dock) or built later, not in the Workshop. */
@@ -588,7 +545,7 @@ export const FINDS: Record<FindId, { name: string; text: string }> = {
   ps2plans: { name: 'PS-2 suit drawings', text: "Drawings from a Fulmar cargo pod in the cleft: her divers' deep suit." },
   resonplans: { name: 'Resonator drawings', text: "The Fulmar crew's drawings for a device that sings the Choir's patterns back." },
   rivetplans: { name: 'Rivet driver drawings', text: "Oilcloth drawings from the Corvina's bosun's locker: a forearm rivet driver with a fold-out guard." },
-  keepercore: { name: 'Hull Keeper actuator core', text: "The high-pressure pneumatic drive core salvaged from the Corvina's Hull Keeper. A Lab can adapt it into a full-auto rivet carbine." },
+  keepercore: { name: 'Hull Keeper actuator core', text: "The high-pressure pneumatic drive core salvaged from the Corvina's Hull Keeper. It turns the Rivet driver into a full-auto carbine." },
   nurserylog: { name: 'Kestrel nursery log', text: 'A waterproof log from a sealed crate behind the kelp wall in the caves: how the first crew raised young in their tank.' },
 };
 
@@ -613,16 +570,17 @@ export function awardKeeperGear(save: SaveData): boolean {
   return true;
 }
 
-/** What still stops a research job from starting, or null. */
+/** Found broken and restored in the Workshop, so no find or scan teaches it. */
 export function isRestoration(id: BlueprintId): boolean {
   return id === 'boots' || id === 'tow';
 }
 
+/** What a blueprint still waits for, or null when everything it needs is in hand. */
 export function researchBlocker(save: SaveData, r: ResearchDef): string | null {
   if (isRestoration(r.id)) return 'Recover this equipment for Workshop repair';
-  if (save.blueprints.includes(r.id)) return 'Already decoded';
+  if (save.blueprints.includes(r.id)) return 'Already known';
   for (const s of r.scans) if (!save.scans.includes(s)) return 'Needs a scan the log does not have yet';
-  for (const f of r.finds) if (!save.finds.includes(f)) return `Bring the ${FINDS[f].name} here`;
+  for (const f of r.finds) if (!save.finds.includes(f)) return `Needs the ${FINDS[f].name}`;
   return null;
 }
 
@@ -631,39 +589,35 @@ export function jobOf(save: SaveData, p: Placed): StationJob | null {
   return save.jobs[String(p.id)] ?? null;
 }
 
-/** Any Lab or Workshop already running this job. */
+/** Any Workshop already running this job. */
 export function jobRunning(save: SaveData, id: string): boolean {
   return Object.values(save.jobs).some((j) => j.id === id);
 }
 
-/** Start decoding a blueprint in this Lab: the finds it reads are used up as it starts. */
-export function startResearch(save: SaveData, p: Placed, id: BlueprintId): void {
-  const r = RESEARCH[id];
-  save.finds = save.finds.filter((f) => !r.finds.includes(f));
-  save.jobs[String(p.id)] = { id: `research:${id}`, progress: 0 };
-}
-
-/** Blueprints that could be decoded right now: everything known is in hand, and no Lab is on it. */
-export function decodableNow(save: SaveData): BlueprintId[] {
-  return RESEARCH_ORDER.filter((id) => !researchBlocker(save, RESEARCH[id]) && !jobRunning(save, `research:${id}`));
-}
-
 /**
- * Decode all (Colin, Nov 30, 2026): queue every blueprint that can be decoded now. Free, powered
- * Labs take them in order (tickStations), and each still takes its own time. Returns what was added.
+ * P28a (Colin, Dec 21, 2026): finding the item teaches the blueprint. Learns everything whose finds and scans are all in
+ * hand, uses those finds up, and returns what is new. An older save's Lab hands over whatever it had started or queued.
  */
-export function queueAllResearch(save: SaveData): BlueprintId[] {
-  const q = (save.labQueue ??= []);
-  const add = decodableNow(save).filter((id) => !q.includes(id));
-  q.push(...add);
-  return add;
-}
-
-/** Drop queued blueprints that are decoded, running, or can no longer start. */
-function tidyQueue(save: SaveData): void {
-  if (!save.labQueue) return;
-  save.labQueue = save.labQueue.filter((id) => RESEARCH[id] && !save.blueprints.includes(id) && !save.gear.includes(id as GearId) && !jobRunning(save, `research:${id}`) && !researchBlocker(save, RESEARCH[id]));
-  if (!save.labQueue.length) delete save.labQueue;
+export function learnBlueprints(save: SaveData): BlueprintId[] {
+  const out: BlueprintId[] = [];
+  const learn = (id: BlueprintId) => {
+    save.finds = save.finds.filter((f) => !RESEARCH[id].finds.includes(f));
+    if (save.blueprints.includes(id)) return;
+    save.blueprints.push(id);
+    out.push(id);
+  };
+  for (const [k, j] of Object.entries(save.jobs)) {
+    if (!j.id.startsWith('research:')) continue;
+    delete save.jobs[k];
+    const id = j.id.slice(9) as BlueprintId;
+    if (RESEARCH[id]) learn(id);
+  }
+  if (save.labQueue) {
+    for (const id of save.labQueue) if (RESEARCH[id] && !researchBlocker(save, RESEARCH[id])) learn(id);
+    delete save.labQueue;
+  }
+  for (const id of RESEARCH_ORDER) if (!researchBlocker(save, RESEARCH[id])) learn(id);
+  return out;
 }
 
 /** Pay a cost from the dive bag first, then storage (as payCost in creatures.ts). False, and nothing taken, if short. */
@@ -679,7 +633,7 @@ function payGear(save: SaveData, cost: Partial<Record<MaterialId, number>>): boo
   return true;
 }
 
-/** Gear a Workshop could build: its blueprint is decoded, it isn't owned (kits excepted), nothing blocks it, and no Workshop is on it. */
+/** Gear a Workshop could build: its blueprint is known, it isn't owned (kits excepted), nothing blocks it, and no Workshop is on it. */
 export function buildableNow(save: SaveData): GearId[] {
   return shopList(save).filter((id) => {
     const g = GEAR[id];
@@ -720,26 +674,23 @@ export function startQueuedGear(save: SaveData, p: Placed): GearId | null {
   return started;
 }
 
-export type StationEvent = { type: 'decoded'; id: BlueprintId; piece: Placed } | { type: 'built'; id: GearId; piece: Placed } | { type: 'queued-start'; id: BlueprintId; piece: Placed } | { type: 'queued-build'; id: GearId; piece: Placed };
+export type StationEvent = { type: 'built'; id: GearId; piece: Placed } | { type: 'queued-build'; id: GearId; piece: Placed };
 
-/** Run the Labs and Workshops forward by dt seconds of play. */
+/** Run the Workshops forward by dt seconds of play. */
 export function tickStations(save: SaveData, layout: BaseLayout, dt: number): StationEvent[] {
   const ev: StationEvent[] = [];
   const live = new Set(layout.pieces.map((p) => String(p.id)));
   for (const k of Object.keys(save.jobs)) if (!live.has(k)) delete save.jobs[k];
   for (const p of layout.pieces) {
-    if ((p.kind !== 'lab' && p.kind !== 'workshop') || !isDone(p) || !layout.powered.has(p.id)) continue;
+    if (p.kind !== 'workshop' || !isDone(p) || !layout.powered.has(p.id)) continue;
     const j = save.jobs[String(p.id)];
-    if (!j) continue;
-    const [what, id] = j.id.split(':');
-    const secs = what === 'research' ? RESEARCH[id as BlueprintId].seconds : GEAR[id as GearId].seconds;
+    if (!j?.id.startsWith('build:')) continue;
+    const id = j.id.slice(6);
+    const secs = GEAR[id as GearId].seconds;
     j.progress = Math.min(1, j.progress + (dt * layout.powerRate(p.id)) / secs);
     if (j.progress < 1) continue;
     delete save.jobs[String(p.id)];
-    if (what === 'research') {
-      if (!save.blueprints.includes(id as BlueprintId)) save.blueprints.push(id as BlueprintId);
-      ev.push({ type: 'decoded', id: id as BlueprintId, piece: p });
-    } else if (KIT_GEAR.includes(id as GearId)) {
+    if (KIT_GEAR.includes(id as GearId)) {
       if (id === 'relay') save.relayKits++;
       else if (id === 'tankkit') save.tankKits = (save.tankKits ?? 0) + 1;
       else if (id === 'displaykit') save.displayKits = (save.displayKits ?? 0) + 1;
@@ -747,18 +698,6 @@ export function tickStations(save: SaveData, layout: BaseLayout, dt: number): St
     } else {
       if (!save.gear.includes(id as GearId)) save.gear.push(id as GearId);
       ev.push({ type: 'built', id: id as GearId, piece: p });
-    }
-  }
-  // Decode all: free, powered Labs take the next queued blueprint.
-  if (save.labQueue?.length) {
-    tidyQueue(save);
-    for (const p of layout.pieces) {
-      if (!save.labQueue?.length) break;
-      if (p.kind !== 'lab' || !isDone(p) || !layout.powered.has(p.id) || save.jobs[String(p.id)]) continue;
-      const next = save.labQueue.shift()!;
-      startResearch(save, p, next);
-      ev.push({ type: 'queued-start', id: next, piece: p });
-      tidyQueue(save);
     }
   }
   // Build all: free, powered Workshops take the next queued gear they can afford.
@@ -775,7 +714,5 @@ export function tickStations(save: SaveData, layout: BaseLayout, dt: number): St
 
 /** Seconds left on a job, for the readouts. */
 export function jobSecondsLeft(j: StationJob): number {
-  const [what, id] = j.id.split(':');
-  const secs = what === 'research' ? RESEARCH[id as BlueprintId].seconds : GEAR[id as GearId].seconds;
-  return Math.ceil((1 - j.progress) * secs);
+  return Math.ceil((1 - j.progress) * (GEAR[j.id.slice(6) as GearId]?.seconds ?? 0));
 }

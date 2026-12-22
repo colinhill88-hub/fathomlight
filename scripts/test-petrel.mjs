@@ -184,7 +184,7 @@ export async function runPetrelChecks(server) {
     save.creatures.length = 0;
     assert.equal(P.stageForeshadow(save), null);
   }
-  // P13b: stage 5 says where a Choir-touched creature comes from, and the Signal array shares the bred-pattern wording.
+  // P13b: stage 5 says where a Choir-touched creature comes from, and the Signal array asks for no bred patterns.
   {
     const { save } = setup();
     save.petrel = { done: 4, parts: 0, progress: 0 };
@@ -195,25 +195,24 @@ export async function runPetrelChecks(server) {
     assert.match(P.keyHint(save, P.PETREL_STAGES[4], false), /1 in 150 at first.*1 in 12/);
     save.creatures[0].traits.choir = true;
     assert.equal(P.keyHint(save, P.PETREL_STAGES[4]), null); // an egg or creature that is Choir-touched ends the hint
-    // The array and the Petrel say the same thing about bred patterns.
+    // P28a: only the Petrel asks for a bred pattern; the Signal array counts any grown creature.
     const S = await server.ssrLoadModule('/src/game/signals.ts');
-    assert.equal(S.BRED_NOTE, 'Wild creatures only ever show two patterns of a species. The third has to be bred.');
-    assert.match(S.fragmentNeed(S.FRAGMENTS[2]), /6 different glow patterns, 1 of them bred at the base/);
+    assert.equal(S.BRED_NOTE, undefined);
+    assert.equal(S.fragmentNeed(S.FRAGMENTS[2]), '5 different glow patterns');
     assert.equal(S.fragmentNeed(S.FRAGMENTS[0]), '2 different glow patterns');
     const fresh = state.freshSave(0, 0);
     fresh.signals.found.push('sig3'); fresh.signals.decoded.push('sig1', 'sig2');
     const lay = new BaseLayout([{ id: 1, kind: 'signal', gx: 0, gy: 0, rot: 0 }]);
     lay.powered.add(1); lay.netOf.set(1, { make: 40, draw: 6, rate: 1 });
     fresh.pieces = [{ id: 1, kind: 'signal', gx: 0, gy: 0, rot: 0 }];
-    assert.match(S.signalStatus(fresh, lay), /needs 6 different glow patterns/);
+    assert.match(S.signalStatus(fresh, lay), /needs 5 different glow patterns/);
+    assert.ok(S.signalStatus(fresh, lay).includes(S.PATTERN_NOTE));
     for (let i = 0; i < 6; i++) fresh.creatures.push({ id: 50 + i, species: 'glowfin', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: i % 3, gen: 1 } });
     fresh.creatures.push({ id: 90, species: 'puffcap', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } });
     fresh.creatures.push({ id: 91, species: 'ray', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } });
     fresh.creatures.push({ id: 92, species: 'crab', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } });
     fresh.creatures.push({ id: 93, species: 'shrimp', tank: 9, stage: 'grown', growth: 1, fed: 1, comfort: 1, sickness: 0, make: 0, traits: { colour: 0, pattern: 0, gen: 1 } });
-    const line = S.signalStatus(fresh, lay);
-    assert.match(line, /only to patterns the base has made itself/);
-    assert.ok(line.includes(S.BRED_NOTE) && line.includes('Pair & breed'), line);
+    assert.match(S.signalStatus(fresh, lay), /decoding fragment 3/, 'Wild creatures are enough');
   }
   // P13c: where plating comes from, which animals do not count as a key and why, the Exchange condition, the real egg times.
   {
@@ -272,11 +271,11 @@ export async function runPetrelChecks(server) {
     assert.equal(st3.state, 'needs-key');
     assert.match(st3.why, /Needs a grown puffcap at the base\. A grown puffcap is in your specimen jar/);
     assert.equal(P.missingKey(s3, stage3) !== null, true);
-    // 4. egg timing: the numbers the hints quote are the real ones (18 minutes a lay, 12 to grow, 90 s to hatch: about 31 minutes)
+    // 4. egg timing: the numbers the hints quote are the real ones (18 minutes a lay, 8 to grow, 90 s to hatch: about 27 and a half minutes)
     assert.equal(C.BREED_SECONDS, 1080);
-    assert.equal(C.GROW_SECONDS, 720);
+    assert.equal(C.GROW_SECONDS, 480);
     assert.equal(C.HATCH_SECONDS, 90);
-    assert.equal((C.COURT_SECONDS + C.HATCH_SECONDS + C.GROW_SECONDS) / 60, 25.5);
+    assert.equal((C.COURT_SECONDS + C.HATCH_SECONDS + C.GROW_SECONDS) / 60, 21.5);
   }
   // P13e: the first-trip fuel line reads the real amounts, and follows the still.
   {

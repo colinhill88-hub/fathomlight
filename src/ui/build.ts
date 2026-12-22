@@ -32,7 +32,7 @@ import {
 } from '../game/base';
 import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData } from '../game/state';
-import { GEAR, RESEARCH } from '../game/gear';
+import { GEAR } from '../game/gear';
 import {
   Factory, accepts, sortInputs, sortRule, heldIn, openRecipes, pressRecipe, recipeText, type PressMakes,
   FEEDER_MASH_CAP,
@@ -707,12 +707,10 @@ export class BuildMode {
     const tray = save.tankData[String(p.id)]?.out;
     if (tray) this.refund(tray);
     delete save.machines[String(p.id)];
-    // Milestone 7: a Workshop's job gives its materials back; a Lab's gives back its data finds.
+    // Milestone 7: a Workshop's job gives its materials back.
     const job = save.jobs[String(p.id)];
     if (job) {
-      const [what, id] = job.id.split(':');
-      if (what === 'build') this.refund(GEAR[id as keyof typeof GEAR].cost);
-      else for (const f of RESEARCH[id as keyof typeof RESEARCH].finds) if (!save.finds.includes(f)) save.finds.push(f);
+      if (job.id.startsWith('build:')) this.refund(GEAR[job.id.slice(6) as keyof typeof GEAR].cost);
       delete save.jobs[String(p.id)];
     }
     const whorls = save.fitted[String(p.id)] ?? 0;
@@ -1782,8 +1780,8 @@ export class BuildMode {
     const have = available(save.bag, save.stored);
     for (const [kind, card] of this.cards) {
       const def = PIECES[kind];
-      // Milestone 7 part 2: pieces with a blueprint only show once the Lab has decoded it.
-      card.hidden = !!def.blueprint && !save.blueprints.includes(def.blueprint);
+      // Milestone 7 part 2: pieces with a blueprint only show once it is known. A retired one with none never shows.
+      card.hidden = def.blueprint ? !save.blueprints.includes(def.blueprint) : RETIRED_PIECES.includes(kind);
       card.classList.toggle('tab-off', this.tab !== 'all' && TAB_OF[kind] !== this.tab);
       const price = pieceCost(kind, save);
       const afford = canAfford(price.cost, save.bag, save.stored);

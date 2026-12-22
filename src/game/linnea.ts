@@ -1,6 +1,6 @@
 import type { SaveData } from './state';
 import { currentStage, keyHint, keyNote, missingKey, stageForeshadow } from './petrel';
-import { bredWords } from './signals';
+import { vocabulary } from './signals';
 import { WORLD_X0 } from '../world/terrain';
 
 /**
@@ -98,7 +98,7 @@ export function linneaPlan(save: SaveData): LinneaPlan {
       return { spot: 'caves', hint: 'caves-cache', lines: ['You lit the black water! It\'s so pretty now.', 'Someone left something at the far end, I\'m sure of it.'] };
     }
     if (!cutter)
-      return { spot: 'caves', hint: 'caves-cutter', lines: ['That old cache had plans for something hot and bright.', 'A Lab and a Workshop could make it real.'] };
+      return { spot: 'caves', hint: 'caves-cutter', lines: ['That old cache had plans for something hot and bright.', 'A Workshop could make it real.'] };
     if (!save.vane && !has(save, 'boots')) {
       if (bp(save, 'boots')) return { spot: 'shelf', hint: 'boots-repair', lines: ['The soles are still magnetic!', 'A Workshop can restore them. Bring plating, copper and resin.'] };
       return { spot: 'shelf', hint: 'boots-locker', lines: ['The maintenance crew walked down into that current.', 'Their boot locker is just east of me, before the drop.'] };
@@ -121,16 +121,16 @@ export function linneaPlan(save: SaveData): LinneaPlan {
       return { spot: 'corvina', hint: 'corvina-power', lines: ['Inside, the old ship is fast asleep.', 'Wake her breakers and maybe her doors will listen.'] };
     if (!found(save, 'suitplans') && !bp(save, 'psuit'))
       return { spot: 'corvina', hint: 'corvina-hold', lines: ['She hums again! Something about deep-water suits is tucked away down in her hold.'] };
-    return { spot: 'corvina', hint: 'corvina-suit', lines: ['Those suit plans! With a Lab and a Workshop, you could swim deeper than ever.'] };
+    return { spot: 'corvina', hint: 'corvina-suit', lines: ['Those suit plans! With a Workshop, you could swim deeper than ever.'] };
   }
   // 6. The trench rim, until the cleft's chimney is grazed open.
   if (!save.cleftOpen) {
     const grownSnail = [save.jar, save.jar2].some((j) => j?.species === 'snail' && j.stage === 'grown');
     if (grownSnail)
       return { spot: 'rim', hint: 'rim-snail-ready', lines: ['Your snail looks hungry!', 'There\'s a mineral chimney sealing a crack by the vents. I bet it would love a nibble.'] };
-    // Streamlining (Nov 30, 2026): once a spool is in hand, a gentle nudge to start breeding early.
-    const breedEarly = save.signals.found.length > 0 && bredWords(save) < 2 && !save.creatures.some((c) => c.parents);
-    return { spot: 'rim', hint: 'rim-chimney', lines: ['Down by the warm vents, a crack in the rock is sealed by a mineral chimney.', 'The little cinder snails graze on those. A grown one might clear it...', ...(breedEarly ? ['Oh, and that spool! The deep ones want patterns your own babies make. Babies take a while, so pair some creatures soon.'] : [])] };
+    // Once a spool is in hand and the tanks show few glows, a gentle nudge to raise more kinds.
+    const moreKinds = save.signals.found.length > 0 && vocabulary(save) < 4;
+    return { spot: 'rim', hint: 'rim-chimney', lines: ['Down by the warm vents, a crack in the rock is sealed by a mineral chimney.', 'The little cinder snails graze on those. A grown one might clear it...', ...(moreKinds ? ['Oh, and that spool! The deep ones love many kinds of glow. Maybe raise a few different friends.'] : [])] };
   }
   const resonReady = bp(save, 'resonator') || found(save, 'resonplans') || has(save, 'resonator') || save.signals.found.length >= 4;
   // 7. The trench floor outside the Fulmar, until her resonator plans and spools are found.
@@ -146,7 +146,7 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   // 8. By the round stone door in the trench floor, until first contact.
   if (!save.sanctum.contact) {
     if (save.signals.decoded.length < 4 && !bp(save, 'resonator') && !has(save, 'resonator'))
-      return { spot: 'sanctum', hint: 'sanctum-array', lines: ['Your Signal array needs to understand the light.', 'The more different glows your creatures make, the more it can read. Babies have their own patterns, too.'] };
+      return { spot: 'sanctum', hint: 'sanctum-array', lines: ['Your Signal array needs to understand the light.', 'The more kinds of glowing friends you raise, the more it can read.'] };
     if (!has(save, 'resonator'))
       return { spot: 'sanctum', hint: 'sanctum-resonator', lines: ['All four pieces of the song! A Workshop could make something that sings.'] };
     if (!save.sanctum.door)

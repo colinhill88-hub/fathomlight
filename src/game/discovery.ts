@@ -1,8 +1,7 @@
 import { LODES } from './lodes';
 import type { SaveData } from './state';
 import { SPECIES } from './creatures';
-import { jobRunning, RESEARCH, RESEARCH_ORDER, researchBlocker } from './gear';
-import { BRED_NOTE, bredWords, nextFragment, vocabulary } from './signals';
+import { nextFragment, vocabulary } from './signals';
 
 const sites = {
   crab: {
@@ -75,18 +74,11 @@ export function discoveryNotes(save: SaveData): string[] {
     notes.push(`Drill nose · Bow over a mineral lode and hold Collect: copper and quartz in the kelp forest and on the wreck shelf, vent ore in the trench. Lodes seal over after about ten minutes.${seam}${cores ? ` Core samples logged: ${cores} of ${LODES.length}.` : ''}`);
   } else if (save.scans.includes('seam') || lodesSeen) {
     const bp = save.blueprints.includes('drill') || save.scans.includes('probe');
-    notes.push(`${lodesSeen ? 'Mineral lodes' : 'Soft seam'} · Too hard for hands or the cutter. ${bp ? 'The crushed probe\'s drawings point to a drill nose for KS-1 (Lab, then the Dock).' : 'A powered drill on the sub might bore it. The trench may hold the design.'}`);
+    notes.push(`${lodesSeen ? 'Mineral lodes' : 'Soft seam'} · Too hard for hands or the cutter. ${bp ? 'The crushed probe\'s drawings point to a drill nose for KS-1, fitted at the Dock.' : 'A powered drill on the sub might bore it. The trench may hold the design.'}`);
   }
   const fragment = nextFragment(save);
   if (fragment) {
-    const bred = fragment.bred ? ` · ${bredWords(save)}/${fragment.bred} distinct patterns bred at Kestrel` : '';
-    notes.push(`Signal spool from ${fragment.where} · ${vocabulary(save)}/${fragment.need} distinct grown glow patterns${bred}. Read it at a powered Signal array.${fragment.bred ? ` ${BRED_NOTE} Pair & breed at the base.` : ''}`);
+    notes.push(`Signal spool from ${fragment.where} · ${vocabulary(save)}/${fragment.need} distinct grown glow patterns. Read it at a powered Signal array.`);
   }
   return notes;
-}
-
-/** Research material the player physically recovered, ready to put on the bench. */
-export function fieldResearch(save: SaveData) {
-  return RESEARCH_ORDER.map(id => RESEARCH[id])
-    .filter(r => r.finds.length && !researchBlocker(save, r) && !jobRunning(save, `research:${r.id}`));
 }

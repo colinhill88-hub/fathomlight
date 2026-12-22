@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-/** Fewer unlocks (Dec 19, 2026): what the Lab offers, what is earned elsewhere, and what older saves keep. */
+/** Fewer unlocks (Dec 19, 2026): what finds and scans teach, what is earned elsewhere, and what older saves keep. */
 export async function runUnlockChecks(server) {
   const load = (p) => server.ssrLoadModule(p);
   const [state, gear, trust, care, sub, base, europa] = await Promise.all([
@@ -8,8 +8,8 @@ export async function runUnlockChecks(server) {
     load('/src/game/sub.ts'), load('/src/game/base.ts'), load('/src/game/europa.ts'),
   ]);
   const fresh = () => state.freshSave(0, 0);
-  const lab = () => {
-    const l = new base.BaseLayout([{ id: 1, kind: 'lab', gx: 0, gy: 0, rot: 0 }]);
+  const workshop = () => {
+    const l = new base.BaseLayout([{ id: 1, kind: 'workshop', gx: 0, gy: 0, rot: 0 }]);
     l.powered.add(1);
     l.powerRate = () => 1;
     return l;
@@ -34,28 +34,59 @@ export async function runUnlockChecks(server) {
     assert.deepEqual(results, ['ray']);
     assert.deepEqual(scanner.discoveries, []);
     s.finds.push('recorder');
-    assert.ok(!gear.decodableNow(s).includes('light'), 'The recorder is a log now: a glowfin teaches the light');
+    assert.ok(!gear.learnBlueprints(s).includes('light'), 'The recorder is a log now: a glowfin teaches the light');
     scanner.overlay.destroy();
   }
 
-  // ---- A new save is offered 15 blueprints, however much it has scanned ----
+  // ---- A new save can learn 15 blueprints, however much it has scanned ----
   {
     const s = fresh();
     s.scans = [...new Set(Object.values(gear.RESEARCH).flatMap((r) => r.scans))];
     s.finds = Object.keys(gear.FINDS);
-    const offered = gear.decodableNow(s);
+    const got = gear.learnBlueprints(s);
     assert.equal(gear.RESEARCH_ORDER.length, 15);
-    for (const id of gear.RETIRED_RESEARCH) {
-      assert.ok(!gear.RESEARCH_ORDER.includes(id) && !offered.includes(id), `${id} is not offered`);
+    for (const id of [...gear.RETIRED_RESEARCH, 'boots', 'tow', 'light']) {
+      assert.ok(!gear.RESEARCH_ORDER.includes(id) && !got.includes(id) && !s.blueprints.includes(id), `${id} is never offered`);
       assert.ok(gear.RESEARCH[id], `${id} keeps its definition for older saves`);
     }
-    assert.deepEqual(gear.labList(s), gear.RESEARCH_ORDER);
+    assert.ok(s.finds.includes('towcoil') && s.finds.includes('recorder'), 'A restoration keeps its find');
+    assert.deepEqual(got, gear.RESEARCH_ORDER);
+    assert.deepEqual(s.blueprints, gear.RESEARCH_ORDER);
+    assert.deepEqual(gear.learnBlueprints(s), [], 'Nothing is learned twice');
+    assert.deepEqual(s.blueprints, gear.RESEARCH_ORDER);
     assert.deepEqual(sub.moduleList(s), ['cargo', 'lights', 'grabber', 'booster', 'drill']);
-    assert.ok(!gear.shopList(s).includes('dart') && !base.PIECE_ORDER.includes('recomp'));
-    // The welder pays out in the Kelp Forest: its chip is enough.
-    const kelp = fresh();
-    kelp.finds = ['weldchip'];
-    assert.deepEqual(gear.decodableNow(kelp), ['welder']);
+    assert.ok(!gear.shopList(s).includes('dart') && !base.PIECE_ORDER.includes('recomp') && !base.PIECE_ORDER.includes('lab'));
+  }
+
+  // ---- P28a: the last clue in hand teaches the blueprint ----
+  {
+    // A find alone: learned at once, and the find is used up. The welder pays out in the Kelp Forest.
+    const s = fresh();
+    s.finds = ['weldchip'];
+    assert.deepEqual(gear.learnBlueprints(s), ['welder']);
+    assert.deepEqual([s.blueprints, s.finds, s.jobs], [['welder'], [], {}]);
+    assert.deepEqual(gear.learnBlueprints(s), []);
+    assert.deepEqual(s.blueprints, ['welder']);
+    // A scan alone.
+    const k = fresh();
+    k.scans = ['gkelp'];
+    assert.deepEqual(gear.learnBlueprints(k), [], 'One scan of two is not enough');
+    k.scans.push('bladder');
+    assert.deepEqual(gear.learnBlueprints(k), ['sorter']);
+    // Find and scan: both, in either order.
+    const find = fresh();
+    find.finds = ['relaylog'];
+    assert.deepEqual(gear.learnBlueprints(find), []);
+    assert.deepEqual(find.finds, ['relaylog'], 'The log is kept while it waits');
+    find.scans.push('corvina');
+    assert.deepEqual(gear.learnBlueprints(find), ['relay']);
+    assert.deepEqual(find.finds, []);
+    const scan = fresh();
+    scan.scans = ['corvina'];
+    assert.deepEqual(gear.learnBlueprints(scan), []);
+    scan.finds.push('relaylog');
+    assert.deepEqual(gear.learnBlueprints(scan), ['relay']);
+    assert.deepEqual(scan.finds, []);
   }
 
   // ---- Trust earns gear: the first friend, then each teacher ----
@@ -206,13 +237,33 @@ export async function runUnlockChecks(server) {
     s.labQueue = ['sdome'];
     s.scans = [...gear.RESEARCH.sdome.scans];
     s.jobs['1'] = { id: 'research:recomp', progress: 0.99 };
-    for (const id of ['dart', 'ballast', 'visor', 'sdome', 'recomp']) assert.ok(gear.labList(s).includes(id), `${id} still shows`);
     assert.deepEqual(sub.moduleList(s).slice(5), ['ballast', 'tractor', 'habitat']);
     assert.deepEqual(gear.buildableNow(s).sort(), ['dart', 'visor'], 'A decoded plan can still be built');
-    const l = lab();
+    // An older save's Lab hands over what it had running or queued, through a real save and load.
+    s.blueprints = ['dart', 'ballast', 'visor'];
+    s.finds = ['weldchip'];
+    s.jobs['2'] = { id: 'research:cutter', progress: 0.1 };
+    s.jobs['3'] = { id: 'build:visor', progress: 0.5 };
+    s.labQueue = ['sdome', 'welder'];
+    const kept = new Map();
+    globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+    kept.set('fathomlight.save.v1', JSON.stringify(s));
+    const old = state.loadSave(0, 0).data;
+    delete globalThis.localStorage;
+    assert.deepEqual(gear.learnBlueprints(old).sort(), ['cutter', 'recomp', 'sdome', 'thermal', 'welder'], 'With the Lab jobs, whatever its scans now teach (thermal)');
+    for (const id of ['dart', 'ballast', 'visor', 'sdome', 'recomp', 'cutter', 'welder']) assert.equal(old.blueprints.filter((b) => b === id).length, 1, `${id} is kept once`);
+    assert.deepEqual(old.jobs, { 3: { id: 'build:visor', progress: 0.5 } }, 'Only the Lab jobs are cleared');
+    assert.equal(old.labQueue, undefined);
+    assert.deepEqual(old.finds, []);
+    assert.deepEqual(gear.learnBlueprints(old), []);
+    // A Workshop job still ticks.
+    const l = workshop();
+    l.pieces[0].id = 3;
+    l.powered.add(3);
     const done = [];
-    for (let t = 0; t < 400 && done.length < 2; t++) for (const ev of gear.tickStations(s, l, 0.5)) if (ev.type === 'decoded') done.push(ev.id);
-    assert.deepEqual(done, ['recomp', 'sdome'], 'The running and queued blueprints finish');
+    for (let t = 0; t < 400 && !done.length; t++) for (const ev of gear.tickStations(old, l, 0.5)) if (ev.type === 'built') done.push(ev.id);
+    assert.deepEqual(done, ['visor']);
+    assert.ok(old.gear.includes('visor'));
     // All of it survives a save and load.
     const store = new Map();
     globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
