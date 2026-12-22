@@ -12,6 +12,7 @@ import { runFirstRescueChecks } from './test-first-rescue.mjs';
 import { runUnlockChecks } from './test-unlocks.mjs';
 import { runSaveChecks } from './test-saves.mjs';
 import { runCollectChecks } from './test-collect.mjs';
+import { runCompanionChecks } from './test-companions.mjs';
 
 const server = await createServer({ server: { middlewareMode: true, watch: null }, appType: 'custom' });
 
@@ -1064,6 +1065,7 @@ try {
   await runFirstRescueChecks(server);
   await runCreatureCareChecks(server);
   await runCareEconomyChecks(server);
+  await runCompanionChecks(server);
   await runRarityChecks(server);
   // Beyond Earth: the Petrel.
   await runPetrelChecks(server);

@@ -72,6 +72,8 @@ The tank asks for a choice (Dec 21, 2026, Colin): it holds 12, and each species 
 
 First contact has the screen to itself (Dec 21, 2026, Colin): no HUD, the Choir centred, and on the last note the opening's bathtub in the Choir's colours. The bathtub returns only at moments like this.
 
+Creatures are company, not only supply (P28b, Dec 21, 2026, Colin): each hums its own pattern, quietly, at most four at once, in a scale that cannot sound the Choir's chord. One that trusts Kestrel can dive beside him. The lightless grotto is the glowfin's place, and the glowfin has to trust him first. Crawlers stay in the jar until they reach their own work.
+
 A new game opens by the buoy with one goal on screen (Dec 21, 2026, Colin). The build site is found later, once the drone works. When several things are in reach, Collect takes a one-off find first, then what the current goal is short of, then the nearest.
 
 Care economy (P10): every food action has one cost and one effect, checked and paid before anything appears. Kelp flakes and each special treat cost 1 kelp fibre; flakes feed every eater once, treats never feed. Hand-feeding stays free on its cooldown and builds trust; after the free first meal it only tops hunger up to 50%, so meals come from fibre or a powered feeder. Care advances only with play time. Trust earned by hand-feeding and lure play stays permanently with each resident, including progress below the recognition threshold. Automation sustains needs without earning trust. Special treats consume fibre only if at least one resident benefits.

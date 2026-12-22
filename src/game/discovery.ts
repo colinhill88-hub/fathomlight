@@ -45,7 +45,7 @@ export function creatureSiteHint(save: SaveData, species: CreatureSite): string 
 }
 
 export function creatureMilestone(save: SaveData, species: keyof typeof SPECIES): string {
-  if (species === 'glowfin') return 'Its lantern can guide you through water where lamps fail. Carry it in the jar.';
+  if (species === 'glowfin') return 'Its lantern can guide you through water where lamps fail. Win its trust and it will dive with you.';
   if (species === 'crab' || species === 'snail') {
     if (creatureSiteOpen(save, species)) return '';
     if (save.scans.includes(sites[species].scan) || save.tips.includes(`site:${species}:seen`)) return sites[species].mature;
@@ -65,6 +65,8 @@ export function discoveryNotes(save: SaveData): string[] {
   if (save.vane) notes.push('Wreck Shelf · Flow vane raised. KS-1 can cross above the deep race.');
   else if (save.scans.includes('race')) notes.push('Wreck Shelf · Clamp mag-boots to the seabed and walk east to the flow-vane winch.');
   if (save.gear.includes('boots')) notes.push('Mag-boots · Press Boots (N, the d-pad\'s up, or the Boots button) to clamp them on: you drop to the seabed and walk it, and currents and vent lift can\'t move you. Jump hops. Walk off an edge and you sink slowly. Press Boots again to swim.');
+  if (save.tips.includes('grottohum')) notes.push('Lightless grotto · A glowfin led the way in. The blooms hummed its pattern back, and something far below hummed it too.');
+  else if (save.tips.includes('lightless')) notes.push('Lightless water · Under the kelp caves, no lamp gets through. A grown glowfin that trusts Kestrel could lead the way: choose Dive together on its card in the tank.');
   // Phase 13: the drill nose, from its first clue to its lasting job.
   const drillFitted = !!save.sub?.modules.includes('drill');
   const lodesSeen = save.scans.includes('lode');

@@ -98,7 +98,7 @@ export function linneaPlan(save: SaveData): LinneaPlan {
       return { spot: 'caves', hint: 'caves-cache', lines: ['You lit the black water! It\'s so pretty now.', 'Someone left something at the far end, I\'m sure of it.'] };
     }
     if (!cutter)
-      return { spot: 'caves', hint: 'caves-cutter', lines: ['That old cache had plans for something hot and bright.', 'A Workshop could make it real.'] };
+      return { spot: 'caves', hint: 'caves-cutter', lines: ['That old cache had plans for something hot and bright.', save.tips.includes('lightless') && !save.tips.includes('grottohum') ? 'And that water that eats every lamp? I bet it can\'t eat a glowfin\'s light.' : 'A Workshop could make it real.'] };
     if (!save.vane && !has(save, 'boots')) {
       if (bp(save, 'boots')) return { spot: 'shelf', hint: 'boots-repair', lines: ['The soles are still magnetic!', 'A Workshop can restore them. Bring plating, copper and resin.'] };
       return { spot: 'shelf', hint: 'boots-locker', lines: ['The maintenance crew walked down into that current.', 'Their boot locker is just east of me, before the drop.'] };

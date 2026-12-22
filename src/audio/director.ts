@@ -1,3 +1,4 @@
+import type { HumNote } from '../game/hum';
 import type { FactoryCue } from '../game/factory';
 import { audio, BusName } from './engine';
 import { Ambience, ZoneMix } from './ambience';
@@ -160,6 +161,17 @@ export class SoundDirector {
       lagoon: [1, 1.5, 1.25, 2], canopy: [0.75, 1, 1.125, 1.5] }[kind];
     melody.forEach((ratio, i) => audio.bell({ t: t + i * (kind === 'canopy' || kind === 'lagoon' ? .34 : .12),
       freq: root * ratio, gain: .023, decay: .86, ratio: 2, index: .22, send: .45 }));
+  }
+
+  /** P28b: one note of a creature's hum (game/hum.ts), soft enough to sit under everything else. */
+  hum(note: HumNote, gain = 1, pan = 0, delay = 0): void {
+    if (!audio.running) return;
+    const t = audio.now + delay;
+    const { freq } = note;
+    if (note.tone === 'bell') audio.bell({ t, freq, gain: 0.012 * gain, decay: 1.1, ratio: 2, index: 0.18, attack: 0.02, pan, send: 0.55 });
+    else if (note.tone === 'pluck') audio.bell({ t, freq, gain: 0.01 * gain, decay: 0.4, ratio: 3, index: 0.14, pan, send: 0.4 });
+    else if (note.tone === 'soft') audio.tone({ t, freq, dur: 0.75, attack: 0.12, gain: 0.014 * gain, type: 'sine', pan, send: 0.55 });
+    else audio.tone({ t, freq, dur: 1.1, attack: 0.2, gain: 0.02 * gain, type: 'triangle', lp: 700, pan, send: 0.5 });
   }
 
   private ambience = new Ambience();

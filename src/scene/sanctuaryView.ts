@@ -3,6 +3,9 @@ import { loadAquascape } from '../art/tankArt';
 import { GlassFilm } from './glassFilm';
 import { PETREL_STAGES } from '../game/petrel';
 import { trustHint } from '../game/trustgear';
+import { SPECIES_GLOW } from '../game/choirSong';
+import { divesWith } from '../game/companions';
+import { HUM_STEP, HUM_STEPS, humBar, hummers, humPhrase, type HumNote } from '../game/hum';
 import { Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { Critter } from '../actors/critters';
 import { Creature3D } from '../actors/creature3d';
@@ -45,6 +48,7 @@ import {
   RESERVE_CAP,
   formatTankRoom,
   tankCapacity,
+  tankFull,
   handFeed,
   PLANTS,
   PLANT_ORDER,
@@ -94,6 +98,8 @@ export interface SanctuaryHooks {
   onJet(on: boolean, impact?: number): void;
   onNote(kind: 'answer' | 'wash' | 'greet' | 'trust' | 'shine' | 'lagoon' | 'canopy', root?: number): void;
   onSound(kind: 'feed' | 'pickup' | 'bubble' | 'ui'): void;
+  /** P28b: one note of a resident's hum, panned to where it swims (-1..1). */
+  onHum(note: HumNote, pan: number): void;
   onOpenClassic(tankId: number): void;
   /** The jar, from the tank's own toolbar (Colin, Dec 2, 2026). What the jar holds ("Vesper, glowfin"), or null. */
   jarLabel(): string | null;
@@ -127,6 +133,8 @@ interface SwimFish {
   behavior: SwimmerBehavior;
   restTimer: number;
   greetCooldown: number;
+  /** P28b: 1 as it hums a note, fading. */
+  hum: number;
   stuckTime: number;
   lastCheckX: number;
   lastCheckY: number;
@@ -207,6 +215,11 @@ export class SanctuaryView {
   private readonly inspectorEl: HTMLDivElement;
   private readonly trayEl: HTMLDivElement;
   private readonly scrubBarEl: HTMLDivElement;
+
+  /** P28b: the tank's song. The step it is on (negative while it waits to start), and this bar's notes. */
+  private humAt = 0;
+  private humStep = -1;
+  private humNotes: (HumNote & { id: number })[] = [];
 
   private activeTankId: number | null = null;
   private save: SaveData | null = null;
@@ -418,6 +431,9 @@ export class SanctuaryView {
     this.pops = [];
     this.chase.clear();
     this.touchPoint.on = false;
+    this.humAt = -4;
+    this.humStep = -1;
+    this.humNotes = [];
     this.showHabitat();
     this.view.visible = true;
     // Discard only notifications queued before entering the tank.
@@ -702,6 +718,7 @@ export class SanctuaryView {
         behavior,
         restTimer: 0,
         greetCooldown: 0,
+        hum: 0,
         stuckTime: 0,
         lastCheckX: x,
         lastCheckY: y,
@@ -781,6 +798,29 @@ export class SanctuaryView {
     return false;
   }
 
+  /** P28b: the residents hum their patterns, each brightening as it sings. */
+  private stepHum(dt: number): void {
+    for (const s of this.swimmers) s.hum = Math.max(0, s.hum - dt * 1.4);
+    if (!this.save || this.activeTankId === null) return;
+    this.humAt += dt / HUM_STEP;
+    const step = Math.floor(this.humAt);
+    if (step < 0 || step === this.humStep) return;
+    this.humStep = step;
+    const beat = step % HUM_STEPS;
+    if (beat === 0) {
+      const save = this.save;
+      const voices = hummers(creaturesIn(save, this.activeTankId), (c) => isHappy(save, c));
+      this.humNotes = humBar(voices, step / HUM_STEPS).flatMap((v) => humPhrase(v.species, v.pattern).map((n) => ({ ...n, id: v.id })));
+    }
+    for (const n of this.humNotes) {
+      if (n.step !== beat) continue;
+      const s = this.swimmers.find((q) => q.data.id === n.id);
+      if (!s) continue;
+      s.hum = 1;
+      this.hooks.onHum(n, Math.max(-0.7, Math.min(0.7, (s.x / Math.max(1, this.cssW) - 0.5) * 1.4)));
+    }
+  }
+
   update(dt: number, cssW: number, cssH: number): void {
     if (!this.active) return;
     this.time += dt;
@@ -805,6 +845,8 @@ export class SanctuaryView {
         if (c) this.showInspector(c);
       }
     }
+
+    this.stepHum(dt);
 
     // Smooth mouse-driven 3D aquarium depth parallax!
     const targetParX = this.pointer.active ? (this.pointer.x / Math.max(1, cssW) - 0.5) * 2 : 0;
@@ -1258,7 +1300,7 @@ export class SanctuaryView {
       // P10: dirty water and sickness dim it too (creatures.vigour), not only hunger and comfort.
       const glow = this.save ? Math.min(comfortVigour, vigour(this.save, s.data) / (s.data.stage === 'grown' ? 1 : 0.8)) : comfortVigour;
       s.critter.update(dt, this.time, s.x, s.y, s.vx, s.vy, {
-        vigour: Math.max(0.3, glow),
+        vigour: Math.max(0.3, glow) + s.hum * 0.4,
         sick: s.data.sickness > 0 ? 0.6 : 0,
         notice: s.notice,
         curious,
@@ -1284,6 +1326,9 @@ export class SanctuaryView {
       const by = this.floorY(bx) - u * (h * 0.82);
       fx.circle(bx, by, 1.8 + (i % 3) * 1.1).stroke({ color: 0xdaf8f2, width: 1, alpha: Math.sin(u * Math.PI) * 0.35 });
     }
+    // A soft ring opens from each creature as it hums.
+    for (const s of this.swimmers)
+      if (s.hum > 0) fx.circle(s.x, s.y, 16 + 34 * (1 - s.hum)).stroke({ color: SPECIES_GLOW[s.data.species], width: 2, alpha: 0.38 * s.hum });
     this.film?.draw(this.cssW, this.cssH, this.tool === 'scrub');
     const hint = this.film?.hint;
     if (hint && this.tool === 'scrub' && this.film?.remaining && !this.pointer.down) {
@@ -1568,6 +1613,7 @@ export class SanctuaryView {
   private renderBreedTray(): void {
     if (!this.save || !this.layout || this.activeTankId === null) return;
     const hatch = hatcheries(this.layout).length > 0;
+    const full = tankFull(this.save, this.layout, this.activeTankId);
     const rows = SPECIES_ORDER.map((sp) => {
       const pair = chosenPair(this.save!, this.activeTankId!, sp);
       if (!pair) return '';
@@ -1575,7 +1621,9 @@ export class SanctuaryView {
         return '<span class="sanct-lure-stat">Courting paused · check both parents’ food and comfort</span>';
       }
       const hint = complementaryGlowfins(...pair) && (this.save!.glowfinMisses ?? 0) >= 2 ? ' · third pattern next' : '';
-      return `<span class="sanct-lure-stat">${icon('breed')} <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: egg in about ${breedMinutes(this.save!, this.activeTankId!, sp, hatch)} min${hint}</span>`;
+      const due = full && (tankDataFor(this.save!, this.activeTankId!).breed?.[sp] ?? 0) >= 1;
+      if (due) return `<span class="sanct-lure-stat sanct-fit need">${icon('breed')} <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: an egg is ready, but the tank is full. Rest a creature in the reserve.</span>`;
+      return `<span class="sanct-lure-stat">${icon('breed')} <b>${creatureName(pair[0])} & ${creatureName(pair[1])}</b>: egg in about ${breedMinutes(this.save!, this.activeTankId!, sp, hatch)} min${hint}${full ? ' · needs room in the tank' : ''}</span>`;
     }).filter(Boolean);
     this.trayEl.innerHTML = rows.length ? rows.join('') : '<div class="sanct-tray-empty">No courting pairs yet.</div>';
   }
@@ -1695,6 +1743,7 @@ export class SanctuaryView {
       ${make ? `<div class="sanct-insp-bars">Makes ${make.toFixed(2)} ${MATERIALS[sp.makes].name.toLowerCase()} a minute · ${fine}% fine${fine < 100 ? ' · trust and Harmony raise it' : ''}</div>` : ''}
       ${c.stage !== 'egg' ? `<div class="sanct-insp-btns">
         <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat"${handWait ? ` disabled title="Still nibbling the last treat"` : ''}>${icon('treat')}<span>${welcome ? 'Hand-feed a free first meal' : handWait ? `Hand-feed again in ${handWait} s` : 'Hand-feed a treat'} <small>${welcome ? 'free' : (c.bond ?? 0) >= 1 ? 'free · full trust' : `free · trust +${Math.round(Math.min(BOND_PER_FEED, 1 - (c.bond ?? 0)) * 100)}%`}</small></span></button>
+        ${divesWith(c) ? `<button type="button" class="sanct-chip" data-act="dive">${icon('jar')}<span>Dive together <small>swims beside Kestrel</small></span></button>` : ''}
         <button type="button" class="sanct-chip" data-act="rest"><span>Rest in the reserve <small>no care needed</small></span></button>
       </div>` : ''}
     `;
@@ -1764,6 +1813,20 @@ export class SanctuaryView {
             : `${creatureName(c)} is back in the tank.${fit && !fit.good ? ` ${fit.text}.` : ''}`);
           this.hooks.onSound('pickup');
           this.hooks.onSave();
+          this.syncTankContents(true);
+          this.refreshHud();
+          this.selectedFishId = null;
+          this.inspectorEl.hidden = true;
+        }
+        if (this.tool === 'jar') this.renderJarTray();
+        return;
+      }
+      if (act === 'dive' && this.selectedFishId !== null) {
+        const c = this.save.creatures.find((x) => x.id === this.selectedFishId);
+        const why = c ? this.hooks.toJar(c) : 'It has moved already.';
+        if (why) this.hooks.onToast(why);
+        else {
+          this.hooks.onSound('pickup');
           this.syncTankContents(true);
           this.refreshHud();
           this.selectedFishId = null;

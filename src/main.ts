@@ -300,6 +300,8 @@ import { PETREL_X } from './world/petrelView';
 import { ExchangePanel } from './ui/exchange';
 import { readyContractCount, recordContractEvent } from './game/contracts';
 import { Escort } from './actors/escort';
+import { diveCompanion, divesWith, shyGlowfin } from './game/companions';
+import { HUM_STEP, humPhrase } from './game/hum';
 import { Critter } from './actors/critters';
 import { CareMode } from './ui/care';
 import { SanctuaryView } from './scene/sanctuaryView';
@@ -658,10 +660,11 @@ async function boot(): Promise<void> {
   // Phase 13: mineral lodes for KS-1's drill nose.
   const lodeArt = new LodeArt();
   const tankLife = new TankLife({ livingCreatures, livingBases, tankArt });
-  // Milestone 9: a grown glowfin from the jar swims beside the diver as a light.
+  // Milestone 9, P28b: a creature that trusts Kestrel leaves the jar and swims beside him.
   const escort = new Escort(livingCreatures);
+  escort.onHum = (note) => sound.hum(note, 1.3);
   let workingSpecimen: Critter | null = null;
-  let llSafe = { x: 0, y: 0 };
+  let llSafe: { x: number; y: number } = LIGHTLESS_EDGE;
   const schools = [
     new School(22, { x0: 1850, x1: 3500, y0: 200, y1: 380 }, livingCreatures),
     new School(16, { x0: 6950, x1: 8250, y0: 300, y1: 450 }, livingCreatures),
@@ -935,6 +938,7 @@ async function boot(): Promise<void> {
     onToast: (msg, merge) => hud.toast(msg, 'item', merge),
     onJet: (on, impact) => sound.glassJet(on, impact),
     onNote: (kind, root) => sound.sanctuaryNote(kind, root),
+    onHum: (note, pan) => sound.hum(note, 1, pan),
     onSound: (kind) => {
       if (kind === 'pickup') sound.find('bag');
       else if (kind === 'feed') sound.toast('item');
@@ -948,7 +952,7 @@ async function boot(): Promise<void> {
       if (!jarRoom(save)) return hasGear(save, 'satchel') ? 'The jar and the satchel are both full.' : 'The specimen jar is already full.';
       save.creatures = save.creatures.filter((x) => x.id !== c.id);
       putInJar(save, { species: c.species, stage: c.stage, keep: c, traits: c.traits });
-      hud.toast(`${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} is in the specimen jar.`, 'item');
+      hud.toast(divesWith(c) ? `${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} is coming along. It will swim beside Kestrel outside.` : `${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} is in the specimen jar.`, 'item');
       hud.setJar(jarText());
       tankLife.sync(save, layout);
       baseHooks?.syncTanks();
@@ -3449,6 +3453,10 @@ async function boot(): Promise<void> {
       const where = ev.c.tank < 0 ? "the Creature room" : `tank ${tankNumber(layout, ev.c.tank)}`;
       // Milestone 9: breeding (Colin, Nov 23, 2026: only celebrate the first egg laid;
       // later eggs lay quietly so the hatching moment carries the excitement).
+      if (ev.type === 'egg-held') {
+        hud.toast(`A ${name.toLowerCase()} pair has an egg ready, but ${where} is full. Rest a creature in the reserve and they will lay it.`, 'big');
+        continue;
+      }
       if (ev.type === 'laid') {
         if (!save.tips.includes('laid')) {
           const tp = layout.pieces.find((q) => q.id === ev.parents[0].tank);
@@ -4309,17 +4317,22 @@ async function boot(): Promise<void> {
       !aboard && (inShape(KC.dark, diver.x, diver.y) || inShape(KC.exit, diver.x, diver.y) || (diver.x > 17480 && inShape(KC.downPassage, diver.x, diver.y)));
     const blackLimit = litN >= BRACKETS.length ? Infinity : litMaxX + 330;
     const atBlackEdge = inBlack && diver.x > blackLimit - 50;
-    // ---- Milestone 9: the lightless passage. Only a grown glowfin's light gets through it. ----
-    escort.sync(save.jar, diver.x, diver.y);
+    // ---- Milestone 9: the lightless passage. Only the light of a glowfin that trusts Kestrel gets through it. ----
+    const mate = diveCompanion(save);
+    escort.sync(mate, diver.x, diver.y);
     escort.update(dt, time, diver.x, diver.y, diver.facing, !aboard && blackout === 0);
-    if (escort.active && !save.tips.includes('escort')) {
-      save.tips.push('escort');
-      hud.toast('The grown glowfin slips out of the jar and swims at your shoulder, lighting the water around you. Its light reaches where no lamp can.', 'big');
+    const mateTip = mate?.species === 'glowfin' ? 'escort' : 'escort:friend';
+    if (mate && !aboard && !save.tips.includes(mateTip)) {
+      save.tips.push(mateTip);
+      hud.toast(`${creatureName(mate)} slips out of the jar and swims at Kestrel's shoulder, humming.${mate.species === 'glowfin' ? ' Its light reaches where no lamp can.' : ''}`, 'big');
     }
     const inLL = !aboard && inLightless(diver.x, diver.y);
     const llLit = escort.reach > 60;
-    const llDeep = inLL && Math.hypot(diver.x - LIGHTLESS_EDGE.x, diver.y - LIGHTLESS_EDGE.y) > 50;
-    if (llDeep && !llLit && blackout === 0) {
+    const llFar = (p: { x: number; y: number }) => inLightless(p.x, p.y) && Math.hypot(p.x - LIGHTLESS_EDGE.x, p.y - LIGHTLESS_EDGE.y) > 50;
+    // A guide whose light is still coming up (just after loading) counts as light.
+    if (!aboard && llFar(diver) && !llLit && mate?.species !== 'glowfin' && blackout === 0) {
+      // Deep inside with no guide (its jar emptied, or an older save): Kestrel feels his way back to the edge.
+      if (llFar(llSafe)) llSafe = LIGHTLESS_EDGE;
       diver.x = llSafe.x;
       diver.y = llSafe.y;
       diver.vx *= -0.2;
@@ -4331,11 +4344,27 @@ async function boot(): Promise<void> {
       hud.toast(
         llLit
           ? 'Lightless water: not even the dive light gets into it. But the glowfin\'s glow does. Stay close to it.'
-          : 'Lightless water: your dive light dies a hand\'s width out, and the dark is total. Something that makes its own light might show the way. A grown glowfin, perhaps?',
+          : 'Lightless water: your dive light dies a hand\'s width out, and the dark is total. Something that makes its own light might show the way. A grown glowfin that trusts Kestrel, perhaps?',
         'big',
       );
     }
     scenery.setLightless(llLit ? 0.3 : 1);
+    // P28b: the grotto at the end answers the glowfin that led the way in (once a save).
+    if (mate && llLit && blackout === 0 && !save.tips.includes('grottohum') && Math.hypot(diver.x - KC.glowGrotto.x, diver.y - KC.glowGrotto.y) < 190) {
+      save.tips.push('grottohum');
+      escort.sing();
+      const phrase = humPhrase('glowfin', traitsOf(mate).pattern);
+      // The blooms hum it back, then something far below, an octave down and slower.
+      for (const n of phrase) {
+        const at = (n.step - phrase[0].step) * HUM_STEP;
+        sound.hum({ ...n, freq: n.freq * 1.5 }, 0.9, 0.35, 2.6 + at);
+        sound.hum({ ...n, freq: n.freq / 4, tone: 'low' }, 2.4, 0, 5.6 + at * 2);
+      }
+      const name = creatureName(mate);
+      grant(major('creature', 'Led through the dark', name, 'The blooms hum its pattern back.', 'life'));
+      hud.toast(`${name} hums into the dark, and the blooms hum it back. Then, far below the rock, something else does too. Slower. Once.`, 'big');
+      persist();
+    }
     if (inBlack && diver.x > blackLimit) {
       diver.x = blackLimit;
       if (diver.vx > 0) diver.vx = 0;
@@ -4495,7 +4524,9 @@ async function boot(): Promise<void> {
               ? 'Cold surge! Too strong to swim against: wait it out in a pocket in the roof.'
               : 'A lull: swim on to the next pocket before the surge comes back.'
             : atLightless
-              ? 'Lightless water. Your dive light dies a hand\'s width out. A grown glowfin carried in your jar would light the way (take one out of a tank).'
+              ? shyGlowfin(save)
+                ? 'Lightless water. The glowfin stays in the jar: it doesn\'t trust Kestrel enough to lead the way yet. Hand-feed it at home.'
+                : 'Lightless water. Your dive light dies a hand\'s width out. A grown glowfin that trusts Kestrel would light the way: choose Dive together on its card in the tank.'
             : atBlackEdge
               ? `Black water. Your light dies in the silt a few metres out. Set lumen moss on the brackets to light a way through (${litN} of ${BRACKETS.length} lit).`
             : domeHere && !isDone(domeHere)

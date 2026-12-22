@@ -280,6 +280,10 @@ export function tankLevel(save: SaveData | undefined, id: number): number {
 export function tankCapacity(_layout: BaseLayout, id: number, save?: SaveData): number {
   return TANK_ROOM[Math.min(TANK_ROOM.length - 1, tankLevel(save, id))];
 }
+/** No room for another creature or egg. */
+export function tankFull(save: SaveData, layout: BaseLayout, id: number): boolean {
+  return creaturesIn(save, id).length >= tankCapacity(layout, id, save);
+}
 /** Occupancy in words: "5/12". */
 export function formatTankRoom(count: number, capacity: number): string {
   return `${count}/${capacity}`;
@@ -738,6 +742,8 @@ export type CareEvent =
   | { type: 'dormant'; c: CreatureData }
   | { type: 'made'; c: CreatureData; kind: MaterialId; shipped: boolean; fine: boolean }
   | { type: 'laid'; c: CreatureData; parents: [CreatureData, CreatureData] }
+  /** P28b: an egg is due but the tank is full (once, when it falls due). */
+  | { type: 'egg-held'; c: CreatureData }
   | { type: 'nursery-hatched'; c: CreatureData; home?: number | 'reserve' | null };
 
 export function careFactor(mult: number): number {
@@ -1088,10 +1094,15 @@ function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEv
       }
       td.breed ??= {};
       const tonic = (td.tonicUntil ?? 0) > save.playSeconds;
-      const prog = Math.min(1, (td.breed[sp] ?? 0) + (pairs * dt * (tonic ? 1.5 : 1)) / courtSeconds(ready));
+      const before = td.breed[sp] ?? 0;
+      const prog = Math.min(1, before + (pairs * dt * (tonic ? 1.5 : 1)) / courtSeconds(ready));
       td.breed[sp] = prog;
+      if (prog < 1) continue;
       // A full tank holds the egg back until a creature rests in the reserve.
-      if (prog < 1 || creaturesIn(save, t.id).length >= tankCapacity(layout, t.id, save)) continue;
+      if (tankFull(save, layout, t.id)) {
+        if (before < 1) ev.push({ type: 'egg-held', c: ready ? ready[0] : breeders(save, t.id, sp)[0] });
+        continue;
+      }
       td.breed[sp] = 0;
       // The chosen pair are the parents; otherwise two of the happy grown ones.
       let pa: CreatureData;
