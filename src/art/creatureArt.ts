@@ -46,7 +46,12 @@ export type CreatureArtKey =
   | 'horse_fin'
   | 'linnea_seg'
   | 'linnea_tail'
-  | 'linnea_gill';
+  | 'linnea_gill'
+  // Eggs, and the small shoaling fish
+  | `egg_${SpeciesId}`
+  | 'fish_anthias'
+  | 'fish_perch'
+  | 'fish_lanternfish';
 export type CreatureArt = Partial<Record<CreatureArtKey, Texture>>;
 
 const cuts = import.meta.glob<string>('./cut/creatures/*.webp', { eager: true, import: 'default', query: '?url&no-inline' });
@@ -277,6 +282,8 @@ const SPECIES_FILES: readonly CreatureArtKey[] = [
   'ray_tail', 'glowfin_tail', 'glowfin_fin', 'silverbar_tail', 'puffcap_tentacle',
   'crab_claw', 'crab_leg', 'shrimp_tail', 'snail_body', 'eel_seg', 'eel_tail',
   'horse_seg', 'horse_fin', 'linnea_seg', 'linnea_tail', 'linnea_gill',
+  'egg_glowfin', 'egg_puffcap', 'egg_ray', 'egg_crab', 'egg_shrimp', 'egg_snail', 'egg_eel', 'egg_horse',
+  'fish_anthias', 'fish_perch', 'fish_lanternfish',
 ];
 
 /** Every creature is wanted early: they swim everywhere, and the tank and the journal draw them. */

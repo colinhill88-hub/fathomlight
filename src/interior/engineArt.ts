@@ -22,7 +22,8 @@ const engineBody = new FillGradient({
   colorStops: [{ offset: 0, color: 0x4a4c4a }, { offset: 0.4, color: 0x3a3c3b }, { offset: 1, color: 0x232524 }],
 });
 
-export function drawEngineRoom(g: Graphics, e: Graphics, gl: Graphics, T: number, PW: number, PH: number, map: string[]): void {
+/** `front` takes the safe lamps: they're part of the fight, so they stand in front of a painted wall. */
+export function drawEngineRoom(g: Graphics, e: Graphics, gl: Graphics, T: number, PW: number, PH: number, map: string[], front: Graphics = g): void {
   const rand = mulberry32(0x19e9);
   const R = (a: number, b: number) => a + rand() * (b - a);
   const floor = 11 * T;
@@ -133,12 +134,12 @@ export function drawEngineRoom(g: Graphics, e: Graphics, gl: Graphics, T: number
         lspr.anchor.set(0.5, 1);
         lspr.scale.set((3 * T + 6) / Math.max(1, ia.engine_wall_lamp.height));
         lspr.position.set(x, y + 3 * T);
-        g.addChild(lspr);
+        front.addChild(lspr);
       } else {
-        g.rect(x - 2, y + 18, 4, 3 * T - 18).fill({ color: 0x2a2c2c });
-        g.roundRect(x - 11, y - 4, 22, 26, 5).fill({ color: 0x3a3c3b });
-        g.roundRect(x - 11, y - 4, 22, 26, 5).stroke({ color: 0xa8822e, width: 2 });
-        for (const k of [-5, 0, 5]) g.moveTo(x + k, y - 2).lineTo(x + k, y + 20).stroke({ color: 0x1c1e1e, width: 1.4 });
+        front.rect(x - 2, y + 18, 4, 3 * T - 18).fill({ color: 0x2a2c2c });
+        front.roundRect(x - 11, y - 4, 22, 26, 5).fill({ color: 0x3a3c3b });
+        front.roundRect(x - 11, y - 4, 22, 26, 5).stroke({ color: 0xa8822e, width: 2 });
+        for (const k of [-5, 0, 5]) front.moveTo(x + k, y - 2).lineTo(x + k, y + 20).stroke({ color: 0x1c1e1e, width: 1.4 });
       }
     });
   });

@@ -1,3 +1,4 @@
+import { getCreatureArt } from '../art/creatureArt';
 import { Container, Graphics, Rectangle, Sprite, Texture, type TextureSource } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import { softGlowSprite } from '../fx/softGlow';
@@ -440,6 +441,49 @@ interface Fish {
   face: number;
 }
 
+/**
+ * The painted shoaling fish: length nose to tail in rig units, and where the tail joins the body
+ * (fractions of the painting), so it can beat.
+ */
+const PAINTED_FISH = {
+  anthias: { length: 30, joint: 0.28, rootY: 0.56 },
+  perch: { length: 28, joint: 0.18, rootY: 0.52 },
+  lanternfish: { length: 28, joint: 0.16, rootY: 0.52 },
+} as const;
+const paintedFrames = new Map<string, { source: unknown; tail: Texture; body: Texture }>();
+
+function drawPaintedFish(kind: keyof typeof PAINTED_FISH, tex: Texture): { g: Container; tail: Container } {
+  const { length, joint, rootY } = PAINTED_FISH[kind];
+  const w = tex.width;
+  const h = tex.height;
+  let frames = paintedFrames.get(kind);
+  if (frames?.source !== tex.source) {
+    const cut = Math.round(w * joint);
+    // The tail runs a little under the body, so no gap opens as it swings.
+    frames = {
+      source: tex.source,
+      tail: new Texture({ source: tex.source, frame: new Rectangle(0, 0, cut + Math.round(w * 0.03), h) }),
+      body: new Texture({ source: tex.source, frame: new Rectangle(cut, 0, w - cut, h) }),
+    };
+    paintedFrames.set(kind, frames);
+  }
+  const scale = length / w;
+  const x = (joint - 0.5) * length;
+  const tail = new Sprite(frames.tail);
+  tail.anchor.set((w * joint) / frames.tail.width, rootY);
+  tail.scale.set(scale);
+  tail.position.set(x, (rootY - 0.5) * h * scale);
+  const body = new Sprite(frames.body);
+  body.anchor.set(0, 0.5);
+  body.scale.set(scale);
+  body.position.x = x;
+  // Kestrel's lamp is strong: at full brightness their colours burn out to white in its beam.
+  tail.tint = body.tint = 0xb4b4b4;
+  const g = new Container();
+  g.addChild(tail, body);
+  return { g, tail };
+}
+
 function drawFish(kind: AmbientSpecies = 'silverbar'): { g: Container; fallback?: Container; tail?: Container; jellyTail?: Sprite; isJelly?: boolean; isFangfish?: boolean } {
   const g = new Container();
   if (kind === 'fangfish') {
@@ -463,6 +507,10 @@ function drawFish(kind: AmbientSpecies = 'silverbar'): { g: Container; fallback?
       return { g, tail, jellyTail, isJelly: true };
     }
     return { g, isJelly: true };
+  }
+  if (kind === 'anthias' || kind === 'perch' || kind === 'lanternfish') {
+    const painted = getCreatureArt()[`fish_${kind}`];
+    if (painted) return drawPaintedFish(kind, painted);
   }
   const body = new Graphics();
   const tail = new Graphics();
@@ -593,7 +641,10 @@ export class School {
         f.y = Math.max(40, f.y - 20);
       }
       g.scale.set(size);
-      if (useSilverbarRig) f.silverbar = new Silverbar(g, f.phase, size);
+      if (useSilverbarRig) {
+        f.silverbar = new Silverbar(g, f.phase, size);
+        g.tint = 0xc0c0c0;
+      }
       this.view.addChild(g);
       this.fish.push(f);
     }

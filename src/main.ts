@@ -3,6 +3,7 @@ import { loadEuropaArt } from './art/europaArt';
 import { Application, BlurFilter, Container, Graphics, Matrix, RenderTexture, Sprite, Texture, UPDATE_PRIORITY, getMaxFragmentPrecision, getTestContext } from 'pixi.js';
 import { useSnapRenderer } from './ui/creatureSnap';
 import * as roomArt from './interior/roomArt';
+import { enableWreckArt, updateWreckArt, type WreckSite } from './interior/wreckRooms';
 import { paintedKindOf } from './interior/paintedRoom';
 import { isKey, keyName, keysFor, padFor, padName, type Action } from './controls/bindings';
 import { destroyTree } from './scene/destroyTree';
@@ -531,8 +532,11 @@ async function boot(): Promise<void> {
   // Without a title to load behind (benchmarks and jumps to a place), wait for all of it.
   if (urlq.has('notitle') || urlq.has('at') || urlq.has('bench')) await artLoaded('all');
   // Painted rooms load when Kestrel comes near them, not at boot (interior/roomArt.ts).
-  if (useShallowsArt && visualMode('worldArt') && modularHousing)
-    roomArt.enableRoomArt({ small: mobileProfile, upload: (t) => app.renderer.texture.initSource(t.source) });
+  if (useShallowsArt && visualMode('worldArt') && modularHousing) {
+    const art = { small: mobileProfile, upload: (t: Texture) => app.renderer.texture.initSource(t.source) };
+    roomArt.enableRoomArt(art);
+    enableWreckArt(art);
+  }
   const zoneBackdrop = new ZoneBackdrop(forestMidground, shelfMidground, worldArt, !!shallowsArt);
   zoneBackdrop.build();
   const shallowsBackdrop = shallowsArt ? new ShallowsBackdrop(shallowsArt) : null;
@@ -8377,6 +8381,17 @@ async function boot(): Promise<void> {
       const here = atHome && nearest < Infinity;
       roomArt.update(kind, dt, here || nearest < 1500, !here && nearest > 3000);
     }
+    updateWreckArt(dt, wreckNearness);
+  }
+
+  /** A wreck's painted walls are wanted inside it, or near its hatch. The engine room opens off the Corvina. */
+  function wreckNearness(site: WreckSite): 'near' | 'between' | 'far' {
+    const corvina = inside === 'corvina' || inside === 'engine';
+    if (site === 'corvina' || site === 'engine' ? corvina : inside === (site === 'heart' ? 'sanctum' : site)) return 'near';
+    if (site === 'engine' || onEuropa) return 'far';
+    const hatch = site === 'corvina' ? CV_HATCH : site === 'fulmar' ? FULMAR_HATCH : SANCTUM.heart;
+    const d = Math.hypot(diver.x - hatch.x, diver.y - hatch.y);
+    return d < 1500 ? 'near' : d > 3000 ? 'far' : 'between';
   }
 
   function enterBase(domeId: number, waking = false, viaDock: number | null = null, viaPool = false): void {

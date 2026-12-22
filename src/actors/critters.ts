@@ -140,6 +140,9 @@ function mulTint(a: number, b: number): number {
 
 export type Stage = 'egg' | 'young' | 'grown';
 
+/** How wide each painted clutch is, in rig units. */
+const EGG_WIDTH: Record<SpeciesId, number> = { glowfin: 40, puffcap: 28, ray: 42, crab: 36, shrimp: 48, snail: 36, eel: 42, horse: 42 };
+
 export interface CritterPose {
   /** 0..1 how lively and bright (needs met). */
   vigour: number;
@@ -178,6 +181,7 @@ export class Critter {
   private rayRig?: DappleRayRig;
   private shoreRig?: ShoreRig;
   private eggs?: Container;
+  private eggsPainted = false;
   /** Shared baked 3D sprite (wildlife3dPool), with live Creature3D fallback if the sheet is full. */
   private sprite3d?: Sprite;
   private c3?: Creature3D;
@@ -249,6 +253,11 @@ export class Critter {
     }
   }
 
+  /** Is the 3D model showing (rather than the 2D body that stands in until it loads)? */
+  get modelled(): boolean {
+    return this.c3Shown;
+  }
+
   /** Draw the 3D model for this frame; while it shows, the 2D body and its crisp lights hide. */
   private render3d(dt: number, speed: number, pose: CritterPose, slow: number, fx: number): void {
     const sp3d = this.sprite3d;
@@ -268,7 +277,7 @@ export class Critter {
     // then return to the shared baked sheet and release their atlas slot. Puffcaps are radially
     // symmetric domes and stay on the baked sheet at full round width at all times.
     const turningLive = this.species !== 'puffcap' && Math.abs(this.faceAnim) < 0.82;
-    // The meadow adult outgrows the 160px sheet. Let the live atlas scale with desktop zoom.
+    // The meadow adult outgrows the shared sheet. Let the live atlas scale with desktop zoom.
     const largeRay = !mobileProfile && this.species === 'ray' && this.stage === 'grown' && (pose.size ?? 1) >= 2;
     const res = largeRay ? 'full' : wildlife3dPool.sample(this.species, this.look, clip, cfg, LOOK3D[this.species][this.look], this.c3Phase);
 
@@ -767,7 +776,32 @@ export class Critter {
   }
 
   // ---- Eggs ----
+  private drawPaintedEggs(tex: Texture): void {
+    this.eggsPainted = true;
+    this.eggs = new Container();
+    const sprite = new Sprite(tex);
+    // The same painting again, faint and unlit: the clutch glows a little from inside.
+    const inner = new Sprite(tex);
+    for (const s of [sprite, inner]) {
+      s.anchor.set(0.5, 1);
+      s.position.y = 3;
+      s.scale.set(EGG_WIDTH[this.species] / tex.width);
+    }
+    inner.alpha = 0.3;
+    this.eggs.addChild(sprite);
+    this.body.addChild(new Graphics().ellipse(0, 2, EGG_WIDTH[this.species] * 0.46, 3).fill({ color: 0x1d2a2a, alpha: 0.4 }), this.eggs);
+    this.parts.dots = new Container();
+    this.parts.dots.addChild(inner);
+    this.emissive.addChild(this.parts.dots);
+    const halo = new Container();
+    addSoftGlowHalo(halo, 0xffc788, 0.48, 28, 20, 0, -8);
+    this.parts.halo = halo;
+    this.glow.addChild(halo);
+  }
+
   private drawLivingEggs(): void {
+    const painted = getCreatureArt()[`egg_${this.species}`];
+    if (painted) return this.drawPaintedEggs(painted);
     const g = new Graphics();
     const em = new Graphics();
     const embryo = new Graphics();
@@ -925,7 +959,7 @@ export class Critter {
     if (this.stage === 'egg') {
       // Eggs only pulse gently.
       sy = s * (1 + Math.sin(t * 1.5) * 0.02);
-      if (this.eggs) this.eggs.scale.y = 1 + Math.sin(t * 3) * (0.07 + 0.06 * vig);
+      if (this.eggs) this.eggs.scale.y = 1 + Math.sin(t * 3) * (0.07 + 0.06 * vig) * (this.eggsPainted ? 0.25 : 1);
     } else if (this.shoreRig) {
       const rig = this.shoreRig;
       const ground = this.species === 'crab' || this.species === 'snail';

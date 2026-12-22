@@ -34,6 +34,9 @@ const BIG_POCKETS_ONLY: Record<string, number> = { 'base/lantern': 400, 'interio
 /** Creature parts with tattered webbing or loops, where enclosed pure-white holes should also become clear. Other creatures keep theirs. */
 const WEBBED = new Set(['creatures/angler_tail', 'creatures/angler_fin']);
 
+/** Eggs with gaps between their stalks. Smaller white patches are highlights. */
+const GAPS = new Set(['creatures/egg_puffcap', 'creatures/egg_snail']);
+
 /** Backdrops that still have white paper between their leaves. */
 const WHITE_LEFT = new Set(['sunlit-shallows/reef-mid']);
 
@@ -147,6 +150,6 @@ export async function make(id: string, quality: number): Promise<Cut> {
   const [group, key] = id.split('/');
   const img = await loadImage(url);
   if (group === 'interior' && /^(wall|deck)_/.test(key)) return encode(id, tileStrip(img, key, MAX_DIM[group]), quality);
-  const holes = group === 'creatures' ? (WEBBED.has(id) ? 6 : false) : KEEP_PALE.has(id) ? false : (BIG_POCKETS_ONLY[id] ?? true);
+  const holes = group === 'creatures' ? (WEBBED.has(id) ? 6 : GAPS.has(id) ? 40 : false) : KEEP_PALE.has(id) ? false : (BIG_POCKETS_ONLY[id] ?? true);
   return encode(id, cutOutWhite(img, MAX_DIM[group], holes), quality);
 }

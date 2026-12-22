@@ -76,6 +76,8 @@ The tank asks for a choice (Dec 21, 2026, Colin): it holds 12, and each species 
 
 First contact has the screen to itself (Dec 21, 2026, Colin): no HUD, the Choir centred, and on the last note the opening's bathtub in the Choir's colours. The bathtub returns only at moments like this.
 
+Dungeon walls are paintings of real rooms, drawn to Kestrel's scale, and carry no gameplay: platforms, foes and finds are always drawn in front of them. Human wrecks are riveted, worn and industrial. The Choir's rooms are grown from shell and nacre, with no pipes, lamps or metal.
+
 Creatures are company, not only supply (P28b, Dec 21, 2026, Colin): each hums its own pattern, quietly, at most four at once, in a scale that cannot sound the Choir's chord. One that trusts Kestrel can dive beside him. The lightless grotto is the glowfin's place, and the glowfin has to trust him first. Crawlers stay in the jar until they reach their own work.
 
 The tank has no modes for affection (P28c, Dec 21, 2026, Colin): a tap opens a creature’s card, a hold is a touch, and choosing a mate starts from the card and shows what the young might look like. New ways to care for a creature go on the creature, not in the toolbar. Resting creatures in the reserve stays the player’s own choice, even when the tank is full.

@@ -16,6 +16,7 @@ import { HousingOcean } from './housingOcean';
 import type { OceanSource } from './oceanCapture';
 import type { HousingHull } from './housingHull';
 import { destroyTree } from '../scene/destroyTree';
+import { WreckPaint } from './wreckRooms';
 
 /**
  * Dry interiors on foot (after milestone 8 part 2, Colin's direction): a
@@ -281,6 +282,15 @@ export class Interior {
   private baseExterior = new Container();
   private baseLadders = new Graphics();
   private facilityOcean?: HousingOcean;
+  /** A wreck's layers: its drawn wall in static_, then live water, paintings, and the tiles over them. */
+  private wreckTiles = new Graphics();
+  private wallEm = new Graphics();
+  private wallGlow = new Graphics();
+  private wreck = new WreckPaint(T, [this.wallEm, this.wallGlow], () => {
+    // A level with no view out (the engine room) still needs water behind a painted window.
+    if (!this.facilityOcean) this.baseScenery.addChild((this.facilityOcean = new HousingOcean()).root);
+    return this.facilityOcean;
+  });
   private emissiveStatic = new Graphics();
   private glowStatic = new Graphics();
   private lamps: { light: Light; core: Graphics; halo: Graphics; zone: number }[] = [];
@@ -378,10 +388,10 @@ export class Interior {
     this.glowSprite.blendMode = 'add';
     this.glowSprite.filters = [new BlurFilter({ strength: 10, quality: 3 })];
     this.litRoot.addChild(this.litCam);
-    this.baseSkin.addChild(this.static_, this.baseScenery);
+    this.baseSkin.addChild(this.static_, this.baseScenery, this.wreck.root, this.wreckTiles);
     this.litCam.addChild(this.baseSkin, this.baseTrim, this.baseLadders, this.doorG, this.breakerG, this.takenG, this.dynamic, this.actorLit, this.walker.view, this.front);
-    this.emissiveCam.addChild(this.emissiveStatic, this.dynEmissive, this.actorEm, this.walker.lens, this.overlay);
-    this.glowCam.addChild(this.glowStatic, this.actorGlow, this.dynGlow);
+    this.emissiveCam.addChild(this.wallEm, this.emissiveStatic, this.dynEmissive, this.actorEm, this.walker.lens, this.overlay);
+    this.glowCam.addChild(this.wallGlow, this.glowStatic, this.actorGlow, this.dynGlow);
     this.view.addChild(this.baseExterior, this.lighting.view, this.emissiveCam, this.glowSprite);
     this.view.visible = false;
   }
@@ -639,6 +649,7 @@ export class Interior {
     this.hooks?.shellFront?.removeFromParent();
     this.hooks?.detach?.();
     this.hooks = null;
+    this.wreck.clear();
     this.clearFacilityOcean();
     this.focus = null;
     this.active = false;
@@ -657,10 +668,15 @@ export class Interior {
   // Drawing the level once.
 
   private buildStatic(): void {
-    const g = this.static_.clear();
+    this.wreck.clear();
+    const back = this.static_.clear();
     // destroyTree, not destroy(): a child container's own children (the props' contact shadows) would
     // otherwise be left parentless and holding their drawings (P10i.1).
     for (const ch of this.static_.removeChildren()) destroyTree(ch);
+    const g = this.wreckTiles.clear();
+    for (const ch of g.removeChildren()) destroyTree(ch);
+    const wallEm = this.wallEm.clear();
+    const wallGlow = this.wallGlow.clear();
     this.baseLadders.clear();
     for (const ch of this.baseLadders.removeChildren()) destroyTree(ch);
     const e = this.emissiveStatic.clear();
@@ -680,13 +696,14 @@ export class Interior {
     this.texts = [];
     const base = this.hooks?.style === 'base';
     if (base) {
-      this.buildBaseStatic(g, e, gl, rand);
+      this.buildBaseStatic(back, e, gl, rand);
       this.shownKey = '';
       return;
     }
     if (this.sanctum) {
-      this.buildSanctumStatic(g, e, gl, rand);
-      this.drawFacilityViews(g, 'sanctum');
+      this.buildSanctumStatic(back, g, e, gl, rand);
+      this.drawFacilityViews(back, 'sanctum');
+      this.wreck.show('heart', PW, PH);
       this.shownKey = '';
       return;
     }
@@ -695,16 +712,17 @@ export class Interior {
     const listening = this.livingBases && this.opts.style === 'fulmar';
     const engine = this.opts.style === 'engine';
     const survey = this.livingBases && !listening && !engine;
-    if (engine) drawEngineRoom(g, e, gl, T, PW, PH, this.map);
-    else if (survey) drawSurveyDecks(g, T, PW, PH);
-    else if (listening) drawFulmarDecks(g, T, PW, PH);
-    else this.drawWreckWalls(g, e, steel, PW, PH, rand);
+    if (engine) drawEngineRoom(back, wallEm, wallGlow, T, PW, PH, this.map, g);
+    else if (survey) drawSurveyDecks(back, T, PW, PH);
+    else if (listening) drawFulmarDecks(back, T, PW, PH);
+    else this.drawWreckWalls(back, wallEm, steel, PW, PH, rand);
     // Blend painted riveted bulkhead texture with warm shipwreck rust patina over wreck walls.
     const wreckBulkhead = getPropArt().interior.wall_bulkhead;
     if (wreckBulkhead) {
-      g.rect(0, 0, PW, PH).fill(materialFill(wreckBulkhead, 0x8a6d56, 0.36, 320, 240));
+      back.rect(0, 0, PW, PH).fill(materialFill(wreckBulkhead, 0x8a6d56, 0.36, 320, 240));
     }
-    this.drawFacilityViews(g, listening ? 'fulmar' : 'corvina');
+    this.drawFacilityViews(back, listening ? 'fulmar' : 'corvina');
+    this.wreck.show(engine ? 'engine' : this.opts.style === 'fulmar' ? 'fulmar' : 'corvina', PW, PH);
     const deckGrate = getPropArt().interior.deck_grate;
     const crateTex = getPropArt().interior.crate;
     const ia = getPropArt().interior;
@@ -1079,25 +1097,25 @@ export class Interior {
    * of light to grapple; a pool of light at the bottom of its chasm; a lift
    * shaft that is a column of light. Crystal lamps glow in the ceilings.
    */
-  private buildSanctumStatic(g: Graphics, e: Graphics, gl: Graphics, rand: () => number): void {
+  private buildSanctumStatic(back: Graphics, g: Graphics, e: Graphics, gl: Graphics, rand: () => number): void {
     const PW = this.W * T;
     const PH = this.H * T;
     const R = (a: number, b: number) => a + rand() * (b - a);
     const CH = [0x5ff0ff, 0xa27cff, 0xff5ad8];
     // Far back: a violet dark, with great faint rings and drifting motes.
     const stone = this.art?.materials.heart;
-    g.rect(0, 0, PW, PH).fill({ color: 0x0e0c22 });
-    if (stone) g.rect(0, 0, PW, PH).fill(materialFill(stone, 0x0e0c22, 0.52, 1380, 920));
-    for (let y = 0; y < PH; y += 80) g.rect(0, y, PW, 80).fill({ color: 0x1a1640, alpha: 0.5 * Math.sin((y / PH) * Math.PI) });
+    back.rect(0, 0, PW, PH).fill({ color: 0x0e0c22 });
+    if (stone) back.rect(0, 0, PW, PH).fill(materialFill(stone, 0x0e0c22, 0.52, 1380, 920));
+    for (let y = 0; y < PH; y += 80) back.rect(0, y, PW, 80).fill({ color: 0x1a1640, alpha: 0.5 * Math.sin((y / PH) * Math.PI) });
     for (let i = 0; i < 7; i++) {
       const x = R(0, PW);
       const y = R(PH * 0.2, PH * 0.8);
       const r = R(120, 320);
-      g.ellipse(x, y, r * 0.35, r).stroke({ color: 0x2a2858, width: R(6, 14), alpha: 0.7 });
-      e.ellipse(x, y, r * 0.35 - 4, r - 4).stroke({ color: CH[i % 3], width: 1, alpha: 0.25 });
+      back.ellipse(x, y, r * 0.35, r).stroke({ color: 0x2a2858, width: R(6, 14), alpha: 0.7 });
+      this.wallEm.ellipse(x, y, r * 0.35 - 4, r - 4).stroke({ color: CH[i % 3], width: 1, alpha: 0.25 });
     }
-    for (let i = 0; i < (PW * PH) / 9000; i++) e.circle(R(0, PW), R(0, PH), R(0.6, 1.6)).fill({ color: CH[i % 3], alpha: R(0.15, 0.45) });
-    if (this.livingBases) this.drawHeartVaults(g);
+    for (let i = 0; i < (PW * PH) / 9000; i++) this.wallEm.circle(R(0, PW), R(0, PH), R(0.6, 1.6)).fill({ color: CH[i % 3], alpha: R(0.15, 0.45) });
+    if (this.livingBases) this.drawHeartVaults(back);
     const solid = (tx: number, ty: number) => this.solidTileStatic(tx, ty);
     for (let ty = 0; ty < this.H; ty++)
       for (let tx = 0; tx < this.W; tx++) {
@@ -1105,9 +1123,9 @@ export class Interior {
         const x = tx * T;
         const y = ty * T;
         if (c === '#') {
-          g.rect(x, y, T + 0.5, T + 0.5).fill({ color: 0x5a5e7a });
-          if (stone) g.rect(x, y, T + 0.5, T + 0.5).fill(materialFill(stone, 0x5a5e7a, 0.74, 990, 630));
-          if (rand() < 0.4) g.ellipse(x + R(8, 32), y + R(8, 32), R(6, 14), R(3, 7)).fill({ color: 0x7a7e9c, alpha: 0.5 });
+          g.rect(x, y, T + 0.5, T + 0.5).fill({ color: 0x2f2b58 });
+          if (stone) g.rect(x, y, T + 0.5, T + 0.5).fill(materialFill(stone, 0x6a62a4, 0.62, 990, 630));
+          if (rand() < 0.4) g.ellipse(x + R(8, 32), y + R(8, 32), R(6, 14), R(3, 7)).fill({ color: 0x5a5490, alpha: 0.22 });
           // Faces onto the air: a nacre lip and a glowing seam.
           if (!solid(tx, ty - 1)) {
             g.rect(x, y, T + 0.5, 7).fill({ color: 0xc8cce0 });
@@ -2265,6 +2283,7 @@ export class Interior {
       c.scale.set(zoom);
       c.position.set(-this.cam.x * zoom, -this.cam.y * zoom);
     }
+    this.wreck.update(dt);
     this.facilityOcean?.update(this.time, { x0: this.cam.x, y0: this.cam.y, x1: this.cam.x + viewW, y1: this.cam.y + viewH });
     // Steam, the bilge's surface, the grapple line and its target.
     const d = this.dynamic.clear();
@@ -2415,7 +2434,7 @@ export class Interior {
       viewH,
       cssW: this.cssW,
       cssH: this.cssH,
-      ambient: this.opts.ambient && !this.hooks ? this.opts.ambient : this.hooks ? [0.3 + zoomLift, 0.32 + zoomLift, 0.34 + zoomLift] : this.sanctum ? [0.26, 0.25, 0.38] : this.power ? [0.46, 0.44, 0.42] : [0.16, 0.17, 0.2],
+      ambient: this.opts.ambient && !this.hooks ? this.opts.ambient : this.hooks ? [0.3 + zoomLift, 0.32 + zoomLift, 0.34 + zoomLift] : this.sanctum ? [0.26, 0.25, 0.38] : this.power ? [0.5, 0.48, 0.46] : [0.27, 0.29, 0.33],
       lights,
       shadowLights: this.look.shadowLights,
       shadowSteps: this.look.shadowSteps,

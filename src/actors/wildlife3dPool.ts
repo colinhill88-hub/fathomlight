@@ -1,7 +1,7 @@
 import { Rectangle, Texture, type TextureSource } from 'pixi.js';
 import type { BiomeGroundId } from '../art/biomeGround';
 import type { SpeciesId } from '../game/state';
-import { mobileProfile } from '../presets';
+import { lowProfile, mobileProfile } from '../presets';
 import { Creature3D, type CreatureModel } from './creature3d';
 
 /**
@@ -10,8 +10,8 @@ import { Creature3D, type CreatureModel } from './creature3d';
  *
  * Instead of re-rendering every visible 3D creature into the WebGL2 atlas every frame
  * (6–10 offscreen draws per critter), each `(species, look, clip)` variant actually on
- * screen is baked on demand into one shared 2D canvas sheet (16 frames × 128 px desktop;
- * 12 frames × 96 px mobile). Once a strip finishes baking, its temporary `Creature3D`
+ * screen is baked on demand into one shared 2D canvas sheet (16 frames × 256 px desktop;
+ * 12 frames × 128 px on phones, 96 px on Low). Once a strip finishes baking, its temporary `Creature3D`
  * baker and WebGL2 atlas slot are destroyed immediately, so steady-state rendering costs
  * 0 offscreen 3D draw calls and every baked critter batches on one Pixi TextureSource.
  *
@@ -20,9 +20,10 @@ import { Creature3D, type CreatureModel } from './creature3d';
  * Petrel, UFO and Europa actors stay on live `Creature3D`.
  */
 
-const CELL_PX = mobileProfile ? 96 : 160;
+/** Big enough that a grown creature is not stretched on a 1080p screen, or in the care camera on a phone. */
+const CELL_PX = lowProfile ? 96 : mobileProfile ? 128 : 256;
 const FRAMES = mobileProfile ? 12 : 16;
-const SHEET_W = CELL_PX * FRAMES; // 1152 mobile, 2560 desktop
+const SHEET_W = CELL_PX * FRAMES; // 1152 Low, 1536 phones, 4096 desktop
 const INIT_ROWS = 4;
 const GROW_ROWS = 4;
 const MAX_ROWS = 16; // up to 16 active (species, look, clip) strips simultaneously
@@ -285,9 +286,8 @@ class Wildlife3DSheetPool {
 
     const dur = baker.duration(st.clip) || baker.duration('Idle') || 1.4;
     st.duration = Math.max(0.2, dur);
-    // Desktop: bake in a 256x256 WebGL2 slot and downsample to 160x160 (1.6x SSAA, crisp even on adult rays).
-    // Mobile: bake in a 128x128 slot and downsample to 96x96 (1.33x SSAA).
-    const screenPx = (mobileProfile ? 128 : 192) / DPR;
+    // Drawn at twice the size and shrunk into the sheet: a 512 px slot on desktop, 256 px on phones, 128 px on Low.
+    const screenPx = (lowProfile ? 128 : mobileProfile ? 256 : 512) / DPR;
     const dy = st.row * CELL_PX;
     const batch = Math.min(remaining, FRAMES - st.baked);
     let didBake = false;
