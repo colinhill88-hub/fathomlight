@@ -25,6 +25,8 @@ export interface HatchDeps {
   layout: BaseLayout;
   toast(text: string, kind?: 'item' | 'scan' | 'big' | 'warn'): void;
   persist(): void;
+  /** A resting creature was let go: the reef gets it, and its looks. */
+  released(c: CreatureData): void;
   /** Creatures changed (one moved into a tank). */
   changed(): void;
   /** Phase 20: open a creature's card. */
@@ -145,6 +147,7 @@ export class HatchPanel {
     }
     this.armed = null;
     save.reserve = save.reserve!.filter((q) => q.id !== id);
+    this.deps.released(c);
     this.deps.toast(`Released. ${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} heads home to ${SPECIES[c.species].home}.`, 'big');
     this.deps.changed();
     this.deps.persist();

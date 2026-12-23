@@ -96,9 +96,13 @@ A boss is three short lessons (P30c, Dec 22, 2026, Colin asked for a little chal
 
 Small machines can be won over (P31a, Dec 23, 2026, Colin; the idea comes from his Unity version). Bracing is how Kestrel spares one and shooting is how he breaks one, so mercy is a skill and never a menu choice. A mended machine is yellow with one warm amber eye, has one job at the base, and there is room for three. Letting one go sends it back to its wreck.
 
-Linnea’s requests are the only small jobs (P31b, Dec 23, 2026, Colin). Two at a time, take one, and the two always differ in what they need and what they give. No timers and no failing. If one reward becomes the obvious pick every time, weaken it.
+Linnea’s requests are the only small jobs (P31b, Dec 23, 2026, Colin). Two at a time, take one, and the two always differ in what they need and what they give. No timers and no failing. If one reward becomes the obvious pick every time, weaken it. They are also the only trade (P32b, Dec 23, 2026, Colin): no money and no shop. Decorations come from her and the book, and a keepsake for the quarters is earned by the deed it remembers.
 
 KS-1’s crew are creatures (P31c, Dec 23, 2026, Colin). Two seats, one of a species, chosen at the dock. A rider makes nothing at home, so each trip is a choice. New abilities for her go to creatures, not to new modules.
+
+The Petrel is three stages and five deliveries (P32c, Dec 23, 2026, Colin): few, big and different, never the same part again. Each delivery must change how she looks on the platform and give Kestrel something at once. Creatures are asked for once a stage, not once a delivery.
+
+Friends share creatures, not progress (P32a, Dec 23, 2026, Colin). A bottle holds one egg’s looks and nothing about the sender, and needs no server or account. Radiance, an heirloom line and the Choir’s touch are earned at home and do not travel. Links already sent must keep opening, so the format in `game/bottle.ts` only grows at its end.
 
 The goal line runs the whole story (P29f, Dec 22, 2026, Colin). After the dive light it follows Linnea's steps to the Petrel's launch: it says where to go, she hints at how. It shows in full for 20 seconds, then shrinks to a name and a distance. A sleepy resident comes first while Kestrel is indoors.
 

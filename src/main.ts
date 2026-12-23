@@ -1137,6 +1137,11 @@ async function boot(): Promise<void> {
     wildlife.applyRestock(save);
     hud.toast(`Its ${traitText(species, t!)} look will turn up on the reef from now on.`, 'big');
   }
+  /** A creature let go from the tank or the reserve. */
+  function setFree(c: CreatureData): void {
+    wildlife.release(c.species, c.stage, save);
+    noteRestock(c.species, c.traits);
+  }
   /** Phase 20: a hatching, scaled by rarity. Call before the creature is in the book.
    *  Colin (Nov 23, 2026): meaningful notifications only — full popups for new book entries,
    *  rare/radiant/heirloom/Choir babies, Linnea's requests, and the first hatch ever;
@@ -1402,10 +1407,7 @@ async function boot(): Promise<void> {
       baseHooks?.syncTanks();
       if (sanctuary.active) sanctuary.sync();
     },
-    released: (c) => {
-      wildlife.release(c.species, c.stage, save);
-      noteRestock(c.species, c.traits);
-    },
+    released: (c) => setFree(c),
     highlight: (id) => {
       tankLife.highlight = id;
       if (baseHooks) baseHooks.tankLife.highlight = id;
@@ -1440,6 +1442,7 @@ async function boot(): Promise<void> {
   const hatchPanel = new HatchPanel({
     save,
     layout,
+    released: (c) => setFree(c),
     toast: (t, k) => hud.toast(t, k),
     persist: () => persist(),
     openCard: (c) => creatureCard.show(c),
@@ -3514,7 +3517,10 @@ async function boot(): Promise<void> {
             mode = 'stalled';
             const missing = recipe
               .filter(([k, n]) => worksValue(save, k) < n)
-              .map(([k, n]) => `${n - worksValue(save, k)} ${k === 'plate' ? 'plating' : MATERIALS[k].name.toLowerCase()}`);
+              .map(([k, n]) => {
+                const left = n - worksValue(save, k);
+                return `${left} ${k === 'plate' ? 'plating' : (left === 1 ? MATERIALS[k].name : MATERIALS[k].plural).toLowerCase()}`;
+              });
             const how = recipe.filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);
             const bagHelps = recipe.every(([k, n]) => worksValue(save, k) + (save.bag[k] ?? 0) >= n);
             note = !missing.length ? st.why : `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'deliver at Works' : how ? 'press more' : 'dive for more'}`;
@@ -3529,8 +3535,8 @@ async function boot(): Promise<void> {
             done,
             total,
             stageFrac: save.petrel?.progress ?? 0,
-            title: `Petrel · ${st.stage!.name}`,
-            count: `${st.delivery.name} · ${done}/${total} fitted`,
+            title: `Petrel · ${st.delivery.name}`,
+            count: `${done}/${total} fitted`,
             note,
             mode,
           });

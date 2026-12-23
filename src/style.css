@@ -2319,6 +2319,31 @@ body.docking #petrel-bar {
   display: flex;
 }
 
+/* A phone held sideways: the bag fills the top left, so the ship's bar and the goal move
+   right of it, short of the Build button. The goal says what is needed, so the bar only shows how far along she is. */
+@media (max-height: 480px) and (min-width: 760px) {
+  body.touch #petrel-bar {
+    left: auto;
+    right: calc(var(--safe-right) + 180px);
+    transform: none;
+    width: 246px;
+    min-width: 0;
+    max-width: none;
+    box-sizing: border-box;
+  }
+  body.touch #petrel-bar .pb-note {
+    display: none;
+  }
+  body.touch:has(#petrel-bar.show) #first-cue {
+    left: auto;
+    top: calc(var(--safe-top) + 56px);
+    right: calc(var(--safe-right) + 180px);
+    transform: none;
+    max-width: 246px;
+    box-sizing: border-box;
+  }
+}
+
 #petrel-bar.stalled {
   border-color: rgba(240, 128, 72, 0.85);
   box-shadow: 0 0 14px rgba(240, 128, 72, 0.28), 0 4px 16px rgba(0, 0, 0, 0.4);
