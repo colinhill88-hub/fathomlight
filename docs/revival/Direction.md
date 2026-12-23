@@ -92,6 +92,8 @@ The factory matters before the Petrel (P30b, Dec 22, 2026, Colin): KS-1 is its f
 
 Only KS-1 opens the way to the Choir (P30b, Dec 22, 2026, Colin): the ring of the stone door seals against a hull, not a diver. Her deep shell carries the song, so the resonator comes with it. The door then stays open. Anything the story needs KS-1 for must leave a way to get her back, which is why a powered dock can call her home.
 
+A boss is three short lessons (P30c, Dec 22, 2026, Colin asked for a little challenge). Each round adds one rule, said in one line as it starts, with one hint if it drags. An opening never takes more than the round it is in. Every attack has an answer on keyboard, pad and touch, and its wind-up happens on screen and lights the boss. A blackout starts the fight again from the safe lamp.
+
 The goal line runs the whole story (P29f, Dec 22, 2026, Colin). After the dive light it follows Linnea's steps to the Petrel's launch: it says where to go, she hints at how. It shows in full for 20 seconds, then shrinks to a name and a distance. A sleepy resident comes first while Kestrel is indoors.
 
 Care economy (P10): every food action has one cost and one effect, checked and paid before anything appears. Kelp flakes and each special treat cost 1 kelp fibre; flakes feed every eater once, treats never feed. Hand-feeding stays free on its cooldown and builds trust; after the free first meal it only tops hunger up to 50%, so meals come from fibre or a powered feeder. Care advances only with play time. Trust earned by hand-feeding and lure play stays permanently with each resident, including progress below the recognition threshold. Automation sustains needs without earning trust. Special treats consume fibre only if at least one resident benefits.

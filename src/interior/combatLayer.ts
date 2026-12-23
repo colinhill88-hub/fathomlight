@@ -4,7 +4,7 @@ import type { Walker } from '../actors/walker';
 import { Creature3D, type CreatureModel } from '../actors/creature3d';
 import { BOSS, DRONE, HITSTOP, HURT_GRACE, KEEPER, SPEAKER, SPIDER, TICK, WARDEN, foesFor, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
 import { FoeField, windTime, type Foe, type FoeCue, type FoeEvent, type Hero } from '../game/foes';
-import { drawBossGear, drawFoe, drawFoeFx, drawPlate, drawSpeaker } from './foeArt';
+import { drawBossGear, drawFoe, drawFoeFx, drawPlate, drawSpeaker, hornHang, shieldHang } from './foeArt';
 import { getCreatureArt } from '../art/creatureArt';
 import { getPropArt } from '../art/propArt';
 import type { Interior, InteriorAct, InteriorCombat, InteriorEvent, InteriorInput } from './interior';
@@ -77,6 +77,8 @@ export class CombatLayer implements InteriorCombat {
   private shotSprites = new Map<object, Sprite>();
   /** The bosses' shields and horns: lit, over the machines. */
   private gear: Graphics | null = null;
+  /** The painted shield, horns and speakers, by name. */
+  private parts = new Map<string, Sprite>();
   /** Things done from a Collect prompt, handled with the next step's events. */
   private pending: FoeEvent[] = [];
   /** The torn-off shield on its way to the floor, and the grapple line that took it. */
@@ -231,7 +233,34 @@ export class CombatLayer implements InteriorCombat {
       destroyTree(this.foeLayer);
       this.foeLayer = null;
       this.gear = null;
+      this.parts.clear();
     }
+  }
+
+  /** Show a painted part this frame, `height` tall, held at its anchor. False if there is no painting (then it is drawn). */
+  private part(name: string, art: 'boss_speaker' | 'boss_shield' | 'boss_horn', at: { x: number; y: number; ax: number; ay: number; height: number; flip?: boolean; rot?: number; tint?: number; behind?: boolean }): boolean {
+    const tex = getPropArt().foes[art];
+    if (!tex || !this.foeLayer) return false;
+    let spr = this.parts.get(name);
+    if (!spr) {
+      spr = new Sprite(tex);
+      this.parts.set(name, spr);
+    }
+    if (at.behind) this.foeLayer.addChildAt(spr, 0);
+    else this.foeLayer.addChild(spr);
+    const k = at.height / tex.height;
+    spr.visible = true;
+    spr.anchor.set(at.ax, at.ay);
+    spr.scale.set(at.flip ? -k : k, k);
+    spr.position.set(at.x, at.y);
+    spr.rotation = at.rot ?? 0;
+    spr.tint = at.tint ?? 0xffffff;
+    return true;
+  }
+
+  /** The keeper's shield, hanging by its hinge. */
+  private plateAt(name: string, x: number, y: number, s: number, a: number): boolean {
+    return this.part(name, 'boss_shield', { x, y, ax: 0.52, ay: 0.09, height: 96, flip: s < 0, rot: -a * s, tint: 0xb4aa9e });
   }
 
   /** A fresh visit: every small machine is back, the keeper too unless beaten; no lamps lit yet. */
@@ -532,7 +561,6 @@ export class CombatLayer implements InteriorCombat {
       back.rect(x - 12, 160, 12, 280).fill({ color: 0x3a3634 }).stroke({ color: 0x1a1614, width: 2 });
       for (let y = 330; y < 430; y += 28) back.poly([x - 12, y, x, y - 10, x, y + 4, x - 12, y + 14]).fill({ color: 0xa8822e, alpha: 0.85 });
     }
-    for (const s of this.field.speakers) drawSpeaker(s, back, em, glow, time);
     // The line that took the shield.
     if (this.cable > 0) {
       const w = this.interior.walker;
@@ -560,6 +588,13 @@ export class CombatLayer implements InteriorCombat {
       const idx = back.parent.getChildIndex(back);
       back.parent.addChildAt(this.foeLayer, idx + 1);
     }
+    for (const spr of this.parts.values()) spr.visible = false;
+    this.field.speakers.forEach((s, i) => {
+      const jolt = s.state === 'blare' ? Math.sin(time * 50) * 1.3 : 0;
+      const painted = this.part('speaker' + i, 'boss_speaker', { x: s.x + jolt, y: s.y + 1, ax: 0.5, ay: 1, height: 101, tint: s.state === 'spent' ? 0x6e655e : 0xd8d0c4, behind: true });
+      // Its cracks and smoke go over the painting.
+      drawSpeaker(s, painted ? front : back, em, glow, time, painted);
+    });
     const activeFoes = new Set<Foe>();
     const spiderTex = getCreatureArt().spider;
     const dt3 = this.last3d < 0 ? 0 : Math.max(0, Math.min(0.05, time - this.last3d));
@@ -572,7 +607,7 @@ export class CombatLayer implements InteriorCombat {
           old.destroy();
           this.foeSprites.delete(f);
         }
-        drawFoeFx(f, em, glow, time);
+        drawFoeFx(f, em, glow, time, true);
         continue;
       }
       const tex = f.kind === 'spider' ? spiderTex : foeArt[f.kind];
@@ -635,14 +670,25 @@ export class CombatLayer implements InteriorCombat {
       }
     }
     // Over the machines: the bosses' shields and horns, and a shield lying where it fell.
+    const painted = new Set<Foe>();
+    for (const f of this.field.foes) {
+      if (f.kind !== 'keeper' || f.dead) continue;
+      if (f.boss === 'warden') {
+        for (const h of hornHang(f)) if (this.part('horn' + h.k, 'boss_horn', { x: h.x, y: h.y, ax: 0.08, ay: 1, height: 38 + h.keen * 5, flip: h.k < 0, rot: h.a * h.k })) painted.add(f);
+      } else if (f.shield !== 'gone') {
+        const h = shieldHang(f, time);
+        if (this.plateAt('shield', h.x, h.y, f.face, h.a)) painted.add(f);
+      }
+    }
+    const fallen = this.plate && this.plateAt('fallen', this.plate.x, this.plate.y, this.plate.s, this.plate.a);
     if (this.foeLayer) {
       this.gear ??= new Graphics();
       this.foeLayer.addChild(this.gear);
       this.gear.clear();
     }
     const over = this.gear ?? back;
-    for (const f of this.field.foes) if (f.kind === 'keeper') drawBossGear(f, over, em, glow, time);
-    if (this.plate) drawPlate(over, this.plate.x, this.plate.y, this.plate.s, this.plate.a);
+    for (const f of this.field.foes) if (f.kind === 'keeper') drawBossGear(f, over, em, glow, time, painted.has(f));
+    if (this.plate && !fallen) drawPlate(over, this.plate.x, this.plate.y, this.plate.s, this.plate.a);
     for (const [f, spr] of this.foeSprites) {
       if (!activeFoes.has(f)) {
         spr.destroy();
@@ -759,6 +805,8 @@ export class CombatLayer implements InteriorCombat {
     for (const f of this.field.foes) {
       if (f.dead) continue;
       if (f.kind === 'keeper' && (f.state === 'stuck' || f.state === 'stagger')) out.push({ x: f.x, y: f.y - 70, radius: 260, intensity: 1.1, color: [1, 0.62, 0.22], haze: 0.06 });
+      // A boss about to attack lights itself, so its wind-up reads in the dark.
+      if (f.kind === 'keeper' && ['windSlam', 'windCharge', 'charge', 'smash', 'roar'].includes(f.state)) out.push({ x: f.x, y: f.y - 100, radius: 250, intensity: 0.95, color: [1, 0.5, 0.32], haze: 0.05 });
       if (f.kind === 'drone' && f.state === 'aim') out.push({ x: f.x, y: f.y + 20, radius: 160, intensity: 0.8, color: [1, 0.7, 0.3], haze: 0.05 });
     }
     for (const s of this.field.speakers) if (s.state === 'blare') out.push({ x: s.x, y: s.y - 80, radius: 220, intensity: 1, color: [1, 0.66, 0.25], haze: 0.05 });

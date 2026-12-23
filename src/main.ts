@@ -6186,7 +6186,7 @@ async function boot(): Promise<void> {
     const device = input.state.lastDevice;
     const name = (action: 'shoot' | 'jump' | 'collect', touch: string) =>
       device === 'touch' ? touch : device === 'gamepad' ? padName(padFor(action)[0] ?? 0) : keyLabel(action);
-    hud.toast(line({ boss, round, torn, grapple: hasGear(save, 'tow') }, { shoot: name('shoot', 'Shoot'), jump: name('jump', 'Jump'), collect: name('collect', 'Collect') }), 'big');
+    hud.toast(line({ boss, round, torn, grapple: hasGear(save, 'tow') }, { shoot: name('shoot', 'Shoot'), jump: name('jump', 'Boost'), collect: name('collect', 'Collect') }), 'big');
   }
   /** Peaceful shooting layer for bases and upper Corvina decks: full rivet FX & sound, no enemies or ladder-blocking brace. */
   function peacefulGunHooks(): CombatLayer {

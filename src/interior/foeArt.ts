@@ -36,7 +36,7 @@ export function drawFoe(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: nu
  * Emissive & telegraph-only overlay for painted foe sprites (eyes, drone
  * laser sight & torch charge, keeper vulnerable core & warning flares).
  */
-export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number): void {
+export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number, body3d = false): void {
   const s = f.face;
   if (f.kind === 'tick' || f.kind === 'spider') {
     if (f.dead) return;
@@ -113,9 +113,10 @@ export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number): void
     gl.circle(coreX, coreY, 40 + pulse * 12).fill({ color: 0xff9a2a, alpha: 0.5 });
     e.circle(coreX, coreY, 18 + pulse * 3).stroke({ color: HOT, width: 2.2, alpha: 0.78 });
   }
-  const eyeX = f.x + 6 * s;
-  const eyeY = f.y - 102;
-  e.rect(eyeX - 7, eyeY - 2, 14, 3.6).fill({ color: RED, alpha: warn ? 1 : 0.75 });
+  // The 3D body has its own lit eyes, higher up: only the warning glow is added to those.
+  const eyeX = body3d ? f.x + 3 - 3 * s : f.x + 6 * s;
+  const eyeY = f.y - (body3d ? 141 : 102);
+  if (!body3d) e.rect(eyeX - 7, eyeY - 2, 14, 3.6).fill({ color: RED, alpha: warn ? 1 : 0.75 });
   if (warn) gl.ellipse(eyeX, eyeY, 26, 12).fill({ color: RED, alpha: 0.45 + 0.3 * Math.sin(time * 30) });
   if (f.flash > 0) e.circle(coreX, coreY, 22).fill({ color: 0xffffff, alpha: f.flash * 0.65 });
 }
@@ -332,6 +333,23 @@ function drawKeeper(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number
 /** The shield's outline, hanging from its top edge: x is forward, y down. */
 const PLATE_SHAPE: [number, number][] = [[-20, 0], [12, -3], [23, 17], [27, 40], [22, 63], [9, 80], [-14, 76], [-21, 58], [-23, 38], [-21, 16]];
 
+/** Where the keeper's shield hangs from, and how far it swings out. */
+export function shieldHang(f: Foe, time: number): { x: number; y: number; a: number } {
+  const open = f.state === 'stuck' || f.state === 'stagger';
+  const loose = f.shield === 'loose';
+  return { x: f.x + (loose ? 14 : 2) * f.face, y: f.y - 106 + (open ? 10 : 0), a: open ? 1.15 : loose ? 0.22 + Math.sin(time * 3.2) * 0.12 : 0 };
+}
+
+/** Where the warden's two listening horns sit on its head: `k` is the side, `a` how far each leans out. */
+export function hornHang(f: Foe): { x: number; y: number; k: number; a: number; keen: number }[] {
+  const sweep = f.state === 'sweep' ? Math.sin(f.t * 2.6) : 0;
+  const keen = f.heard < 0.4 ? 1 : 0;
+  // The head sits a little to the right of the body's middle, whichever way it faces.
+  const x = f.x + 12 - 5 * f.face;
+  const slump = f.state === 'stuck' ? 0.7 : 0;
+  return [-1, 1].map((k) => ({ x: x + k * 11, y: f.y - 138 + slump * 8, k, a: slump - keen * 0.3 + k * sweep * 0.35, keen }));
+}
+
 /** The keeper's heavy shield, hung at (px, py), facing `s`, swung `a` radians out from hanging straight. */
 export function drawPlate(g: Graphics, px: number, py: number, s: number, a: number): void {
   const at = (x: number, y: number): [number, number] => [px + s * (x * Math.cos(a) + y * Math.sin(a)), py - x * Math.sin(a) + y * Math.cos(a)];
@@ -349,29 +367,29 @@ export function drawPlate(g: Graphics, px: number, py: number, s: number, a: num
  * painted or drawn): the keeper's shield (up, locked, cracked, hanging by its
  * hinge) or the warden's listening horns, and the amber pips for rounds left.
  */
-export function drawBossGear(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number): void {
+export function drawBossGear(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number, painted = false): void {
   if (f.dead) return;
   const s = f.face;
   const open = f.state === 'stuck' || f.state === 'stagger';
   if (f.boss === 'warden') {
     // Two brass ear-horns that lift to a sound and swing while it searches.
-    const sweep = f.state === 'sweep' ? Math.sin(f.t * 2.6) : 0;
-    const keen = f.heard < 0.4 ? 1 : 0;
-    for (const k of [-1, 1]) {
-      const bx = f.x + 6 * s + k * 14 + sweep * 8;
-      const by = f.y - 112;
-      const tx = bx + k * (20 - keen * 8) + sweep * 14;
-      const ty = by - 20 - keen * 12;
-      g.moveTo(bx, by).lineTo(tx, ty).stroke({ color: CHAR, width: 5, cap: 'round' });
-      g.poly([tx - k * 4, ty + 9, tx + k * 15, ty - 4, tx - k * 3, ty - 12]).fill({ color: BRASS }).stroke({ color: 0x261d0e, width: 1.6 });
-      if (keen) e.circle(tx + k * 3, ty - 2, 3).fill({ color: HOT, alpha: 0.95 });
+    for (const { x, y, k, a, keen } of hornHang(f)) {
+      const reach = painted ? 36 : 26;
+      const tx = x + k * Math.sin(0.75 + a) * reach;
+      const ty = y - Math.cos(0.75 + a) * reach;
+      if (!painted) {
+        g.moveTo(x, y).lineTo(tx, ty).stroke({ color: CHAR, width: 5, cap: 'round' });
+        g.poly([tx - k * 4, ty + 9, tx + k * 15, ty - 4, tx - k * 3, ty - 12]).fill({ color: BRASS }).stroke({ color: 0x261d0e, width: 1.6 });
+      }
+      if (keen) {
+        e.circle(tx, ty, 3).fill({ color: HOT, alpha: 0.95 });
+        gl.circle(tx, ty, 12).fill({ color: 0xffa83a, alpha: 0.35 });
+      }
     }
   } else if (f.shield !== 'gone') {
     const loose = f.shield === 'loose';
-    const px = f.x + (loose ? 14 : 2) * s;
-    const py = f.y - 106 + (open ? 10 : 0);
-    const a = open ? 1.15 : loose ? 0.22 + Math.sin(time * 3.2) * 0.12 : 0;
-    drawPlate(g, px, py, s, a);
+    const { x: px, y: py, a } = shieldHang(f, time);
+    if (!painted) drawPlate(g, px, py, s, a);
     const at = (x: number, y: number): [number, number] => [px + s * (x * Math.cos(a) + y * Math.sin(a)), py - x * Math.sin(a) + y * Math.cos(a)];
     if ((f.shield === 'locked' || f.shield === 'cracked') && !open) {
       // Locked over the core: two thick bolts across it, amber lamps at their ends.
@@ -402,7 +420,7 @@ export function drawBossGear(f: Foe, g: Graphics, e: Graphics, gl: Graphics, tim
     if (f.ping > 0) g.poly(PLATE_SHAPE.flatMap((p) => at(...p))).stroke({ color: 0xffffff, width: 3, alpha: f.ping * 0.8 });
   }
   // Pips: rounds left.
-  const y = f.y - 174;
+  const y = f.y - (f.boss === 'warden' ? 196 : 174);
   for (let i = 0; i < BOSS.rounds; i++) {
     const x = f.x + (i - (BOSS.rounds - 1) / 2) * 24;
     const d = [x, y - 11, x + 9, y, x, y + 11, x - 9, y];
@@ -423,31 +441,35 @@ export function drawBossGear(f: Foe, g: Graphics, e: Graphics, gl: Graphics, tim
 }
 
 /** A chunky rusted speaker cabinet: cone, tweeter and an amber lamp on top. */
-export function drawSpeaker(c: Speaker, g: Graphics, e: Graphics, gl: Graphics, time: number): void {
+export function drawSpeaker(c: Speaker, g: Graphics, e: Graphics, gl: Graphics, time: number, painted = false): void {
   const { x, y } = c;
   const blare = c.state === 'blare';
   const spent = c.state === 'spent';
   const jolt = blare ? Math.sin(time * 50) * 1.3 : 0;
   const w = SPEAKER.halfW;
   const h = SPEAKER.height;
-  g.rect(x - w + 4, y - 6, 8, 6).rect(x + w - 12, y - 6, 8, 6).fill({ color: CHAR });
-  g.roundRect(x - w + jolt, y - h, w * 2, h - 5, 5).fill({ color: spent ? 0x3a2a22 : RUST }).stroke({ color: 0x15100d, width: 3 });
-  g.roundRect(x - w + 4 + jolt, y - h + 4, w * 2 - 8, h - 13, 3).stroke({ color: CHROME, width: 2, alpha: 0.75 });
-  for (const dx of [-w + 6, w - 6]) for (const dy of [-h + 7, -12]) g.circle(x + dx + jolt, y + dy, 2).fill({ color: 0xc8a888 });
-  // Tweeter and the big cone.
-  g.circle(x + jolt, y - h + 19, 8).fill({ color: CHAR }).stroke({ color: CHROME, width: 1.6 });
-  const cy = y - 32;
-  const beat = blare ? 1 + Math.sin(time * 22) * 0.12 : 1;
-  g.circle(x + jolt, cy, 17).fill({ color: 0x141211 }).stroke({ color: CHROME, width: 2.6 });
-  g.circle(x + jolt, cy, 11 * beat).stroke({ color: 0x4a4642, width: 2 });
-  g.circle(x + jolt, cy, 5.5 * beat).fill({ color: spent ? 0x2a2624 : 0x7a706a });
+  const cy = y - (painted ? 52 : 32);
+  if (!painted) {
+    g.rect(x - w + 4, y - 6, 8, 6).rect(x + w - 12, y - 6, 8, 6).fill({ color: CHAR });
+    g.roundRect(x - w + jolt, y - h, w * 2, h - 5, 5).fill({ color: spent ? 0x3a2a22 : RUST }).stroke({ color: 0x15100d, width: 3 });
+    g.roundRect(x - w + 4 + jolt, y - h + 4, w * 2 - 8, h - 13, 3).stroke({ color: CHROME, width: 2, alpha: 0.75 });
+    for (const dx of [-w + 6, w - 6]) for (const dy of [-h + 7, -12]) g.circle(x + dx + jolt, y + dy, 2).fill({ color: 0xc8a888 });
+    // Tweeter and the big cone.
+    g.circle(x + jolt, y - h + 19, 8).fill({ color: CHAR }).stroke({ color: CHROME, width: 1.6 });
+    const beat = blare ? 1 + Math.sin(time * 22) * 0.12 : 1;
+    g.circle(x + jolt, cy, 17).fill({ color: 0x141211 }).stroke({ color: CHROME, width: 2.6 });
+    g.circle(x + jolt, cy, 11 * beat).stroke({ color: 0x4a4642, width: 2 });
+    g.circle(x + jolt, cy, 5.5 * beat).fill({ color: spent ? 0x2a2624 : 0x7a706a });
+  }
   if (spent) g.moveTo(x - 12, cy - 9).lineTo(x + 2, cy + 1).lineTo(x - 3, cy + 6).lineTo(x + 12, cy + 12).stroke({ color: 0x050403, width: 3 });
   // The lamp.
-  g.rect(x - 7 + jolt, y - h - 4, 14, 5).fill({ color: CHAR });
+  if (!painted) g.rect(x - 7 + jolt, y - h - 4, 14, 5).fill({ color: CHAR });
   const on = blare ? (Math.sin(time * 14) > -0.3 ? 1 : 0.45) : spent ? 0 : 0.6;
-  g.roundRect(x - 5 + jolt, y - h - 12, 10, 9, 4).fill({ color: 0x4a3010 });
+  if (!painted) g.roundRect(x - 5 + jolt, y - h - 12, 10, 9, 4).fill({ color: 0x4a3010 });
   if (on > 0) {
-    e.roundRect(x - 5 + jolt, y - h - 12, 10, 9, 4).fill({ color: HOT, alpha: on });
+    // (The painted lamp only needs light inside its glass.)
+    if (painted) e.ellipse(x + jolt, y - h - 7, 2.6, 4).fill({ color: HOT, alpha: on });
+    else e.roundRect(x - 5 + jolt, y - h - 12, 10, 9, 4).fill({ color: HOT, alpha: on });
     gl.circle(x, y - h - 8, blare ? 30 : 12).fill({ color: 0xffa83a, alpha: blare ? 0.5 * on : 0.3 });
   }
   if (blare) {

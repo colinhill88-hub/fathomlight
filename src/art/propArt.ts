@@ -23,7 +23,7 @@ export type BaseArtKey =
   | 'filter' | 'feeder' | 'press' | 'sorter' | 'recomp' | 'crane' | 'lantern' | 'works'
   | 'turbine_rotor' | 'filter_rotor' | 'pier_column' | 'pier_foot' | 'pier_girder'
   | 'dock_pillar' | 'dock_annex' | 'dock_clamp';
-export type FoeArtKey = 'tick' | 'drone' | 'keeper';
+export type FoeArtKey = 'tick' | 'drone' | 'keeper' | 'boss_speaker' | 'boss_shield' | 'boss_horn';
 export type KestrelArtKey =
   | 'head' | 'torso' | 'chest' | 'pelvis' | 'pack' | 'pack_single' | 'pack_quad'
   | 'upper_arm' | 'forearm' | 'forearm_sleeve' | 'hand'
@@ -142,7 +142,7 @@ const DECOR_KEYS: readonly DecorId[] = [
   'arch', 'amphora', 'helmet', 'chest', 'driftwood', 'clam', 'lantern', 'wheel',
   'cairn', 'floats', 'anchor', 'bell', 'coralarch', 'astrolabe', 'belljar', 'kelplantern',
 ];
-const FOE_KEYS: readonly FoeArtKey[] = ['tick', 'drone', 'keeper'];
+const FOE_KEYS: readonly FoeArtKey[] = ['tick', 'drone', 'keeper', 'boss_speaker', 'boss_shield', 'boss_horn'];
 const PICKUP_KEYS: readonly PickupArtKey[] = ['scrap', 'copper', 'quartz', 'fibre', 'resin', 'moss', 'brass', 'bloom', 'ore'];
 const BOTTOM_KEYS: readonly BottomArtKey[] = ['lily', 'sponge', 'worm', 'star', 'pen'];
 const LANDMARK_KEYS: readonly LandmarkArtKey[] = [

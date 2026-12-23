@@ -418,7 +418,9 @@ export class FoeField {
       const dy = ty - m.y;
       if (dx * hero.face <= 0) continue;
       const d = Math.hypot(dx, dy);
-      if (d > bestD || Math.abs(Math.atan2(dy, Math.abs(dx))) > RIVET.aimCone) continue;
+      // An open core can be hit from a ledge above it.
+      const cone = f.kind === 'keeper' && vulnerable(f) ? BOSS.openCone : RIVET.aimCone;
+      if (d > bestD || Math.abs(Math.atan2(dy, Math.abs(dx))) > cone) continue;
       if (!this.world.clear(m.x, m.y, tx, ty)) continue;
       bestD = d;
       ang = Math.atan2(dy, dx);
@@ -747,7 +749,9 @@ export class FoeField {
   /** A charge reaching Kestrel: what came of it, or null if it hasn't. */
   private rams(f: Foe, hero: Hero, ev: FoeEvent[]): HitResult | null {
     const h = hero.braced ? BRACE.lowHeight : BRACE.height;
-    if (hero.grace > 0 || Math.abs(hero.x - f.x) >= KEEPER.halfW + 14 || hero.y <= f.y - KEEPER.chargeHeight || hero.y - h >= f.y) return null;
+    // The warden charges bent low: a jump clears it. The keeper's needs a ledge.
+    const over = f.boss === 'warden' ? WARDEN.vault : KEEPER.chargeHeight;
+    if (hero.grace > 0 || Math.abs(hero.x - f.x) >= KEEPER.halfW + 14 || hero.y <= f.y - over || hero.y - h >= f.y) return null;
     const r = resolveHit({ attack: 'charge', braced: hero.braced, braceAge: hero.braceAge, face: hero.face, fromX: f.x, x: hero.x });
     ev.push({ type: 'hurt', attack: 'charge', result: r, fromX: f.x, push: r === 'hit' ? 420 : 160 });
     if (r !== 'hit') {
@@ -894,7 +898,7 @@ export class FoeField {
         const d = Math.abs(f.hearX - f.x);
         f.vx = d > KEEPER.slamRange * 0.5 ? f.face * WARDEN.speed : 0;
         if (f.rest <= 0) {
-          if (f.round > 1 && d > KEEPER.chargeFrom) this.begin(f, 'windCharge', ev);
+          if (f.round > 1 && d > KEEPER.chargeFrom && Math.abs(hero.x - f.x) < WARDEN.chargeTo) this.begin(f, 'windCharge', ev);
           else if (d < KEEPER.slamRange * 0.8) this.begin(f, 'windSlam', ev);
         }
         break;

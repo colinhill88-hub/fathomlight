@@ -401,14 +401,34 @@ export async function runBossChecks(server) {
     g.layer.shoot();
     g.run(0.3);
     assert.ok(f.heard < 0.3, 'So is the Rivet driver');
-    // From round 2 it charges at a far noise.
+    // From round 2 it charges at a far noise, but never from so far off that the wind-up is off screen.
     g.run(2);
     setRound(f, 2);
+    const far = f.arena[1] - KEEPER.halfW - 5;
+    assert.ok(far - g.walker.x > WARDEN.chargeTo + 100, 'Room to stand too far off');
     f.state = 'listen';
     f.rest = 0;
-    f.x = col(105);
+    f.x = far;
+    g.run(0.8, () => (g.layer.shoot(), {}));
+    assert.ok(!g.cues.includes('keeperWindCharge') && f.state === 'seek', 'Too far: it walks');
+    f.state = 'listen';
+    f.rest = 0;
+    f.x = g.walker.x + 380;
     g.run(2.5, () => (g.cues.includes('keeperCharge') ? 'stop' : (g.layer.shoot(), {})));
     assert.ok(g.cues.includes('keeperCharge'), 'Round 2: it charges a far sound');
+    // A jump clears the charge; standing there does not.
+    for (const jumps of [true, false]) {
+      const h = fulmar({ at: { x: col(84), y: DECK } });
+      const w = h.boss();
+      h.run(0.3);
+      setRound(w, 2);
+      w.state = 'charge';
+      w.t = 0;
+      w.face = -1;
+      w.x = h.walker.x + 230;
+      h.run(0.9, () => ({ jump: jumps && w.x - h.walker.x < 175 }));
+      assert.equal(h.hurts.some((q) => q.attack === 'charge'), !jumps, jumps ? 'He jumps over it' : 'It runs him down');
+    }
     // Its core never opens to a braced charge.
     g.run(2, () => (f.state === 'dazed' ? 'stop' : {}));
     f.state = 'dazed';

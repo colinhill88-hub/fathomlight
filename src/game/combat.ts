@@ -77,7 +77,7 @@ export const DAMAGE: Record<string, number> = {
  * slams shut, the boss roars (shoving Kestrel back, no harm) and the next round
  * starts. A round that goes `hintAfter` seconds without damage gets one hint.
  */
-export const BOSS = { hp: 9, roundHp: 3, rounds: 3, hintAfter: 25, roar: 1.2, shove: 520, shoveReach: 320 };
+export const BOSS = { hp: 9, roundHp: 3, rounds: 3, hintAfter: 25, roar: 1.2, shove: 520, shoveReach: 320, openCone: 1.2 };
 
 export const FOE_HP: Record<FoeKind, number> = { tick: 2, drone: 2, keeper: BOSS.hp, spider: 3 };
 
@@ -136,13 +136,16 @@ export const WARDEN = {
   dazed: 1,
   /** Round 3: how long it stands at a blaring speaker before it smashes it. */
   smashAfter: 1.4,
+  /** It never charges from farther than this, so its wind-up is always on screen. */
+  chargeTo: 460,
   // Its hunched back is low enough to vault: a diver this far off the floor passes over it.
   vault: 70,
 };
 /** The old speaker cabinets in the Warden's room. */
 export const SPEAKER = {
   switchHold: 0.7,
-  blare: 6,
+  /** Long enough for the Warden to cross from its place to the farthest speaker. */
+  blare: 7.5,
   recover: 10,
   /** A rivet into a blaring speaker with the Warden this close overloads it. */
   overloadRange: 120,
