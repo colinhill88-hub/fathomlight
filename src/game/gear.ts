@@ -126,8 +126,8 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   // Milestone 10: the trench.
   plating: {
     id: 'plating',
-    name: 'Depth plating DP-S blueprint',
-    text: "Reads the crushed Fulmar probe's hull stress logs, with your scan of the trench: a bolted second skin of plate and vent ore that takes KS-1 to 120 m. Fitted at a Moon pool dock.",
+    name: 'Deep shell DP-S blueprint',
+    text: "Reads the crushed Fulmar probe's hull stress logs, with your scan of the trench: a bolted second skin of plate and vent ore that takes KS-1 to 120 m. It is the last stage of her build, at the Moon pool dock.",
     finds: ['hulllogs'],
     scans: ['trench'],
   },
@@ -287,7 +287,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   resonator: {
     id: 'resonator',
     name: 'Alien resonator blueprint',
-    text: "Reads the Fulmar's resonator drawings: a ring of tuned crystal and vent ore that sings back the Choir's own patterns. The doors below answer only to it. The Workshop can only tune it once the Signal array has decoded all four of the Choir's fragments.",
+    text: "Reads the Fulmar's resonator drawings: a ring that sings back the Choir's own patterns, as wide as a ship's hull. KS-1's deep shell can be tuned to it once the Signal array has decoded all four of the Choir's fragments.",
     finds: ['resonplans'],
     scans: [],
   },
@@ -419,7 +419,7 @@ export const GEAR: Record<GearId, GearDef> = {
     id: 'resonator',
     name: 'Alien resonator',
     code: 'RS-1',
-    job: "A forged hoop of tuned crystal on your pack and a ringed bracer on your arm. It sings the Choir's own song: hold Collect at the door on the trench floor, and at the doors below it.",
+    job: "A hoop of the same metal as KS-1's deep shell, on your pack, and a ringed bracer on your arm. It sings the Choir's own song. KS-1 sings it to the stone door on the trench floor, and you sing it at the doors below.",
     blueprint: 'resonator',
     cost: { ore: 6, quartz: 4, brass: 4, bloom: 1 },
     seconds: 160,
@@ -507,19 +507,18 @@ export const GEAR: Record<GearId, GearDef> = {
     seconds: 70,
   },
 };
-/** Milestone 11 (Colin's choice): the resonator can only be tuned once all four fragments are decoded. */
 export function gearBlocker(save: SaveData, id: GearId): string | null {
   if (id === 'dash' && save.kit.thruster < 2) return 'It fits the TH-2 thruster head. Find that first.';
   if (id === 'rivet2' && !hasGear(save, 'rivet')) return 'Upgrades the Rivet driver RD-1. Build that first.';
-  if (id === 'resonator' && save.signals.decoded.length < 4)
-    return `It can only be tuned to the Choir's song once the Signal array has decoded all four fragments (${save.signals.decoded.length} of 4 so far).`;
   return null;
 }
 /** All the gear a save can still come to own, built in a Workshop or earned. */
 export const GEAR_ORDER: GearId[] = ['light', 'satchel', 'cutter', 'boots', 'tow', 'welder', 'relay', 'flare', 'visor', 'dash', 'sonar', 'rivet', 'rivet2', 'psuit', 'psuit2', 'cowl', 'resonator'];
 /** What a Workshop lists for this save: the stun dart was cut, but a save that decoded it can still build it. */
 export function shopList(save: SaveData): GearId[] {
-  return save.blueprints.includes('dart') || save.gear.includes('dart') ? [...GEAR_ORDER, 'dart'] : GEAR_ORDER;
+  // The resonator comes with KS-1's deep shell now (Dec 22, 2026: ringReady in sub.ts), so it is listed only once owned.
+  const list = GEAR_ORDER.filter((g) => g !== 'resonator' || hasGear(save, g));
+  return save.blueprints.includes('dart') || save.gear.includes('dart') ? [...list, 'dart'] : list;
 }
 /** Gear that is a kit you can build again and again (it isn't kept in save.gear). */
 export const KIT_GEAR: GearId[] = ['relay'];

@@ -309,9 +309,10 @@ export async function runUnlockChecks(server) {
       ['shelf-vane', () => s.gear.push('boots')], ['trawler', () => (s.vane = true)], ['tow-crab', () => s.finds.push('towcoil')],
       ['tow-repair', () => s.blueprints.push('tow')], ['shelf-race', () => s.gear.push('tow')], ['corvina-hatch', () => (s.mapSeen = '1'.repeat(140))],
       ['corvina-power', () => (s.corvina.hatch = true)], ['corvina-hold', () => s.corvina.breakers.fill(true)], ['corvina-suit', () => s.blueprints.push('psuit')],
-      ['rim-chimney', () => s.gear.push('psuit')], ['fulmar-deep', () => (s.cleftOpen = true)], ['fulmar-hatch', () => s.gear.push('psuit2')],
+      ['rim-keel', () => s.gear.push('psuit')], ['rim-chimney', () => (s.sub = { stage: 'frame', works: { done: 0, parts: 0 }, docked: true, dock: 1 })], ['fulmar-deep', () => (s.cleftOpen = true)], ['fulmar-hatch', () => s.gear.push('psuit2')],
       ['fulmar-power', () => (s.fulmar.open = true)], ['fulmar-spools', () => s.fulmar.breakers.fill(true)], ['sanctum-array', () => { s.signals.found = ['sig1', 'sig2', 'sig3', 'sig4']; s.blueprints.push('resonator'); }],
-      ['sanctum-resonator', () => (s.signals.decoded = ['sig1', 'sig2', 'sig3', 'sig4'])], ['sanctum-door', () => s.gear.push('resonator')],
+      ['sanctum-ks1', () => (s.signals.decoded = ['sig1', 'sig2', 'sig3', 'sig4'])], ['sanctum-boom', () => { s.sub = { ...s.sub, stage: 'built', plating: true, works: { done: 3, parts: 0 } }; s.gear.push('resonator'); }],
+      ['sanctum-door', () => (s.boomOpen = true)],
       ['sanctum-heart', () => (s.sanctum.door = true)], ['home-works', () => (s.sanctum.contact = true)],
     ];
     const titles = new Set();

@@ -162,7 +162,7 @@ import { diving, homecoming, produced, firstDelivery, type DiveOutput } from './
 import { DiveWatch } from './ui/watch';
 import { BaseLayout, berthOf, CELL, cellOpen, GRID_BASE, GRID_X0, GRID_X1, isDone, onSeabed, isStoreKind, isTankKind, pieceCode, PIECES, pieceRect, POWER_MAKE, TURBINE_LIMIT, Placed, shapeOf, SORT_BAY, STORAGE_PER_POD } from './game/base';
 import { Sub } from './actors/sub';
-import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, holdKg, isSubSilent, SUB_AIR, SUB_BUILD_TIME, SUB_COST, SUB_HUNTER_DENT, subDock } from './game/sub';
+import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, fitOldSub, fitSection, holdKg, isSubSilent, KS1_SAILS, KS1_STAGES, ks1Done, ks1Frame, ks1Spent, ks1Status, lackText, ringReady, SECTION_SECONDS, stockKs1, SUB_AIR, SUB_HUNTER_DENT, subDock } from './game/sub';
 import { DockMode } from './ui/dock';
 import { BaseView, BuildOverlay, storageCapacity } from './world/basegfx';
 import { exteriorReadings } from './world/exteriorReadings';
@@ -493,6 +493,7 @@ async function boot(): Promise<void> {
   if (save.achieved === undefined) checkAchievements(save);
   // The Petrel's rebalanced stages (Dec 2, 2026): a save's parts carried over to the new counts.
   fitPetrelParts(save);
+  fitOldSub(save);
   if (BENCH) seedBenchSave(save);
 
   const visualMode = (flag: string, approved = 'painted') => (urlq.get(flag) ?? approved) === approved;
@@ -1445,7 +1446,7 @@ async function boot(): Promise<void> {
       const tip = `fit:${what}`;
       if (save.tips.includes(tip)) return;
       save.tips.push(tip);
-      grant(what === 'plating' ? major('module', 'KS-1 upgrade', 'Depth plating', `KS-1 is rated to ${CRUSH.plated} m.`, 'kestrel', 'DP-S') : moduleReward(what));
+      grant(moduleReward(what));
     },
     refreshInventory: () => hud.refreshInventory(),
     persist: () => persist(),
@@ -1816,7 +1817,7 @@ async function boot(): Promise<void> {
       }
       if (p.kind === 'dock' && save.sub && save.sub.dock === p.id) {
         if (save.sub.stage === 'frame') {
-          refund(SUB_COST);
+          refund(ks1Spent(save));
           save.sub = null;
         } else save.sub.docked = false;
       }
@@ -2027,7 +2028,13 @@ async function boot(): Promise<void> {
   let collectWas = false;
   let pressureExitUntil = 0;
 
+  /** Settled on the Choir's ring with the door open: the hatch in her keel leads down. */
+  const ringOpen = () => !!save.sub?.ring && save.sanctum.door;
+  /** Where KS-1 rests on the ring: her keel on the stone. */
+  const ringRest = () => ({ x: SANCTUM.door.x, y: SANCTUM.door.y - 72 });
+
   function subExitPoint(): { x: number; y: number } {
+    if (ringOpen()) return { x: SANCTUM.door.x, y: SANCTUM.door.y + 70 };
     let { x } = sub.domePoint();
     let y = sub.y - 92;
     if (isSolid(x, y) || y < 30) {
@@ -2066,7 +2073,7 @@ async function boot(): Promise<void> {
     diver.x = x;
     diver.y = y;
     diver.vx = sub.vx * 0.5;
-    diver.vy = -30;
+    diver.vy = ringOpen() ? 90 : -30;
     // Fade in as they climb out of the hatch (the pilot rises out of the seat in Sub.draw).
     diver.view.alpha = 0;
     diver.surfaced = false;
@@ -2111,6 +2118,7 @@ async function boot(): Promise<void> {
     sound.breach();
     leaveSub(true);
     S.hull = 0;
+    delete S.ring;
     const home = subDock(save, layout) ?? docks(layout)[0] ?? null;
     if (home) {
       const b = berthOf(home);
@@ -2133,6 +2141,7 @@ async function boot(): Promise<void> {
   /** Where the sub is held still: its dock's berth while a frame or berthed. */
   function subHold(): { x: number; y: number } | null {
     const S = save.sub;
+    if (S?.ring) return ringRest();
     if (!S || !(S.stage === 'frame' || S.docked)) return null;
     const d = layout.pieces.find((p) => p.id === S.dock && p.kind === 'dock');
     if (d) return berthOf(d);
@@ -3161,7 +3170,12 @@ async function boot(): Promise<void> {
   function simBase(dt: number, at: { x: number; y: number; face: number; speed: number; repairing: boolean; aboard: boolean }): void {
     away = !inside && !atKestrel(at.x, at.y) ? diving(save, dt) : undefined;
     // ---- The build drone ----
-    const subFrame = save.sub && save.sub.stage === 'frame' ? save.sub : null;
+    // KS-1's dock takes the next section's parts out of storage as soon as they are all there; KD-1 welds it on.
+    if (stockKs1(save, layout)) {
+      hud.refreshInventory();
+      persist();
+    }
+    const subFrame = save.sub?.works?.paid && save.sub.docked ? save.sub : null;
     const subJob = subFrame
       ? {
           rect: { x: sub.x - 130, y: sub.y - 80, w: 260, h: 130 },
@@ -3171,7 +3185,7 @@ async function boot(): Promise<void> {
           set progress(v: number) {
             subFrame.progress = v;
           },
-          buildTime: SUB_BUILD_TIME,
+          buildTime: SECTION_SECONDS,
         }
       : null;
     drone.cradle = !!save.kit.carrier;
@@ -3196,15 +3210,29 @@ async function boot(): Promise<void> {
         continue;
       }
       if (ev.type === 'subDone' && save.sub) {
-        save.sub.stage = 'built';
-        delete save.sub.progress;
-        save.sub.docked = true;
-        drone.cheer();
-        grant(major('module', 'New vessel', 'Submersible', 'Board it and take the reef further.', 'kestrel', 'KS-1'));
-        hud.toast(
-          `Submersible KS-1 is finished! Swim up to it and tap Board${input.state.lastDevice === 'touch' ? '' : ' (V)'}. Fit modules from the Dock panel.`,
-          'big',
-        );
+        const fit = fitSection(save);
+        if (!fit) continue;
+        const { stage, parts, finished } = fit;
+        if (!finished) hud.toast(`KS-1: ${parts} of ${stage.parts} ${stage.part} welded on`);
+        else {
+          drone.cheer();
+          const n = KS1_STAGES.indexOf(stage) + 1;
+          if (n === KS1_SAILS) {
+            grant(major('module', 'New vessel', 'Submersible', 'Board her and take the reef further.', 'kestrel', 'KS-1'));
+            hud.toast(
+              `KS-1 sails! Swim up to her and tap Board${input.state.lastDevice === 'touch' ? '' : ' (V)'}. She carries her own air and is safe to ${CRUSH.sub} m. Fit modules from the Dock panel.`,
+              'big',
+            );
+          } else {
+            grant(major('module', `KS-1 · stage ${n} of ${KS1_STAGES.length}`, stage.name, stage.reward, 'kestrel', 'KS-1'));
+            hud.toast(
+              stage.id === 'hull'
+                ? "KS-1's hull is whole. Next, her windows: set a press to lens glass, from quartz and brass."
+                : `KS-1's deep shell is on. She is safe to ${CRUSH.plated} m now.`,
+              'big',
+            );
+          }
+        }
         persist();
         continue;
       }
@@ -3332,13 +3360,21 @@ async function boot(): Promise<void> {
       persist();
     }
 
+    // KS-1's shell, tuned to all four patterns, sings: the resonator comes with it (Dec 22, 2026), with no separate build.
+    if (ringReady(save)) {
+      save.gear.push('resonator');
+      grant(gearReward('resonator'));
+      hud.toast("KD-1 tunes KS-1's deep shell to the four patterns, and the whole hull rings. A hoop of the same metal rides on Kestrel's pack. The fourth fragment said: down and east, past the trench floor.", 'big');
+      persist();
+    }
+
     // ---- Pacing (Nov 27, 2026): plating is the slow part with one press; say once that a second one helps ----
     // (Kits built again and again never count as owned, so they don't count as something being saved for.)
     const REPEAT_KITS: GearId[] = ['relay', 'tankkit', 'displaykit'];
     if (!save.tips.includes('press2') && Math.floor(time) % 3 === 0) {
       const presses = layout.pieces.filter((p) => p.kind === 'press' && isDone(p)).length;
       const plate = save.stored.plate + save.bag.plate;
-      const wantsSub = layout.pieces.some((p) => p.kind === 'dock' && isDone(p)) && !save.sub && plate < (SUB_COST.plate ?? 0);
+      const wantsSub = ks1Status(save).lack.some(([k]) => k === 'plate');
       const wantsGear = (Object.keys(GEAR) as GearId[]).some(
         (id) => !REPEAT_KITS.includes(id) && save.blueprints.includes(GEAR[id].blueprint) && !hasGear(save, id) && (GEAR[id].cost.plate ?? 0) > plate,
       );
@@ -3377,8 +3413,22 @@ async function boot(): Promise<void> {
     // Live Petrel build-progress HUD bar (shown while swimming and walking in the base).
     {
       const hasAnyWorks = layout.pieces.some((p) => p.kind === 'works');
+      // Before the Petrel, the same bar follows KS-1's build, at home only: out on a dive it would be noise.
+      const ks1 = !onEuropa && !save.sanctum?.contact && save.sub && (inside === 'base' || atKestrel(at.x, at.y)) ? ks1Status(save, layout.powered.has(save.sub.dock)) : null;
       const showPetrelHud = !onEuropa && !!save.sanctum?.contact && hasAnyWorks && !(save.europa?.visited && (save.petrel?.done ?? 0) >= PETREL_STAGES.length);
-      if (!showPetrelHud) {
+      if (ks1?.stage && ks1.state !== 'locked') {
+        const parts = save.sub!.works?.parts ?? 0;
+        const stalled = ks1.state !== 'weld';
+        hud.setPetrel({
+          done: ks1Done(save),
+          total: KS1_STAGES.length,
+          stageFrac: (parts + (save.sub!.works?.paid ? (save.sub!.progress ?? 0) : 0)) / ks1.stage.parts,
+          title: `KS-1 · Stage ${ks1Done(save) + 1}/${KS1_STAGES.length}`,
+          count: `${parts}/${ks1.stage.parts} ${ks1.stage.part}`,
+          note: ks1.state === 'short' ? `Needs ${lackText(ks1.lack)}` : stalled ? ks1.why : ks1.stage.name,
+          mode: stalled ? 'stalled' : 'running',
+        });
+      } else if (!showPetrelHud) {
         hud.setPetrel(null);
       } else {
         const st = petrelStatus(save, layout);
@@ -3992,6 +4042,12 @@ async function boot(): Promise<void> {
       sub.vy = 120;
       hud.toast('Clamps released');
     }
+    // Off the Choir's ring the same way: any push but down lets go.
+    if (S?.ring && aboard && inControl && (s.moveY < -0.5 || Math.abs(s.moveX) > 0.5)) {
+      delete S.ring;
+      sub.vy = -140;
+      hud.toast('The ring lets go');
+    }
     let impact = 0;
     const subBeforeRace = sub.x;
     // Milestone 8: the race carries the sub west too. Until the flow vane is raised it is
@@ -4247,22 +4303,24 @@ async function boot(): Promise<void> {
     if (boarding) {
       // Climbing into KS-1 from the water: actively swim up to the conning hatch, pop the lid open with bubbles, then drop in feet-first.
       boarding.t += dt;
-      const hatch = sub.hatchPoint();
+      // On the open ring he comes home from below, up through the hatch in her keel.
+      const under = ringOpen() && boarding.y0 > sub.y;
+      const hatch = under ? { x: sub.x, y: sub.y + 44 } : sub.hatchPoint();
       const a = smooth(Math.min(1, boarding.t / BOARD_SWIM));
       const b = smooth(Math.max(0, (boarding.t - BOARD_SWIM) / BOARD_IN));
       const nx = boarding.x0 + (hatch.x - boarding.x0) * a;
-      const ny = boarding.y0 + (hatch.y - boarding.y0) * a + b * 42;
+      const ny = boarding.y0 + (hatch.y - boarding.y0) * a + b * (under ? -42 : 42);
       const dx = hatch.x - boarding.x0;
       const dy = hatch.y - boarding.y0;
       const len = Math.max(1, Math.hypot(dx, dy));
       // Drive the diver's swim kick animation while approaching the hatch, then vertical descent into the hatch.
-      diver.update(dt, b > 0 ? 0 : (dx / len) * 0.75, b > 0 ? 0.85 : (dy / len) * 0.75, false, false, true);
+      diver.update(dt, b > 0 ? 0 : (dx / len) * 0.75, b > 0 ? (under ? -0.85 : 0.85) : (dy / len) * 0.75, false, false, true);
       diver.x = nx;
       diver.y = ny;
       diver.vx = diver.vy = 0;
       diver.surfaced = false;
       // Swing the conning-hatch lid open as Kestrel arrives, then shut as she drops inside.
-      sub.hatchOpen = b < 0.75 ? smooth(Math.min(1, boarding.t / 0.25)) : 1 - smooth((b - 0.75) / 0.25);
+      sub.hatchOpen = under ? 0 : b < 0.75 ? smooth(Math.min(1, boarding.t / 0.25)) : 1 - smooth((b - 0.75) / 0.25);
       if (boarding.t >= BOARD_SWIM && !boarding.bubbled) {
         boarding.bubbled = true;
         subBubbles.puff(hatch.x, hatch.y + 8, 0, -55, 10);
@@ -4663,7 +4721,7 @@ async function boot(): Promise<void> {
           if (!crushWarnSub) {
             crushWarnSub = true;
             hud.toast(
-              S.plating ? `Crush depth! Even plated, KS-1 is rated to ${sl} m.` : `Crush depth! KS-1's hull is rated to ${sl} m: the plates are buckling. Depth plating (fitted at the dock) would take it deeper.`,
+              S.plating ? `Crush depth! Even in her deep shell, KS-1 is rated to ${sl} m.` : `Crush depth! KS-1's hull is rated to ${sl} m: the plates are buckling. Her deep shell, built at the dock, would take her to ${CRUSH.plated} m.`,
               'warn',
             );
           }
@@ -4718,7 +4776,9 @@ async function boot(): Promise<void> {
     // Aboard the sub, the grabber arm collects (if fitted) at its claw.
     const grab = aboard && !!S && S.modules.includes('grabber');
     const reachPt = aboard ? (grab ? sub.clawPoint() : { x: sub.x, y: sub.y }) : { x: diver.x, y: diver.y };
-    const collectHeld = inControl && s.collect && !diver.surfaced && (!aboard || grab);
+    // KS-1 over, or on, the stone ring of the Choir's door: Collect settles her, then sings, with or without a grabber.
+    const atRing = aboard && !!S && !S.docked && Math.abs(sub.x - SANCTUM.door.x) < 150 && SANCTUM.door.y - sub.y < 280 && sub.y < SANCTUM.door.y;
+    const collectHeld = inControl && s.collect && !diver.surfaced && (!aboard || grab || atRing);
     // Give the sealed throat its own interaction space. The ore nodule to the
     // east is still collectible when approached on its side.
     const focusChimney = !aboard && !save.cleftOpen &&
@@ -4729,10 +4789,8 @@ async function boot(): Promise<void> {
     const goalHere = !!pickups.target && goalNeeds.includes(pickups.target.kind);
     const atDrone = drone.inReach && !diver.surfaced && blackout === 0 && !aboard && !(goalHere && repairMissing().length > 0);
     // Wild creatures: the specimen jar takes the Collect button when one is in reach.
-    // Keep a passing animal from stealing Collect during the three-second door song.
-    const atSongDoor = !aboard && !save.sanctum.door && hasGear(save, 'resonator') &&
-      Math.hypot(diver.x - SANCTUM.door.x, diver.y - (SANCTUM.door.y - 50)) < 150;
-    const wt = atSongDoor ? null : wildlife.target;
+    // Keep a passing animal from stealing Collect at the ring.
+    const wt = atRing ? null : wildlife.target;
     const wtKnown = !!wt && save.scans.includes(SPECIES[wt.species].scan);
     const wildSpare = !!wt && wildAllowed(save, wt.species);
     // After milestone 12: the specimen satchel is a second slot.
@@ -4769,7 +4827,7 @@ async function boot(): Promise<void> {
       );
       persist();
     }
-    const wildTarget = !atSongDoor && wildlife.target && !atDrone && !diver.surfaced ? wildlife.target : null;
+    const wildTarget = !atRing && wildlife.target && !atDrone && !diver.surfaced ? wildlife.target : null;
     // A creature the jar can't take (full, or not scanned yet) never hides a material in reach
     // (Colin, after the terrain pass: the grotto's nodules sat under the glowfin eggs).
     const wildBlocks = !!wildTarget && !goalFirst && (wildOk || !pickups.target);
@@ -5207,7 +5265,7 @@ async function boot(): Promise<void> {
           seconds: 2,
           done: () => {
             takeFind('hulllogs');
-            hud.toast("The probe's stress recorder: where its hull buckled, and the stronger skin its makers drew next: depth plating for KS-1. Fit it at a Moon pool dock.", 'big');
+            hud.toast("The probe's stress recorder: where its hull buckled, and the stronger skin its makers drew next: a deep shell for KS-1. The Moon pool dock can build it now.", 'big');
           },
         };
       // The sealed chimney across the cleft: a grown cinder snail grazes it away.
@@ -5284,26 +5342,13 @@ async function boot(): Promise<void> {
       // ---- Milestone 11: the sanctum ----
       const hasReson = hasGear(save, 'resonator');
       const singAt = (key: string, label: string, done: () => void) => ({ key, label, seconds: 3, done });
-      // The door in the trench floor: the resonator sings it open.
-      if (!save.sanctum.door && near({ x: SANCTUM.door.x, y: SANCTUM.door.y - 50 }, 150)) {
-        if (hasReson)
-          holdAct = singAt('sing-door', 'Sing to the door with the resonator', () => {
-            save.sanctum.door = true;
-            drone.cheer();
-            grant(major('fragment', 'The door opens', 'The sanctum', 'The Choir’s song answers yours.', 'choir'));
-            hud.showReading(
-              'The door opens',
-              "The hoop on your pack starts to hum, then to sing: a pattern of light, rings inside rings, cyan into violet. The grooves in the stone take it up, brighter and brighter, until the whole disc is ringing like a struck glass.\n\nThen it parts. Petals of stone fold back into the rock, and below them a shaft falls away into a soft light that is not your lamp.",
-              'The way down is open. Inside, the water holds no weight: no crush depth.',
-            );
-          });
-        else
-          infoAct = save.scans.includes('sdoor')
-            ? save.signals.decoded.length >= 4
-              ? 'The door hears only its own song: build the alien resonator in a Workshop.'
-              : "A door of pale stone. It doesn't open to touch. Decode the Choir's fragments: they speak of a door."
-            : 'A disc of pale stone in the floor, leaking light. Swim closer.';
-      }
+      // The door in the trench floor opens only to a hull settled on its ring (the KS-1 block below).
+      if (!save.sanctum.door && near({ x: SANCTUM.door.x, y: SANCTUM.door.y - 50 }, 150))
+        infoAct = !save.scans.includes('sdoor')
+          ? 'A disc of pale stone in the floor, leaking light. Swim closer.'
+          : hasReson
+            ? "The stone hums with Kestrel's hoop, but stays shut. Its ring is as wide as KS-1's hatch: settle her on it."
+            : "A door of pale stone. It doesn't open to touch. The ring round it is as wide as a submersible's hatch.";
       // The song-locks across the narrows.
       SANCTUM.locks.forEach((l, i) => {
         if (save.sanctum.locks[i] || Math.abs(diver.x - l.x) > 150 || Math.abs(diver.y - l.y) > l.r + 60) return;
@@ -5359,6 +5404,47 @@ async function boot(): Promise<void> {
             hud.toast('The boom gate grinds up out of the water. The sub can now cross the shelf on top of the east cliff, into the kelp forest.', 'big');
           },
         };
+    }
+    // The Choir's door (Colin, Dec 22, 2026): "you need to dock with the entrance to where the seahorses live". KS-1 settles
+    // on the stone ring, sings through her hull, and the door opens under her keel hatch. She waits there with air.
+    if (atRing && S && blackout === 0 && inControl) {
+      if (!S.ring)
+        holdAct = {
+          key: 'ring',
+          label: 'Settle KS-1 on the stone ring',
+          seconds: 1,
+          done: () => {
+            S.ring = true;
+            sub.vx = sub.vy = 0;
+            sound.hatchCue(true);
+            hud.toast(
+              save.sanctum.door
+                ? 'KS-1 settles on the ring. Her keel hatch leads down.'
+                : hasGear(save, 'resonator')
+                  ? 'KS-1 settles on the ring, and the stone grips her hull. It is listening.'
+                  : 'KS-1 settles on the ring, and the stone grips her hull. It is listening for a song she does not know yet.',
+              'big',
+            );
+          },
+        };
+      else if (save.sanctum.door) holdAct = { key: 'ringdown', door: true, label: 'Swim down through the keel hatch', seconds: 0.6, done: () => leaveSub(true) };
+      else if (hasGear(save, 'resonator'))
+        holdAct = {
+          key: 'sing-door',
+          label: 'Sing through the hull',
+          seconds: 3,
+          done: () => {
+            save.sanctum.door = true;
+            drone.cheer();
+            grant(major('fragment', 'The door opens', 'The sanctum', 'The Choir’s song answers yours.', 'choir'));
+            hud.showReading(
+              'The door opens',
+              "KS-1's whole hull starts to hum, then to sing: a pattern of light, rings inside rings, cyan into violet. The grooves in the stone take it up, brighter and brighter, until the disc beneath her is ringing like a struck glass.\n\nThen it parts. Petals of stone fold back into the rock, and below the keel hatch a shaft falls away, lit from inside. Warm water breathes up out of it.",
+              'KS-1 holds the ring and waits here with her air. Inside, the water holds no weight: no crush depth.',
+            );
+          },
+        };
+      else infoAct = 'The ring holds her fast. It is listening for a song: the Signal array has to read all four patterns.';
     }
     // Milestone 8 part 2: heavy salvage, lifted by the sub's grabber and lowered onto a salvage crane.
     if (aboard && grab && S && S.stage === 'built' && blackout === 0 && inControl && !otherTarget) {
@@ -5443,7 +5529,7 @@ async function boot(): Promise<void> {
     {
       const singing = !!holdAct && holdAct.key.startsWith('sing') && collectHeld ? 1 : 0;
       diver.singing += (singing - diver.singing) * Math.min(1, dt * 4);
-      if (diver.singing > 0.02 && !aboard) scenery.sanctum.song = { ...diver.resonPoint(), k: Math.min(1, holdProgress * 1.2) };
+      if (diver.singing > 0.02) scenery.sanctum.song = { ...(aboard ? { x: sub.x, y: sub.y + 40 } : diver.resonPoint()), k: Math.min(1, holdProgress * 1.2) };
       else scenery.sanctum.song = null;
     }
     boomT += ((save.boomOpen ? 1 : 0) - boomT) * Math.min(1, dt * 0.8);
@@ -5452,7 +5538,7 @@ async function boot(): Promise<void> {
     vaneT += ((save.vane ? 1 : 0) - vaneT) * Math.min(1, dt * 0.6);
     scenery.setVane(vaneT > 0.995 ? 1 : vaneT);
     let baseAct: { label: string; run: () => void } | null = null;
-    if (!otherTarget && blackout === 0 && inControl && !diver.surfaced) {
+    if (!otherTarget && !atRing && blackout === 0 && inControl && !diver.surfaced) {
       const trayN = tankHere ? MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(tankHere.id)]?.out?.[k] ?? 0), 0) : 0;
       const carried = MATERIALS_LIST.reduce((a, k) => a + save.bag[k], 0);
       if (tankHere && save.jar) {
@@ -5765,7 +5851,7 @@ async function boot(): Promise<void> {
     sub.view.visible = sub.emissive.visible = sub.glow.visible = !!save.sub;
     if (save.sub) {
       sub.draw(dt, {
-        frame: save.sub.stage === 'frame' ? (save.sub.progress ?? 0) : null,
+        frame: save.sub.stage === 'frame' ? ks1Frame(save) : null,
         hull: save.sub.hull,
         lightsOn: save.sub.lights,
         piloted: aboard && blackout === 0,
@@ -5779,7 +5865,7 @@ async function boot(): Promise<void> {
         const sd = Math.max(0, sub.y - SURFACE_Y) / WU_PER_METRE;
         const deep = sub.x > TRENCH.x0 - 900 || sd > subLimit() - 8 ? `<br>depth <b>${Math.round(sd)}/${subLimit()} m</b>` : '';
         hud.setSubChip(
-          `KS-1${sb.docked ? ' · berthed' : ''}<br>hull <b>${Math.round(sb.hull * 100)}%</b><br>air <b>${airClock(sb.air)}</b>${hold}${deep}`,
+          `KS-1${sb.docked ? ' · berthed' : sb.ring ? ' · on the ring' : ''}<br>hull <b>${Math.round(sb.hull * 100)}%</b><br>air <b>${airClock(sb.air)}</b>${hold}${deep}`,
           sb.hull < 0.35 || sb.air < 60 || sd > subLimit() - 3,
         );
       } else hud.setSubChip(sb.stage === 'built' && holdKg(sb) > 0 ? `KS-1 cargo bay<br><b>${holdKg(sb).toFixed(0)} kg</b> waiting` : null);
@@ -9084,7 +9170,7 @@ async function boot(): Promise<void> {
           hud.showReading(
             'Resonator drawings',
             "Pinned over the array's reader: drawings for a ring of tuned crystal and vent ore, with the Choir's patterns written round it like music. The crew's last note: \"It sings their words back. The doors below answer to nothing else.\"",
-            save.signals.decoded.length >= 4 ? 'Learned: a Workshop can build it.' : 'Learned: a Workshop can tune it once the Signal array has read all four spools.',
+            "Learned: a ring that wide needs a hull to carry it. KS-1's deep shell could, once the Signal array has read all four spools.",
           );
         } else if (e.id === '7') {
           if (!save.scans.includes('fulmarlog')) save.scans.push('fulmarlog');

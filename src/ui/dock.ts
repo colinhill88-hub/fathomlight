@@ -5,30 +5,32 @@ import {
   airClock,
   haveFor,
   holdCount,
+  ks1Done,
+  ks1Status,
+  KS1_STAGES,
   missingText,
   moduleList,
   moduleKnown,
   MODULES,
   payFor,
   repairCost,
+  setKs1Wait,
   startSub,
   SUB_AIR,
-  SUB_BUILD_TIME,
-  SUB_COST,
+  supplyKs1,
 } from '../game/sub';
+import { stockValue } from '../game/stock';
 import { MATERIAL_ICONS } from './hud';
 import { CRUSH } from '../world/terrain';
-/** Milestone 10: what depth plating DP-S costs to fit. */
-export const DEPTH_PLATING_COST: Partial<Record<MaterialId, number>> = { plate: 6, ore: 4, brass: 3 };
 import type { SubModule } from '../game/state';
 
 /**
  * The Moon pool dock panel (milestone 6). Swim (or drive) up to a finished
  * dock and tap Dock (top right; keyboard G). The camera looks at the dock
  * and a panel on the right shows the submersible:
- *  - no sub yet: what it costs, and Build (the drone welds it in the berth);
- *  - a frame: how far the welding has got;
- *  - berthed here: hull and air, Repair (hull plating), and fitted and available modules;
+ *  - no sub yet: what KS-1 is, and Lay the keel;
+ *  - the build: her three stages, what the next section lacks, and Hand over what Kestrel carries;
+ *  - berthed here: hull and air, Repair (hull plating), the deep shell, and fitted and available modules;
  *  - out on the reef: where it is.
  * Keyboard: G opens and closes, Esc closes, R repairs.
  */
@@ -37,8 +39,8 @@ export interface DockDeps {
   save: SaveData;
   layout: BaseLayout;
   toast(text: string, kind?: 'item' | 'scan' | 'big' | 'warn'): void;
-  /** Phase 14: a reward moment for a KS-1 upgrade ('plating' for depth plating). The first fit of each module only. */
-  reward?(what: SubModule | 'plating'): void;
+  /** Phase 14: a reward moment for a KS-1 module. The first fit of each only. */
+  reward?(what: SubModule): void;
   refreshInventory(): void;
   persist(): void;
   droneReady(): boolean;
@@ -85,7 +87,8 @@ export class DockMode {
       else if (act === 'repair') this.repair();
       else if (act === 'fit') this.fit(el.dataset.id as SubModule);
       else if (act === 'unfit') this.unfit(el.dataset.id as SubModule);
-      else if (act === 'plating') this.plating();
+      else if (act === 'supply') this.supply();
+      else if (act === 'wait') this.wait();
       else if (act === 'close') this.close();
     });
     window.addEventListener('keydown', (e) => {
@@ -146,13 +149,10 @@ export class DockMode {
     if (!d || save.sub) return;
     if (!layout.powered.has(d.id)) return this.deps.toast('The dock needs power before it can build anything', 'warn');
     if (!this.deps.droneReady()) return this.deps.toast('The build drone has to weld the sub. Repair it first (by the survey sled wreck).', 'warn');
-    const away = this.deps.droneAway();
-    if (away !== null) return this.deps.toast(`KD-1 is out on a delivery run: the sub frame waits until it's back (about ${away} s).`, 'warn');
-    if (!payFor(save, SUB_COST)) return this.deps.toast(`To build the sub you still need ${missingText(save, SUB_COST)}`, 'warn');
     startSub(save, d);
     this.deps.subChanged();
     this.deps.refreshInventory();
-    this.deps.toast(`Sub frame laid in the berth of ${pieceCode(layout, d)}. The drone welds it (about ${SUB_BUILD_TIME} s).`, 'big');
+    this.deps.toast(`KS-1's keel is down in ${pieceCode(layout, d)}. The dock takes her plating out of base storage as the press makes it, and KD-1 welds it on.`, 'big');
     this.deps.persist();
     this.render(true);
   }
@@ -183,19 +183,48 @@ export class DockMode {
     this.render(true);
   }
 
-  /** Milestone 10: depth plating DP-S, a hull refit (it takes no module slot). */
-  private plating(): void {
-    const s = this.berthed();
-    const save = this.deps.save;
-    if (!s || s.plating || !save.blueprints.includes('plating')) return;
-    if (!payFor(save, DEPTH_PLATING_COST)) return this.deps.toast(`Depth plating still needs ${missingText(save, DEPTH_PLATING_COST)}`, 'warn');
-    s.plating = true;
-    this.deps.subChanged();
+  /** Give the dock what the next section lacks from the dive bag. */
+  private supply(): void {
+    const n = supplyKs1(this.deps.save);
+    if (!n) return this.deps.toast('Nothing in the bag that KS-1 needs now', 'warn');
     this.deps.refreshInventory();
-    this.deps.reward?.('plating');
-    this.deps.toast(`Depth plating DP-S bolted on: KS-1 is rated to ${CRUSH.plated} m now (it was ${CRUSH.sub} m).`, 'big');
+    this.deps.toast(`Handed over ${n} piece${n > 1 ? 's' : ''} for KS-1`);
     this.deps.persist();
     this.render(true);
+  }
+
+  private wait(): void {
+    const { save } = this.deps;
+    setKs1Wait(save, !save.sub?.works?.wait);
+    this.deps.persist();
+    this.render(true);
+  }
+
+  /** Her build: a line for each stage, and what the next section of the current one lacks. */
+  private stages(): string {
+    const { save, layout } = this.deps;
+    const s = save.sub!;
+    const st = ks1Status(save, layout.powered.has(s.dock));
+    const done = ks1Done(save);
+    const rows = KS1_STAGES.map((g, i) => {
+      if (i < done) return `<div class="mod"><div><b>${g.name}</b><small class="ok">Finished. ${g.reward}</small></div></div>`;
+      if (g !== st.stage) return `<div class="mod"><div><b>${g.name}</b><small>Next.</small></div></div>`;
+      const parts = s.works?.parts ?? 0;
+      const frac = (parts + (s.works?.paid ? (s.progress ?? 0) : 0)) / g.parts;
+      const chips = (Object.entries(g.recipe) as [MaterialId, number][])
+        .map(([k, n]) => {
+          const have = Math.min(n, stockValue(save, s.works?.tray, k));
+          return `<span class="cost ${have >= n ? '' : 'short'}">${MATERIAL_ICONS[k]}${have}/${n}</span>`;
+        })
+        .join('');
+      const carried = st.lack.some(([k]) => save.bag[k] > 0);
+      return `<div class="need"><div class="row"><span><b>${g.name}</b></span><span>${parts} of ${g.parts} ${g.part}</span></div><div class="track"><i style="width:${Math.round(frac * 100)}%"></i></div></div>
+        ${st.state === 'locked' || s.works?.paid ? '' : `<div class="costs">${chips}</div>`}
+        <p class="${st.state === 'weld' ? 'ok' : 'why'}">${st.state === 'weld' && !this.deps.weldingSub() ? 'The next section is ready. KD-1 welds it when it has finished what it is doing.' : st.why}</p>
+        ${carried && st.state === 'short' ? '<button type="button" class="act big" data-act="supply">Hand over what you carry</button>' : ''}
+        ${st.state === 'locked' ? '' : `<button type="button" class="act" data-act="wait">${s.works?.wait ? 'Take from storage again' : 'Leave storage alone for now'}</button>`}`;
+    }).join('');
+    return rows;
   }
 
   private unfit(m: SubModule): void {
@@ -241,20 +270,14 @@ export class DockMode {
     if (!isDone(d)) {
       body = '<p class="why">This dock is still a frame. The drone has to finish welding it.</p>';
     } else if (!s) {
-      const ok = haveFor(save, SUB_COST);
-      const reason = !powered ? 'The dock needs power: join it to a current turbine.' : !this.deps.droneReady() ? 'The build drone has to weld the sub. Repair it first.' : !ok ? `Still need ${missingText(save, SUB_COST)}.` : '';
+      const reason = !powered ? 'The dock needs power: join it to a current turbine.' : !this.deps.droneReady() ? 'The build drone has to weld the sub. Repair it first.' : '';
       body = `<h3>Submersible KS-1</h3>
-        <p>A two-person survey sub with a glass dome cockpit. It carries ${SUB_AIR / 60} minutes of air, so it is a safe point you take with you: breathe aboard, and after a blackout the crew can bring you back to it.</p>
-        <div class="costs">${costChips(save, SUB_COST)}<span class="cost">${SUB_BUILD_TIME} s weld</span></div>
+        <p>A survey sub with a glass dome and ${SUB_AIR / 60} minutes of her own air, built in three stages: hull, windows, and a deep shell for the trench floor.</p>
+        <p>The dock takes her parts out of base storage as your creatures and the press fill it. Fine pieces count double.</p>
         ${reason ? `<p class="why">${reason}</p>` : ''}
-        <button type="button" class="act big" data-act="build" ${reason ? 'disabled' : ''}>Build the sub here</button>`;
+        <button type="button" class="act big" data-act="build" ${reason ? 'disabled' : ''}>Lay the keel</button>`;
     } else if (s.stage === 'frame') {
-      const p = s.progress ?? 0;
-      body = `<h3>Submersible KS-1: frame</h3>
-        <div class="need"><div class="row"><span>Welded</span><span>${pct(p)}</span></div><div class="track"><i style="width:${pct(p)}"></i></div></div>
-        <p class="${this.deps.weldingSub() ? 'ok' : 'why'}">${
-          this.deps.weldingSub() ? `The drone is welding it: about ${Math.ceil((1 - p) * SUB_BUILD_TIME)} s left.` : 'Waiting for the drone (it finishes base frames first, and follows you when you swim far away).'
-        }</p>`;
+      body = `<h3>Submersible KS-1</h3>${this.stages()}`;
     } else if (!this.berthed()) {
       body = `<h3>Submersible KS-1</h3>
         <p>Out on the reef, about ${Math.round(this.deps.subDistance())} m away. Hull ${pct(s.hull)} · air ${airClock(s.air)}.</p>
@@ -284,14 +307,8 @@ export class DockMode {
         <h3>Fitted modules</h3>
         ${fitted || '<p>No modules fitted yet.</p>'}
         ${fits ? `<h3>Modules to fit</h3>${fits}` : '<p class="ok">Every module available so far is fitted.</p>'}
-        <h3>Hull refit</h3>
-        ${
-          s.plating
-            ? `<div class="mod"><div><b>Depth plating</b> <small>DP-S · fitted: rated to ${CRUSH.plated} m</small></div></div>`
-            : save.blueprints.includes('plating')
-              ? `<div class="mod"><div><b>Depth plating</b><small>DP-S · a bolted second skin of plate and vent ore. Takes KS-1 from ${CRUSH.sub} m to ${CRUSH.plated} m.</small><div class="costs">${costChips(save, DEPTH_PLATING_COST)}</div></div><button type="button" class="act" data-act="plating" ${haveFor(save, DEPTH_PLATING_COST) ? '' : 'disabled'}>Fit</button></div>`
-              : `<p>KS-1's hull is rated to ${CRUSH.sub} m. Depth plating would take it deeper: its design is somewhere in the trench.</p>`
-        }
+        <h3>Deep shell</h3>
+        ${ks1Done(save) >= KS1_STAGES.length ? `<div class="mod"><div><b>Deep shell</b> <small>Fitted: she is safe to ${CRUSH.plated} m.</small></div></div>` : this.stages()}
         <p>${s.aboard ? 'You are aboard: tap Exit (V) to climb out, or drive off.' : 'Swim up to the sub and tap Board (V) to take it out.'}</p>`;
     }
     const html = `<div class="head"><b>${code} · Moon pool dock</b><span>${powered ? 'powered' : 'no power'}</span>

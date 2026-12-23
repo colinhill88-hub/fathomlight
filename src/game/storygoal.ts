@@ -4,7 +4,7 @@
  * disagree: this line says where to go, and she keeps the hints about how.
  * Judged from the save alone, with no drawing and no saved state of its own.
  */
-import { BOOT_LOCKER_X, CLEFT, CV_HATCH, FULMAR, SANCTUM, SITE_MOUTH, WRECKS } from '../world/terrain';
+import { BOOT_LOCKER_X, CLEFT, CV_HATCH, FULMAR, SANCTUM, SITE_MOUTH, WINCH_X, WRECKS } from '../world/terrain';
 import { toward, type FirstDiveCue } from './firstdive';
 import { GEAR, hasGear, signalArrayNote } from './gear';
 import { linneaPlan } from './linnea';
@@ -12,7 +12,7 @@ import { careCue } from './nextstep';
 import { currentStage, keyHint, missingKey, needsCulture, partHow, shortOf } from './petrel';
 import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
 import { MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
-import { missingText } from './sub';
+import { ks1Stage, ks1Status, missingText } from './sub';
 
 export interface StoryView {
   x: number;
@@ -115,10 +115,17 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
         : 'The Signal array is reading the spools.';
       return { title: 'Read the Choir’s patterns', near };
     }
-    case 'sanctum-resonator':
-      return shop(save, 'resonator', 'Build the resonator', 'All four patterns are read. Build it in the Workshop.');
+    case 'rim-keel':
+      return { title: 'Start building KS-1', near: save.pieces.some((p) => p.kind === 'dock') ? 'Open the Moon pool dock and lay her keel.' : 'In Build, join a Moon pool dock to the base.' };
+    case 'sanctum-ks1': {
+      const stage = ks1Stage(save);
+      if (!stage) return { title: 'Start building KS-1', near: save.pieces.some((p) => p.kind === 'dock') ? 'Only a hull can open the stone door. Open the Moon pool dock and lay her keel.' : 'Only a hull can open the stone door. In Build, join a Moon pool dock to the base.' };
+      return { title: `KS-1: ${stage.name.toLowerCase()}`, near: ks1Status(save).why };
+    }
+    case 'sanctum-boom':
+      return { title: 'Open the way for KS-1', x: WINCH_X, place: 'The old boom on the east clifftop', near: 'Wind its winch, on the kelp side.' };
     case 'sanctum-door':
-      return { title: 'Open the round stone door', x: SANCTUM.door.x, place: 'The trench floor, past the Fulmar', near: 'It is listening for a song.' };
+      return { title: 'Take KS-1 to the stone door', x: SANCTUM.door.x, place: 'The trench floor, past the Fulmar', near: 'Settle her on the ring, and let her sing.' };
     case 'sanctum-heart':
       return { title: 'Meet the Choir', x: SANCTUM.door.x, place: 'The round stone door', near: 'Swim down. They are waiting at the bottom.' };
     case 'home-works':

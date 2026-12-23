@@ -578,7 +578,10 @@ try {
     g.finds.push('suitplans');
     step('corvina', 'corvina-suit');
     g.gear.push('psuit');
-    step('rim', 'rim-chimney', 'PS-1: the trench rim and the snail chimney');
+    g.sub = null;
+    step('rim', 'rim-keel', 'PS-1: KS-1 starts growing at home before the trench');
+    g.sub = { stage: 'frame', works: { done: 0, parts: 0 }, docked: true, dock: 1 };
+    step('rim', 'rim-chimney', 'Then the snail chimney');
     g.jar = { species: 'snail', stage: 'grown' };
     step('rim', 'rim-snail-ready', 'A grown snail in the jar changes her line');
     g.cleftOpen = true;
@@ -592,8 +595,12 @@ try {
     g.finds.push('resonplans');
     step('sanctum', 'sanctum-array', 'Resonator plans found: the door, and the array');
     g.signals.decoded = ['a', 'b', 'c', 'd'];
-    step('sanctum', 'sanctum-resonator');
+    step('sanctum', 'sanctum-ks1', 'Only a hull can open the door');
+    g.sub = { stage: 'built', works: { done: 3, parts: 0 }, plating: true };
     g.gear.push('resonator');
+    g.boomOpen = false;
+    step('sanctum', 'sanctum-boom', 'A boat needs the boom open to get here');
+    g.boomOpen = true;
     step('sanctum', 'sanctum-door');
     g.sanctum.door = true;
     step('sanctum', 'sanctum-heart');

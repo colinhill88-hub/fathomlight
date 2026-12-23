@@ -14,7 +14,7 @@ import type { MaterialId, SaveData } from './state';
 
 /** Every piece of a material the player has anywhere on Earth. */
 export function heldOf(save: SaveData, k: MaterialId): number {
-  let n = save.bag[k] + save.stored[k] + (save.dropped?.items?.[k] ?? 0) + (save.droneCargo?.[k] ?? 0) + (save.sub?.hold?.[k] ?? 0) + (save.petrel?.delivered?.[k] ?? 0);
+  let n = save.bag[k] + save.stored[k] + (save.dropped?.items?.[k] ?? 0) + (save.droneCargo?.[k] ?? 0) + (save.sub?.hold?.[k] ?? 0) + (save.petrel?.delivered?.[k] ?? 0) + (save.sub?.works?.tray?.[k] ?? 0);
   for (const td of Object.values(save.tankData)) n += td.out?.[k] ?? 0;
   for (const m of Object.values(save.machines)) n += (m as Partial<Record<MaterialId, number>>)[k] ?? 0;
   return Math.floor(n);

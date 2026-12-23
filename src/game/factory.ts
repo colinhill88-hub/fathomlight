@@ -1,5 +1,6 @@
 import { BaseLayout, CELL, isDone, isStoreKind, isTankKind, PieceKind, PIECES, pieceRect, Placed } from './base';
 import { fineOf, settleFine, spendFine } from './fine';
+import { ks1Done } from './sub';
 import { MachineData, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TankData } from './state';
 
 /**
@@ -157,7 +158,7 @@ export const PRESS_PLATE_CAP = 4;
 
 /**
  * P27a: one press, three recipes, each joining what two species make. Two of the main input and one of the second make
- * one part. Glass and weave are softer work than plate, so they press twice as fast, and open with the Petrel works.
+ * one part. Glass and weave are softer work than plate, so they press twice as fast. Glass opens with KS-1's windows, and weave with the Petrel works.
  */
 export type PressMakes = 'plate' | NonNullable<MachineData['makes']>;
 export interface PressRecipe {
@@ -179,7 +180,8 @@ export function pressRecipe(m: MachineData | undefined): PressRecipe {
 }
 /** The recipes a press can be set to now. */
 export function openRecipes(save: SaveData): PressRecipe[] {
-  return save.sanctum?.contact ? Object.values(PRESS_RECIPES) : [PRESS_RECIPES.plate];
+  if (save.sanctum?.contact) return Object.values(PRESS_RECIPES);
+  return ks1Done(save) > 0 ? [PRESS_RECIPES.plate, PRESS_RECIPES.glass] : [PRESS_RECIPES.plate];
 }
 /** "2 quartz + 1 brass" */
 export function recipeText(r: PressRecipe): string {

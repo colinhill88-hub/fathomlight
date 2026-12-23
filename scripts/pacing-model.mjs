@@ -49,6 +49,22 @@ try {
   // ---- The route: goals in order. 'zone' is reached when the goal before it is done. ----
   const piece = (k) => ({ type: 'piece', id: k, cost: base.PIECES[k].cost, secs: base.PIECES[k].buildTime });
   const craft = (id) => ({ type: 'craft', id, cost: gear.GEAR[id].cost, secs: gear.GEAR[id].seconds ?? 60 });
+  // A stage of KS-1. Lens glass is shown as what the press takes for it, plus its pressing time; nothing here is a fine piece.
+  const stage = (id) => {
+    const g = sub.KS1_STAGES.find((s) => s.id === id);
+    const cost = {};
+    let secs = g.parts * sub.SECTION_SECONDS;
+    for (const [k, n] of Object.entries(g.recipe)) {
+      const r = k === 'plate' ? null : factory.PRESS_RECIPES[k];
+      if (!r) cost[k] = (cost[k] ?? 0) + n * g.parts;
+      else {
+        cost[r.main] = (cost[r.main] ?? 0) + n * g.parts * factory.PRESS_MAIN;
+        cost[r.second] = (cost[r.second] ?? 0) + n * g.parts * factory.PRESS_SECOND;
+        secs += (n * g.parts * 60) / r.rate;
+      }
+    }
+    return { label: `KS-1: ${g.name.toLowerCase()}`, type: 'piece', id: 'ks1-' + id, cost, secs };
+  };
   const route = [
     { zone: 'shallows', label: 'Repair KD-1', type: 'piece', id: 'drone', cost: state.DRONE_REPAIR_COST, secs: 5 },
     piece('dome'), piece('turbine'), piece('gtank'), piece('storage'),
@@ -62,14 +78,15 @@ try {
     { creatures: ['crab', 'shrimp'] },
     { zone: 'shelf', milestone: 'Kelp wall cut, the plateau reached' },
     craft('boots'), craft('tow'), // both are found and restored in the Workshop (the crab above teaches the grapple)
-    piece('dock'), { label: 'KS-1 submersible', type: 'piece', id: 'sub', cost: sub.SUB_COST, secs: sub.SUB_BUILD_TIME, sub: true },
     craft('psuit'),
+    piece('dock'), stage('hull'), { ...stage('windows'), sub: true },
     { zone: 'trench', milestone: 'Corvina solved, PS-1 built: trench open' },
     { creatures: ['snail'] },
     craft('psuit2'), piece('signal'),
     { fragments: 2 },
-    craft('resonator'),
-    { milestone: 'Resonator built: the sanctum and first contact' },
+    // The resonator comes with KS-1's deep shell (Dec 22, 2026): only she can open the Choir's door.
+    stage('shell'),
+    { milestone: 'KS-1 can sing: the sanctum and first contact' },
   ];
   // Optional blueprints a keen player builds as they unlock (zone = where the last requirement is).
   const OPTIONAL = {

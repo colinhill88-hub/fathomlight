@@ -257,6 +257,8 @@ export class Sub {
   private floodLens = new Graphics();
   private floodHalo = new Graphics();
   private frameMask = new Graphics();
+  /** The same reveal for the 3D hull, which hides the drawn body and any mask inside it. */
+  private modelMask = new Graphics();
   private scaffold = new Graphics();
   private seam = new Graphics();
   private seamGlow = new Graphics();
@@ -403,7 +405,7 @@ export class Sub {
     this.body.addChild(this.frameMask);
     this.view.addChild(this.scaffold);
     this.model3d = Vehicle3D.forKS1();
-    if (this.model3d) this.view.addChild(this.model3d.sprite);
+    if (this.model3d) this.view.addChild(this.model3d.sprite, this.modelMask);
     this.eBody.addChild(this.navLens, this.tailLamp, this.screen, this.portLit, this.lightsE, this.seam, this.nozzle, this.sideLine, this.finEdge, this.exhaust);
     this.gBody.addChild(this.navHalo, this.tailHalo, this.screenGlow, this.lightsGlow, this.seamGlow, this.sideGlow, this.finGlow, this.exhaustGlow);
     this.lights.push(this.lampLight, this.cabinLight, this.exhaustLight);
@@ -1205,6 +1207,10 @@ export class Sub {
       this.body.mask = this.frameMask;
       const top = HY1 + 14 - (HY1 + 14 - (DOME.y - DOME.r - 30)) * frame;
       this.frameMask.clear().rect(-160, top, 320, 200).fill({ color: 0xffffff });
+      if (this.model3d) {
+        this.modelMask.clear().rect(-160, top, 320, 200).fill({ color: 0xffffff });
+        this.model3d.sprite.mask = this.modelMask;
+      }
       this.scaffold.clear();
       for (const sx of [-120, -60, 0, 60, 120]) this.scaffold.rect(sx - 1.5, -70, 3, 120).fill({ color: 0x9aa3a5, alpha: 0.8 });
       for (const sy of [-70, -20, 48]) this.scaffold.rect(-122, sy - 1.5, 244, 3).fill({ color: 0x9aa3a5, alpha: 0.8 });
@@ -1220,6 +1226,8 @@ export class Sub {
       this.wasFrame = false;
       this.body.mask = null;
       this.frameMask.clear();
+      if (this.model3d) this.model3d.sprite.mask = null;
+      this.modelMask.clear();
       this.scaffold.clear();
       this.seam.clear();
       this.seamGlow.clear();
@@ -1404,7 +1412,7 @@ export class Sub {
     this.tailHalo.alpha = frame === null ? blink : 0;
 
     // Live 3D KS-1 (.glb) with all 10 modular upgrades + 3D seated Kestrel pilot inside the canopy!
-    if (this.model3d?.ready && frame === null) {
+    if (this.model3d?.ready) {
       this.body.visible = false;
       this.pilotE.visible = false;
       this.choirE.visible = false;
@@ -1419,8 +1427,7 @@ export class Sub {
       this.sideGlow.alpha = 0;
       this.finEdge.alpha = 0;
       this.finGlow.alpha = 0;
-      this.seam.alpha = 0;
-      this.seamGlow.alpha = 0;
+      this.seam.alpha = this.seamGlow.alpha = frame === null ? 0 : 1;
       this.nozzle.alpha = 0;
       this.lightsE.alpha = 0;
       this.lightsGlow.alpha = 0;

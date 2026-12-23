@@ -1,6 +1,7 @@
 import type { SaveData } from './state';
 import { currentStage, keyHint, keyNote, missingKey, stageForeshadow } from './petrel';
-import { vocabulary } from './signals';
+import { nextFragment, vocabulary } from './signals';
+import { KS1_SAILS, KS1_STAGES, ks1Done } from './sub';
 import { WORLD_X0 } from '../world/terrain';
 
 /**
@@ -41,7 +42,7 @@ export const LINNEA_SPOTS: Record<LinneaSpotId, LinneaSpot> = {
   corvina: { id: 'corvina', x: 25230, lift: 64, face: -1, where: 'Wreck Shelf, outside the Corvina' },
   rim: { id: 'rim', x: 26920, lift: 58, face: -1, where: 'the trench rim, where the Wreck Shelf ends' },
   fulmar: { id: 'fulmar', x: 30990, lift: 170, face: -1, where: 'the trench floor, outside the Fulmar deep station' },
-  sanctum: { id: 'sanctum', x: 32240, lift: 80, face: -1, where: 'the trench floor, by the round stone door' },
+  sanctum: { id: 'sanctum', x: 32215, lift: 215, face: -1, where: 'the trench floor, by the round stone door' },
   home: { id: 'home', x: 1820, lift: 265, face: -1, where: 'Sunlit Shallows, just east of the Kestrel base, after first contact' },
 };
 
@@ -84,7 +85,7 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   const tow = has(save, 'tow');
   // 2. Just through the cliff: the Kelp Forest, until Kestrel has seen the caves' mouth.
   if (!tow && !seen(save, CAVES_X)) {
-    if (save.sub && !save.boomOpen)
+    if (ks1Done(save) >= KS1_SAILS && !save.boomOpen)
       return { spot: 'forest', hint: 'forest-boom', lines: ['Your little sub is too big for the cave, isn\'t it?', 'The old boom up on the clifftop has a winch on this side...'] };
     return { spot: 'forest', hint: 'forest-east', lines: ['Welcome to the kelp! Listen... something echoes in the rock wall, far to the east.'] };
   }
@@ -123,7 +124,9 @@ export function linneaPlan(save: SaveData): LinneaPlan {
       return { spot: 'corvina', hint: 'corvina-hold', lines: ['She hums again! Something about deep-water suits is tucked away down in her hold.'] };
     return { spot: 'corvina', hint: 'corvina-suit', lines: ['Those suit plans! With a Workshop, you could swim deeper than ever.'] };
   }
-  // 6. The trench rim, until the cleft's chimney is grazed open.
+  // 6. The trench rim: first KS-1's keel, so the base builds her while Kestrel explores; then the cleft's chimney.
+  if (!save.cleftOpen && !save.sub)
+    return { spot: 'rim', hint: 'rim-keel', lines: ['It goes down and down... I don\'t think anyone could swim all of it.', 'Your dock could build a boat for the deep. If you start her now, she can grow while you explore!'] };
   if (!save.cleftOpen) {
     const grownSnail = [save.jar, save.jar2].some((j) => j?.species === 'snail' && j.stage === 'grown');
     if (grownSnail)
@@ -145,12 +148,19 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   }
   // 8. By the round stone door in the trench floor, until first contact.
   if (!save.sanctum.contact) {
-    if (save.signals.decoded.length < 4 && !has(save, 'resonator'))
-      return { spot: 'sanctum', hint: 'sanctum-array', lines: ['Your Signal array needs to understand the light.', 'The more kinds of glowing friends you raise, the more it can read.'] };
-    if (!has(save, 'resonator'))
-      return { spot: 'sanctum', hint: 'sanctum-resonator', lines: ['All four pieces of the song! A Workshop could make something that sings.'] };
-    if (!save.sanctum.door)
-      return { spot: 'sanctum', hint: 'sanctum-door', lines: ['This door is listening. I think it wants a song.'] };
+    if (!save.sanctum.door) {
+      // While the array only needs time, KS-1 is the thing to do.
+      const next = nextFragment(save);
+      const reading = save.signals.found.length >= 4 && save.pieces.some((p) => p.kind === 'signal') && !!next && vocabulary(save) >= next.need;
+      const built = ks1Done(save) >= KS1_STAGES.length;
+      if (save.signals.decoded.length < 4 && !has(save, 'resonator') && (built || !reading))
+        return { spot: 'sanctum', hint: 'sanctum-array', lines: ['Your Signal array needs to understand the light.', 'The more kinds of glowing friends you raise, the more it can read.'] };
+      if (!built)
+        return { spot: 'sanctum', hint: 'sanctum-ks1', lines: ['See the ring round the door? It\'s as wide as a boat\'s hatch.', 'I don\'t think it opens for swimmers. It wants a hull to hold on to.'] };
+      if (!save.boomOpen)
+        return { spot: 'sanctum', hint: 'sanctum-boom', lines: ['Your boat is so big! She won\'t fit through the cliff cave.', 'The old boom on the clifftop has a winch, on the kelp side.'] };
+      return { spot: 'sanctum', hint: 'sanctum-door', lines: ['This door is listening. I think it wants a song.', 'Settle your boat on its ring, and let her sing.'] };
+    }
     return { spot: 'sanctum', hint: 'sanctum-heart', lines: ['They\'re waiting for you, down at the very bottom.', 'I can feel them singing in my gills.'] };
   }
   // 9. After first contact: home in the shallows. Beyond Earth: she follows the Petrel's build.

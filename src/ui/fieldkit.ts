@@ -7,7 +7,7 @@ import { LODES } from '../game/lodes';
 import { SCAN_ENTRIES } from '../game/scanner';
 import { FRAGMENTS, fragmentNeed, vocabulary } from '../game/signals';
 import { BASE_OXYGEN, bagLimits, carriedKg, EUROPA_KG, GearId, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
-import { MODULES, moduleList } from '../game/sub';
+import { KS1_STAGES, ks1Done, MODULES, moduleList } from '../game/sub';
 import { CRUSH } from '../world/terrain';
 import { emblemSvg, type RewardIcon } from './reward';
 import type { JarLook, KitLook } from '../actors/diver';
@@ -361,7 +361,7 @@ export class FieldKit {
     const sub = s.sub;
     const built = !!sub && sub.stage === 'built';
     const subSlots: Slot[] = [
-      { icon: 'module', name: 'Submersible', code: 'KS-1', line: built ? `Hull ${Math.round(sub!.hull * 100)}% · safe to ${sub!.plating ? CRUSH.plated : CRUSH.sub} m` : sub ? 'A frame in the dock' : 'Built at a Moon pool dock', have: built },
+      { icon: 'module', name: 'Submersible', code: 'KS-1', line: built ? `Hull ${Math.round(sub!.hull * 100)}% · safe to ${sub!.plating ? CRUSH.plated : CRUSH.sub} m` : sub ? `Stage ${ks1Done(s) + 1} of ${KS1_STAGES.length}, in the dock` : 'Built at a Moon pool dock', have: built },
       // Modules show only once KS-1 exists, so the list doesn't fill with blanks before the sub is built.
       ...(!built ? [] : moduleList(s)).map((m): Slot => {
         const d = MODULES[m];
@@ -370,7 +370,7 @@ export class FieldKit {
         return { icon: 'module', name: d.name, code: d.code, line: fitted ? 'Fitted' : 'Ready to fit at the dock', have: built && known, dim: !fitted };
       }),
     ];
-    if (built && sub!.plating) subSlots.push({ icon: 'module', name: 'Depth plating', code: 'DP-S', line: `Safe to ${CRUSH.plated} m`, have: true });
+    if (built && sub!.plating) subSlots.push({ icon: 'module', name: 'Deep shell', code: 'DP-S', line: `Safe to ${CRUSH.plated} m`, have: true });
     const drone: Slot[] = [
       { icon: 'drone', name: 'Build drone', code: 'KD-1', line: s.drone === 'active' ? 'Welds what you build' : 'Waiting for repair', have: s.drone === 'active' },
       { icon: 'drone', name: GEAR.welder.name, code: GEAR.welder.code, line: 'Welds about twice as fast', have: g('welder') },

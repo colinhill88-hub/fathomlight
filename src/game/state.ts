@@ -49,14 +49,14 @@ export const MATERIALS: Record<MaterialId, { name: string; plural: string; blurb
   bloom: {
     name: 'Glowing bloom',
     plural: 'Glowing blooms',
-    blurb: 'A soft flower of light that grows only where no lamp has ever shone. The resonator and the Petrel need them.',
+    blurb: 'A soft flower of light that grows only where no lamp has ever shone. The Petrel needs them.',
     kg: 0.3,
   },
   // Milestone 10: the trench's own material.
   ore: {
     name: 'Vent ore',
     plural: 'Vent ore',
-    blurb: 'Dark, metal-rich crust chipped from the mineral chimneys of the trench vents, still warm. Pressure gear, depth plating and the Signal array.',
+    blurb: 'Dark, metal-rich crust chipped from the mineral chimneys of the trench vents, still warm. Pressure gear, KS-1's deep shell and the Signal array.',
     kg: 3.5,
   },
   // P27a: the press's two later recipes, for the Petrel.
@@ -374,8 +374,23 @@ export type SubModule = 'cargo' | 'lights' | 'grabber' | 'booster' | 'sdome' | '
 export interface SubData {
   /** A frame while the build drone welds it at its dock, then built. */
   stage: 'frame' | 'built';
-  /** 0..1 while still a frame. */
+  /** 0..1 on the section KD-1 is welding. */
   progress?: number;
+  /** Dec 22, 2026: KS-1's build in three stages (KS1_STAGES in sub.ts). A sub from before has none, and counts as sailing. */
+  works?: {
+    /** Stages finished, 0..3. */
+    done: number;
+    /** Sections fitted toward the current stage. */
+    parts: number;
+    /** The current section's materials are in: KD-1 can weld it. */
+    paid?: boolean;
+    /** Handed over at the dock, outside the storage limit. */
+    tray?: Partial<Record<MaterialId, number>>;
+    /** Kestrel asked the dock to leave storage alone for now. */
+    wait?: boolean;
+  };
+  /** Settled on the Choir's stone ring in the trench floor, hatch to hatch. */
+  ring?: boolean;
   /** The Moon pool dock (piece id) it was built at, or last docked in. */
   dock: number;
   x: number;

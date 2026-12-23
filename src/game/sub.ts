@@ -1,23 +1,60 @@
 import { BaseLayout, berthOf, isDone, Placed } from './base';
 import { BlueprintId, MATERIAL_ORDER, MaterialId, MATERIALS, SaveData, SubData, SubModule } from './state';
+import { handOver, lacking, spendStock, type Recipe } from './stock';
 
 /**
  * The submersible KS-1 (milestone 6): the rules, with no drawing. The actor
  * that drives and draws it is src/actors/sub.ts; the dock panel is
  * src/ui/dock.ts.
  *
- * The sub is built at a powered Moon pool dock, welded by the build drone
- * like a base piece. It carries its own air, so it is a mobile safe point:
+ * The sub is built at a powered Moon pool dock in three stages (KS1_STAGES), the factory's
+ * first big project. It carries its own air, so it is a mobile safe point:
  * aboard, the diver breathes from the sub's reserve, and after a blackout
  * the crew can bring the diver back to the sub instead of the dome. Hard
  * knocks against rock dent the hull; the dock repairs it with hull plating.
  * Any unlocked module can be fitted at the dock alongside the others.
  */
 
-/** What the sub costs to build (Colin chose the medium cost: about 20 plating with the dock). */
-export const SUB_COST: Partial<Record<MaterialId, number>> = { plate: 12, quartz: 4, copper: 3, fibre: 2 };
-/** Seconds of welding by the build drone. */
-export const SUB_BUILD_TIME = 60;
+/**
+ * KS-1 is what the factory is for before the Petrel (Colin, Dec 22, 2026: "the factory needs to matter before the
+ * petrel... maybe the KS-1 is needed to reach the Choir"). The dock takes each section's parts out of base storage as
+ * the creatures and the press fill it, and KD-1 welds the section on when Kestrel is home. Two stages make it sail; the
+ * third takes it to the trench floor and carries the ring that sings to the Choir's door.
+ */
+export interface Ks1Stage {
+  id: 'hull' | 'windows' | 'shell';
+  name: string;
+  /** What each section is called (plural). */
+  part: string;
+  parts: number;
+  /** What one section takes. */
+  recipe: Recipe;
+  /** Where its parts come from: the creatures and the press. */
+  how: string;
+  /** What finishing it gives, in words. */
+  reward: string;
+}
+export const KS1_STAGES: Ks1Stage[] = [
+  {
+    id: 'hull', name: 'Hull', part: 'hull sections', parts: 4, recipe: { plate: 4 },
+    how: 'The Plate press makes plating from scrap and copper. Tinker crabs find scrap and dapple rays bring copper.',
+    reward: 'The press can make lens glass now, for her windows.',
+  },
+  {
+    id: 'windows', name: 'Windows and power', part: 'window rings', parts: 3, recipe: { glass: 2, copper: 3 },
+    how: 'A press set to lens glass makes it from quartz and brass. Glowfins make quartz.',
+    reward: 'She sails: her own air, and safe to 45 m.',
+  },
+  {
+    id: 'shell', name: 'Deep shell', part: 'shell bands', parts: 3, recipe: { plate: 3, ore: 4 },
+    how: 'Vent ore lies by the hot vents in the trench. Cinder snails make it at home.',
+    reward: 'She is safe to 120 m, and her shell can sing.',
+  },
+];
+/** Seconds KD-1 takes to weld on one section. Its parts are the slow half. */
+export const SECTION_SECONDS = 14;
+/** The stages that make her a boat rather than a frame. */
+export const KS1_SAILS = 2;
 /** Seconds of air in a full reserve (10 minutes). */
 export const SUB_AIR = 600;
 /** Hull plating per quarter of the hull repaired. */
@@ -151,12 +188,11 @@ export function missingText(save: SaveData, cost: Partial<Record<MaterialId, num
     .join(', ');
 }
 
-/** Start the sub as a frame in a dock's berth. */
+/** Lay the keel: the sub starts as a frame in a dock's berth. */
 export function startSub(save: SaveData, dock: Placed): SubData {
   const b = berthOf(dock);
   save.sub = {
     stage: 'frame',
-    progress: 0,
     dock: dock.id,
     x: b.x,
     y: b.y,
@@ -168,8 +204,123 @@ export function startSub(save: SaveData, dock: Placed): SubData {
     modules: [],
     hold: {},
     lights: true,
+    works: { done: 0, parts: 0 },
   };
   return save.sub;
+}
+
+/** Stages finished. A sub from before the stages is a finished boat, and her depth plating is the deep shell. */
+export function ks1Done(save: SaveData): number {
+  const s = save.sub;
+  if (!s) return 0;
+  return s.works?.done ?? (s.stage === 'frame' ? 0 : s.plating ? KS1_STAGES.length : KS1_SAILS);
+}
+export function ks1Stage(save: SaveData): Ks1Stage | null {
+  return save.sub ? (KS1_STAGES[ks1Done(save)] ?? null) : null;
+}
+function ks1Works(s: SubData, save: SaveData): NonNullable<SubData['works']> {
+  return (s.works ??= { done: ks1Done(save), parts: 0 });
+}
+/** A frame from before the stages had been paid for in full: it is a boat now. */
+export function fitOldSub(save: SaveData): void {
+  const s = save.sub;
+  if (!s || s.works || s.stage !== 'frame') return;
+  s.stage = 'built';
+  delete s.progress;
+}
+/** The deep shell is drawn from the crushed probe's hull logs. Whoever has the deep suit has learned as much. */
+export function shellKnown(save: SaveData): boolean {
+  return save.blueprints.includes('plating') || save.finds.includes('hulllogs') || save.gear.includes('psuit2') || save.signals.decoded.length >= 4;
+}
+
+export type Ks1State = 'done' | 'locked' | 'away' | 'wait' | 'short' | 'weld';
+/** What the build is doing, and what it lacks. */
+export function ks1Status(save: SaveData, powered = true): { state: Ks1State; stage: Ks1Stage | null; lack: [MaterialId, number][]; why: string } {
+  const stage = ks1Stage(save);
+  const s = save.sub;
+  if (!stage || !s) return { state: 'done', stage: null, lack: [], why: '' };
+  const say = (state: Ks1State, why: string, lack: [MaterialId, number][] = []) => ({ state, stage, lack, why });
+  if (stage.id === 'shell' && !shellKnown(save)) return say('locked', 'A deep probe lies crushed on the trench’s first ledge. Its hull logs would show how to shell KS-1 for the deep.');
+  if (!powered) return say('away', 'The dock needs power: join it to a current turbine.');
+  if (!s.docked) return say('away', 'Berth KS-1 in her dock to go on.');
+  if (s.works?.paid) return say('weld', `KD-1 is welding her ${stage.part}.`);
+  const lack = lacking(save, s.works?.tray, stage.recipe);
+  if (s.works?.wait) return say('wait', 'The dock is leaving storage alone, as you asked.', lack);
+  if (lack.length) return say('short', `Needs ${lackText(lack)}. ${stage.how}`, lack);
+  return say('weld', `The next of the ${stage.part} is ready to weld.`);
+}
+/** "2 hull plating and 1 copper" */
+export function lackText(lack: [MaterialId, number][]): string {
+  const t = lack.map(([k, n]) => `${n} ${(n === 1 ? MATERIALS[k].name : MATERIALS[k].plural).toLowerCase()}`);
+  return t.length > 1 ? `${t.slice(0, -1).join(', ')} and ${t[t.length - 1]}` : (t[0] ?? '');
+}
+
+/** Take the next section's parts out of storage as soon as they are all there. True when they were taken. */
+export function stockKs1(save: SaveData, layout: BaseLayout): boolean {
+  const s = save.sub;
+  const stage = ks1Stage(save);
+  if (!s || !stage || s.works?.paid || ks1Status(save, layout.powered.has(s.dock)).state !== 'weld') return false;
+  const w = ks1Works(s, save);
+  spendStock(save, w.tray ?? {}, stage.recipe);
+  delete w.tray;
+  w.paid = true;
+  s.progress = 0;
+  return true;
+}
+/** Hand over what the next section lacks from the dive bag. Returns how many pieces moved. */
+export function supplyKs1(save: SaveData): number {
+  const s = save.sub;
+  const st = ks1Status(save);
+  if (!s || !st.stage || st.state !== 'short') return 0;
+  return handOver(save, (ks1Works(s, save).tray ??= {}), st.stage.recipe);
+}
+export function setKs1Wait(save: SaveData, wait: boolean): void {
+  const s = save.sub;
+  if (!s) return;
+  const w = ks1Works(s, save);
+  if (wait) w.wait = true;
+  else delete w.wait;
+}
+/** KD-1 finished a section. Returns the stage it belongs to, and whether that finished the stage. */
+export function fitSection(save: SaveData): { stage: Ks1Stage; parts: number; finished: boolean } | null {
+  const s = save.sub;
+  const stage = ks1Stage(save);
+  if (!s || !stage) return null;
+  const w = ks1Works(s, save);
+  delete w.paid;
+  delete s.progress;
+  w.parts++;
+  const parts = w.parts;
+  const finished = parts >= stage.parts;
+  if (finished) {
+    w.done++;
+    w.parts = 0;
+    if (w.done === KS1_SAILS) s.stage = 'built';
+    if (stage.id === 'shell') s.plating = true;
+  }
+  return { stage, parts, finished };
+}
+/** 0..1 of the way to sailing (for the frame in the berth). */
+export function ks1Frame(save: SaveData): number {
+  const s = save.sub;
+  if (!s || s.stage === 'built') return 1;
+  const total = KS1_STAGES.slice(0, KS1_SAILS).reduce((n, st) => n + st.parts, 0);
+  const past = KS1_STAGES.slice(0, ks1Done(save)).reduce((n, st) => n + st.parts, 0);
+  return (past + (s.works?.parts ?? 0) + (s.works?.paid ? (s.progress ?? 0) : 0)) / total;
+}
+/** Everything put into an unfinished frame, to give back if its dock has to go. */
+export function ks1Spent(save: SaveData): Recipe {
+  const out: Recipe = { ...save.sub?.works?.tray };
+  const done = ks1Done(save);
+  KS1_STAGES.forEach((st, i) => {
+    const n = i < done ? st.parts : i === done ? (save.sub?.works?.parts ?? 0) + (save.sub?.works?.paid ? 1 : 0) : 0;
+    for (const [k, q] of Object.entries(st.recipe) as [MaterialId, number][]) if (n) out[k] = (out[k] ?? 0) + q * n;
+  });
+  return out;
+}
+/** The deep shell is on and all four patterns are read: KS-1's shell can be tuned into the Choir's song. */
+export function ringReady(save: SaveData): boolean {
+  return ks1Done(save) >= KS1_STAGES.length && save.signals.decoded.length >= 4 && !save.gear.includes('resonator');
 }
 
 /** The dock piece the sub belongs to, if it still exists. */

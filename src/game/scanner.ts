@@ -393,14 +393,14 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'sig4',
     name: 'Signal fragment 4: the door',
     category: 'Artefact',
-    text: 'Decoded from the Fulmar\'s last spool: THE DOOR HEARS ONLY ITS OWN SONG · CARRY THE SONG · WE WAIT. The array matches it to the Fulmar\'s resonator drawings: their ring would sing exactly this pattern.',
+    text: 'Decoded from the Fulmar\'s last spool: THE DOOR HEARS ONLY ITS OWN SONG · CARRY THE SONG · WE WAIT. The array matches it to the Fulmar\'s resonator drawings: a ring as wide as a hull would sing exactly this pattern.',
   },
   // ---- Milestone 11: the sanctum ----
   {
     id: 'sdoor',
     name: 'The door in the floor',
     category: 'Place',
-    text: 'A disc of pale stone set flush into the far east end of the trench floor, cut with rings of grooves that leak a faint cyan light. No silt settles on it. It is warm. The fourth fragment said: THE DOOR HEARS ONLY ITS OWN SONG. An alien resonator, worn and sung here (hold Collect), should open it.',
+    text: 'A disc of pale stone set flush into the far east end of the trench floor, cut with rings of grooves that leak a faint cyan light. No silt settles on it. It is warm. The fourth fragment said: THE DOOR HEARS ONLY ITS OWN SONG. The ring round it is as wide as a submersible's hatch: KS-1, settled on it in her deep shell, could sing it open.',
   },
   {
     id: 'shall',

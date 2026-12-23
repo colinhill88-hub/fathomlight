@@ -1,6 +1,6 @@
 import { MATERIALS, TRUSTED_BOND } from './state';
 import { BaseLayout, isDone } from './base';
-import { fineOf, spendFine } from './fine';
+import { handOver, lacking, spendStock, stockOf, stockValue } from './stock';
 import { PETREL_AIR, type CreatureData, type MaterialId, type SaveData, type SpeciesId } from './state';
 import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
 
@@ -287,54 +287,28 @@ export function keyNote(save: SaveData, stage: PetrelStage): string | null {
 
 /** Shared storage plus supplies set aside for the current part. */
 export function worksStock(save: SaveData, k: MaterialId): number {
-  return (save.stored[k] ?? 0) + (save.petrel?.delivered?.[k] ?? 0);
+  return stockOf(save, save.petrel?.delivered, k);
 }
 
-/** What that stock is worth to the works: a fine piece counts as two. */
+/** What storage and the supplies set aside for the current part are worth to the works: a fine piece counts as two. */
 export function worksValue(save: SaveData, k: MaterialId): number {
-  const stock = worksStock(save, k);
-  return stock + Math.min(fineOf(save, k), stock);
+  return stockValue(save, save.petrel?.delivered, k);
 }
 
 /** Take only this part's shortfall. Keep unrelated bag contents. */
 export function deliverToWorks(save: SaveData, layout: BaseLayout): number {
   const stage = currentStage(save);
   if (!stage || !save.sanctum?.contact || !hasWorks(layout)) return 0;
-  let moved = 0;
-  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) {
-    const count = Math.min(save.bag[k] ?? 0, n - worksValue(save, k));
-    if (count <= 0) continue;
-    const tray = petrelOf(save).delivered ??= {};
-    tray[k] = (tray[k] ?? 0) + count;
-    save.bag[k] -= count;
-    moved += count;
-  }
-  return moved;
+  return handOver(save, (petrelOf(save).delivered ??= {}), stage.recipe);
 }
 
 export function shortOf(save: SaveData, stage: PetrelStage): MaterialId | null {
-  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) if (worksValue(save, k) < n) return k;
-  return null;
+  return lacking(save, save.petrel?.delivered, stage.recipe)[0]?.[0] ?? null;
 }
 
-/** Spend one part's materials: fine pieces first (two for one), from what was delivered, then from storage. */
 function spendPart(save: SaveData, stage: PetrelStage): void {
   const pd = petrelOf(save);
-  const tray = pd.delivered ?? {};
-  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) {
-    const stock = worksStock(save, k);
-    const fine = Math.min(fineOf(save, k), stock);
-    let used = Math.min(fine, Math.floor(n / 2));
-    // An odd one out is an ordinary piece, unless only fine ones are left.
-    if (n - used * 2 > stock - fine) used = Math.min(fine, used + 1);
-    const items = used + Math.max(0, n - used * 2);
-    spendFine(save, k, used);
-    const fromTray = Math.min(tray[k] ?? 0, items);
-    tray[k] = (tray[k] ?? 0) - fromTray;
-    save.stored[k] = (save.stored[k] ?? 0) - (items - fromTray);
-  }
-  // Anything delivered and not needed goes to storage (a fine piece did for two, or an older recipe asked for it).
-  for (const [k, n] of Object.entries(tray) as [MaterialId, number][]) save.stored[k] = (save.stored[k] ?? 0) + n;
+  spendStock(save, pd.delivered ?? {}, stage.recipe);
   delete pd.delivered;
 }
 

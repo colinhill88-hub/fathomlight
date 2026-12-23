@@ -513,14 +513,14 @@ export class Hud {
   private trenchNotes(save: SaveData): string {
     if (!save.scans.includes('trench') && !save.tips.includes('trench')) return '';
     const suit = save.gear.includes('psuit2') ? 'PS-2 (110 m)' : save.gear.includes('psuit') ? 'PS-1 (60 m)' : 'the Kestrel suit (30 m)';
-    const sub = save.sub ? (save.sub.plating ? 'KS-1 with depth plating (120 m)' : 'KS-1 (45 m)') : 'no sub yet';
+    const sub = save.sub?.stage === 'built' ? (save.sub.plating ? 'KS-1 in her deep shell (120 m)' : 'KS-1 (45 m)') : 'no sub yet';
     const n = save.signals.decoded.length;
     return `<h2>The trench</h2>
       <p class="note">Crush depth: you wear ${suit}; ${sub}.</p>
       <p class="note">Signal fragments: ${save.signals.found.length} of 4 spools found, ${n} decoded${n ? ' (read them above, as Artefacts)' : ''}. A Signal array reads them once your grown creatures show enough different glow patterns. ${PATTERN_NOTE}</p>${
         n >= 4 || save.gear.includes('resonator')
           ? `<h2>The sanctum</h2>
-      <p class="note">The resonator: ${save.gear.includes('resonator') ? 'built and worn' : 'all four fragments decoded: build it in a Workshop'}.</p>
+      <p class="note">The resonator: ${save.gear.includes('resonator') ? 'worn, and sung by KS-1' : "all four fragments decoded: KS-1's deep shell can sing them"}.</p>
       <p class="note">The door in the trench floor's far east end: ${save.sanctum.door ? 'open' : 'shut'}. Song-locks: ${save.sanctum.locks.filter(Boolean).length} of 2 sung open.</p>
       <p class="note">${save.sanctum.contact ? 'First contact made. A Choir gate in the antechamber carries you home, and its twin by the Kestrel buoy brings you back.' : 'The Choir waits in the heart, on the floor of the deepest pool.'}</p>`
           : ''
