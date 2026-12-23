@@ -13,6 +13,7 @@ import { runUnlockChecks } from './test-unlocks.mjs';
 import { runSaveChecks } from './test-saves.mjs';
 import { runCollectChecks } from './test-collect.mjs';
 import { runCompanionChecks } from './test-companions.mjs';
+import { runBossChecks } from './test-bosses.mjs';
 
 const server = await createServer({ server: { middlewareMode: true, watch: null }, appType: 'custom' });
 
@@ -846,14 +847,10 @@ try {
       assert.ok(c.indexOf('keeperWindSlam') >= 0 && c.indexOf('keeperWindSlam') < c.indexOf('keeperSlam'), 'The keeper winds up before it slams');
       assert.ok(evs.some((e) => e.type === 'hurt' && e.attack === 'slam'), 'Its shockwave reaches a hero who does not jump');
       assert.ok(c.includes('keeperOpen'), 'After the slam its core opens');
-      // Beating it: shoot only while it's open.
-      const g = new foesMod.FoeField(world, [0]);
-      g.reset([{ id: 'h', kind: 'keeper', x: 460, y: 400, room: 0 }]);
-      const hh = hero({ x: 300, grace: 999 });
-      run(g, hh, 40, (t, field) => { if (foesMod.vulnerable(field.foes[0])) field.shoot(); });
-      assert.ok(g.foes[0].dead, 'Shooting the open core beats the keeper');
     }
   }
+  // Both bosses' three rounds, played out on their own maps.
+  await runBossChecks(server);
 
   // Phases 20 and 21: the collection book, care, capacity, requests and restocking.
   // ---- P28a: the Choir's fragments read off wild creatures; bred patterns are never needed ----

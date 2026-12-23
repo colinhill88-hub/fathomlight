@@ -334,6 +334,7 @@ import { Interior, InteriorEvent } from './interior/interior';
 import { CORVINA_MAP, CORVINA_OPTS } from './interior/corvina';
 import { ENGINE_MAP, ENGINE_OPTS, engineLayout } from './interior/engineRoom';
 import { CombatLayer } from './interior/combatLayer';
+import { hintLine, roundLine } from './game/bossTalk';
 import { KEEPER_BEATEN, WAKE_SUIT, afterHit, combatOn, engineDoorOpen, keeperBeaten, mendSuit } from './game/combat';
 import { BaseCtx, BaseHooks, OCEAN_POOL_DEPTH, baseSignature, buildBaseLevel } from './interior/baselevel';
 import { SCAN_ENTRIES } from './game/scanner';
@@ -6180,6 +6181,13 @@ async function boot(): Promise<void> {
     const ty = CORVINA_MAP.findIndex((r) => r.includes(ch));
     return { x: CORVINA_MAP[ty].indexOf(ch) * 40 + 20, y: ty * 40 + 40 };
   }
+  /** A boss round's rule, or its hint, with the controls named for the device in hand. */
+  function bossSay(line: typeof roundLine, boss: 'keeper' | 'warden', round: number, torn: boolean): void {
+    const device = input.state.lastDevice;
+    const name = (action: 'shoot' | 'jump' | 'collect', touch: string) =>
+      device === 'touch' ? touch : device === 'gamepad' ? padName(padFor(action)[0] ?? 0) : keyLabel(action);
+    hud.toast(line({ boss, round, torn, grapple: hasGear(save, 'tow') }, { shoot: name('shoot', 'Shoot'), jump: name('jump', 'Jump'), collect: name('collect', 'Collect') }), 'big');
+  }
   /** Peaceful shooting layer for bases and upper Corvina decks: full rivet FX & sound, no enemies or ladder-blocking brace. */
   function peacefulGunHooks(): CombatLayer {
     const c = new CombatLayer(
@@ -6191,6 +6199,8 @@ async function boot(): Promise<void> {
         hurt: () => {},
         lamp: () => {},
         keeperBeaten: () => {},
+        round: () => {},
+        hint: () => {},
       },
     );
     c.canBrace = false;
@@ -6267,6 +6277,8 @@ async function boot(): Promise<void> {
   let knockedWoke = false;
   function engineHooks(): CombatLayer {
     return new CombatLayer(interior, engineLay, () => save.corvina.engine, {
+      round: (n, boss, torn) => bossSay(roundLine, boss, n, torn),
+      hint: (n, boss, torn) => bossSay(hintLine, boss, n, torn),
       cue: (c, x, _y, kind) => {
         sound.foe(c, x - interior.walker.x);
         if (c === 'down') {
@@ -6364,8 +6376,12 @@ async function boot(): Promise<void> {
     const ty = FULMAR_MAP.findIndex((r) => r.includes(ch));
     return { x: FULMAR_MAP[ty].indexOf(ch) * 40 + 20, y: ty * 40 + 40 };
   }
-  function fulmarHooks(): CombatLayer {
-    return new CombatLayer(interior, fulmarLay, () => save.fulmar, {
+  function fulmarHooks(hideWarden: boolean): CombatLayer {
+    // Until Kestrel is armed the warden isn't there at all (as if beaten; nothing is saved).
+    const section = () => (hideWarden ? { taken: [...save.fulmar.taken, KEEPER_BEATEN] } : save.fulmar);
+    return new CombatLayer(interior, fulmarLay, section, {
+      round: (n, boss, torn) => bossSay(roundLine, boss, n, torn),
+      hint: (n, boss, torn) => bossSay(hintLine, boss, n, torn),
       cue: (c, x, _y, kind) => {
         sound.foe(c, x - interior.walker.x);
         if (c === 'down') {
@@ -6426,8 +6442,8 @@ async function boot(): Promise<void> {
           () =>
             hud.toast(
               gotWhorl
-                ? 'The array warden collapses over its heavy shield! Inside its housing glows an Echo whorl (+90 SC), and the east hydrophone escape hatch unlocks.'
-                : 'The array warden collapses over its heavy shield (+90 SC)! The east hydrophone escape hatch unlocks.',
+                ? 'The array warden topples and its ears go still. Inside its housing glows an Echo whorl (+90 SC), and the east hydrophone escape hatch unlocks.'
+                : 'The array warden topples and its ears go still (+90 SC). The east hydrophone escape hatch unlocks.',
               'big',
             ),
           2200,
@@ -6441,7 +6457,7 @@ async function boot(): Promise<void> {
     fulmarVisitTaken = [];
     // Only spawn the heavy Array Warden once Kestrel is armed; unarmed visitors can grab the airlock schematic safely.
     const hideWarden = !hasGear(save, 'rivet') && !save.fulmar.taken.includes(KEEPER_BEATEN);
-    combat = combatOn() ? fulmarHooks() : null;
+    combat = combatOn() ? fulmarHooks(hideWarden) : null;
     if (combat) {
       combat.armed = hasGear(save, 'rivet');
       combat.rapid = hasGear(save, 'rivet2');

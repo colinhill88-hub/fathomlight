@@ -1519,6 +1519,44 @@ export class SoundDirector {
         audio.hiss({ t, dur: 0.6, gain: 0.06, freq: 3000, to: 1200, q: 0.8, pan, send: 0.3 });
         audio.tone({ t: t + 0.05, freq: 330, to: 660, dur: 0.3, attack: 0.08, gain: 0.04, type: 'triangle', pan, send: 0.3 });
         break;
+      // ---- The boss rounds: roar, crates, shield and speakers ----
+      case 'keeperRoar':
+        audio.tone({ t, freq: 70, to: 190, dur: 0.35, attack: 0.15, gain: 0.16, type: 'sawtooth', lp: 700, bus: 'ui', pan, send: 0.5 });
+        audio.tone({ t: t + 0.3, freq: 190, to: 52, dur: 0.8, attack: 0.03, gain: 0.14, type: 'sawtooth', lp: 500, bus: 'ui', pan, send: 0.5 });
+        audio.hiss({ t, dur: 1.1, attack: 0.1, gain: 0.12, freq: 900, to: 3000, q: 0.6, bus: 'ui', pan, send: 0.4 });
+        audio.duckForSting(1.6);
+        break;
+      case 'crate':
+        audio.thump({ t, freq: 110 * up, gain: 0.16 * far, dur: 0.18, bus: 'ui', pan, send: 0.3 });
+        for (let i = 0; i < 4; i++) audio.hiss({ t: t + i * 0.035, dur: 0.05, gain: 0.08 * far, freq: (900 + Math.random() * 900) * up, q: 2.5, bus: 'ui', pan, send: 0.2 });
+        break;
+      case 'crack':
+        audio.metal({ t, freq: 260 * up, gain: 0.1, decay: 0.7, bus: 'ui', pan, send: 0.4 });
+        audio.hiss({ t, dur: 0.08, gain: 0.12, freq: 3200, q: 3, bus: 'ui', pan });
+        break;
+      case 'tear':
+        audio.hiss({ t, dur: 0.2, gain: 0.09, freq: 2000, to: 5200, q: 2, bus: 'ui', pan });
+        audio.metal({ t: t + 0.12, freq: 180, gain: 0.14, decay: 1.1, bus: 'ui', pan, send: 0.5 });
+        for (let i = 0; i < 4; i++) audio.metal({ t: t + 0.55 + i * 0.16, freq: (230 - i * 30) * up, gain: 0.09 - i * 0.016, decay: 0.35, bus: 'ui', pan, send: 0.4 });
+        break;
+      case 'speakerOn':
+        audio.metal({ t, freq: 700 * up, gain: 0.04 * far, decay: 0.1, bus: 'ui', pan });
+        audio.tone({ t: t + 0.05, freq: 200, to: 520, dur: 0.25, attack: 0.02, gain: 0.07 * far, type: 'square', lp: 1800, bus: 'ui', pan, send: 0.3 });
+        break;
+      case 'blare':
+        audio.tone({ t, freq: 392, dur: 0.3, attack: 0.02, gain: 0.07 * far, type: 'square', lp: 1600, bus: 'ui', pan, send: 0.3 });
+        audio.tone({ t: t + 0.32, freq: 294, dur: 0.3, attack: 0.02, gain: 0.07 * far, type: 'square', lp: 1600, bus: 'ui', pan, send: 0.3 });
+        break;
+      case 'speakerBang':
+        audio.thump({ t, freq: 60, gain: 0.32, dur: 0.5, bus: 'ui', pan, send: 0.5 });
+        audio.hiss({ t, dur: 0.5, gain: 0.16, freq: 4200, to: 600, q: 0.7, bus: 'ui', pan, send: 0.4 });
+        audio.tone({ t, freq: 1500, to: 90, dur: 0.5, gain: 0.08, type: 'sawtooth', lp: 3000, bus: 'ui', pan, send: 0.3 });
+        break;
+      case 'speakerOff':
+      case 'speakerSmash':
+        audio.thump({ t, freq: 80, gain: (cue === 'speakerSmash' ? 0.24 : 0.1) * far, dur: 0.25, bus: 'ui', pan, send: 0.3 });
+        audio.tone({ t, freq: 340, to: 60, dur: 0.5, attack: 0.01, gain: 0.06 * far, type: 'square', lp: 900, bus: 'ui', pan, send: 0.2 });
+        break;
       case 'keeperDown':
         audio.tone({ t, freq: 220, to: 30, dur: 1.8, attack: 0.02, gain: 0.12, type: 'sawtooth', lp: 900, bus: 'ui', pan, send: 0.5 });
         audio.thump({ t: t + 0.5, freq: 40, gain: 0.34, dur: 0.9, bus: 'ui', pan, send: 0.6 });

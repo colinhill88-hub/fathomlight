@@ -71,13 +71,86 @@ export const DAMAGE: Record<string, number> = {
   touch: 0.1,
 };
 
-export const FOE_HP: Record<FoeKind, number> = { tick: 2, drone: 2, keeper: 5, spider: 3 };
+/**
+ * A boss fight (the Hull Keeper and the Array Warden): three rounds of `roundHp`.
+ * One opening can never take more than the round it is in: at the mark the core
+ * slams shut, the boss roars (shoving Kestrel back, no harm) and the next round
+ * starts. A round that goes `hintAfter` seconds without damage gets one hint.
+ */
+export const BOSS = { hp: 9, roundHp: 3, rounds: 3, hintAfter: 25, roar: 1.2, shove: 520, shoveReach: 320 };
+
+export const FOE_HP: Record<FoeKind, number> = { tick: 2, drone: 2, keeper: BOSS.hp, spider: 3 };
 
 /** Timings of each foe's moves (seconds) and speeds (units/s). */
 export const TICK = { sight: 360, speed: 150, tell: 0.55, lunge: 0.42, lungeSpeed: 640, lungeHop: 230, flipped: 1.1, rest: 0.6, height: 26, halfW: 16, climb: 680 };
 export const SPIDER = { sight: 460, speed: 215, tell: 0.42, lunge: 0.36, lungeSpeed: 740, lungeHop: 290, flipped: 0.9, rest: 0.45, height: 32, halfW: 20, climb: 760 };
 export const DRONE = { sight: 640, hover: 150, keepNear: 240, keepFar: 430, speed: 120, track: 0.75, lock: 0.4, boltSpeed: 720, cool: 1.1, rest: 1.4, halfW: 18 };
-export const KEEPER = { sight: 700, speed: 62, slamRange: 170, chargeRange: 640, windSlam: 0.95, windCharge: 0.85, chargeSpeed: 540, chargeMax: 1.3, waveSpeed: 430, waveLife: 1.7, waveHeight: 30, stuck: 1.7, stagger: 2.4, rest: 0.9, halfW: 42, height: 118 };
+export const KEEPER = {
+  speed: 90,
+  /** Once its shield is torn off: faster on its feet, and wind-ups this much shorter (never under `windMin`). */
+  quickSpeed: 120,
+  quickWind: 0.8,
+  windMin: 0.8,
+  slamRange: 170,
+  /** From round 2 it charges when Kestrel is further off than this. */
+  chargeFrom: 220,
+  // From round 2, after this many slams in a row it charges even from close (so a cornered diver still gets an opening).
+  slamsThenCharge: 2,
+  windSlam: 1.05,
+  windCharge: 1,
+  chargeSpeed: 540,
+  /** A charge runs to a wall; this only stops one that somehow finds none. */
+  chargeMax: 4,
+  /** How high a charge reaches (a perch at 120 is over it; a jump from the floor, at about 109, is not). */
+  chargeHeight: 112,
+  waveSpeed: 430,
+  waveLife: 1.7,
+  waveHeight: 30,
+  /** Core open after a slam, after a charge into a wall, and after a perfect brace. */
+  stuck: 1.7,
+  wallStuck: 2.2,
+  stagger: 2.4,
+  /** A pause behind its shield after an attack that opened nothing. */
+  recover: 0.8,
+  /** Round 3: how long after a slam or charge the loose shield can still be torn off, from how far, and the hold. */
+  tearWindow: 1.5,
+  tearRange: 420,
+  tearHold: 0.2,
+  rest: 0.9,
+  halfW: 42,
+  height: 118,
+};
+/** The Array Warden: the keeper's body and attacks, but blind. It hunts by listening. */
+export const WARDEN = {
+  speed: 90,
+  wanderSpeed: 45,
+  lureSpeed: 130,
+  /** On foot faster than this is heard (a half-tilted stick stays under it). */
+  quietSpeed: 150,
+  loseAfter: 1.2,
+  sweep: 2.4,
+  chargeMax: 1.3,
+  recover: 0.9,
+  /** Core open after a speaker overloads beside it; only staggered (shut) after a perfect brace. */
+  stunned: 2.6,
+  dazed: 1,
+  /** Round 3: how long it stands at a blaring speaker before it smashes it. */
+  smashAfter: 1.4,
+  // Its hunched back is low enough to vault: a diver this far off the floor passes over it.
+  vault: 70,
+};
+/** The old speaker cabinets in the Warden's room. */
+export const SPEAKER = {
+  switchHold: 0.7,
+  blare: 6,
+  recover: 10,
+  /** A rivet into a blaring speaker with the Warden this close overloads it. */
+  overloadRange: 120,
+  /** The Warden stops this far short of a speaker. */
+  reach: 50,
+  halfW: 22,
+  height: 84,
+};
 
 /** What happens when an attack reaches Kestrel. */
 export type HitResult = 'perfect' | 'block' | 'hit';
@@ -120,6 +193,10 @@ export interface FoeSpawn {
   x: number;
   y: number;
   room: number;
+  /** A boss with its own brain (the hull keeper has none). */
+  boss?: 'warden';
+  /** A boss's walls: how far left and right its body can go. */
+  arena?: [number, number];
 }
 
 /** A section's state in the save (optional: an old save has none). */

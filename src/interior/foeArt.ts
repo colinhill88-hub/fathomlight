@@ -1,6 +1,6 @@
 import type { Graphics } from 'pixi.js';
-import { DRONE, KEEPER, TICK } from '../game/combat';
-import type { Foe } from '../game/foes';
+import { BOSS, DRONE, KEEPER, SPEAKER, TICK, WARDEN } from '../game/combat';
+import { windTime, type Foe, type Speaker } from '../game/foes';
 
 /**
  * Phase 19: the hull keeper's machines, drawn in code each frame (original
@@ -87,11 +87,28 @@ export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number): void
   // Hull Keeper emissive core + visor warning flare.
   if (f.dead) return;
   const open = f.state === 'stuck' || f.state === 'stagger';
-  const warn = f.state === 'windSlam' || f.state === 'windCharge' || f.state === 'charge';
+  const warn = f.state === 'windSlam' || f.state === 'windCharge' || f.state === 'charge' || f.state === 'smash' || f.state === 'roar';
   const coreX = f.x + 2 * s;
   const coreY = f.y - 68;
   const pulse = 0.5 + 0.5 * Math.sin(time * (open ? 12 : 3));
-  e.circle(coreX, coreY, open ? 13 : 7).fill({ color: open ? HOT : 0xff7a22, alpha: open ? 0.85 + 0.15 * pulse : 0.4 });
+  // Behind a shield the closed core doesn't show.
+  if (open || f.shield === 'gone' || f.shield === 'none') e.circle(coreX, coreY, open ? 13 : 7).fill({ color: open ? HOT : 0xff7a22, alpha: open ? 0.85 + 0.15 * pulse : 0.4 });
+  // The roar: hot rings off the whole body.
+  if (f.state === 'roar') {
+    for (let i = 0; i < 3; i++) {
+      const k = (f.t * 1.6 + i / 3) % 1;
+      e.ellipse(f.x, f.y - 66, 50 + k * 130, 56 + k * 90).stroke({ color: HOT, width: 3, alpha: 0.8 * (1 - k) });
+    }
+  }
+  // Overloaded: sparks crawl over it.
+  if (f.boss && open) {
+    for (let i = 0; i < 5; i++) {
+      const a = time * 9 + i * 1.9;
+      const x = f.x + Math.sin(a * 1.3) * 34;
+      const y = f.y - 74 + Math.cos(a) * 40;
+      e.moveTo(x, y).lineTo(x + 7, y - 5).lineTo(x + 3, y + 3).lineTo(x + 11, y - 1).stroke({ color: HOT, width: 1.8, alpha: 0.9 });
+    }
+  }
   if (open) {
     gl.circle(coreX, coreY, 40 + pulse * 12).fill({ color: 0xff9a2a, alpha: 0.5 });
     e.circle(coreX, coreY, 18 + pulse * 3).stroke({ color: HOT, width: 2.2, alpha: 0.78 });
@@ -222,8 +239,8 @@ function drawDrone(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number)
 function drawKeeper(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number): void {
   const s = f.face;
   const dead = f.dead;
-  const windS = f.state === 'windSlam' ? Math.min(1, f.t / KEEPER.windSlam) : 0;
-  const windC = f.state === 'windCharge' ? Math.min(1, f.t / KEEPER.windCharge) : 0;
+  const windS = f.state === 'windSlam' ? Math.min(1, f.t / windTime(f, KEEPER.windSlam)) : f.state === 'smash' ? Math.min(1, f.t / WARDEN.smashAfter) : 0;
+  const windC = f.state === 'windCharge' ? Math.min(1, f.t / windTime(f, KEEPER.windCharge)) : 0;
   const open = f.state === 'stuck' || f.state === 'stagger';
   const charging = f.state === 'charge';
   const slam = f.state === 'slam';
@@ -283,16 +300,7 @@ function drawKeeper(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number
   g.moveTo(sh[0], sh[1]).lineTo(elx, ely).stroke({ color: CHAR, width: 10, cap: 'round' });
   g.roundRect(elx - 13, ely - 11, 26, 22, 4).fill({ color: PLATE });
   g.roundRect(elx - 13, ely - 11, 26, 6, 3).fill({ color: BRASS, alpha: 0.6 });
-  // The scoop-shield on the front arm: up in front of the core, drooping when it is open.
-  const sp = tilt(30, hip - 46);
-  const drop = open ? 34 : dead ? 40 : 0;
-  const shx = sp[0] + 6 * s;
-  const shy = sp[1] + drop;
-  g.moveTo(shx, shy - 46).quadraticCurveTo(shx + 22 * s, shy, shx, shy + 46).lineTo(shx - 8 * s, shy + 40).quadraticCurveTo(shx + 10 * s, shy, shx - 8 * s, shy - 40).closePath()
-    .fill({ color: 0x5a5450 });
-  g.moveTo(shx + 3 * s, shy - 40).quadraticCurveTo(shx + 20 * s, shy, shx + 3 * s, shy + 40).stroke({ color: CHROME, width: 2.2, alpha: 0.6 });
-  for (let k = -2; k <= 2; k++) g.circle(shx + (8 - Math.abs(k) * 1.5) * s, shy + k * 16, 1.6).fill({ color: 0xd8c8a8 });
-  g.moveTo(shx, shy - 46).quadraticCurveTo(shx + 22 * s, shy, shx, shy + 46).stroke({ color: RUST, width: 3, alpha: 0.5 });
+  // (The shield is drawn over every version of the body by drawBossGear.)
   // The eye slit and its warning lamp.
   const eye = tilt(20, bodyTop + 14);
   if (!dead) {
@@ -318,5 +326,146 @@ function drawKeeper(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number
     g.circle(x + Math.sin(i * 2 + time) * 10, bodyTop - k * 80, 8 + k * 14).fill({ color: 0x2a2826, alpha: 0.35 * (1 - k) });
   }
   if (f.flash > 0) e.circle(core[0], core[1], 20).fill({ color: 0xffffff, alpha: f.flash * 0.6 });
-  if (f.ping > 0) g.moveTo(shx, shy - 46).quadraticCurveTo(shx + 22 * s, shy, shx, shy + 46).stroke({ color: 0xffffff, width: 3, alpha: f.ping * 0.7 });
+  if (f.ping > 0) g.circle(core[0], core[1], 24).stroke({ color: 0xffffff, width: 3, alpha: f.ping * 0.7 });
+}
+
+/** The shield's outline, hanging from its top edge: x is forward, y down. */
+const PLATE_SHAPE: [number, number][] = [[-20, 0], [12, -3], [23, 17], [27, 40], [22, 63], [9, 80], [-14, 76], [-21, 58], [-23, 38], [-21, 16]];
+
+/** The keeper's heavy shield, hung at (px, py), facing `s`, swung `a` radians out from hanging straight. */
+export function drawPlate(g: Graphics, px: number, py: number, s: number, a: number): void {
+  const at = (x: number, y: number): [number, number] => [px + s * (x * Math.cos(a) + y * Math.sin(a)), py - x * Math.sin(a) + y * Math.cos(a)];
+  const poly = PLATE_SHAPE.flatMap(([x, y]) => at(x, y));
+  g.poly(poly).fill({ color: 0x5a5450 }).stroke({ color: 0x1d1a18, width: 3.5 });
+  g.poly(poly).stroke({ color: CHROME, width: 1.4, alpha: 0.8 });
+  // A hazard band and rivets.
+  g.poly([...at(-22, 52), ...at(25, 52), ...at(23, 62), ...at(-20, 62)]).fill({ color: BRASS });
+  for (let x = -16; x < 20; x += 11) g.poly([...at(x, 52), ...at(x + 5, 52), ...at(x + 1, 62), ...at(x - 4, 62)]).fill({ color: CHAR });
+  for (const [x, y] of [[-15, 8], [8, 7], [19, 30], [-17, 32], [-13, 70], [6, 72]] as const) g.circle(...at(x, y), 2.2).fill({ color: 0xd8c8a8 });
+}
+
+/**
+ * What tells a boss's state apart, drawn over whichever body it has (3D,
+ * painted or drawn): the keeper's shield (up, locked, cracked, hanging by its
+ * hinge) or the warden's listening horns, and the amber pips for rounds left.
+ */
+export function drawBossGear(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number): void {
+  if (f.dead) return;
+  const s = f.face;
+  const open = f.state === 'stuck' || f.state === 'stagger';
+  if (f.boss === 'warden') {
+    // Two brass ear-horns that lift to a sound and swing while it searches.
+    const sweep = f.state === 'sweep' ? Math.sin(f.t * 2.6) : 0;
+    const keen = f.heard < 0.4 ? 1 : 0;
+    for (const k of [-1, 1]) {
+      const bx = f.x + 6 * s + k * 14 + sweep * 8;
+      const by = f.y - 112;
+      const tx = bx + k * (20 - keen * 8) + sweep * 14;
+      const ty = by - 20 - keen * 12;
+      g.moveTo(bx, by).lineTo(tx, ty).stroke({ color: CHAR, width: 5, cap: 'round' });
+      g.poly([tx - k * 4, ty + 9, tx + k * 15, ty - 4, tx - k * 3, ty - 12]).fill({ color: BRASS }).stroke({ color: 0x261d0e, width: 1.6 });
+      if (keen) e.circle(tx + k * 3, ty - 2, 3).fill({ color: HOT, alpha: 0.95 });
+    }
+  } else if (f.shield !== 'gone') {
+    const loose = f.shield === 'loose';
+    const px = f.x + (loose ? 14 : 2) * s;
+    const py = f.y - 106 + (open ? 10 : 0);
+    const a = open ? 1.15 : loose ? 0.22 + Math.sin(time * 3.2) * 0.12 : 0;
+    drawPlate(g, px, py, s, a);
+    const at = (x: number, y: number): [number, number] => [px + s * (x * Math.cos(a) + y * Math.sin(a)), py - x * Math.sin(a) + y * Math.cos(a)];
+    if ((f.shield === 'locked' || f.shield === 'cracked') && !open) {
+      // Locked over the core: two thick bolts across it, amber lamps at their ends.
+      for (const y of [22, 42]) {
+        g.moveTo(...at(-29, y)).lineTo(...at(32, y)).stroke({ color: 0x1d1a18, width: 9, cap: 'round' });
+        g.moveTo(...at(-27, y)).lineTo(...at(30, y)).stroke({ color: CHROME, width: 4, cap: 'round' });
+        e.circle(...at(-29, y), 3.4).fill({ color: HOT, alpha: 0.95 });
+        e.circle(...at(32, y), 3.4).fill({ color: HOT, alpha: 0.95 });
+      }
+    }
+    if (f.shield === 'cracked' || loose) {
+      const crack: [number, number][] = [[-6, 0], [4, 16], [-8, 30], [6, 44], [-2, 58], [8, 78]];
+      g.moveTo(...at(...crack[0]));
+      for (const p of crack.slice(1)) g.lineTo(...at(...p));
+      g.stroke({ color: 0x100c0a, width: 4 });
+      e.moveTo(...at(...crack[0]));
+      for (const p of crack.slice(1)) e.lineTo(...at(...p));
+      e.stroke({ color: 0xff8a2a, width: 1.3, alpha: 0.85 });
+    }
+    if (loose) {
+      // The one hinge still holding it: this is what the grapple takes.
+      const pulse = 0.5 + 0.5 * Math.sin(time * 8);
+      g.circle(px, py, 9).fill({ color: CHAR });
+      e.circle(px, py, 5.5 + pulse * 1.5).fill({ color: HOT });
+      e.circle(px, py, 11 + pulse * 4).stroke({ color: HOT, width: 2, alpha: 0.8 });
+      gl.circle(px, py, 24 + pulse * 8).fill({ color: 0xff9a2a, alpha: 0.5 });
+    }
+    if (f.ping > 0) g.poly(PLATE_SHAPE.flatMap((p) => at(...p))).stroke({ color: 0xffffff, width: 3, alpha: f.ping * 0.8 });
+  }
+  // Pips: rounds left.
+  const y = f.y - 174;
+  for (let i = 0; i < BOSS.rounds; i++) {
+    const x = f.x + (i - (BOSS.rounds - 1) / 2) * 24;
+    const d = [x, y - 11, x + 9, y, x, y + 11, x - 9, y];
+    e.poly(d).fill({ color: 0x14100a, alpha: 0.85 }).stroke({ color: 0x8a6a2a, width: 2 });
+    if (i < BOSS.rounds - f.round + 1) {
+      e.poly([x, y - 7, x + 5.5, y, x, y + 7, x - 5.5, y]).fill({ color: HOT });
+      gl.circle(x, y, 11).fill({ color: 0xffa83a, alpha: 0.3 });
+    }
+  }
+  // Where it last heard him: a soft amber ring that fades as the sound does.
+  if (f.boss === 'warden' && f.heard < 2 && (f.state === 'seek' || f.state === 'windSlam' || f.state === 'windCharge' || f.state === 'charge')) {
+    const fade = 1 - f.heard / 2;
+    const ripple = (time * 1.4) % 1;
+    e.circle(f.hearX, f.hearY - 36, 20).stroke({ color: HOT, width: 2.4, alpha: 0.75 * fade });
+    e.circle(f.hearX, f.hearY - 36, 20 + ripple * 22).stroke({ color: HOT, width: 1.6, alpha: 0.6 * fade * (1 - ripple) });
+    gl.circle(f.hearX, f.hearY - 36, 30).fill({ color: 0xffa83a, alpha: 0.25 * fade });
+  }
+}
+
+/** A chunky rusted speaker cabinet: cone, tweeter and an amber lamp on top. */
+export function drawSpeaker(c: Speaker, g: Graphics, e: Graphics, gl: Graphics, time: number): void {
+  const { x, y } = c;
+  const blare = c.state === 'blare';
+  const spent = c.state === 'spent';
+  const jolt = blare ? Math.sin(time * 50) * 1.3 : 0;
+  const w = SPEAKER.halfW;
+  const h = SPEAKER.height;
+  g.rect(x - w + 4, y - 6, 8, 6).rect(x + w - 12, y - 6, 8, 6).fill({ color: CHAR });
+  g.roundRect(x - w + jolt, y - h, w * 2, h - 5, 5).fill({ color: spent ? 0x3a2a22 : RUST }).stroke({ color: 0x15100d, width: 3 });
+  g.roundRect(x - w + 4 + jolt, y - h + 4, w * 2 - 8, h - 13, 3).stroke({ color: CHROME, width: 2, alpha: 0.75 });
+  for (const dx of [-w + 6, w - 6]) for (const dy of [-h + 7, -12]) g.circle(x + dx + jolt, y + dy, 2).fill({ color: 0xc8a888 });
+  // Tweeter and the big cone.
+  g.circle(x + jolt, y - h + 19, 8).fill({ color: CHAR }).stroke({ color: CHROME, width: 1.6 });
+  const cy = y - 32;
+  const beat = blare ? 1 + Math.sin(time * 22) * 0.12 : 1;
+  g.circle(x + jolt, cy, 17).fill({ color: 0x141211 }).stroke({ color: CHROME, width: 2.6 });
+  g.circle(x + jolt, cy, 11 * beat).stroke({ color: 0x4a4642, width: 2 });
+  g.circle(x + jolt, cy, 5.5 * beat).fill({ color: spent ? 0x2a2624 : 0x7a706a });
+  if (spent) g.moveTo(x - 12, cy - 9).lineTo(x + 2, cy + 1).lineTo(x - 3, cy + 6).lineTo(x + 12, cy + 12).stroke({ color: 0x050403, width: 3 });
+  // The lamp.
+  g.rect(x - 7 + jolt, y - h - 4, 14, 5).fill({ color: CHAR });
+  const on = blare ? (Math.sin(time * 14) > -0.3 ? 1 : 0.45) : spent ? 0 : 0.6;
+  g.roundRect(x - 5 + jolt, y - h - 12, 10, 9, 4).fill({ color: 0x4a3010 });
+  if (on > 0) {
+    e.roundRect(x - 5 + jolt, y - h - 12, 10, 9, 4).fill({ color: HOT, alpha: on });
+    gl.circle(x, y - h - 8, blare ? 30 : 12).fill({ color: 0xffa83a, alpha: blare ? 0.5 * on : 0.3 });
+  }
+  if (blare) {
+    for (let i = 0; i < 3; i++) {
+      const k = (time * 1.5 + i / 3) % 1;
+      const r = 26 + k * 54;
+      for (const side of [0, Math.PI]) {
+        e.moveTo(x + Math.cos(side - 0.7) * r, cy + Math.sin(side - 0.7) * r).arc(x, cy, r, side - 0.7, side + 0.7).stroke({ color: HOT, width: 3, alpha: 0.85 * (1 - k) });
+      }
+    }
+  }
+  if (spent) {
+    for (let i = 0; i < 3; i++) {
+      const k = (time * 0.6 + i / 3) % 1;
+      g.circle(x + Math.sin(i * 2 + time) * 5, y - h - 6 - k * 34, 4 + k * 7).fill({ color: 0x8a8884, alpha: 0.3 * (1 - k) });
+    }
+    // Filling back up: when the lamp comes on again it can be used.
+    g.rect(x - w, y - h - 20, w * 2, 3).fill({ color: CHAR });
+    e.rect(x - w, y - h - 20, w * 2 * Math.min(1, c.t / SPEAKER.recover), 3).fill({ color: BRASS, alpha: 0.8 });
+  }
 }

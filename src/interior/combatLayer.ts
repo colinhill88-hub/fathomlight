@@ -1,13 +1,13 @@
-import { Container, Sprite, type Graphics } from 'pixi.js';
+import { Container, Graphics, Sprite } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import type { Walker } from '../actors/walker';
 import { Creature3D, type CreatureModel } from '../actors/creature3d';
-import { DRONE, HITSTOP, HURT_GRACE, KEEPER, SPIDER, TICK, foesFor, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
-import { FoeField, type Foe, type FoeCue, type FoeEvent, type Hero } from '../game/foes';
-import { drawFoe, drawFoeFx } from './foeArt';
+import { BOSS, DRONE, HITSTOP, HURT_GRACE, KEEPER, SPEAKER, SPIDER, TICK, WARDEN, foesFor, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
+import { FoeField, windTime, type Foe, type FoeCue, type FoeEvent, type Hero } from '../game/foes';
+import { drawBossGear, drawFoe, drawFoeFx, drawPlate, drawSpeaker } from './foeArt';
 import { getCreatureArt } from '../art/creatureArt';
 import { getPropArt } from '../art/propArt';
-import type { Interior, InteriorCombat, InteriorEvent, InteriorInput } from './interior';
+import type { Interior, InteriorAct, InteriorCombat, InteriorEvent, InteriorInput } from './interior';
 import { destroyTree } from '../scene/destroyTree';
 
 /**
@@ -26,6 +26,10 @@ export interface CombatHooks {
   /** A safe lamp lit for the first time this visit. */
   lamp(index: number): void;
   keeperBeaten(): void;
+  /** A boss's round `n` begins: teach its one rule. `torn` is the keeper's shield already gone. */
+  round(n: number, boss: 'keeper' | 'warden', torn: boolean): void;
+  /** Round `n` has gone a long while without damage: say exactly what to do. */
+  hint(n: number, boss: 'keeper' | 'warden', torn: boolean): void;
 }
 
 interface Spark {
@@ -71,14 +75,23 @@ export class CombatLayer implements InteriorCombat {
   private foe3d = new Map<Foe, { c: Creature3D; h: number }>();
   private last3d = -1;
   private shotSprites = new Map<object, Sprite>();
+  /** The bosses' shields and horns: lit, over the machines. */
+  private gear: Graphics | null = null;
+  /** Things done from a Collect prompt, handled with the next step's events. */
+  private pending: FoeEvent[] = [];
+  /** The torn-off shield on its way to the floor, and the grapple line that took it. */
+  private plate: { x: number; y: number; vx: number; vy: number; a: number; s: number } | null = null;
+  private cable = 0;
+  private cableTo = { x: 0, y: 0 };
 
   constructor(
     private readonly interior: Interior,
-    private readonly layout: { lamps: { x: number; y: number; room: number }[]; roomStarts: number[]; spawns: FoeSpawn[]; door: { x: number; y: number } },
+    private readonly layout: { lamps: { x: number; y: number; room: number }[]; roomStarts: number[]; spawns: FoeSpawn[]; door: { x: number; y: number }; speakers?: { x: number; y: number }[] },
     private readonly section: () => SectionSave | undefined,
     private readonly hooks: CombatHooks,
   ) {
-    this.field = new FoeField({ tile: 40, solid: (x, y) => interior.solidAt(x, y), clear: (ax, ay, bx, by) => interior.lineClear(ax, ay, bx, by) }, layout.roomStarts);
+    this.field = new FoeField({ tile: 40, solid: (x, y) => interior.solidAt(x, y), clear: (ax, ay, bx, by) => interior.lineClear(ax, ay, bx, by), smash: (x, y) => interior.smash(x, y) }, layout.roomStarts);
+    this.field.speakerSpots = layout.speakers ?? [];
     this.lit = layout.lamps.map(() => false);
     this.begin();
   }
@@ -162,8 +175,8 @@ export class CombatLayer implements InteriorCombat {
     } else {
       // The Hull Keeper: winds up and slams, rears and charges, slumps when open, topples when beaten.
       len = 158;
-      const windS = f.state === 'windSlam' ? Math.min(1, f.t / KEEPER.windSlam) : 0;
-      const windC = f.state === 'windCharge' ? Math.min(1, f.t / KEEPER.windCharge) : 0;
+      const windS = f.state === 'windSlam' ? Math.min(1, f.t / windTime(f, KEEPER.windSlam)) : f.state === 'smash' ? Math.min(1, f.t / WARDEN.smashAfter) : 0;
+      const windC = f.state === 'windCharge' ? Math.min(1, f.t / windTime(f, KEEPER.windCharge)) : 0;
       if (f.dead) {
         const fall = Math.min(1, f.deadT / 1.05);
         const fallEase = fall * fall * (3 - 2 * fall);
@@ -173,10 +186,15 @@ export class CombatLayer implements InteriorCombat {
         rate = 0;
         glow = Math.max(0, 1 - f.deadT);
         alpha = f.deadT > 2.2 ? Math.max(0, 1 - (f.deadT - 2.2) / 1.2) * 0.88 : 1;
-      } else if (f.state === 'windSlam') {
+      } else if (f.state === 'windSlam' || f.state === 'smash') {
         clip = 'Slam';
         phase = windS * 0.5;
         glow = 1 + windS;
+      } else if (f.state === 'roar') {
+        clip = 'Slam';
+        phase = 0.3;
+        x += Math.sin(time * 70) * 3;
+        glow = 2.4;
       } else if (f.state === 'slam') {
         clip = 'Slam';
         phase = 0.5 + 0.5 * Math.min(1, f.t / 0.5);
@@ -190,10 +208,10 @@ export class CombatLayer implements InteriorCombat {
         clip = 'Charge';
         phase = 0.6;
         glow = 1.8;
-      } else if (f.state === 'stuck' || f.state === 'stagger') {
+      } else if (f.state === 'stuck' || f.state === 'stagger' || f.state === 'dazed') {
         rate = 0.35;
         glow = 1.6 + 0.4 * Math.sin(time * 9);
-        if (f.state === 'stagger') x += Math.sin(time * 30) * 2.2;
+        if (f.state !== 'stuck') x += Math.sin(time * 30) * 2.2;
       } else if (Math.abs(f.vx) > 5) {
         clip = 'Walk';
         rate = Math.min(2, Math.abs(f.vx) / 50);
@@ -212,6 +230,7 @@ export class CombatLayer implements InteriorCombat {
     if (this.foeLayer) {
       destroyTree(this.foeLayer);
       this.foeLayer = null;
+      this.gear = null;
     }
   }
 
@@ -225,6 +244,37 @@ export class CombatLayer implements InteriorCombat {
     this.grace = 0;
     this.braced = false;
     this.raiseT = 0;
+    this.clearBossFx();
+  }
+
+  private clearBossFx(): void {
+    this.pending = [];
+    this.plate = null;
+    this.cable = 0;
+  }
+
+  /** The fight's Collect prompt: tear the keeper's loose shield off, or switch a speaker on. */
+  act(w: Walker): InteriorAct | null {
+    const boss = this.field.boss;
+    if (!boss) return null;
+    if (!boss.boss) {
+      if (!this.interior.canGrapple || !this.field.canTear(w)) return null;
+      return {
+        key: 'tear',
+        label: 'Tear the shield off',
+        seconds: KEEPER.tearHold,
+        done: () => {
+          w.face = boss.x >= w.x ? 1 : -1;
+          w.spear = 'hand';
+          this.cable = 0.4;
+          this.cableTo = { x: boss.x + boss.face * 14, y: boss.y - 104 };
+          this.field.tear(this.pending);
+        },
+      };
+    }
+    const i = this.field.speakers.findIndex((s) => s.state === 'idle' && Math.abs(w.x - s.x) < 50 && Math.abs(w.y - s.y) < 70);
+    if (i < 0) return null;
+    return { key: 'speaker' + i, label: 'Switch on the speaker', seconds: SPEAKER.switchHold, done: () => this.field.switchOn(i, this.pending) };
   }
 
   /** After a blackout: the rooms from the safe lamp on fill again; the ones behind stay as they were. */
@@ -233,7 +283,10 @@ export class CombatLayer implements InteriorCombat {
     const reached = this.field.reached;
     const lamp = [...this.layout.lamps].filter((l) => l.room <= reached).sort((a, b) => b.room - a.room)[0];
     const room = lamp?.room ?? 0;
+    // A boss fight starts again from its first round, its crates and speakers with it.
     this.field.reset(foesFor(this.layout.spawns, this.section(), room), room);
+    this.interior.restoreCrates();
+    this.clearBossFx();
     this.sparks = [];
     this.grace = 1.5;
     return lamp ? { x: lamp.x, y: lamp.y } : this.layout.door;
@@ -289,9 +342,25 @@ export class CombatLayer implements InteriorCombat {
         this.field.shoot();
       }
     }
-    const hero: Hero = { x: w.x, y: w.y, face: w.face, onGround: w.onGround, braced: this.braced, braceAge: this.braceAge, grace: this.grace, aimTilt: this.lastTilt };
-    const fev: FoeEvent[] = [];
+    const hero: Hero = { x: w.x, y: w.y, face: w.face, onGround: w.onGround, braced: this.braced, braceAge: this.braceAge, grace: this.grace, aimTilt: this.lastTilt, vx: w.vx, grappling: this.interior.grappleOut };
+    const fev: FoeEvent[] = this.pending.splice(0);
     this.field.step(dt, hero, fev);
+    if (this.cable > 0) {
+      this.cable = Math.max(0, this.cable - dt);
+      if (this.cable === 0) w.spear = 'back';
+    }
+    const p = this.plate;
+    if (p) {
+      p.vy += 1500 * dt;
+      p.x += p.vx * dt;
+      p.a = Math.min(1.5, p.a + 4 * dt);
+      p.y += p.vy * dt;
+      if (this.interior.solidAt(p.x, p.y + 30)) {
+        p.y = Math.floor((p.y + 30) / 40) * 40 - 30;
+        p.vy = Math.abs(p.vy) > 120 ? -p.vy * 0.35 : 0;
+        p.vx *= 0.6;
+      }
+    }
     // The keeper shoved him aside as it walked into him.
     if (hero.x !== w.x && this.interior.standable(hero.x, w.y)) w.x = hero.x;
     for (const e of fev) {
@@ -315,7 +384,16 @@ export class CombatLayer implements InteriorCombat {
           }
         }
         this.hooks.hurt(e.attack, e.result);
-      } else {
+      } else if (e.type === 'shove') {
+        if (Math.abs(w.x - e.fromX) < BOSS.shoveReach) {
+          w.vx = (w.x >= e.fromX ? 1 : -1) * e.push;
+          w.vy = -240;
+          w.onGround = false;
+          this.rumble(200, 0.6, 0.5);
+        }
+      } else if (e.type === 'round') this.hooks.round(e.n, e.boss, e.shield === 'gone');
+      else if (e.type === 'hint') this.hooks.hint(e.n, e.boss, e.shield === 'gone');
+      else {
         this.cueFx(e.cue, e.x, e.y, e.kind, w);
         this.hooks.cue(e.cue, e.x, e.y, e.kind);
         if (e.cue === 'down' || e.cue === 'keeperDown') {
@@ -416,13 +494,57 @@ export class CombatLayer implements InteriorCombat {
       case 'tickLand':
         this.burst(x, y - 4, 4, 0xc8b8a0, 120);
         break;
+      case 'crate':
+        this.burst(x, y, 8, 0xc8b8a0, 200, 14, 0x7a5a38);
+        break;
+      case 'crack':
+        this.burst(x, y, 20, GOLD, 340, 6);
+        break;
+      case 'tear': {
+        const s = this.field.boss?.face ?? 1;
+        this.plate = { x, y: y - 30, vx: s * 150, vy: -260, a: 0.2, s };
+        this.burst(x, y, 24, GOLD, 380, 8);
+        this.hitStop = HITSTOP.perfect;
+        this.rumble(180, 0.5, 0.7);
+        break;
+      }
+      case 'speakerBang':
+        this.burst(x, y, 36, GOLD, 440, 10);
+        this.burst(x, y - 20, 14, 0xffffff, 300);
+        this.hitStop = HITSTOP.perfect;
+        this.rumble(200, 0.5, 0.8);
+        break;
+      case 'speakerOff':
+        this.burst(x, y, 8, GOLD, 200);
+        break;
+      case 'speakerSmash':
+        this.burst(x, y, 16, GOLD, 320, 12);
+        break;
     }
   }
 
   draw(back: Graphics, front: Graphics, em: Graphics, glow: Graphics, time: number): void {
-    void front;
-    // The keeper store's shutter (only in sections that have a Hull Keeper boss).
-    if (this.layout.spawns.some((s) => s.kind === 'keeper')) this.drawShutter(back, em, glow);
+    // The keeper store's shutter, and the frame of the bulkhead door its charge stops against.
+    const keeper = this.layout.spawns.find((s) => s.kind === 'keeper' && !s.boss);
+    if (keeper) this.drawShutter(back, em, glow);
+    if (keeper?.arena) {
+      const x = keeper.arena[0];
+      back.rect(x - 12, 160, 12, 280).fill({ color: 0x3a3634 }).stroke({ color: 0x1a1614, width: 2 });
+      for (let y = 330; y < 430; y += 28) back.poly([x - 12, y, x, y - 10, x, y + 4, x - 12, y + 14]).fill({ color: 0xa8822e, alpha: 0.85 });
+    }
+    for (const s of this.field.speakers) drawSpeaker(s, back, em, glow, time);
+    // The line that took the shield.
+    if (this.cable > 0) {
+      const w = this.interior.walker;
+      const k = Math.min(1, (0.4 - this.cable) / 0.14);
+      const x0 = w.x + w.face * 16;
+      const y0 = w.y - 62;
+      const x1 = x0 + (this.cableTo.x - x0) * k;
+      const y1 = y0 + (this.cableTo.y - y0) * k;
+      front.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0x1a1614, width: 4, cap: 'round' });
+      front.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0x9aa0a4, width: 1.6, cap: 'round' });
+      em.circle(x1, y1, 4).fill({ color: GOLD });
+    }
     // Safe lamps: dim amber, then lime once passed.
     this.layout.lamps.forEach((l, i) => {
       const lx = l.x;
@@ -490,15 +612,15 @@ export class CombatLayer implements InteriorCombat {
         } else {
           // Hull Keeper boss: topples onto its side and powers down cleanly when beaten, then clears the deck.
           const open = f.state === 'stuck' || f.state === 'stagger';
-          const windS = f.state === 'windSlam' ? Math.min(1, f.t / KEEPER.windSlam) : 0;
-          const windC = f.state === 'windCharge' ? Math.min(1, f.t / KEEPER.windCharge) : 0;
+          const windS = f.state === 'windSlam' ? Math.min(1, f.t / windTime(f, KEEPER.windSlam)) : f.state === 'smash' ? Math.min(1, f.t / WARDEN.smashAfter) : 0;
+          const windC = f.state === 'windCharge' ? Math.min(1, f.t / windTime(f, KEEPER.windCharge)) : 0;
           const fall = f.dead ? Math.min(1, f.deadT / 1.05) : 0;
           const fallEase = fall * fall * (3 - 2 * fall);
           const fadeOut = f.dead && f.deadT > 2.2 ? Math.max(0, 1 - (f.deadT - 2.2) / 1.2) : 1;
           const sink = f.dead ? fallEase * 14 : 0;
           const stomp = !f.dead && Math.abs(f.vx) > 5 ? Math.abs(Math.sin(time * 8)) * 4 : 0;
           const dieShake = f.dead && f.deadT < 0.7 ? Math.sin(time * 55) * 3.5 * (1 - f.deadT / 0.7) : 0;
-          const shake = dieShake + (windC > 0 ? Math.sin(time * 60) * 1.8 * windC : 0) + (f.state === 'stagger' ? Math.sin(time * 30) * 2.2 : 0);
+          const shake = dieShake + (windC > 0 ? Math.sin(time * 60) * 1.8 * windC : 0) + (f.state === 'stagger' || f.state === 'dazed' || f.state === 'roar' ? Math.sin(time * 30) * 2.2 : 0);
           const sc = 176 / Math.max(1, tex.width);
           spr.anchor.set(0.45, 0.96);
           spr.scale.set(sc * f.face, sc * (open ? 0.94 : 1));
@@ -512,6 +634,15 @@ export class CombatLayer implements InteriorCombat {
         drawFoe(f, back, em, glow, time);
       }
     }
+    // Over the machines: the bosses' shields and horns, and a shield lying where it fell.
+    if (this.foeLayer) {
+      this.gear ??= new Graphics();
+      this.foeLayer.addChild(this.gear);
+      this.gear.clear();
+    }
+    const over = this.gear ?? back;
+    for (const f of this.field.foes) if (f.kind === 'keeper') drawBossGear(f, over, em, glow, time);
+    if (this.plate) drawPlate(over, this.plate.x, this.plate.y, this.plate.s, this.plate.a);
     for (const [f, spr] of this.foeSprites) {
       if (!activeFoes.has(f)) {
         spr.destroy();
@@ -630,6 +761,7 @@ export class CombatLayer implements InteriorCombat {
       if (f.kind === 'keeper' && (f.state === 'stuck' || f.state === 'stagger')) out.push({ x: f.x, y: f.y - 70, radius: 260, intensity: 1.1, color: [1, 0.62, 0.22], haze: 0.06 });
       if (f.kind === 'drone' && f.state === 'aim') out.push({ x: f.x, y: f.y + 20, radius: 160, intensity: 0.8, color: [1, 0.7, 0.3], haze: 0.05 });
     }
+    for (const s of this.field.speakers) if (s.state === 'blare') out.push({ x: s.x, y: s.y - 80, radius: 220, intensity: 1, color: [1, 0.66, 0.25], haze: 0.05 });
     this.layout.lamps.forEach((l, i) => {
       if (this.lit[i]) out.push({ x: l.x, y: l.y - 110, radius: 280, intensity: 0.7, color: [0.78, 0.95, 0.4], haze: 0.04 });
     });

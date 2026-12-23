@@ -17,6 +17,8 @@ import type { FoeKind, FoeSpawn } from '../game/combat';
  *   K  a safe lamp (lit as Kestrel passes; after a blackout he wakes at the last one)
  *   t  a rust tick      d  a weld drone (hovers above this spot)      h  the hull keeper
  *   Y  the shutter to the keeper's store (it lifts once the keeper is beaten)
+ *   =  a one-way ledge; in the keeper's room a step (two tiles up) and a perch (three) a charge passes under
+ *   c  a loose crate (the keeper's charge smashes it; it is back next fight or visit)
  *   7  the chief engineer's log       $  the keeper's hoard of salvage
  * The safe lamps also mark the rooms: a machine guards the room it starts in
  * and wakes when Kestrel walks into it.
@@ -30,9 +32,9 @@ export const ENGINE_MAP: string[] = [
   '#                                                              #       #',
   '#                                                              #       #',
   '#                                                              #       #',
-  '#                                       d                      Y       #',
-  '#                        c  d      cc                          Y       #',
-  '#  S K      t  cc t 1 K  c      t  cc 2   K       3   h        Y  7  $ #',
+  '#                                       d     ===        ===   Y       #',
+  '#                        c  d      cc       ==              == Y       #',
+  '#  S K      t  cc t 1 K  c      t  cc 2   K     c 3   h   c    Y  7  $ #',
   '########################################################################',
   '########################################################################',
 ];
@@ -79,6 +81,14 @@ export function engineLayout(map: string[] = ENGINE_MAP, T = 40): { lamps: { x: 
     });
     return r;
   };
-  const spawns = found.map((f, i) => ({ id: `${f.ch}${i}`, kind: KINDS[f.ch], x: f.x, y: f.y, room: roomOf(f.x) }));
+  const spawns: FoeSpawn[] = found.map((f, i) => ({ id: `${f.ch}${i}`, kind: KINDS[f.ch], x: f.x, y: f.y, room: roomOf(f.x) }));
+  // The keeper's walls: the bulkhead frame at its room's door (the divider overhead) and its store's shutter.
+  for (const s of spawns) {
+    if (s.kind !== 'keeper') continue;
+    const tx = Math.floor(s.x / T);
+    const left = map[1].lastIndexOf('#', tx);
+    const right = map[Math.round(s.y / T) - 1].indexOf('Y', tx);
+    if (left >= 0 && right >= 0) s.arena = [left * T, right * T];
+  }
   return { lamps, roomStarts, spawns, door };
 }

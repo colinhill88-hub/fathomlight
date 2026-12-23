@@ -189,6 +189,8 @@ export interface InteriorCombat {
   draw(back: Graphics, front: Graphics, emissive: Graphics, glow: Graphics, time: number): void;
   lights(): Light[];
   detach?(): void;
+  /** Something to hold Collect at in the fight; while there is one it beats every other prompt. */
+  act?(walker: Walker): InteriorAct | null;
 }
 const CORVINA_LABELS: Record<string, string> = {
   '1': 'Take the sonar test logs',
@@ -429,7 +431,47 @@ export class Interior {
 
   private ch(tx: number, ty: number): string {
     if (ty < 0 || ty >= this.H || tx < 0 || tx >= this.W) return '#';
-    return this.map[ty][tx];
+    const c = this.map[ty][tx];
+    return c === 'c' && this.broken.has(ty * this.W + tx) ? ' ' : c;
+  }
+
+  /** Loose crates a boss has smashed (by tile), and each crate's drawing. */
+  private broken = new Set<number>();
+  private crates = new Map<number, Container | Graphics>();
+
+  /** Break the crate at this point, if there is one: its middle, or null. */
+  smash(x: number, y: number): { x: number; y: number } | null {
+    const tx = Math.floor(x / T);
+    const ty = Math.floor(y / T);
+    if (this.ch(tx, ty) !== 'c') return null;
+    const key = ty * this.W + tx;
+    this.broken.add(key);
+    const art = this.crates.get(key);
+    if (art) art.visible = false;
+    this.shadows();
+    return { x: tx * T + T / 2, y: ty * T + T / 2 };
+  }
+
+  /** The fight starts again: the crates are back. */
+  restoreCrates(): void {
+    if (!this.broken.size) return;
+    this.broken.clear();
+    for (const art of this.crates.values()) art.visible = true;
+    this.shadows();
+  }
+
+  /** What casts shadows: the walls and whatever crates still stand. */
+  private shadows(): void {
+    // A painted room's frame is drawn over its wall tiles, so those cast no shadows (they'd speckle it).
+    const hidden = this.hooks?.tileHidden;
+    this.lighting?.setOccupancy(hidden || this.broken.size
+      ? this.map.map((row, ty) => [...row].map((c, tx) => (hidden?.call(this.hooks, tx, ty) || this.broken.has(ty * this.W + tx) ? ' ' : c)).join(''))
+      : this.map, T);
+  }
+
+  /** The grapple is out (the array warden hears it). */
+  get grappleOut(): boolean {
+    return !!this.grapple;
   }
   /** Solid for everything (steel, crates, a shut powered door). */
   private solidTile(tx: number, ty: number): boolean {
@@ -534,11 +576,9 @@ export class Interior {
       }
     const nb = this.spots.filter((s) => s.ch === 'B').length;
     while (this.state.breakers.length < nb) this.state.breakers.push(false);
+    this.broken.clear();
     this.buildStatic();
-    // A painted room's frame is drawn over its wall tiles, so those cast no shadows (they'd speckle it).
-    this.lighting.setOccupancy(hooks?.tileHidden
-      ? map.map((row, ty) => [...row].map((c, tx) => (hooks.tileHidden!(tx, ty) ? ' ' : c)).join(''))
-      : map, T);
+    this.shadows();
     const s = hooks ? hooks.spawn : this.spots.find((p) => p.ch === 'S')!;
     const w = this.walker;
     w.x = s.x;
@@ -693,6 +733,7 @@ export class Interior {
     }
     this.lamps = [];
     this.emergency = [];
+    this.crates.clear();
     let seed = WORLD_SEED ^ 0x77aa;
     const rand = mulberry32(seed++);
     const R = (a: number, b: number) => a + rand() * (b - a);
@@ -753,7 +794,8 @@ export class Interior {
           g.rect(x, y, T + 0.5, T + 0.5).fill({ color: metal });
           if (wreckBulkhead) g.rect(x, y, T + 0.5, T + 0.5).fill(materialFill(wreckBulkhead, 0x7c6858, 0.65, 220, 165));
           else if (steel) g.rect(x, y, T + 0.5, T + 0.5).fill(materialFill(steel, metal, 0.67, 860, 520));
-          if (!this.solidTileStatic(tx, ty - 1)) {
+          // (Under a crate too: a boss may smash it away.)
+          if (!this.solidTileStatic(tx, ty - 1) || this.ch(tx, ty - 1) === 'c') {
             if (deckGrate) {
               g.rect(x, y, T + 0.5, 13).fill(materialFill(deckGrate, 0x7c6e60, 1, deckRepeat(deckGrate, 15), 15, 0, y));
               g.rect(x, y + 12, T + 0.5, 2).fill({ color: 0x161a1c, alpha: 0.85 });
@@ -775,10 +817,14 @@ export class Interior {
             spr.position.set(x + T / 2, y + T);
             spr.tint = 0xbaa892;
             g.addChild(spr);
+            this.crates.set(ty * this.W + tx, spr);
           } else {
-            g.roundRect(x + 2, y + 2, T - 4, T - 4, 3).fill({ color: 0x5a4a38 });
-            g.rect(x + 2, y + T / 2 - 2, T - 4, 4).fill({ color: 0x3a3028 });
-            g.moveTo(x + 4, y + 4).lineTo(x + T - 4, y + T - 4).stroke({ color: 0x3a3028, width: 2 });
+            const box = new Graphics();
+            box.roundRect(x + 2, y + 2, T - 4, T - 4, 3).fill({ color: 0x5a4a38 });
+            box.rect(x + 2, y + T / 2 - 2, T - 4, 4).fill({ color: 0x3a3028 });
+            box.moveTo(x + 4, y + 4).lineTo(x + T - 4, y + T - 4).stroke({ color: 0x3a3028, width: 2 });
+            g.addChild(box);
+            this.crates.set(ty * this.W + tx, box);
           }
         } else if (c === '=') {
           if (deckGrate) {
@@ -1516,6 +1562,8 @@ export class Interior {
           },
         };
     }
+    // A fight's own prompt (a speaker, a loose shield) wins while its boss is awake.
+    act = this.opts.combat?.act?.(w) ?? act;
     if (!act && this.grappleTarget >= 0 && !this.grapple) {
       const to = this.grappleTarget;
       act = {
