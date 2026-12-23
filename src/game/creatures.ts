@@ -20,9 +20,9 @@ import { CARE_MAX, ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildFo
  *    pump joined to the tank keeps it clean, and Clean tank scrubs it by hand.
  *
  * A creature whose needs stay met grows up, glows brighter and then makes a
- * material for the base now and then. If a need stays very low it gets sick
- * (visibly pale and slow), and if that lasts it goes to rest in the
- * reserve, idle but whole (restNeglected). Before Dec 22, 2026 it went dormant.
+ * material for the base now and then. If a need falls very low it gets sleepy
+ * (dim and slow) and does none of that until the need is met. Neglect costs
+ * only production: there is no countdown and no lasting harm (Colin, Dec 22, 2026).
  *
  * Everything runs on play time, like regrowing materials, so closing the app
  * never lets anything starve.
@@ -369,6 +369,8 @@ export const FEED_COST: MaterialId = 'fibre';
 // Rates, per second of play. Single numbers, easy to tune after Colin plays.
 /** Full to empty in about 21 minutes (Colin, after Session B: smaller creatures eat less; was 15). */
 export const HUNGER_RATE = 1 / 1300;
+/** Hunger stops here: a sleeper is no worse off for waiting, and one meal always sets it working again. */
+export const HUNGER_FLOOR = 0.2;
 /** How much one feed adds. */
 export const FEED_AMOUNT = 0.6;
 /**
@@ -383,10 +385,8 @@ export const FILTER_RATE = 1 / 80;
 export const CLEAN_AMOUNT = 0.4;
 /** One juvenile with its own plant can weather a full outing between care visits. */
 const SHELTER_USE = 0.6;
-/** Below this, a need makes the creature sick. */
-export const SICK_BELOW = 0.25;
-/** Sick this long without help and it goes to rest in the reserve (6 minutes; before Dec 22, 2026 it went dormant). */
-export const SICK_SECONDS = 360;
+/** Below this, a need makes the creature sleepy. */
+export const SLEEPY_BELOW = 0.25;
 /** Needs at or above this let it grow and make materials. */
 export const HAPPY_AT = 0.6;
 /**
@@ -450,7 +450,13 @@ function finishPiece(save: SaveData, c: CreatureData, share: number): boolean {
 
 /** Is this creature happy enough to grow and make things? */
 export function isHappy(save: SaveData, c: CreatureData): boolean {
-  return c.stage !== 'egg' && c.sickness === 0 && needsMet(save, c);
+  return c.stage !== 'egg' && needsMet(save, c);
+}
+
+/** Waiting on a need. Young in the Creature room (tank -1) only have food; the reserve (-2) needs no care. */
+export function isSleepy(save: SaveData, c: CreatureData): boolean {
+  if (c.stage === 'egg' || c.tank === -2) return false;
+  return (c.tank === -1 ? c.fed : worstNeed(save, c).value) < SLEEPY_BELOW;
 }
 
 /** Tanks with at least two grown, happy creatures. */
@@ -676,7 +682,7 @@ export function comfortTarget(save: SaveData, layout: BaseLayout, c: CreatureDat
   if (c.species !== 'shrimp' && mates.some((m) => m.species === 'shrimp')) notes.push({ text: 'Kept clean by the lantern shrimp (more output)', good: true });
   const bad = c.easy ? [] : mates.filter((m) => sp.dislikes.includes(m.species));
   if (bad.length) {
-    // Enough to stop it growing or making anything, never enough by itself to make it sick.
+    // Enough to stop it growing or making anything, never enough by itself to make it sleepy.
     t -= 0.2;
     const other = SPECIES[bad[0].species].name.toLowerCase();
     notes.push({ text: (CLASH_TEXT[c.species] ?? ((o: string) => `Bothered by the ${o}`))(other), good: false });
@@ -712,7 +718,7 @@ export function statusLine(save: SaveData, c: CreatureData): string {
   const glowWord =
     c.species === 'glowfin' ? 'Lantern' : c.species === 'puffcap' ? 'Spots are' : c.species === 'crab' ? 'Eyes are' : c.species === 'shrimp' ? 'Lights are' : 'Dapples are';
   const what = { fed: 'Hungry', comfort: 'Unsettled', water: 'Water is dirty' }[w.which];
-  if (c.sickness > 0.02) return `Sick: ${what.toLowerCase()}. ${glowWord === 'Lantern' ? 'Lantern is' : glowWord} fading. Fix it soon.`;
+  if (isSleepy(save, c)) return `Sleepy: ${what.toLowerCase()}. ${glowWord === 'Lantern' ? 'Lantern is' : glowWord} dim.`;
   if (w.value < 0.45) return `${what}. ${glowWord === 'Lantern' ? 'Lantern is' : glowWord} dimming.`;
   if (c.stage === 'young')
     return needsMet(save, c)
@@ -731,15 +737,14 @@ export function statusLine(save: SaveData, c: CreatureData): string {
 export function vigour(save: SaveData, c: CreatureData): number {
   if (c.stage === 'egg') return 0.6;
   const w = worstNeed(save, c).value;
-  return Math.max(0.15, Math.min(1, 0.35 + w * 0.65 - c.sickness * 0.5)) * (c.stage === 'grown' ? 1 : 0.8);
+  return Math.max(0.15, Math.min(1, 0.35 + w * 0.65 - (isSleepy(save, c) ? 0.25 : 0))) * (c.stage === 'grown' ? 1 : 0.8);
 }
 
 export type CareEvent =
   | { type: 'hatched'; c: CreatureData }
   | { type: 'grown'; c: CreatureData }
-  | { type: 'sick'; c: CreatureData; why: string }
-  | { type: 'better'; c: CreatureData }
-  | { type: 'rested'; c: CreatureData }
+  /** It has just dozed off (only on the tick it happens). */
+  | { type: 'sleepy'; c: CreatureData; why: 'fed' | 'comfort' | 'water' }
   | { type: 'made'; c: CreatureData; kind: MaterialId; shipped: boolean; fine: boolean }
   | { type: 'laid'; c: CreatureData; parents: [CreatureData, CreatureData] }
   /** P28b: an egg is due but the tank is full (once, when it falls due). */
@@ -763,6 +768,8 @@ function mashWanted(fed: number): number {
  */
 export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: (tankId: number, material: MaterialId) => boolean): CareEvent[] {
   const ev: CareEvent[] = [];
+  // Noted before anything changes, so dozing off is told once.
+  const wasSleepy = new Set([...save.creatures, ...save.nursery].filter((c) => isSleepy(save, c)).map((c) => c.id));
   const filters = tankFilters(layout);
   const thriving = thrivingTanks(save, layout);
   const live = new Set(layout.pieces.filter((p) => isTankKind(p.kind)).map((p) => p.id));
@@ -806,7 +813,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
   }
   for (const k of Object.keys(save.tankData)) if (!live.has(Number(k))) delete save.tankData[k];
 
-  for (const c of [...save.creatures]) {
+  for (const c of save.creatures) {
     if (c.stage === 'egg') {
       c.growth += dt / HATCH_SECONDS;
       if (c.growth >= 1) {
@@ -817,7 +824,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
       }
       continue;
     }
-    c.fed = Math.max(0, c.fed - HUNGER_RATE * (sheltered.has(c.id) ? SHELTER_USE : 1) * whorlCareMult(save, c.tank) * dt);
+    c.fed = Math.max(HUNGER_FLOOR, c.fed - HUNGER_RATE * (sheltered.has(c.id) ? SHELTER_USE : 1) * whorlCareMult(save, c.tank) * dt);
     // Milestone 5: creatures eat from the tank's feed trough (filled by an
     // auto feeder through a feed pipe) whenever they get peckish.
     const trough = tankDataFor(save, c.tank);
@@ -829,20 +836,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
     const inTank = byTank.get(c.tank) ?? [];
     const { target } = comfortTarget(save, layout, c, inTank);
     c.comfort += (target - c.comfort) * Math.min(1, dt / 40);
-    const w = worstNeed(save, c);
-    if (w.value < SICK_BELOW) {
-      const was = c.sickness;
-      c.sickness = Math.min(1, c.sickness + dt / SICK_SECONDS);
-      if (was === 0) ev.push({ type: 'sick', c, why: { fed: 'hungry', comfort: 'unsettled', water: 'dirty water' }[w.which] });
-      if (c.sickness >= 1 && restNeglected(save, layout, c)) {
-        ev.push({ type: 'rested', c });
-        continue;
-      }
-    } else if (c.sickness > 0) {
-      c.sickness = Math.max(0, c.sickness - dt / 90);
-      if (c.sickness === 0) ev.push({ type: 'better', c });
-    }
-    const happy = needsMet(save, c) && c.sickness === 0;
+    const happy = needsMet(save, c);
     if (c.stage === 'young' && happy) {
       c.growth += dt / growSeconds(c);
       if (c.growth >= 1) {
@@ -870,6 +864,8 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
     }
   }
   tickBreeding(save, layout, dt, ev);
+  for (const c of [...save.creatures, ...save.nursery])
+    if (!wasSleepy.has(c.id) && isSleepy(save, c)) ev.push({ type: 'sleepy', c, why: c.tank < 0 ? 'fed' : worstNeed(save, c).which });
   return ev;
 }
 
@@ -1049,22 +1045,16 @@ export function warmEggInTank(save: SaveData, eggId: number): { hatched: boolean
 function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEvent[]): void {
   const hatch = hatcheries(layout);
   // Eggs in a powered Hatchery hatch. After milestone 12 (Colin) the young get hungry while they
-  // wait: they eat from the Hatcheries' trough (a feed pipe fills it), and starve like any creature.
+  // wait: they eat from the Hatcheries' trough (a feed pipe fills it), and get sleepy like any creature.
   const hatchRate = hatch.length ? Math.max(...hatch.map((h) => layout.powerRate(h.id))) : 0;
-  for (const c of [...save.nursery]) {
+  for (const c of save.nursery) {
     if (c.stage !== 'young') continue;
-    c.fed = Math.max(0, c.fed - HUNGER_RATE * dt);
+    c.fed = Math.max(HUNGER_FLOOR, c.fed - HUNGER_RATE * dt);
     if (c.fed < EAT_BELOW && (save.nurseryMash ?? 0) > 0) {
       const eat = Math.min(save.nurseryMash ?? 0, (EAT_BELOW + 0.03 - c.fed) / MASH_FED);
       save.nurseryMash = (save.nurseryMash ?? 0) - eat;
       c.fed = Math.min(1, c.fed + eat * MASH_FED);
     }
-    if (c.fed < SICK_BELOW) {
-      const was = c.sickness;
-      c.sickness = Math.min(1, c.sickness + dt / SICK_SECONDS);
-      if (was === 0) ev.push({ type: 'sick', c, why: 'hungry' });
-      if (c.sickness >= 1 && restNeglected(save, layout, c)) ev.push({ type: 'rested', c });
-    } else if (c.sickness > 0) c.sickness = Math.max(0, c.sickness - dt / 90);
   }
   if (hatch.length)
     for (const c of save.nursery) {
@@ -1132,7 +1122,6 @@ function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEv
         growth: 0,
         fed: 0.85,
         comfort: 0.75,
-        sickness: 0,
         make: 0,
         // Phase 21 + Research Exchange: good care & Rich Kelp Tonic raise rare odds.
         traits: eggTraits,
@@ -1161,7 +1150,7 @@ export function payCost(save: SaveData, cost: Partial<Record<MaterialId, number>
 /** A new creature for a tank, from what was in the jar. */
 export function newCreature(save: SaveData, species: SpeciesId, stage: 'egg' | 'young', tank: number, traits?: Traits): CreatureData {
   // Milestone 9: wild ones get wild traits; young from the Hatchery bring theirs.
-  const c: CreatureData = { id: save.nextCreatureId++, species, tank, stage, growth: 0, fed: 0.75, comfort: 0.5, sickness: 0, make: 0, traits: traits ?? { ...wildTraits(), ...wildForms() } };
+  const c: CreatureData = { id: save.nextCreatureId++, species, tank, stage, growth: 0, fed: 0.75, comfort: 0.5, make: 0, traits: traits ?? { ...wildTraits(), ...wildForms() } };
   save.creatures.push(c);
   return c;
 }
@@ -1247,7 +1236,7 @@ export interface Contentment {
  * How content a creature is, 0..1 (Phase 21). Most of it is its three needs (fed, comfort,
  * clean water); the rest is attention: decorations in its tank to explore, and knowing Kestrel
  * from hand-feeding. A well-kept creature with both reaches 1; one that only just meets its
- * needs sits near 0.5. Sickness pulls it down. Eggs are always settled.
+ * needs sits near 0.5. A sleepy one reads lower. Eggs are always settled.
  */
 export function contentment(save: SaveData, c: CreatureData): Contentment {
   if (c.stage === 'egg') return { value: 0.7, label: 'Settled', notes: [] };
@@ -1256,7 +1245,7 @@ export function contentment(save: SaveData, c: CreatureData): Contentment {
   const td = c.tank >= 0 ? save.tankData[String(c.tank)] : undefined;
   const decor = td ? Math.min(2, Math.max(td.decor?.length ?? 0, td.sanctuaryDecor?.length ?? 0)) : 0;
   const bond = Math.min(1, c.bond ?? 0);
-  const value = Math.max(0, Math.min(1, needs * 0.8 + 0.05 * decor + 0.1 * bond - c.sickness * 0.5));
+  const value = Math.max(0, Math.min(1, needs * 0.8 + 0.05 * decor + 0.1 * bond - (isSleepy(save, c) ? 0.3 : 0)));
   const notes: ComfortNote[] = [
     { text: needs >= 0.9 ? 'Every need well met' : `Needs ${Math.round(needs * 100)}% met`, good: needs >= 0.9 },
     { text: decor ? `${decor === 2 ? 'Decorations' : 'A decoration'} to explore` : 'Nothing to explore: a decoration would help', good: decor > 0 },
@@ -1329,7 +1318,7 @@ export function treatRecipients(save: SaveData, tankId: number, eaters: Creature
   let slots = TRAY_CAP - (td ? trayCount(td) : 0);
   let seconds = save.playSeconds + TONIC_LIMIT - Math.max(save.playSeconds, td?.tonicUntil ?? 0);
   return eaters.filter(c => {
-    if (c.stage === 'egg' || treatWait(save, c) > 0) return false;
+    if (c.stage === 'egg' || treatWait(save, c) > 0 || (kind !== 'shimmer' && isSleepy(save, c))) return false;
     if (kind === 'growth') return c.stage === 'young' && c.growth < PELLET_LIMIT;
     if (kind === 'shimmer') {
       if (seconds <= 0) return false;
@@ -1379,12 +1368,14 @@ export function dropFood(save: SaveData, tankId: number, kind: FoodKind): FoodDr
   if (!ready.length) {
     const fits = eaters.filter((c) => (kind === 'growth' ? c.stage === 'young' : kind === 'mineral' ? c.stage === 'grown' : true));
     if (!fits.length) return refuse(kind === 'growth' ? 'Growth pellets only help young creatures' : 'Mineral grit only helps grown creatures', 'Choose kelp flakes, or another treat.');
-    if (fits.some(c => !treatWait(save, c))) {
+    const awake = kind === 'shimmer' ? fits : fits.filter((c) => !isSleepy(save, c));
+    if (!awake.length) return refuse(`${FOOD_LABEL[kind]} cannot help a sleepy creature`, 'Wake it first with kelp flakes, clean water or its plant.');
+    if (awake.some(c => !treatWait(save, c))) {
       if (kind === 'growth') return refuse('Growth pellets stop at 99%', 'Keep the young fed and comfortable in clean water to finish growing.');
       if (kind === 'mineral') return refuse('The material tray is full', 'Collect the materials or clear space with a belt.');
       return refuse('The tank already has three minutes of tonic', 'Wait for some tonic to wear off.');
     }
-    const next = Math.min(...fits.map((c) => treatWait(save, c)));
+    const next = Math.min(...awake.map((c) => treatWait(save, c)));
     return refuse(`${FOOD_LABEL[kind]} will not work yet: each creature rests ${TREAT_COOLDOWN} s between treats`, `Ready again in ${next} s. Hold near one meanwhile: a gentle touch builds trust.`);
   }
   if (!afford || !payCost(save, FOOD_COST)) return refuse(`${FOOD_LABEL[kind]} take 1 kelp fibre and you have none`, fibreRecovery(save));
@@ -1432,7 +1423,6 @@ export function careExplain(save: SaveData, layout: BaseLayout, c: CreatureData)
     const bad = comfortTarget(save, layout, c).notes.find((n) => !n.good);
     return { text: `${stalled}: unsettled (${Math.round(c.comfort * 100)}% comfort, needs ${Math.round(COMFORT_HAPPY * 100)}%)`, fix: bad ? `${bad.text}.` : 'Give it time to settle in.' };
   }
-  if (c.sickness > 0) return { text: `${stalled}: recovering from sickness`, fix: 'Keep it fed and the water clean while it recovers.' };
   return null;
 }
 // ---- Tank refinement (Colin, Nov 29, 2026): play, special treats and scrubbed glass ----
@@ -1520,20 +1510,6 @@ export const RESERVE_CAP = 30;
 export function reserveOpen(layout: BaseLayout): boolean {
   return tanks(layout).length > 0;
 }
-/**
- * Neglect costs work, never the animal (Colin, Dec 22, 2026): one left sick too long goes to rest in the
- * reserve by itself, keeping its name, looks, growth and trust. It makes nothing until it is moved back.
- * With no room there it stays in its tank, sick and idle, until it is tended. False then.
- */
-function restNeglected(save: SaveData, layout: BaseLayout, c: CreatureData): boolean {
-  if (!reserveOpen(layout) || (save.reserve ?? []).length >= RESERVE_CAP) return false;
-  save.creatures = save.creatures.filter((x) => x.id !== c.id);
-  save.nursery = save.nursery.filter((x) => x.id !== c.id);
-  c.tank = -2;
-  c.sickness = 0;
-  (save.reserve ??= []).push(c);
-  return true;
-}
 /** Every creature you keep, wherever it is (tanks, reserve, Hatchery, rare eggs waiting, the jar). */
 export function allKept(save: SaveData): CreatureData[] {
   const jar = [save.jar?.keep, save.jar2?.keep].filter((c): c is CreatureData => !!c);
@@ -1563,7 +1539,7 @@ export function moveCreature(save: SaveData, layout: BaseLayout, id: number, to:
   if (inRes) {
     save.reserve = (save.reserve ?? []).filter((x) => x.id !== id);
     save.creatures.push(c);
-    // A rested creature settles in again, but isn't hungry or sick from the reserve.
+    // A rested creature settles in again, but isn't hungry from the reserve.
     c.fed = Math.max(c.fed, 0.75);
   }
   c.tank = to;

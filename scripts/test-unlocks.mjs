@@ -194,10 +194,10 @@ export async function runUnlockChecks(server) {
     assert.doesNotMatch(say(true), /more trust/);
     trust.earnTrustGear(s);
     assert.match(say(), /Hull plating|Storage/, 'Then what the Workshop needs');
-    c.sickness = 0.3;
     c.fed = 0.1;
-    assert.match(say(), /^Look after .*Go inside.*hunger.*kelp flakes/, 'A sick resident comes before the errand');
-    c.sickness = 0;
+    assert.match(say(true), /^Wake .*hunger.*kelp flakes/, 'Indoors, a sleepy resident comes before the errand');
+    assert.doesNotMatch(say(), /Wake|sleepy/, 'Out on a dive it waits');
+    c.fed = 0.9;
     s.gear.push('cutter');
     assert.equal(say(), null, 'Workshop gear means an older save, long past this');
     s.gear.push('light');
@@ -329,14 +329,17 @@ export async function runUnlockChecks(server) {
     assert.equal(at().dir, 1);
     assert.match(at({ full: false }).text, /^Meet the Choir · \d+ m east$/);
     assert.equal(at({ inside: true }).dir, 0);
-    // A sick resident comes first, and Europa keeps its own story.
+    // Indoors a sleepy resident comes first, and Europa keeps its own story.
     const c = care.newCreature(s, 'puffcap', 'grown', 1);
-    Object.assign(c, { fed: 0.1, sickness: 0.3 });
+    Object.assign(c, { fed: 0.1 });
     if (!s.creatures.includes(c)) s.creatures.push(c);
-    assert.match(at().title, /^Look after /);
+    assert.match(at({ inside: true }).title, /^Wake /);
+    const { careCue } = await load('/src/game/nextstep.ts');
+    assert.equal(careCue(s, false), null, 'Outside it never takes over the story');
+    assert.match(at().title, /^Meet the Choir/);
     Object.assign(c, { fed: 0.9, comfort: 0.9 });
     s.tankData = { ...s.tankData, [c.tank]: { water: 1, plant: null } };
-    assert.match(at().title, /^Meet the Choir/, 'Fed again, it gets better without asking');
+    assert.match(at({ inside: true }).title, /^Meet the Choir/, 'Fed, it wakes at once');
     s.creatures = [];
     // Past the stone door the line never points back at the door.
     assert.deepEqual([at({ sanctum: true }).dir, at({ sanctum: true, full: false }).title], [0, 'Meet the Choir']);

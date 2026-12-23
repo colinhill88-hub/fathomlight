@@ -17,6 +17,7 @@ import { getPropArt } from '../art/propArt';
 import type { BaseLayout } from '../game/base';
 import {
   isHappy,
+  isSleepy,
   breedPairInTank,
   chosenPair,
   comfortTarget,
@@ -390,7 +391,7 @@ export class SanctuaryView {
     let best = -Infinity;
     for (const s of this.swimmers) {
       const c = s.data;
-      if (c.stage === 'egg' || (c.bond ?? 0) < KNOWS_KESTREL || c.sickness > 0 || c.fed < NEED_SHOWS_BELOW) continue;
+      if (c.stage === 'egg' || (c.bond ?? 0) < KNOWS_KESTREL || isSleepy(this.save, c) || c.fed < NEED_SHOWS_BELOW) continue;
       const score = (c.bond ?? 0) - Math.abs(s.x - this.camX) / this.cssW;
       if (score > best) { friend = s; best = score; }
     }
@@ -960,7 +961,7 @@ export class SanctuaryView {
       ? this.washVisit : undefined;
     const watcher = !this.welcome && this.pointer.active && this.tool === 'play' && this.time < this.hoverUntil
       ? this.nearestSwimmer(this.pointer.x, this.pointer.y, 260, sw => sw.data.stage !== 'egg'
-          && sw.data.sickness <= 0 && sw.data.fed >= NEED_SHOWS_BELOW && (tdNow?.water ?? 1) >= NEED_SHOWS_BELOW)
+          && !(this.save && isSleepy(this.save, sw.data)) && sw.data.fed >= NEED_SHOWS_BELOW && (tdNow?.water ?? 1) >= NEED_SHOWS_BELOW)
       : null;
     const activeNonEggs = this.nonEggs;
     // The cove only fits a few at once. Others visit, then wait their turn in their home waters.
@@ -974,7 +975,7 @@ export class SanctuaryView {
         const ey = this.floorY(s.x) - 10;
         const wob = s.data.growth > 0.65 ? Math.sin(this.time * 12 + s.phase) * (2.5 * s.data.growth) : 0;
         s.y = ey;
-        s.critter.update(dt, this.time, s.x + wob, s.y, 0, 0, { vigour: 1, sick: 0 });
+        s.critter.update(dt, this.time, s.x + wob, s.y, 0, 0, { vigour: 1 });
         continue;
       }
       // If currently performing a courtship spiral dance, orbit smoothly around the meeting center!
@@ -988,9 +989,10 @@ export class SanctuaryView {
         s.vy = (ty - s.y) * 6;
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        s.critter.update(dt, this.time, s.x, s.y, s.vx, s.vy, { vigour: 1, sick: 0, notice: 1, curious: 1, feeding: 0 });
+        s.critter.update(dt, this.time, s.x, s.y, s.vx, s.vy, { vigour: 1, notice: 1, curious: 1, feeding: 0 });
         continue;
       }
+      const drowsy = !!this.save && isSleepy(this.save, s.data);
       const spDef = SPECIES[s.data.species];
       const hasPrefPlant = !!tdNow && tankHasPlant(tdNow, spDef.plant);
       s.retarget -= dt;
@@ -1086,7 +1088,7 @@ export class SanctuaryView {
             this.hooks.onSound('bubble');
           }
         }
-      } else if (this.welcome?.id === s.data.id && s.data.sickness <= 0 && s.data.fed >= NEED_SHOWS_BELOW) {
+      } else if (this.welcome?.id === s.data.id && !drowsy && s.data.fed >= NEED_SHOWS_BELOW) {
         const hello = this.welcome;
         playerNear = true;
         s.behavior = 'curious';
@@ -1265,7 +1267,7 @@ export class SanctuaryView {
       const nearGlass = touchHere || (playerNear && this.welcome?.id === s.data.id);
       const maxSp = targetFood ? 140 : touchHere ? (zone.floor ? 82 : 145) : resting ? 20 : needy ? 30 : s.data.species === 'puffcap' ? 34 : zone.floor ? 42 : 66;
       const sp = Math.hypot(s.vx, s.vy);
-      const limit = nearGlass ? Math.min(maxSp, 5 + (zone.floor ? Math.abs(dx) : dist) * 1.7) : maxSp;
+      const limit = (nearGlass ? Math.min(maxSp, 5 + (zone.floor ? Math.abs(dx) : dist) * 1.7) : maxSp) * (drowsy ? 0.4 : 1);
       if (sp > limit) {
         s.vx *= limit / sp;
         s.vy *= limit / sp;
@@ -1304,11 +1306,11 @@ export class SanctuaryView {
       }
 
       const comfortVigour = Math.max(0.35, Math.min(1, s.data.fed * 0.55 + s.data.comfort * 0.45));
-      // P10: dirty water and sickness dim it too (creatures.vigour), not only hunger and comfort.
+      // P10: dirty water and sleepiness dim it too (creatures.vigour), not only hunger and comfort.
       const glow = this.save ? Math.min(comfortVigour, vigour(this.save, s.data) / (s.data.stage === 'grown' ? 1 : 0.8)) : comfortVigour;
       s.critter.update(dt, this.time, s.x, s.y, s.vx, s.vy, {
-        vigour: Math.max(0.3, glow) + s.hum * 0.4,
-        sick: s.data.sickness > 0 ? 0.6 : 0,
+        vigour: Math.max(drowsy ? 0.2 : 0.3, glow) + s.hum * 0.4,
+        sleepy: drowsy ? 0.6 : 0,
         notice: s.notice,
         curious,
         feeding: s.feeding,
@@ -2029,7 +2031,7 @@ export class SanctuaryView {
             }
             const friend = this.nearestSwimmer(ex, ey, this.reach(185), sw =>
               sw.data.stage !== 'egg' && !this.homeZone(sw.data.species).floor &&
-              sw.data.sickness <= 0 && sw.data.fed >= NEED_SHOWS_BELOW && td.water >= NEED_SHOWS_BELOW);
+              !(this.save && isSleepy(this.save, sw.data)) && sw.data.fed >= NEED_SHOWS_BELOW && td.water >= NEED_SHOWS_BELOW);
             if (friend) this.washVisit = { x: ex, y: ey, until: this.time + 1.7, id: friend.data.id };
           }
           this.updateScrubMeter();

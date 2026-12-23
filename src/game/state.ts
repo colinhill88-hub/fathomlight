@@ -202,8 +202,8 @@ export interface CreatureData {
   growth: number;
   fed: number;
   comfort: number;
-  /** 0 = healthy. Rises while a need stays very low; at 1 it goes to rest in the reserve. */
-  sickness: number;
+  /** Only in saves from before creatures got sleepy instead of sick. Nothing reads it. */
+  sickness?: number;
   /** 0..1 towards the next material it makes, once grown and happy. */
   make: number;
   /** Milestone 9: colour, glow pattern and radiance (src/game/traits.ts). Missing on old saves: fixed by its id. */

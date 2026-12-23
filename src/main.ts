@@ -1110,6 +1110,8 @@ async function boot(): Promise<void> {
     openBook: (c) => fieldKit.showBook(c.species),
   });
   let bookClock = 0;
+  // When the last sleepy line showed, in play seconds. Not saved: one more after a reload is fine.
+  let sleepyToldAt = -Infinity;
   // Phase 20: the collection book starts from what is already kept (silently, for older saves).
   book(save);
   // Phase 20: names suggested at hatching are better mixed now; creatures already kept keep theirs.
@@ -3533,7 +3535,21 @@ async function boot(): Promise<void> {
       }
     }
     // ---- Creature care: needs run on play time ----
-    const rested = careEvents.filter((ev) => ev.type === 'rested');
+    // One quiet line for everyone who dozed off this tick, and not again for ten minutes of play.
+    const dozed = careEvents.filter((ev) => ev.type === 'sleepy');
+    if (dozed.length && save.playSeconds - sleepyToldAt >= 600) {
+      sleepyToldAt = save.playSeconds;
+      const { c, why } = dozed[0];
+      const name = creatureName(c);
+      const who = `${name} the ${SPECIES[c.species].name.toLowerCase()}`;
+      const need = { fed: 'is hungry', comfort: 'is unsettled', water: 'has dirty water' }[why];
+      const until = { fed: 'it is fed', comfort: 'it is comfortable', water: 'the water is clean' }[why];
+      hud.toast(
+        dozed.length > 1
+          ? `${who} and ${dozed.length - 1} ${dozed.length > 2 ? 'others' : 'other'} are sleepy: ${name} ${need}. They rest until they are looked after.`
+          : `${who} is sleepy: it ${need}. It ${c.stage === 'young' ? 'will not grow' : 'makes nothing'} until ${until}.`,
+      );
+    }
     for (const ev of careEvents) {
       const name = SPECIES[ev.c.species].name;
       // Phase 13: kept creatures are named (hatching eggs are still a clutch).
@@ -3596,17 +3612,6 @@ async function boot(): Promise<void> {
           hud.toast(`${who} in ${where} is fully grown. ${ability || 'Look for its mature glow pattern and what it leaves in the tray.'}`, 'big');
         }
       }
-      else if (ev.type === 'sick') hud.toast(`${who} in ${where} is sick (${ev.why}). Tend it soon.`, 'warn');
-      else if (ev.type === 'better') hud.toast(`${who} in ${where} is feeling better`);
-      else if (ev.type === 'rested') {
-        if (ev === rested[0])
-          hud.toast(
-            rested.length > 1
-              ? `${rested.length} creatures were sick too long and have gone to rest in the reserve. They are safe there, but make nothing. Bring them back from Jar & reserve at the tank.`
-              : `${who} was sick too long and has gone to rest in the reserve. It is safe there, but makes nothing. Bring it back from Jar & reserve at the tank.`,
-            'warn',
-          );
-      }
       else if (ev.type === 'made') {
         const belt = save.lines.some((l) => l.kind === 'belt' && l.from === ev.c.tank);
         produced(away, ev.kind);
@@ -3627,7 +3632,7 @@ async function boot(): Promise<void> {
           );
         }
       }
-      if (ev.type !== 'made' && ev.type !== 'better') {
+      if (ev.type !== 'made') {
         tankLife.sync(save, layout);
         baseHooks?.syncTanks();
       }
@@ -3843,7 +3848,8 @@ async function boot(): Promise<void> {
           storyTitle = whole?.title ?? '';
           storyFullUntil = time + 20;
         }
-        return time < storyFullUntil || whole?.title?.startsWith('Look after') ? whole : storyCue(save, { ...at, full: false });
+        // (A sleepy resident's line comes back whole either way.)
+        return time < storyFullUntil ? whole : storyCue(save, { ...at, full: false });
       };
       const cue = !show ? null : save.sub?.aboard ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
         ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }) ?? story());
@@ -5523,7 +5529,7 @@ async function boot(): Promise<void> {
       const face = Math.sign(target.x - diver.x) || diver.facing;
       const x = diver.x + (target.x - diver.x) * reach;
       const y = diver.y + (target.y - diver.y) * reach;
-      workingSpecimen.update(dt, time, x, y, face * (reach > 0.96 ? 10 : 40), 0, { vigour: 1, sick: 0, size: 0.95 });
+      workingSpecimen.update(dt, time, x, y, face * (reach > 0.96 ? 10 : 40), 0, { vigour: 1, size: 0.95 });
     }
     // Milestone 11: the resonator sings while you hold Collect at a door, and the song spreads in rings.
     {
@@ -8938,7 +8944,7 @@ async function boot(): Promise<void> {
       choir.bubbleAt.x = mx;
       choir.bubbleAt.y = my;
       const g = contact.companionGlow;
-      mateCritter.update(dt, time, mx, my, toward * (8 + g * 20), 0, { vigour: 0.6 + g * 0.4, sick: 0, size: Math.max(0.05, k) * 1.9, notice: g });
+      mateCritter.update(dt, time, mx, my, toward * (8 + g * 20), 0, { vigour: 0.6 + g * 0.4, size: Math.max(0.05, k) * 1.9, notice: g });
       mateCritter.glow.alpha = 0.6 + g * 0.8;
     }
     tankLife.setSuspended(sanctuary.active);

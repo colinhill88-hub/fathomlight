@@ -117,6 +117,6 @@ export class Escort {
     this.y += this.vy * dt;
     this.light.x = this.x;
     this.light.y = this.y - 8;
-    c.update(dt, time, this.x, this.y, this.vx, this.vy, { vigour: 1 + 0.35 * this.pulse, sick: 0, size: 1.15 });
+    c.update(dt, time, this.x, this.y, this.vx, this.vy, { vigour: 1 + 0.35 * this.pulse, size: 1.15 });
   }
 }

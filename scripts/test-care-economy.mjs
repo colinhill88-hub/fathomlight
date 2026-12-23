@@ -17,7 +17,7 @@ export async function runCareEconomyChecks(server) {
   const SP = 'glowfin';
   const PLANT = care.SPECIES[SP].plant;
   const inv = (s) => JSON.stringify({ bag: s.bag, stored: s.stored });
-  const residents = (s) => JSON.stringify(s.creatures.map(({ id, fed, comfort, growth, stage, bond, treatAt, make, sickness }) => ({ id, fed, comfort, growth, stage, bond, treatAt, make, sickness })));
+  const residents = (s) => JSON.stringify(s.creatures.map(({ id, fed, comfort, growth, stage, bond, treatAt, make }) => ({ id, fed, comfort, growth, stage, bond, treatAt, make })));
   const zeroFibre = (s) => { s.bag.fibre = 0; s.stored.fibre = 0; };
   const fibre = (s) => s.bag.fibre + s.stored.fibre;
 
@@ -209,17 +209,17 @@ export async function runCareEconomyChecks(server) {
   // ---- Hand-fed juvenile vs automated tank vs both (30 min each) ----
   const minutes = 30;
   {
-    // Hand-fed only, no fibre at all: trust grows, it never sickens, but treats alone cannot make it grow.
+    // Hand-fed only, no fibre at all: trust grows, it never gets sleepy, but treats alone cannot make it grow.
     const hand = plain();
     const h = care.newCreature(hand.save, SP, 'young', hand.tank);
-    let sickAt = -1;
+    let sleepyAt = -1;
     let halfway = 0;
     run(hand, minutes * 60, (t) => {
       if (care.handFeedWait(hand.save, h) === 0) care.handFeed(hand.save, h);
-      if (h.sickness > 0 && sickAt < 0) sickAt = t;
+      if (care.isSleepy(hand.save, h) && sleepyAt < 0) sleepyAt = t;
       if (t === (minutes * 60) / 2) halfway = h.growth;
     });
-    assert.equal(sickAt, -1, 'Regular hand-feeding keeps a juvenile from sickening');
+    assert.equal(sleepyAt, -1, 'Regular hand-feeding keeps a juvenile awake');
     assert.ok(h.bond >= care.KNOWS_KESTREL, `It knows Kestrel (trust ${h.bond.toFixed(2)})`);
     assert.equal(h.stage, 'young');
     assert.ok(halfway > 0 && h.growth === halfway, `It grows on its arrival food, then treats alone cannot keep it growing (${(h.growth * 100).toFixed(0)}% from minute 15 on)`);
@@ -237,7 +237,7 @@ export async function runCareEconomyChecks(server) {
     });
     assert.ok(firstMash > 0 && firstMash < 360, `Mash reaches the tank (${firstMash} s)`);
     assert.ok(grownAt > 0, `The automated juvenile grows up (${grownAt} s)`);
-    assert.equal(a.sickness, 0);
+    assert.equal(care.isSleepy(auto.save, a), false);
     assert.ok(auto.save.tankData[4].water > 0.95, 'The filter keeps the water clean');
     assert.equal(a.bond ?? 0, 0, 'Automation earns no trust');
     assert.equal(fibre(auto.save), 0, 'and spends no carried or stored fibre');
@@ -252,7 +252,7 @@ export async function runCareEconomyChecks(server) {
     });
     assert.ok(bothGrown > 0 && bothGrown <= grownAt + 1, 'Personal care never slows automated growth');
     assert.ok(care.contentment(both.save, b).value > care.contentment(auto.save, a).value, 'Personal care adds contentment');
-    report.push(`hand-fed only: growth ${(h.growth * 100).toFixed(0)}% / trust ${(h.bond * 100).toFixed(0)}% / never sick; automated: mash at ${firstMash} s, grown at ${grownAt} s, trust 0; both: grown at ${bothGrown} s, contentment ${care.contentment(both.save, b).value.toFixed(2)} vs ${care.contentment(auto.save, a).value.toFixed(2)}`);
+    report.push(`hand-fed only: growth ${(h.growth * 100).toFixed(0)}% / trust ${(h.bond * 100).toFixed(0)}% / never sleepy; automated: mash at ${firstMash} s, grown at ${grownAt} s, trust 0; both: grown at ${bothGrown} s, contentment ${care.contentment(both.save, b).value.toFixed(2)} vs ${care.contentment(auto.save, a).value.toFixed(2)}`);
   }
 
   // No charge, lost growth, cooldown or tray overflow at the limits.
@@ -318,9 +318,9 @@ export async function runCareEconomyChecks(server) {
     run(w, 900, (t) => { if (resumedAt < 0 && care.isHappy(w.save, c)) resumedAt = t; });
     assert.ok(resumedAt > 0, `Growth resumes after power returns (${resumedAt} s)`);
     assert.ok(c.growth > stalledGrowth);
-    assert.equal(c.sickness, 0);
+    assert.equal(care.isSleepy(w.save, c), false);
     assert.equal(inv(w.save), invBefore, 'Outage and recovery change no inventory');
-    report.push(`power: stalled ${stalledAt} s after the cut, growth ${(growthBefore * 100).toFixed(0)}→${(stalledGrowth * 100).toFixed(0)}% held, resumed ${resumedAt} s after restore, never sick`);
+    report.push(`power: stalled ${stalledAt} s after the cut, growth ${(growthBefore * 100).toFixed(0)}→${(stalledGrowth * 100).toFixed(0)}% held, resumed ${resumedAt} s after restore, awake`);
 
     // Feed supply cut: the farm's belt is taken up.
     const belt = w.save.lines.find((l) => l.kind === 'belt');
@@ -349,57 +349,86 @@ export async function runCareEconomyChecks(server) {
     let hatchedAt = -1;
     const ev = run(w, 2 * 3600, (t) => { if (hatchedAt < 0 && egg.stage !== 'egg') hatchedAt = t; });
     assert.ok(hatchedAt > 0 && hatchedAt <= care.HATCH_SECONDS + 1, `The egg hatches (${hatchedAt} s)`);
-    assert.equal(ev.filter((e) => e.type === 'sick' || e.type === 'rested').length, 0, 'Nobody sickens or goes to rest on a long expedition');
-    assert.ok(w.save.creatures.filter((c) => c.stage !== 'egg').every((c) => c.fed >= care.HAPPY_AT && c.sickness === 0));
+    assert.equal(ev.filter((e) => e.type === 'sleepy').length, 0, 'Nobody gets sleepy on a long expedition');
+    assert.ok(w.save.creatures.filter((c) => c.stage !== 'egg').every((c) => c.fed >= care.HAPPY_AT));
     assert.ok(w.save.tankData[4].water > 0.9);
     assert.equal(egg.stage, 'grown', 'The hatchling grows up while Kestrel is away');
     for (const o of others) assert.equal(o.bond, 1, 'Full trust survives two hours away');
     assert.ok(care.contentment(w.save, others[1]).value >= 0.65, 'but nothing is punished: still at least settled');
     const made = ev.filter((e) => e.type === 'made').length;
-    report.push(`2 h expedition: egg hatched at ${hatchedAt} s and grew, 0 sick, ${made} materials made, trust 1.00→${others[0].bond.toFixed(2)}`);
+    report.push(`2 h expedition: egg hatched at ${hatchedAt} s and grew, 0 sleepy, ${made} materials made, trust 1.00→${others[0].bond.toFixed(2)}`);
   }
 
-  // ---- Scarcity: one fibre for three hungry young, then recovery ----
+  // ---- Two hours unfed: everyone stays, asleep and making nothing, until one meal and clean water ----
   {
     const w = plain();
     const kids = [0, 1, 2].map(() => care.newCreature(w.save, SP, 'young', w.tank));
-    for (const k of kids) k.fed = 0.3;
+    const grown = [0, 1].map(() => care.newCreature(w.save, SP, 'grown', w.tank));
+    const all = [...kids, ...grown];
+    const ids = all.map((c) => c.id);
+    for (const c of all) Object.assign(c, { fed: 0.3, comfort: 1 });
+    Object.assign(kids[0], { bond: 0.75, name: 'Pip' });
     w.save.stored.fibre = 1;
     assert.equal(care.dropFood(w.save, w.tank, 'flakes').ok, true);
     assert.equal(care.dropFood(w.save, w.tank, 'flakes').ok, false, 'The second drop is refused');
-    let sickAt = -1;
-    for (let t = 1; t <= 3600 && sickAt < 0; t++) {
-      run(w, 1);
-      if (kids[0].sickness > 0) sickAt = t;
-    }
-    assert.ok(sickAt > 0, `Unfed, they sicken (${sickAt} s)`);
-    run(w, care.SICK_SECONDS / 2);
-    assert.ok(!w.save.reserve?.length, `Sick for ${care.SICK_SECONDS / 2} s: still time to help before it goes to rest`);
+    const first = run(w, 3600);
+    const work = () => JSON.stringify([all.map((c) => [c.growth, c.make, c.stage]), w.save.tankData[w.tank].out, w.save.tankData[w.tank].breed, w.save.creatures.length]);
+    const before = work();
+    const second = run(w, 3600);
+    assert.equal(work(), before, 'Asleep, nothing grows, is made or breeds');
+    assert.equal(second.length, 0, 'and nothing more happens to them');
+    assert.deepEqual(first.filter((e) => e.type === 'sleepy').map((e) => e.c.id).sort(), [...ids].sort(), 'Each dozes off once');
+    assert.deepEqual(w.save.creatures.map((c) => c.id), ids, 'Every creature is still there');
+    assert.ok(all.every((c) => c.tank === w.tank && care.isSleepy(w.save, c) && !care.isHappy(w.save, c)), 'in its tank, sleepy');
+    assert.ok(!w.save.reserve?.length, 'Nobody moves to the reserve by themselves');
+    assert.ok(all.every((c) => c.fed === care.HUNGER_FLOOR), 'Hunger stopped at its floor');
+    assert.deepEqual([kids[0].name, kids[0].bond], ['Pip', 0.75], 'Name and trust are kept');
+    assert.deepEqual(care.treatRecipients(w.save, w.tank, all, 'growth'), [], 'Pellets do not grow a sleeper');
+    assert.deepEqual(care.treatRecipients(w.save, w.tank, all, 'mineral'), [], 'and grit makes it make nothing');
+    assert.match(care.statusLine(w.save, grown[0]), /^Sleepy: /);
+    // One meal and clean water.
     w.save.stored.fibre = 1;
     assert.equal(care.dropFood(w.save, w.tank, 'flakes').ok, true);
-    const waterWas = w.save.tankData[w.tank].water;
-    const why = care.careExplain(w.save, w.layout, kids[0]);
-    if (waterWas < care.HAPPY_AT) {
-      assert.match(why.text, /dirty water/, 'Fed again, the remaining reason is the water');
-      assert.match(why.fix, /Scrub the glass|filter pump/);
-      while (care.cleanTank(w.save, w.tank) === null && w.save.tankData[w.tank].water < 0.99);
-    }
-    run(w, 120);
-    assert.ok(kids.every((k) => k.sickness === 0), 'One paid meal (and a free scrub) cures them');
-    // Left alone far longer, they go to rest in the reserve by themselves: idle, but whole.
-    Object.assign(kids[0], { bond: 0.75, name: 'Pip' });
-    run(w, 3 * 3600);
-    assert.deepEqual(w.save.reserve.map((c) => c.id).sort(), kids.map((k) => k.id).sort(), 'Neglected for hours: all resting in the reserve');
-    assert.equal(w.save.creatures.length, 0);
-    assert.deepEqual([kids[0].name, kids[0].bond, kids[0].sickness], ['Pip', 0.75, 0], 'with their name and trust, no longer sick');
-    assert.equal(care.moveCreature(w.save, w.layout, kids[0].id, w.tank), null, 'and they come back when asked');
-    // With no room to rest, one stays in its tank, sick and idle, and is still not lost.
-    w.save.reserve = Array.from({ length: care.RESERVE_CAP }, (_, i) => ({ ...kids[1], id: 5000 + i }));
-    run(w, 2 * 3600);
-    assert.equal(w.save.creatures.length, 1, 'A full reserve keeps it in the tank');
-    assert.equal(kids[0].sickness, 1);
-    w.save.reserve = [];
-    report.push(`scarcity: 1 fibre fed 3 once; sick at ${sickAt} s; water ${(waterWas * 100).toFixed(0)}%, so one paid meal + free scrubs cured all; long neglect → all 3 rest in the reserve`);
+    w.save.tankData[w.tank].water = 1;
+    assert.ok(all.every((c) => !care.isSleepy(w.save, c) && care.isHappy(w.save, c)), 'Productive again at once');
+    const growth = kids[0].growth;
+    const make = grown[0].make;
+    run(w, 60);
+    assert.ok(kids[0].growth > growth && grown[0].make > make, 'and still at work a minute later');
+    report.push('two hours unfed: 5 of 5 asleep in their tank, nothing made or lost; one meal and clean water: all at work');
+  }
+
+  // ---- A young one waiting in the Creature room follows the same rule with food alone ----
+  {
+    const w = plain();
+    const y = { id: 900, species: SP, tank: -1, stage: 'young', growth: 0, fed: 0.26, comfort: 0, make: 0 };
+    w.save.nursery.push(y);
+    const ev = run(w, 3600);
+    assert.deepEqual(ev.map((e) => [e.type, e.c.id, e.why]), [['sleepy', 900, 'fed']]);
+    assert.deepEqual([w.save.nursery.length, y.tank, care.isSleepy(w.save, y)], [1, -1, true]);
+  }
+
+  // ---- A save from before: its sickness does nothing, and whoever it had moved to the reserve comes back ----
+  {
+    const store = new Map();
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    const w = plain();
+    const c = care.newCreature(w.save, SP, 'grown', w.tank);
+    const rested = care.newCreature(w.save, SP, 'grown', w.tank);
+    assert.equal('sickness' in c, false, 'New creatures carry no sickness');
+    assert.equal(care.moveCreature(w.save, w.layout, rested.id, 'reserve'), null);
+    Object.assign(c, { fed: 1, comfort: 1, sickness: 0.9 });
+    state.writeSave(w.save);
+    const back = state.loadSave(0, 0).data;
+    delete globalThis.localStorage;
+    const [old] = back.creatures;
+    assert.ok(care.isHappy(back, old) && !care.isSleepy(back, old));
+    const events = [];
+    for (let t = 0; t < 30; t++) events.push(...care.tickCare(back, w.layout, 1));
+    assert.ok(old.make > 0, 'It makes at once');
+    assert.equal(events.filter((e) => e.c.id === old.id).length, 0);
+    assert.equal(care.moveCreature(back, w.layout, rested.id, w.tank), null);
+    report.push('old save with sickness 0.9: no effect; a reserve creature comes back as before');
   }
 
   for (const line of report) console.log(`  P10 ${line}`);

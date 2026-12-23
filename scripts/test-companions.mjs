@@ -22,7 +22,7 @@ export async function runCompanionChecks(server) {
   }
   assert.equal(phrases.size, care.SPECIES_ORDER.length * 3);
 
-  // Who sings: one voice a pattern, grown, well and content; never more than four at once; everyone in turn.
+  // Who sings: one voice a pattern, grown, awake and content; never more than four at once; everyone in turn.
   const layout = new BaseLayout([{ id: 1, kind: 'tank', gx: 0, gy: 0, rot: 0 }]);
   layout.powered.add(1);
   const save = state.freshSave(0, 0);
@@ -32,9 +32,10 @@ export async function runCompanionChecks(server) {
   const b = add('glowfin', 1);
   add('glowfin', 1);
   add('puffcap', 0, { stage: 'young' });
-  add('ray', 0, { sickness: 0.4 });
-  assert.deepEqual(hum.hummers(save.creatures, () => true).map((h) => h.id), [a.id, b.id]);
-  assert.deepEqual(hum.hummers(save.creatures, (c) => c !== a).map((h) => h.id), [b.id]);
+  add('ray', 0, { fed: 0.1 });
+  const content = (c) => care.isHappy(save, c);
+  assert.deepEqual(hum.hummers(save.creatures, content).map((h) => h.id), [a.id, b.id], 'A sleepy one does not hum');
+  assert.deepEqual(hum.hummers(save.creatures, (c) => c !== a && content(c)).map((h) => h.id), [b.id]);
   assert.deepEqual(hum.humBar([], 0), []);
   const choir = Array.from({ length: 10 }, (_, id) => ({ id, species: 'crab', pattern: 0 }));
   const heard = new Set();

@@ -44,7 +44,7 @@ void main(void) {
 `;
 import { Critter } from '../actors/critters';
 import { BaseLayout, pieceRect, Placed } from '../game/base';
-import { contentment, creaturesIn, filteredTanks, KNOWS_KESTREL, tankDataFor, tanks, vigour } from '../game/creatures';
+import { contentment, creaturesIn, filteredTanks, isSleepy, KNOWS_KESTREL, tankDataFor, tanks, vigour } from '../game/creatures';
 import { drawDecor } from './tankDecor';
 import { traitsOf } from '../game/traits';
 import { CreatureData, PlantId, SaveData } from '../game/state';
@@ -561,7 +561,7 @@ export class TankLife {
     const c = s.data;
     const b = v.box;
     const vig = vigour(save, c);
-    const sick = Math.min(1, c.sickness * 3);
+    const sleepy = isSleepy(save, c) ? 1 : 0;
     s.feeding = Math.max(0, s.feeding - dt * 1.8);
     if (c.stage !== 'egg') {
       const pad = (c.stage === 'grown' ? 22 : 16) * this.k;
@@ -591,7 +591,7 @@ export class TankLife {
       }
       // Phase 21: a creature that knows Kestrel swims to the glass on his side when he is near.
       const kp = this.kestrel;
-      const greet = !flake && (c.bond ?? 0) >= KNOWS_KESTREL && !!kp && kp.x > b.x - 260 * this.k && kp.x < b.x + b.w + 260 * this.k && Math.abs(kp.y - (b.y + b.h / 2)) < b.h + 200 * this.k;
+      const greet = !flake && !sleepy && (c.bond ?? 0) >= KNOWS_KESTREL && !!kp && kp.x > b.x - 260 * this.k && kp.x < b.x + b.w + 260 * this.k && Math.abs(kp.y - (b.y + b.h / 2)) < b.h + 200 * this.k;
       if (flake) {
         s.tx = flake.x;
         s.ty = flake.y;
@@ -617,7 +617,7 @@ export class TankLife {
         s.retarget = 4.5 + Math.random() * 5.5;
         if (sp === 'ray' && Math.random() < 0.3) s.rest = 2.5 + Math.random() * 3.5;
       }
-      let speed = (sp === 'puffcap' ? 11 : sp === 'crab' ? 14 : sp === 'snail' ? 7 : sp === 'horse' ? 9 : sp === 'eel' ? 20 : 24) * this.k * (0.5 + vig * 0.5) * (1 - sick * 0.6);
+      let speed = (sp === 'puffcap' ? 11 : sp === 'crab' ? 14 : sp === 'snail' ? 7 : sp === 'horse' ? 9 : sp === 'eel' ? 20 : 24) * this.k * (0.5 + vig * 0.5) * (1 - sleepy * 0.6);
       let ax = s.tx - s.x;
       let ay = s.ty - s.y;
       if (s.rest > 0 && !flake) {
@@ -636,8 +636,8 @@ export class TankLife {
       const k = 1 - Math.exp(-1.4 * dt);
       s.vx += ((ax / l) * speed - s.vx) * k;
       s.vy += ((ay / l) * speed * 0.7 - s.vy) * k;
-      // Sick ones sink towards the floor.
-      s.vy += sick * 6 * this.k * dt;
+      // Sleepy ones settle towards the floor.
+      s.vy += sleepy * 6 * this.k * dt;
       s.x = Math.max(b.x + pad, Math.min(b.x + b.w - pad, s.x + s.vx * dt));
       const top = s.rising ? b.y + 4 * this.k : b.y + pad * 0.8;
       s.y = Math.max(top, Math.min(b.y + b.h - 10 * this.k, s.y + s.vy * dt));
@@ -676,7 +676,7 @@ export class TankLife {
     const sw = (c.stage === 'egg' ? 10 : 16) * this.k * crowd * depth * (1 + (c.traits?.size === 'giant' ? 0.4 : c.traits?.size === 'tiny' ? -0.3 : 0));
     v.shadowG.ellipse(s.x, floor - s.z * 6 * this.k, sw * (1 + lift * 0.6), sw * 0.22).fill({ color: 0x0a1418, alpha: 0.28 * (1 - lift * 0.75) * (1 - s.z * 0.4) });
     const current = v.water?.flow(s.x, s.y, time, v.filtered) ?? 0;
-    s.critter.update(dt, time, s.x, s.y, s.vx, s.vy, { vigour: vig, sick, size, current, feeding: s.feeding });
+    s.critter.update(dt, time, s.x, s.y, s.vx, s.vy, { vigour: vig, sleepy, size, current, feeding: s.feeding });
     if (fitPuffcap) s.critter.fitInHabitat(b, 5);
     const stroke = s.critter.stroke;
     if (v.water && stroke.strength) v.water.ripple(stroke.x, stroke.y, stroke.vx * 0.25, stroke.vy * 0.25, stroke.strength);

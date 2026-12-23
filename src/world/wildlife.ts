@@ -247,7 +247,7 @@ export class Wildlife {
         const t = Math.min(1, w.pull);
         w.x += (dx - w.x) * t;
         w.y += (dy - w.y) * t;
-        w.critter.update(dt, time, w.x, w.y, 0, 0, { vigour: 1, sick: 0, size: w.size * (1 - t * 0.85) });
+        w.critter.update(dt, time, w.x, w.y, 0, 0, { vigour: 1, size: w.size * (1 - t * 0.85) });
         if (t >= 1) {
           w.pull = 0;
           w.present = false;
@@ -350,7 +350,7 @@ export class Wildlife {
           ? Math.max(0, 1 - Math.abs(fd - 165) / 135) : 0;
         const current = animate && water ? Math.max(-1, Math.min(1, water.sample(w.x, w.y, this.flow).x / 70)) : 0;
         w.critter.update(dt, time, w.x, w.y, w.vx, w.vy, {
-          vigour: 1, sick: 0, size: w.size,
+          vigour: 1, size: w.size,
           resting: ray && w.rest > 0,
           floorGap: ray ? groundY(w.x) - w.y : undefined,
           notice: animate ? Math.min(1, w.scared / 3) : undefined,

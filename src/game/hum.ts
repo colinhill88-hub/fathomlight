@@ -68,7 +68,7 @@ export function hummers(creatures: readonly CreatureData[], content: (c: Creatur
   const seen = new Set<string>();
   const out: Hummer[] = [];
   for (const c of creatures) {
-    if (c.stage !== 'grown' || c.sickness > 0 || !content(c)) continue;
+    if (c.stage !== 'grown' || !content(c)) continue;
     const pattern = traitsOf(c).pattern;
     const key = `${c.species}:${pattern}`;
     if (seen.has(key)) continue;

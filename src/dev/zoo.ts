@@ -99,7 +99,7 @@ function frame(dt: number): void {
   time += dt;
   for (const k of cells) {
     const vx = 18 + Math.sin(time * 0.5 + k.ph) * 10;
-    k.c.update(dt, time, k.x, k.y, vx, Math.sin(time * 0.8 + k.ph) * 6, { vigour: 1, sick: 0, size: zoom });
+    k.c.update(dt, time, k.x, k.y, vx, Math.sin(time * 0.8 + k.ph) * 6, { vigour: 1, size: zoom });
   }
 }
 /**
