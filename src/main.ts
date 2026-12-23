@@ -317,6 +317,7 @@ import { storyCue } from './game/storygoal';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { greenhouse } from './ui/greenhouse';
 import { clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, PLANTS, SPECIES, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
+import { airFactor, currentFactor, EEL_REACH, eelShock, firstRide, glowfinMarking, GLOWFIN_REACH, knockFactor, patchHull, perk, RIDER_PERK, riders, speedFactor } from './game/riders';
 import { creatureMilestone, creatureSiteHint, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
 import { traitsOf, traitText } from './game/traits';
@@ -1925,6 +1926,8 @@ async function boot(): Promise<void> {
   /** After undocking, the sub must leave the berth before it can dock again. */
   let redockArmed = true;
   let dentToastAt = -99;
+  /** When a riding kiln eel is charged again (play time). */
+  const eelCharge = { ready: 0 };
   let shake = 0;
   let subAirWarn = 0;
   let unloadClock = 0;
@@ -4093,7 +4096,7 @@ async function boot(): Promise<void> {
     if (save.sub?.aboard && !save.sub.docked) {
       const sr = raceAt(sub.x, sub.y);
       if (sr > 0) {
-        const nx = sub.x - RACE.speed * (save.vane ? 0.5 : 1.4) * sr * dt * (save.sub.modules.includes('ballast') ? 0.2 : 1);
+        const nx = sub.x - RACE.speed * (save.vane ? 0.5 : 1.4) * sr * dt * currentFactor(save);
         if (!isSolid(nx - 150, sub.y) && !isSolid(nx - 150, sub.y + 40)) sub.x = nx;
       }
     }
@@ -4106,6 +4109,7 @@ async function boot(): Promise<void> {
         piloted,
         hold: subHold(),
         canBreach: !onEuropa,
+        speed: speedFactor(save),
       });
       if (aboard && raceBlocksEast(subBeforeRace) && sub.x > subBeforeRace) {
         sub.x = subBeforeRace;
@@ -4166,7 +4170,7 @@ async function boot(): Promise<void> {
       }
       // Dents: hard knocks against rock.
       if (aboard && S.stage === 'built' && !S.docked && impact > DENT_SPEED) {
-        const dmg = (impact - DENT_SPEED) * DENT_PER_SPEED;
+        const dmg = (impact - DENT_SPEED) * DENT_PER_SPEED * knockFactor(save);
         S.hull = Math.max(0, S.hull - dmg);
         sound.dent(dmg);
         shake = Math.min(1, shake + 0.2 + dmg * 4);
@@ -4183,7 +4187,7 @@ async function boot(): Promise<void> {
         const dockOn = S.docked && layout.powered.has(S.dock);
         if (dockOn) S.air = Math.min(SUB_AIR, S.air + (SUB_AIR / 20) * dt);
         else if (sub.surfaced) S.air = Math.min(SUB_AIR, S.air + (SUB_AIR / 30) * dt);
-        else if (S.aboard && inControl && blackout === 0) S.air = Math.max(0, S.air - dt * (sub.thrust > 0 ? 1.3 : 1) * (S.modules.includes('habitat') ? 0.25 : 1));
+        else if (S.aboard && inControl && blackout === 0) S.air = Math.max(0, S.air - dt * (sub.thrust > 0 ? 1.3 : 1) * airFactor(save));
         if (S.air > 120) subAirWarn = 0;
         if (S.aboard && S.air < 60 && subAirWarn === 0) {
           subAirWarn = 1;
@@ -4193,6 +4197,13 @@ async function boot(): Promise<void> {
           subAirWarn = 2;
           hud.toast("KS-1's air reserve is empty: you are breathing from your own tank now.", 'warn');
         }
+      }
+      // Riders: the crab patches dents, and the first trip with any aboard says what each does.
+      if (blackout === 0) patchHull(save, dt);
+      const first = firstRide(save);
+      if (first) {
+        hud.toast(`Riding along. ${first.map((c) => `${creatureName(c)} (${SPECIES[c.species].name.toLowerCase()}): ${RIDER_PERK[c.species]}`).join(' ')}`, 'big');
+        persist();
       }
       // Berthed in a powered dock: everything aboard goes into storage.
       unloadClock -= dt;
@@ -4562,7 +4573,14 @@ async function boot(): Promise<void> {
       motion,
     )) {
       if (ev.type === 'bite') {
-        if (aboard && S) {
+        if (aboard && S && eelShock(save, eelCharge, time)) {
+          // A riding kiln eel: no dent, and the hunter backs off as from a sonar pulse.
+          hunters.scare(ev.x, ev.y, EEL_REACH);
+          sub.zap();
+          sound.bite();
+          subBubbles.puff(sub.x + Math.sign(ev.x - sub.x) * 80, sub.y, 0, -50, 12);
+          hud.toast('The kiln eel shocks it off. No dent. It needs 20 s to charge again.');
+        } else if (aboard && S) {
           const dent = ev.damage * SUB_HUNTER_DENT;
           S.hull = Math.max(0, S.hull - dent);
           shake = Math.min(1, shake + 0.65);
@@ -5894,6 +5912,8 @@ async function boot(): Promise<void> {
         occupied: aboard,
         reach: subReach,
         welding: drone.weldingSub,
+        riders: riders(save),
+        lantern: perk(save, 'shrimp'),
       });
       const sb = save.sub;
       if (aboard) {
@@ -8850,6 +8870,9 @@ async function boot(): Promise<void> {
     const marks = handGear(s, live, !aboard);
     if (aboard && mods.includes('sdome')) {
       for (const m of pickups.materials()) if (Math.hypot(m.x - sub.x, m.y - sub.y) < 1900) marks.push({ x: m.x, y: m.y, teal: true });
+    } else if (glowfinMarking(save, time)) {
+      // A riding glowfin (the sonar dome, if she has one, marks all the time and is the better).
+      for (const m of pickups.materials()) if (Math.hypot(m.x - sub.x, m.y - sub.y) < GLOWFIN_REACH) marks.push({ x: m.x, y: m.y });
     }
     // The grabber arm (and an older save's tractor beam): drive slowly and it draws the nearest loose material in, one every 1.2 s.
     tractorBeamT = Math.max(0, tractorBeamT - dt);

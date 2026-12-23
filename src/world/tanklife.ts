@@ -45,6 +45,7 @@ void main(void) {
 import { Critter } from '../actors/critters';
 import { BaseLayout, pieceRect, Placed } from '../game/base';
 import { contentment, creaturesIn, filteredTanks, isSleepy, KNOWS_KESTREL, tankDataFor, tanks, vigour } from '../game/creatures';
+import { isRidingOut } from '../game/riders';
 import { drawDecor } from './tankDecor';
 import { traitsOf } from '../game/traits';
 import { CreatureData, PlantId, SaveData } from '../game/state';
@@ -548,6 +549,10 @@ export class TankLife {
       }
       v.shadowG.clear();
       for (const s of v.swimmers.values()) {
+        // Whoever is out riding in KS-1 is not on show.
+        const home = !isRidingOut(save, s.data);
+        s.critter.view.visible = s.critter.emissive.visible = s.critter.glow.visible = home;
+        if (!home) continue;
         this.move(s, v, dt, time, save, on);
         const sel = on && this.highlight !== null && s.data.id === this.highlight;
         if (Boolean(s.critter.view.filters?.length) !== sel) {

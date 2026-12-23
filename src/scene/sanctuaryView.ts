@@ -68,6 +68,7 @@ import { COLOURS, PATTERNS, traitsOf } from '../game/traits';
 import { happyColour, happyRing } from '../ui/happyRing';
 import { icon } from '../ui/icons';
 import { destroyTree } from './destroyTree';
+import { isRidingOut } from '../game/riders';
 
 /**
  * Mobile tank zoom (Colin, Nov 26, 2026): on touch screens the tank scene is laid
@@ -666,7 +667,8 @@ export class SanctuaryView {
     // No per-frame population strings, resident lists or material entry arrays.
     if (!force && !changed && !this.outputChanged(td.out)) return;
     this.output = { ...td.out };
-    const list = creaturesIn(this.save, this.activeTankId);
+    // Whoever is out riding in KS-1 is still counted, but not on show.
+    const list = creaturesIn(this.save, this.activeTankId).filter((c) => !isRidingOut(this.save!, c));
 
     // 3. Sync full-detail animated Critter rigs.
     const existing = new Map(this.swimmers.map((s) => [s.data.id, s]));
@@ -821,7 +823,7 @@ export class SanctuaryView {
     const beat = step % HUM_STEPS;
     if (beat === 0) {
       const save = this.save;
-      const voices = hummers(creaturesIn(save, this.activeTankId), (c) => isHappy(save, c));
+      const voices = hummers(creaturesIn(save, this.activeTankId).filter((c) => !isRidingOut(save, c)), (c) => isHappy(save, c));
       this.humNotes = humBar(voices, step / HUM_STEPS).flatMap((v) => humPhrase(v.species, v.pattern).map((n) => ({ ...n, id: v.id })));
     }
     for (const n of this.humNotes) {

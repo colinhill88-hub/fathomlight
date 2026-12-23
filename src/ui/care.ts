@@ -41,6 +41,7 @@ import { DECOR, DECOR_ORDER, placeDecor, removeDecor } from '../game/collection'
 import type { DecorId } from '../game/state';
 import { genText, isRare, isUncommon, rarityTier, traitsOf, traitText } from '../game/traits';
 import { CreatureData, MATERIALS, SaveData } from '../game/state';
+import { isRidingOut } from '../game/riders';
 import { creatureMilestone } from '../game/discovery';
 import { TRAY_CAP, trayCount, TROUGH_CAP, whorlMult } from '../game/factory';
 import { MATERIAL_ORDER, TankData } from '../game/state';
@@ -123,7 +124,7 @@ type Sort = 'name' | 'species' | 'content' | 'rare';
 /** "Makes 0.36 kelp fibre/min (+30% shoal, +10% reef, ×2 whorl)". */
 function makeLine(save: SaveData, layout: BaseLayout, c: CreatureData): string {
   const r = makeRate(save, layout, c);
-  if (r.perMin <= 0) return 'Makes nothing while unhappy.';
+  if (r.perMin <= 0) return isRidingOut(save, c) ? 'Makes nothing while riding in KS-1.' : 'Makes nothing while unhappy.';
   const sp = SPECIES[c.species];
   const fine = Math.round(fineShare(save, c) * 100);
   const parts = [r.trust > 0 ? `+${Math.round(r.trust * 100)}% trust` : '', r.radiant > 1 ? `+${Math.round((r.radiant - 1) * 100)}% radiant` : '', r.shoal > 0 ? `+${Math.round(r.shoal * 100)}% shoal` : '', r.clean > 0 ? `+${Math.round(r.clean * 100)}% cleaned` : '', r.reef > 0 ? `+${Math.round(r.reef * 100)}% reef` : '', r.harmony > 0 ? `+${Math.round(r.harmony * 100)}% harmony` : '', r.glass > 0 ? `+${Math.round(r.glass * 100)}% clear glass` : '', r.whorl > 1 ? `×${r.whorl} whorl` : '']

@@ -2,7 +2,9 @@ import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY, isSolid, WORLD_W, WORLD_X0 } from '../world/terrain';
 import type { Light } from '../fx/lighting';
-import type { SubModule } from '../game/state';
+import type { CreatureData, SubModule } from '../game/state';
+import { SHRIMP_LIGHT } from '../game/riders';
+import { RiderView } from './riders';
 import { getPropArt } from '../art/propArt';
 import { Vehicle3D } from './vehicle3d';
 
@@ -185,6 +187,8 @@ export interface SubUpdate {
   hold: { x: number; y: number } | null;
   /** False on worlds with an ice ceiling (Europa) so the sub never breaches through solid ice. */
   canBreach?: boolean;
+  /** Cruise and boost are multiplied by this (a riding dapple ray). */
+  speed?: number;
 }
 
 export class Sub {
@@ -273,6 +277,12 @@ export class Sub {
   private hatchLid = new Graphics();
   private cabinLight: Light = { x: 0, y: 0, radius: 150, intensity: 0, color: [1, 0.86, 0.6] };
   private lightLevel = 0;
+  /** The creatures at her portholes, the riding shrimp's lantern and the riding eel's shock. */
+  private riderView = new RiderView();
+  private lanternLight: Light = { x: 0, y: 0, radius: SHRIMP_LIGHT.radius, intensity: 0, color: SHRIMP_LIGHT.color, haze: 0.18, shadow: true };
+  private lanternLevel = 0;
+  private shock = new Graphics();
+  private shockLeft = 0;
   private wasFrame = false;
 
   constructor() {
@@ -406,9 +416,12 @@ export class Sub {
     this.view.addChild(this.scaffold);
     this.model3d = Vehicle3D.forKS1();
     if (this.model3d) this.view.addChild(this.model3d.sprite, this.modelMask);
+    this.view.addChild(this.riderView.view);
     this.eBody.addChild(this.navLens, this.tailLamp, this.screen, this.portLit, this.lightsE, this.seam, this.nozzle, this.sideLine, this.finEdge, this.exhaust);
     this.gBody.addChild(this.navHalo, this.tailHalo, this.screenGlow, this.lightsGlow, this.seamGlow, this.sideGlow, this.finGlow, this.exhaustGlow);
-    this.lights.push(this.lampLight, this.cabinLight, this.exhaustLight);
+    this.emissive.addChild(this.riderView.emissive, this.shock);
+    this.glow.addChild(this.riderView.glow);
+    this.lights.push(this.lampLight, this.cabinLight, this.exhaustLight, this.lanternLight);
   }
 
   // ---------------------------------------------------------------------------
@@ -1077,7 +1090,7 @@ export class Sub {
       }
       impact = this.collide();
     } else {
-      const top = this.thrust > 0 ? Sub.BOOST * (this.afterburner ? 1.5 : 1) : Sub.CRUISE;
+      const top = (this.thrust > 0 ? Sub.BOOST * (this.afterburner ? 1.5 : 1) : Sub.CRUISE) * (inp.speed ?? 1);
       const mx = inp.piloted ? inp.moveX : 0;
       const my = inp.piloted ? inp.moveY : 0;
       const push = Math.min(1, Math.hypot(mx, my));
@@ -1180,7 +1193,7 @@ export class Sub {
    * hull: 0..1 for dents. lightsOn: the bow lamp or floodlights.
    * reach: a world point the grabber is working at, or null.
    */
-  draw(dt: number, o: { frame: number | null; hull: number; lightsOn: boolean; piloted: boolean; occupied: boolean; reach: { x: number; y: number } | null; welding: boolean }): void {
+  draw(dt: number, o: { frame: number | null; hull: number; lightsOn: boolean; piloted: boolean; occupied: boolean; reach: { x: number; y: number } | null; welding: boolean; riders?: CreatureData[]; lantern?: boolean }): void {
     // The pilot climbs down into the seat after boarding, and up out of it when leaving.
     this.pilotLevel += ((o.occupied ? 1 : 0) - this.pilotLevel) * Math.min(1, dt * (o.occupied ? 4 : 7));
     this.pilot.visible = this.pilotE.visible = this.pilotLevel > 0.02;
@@ -1460,6 +1473,14 @@ export class Sub {
       this.habitatE.alpha = 1;
     }
 
+    // Riders at the portholes (not while she is still a frame).
+    this.riderView.update(dt, this.time, frame === null ? (o.riders ?? []) : [], this.faceAnim, this.pitch, o.lantern);
+    this.lanternLevel += ((o.lantern ? 1 : 0) - this.lanternLevel) * Math.min(1, dt * 3);
+    this.lanternLight.x = this.x;
+    this.lanternLight.y = this.y;
+    this.lanternLight.intensity = SHRIMP_LIGHT.intensity * this.lanternLevel * (0.96 + 0.04 * Math.sin(this.time * 3));
+    this.drawShock(dt);
+
     // Grabber arm: folded under the chin, or reaching for what it is working on.
     let tu = 2.85;
     let tf = -2.9;
@@ -1487,6 +1508,25 @@ export class Sub {
       const spin = this.drilling ? Math.sin(this.time * 42) : 0;
       this.drillBitSpr.position.set(HX1 + 3 + (this.drilling ? Math.sin(this.time * 60) * 1.4 : 0), 5);
       this.drillBitSpr.height = 23 * (1 + spin * 0.08);
+    }
+  }
+  /** The riding eel's shock: a short crackle round the hull. */
+  zap(): void {
+    this.shockLeft = 0.6;
+  }
+  private drawShock(dt: number): void {
+    const g = this.shock.clear();
+    if (this.shockLeft <= 0) return;
+    this.shockLeft -= dt;
+    const a = Math.min(1, Math.max(0, this.shockLeft) * 2.5);
+    for (let i = 0; i < 9; i++) {
+      const u = (i / 9) * Math.PI * 2 + this.time * 3;
+      g.moveTo(Math.cos(u) * 108, 4 + Math.sin(u) * 40);
+      for (let k = 1; k <= 3; k++) {
+        const jag = (k % 2 ? 1 : -1) * (7 + 5 * Math.sin(this.time * 40 + i * 2 + k));
+        g.lineTo(Math.cos(u + k * 0.09) * (108 + k * 9 + jag), 4 + Math.sin(u + k * 0.09) * (40 + k * 9 + jag));
+      }
+      g.stroke({ color: i % 2 ? 0xffe27a : 0xfff6d0, width: 2.4, alpha: a });
     }
   }
   private propAngle = 0;

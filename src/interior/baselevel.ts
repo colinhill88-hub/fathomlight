@@ -8,6 +8,8 @@ import { T, type AddLamp, type InteriorAct, type InteriorHooks } from './interio
 import { BaseLayout, CELL, GRID_BASE, GRID_X0, collarsOf, isDone, PieceKind, PIECES, pieceCode, Placed, shapeOf } from '../game/base';
 import type { CreatureData, MaterialId, PlantId, SaveData, SavedLine, SubModule } from '../game/state';
 import { Vehicle3D } from '../actors/vehicle3d';
+import { RiderView } from '../actors/riders';
+import { riders } from '../game/riders';
 import { Critter } from '../actors/critters';
 import { traitsOf } from '../game/traits';
 import { MATERIALS } from '../game/state';
@@ -353,6 +355,7 @@ const SUB_MOD_TAGS: Record<SubModule, string> = {
   drill: 'Mod_Drill',
 };
 let dockedSub3dCache: Vehicle3D | null | undefined;
+let dockedRiders: RiderView | undefined;
 
 const COL = {
   wall: 0x2f363b,
@@ -791,6 +794,8 @@ export class BaseHooks implements InteriorHooks {
   detach(): void {
     if (this.detached) return;
     this.detached = true;
+    dockedRiders?.view.removeFromParent();
+    dockedRiders?.emissive.removeFromParent();
     if (dockedSub3dCache?.sprite.parent) dockedSub3dCache.sprite.parent.removeChild(dockedSub3dCache.sprite);
     this.tankLife.destroy();
     // destroyTree: destroy() alone would leave its props and their contact shadows parentless, each
@@ -1288,6 +1293,8 @@ export class BaseHooks implements InteriorHooks {
       if (dockedSub3dCache?.sprite.parent === this.habitatForeground) {
         this.habitatForeground.removeChild(dockedSub3dCache.sprite);
       }
+      dockedRiders?.view.removeFromParent();
+      dockedRiders?.emissive.removeFromParent();
       for (const child of this.habitatForeground.removeChildren()) destroyTree(child);
       if (this.rooms3d && this.ctx.renderer) {
         // In 3D, the rooms' walls are drawn apart, baked and stood back in the hull (earthBase3d.ts).
@@ -3087,6 +3094,16 @@ export class BaseHooks implements InteriorHooks {
             time,
             mods: this.dockedSubMods,
           });
+          // Creatures riding in her stay at the portholes while she is berthed.
+          dockedRiders ??= new RiderView();
+          this.habitatForeground.addChild(dockedRiders.view);
+          dockedRiders.view.position.copyFrom(dockedSub3dCache.sprite.position);
+          dockedRiders.view.scale.set(268 / 280);
+          // Their own lights sit with them: this layer is already drawn over the room's dark.
+          this.habitatForeground.addChild(dockedRiders.emissive);
+          dockedRiders.emissive.position.copyFrom(dockedRiders.view.position);
+          dockedRiders.emissive.scale.copyFrom(dockedRiders.view.scale);
+          dockedRiders.update(dt, time, riders(c.save), 1, 0);
           sub3dShown = true;
         } else {
           const subTex = getPropArt().vehicles.sub;
@@ -3115,6 +3132,7 @@ export class BaseHooks implements InteriorHooks {
       } else if (r.kind === 'dock') {
         const subSpr = this.habitatForeground.children.find((ch) => ch.label === `docked-sub-${id}`);
         if (subSpr) subSpr.visible = false;
+        if (dockedRiders) dockedRiders.view.visible = dockedRiders.emissive.visible = false;
       }
       if (r.kind === 'signal' && on) {
         // The pattern screen: slow rings while listening, the Choir's own colours while a fragment decodes.
@@ -3551,6 +3569,7 @@ export class BaseHooks implements InteriorHooks {
       }
     }
     if (!sub3dShown && dockedSub3dCache) dockedSub3dCache.sprite.visible = false;
+    if (!sub3dShown && dockedRiders) dockedRiders.view.visible = dockedRiders.emissive.visible = false;
   }
 
   private drawTank(r: Room, d: Graphics, de: Graphics, time: number, on: boolean): void {

@@ -2633,6 +2633,27 @@ body.caring #dock-btn {
   font-size: 11.5px;
 }
 
+/* Riders: a portrait beside each, and an empty seat whose button still reads as one. */
+#dock-panel .mod .rider-pic {
+  flex: none;
+  width: 56px;
+  height: 42px;
+}
+
+#dock-panel .mod .rider-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#dock-panel .mod.empty:has(.act) {
+  opacity: 1;
+}
+
+#dock-panel .mod.pick {
+  margin-left: 12px;
+}
+
 #dock-panel .act {
   min-height: 44px;
   padding: 0 12px;

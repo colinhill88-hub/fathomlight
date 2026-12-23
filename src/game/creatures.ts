@@ -1,6 +1,7 @@
 import { TRUSTED_BOND } from './state';
 import { BaseLayout, isDone, isTankKind, Placed } from './base';
 import { petrelYield } from './petrel';
+import { isRidingOut, pruneRiders } from './riders';
 import { CreatureData, JarData, MaterialId, MATERIAL_ORDER, MATERIALS, PlantId, SaveData, SpeciesId, TankData } from './state';
 import { addFine } from './fine';
 import { glassBonus, helperCount, scrubbed } from './helpers';
@@ -568,7 +569,8 @@ export function makeRate(
   const reef = Math.min(REEF_MAX, REEF_BONUS * (thriving.size - (thriving.has(c.tank) ? 1 : 0)));
   const whorl = whorlMult(save, c.tank);
   const harmony = (precomputedHarmony ?? tankHarmony(save, c.tank, inTank)).yieldBonus;
-  const base = c.stage === 'grown' && isHappy(save, c) ? 60 / MAKE_SECONDS : 0;
+  // Out riding in KS-1: nothing at home.
+  const base = c.stage === 'grown' && isHappy(save, c) && !isRidingOut(save, c) ? 60 / MAKE_SECONDS : 0;
   // Milestone 9: a radiant creature makes a quarter more.
   const radiant = traitsOf(c).radiant ? RADIANT_MAKE : 1;
   const trust = TRUST_MAKE * Math.min(1, c.bond ?? 0);
@@ -777,6 +779,7 @@ function mashWanted(fed: number): number {
  */
 export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: (tankId: number, material: MaterialId) => boolean): CareEvent[] {
   const ev: CareEvent[] = [];
+  pruneRiders(save);
   // Noted before anything changes, so dozing off is told once.
   const wasSleepy = new Set([...save.creatures, ...save.nursery].filter((c) => isSleepy(save, c)).map((c) => c.id));
   const filters = tankFilters(layout);
@@ -1334,7 +1337,7 @@ export function treatRecipients(save: SaveData, tankId: number, eaters: Creature
       seconds -= TONIC_STEP;
       return true;
     }
-    if (c.stage !== 'grown') return false;
+    if (c.stage !== 'grown' || isRidingOut(save, c)) return false;
     if (c.make + GRIT_MAKE < 1) return true;
     if (slots <= 0) return false;
     slots--;
@@ -1407,6 +1410,7 @@ export function feedPiped(save: SaveData, tankId: number): boolean {
  */
 export function careExplain(save: SaveData, layout: BaseLayout, c: CreatureData): { text: string; fix: string } | null {
   if (c.stage === 'egg' || c.tank < 0) return null;
+  if (isRidingOut(save, c)) return { text: 'Riding in KS-1: making nothing at home', fix: 'Dock KS-1 to bring it home.' };
   const stalled = c.stage === 'young' ? 'Growth paused' : `Not making ${MATERIALS[SPECIES[c.species].makes].name.toLowerCase()}`;
   const td = tankDataFor(save, c.tank);
   const powered = layout.powered.has(c.tank);

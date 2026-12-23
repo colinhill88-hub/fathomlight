@@ -434,6 +434,8 @@ export interface SubData {
   salvage?: string | null;
   /** Milestone 10: depth plating DP-S fitted at the dock (crush depth 45 m -> 120 m). */
   plating?: boolean;
+  /** Creature ids riding along, two at most (src/game/riders.ts). */
+  riders?: number[];
 }
 
 /** Milestone 7: gear built in the Workshop (rules in src/game/gear.ts). */
@@ -829,7 +831,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       machines: d.machines && typeof d.machines === 'object' ? d.machines : {},
       whorls: Array.isArray(d.whorls) ? d.whorls : [],
       fitted: d.fitted && typeof d.fitted === 'object' ? d.fitted : {},
-      sub: d.sub && typeof d.sub === 'object' ? { ...d.sub, modules: Array.isArray(d.sub.modules) ? d.sub.modules : [], hold: d.sub.hold ?? {} } : null,
+      sub: d.sub && typeof d.sub === 'object' ? { ...d.sub, modules: Array.isArray(d.sub.modules) ? d.sub.modules : [], hold: d.sub.hold ?? {}, riders: Array.isArray(d.sub.riders) && d.sub.riders.length <= 2 && d.sub.riders.every(Number.isInteger) ? d.sub.riders : undefined } : null,
       site: typeof d.site === 'number' ? d.site : 1,
       gear: Array.isArray(d.gear) ? d.gear : [],
       blueprints: Array.isArray(d.blueprints) ? d.blueprints.filter((b: string) => b !== 'revive') : [],
