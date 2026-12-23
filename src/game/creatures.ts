@@ -572,7 +572,13 @@ export function makeRate(
   const radiant = traitsOf(c).radiant ? RADIANT_MAKE : 1;
   const trust = TRUST_MAKE * Math.min(1, c.bond ?? 0);
   // Beyond Earth: the Petrel's spare navigation lenses focus the tank lamps.
-  return { perMin: base * (1 + trust) * (1 + shoal + clean) * (1 + reef) * (1 + harmony) * whorl * radiant * petrelYield(save), shoal, reef, whorl, clean, radiant, harmony, trust };
+  return { perMin: base * (1 + trust) * (1 + shoal + clean) * (1 + reef) * (1 + harmony) * whorl * radiant * petrelYield(save) * songYield(save), shoal, reef, whorl, clean, radiant, harmony, trust };
+}
+
+/** Linnea's song (one of her order rewards): while she hums over the radio, creatures make half as much again. */
+export const SONG_BONUS = 0.5;
+export function songYield(save: SaveData): number {
+  return (save.orders?.songUntil ?? 0) > save.playSeconds ? 1 + SONG_BONUS : 1;
 }
 
 export function tankDataFor(save: SaveData, tankId: number): TankData {

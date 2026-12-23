@@ -293,17 +293,35 @@ export type RoomDecorId =
   | 'eu_beacon'
   | 'eu_kin';
 
-/** Supply Buoy EX-1 rotating Field Contract (save-safe, no time limits). */
-export interface FieldContract {
-  id: string;
-  kind: 'foes' | 'salvage' | 'gather' | 'hatch' | 'harmony' | 'dispatch';
-  title: string;
-  detail: string;
-  target: number;
-  progress: number;
-  mat?: MaterialId;
-  credits: number;
-  bonus?: 'egg' | 'whorl';
+/** What one of Linnea's orders gives (orders.ts). */
+export type OrderReward =
+  | { kind: 'song' }
+  | { kind: 'whorl' }
+  | { kind: 'egg'; species: SpeciesId; colour: number; pattern: number; radiant?: boolean }
+  | { kind: 'decor'; decor: DecorId }
+  | { kind: 'credits'; credits: number };
+
+export interface Order {
+  id: number;
+  /** One or two materials, and how many of each. */
+  wants: Partial<Record<MaterialId, number>>;
+  reward: OrderReward;
+  /** Why she asks, in her words. */
+  line: string;
+}
+
+export interface OrdersData {
+  offer: Order[];
+  /** The id of the one Kestrel took. */
+  taken?: number;
+  /** What has been handed over for it. */
+  tray?: Partial<Record<MaterialId, number>>;
+  done: number;
+  nextId: number;
+  /** playSeconds until her song ends (creatures make things faster). */
+  songUntil?: number;
+  /** The pair she last told Kestrel about. */
+  told?: number;
 }
 
 /** Phase 20: one kind (species, colour, pattern) in the collection book. */
@@ -644,9 +662,8 @@ export interface SaveData {
   roomDecor?: RoomDecorId[];
   /** Enemy kinds defeated at least once (unlocks trophy figurines in the EX-1 shop). */
   defeatedFoes?: string[];
-  /** Supply Buoy EX-1 rotating Field Contracts (optional, save-safe). */
-  contracts?: FieldContract[];
-  contractsDone?: number;
+  /** Linnea's orders (optional; older saves have none). */
+  orders?: OrdersData;
   /** Recompression Chamber RC-1 pre-dive Acclimated buff expiry (playSeconds) and 2-hit pressurized suit seal. */
   acclimatedUntil?: number;
   suitShield?: number;
@@ -890,7 +907,9 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       kcFlumeOpen: d.kcFlumeOpen === true ? true : undefined,
       fulmarEscape: d.fulmarEscape === true ? true : undefined,
       relays: Array.isArray(d.relays) ? d.relays.filter((r: { x?: unknown; y?: unknown }) => typeof r?.x === 'number' && typeof r?.y === 'number') : [],
+      orders: cleanOrders(d.orders),
     } as SaveData;
+    payOldContracts(data);
     // Phase 22: new trait fields are optional; anything malformed is dropped (old creatures stay ordinary).
     for (const c of [...data.creatures, ...data.nursery, ...(data.reserve ?? []), ...(data.gifts ?? []), data.jar?.keep, data.jar2?.keep])
       if (c?.traits && typeof c.traits === 'object') cleanTraits(c.traits);
@@ -1240,6 +1259,37 @@ function cleanMaterials(x: unknown): Partial<Record<MaterialId, number>> {
   if (x && typeof x === 'object')
     for (const [k, n] of Object.entries(x)) if (MATERIAL_ORDER.includes(k as MaterialId) && typeof n === 'number' && Number.isFinite(n) && n > 0) out[k as MaterialId] = Math.floor(n);
   return out;
+}
+
+/** Linnea's orders, with anything malformed dropped (orders.ts then offers a new pair). */
+function cleanOrders(v: unknown): OrdersData | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Partial<OrdersData>;
+  const count = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+  const offer = (Array.isArray(o.offer) ? o.offer : []).flatMap((x): Order[] => {
+    const wants = cleanMaterials(x?.wants);
+    return count(x?.id) && Object.keys(wants).length && typeof x.reward?.kind === 'string' && typeof x.line === 'string' ? [{ id: x.id, wants, reward: x.reward, line: x.line }] : [];
+  });
+  const tray = cleanMaterials(o.tray);
+  return {
+    offer,
+    done: count(o.done),
+    nextId: Math.max(1, count(o.nextId)),
+    ...(count(o.taken) ? { taken: o.taken } : {}),
+    ...(Object.keys(tray).length ? { tray } : {}),
+    ...(count(o.songUntil) ? { songUntil: o.songUntil } : {}),
+    ...(count(o.told) ? { told: o.told } : {}),
+  };
+}
+
+/** Field Contracts are gone: any already complete is paid its credits, once, and the old fields are dropped. */
+function payOldContracts(data: SaveData): void {
+  const old = data as SaveData & { contracts?: unknown; contractsDone?: unknown };
+  if (Array.isArray(old.contracts))
+    for (const c of old.contracts as { progress?: number; target?: number; credits?: number }[])
+      if (c && Number(c.progress) >= Number(c.target) && Number(c.credits) > 0) data.credits = (data.credits ?? 0) + Math.floor(Number(c.credits));
+  delete old.contracts;
+  delete old.contractsDone;
 }
 
 /** Beyond Earth: the supply line from Earth, with anything malformed dropped. */

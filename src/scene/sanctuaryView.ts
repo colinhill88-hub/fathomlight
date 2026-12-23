@@ -59,7 +59,6 @@ import {
   growSeconds,
   makeRate,
 } from '../game/creatures';
-import { recordContractEvent } from '../game/contracts';
 import { pendingPlant, plantInSanctuary } from '../game/firstrescue';
 import type { CreatureData, MaterialId, PlantId, SaveData } from '../game/state';
 import { MATERIALS } from '../game/state';
@@ -2104,9 +2103,7 @@ export class SanctuaryView {
           const res = warmEggInTank(this.save, sw.data.id);
           if (res.hatched && res.egg) {
             this.spawnPops(sw.x, sw.y - 8, 22, 0x9ef5d0);
-            this.hooks.onToast(`A young ${SPECIES[res.egg.species].name.toLowerCase()} hatched right in the Sanctuary!`);
-            if (recordContractEvent(this.save, 'hatch', 1)) this.hooks.onToast('Field Contract complete! Claim your reward at Supply Buoy EX-1.');
-            this.hooks.onSound('pickup');
+            this.hooks.onToast(`A young ${SPECIES[res.egg.species].name.toLowerCase()} hatched right in the Sanctuary!`);            this.hooks.onSound('pickup');
           } else {
             this.spawnPops(sw.x, sw.y - 6, 9, 0xffe28a);
             this.hooks.onSound('bubble');

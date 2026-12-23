@@ -1,7 +1,6 @@
 import { BaseLayout, pieceCode } from '../game/base';
-import { DECOR } from '../game/collection';
-import { claimContract, ensureContracts, readyContractCount, recordContractEvent, syncHarmonyContracts } from '../game/contracts';
-import { creatureName, SPECIES, tanks } from '../game/creatures';
+import { DECOR, requestText, rewardText } from '../game/collection';
+import { creatureName, SONG_BONUS, SPECIES, tanks } from '../game/creatures';
 import {
   applyTonic,
   buyExchangeDecor,
@@ -23,10 +22,12 @@ import {
   TONIC_COST,
   tonicRemaining,
 } from '../game/exchange';
+import { ensureOrders, handOverOrder, orderReady, orderRewardName, orderRewardText, orderWants, songLeft, takeOrder } from '../game/orders';
 import { MATERIAL_ORDER, MATERIALS } from '../game/state';
-import type { CreatureData, DecorId, MaterialId, RoomDecorId, SaveData, SpeciesId } from '../game/state';
+import type { CreatureData, DecorId, MaterialId, Order, RoomDecorId, SaveData, SpeciesId } from '../game/state';
 import { isRare, traitsOf, traitText } from '../game/traits';
 import { snapImg } from './creatureSnap';
+import { MATERIAL_ICONS } from './hud';
 
 export interface ExchangeDeps {
   save(): SaveData;
@@ -37,9 +38,11 @@ export interface ExchangeDeps {
   refreshInventory(): void;
   onBuy(kind: 'decor' | 'supply' | 'egg' | 'tonic', title: string, line: string): void;
   onDispatch(): void;
+  /** One of Linnea's orders was completed and its reward given. */
+  onOrder(order: Order, line: string): void;
 }
 
-type Tab = 'dispatch' | 'contracts' | 'store';
+type Tab = 'dispatch' | 'linnea' | 'store';
 type SourceFilter = 'reserve' | 'tanks';
 
 export class ExchangePanel {
@@ -85,7 +88,8 @@ export class ExchangePanel {
       else if (act === 'buy-tonic') this.buyTonic(Number(id));
       else if (act === 'buy-supply') this.buySupply(id as (typeof EXCHANGE_SUPPLIES)[number]['id']);
       else if (act === 'buy-egg') this.buyEgg(id as SpeciesId);
-      else if (act === 'claim-contract') this.claim(id);
+      else if (act === 'take-order') this.take(Number(id));
+      else if (act === 'hand-over') this.handOver();
       else if (act === 'sell-toggle') {
         this.selling = !this.selling;
         this.render();
@@ -103,12 +107,12 @@ export class ExchangePanel {
 
   show(): void {
     const s = this.deps.save();
-    syncHarmonyContracts(s, this.deps.layout());
+    ensureOrders(s);
     this.open = true;
     this.armedId = null;
     this.selling = false;
     this.source = (s.reserve?.length ?? 0) > 0 ? 'reserve' : 'tanks';
-    if (readyContractCount(s) > 0) this.tab = 'contracts';
+    if (orderReady(s)) this.tab = 'linnea';
     this.el.hidden = false;
     this.render();
   }
@@ -128,7 +132,6 @@ export class ExchangePanel {
       this.deps.toast('No extra duplicate common adults to dispatch right now.', 'item');
       return;
     }
-    recordContractEvent(s, 'dispatch', res.count);
     this.deps.onDispatch();
     this.deps.changed();
     this.deps.persist();
@@ -154,7 +157,6 @@ export class ExchangePanel {
       this.deps.toast(res.why, 'warn');
       return;
     }
-    recordContractEvent(s, 'dispatch', 1);
     this.deps.onDispatch();
     this.deps.changed();
     this.deps.persist();
@@ -162,18 +164,34 @@ export class ExchangePanel {
     this.render();
   }
 
-  private claim(contractId: string): void {
+  private take(orderId: number): void {
     const s = this.deps.save();
-    const res = claimContract(s, contractId);
-    if (!res.ok) {
-      this.deps.toast(res.why, 'warn');
-      return;
-    }
-    syncHarmonyContracts(s, this.deps.layout());
-    this.deps.changed();
+    const hadGiven = Object.keys(s.orders?.tray ?? {}).length > 0;
+    if (!takeOrder(s, orderId)) return;
+    if (hadGiven) this.deps.toast('What you had handed over is back in base storage.', 'item');
+    this.deps.refreshInventory();
     this.deps.persist();
-    this.deps.onBuy('supply', `Contract Complete (+${res.credits} SC)`, `Reward credited${res.bonusText}. A fresh field contract has been posted.`);
+    this.rerender();
+  }
+
+  private handOver(): void {
+    const s = this.deps.save();
+    const res = handOverOrder(s);
+    this.deps.refreshInventory();
+    this.deps.persist();
+    if (res.done) {
+      this.deps.changed();
+      this.deps.onOrder(res.done.order, res.done.line);
+    } else if (res.moved) this.deps.toast(`Handed Linnea ${res.moved} piece${res.moved > 1 ? 's' : ''}.`, 'item');
+    this.rerender();
+  }
+
+  /** Redraw without losing the place on the page. */
+  private rerender(): void {
+    const scroll = this.el.querySelector('.ex-body')?.scrollTop ?? 0;
     this.render();
+    const body = this.el.querySelector('.ex-body');
+    if (body) body.scrollTop = scroll;
   }
 
   private buyDecor(id: DecorId): void {
@@ -249,10 +267,7 @@ export class ExchangePanel {
       this.deps.persist();
       this.deps.toast(`Sold ${quantity} ${(quantity === 1 ? MATERIALS[material].name : MATERIALS[material].plural).toLowerCase()} (+${earned} SC).`, 'item');
     }
-    const scroll = this.el.querySelector('.ex-body')?.scrollTop ?? 0;
-    this.render();
-    const body = this.el.querySelector('.ex-body');
-    if (body) body.scrollTop = scroll;
+    this.rerender();
   }
 
   private renderMaterialSales(save: SaveData): string {
@@ -410,38 +425,45 @@ export class ExchangePanel {
       <div class="ex-egg-row">${eggBtns}</div>`;
   }
 
-  private renderContracts(s: SaveData): string {
-    syncHarmonyContracts(s, this.deps.layout());
-    const list = ensureContracts(s);
-    const doneTotal = s.contractsDone ?? 0;
-    const cards = list
-      .map((c) => {
-        const done = c.progress >= c.target;
-        const pct = Math.min(100, Math.round((c.progress / Math.max(1, c.target)) * 100));
-        const bonusTag = c.bonus === 'egg' ? ' + Mystery Rare Egg' : c.bonus === 'whorl' ? ' + Echo Whorl' : '';
-        return `<div class="ex-contract${done ? ' ready' : ''}">
-          <div class="ex-c-main">
-            <div class="ex-c-head"><b>${c.title}</b><span class="ex-c-pay">+${c.credits} SC${bonusTag}</span></div>
-            <p>${c.detail}</p>
-            <div class="ex-c-prog"><div class="ex-c-track"><i style="width:${pct}%"></i></div><span>${c.progress}/${c.target}</span></div>
-          </div>
-          <button type="button" class="ex-go${done ? ' claim' : ''}" data-ex="claim-contract" data-id="${c.id}" ${done ? '' : 'disabled'}>
-            ${done ? 'Claim' : 'In progress'}
-          </button>
-        </div>`;
-      })
+  private renderOrder(s: SaveData, o: Order, taken: number | undefined): string {
+    const mine = taken === o.id;
+    const wants = orderWants(s, o);
+    const rows = wants
+      .map((w) => `<li class="${w.have >= w.need ? 'met' : ''}">${MATERIAL_ICONS[w.mat]}<span>${MATERIALS[w.mat].name}${w.given ? `<small>${w.given} handed over</small>` : ''}</span><b>${w.have}/${w.need}</b></li>`)
+      .join('');
+    // Anything in the bag or storage that this order still lacks?
+    const canGive = mine && wants.some((w) => w.have > w.given);
+    const button = mine
+      ? `<button type="button" class="ex-go primary" data-ex="hand-over" ${canGive ? '' : 'disabled'}>${canGive ? 'Hand over' : 'Nothing to hand over yet'}</button>`
+      : `<button type="button" class="ex-go" data-ex="take-order" data-id="${o.id}">${taken === undefined ? 'Take this one' : 'Switch to this one'}</button>`;
+    return `<article class="ex-order${mine ? ' taken' : taken === undefined ? '' : ' other'}">
+      ${mine ? '<em class="ex-o-mark">Taken</em>' : ''}
+      <p class="ex-o-line">“${o.line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}”</p>
+      <ul class="ex-o-wants">${rows}</ul>
+      <div class="ex-o-reward"><small>She gives</small><b>${orderRewardName(o.reward)}</b><p>${orderRewardText(o.reward)}</p></div>
+      ${button}
+    </article>`;
+  }
+
+  private renderLinnea(s: SaveData): string {
+    const st = ensureOrders(s);
+    const left = songLeft(s);
+    const reqs = s.requests?.active ?? [];
+    const wishes = reqs
+      .map((q) => `<li><b>${requestText(q).replace(/^./, (m) => m.toUpperCase())}</b><small>Bring one to her in the jar · she'll give ${rewardText(q.reward)}</small></li>`)
       .join('');
     return `
-      <h3 class="ex-sec-title">Active Field Contracts <span>No time limits · ${doneTotal} completed</span></h3>
-      <div class="ex-contracts">${cards}</div>`;
+      ${left > 0 ? `<p class="ex-song">♪ Linnea is humming: creatures make ${SONG_BONUS * 100}% faster · ${left >= 60 ? `${Math.ceil(left / 60)} min` : `${Math.ceil(left)} s`} left</p>` : ''}
+      <h3 class="ex-sec-title">Choose one for Linnea <span>No time limit${st.done ? ` · ${st.done} done` : ''}</span></h3>
+      <div class="ex-orders">${st.offer.map((o) => this.renderOrder(s, o, st.taken)).join('')}</div>
+      ${wishes ? `<h3 class="ex-sec-title">She’d love to see <span>${s.requests?.done ?? 0} shown so far</span></h3><ul class="bk-reqs">${wishes}</ul>` : ''}`;
   }
 
   render(): void {
     if (!this.open) return;
     const s = this.deps.save();
-    syncHarmonyContracts(s, this.deps.layout());
     const sc = creditsOf(s);
-    const ready = readyContractCount(s);
+    const ready = orderReady(s);
     this.el.innerHTML = `<div class="ex-card">
       <header class="ex-head">
         <div>
@@ -450,14 +472,14 @@ export class ExchangePanel {
         </div>
         <div class="ex-tabs">
           <button type="button" class="tab${this.tab === 'dispatch' ? ' on' : ''}" data-ex="tab" data-id="dispatch">Dispatch</button>
-          <button type="button" class="tab${this.tab === 'contracts' ? ' on' : ''}" data-ex="tab" data-id="contracts">Contracts${ready ? ` <em class="ex-badge">${ready}</em>` : ''}</button>
+          <button type="button" class="tab${this.tab === 'linnea' ? ' on' : ''}" data-ex="tab" data-id="linnea">Linnea${ready ? ' <em class="ex-badge" title="Ready to hand over">✓</em>' : ''}</button>
           <button type="button" class="tab${this.tab === 'store' ? ' on' : ''}" data-ex="tab" data-id="store">Exchange Store</button>
         </div>
         <div class="ex-credits" aria-label="Survey Credits">${sc} <span>SC</span></div>
         <button type="button" class="fk-close" data-ex="close" aria-label="Close">✕</button>
       </header>
       <div class="ex-body">
-        ${this.tab === 'dispatch' ? this.renderDispatch(s) : this.tab === 'contracts' ? this.renderContracts(s) : this.renderStore(s)}
+        ${this.tab === 'dispatch' ? this.renderDispatch(s) : this.tab === 'linnea' ? this.renderLinnea(s) : this.renderStore(s)}
       </div>
     </div>`;
   }
