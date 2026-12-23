@@ -19,6 +19,7 @@ import { COLOURS, PATTERNS, RARE_COLOUR, traitsOf, WILD_PATTERNS, type Traits } 
 import type { CreatureData, SpeciesId } from '../game/state';
 import { snapImg } from './creatureSnap';
 import { europaArtUrl } from '../art/europaArt';
+import { HELPER_ROOM, HELPERS, helpersOf } from '../game/helpers';
 import { ACHIEVEMENTS, afterSong } from '../game/achievements';
 import { EUROPA_CREATURES, isWarm, RAY_TRUST, TANK_TRAITS, type EuropaSpecies, type TankTrait } from '../game/europa';
 
@@ -73,6 +74,8 @@ export interface FieldKitDeps {
   jar: () => JarLook | null;
   /** Phase 20: open a creature's card (above the Field kit). */
   openCard: (c: CreatureData) => void;
+  /** Send a won-over machine back to its wreck. */
+  letMachineGo: (id: number) => void;
 }
 
 export class FieldKit {
@@ -135,6 +138,15 @@ export class FieldKit {
       } else if (act === 'bk-card') {
         const c = allKept(this.deps.save()).find((x) => x.id === Number(b.dataset.id));
         if (c) this.deps.openCard(c);
+      } else if (act === 'mach-ask') {
+        const id = Number(b.dataset.id);
+        this.goAsk = this.goAsk === id ? null : id;
+        this.render();
+        this.el.querySelector<HTMLElement>(`[data-act="mach-ask"][data-id="${id}"]`)?.focus({ preventScroll: true });
+      } else if (act === 'mach-yes') {
+        this.goAsk = null;
+        this.deps.letMachineGo(Number(b.dataset.id));
+        this.render();
       } else if (act === 'log') {
         this.close();
         this.deps.openLog();
@@ -193,6 +205,7 @@ export class FieldKit {
     this.chosenId = null;
     this.hoverCard = null;
     this.discarding.cancel();
+    this.goAsk = null;
     this.freed = '';
     this.portrait.setKit(this.deps.kitLook(), this.deps.jar());
     this.render();
@@ -386,6 +399,7 @@ export class FieldKit {
         <div class="fk-grid">${subSlots.map((x) => this.card(x)).join('')}</div>
         <h3>KD-1 <span>${count(drone)}</span></h3>
         <div class="fk-grid">${drone.map((x) => this.card(x)).join('')}</div>
+        ${this.machines(s)}
       </div>
     </div>`;
   }
@@ -397,6 +411,21 @@ export class FieldKit {
    * decoration and a finished page a rare egg. Below: Linnea's open requests, and what the
    * book has earned so far.
    */
+  /** The machines won over in the wrecks: who lives here, what each does, and a way to let one go. */
+  private machines(s: SaveData): string {
+    if (!s.gear.includes('rivet') && !helpersOf(s).length) return '';
+    const list = helpersOf(s);
+    const rows = list
+      .map((h) => {
+        const ask = this.goAsk === h.id;
+        return `<li><b>${h.name}</b><small>${HELPERS[h.kind].name} · ${HELPERS[h.kind].short}</small><span class="fk-mach-acts">${ask ? `<button type="button" class="fk-yes" data-act="mach-yes" data-id="${h.id}">Let ${h.name} go</button>` : ''}<button type="button" data-act="mach-ask" data-id="${h.id}">${ask ? 'Keep' : 'Let go'}</button></span></li>`;
+      })
+      .join('');
+    const how = list.length < HELPER_ROOM ? '<p class="fk-mach-how">Small machines in the wrecks can come home. Brace against a tick\'s lunge, or send a drone\'s bolt back with a perfect brace. While it is down, mend it instead of shooting.</p>' : '';
+    return `<h3>Machines at home <span>${list.length}/${HELPER_ROOM}</span></h3><ul class="fk-mach">${rows}</ul>${how}`;
+  }
+  private goAsk: number | null = null;
+
   private bookTab(s: SaveData): string {
     const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const b = book(s);

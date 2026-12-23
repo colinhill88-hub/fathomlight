@@ -126,7 +126,7 @@ function makeLine(save: SaveData, layout: BaseLayout, c: CreatureData): string {
   if (r.perMin <= 0) return 'Makes nothing while unhappy.';
   const sp = SPECIES[c.species];
   const fine = Math.round(fineShare(save, c) * 100);
-  const parts = [r.trust > 0 ? `+${Math.round(r.trust * 100)}% trust` : '', r.radiant > 1 ? `+${Math.round((r.radiant - 1) * 100)}% radiant` : '', r.shoal > 0 ? `+${Math.round(r.shoal * 100)}% shoal` : '', r.clean > 0 ? `+${Math.round(r.clean * 100)}% cleaned` : '', r.reef > 0 ? `+${Math.round(r.reef * 100)}% reef` : '', r.harmony > 0 ? `+${Math.round(r.harmony * 100)}% harmony` : '', r.whorl > 1 ? `×${r.whorl} whorl` : '']
+  const parts = [r.trust > 0 ? `+${Math.round(r.trust * 100)}% trust` : '', r.radiant > 1 ? `+${Math.round((r.radiant - 1) * 100)}% radiant` : '', r.shoal > 0 ? `+${Math.round(r.shoal * 100)}% shoal` : '', r.clean > 0 ? `+${Math.round(r.clean * 100)}% cleaned` : '', r.reef > 0 ? `+${Math.round(r.reef * 100)}% reef` : '', r.harmony > 0 ? `+${Math.round(r.harmony * 100)}% harmony` : '', r.glass > 0 ? `+${Math.round(r.glass * 100)}% clear glass` : '', r.whorl > 1 ? `×${r.whorl} whorl` : '']
     .filter(Boolean)
     .join(', ');
   return `Makes ${r.perMin.toFixed(2)} ${sp.makes === 'fibre' ? 'kelp fibre' : sp.makes}/min${parts ? ` (${parts})` : ''}. ${fine ? `${fine}% of it is fine, and goes twice as far in the press and the Petrel works. ` : ''}Trust, happy tank-mates and other thriving tanks raise it.`;

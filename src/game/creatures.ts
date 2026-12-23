@@ -3,6 +3,7 @@ import { BaseLayout, isDone, isTankKind, Placed } from './base';
 import { petrelYield } from './petrel';
 import { CreatureData, JarData, MaterialId, MATERIAL_ORDER, MATERIALS, PlantId, SaveData, SpeciesId, TankData } from './state';
 import { addFine } from './fine';
+import { glassBonus, helperCount, scrubbed } from './helpers';
 import { EAT_BELOW, MASH_FED, NURSERY_TROUGH, TRAY_CAP, trayCount, whorlMult } from './factory';
 import { CARE_MAX, ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildForms, wildTraits, type InheritOpts, type Traits } from './traits';
 
@@ -557,7 +558,7 @@ export function makeRate(
   thriving = thrivingTanks(save, layout),
   precomputedAll?: CreatureData[],
   precomputedHarmony?: TankHarmony,
-): { perMin: number; shoal: number; reef: number; whorl: number; clean: number; radiant: number; harmony: number; trust: number } {
+): { perMin: number; shoal: number; reef: number; whorl: number; clean: number; radiant: number; harmony: number; trust: number; glass: number } {
   const inTank = precomputedAll ?? creaturesIn(save, c.tank);
   const happyMates = inTank.filter((m) => m.id !== c.id && isHappy(save, m));
   const mates = happyMates.length;
@@ -571,8 +572,10 @@ export function makeRate(
   // Milestone 9: a radiant creature makes a quarter more.
   const radiant = traitsOf(c).radiant ? RADIANT_MAKE : 1;
   const trust = TRUST_MAKE * Math.min(1, c.bond ?? 0);
+  // Clear glass lets the light in (polish it by hand, or keep a rust tick).
+  const glass = glassBonus(glassDirt(save, c.tank));
   // Beyond Earth: the Petrel's spare navigation lenses focus the tank lamps.
-  return { perMin: base * (1 + trust) * (1 + shoal + clean) * (1 + reef) * (1 + harmony) * whorl * radiant * petrelYield(save), shoal, reef, whorl, clean, radiant, harmony, trust };
+  return { perMin: base * (1 + trust) * (1 + shoal + clean) * (1 + reef) * (1 + harmony) * (1 + glass) * whorl * radiant * petrelYield(save), shoal, reef, whorl, clean, radiant, harmony, trust, glass };
 }
 
 export function tankDataFor(save: SaveData, tankId: number): TankData {
@@ -797,7 +800,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
     if (shelter) sheltered.add(juvenile.id);
     const cleaner = here.some((c) => c.species === 'shrimp') ? 1 - SHRIMP_CLEAN_WATER : 1;
     // Echo whorls quicken the whole tank: its creatures eat and foul the water faster too (×1.5 / ×2).
-    td.glassSoil = Math.min(1, (td.glassSoil ?? 0.12) + dt / 1800);
+    td.glassSoil = scrubbed(Math.min(1, (td.glassSoil ?? 0.12) + dt / 1800), helperCount(save, 'tick'), dt);
     const sparkle = (td.sparkleUntil ?? 0) > save.playSeconds ? SPARKLE_DIRT : 1;
     const whorl = whorlCareMult(save, t.id);
     const exposure = (shelter ? SHELTER_USE : 1) * whorl * dt;
@@ -1489,7 +1492,7 @@ export function eatTreat(save: SaveData, tankId: number, c: CreatureData, kind: 
   finishPiece(save, c, fineShare(save, c));
   return 'made';
 }
-/** Cosmetic film grows in play time, independent of the filter and water quality. */
+/** The film on the glass grows in play time, whatever the filter does. Clear glass speeds the tank up (helpers.ts). */
 export function glassDirt(save: SaveData, tankId: number): number {
   return tankDataFor(save, tankId).glassSoil ?? 0.12;
 }

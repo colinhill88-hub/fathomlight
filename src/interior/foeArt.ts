@@ -38,6 +38,14 @@ export function drawFoe(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: nu
  */
 export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number, body3d = false): void {
   const s = f.face;
+  if (f.won) {
+    // A friend: one warm amber eye, and no warnings.
+    const ex = f.x + (f.kind === 'spider' ? 18 : 15) * s;
+    const ey = f.y - (f.kind === 'drone' ? 2 : f.kind === 'spider' ? 18 : 14);
+    e.circle(ex, ey, 2.4).fill({ color: 0xffb347, alpha: 0.9 });
+    gl.circle(ex, ey, 11).fill({ color: 0xffb347, alpha: 0.2 });
+    return;
+  }
   if (f.kind === 'tick' || f.kind === 'spider') {
     if (f.dead) return;
     const tell = f.state === 'tell' ? Math.min(1, f.t / TICK.tell) : 0;

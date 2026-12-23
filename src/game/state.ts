@@ -1,4 +1,5 @@
 import { cleanTraits, type Traits } from './traits';
+import { cleanHelpers, type Helper } from './helpers';
 /**
  * Everything about the player's progress that needs to survive closing the
  * app, plus automatic saving to the device (localStorage).
@@ -644,6 +645,8 @@ export interface SaveData {
   roomDecor?: RoomDecorId[];
   /** Enemy kinds defeated at least once (unlocks trophy figurines in the EX-1 shop). */
   defeatedFoes?: string[];
+  /** Dec 22, 2026: machines won over in the wrecks, living at the base (rules in src/game/helpers.ts). */
+  helpers?: { list: Helper[]; nextId: number };
   /** Supply Buoy EX-1 rotating Field Contracts (optional, save-safe). */
   contracts?: FieldContract[];
   contractsDone?: number;
@@ -885,6 +888,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       europa: cleanEuropa(d.europa),
       fine: d.fine ? cleanMaterials(d.fine) : undefined,
       defeatedFoes: Array.isArray(d.defeatedFoes) ? d.defeatedFoes : [],
+      helpers: cleanHelpers(d.helpers),
       glowfinMisses: Number.isInteger(d.glowfinMisses) ? Math.max(0, Math.min(2, d.glowfinMisses!)) : 0,
       choirDry: typeof d.choirDry === 'number' && Number.isFinite(d.choirDry) && d.choirDry >= 0 ? Math.floor(d.choirDry) : undefined,
       kcFlumeOpen: d.kcFlumeOpen === true ? true : undefined,

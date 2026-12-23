@@ -28,6 +28,7 @@ import {
   whorlMult,
 } from '../game/factory';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData } from '../game/state';
+import { pressBoost } from '../game/helpers';
 import { MATERIAL_ICONS } from './hud';
 
 /**
@@ -96,7 +97,7 @@ export function baseRates(save: SaveData, layout: BaseLayout, factory: Factory):
       add('mash', 'made', pieceCode(layout, p), r * MASH_PER_FIBRE);
     } else if (p.kind === 'press' && factory.pressState.get(p.id) === 'running') {
       const recipe = pressRecipe(save.machines[String(p.id)]);
-      const r = recipe.rate * mult * layout.powerRate(p.id);
+      const r = recipe.rate * mult * pressBoost(save) * layout.powerRate(p.id);
       add(recipe.makes, 'made', pieceCode(layout, p), r);
       add(recipe.main, 'used', pieceCode(layout, p), r * PRESS_MAIN);
       add(recipe.second, 'used', pieceCode(layout, p), r * PRESS_SECOND);
@@ -285,7 +286,7 @@ export class RatesPanel {
       const r = pressRecipe(m);
       const st = factory.pressState.get(p.id);
       const ok = st === 'running' || st === 'full';
-      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${pressStatus(st, save, p.id)}</span><small>${fmt(r.rate * mult * layout.powerRate(p.id))} ${r.makes === 'plate' ? 'plating' : MATERIALS[r.makes].name.toLowerCase()}/min max${w} · ${heldIn(m, r.main)}/${PRESS_MAIN_CAP} ${r.main}, ${heldIn(m, r.second)}/${PRESS_SECOND_CAP} ${r.second} · rack ${heldIn(m, r.makes)}/${PRESS_PLATE_CAP}</small></li>`;
+      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${pressStatus(st, save, p.id)}</span><small>${fmt(r.rate * mult * pressBoost(save) * layout.powerRate(p.id))} ${r.makes === 'plate' ? 'plating' : MATERIALS[r.makes].name.toLowerCase()}/min max${w} · ${heldIn(m, r.main)}/${PRESS_MAIN_CAP} ${r.main}, ${heldIn(m, r.second)}/${PRESS_SECOND_CAP} ${r.second} · rack ${heldIn(m, r.makes)}/${PRESS_PLATE_CAP}</small></li>`;
     }
     if (isTankKind(p.kind)) {
       const cs = creaturesIn(save, p.id);

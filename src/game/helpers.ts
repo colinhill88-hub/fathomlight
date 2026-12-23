@@ -1,0 +1,113 @@
+import type { FoeKind, FoeSpawn } from './combat';
+import type { SaveData } from './state';
+
+/**
+ * Machines you can win over (Colin, Dec 22, 2026). A small machine in the wrecks
+ * that Kestrel stops without breaking (a braced lunge leaves a tick on its back,
+ * a perfect brace sends a drone's bolt home) can be mended instead of shot. It
+ * comes home and works. Each kind has one job, and the base has room for three,
+ * so who to bring home is the choice. The rules only, no drawing.
+ *
+ * The glass scrubber brings back an idea from Colin's Unity version: machines
+ * crawling over the Grand Tank's glass, keeping it clean.
+ */
+
+export type HelperKind = Exclude<FoeKind, 'keeper'>;
+
+/** One machine living at the base. */
+export interface Helper {
+  id: number;
+  kind: HelperKind;
+  name: string;
+  /** Which machine in the wrecks it was: that one no longer rebuilds itself there. */
+  from: string;
+}
+
+/** Machines that can live at the base at once. */
+export const HELPER_ROOM = 3;
+/** Hold Collect this long to mend one. */
+export const MEND_SECONDS = 1.1;
+/** Seconds a machine stays down, ready to mend: after a braced hit, and after a perfect brace. */
+export const DOWN = { braced: 3.2, perfect: 5.5 };
+/** How close Kestrel must be to mend it (level units). */
+export const MEND_REACH = 62;
+
+/** Glass at or under this much film is clear, and everything in that tank makes this much more. */
+export const CLEAR_GLASS = 0.2;
+export const CLEAR_BONUS = 0.1;
+/** How fast a scrubber takes the film off (all of it in this many seconds). */
+export const SCRUB_SECONDS = 150;
+/** Each weld drone at home makes the presses this much faster. */
+export const PRESS_BOOST = 0.3;
+/** Each spider tick carries one piece to storage this often (seconds). */
+export const CARRY_SECONDS = 15;
+
+export const HELPERS: Record<HelperKind, { name: string; job: string; short: string }> = {
+  tick: { name: 'Rust tick', job: "Crawls over the Grand Tank's glass and keeps it clear. Clear glass lets the light in: everything in the tank makes 10% more.", short: 'Keeps the tank glass clear' },
+  drone: { name: 'Weld drone', job: 'Tends the presses. They run 30% faster.', short: 'Presses run 30% faster' },
+  spider: { name: 'Spider tick', job: 'Carries what waits in trays and racks to storage, a piece every 15 seconds. No conveyor needed.', short: 'Carries full trays to storage' },
+};
+const NAMES = ['Button', 'Sprocket', 'Rusty', 'Tumble', 'Bolt', 'Clank', 'Pip', 'Washer', 'Cog', 'Dent', 'Rattle', 'Shim'];
+
+export function helpersOf(save: Pick<SaveData, 'helpers'>): Helper[] {
+  return save.helpers?.list ?? [];
+}
+export function helperCount(save: Pick<SaveData, 'helpers'>, kind: HelperKind): number {
+  return helpersOf(save).filter((h) => h.kind === kind).length;
+}
+export function helperRoom(save: Pick<SaveData, 'helpers'>): boolean {
+  return helpersOf(save).length < HELPER_ROOM;
+}
+
+/** Bring one home. Null when three already live there. */
+export function winOver(save: Pick<SaveData, 'helpers'>, kind: HelperKind, from: string): Helper | null {
+  if (!helperRoom(save) || helpersOf(save).some((h) => h.from === from)) return null;
+  const data = (save.helpers ??= { list: [], nextId: 1 });
+  const taken = new Set(data.list.map((h) => h.name));
+  let k = data.nextId - 1;
+  while (taken.has(NAMES[k % NAMES.length])) k++;
+  const h: Helper = { id: data.nextId++, kind, name: NAMES[k % NAMES.length], from };
+  data.list.push(h);
+  return h;
+}
+
+/** Let one go: it walks back to the wreck it came from. */
+export function letGo(save: Pick<SaveData, 'helpers'>, id: number): Helper | null {
+  const h = helpersOf(save).find((x) => x.id === id);
+  if (!h || !save.helpers) return null;
+  save.helpers.list = save.helpers.list.filter((x) => x.id !== id);
+  return h;
+}
+
+/** The machines still waiting in a wreck: not the ones that live at the base now. */
+export function stillWild(save: Pick<SaveData, 'helpers'>, spawns: FoeSpawn[]): FoeSpawn[] {
+  const home = new Set(helpersOf(save).map((h) => h.from));
+  return spawns.filter((s) => !home.has(s.id));
+}
+
+/** How much more a tank makes for its clear glass (0 or CLEAR_BONUS). */
+export function glassBonus(soil: number | undefined): number {
+  return (soil ?? 0.12) <= CLEAR_GLASS ? CLEAR_BONUS : 0;
+}
+/** The film after dt seconds with this many scrubbers on it. */
+export function scrubbed(soil: number, scrubbers: number, dt: number): number {
+  return Math.max(0, soil - (scrubbers * dt) / SCRUB_SECONDS);
+}
+export function pressBoost(save: Pick<SaveData, 'helpers'>): number {
+  return 1 + PRESS_BOOST * helperCount(save, 'drone');
+}
+
+/** Read from a save: anything malformed is dropped. */
+export function cleanHelpers(raw: unknown): SaveData['helpers'] {
+  const d = raw as { list?: unknown; nextId?: unknown } | null | undefined;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.list)) return undefined;
+  const list: Helper[] = [];
+  for (const x of d.list as Partial<Helper>[]) {
+    if (list.length >= HELPER_ROOM || !x || typeof x !== 'object') continue;
+    if (!Number.isSafeInteger(x.id) || typeof x.name !== 'string' || typeof x.from !== 'string' || !(x.kind && Object.hasOwn(HELPERS, x.kind))) continue;
+    if (list.some((h) => h.id === x.id || h.from === x.from)) continue;
+    list.push({ id: x.id!, kind: x.kind, name: x.name.slice(0, 20), from: x.from });
+  }
+  const top = list.reduce((n, h) => Math.max(n, h.id), 0) + 1;
+  return { list, nextId: Math.max(top, Number.isSafeInteger(d.nextId) ? (d.nextId as number) : 1) };
+}

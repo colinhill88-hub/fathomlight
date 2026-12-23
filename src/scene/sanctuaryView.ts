@@ -1,6 +1,8 @@
 import { GlassSpray } from './glassSpray';
 import { loadAquascape } from '../art/tankArt';
 import { GlassFilm } from './glassFilm';
+import { GlassCrawler } from '../world/helperBots';
+import { helpersOf } from '../game/helpers';
 import { PETREL_STAGES } from '../game/petrel';
 import { trustHint } from '../game/trustgear';
 import { SPECIES_GLOW } from '../game/choirSong';
@@ -276,6 +278,9 @@ export class SanctuaryView {
   private touchId?: number;
   private hintTimer = 0;
   private film?: GlassFilm;
+  /** The won-over rust ticks, scrubbing the glass. */
+  private readonly crawlers = new Map<number, GlassCrawler>();
+  private readonly crawlLayer = new Container();
   private shineSweep = 0;
   private scrubCelebrated = false;
   private parX = 0;
@@ -308,6 +313,7 @@ export class SanctuaryView {
       this.fishEmissive,
       this.fishGlow,
       this.fgDepthLayer,
+      this.crawlLayer,
       this.fxLayer,
       this.spray.nozzle,
     );
@@ -1338,6 +1344,7 @@ export class SanctuaryView {
     // A soft ring opens from each creature as it hums.
     for (const s of this.swimmers)
       if (s.hum > 0) fx.circle(s.x, s.y, 16 + 34 * (1 - s.hum)).stroke({ color: SPECIES_GLOW[s.data.species], width: 2, alpha: 0.38 * s.hum });
+    this.crawl(dt);
     this.film?.draw(this.cssW, this.cssH, this.tool === 'scrub');
     const hint = this.film?.hint;
     if (hint && this.tool === 'scrub' && this.film?.remaining && !this.pointer.down) {
@@ -1474,6 +1481,31 @@ export class SanctuaryView {
     const gatherBtn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="gather"]')!;
     gatherBtn.hidden = otherFish === 0;
     if (otherFish > 0) gatherBtn.innerHTML = `${icon('gather')}<span>Gather all (${otherFish})</span>`;
+  }
+
+  /** Rust ticks at home crawl over the glass, and wipe the film where they go. */
+  private crawl(dt: number): void {
+    const ticks = this.save ? helpersOf(this.save).filter((h) => h.kind === 'tick') : [];
+    for (const [id, c] of this.crawlers)
+      if (!ticks.some((h) => h.id === id)) {
+        c.destroy();
+        this.crawlers.delete(id);
+      }
+    for (const h of ticks) {
+      let c = this.crawlers.get(h.id);
+      if (!c) {
+        c = new GlassCrawler(h.id * 104729 + 3);
+        this.crawlers.set(h.id, c);
+        this.crawlLayer.addChild(c.view);
+      }
+      const from = c.brush;
+      c.update(dt, this.time, { x: 0, y: this.reach(70), w: this.cssW, h: Math.max(120, this.cssH - this.reach(200)) }, this.reach(118));
+      const to = c.brush;
+      if (this.save && this.activeTankId !== null && this.film?.remaining && this.film.wipe(from.x, from.y, to.x, to.y, this.reach(46))) {
+        tankDataFor(this.save, this.activeTankId).glassSoil = Math.min(glassDirt(this.save, this.activeTankId), this.initialFilm * this.film.remaining);
+        this.updateScrubMeter();
+      }
+    }
   }
 
   private seedAlgae(): void {

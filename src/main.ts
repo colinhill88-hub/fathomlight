@@ -335,7 +335,8 @@ import { CORVINA_MAP, CORVINA_OPTS } from './interior/corvina';
 import { ENGINE_MAP, ENGINE_OPTS, engineLayout } from './interior/engineRoom';
 import { CombatLayer } from './interior/combatLayer';
 import { hintLine, roundLine } from './game/bossTalk';
-import { KEEPER_BEATEN, WAKE_SUIT, afterHit, combatOn, engineDoorOpen, keeperBeaten, mendSuit } from './game/combat';
+import { KEEPER_BEATEN, WAKE_SUIT, afterHit, combatOn, engineDoorOpen, keeperBeaten, mendSuit, type FoeSpawn } from './game/combat';
+import { HELPER_ROOM, HELPERS, helperRoom, letGo, stillWild, winOver, type HelperKind } from './game/helpers';
 import { BaseCtx, BaseHooks, OCEAN_POOL_DEPTH, baseSignature, buildBaseLevel } from './interior/baselevel';
 import { SCAN_ENTRIES } from './game/scanner';
 import { CHOIR_AT, ChoirForm, HEART_MAP, heartOptions, PLINTH_AT } from './interior/sanctum';
@@ -1170,6 +1171,12 @@ async function boot(): Promise<void> {
   // Phase 15: the Field kit (I): Kestrel's gear, KS-1, KD-1 and the collection. The world holds still while it is open.
   const fieldKit = new FieldKit({
     openCard: (c) => creatureCard.show(c),
+    letMachineGo: (id) => {
+      const h = letGo(save, id);
+      if (!h) return;
+      hud.toast(`${h.name} is on its way back to the wreck. You can win it over again.`);
+      persist();
+    },
     save: () => save,
     discard: (kind, count) => {
       const n = discardFromBag(save, kind, count);
@@ -6277,10 +6284,12 @@ async function boot(): Promise<void> {
   let knockedWoke = false;
   function engineHooks(): CombatLayer {
     return new CombatLayer(interior, engineLay, () => save.corvina.engine, {
+      ...helperHooks,
       round: (n, boss, torn) => bossSay(roundLine, boss, n, torn),
       hint: (n, boss, torn) => bossSay(hintLine, boss, n, torn),
       cue: (c, x, _y, kind) => {
         sound.foe(c, x - interior.walker.x);
+        if (c === 'spared') machineDown();
         if (c === 'down') {
           if (kind) {
             const def = (save.defeatedFoes ??= []);
@@ -6376,14 +6385,35 @@ async function boot(): Promise<void> {
     const ty = FULMAR_MAP.findIndex((r) => r.includes(ch));
     return { x: FULMAR_MAP[ty].indexOf(ch) * 40 + 20, y: ty * 40 + 40 };
   }
+  /** Machines stopped by a brace can be mended, and come home (helpers.ts). */
+  const helperHooks = {
+    wild: (spawns: FoeSpawn[]) => stillWild(save, spawns),
+    mend: (kind: HelperKind, id: string): boolean => {
+      const h = winOver(save, kind, id);
+      if (!h) {
+        hud.toast(`${HELPER_ROOM} machines already live at the base. Let one go from the Field kit to make room.`, 'warn');
+        return false;
+      }
+      grant(major('drone', 'It is coming home', h.name, HELPERS[kind].job, 'kestrel'));
+      persist();
+      return true;
+    },
+  };
+  function machineDown(): void {
+    if (save.tips.includes('spared') || !helperRoom(save)) return;
+    save.tips.push('spared');
+    hud.toast(`It is down, but not broken. Leave it be and hold ${input.state.lastDevice === 'touch' ? 'Collect' : input.state.lastDevice === 'gamepad' ? padName(padFor('collect')[0] ?? 0) : keyLabel('collect')} beside it to mend it.`, 'big');
+  }
   function fulmarHooks(hideWarden: boolean): CombatLayer {
     // Until Kestrel is armed the warden isn't there at all (as if beaten; nothing is saved).
     const section = () => (hideWarden ? { taken: [...save.fulmar.taken, KEEPER_BEATEN] } : save.fulmar);
     return new CombatLayer(interior, fulmarLay, section, {
+      ...helperHooks,
       round: (n, boss, torn) => bossSay(roundLine, boss, n, torn),
       hint: (n, boss, torn) => bossSay(hintLine, boss, n, torn),
       cue: (c, x, _y, kind) => {
         sound.foe(c, x - interior.walker.x);
+        if (c === 'spared') machineDown();
         if (c === 'down') {
           if (kind) {
             const def = (save.defeatedFoes ??= []);

@@ -14,6 +14,7 @@ import { runSaveChecks } from './test-saves.mjs';
 import { runCollectChecks } from './test-collect.mjs';
 import { runCompanionChecks } from './test-companions.mjs';
 import { runBossChecks } from './test-bosses.mjs';
+import { runHelperChecks } from './test-helpers.mjs';
 
 const server = await createServer({ server: { middlewareMode: true, watch: null }, appType: 'custom' });
 
@@ -851,6 +852,7 @@ try {
   }
   // Both bosses' three rounds, played out on their own maps.
   await runBossChecks(server);
+  await runHelperChecks(server);
 
   // Phases 20 and 21: the collection book, care, capacity, requests and restocking.
   // ---- P28a: the Choir's fragments read off wild creatures; bred patterns are never needed ----

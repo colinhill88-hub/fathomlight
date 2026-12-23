@@ -5116,6 +5116,14 @@ body.on-foot #btn-dart {
 }
 .fk-book h3 { font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: #f2d488; margin: 12px 0 6px; }
 .fk-book h3 span { font-size: 11px; letter-spacing: 0; text-transform: none; opacity: 0.7; color: var(--ui-text); margin-left: 6px; }
+.fk-mach { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fk-mach li { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; padding: 8px 10px; border: 1px solid #b8913a55; border-radius: 8px; background: #21170e66; }
+.fk-mach li b { grid-column: 1; }
+.fk-mach li small { grid-column: 1; opacity: 0.85; }
+.fk-mach-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.fk-mach-acts button { min-height: 44px; padding: 0 14px; }
+.fk-mach-acts .fk-yes { border-color: var(--m-bad); color: var(--m-bad); }
+.fk-mach-how { margin: 6px 0 0; opacity: 0.85; font-size: 0.86em; line-height: 1.4; }
 .bk-reqs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .bk-reqs li {
   display: flex;

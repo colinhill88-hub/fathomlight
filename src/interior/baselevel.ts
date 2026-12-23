@@ -16,6 +16,7 @@ import { whorlPreview } from '../game/whorlPreview';
 import { WHORLS_PER_PIECE } from '../game/factory';
 import { drawCase, drawLoad, ITEM_COLOURS, pointAlong } from '../world/linegfx';
 import { drawPlant, TankLife } from '../world/tanklife';
+import { HelperBots, type HelperPlaces } from '../world/helperBots';
 import type { TankArt } from '../art/tankArt';
 import { getPropArt } from '../art/propArt';
 import { getCreatureArt } from '../art/creatureArt';
@@ -612,6 +613,25 @@ export class BaseHooks implements InteriorHooks {
     emissive.addChild(this.tankLife.emissive, this.extraEm);
     glow.addChild(this.tankLife.glow, this.extraGlow);
     this.tankLife.sync(this.ctx.save, this.ctx.layout);
+    this.extraLit.addChild(this.bots.view);
+    this.extraEm.addChild(this.bots.glow);
+  }
+  /** The machines won over in the wrecks, at work in the rooms. */
+  private readonly bots = new HelperBots();
+  private helperPlaces(): HelperPlaces {
+    const tank = this.tanks.find((t) => t.room.kind === 'gtank') ?? this.tanks[0];
+    const b = tank && this.box(tank.room);
+    return {
+      // The lower glass is behind the consoles: it keeps to the open part.
+      glass: tank ? { x: tank.x + 10, y: tank.y + 10, w: tank.w - 20, h: Math.max(90, tank.h - (this.ctx.livingBases ? 90 : 24)) } : null,
+      presses: this.level.rooms.filter((r) => r.kind === 'press').map((r) => {
+        const p = this.box(r);
+        const painted = this.paintedRooms.includes(r);
+        const [ax, ay] = PAINTED_ROOMS.press.anvil;
+        return { x: painted ? r.tx0 * T + ax : p.cx, y: painted ? r.ty0 * T + ay - 66 : p.bottom - 120, busy: this.powered(r.piece.id) && this.ctx.pressStroke(r.piece.id) > 0 };
+      }),
+      deck: b ? { x0: b.ox, x1: b.ox + b.ow, y: b.bottom, tray: habitatStations(b.ox, b.ow).trayX } : null,
+    };
   }
   /** Milestone 9: the Hatchery's eggs and young (real creatures) and the farm's crops. */
   private extraLit = new Container();
@@ -779,6 +799,7 @@ export class BaseHooks implements InteriorHooks {
     for (const n of this.nest.values()) n.c.destroy();
     this.nest.clear();
     this.crops.clear();
+    this.bots.destroy();
     this.ocean?.clear();
     this.ocean?.root.destroy();
     this.oceanSurround?.destroy();
@@ -815,6 +836,7 @@ export class BaseHooks implements InteriorHooks {
     this.syncNest(time, dt);
     this.syncCrops(time);
     this.syncWhorlPlates(time);
+    this.bots.update(dt, time, this.ctx.save, this.helperPlaces());
   }
   /** Milestone 9: where the camera frames a room while its panel is open (the Hatchery). */
   roomFocus(id: number): { x: number; y: number; h: number } | null {

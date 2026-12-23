@@ -10,6 +10,7 @@ import { materialHint, toward, WHERE, type CueItem, type FindMaterial, type Firs
 import { creatureName, handFeedWait, isSleepy, KNOWS_KESTREL, SPECIES, worstNeed } from './creatures';
 import { GEAR, hasGear, jobSecondsLeft, RESEARCH } from './gear';
 import { TRUST_GEAR } from './trustgear';
+import { pressBoost } from './helpers';
 import { MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
 
 export interface NextStepView {
@@ -182,7 +183,7 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
           : cue(title, 'Storage is full: use some materials, or join another Storage pod.', { items: feed });
       }
     }
-    const secs = Math.max(1, Math.ceil(((Math.max(1, rest) - (m?.press ?? 0)) * 60) / (PRESS_RATE * whorlMult(save, p.id) * (layout.powerRate(p.id) || 1))));
+    const secs = Math.max(1, Math.ceil(((Math.max(1, rest) - (m?.press ?? 0)) * 60) / (PRESS_RATE * whorlMult(save, p.id) * pressBoost(save) * (layout.powerRate(p.id) || 1))));
     const meanwhile = workshop && total.quartz < GEAR.light.cost.quartz! ? ' Meanwhile, chip quartz for the light.' : '';
     return cue(title, `${code} pressing: about ${secs < 90 ? `${secs} s` : `${Math.ceil(secs / 60)} min`} more.${slow(p) || meanwhile}`, { items: feed });
   }

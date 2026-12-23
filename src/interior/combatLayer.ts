@@ -3,7 +3,8 @@ import type { Light } from '../fx/lighting';
 import type { Walker } from '../actors/walker';
 import { Creature3D, type CreatureModel } from '../actors/creature3d';
 import { BOSS, DRONE, HITSTOP, HURT_GRACE, KEEPER, SPEAKER, SPIDER, TICK, WARDEN, foesFor, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
-import { FoeField, windTime, type Foe, type FoeCue, type FoeEvent, type Hero } from '../game/foes';
+import { MEND_SECONDS, type HelperKind } from '../game/helpers';
+import { canComeHome, FoeField, windTime, type Foe, type FoeCue, type FoeEvent, type Hero } from '../game/foes';
 import { drawBossGear, drawFoe, drawFoeFx, drawPlate, drawSpeaker, hornHang, shieldHang } from './foeArt';
 import { getCreatureArt } from '../art/creatureArt';
 import { getPropArt } from '../art/propArt';
@@ -30,6 +31,10 @@ export interface CombatHooks {
   round(n: number, boss: 'keeper' | 'warden', torn: boolean): void;
   /** Round `n` has gone a long while without damage: say exactly what to do. */
   hint(n: number, boss: 'keeper' | 'warden', torn: boolean): void;
+  /** The machines waiting here: without the ones that live at the base now. */
+  wild?(spawns: FoeSpawn[]): FoeSpawn[];
+  /** Kestrel mended one. False when the base has no room for it. */
+  mend?(kind: HelperKind, id: string): boolean;
 }
 
 interface Spark {
@@ -98,6 +103,10 @@ export class CombatLayer implements InteriorCombat {
     this.begin();
   }
 
+  private waiting(): FoeSpawn[] {
+    return this.hooks.wild?.(this.layout.spawns) ?? this.layout.spawns;
+  }
+
   private clearFoeSprites(): void {
     for (const s of this.foeSprites.values()) s.destroy();
     this.foeSprites.clear();
@@ -116,7 +125,9 @@ export class CombatLayer implements InteriorCombat {
     if (f.dead && (f.kind !== 'keeper' || f.deadT > 3.4)) return false;
     let r = this.foe3d.get(f);
     if (!r) {
-      const model: Record<FoeKind, CreatureModel> = { tick: 'robot_tick', spider: 'robot_spider', drone: 'robot_drone', keeper: 'robot_keeper' };
+      const model: Record<FoeKind, CreatureModel> = f.won
+        ? { tick: 'helper_tick', spider: 'helper_spider', drone: 'helper_drone', keeper: 'robot_keeper' }
+        : { tick: 'robot_tick', spider: 'robot_spider', drone: 'robot_drone', keeper: 'robot_keeper' };
       const c = new Creature3D(model[f.kind], { units: f.kind === 'tick' ? 2 : 4, tilt: f.kind === 'drone' ? 0.18 : 0.26, turn: 0.5 });
       this.foeLayer!.addChild(c.sprite);
       r = { c, h: f.face };
@@ -168,7 +179,12 @@ export class CombatLayer implements InteriorCombat {
         glow = 1 + phase;
       } else {
         clip = 'Hover';
-        if (f.state === 'reel') {
+        if (f.state === 'flipped') {
+          rate = 0.25;
+          y = f.y;
+          rot = 0.42 * f.face + Math.sin(time * 18) * 0.03;
+          glow = 0.35;
+        } else if (f.state === 'reel') {
           rate = 2;
           x += Math.sin(time * 40) * 2.5;
           rot = Math.sin(time * 24) * 0.18;
@@ -266,7 +282,8 @@ export class CombatLayer implements InteriorCombat {
   /** A fresh visit: every small machine is back, the keeper too unless beaten; no lamps lit yet. */
   begin(): void {
     this.clearFoeSprites();
-    this.field.reset(foesFor(this.layout.spawns, this.section()));
+    this.field.friends = [];
+    this.field.reset(foesFor(this.waiting(), this.section()));
     this.field.reached = 0;
     this.lit = this.layout.lamps.map(() => false);
     this.sparks = [];
@@ -284,6 +301,20 @@ export class CombatLayer implements InteriorCombat {
 
   /** The fight's Collect prompt: tear the keeper's loose shield off, or switch a speaker on. */
   act(w: Walker): InteriorAct | null {
+    const down = this.hooks.mend ? this.field.mendable(w) : null;
+    if (down && canComeHome(down.kind)) {
+      const kind = down.kind;
+      return {
+        key: 'mend' + down.id,
+        label: 'Mend it',
+        seconds: MEND_SECONDS,
+        done: () => {
+          if (!down.spare) return;
+          if (this.hooks.mend!(kind, down.id)) this.field.mend(down, this.pending);
+          else down.hold = 0;
+        },
+      };
+    }
     const boss = this.field.boss;
     if (!boss) return null;
     if (!boss.boss) {
@@ -312,8 +343,13 @@ export class CombatLayer implements InteriorCombat {
     const reached = this.field.reached;
     const lamp = [...this.layout.lamps].filter((l) => l.room <= reached).sort((a, b) => b.room - a.room)[0];
     const room = lamp?.room ?? 0;
+    for (const f of this.field.friends) {
+      f.x = lamp?.x ?? this.layout.door.x;
+      f.y = lamp?.y ?? this.layout.door.y;
+      f.vx = f.vy = 0;
+    }
     // A boss fight starts again from its first round, its crates and speakers with it.
-    this.field.reset(foesFor(this.layout.spawns, this.section(), room), room);
+    this.field.reset(foesFor(this.waiting(), this.section(), room), room);
     this.interior.restoreCrates();
     this.clearBossFx();
     this.sparks = [];
@@ -507,6 +543,9 @@ export class CombatLayer implements InteriorCombat {
       case 'perfect':
         this.burst(x, y, 18, LIME, 360);
         break;
+      case 'mended':
+        this.burst(x, y - 14, 22, 0xffd98a, 240, 2);
+        break;
       case 'down':
         this.burst(x, y - (kind === 'drone' ? 0 : 12), 18, GOLD, 320, kind === 'drone' ? 7 : 6);
         break;
@@ -600,7 +639,15 @@ export class CombatLayer implements InteriorCombat {
     const dt3 = this.last3d < 0 ? 0 : Math.max(0, Math.min(0.05, time - this.last3d));
     this.last3d = time;
     const seen3d = new Set<Foe>();
-    for (const f of this.field.foes) {
+    // A mended one changes its look: let its old body go.
+    for (const f of this.field.friends) {
+      const old = this.foe3d.get(f);
+      if (old && !old.c.name.startsWith('helper_')) {
+        old.c.destroy();
+        this.foe3d.delete(f);
+      }
+    }
+    for (const f of [...this.field.foes, ...this.field.friends]) {
       if (this.foeLayer && Creature3D.enabled() && this.drawFoe3d(f, time, dt3, seen3d)) {
         const old = this.foeSprites.get(f);
         if (old) {
@@ -642,8 +689,9 @@ export class CombatLayer implements InteriorCombat {
           const sc = 64 / Math.max(1, tex.width);
           spr.anchor.set(0.5, 0.5);
           spr.scale.set(sc * f.face, sc);
-          spr.position.set(f.x + (reel ? Math.sin(time * 40) * 2.5 : 0), f.y + Math.sin(time * 4.2) * 3);
-          spr.rotation = reel ? Math.sin(time * 24) * 0.18 : Math.sin(time * 2.1) * 0.04;
+          const down = f.state === 'flipped';
+          spr.position.set(f.x + (reel ? Math.sin(time * 40) * 2.5 : 0), f.y + (down ? 0 : Math.sin(time * 4.2) * 3));
+          spr.rotation = down ? 0.5 * f.face : reel ? Math.sin(time * 24) * 0.18 : Math.sin(time * 2.1) * 0.04;
         } else {
           // Hull Keeper boss: topples onto its side and powers down cleanly when beaten, then clears the deck.
           const open = f.state === 'stuck' || f.state === 'stagger';

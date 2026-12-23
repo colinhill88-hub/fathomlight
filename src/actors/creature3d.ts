@@ -32,6 +32,7 @@ export type CreatureModel =
   | 'glowfin' | 'puffcap' | 'ray' | 'crab' | 'shrimp' | 'snail' | 'eel' | 'horse'
   | 'lurker' | 'lanternjaw' | 'stalker' | 'strider' | 'fangfish' | 'stelly'
   | 'robot_tick' | 'robot_spider' | 'robot_drone' | 'robot_keeper'
+  | 'helper_tick' | 'helper_spider' | 'helper_drone'
   | 'europa_moth' | 'europa_glasshorn' | 'europa_krill' | 'europa_bellwing' | 'europa_snail' | 'europa_eel' | 'europa_floeray'
   | 'linnea'
   | 'siphonophore' | 'vampire_squid' | 'pyrosome' | 'sea_pen'

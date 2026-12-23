@@ -70,6 +70,7 @@ import {
   WHORLS_PER_PIECE,
 } from '../game/factory';
 import { whorlPreview } from '../game/whorlPreview';
+import { pressBoost } from '../game/helpers';
 import { careFactor, creaturesIn, HUNGER_RATE, makeRate, payCost, SPECIES, tankNumber } from '../game/creatures';
 import { MATERIAL_ICONS } from './hud';
 import { WHORL_ICON } from '../world/whorl';
@@ -1722,7 +1723,7 @@ export class BuildMode {
       const md = machineData(save, p.id);
       const state = factory.pressState.get(p.id);
       const r = pressRecipe(md);
-      const rate = r.rate * m * layout.powerRate(p.id);
+      const rate = r.rate * m * pressBoost(save) * layout.powerRate(p.id);
       out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${pressStatus(state, save, p.id)}</span>`);
       out.push(
         `<span class="rate">${pieceCode(layout, p)} · ${recipeText(r)} → 1 ${r.makes === 'plate' ? 'plating' : MATERIALS[r.makes].name.toLowerCase()} (2 if every piece is fine) · up to ${fmt(rate)}/min${whorlNote} · hopper ${heldIn(md, r.main)}/${PRESS_MAIN_CAP} ${r.main}, ${

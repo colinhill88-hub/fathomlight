@@ -1,6 +1,7 @@
 import { BaseLayout, CELL, isDone, isStoreKind, isTankKind, PieceKind, PIECES, pieceRect, Placed } from './base';
 import { fineOf, settleFine, spendFine } from './fine';
 import { ks1Done } from './sub';
+import { CARRY_SECONDS, helperCount, pressBoost } from './helpers';
 import { MachineData, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TankData } from './state';
 
 /**
@@ -547,6 +548,10 @@ export class Factory {
   /** A short press-stroke animation timer per plate press (seconds since the last plate). */
   readonly stroke = new Map<number, number>();
 
+  /** The spider ticks' clock, and the last thing one carried (n counts up, for the art). */
+  private carryT = 0;
+  fetched: { from: number; item: MaterialId; n: number } = { from: 0, item: 'scrap', n: 0 };
+
   flow(id: number): LineFlow {
     let f = this.flows.get(id);
     if (!f) {
@@ -689,6 +694,29 @@ export class Factory {
       }
     }
 
+    // ---- Won-over spider ticks: fetch what waits in trays and racks, fullest first ----
+    const spiders = helperCount(save, 'spider');
+    this.carryT = spiders ? this.carryT + dt * spiders : 0;
+    while (this.carryT >= CARRY_SECONDS) {
+      let best: { p: Placed; k: MaterialId; n: number } | null = null;
+      for (const p of layout.pieces) {
+        if (!isDone(p) || !(isTankKind(p.kind) || p.kind === 'press' || p.kind === 'farm')) continue;
+        for (const k of MATERIAL_ORDER) {
+          if (!has(p, k) || room(k) <= 0) continue;
+          const n = isTankKind(p.kind) ? trayCount(save.tankData[p.id]) : p.kind === 'press' ? heldIn(save.machines[p.id], k) : k === 'resin' ? (save.machines[p.id]?.resin ?? 0) : (save.machines[p.id]?.fibre ?? 0);
+          if (!best || n > best.n) best = { p, k, n };
+        }
+      }
+      if (!best) {
+        this.carryT = CARRY_SECONDS - 0.001;
+        break;
+      }
+      this.carryT -= CARRY_SECONDS;
+      take(best.p, best.k);
+      save.stored[best.k]++;
+      this.fetched = { from: best.p.id, item: best.k, n: this.fetched.n + 1 };
+    }
+
     // ---- Milestone 9: Kelp farms grow fibre into their tray, or plant cuttings ----
     for (const f of layout.pieces) {
       if (f.kind !== 'farm' || !on(f)) continue;
@@ -774,7 +802,7 @@ export class Factory {
       else if (heldIn(m, r.makes) >= PRESS_PLATE_CAP) state = beltOut ? 'full' : 'no-out';
       else if (!enough) state = beltIn ? 'no-input' : 'no-belt';
       else {
-        m.press += ((r.rate * mult) / 60) * dt * pw(p);
+        m.press += ((r.rate * mult * pressBoost(save)) / 60) * dt * pw(p);
         if (m.press >= 1) {
           m.press -= 1;
           const fine = fineBatch(save, m);

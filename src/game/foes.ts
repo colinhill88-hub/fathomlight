@@ -1,3 +1,4 @@
+import { DOWN, MEND_REACH, type HelperKind } from './helpers';
 import { BOSS, BRACE, DRONE, FOE_HP, KEEPER, RIVET, RIVET_MK2, SPEAKER, SPIDER, TICK, WARDEN, resolveHit, type FoeKind, type FoeSpawn, type HitResult } from './combat';
 
 /**
@@ -56,6 +57,10 @@ export interface Foe {
   dead: boolean;
   /** Seconds since it fell apart (for the art). */
   deadT: number;
+  /** Stopped by a brace, not a rivet: down but whole, so it can be mended (helpers.ts). */
+  spare: boolean;
+  /** Mended: it trots along behind Kestrel for the rest of the visit. */
+  won: boolean;
   // ---- Bosses only (kind 'keeper') ----
   boss?: 'warden';
   arena?: [number, number];
@@ -142,7 +147,7 @@ export type FoeCue =
   | 'droneAim' | 'droneFire' | 'droneCool'
   | 'keeperWindSlam' | 'keeperSlam' | 'keeperWindCharge' | 'keeperCharge' | 'keeperWall' | 'keeperOpen'
   | 'keeperRoar' | 'crate' | 'crack' | 'tear' | 'speakerOn' | 'blare' | 'speakerBang' | 'speakerOff' | 'speakerSmash'
-  | 'shot' | 'rivetWall' | 'ping' | 'hit' | 'down' | 'keeperDown' | 'block' | 'perfect' | 'wake';
+  | 'shot' | 'rivetWall' | 'ping' | 'hit' | 'down' | 'keeperDown' | 'block' | 'perfect' | 'wake' | 'spared' | 'mended';
 
 export type FoeEvent =
   | { type: 'cue'; cue: FoeCue; x: number; y: number; kind?: FoeKind }
@@ -154,12 +159,14 @@ export type FoeEvent =
   | { type: 'shove'; fromX: number; push: number };
 
 const GRAV = 1800;
+/** A drone lying on the floor: its middle is this far above it. */
+const DRONE_REST = 15;
 
 export function makeFoe(s: FoeSpawn): Foe {
   return {
     id: s.id, kind: s.kind, room: s.room, x: s.x, y: s.kind === 'drone' ? s.y - DRONE.hover : s.y, vx: 0, vy: 0, face: -1, hp: FOE_HP[s.kind],
     state: 'idle', t: 0, homeX: s.x, homeY: s.kind === 'drone' ? s.y - DRONE.hover : s.y, onGround: s.kind !== 'drone', flash: 0, ping: 0,
-    rest: 0.4 + (s.x % 7) * 0.08, aimX: 0, aimY: 0, dead: false, deadT: 0,
+    rest: 0.4 + (s.x % 7) * 0.08, aimX: 0, aimY: 0, dead: false, deadT: 0, spare: false, won: false,
     boss: s.boss, arena: s.arena, round: 1, told: 0, hold: 0, dry: 0, hinted: false, slams: 0, shield: s.kind === 'keeper' && !s.boss ? 'up' : 'none', window: 0,
     hearX: s.x, hearY: s.y, heard: 99, target: -1,
   };
@@ -173,11 +180,14 @@ export function foeBox(f: Foe): [number, number, number, number] {
   return [f.x - KEEPER.halfW, f.y - KEEPER.height, f.x + KEEPER.halfW, f.y];
 }
 
+/** Kinds that can come home (every small one). */
+export const canComeHome = (k: FoeKind): k is HelperKind => k !== 'keeper';
+
 /** Can a rivet hurt it right now? (Otherwise it pings off armour.) */
 export function vulnerable(f: Foe): boolean {
   if (f.dead) return false;
   if (f.kind === 'tick' || f.kind === 'spider') return true;
-  if (f.kind === 'drone') return f.state === 'aim' || f.state === 'cool' || f.state === 'reel';
+  if (f.kind === 'drone') return f.state === 'aim' || f.state === 'cool' || f.state === 'reel' || f.state === 'flipped';
   return f.state === 'stuck' || f.state === 'stagger';
 }
 
@@ -190,6 +200,8 @@ const inBox = (b: [number, number, number, number], x: number, y: number, pad = 
 
 export class FoeField {
   foes: Foe[] = [];
+  /** The ones he mended on this visit. */
+  friends: Foe[] = [];
   shots: Shot[] = [];
   waves: Wave[] = [];
   /** The room Kestrel is in (by the safe lamps), and the furthest reached this visit. */
@@ -271,6 +283,58 @@ export class FoeField {
     ev.push({ type: 'cue', cue: 'speakerBang', x: s.x, y: s.y - 50 });
     w.vx = 0;
     this.open(w, WARDEN.stunned, ev);
+  }
+
+  /** The machine lying whole within reach, if one is. */
+  mendable(hero: { x: number; y: number }): Foe | null {
+    return this.foes.find((f) => f.spare && !f.dead && Math.abs(f.x - hero.x) < MEND_REACH && Math.abs(f.y - hero.y) < 60) ?? null;
+  }
+
+  /** Mended: it gets up on Kestrel's side. */
+  mend(f: Foe, ev: FoeEvent[]): void {
+    this.foes = this.foes.filter((q) => q !== f);
+    f.spare = false;
+    f.won = true;
+    f.state = 'follow';
+    f.t = 0;
+    f.vx = 0;
+    f.vy = -160;
+    this.friends.push(f);
+    ev.push({ type: 'cue', cue: 'mended', x: f.x, y: f.y, kind: f.kind });
+  }
+
+  /** Down and whole, for this long. */
+  private spareIt(f: Foe, secs: number, ev: FoeEvent[]): void {
+    f.state = 'flipped';
+    f.t = 0;
+    f.hold = secs;
+    f.spare = true;
+    ev.push({ type: 'cue', cue: 'spared', x: f.x, y: f.y, kind: f.kind });
+  }
+
+  /** A mended machine keeps up with him, hopping over what is in its way. */
+  private follow(f: Foe, i: number, dt: number, hero: Hero): void {
+    f.t += dt;
+    f.flash = Math.max(0, f.flash - dt * 4);
+    const back = 58 + i * 40;
+    const dx = hero.x - hero.face * back - f.x;
+    if (f.kind === 'drone') {
+      const k = Math.min(1, dt * 1.8);
+      f.vx = dx * 1.8;
+      f.x += dx * k;
+      f.y += (hero.y - 92 - i * 14 + Math.sin(f.t * 2) * 5 - f.y) * k;
+      f.face = hero.x >= f.x ? 1 : -1;
+      return;
+    }
+    const cfg = f.kind === 'spider' ? SPIDER : TICK;
+    const want = Math.abs(dx) < 14 ? 0 : Math.max(-1, Math.min(1, dx / 70)) * cfg.speed * 1.5;
+    f.vx += (want - f.vx) * Math.min(1, dt * 8);
+    if (Math.abs(f.vx) > 12) f.face = f.vx > 0 ? 1 : -1;
+    const wish = f.vx;
+    if (this.walk(f, dt, cfg.halfW, -Infinity, Infinity) && f.onGround) {
+      f.vy = -cfg.climb;
+      f.vx = wish;
+    }
   }
 
   /** Is the loose shield there to be torn off, and in the grapple's reach from here? */
@@ -363,7 +427,7 @@ export class FoeField {
         f.state = f.boss ? 'listen' : f.kind === 'keeper' ? 'walk' : f.kind === 'drone' ? 'hover' : 'chase';
         f.t = 0;
         if (f.kind === 'keeper') ev.push({ type: 'cue', cue: 'wake', x: f.x, y: f.y, kind: f.kind });
-      } else if (!awake && f.state !== 'idle' && !['lunge', 'charge', 'slam'].includes(f.state)) {
+      } else if (!awake && f.state !== 'idle' && !['lunge', 'charge', 'slam', 'flipped'].includes(f.state)) {
         f.state = 'idle';
         f.t = 0;
       }
@@ -378,6 +442,7 @@ export class FoeField {
       }
       if (awake && Math.abs(f.x - hero.x) < 520) close = true;
     }
+    this.friends.forEach((f, i) => this.follow(f, i, dt, hero));
     this.calm = close ? 0 : this.calm + dt;
     this.moveShots(dt, hero, ev);
     this.moveWaves(dt, hero, ev);
@@ -460,7 +525,8 @@ export class FoeField {
             break;
           }
         } else if (hero.grace <= 0) {
-          const h = hero.braced ? BRACE.lowHeight : BRACE.height;
+          // A guard raised just in time meets a bolt aimed at his chest; he has not ducked under it yet.
+          const h = hero.braced && hero.braceAge > BRACE.perfect ? BRACE.lowHeight : BRACE.height;
           if (s.x > hero.x - 14 && s.x < hero.x + 14 && s.y > hero.y - h && s.y < hero.y) {
             const r = resolveHit({ attack: 'bolt', braced: hero.braced, braceAge: hero.braceAge, face: hero.face, fromX: s.x - s.vx * 0.05, x: hero.x });
             if (r === 'perfect') {
@@ -496,6 +562,13 @@ export class FoeField {
     f.hp = Math.max(mark, f.hp - damage);
     f.dry = 0;
     f.flash = 1;
+    if (s.returned && f.kind === 'drone') {
+      // Its own bolt knocks it out of the air whole.
+      f.hp = Math.max(1, f.hp);
+      this.spareIt(f, DOWN.perfect, ev);
+      ev.push({ type: 'cue', cue: 'hit', x: s.x, y: s.y, kind: f.kind });
+      return;
+    }
     if (f.kind === 'drone' && f.state === 'aim') {
       // A hit mid-charge spoils the shot and knocks it reeling.
       f.state = 'reel';
@@ -504,6 +577,7 @@ export class FoeField {
     if (f.kind === 'tick' || f.kind === 'spider') f.vx += Math.sign(s.vx) * 90;
     if (f.hp <= 0) {
       f.dead = true;
+      f.spare = false;
       f.deadT = 0;
       f.vx = Math.sign(s.vx) * 120;
       ev.push({ type: 'cue', cue: f.kind === 'keeper' ? 'keeperDown' : 'down', x: f.x, y: f.y, kind: f.kind });
@@ -626,19 +700,25 @@ export class FoeField {
           // Bounced off: flung back onto its back (longer after a perfect brace).
           f.vx = -f.face * (r === 'perfect' ? 380 : 220);
           f.vy = -200;
-          f.state = 'flipped';
-          f.t = r === 'perfect' ? -BRACE.stun : 0;
+          if (r !== 'hit') this.spareIt(f, r === 'perfect' ? DOWN.perfect : DOWN.braced, ev);
+          else {
+            f.state = 'flipped';
+            f.t = 0;
+            f.hold = cfg.flipped;
+          }
           break;
         }
         if ((f.onGround && f.t > 0.12) || f.t > cfg.lunge * 2) {
           f.state = 'flipped';
           f.t = 0;
+          f.hold = cfg.flipped;
           ev.push({ type: 'cue', cue: 'tickLand', x: f.x, y: f.y, kind: f.kind });
         }
         break;
       case 'flipped':
         f.vx *= Math.max(0, 1 - dt * 5);
-        if (f.t >= cfg.flipped) {
+        if (f.t >= f.hold) {
+          f.spare = false;
           f.state = 'chase';
           f.t = 0;
           f.rest = cfg.rest;
@@ -654,6 +734,23 @@ export class FoeField {
   }
 
   private drone(f: Foe, dt: number, hero: Hero, ev: FoeEvent[]): void {
+    if (f.state === 'flipped') {
+      // Knocked out of the air: it drops, and lies there until its rotors catch again.
+      f.vx *= Math.max(0, 1 - dt * 3);
+      f.vy = Math.min(900, f.vy + GRAV * dt);
+      if (this.world.solid(f.x, f.y + DRONE_REST + f.vy * dt)) {
+        f.y = Math.floor((f.y + DRONE_REST + f.vy * dt) / this.world.tile) * this.world.tile - DRONE_REST;
+        f.vy = 0;
+      } else f.y += f.vy * dt;
+      if (f.t >= f.hold) {
+        f.spare = false;
+        f.state = 'hover';
+        f.t = 0;
+        f.vy = 0;
+        f.rest = DRONE.rest;
+      }
+      return;
+    }
     const chestY = hero.y - (hero.braced ? 32 : 58);
     const dx = hero.x - f.x;
     const bob = Math.sin(f.t * 2.2 + f.homeX) * 6;

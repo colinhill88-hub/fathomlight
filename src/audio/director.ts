@@ -1468,6 +1468,14 @@ export class SoundDirector {
       case 'tickLand':
         for (let i = 0; i < 3; i++) audio.metal({ t: t + i * 0.04, freq: (380 + Math.random() * 260) * up, gain: 0.025 * far, decay: 0.12, pan });
         break;
+      case 'spared':
+        audio.tone({ t, freq: 420, to: 120, dur: 0.5, gain: 0.04 * far, type: 'triangle', bus: 'ui', pan, send: 0.3 });
+        audio.hiss({ t: t + 0.1, dur: 0.6, attack: 0.05, gain: 0.03 * far, freq: 1400, to: 600, q: 0.8, bus: 'ui', pan, send: 0.3 });
+        break;
+      case 'mended':
+        for (let i = 0; i < 5; i++) audio.metal({ t: t + i * 0.07, freq: 500 + i * 130, gain: 0.03, decay: 0.1, bus: 'ui', pan });
+        [660, 880, 1175].forEach((f, i) => audio.tone({ t: t + 0.4 + i * 0.11, freq: f, to: f * 1.06, dur: 0.09, attack: 0.01, gain: 0.06, type: 'triangle', bus: 'ui', pan, send: 0.3 }));
+        break;
       // ---- Weld drone: a whine that rises with the torch, two lock beeps, the zap ----
       case 'droneAim':
         audio.tone({ t, freq: 520 * up, to: 1650 * up, dur: 0.12, attack: 1.05, gain: 0.05 * far, type: 'sawtooth', lp: 2600, bus: 'ui', pan, send: 0.2 });
