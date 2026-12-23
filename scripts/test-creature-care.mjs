@@ -124,12 +124,12 @@ export async function runCreatureCareChecks(server) {
       assert.ok(Math.abs(fine - 20 * share) <= 1, `${fine} fine of 20 at ${share}`);
       assert.equal(fineOf(s, 'scrap'), fine);
     }
-    const nav = ship.PETREL_STAGES.find(stage => stage.id === 'nav');
+    const [frame, , , nav] = ship.PETREL_DELIVERIES;
     assert.equal(save.petrelMentors.glowfin, care.creatureName(c));
     const later = { ...save, creatures: [] };
-    assert.equal(ship.partSeconds(later, nav), ship.PART_SECONDS * .8);
-    assert.equal(ship.partSeconds(later, ship.PETREL_STAGES[0]), ship.PART_SECONDS);
-    assert.ok(ship.missingKey(later, nav), 'A mentor cannot bypass breeding');
+    assert.equal(ship.deliverySeconds(later, nav), ship.DELIVERY_SECONDS * .8);
+    assert.equal(ship.deliverySeconds(later, frame), ship.DELIVERY_SECONDS);
+    assert.ok(ship.missingKey(later, ship.stageOf(nav)), 'A mentor cannot bypass breeding');
     assert.ok(care.handFeed(save, egg), 'Eggs are not hand-fed');
     // Earned trust persists between visits.
     const before = c.bond;

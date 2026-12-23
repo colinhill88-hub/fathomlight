@@ -1,17 +1,16 @@
 import type { Graphics } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
-import type { PetrelStage } from '../game/petrel';
+import type { PetrelDelivery } from '../game/petrel';
 
-/** Visual receipt only. The simulation has already paid for and counted the part. */
+/** Visual receipt only. The simulation has already paid for and counted the delivery. */
 export interface Shipment {
-  stage: PetrelStage;
-  parts: number;
+  delivery: PetrelDelivery;
   works: number;
   start: number;
 }
 
-export function cargo(g: Graphics, stage: PetrelStage, x: number, bottom: number, width: number, height: number): void {
-  const texture = getPropArt().interior[`petrel_${stage.id}`];
+export function cargo(g: Graphics, delivery: PetrelDelivery, x: number, bottom: number, width: number, height: number): void {
+  const texture = getPropArt().interior[`petrel_${delivery.id}`];
   if (texture) {
     const scale = Math.min(width / texture.width, height / texture.height);
     const w = texture.width * scale, h = texture.height * scale;

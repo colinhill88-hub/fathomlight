@@ -127,7 +127,7 @@ import {
 import { DeepHunters } from './actors/deep';
 import { FULMAR_MAP, FULMAR_OPTS, fulmarLayout } from './interior/fulmar';
 import { hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
-import { PETREL_STAGES, deliverToWorks, partHow, worksValue, petrelScald, petrelStatus, tickPetrel } from './game/petrel';
+import { PETREL_DELIVERIES, deliverToWorks, partHow, worksValue, petrelDone, petrelScald, petrelStatus, stageOf, tickPetrel } from './game/petrel';
 import { setSolidOverride } from './world/terrain';
 import {
   bagHasRoom,
@@ -301,6 +301,7 @@ import {
 import { ABYSS, BRINE_POOLS, caveAir, ceilY, DEAD_VENTS, EUROPA_W, europaBrokenKey, europaSolid, inCaverns, inPlumeField, plumeAt, plumeEruption, PLUME_PERIOD, PLUMES, FLOE_X0, FLOES, HEARTH, inBlackWater, inWarmDeep, floorY, habAir, habSpawn, ICE_WALL_X, inPassage, LANDER, OPEN, openToSky, setEuropaBroken, SKYLIGHT } from './world/europaTerrain';
 import { PETREL_X } from './world/petrelView';
 import { ExchangePanel } from './ui/exchange';
+import { earnKeepsakes, INSIDE_CORVINA, keepsakeLine } from './game/keepsakes';
 import { linneaOrderLine, orderReady, orderRewardName } from './game/orders';
 import { Escort } from './actors/escort';
 import { diveCompanion, divesWith, shyGlowfin } from './game/companions';
@@ -366,7 +367,7 @@ import { CHOIR_NOTE_HZ, SONGS, canSingResonator, type SongDef, type SongId } fro
 import { ResonatorBar } from './ui/resonatorBar';
 import { CORVINA_SURGE_SECONDS, FULMAR_EAST_EXIT, KC_FLUME, canOpenKcFlume, corvinaSurgeLevel, fulmarWardenBeaten, triggersCorvinaSurge } from './game/climaxes';
 import { crumb, lastCrash, startCrashLog } from './dev/crashlog';
-import { fitPetrelParts } from './game/petrel';
+import { fitPetrelSave } from './game/petrel';
 
 declare const __BUILD_ID__: string;
 
@@ -494,8 +495,8 @@ async function boot(): Promise<void> {
   grantWishGear(save);
   // Goals (Nov 30, 2026): a save from before goals existed records what it has already earned, quietly.
   if (save.achieved === undefined) checkAchievements(save);
-  // The Petrel's rebalanced stages (Dec 2, 2026): a save's parts carried over to the new counts.
-  fitPetrelParts(save);
+  // The Petrel is built in single deliveries: a save made with parts keeps what was put in.
+  fitPetrelSave(save);
   fitOldSub(save);
   if (BENCH) seedBenchSave(save);
 
@@ -627,7 +628,7 @@ async function boot(): Promise<void> {
   const linnea = new LinneaActor();
   linnea.setSpot(linneaPlan(save).spot);
   const linneaSay = new LinneaSpeech();
-  // Research Exchange (Supply Buoy EX-1): dispatch surplus creatures for Survey Credits.
+  // Linnea's buoy, just east of the base.
   const supplyBuoy = new SupplyBuoy();
   // Beyond Earth: the Petrel's launch platform at the surface.
   const petrelView = new PetrelView();
@@ -1116,6 +1117,7 @@ async function boot(): Promise<void> {
     openBook: (c) => fieldKit.showBook(c.species),
   });
   let bookClock = 0;
+  let keepsakeRedraw = false; // a new keepsake: redraw the quarters if Kestrel is inside
   // When the last sleepy line showed, in play seconds. Not saved: one more after a reload is fine.
   let sleepyToldAt = -Infinity;
   // Phase 20: the collection book starts from what is already kept (silently, for older saves).
@@ -1302,7 +1304,6 @@ async function boot(): Promise<void> {
   });
   const exchangePanel = new ExchangePanel({
     save: () => save,
-    layout: () => layout,
     persist,
     changed: () => {
       tankLife.sync(save, layout);
@@ -1310,16 +1311,10 @@ async function boot(): Promise<void> {
     },
     toast: (text, kind) => hud.toast(text, kind),
     refreshInventory: () => hud.refreshInventory(),
-    onBuy: (kind, title, line) => {
-      sound.toast('big');
-      grant(notable(kind === 'egg' ? 'egg' : 'piece', 'Exchange order', title, line, 'life'));
-      hud.toast(`${title}: ${line}`, 'big');
-    },
-    onDispatch: () => sound.toast('item'),
     onOrder: (order, line) => {
       const kind = order.reward.kind;
       sound.toast('big');
-      // A held card: it pops over the Exchange panel, where a passing one would be hard to read.
+      // A held card: it pops over the buoy's page, where a passing one would be hard to read.
       grant(major(kind === 'egg' ? 'egg' : kind === 'whorl' ? 'whorl' : kind === 'song' ? 'creature' : 'piece', 'Linnea is delighted', orderRewardName(order.reward), line, 'life'));
       hud.toast(kind === 'song' ? `Linnea hums over the radio. ${line}.` : `Linnea's order done: ${line}.`, 'big');
     },
@@ -3424,27 +3419,22 @@ async function boot(): Promise<void> {
       }
     }
 
-    // ---- Beyond Earth: the Petrel works makes the ship's parts from base storage ----
+    // ---- Beyond Earth: the Petrel works makes the ship's deliveries from base storage ----
     for (const ev of tickPetrel(save, layout, dt)) {
-      if (ev.type === 'part') {
-        if (away) away.parts++;
-        petrelView.shipment = { stage: ev.stage, parts: ev.parts, start: save.playSeconds, works: ev.works };
-        petrelView.refresh(save);
-        if (inside === 'base') {
-          const delta = baseHooks?.machineOffset(ev.works, interior.walker.x, interior.walker.y);
-          if (delta) sound.factoryCue('dispatch', 'plate', delta.x, delta.y);
-        }
-        continue;
+      petrelView.shipment = { delivery: ev.delivery, start: save.playSeconds, works: ev.works };
+      if (inside === 'base') {
+        const delta = baseHooks?.machineOffset(ev.works, interior.walker.x, interior.walker.y);
+        if (delta) sound.factoryCue('dispatch', 'plate', delta.x, delta.y);
       }
       drone.cheer();
       petrelView.refresh(save);
       if (away) away.stage = ev.index;
-      const n = ev.index + 1;
-      grant(major('ship', `Petrel · stage ${n} of ${PETREL_STAGES.length}`, ev.stage.name, ev.stage.reward, n === PETREL_STAGES.length ? 'choir' : 'kestrel'));
+      const whole = ev.index + 1 === PETREL_DELIVERIES.length;
+      grant(major('ship', `Petrel · ${stageOf(ev.delivery).name}`, ev.delivery.name, ev.delivery.reward, whole ? 'choir' : 'kestrel'));
       hud.toast(
-        n === PETREL_STAGES.length
+        whole
           ? 'The Petrel is whole. Swim up and look at her on the platform: she waits for her launch.'
-          : `${ev.stage.name} fitted to the Petrel! ${ev.stage.reward}`,
+          : `${ev.delivery.name} fitted to the Petrel! ${ev.delivery.reward}`,
         'big',
       );
       persist();
@@ -3454,7 +3444,7 @@ async function boot(): Promise<void> {
       const hasAnyWorks = layout.pieces.some((p) => p.kind === 'works');
       // Before the Petrel, the same bar follows KS-1's build, at home only: out on a dive it would be noise.
       const ks1 = !onEuropa && !save.sanctum?.contact && save.sub && (inside === 'base' || atKestrel(at.x, at.y)) ? ks1Status(save, layout.powered.has(save.sub.dock)) : null;
-      const showPetrelHud = !onEuropa && !!save.sanctum?.contact && hasAnyWorks && !(save.europa?.visited && (save.petrel?.done ?? 0) >= PETREL_STAGES.length);
+      const showPetrelHud = !onEuropa && !!save.sanctum?.contact && hasAnyWorks && !(save.europa?.visited && petrelDone(save) >= PETREL_DELIVERIES.length);
       if (ks1?.stage && ks1.state !== 'locked') {
         const parts = save.sub!.works?.parts ?? 0;
         const stalled = ks1.state !== 'weld';
@@ -3471,34 +3461,32 @@ async function boot(): Promise<void> {
         hud.setPetrel(null);
       } else {
         const st = petrelStatus(save, layout);
-        const done = Math.min(PETREL_STAGES.length, save.petrel?.done ?? 0);
-        if (st.state === 'done' || !st.stage) {
+        const done = petrelDone(save);
+        const total = PETREL_DELIVERIES.length;
+        if (!st.delivery) {
           hud.setPetrel({
-            done: PETREL_STAGES.length,
-            total: PETREL_STAGES.length,
+            done: total,
+            total,
             stageFrac: 1,
             title: 'Petrel · Ready',
-            count: '5/5',
+            count: `${total}/${total} fitted`,
             note: `Ready to launch on the surface platform. ${fuelNote(save)}`,
             mode: 'ready',
           });
         } else {
-          const parts = save.petrel?.parts ?? 0;
-          const prog = save.petrel?.progress ?? 0;
-          const stageFrac = (parts + prog) / st.stage.parts;
-          let note = st.stage.name;
+          const recipe = Object.entries(st.delivery.recipe) as [MaterialId, number][];
+          let note = st.why;
           let mode: 'running' | 'stalled' = 'running';
           if (st.state === 'short') {
             mode = 'stalled';
-            const missing = (Object.entries(st.stage.recipe) as [MaterialId, number][])
+            const missing = recipe
               .filter(([k, n]) => worksValue(save, k) < n)
               .map(([k, n]) => `${n - worksValue(save, k)} ${k === 'plate' ? 'plating' : MATERIALS[k].name.toLowerCase()}`);
-            const how = (Object.entries(st.stage.recipe) as [MaterialId, number][]).filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);
-            const bagHelps = (Object.entries(st.stage.recipe) as [MaterialId, number][])
-              .every(([k, n]) => worksValue(save, k) + (save.bag[k] ?? 0) >= n);
-            note = !missing.length ? st.why : `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'deliver at Works' : how ? 'press more' : 'dive or Exchange'}`;
+            const how = recipe.filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);
+            const bagHelps = recipe.every(([k, n]) => worksValue(save, k) + (save.bag[k] ?? 0) >= n);
+            note = !missing.length ? st.why : `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'deliver at Works' : how ? 'press more' : 'dive for more'}`;
             if (missing.length && prevPetrelState === 'running') {
-              hud.toast(`Petrel stalled: need ${missing.join(', ')} in base storage. ${how || 'Dive for more or buy at the Research Exchange.'}`, 'warn');
+              hud.toast(`Petrel stalled: need ${missing.join(', ')} in base storage. ${how || 'Dive for more, or let your creatures make it.'}`, 'warn');
             }
           } else if (st.state === 'needs-key' || st.state === 'no-works') {
             mode = 'stalled';
@@ -3506,10 +3494,10 @@ async function boot(): Promise<void> {
           }
           hud.setPetrel({
             done,
-            total: PETREL_STAGES.length,
-            stageFrac,
-            title: `Petrel · Stage ${done + 1}/${PETREL_STAGES.length}`,
-            count: `${parts}/${st.stage.parts} ${st.stage.part}`,
+            total,
+            stageFrac: save.petrel?.progress ?? 0,
+            title: `Petrel · ${st.stage!.name}`,
+            count: `${st.delivery.name} · ${done}/${total} fitted`,
             note,
             mode,
           });
@@ -3564,6 +3552,12 @@ async function boot(): Promise<void> {
     bookClock += dt;
     if (bookClock > 1) {
       bookClock = 0;
+      const keepsakes = earnKeepsakes(save);
+      if (keepsakes.length) {
+        grant({ tier: 'automation', line: keepsakeLine(keepsakes) });
+        keepsakeRedraw = true;
+        persist();
+      }
       const fresh = sweepBook(save);
       for (const c of fresh) hud.toast(`New in your book: ${kindName(c.species, c.traits?.colour, c.traits?.pattern, c.traits?.radiant)}.`);
       if (fresh.length) {
@@ -5611,7 +5605,7 @@ async function boot(): Promise<void> {
         const wish = !linneaSay.hasMore && [save.jar, save.jar2].some((j) => j && j.stage !== 'egg' && save.requests?.active.some((q) => matchesRequest(q, j.species, j.keep ? traitsOf(j.keep) : j.traits ?? { colour: -1, pattern: -1 })));
         baseAct = { label: linneaSay.hasMore ? 'Listen to Linnea' : wish ? 'Show Linnea your creature' : 'Talk to Linnea', run: talkToLinnea };
       } else if (Math.hypot(supplyBuoy.x - (aboard ? sub.x : diver.x), supplyBuoy.y - (aboard ? sub.y : diver.y)) < 140 + (aboard ? 60 : 0)) {
-        baseAct = { label: orderReady(save) ? 'Open Exchange (EX-1 · order ready)' : 'Open Research Exchange (EX-1)', run: () => exchangePanel.show() };
+        baseAct = { label: orderReady(save) ? 'Linnea’s order is ready to hand over' : 'See what Linnea needs', run: () => exchangePanel.show() };
       } else if (carried > 0 && Math.hypot(BUOY_X - (aboard ? sub.x : diver.x), groundY(BUOY_X) - 20 - (aboard ? sub.y : diver.y)) < 115) {
         baseAct = {
           label: `Stash ${carried} item${carried === 1 ? '' : 's'} in intake locker`,
@@ -6244,6 +6238,7 @@ async function boot(): Promise<void> {
 
   function enterCorvina(mode: 'hatch' | 'engine' | 'door' = 'hatch'): void {
     input.lockDoors();
+    if (!save.tips.includes(INSIDE_CORVINA)) save.tips.push(INSIDE_CORVINA);
     save.corvina.taken ??= [];
     if (mode !== 'engine') corvinaSurge = 0;
     combat = peacefulGunHooks();
@@ -6321,9 +6316,7 @@ async function boot(): Promise<void> {
             const def = (save.defeatedFoes ??= []);
             if (!def.includes(kind)) def.push(kind);
           }
-          const bounty = kind === 'drone' ? 15 : 8;
-          save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + bounty;
-          hud.toast(`Machine scrapped (+${bounty} SC)`);
+          hud.toast('Machine scrapped');
           persist();
         }
       },
@@ -6444,10 +6437,7 @@ async function boot(): Promise<void> {
             const def = (save.defeatedFoes ??= []);
             if (!def.includes(kind)) def.push(kind);
           }
-          const bounty = kind === 'drone' ? 22 : kind === 'spider' ? 18 : 12;
-          save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + bounty;
-          const label = kind === 'spider' ? 'Abyssal spider driven off' : 'Machine scrapped';
-          hud.toast(`${label} (+${bounty} SC)`);
+          hud.toast(kind === 'spider' ? 'Abyssal spider driven off' : 'Machine scrapped');
           persist();
         }
       },
@@ -6479,7 +6469,6 @@ async function boot(): Promise<void> {
       keeperBeaten: () => {
         if (!save.fulmar.taken.includes(KEEPER_BEATEN)) save.fulmar.taken.push(KEEPER_BEATEN);
         save.fulmarEscape = true;
-        save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + 90;
         const gotWhorl = !save.whorls.includes('whorl-fulmar');
         if (gotWhorl) save.whorls.push('whorl-fulmar');
         grant(
@@ -6487,7 +6476,7 @@ async function boot(): Promise<void> {
             gotWhorl ? 'whorl' : 'gear',
             'Station cleared',
             'The array warden is down',
-            gotWhorl ? 'An Echo whorl, +90 SC, and the east hydrophone hatch unlocks.' : '+90 SC, and the east hydrophone hatch unlocks.',
+            gotWhorl ? 'An Echo whorl, and the east hydrophone hatch unlocks.' : 'The east hydrophone hatch unlocks.',
             gotWhorl ? 'choir' : 'kestrel',
           ),
         );
@@ -6495,8 +6484,8 @@ async function boot(): Promise<void> {
           () =>
             hud.toast(
               gotWhorl
-                ? 'The array warden topples and its ears go still. Inside its housing glows an Echo whorl (+90 SC), and the east hydrophone escape hatch unlocks.'
-                : 'The array warden topples and its ears go still (+90 SC). The east hydrophone escape hatch unlocks.',
+                ? 'The array warden topples and its ears go still. Inside its housing glows an Echo whorl, and the east hydrophone escape hatch unlocks.'
+                : 'The array warden topples and its ears go still. The east hydrophone escape hatch unlocks.',
               'big',
             ),
           2200,
@@ -6854,7 +6843,7 @@ async function boot(): Promise<void> {
           return `${code}: sealed core glowing · 40 W · ${watts}`;
         case 'works': {
           const st = petrelStatus(save, layout);
-          return `${code}: ${st.stage ? `${st.stage.name} · ` : ''}${st.why}`;
+          return `${code}: ${st.delivery ? `${st.delivery.name} · ` : ''}${st.why}`;
         }
         case 'lantern':
           return `${code}: the Choir's light · 100 W · ${watts}`;
@@ -8975,7 +8964,8 @@ async function boot(): Promise<void> {
       if ((s.shoot || (combat.rapid && s.shootHeld)) && !paused && knockout === 0) combat.shoot();
     }
     shootBtn.hidden = !((inside === 'engine' || inside === 'fulmar' || inside === 'corvina' || inside === 'base') && hasGear(save, 'rivet'));
-    if (inside === 'base' && baseHooks && baseHooks.level.signature !== baseSignature(layout)) {
+    if (inside === 'base' && baseHooks && (keepsakeRedraw || baseHooks.level.signature !== baseSignature(layout))) {
+      keepsakeRedraw = false;
       // A piece finished or was taken down while you were inside: rebuild the rooms around you.
       const level = buildBaseLevel(layout, livingBases);
       if (!level) {
@@ -9172,15 +9162,14 @@ async function boot(): Promise<void> {
         return;
       } else if (e.type === 'find' && inside === 'engine') {
         if (e.id === '1' || e.id === '2' || e.id === '3') {
-          // Repeatable Engine Room Salvage Crate: respawns on every visit, feeds directly into EX-1 & base storage.
+          // Repeatable Engine Room Salvage Crate: respawns on every visit, feeds base storage.
           if (!engineVisitTaken.includes(e.id)) engineVisitTaken.push(e.id);
-          save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + 35;
           const loot = e.id === '1' ? 'brass' : e.id === '2' ? 'plate' : 'brass';
           save.stored[loot] = (save.stored[loot] ?? 0) + 1;
           if (e.id === '3') save.stored.plate = (save.stored.plate ?? 0) + 1;
           const lootText = e.id === '3' ? '1 brass fitting & 1 hull plating' : `1 ${MATERIALS[loot].name.toLowerCase()}`;
           hud.refreshInventory();
-          hud.toast(`Salvage crate: +35 SC & ${lootText} sent to base storage.`, 'big');
+          hud.toast(`Salvage crate: ${lootText} sent to base storage.`, 'big');
         } else if (e.id === '7') {
           save.corvina.engine ??= { taken: [] };
           if (!save.corvina.engine.taken.includes(e.id)) save.corvina.engine.taken.push(e.id);
@@ -9218,15 +9207,14 @@ async function boot(): Promise<void> {
         persist();
       } else if (e.type === 'find' && inside === 'fulmar') {
         if (e.id === '1' || e.id === '2' || e.id === '3') {
-          // Repeatable Fulmar Deep Salvage Crate: respawns on every fresh visit, feeds EX-1 & base storage.
+          // Repeatable Fulmar Deep Salvage Crate: respawns on every fresh visit, feeds base storage.
           if (!fulmarVisitTaken.includes(e.id)) fulmarVisitTaken.push(e.id);
-          save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + 50;
           const loot = e.id === '1' ? 'brass' : e.id === '2' ? 'plate' : 'bloom';
           save.stored[loot] = (save.stored[loot] ?? 0) + 1;
           if (e.id === '3') save.stored.plate = (save.stored.plate ?? 0) + 1;
           const lootText = e.id === '3' ? '1 glowing bloom & 1 hull plating' : `1 ${MATERIALS[loot].name.toLowerCase()}`;
           hud.refreshInventory();
-          hud.toast(`Deep salvage crate: +50 SC & ${lootText} sent to base storage.`, 'big');
+          hud.toast(`Deep salvage crate: ${lootText} sent to base storage.`, 'big');
           persist();
           continue;
         }

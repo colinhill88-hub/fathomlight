@@ -424,7 +424,7 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'farmoon',
     name: 'The cold moon',
     category: 'Artefact',
-    text: 'The Choir\'s last memory, given at first contact: it did not begin in the deep. It fell here long ago from a small, cold moon, white with ice, with a black ocean under the ice where others like it still sing. It showed a ship standing on a platform above the Kestrel: the Petrel. Kestrel hardware outside, a ring of Choir light at her heart, and five systems, each one made from what a pair of your creatures knows. The Petrel works PW-1 makes her parts.',
+    text: 'The Choir\'s last memory, given at first contact: it did not begin in the deep. It fell here long ago from a small, cold moon, white with ice, with a black ocean under the ice where others like it still sing. It showed a ship standing on a platform above the Kestrel: the Petrel. Kestrel hardware outside, a ring of Choir light at her heart, and three great parts, each made from what your creatures know. The Petrel works PW-1 builds her.',
   },
   {
     id: 'contact',

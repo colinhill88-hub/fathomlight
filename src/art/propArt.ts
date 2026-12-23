@@ -86,6 +86,11 @@ export function getPropArt(): PropArt {
   return activePropArt;
 }
 
+/** The file address of a painted prop, for the HTML panels. */
+export function propArtUrl(prefix: string, key: string): string | undefined {
+  return cuts[`./cut/${prefix}/${key}.webp`];
+}
+
 function group<K extends string>(prefix: string, keys: readonly K[], near: boolean | ((key: K) => boolean)): Partial<Record<K, Texture>> {
   const out: Partial<Record<K, Texture>> = {};
   for (const key of keys) {

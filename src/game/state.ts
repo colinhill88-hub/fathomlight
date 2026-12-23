@@ -261,7 +261,7 @@ export interface TankData {
   sanctuaryPlants?: PlantId[];
   /** Grand Sanctuary Tank: freely positioned painted decorations (normalised 0..1 coords). */
   sanctuaryDecor?: { id: DecorId; x: number; y: number; flip?: boolean }[];
-  /** Research Exchange: playSeconds until Rich Kelp Tonic wears off (faster breeding & boosted rare odds). */
+  /** playSeconds until the tonic from shimmer spores wears off (faster breeding, better rare odds). */
   tonicUntil?: number;
   /** Remaining legacy water-quality bonus, if any. */
   sparkleUntil?: number;
@@ -271,11 +271,11 @@ export interface TankData {
   pairs?: Partial<Record<SpeciesId, [number, number]>>;
 }
 
-/** Phase 20 + Research Exchange: tank decorations, earned from the book, Linnea, or the Supply Buoy. */
+/** Phase 20: tank decorations, earned from the book and from Linnea. */
 export type DecorId =
   | 'arch' | 'amphora' | 'helmet' | 'chest' | 'driftwood' | 'clam' | 'lantern' | 'wheel'
   | 'anchor' | 'coralarch' | 'astrolabe' | 'floats' | 'bell' | 'belljar' | 'cairn' | 'kelplantern';
-/** Purchasable Crew Quarters (BR-1) collectibles, Beacon Lamp & defeated-enemy figurines (EX-1 shop). */
+/** Crew Quarters (BR-1) keepsakes, each earned by the deed it remembers (keepsakes.ts). */
 export type RoomDecorId =
   | 'beacon_lamp'
   | 'mini_anchor'
@@ -300,7 +300,7 @@ export type OrderReward =
   | { kind: 'whorl' }
   | { kind: 'egg'; species: SpeciesId; colour: number; pattern: number; radiant?: boolean }
   | { kind: 'decor'; decor: DecorId }
-  | { kind: 'credits'; credits: number };
+  | { kind: 'parcel'; material: MaterialId; count: number };
 
 export interface Order {
   id: number;
@@ -655,15 +655,13 @@ export interface SaveData {
   autoSettle?: boolean;
   tankKits?: number;
   displayKits?: number;
-  /** Research Exchange (Supply Buoy): Survey Credits earned by dispatching surplus raised creatures. */
-  credits?: number;
   /** Beyond Earth (Nov 27, 2026): the Petrel's build (src/game/petrel.ts). Missing: not started. */
   petrel?: import('./petrel').PetrelData;
   /** Beyond Earth (Nov 27, 2026): Europa (src/game/europa.ts). Missing: never been. */
   europa?: import('./europa').EuropaData;
   /** Owned Crew Quarters (BR-1) room cosmetics, shelf trinkets & enemy figurines. */
   roomDecor?: RoomDecorId[];
-  /** Enemy kinds defeated at least once (unlocks trophy figurines in the EX-1 shop). */
+  /** Enemy kinds defeated at least once (earns their figurines, keepsakes.ts). */
   defeatedFoes?: string[];
   /** Dec 22, 2026: machines won over in the wrecks, living at the base (rules in src/game/helpers.ts). */
   helpers?: { list: Helper[]; nextId: number };
@@ -796,7 +794,6 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       diveOutput: d.diveOutput && Number.isFinite(d.diveOutput.seconds) ? {
         seconds: Math.max(0, d.diveOutput.seconds),
         made: cleanMaterials(d.diveOutput.made),
-        parts: Number.isSafeInteger(d.diveOutput.parts) ? Math.max(0, d.diveOutput.parts) : 0,
         stage: Number.isSafeInteger(d.diveOutput.stage) ? d.diveOutput.stage : undefined,
       } : undefined,
       lastHomeNote: Number.isFinite(d.lastHomeNote) ? d.lastHomeNote : undefined,
@@ -891,17 +888,16 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       autoSettle: typeof d.autoSettle === 'boolean' ? d.autoSettle : undefined,
       tankKits: typeof d.tankKits === 'number' ? d.tankKits : undefined,
       displayKits: typeof d.displayKits === 'number' ? d.displayKits : undefined,
-      credits: typeof d.credits === 'number' && Number.isFinite(d.credits) && d.credits >= 0 ? Math.floor(d.credits) : undefined,
       roomDecor: Array.isArray(d.roomDecor) ? d.roomDecor : [],
       petrelMentors: d.petrelMentors && typeof d.petrelMentors === 'object' ? d.petrelMentors : {},
       petrel:
         d.petrel && typeof d.petrel === 'object'
           ? {
               done: Math.max(0, Math.min(5, Math.floor(Number(d.petrel.done) || 0))),
-              parts: Math.max(0, Math.floor(Number(d.petrel.parts) || 0)),
+              ...(d.petrel.v === 3 ? {} : { parts: Math.max(0, Math.floor(Number(d.petrel.parts) || 0)) }),
               progress: Math.max(0, Math.min(1, Number(d.petrel.progress) || 0)),
               ...(d.petrel.delivered ? { delivered: cleanMaterials(d.petrel.delivered) } : {}),
-              ...(d.petrel.v === 2 ? { v: 2 } : {}),
+              ...(d.petrel.v === 2 || d.petrel.v === 3 ? { v: d.petrel.v } : {}),
             }
           : undefined,
       europa: cleanEuropa(d.europa),
@@ -915,7 +911,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       relays: Array.isArray(d.relays) ? d.relays.filter((r: { x?: unknown; y?: unknown }) => typeof r?.x === 'number' && typeof r?.y === 'number') : [],
       orders: cleanOrders(d.orders),
     } as SaveData;
-    payOldContracts(data);
+    dropOldFields(data);
     // Phase 22: new trait fields are optional; anything malformed is dropped (old creatures stay ordinary).
     for (const c of [...data.creatures, ...data.nursery, ...(data.reserve ?? []), ...(data.gifts ?? []), data.jar?.keep, data.jar2?.keep])
       if (c?.traits && typeof c.traits === 'object') cleanTraits(c.traits);
@@ -1288,14 +1284,12 @@ function cleanOrders(v: unknown): OrdersData | undefined {
   };
 }
 
-/** Field Contracts are gone: any already complete is paid its credits, once, and the old fields are dropped. */
-function payOldContracts(data: SaveData): void {
-  const old = data as SaveData & { contracts?: unknown; contractsDone?: unknown };
-  if (Array.isArray(old.contracts))
-    for (const c of old.contracts as { progress?: number; target?: number; credits?: number }[])
-      if (c && Number(c.progress) >= Number(c.target) && Number(c.credits) > 0) data.credits = (data.credits ?? 0) + Math.floor(Number(c.credits));
+/** Field Contracts and Survey Credits are gone: an older save's fields are simply dropped. */
+function dropOldFields(data: SaveData): void {
+  const old = data as SaveData & { contracts?: unknown; contractsDone?: unknown; credits?: unknown };
   delete old.contracts;
   delete old.contractsDone;
+  delete old.credits;
 }
 
 /** Beyond Earth: the supply line from Earth, with anything malformed dropped. */

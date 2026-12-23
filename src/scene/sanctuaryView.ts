@@ -413,7 +413,7 @@ export class SanctuaryView {
 
   private voice(c: CreatureData): number {
     const stage = PETREL_STAGES.findIndex(s => s.keys.some(k => k.species === c.species));
-    // Keep the ship theme's five roots, with a stable pitch for each individual.
+    // Keep the ship theme's roots, with a stable pitch for each individual.
     return ([329.63, 392, 440, 493.88, 587.33][stage] ?? 440) * [1, 1.125, 1.25][c.id % 3];
   }
 
@@ -1792,7 +1792,7 @@ export class SanctuaryView {
       </div>
       <div class="sanct-insp-sub">${col}, ${pat}${tr.radiant ? ' · ✨ Radiant' : ''}${tr.choir ? ' · ✦ Choir-touched' : ''}</div>
       ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
-      ${lesson ? `<div class="sanct-insp-bars">Petrel · ${lesson.name} · 20% less build time per part</div>` : ''}
+      ${lesson ? `<div class="sanct-insp-bars">Petrel · ${lesson.name} · 20% less build time</div>` : ''}
       ${teach ? `<div class="sanct-insp-bars">♥ ${teach}</div>` : ''}
       ${ct ? `<div data-resident="${c.id}" class="sanct-insp-habitat ${habitGood ? 'good' : 'need'}"><span>${floraNote ? (floraNote.good ? '✓ ' : '✗ ') + floraNote.text : ''}</span>${needs.map(n => `<span class="insp-need">✗ ${n.text}</span>`).join('')}<small>Comfort ${comfortPct}%${targetPct !== comfortPct ? ` → ${targetPct}%` : ''} · ${behaviorText}</small></div>` : ''}
       ${gift ? `<button type="button" class="sanct-chip sanct-gift reward" data-tool="flora">${icon('flora')}<span>Plant your free ${gift.toLowerCase()} <small>Open Flora · it raises comfort</small></span></button>` : ''}

@@ -342,10 +342,8 @@
   height: 28px;
   background: var(--part) center / contain no-repeat;
 }
-.stage-rail [data-id=frame] { --part: url('../art/interior/petrel_frame.webp'); }
-.stage-rail [data-id=shield] { --part: url('../art/interior/petrel_shield.webp'); }
-.stage-rail [data-id=air] { --part: url('../art/interior/petrel_air.webp'); }
-.stage-rail [data-id=nav] { --part: url('../art/interior/petrel_nav.webp'); }
+.stage-rail [data-id=hull] { --part: url('../art/interior/petrel_frame.webp'); }
+.stage-rail [data-id=life] { --part: url('../art/interior/petrel_air.webp'); }
 .stage-rail [data-id=core] { --part: url('../art/interior/petrel_core.webp'); }
 #petrel-panel .stage-rail button.fitted:not([aria-current]) { color: #aeebac !important; }
 #petrel-panel .pw-stage { border-radius: 3px !important; }

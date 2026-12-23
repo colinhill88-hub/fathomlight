@@ -1,6 +1,6 @@
 import { BaseLayout, pieceCode } from '../game/base';
 import { careForAll, cleanTank, crowding, feedTank, PLANTS, isSleepy, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
-import { BREED_SECONDS, fitNote, TANK_FULL, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
+import { BREED_SECONDS, fitNote, TANK_FULL, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, RESERVE_FULL, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
 import { CreatureData, SaveData, SpeciesId } from '../game/state';
 import { COLOURS, eggOdds, formText, genText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
 import { book, kindKey } from '../game/collection';
@@ -55,6 +55,7 @@ export class HatchPanel {
   private planA: number | null = null;
   private planB: number | null = null;
   private resFilter: SpeciesId | 'all' = 'all';
+  private armed: { id: number; at: number } | null = null;
 
   constructor(private readonly deps: HatchDeps) {
     for (const ev of ['pointermove', 'pointerdown'] as const) this.panel.addEventListener(ev, () => (this.touchedAt = performance.now()));
@@ -106,6 +107,7 @@ export class HatchPanel {
         this.deps.persist();
         this.render(true);
       }
+      else if (act === 'r-release') this.release(Number(el.dataset.id));
       else if (act === 'r-filter') {
         this.resFilter = el.dataset.id as SpeciesId | 'all';
         this.render(true);
@@ -130,6 +132,23 @@ export class HatchPanel {
         e.preventDefault();
       }
     });
+  }
+
+  /** Let a resting creature go, on a second tap: the way to make room in a full reserve. */
+  private release(id: number): void {
+    const { save } = this.deps;
+    const c = save.reserve?.find((q) => q.id === id);
+    if (!c) return;
+    if (this.armed?.id !== id || Date.now() - this.armed.at > 3000) {
+      this.armed = { id, at: Date.now() };
+      return this.render(true);
+    }
+    this.armed = null;
+    save.reserve = save.reserve!.filter((q) => q.id !== id);
+    this.deps.toast(`Released. ${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} heads home to ${SPECIES[c.species].home}.`, 'big');
+    this.deps.changed();
+    this.deps.persist();
+    this.render(true);
   }
 
   /** After milestone 12: a hand feed for the young: 1 kelp fibre, pressed into the trough as mash. */
@@ -343,7 +362,11 @@ export class HatchPanel {
       .join('');
     return `<div class="row tall"><button type="button" class="big" data-act="t-all">Care for all <small>feed and clean every tank</small></button>
       <button type="button" data-act="t-auto" aria-pressed="${auto}" class="${auto ? 'on' : ''}" title="When on, young swim to a tank that suits them (or the reserve) as soon as they hatch">Young settle in by themselves: ${auto ? 'on' : 'off'}</button></div>
-      <p class="note">Tap a creature to move it or see its card. This console reaches every tank in the base.</p>${blocks}`;
+      <p class="note">Tap a creature to move it or see its card. This console reaches every tank in the base.</p>${this.fullNote()}${blocks}`;
+  }
+
+  private fullNote(): string {
+    return (this.deps.save.reserve?.length ?? 0) >= RESERVE_CAP ? `<p class="note"><em class="bad">${RESERVE_FULL}</em></p>` : '';
   }
 
   /** Phase 21: the reserve, where creatures rest with no care needed. Filter by species; move to any tank. */
@@ -363,11 +386,11 @@ export class HatchPanel {
     const rows = list
       .map((c) => {
         const t = traitsOf(c);
-        return `<div class="egg res">${snapImg(c.species, t, 'mini', c.stage === 'young' ? 'young' : 'grown')}<b>${creatureName(c)} <small>· ${SPECIES[c.species].name.toLowerCase()}${c.stage === 'young' ? ', young' : ''}</small></b><span class="traits${isRare(t) ? ' rare' : ''}">${traitText(c.species, t)} <small>· ${genText(t)}</small></span><div class="row">${dest(c)}<button type="button" data-act="h-card" data-id="${c.id}">Card</button></div></div>`;
+        return `<div class="egg res">${snapImg(c.species, t, 'mini', c.stage === 'young' ? 'young' : 'grown')}<b>${creatureName(c)} <small>· ${SPECIES[c.species].name.toLowerCase()}${c.stage === 'young' ? ', young' : ''}</small></b><span class="traits${isRare(t) ? ' rare' : ''}">${traitText(c.species, t)} <small>· ${genText(t)}</small></span><div class="row">${dest(c)}<button type="button" data-act="h-card" data-id="${c.id}">Card</button><button type="button" data-act="r-release" data-id="${c.id}">${this.armed?.id === c.id && Date.now() - this.armed.at < 3000 ? 'Tap again' : 'Release'}</button></div></div>`;
       })
       .join('');
     const chips = species.length > 1 ? `<div class="filters"><span>Show:</span>${[['all', 'All'], ...species.map((sp) => [sp, SPECIES[sp].name])].map(([id, l]) => `<button type="button" data-act="r-filter" data-id="${id}" class="${this.resFilter === id ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
-    return `<p class="note">The reserve is the Sanctuary tank's cool holding bay. Creatures here rest safely: they need no food or cleaning, don't grow or make anything, and aren't on show. Move one in from the Tanks tab or any Habitat console, and back to any tank from here.</p>${chips}${
+    return `<p class="note">The reserve is the Sanctuary tank's cool holding bay. Creatures here rest safely: they need no food or cleaning, don't grow or make anything, and aren't on show. Move one in from the Tanks tab or any Habitat console, and back to any tank from here.</p>${this.fullNote()}${chips}${
       rows ? `<div class="nest">${rows}</div>` : '<p class="note">Nobody is resting here.</p>'
     }`;
   }
