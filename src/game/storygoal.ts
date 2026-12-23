@@ -9,7 +9,7 @@ import { toward, type FirstDiveCue } from './firstdive';
 import { GEAR, hasGear, signalArrayNote } from './gear';
 import { linneaPlan } from './linnea';
 import { careCue } from './nextstep';
-import { currentStage, keyHint, missingKey, needsCulture, partHow, shortOf } from './petrel';
+import { currentDelivery, keyHint, needsCulture, neededKey, partHow, shortOf, stageOf, type PetrelDelivery } from './petrel';
 import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
 import { MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
 import { ks1Stage, ks1Status, missingText } from './sub';
@@ -134,18 +134,19 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Fly the Petrel', x: Number.NaN, place: 'Her platform', near: 'Dive under the platform and climb aboard.' };
   }
   if (hint.startsWith('home-petrel-')) {
-    const stage = currentStage(save);
-    if (!stage) return null;
-    const key = missingKey(save, stage);
-    return { title: `The Petrel: ${stage.name.toLowerCase()}`, near: key ? (keyHint(save, stage, true) ?? `It needs ${key}.`) : worksNote(save, stage) };
+    const delivery = currentDelivery(save);
+    if (!delivery) return null;
+    const stage = stageOf(delivery);
+    const key = neededKey(save);
+    return { title: `The Petrel: ${key ? stage.words : delivery.name.toLowerCase()}`, near: key ? (keyHint(save, stage, true) ?? `It needs ${key}.`) : worksNote(save, delivery) };
   }
   return null;
 }
 
-/** What the Petrel works is doing, or waiting for, once the stage's creature is home. */
-function worksNote(save: SaveData, stage: NonNullable<ReturnType<typeof currentStage>>): string {
-  if (needsCulture(save, stage)) return 'Life support needs an oxygen culture. Grow one at the Kelp farm’s console.';
-  const short = shortOf(save, stage);
+/** What the Petrel works is doing, or waiting for, once the stage's creatures are home. */
+function worksNote(save: SaveData, delivery: PetrelDelivery): string {
+  if (needsCulture(save, delivery)) return 'The air garden needs an oxygen culture. Grow one at the Kelp farm’s console.';
+  const short = shortOf(save, delivery);
   if (short) return `The works is waiting for ${MATERIALS[short].name.toLowerCase()}. ${SOURCE[short] ?? partHow(short)}`.trim();
   return 'The works is building it from storage.';
 }

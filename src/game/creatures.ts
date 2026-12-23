@@ -1135,7 +1135,7 @@ function tickBreeding(save: SaveData, layout: BaseLayout, dt: number, ev: CareEv
         fed: 0.85,
         comfort: 0.75,
         make: 0,
-        // Phase 21 + Research Exchange: good care & Rich Kelp Tonic raise rare odds.
+        // Phase 21: good care and the spores' tonic raise rare odds.
         traits: eggTraits,
         parents: [creatureName(pa), creatureName(pb)],
         from: t.id,
@@ -1519,6 +1519,7 @@ export function handFeedWait(save: SaveData, c: CreatureData): number {
 // ---- Phase 21: the reserve, moving creatures, and "care for all" ----
 /** Creatures the reserve holds. They rest there with no care needed and aren't on show. */
 export const RESERVE_CAP = 30;
+export const RESERVE_FULL = `The reserve is full (${RESERVE_CAP}). Release a creature to make room.`;
 /** The reserve bay is open as soon as the Sanctuary Tank is built (no Hatchery needed). */
 export function reserveOpen(layout: BaseLayout): boolean {
   return tanks(layout).length > 0;
@@ -1540,7 +1541,7 @@ export function moveCreature(save: SaveData, layout: BaseLayout, id: number, to:
   if (to === 'reserve') {
     if (inRes) return 'Already resting in the reserve';
     if (!reserveOpen(layout)) return 'The reserve is part of the Sanctuary tank: build one first';
-    if ((save.reserve ?? []).length >= RESERVE_CAP) return `The reserve is full (${RESERVE_CAP})`;
+    if ((save.reserve ?? []).length >= RESERVE_CAP) return RESERVE_FULL;
     save.creatures = save.creatures.filter((x) => x.id !== id);
     c.tank = -2;
     (save.reserve ??= []).push(c);

@@ -31,7 +31,7 @@ import type { OceanRegistration, OceanSource } from './oceanCapture';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY } from '../world/terrain';
 import { destroyTree } from '../scene/destroyTree';
-import { petrelDone, PETREL_STAGES, worksValue } from '../game/petrel';
+import { petrelDone, PETREL_DELIVERIES, worksValue } from '../game/petrel';
 import { PaintedDomes } from './paintedDome';
 import { PAINTED_KINDS, PAINTED_ROOMS, PaintedShells, paintedKindOf, paintedTint } from './paintedRoom';
 import { acquire, release } from './roomArt';
@@ -274,7 +274,7 @@ const RACK_TINT: Partial<Record<PressMakes, number>> = { glass: 0xf4e2a4, weave:
 const RECIPE_X = 120;
 
 // Cache recipe order once for the three material stations on the lathe.
-const worksInputs = PETREL_STAGES.map(stage => Object.keys(stage.recipe) as MaterialId[]);
+const worksInputs = PETREL_DELIVERIES.map(d => Object.keys(d.recipe) as MaterialId[]);
 
 /** What the base rooms ask of the game. */
 export interface BaseCtx {
@@ -820,9 +820,9 @@ export class BaseHooks implements InteriorHooks {
   private syncKeepsakes(): void {
     const save = this.ctx.save;
     const stage = petrelDone(save);
-    this.painted?.survey(stage === PETREL_STAGES.length ? 2 : save.scans.length ? 1 : 0, save.drone === 'active');
+    this.painted?.survey(stage === PETREL_DELIVERIES.length ? 2 : save.scans.length ? 1 : 0, save.drone === 'active');
     const load = this.ctx.shipment();
-    const fitting = load && load.parts === load.stage.parts && save.playSeconds - load.start < 1;
+    const fitting = load && save.playSeconds - load.start < 1;
     this.shells?.showKeepsakes(save, fitting ? stage - 1 : stage);
   }
 
@@ -2975,7 +2975,7 @@ export class BaseHooks implements InteriorHooks {
       const id = r.piece.id;
       if (r.kind === 'works') {
         const save = c.save;
-        const stage = PETREL_STAGES[petrelDone(save)];
+        const next = PETREL_DELIVERIES[petrelDone(save)];
         const load = c.shipment();
         const age = load?.works === id ? save.playSeconds - load.start : Infinity;
         const painted = this.paintedRooms.includes(r);
@@ -2985,13 +2985,12 @@ export class BaseHooks implements InteriorHooks {
         const hoist = painted ? x + 530 : b.ox + b.ow - 68;
         const bench = painted ? y + 147 : b.floor(0) - 65;
         const foot = painted ? y + 191 : b.floor(0) - 8;
-        const parts = save.petrel?.parts ?? 0;
-        if (stage) {
+        if (next) {
           // One case per ingredient. The brass strip shows how much of the batch is ready.
           const inputs = worksInputs[petrelDone(save)];
           for (let i = 0; i < inputs.length; i++) {
             const k = inputs[i];
-            const fraction = Math.min(1, worksValue(save, k) / stage.recipe[k]!);
+            const fraction = Math.min(1, worksValue(save, k) / next.recipe[k]!);
             const cx = lathe - 50 + 50 * i;
             const cy = bench + 32;
             d.roundRect(cx - 12, cy - 12, 24, 16, 2).fill(0x242925);
@@ -3000,11 +2999,6 @@ export class BaseHooks implements InteriorHooks {
               d.rect(cx - 10, cy + 1, 20 * fraction, 2).fill(fraction === 1 ? 0xffdb87 : 0xc48948);
             }
           }
-          // A small copy of each delivered part stays beside the model until fitting.
-          for (let i = 0; i < Math.min(parts, stage.parts); i++) {
-            if (i === parts - 1 && age < 1) break;
-            cargo(d, stage, stand + 58 + 21 * i, bench + 2, 20, 25);
-          }
           const progress = save.petrel?.progress ?? 0;
           if (progress > 0 && age >= 1 && on) {
             const feed = ease(progress * 24);
@@ -3012,7 +3006,7 @@ export class BaseHooks implements InteriorHooks {
               for (let i = 0; i < inputs.length; i++) {
                 drawCase(d, lathe + (i - 1) * 50 * (1 - feed), bench - 12 * feed, inputs[i]);
               }
-            } else cargo(d, stage, lathe, bench, 46, 34);
+            } else cargo(d, next, lathe, bench, 46, 34);
             d.roundRect(lathe - 23, bench + 5, 46, 5, 2).fill(0x292b26);
             d.rect(lathe - 22, bench + 6, 44 * progress, 3).fill(0xffce6d);
           }
@@ -3022,7 +3016,7 @@ export class BaseHooks implements InteriorHooks {
           const lift = ease((age - 1.45) / .95);
           const px = lathe + (hoist - lathe) * travel;
           const py = bench - 66 * Math.sin(Math.PI * travel) - (bench - y - 47) * lift;
-          cargo(d, load.stage, px, py, 48, 36);
+          cargo(d, load.delivery, px, py, 48, 36);
           if (age > .55 && age < 1.55) {
             const pulse = Math.sin((age - .55) * Math.PI);
             de.ellipse(stand, foot, 26 + 6 * pulse, 5).fill({ color: 0xffca76, alpha: pulse * .7 });

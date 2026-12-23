@@ -9,17 +9,15 @@ import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
  * docs/ROADMAP.md). No drawing here, just the rules.
  *
  * After first contact the Choir shows Kestrel its kin under the ice of a far
- * moon. The Petrel is the ship that will carry him there. It is built in five
- * stages on a launch platform at the surface above the base, and every stage
- * is one of the ship's systems, made from what a pair of creatures gives (P27a: refined in the press first):
- * the base's creature care becomes the launch programme.
+ * moon. The Petrel is the ship that will carry him there. It is built in three
+ * stages and five deliveries on a launch platform at the surface above the base.
  *
- * A finished, powered Petrel works PW-1 makes the current stage's parts from
- * base storage, one part at a time (it never takes from the dive bag). A
- * stage only starts once the base has grown the creatures whose biology the
- * system needs (grown, in the tank or the reserve: they lend the works their know-how, they
- * are never used up). When a stage's last part is made it is fitted to the
- * ship at once and pays off with a reward.
+ * A finished, powered Petrel works PW-1 makes the next delivery from base
+ * storage (it never takes from the dive bag; Kestrel can hand pieces over). A
+ * stage only starts once the base has grown the creatures whose biology it
+ * needs (grown, in the tank or the reserve: they lend the works their know-how,
+ * they are never used up). Each delivery is fitted to the ship at once, shows
+ * the next model on the platform and pays off with a reward.
  *
  * Every number is one constant below, easy to tune.
  */
@@ -33,24 +31,87 @@ export interface PetrelKey {
   patterns?: number;
 }
 
+export type PetrelStageId = 'hull' | 'life' | 'core';
+
 export interface PetrelStage {
-  id: 'frame' | 'shield' | 'air' | 'nav' | 'core';
-  /** The ship system, as the panel names it. */
+  id: PetrelStageId;
+  /** As the panel names it. */
   name: string;
-  /** What the works makes for it (plural). */
-  part: string;
-  /** Parts needed to finish the stage. */
-  parts: number;
-  /** Materials from base storage for one part. */
-  recipe: Partial<Record<MaterialId, number>>;
-  /** Creatures the base must have grown before the stage starts. */
+  /** Inside a sentence: "for her hull". */
+  words: string;
+  /** Creatures the base must have grown before the stage's first delivery. */
   keys: PetrelKey[];
   /** Also needs a Choir-touched creature somewhere in the base (an egg counts). */
   choir?: boolean;
-  /** One line on what the system does for the ship. */
+  /** One line on what the stage does for the ship. */
   why: string;
-  /** What finishing it gives right away (shown in the panel and on the reward card). */
+}
+
+export interface PetrelDelivery {
+  /** Also names the cargo art. */
+  id: 'frame' | 'shield' | 'air' | 'nav' | 'core';
+  name: string;
+  stage: PetrelStageId;
+  /** Materials from base storage. */
+  recipe: Partial<Record<MaterialId, number>>;
+  /** What fitting it gives right away (shown in the panel and on the reward card). */
   reward: string;
+}
+
+export const PETREL_STAGES: PetrelStage[] = [
+  {
+    id: 'hull',
+    name: 'Hull',
+    words: 'hull',
+    keys: [{ species: 'crab' }, { species: 'eel' }],
+    why: 'Tinker crabs know old metal, and kiln eels live beside the vents without burning. Together they show the works how to make a hull that flexes and shrugs off fire.',
+  },
+  {
+    id: 'life',
+    name: 'Life aboard',
+    words: 'life aboard',
+    keys: [{ species: 'puffcap' }, { species: 'glowfin', count: 3, patterns: 3 }],
+    why: 'Puffcap threads grow a garden that keeps the air fresh. Glowfins steer by light, so three with three patterns teach the works to grind lenses that read the stars.',
+  },
+  {
+    id: 'core',
+    name: 'Choir core',
+    words: 'Choir core',
+    keys: [{ species: 'horse' }],
+    choir: true,
+    why: 'Chime seahorses hum the Choir’s pitch, and a Choir-touched creature carries its light. The core is grown, not built: it sings the ship awake.',
+  },
+];
+
+export const PETREL_DELIVERIES: PetrelDelivery[] = [
+  { id: 'frame', name: 'Frame', stage: 'hull', recipe: { plate: 16 }, reward: 'The launch platform and the Petrel’s frame rise at the surface.' },
+  { id: 'shield', name: 'Heat skin', stage: 'hull', recipe: { plate: 10, ore: 20, brass: 16 }, reward: 'Spare heat tiles line Kestrel’s suit: vent heat scalds 40% less.' },
+  { id: 'air', name: 'Air garden', stage: 'life', recipe: { weave: 10, resin: 10 }, reward: 'A spare air cartridge fits Kestrel’s pack: +20 seconds of air on every dive.' },
+  { id: 'nav', name: 'Lenses', stage: 'life', recipe: { glass: 10, copper: 12 }, reward: 'The spare lenses focus the tank lamps: every creature makes 10% more.' },
+  { id: 'core', name: 'Core', stage: 'core', recipe: { bloom: 14, glass: 5, weave: 5 }, reward: 'The Petrel is whole. She waits on the platform for her launch.' },
+];
+
+/** Seconds of work per delivery at full power (the materials are usually what holds one up). */
+export const DELIVERY_SECONDS = 110;
+/** Delivery rewards, as numbers. */
+export const PETREL_SCALD = 0.6;
+export const PETREL_YIELD = 1.1;
+
+export const stageOf = (d: PetrelDelivery): PetrelStage => PETREL_STAGES.find((s) => s.id === d.stage)!;
+/** The place of a stage's first delivery in PETREL_DELIVERIES. */
+export const firstDeliveryOf = (stage: PetrelStage): number => PETREL_DELIVERIES.findIndex((d) => d.stage === stage.id);
+
+export interface PetrelData {
+  /** Handed in for the next delivery, independent of the shared storage limit. */
+  delivered?: Partial<Record<MaterialId, number>>;
+  /** Deliveries fitted, 0..5. */
+  done: number;
+  /** Only in saves from before v 3: parts made toward the next delivery. */
+  parts?: number;
+  /** 0..1 progress on the delivery being made. */
+  progress: number;
+  /** 3 once `done` counts single deliveries. */
+  v?: number;
 }
 
 /** One trusted teacher per stage is enough. Old bonded residents qualify too. */
@@ -62,118 +123,74 @@ export function mentorFor(save: SaveData, of: PetrelStage | SpeciesId): string |
     if (resident) return resident.name || speciesLabel(species);
   }
 }
-export function partSeconds(save: SaveData, stage: PetrelStage): number {
-  return mentorFor(save, stage) ? PART_SECONDS * 0.8 : PART_SECONDS;
-}
-
-export const PETREL_STAGES: PetrelStage[] = [
-  {
-    id: 'frame',
-    name: 'Frame and launch platform',
-    part: 'girders',
-    parts: 3,
-    recipe: { plate: 6 },
-    keys: [{ species: 'crab' }, { species: 'ray' }],
-    why: 'Tinker crabs know old metal and dapple rays know copper: together they show the works how to draw girders that flex instead of crack.',
-    reward: 'The platform and the Petrel’s frame rise at the surface, and Kestrel HQ sends a survey grant of 150 SC.',
-  },
-  {
-    id: 'shield',
-    name: 'Heat shield and engine bells',
-    part: 'heat tiles',
-    parts: 3,
-    recipe: { plate: 4, ore: 10, brass: 8 },
-    keys: [{ species: 'eel' }, { species: 'snail' }],
-    why: 'Kiln eels and cinder snails live beside the vents without burning. Their brass and cooled vent ore make tiles that shrug off fire.',
-    reward: 'Spare heat tiles line Kestrel’s suit: vent heat scalds 40% less.',
-  },
-  {
-    id: 'air',
-    name: 'Life support',
-    part: 'air cartridges',
-    parts: 3,
-    recipe: { weave: 4, resin: 4 },
-    keys: [{ species: 'puffcap' }, { species: 'shrimp' }],
-    why: 'Puffcap threads and lantern-shrimp moss make a living air garden: a sealed loop that keeps breathing on its own.',
-    reward: 'A spare air cartridge fits Kestrel’s pack: +20 seconds of air on every dive.',
-  },
-  {
-    id: 'nav',
-    name: 'Navigation and viewports',
-    part: 'lenses',
-    parts: 3,
-    recipe: { glass: 4, copper: 5 },
-    keys: [{ species: 'glowfin', count: 3, patterns: 3 }],
-    why: 'Glowfins steer by light. Three glowfins with three different patterns teach the works to grind lenses that read the stars.',
-    reward: 'The spare lenses focus the tank lamps: every creature makes 10% more.',
-  },
-  {
-    id: 'core',
-    name: 'The Choir core',
-    part: 'core rings',
-    parts: 2,
-    recipe: { bloom: 10, glass: 3, weave: 3 },
-    keys: [{ species: 'horse' }],
-    choir: true,
-    why: 'Chime seahorses hum the Choir’s pitch, and a Choir-touched creature carries its light. The core is grown, not built: it sings the ship awake.',
-    reward: 'The Petrel is whole. She waits on the platform for her launch.',
-  },
-];
-
-/** Seconds of work per part at full power (the materials are usually what holds a stage up). */
-export const PART_SECONDS = 75;
-/** Stage rewards, as numbers. */
-export const PETREL_GRANT_SC = 150;
-export const PETREL_SCALD = 0.6;
-export const PETREL_YIELD = 1.1;
-
-export interface PetrelData {
-  /** Handed in for this part, independent of the shared storage limit. */
-  delivered?: Partial<Record<MaterialId, number>>;
-  /** Stages finished, 0..5. */
-  done: number;
-  /** Parts made toward the current stage. */
-  parts: number;
-  /** 0..1 progress on the part being made. */
-  progress: number;
-  /** 2 once its parts are counted in the rebalanced stages (Dec 2, 2026). */
-  v?: number;
+export function deliverySeconds(save: SaveData, delivery: PetrelDelivery): number {
+  return mentorFor(save, stageOf(delivery)) ? DELIVERY_SECONDS * 0.8 : DELIVERY_SECONDS;
 }
 
 /**
- * Rebalanced (Colin, Dec 2, 2026: less building time). Each stage takes 2 or 3 parts instead of 8 to 12, each part a
- * bigger batch, and the whole ship takes about 17 minutes of works time instead of 65.
- * P27a (Dec 21, 2026): each part is made from the press's parts, and what no recipe refines, instead of raw materials.
- * The old part counts, to carry a save's progress into the new ones (petrelData.v).
+ * The counts and recipes of saves from before v 3, when a delivery was two or three identical parts (Dec 2, 2026; P27a).
+ * Before that, a stage was 8 to 12 parts (no v).
  */
-const OLD_PARTS = [12, 12, 10, 10, 8];
-/** Carry a save made under the old part counts over: the same fraction of the stage, rounded down. */
-export function fitPetrelParts(save: SaveData): void {
+const OLD: { parts: number; recipe: Partial<Record<MaterialId, number>> }[] = [
+  { parts: 3, recipe: { plate: 6 } },
+  { parts: 3, recipe: { plate: 4, ore: 10, brass: 8 } },
+  { parts: 3, recipe: { weave: 4, resin: 4 } },
+  { parts: 3, recipe: { glass: 4, copper: 5 } },
+  { parts: 2, recipe: { bloom: 10, glass: 3, weave: 3 } },
+];
+const OLDER_PARTS = [12, 12, 10, 10, 8];
+
+/**
+ * Carry a save made with parts over to single deliveries. `done` keeps its number. What was put into the unfinished
+ * one (parts already made, and pieces handed in) stays handed in, up to the new need; the rest goes back to storage.
+ */
+export function fitPetrelSave(save: SaveData): void {
   const pd = save.petrel;
-  if (!pd || pd.v === 2) return;
-  const stage = PETREL_STAGES[pd.done];
-  if (stage && pd.parts > 0) pd.parts = Math.min(stage.parts - 1, Math.floor((pd.parts / (OLD_PARTS[pd.done] ?? stage.parts)) * stage.parts));
-  pd.v = 2;
+  if (!pd || pd.v === 3) return;
+  const old = OLD[pd.done];
+  const next = PETREL_DELIVERIES[pd.done];
+  let parts = pd.parts ?? 0;
+  if (old && pd.v !== 2 && parts > 0) parts = Math.min(old.parts - 1, Math.floor((parts / OLDER_PARTS[pd.done]) * old.parts));
+  parts = old ? Math.min(old.parts, parts) : 0;
+  const put: Partial<Record<MaterialId, number>> = {};
+  for (const [k, n] of Object.entries(old?.recipe ?? {}) as [MaterialId, number][]) put[k] = n * parts;
+  for (const [k, n] of Object.entries(pd.delivered ?? {}) as [MaterialId, number][]) put[k] = (put[k] ?? 0) + n;
+  delete pd.delivered;
+  for (const [k, n] of Object.entries(put) as [MaterialId, number][]) {
+    const keep = Math.min(n, next?.recipe[k] ?? 0);
+    if (keep > 0) (pd.delivered ??= {})[k] = keep;
+    if (n > keep) save.stored[k] = (save.stored[k] ?? 0) + n - keep;
+  }
+  // The share of the work already done carries over too.
+  pd.progress = old && next ? Math.min(0.99, (parts + (pd.progress || 0)) / old.parts) : 0;
+  delete pd.parts;
+  pd.v = 3;
 }
 
 /** The ship's progress, created on first use (old saves have none). */
 export function petrelOf(save: SaveData): PetrelData {
-  if (!save.petrel) save.petrel = { done: 0, parts: 0, progress: 0, v: 2 };
+  if (!save.petrel) save.petrel = { done: 0, progress: 0, v: 3 };
   return save.petrel;
 }
 
-/** Stages finished (0 when there is no ship yet), without creating anything. */
+/** Deliveries fitted (0 when there is no ship yet), without creating anything. */
 export function petrelDone(save: SaveData): number {
-  return Math.max(0, Math.min(PETREL_STAGES.length, save.petrel?.done ?? 0));
+  return Math.max(0, Math.min(PETREL_DELIVERIES.length, save.petrel?.done ?? 0));
 }
 
 export function petrelComplete(save: SaveData): boolean {
-  return petrelDone(save) >= PETREL_STAGES.length;
+  return petrelDone(save) >= PETREL_DELIVERIES.length;
 }
 
-/** The stage being worked on, or null once the ship is whole. */
+/** The delivery being made, or null once the ship is whole. */
+export function currentDelivery(save: SaveData): PetrelDelivery | null {
+  return PETREL_DELIVERIES[petrelDone(save)] ?? null;
+}
+
+/** The stage it belongs to. */
 export function currentStage(save: SaveData): PetrelStage | null {
-  return PETREL_STAGES[petrelDone(save)] ?? null;
+  const d = currentDelivery(save);
+  return d ? stageOf(d) : null;
 }
 
 /** Is a finished, powered Petrel works on the site? */
@@ -197,6 +214,12 @@ export function missingKey(save: SaveData, stage: PetrelStage): string | null {
   }
   if (stage.choir && !kept(save).some((c) => traitsOf(c).choir)) return 'a Choir-touched creature in the base (an egg counts)';
   return null;
+}
+
+/** The unmet key holding the next delivery back. Only a stage's first delivery asks for creatures. */
+export function neededKey(save: SaveData): string | null {
+  const stage = currentStage(save);
+  return stage && petrelDone(save) === firstDeliveryOf(stage) ? missingKey(save, stage) : null;
 }
 
 /** The stage's pattern key, when it asks for a bred-only pattern the wild never shows (the third of a species). */
@@ -223,14 +246,14 @@ export function keyHint(save: SaveData, stage: PetrelStage, short = false): stri
 
 /**
  * A word ahead of time (P13): before the stage that needs it, say that the ship will want a pattern the wild never
- * shows. Null once one is grown or the stage is near, so it never nags.
+ * shows. Null once one is grown or the stage has started, so it never nags.
  */
 export function stageForeshadow(save: SaveData): string | null {
   const next = PETREL_STAGES.find((s) => bredPatternKey(s));
   const k = next && bredPatternKey(next);
-  if (!next || !k || petrelDone(save) > PETREL_STAGES.indexOf(next)) return null;
+  if (!next || !k || petrelDone(save) > firstDeliveryOf(next)) return null;
   const seen = save.creatures.some((c) => c.species === k.species && c.stage === 'grown' && traitsOf(c).pattern >= WILD_PATTERNS);
-  return seen ? null : `The ship's ${next.name.toLowerCase()} will want ${k.species === 'glowfin' ? 'a glowfin pattern' : 'a pattern'} the wild never shows. ${patternHow(k.species, true)}`;
+  return seen ? null : `For her lenses, the ship will want a ${SPECIES_NAME[k.species]} pattern the wild never shows. ${patternHow(k.species, true)}`;
 }
 
 /** A later stage, in one line, with the way to a bred-only pattern when it asks for one (for the panel). */
@@ -285,31 +308,25 @@ export function keyNote(save: SaveData, stage: PetrelStage): string | null {
   return null;
 }
 
-/** Shared storage plus supplies set aside for the current part. */
+/** Shared storage plus supplies set aside for the next delivery. */
 export function worksStock(save: SaveData, k: MaterialId): number {
   return stockOf(save, save.petrel?.delivered, k);
 }
 
-/** What storage and the supplies set aside for the current part are worth to the works: a fine piece counts as two. */
+/** What storage and the supplies set aside are worth to the works: a fine piece counts as two. */
 export function worksValue(save: SaveData, k: MaterialId): number {
   return stockValue(save, save.petrel?.delivered, k);
 }
 
-/** Take only this part's shortfall. Keep unrelated bag contents. */
+/** Take only the next delivery's shortfall. Keep unrelated bag contents. */
 export function deliverToWorks(save: SaveData, layout: BaseLayout): number {
-  const stage = currentStage(save);
-  if (!stage || !save.sanctum?.contact || !hasWorks(layout)) return 0;
-  return handOver(save, (petrelOf(save).delivered ??= {}), stage.recipe);
+  const delivery = currentDelivery(save);
+  if (!delivery || !save.sanctum?.contact || !hasWorks(layout)) return 0;
+  return handOver(save, (petrelOf(save).delivered ??= {}), delivery.recipe);
 }
 
-export function shortOf(save: SaveData, stage: PetrelStage): MaterialId | null {
-  return lacking(save, save.petrel?.delivered, stage.recipe)[0]?.[0] ?? null;
-}
-
-function spendPart(save: SaveData, stage: PetrelStage): void {
-  const pd = petrelOf(save);
-  spendStock(save, pd.delivered ?? {}, stage.recipe);
-  delete pd.delivered;
+export function shortOf(save: SaveData, delivery: PetrelDelivery): MaterialId | null {
+  return lacking(save, save.petrel?.delivered, delivery.recipe)[0]?.[0] ?? null;
 }
 
 /** Which species each stage leans on (for the panel). */
@@ -330,77 +347,72 @@ export type PetrelState = 'locked' | 'no-works' | 'needs-key' | 'short' | 'runni
 export interface PetrelStatus {
   state: PetrelState;
   stage: PetrelStage | null;
+  delivery: PetrelDelivery | null;
   /** The unmet key or the missing material, in words. */
   why: string;
 }
 
 export function petrelStatus(save: SaveData, layout: BaseLayout): PetrelStatus {
-  const stage = currentStage(save);
-  if (!stage) return { state: 'done', stage: null, why: 'The Petrel is whole. She waits on the platform for her launch.' };
-  if (!save.sanctum?.contact) return { state: 'locked', stage, why: 'Only after first contact.' };
-  if (!hasWorks(layout)) return { state: 'no-works', stage, why: layout.pieces.some((p) => p.kind === 'works') ? 'The Petrel works needs power (and to be finished).' : 'Build a Petrel works PW-1 at the base.' };
-  const key = missingKey(save, stage);
+  const delivery = currentDelivery(save);
+  if (!delivery) return { state: 'done', stage: null, delivery: null, why: 'The Petrel is whole. She waits on the platform for her launch.' };
+  const stage = stageOf(delivery);
+  const is = (state: PetrelState, why: string): PetrelStatus => ({ state, stage, delivery, why });
+  if (!save.sanctum?.contact) return is('locked', 'Only after first contact.');
+  if (!hasWorks(layout)) return is('no-works', layout.pieces.some((p) => p.kind === 'works') ? 'The Petrel works needs power (and to be finished).' : 'Build a Petrel works PW-1 at the base.');
+  const key = neededKey(save);
   if (key) {
     const note = keyNote(save, stage);
-    return { state: 'needs-key', stage, why: `Needs ${key}.${note ? ` ${note}` : ''}` };
+    return is('needs-key', `Needs ${key}.${note ? ` ${note}` : ''}`);
   }
-  if (needsCulture(save, stage)) return { state: 'short', stage, why: 'Grow and harvest an oxygen culture at the Kelp farm console for life support.' };
-  const short = shortOf(save, stage);
+  if (needsCulture(save, delivery)) return is('short', 'Grow and harvest an oxygen culture at the Kelp farm console for the air garden.');
+  const short = shortOf(save, delivery);
   if (short) {
-    const how = (Object.entries(stage.recipe) as [MaterialId, number][]).filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);
-    return { state: 'short', stage, why: `Waiting for ${MATERIALS[short].name.toLowerCase()} in storage or at the works.${how ? ` ${how}` : ''}` };
+    const how = (Object.entries(delivery.recipe) as [MaterialId, number][]).filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);
+    return is('short', `Waiting for ${MATERIALS[short].name.toLowerCase()} in storage or at the works.${how ? ` ${how}` : ''}`);
   }
-  return { state: 'running', stage, why: `Making ${stage.part}.` };
+  return is('running', `Making the ${delivery.name.toLowerCase()}.`);
 }
 
-// A ship already assembling cartridges has a live starter in its loop.
-export function needsCulture(save: SaveData, stage: PetrelStage): boolean {
-  return stage.id === 'air' && !save.oxygenCulture && (petrelDone(save) < 2 ||
-    (petrelDone(save) === 2 && !save.petrel?.parts && !save.petrel?.progress));
+// A ship already growing its air garden has a live starter in its loop.
+export function needsCulture(save: SaveData, delivery: PetrelDelivery): boolean {
+  return delivery.id === 'air' && !save.oxygenCulture && (petrelDone(save) < 2 ||
+    (petrelDone(save) === 2 && !save.petrel?.progress));
 }
 
-export type PetrelEvent = { type: 'part'; stage: PetrelStage; parts: number; works: number } | { type: 'stage'; stage: PetrelStage; index: number };
+/** A delivery was made and fitted; `index` is its place in PETREL_DELIVERIES. */
+export type PetrelEvent = { type: 'delivery'; delivery: PetrelDelivery; index: number; works: number };
 
 /** Run the works forward by dt seconds of play. */
 export function tickPetrel(save: SaveData, layout: BaseLayout, dt: number): PetrelEvent[] {
-  const out: PetrelEvent[] = [];
-  if (!save.sanctum?.contact) return out;
-  const stage = currentStage(save);
-  if (!stage || !hasWorks(layout) || missingKey(save, stage) || needsCulture(save, stage) || shortOf(save, stage)) return out;
+  if (!save.sanctum?.contact) return [];
+  const delivery = currentDelivery(save);
+  if (!delivery || !hasWorks(layout) || neededKey(save) || needsCulture(save, delivery) || shortOf(save, delivery)) return [];
   let works = 0, rate = 0;
   for (const p of layout.pieces) {
     if (p.kind !== 'works' || !isDone(p) || !layout.powered.has(p.id)) continue;
     const power = layout.powerRate(p.id);
     if (power > rate) { works = p.id; rate = power; }
   }
-  if (!rate) return out;
+  if (!rate) return [];
   const pd = petrelOf(save);
-  pd.progress = Math.min(1, pd.progress + (dt * rate) / partSeconds(save, stage));
-  if (pd.progress < 1) return out;
+  pd.progress = Math.min(1, pd.progress + (dt * rate) / deliverySeconds(save, delivery));
+  if (pd.progress < 1) return [];
   pd.progress = 0;
-  spendPart(save, stage);
-  pd.parts++;
-  out.push({ type: 'part', stage, parts: pd.parts, works });
-  if (pd.parts >= stage.parts) {
-    const index = pd.done;
-    pd.done++;
-    pd.parts = 0;
-    if (stage.id === 'frame') save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + PETREL_GRANT_SC;
-    out.push({ type: 'stage', stage, index });
-  }
-  return out;
+  spendStock(save, pd.delivered ?? {}, delivery.recipe);
+  delete pd.delivered;
+  const index = pd.done;
+  pd.done++;
+  return [{ type: 'delivery', delivery, index, works }];
 }
 
 /** 0..1 across the whole ship (for the art and the panel). */
 export function petrelFraction(save: SaveData): number {
   const done = petrelDone(save);
-  const stage = PETREL_STAGES[done];
-  if (!stage) return 1;
-  const pd = save.petrel;
-  return (done + ((pd?.parts ?? 0) + (pd?.progress ?? 0)) / stage.parts) / PETREL_STAGES.length;
+  if (done >= PETREL_DELIVERIES.length) return 1;
+  return (done + (save.petrel?.progress ?? 0)) / PETREL_DELIVERIES.length;
 }
 
-/** The stage rewards that change the rules (read by main, the oxygen and the creatures). */
+/** The delivery rewards that change the rules (read by main, the oxygen and the creatures). */
 export const petrelScald = (save: SaveData): number => (petrelDone(save) >= 2 ? PETREL_SCALD : 1);
 export const petrelAir = (save: SaveData): number => (petrelDone(save) >= 3 ? PETREL_AIR : 0);
 export { PETREL_AIR };

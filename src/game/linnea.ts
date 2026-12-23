@@ -1,5 +1,5 @@
 import type { SaveData } from './state';
-import { currentStage, keyHint, keyNote, missingKey, stageForeshadow } from './petrel';
+import { currentDelivery, keyHint, keyNote, neededKey, stageForeshadow, stageOf } from './petrel';
 import { nextFragment, vocabulary } from './signals';
 import { KS1_SAILS, KS1_STAGES, ks1Done } from './sub';
 import { WORLD_X0 } from '../world/terrain';
@@ -171,15 +171,16 @@ export function linneaPlan(save: SaveData): LinneaPlan {
 export function homePlan(save: SaveData): LinneaPlan {
   if (!save.pieces.some((p) => p.kind === 'works'))
     return { spot: 'home', hint: 'home-works', lines: ['You did it! The Choir sang all the way up to the shallows.', 'It showed you a ship, didn\'t it? I saw it in the light. A workshop for her parts would be a start.'] };
-  const stage = currentStage(save);
-  if (stage) {
-    const key = missingKey(save, stage);
+  const delivery = currentDelivery(save);
+  if (delivery) {
+    const stage = stageOf(delivery);
+    const key = neededKey(save);
     if (key) {
       const how = keyNote(save, stage) ?? keyHint(save, stage, true);
-      return { spot: 'home', hint: `home-petrel-${stage.id}`, lines: [`The ship's ${stage.name.toLowerCase()} needs what your creatures know.`, `I think it wants ${key}.`, ...(how ? [how] : [])] };
+      return { spot: 'home', hint: `home-petrel-${stage.id}`, lines: [`Her ${stage.words} needs what your creatures know.`, `I think it wants ${key}.`, ...(how ? [how] : [])] };
     }
     const ahead = stageForeshadow(save);
-    return { spot: 'home', hint: `home-petrel-run-${stage.id}`, lines: ['Look up! She gets a little bigger every time I surface.', 'Keep the storage full and the works will keep making parts.', ...(ahead ? [ahead] : [])] };
+    return { spot: 'home', hint: `home-petrel-run-${delivery.id}`, lines: ['Look up! She gets a little bigger every time I surface.', 'Keep the storage full, and the works will build the next piece of her.', ...(ahead ? [ahead] : [])] };
   }
   return { spot: 'home', hint: 'home-petrel-whole', lines: ['She\'s whole! The Petrel, waiting on the water.', 'A cold moon with an ocean under the ice... Do you think the water tastes different there?'] };
 }

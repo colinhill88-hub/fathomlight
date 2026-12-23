@@ -1,5 +1,6 @@
 import type { BaseLayout } from '../game/base';
-import { worksStock, worksValue, needsCulture, keyHint, missingKey, mentorFor, partSeconds, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds } from '../game/petrel';
+import { deliverySeconds, firstDeliveryOf, keyHint, mentorFor, missingKey, needsCulture, PETREL_DELIVERIES, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds, worksStock, worksValue, type PetrelDelivery, type PetrelStage } from '../game/petrel';
+import { propArtUrl } from '../art/propArt';
 import { fineOf } from '../game/fine';
 import { MATERIALS, type MaterialId, type SaveData } from '../game/state';
 import { europaArtUrl } from '../art/europaArt';
@@ -7,9 +8,8 @@ import { COIL_COST, goodName, HOME_RECIPES, type HomeGood, type HomeRecipeId } f
 
 /**
  * Beyond Earth (Nov 27, 2026): the Petrel works' panel. Opened at the works'
- * console inside the base. It shows the five stages of the ship, what the
- * current one needs from the tanks and from storage, and what each stage
- * gives when it is fitted. Shared storage feeds the works automatically. Hand delivery covers shortfalls.
+ * console inside the base. It shows the ship's three stages and the
+ * deliveries inside them, what is missing now, and how she will look next. Shared storage feeds the works automatically. Hand delivery covers shortfalls.
  */
 
 export interface PetrelPanelDeps {
@@ -111,74 +111,104 @@ export class PetrelPanel {
         <div class="pw-recipe">${coilCost}<button type="button" class="eu-btn" data-pw="coil" ${coilOk ? '' : 'disabled'}>Wind a coil</button></div></li>`;
   }
 
+  /** One delivery inside its stage: what it takes and what it gives. */
+  private delivery(save: SaveData, d: PetrelDelivery, canDeliver: boolean): string {
+    const done = petrelDone(save);
+    const at = PETREL_DELIVERIES.indexOf(d);
+    const state = at < done ? 'done' : at === done ? 'now' : 'later';
+    const now = state === 'now';
+    let hand = 0;
+    const recipe = (Object.entries(d.recipe) as [MaterialId, number][])
+      .map(([k, n]) => {
+        const have = worksValue(save, k);
+        const fine = Math.min(fineOf(save, k), worksStock(save, k));
+        const tray = save.petrel?.delivered?.[k] ?? 0;
+        if (now) hand += Math.min(save.bag[k] ?? 0, Math.max(0, n - have));
+        return `<span class="pw-mat${now && have < n ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}${now ? ` <em>(${save.stored[k]} stored${tray ? ` + ${tray} delivered` : ''}${fine ? `, ${fine} fine: count double` : ''})</em>` : ''}</span>`;
+      })
+      .join('');
+    const culture = d.id === 'air' && state !== 'done'
+      ? `<span class="pw-label">${needsCulture(save, d) ? 'Grow oxygen culture at the Kelp farm' : 'Oxygen culture secured'}</span>`
+      : '';
+    return `<li class="pw-del ${state}" data-delivery="${d.id}">
+      <div class="pw-del-head"><strong>${esc(d.name)}</strong><span class="pw-parts">${state === 'done' ? '✓ Fitted' : now ? 'Next to fit' : 'Later'}</span></div>
+      ${state === 'done' ? '' : `<div class="pw-recipe">${recipe}</div>${culture}`}
+      ${now ? `<div class="pw-bar"><i style="width:${Math.round((save.petrel?.progress ?? 0) * 100)}%"></i></div>` : ''}
+      ${now && hand && canDeliver ? `<button type="button" class="eu-btn" style="min-height:44px" data-pw="deliver">Deliver ${hand} from bag</button>` : ''}
+      <p class="pw-reward"><span class="pw-label">${state === 'done' ? 'Gave' : 'When fitted'}</span> ${esc(d.reward)}</p>
+    </li>`;
+  }
+
+  private stage(save: SaveData, s: PetrelStage, i: number, canDeliver: boolean): string {
+    const done = petrelDone(save);
+    const deliveries = PETREL_DELIVERIES.filter((d) => d.stage === s.id);
+    const first = firstDeliveryOf(s);
+    const fitted = Math.max(0, Math.min(deliveries.length, done - first));
+    const state = fitted === deliveries.length ? 'done' : done >= first ? 'now' : 'later';
+    // A finished stage folds to two lines, so the one being built sits near the top.
+    if (state === 'done') {
+      return `
+      <li class="pw-stage done" data-stage="${s.id}">
+        <div class="pw-stage-head"><span class="pw-n">${i + 1}</span><strong>${esc(s.name)}</strong><span class="pw-parts">Fitted</span></div>
+        <p class="pw-why">${deliveries.map((d) => `✓ ${esc(d.name)}`).join(' · ')}</p>
+      </li>`;
+    }
+    // Once the first delivery is in, the works has learned what it needed.
+    const learned = done > first;
+    const met = (keys: PetrelStage['keys'], choir: boolean) => learned || !missingKey(save, { ...s, keys, choir });
+    const row = (ok: boolean, words: string) => `<li class="${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${esc(words)}</li>`;
+    const keys = s.keys
+      .map((k) => {
+        const need = k.count ?? 1;
+        return row(met([k], false), `${need > 1 ? `${need} ` : ''}${speciesLabel(k.species)}${need > 1 ? 's' : ''}${k.patterns ? ` · ${k.patterns} patterns` : ''}`);
+      })
+      .concat(s.choir ? [row(met([], true), 'a Choir-touched creature')] : [])
+      .join('');
+    const mentor = mentorFor(save, s);
+    const hint = state === 'now' && !learned ? keyHint(save, s) : null;
+    return `
+      <li class="pw-stage ${state}" data-stage="${s.id}">
+        <div class="pw-stage-head">
+          <span class="pw-n">${i + 1}</span>
+          <strong>${esc(s.name)}</strong>
+          <span class="pw-parts">${fitted}/${deliveries.length} fitted</span>
+        </div>
+        <p class="pw-why">${esc(s.why)} ${mentor ? `♥ ${esc(mentor)} · 20% less build time` : 'Earn a listed creature’s trust to build it faster.'}</p>
+        ${state === 'later'
+          ? `<p class="pw-why"><span class="pw-label">Will need</span> ${esc(stageNeeds(s))}</p>`
+          : state === 'now'
+            ? `<span class="pw-label">Creatures it learns from</span><ul class="pw-keys">${keys}</ul>${hint ? `<p class="pw-why pw-hint">${esc(hint)}</p>` : ''}`
+            : ''}
+        <ul class="pw-dels">${deliveries.map((d) => this.delivery(save, d, canDeliver)).join('')}</ul>
+      </li>`;
+  }
+
+  /** The next model, so there is something to build toward. */
+  private nextLook(save: SaveData): string {
+    const done = petrelDone(save);
+    const next = PETREL_DELIVERIES[done];
+    const url = next && propArtUrl('landmarks', `petrel_${done + 1}`);
+    return url ? `<li class="pw-stage pw-next"><img src="${url}" alt=""><p><span class="pw-label">How she looks next</span>With the ${esc(next.name.toLowerCase())} fitted.</p></li>` : '';
+  }
+
   private render(): void {
     const save = this.deps.save();
     const layout = this.deps.layout();
     const st = petrelStatus(save, layout);
     const done = petrelDone(save);
     const pct = Math.round(petrelFraction(save) * 100);
-    const rows = PETREL_STAGES.map((s, i) => {
-      const mentor = mentorFor(save, s);
-      const state = i < done ? 'done' : i === done ? 'now' : 'later';
-      const parts = i < done ? s.parts : i === done ? save.petrel?.parts ?? 0 : 0;
-      const keys = s.keys
-        .map((k) => {
-          const need = k.count ?? 1;
-          const ok = i < done || !missingKey(save, { ...s, keys: [k], choir: false });
-          const words = `${need > 1 ? `${need} ` : ''}${speciesLabel(k.species)}${need > 1 ? 's' : ''}${k.patterns ? ` · ${k.patterns} patterns` : ''}`;
-          return `<li class="${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${esc(words)}</li>`;
-        })
-        .concat(
-          s.choir
-            ? [`<li class="${i < done || save.creatures.some((c) => c.traits?.choir) ? 'ok' : ''}">${i < done || save.creatures.some((c) => c.traits?.choir) ? '✓' : '○'} a Choir-touched creature</li>`]
-            : [],
-        )
-        .join('');
-      let hand = 0;
-      const recipe = (Object.entries(s.recipe) as [MaterialId, number][])
-        .map(([k, n]) => {
-          const have = worksValue(save, k);
-          const fine = Math.min(fineOf(save, k), worksStock(save, k));
-          const tray = save.petrel?.delivered?.[k] ?? 0;
-          if (i === done) hand += Math.min(save.bag[k] ?? 0, Math.max(0, n - have));
-          const short = i === done && have < n;
-          return `<span class="pw-mat${short ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}${i === done ? ` <em>(${save.stored[k]} stored${tray ? ` + ${tray} delivered` : ''}${fine ? `, ${fine} fine: count double` : ''})</em>` : ''}</span>`;
-        })
-        .join('');
-      return `
-        <li class="pw-stage ${state}" data-stage="${s.id}">
-          <div class="pw-stage-head">
-            <span class="pw-n">${i + 1}</span>
-            <strong>${esc(s.name)}</strong>
-          ${s.id === "air" ? '<span class="pw-label">' + (needsCulture(save, s) ? "Grow oxygen culture at the Kelp farm" : "Oxygen culture secured") + "</span>" : ""}
-            <span class="pw-parts">${state === 'done' ? 'Fitted' : `${parts}/${s.parts} ${esc(s.part)}`}</span>
-          </div>
-          ${
-            state === 'later'
-              ? `<p class="pw-why">${esc(s.why)} ${mentor ? `♥ ${esc(mentor)} · 20% less build time` : "Earn a listed creature’s trust to shorten assembly."}</p>
-            <p class="pw-why"><span class="pw-label">Will need</span> ${esc(stageNeeds(s))}</p>`
-              : `
-            <div class="pw-bar"><i style="width:${Math.round((parts / s.parts) * 100)}%"></i></div>
-            <p class="pw-why">${esc(s.why)} ${mentor ? `♥ ${esc(mentor)} · 20% less build time` : "Earn a listed creature’s trust to shorten assembly."}</p>
-            <div class="pw-cols">
-              <div><span class="pw-label">Creatures it learns from</span><ul class="pw-keys">${keys}</ul></div>
-              <div><span class="pw-label">Each part takes</span><div class="pw-recipe">${recipe}</div>
-              ${hand && st.state !== "no-works" && st.state !== "locked" ? `<button type="button" class="eu-btn" style="min-height:44px" data-pw="deliver">Deliver ${hand} from bag</button>` : ""}</div>
-            </div>
-            ${i === done && keyHint(save, s) ? `<p class="pw-why pw-hint">${esc(keyHint(save, s)!)}</p>` : ''}
-            <p class="pw-reward"><span class="pw-label">When fitted</span> ${esc(s.reward)}</p>`
-          }
-        </li>`;
+    const canDeliver = st.state !== 'no-works' && st.state !== 'locked';
+    const rows = PETREL_STAGES.map((s, i) => this.stage(save, s, i, canDeliver)).join('');
+    const stages = PETREL_STAGES.map((s, i) => {
+      const fitted = done >= firstDeliveryOf(s) + PETREL_DELIVERIES.filter((d) => d.stage === s.id).length;
+      return `<button type="button" data-pw="stage" data-id="${s.id}" aria-label="${esc(s.name)}${fitted ? ', fitted' : ''}" title="${esc(s.name)}"
+        class="${fitted ? 'fitted' : ''}" ${st.stage?.id === s.id ? 'aria-current="step"' : ''}>${fitted ? '✓' : i + 1}</button>`;
     }).join('');
-    const stages = PETREL_STAGES.map((s, i) =>
-      `<button type="button" data-pw="stage" data-id="${s.id}" aria-label="${esc(s.name)}${i < done ? ', fitted' : ''}" title="${esc(s.name)}"
-        class="${i < done ? 'fitted' : ''}" ${i === done ? 'aria-current="step"' : ''}>${i < done ? '✓' : i + 1}</button>`
-    ).join('');
     const stateLine =
       st.state === 'done'
         ? 'The Petrel is whole. She waits on the platform for her launch.'
         : st.state === 'running'
-          ? `Working: ${esc(st.why)} About ${Math.ceil((1 - (save.petrel?.progress ?? 0)) * partSeconds(save, PETREL_STAGES[done]))} s to the next part.`
+          ? `${esc(st.why)} About ${Math.ceil((1 - (save.petrel?.progress ?? 0)) * deliverySeconds(save, st.delivery!))} s left.`
           : esc(st.why) + (st.state === 'needs-key' && st.stage && keyHint(save, st.stage) ? ` ${esc(keyHint(save, st.stage)!)}` : '');
     const card = this.el.querySelector<HTMLDivElement>('.pw-card');
     if (!card) return;
@@ -187,14 +217,14 @@ export class PetrelPanel {
         <header class="pw-head">
           <div>
             <h2>Petrel Works <span class="pw-code">${esc(this.deps.code())}</span></h2>
-            <span class="pw-sub">Use storage or deliver parts from your bag.</span>
+            <span class="pw-sub">Uses base storage. You can also hand over from your bag.</span>
           </div>
           <nav class="stage-rail" aria-label="Assembly stages">${stages}</nav>
           <div class="pw-ship"><span>${pct}%</span> of the ship</div>
           <button type="button" class="pw-close" data-pw="close" aria-label="Close">✕</button>
         </header>
         <div class="pw-status ${st.state}">${stateLine}</div>
-        <ol class="pw-stages">${this.europaRows(save)}${rows}</ol>`;
+        <ol class="pw-stages">${this.nextLook(save)}${this.europaRows(save)}${rows}</ol>`;
     // Only redraw when something changed, so a tap is never lost to a redraw under the finger
     // (Nov 29, 2026: the panel now has buttons; it used to only read).
     if (html === this.lastHtml) return;

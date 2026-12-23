@@ -1,13 +1,14 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { SUPPLY_BUOY_X } from '../game/exchange';
 import { getPropArt } from '../art/propArt';
 import { groundY } from './terrain';
 
 /**
- * The Kestrel Supply Buoy (EX-1): a weathered charcoal-and-brass research exchange
- * buoy moored just east of the base. Swim up and press Collect to dispatch surplus
- * creatures for Survey Credits or buy exclusive tank decor, tonics, and supplies.
+ * Linnea's buoy (the old Kestrel Supply Buoy, EX-1 on its plate): weathered charcoal
+ * and brass, moored just east of the base. Swim up and press Collect to see her orders.
  */
+/** World X of the buoy, just east of the base, Linnea and the Choir portal (clear of pickup nodes). */
+const SUPPLY_BUOY_X = 2145;
+
 export class SupplyBuoy {
   readonly view = new Container();
   readonly emissive = new Container();

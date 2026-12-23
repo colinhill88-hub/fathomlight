@@ -520,7 +520,7 @@ export class FieldKit {
     const order = taken
       ? `<p class="bk-order">Linnea’s order: ${orderWants(s, taken)
           .map((w) => `${w.have}/${w.need} ${MATERIALS[w.mat].name.toLowerCase()}`)
-          .join(' · ')}${orderReady(s) ? ' · ready to hand over at the Exchange' : ''}</p>`
+          .join(' · ')}${orderReady(s) ? ' · ready to hand over at Linnea’s buoy' : ''}</p>`
       : '';
     const decor = DECOR_ORDER.filter((d) => (s.decor?.[d] ?? 0) > 0).map((d) => `${DECOR[d].name}${(s.decor?.[d] ?? 0) > 1 ? ` ×${s.decor![d]}` : ''}`);
     const gifts = s.gifts?.length ?? 0;

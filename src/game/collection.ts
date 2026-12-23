@@ -187,6 +187,14 @@ export function pageOf(save: SaveData, species: SpeciesId): { cells: (BookEntry 
   return { cells, rows, filled, complete: filled === COLOURS_PER_SPECIES * PATTERNS_PER_SPECIES, radiant };
 }
 
+/** Species Kestrel has scanned or kept: the ones a rare egg can be of. */
+export function discoveredSpecies(save: SaveData): SpeciesId[] {
+  return SPECIES_ORDER.filter((sp) =>
+    save.scans.includes(SPECIES[sp].scan)
+    || Object.keys(save.book ?? {}).some((k) => k.startsWith(`${sp}:`)),
+  );
+}
+
 // ---- Decorations ----
 export const DECOR: Record<DecorId, { name: string; line: string }> = {
   arch: { name: 'Stone arch', line: 'A weathered arch of reef stone to swim through.' },
@@ -197,7 +205,6 @@ export const DECOR: Record<DecorId, { name: string; line: string }> = {
   clam: { name: 'Giant clam shell', line: 'An empty clam shell, pearly inside.' },
   lantern: { name: 'Ship’s lantern', line: 'A ship’s lantern that glows a soft warm amber.' },
   wheel: { name: 'Ship’s wheel', line: 'A wooden wheel from a lost ship, half sunk in the sand.' },
-  // Exclusive Supply Buoy (Research Exchange) decorations
   anchor: { name: 'Sunken anchor', line: 'A heavy iron fluke anchor draped in barnacles and weed.' },
   coralarch: { name: 'Coral archway', line: 'A natural arch of rosy terracotta reef coral.' },
   astrolabe: { name: 'Brass astrolabe', line: 'A surveyor’s old brass rings, still gleaming in the sand.' },
@@ -238,7 +245,7 @@ export function removeDecor(save: SaveData, tankId: number, index: number): bool
 
 // ---- Rewards (rows, pages and requests) ----
 /**
- * A rare egg (a reward or a Research Exchange order). Since the unified Grand Sanctuary tank
+ * A rare egg (a reward or one of Linnea's orders). Since the unified Grand Sanctuary tank
  * (Colin, Dec 2, 2026), it goes straight into the base's tank and hatches there like a laid egg;
  * only a base with no tank yet keeps it waiting (settleGifts moves it in once one is built).
  */

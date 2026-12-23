@@ -6,12 +6,12 @@ const server = await createServer({ server: { middlewareMode: true, hmr: false, 
 try {
   const [S, F, P, E] = await Promise.all(['state', 'factory', 'petrel', 'europa'].map(id => server.ssrLoadModule('/src/game/' + id + '.ts')));
   const bill = {};
-  for (const stage of P.PETREL_STAGES) {
-    for (const [k, n] of Object.entries(stage.recipe)) bill[k] = (bill[k] ?? 0) + n * stage.parts;
+  for (const delivery of P.PETREL_DELIVERIES) {
+    for (const [k, n] of Object.entries(delivery.recipe)) bill[k] = (bill[k] ?? 0) + n;
   }
   console.log('Ship alone', bill);
-  const nav = P.PETREL_STAGES.find(stage => stage.id === 'nav');
-  const reserve = nav.parts * nav.recipe.copper; // after the final plating job
+  const nav = P.PETREL_DELIVERIES.find(delivery => delivery.id === 'nav');
+  const reserve = nav.recipe.copper; // after the final plating job
   // P27a: the raw pieces behind every pressed part.
   const raw = {};
   for (const [k, n] of Object.entries(bill)) {
@@ -25,8 +25,8 @@ try {
   function run(mode) {
     const save = S.freshSave(0, 0);
     save.sanctum.contact = true;
-    save.creatures = ['crab', 'ray', 'eel', 'snail', 'puffcap', 'shrimp', 'glowfin', 'glowfin', 'glowfin', 'horse'].map((species, i) =>
-      ({ id: i + 1, species, tank: 9, stage: 'grown', traits: { colour: 0, pattern: i % 3, gen: 2, choir: i === 9 } }));
+    save.creatures = ['crab', 'eel', 'puffcap', 'glowfin', 'glowfin', 'glowfin', 'horse'].map((species, i) =>
+      ({ id: i + 1, species, tank: 9, stage: 'grown', traits: { colour: 0, pattern: i % 3, gen: 2, choir: i === 6 } }));
     Object.assign(save.stored, bill);
     const pieces = ['works', 'sorter', 'press', 'farm'].map((kind, i) => ({ id: i + 1, kind }));
     // Deliberately stub topology and power. No resource pickups or further breeding.
@@ -52,8 +52,8 @@ try {
       factory.tick(save, grid, 0.5, () => 1000);
       // The player sets the press to whatever the ship is short of. Manual play notices at the next visit.
       if (mode !== 'stocked' && (mode !== 'manual' || t % 180 === 0)) {
-        const now = P.currentStage(save);
-        const need = now && Object.keys(now.recipe).find(k => F.PRESS_RECIPES[k] && P.worksStock(save, k) + F.heldIn(press, k) < now.recipe[k] * (now.parts - (save.petrel?.parts ?? 0)));
+        const now = P.currentDelivery(save);
+        const need = now && Object.keys(now.recipe).find(k => F.PRESS_RECIPES[k] && P.worksStock(save, k) + F.heldIn(press, k) < now.recipe[k]);
         if (need) F.setPressRecipe(save, 3, need);
       }
       if (!save.oxygenCulture && farm.beds[0]?.progress >= 1) assert.ok(F.harvestBed(save, farm, 0));
@@ -67,16 +67,16 @@ try {
         }
       }
       if (mode === 'manual' && t % 180 === 0) P.deliverToWorks(save, grid);
-      for (const ev of P.tickPetrel(save, grid, 0.5)) if (ev.type === 'stage') fitted.push(t);
+      for (const ev of P.tickPetrel(save, grid, 0.5)) if (ev.type === 'delivery') fitted.push(t);
       if (E.canLaunch(save)) {
         assert.equal(fitted.length, 5);
         assert.ok(E.arrive(save) && !E.canLaunch(save));
         return { fitted, trips, seconds: t };
       }
     }
-    const stage = P.currentStage(save);
+    const delivery = P.currentDelivery(save);
     return {
-      fitted, trips, stage: stage.id, parts: save.petrel?.parts ?? 0, short: P.shortOf(save, stage),
+      fitted, trips, delivery: delivery.id, short: P.shortOf(save, delivery),
       storedCopper: save.stored.copper, hopper: press.copper,
     };
   }

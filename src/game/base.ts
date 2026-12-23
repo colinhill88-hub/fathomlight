@@ -120,7 +120,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   works: {
     kind: 'works',
     name: 'Petrel works',
-    job: 'Turns materials in base storage into parts for the Petrel, the ship on the launch platform above the base, one stage at a time. Tap Petrel works beside it.',
+    job: 'Turns materials in base storage into the Petrel, the ship on the launch platform above the base, one delivery at a time. Tap Petrel works beside it.',
     cost: { plate: 6, brass: 4, copper: 4, quartz: 2 },
     buildTime: 45,
     blueprint: 'works',
@@ -137,7 +137,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   bedroom: {
     kind: 'bedroom',
     name: 'Crew quarters',
-    job: 'Spacious 3×2 personal quarters with your bunk, panoramic lounge, and a built-in display shelf for collectibles, lamps, and enemy figurines from EX-1.',
+    job: 'Spacious 3×2 personal quarters with your bunk, panoramic lounge, and a display shelf that fills with keepsakes of what you have done.',
     cost: { plate: 4, scrap: 3, copper: 2, fibre: 3 },
     buildTime: 34,
     shapes: [

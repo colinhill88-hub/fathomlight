@@ -122,7 +122,7 @@ export function bredPatternHow(name?: string, short = false): string {
   const bonus = name === 'glowfin' ? ' With both wild glowfin patterns as parents, at least one in three consecutive eggs gets the third pattern.' : '';
   const who = name ? `Wild ${name}s` : 'Wild creatures';
   if (short) return `${who} only ever show two patterns${name ? '' : ' of a species'}. The third has to be bred.`;
-  return `${who} show only two of ${name ? 'their' : 'a species\''} three patterns; the third is bred-only. Pair two grown ${name ?? 'creature'}s${name ? '' : ' of a species'} (tap one in the tank, then Find a mate): about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and Mystery Rare Eggs at the Exchange can carry it too, once you have scanned or raised that species.${bonus}`;
+  return `${who} show only two of ${name ? 'their' : 'a species\''} three patterns; the third is bred-only. Pair two grown ${name ?? 'creature'}s${name ? '' : ' of a species'} (tap one in the tank, then Find a mate): about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and a rare egg from one of Linnea’s orders often carries it too.${bonus}`;
 }
 
 /** Where a Choir-touched creature comes from, in words: bred eggs after first contact, certain by the ninth in a row. */

@@ -1,10 +1,9 @@
 import { mulberry32 } from '../rng';
 import { isDone } from './base';
-import { DECOR, DECOR_ORDER, giveReward, kindName } from './collection';
+import { DECOR, DECOR_ORDER, discoveredSpecies, giveReward, kindName } from './collection';
 import { PLANTS, SONG_BONUS, SPECIES } from './creatures';
-import { discoveredSpecies } from './exchange';
 import { openRecipes } from './factory';
-import { MATERIALS, MATERIAL_ORDER, type MaterialId, type Order, type OrderReward, type OrdersData, type SaveData } from './state';
+import { MATERIALS, MATERIAL_ORDER, type DecorId, type MaterialId, type Order, type OrderReward, type OrdersData, type SaveData } from './state';
 import { handOver, lacking, spendStock, type Recipe } from './stock';
 import { PATTERNS, RARE_COLOUR } from './traits';
 
@@ -32,10 +31,15 @@ export const SONG_SECONDS = 300;
 /** Echo whorls: only on every third pair, and only so many from orders in all. */
 export const WHORL_EVERY = 3;
 export const WHORL_MAX = 6;
-/** Survey Credits, by size. The harder offer pays a little more, within the same range. */
-export const CREDIT_MIN = 70;
-export const CREDIT_MAX = 150;
-export const CREDIT_RICH_BONUS = 20;
+/**
+ * A parcel: a few pieces of one material neither offer wants. How many, from the smallest order to the biggest.
+ * The ones that are hard to make come first; the rest only when none of those will do.
+ */
+export const PARCEL: Record<MaterialId, readonly [number, number]> = {
+  brass: [3, 5], bloom: [1, 2], plate: [3, 4], glass: [2, 3], weave: [2, 3],
+  scrap: [4, 6], copper: [4, 6], quartz: [4, 6], fibre: [4, 6], resin: [3, 5], moss: [3, 5], ore: [2, 3],
+};
+export const PARCEL_PRIZES: readonly MaterialId[] = ['brass', 'bloom', 'plate', 'glass', 'weave'];
 /** A rare egg is now and then radiant. */
 export const EGG_RADIANT_CHANCE = 0.15;
 
@@ -99,17 +103,41 @@ function countFor(k: MaterialId, units: number): number {
   return k === 'ore' ? Math.min(ORE_MAX, n) : n;
 }
 
-function makeReward(save: SaveData, r: () => number, kind: Kind, units: number, rich: boolean): OrderReward {
+/** Materials Kestrel has met: made at home, or some in the bag or storage. */
+export function metMaterials(save: SaveData): MaterialId[] {
+  const home = homeMaterials(save);
+  return MATERIAL_ORDER.filter((k) => home.includes(k) || (save.bag[k] ?? 0) + (save.stored[k] ?? 0) > 0);
+}
+
+/** What a parcel may hold: a prize already met, else anything met, else (a brand new game) the seabed's plain things. */
+function parcelChoices(save: SaveData, wanted: ReadonlySet<MaterialId>): MaterialId[] {
+  const met = metMaterials(save).filter((k) => !wanted.has(k));
+  const prizes = met.filter((k) => PARCEL_PRIZES.includes(k));
+  if (prizes.length) return prizes;
+  return met.length ? met : [...PLAIN, ...MATERIAL_ORDER].filter((k) => !wanted.has(k)).slice(0, 1);
+}
+
+/** The decorations Kestrel has none of, in storage or in a tank. */
+function unownedDecor(save: SaveData): DecorId[] {
+  const has = (d: DecorId) => (save.decor?.[d] ?? 0) > 0 || Object.values(save.tankData).some((t) => t.decor?.includes(d) || t.sanctuaryDecor?.some((x) => x.id === d));
+  return DECOR_ORDER.filter((d) => !has(d));
+}
+
+function makeReward(save: SaveData, r: () => number, kind: Kind, units: number, wanted: ReadonlySet<MaterialId>): OrderReward {
   if (kind === 'egg') {
     const species = pickOne(r, discoveredSpecies(save));
     const pattern = r() < 0.6 ? 2 : Math.floor(r() * 2);
     return { kind, species, colour: RARE_COLOUR, pattern, ...(r() < EGG_RADIANT_CHANCE ? { radiant: true } : {}) };
   }
-  if (kind === 'decor') return { kind, decor: pickOne(r, DECOR_ORDER) };
-  if (kind === 'credits') {
-    const bySize = CREDIT_MIN + ((CREDIT_MAX - CREDIT_MIN) * (units - ORDER_START)) / (ORDER_CAP - ORDER_START);
-    const credits = Math.round((bySize + (rich ? CREDIT_RICH_BONUS : 0)) / 5) * 5;
-    return { kind, credits: Math.max(CREDIT_MIN, Math.min(CREDIT_MAX, credits)) };
+  if (kind === 'decor') {
+    const fresh = unownedDecor(save);
+    return { kind, decor: pickOne(r, fresh.length ? fresh : DECOR_ORDER) };
+  }
+  if (kind === 'parcel') {
+    const material = pickOne(r, parcelChoices(save, wanted));
+    const [min, max] = PARCEL[material];
+    const grown = Math.max(0, Math.min(1, (units - ORDER_START) / (ORDER_CAP - ORDER_START)));
+    return { kind, material, count: Math.round(min + (max - min) * grown) };
   }
   return { kind };
 }
@@ -131,9 +159,9 @@ function makePair(save: SaveData, st: OrdersData): Order[] {
   const eggs = discoveredSpecies(save).length > 0;
   const whorlTurn = st.done % WHORL_EVERY === WHORL_EVERY - 1 && orderWhorls(save) < WHORL_MAX;
   // Listed more than once = more likely.
-  const plainKinds: Kind[] = ['credits', 'credits', 'decor', ...(singers ? (['song', 'song'] as Kind[]) : [])];
+  const plainKinds: Kind[] = ['parcel', 'parcel', 'decor', ...(singers ? (['song', 'song'] as Kind[]) : [])];
   const first = pickOne(r, plainKinds);
-  const richKinds: Kind[] = ['decor', 'decor', 'credits', ...(singers ? (['song', 'song'] as Kind[]) : []), ...(eggs ? (['egg', 'egg', 'egg'] as Kind[]) : [])];
+  const richKinds: Kind[] = ['decor', 'decor', 'parcel', ...(singers ? (['song', 'song'] as Kind[]) : []), ...(eggs ? (['egg', 'egg', 'egg'] as Kind[]) : [])];
   const second: Kind = whorlTurn ? 'whorl' : pickOne(r, richKinds.filter((k) => k !== first));
 
   const kinds = [first, second];
@@ -151,10 +179,11 @@ function makePair(save: SaveData, st: OrdersData): Order[] {
     return { [main]: countFor(main, most), [other]: countFor(other, size - most) };
   });
 
+  const wanted = new Set(wants.flatMap((w) => Object.keys(w) as MaterialId[]));
   return kinds.map((kind, i): Order => ({
     id: st.nextId++,
     wants: wants[i],
-    reward: makeReward(save, r, kind, units, i === 1),
+    reward: makeReward(save, r, kind, units, wanted),
     // Not a line she has only just said.
     line: pickOne(r, ORDER_LINES[mains[i]].filter((l) => !st.offer.some((o) => o.line === l))),
   }));
@@ -165,7 +194,7 @@ function sound(o: Order): boolean {
   const rw = o.reward;
   if (rw.kind === 'egg') return !!SPECIES[rw.species] && rw.colour >= 0 && rw.colour <= 3 && rw.pattern >= 0 && rw.pattern <= 2;
   if (rw.kind === 'decor') return !!DECOR[rw.decor];
-  if (rw.kind === 'credits') return rw.credits > 0;
+  if (rw.kind === 'parcel') return !!MATERIALS[rw.material] && rw.count > 0;
   return rw.kind === 'song' || rw.kind === 'whorl';
 }
 
@@ -268,11 +297,15 @@ function payReward(save: SaveData, o: Order): string {
     save.whorls.push(`order:${n}`);
     return 'An Echo whorl: fit it to a tank, farm, feeder or press';
   }
-  if (rw.kind === 'credits') {
-    save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + rw.credits;
-    return `${rw.credits} Survey Credits`;
+  if (rw.kind === 'parcel') {
+    save.stored[rw.material] = (save.stored[rw.material] ?? 0) + rw.count;
+    return `${parcelWords(rw)} sent to base storage`;
   }
   return giveReward(save, rw);
+}
+
+function parcelWords(rw: { material: MaterialId; count: number }): string {
+  return `${rw.count} ${(rw.count === 1 ? MATERIALS[rw.material].name : MATERIALS[rw.material].plural).toLowerCase()}`;
 }
 
 /** Seconds of play her song has left. */
@@ -283,7 +316,7 @@ export function songLeft(save: SaveData): number {
 export function orderRewardName(rw: OrderReward): string {
   if (rw.kind === 'song') return 'Linnea’s song';
   if (rw.kind === 'whorl') return 'An Echo whorl';
-  if (rw.kind === 'credits') return `${rw.credits} Survey Credits`;
+  if (rw.kind === 'parcel') return `A parcel: ${parcelWords(rw)}`;
   if (rw.kind === 'decor') return DECOR[rw.decor].name;
   return `A rare ${kindName(rw.species, rw.colour, undefined, rw.radiant)} egg`;
 }
@@ -292,7 +325,7 @@ export function orderRewardName(rw: OrderReward): string {
 export function orderRewardText(rw: OrderReward): string {
   if (rw.kind === 'song') return `Every creature makes things ${SONG_BONUS * 100}% faster for ${SONG_SECONDS / 60} minutes of play.`;
   if (rw.kind === 'whorl') return 'Boosts one tank, farm, feeder or press. Move it any time.';
-  if (rw.kind === 'credits') return 'To spend in the Exchange Store.';
+  if (rw.kind === 'parcel') return 'Sent straight to base storage.';
   if (rw.kind === 'decor') return 'A decoration to place at a Habitat console.';
   return `Pattern: ${PATTERNS[rw.species][rw.pattern]}. It hatches in your tank.`;
 }
@@ -307,5 +340,5 @@ export function linneaOrderLine(save: SaveData): string | null {
   const st = ensureOrders(save);
   if (st.taken !== undefined || st.told === st.offer[0].id) return null;
   st.told = st.offer[0].id;
-  return `I have two little wishes: ${wantsText(st.offer[0])}, or ${wantsText(st.offer[1])}. Come and choose at the Exchange buoy?`;
+  return `I have two little wishes: ${wantsText(st.offer[0])}, or ${wantsText(st.offer[1])}. Come and choose at my buoy?`;
 }

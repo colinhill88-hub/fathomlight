@@ -7,6 +7,7 @@ import { runBaseConnectionChecks } from './test-base-connections.mjs';
 import { runInventoryChecks } from './test-inventory.mjs';
 import { runRarityChecks } from './test-rarity.mjs';
 import { runPetrelChecks } from './test-petrel.mjs';
+import { runKeepsakeChecks } from './test-keepsakes.mjs';
 import { runEuropaChecks } from './test-europa.mjs';
 import { runFirstRescueChecks } from './test-first-rescue.mjs';
 import { runUnlockChecks } from './test-unlocks.mjs';
@@ -1013,24 +1014,6 @@ try {
     delete globalThis.localStorage;
   }
 
-  const { sellStoredMaterial, buySupply, EXCHANGE_SUPPLIES } = await server.ssrLoadModule('/src/game/exchange.ts');
-  const sale = state.freshSave(0, 0);
-  sale.stored.quartz = 135;
-  sale.bag.quartz = 3;
-  assert.equal(sellStoredMaterial(sale, 'quartz', 25), 25);
-  assert.equal(sale.stored.quartz, 110);
-  assert.equal(sale.bag.quartz, 3, 'Sales draw only from base storage');
-  for (const quantity of [0, -1, 1.5, 111, NaN, Infinity]) assert.equal(sellStoredMaterial(sale, 'quartz', quantity), 0);
-  assert.equal(sellStoredMaterial(sale, 'constructor', 1), 0);
-  assert.equal(sale.credits, 25, 'Rejected sales award no credits');
-  assert.equal(sale.stored.quartz, 110);
-  for (const offer of EXCHANGE_SUPPLIES.filter(offer => offer.mat)) {
-    const order = state.freshSave(0, 0);
-    order.credits = offer.cost;
-    assert.equal(buySupply(order, offer.id), null);
-    assert.ok(sellStoredMaterial(order, offer.mat, offer.qty) < offer.cost, 'Resale cannot be used to profit from store orders');
-  }
-
   // ---- Line lanes (Dec 2, 2026): no two conveyor or pipe runs lie on top of each other ----
   {
     const F = await server.ssrLoadModule('/src/game/factory.ts');
@@ -1074,6 +1057,7 @@ try {
   await runRarityChecks(server);
   // Beyond Earth: the Petrel.
   await runPetrelChecks(server);
+  await runKeepsakeChecks(server);
   await runEuropaChecks(server);
   await runSaveChecks(server); // last: it ends with saving locked, as before a reload
 

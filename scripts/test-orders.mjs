@@ -9,6 +9,7 @@ try {
   const orders = await load('/src/game/orders.ts');
   const creatures = await load('/src/game/creatures.ts');
   const { fineOf, settleFine } = await load('/src/game/fine.ts');
+  const { DECOR_ORDER } = await load('/src/game/collection.ts');
 
   const fresh = () => state.freshSave(0, 0);
   const layout = { pieces: [{ id: 1, kind: 'gtank', gx: 30, gy: 3, rot: 0 }], powered: new Set([1]) };
@@ -89,7 +90,15 @@ try {
           assert.ok(total <= orders.ORDER_CAP + 1, `${name}: size ${total}`);
           if (o.reward.kind === 'whorl') assert.equal(st.done % orders.WHORL_EVERY, orders.WHORL_EVERY - 1);
           if (o.reward.kind === 'song') assert.ok(s.creatures.length, 'No song with nothing to sing to');
-          if (o.reward.kind === 'credits') assert.ok(o.reward.credits >= 70 && o.reward.credits <= 150);
+          if (o.reward.kind === 'parcel') {
+            const { material, count } = o.reward;
+            const [min, max] = orders.PARCEL[material];
+            assert.ok(count >= min && count <= max, `${name}: ${count} ${material}`);
+            assert.ok(!all.includes(material), `${name}: a parcel is not something either order wants`);
+            const met = orders.metMaterials(s).filter((k) => !all.includes(k));
+            if (met.length) assert.ok(met.includes(material), `${name}: ${material} has been met`);
+            if (met.some((k) => orders.PARCEL_PRIZES.includes(k))) assert.ok(orders.PARCEL_PRIZES.includes(material), `${name}: the hard-made ones first`);
+          }
           if (o.reward.kind === 'egg') assert.ok(creatures.SPECIES[o.reward.species] && s.book[`${o.reward.species}:0:0`]);
           seen.add(o.reward.kind);
         }
@@ -104,7 +113,7 @@ try {
       assert.equal(new Set(s.whorls).size, s.whorls.length);
     }
     assert.ok(pairs >= 200);
-    assert.deepEqual([...seen].sort(), ['credits', 'decor', 'egg', 'song', 'whorl']);
+    assert.deepEqual([...seen].sort(), ['decor', 'egg', 'parcel', 'song', 'whorl']);
   }
 
   // Sizes start at 5 or 6 pieces and grow slowly to the cap.
@@ -199,7 +208,9 @@ try {
       orders.handOverOrder(s);
       return s;
     };
-    assert.equal(pay({ kind: 'credits', credits: 95 }).credits, 95);
+    assert.equal(pay({ kind: 'parcel', material: 'brass', count: 4 }).stored.brass, 4);
+    assert.equal(orders.orderRewardName({ kind: 'parcel', material: 'brass', count: 4 }), 'A parcel: 4 brass fittings');
+    assert.equal(orders.orderRewardName({ kind: 'parcel', material: 'bloom', count: 1 }), `A parcel: 1 ${state.MATERIALS.bloom.name.toLowerCase()}`);
     assert.deepEqual(pay({ kind: 'whorl' }).whorls, ['order:1']);
     assert.equal(pay({ kind: 'decor', decor: 'arch' }).decor.arch, 1);
     const egg = pay({ kind: 'egg', species: 'glowfin', colour: 3, pattern: 2 }).creatures.filter((c) => c.stage === 'egg');
@@ -218,6 +229,28 @@ try {
     assert.equal(orders.songLeft(s), 0);
   }
 
+  // Parcels grow gently with the order, and a decoration she sends is one he does not have yet.
+  {
+    const all = (done) => {
+      const got = [];
+      for (let id = 1; id < 400; id += 2) {
+        const s = kinds.everything();
+        for (const k of state.MATERIAL_ORDER) s.stored[k] = 1;
+        s.decor = Object.fromEntries(DECOR_ORDER.slice(2).map((d) => [d, 1]));
+        s.tankData['1'] = { ...(s.tankData['1'] ?? {}), decor: [DECOR_ORDER[0]] };
+        s.orders = { offer: [], done, nextId: id };
+        got.push(...orders.ensureOrders(s).offer.map((o) => o.reward));
+      }
+      return got;
+    };
+    for (const [done, end] of [[0, 0], [100, 1]]) {
+      const got = all(done);
+      for (const rw of got.filter((r) => r.kind === 'parcel')) assert.equal(rw.count, orders.PARCEL[rw.material][end]);
+      assert.ok(got.some((r) => r.kind === 'decor'));
+      for (const rw of got.filter((r) => r.kind === 'decor')) assert.equal(rw.decor, DECOR_ORDER[1]);
+    }
+  }
+
   // She mentions a pair once, and not once one is taken.
   {
     const s = fresh();
@@ -230,7 +263,7 @@ try {
     assert.ok(orders.linneaOrderLine(s), 'A new pair is news again');
   }
 
-  // Saves: round trip, older saves without the field, damaged data, and the old contracts paid once.
+  // Saves: round trip, older saves without the field, damaged data, and the old contracts and credits dropped.
   {
     const keepStorage = globalThis.localStorage;
     const store = new Map();
@@ -260,17 +293,24 @@ try {
     const unknown = read({ ...s, orders: { ...s.orders, offer: s.orders.offer.map((o) => ({ ...o, reward: { kind: 'decor', decor: 'piano' } })) } });
     assert.ok(orders.ensureOrders(unknown).offer.every((o) => o.reward.decor !== 'piano'));
 
-    const paid = read({
+    const gone = read({
       ...fresh(), credits: 10, contractsDone: 4,
-      contracts: [
-        { id: 'a', kind: 'gather', target: 3, progress: 3, credits: 55 },
-        { id: 'b', kind: 'foes', target: 3, progress: 2, credits: 70 },
-        { id: 'c', kind: 'salvage', target: 2, progress: 2, credits: 85, bonus: 'egg' },
-      ],
+      contracts: [{ id: 'a', kind: 'gather', target: 3, progress: 3, credits: 55 }],
     });
-    assert.equal(paid.credits, 150);
-    assert.deepEqual(['contracts' in paid, 'contractsDone' in paid], [false, false]);
-    assert.equal(read(paid).credits, 150, 'Paid once');
+    assert.deepEqual(['credits' in gone, 'contracts' in gone, 'contractsDone' in gone], [false, false, false]);
+
+    // An offer still paying credits is replaced by a new pair, and what was handed over comes back.
+    const paying = kinds.everything();
+    const was = orders.ensureOrders(paying);
+    orders.takeOrder(paying, was.offer[0].id);
+    const mat = Object.keys(was.offer[0].wants)[0];
+    paying.stored[mat] = 2;
+    orders.handOverOrder(paying);
+    was.offer[0].reward = { kind: 'credits', credits: 90 };
+    const loaded = read({ ...paying, credits: 500 });
+    const now = orders.ensureOrders(loaded);
+    assert.ok(now.offer.every((o) => o.id > 2 && o.reward.kind !== 'credits'));
+    assert.deepEqual([now.taken, now.tray, loaded.stored[mat]], [undefined, undefined, 2]);
     globalThis.localStorage = keepStorage;
   }
 

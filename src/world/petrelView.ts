@@ -3,7 +3,7 @@ import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { Creature3D, type CreatureModel } from '../actors/creature3d';
 import { getPropArt } from '../art/propArt';
 import { baseWaveHeight } from '../fx/surfaceMotion';
-import { PETREL_STAGES, petrelDone } from '../game/petrel';
+import { petrelDone } from '../game/petrel';
 import type { SaveData } from '../game/state';
 import { groundY } from './terrain';
 import { destroyTree } from '../scene/destroyTree';
@@ -18,10 +18,10 @@ import { destroyTree } from '../scene/destroyTree';
  * wash under it. Painted images replace it when they exist in
  * src/art/landmarks/ (see docs/art/prompts/petrel.md):
  *   petrel_platform  the empty platform and its gantry;
- *   petrel_1..5      the ship as she stands after each stage.
+ *   petrel_1..5      the ship as she stands after each delivery.
  * Until those land, this file draws everything.
  *
- * In 3D (Dec 4, 2026): the ship is a model per finished stage (src/art/creatures3d/petrel_1..5,
+ * In 3D (Dec 4, 2026): the ship is a model per delivery (src/art/creatures3d/petrel_1..5,
  * built by scripts/creatures3d/vehicles.py), standing in the cradle in place of the painting; the
  * painted platform stays. The painting (or the drawing) shows until the model loads, and for good
  * without WebGL2 or with ?creatures3d=off.
@@ -77,8 +77,6 @@ export class PetrelView {
   y = DECK_Y;
 
   shipment?: Shipment;
-  private readonly rack = new Graphics();
-  private rackCount = -1;
   private readonly freight = new Graphics();
   private readonly chain = new Graphics();
   private readonly body = new Container();
@@ -98,7 +96,7 @@ export class PetrelView {
 
   constructor() {
     this.floorY = groundY(this.x);
-    this.view.addChild(this.chain, this.body, this.rack, this.freight);
+    this.view.addChild(this.chain, this.body, this.freight);
     this.emissive.addChild(this.emBody);
     this.glow.addChild(this.glowBody);
     this.view.visible = this.emissive.visible = this.glow.visible = false;
@@ -109,12 +107,9 @@ export class PetrelView {
     const show = !!save.sanctum?.contact;
     // Keep the previous assembly in the cradle until the new fitting lands.
     if (this.shipment && save.playSeconds - this.shipment.start >= 5) this.shipment = undefined;
-    if (this.shipment && this.shipment.parts === this.shipment.stage.parts) return;
+    if (this.shipment) return;
     const done = petrelDone(save);
-    const stage = PETREL_STAGES[done];
-    const frac = stage ? Math.min(1, (save.petrel?.parts ?? 0) / stage.parts) : 0;
-    // Redraw in steps of a part, not every frame.
-    const sig = `${show}|${done}|${save.petrel?.parts ?? 0}`;
+    const sig = `${show}|${done}`;
     if (sig === this.sig) return;
     this.sig = sig;
     this.visible = show;
@@ -124,9 +119,8 @@ export class PetrelView {
       for (const ch of c.removeChildren()) if (ch !== this.beacon && ch !== this.coreGlow && ch !== this.shipBox) destroyTree(ch);
     if (!show) return;
     this.hasCore = done >= 5;
-    this.draw(done, frac);
-    this.rackCount = -1;
-    // The 3D ship for this stage (a new model only when a stage is finished).
+    this.draw(done);
+    // The 3D ship (a new model after each delivery).
     if (done !== this.shipStage) {
       this.ship3d?.destroy();
       this.ship3d = done > 0 && Creature3D.enabled() ? new Creature3D(`petrel_${done}` as CreatureModel, { units: 4, turn: 0, tilt: 0.05 }) : null;
@@ -143,20 +137,13 @@ export class PetrelView {
     const bob = baseWaveHeight(this.x, time) * 0.35 + Math.sin(time * 0.9) * 1.6;
     const tilt = Math.sin(time * 0.6) * 0.012;
     this.y = DECK_Y + bob;
-    for (const c of [this.body, this.emBody, this.glowBody, this.rack, this.freight]) {
+    for (const c of [this.body, this.emBody, this.glowBody, this.freight]) {
       c.position.set(this.x, this.y);
       c.rotation = tilt;
       c.scale.set(VIEW_SCALE);
     }
     const load = this.shipment;
     const age = load ? save.playSeconds - load.start : Infinity;
-    const stage = load && age < 5 ? load.stage : PETREL_STAGES[petrelDone(save)];
-    const count = load && age < 5 ? load.parts - 1 : stage ? Math.min(stage.parts, save.petrel?.parts ?? 0) : 0;
-    if (count !== this.rackCount) {
-      this.rackCount = count;
-      this.rack.clear();
-      for (let i = 0; i < count; i++) cargo(this.rack, stage, 98 + 64 * i, 9, 57, 42);
-    }
     const flying = !!load && age >= 2.4 && age < 5;
     if (flying || this.freight.visible) this.freight.clear();
     this.freight.visible = flying;
@@ -164,12 +151,10 @@ export class PetrelView {
       // Clear the right pontoon, swing onto the deck, then settle on the rack.
       const lift = ease((age - 2.4) / 1.35);
       const swing = ease((age - 3.65) / .95);
-      const fitting = load.parts === load.stage.parts;
-      const target = fitting ? 0 : 98 + 64 * (load.parts - 1);
-      const x = 282 - swing * (282 - target);
-      const y = 128 - lift * 198 + ease((age - 4.6) / .4) * (fitting ? -48 : 79);
+      const x = 282 - swing * 282;
+      const y = 128 - lift * 198 - ease((age - 4.6) / .4) * 48;
       this.freight.moveTo(x, y - 36).lineTo(x, y - 61).stroke({ color: 0xefd190, width: 2 });
-      cargo(this.freight, load.stage, x, y, 57, 42);
+      cargo(this.freight, load.delivery, x, y, 57, 42);
     }
     const pulse = 0.5 + 0.5 * Math.sin(time * 2.6);
     this.beacon.alpha = 0.6 + pulse * 0.4;
@@ -186,26 +171,26 @@ export class PetrelView {
 
   // -------------------------------------------------------------------------
 
-  private draw(done: number, frac: number): void {
+  private draw(done: number): void {
     const art = getPropArt().landmarks as Partial<Record<PetrelTexKey, Texture>>;
     const shipTex = done > 0 ? art[`petrel_${done}` as PetrelTexKey] : undefined;
     const platformTex = art.petrel_platform;
 
     for (const ch of this.shipBox.removeChildren()) if (ch !== this.ship3d?.sprite) ch.destroy();
-    // Before the first girder: only a marker buoy where the platform will float.
-    if (done === 0 && frac <= 0) {
+    // Before the frame: only a marker buoy where the platform will float.
+    if (done === 0) {
       this.drawMarker();
       return;
     }
 
-    // The platform (painted, or drawn; during stage 1 it assembles as parts arrive).
+    // The platform (painted, or drawn).
     // Painted (Colin, Nov 27, 2026): its cradle's rim sits at the deck line (y 0), centred on x 0.
     if (platformTex) {
       const spr = new Sprite(platformTex);
       spr.anchor.set(PAINTED_CRADLE.x, PAINTED_CRADLE.y);
       spr.scale.set(PAINTED_PLATFORM_W / Math.max(1, platformTex.width));
       this.body.addChild(spr);
-    } else this.drawPlatform(done > 0 ? 1 : Math.min(1, frac * 2));
+    } else this.drawPlatform(1);
 
     // The ship: the painted stage image when there is one (sized by height, standing in the cradle),
     // otherwise drawn system by system.
@@ -227,12 +212,11 @@ export class PetrelView {
       const g = new Graphics();
       this.shipBox.addChild(g);
       this.body.addChild(this.shipBox);
-      const frameFrac = done > 0 ? 1 : Math.max(0, frac * 2 - 1);
-      if (frameFrac > 0) this.drawFrame(g, frameFrac);
-      if (done >= 1) this.drawShield(g, done > 1 ? 1 : frac);
-      if (done >= 2) this.drawLifeSupport(g, done > 2 ? 1 : frac);
-      if (done >= 3) this.drawNav(g, done > 3 ? 1 : frac);
-      if (done >= 4) this.drawCore(done > 4 ? 1 : frac);
+      this.drawFrame(g, 1);
+      if (done >= 2) this.drawShield(g, 1);
+      if (done >= 3) this.drawLifeSupport(g, 1);
+      if (done >= 4) this.drawNav(g, 1);
+      if (done >= 5) this.drawCore(1);
       // Scaffolding round the section being built.
       if (done < 5 && done >= 1) this.drawScaffold(g, done);
     }

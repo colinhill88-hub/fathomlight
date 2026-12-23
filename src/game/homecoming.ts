@@ -1,17 +1,17 @@
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type SaveData } from './state';
-import { PETREL_STAGES } from './petrel';
+import { PETREL_DELIVERIES } from './petrel';
 import { FARM_TRAY, heldIn, pressRecipe, PRESS_PLATE_CAP, TRAY_CAP, trayCount } from './factory';
 
 export interface DiveOutput {
   seconds: number;
   made: Partial<Record<MaterialId, number>>;
-  parts: number;
+  /** The Petrel delivery fitted during the trip. */
   stage?: number;
 }
 
 // Only advance with Earth simulation time beyond the construction site.
 export function diving(save: SaveData, dt: number): DiveOutput {
-  const trip = save.diveOutput ??= { seconds: 0, made: {}, parts: 0 };
+  const trip = save.diveOutput ??= { seconds: 0, made: {} };
   trip.seconds += dt;
   return trip;
 }
@@ -38,12 +38,11 @@ export function homecoming(save: SaveData, quiet = false): string {
   if (!trip || quiet || trip.seconds < 300 || save.playSeconds - (save.lastHomeNote ?? -Infinity) < 720) return '';
   const goods = MATERIAL_ORDER.filter(k => trip.made[k]).sort((a, b) => trip.made[b]! - trip.made[a]!);
   const total = goods.reduce((sum, k) => sum + trip.made[k]!, 0);
-  const stage = trip.stage === undefined ? undefined : PETREL_STAGES[trip.stage];
-  if (!stage && total + trip.parts < 6) return '';
+  const stage = trip.stage === undefined ? undefined : PETREL_DELIVERIES[trip.stage];
+  if (!stage && total < 6) return '';
   save.lastHomeNote = save.playSeconds;
   const lines: string[] = [];
   if (stage) lines.push(stage.name + ' fitted');
-  else if (trip.parts) lines.push(trip.parts + (trip.parts === 1 ? ' Petrel part' : ' Petrel parts'));
   const slots = 3 - lines.length;
   let remaining = total;
   for (const k of goods.slice(0, goods.length > slots ? slots - 1 : slots)) {
