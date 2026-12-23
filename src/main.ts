@@ -1472,6 +1472,16 @@ async function boot(): Promise<void> {
       const b = berthOf(d);
       return Math.hypot(sub.x - b.x, sub.y - b.y) / WU_PER_METRE;
     },
+    // Left on the reef or on the Choir's ring after a blackout, or a ride home through the gate: nobody should swim back
+    // the length of the map for her (Dec 22, 2026). She needs a powered dock to answer to.
+    callHome: (id) => {
+      const d = layout.pieces.find((p) => p.id === id && p.kind === 'dock' && isDone(p));
+      if (!d || !save.sub || save.sub.stage !== 'built' || save.sub.aboard || !layout.powered.has(id)) return;
+      berthSub(d);
+      sound.hatchCue(true);
+      hud.toast(`KS-1 answers the dock's call and settles into ${pieceCode(layout, d)}.`, 'big');
+      persist();
+    },
   });
   // Milestone 7: the Lab and Workshop panel.
   const station = new StationMode({
@@ -2113,6 +2123,20 @@ async function boot(): Promise<void> {
     persist();
   }
 
+  /** KS-1 sits in this dock's berth, wherever she was. */
+  function berthSub(home: Placed): void {
+    const S = save.sub;
+    if (!S) return;
+    const b = berthOf(home);
+    sub.x = b.x;
+    sub.y = b.y;
+    sub.vx = sub.vy = 0;
+    S.docked = true;
+    S.dock = home.id;
+    delete S.ring;
+    redockArmed = false;
+  }
+
   /** The hull gave out: bail out here, and the crew winches the sub home to its dock. */
   function breach(): void {
     const S = save.sub;
@@ -2122,15 +2146,7 @@ async function boot(): Promise<void> {
     S.hull = 0;
     delete S.ring;
     const home = subDock(save, layout) ?? docks(layout)[0] ?? null;
-    if (home) {
-      const b = berthOf(home);
-      sub.x = b.x;
-      sub.y = b.y;
-      sub.vx = sub.vy = 0;
-      S.docked = true;
-      S.dock = home.id;
-      redockArmed = false;
-    }
+    if (home) berthSub(home);
     hud.toast(
       home
         ? `Hull breached! You bail out, and the crew winches KS-1 home to ${pieceCode(layout, home)}. Repair it there with hull plating.`

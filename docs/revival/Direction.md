@@ -72,7 +72,7 @@ No waiting for its own sake (P28a, Dec 21, 2026, Colin): finding the last clue t
 
 Trust teaches the gear that opens the map (Dec 21, 2026, Colin): a glowfin the dive light, a tinker crab the seized grapple, a puffcap the sonar pulse. The Workshop builds them. Befriending a species must be possible before its gear is needed, which is why the sonar is not the chime seahorse's: it lives past the places sonar opens.
 
-The tank asks for a choice (Dec 21, 2026, Colin): it holds 12, and each species has one like or one dislike, shown before the animal goes in. A disliked neighbour stops growth and materials but never makes anyone sick. The rest wait in the reserve, which still counts for patterns and Petrel keys. Animals already together in older saves are used to each other, and nobody is turned out of an over-full tank.
+The tank asks for a choice (Dec 21, 2026, Colin): it holds 12, and each species has one like or one dislike, shown before the animal goes in. A disliked neighbour stops growth and materials but never makes anyone sleepy. The rest wait in the reserve, which still counts for patterns and Petrel keys. Animals already together in older saves are used to each other, and nobody is turned out of an over-full tank.
 
 First contact has the screen to itself (Dec 21, 2026, Colin): no HUD, the Choir centred, and on the last note the opening's bathtub in the Choir's colours. The bathtub returns only at moments like this.
 
@@ -86,8 +86,12 @@ The tank has no modes for affection (P28c, Dec 21, 2026, Colin): a tap opens a c
 
 A new game opens by the buoy with one goal on screen (Dec 21, 2026, Colin). The build site is found later, once the drone works. When several things are in reach, Collect takes a one-off find first, then what the current goal is short of, then the nearest.
 
-Neglect costs work, never the animal (P29f, Dec 22, 2026, Colin): one left sick too long goes to rest in the reserve by itself, with its name, looks and trust, and makes nothing until the player brings it back. Nothing goes dormant any more, so the Revival pool is gone, and the strongbox that held its drawings now holds glowing blooms.
+Neglect costs work, never the animal (P30a, Dec 22, 2026, Colin): there is no sickness. A creature short of something gets sleepy, dims and makes nothing until it is looked after, for as long as that takes, and one meal always wakes a hungry one. Nothing goes dormant, so the Revival pool is gone, and the strongbox that held its drawings now holds glowing blooms.
 
-The goal line runs the whole story (P29f, Dec 22, 2026, Colin). After the dive light it follows Linnea's steps to the Petrel's launch: it says where to go, she hints at how. It shows in full for 20 seconds, then shrinks to a name and a distance. A sick resident comes first.
+The factory matters before the Petrel (P30b, Dec 22, 2026, Colin): KS-1 is its first big project, built in three stages from what the creatures and the press supply. Hand-gathering still works, only slower. No new machines for it. The Petrel then asks for more of the same skills.
+
+Only KS-1 opens the way to the Choir (P30b, Dec 22, 2026, Colin): the ring of the stone door seals against a hull, not a diver. Her deep shell carries the song, so the resonator comes with it. The door then stays open. Anything the story needs KS-1 for must leave a way to get her back, which is why a powered dock can call her home.
+
+The goal line runs the whole story (P29f, Dec 22, 2026, Colin). After the dive light it follows Linnea's steps to the Petrel's launch: it says where to go, she hints at how. It shows in full for 20 seconds, then shrinks to a name and a distance. A sleepy resident comes first while Kestrel is indoors.
 
 Care economy (P10): every food action has one cost and one effect, checked and paid before anything appears. Kelp flakes and each special treat cost 1 kelp fibre; flakes feed every eater once, treats never feed. Hand-feeding stays free on its cooldown and builds trust; after the free first meal it only tops hunger up to 50%, so meals come from fibre or a powered feeder. Care advances only with play time. Trust earned by hand-feeding and lure play stays permanently with each resident, including progress below the recognition threshold. Automation sustains needs without earning trust. Special treats consume fibre only if at least one resident benefits.

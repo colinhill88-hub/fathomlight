@@ -112,6 +112,7 @@ Five systems make up the game: diving, submersibles, the base, creature care and
 - Subs carry oxygen, so they act as a mobile safe point.
 - Subs are built, repaired and refitted at the Moon pool dock.
 - **Built in milestone 6** (Colin's choices): the sub KS-1 costs 12 hull plating plus quartz, copper and kelp fibre, and the dock 6 plating. It drives heavy and direct (the same stick, with Boost as thrusters), carries 10 minutes of air, and hard knocks against rock dent the hull, which the dock repairs with plating. The first modules are the cargo bay (raises `bagLimits()` while aboard), floodlights and the grabber arm. Sonar and depth plating come with the deeper zones.
+- **Three stages (Colin, Dec 22, 2026):** replaces the single cost above. Hull (16 hull plating), windows and power (6 lens glass, 9 copper), then the deep shell (9 plating, 12 vent ore), which takes her to 120 m and carries the Choir's song. Only KS-1, settled on the ring, can open the door in the trench floor.
 - **Silent running in the Trench (Colin, Nov 30, 2026):** KS-1 is no longer an invincible pass through the Trench. Floodlights, heavy thruster boosting and drilling draw Trench predators onto the hull; cutting the lights and coasting quietly slips past them ("silent running"), and KS-1 can pulse Sonar to drive hunters back.
 - **Major-site climaxes & playable Alien Resonator songs (Colin, Nov 30, 2026):** each of the three Earth dungeons ends with a memorable climax and unlocks a permanent shortcut exit (the Kelp Caves' rushing outflow flume, the Corvina's rising-bilge escape to her seaward bulkhead, and the Fulmar's Array Warden fight and east hydrophone hatch). Once the Alien Resonator is built, each decoded Signal Array fragment teaches a playable three-note Choir song (`Stillness`, `Echoes`, `Kinship`, `Passage`) usable in open water on Earth and Europa.
 
@@ -208,7 +209,7 @@ The map is hand-designed in five zones stacked by depth, with procedural art and
 | Kelp forest and caves | Dim, enclosed, first small predators | Dive light | Cutter torch, tow line |
 | Wreck shelf | Twilight, strong currents, sealed wrecks | Cutter torch, tow line | Pressure suit, sonar pulse |
 | The trench | Dark and dangerous; large predators, crush depth | Pressure suit, sub depth plating | Alien resonator |
-| The sanctum | Ancient luminous structures; awe, not combat | Alien resonator | None; the ending |
+| The sanctum | Ancient luminous structures; awe, not combat | KS-1's deep shell, which sings | None; the ending |
 
 - **Each zone has one major site** that works like a Zelda dungeon: a wreck, cave system or ruin with a few navigation puzzles and the next blueprint at the end.
 - **Hand-designed:** zone layout, major sites, story moments and gear gates.

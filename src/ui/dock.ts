@@ -54,6 +54,8 @@ export interface DockDeps {
   refund(cost: Partial<Record<MaterialId, number>>): void;
   /** Metres from the dock to the sub. */
   subDistance(): number;
+  /** Bring KS-1 to this dock from wherever she was left. */
+  callHome(dock: number): void;
 }
 
 function costChips(save: SaveData, cost: Partial<Record<MaterialId, number>>): string {
@@ -89,6 +91,10 @@ export class DockMode {
       else if (act === 'unfit') this.unfit(el.dataset.id as SubModule);
       else if (act === 'supply') this.supply();
       else if (act === 'wait') this.wait();
+      else if (act === 'home' && this.dockId !== null) {
+        this.deps.callHome(this.dockId);
+        this.render(true);
+      }
       else if (act === 'close') this.close();
     });
     window.addEventListener('keydown', (e) => {
@@ -281,7 +287,8 @@ export class DockMode {
     } else if (!this.berthed()) {
       body = `<h3>Submersible KS-1</h3>
         <p>Out on the reef, about ${Math.round(this.deps.subDistance())} m away. Hull ${pct(s.hull)} · air ${airClock(s.air)}.</p>
-        <p class="ok">Drive it slowly into the open berth under the pool and it docks itself. Docked, it refills its air, unloads its cargo into storage, and can be repaired and refitted here.</p>`;
+        <p class="ok">Drive her slowly into the open berth under the pool and the clamps take her. Docked, she refills her air, unloads her cargo into storage, and can be repaired and refitted here.</p>
+        ${layout.powered.has(this.dockId ?? -1) ? '<button type="button" class="act big" data-act="home">Call her home</button>' : '<p class="why">With power, this dock could call her home.</p>'}`;
     } else {
       const rc = repairCost(s.hull);
       const armed = (m: SubModule) => this.removeArmed.m === m && Date.now() - this.removeArmed.at < 3000;
