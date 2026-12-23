@@ -716,7 +716,8 @@ export class FoeField {
         }
         break;
       case 'flipped':
-        f.vx *= Math.max(0, 1 - dt * 5);
+        // One that can be mended stops where it lands, or it would slide out of his reach.
+        f.vx *= Math.max(0, 1 - dt * (f.spare ? 14 : 5));
         if (f.t >= f.hold) {
           f.spare = false;
           f.state = 'chase';

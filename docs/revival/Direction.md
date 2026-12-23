@@ -94,6 +94,12 @@ Only KS-1 opens the way to the Choir (P30b, Dec 22, 2026, Colin): the ring of th
 
 A boss is three short lessons (P30c, Dec 22, 2026, Colin asked for a little challenge). Each round adds one rule, said in one line as it starts, with one hint if it drags. An opening never takes more than the round it is in. Every attack has an answer on keyboard, pad and touch, and its wind-up happens on screen and lights the boss. A blackout starts the fight again from the safe lamp.
 
+Small machines can be won over (P31a, Dec 23, 2026, Colin; the idea comes from his Unity version). Bracing is how Kestrel spares one and shooting is how he breaks one, so mercy is a skill and never a menu choice. A mended machine is yellow with one warm amber eye, has one job at the base, and there is room for three. Letting one go sends it back to its wreck.
+
+Linnea’s requests are the only small jobs (P31b, Dec 23, 2026, Colin). Two at a time, take one, and the two always differ in what they need and what they give. No timers and no failing. If one reward becomes the obvious pick every time, weaken it.
+
+KS-1’s crew are creatures (P31c, Dec 23, 2026, Colin). Two seats, one of a species, chosen at the dock. A rider makes nothing at home, so each trip is a choice. New abilities for her go to creatures, not to new modules.
+
 The goal line runs the whole story (P29f, Dec 22, 2026, Colin). After the dive light it follows Linnea's steps to the Petrel's launch: it says where to go, she hints at how. It shows in full for 20 seconds, then shrinks to a name and a distance. A sleepy resident comes first while Kestrel is indoors.
 
 Care economy (P10): every food action has one cost and one effect, checked and paid before anything appears. Kelp flakes and each special treat cost 1 kelp fibre; flakes feed every eater once, treats never feed. Hand-feeding stays free on its cooldown and builds trust; after the free first meal it only tops hunger up to 50%, so meals come from fibre or a powered feeder. Care advances only with play time. Trust earned by hand-feeding and lure play stays permanently with each resident, including progress below the recognition threshold. Automation sustains needs without earning trust. Special treats consume fibre only if at least one resident benefits.

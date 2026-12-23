@@ -30,7 +30,7 @@ export const MEND_SECONDS = 1.1;
 /** Seconds a machine stays down, ready to mend: after a braced hit, and after a perfect brace. */
 export const DOWN = { braced: 3.2, perfect: 5.5 };
 /** How close Kestrel must be to mend it (level units). */
-export const MEND_REACH = 62;
+export const MEND_REACH = 84;
 
 /** Glass at or under this much film is clear, and everything in that tank makes this much more. */
 export const CLEAR_GLASS = 0.2;

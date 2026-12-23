@@ -41,6 +41,9 @@ export async function runHelperChecks(server) {
     assert.ok(a.step(8, () => a.f.foes[0].spare && 'stop'), `${kind}: a braced lunge leaves it down but whole`);
     assert.ok(a.cues().includes('spared'));
     const foe = a.f.foes[0];
+    const fell = foe.x;
+    a.step(1.2);
+    assert.ok(Math.abs(foe.x - fell) < 30, `${kind}: it stops where it falls (${foe.x - fell})`);
     a.hero.x = foe.x + 200;
     assert.equal(a.f.mendable(a.hero), null, 'Too far away to mend');
     a.hero.x = foe.x - 40;
