@@ -23,6 +23,10 @@ import { stockValue } from '../game/stock';
 import { MATERIAL_ICONS } from './hud';
 import { CRUSH } from '../world/terrain';
 import type { SubModule } from '../game/state';
+import { eligibleRiders, leaveRider, MAX_RIDERS, pruneRiders, RIDER_PERK, riders, seatRider } from '../game/riders';
+import { creatureName, SPECIES, SPECIES_ORDER } from '../game/creatures';
+import { traitsOf } from '../game/traits';
+import { snapImg } from './creatureSnap';
 
 /**
  * The Moon pool dock panel (milestone 6). Swim (or drive) up to a finished
@@ -77,6 +81,8 @@ export class DockMode {
   private lastHtml = '';
   private clock = 0;
   private removeArmed: { m: SubModule | null; at: number } = { m: null, at: 0 };
+  /** The empty seat's chooser is open. */
+  private choosing = false;
 
   constructor(private readonly deps: DockDeps) {
     this.btn.addEventListener('click', () => this.toggle());
@@ -91,6 +97,7 @@ export class DockMode {
       else if (act === 'unfit') this.unfit(el.dataset.id as SubModule);
       else if (act === 'supply') this.supply();
       else if (act === 'wait') this.wait();
+      else if (act === 'seat' || act === 'ride' || act === 'leave') this.seats(act, Number(el.dataset.id));
       else if (act === 'home' && this.dockId !== null) {
         this.deps.callHome(this.dockId);
         this.render(true);
@@ -125,6 +132,7 @@ export class DockMode {
   open(id: number): void {
     this.active = true;
     this.dockId = id;
+    this.choosing = false;
     document.body.classList.add('docking');
     this.btn.setAttribute('aria-pressed', 'true');
     this.render(true);
@@ -204,6 +212,33 @@ export class DockMode {
     setKs1Wait(save, !save.sub?.works?.wait);
     this.deps.persist();
     this.render(true);
+  }
+
+  private seats(act: 'seat' | 'ride' | 'leave', id: number): void {
+    if (!this.berthed()) return;
+    const { save } = this.deps;
+    if (act === 'seat') this.choosing = !this.choosing;
+    else if (act === 'ride' ? seatRider(save, id) : leaveRider(save, id)) {
+      this.choosing = false;
+      this.deps.persist();
+    }
+    this.render(true);
+  }
+
+  /** Riding along: two seats, each filled or with a chooser of who could come. */
+  private riding(): string {
+    const { save } = this.deps;
+    pruneRiders(save);
+    const aboard = riders(save);
+    const free = eligibleRiders(save).sort((a, b) => SPECIES_ORDER.indexOf(a.species) - SPECIES_ORDER.indexOf(b.species) || creatureName(a).localeCompare(creatureName(b)));
+    const who = (c: (typeof free)[number]) => `<span class="rider-pic">${snapImg(c.species, traitsOf(c), '', 'grown', creatureName(c))}</span><div><b>${creatureName(c)}</b><small>${SPECIES[c.species].name}. ${RIDER_PERK[c.species]}</small></div>`;
+    let rows = aboard.map((c) => `<div class="mod rider">${who(c)}<button type="button" class="act" data-act="leave" data-id="${c.id}">Leave home</button></div>`).join('');
+    for (let i = aboard.length; i < MAX_RIDERS && free.length; i++) {
+      const open = this.choosing && i === aboard.length;
+      rows += `<div class="mod empty"><div><b>Empty seat</b></div>${i === aboard.length ? `<button type="button" class="act" data-act="seat" aria-expanded="${open}">${open ? 'Cancel' : 'Choose'}</button>` : ''}</div>`;
+      if (open) rows += free.map((c) => `<div class="mod rider pick">${who(c)}<button type="button" class="act" data-act="ride" data-id="${c.id}">Take</button></div>`).join('');
+    }
+    return `<h3>Riding along</h3>${rows || '<p>Grown creatures that trust Kestrel can ride along.</p>'}${rows ? '<p>A rider makes nothing at home while KS-1 is out.</p>' : ''}`;
   }
 
   /** Her build: a line for each stage, and what the next section of the current one lacks. */
@@ -311,6 +346,7 @@ export class DockMode {
             : "<p class=\"ok\">Hull sound. The sub's air refills while berthed, and Kestrel's own tank refills whenever he is aboard.</p>"
         }
         ${s.hull <= 0 ? '<p class="why">The hull is breached: it must be repaired before anyone can take it out.</p>' : ''}
+        ${this.riding()}
         <h3>Fitted modules</h3>
         ${fitted || '<p>No modules fitted yet.</p>'}
         ${fits ? `<h3>Modules to fit</h3>${fits}` : '<p class="ok">Every module available so far is fitted.</p>'}
