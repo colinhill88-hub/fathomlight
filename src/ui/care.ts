@@ -35,6 +35,7 @@ import {
   upgradeTank,
   worstNeed,
   fineShare,
+  isSleepy,
 } from '../game/creatures';
 import { DECOR, DECOR_ORDER, placeDecor, removeDecor } from '../game/collection';
 import type { DecorId } from '../game/state';
@@ -394,7 +395,7 @@ export class CareMode {
     const { save } = this.deps;
     const rare = (c: CreatureData) => isUncommon(traitsOf(c));
     const tierRank = { common: 0, uncommon: 1, rare: 2, legendary: 3 } as const;
-    const needs = (c: CreatureData) => c.stage !== 'egg' && (c.sickness > 0 || worstNeed(save, c).value < 0.5);
+    const needs = (c: CreatureData) => c.stage !== 'egg' && worstNeed(save, c).value < 0.5;
     let out = list.filter((c) =>
       this.filter === 'all' ? true : this.filter === 'rare' ? rare(c) : this.filter === 'care' ? needs(c) : c.species === this.filter,
     );
@@ -550,7 +551,7 @@ export class CareMode {
         const tier = rarityTier(tr);
         const happy = c.stage === 'egg' ? null : contentment(save, c);
         const rareCls = tr.choir ? ' r-choir' : tr.heirloom ? ' r-heirloom' : tr.radiant ? ' r-radiant' : tier === 'rare' || tier === 'legendary' ? ' r-rare' : '';
-        return `<button type="button" data-act="pick" data-id="${c.id}" class="tab care-tile${c.id === this.selected ? ' on' : ''}${c.sickness > 0.02 ? ' sick' : ''}${rareCls}">
+        return `<button type="button" data-act="pick" data-id="${c.id}" class="tab care-tile${c.id === this.selected ? ' on' : ''}${isSleepy(save, c) ? ' sleepy' : ''}${rareCls}">
           <span class="tile-pic">${snapImg(c.species, tr, 'tile-snap', c.stage, creatureName(c))}${happy ? `<i class="tile-ring">${happyRing(happy.value, 18)}</i>` : ''}</span>
           ${(() => {
             // Rarity in words as well as colour (Nov 30, 2026): for colour-blind players and dim screens.
@@ -577,7 +578,7 @@ export class CareMode {
       const notes = [...ct.notes, ...happy.notes] as { text: string; good: boolean }[];
       const help = [...new Set(notes.filter((n) => !n.good).map((n) => shortNote(n.text)))].slice(0, 3);
       const why = careExplain(save, layout, c);
-      body = `<p class="status${c.sickness > 0.02 ? ' sick' : ''}">${statusLine(save, c)}</p>
+      body = `<p class="status${isSleepy(save, c) ? ' sleepy' : ''}">${statusLine(save, c)}</p>
         ${why ? `<p class="note care-why">⏸ ${why.text}. ${why.fix}</p>` : ''}
         ${help.length ? `<ul class="notes note-pills care-help">${help.map((t) => `<li class="bad">${t}</li>`).join('')}</ul>` : ''}
         ${this.creatureActs(c)}

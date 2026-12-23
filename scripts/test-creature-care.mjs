@@ -184,7 +184,7 @@ export async function runCreatureCareChecks(server) {
     assert.equal(save.creatures.includes(r), false);
     assert.equal(save.reserve.length, 1);
     care.tickCare(save, layout, 3000);
-    assert.equal(r.sickness, 0, 'Nothing happens to a creature resting in the reserve');
+    assert.equal(care.isSleepy(save, r), false, 'A creature resting in the reserve waits on nothing');
     assert.equal(r.fed, 0.2, 'It does not get hungry there');
     assert.equal(care.moveCreature(save, layout, r.id, 2), null);
     assert.equal(r.tank, 2);
@@ -440,7 +440,7 @@ export async function runCreatureCareChecks(server) {
     const td = save.tankData[2];
     care.tickCare(save, layout, 30);
     assert.equal(td.breed.glowfin, 30 / care.COURT_SECONDS);
-    a.fed = 0.35; // hungry, above the sickness threshold
+    a.fed = 0.35; // hungry, above the sleepy threshold
     care.tickCare(save, layout, 1);
     assert.equal(td.breed.glowfin, 30 / care.COURT_SECONDS);
     a.fed = 1;
@@ -518,7 +518,7 @@ export async function runCreatureCareChecks(server) {
     for (const [hurt, by] of [['puffcap', 'crab'], ['horse', 'crab'], ['eel', 'puffcap']]) {
       const { s, l, made } = tank(hurt, by);
       const t = care.comfortTarget(s, l, made[0]).target;
-      assert.ok(t < care.COMFORT_HAPPY && t > care.SICK_BELOW, `${hurt} with ${by}: unhappy, not sick (${t})`);
+      assert.ok(t < care.COMFORT_HAPPY && t > care.SLEEPY_BELOW, `${hurt} with ${by}: unhappy, not sleepy (${t})`);
       const alone = tank(hurt);
       assert.equal(care.comfortTarget(alone.s, alone.l, alone.made[0]).target, 1, `${hurt} by itself is content`);
       assert.deepEqual(care.fitNote(alone.s, 1, by), { good: false, text: `${care.SPECIES[hurt].name}s dislike ${care.SPECIES[by].name.toLowerCase()}s, and one lives here` }, 'The newcomer is flagged before it goes in');

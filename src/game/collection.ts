@@ -244,7 +244,6 @@ export function giftEgg(save: SaveData, species: SpeciesId, t: { colour: number;
     growth: 0,
     fed: 0.8,
     comfort: 0.5,
-    sickness: 0,
     make: 0,
     traits: { colour: t.colour, pattern: t.pattern, radiant: t.radiant || undefined, gen: 2 },
   };

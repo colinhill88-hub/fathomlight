@@ -146,8 +146,8 @@ const EGG_WIDTH: Record<SpeciesId, number> = { glowfin: 40, puffcap: 28, ray: 42
 export interface CritterPose {
   /** 0..1 how lively and bright (needs met). */
   vigour: number;
-  /** 0..1 how sick (pale, slow, drooping). */
-  sick: number;
+  /** 0..1 how sleepy (dim, slow, drooping). */
+  sleepy?: number;
   /** Extra scale (wild adults are drawn bigger). */
   size?: number;
   /** Existing nearby activity, used only to pose fins and appendages. */
@@ -927,9 +927,9 @@ export class Critter {
   /** Move and animate. vx, vy: current velocity (sets facing and tilt). */
   update(dt: number, time: number, x: number, y: number, vx: number, vy: number, pose: CritterPose): void {
     this.stroke.strength = 0;
-    const sick = pose.sick;
+    const sleepy = pose.sleepy ?? 0;
     const vig = pose.vigour;
-    const slow = 1 - sick * 0.6;
+    const slow = 1 - sleepy * 0.6;
     const feeding = pose.feeding ?? 0;
     const t = time * slow + this.phase;
     // Phase 22: a tiny or giant one is drawn smaller or bigger (eggs are eggs).
@@ -976,10 +976,10 @@ export class Critter {
       }
       this.positionStroke(rig.stroke, x, y + bob, sx * fx, sy, rot);
     } else if (this.species === 'glowfin') {
-      rot = Math.atan2(vy, Math.abs(vx) + 20) * 0.5 * this.face + sick * 0.25 * this.face;
+      rot = Math.atan2(vy, Math.abs(vx) + 20) * 0.5 * this.face + sleepy * 0.25 * this.face;
       bob = Math.sin(t * 1.7) * 2;
       if (this.glowfinRig) {
-        this.glowfinRig.update(dt, sp, pose.notice ?? 0, sick, 0, feeding);
+        this.glowfinRig.update(dt, sp, pose.notice ?? 0, sleepy, 0, feeding);
         this.parts.lure.position.copyFrom(this.glowfinRig.lure);
         this.parts.halo.position.copyFrom(this.glowfinRig.lure);
         if (this.glowfinRig.feedStroke.strength) this.positionStroke(this.glowfinRig.feedStroke, x, y + bob, sx * fx, sy, rot);
@@ -997,7 +997,7 @@ export class Critter {
       sx = s * (1 + p * 0.07);
       sy = s * (1 - p * 0.08);
       bob = -Math.max(0, p) * 3;
-      rot = Math.sin(t * 0.7) * 0.12 + sick * 0.3;
+      rot = Math.sin(t * 0.7) * 0.12 + sleepy * 0.3;
       const tg = this.parts.tent as Graphics;
       tg.clear();
       // Curly tentacles, and two frilly ribbons in the middle.
@@ -1022,7 +1022,7 @@ export class Critter {
       // Scuttles: legs tick, claws pick at things, the body sways a little.
       const walk = Math.min(1, sp / 30);
       bob = Math.abs(Math.sin(t * 9)) * walk * -1;
-      rot = sick * 0.2;
+      rot = sleepy * 0.2;
       const lg = this.parts.legs as Graphics;
       lg.clear();
       for (let i = 0; i < 4; i++) {
@@ -1041,16 +1041,16 @@ export class Critter {
       // Creeps: the foot ripples and the shell rocks a little with each wave.
       const walk = Math.min(1, sp / 16);
       const w = Math.sin(t * 5) * walk;
-      this.parts.shell.rotation = w * 0.04 + sick * 0.15;
+      this.parts.shell.rotation = w * 0.04 + sleepy * 0.15;
       this.parts.shell.y = Math.abs(w) * -0.6;
       this.parts.foot.scale.x = 1 + w * 0.04;
-      rot = sick * 0.1;
+      rot = sleepy * 0.1;
       const p = 0.7 + 0.3 * Math.sin(t * 1.3);
       this.parts.dots.alpha = (this.stage === 'grown' ? 0.4 + 0.6 * vig : 0.3 * vig) * p;
       this.parts.halo.alpha = (this.stage === 'grown' ? 0.5 : 0.2) * vig * p;
     } else if (this.species === 'shrimp') {
       // Swims with flicks of its swimmerets; antennae trail and wave.
-      rot = Math.atan2(vy, Math.abs(vx) + 25) * 0.5 * this.face + sick * 0.25;
+      rot = Math.atan2(vy, Math.abs(vx) + 25) * 0.5 * this.face + sleepy * 0.25;
       bob = Math.sin(t * 2.1) * 1.4;
       const fg = this.parts.feelers as Graphics;
       fg.clear();
@@ -1085,7 +1085,7 @@ export class Critter {
         this.parts.halo.position.copyFrom(rig.tip);
         this.positionStroke(rig.stroke, x, y + bob, sx * fx, sy, rot);
       } else {
-        this.paintRay(t, sp, sick * 3);
+        this.paintRay(t, sp, sleepy * 3);
         const tg = this.parts.tail as Graphics;
         tg.clear();
         tg.moveTo(-18, 0);
@@ -1093,7 +1093,7 @@ export class Critter {
         let ty = 0;
         for (let k = 1; k <= 8; k++) {
           tx = -18 - k * 3.4;
-          ty = Math.sin(t * 3 - k * 0.6) * k * 0.35 + k * 0.3 * sick;
+          ty = Math.sin(t * 3 - k * 0.6) * k * 0.35 + k * 0.3 * sleepy;
           tg.lineTo(tx, ty);
         }
         tg.stroke({ color: 0xa88e68, width: 1.4 });
@@ -1109,10 +1109,10 @@ export class Critter {
       this.parts.dots.alpha = 0.4 + 0.4 * vig * (0.8 + 0.2 * Math.sin(t * 2));
       this.parts.halo.alpha = 0.35 * vig;
     }
-    // Sick creatures turn pale and grey.
-    const grey = Math.round(255 - sick * 90);
+    // Sleepy creatures dim.
+    const grey = Math.round(255 - sleepy * 90);
     const tint = (grey << 16) | (Math.round(grey * 1.0) << 8) | Math.min(255, grey + 10);
-    let bodyTint = sick > 0.01 ? mulTint(tint, this.tint) : this.tint;
+    let bodyTint = sleepy > 0.01 ? mulTint(tint, this.tint) : this.tint;
     if (this.fog > 0.01) {
       bodyTint = mulTint(bodyTint, lerpColour(0xffffff, 0x86aab8, this.fog));
       this.emissive.alpha = this.glow.alpha = 1 - this.fog * 0.35;

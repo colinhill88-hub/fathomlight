@@ -11,7 +11,7 @@ import { Vehicle3D } from '../actors/vehicle3d';
 import { Critter } from '../actors/critters';
 import { traitsOf } from '../game/traits';
 import { MATERIALS } from '../game/state';
-import { HATCH_CAP, tankDataFor } from '../game/creatures';
+import { HATCH_CAP, isSleepy, tankDataFor } from '../game/creatures';
 import { whorlPreview } from '../game/whorlPreview';
 import { WHORLS_PER_PIECE } from '../game/factory';
 import { drawCase, drawLoad, ITEM_COLOURS, pointAlong } from '../world/linegfx';
@@ -719,7 +719,7 @@ export class BaseHooks implements InteriorHooks {
       const ph = time * 0.8 + c.id;
       const x = egg ? q.x : q.x + Math.sin(ph) * 12;
       const y = egg ? q.y + 12 : q.y - 6 + Math.sin(ph * 1.7) * 4;
-      n.c.update(dt, time, x, y, egg ? 0 : Math.cos(ph) * 12, 0, { vigour: q.on ? 0.9 : 0.4, sick: 0, size: egg ? 1.2 : 1.05 });
+      n.c.update(dt, time, x, y, egg ? 0 : Math.cos(ph) * 12, 0, { vigour: q.on ? 0.9 : 0.4, sleepy: isSleepy(this.ctx.save, c) ? 0.6 : 0, size: egg ? 1.2 : 1.05 });
     });
     for (const [id, n] of this.nest)
       if (!keep.has(id)) {

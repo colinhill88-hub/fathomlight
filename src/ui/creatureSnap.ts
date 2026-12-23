@@ -132,7 +132,7 @@ function draw(renderer: Renderer, species: SpeciesId, stage: 'young' | 'grown' |
   host.addChild(critter.glow, solid);
   // A calm side-on pose, facing right, needs fully met.
   critter.face = 1;
-  for (let i = 0; i < 8; i++) critter.update(1 / 30, 1.2 + i / 30, 0, 0, 12, 0, { vigour: 1, sick: 0, size: 1 });
+  for (let i = 0; i < 8; i++) critter.update(1 / 30, 1.2 + i / 30, 0, 0, 12, 0, { vigour: 1, size: 1 });
   if (!anyway && stage !== 'egg' && Creature3D.enabled() && !critter.modelled) {
     critter.destroy();
     destroyTree(host);

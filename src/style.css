@@ -1441,8 +1441,8 @@ body.caring #build-btn {
   background: rgba(255, 217, 160, 0.16);
 }
 
-#care-panel .tab.sick {
-  color: #ff9a80;
+#care-panel .tab.sleepy {
+  color: #a9b6c8;
 }
 
 #care-panel h3 {
@@ -1507,8 +1507,8 @@ body.caring #build-btn {
   color: #e8c86a;
 }
 
-#care-panel .status.sick {
-  color: #ff9a80;
+#care-panel .status.sleepy {
+  color: #a9b6c8;
 }
 
 #care-panel .need {

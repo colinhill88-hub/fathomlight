@@ -1,5 +1,5 @@
 import { BaseLayout, pieceCode } from '../game/base';
-import { careForAll, cleanTank, crowding, feedTank, PLANTS, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
+import { careForAll, cleanTank, crowding, feedTank, PLANTS, isSleepy, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
 import { BREED_SECONDS, fitNote, TANK_FULL, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
 import { CreatureData, SaveData, SpeciesId } from '../game/state';
 import { COLOURS, eggOdds, formText, genText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
@@ -312,7 +312,7 @@ export class HatchPanel {
         const td = tankDataFor(save, t.id);
         const eaters = here.filter((c) => c.stage !== 'egg');
         const hungry = eaters.filter((c) => c.fed < 0.5).length;
-        const unhappy = eaters.filter((c) => worstNeed(save, c).value < 0.5 || c.sickness > 0).length;
+        const unhappy = eaters.filter((c) => worstNeed(save, c).value < 0.5).length;
         const pairs = SPECIES_ORDER.map((sp) => [sp, pairsIn(save, t.id, sp)] as const).filter(([, n]) => n > 0);
         const crowd = crowding(here.length, cap);
         const plantList = [...new Set([td.plant, td.plant2, ...(td.sanctuaryPlants ?? [])].filter((p): p is NonNullable<typeof p> => !!p))];
@@ -454,8 +454,8 @@ export class HatchPanel {
             ? powered
               ? `hatching in about ${Math.max(1, Math.ceil((1 - c.growth) * HATCH_SECONDS))} s`
               : 'cooling: no power'
-            : c.sickness > 0.02
-              ? 'sick with hunger: feed the young, then choose a tank'
+            : isSleepy(save, c)
+              ? 'sleepy with hunger: feed the young, then choose a tank'
               : `hatched: no tank suits it yet, so choose one · fed ${Math.round(c.fed * 100)}%`;
         const btns = tankList
           .map((tk) => {
