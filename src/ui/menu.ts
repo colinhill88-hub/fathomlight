@@ -35,6 +35,8 @@ export interface MenuDeps {
   loading?(): number;
   /** Replay the claymation opening cutscene from the pause menu. */
   replayIntro?(): void;
+  /** A friend's bottle link was pasted: takes it in and says what happened. */
+  bottleLink?(text: string): string;
   /** Called right before reloading into an imported or restored save so pagehide doesn't overwrite it. */
   beforeReload?(): void;
   /** Is any game panel open (so Escape closes that first)? */
@@ -343,6 +345,11 @@ export class Menus {
           <button type="button" data-c="load">Review save</button>
           <button type="button" data-c="open">Open a file…</button>
         </div>
+        ${this.deps.bottleLink ? `<h3>From a friend</h3>
+        <p class="note">Were you sent an egg in a bottle? Opening its link brings it here. If you play from your Home Screen, paste the link here instead.</p>
+        <input class="bottle-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="A friend's bottle link" placeholder="https://…">
+        <div class="row"><button type="button" data-c="bottle">Take in the bottle</button></div>
+        <p class="code-msg bottle-msg" aria-live="polite"></p>` : ''}
         ${earlier ? `<h3>Earlier saves on this device</h3><p class="note">Go back to one of these. Your current save is kept as the backup.</p><div class="row">${earlier}</div>` : ''}
         <div class="save-review" hidden>
           <p class="note current"></p>
@@ -440,6 +447,10 @@ export class Menus {
         if (!code) return;
         download(code, `fathomlight-save-${new Date().toISOString().slice(0, 10)}.txt`);
         say('Saved as a file.');
+      } else if (act === 'bottle') {
+        const said = c.querySelector<HTMLElement>('.bottle-msg')!;
+        said.textContent = this.deps.bottleLink!(c.querySelector<HTMLInputElement>('.bottle-in')!.value);
+        said.scrollIntoView({ block: 'nearest' });
       } else if (act === 'load') await preview(inp.value);
       else if (act === 'cancel') cancel();
       else if (act === 'replace' && pending) {

@@ -4,6 +4,7 @@ import { kindKey, book } from '../game/collection';
 import type { CreatureData, SaveData, SpeciesId } from '../game/state';
 import { COLOURS, genText, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
 import { snapImg } from './creatureSnap';
+import { bottleFor, bottleHash, bottleMessage, canSend } from '../game/bottle';
 
 /*
  * Phase 20: a creature's card. Opened from the Habitat console, the Hatchery or the
@@ -43,6 +44,8 @@ export class CreatureCard {
   private el: HTMLDivElement;
   private current: CreatureData | null = null;
   private editing = false;
+  /** The open bottle panel: its link, and what just happened to it. */
+  private bottle: { link: string; said: string } | null = null;
 
   constructor(private readonly deps: CardDeps) {
     this.el = document.createElement('div');
@@ -64,7 +67,10 @@ export class CreatureCard {
         const inp = this.el.querySelector<HTMLInputElement>('input.cc-name');
         inp?.focus();
         inp?.select();
-      } else if (act === 'cc-save') this.saveName();
+      } else if (act === 'cc-bottle') this.fillBottle();
+      else if (act === 'cc-copy') void this.copyLink();
+      else if (act === 'cc-share') void this.shareLink();
+      else if (act === 'cc-save') this.saveName();
       else if (act === 'cc-reset') {
         if (this.current) delete this.current.name;
         this.editing = false;
@@ -103,6 +109,7 @@ export class CreatureCard {
   show(c: CreatureData): void {
     this.current = c;
     this.editing = false;
+    this.bottle = null;
     this.el.hidden = false;
     this.render();
   }
@@ -111,6 +118,53 @@ export class CreatureCard {
     if (this.el.hidden) return;
     this.el.hidden = true;
     this.current = null;
+  }
+
+  private fillBottle(): void {
+    const b = this.current && bottleFor(this.deps.save, this.current);
+    if (!b) return;
+    this.deps.persist();
+    this.bottle = { link: `${location.origin}${location.pathname}${bottleHash([b])}`, said: '' };
+    this.render();
+    this.el.querySelector<HTMLElement>('[data-act="cc-share"], [data-act="cc-copy"]')?.focus({ preventScroll: true });
+    this.el.querySelector('.cc-send')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private say(text: string): void {
+    if (!this.bottle) return;
+    this.bottle.said = text;
+    const p = this.el.querySelector('.cc-said');
+    if (p) p.textContent = text;
+  }
+
+  private async copyLink(): Promise<void> {
+    if (!this.bottle) return;
+    try {
+      await navigator.clipboard.writeText(this.bottle.link);
+      this.say('Copied. Paste it in a message to a friend.');
+    } catch {
+      this.el.querySelector<HTMLInputElement>('input.cc-link')?.select();
+      this.say('Copy the link above and send it to a friend.');
+    }
+  }
+
+  private async shareLink(): Promise<void> {
+    if (!this.bottle || !this.current) return;
+    try {
+      await navigator.share({ title: 'Fathomlight', text: bottleMessage(this.current.species), url: this.bottle.link });
+    } catch (e) {
+      // Closing the share sheet is not a problem; anything else falls back to copying.
+      if ((e as Error)?.name !== 'AbortError') await this.copyLink();
+    }
+  }
+
+  private bottleRow(c: CreatureData): string {
+    if (c.stage !== 'grown') return '';
+    if (!canSend(c)) return '<p class="cc-line dim">When it trusts Kestrel, you can send its egg to a friend.</p>';
+    if (!this.bottle) return '<button type="button" class="cc-bottle" data-act="cc-bottle">Send its egg in a bottle</button>';
+    const share = typeof navigator.share === 'function' ? '<button type="button" data-act="cc-share">Share</button>' : '';
+    return `<div class="cc-send"><b>An egg in a bottle</b><p>A friend who opens this link finds one egg like ${esc(creatureName(c))} floating in their sea. The link holds nothing about you.</p>
+      <input class="cc-link" readonly value="${esc(this.bottle.link)}" aria-label="Bottle link"><div class="cc-send-acts">${share}<button type="button" data-act="cc-copy">Copy link</button></div><p class="cc-said" role="status">${esc(this.bottle.said)}</p></div>`;
   }
 
   private saveName(): void {
@@ -168,12 +222,13 @@ export class CreatureCard {
         ${nameRow}
         <p class="cc-species">${sp.name}${c.stage === 'young' ? ' · young' : egg ? '' : ' · grown'}</p>
         <p class="cc-traits">${COLOURS[c.species][t.colour]} · ${PATTERNS[c.species][t.pattern]} ${rarityTags(t, c.species)}</p>
-        <p class="cc-line">${genText(t).replace(/^./, (m) => m.toUpperCase())}${c.parents ? ` · parents ${esc(c.parents[0])} and ${esc(c.parents[1])}` : ''}</p>
+        <p class="cc-line">${c.friend ? 'From a friend’s bottle' : genText(t).replace(/^./, (m) => m.toUpperCase())}${c.parents ? ` · parents ${esc(c.parents[0])} and ${esc(c.parents[1])}` : ''}</p>
         <p class="cc-line">${this.where(c)}</p>
         ${egg ? '' : `<div class="cc-content"><div class="row"><span>${ct.label}</span><span>${pct(ct.value)}</span></div><div class="track"><i class="${ct.value >= 0.85 ? 'hi' : ct.value < 0.5 ? 'lo' : ''}" style="width:${pct(ct.value)}"></i></div>
           <ul class="notes">${ct.notes.map((n) => `<li class="${n.good ? 'good' : 'bad'}">${n.good ? '✓' : '·'} ${n.text}</li>`).join('')}</ul></div>
           ${bond >= KNOWS_KESTREL ? '<p class="cc-line good">Knows Kestrel: it swims to the glass when he comes by.</p>' : ''}`}
-        ${entry ? `<p class="cc-line dim">In your book since ${entry.src === 'bred' ? 'it was first bred' : 'it was first kept from the wild'}.</p>` : ''}
+        ${entry ? `<p class="cc-line dim">In your book since ${entry.src === 'bred' ? 'it was first bred' : entry.src === 'friend' ? 'one came in a friend’s bottle' : 'it was first kept from the wild'}.</p>` : ''}
+        ${this.bottleRow(c)}
       </div>
     </div>`;
   }

@@ -175,6 +175,8 @@ import { Creature3D } from './actors/creature3d';
 import { getPropArt, loadPropArt } from './art/propArt';
 import { artLoaded, nearArtProgress, setArtPlace } from './art/artStream';
 import { SupplyBuoy } from './world/supplyBuoy';
+import { DriftBottle } from './world/driftBottle';
+import { arrivalText, bottleArrives, bottleCodes, bottleHash, openBottle } from './game/bottle';
 import { PetrelView } from './world/petrelView';
 import { PetrelPanel } from './ui/petrelPanel';
 import { EuropaScene } from './scene/europaScene';
@@ -320,7 +322,7 @@ import { clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureNa
 import { airFactor, currentFactor, EEL_REACH, eelShock, firstRide, glowfinMarking, GLOWFIN_REACH, knockFactor, patchHull, perk, RIDER_PERK, riders, speedFactor } from './game/riders';
 import { creatureMilestone, creatureSiteHint, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
-import { traitsOf, traitText } from './game/traits';
+import { COLOURS, traitsOf, traitText } from './game/traits';
 import { RatesPanel } from './ui/rates';
 import { Factory, TRAY_CAP, FARM_TRAY, bedsOf, heldIn, hold, machineData, pressRecipe, PRESS_MAIN, PRESS_SECOND, recipeText, setPressRecipe, spareCopper, type PressMakes, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
@@ -629,6 +631,7 @@ async function boot(): Promise<void> {
   const linneaSay = new LinneaSpeech();
   // Research Exchange (Supply Buoy EX-1): dispatch surplus creatures for Survey Credits.
   const supplyBuoy = new SupplyBuoy();
+  const driftBottle = new DriftBottle();
   // Beyond Earth: the Petrel's launch platform at the surface.
   const petrelView = new PetrelView();
   petrelView.refresh(save);
@@ -897,6 +900,7 @@ async function boot(): Promise<void> {
       stellyFront,
       linnea.view,
       supplyBuoy.view,
+    driftBottle.view,
       petrelView.view,
       escort.view,
       lurkers.view,
@@ -916,7 +920,7 @@ async function boot(): Promise<void> {
     emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), trenchGlow.view, sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, stelly.emissive, surfaceFx.view);
     if (livingBases) emissiveCam.addChild(poolFx.view);
     if (wake) emissiveCam.addChildAt(wake.view, 0);
-    glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, linnea.glow, supplyBuoy.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), trenchGlow.glow, sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
+    glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, linnea.glow, supplyBuoy.glow, driftBottle.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), trenchGlow.glow, sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
     stelly.attachLayers(scenery.midCreatures, stellyFront);
   }
   populate();
@@ -2895,11 +2899,7 @@ async function boot(): Promise<void> {
     getPixelSize: () => [app.canvas.width, app.canvas.height],
     getRendererName: () => (renderer.type === 1 ? 'WebGL' : 'WebGPU'),
     getSavedAt: () => save.savedAt,
-    resetProgress: () => {
-      clearSave();
-      resetting = true;
-      location.reload();
-    },
+    resetProgress: () => startOver(),
     buildId: __BUILD_ID__,
     onGear: () => menus.openPause(),
     getFx: () => fx,
@@ -2968,16 +2968,21 @@ async function boot(): Promise<void> {
   const intro = new IntroCutscene();
   let introHoldingWorld = false;
   let triggerIntro: (isNewGame: boolean) => void = () => {};
+  let bottleLink: (text: string) => string = () => '';
+  /** New game: bottles still floating go along, by way of the address the page reloads into. */
+  const startOver = () => {
+    if (save.bottles?.waiting.length) history.replaceState(history.state, '', location.pathname + location.search + bottleHash(save.bottles.waiting));
+    clearSave();
+    resetting = true;
+    location.reload();
+  };
   const menus = new Menus({
     getSave: () => save,
     hadSave: loaded.loaded,
     unreadable: !!loaded.unreadable,
     persist: () => persist(),
-    resetProgress: () => {
-      clearSave();
-      resetting = true;
-      location.reload();
-    },
+    resetProgress: () => startOver(),
+    bottleLink: (text) => bottleLink(text),
     openSettings: (closed) => {
       ui.open(closed);
       soundUI.refresh();
@@ -3048,6 +3053,34 @@ async function boot(): Promise<void> {
       },
     });
   };
+  // A friend's link ("#egg=..."): its bottle floats in, and the address is tidied so a reload doesn't ask again.
+  let bottleNews = '';
+  const takeBottles = (text: string): string => {
+    let said = '';
+    for (const code of bottleCodes(text)) said = arrivalText(bottleArrives(save, code));
+    if (said) persist();
+    return said;
+  };
+  const readBottleLink = () => {
+    const said = takeBottles(location.hash);
+    if (!said) return;
+    history.replaceState(history.state, '', location.pathname + location.search);
+    bottleNews = said;
+  };
+  bottleLink = (text) => takeBottles(text) || 'That is not a bottle link. Copy the whole link from your friend’s message.';
+  readBottleLink();
+  window.addEventListener('hashchange', readBottleLink);
+  function uncork(): void {
+    const egg = openBottle(save);
+    if (!egg) return;
+    const t = traitsOf(egg);
+    grant(major('egg', 'From a friend', `${COLOURS[egg.species][t.colour]} ${SPECIES[egg.species].name.toLowerCase()} egg`, egg.tank >= 0 ? 'It is safe in your tank, and will hatch there.' : 'Kestrel keeps it safe. It goes in your first tank.', 'kestrel'));
+    if (egg.tank >= 0) {
+      tankLife.sync(save, layout);
+      baseHooks?.syncTanks();
+    }
+    persist();
+  }
   const siteLastSeen: Partial<Record<CreatureSite, number>> = {};
   function investigateCreatureSite(species: CreatureSite): string {
     const seen = `site:${species}:seen`;
@@ -4858,6 +4891,11 @@ async function boot(): Promise<void> {
     linnea.setSpot(linneaPlan(save).spot);
     linnea.update(dt, time, aboard ? sub.x : diver.x, aboard ? sub.y : diver.y, true);
     supplyBuoy.update(time);
+    driftBottle.update(time, !!save.bottles?.waiting.length);
+    if (bottleNews && !introHoldingWorld && !hud.reading) {
+      hud.toast(bottleNews, 'big');
+      bottleNews = '';
+    }
     petrelView.refresh(save);
     petrelView.update(time, save);
     for (const ev of wildlife.update(dt, time, reachPt.x, reachPt.y, Math.hypot(diver.vx, diver.vy), aboard ? sub.thrust > 0 : diver.boosting, save, collectHeld && wildOk, camX - 200, camX + lastViewW + 200, motion)) {
@@ -5605,6 +5643,8 @@ async function boot(): Promise<void> {
       } else if (tankHere && trayN) {
         const id = tankHere.id;
         baseAct = { label: `Take ${trayN} from tank ${tankNumber(layout, id)}'s tray`, run: () => takeTray(id) };
+      } else if (!aboard && save.bottles?.waiting.length && Math.hypot(driftBottle.x - diver.x, driftBottle.y - diver.y) < 130) {
+        baseAct = { label: 'Open the bottle', run: uncork };
       } else if (linnea.present && Math.hypot(linnea.x - (aboard ? sub.x : diver.x), linnea.y - (aboard ? sub.y : diver.y)) < LINNEA_TALK_RANGE + (aboard ? 60 : 0)) {
         // Phase 18: Linnea only speaks when Kestrel comes up to her and asks.
         // Phase 21: carrying a creature she asked for, the offer says so.

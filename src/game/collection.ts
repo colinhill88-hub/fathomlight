@@ -67,6 +67,13 @@ export function formTier(f: FormId): 'uncommon' | 'rare' | 'legendary' {
   return f === 'heirloom' || f === 'choir' ? 'legendary' : f === 'shape2' ? 'rare' : 'uncommon';
 }
 
+const sourceOf = (c: CreatureData): BookEntry['src'] => (c.friend ? 'friend' : (traitsOf(c).gen ?? 1) >= 2 ? 'bred' : 'wild');
+
+/** "First bred (generation 3)": how a page of the book was filled. */
+export function sourceText(e: BookEntry): string {
+  return e.src === 'bred' ? `First bred (generation ${e.gen})` : e.src === 'friend' ? 'First hatched from a friend’s bottle' : 'First kept from the wild';
+}
+
 /** Record the forms a raised creature shows. Returns the forms that are new to the book. */
 export function recordForms(save: SaveData, c: CreatureData): FormId[] {
   const f = (save.bookForms ??= {});
@@ -75,7 +82,7 @@ export function recordForms(save: SaveData, c: CreatureData): FormId[] {
   for (const id of formsOf(t)) {
     const k = `${c.species}:${id}`;
     if (f[k]) continue;
-    f[k] = { src: (t.gen ?? 1) >= 2 ? 'bred' : 'wild', gen: t.gen ?? 1, t: Math.round(save.playSeconds) };
+    f[k] = { src: sourceOf(c), gen: t.gen ?? 1, t: Math.round(save.playSeconds) };
     fresh.push(id);
   }
   return fresh;
@@ -149,7 +156,7 @@ export function record(save: SaveData, c: CreatureData): KindNews {
   const n = kindNews(save, c);
   const t = traitsOf(c);
   const k = kindKey(c.species, t.colour, t.pattern);
-  if (!b[k]) b[k] = { src: (t.gen ?? 1) >= 2 ? 'bred' : 'wild', gen: t.gen ?? 1, t: Math.round(save.playSeconds), ...(t.radiant ? { radiant: true } : {}) };
+  if (!b[k]) b[k] = { src: sourceOf(c), gen: t.gen ?? 1, t: Math.round(save.playSeconds), ...(t.radiant ? { radiant: true } : {}) };
   else if (t.radiant) b[k].radiant = true;
   recordForms(save, c);
   return n;

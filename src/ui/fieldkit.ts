@@ -14,7 +14,7 @@ import { emblemSvg, type RewardIcon } from './reward';
 import type { JarLook, KitLook } from '../actors/diver';
 import type { KitPart } from '../actors/walker';
 import { KitPortrait } from './kitPortrait';
-import { book, DECOR, DECOR_ORDER, FORM_ROW, formName, formsOf, formsPage, formTier, kindKey, kindName, pageOf, requestText, rewardText, type FormId } from '../game/collection';
+import { book, DECOR, DECOR_ORDER, FORM_ROW, formName, formsOf, formsPage, formTier, kindKey, kindName, pageOf, requestText, rewardText, sourceText, type FormId } from '../game/collection';
 import { allKept, creatureName } from '../game/creatures';
 import { COLOURS, PATTERNS, RARE_COLOUR, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
 import type { CreatureData, SpeciesId } from '../game/state';
@@ -470,7 +470,7 @@ export class FieldKit {
         ? snapImg(sp, { colour, pattern, radiant: !!e.radiant }, '', 'grown')
         : snapImg(sp, { colour: 0, pattern: 0 }, 'shadow', 'grown');
       detail = e
-        ? `<div class="bk-detail"><div class="bk-detail-pic${e.radiant ? ' radiant' : ''}">${pic}</div><div class="bk-detail-body"><b>${esc(kindName(sp, colour, pattern))}</b><span>${e.src === 'bred' ? `First bred (generation ${e.gen})` : 'First kept from the wild'}${e.radiant ? ' · a radiant one has hatched' : ''}</span><div class="bk-mine">${
+        ? `<div class="bk-detail"><div class="bk-detail-pic${e.radiant ? ' radiant' : ''}">${pic}</div><div class="bk-detail-body"><b>${esc(kindName(sp, colour, pattern))}</b><span>${sourceText(e)}${e.radiant ? ' · a radiant one has hatched' : ''}</span><div class="bk-mine">${
             mine.length ? mine.map((c) => `<button type="button" data-act="bk-card" data-id="${c.id}">${esc(creatureName(c))}${c.traits?.radiant ? ' ✦' : ''} →</button>`).join('') : '<small>None kept right now.</small>'
           }</div></div></div>`
         : `<div class="bk-detail"><div class="bk-detail-pic">${pic}</div><div class="bk-detail-body"><b>??? · ${COLOURS[sp][colour].toLowerCase()}, ${PATTERNS[sp][pattern]}</b><span>${
@@ -505,7 +505,7 @@ export class FieldKit {
       const fpic = e
         ? snapImg(sp, formLook(f), '', 'grown')
         : snapImg(sp, formLook(f === 'choir' ? 'tiny' : f), 'shadow', 'grown');
-      detail = `<div class="bk-detail"><div class="bk-detail-pic">${fpic}</div><div class="bk-detail-body"><b>${f === 'choir' && !contact && !e ? '???' : esc(formName(sp, f))} <em class="rtag ${formTier(f) === 'uncommon' ? 'unc' : formTier(f) === 'rare' ? 'rare' : f}">${formTier(f)}</em></b><span>${e ? `${e.src === 'bred' ? `First bred (generation ${e.gen})` : 'First kept from the wild'}. ` : ''}${how[f]} Great care makes it up to twice as likely.</span>${
+      detail = `<div class="bk-detail"><div class="bk-detail-pic">${fpic}</div><div class="bk-detail-body"><b>${f === 'choir' && !contact && !e ? '???' : esc(formName(sp, f))} <em class="rtag ${formTier(f) === 'uncommon' ? 'unc' : formTier(f) === 'rare' ? 'rare' : f}">${formTier(f)}</em></b><span>${e ? `${sourceText(e)}. ` : ''}${how[f]} Great care makes it up to twice as likely.</span>${
         e ? `<div class="bk-mine">${mine.length ? mine.map((c) => `<button type="button" data-act="bk-card" data-id="${c.id}">${esc(creatureName(c))} →</button>`).join('') : '<small>None kept right now.</small>'}</div>` : ''
       }</div></div>`;
     }

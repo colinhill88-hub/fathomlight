@@ -1,5 +1,6 @@
 import { cleanTraits, type Traits } from './traits';
 import { cleanHelpers, type Helper } from './helpers';
+import { cleanBottles, type BottleData } from './bottle';
 /**
  * Everything about the player's progress that needs to survive closing the
  * app, plus automatic saving to the device (localStorage).
@@ -215,6 +216,8 @@ export interface CreatureData {
   name?: string;
   /** Phase 20: its parents' names, set when the egg is laid. */
   parents?: [string, string];
+  /** It came in a friend's bottle (src/game/bottle.ts). */
+  friend?: boolean;
   /** Phase 21: 0..1, how well it knows Kestrel (permanent trust from hand-feeding and play). */
   bond?: number;
   /** Phase 21: play time of its last hand feed (a treat can be given about once a minute). */
@@ -328,7 +331,7 @@ export interface OrdersData {
 /** Phase 20: one kind (species, colour, pattern) in the collection book. */
 export interface BookEntry {
   /** Where the first one came from. */
-  src: 'wild' | 'bred';
+  src: 'wild' | 'bred' | 'friend';
   /** Its generation (1 = wild-born). */
   gen: number;
   /** A radiant one of this kind has been raised (the gold frame). */
@@ -643,6 +646,8 @@ export interface SaveData {
   bookClaimed?: string[];
   decor?: Partial<Record<DecorId, number>>;
   gifts?: CreatureData[];
+  /** Eggs in bottles, sent to friends and floated in from them (src/game/bottle.ts). */
+  bottles?: BottleData;
   reserve?: CreatureData[];
   requests?: { active: CreatureRequest[]; done: number; nextId: number };
   restocked?: Partial<Record<SpeciesId, Traits[]>>;
@@ -908,6 +913,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       fine: d.fine ? cleanMaterials(d.fine) : undefined,
       defeatedFoes: Array.isArray(d.defeatedFoes) ? d.defeatedFoes : [],
       helpers: cleanHelpers(d.helpers),
+      bottles: cleanBottles(d.bottles),
       glowfinMisses: Number.isInteger(d.glowfinMisses) ? Math.max(0, Math.min(2, d.glowfinMisses!)) : 0,
       choirDry: typeof d.choirDry === 'number' && Number.isFinite(d.choirDry) && d.choirDry >= 0 ? Math.floor(d.choirDry) : undefined,
       kcFlumeOpen: d.kcFlumeOpen === true ? true : undefined,
