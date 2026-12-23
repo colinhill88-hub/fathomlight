@@ -1,6 +1,7 @@
 import { cleanTraits, type Traits } from './traits';
 import { cleanHelpers, type Helper } from './helpers';
 import { cleanBottles, type BottleData } from './bottle';
+import { fitSea, type SeaData } from './sea';
 /**
  * Everything about the player's progress that needs to survive closing the
  * app, plus automatic saving to the device (localStorage).
@@ -651,6 +652,8 @@ export interface SaveData {
   reserve?: CreatureData[];
   requests?: { active: CreatureRequest[]; done: number; nextId: number };
   restocked?: Partial<Record<SpeciesId, Traits[]>>;
+  /** P33: the sea recovering as raised creatures go home (rules in src/game/sea.ts). Missing: none have. */
+  sea?: SeaData;
   /**
    * Phase 22: the rare forms page of the book (tiny, giant, each shape, heirloom, Choir-touched),
    * keyed "species:form" (src/game/collection.ts). Optional; filled from the creatures kept.
@@ -889,6 +892,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       reserve: Array.isArray(d.reserve) ? d.reserve : undefined,
       requests: d.requests && Array.isArray(d.requests.active) ? { active: d.requests.active, done: Number(d.requests.done) || 0, nextId: Number(d.requests.nextId) || 1 } : undefined,
       restocked: d.restocked && typeof d.restocked === 'object' ? d.restocked : undefined,
+      sea: fitSea(d.sea),
       bookForms: d.bookForms && typeof d.bookForms === 'object' ? d.bookForms : undefined,
       autoSettle: typeof d.autoSettle === 'boolean' ? d.autoSettle : undefined,
       tankKits: typeof d.tankKits === 'number' ? d.tankKits : undefined,

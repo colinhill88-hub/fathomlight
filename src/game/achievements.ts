@@ -4,6 +4,7 @@ import { allKept, KNOWS_KESTREL, SPECIES_ORDER, tankHarmony } from './creatures'
 import { GEAR_ORDER, KIT_GEAR } from './gear';
 import { bredWords } from './signals';
 import type { SaveData } from './state';
+import { SEA_STEPS, seaSteps, shownStep, STEPS, STRETCHES } from './sea';
 import { traitsOf } from './traits';
 
 /**
@@ -32,9 +33,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'light', name: 'Into the dark', line: 'Build the dive light.', test: (s) => s.gear.includes('light') },
   { id: 'keeper', name: 'Keeper', line: 'Keep a creature in a tank.', test: (s) => s.creatures.some((c) => c.tank >= 0) },
   { id: 'first-brood', name: 'First brood', line: 'Raise a creature bred at the base.', test: (s) => allKept(s).some((c) => (c.traits?.gen ?? 1) >= 2) },
+  { id: 'going-home', name: 'Going home', line: 'Release a grown creature and see what it changes.', test: (s) => STRETCHES.some((x) => shownStep(s, x.id) >= 1) },
   { id: 'forest', name: 'Under the canopy', line: 'Reach the kelp forest.', test: (s) => s.scans.includes('forest') },
   { id: 'wreck', name: 'Wreck diver', line: 'Find the Corvina.', test: (s) => s.scans.includes('corvina') || !!s.corvina?.hatch },
   { id: 'hull-keeper', name: 'Rust and rivets', line: 'Beat the Hull Keeper.', test: (s) => s.gear.includes('rivet2') || s.finds.includes('keepercore') || s.blueprints.includes('rivet2') },
+  { id: 'sea-whole', name: 'The sea remembers', line: 'Bring one stretch of sea all the way back.', test: (s) => STRETCHES.some((x) => shownStep(s, x.id) >= STEPS) },
   { id: 'trench', name: 'The deep', line: 'Reach the trench.', test: (s) => s.tips.includes('trench') },
   { id: 'fragments', name: 'The language of light', line: 'Decode all four signal fragments.', test: (s) => s.signals.decoded.length >= 4 },
   { id: 'contact', name: 'First contact', line: 'Meet the Choir.', test: (s) => !!s.sanctum.contact },
@@ -50,6 +53,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'heirloom', name: 'Heirloom', line: 'Raise an heirloom creature.', after: true, test: (s) => kept(s).some((c) => !!traitsOf(c).heirloom) },
   { id: 'choir-touched', name: 'Choir-touched', line: 'Raise a Choir-touched creature.', after: true, test: (s) => kept(s).some((c) => !!traitsOf(c).choir) },
   { id: 'old-friends', name: 'Old friends', line: 'Have ten creatures that know Kestrel.', after: true, test: (s) => kept(s).filter((c) => (c.bond ?? 0) >= KNOWS_KESTREL).length >= 10 },
+  { id: 'whole-sea', name: 'Every water', line: 'Bring the whole sea back.', after: true, test: (s) => seaSteps(s) >= SEA_STEPS },
   { id: 'kit', name: 'Fully kitted', line: 'Own every piece of gear.', after: true, test: (s) => GEAR_ORDER.filter((g) => !KIT_GEAR.includes(g)).every((g) => s.gear.includes(g)) },
 ];
 

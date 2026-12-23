@@ -557,6 +557,8 @@ export class School {
   /** Middle of the school, for the scanner. */
   cx: number;
   cy: number;
+  /** P33: 0..1, how many of the school are about (the sea recovering, src/game/sea.ts). */
+  abundance = 1;
   private tx = 0;
   private ty = 0;
   private retarget = 0;
@@ -690,7 +692,8 @@ export class School {
 
     const visX = this.cx > viewX0 - 340 && this.cx < viewX1 + 340;
     const visY = viewY0 === undefined || viewY1 === undefined || (this.cy > viewY0 - 340 && this.cy < viewY1 + 340);
-    const visible = visX && visY;
+    const visible = visX && visY && this.abundance > 0;
+    const about = Math.ceil(this.fish.length * this.abundance);
     this.view.visible = visible;
     if (this.glow) this.glow.visible = visible;
     if (this.species === 'fangfish' && visible) fangfishPool.tick(dt, time);
@@ -761,6 +764,8 @@ export class School {
       sumX += f.x;
       sumY += f.y;
       if (!visible) continue;
+      f.g.visible = (f.slot ?? 0) < about;
+      if (!f.g.visible) continue;
       if (f.vx > 6) f.face = 1;
       else if (f.vx < -6) f.face = -1;
       else if (Math.abs(f.vx) < 2) f.face = heading;

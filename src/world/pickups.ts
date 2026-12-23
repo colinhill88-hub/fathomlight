@@ -3,6 +3,7 @@ import { mulberry32, WORLD_SEED } from '../rng';
 import { isSolid, CREVICE_X, caveBottom, groundY, WALL_NOOK, WORLD_H, SEAM, seam } from './terrain';
 import { WhorlArt } from './whorl';
 import { MATERIALS, MaterialId, ReefMaterial, regrowSeconds, SaveData, DroppedBag } from '../game/state';
+import { regrowAt } from '../game/sea';
 import { splitDropped } from '../game/bag';
 import type { PointLight } from './scenery';
 import { getPropArt, type PickupArtKey } from '../art/propArt';
@@ -577,7 +578,7 @@ export class Pickups {
       const isTank = spot.kind === 'tank' || isWhorl || !!kit;
       const found = (id: string) => (kit ? kitFound(save, kit) : isWhorl ? save.whorls.includes(id) : save.tanks.includes(id));
       const taken = isTank ? found(spot.id) : spot.id in save.taken;
-      if (!isTank && taken && now - save.taken[spot.id] > regrowSeconds(spot.kind)) delete save.taken[spot.id];
+      if (!isTank && taken && now - save.taken[spot.id] > regrowSeconds(spot.kind) * regrowAt(save, spot.x)) delete save.taken[spot.id];
       // The drill seam's grotto stays sealed (and its finds hidden) until KS-1 bores it open.
       const sealed = (spot.id.startsWith('seam-') || spot.id === 'whorl-seam') && !seam.open;
       const gone = sealed || (isTank ? found(spot.id) : spot.id in save.taken);

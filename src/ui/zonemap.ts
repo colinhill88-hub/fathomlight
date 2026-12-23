@@ -1,5 +1,6 @@
 import type { SaveData } from '../game/state';
 import { FRAGMENTS } from '../game/signals';
+import { FADE, fadeAt, shownStep } from '../game/sea';
 import { SCAN_ENTRIES } from '../game/scanner';
 import { jobRunning, RESEARCH } from '../game/gear';
 import { TR_PROBE, BUOY_X, CORVINA, FULMAR, groundY, inSanctum, isSolid, SANCTUM, SLED_X, SITE_MOUTH, TR_BUOY, TRENCH_Y, WORLD_H, WORLD_SPAN, WORLD_W, WORLD_X0, CLEFT } from '../world/terrain';
@@ -31,6 +32,12 @@ export function markSeen(save: SaveData, x: number, reach = 2): boolean {
   }
   if (changed) save.mapSeen = arr.join('');
   return changed;
+}
+
+/** Has Kestrel been anywhere between x0 and x1? */
+export function beenTo(save: SaveData, x0: number, x1: number): boolean {
+  for (let x = x0; x < Math.min(x1, WORLD_W); x += MAP_COL) if (save.mapSeen[Math.floor((x - WORLD_X0) / MAP_COL)] === '1') return true;
+  return false;
 }
 
 const ZONES = [
@@ -166,6 +173,13 @@ export class ZoneMap {
     grad.addColorStop(1, '#050d14');
     g.fillStyle = grad;
     g.fillRect(0, 0, cssW, cssH);
+    // P33: faded water is grey until its animals come home.
+    for (let i = 0; i < cssW; i += 2) {
+      const grey = fadeAt(WORLD_X0 + (i / cssW) * WORLD_SPAN, (id) => FADE[shownStep(save, id)]);
+      if (grey <= 0) continue;
+      g.fillStyle = `rgba(112, 116, 114, ${(0.62 * grey).toFixed(3)})`;
+      g.fillRect(i, 0, 2, cssH);
+    }
     // Rock: sampled cell by cell (caves, the cleft and the sanctum show as hollows once found).
     const cols = Math.round(cssW / 3);
     const rows = Math.round(cssH / 3);

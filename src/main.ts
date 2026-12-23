@@ -9,6 +9,8 @@ import { isKey, keyName, keysFor, padFor, padName, type Action } from './control
 import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
+import { along, FADE, fadeAt, goHome, homeLine, inOpenWater, swimIn, SHOAL, shownStep, stepLine, stepOf, STEPS, STRETCHES, cap as capital, type StretchId } from './game/sea';
+import { Regrowth } from './world/regrowth';
 import { LodeArt, LODES, LODE_REGROW, LODE_SECONDS, lodeAt, lodeFirst, lodeWait, lodeY, type Lode } from './world/lodes';
 import { ControlHelper, type HelperMode, type HelperPref } from './ui/controlHelper';
 import { perf, PerfOverlay } from './dev/perf';
@@ -319,7 +321,7 @@ import { nextStepCue } from './game/nextstep';
 import { storyCue } from './game/storygoal';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { greenhouse } from './ui/greenhouse';
-import { clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, PLANTS, SPECIES, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
+import { KNOWS_KESTREL, clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, PLANTS, SPECIES, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
 import { airFactor, currentFactor, EEL_REACH, eelShock, firstRide, glowfinMarking, GLOWFIN_REACH, knockFactor, patchHull, perk, RIDER_PERK, riders, speedFactor } from './game/riders';
 import { creatureMilestone, creatureSiteHint, type CreatureSite } from './game/discovery';
 import { HatchPanel } from './ui/hatch';
@@ -669,6 +671,17 @@ async function boot(): Promise<void> {
       // Her two orders, once per new pair (not on top of the very first hello).
       const orders = hello ? null : linneaOrderLine(save);
       if (orders) lines = [...lines, orders];
+      // P33: the faded water, once there is someone grown to send home; then each stretch that is whole.
+      if (!hello) {
+        const whole = STRETCHES.find((s) => shownStep(save, s.id) >= STEPS && !save.tips.includes(`sea-whole-${s.id}`));
+        if (whole) {
+          save.tips.push(`sea-whole-${whole.id}`);
+          lines = [`I swam through ${whole.name} today. It's loud again! Everybody's talking at once.`, ...lines];
+        } else if (!save.sea && !save.tips.includes('sea-told') && save.creatures.some((c) => c.stage === 'grown')) {
+          save.tips.push('sea-told');
+          lines = [...lines, 'The water\'s so grey past the reef. The animals went away, and the colour went after them.', 'You have grown ones at home now. If you let one go... do you think it would come back?'];
+        }
+      }
       line = linneaSay.start(lines);
       persist();
     }
@@ -734,6 +747,23 @@ async function boot(): Promise<void> {
     // Trench floor west of the Fulmar (strictly outside Fulmar hull and Sanctum)
     new School(ffCount(13, 8), { x0: 30820, x1: 31200, y0: 7060, y1: 7270 }, false, mulberry32(8406), 1.02, 'fangfish', { radius: 310, intensity: 1.20, haze: 0.01 }),
   ];
+  // P33: the shoals that thin out in faded water, and the ones that only come once a stretch is recovering.
+  const seaSchools: Record<StretchId, School[]> = {
+    drop: basinSchools.slice(-6, -5),
+    meadow: [schools[1]],
+    forest: [schools[2], ...basinSchools.slice(-5, -3)],
+    shelf: basinSchools.slice(-3, -2),
+    vents: basinSchools.slice(-2),
+  };
+  const comebacks: Record<StretchId, School[]> = {
+    drop: [new School(14, { x0: 5200, x1: 6700, y0: 260, y1: 560 }, false, mulberry32(8501), 0.92, 'anthias')],
+    meadow: [new School(14, { x0: 6900, x1: 8300, y0: 330, y1: 480 }, false, mulberry32(8502), 0.9, 'anthias')],
+    forest: [new School(16, { x0: 10900, x1: 13900, y0: 480, y1: 1000 }, false, mulberry32(8503), 1.0, 'perch')],
+    shelf: [new School(16, { x0: 20600, x1: 24800, y0: 760, y1: 1180 }, false, mulberry32(8504), 1.0, 'perch')],
+    vents: [new School(14, { x0: 29300, x1: 30300, y0: 3700, y1: 4000 }, false, mulberry32(8505), 0.95, 'lanternfish')],
+  };
+  const comebackList = Object.values(comebacks).flat();
+  const regrowth = new Regrowth(preset.detail);
   boom.open = save.boomOpen;
   const scanner = new Scanner([
     { id: 'silverbar', points: () => schools.map((s) => ({ x: s.cx, y: s.cy })) },
@@ -870,6 +900,8 @@ async function boot(): Promise<void> {
   const linesView = new LinesView();
   linesView.sync(save, layout);
   const readings = exteriorReadings(save, layout, factory);
+  /** P33: friends met in the wild this session, so each is only announced once. */
+  const metFriends = new Set<string>();
   /** Seconds left on the quick ID (name tags over things already scanned). */
   let idTimer = 0;
   const lampLight: Light = {
@@ -890,6 +922,7 @@ async function boot(): Promise<void> {
     glowCam.removeChildren();
     litCam.addChild(
       scenery.view,
+      regrowth.view,
       baseView.view,
       ...(oceanSupports ? [oceanSupports] : []),
       ...(oceanFoundations ? [oceanFoundations] : []),
@@ -908,6 +941,7 @@ async function boot(): Promise<void> {
       hunters.view,
       ...schools.map((s) => s.view),
       ...basinSchools.map((s) => s.view),
+      ...comebackList.map((s) => s.view),
       ...fish.map((f) => f.view),
       sub.view,
       subBubbles.view,
@@ -1131,16 +1165,47 @@ async function boot(): Promise<void> {
   settleOldMates(save);
   initFirstRescue(save);
   wildlife.applyRestock(save);
+  wildlife.settle(save);
   /** Phase 21: a bred creature let go restocks the reef with its looks. */
   function noteRestock(species: SpeciesId, t: CreatureData['traits']): void {
     if (!restock(save, species, t)) return;
     wildlife.applyRestock(save);
     hud.toast(`Its ${traitText(species, t!)} look will turn up on the reef from now on.`, 'big');
   }
-  /** A creature let go from the tank or the reserve. */
-  function setFree(c: CreatureData): void {
+  /** A creature let go for good (the tank, the reserve or the jar). Returns what to tell the player. */
+  function setFree(c: CreatureData): string {
+    const name = creatureName(c);
     wildlife.release(c.species, c.stage, save);
     noteRestock(c.species, c.traits);
+    const home = goHome(save, c, name, traitsOf(c), (c.bond ?? 0) >= KNOWS_KESTREL);
+    if (!home) return `Released. ${name} heads home to ${SPECIES[c.species].home}. Only grown creatures bring the water back.`;
+    wildlife.settle(save);
+    return `${name} swims home to ${home.stretch.name}. ${homeLine(home)}`;
+  }
+  /** P33: how far each stretch has come back, as drawn (0..3). It moves while Kestrel watches. */
+  const seaLook = Object.fromEntries(STRETCHES.map((s) => [s.id, shownStep(save, s.id)])) as Record<StretchId, number>;
+  const seaFade = (id: StretchId) => along(FADE, seaLook[id]);
+  function updateSea(dt: number): void {
+    const x = save.sub?.aboard ? sub.x : diver.x;
+    if (!interior.active && !build.active) {
+      const news = swimIn(save, x);
+      if (news) {
+        const { stretch, to } = news;
+        const names = (save.sea?.friends ?? []).filter((f) => f.at === stretch.id).slice(-2).map((f) => f.name);
+        const line = `${stepLine(to)}${names.length ? ` ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} here somewhere.` : ''}`;
+        grant((to >= STEPS ? major : notable)('creature', to >= STEPS ? 'The sea remembers' : 'The water is changing', capital(stretch.name), line, 'life'));
+        persist();
+      } else if (!save.tips.includes('sea-grey') && inOpenWater(x) && stepOf(save, inOpenWater(x)!.id) === 0) {
+        save.tips.push('sea-grey');
+        hud.toast('The water turns grey past the reef. Hardly anything swims here now.');
+      }
+    }
+    for (const s of STRETCHES) {
+      const want = shownStep(save, s.id);
+      seaLook[s.id] = want > seaLook[s.id] ? Math.min(want, seaLook[s.id] + dt / 4) : want;
+      for (const sc of seaSchools[s.id]) sc.abundance = along(SHOAL, seaLook[s.id]);
+      for (const sc of comebacks[s.id]) sc.abundance = Math.max(0, Math.min(1, seaLook[s.id] - 1));
+    }
   }
   /** Phase 20: a hatching, scaled by rarity. Call before the creature is in the book.
    *  Colin (Nov 23, 2026): meaningful notifications only — full popups for new book entries,
@@ -2266,9 +2331,8 @@ async function boot(): Promise<void> {
     // A wild catch goes back to its spot in the world; the jar logic (and the wild limit) is in creatures.ts.
     if (!j.keep) wildlife.release(j.species, j.stage, save);
     releaseJar(save);
-    if (j.keep) noteRestock(j.species, j.keep.traits);
     sound.release();
-    hud.toast(`Released ${what}. ${j.stage === 'egg' ? 'The clutch drifts down to settle' : 'It swims off'} towards ${sp.home}.`);
+    hud.toast(j.keep && j.stage !== 'egg' ? setFree(j.keep) : `Released ${what}. ${j.stage === 'egg' ? 'The clutch drifts down to settle' : 'It swims off'} towards ${sp.home}.`);
     hud.setJar(jarText());
     persist();
   }
@@ -3806,6 +3870,8 @@ async function boot(): Promise<void> {
       cssH,
       zone: interior.active || onEuropa ? null : zoneNow,
       europaGrade,
+      fade: interior.active || onEuropa ? 0 : fadeAt(camCX, seaFade),
+      alive: interior.active || onEuropa ? 0 : fadeAt(camCX, (id) => seaLook[id] / STEPS),
       // An 8-bit picture can't hold light brighter than white, so there is nothing for the shoulder to roll off
       // (it would only dim the highlights), and bloom has to start lower to catch anything at all.
       tone: fx.tone && post.halfFloat ? preset.toneMap : 0,
@@ -4899,6 +4965,15 @@ async function boot(): Promise<void> {
     petrelView.refresh(save);
     petrelView.update(time, save);
     for (const ev of wildlife.update(dt, time, reachPt.x, reachPt.y, Math.hypot(diver.vx, diver.vy), aboard ? sub.thrust > 0 : diver.boosting, save, collectHeld && wildOk, camX - 200, camX + lastViewW + 200, motion)) {
+      if (ev.type === 'met') {
+        if (ev.friend.knows) for (const n of humPhrase(ev.friend.species, ev.friend.traits.pattern)) sound.hum(n, 1.3, 0, n.step * HUM_STEP);
+        const key = `met-${ev.friend.id}`;
+        if (!metFriends.has(key)) {
+          metFriends.add(key);
+          hud.toast(ev.friend.knows ? `${ev.friend.name} remembers you.` : `${ev.friend.name} lives here now.`);
+        }
+        continue;
+      }
       const caughtJar = { species: ev.species, stage: ev.stage, traits: wildlife.traitsOf(ev.id) };
       sound.holdDone('creature');
       putInJar(save, caughtJar);
@@ -5920,6 +5995,12 @@ async function boot(): Promise<void> {
     }
     for (const sc of schools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     for (const sc of basinSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
+    if (!onEuropa) {
+      updateSea(dt);
+      for (const sc of comebackList) if (sc.abundance > 0) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
+      regrowth.update(time, camX, camX + viewW, (id) => seaLook[id]);
+    }
+    regrowth.view.visible = !onEuropa;
     if (!onEuropa && !interior.active) {
       for (const sc of fangfishSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion, camY, camY + viewH);
       trenchGlow.update(dt, time, diver.x, diver.y, camX, camX + viewW, camY, camY + viewH);

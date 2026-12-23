@@ -1,0 +1,218 @@
+import type { SaveData, SpeciesId } from './state';
+import type { Traits } from './traits';
+
+/**
+ * P33, the sea recovering (Colin, Dec 23, 2026: "I really like creatures bringing the sea back to life").
+ *
+ * East of the home reef the water has faded: the animals left, and the colour went with them.
+ * A grown creature let go from the base swims home to the stretch its kind comes from, and each
+ * stretch comes back in three visible steps. Eggs and young ones don't count: raise them first.
+ * Once a stretch is whole, more of its kind swim on to the wreck shelf, which has no kind of its own.
+ *
+ * Only rules live here (no drawing), so scripts/test-sea.mjs can check them.
+ */
+
+export type StretchId = 'drop' | 'meadow' | 'forest' | 'shelf' | 'vents';
+
+export interface Stretch {
+  id: StretchId;
+  name: string;
+  x0: number;
+  x1: number;
+  /** Its open water, where a change can be seen (not the dark tunnel or the caves). */
+  see: [number, number];
+  /** The kinds whose home this is. */
+  who: SpeciesId[];
+  /** Friends needed for steps 1, 2 and 3. The first one always shows. */
+  at: [number, number, number];
+}
+
+export const STRETCHES: Stretch[] = [
+  { id: 'drop', name: 'the drop-off', x0: 5000, x1: 6800, see: [5120, 6680], who: ['glowfin', 'puffcap'], at: [1, 2, 4] },
+  { id: 'meadow', name: 'the seagrass meadow', x0: 6800, x1: 8600, see: [6920, 8400], who: ['ray'], at: [1, 2, 3] },
+  { id: 'forest', name: 'the kelp forest', x0: 8600, x1: 19300, see: [10200, 14600], who: ['crab', 'shrimp'], at: [1, 3, 5] },
+  { id: 'shelf', name: 'the wreck shelf', x0: 19300, x1: 26800, see: [19500, 26600], who: [], at: [1, 3, 5] },
+  { id: 'vents', name: 'the trench', x0: 26800, x1: 40000, see: [27000, 40000], who: ['snail', 'eel', 'horse'], at: [1, 3, 5] },
+];
+
+export const STEPS = 3;
+/** How faded the water is at each step. */
+export const FADE = [1, 0.62, 0.3, 0] as const;
+/** How much of today's shoals are about at each step. */
+export const SHOAL = [0.25, 0.5, 0.75, 1] as const;
+/** Materials grow back sooner in living water. */
+export const REGROW = [1, 0.85, 0.7, 0.5] as const;
+/** Names kept for each stretch, and how many of them are out swimming. */
+export const NAMES_KEPT = 8;
+export const FRIENDS_OUT = 4;
+/** Half the width of the blend between two stretches. */
+const BLEND = 300;
+
+export interface SeaFriend {
+  id: number;
+  name: string;
+  species: SpeciesId;
+  traits: Traits;
+  at: StretchId;
+  /** It trusted Kestrel when it left, so it swims up to him. */
+  knows?: boolean;
+}
+
+export interface SeaData {
+  /** Friends gone home, per stretch. */
+  n: Partial<Record<StretchId, number>>;
+  /** The step Kestrel has seen for himself: the change plays when he swims in. */
+  shown: Partial<Record<StretchId, number>>;
+  friends: SeaFriend[];
+}
+
+export const stretchOf = (id: StretchId): Stretch => STRETCHES.find((s) => s.id === id)!;
+
+/** The stretch at x, or null over the home reef (which never faded). */
+export function stretchAt(x: number): Stretch | null {
+  return STRETCHES.find((s) => x >= s.x0 && x < s.x1) ?? null;
+}
+
+const stepFor = (s: Stretch, n: number): number => s.at.filter((need) => n >= need).length;
+export const friendsAt = (save: SaveData, id: StretchId): number => save.sea?.n[id] ?? 0;
+export const stepOf = (save: SaveData, id: StretchId): number => stepFor(stretchOf(id), friendsAt(save, id));
+export const shownStep = (save: SaveData, id: StretchId): number => Math.min(stepOf(save, id), save.sea?.shown[id] ?? 0);
+/** Every step the sea has taken, out of STEPS for each stretch. */
+export const seaSteps = (save: SaveData): number => STRETCHES.reduce((sum, s) => sum + stepOf(save, s.id), 0);
+export const SEA_STEPS = STRETCHES.length * STEPS;
+
+/** Where a released creature of this kind would go now. */
+export function homeFor(save: SaveData, species: SpeciesId): Stretch {
+  const own = STRETCHES.find((s) => s.who.includes(species))!;
+  return stepOf(save, own.id) < STEPS || stepOf(save, 'shelf') >= STEPS ? own : stretchOf('shelf');
+}
+
+export interface Homecoming {
+  stretch: Stretch;
+  before: number;
+  after: number;
+  /** More friends until the next step (0 when whole). */
+  more: number;
+}
+
+type Leaving = { id: number; species: SpeciesId; stage: 'egg' | 'young' | 'grown'; bond?: number };
+
+/** What letting this creature go would do. Null for eggs and young ones. */
+export function preview(save: SaveData, c: Pick<Leaving, 'species' | 'stage'>): Homecoming | null {
+  if (c.stage !== 'grown') return null;
+  const stretch = homeFor(save, c.species);
+  const n = friendsAt(save, stretch.id) + 1;
+  const next = stretch.at.find((need) => need > n);
+  return { stretch, before: stepFor(stretch, n - 1), after: stepFor(stretch, n), more: next === undefined ? 0 : next - n };
+}
+
+/** A creature goes home. Call once, when it leaves the base for good. */
+export function goHome(save: SaveData, c: Leaving, name: string, traits: Traits, knows: boolean): Homecoming | null {
+  const go = preview(save, c);
+  if (!go) return null;
+  const sea = (save.sea ??= { n: {}, shown: {}, friends: [] });
+  const at = go.stretch.id;
+  sea.n[at] = friendsAt(save, at) + 1;
+  sea.friends.push({ id: c.id, name, species: c.species, traits: { ...traits }, at, ...(knows ? { knows: true } : {}) });
+  const here = sea.friends.filter((f) => f.at === at);
+  // Those that know Kestrel are kept longest, then the newest.
+  if (here.length > NAMES_KEPT) {
+    const drop = here.find((f) => !f.knows) ?? here[0];
+    sea.friends.splice(sea.friends.indexOf(drop), 1);
+  }
+  return go;
+}
+
+/** The friends out swimming in the world: the ones that know Kestrel first, then the newest. */
+export function friendsOut(save: SaveData): SeaFriend[] {
+  return STRETCHES.flatMap((s) =>
+    (save.sea?.friends ?? [])
+      .filter((f) => f.at === s.id)
+      .reverse()
+      .sort((a, b) => Number(!!b.knows) - Number(!!a.knows))
+      .slice(0, FRIENDS_OUT),
+  );
+}
+
+/** The stretch whose open water x is in, if any. */
+export function inOpenWater(x: number): Stretch | null {
+  return STRETCHES.find((s) => x >= s.see[0] && x <= s.see[1]) ?? null;
+}
+
+/** Kestrel has swum into a stretch: the steps it has taken since he last saw it, if any. */
+export function swimIn(save: SaveData, x: number): { stretch: Stretch; from: number; to: number } | null {
+  const stretch = inOpenWater(x);
+  if (!stretch || !save.sea) return null;
+  const from = shownStep(save, stretch.id);
+  const to = stepOf(save, stretch.id);
+  if (to <= from) return null;
+  save.sea.shown[stretch.id] = to;
+  return { stretch, from, to };
+}
+
+/** 0..1, how faded the water looks at x, given each stretch's own fade. Smooth over the borders. */
+export function fadeAt(x: number, fade: (id: StretchId) => number): number {
+  const smooth = (v: number) => {
+    const t = Math.max(0, Math.min(1, v));
+    return t * t * (3 - 2 * t);
+  };
+  let out = 0;
+  for (const s of STRETCHES) {
+    const w = smooth((x - s.x0 + BLEND) / (BLEND * 2)) * (1 - smooth((x - s.x1 + BLEND) / (BLEND * 2)));
+    if (w > 0) out += w * fade(s.id);
+  }
+  return out;
+}
+
+/** A table's value part-way between two steps, for a stretch that is still changing. */
+export function along(table: readonly number[], step: number): number {
+  const i = Math.max(0, Math.min(table.length - 1, Math.floor(step)));
+  const next = table[Math.min(table.length - 1, i + 1)];
+  return table[i] + (next - table[i]) * Math.max(0, Math.min(1, step - i));
+}
+
+/** How much sooner materials at x grow back. */
+export function regrowAt(save: SaveData, x: number): number {
+  const s = stretchAt(x);
+  return s ? REGROW[stepOf(save, s.id)] : 1;
+}
+
+const STEP_LINE = ['', 'The first of it is coming back.', 'More of it comes back every day.', 'It is alive again.'];
+/** What the player is told on swimming into a stretch that has changed. */
+export const stepLine = (step: number): string => STEP_LINE[step] ?? '';
+
+/** One line for the release button and the message after it. */
+export function homeLine(go: Homecoming): string {
+  const { stretch, before, after, more } = go;
+  const name = stretch.name;
+  if (before >= STEPS) return `${cap(name)} is already whole.`;
+  if (after >= STEPS) return `${cap(name)} will be whole again.`;
+  if (after > before) return `${cap(name)} will start to change: go and see.`;
+  return `${more} more and ${name} changes again.`;
+}
+/** Before the second tap: what letting this one go would do. It never comes back to the tanks. */
+export function releaseNote(save: SaveData, c: Pick<Leaving, 'species' | 'stage'>): string {
+  const go = preview(save, c);
+  return go ? `It goes home to ${go.stretch.name} for good. ${homeLine(go)}` : 'It goes home for good. Raise it first and it could help bring the water back.';
+}
+export const cap = (t: string): string => t.replace(/^./, (m) => m.toUpperCase());
+
+/** Read back from a save: anything odd is dropped. */
+export function fitSea(raw: unknown): SeaData | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const d = raw as Partial<SeaData>;
+  const counts = (v: unknown): Partial<Record<StretchId, number>> => {
+    const out: Partial<Record<StretchId, number>> = {};
+    for (const s of STRETCHES) {
+      const n = (v as Record<string, unknown> | undefined)?.[s.id];
+      if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[s.id] = Math.floor(n);
+    }
+    return out;
+  };
+  const kinds = new Set(STRETCHES.flatMap((s) => s.who));
+  const friends = (Array.isArray(d.friends) ? d.friends : []).filter(
+    (f): f is SeaFriend =>
+      !!f && typeof f.id === 'number' && typeof f.name === 'string' && kinds.has(f.species) && !!f.traits && typeof f.traits === 'object' && STRETCHES.some((s) => s.id === f.at),
+  );
+  return { n: counts(d.n), shown: counts(d.shown), friends };
+}

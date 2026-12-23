@@ -4,6 +4,7 @@ import { BREED_SECONDS, fitNote, TANK_FULL, eggPower, complementaryGlowfins, con
 import { CreatureData, SaveData, SpeciesId } from '../game/state';
 import { COLOURS, eggOdds, formText, genText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
 import { book, kindKey } from '../game/collection';
+import { releaseNote } from '../game/sea';
 import { snapImg } from './creatureSnap';
 import { MASH_PER_FIBRE } from '../game/factory';
 
@@ -26,7 +27,7 @@ export interface HatchDeps {
   toast(text: string, kind?: 'item' | 'scan' | 'big' | 'warn'): void;
   persist(): void;
   /** A resting creature was let go: the reef gets it, and its looks. */
-  released(c: CreatureData): void;
+  released(c: CreatureData): string;
   /** Creatures changed (one moved into a tank). */
   changed(): void;
   /** Phase 20: open a creature's card. */
@@ -147,8 +148,7 @@ export class HatchPanel {
     }
     this.armed = null;
     save.reserve = save.reserve!.filter((q) => q.id !== id);
-    this.deps.released(c);
-    this.deps.toast(`Released. ${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} heads home to ${SPECIES[c.species].home}.`, 'big');
+    this.deps.toast(this.deps.released(c), 'big');
     this.deps.changed();
     this.deps.persist();
     this.render(true);
@@ -389,7 +389,7 @@ export class HatchPanel {
     const rows = list
       .map((c) => {
         const t = traitsOf(c);
-        return `<div class="egg res">${snapImg(c.species, t, 'mini', c.stage === 'young' ? 'young' : 'grown')}<b>${creatureName(c)} <small>· ${SPECIES[c.species].name.toLowerCase()}${c.stage === 'young' ? ', young' : ''}</small></b><span class="traits${isRare(t) ? ' rare' : ''}">${traitText(c.species, t)} <small>· ${genText(t)}</small></span><div class="row">${dest(c)}<button type="button" data-act="h-card" data-id="${c.id}">Card</button><button type="button" data-act="r-release" data-id="${c.id}">${this.armed?.id === c.id && Date.now() - this.armed.at < 3000 ? 'Tap again' : 'Release'}</button></div></div>`;
+        return `<div class="egg res">${snapImg(c.species, t, 'mini', c.stage === 'young' ? 'young' : 'grown')}<b>${creatureName(c)} <small>· ${SPECIES[c.species].name.toLowerCase()}${c.stage === 'young' ? ', young' : ''}</small></b><span class="traits${isRare(t) ? ' rare' : ''}">${traitText(c.species, t)} <small>· ${genText(t)}</small></span><div class="row">${dest(c)}<button type="button" data-act="h-card" data-id="${c.id}">Card</button><button type="button" data-act="r-release" data-id="${c.id}">${this.armed?.id === c.id && Date.now() - this.armed.at < 3000 ? 'Tap again' : 'Release'}</button></div>${this.armed?.id === c.id && Date.now() - this.armed.at < 3000 ? `<p class="note">${releaseNote(save, c)}</p>` : ''}</div>`;
       })
       .join('');
     const chips = species.length > 1 ? `<div class="filters"><span>Show:</span>${[['all', 'All'], ...species.map((sp) => [sp, SPECIES[sp].name])].map(([id, l]) => `<button type="button" data-act="r-filter" data-id="${id}" class="${this.resFilter === id ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';

@@ -42,6 +42,7 @@ import type { DecorId } from '../game/state';
 import { genText, isRare, isUncommon, rarityTier, traitsOf, traitText } from '../game/traits';
 import { CreatureData, MATERIALS, SaveData } from '../game/state';
 import { isRidingOut } from '../game/riders';
+import { releaseNote } from '../game/sea';
 import { creatureMilestone } from '../game/discovery';
 import { TRAY_CAP, trayCount, TROUGH_CAP, whorlMult } from '../game/factory';
 import { MATERIAL_ORDER, TankData } from '../game/state';
@@ -104,7 +105,7 @@ export interface CareDeps {
   /** Creatures changed (added, removed). */
   changed(): void;
   /** A creature was let go into the wild. */
-  released(c: CreatureData): void;
+  released(c: CreatureData): string;
   highlight(id: number | null): void;
   /** Phase 20: open a creature's card. */
   openCard(c: CreatureData): void;
@@ -495,8 +496,7 @@ export class CareMode {
     }
     this.releaseArmed = 0;
     this.deps.save.creatures = this.deps.save.creatures.filter((x) => x.id !== c.id);
-    this.deps.released(c);
-    this.deps.toast(`Released. ${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} heads home to ${SPECIES[c.species].home}.`, 'big');
+    this.deps.toast(this.deps.released(c), 'big');
     this.afterRemove();
   }
 
@@ -658,7 +658,7 @@ export class CareMode {
       ${decorHtml ? `<section class="care-sec care-flora">${decorHtml}</section>` : ''}
       <div class="acts">
         ${livingBases ? '' : feed + clean + all + upgrade}
-        ${c ? `${this.jarButton()}<button type="button" data-act="release" class="${armed ? 'armed' : ''}">${armed ? 'Tap again' : 'Release'}</button>` : ''}
+        ${c && armed ? `<p class="note release-note">${releaseNote(save, c)}</p>` : ''}${c ? `${this.jarButton()}<button type="button" data-act="release" class="${armed ? 'armed' : ''}">${armed ? 'Tap again' : 'Release'}</button>` : ''}
       </div>`;
     if (!force && performance.now() - this.touchedAt < 1500) return;
     if (force || html !== this.lastHtml) {

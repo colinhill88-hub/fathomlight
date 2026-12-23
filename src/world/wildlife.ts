@@ -1,4 +1,4 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, Text } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY, isSolid, WORLD_H, WORLD_W } from './terrain';
 import { Critter } from '../actors/critters';
@@ -6,6 +6,7 @@ import { tickWildlife3d } from '../actors/wildlife3dPool';
 import { wildLook, type Traits } from '../game/traits';
 import { restockedLook } from '../game/collection';
 import { wildAllowed } from '../game/creatures';
+import { friendsOut, stretchOf, type SeaFriend } from '../game/sea';
 import { REGROW_SECONDS, SaveData, SpeciesId } from '../game/state';
 import type { PointLight } from './scenery';
 import type { FlowSample, WaterMotion } from '../scene/waterMotion';
@@ -57,13 +58,29 @@ interface Wild {
   /** 0..1 while sliding into the jar. */
   pull: number;
   present: boolean;
+  /** P33: one of Kestrel's own, gone home. It has a name and isn't afraid of him. */
+  friend?: SeaFriend;
+  /** It has greeted him since he last swam up. */
+  met?: boolean;
 }
 
 const REACH = 95;
+/** Where friends live in each stretch, one place each. */
+const FRIEND_X = {
+  drop: [5240, 5420, 5600, 5330],
+  meadow: [7350, 7720, 8080, 7060],
+  forest: [11600, 12620, 13300, 10800],
+  shelf: [20700, 22000, 23300, 24600],
+  vents: [29860, 30120, 29660, 30280],
+} as const;
+const FRIEND_LIFT: Record<SpeciesId, number> = { glowfin: 110, puffcap: 240, ray: 90, crab: 8, shrimp: 60, snail: 7, eel: 60, horse: 200 };
+const FRIEND_SIZE: Record<SpeciesId, number> = { glowfin: 1.7, puffcap: 1.6, ray: 1.9, crab: 1.5, shrimp: 1.6, snail: 1.5, eel: 1.6, horse: 1.5 };
 const STILL_SPEED = 70;
 const CATCH_SECONDS = { egg: 2, young: 2.6 };
 
-export type WildEvent = { type: 'caught'; id: string; species: SpeciesId; stage: 'egg' | 'young' };
+export type WildEvent = { type: 'caught'; id: string; species: SpeciesId; stage: 'egg' | 'young' } | { type: 'met'; friend: SeaFriend };
+
+type NewWild = Omit<Wild, 'critter' | 'x' | 'y' | 'vx' | 'vy' | 'tx' | 'ty' | 'retarget' | 'scared' | 'rest' | 'pull' | 'present'>;
 
 export class Wildlife {
   readonly view = new Container();
@@ -84,17 +101,56 @@ export class Wildlife {
   private eggLights = new Map<string, PointLight>();
   private readonly flow: FlowSample = { x: 0, y: 0, silt: 0, energy: 0 };
   private strokeDelay = 0;
+  /** The name of the friend beside Kestrel. */
+  private nameTag?: Text;
+
+  private add(w: NewWild): Wild {
+    const seed = w.friend ? w.friend.id : this.all.length + 31;
+    const critter = new Critter(w.species, w.stage, seed, w.friend ? { ...w.friend.traits } : wildLook(seed), this.living);
+    const it: Wild = { ...w, critter, x: w.homeX, y: w.homeY, vx: 0, vy: 0, tx: w.homeX, ty: w.homeY, retarget: 0, scared: 0, rest: 0, pull: 0, present: true };
+    this.view.addChild(critter.view);
+    this.emissive.addChildAt(critter.emissive, 0);
+    this.glow.addChildAt(critter.glow, 0);
+    this.all.push(it);
+    return it;
+  }
+
+  /** P33: the friends that have gone home, each in the stretch it brought back. Call on load and after a release. */
+  settle(save: SaveData): void {
+    const want = friendsOut(save);
+    this.all = this.all.filter((w) => {
+      if (!w.friend || want.some((f) => f.id === w.friend!.id && f.at === w.friend!.at)) return true;
+      w.critter.release3d();
+      w.critter.view.removeFromParent();
+      w.critter.emissive.removeFromParent();
+      w.critter.glow.removeFromParent();
+      w.critter.destroy();
+      return false;
+    });
+    for (const f of want) {
+      if (this.all.some((w) => w.friend?.id === f.id)) continue;
+      const used = this.all.filter((w) => w.friend?.at === f.at).map((w) => w.friend!.id);
+      const spot = [0, 1, 2, 3].find((i) => !this.all.some((w) => w.id === `friend-${f.at}-${i}`)) ?? used.length % 4;
+      let x: number = FRIEND_X[f.at][spot];
+      let y = groundY(x) - FRIEND_LIFT[f.species];
+      if (f.at === 'drop' && f.species === 'glowfin') {
+        x = [6080, 6240, 6340, 6440][spot];
+        y = floorAt(x, 760) - 70;
+      } else if (f.at === 'drop') y = [430, 540, 400, 620][spot];
+      else if (f.at === 'vents' && f.species === 'eel') {
+        x = [32240, 32380, 32300, 32420][spot];
+        y = groundY(x) - 60;
+      } else if (f.at === 'vents' && f.species === 'horse') {
+        x = [31950, 32120, 32050, 32200][spot];
+        y = 7960;
+      }
+      const roomy = Math.min(200, (stretchOf(f.at).x1 - stretchOf(f.at).x0) / 8);
+      this.add({ id: `friend-${f.at}-${spot}`, species: f.species, stage: 'grown', collectible: false, homeX: x, homeY: y, range: f.at === 'vents' || f.species === 'glowfin' ? 80 : roomy, size: FRIEND_SIZE[f.species], friend: f });
+    }
+  }
 
   constructor(private readonly living = false) {
-    const add = (w: Omit<Wild, 'critter' | 'x' | 'y' | 'vx' | 'vy' | 'tx' | 'ty' | 'retarget' | 'scared' | 'rest' | 'pull' | 'present'>) => {
-      const critter = new Critter(w.species, w.stage, this.all.length + 31, wildLook(this.all.length + 31), living);
-      const it: Wild = { ...w, critter, x: w.homeX, y: w.homeY, vx: 0, vy: 0, tx: w.homeX, ty: w.homeY, retarget: 0, scared: 0, rest: 0, pull: 0, present: true };
-      this.view.addChild(critter.view);
-      this.emissive.addChild(critter.emissive);
-      this.glow.addChild(critter.glow);
-      this.all.push(it);
-      return it;
-    };
+    const add = (w: NewWild) => this.add(w);
     // Glowfin egg clutches in the grotto, with a faint warm light so they can be found.
     for (const [i, x] of [6040, 6390].entries()) {
       const y = floorAt(x, 760) - 2;
@@ -238,6 +294,8 @@ export class Wildlife {
     const now = save.playSeconds;
     let best: Wild | null = null;
     let bestD = REACH;
+    let greet: Wild | null = null;
+    let greetD = Infinity;
     for (const w of this.all) {
       // Coming back after being collected.
       if (w.id in save.caught && now - save.caught[w.id] > REGROW_SECONDS) delete save.caught[w.id];
@@ -279,7 +337,7 @@ export class Wildlife {
       if (w.stage !== 'egg') {
         // Boosting close by startles it.
         const jumpy = w.species === 'crab' || w.species === 'shrimp';
-        if (fd < (jumpy ? 280 : 220) && (boosting || diverSpeed > (jumpy ? 160 : 220)) && w.scared <= 0) {
+        if (!w.friend && fd < (jumpy ? 280 : 220) && (boosting || diverSpeed > (jumpy ? 160 : 220)) && w.scared <= 0) {
           w.scared = 3;
           w.rest = 0;
         }
@@ -299,6 +357,24 @@ export class Wildlife {
           ax = dx - w.x;
           ay = w.species === 'crab' ? 0 : dy - w.y;
           speed *= 0.6;
+        }
+        if (w.friend) {
+          // Its own person again, but it knows whose hands raised it.
+          const far = w.friend.knows ? 460 : 280;
+          if (fd < far && fd > 95) {
+            ax = dx - w.x;
+            ay = w.species === 'crab' || w.species === 'snail' ? 0 : dy - 30 - w.y;
+            speed *= w.friend.knows ? 1.7 : 1.1;
+            w.rest = 0;
+          }
+          if (fd < 170 && !w.met) {
+            w.met = true;
+            events.push({ type: 'met', friend: w.friend });
+          } else if (fd > 900) w.met = false;
+          if (fd < 210 && fd < greetD) {
+            greetD = fd;
+            greet = w;
+          }
         }
         if (w.rest > 0) {
           // Resting on the sand, wings still.
@@ -368,6 +444,7 @@ export class Wildlife {
         best = w;
       }
     }
+    this.showName(greet, greetD);
     this.cachedTarget = best;
     this.target = best && best.stage !== 'grown' ? { id: best.id, species: best.species, stage: best.stage, x: best.x, y: best.y } : null;
     if (!best || best.id !== this.lastTarget) {
@@ -406,6 +483,20 @@ export class Wildlife {
     return events;
   }
 
+  private showName(w: Wild | null, d: number): void {
+    if (!w?.friend) {
+      if (this.nameTag) this.nameTag.visible = false;
+      return;
+    }
+    const t = (this.nameTag ??= this.emissive.addChild(
+      new Text({ text: '', resolution: 3, anchor: { x: 0.5, y: 1 }, style: { fontFamily: 'Georgia, serif', fontSize: 15, fill: 0xfff1cf, stroke: { color: 0x10201f, width: 3 } } }),
+    ));
+    if (t.text !== w.friend.name) t.text = w.friend.name;
+    t.visible = true;
+    t.alpha = Math.min(1, (210 - d) / 50);
+    t.position.set(w.x, w.y - 16 - w.size * 14);
+  }
+
   private cachedTarget: Wild | null = null;
   private findTarget(): Wild | null {
     return this.cachedTarget;
@@ -420,6 +511,7 @@ export class Wildlife {
   applyRestock(save: SaveData): void {
     const seen = new Map<SpeciesId, number>();
     this.all.forEach((w, idx) => {
+      if (w.friend) return;
       const i = seen.get(w.species) ?? 0;
       seen.set(w.species, i + 1);
       const found = restockedLook(save, w.species, i);

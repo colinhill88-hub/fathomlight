@@ -1,0 +1,124 @@
+import { Container, Sprite, Texture } from 'pixi.js';
+import { mulberry32, WORLD_SEED } from '../rng';
+import { getPropArt } from '../art/propArt';
+import { BottomAnimal, type BottomKind } from '../actors/bottomLife';
+import { STEPS, type StretchId } from '../game/sea';
+import { groundY } from './terrain';
+
+/**
+ * P33: what grows back as each stretch of sea recovers (rules in src/game/sea.ts). Every step has
+ * its own plants at fixed places, so a stretch always comes back the same way. They only ever grow
+ * out of the painted seabed: scenery, never collected or scanned.
+ */
+
+type Plant = 'coral' | 'fan' | 'grass' | 'bladder' | BottomKind;
+
+/** Where each stretch has open seabed, what grows there, and how many at each step. */
+const BEDS: Record<StretchId, { spans: [number, number][]; kinds: Plant[]; each: number }> = {
+  drop: { spans: [[4950, 6750]], kinds: ['fan', 'coral', 'sponge', 'lily', 'coral', 'star'], each: 13 },
+  meadow: { spans: [[6850, 8380]], kinds: ['grass', 'grass', 'coral', 'grass', 'star', 'fan'], each: 10 },
+  forest: { spans: [[10100, 14650]], kinds: ['bladder', 'sponge', 'bladder', 'fan', 'lily'], each: 14 },
+  shelf: { spans: [[19500, 25450]], kinds: ['fan', 'sponge', 'coral', 'lily', 'worm', 'fan'], each: 16 },
+  vents: { spans: [[27150, 30350], [30800, 32450]], kinds: ['worm', 'pen', 'lily', 'worm', 'sponge'], each: 14 },
+};
+const SIZE: Record<Plant, number> = { coral: 84, fan: 88, grass: 80, bladder: 96, lily: 46, sponge: 40, worm: 40, star: 22, pen: 42 };
+const PAINTED: Partial<Record<Plant, 'plant_coral' | 'sea_fan' | 'plant_grass' | 'plant_bladder'>> = {
+  coral: 'plant_coral',
+  fan: 'sea_fan',
+  grass: 'plant_grass',
+  bladder: 'plant_bladder',
+};
+
+interface Grown {
+  view: Container;
+  x: number;
+  /** It is up between these two points of the stretch's step (0..3). */
+  from: number;
+  phase: number;
+  /** It leans out from a slope. */
+  lean: number;
+  sways: boolean;
+}
+
+export class Regrowth {
+  readonly view = new Container({ label: 'regrowth' });
+  private readonly beds: { id: StretchId; view: Container; x0: number; x1: number; list: Grown[] }[] = [];
+
+  /** detail: the preset's, so slower devices grow fewer. */
+  constructor(detail: number) {
+    const rng = mulberry32(WORLD_SEED ^ 0x33ea);
+    for (const [id, bed] of Object.entries(BEDS) as [StretchId, (typeof BEDS)[StretchId]][]) {
+      const view = new Container();
+      const list: Grown[] = [];
+      const span = bed.spans.reduce((n, [a, b]) => n + b - a, 0);
+      const each = Math.max(6, Math.round(bed.each * Math.min(1, detail)));
+      for (let step = 0; step < STEPS; step++)
+        for (let i = 0; i < each; i++) {
+          // Spread evenly along the bed, each step filling the gaps of the last.
+          const kind = bed.kinds[(i + step) % bed.kinds.length];
+          const roll = rng();
+          const big = 0.8 + rng() * 0.4 + step * 0.14;
+          const phase = rng() * Math.PI * 2;
+          let at = ((i + (step + 0.2 + roll * 0.6) / STEPS) / each) * span;
+          let x = 0;
+          for (const [a, b] of bed.spans) {
+            if (at <= b - a) {
+              x = a + at;
+              break;
+            }
+            at -= b - a;
+          }
+          const slope = (groundY(x + 20) - groundY(x - 20)) / 40;
+          // Not on a cliff, nor in a narrow pit, where finds lie.
+          const pit = groundY(x) - Math.max(groundY(x - 90), groundY(x + 90)) > 25;
+          if (!x || Math.abs(slope) > 1.3 || pit) continue;
+          const plant = this.make(kind, SIZE[kind] * big, x, phase, rng() < 0.5);
+          if (!plant) continue;
+          view.addChild(plant);
+          const lean = Math.atan(slope) * 0.45;
+          list.push({ view: plant, x, lean, from: step + (i / each) * 0.55, phase, sways: kind === 'grass' || kind === 'bladder' });
+        }
+      view.visible = false;
+      this.view.addChild(view);
+      this.beds.push({ id, view, x0: bed.spans[0][0] - 120, x1: bed.spans[bed.spans.length - 1][1] + 120, list });
+    }
+  }
+
+  private make(kind: Plant, size: number, x: number, phase: number, flip: boolean): Container | null {
+    const key = PAINTED[kind];
+    if (!key) {
+      const animal = new BottomAnimal(kind as BottomKind, 0, 0, size, phase);
+      const holder = new Container();
+      holder.addChild(animal.view);
+      holder.position.set(x, groundY(x) + 3);
+      return holder;
+    }
+    const texture: Texture | undefined = getPropArt().landmarks[key];
+    if (!texture) return null;
+    const sprite = new Sprite(texture);
+    sprite.anchor.set(0.5, 0.96);
+    sprite.scale.set((size / Math.max(texture.width, texture.height)) * (flip ? -1 : 1), size / Math.max(texture.width, texture.height));
+    const holder = new Container();
+    holder.addChild(sprite);
+    holder.position.set(x, groundY(x) + 5);
+    return holder;
+  }
+
+  /** step(id): 0..3, moving smoothly while a stretch is changing. */
+  update(time: number, viewX0: number, viewX1: number, step: (id: StretchId) => number): void {
+    for (const bed of this.beds) {
+      const at = step(bed.id);
+      bed.view.visible = at > 0 && viewX1 > bed.x0 && viewX0 < bed.x1;
+      if (!bed.view.visible) continue;
+      for (const p of bed.list) {
+        const up = Math.max(0, Math.min(1, (at - p.from) / 0.45));
+        p.view.visible = up > 0 && p.x > viewX0 - 90 && p.x < viewX1 + 90;
+        if (!p.view.visible) continue;
+        // Up a little past its height, then back.
+        const s = up >= 1 ? 1 : 1 + 2.2 * (up - 1) ** 3 + 1.2 * (up - 1) ** 2;
+        p.view.scale.set(0.6 * s + 0.4 * up, s);
+        p.view.rotation = p.lean + (p.sways ? Math.sin(time * 0.8 + p.phase) * 0.05 : 0);
+      }
+    }
+  }
+}

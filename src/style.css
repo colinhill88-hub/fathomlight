@@ -9299,3 +9299,12 @@ body.intro-playing #toasts {
   }
   :is(#title-screen, #boot-screen) .title-card { width: min(92%, 540px); margin: 0; }
 }
+
+/* P33: what letting this creature go would do, above its button. */
+.acts .release-note { flex: 1 0 100%; grid-column: 1 / -1; margin: 0 0 2px; font-size: 0.86em; line-height: 1.35; }
+
+/* P33: how far each stretch of sea has come back (Field kit, Collection). */
+.fk-seas .fk-sea { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; }
+.fk-sea i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #8a9a94; background: transparent; }
+.fk-sea i.on { border-color: #7fc48a; background: #7fc48a; }
+.fk-sec-note { margin: 0; }

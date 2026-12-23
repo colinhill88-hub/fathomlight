@@ -280,6 +280,16 @@ export function gradeFor(zone: ZoneWeights | null): Grade {
   return out;
 }
 
+/** Faded or living water. Changes g, which gradeFor makes fresh for each frame. */
+function seaGrade(g: Grade, f: number, a: number): void {
+  g.sat *= 1 - 0.58 * f + 0.2 * a;
+  g.contrast *= 1 - 0.1 * f;
+  g.exposure *= 1 - 0.1 * f + 0.16 * a;
+  g.lift[0] += 0.022 * f + 0.006 * a;
+  g.lift[1] += 0.024 * f + 0.012 * a;
+  g.lift[2] += 0.02 * f + 0.01 * a;
+}
+
 // ---------------------------------------------------------------------------
 
 interface Level {
@@ -297,6 +307,10 @@ export interface PostOptions {
   zone: ZoneWeights | null;
   /** Optional custom per-biome colour grade (used on Europa). */
   europaGrade?: Grade;
+  /** P33: 0..1, water the animals have left: the colour drains and the dark goes milky. */
+  fade?: number;
+  /** P33: 0..1, water they have come back to: brighter and richer than it ever was. */
+  alive?: number;
   /** The preset's strengths, already combined with the Settings toggles (0 = off). */
   tone: number;
   grade: number;
@@ -503,6 +517,7 @@ export class PostStack {
     f.uResolution[0] = o.cssW;
     f.uResolution[1] = o.cssH;
     const g = o.europaGrade ?? gradeFor(o.zone);
+    if (o.zone && !o.europaGrade) seaGrade(g, o.fade ?? 0, o.alive ?? 0);
     const a = o.grade;
     const mix = (x: number, n: number) => n + (x - n) * a;
     f.uFlags[0] = o.tone;

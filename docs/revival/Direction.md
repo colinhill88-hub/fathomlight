@@ -102,6 +102,10 @@ KS-1’s crew are creatures (P31c, Dec 23, 2026, Colin). Two seats, one of a spe
 
 The Petrel is three stages and five deliveries (P32c, Dec 23, 2026, Colin): few, big and different, never the same part again. Each delivery must change how she looks on the platform and give Kestrel something at once. Creatures are asked for once a stage, not once a delivery.
 
+Raised creatures bring the sea back (P33, Dec 23, 2026, Colin): the home reef is always beautiful, and the water beyond it is faded until its animals come home. Only grown creatures count, so raising them matters. Every step must be plain to see from the water, not only in a menu, and wait until Kestrel is there to watch it. Friends keep their names and those that trusted him swim up to him. Nothing fades again and nothing is timed.
+
+The giant under the base (Dec 23, 2026, Colin): the ground starts as a plain stepped hill with only hints of a shape, and ends, as the sea recovers, with plates, a flipper and a closed eye showing. Nothing in the game says what it is before the eye opens, and nothing denies it.
+
 Friends share creatures, not progress (P32a, Dec 23, 2026, Colin). A bottle holds one egg’s looks and nothing about the sender, and needs no server or account. Radiance, an heirloom line and the Choir’s touch are earned at home and do not travel. Links already sent must keep opening, so the format in `game/bottle.ts` only grows at its end.
 
 The goal line runs the whole story (P29f, Dec 22, 2026, Colin). After the dive light it follows Linnea's steps to the Petrel's launch: it says where to go, she hints at how. It shows in full for 20 seconds, then shrinks to a name and a distance. A sleepy resident comes first while Kestrel is indoors.
