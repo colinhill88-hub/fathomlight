@@ -56,7 +56,7 @@ export const MATERIALS: Record<MaterialId, { name: string; plural: string; blurb
   ore: {
     name: 'Vent ore',
     plural: 'Vent ore',
-    blurb: 'Dark, metal-rich crust chipped from the mineral chimneys of the trench vents, still warm. Pressure gear, KS-1's deep shell and the Signal array.',
+    blurb: 'Dark, metal-rich crust chipped from the mineral chimneys of the trench vents, still warm. Pressure gear, KS-1\'s deep shell and the Signal array.',
     kg: 3.5,
   },
   // P27a: the press's two later recipes, for the Petrel.

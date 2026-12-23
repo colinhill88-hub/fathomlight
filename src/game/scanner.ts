@@ -400,7 +400,7 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'sdoor',
     name: 'The door in the floor',
     category: 'Place',
-    text: 'A disc of pale stone set flush into the far east end of the trench floor, cut with rings of grooves that leak a faint cyan light. No silt settles on it. It is warm. The fourth fragment said: THE DOOR HEARS ONLY ITS OWN SONG. The ring round it is as wide as a submersible's hatch: KS-1, settled on it in her deep shell, could sing it open.',
+    text: 'A disc of pale stone set flush into the far east end of the trench floor, cut with rings of grooves that leak a faint cyan light. No silt settles on it. It is warm. The fourth fragment said: THE DOOR HEARS ONLY ITS OWN SONG. The ring round it is as wide as a submersible\'s hatch: KS-1, settled on it in her deep shell, could sing it open.',
   },
   {
     id: 'shall',
