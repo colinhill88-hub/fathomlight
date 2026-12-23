@@ -6,6 +6,7 @@ import { GEAR } from '../game/gear';
 import { LODES } from '../game/lodes';
 import { SCAN_ENTRIES } from '../game/scanner';
 import { FRAGMENTS, fragmentNeed, vocabulary } from '../game/signals';
+import { orderReady, orderWants, takenOrder } from '../game/orders';
 import { BASE_OXYGEN, bagLimits, carriedKg, EUROPA_KG, GearId, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
 import { KS1_STAGES, ks1Done, MODULES, moduleList } from '../game/sub';
 import { CRUSH } from '../world/terrain';
@@ -514,6 +515,13 @@ export class FieldKit {
           .map((q) => `<li><b>${esc(requestText(q).replace(/^./, (m) => m.toUpperCase()))}</b><small>Bring one to her in the jar · she'll give ${esc(rewardText(q.reward))}</small></li>`)
           .join('')}</ul>`
       : '';
+    // Her order in one line, so it can be checked anywhere.
+    const taken = takenOrder(s);
+    const order = taken
+      ? `<p class="bk-order">Linnea’s order: ${orderWants(s, taken)
+          .map((w) => `${w.have}/${w.need} ${MATERIALS[w.mat].name.toLowerCase()}`)
+          .join(' · ')}${orderReady(s) ? ' · ready to hand over at the Exchange' : ''}</p>`
+      : '';
     const decor = DECOR_ORDER.filter((d) => (s.decor?.[d] ?? 0) > 0).map((d) => `${DECOR[d].name}${(s.decor?.[d] ?? 0) > 1 ? ` ×${s.decor![d]}` : ''}`);
     const gifts = s.gifts?.length ?? 0;
     const earned = decor.length || gifts ? `<p class="bk-earned">${decor.length ? `To place at a Habitat console: ${esc(decor.join(', '))}. ` : ''}${gifts ? `${gifts} rare egg${gifts > 1 ? 's' : ''} waiting for a tank (they go in once one is built).` : ''}</p>` : '';
@@ -524,6 +532,7 @@ export class FieldKit {
         ${detail}
         <div class="bk-grid">${head}${rows}</div>
         ${forms}
+        ${order}
         ${requests}
         ${earned}
       </section>

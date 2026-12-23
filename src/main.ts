@@ -301,7 +301,7 @@ import {
 import { ABYSS, BRINE_POOLS, caveAir, ceilY, DEAD_VENTS, EUROPA_W, europaBrokenKey, europaSolid, inCaverns, inPlumeField, plumeAt, plumeEruption, PLUME_PERIOD, PLUMES, FLOE_X0, FLOES, HEARTH, inBlackWater, inWarmDeep, floorY, habAir, habSpawn, ICE_WALL_X, inPassage, LANDER, OPEN, openToSky, setEuropaBroken, SKYLIGHT } from './world/europaTerrain';
 import { PETREL_X } from './world/petrelView';
 import { ExchangePanel } from './ui/exchange';
-import { readyContractCount, recordContractEvent } from './game/contracts';
+import { linneaOrderLine, orderReady, orderRewardName } from './game/orders';
 import { Escort } from './actors/escort';
 import { diveCompanion, divesWith, shyGlowfin } from './game/companions';
 import { HUM_STEP, humPhrase } from './game/hum';
@@ -661,6 +661,9 @@ async function boot(): Promise<void> {
       } else if (!shown && save.requests?.active.length && Math.random() < 0.35) {
         lines = [...lines, `I still dream about ${an(requestText(save.requests.active[0]))}...`];
       }
+      // Her two orders, once per new pair (not on top of the very first hello).
+      const orders = hello ? null : linneaOrderLine(save);
+      if (orders) lines = [...lines, orders];
       line = linneaSay.start(lines);
       persist();
     }
@@ -1312,6 +1315,13 @@ async function boot(): Promise<void> {
       hud.toast(`${title}: ${line}`, 'big');
     },
     onDispatch: () => sound.toast('item'),
+    onOrder: (order, line) => {
+      const kind = order.reward.kind;
+      sound.toast('big');
+      // A held card: it pops over the Exchange panel, where a passing one would be hard to read.
+      grant(major(kind === 'egg' ? 'egg' : kind === 'whorl' ? 'whorl' : kind === 'song' ? 'creature' : 'piece', 'Linnea is delighted', orderRewardName(order.reward), line, 'life'));
+      hud.toast(kind === 'song' ? `Linnea hums over the radio. ${line}.` : `Linnea's order done: ${line}.`, 'big');
+    },
   });
   {
     const toast = hud.toast.bind(hud);
@@ -3598,7 +3608,6 @@ async function boot(): Promise<void> {
         continue;
       }
       if (ev.type === 'nursery-hatched') {
-        if (recordContractEvent(save, 'hatch', 1)) hud.toast('Field Contract complete! Claim your reward at Supply Buoy EX-1.', 'big');
         // Phase 20: the hatching moment, scaled by rarity (it names the baby too).
         // Colin (Nov 23, 2026): ordinary repeat hatchlings that settle themselves do so quietly;
         // only meaningful births (new book entries, rare/special, Linnea's requests, first hatch)
@@ -3620,7 +3629,6 @@ async function boot(): Promise<void> {
         continue;
       }
       if (ev.type === 'hatched') {
-        if (recordContractEvent(save, 'hatch', 1)) hud.toast('Field Contract complete! Claim your reward at Supply Buoy EX-1.', 'big');
         const shown = hatchMoment(ev.c, `in ${where}`);
         if (shown) hud.toast(`The ${name.toLowerCase()} egg hatched in ${where}! The young one needs feeding.`);
       }
@@ -4892,7 +4900,6 @@ async function boot(): Promise<void> {
         hud.refreshInventory(ev.kind);
         reward.minor(hud.chip(ev.kind));
         hud.toast(`+1 ${MATERIALS[ev.kind].name}`);
-        if (recordContractEvent(save, 'gather', 1, ev.kind)) hud.toast('Field Contract complete! Claim your reward at Supply Buoy EX-1.', 'big');
       } else if (ev.type === 'tank') {
         save.oxygen = maxOxygen(save);
         grant(tankReward(TANK_BONUS));
@@ -5586,8 +5593,7 @@ async function boot(): Promise<void> {
         const wish = !linneaSay.hasMore && [save.jar, save.jar2].some((j) => j && j.stage !== 'egg' && save.requests?.active.some((q) => matchesRequest(q, j.species, j.keep ? traitsOf(j.keep) : j.traits ?? { colour: -1, pattern: -1 })));
         baseAct = { label: linneaSay.hasMore ? 'Listen to Linnea' : wish ? 'Show Linnea your creature' : 'Talk to Linnea', run: talkToLinnea };
       } else if (Math.hypot(supplyBuoy.x - (aboard ? sub.x : diver.x), supplyBuoy.y - (aboard ? sub.y : diver.y)) < 140 + (aboard ? 60 : 0)) {
-        const readyC = readyContractCount(save);
-      baseAct = { label: readyC > 0 ? `Open Research Exchange (EX-1 · ${readyC} ready)` : 'Open Research Exchange (EX-1)', run: () => exchangePanel.show() };
+        baseAct = { label: orderReady(save) ? 'Open Exchange (EX-1 · order ready)' : 'Open Research Exchange (EX-1)', run: () => exchangePanel.show() };
       } else if (carried > 0 && Math.hypot(BUOY_X - (aboard ? sub.x : diver.x), groundY(BUOY_X) - 20 - (aboard ? sub.y : diver.y)) < 115) {
         baseAct = {
           label: `Stash ${carried} item${carried === 1 ? '' : 's'} in intake locker`,
@@ -6297,8 +6303,7 @@ async function boot(): Promise<void> {
           }
           const bounty = kind === 'drone' ? 15 : 8;
           save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + bounty;
-          const finished = recordContractEvent(save, 'foes', 1);
-          hud.toast(finished ? `Machine scrapped (+${bounty} SC) · Field Contract ready at EX-1!` : `Machine scrapped (+${bounty} SC)`, finished ? 'big' : 'item');
+          hud.toast(`Machine scrapped (+${bounty} SC)`);
           persist();
         }
       },
@@ -6421,9 +6426,8 @@ async function boot(): Promise<void> {
           }
           const bounty = kind === 'drone' ? 22 : kind === 'spider' ? 18 : 12;
           save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + bounty;
-          const finished = recordContractEvent(save, 'foes', 1);
           const label = kind === 'spider' ? 'Abyssal spider driven off' : 'Machine scrapped';
-          hud.toast(finished ? `${label} (+${bounty} SC) · Field Contract ready at EX-1!` : `${label} (+${bounty} SC)`, finished ? 'big' : 'item');
+          hud.toast(`${label} (+${bounty} SC)`);
           persist();
         }
       },
@@ -6458,7 +6462,6 @@ async function boot(): Promise<void> {
         save.credits = Math.max(0, Math.floor(save.credits ?? 0)) + 90;
         const gotWhorl = !save.whorls.includes('whorl-fulmar');
         if (gotWhorl) save.whorls.push('whorl-fulmar');
-        recordContractEvent(save, 'foes', 1);
         grant(
           major(
             gotWhorl ? 'whorl' : 'gear',
@@ -9153,14 +9156,8 @@ async function boot(): Promise<void> {
           save.stored[loot] = (save.stored[loot] ?? 0) + 1;
           if (e.id === '3') save.stored.plate = (save.stored.plate ?? 0) + 1;
           const lootText = e.id === '3' ? '1 brass fitting & 1 hull plating' : `1 ${MATERIALS[loot].name.toLowerCase()}`;
-          const finished = recordContractEvent(save, 'salvage', 1);
           hud.refreshInventory();
-          hud.toast(
-            finished
-              ? `Salvage crate: +35 SC & ${lootText} · Field Contract ready at EX-1!`
-              : `Salvage crate: +35 SC & ${lootText} sent to base storage.`,
-            'big',
-          );
+          hud.toast(`Salvage crate: +35 SC & ${lootText} sent to base storage.`, 'big');
         } else if (e.id === '7') {
           save.corvina.engine ??= { taken: [] };
           if (!save.corvina.engine.taken.includes(e.id)) save.corvina.engine.taken.push(e.id);
@@ -9205,14 +9202,8 @@ async function boot(): Promise<void> {
           save.stored[loot] = (save.stored[loot] ?? 0) + 1;
           if (e.id === '3') save.stored.plate = (save.stored.plate ?? 0) + 1;
           const lootText = e.id === '3' ? '1 glowing bloom & 1 hull plating' : `1 ${MATERIALS[loot].name.toLowerCase()}`;
-          const finished = recordContractEvent(save, 'salvage', 1);
           hud.refreshInventory();
-          hud.toast(
-            finished
-              ? `Deep salvage crate: +50 SC & ${lootText} · Field Contract ready at EX-1!`
-              : `Deep salvage crate: +50 SC & ${lootText} sent to base storage.`,
-            'big',
-          );
+          hud.toast(`Deep salvage crate: +50 SC & ${lootText} sent to base storage.`, 'big');
           persist();
           continue;
         }

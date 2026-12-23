@@ -6844,7 +6844,7 @@ body.on-foot #btn-dart {
 }
 
 /* ============================================================================
- * Tank Harmony Showcase Rating & Supply Buoy Field Contracts (Nov 23, 2026)
+ * Tank Harmony Showcase Rating (Nov 23, 2026)
  * ============================================================================ */
 .harmony-bar {
   display: flex;
@@ -6897,78 +6897,103 @@ body.on-foot #btn-dart {
   font-size: 10px;
   font-weight: 800;
 }
-.ex-contracts {
-  display: flex;
-  flex-direction: column;
+/* Linnea's two orders: side by side, stacked on a narrow screen. Her warm peach, never the Choir's colours. */
+.ex-orders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-.ex-contract {
+.ex-order {
+  position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
   border-radius: 12px;
-  background: rgba(12, 30, 36, 0.72);
-  border: 1px solid rgba(164, 186, 176, 0.22);
+  background: rgba(40, 26, 22, 0.45);
+  border: 1px solid rgba(240, 162, 122, 0.28);
 }
-.ex-contract.ready {
-  border-color: rgba(244, 208, 111, 0.62);
-  background: linear-gradient(90deg, rgba(212, 173, 90, 0.16), rgba(14, 34, 40, 0.78));
-  box-shadow: 0 0 18px rgba(244, 208, 111, 0.14);
+.ex-order.taken {
+  border-color: rgba(240, 162, 122, 0.85);
 }
-.ex-c-main {
-  flex: 1 1 auto;
-  min-width: 0;
+.ex-order.other > :not(button) {
+  opacity: 0.55;
 }
-.ex-c-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 3px;
+.ex-o-mark {
+  position: absolute;
+  top: -8px;
+  right: 10px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f0a27a;
+  color: #241410;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
 }
-.ex-c-head b {
-  font-size: 13.5px;
-  color: #f2f7ec;
+.ex-o-line {
+  margin: 0;
+  font: italic 14px/1.35 Georgia, serif;
+  color: #f7e6da;
 }
-.ex-c-pay {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #f4d06f;
-  white-space: nowrap;
+.ex-o-wants {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
 }
-.ex-contract p {
-  margin: 0 0 7px;
-  font-size: 12px;
-  color: rgba(220, 234, 224, 0.78);
-}
-.ex-c-prog {
+.ex-o-wants li {
   display: flex;
   align-items: center;
   gap: 8px;
+  font-size: 13px;
+}
+.ex-o-wants svg {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.ex-o-wants span {
+  flex: 1;
+}
+.ex-o-wants small {
+  display: block;
   font-size: 11px;
-  color: rgba(220, 234, 224, 0.8);
+}
+.ex-o-wants b {
   font-variant-numeric: tabular-nums;
 }
-.ex-c-track {
-  flex: 1 1 auto;
-  height: 7px;
-  border-radius: 999px;
-  background: rgba(6, 16, 20, 0.72);
-  overflow: hidden;
-  border: 1px solid rgba(164, 186, 176, 0.18);
+.ex-o-wants li.met b {
+  color: #d8f474;
 }
-.ex-c-track i {
+.ex-o-reward {
+  flex: 1;
+  padding-top: 7px;
+  border-top: 1px solid rgba(240, 162, 122, 0.22);
+}
+.ex-o-reward small {
   display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #98c848, #d8f474);
-  transition: width 0.25s ease;
+  font-size: 10.5px;
 }
-.ex-contract.ready .ex-c-track i {
-  background: linear-gradient(90deg, #d8a842, #ffe28c);
+.ex-o-reward b {
+  font-size: 13.5px;
+  color: #f4d06f;
 }
+.ex-o-reward p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ui-dim);
+}
+.ex-song {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: #f4d06f;
+}
+@media (max-width: 640px) {
+  .ex-orders { grid-template-columns: 1fr; }
+}
+.fk-book .bk-order { margin: 8px 2px 0; font-size: 12.5px; }
 
 /* ---- Grand Sanctuary Tank Full-Screen HUD (Colin, Nov 25, 2026) ---- */
 body.sanctuary-open #hud,
