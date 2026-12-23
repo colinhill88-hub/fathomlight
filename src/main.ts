@@ -1311,7 +1311,8 @@ async function boot(): Promise<void> {
     onOrder: (order, line) => {
       const kind = order.reward.kind;
       sound.toast('big');
-      grant(notable(kind === 'egg' ? 'egg' : kind === 'whorl' ? 'whorl' : 'piece', 'Linnea is delighted', orderRewardName(order.reward), line, 'life'));
+      // A held card: it pops over the Exchange panel, where a passing one would be hard to read.
+      grant(major(kind === 'egg' ? 'egg' : kind === 'whorl' ? 'whorl' : kind === 'song' ? 'creature' : 'piece', 'Linnea is delighted', orderRewardName(order.reward), line, 'life'));
       hud.toast(kind === 'song' ? `Linnea hums over the radio. ${line}.` : `Linnea's order done: ${line}.`, 'big');
     },
   });
@@ -5585,7 +5586,7 @@ async function boot(): Promise<void> {
         const wish = !linneaSay.hasMore && [save.jar, save.jar2].some((j) => j && j.stage !== 'egg' && save.requests?.active.some((q) => matchesRequest(q, j.species, j.keep ? traitsOf(j.keep) : j.traits ?? { colour: -1, pattern: -1 })));
         baseAct = { label: linneaSay.hasMore ? 'Listen to Linnea' : wish ? 'Show Linnea your creature' : 'Talk to Linnea', run: talkToLinnea };
       } else if (Math.hypot(supplyBuoy.x - (aboard ? sub.x : diver.x), supplyBuoy.y - (aboard ? sub.y : diver.y)) < 140 + (aboard ? 60 : 0)) {
-        baseAct = { label: orderReady(save) ? 'Open Research Exchange (EX-1 · Linnea’s order ready)' : 'Open Research Exchange (EX-1)', run: () => exchangePanel.show() };
+        baseAct = { label: orderReady(save) ? 'Open Exchange (EX-1 · order ready)' : 'Open Research Exchange (EX-1)', run: () => exchangePanel.show() };
       } else if (carried > 0 && Math.hypot(BUOY_X - (aboard ? sub.x : diver.x), groundY(BUOY_X) - 20 - (aboard ? sub.y : diver.y)) < 115) {
         baseAct = {
           label: `Stash ${carried} item${carried === 1 ? '' : 's'} in intake locker`,

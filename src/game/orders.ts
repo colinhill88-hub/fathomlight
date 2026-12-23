@@ -6,7 +6,7 @@ import { discoveredSpecies } from './exchange';
 import { openRecipes } from './factory';
 import { MATERIALS, MATERIAL_ORDER, type MaterialId, type Order, type OrderReward, type OrdersData, type SaveData } from './state';
 import { handOver, lacking, spendStock, type Recipe } from './stock';
-import { RARE_COLOUR } from './traits';
+import { PATTERNS, RARE_COLOUR } from './traits';
 
 /**
  * Linnea's orders (they replaced the Field Contracts): she offers two, Kestrel takes one. They want different materials
@@ -155,7 +155,8 @@ function makePair(save: SaveData, st: OrdersData): Order[] {
     id: st.nextId++,
     wants: wants[i],
     reward: makeReward(save, r, kind, units, i === 1),
-    line: pickOne(r, ORDER_LINES[mains[i]]),
+    // Not a line she has only just said.
+    line: pickOne(r, ORDER_LINES[mains[i]].filter((l) => !st.offer.some((o) => o.line === l))),
   }));
 }
 
@@ -293,7 +294,7 @@ export function orderRewardText(rw: OrderReward): string {
   if (rw.kind === 'whorl') return 'Boosts one tank, farm, feeder or press. Move it any time.';
   if (rw.kind === 'credits') return 'To spend in the Exchange Store.';
   if (rw.kind === 'decor') return 'A decoration to place at a Habitat console.';
-  return `${kindName(rw.species, rw.colour, rw.pattern, rw.radiant).replace(/^./, (m) => m.toUpperCase())}. It hatches in your tank.`;
+  return `Pattern: ${PATTERNS[rw.species][rw.pattern]}. It hatches in your tank.`;
 }
 
 /** "3 hull plating", "2 quartz and 1 copper". */
