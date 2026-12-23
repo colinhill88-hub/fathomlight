@@ -88,6 +88,7 @@ There is no need to support older or low-end devices. If an effect has to be cut
     - **The weapon:** the **Rivet driver RD-1**, a forearm launcher grown from the harpoon. It fires glowing hot rivets, and its guard plate folds out to brace behind.
     - **Health:** suit integrity, which seals itself between fights.
     - **Enemies:** the Corvina's old hull-cleaning machines, rebuilt from rust. They are the rust tick, the weld drone and the hull keeper, and each telegraphs its attacks.
+     - **Bosses:** the hull keeper and the Array Warden fight in three rounds, each with one new rule. The keeper is beaten with jumps, its own charges and the grapple; the blind Warden with noise and three old speakers.
     - **Respawning:** the hull keeper stays beaten; the small machines rebuild on every visit.
     - **Where:** an optional, new engine room behind a welded door in the Corvina's hold.
     - **Losing:** you wake by the last lit safe lamp.
