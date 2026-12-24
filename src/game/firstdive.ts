@@ -16,7 +16,7 @@ export interface CueItem {
   need: number;
 }
 export interface FirstDiveCue {
-  id: 'jar' | 'drone' | 'catch' | 'home' | 'bag' | 'deposit' | 'care' | 'plant' | 'air' | 'next';
+  id: 'jar' | 'drone' | 'catch' | 'home' | 'bag' | 'deposit' | 'care' | 'plant' | 'air' | 'next' | 'friend';
   text: string;
   dir: -1 | 0 | 1;
   /** P10c: the construction goal ("Rebuild Kestrel 1/3 — Habitat dome") and its live material checklist. */

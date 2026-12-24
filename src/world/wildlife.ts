@@ -115,8 +115,8 @@ export class Wildlife {
     return it;
   }
 
-  /** P33: the friends that have gone home, each in the stretch it brought back. Call on load and after a release. */
-  settle(save: SaveData): void {
+  /** P33: the friends that have gone home, each in the stretch it brought back. Call on load and after a release. One let go close by sets off from `from`. */
+  settle(save: SaveData, from?: { x: number; y: number }): void {
     const want = friendsOut(save);
     this.all = this.all.filter((w) => {
       if (!w.friend || want.some((f) => f.id === w.friend!.id && f.at === w.friend!.at)) return true;
@@ -145,7 +145,11 @@ export class Wildlife {
         y = 7960;
       }
       const roomy = Math.min(200, (stretchOf(f.at).x1 - stretchOf(f.at).x0) / 8);
-      this.add({ id: `friend-${f.at}-${spot}`, species: f.species, stage: 'grown', collectible: false, homeX: x, homeY: y, range: f.at === 'vents' || f.species === 'glowfin' ? 80 : roomy, size: FRIEND_SIZE[f.species], friend: f });
+      const w = this.add({ id: `friend-${f.at}-${spot}`, species: f.species, stage: 'grown', collectible: false, homeX: x, homeY: y, range: f.at === 'vents' || f.species === 'glowfin' ? 80 : roomy, size: FRIEND_SIZE[f.species], friend: f });
+      if (from && Math.abs(from.x - x) < roomy + 260) {
+        w.x = from.x;
+        w.y = from.y;
+      }
     }
   }
 

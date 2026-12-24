@@ -532,7 +532,9 @@ try {
       for (const line of p.lines) assert.ok(line.length <= 120, `Lines stay short: ${line}`);
       if (spots[spots.length - 1] !== p.spot) spots.push(p.spot);
     };
-    step('cliff', 'cliff-glowfin', 'A new save: at the dark east cliff, hinting at the grotto glowfins');
+    step('edge', 'first-grey', 'A new save: where the colour stops (the rest of P36a is in test-first-home.mjs)');
+    g.tips.push('tail-bud');
+    step('cliff', 'cliff-glowfin', 'Her bud shown: at the dark east cliff, hinting at the grotto glowfins');
     g.finds.push('recorder');
     step('cliff', 'cliff-glowfin', 'The sled recorder alone teaches no light');
     g.finds = [];
@@ -621,7 +623,7 @@ try {
     }
     // An old save with no Linnea tips loads at the right spot; meeting her is kept in tips only.
     const loaded = state.freshSave(0, 0);
-    assert.equal(linneaPlan(loaded).spot, 'cliff');
+    assert.equal(linneaPlan(loaded).spot, 'edge');
     assert.equal(linneaGreeting(loaded), "Oh! Hello. I'm Linnea.", 'The first meeting starts with hello');
     markLinneaMet(loaded, 'cliff');
     markLinneaMet(loaded, 'cliff');
@@ -630,6 +632,7 @@ try {
     // A save without mapSeen (very old) still works.
     const bare = state.freshSave(0, 0);
     bare.gear.push('light');
+    bare.tips.push('darkcave');
     bare.mapSeen = undefined;
     assert.equal(linneaPlan(bare).spot, 'forest');
   }

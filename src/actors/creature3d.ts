@@ -1019,7 +1019,8 @@ export class Creature3D {
     for (let u = units; u >= 1 && !this.slot; u /= 2) this.slot = A.alloc(u, this);
     if (!this.slot) return;
     const s = this.slot.units * UNIT;
-    this.texture = new Texture({ source: A.source, frame: new Rectangle(this.slot.x * UNIT, this.slot.y * UNIT, s, s) });
+    // A pixel in from each side: smoothing at the very edge would pick up a line from the next cell.
+    this.texture = new Texture({ source: A.source, frame: new Rectangle(this.slot.x * UNIT + 1, this.slot.y * UNIT + 1, s - 2, s - 2) });
     this.sprite.texture = this.texture;
     this.needsDraw = true;
   }

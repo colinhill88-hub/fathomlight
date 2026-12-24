@@ -7,7 +7,7 @@ import { isKey, keyName, keysFor, padFor, padName, type Action } from './control
 import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
-import { along, FADE, fadeAt, goHome, homeLine, inOpenWater, swimIn, SHOAL, shownStep, stepLine, stepOf, STEPS, STRETCHES, cap as capital, type StretchId } from './game/sea';
+import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, shownStep, stepLine, stepOf, STEPS, STRETCHES, cap as capital, type StretchId } from './game/sea';
 import { Regrowth } from './world/regrowth';
 import { EYE, NOSE, PAINTED, Sleeper } from './world/sleeper';
 import { eyeOpen, ROCK_SCANS, rockScan, shedSeen, stir } from './game/hill';
@@ -192,6 +192,7 @@ import { CreatureCard } from './ui/creatureCard';
 import { HatchReveal } from './ui/hatchReveal';
 import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kindName, record, requestText, restock, rewardText, showToLinnea, sweepBook, topUpRequests } from './game/collection';
 import { firstDiveCue, goalMaterials, type FirstDiveCue } from './game/firstdive';
+import { firstHome } from './game/firsthome';
 import { nextStepCue } from './game/nextstep';
 import { storyCue } from './game/storygoal';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
@@ -522,7 +523,7 @@ async function boot(): Promise<void> {
    * her current hint, or the next line if she has another. The first time ever,
    * she says hello and her name first. Her mouth and chirps follow the words.
    */
-  function talkToLinnea(): void {
+  function talkToLinnea(auto = false): void {
     let line: string | null = null;
     if (linneaSay.hasMore) line = linneaSay.next();
     if (!line) {
@@ -539,7 +540,9 @@ async function boot(): Promise<void> {
         grant((shown.req.reward.kind === 'display' ? major : notable)(shown.req.reward.kind === 'egg' ? 'egg' : 'piece', 'Linnea is delighted', `Request: ${what}`, shown.line, 'life'));
         hud.toast(`Linnea's request done: ${shown.line}.`, 'big');
       }
-      const fresh = topUpRequests(save);
+      // P36a: until the first friend is home she has one thing on her mind. Her wishes and orders wait.
+      const first = plan.hint.startsWith('first-');
+      const fresh = first ? [] : topUpRequests(save);
       if (fresh.length) {
         const ask = fresh.map((q) => requestText(q));
         lines = [...lines, `I've been dreaming of ${an(ask[0])}${ask[1] ? `, and ${an(ask[1])}` : ''}. If you ever raise one, would you bring it to show me?`];
@@ -548,7 +551,7 @@ async function boot(): Promise<void> {
         lines = [...lines, `I still dream about ${an(requestText(save.requests.active[0]))}...`];
       }
       // Her two orders, once per new pair (not on top of the very first hello).
-      const orders = hello ? null : linneaOrderLine(save);
+      const orders = hello || first ? null : linneaOrderLine(save);
       if (orders) lines = [...lines, orders];
       // P35b: her tail comes first, then P33: the faded water, once there is someone grown to send home; then each stretch that is whole.
       const tail = tailTalk(save, !!hello);
@@ -558,7 +561,7 @@ async function boot(): Promise<void> {
         lines = hello ? [lines[0], ...tail.lines, ...lines.slice(1)] : [...tail.lines, ...(tail.gift ? [TAIL_GIFT_LINE] : []), ...lines];
         // It is his from the start of the talk, so leaving early loses nothing; the banner waits for her words below.
         if (tail.gift) save.gear.push('flare');
-      } else if (!hello) {
+      } else if (!hello && !first) {
         const whole = STRETCHES.find((s) => shownStep(save, s.id) >= STEPS && !save.tips.includes(`sea-whole-${s.id}`));
         if (eyeOpen(save) && !save.tips.includes('hill-awake')) {
           save.tips.push('hill-awake');
@@ -574,9 +577,11 @@ async function boot(): Promise<void> {
           lines = [...lines, 'The water\'s so grey past the reef. The animals went away, and the colour went after them. Nothing grows right in it. Not even me!', 'You have grown ones at home now. If you let one go... do you think it would come back?'];
         }
       }
-      line = linneaSay.start(lines);
+      line = linneaSay.start(lines, auto);
       persist();
     }
+    // "Behind me": she turns her back to him for as long as she talks of it.
+    if (line.startsWith('Look! No, behind me')) linnea.turned = 9;
     if (line === TAIL_GIFT_LINE) grant(major('gear', 'From Linnea', GEAR.flare.name, GEAR.flare.job, 'life'));
     const words = line.split(/\s+/).length;
     const chirps = Math.max(3, Math.min(8, Math.round(words / 2.2)));
@@ -1002,17 +1007,36 @@ async function boot(): Promise<void> {
     wildlife.applyRestock(save);
     hud.toast(`Its ${traitText(species, t!)} look will turn up on the reef from now on.`, 'big');
   }
-  /** A creature let go for good (the tank, the reserve or the jar). Returns what to tell the player. */
-  function setFree(c: CreatureData): string {
+  /** P36a: when Linnea speaks up by herself (0: not waiting to), and whether her tail waits for it. */
+  let linneaCall = 0;
+  let budWaits = false;
+  /** She has greeted the friend he brought. */
+  let sawFriend = 0;
+  /** Seconds the goal line has asked for the first friend. After five minutes the dive light takes it back. */
+  let friendAsked = 0;
+  /** A creature let go for good (the tank, the reserve or the jar, let go at `from`). Returns what to tell the player. */
+  function setFree(c: CreatureData, from?: { x: number; y: number }): string {
     const name = creatureName(c);
     const tailBefore = tailGrown(save);
     wildlife.release(c.species, c.stage, save);
     noteRestock(c.species, c.traits);
     const home = goHome(save, c, name, traitsOf(c), (c.bond ?? 0) >= KNOWS_KESTREL);
     if (!home) return `Released. ${name} heads home to ${SPECIES[c.species].home}. Only grown creatures bring the water back.`;
-    wildlife.settle(save);
+    const grown = tailGrown(save) > tailBefore;
+    const beside = !!from && linnea.present && Math.hypot(linnea.x - from.x, linnea.y - from.y) < 400;
+    // It leaves on his far side, so it never hides what she has to show him.
+    wildlife.settle(save, from && beside ? { x: from.x + (linnea.x > from.x ? -110 : 110), y: from.y - 30 } : from);
+    // P36a: let go in its own water. The change plays around him, and Linnea, if she is close, has seen it all.
+    if (from && inOpenWater(from.x)?.id === home.stretch.id) {
+      if (grown && beside) {
+        linneaSay.hide();
+        linneaCall = time + 4.5;
+        budWaits = true;
+      }
+      return `${name} is home.`;
+    }
     // P35b: the sea takes a step, and so does she.
-    const grew = tailGrown(save) > tailBefore && save.tips.includes('tail-told') ? ' Linnea will want to show you something.' : '';
+    const grew = grown && save.tips.includes('tail-told') ? ' Linnea will want to show you something.' : '';
     return `${name} swims home to ${home.stretch.name}. ${homeLine(home)}${grew}`;
   }
   /** P33: how far each stretch has come back, as drawn (0..3). It moves while Kestrel watches. */
@@ -1025,10 +1049,12 @@ async function boot(): Promise<void> {
       if (news) {
         const { stretch, to } = news;
         const names = (save.sea?.friends ?? []).filter((f) => f.at === stretch.id).slice(-2).map((f) => f.name);
+        // Beside Linnea nothing covers the colour coming back: she says it better.
+        if (budWaits) hud.toast(stepLine(to), 'big');
         const line = `${stepLine(to)}${names.length ? ` ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} here somewhere.` : ''}`;
-        grant((to >= STEPS ? major : notable)('creature', to >= STEPS ? 'The sea remembers' : 'The water is changing', capital(stretch.name), line, 'life'));
+        if (!budWaits) grant((to >= STEPS ? major : notable)('creature', to >= STEPS ? 'The sea remembers' : 'The water is changing', capital(stretch.name), line, 'life'));
         persist();
-      } else if (!save.tips.includes('sea-grey') && inOpenWater(x) && stepOf(save, inOpenWater(x)!.id) === 0) {
+      } else if (!save.tips.includes('sea-grey') && !firstHome(save) && inOpenWater(x) && stepOf(save, inOpenWater(x)!.id) === 0) {
         save.tips.push('sea-grey');
         hud.toast('The water turns grey past the reef. Hardly anything swims here now.');
       }
@@ -2147,7 +2173,9 @@ async function boot(): Promise<void> {
     const again = input.state.lastDevice === 'touch' ? 'Tap Release again' : input.state.lastDevice === 'gamepad' ? `Press ${padName(padFor('release')[0] ?? 14)} again` : `Press ${keyLabel('release')} again`;
     if (j.keep && releaseArm?.id !== j.keep.id) {
       releaseArm = { id: j.keep.id, until: time + 4 };
-      hud.toast(`Release ${what}? It will not come back to your tanks. ${again} to let it go.`, 'warn');
+      const home = homePreview(save, j.keep);
+      const where = home && inOpenWater(diver.x)?.id === home.stretch.id ? 'This is its home, and it will stay here for good.' : farewell(save, j.keep, creatureName(j.keep), false, false)[0];
+      hud.toast(`Let ${what} go? ${where} ${again}.`, 'warn');
       return;
     }
     releaseArm = null;
@@ -2155,7 +2183,7 @@ async function boot(): Promise<void> {
     if (!j.keep) wildlife.release(j.species, j.stage, save);
     releaseJar(save);
     sound.release();
-    hud.toast(j.keep && j.stage !== 'egg' ? setFree(j.keep) : `Released ${what}. ${j.stage === 'egg' ? 'The clutch drifts down to settle' : 'It swims off'} towards ${sp.home}.`);
+    hud.toast(j.keep && j.stage !== 'egg' ? setFree(j.keep, { x: diver.x, y: diver.y }) : `Released ${what}. ${j.stage === 'egg' ? 'The clutch drifts down to settle' : 'It swims off'} towards ${sp.home}.`);
     hud.setJar(jarText());
     persist();
   }
@@ -3742,7 +3770,7 @@ async function boot(): Promise<void> {
     {
       const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open &&
         (!interior.active || inside === 'base') && !peek &&
-        blackout === 0 && !input.suspended && !sanctuary.active && !care.active && !build.active && !hud.reading;
+        blackout === 0 && !input.suspended && !linneaSay.shown && !budWaits && !sanctuary.active && !care.active && !build.active && !hud.reading;
       // P11: once the first resident is cared for, the same line leads on to the dive light.
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
       const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
@@ -3757,8 +3785,9 @@ async function boot(): Promise<void> {
         return time < storyFullUntil ? whole : storyCue(save, { ...at, full: false });
       };
       const cue = !show ? null : save.sub?.aboard ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
-        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial }) ?? story());
+        ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial, patient: friendAsked < 300 }) ?? story());
       goalCue = cue;
+      if (cue?.id === 'friend') friendAsked += dt;
       const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
       const html = !cue?.title
@@ -4717,8 +4746,22 @@ async function boot(): Promise<void> {
     const goalFirst = !aboard && (!!pickups.relic || (goalHere && goalCue?.id !== 'catch' && bagHasRoom(save, pickups.target!.kind)));
     const wildOk = !!wt && wtKnown && wildSpare && save.kit.jar && !jarFull && !diver.surfaced && !atDrone && !goalFirst;
     // Phase 18: Linnea at her current spot; she turns to Kestrel (or KS-1) as it comes near.
-    linnea.setSpot(linneaPlan(save).spot);
-    linnea.tail = tailGrown(save);
+    // She never fades away in front of him: the move waits until he has gone.
+    const toLinnea = Math.hypot(linnea.x - (aboard ? sub.x : diver.x), linnea.y - (aboard ? sub.y : diver.y));
+    if (linnea.spot === null || (toLinnea > 900 && !linneaSay.shown)) linnea.setSpot(linneaPlan(save).spot);
+    if (!linneaCall && !linneaSay.shown && !aboard && toLinnea < 300 && linnea.present) {
+      const first = firstHome(save);
+      if (first?.step === 'open' && sawFriend !== first.who!.id) {
+        sawFriend = first.who!.id;
+        linneaCall = time + 0.4;
+      }
+    }
+    if (linneaCall && time >= linneaCall) {
+      linneaCall = 0;
+      budWaits = false;
+      if (!aboard && blackout === 0 && toLinnea < 400 && linnea.present) talkToLinnea(true);
+    }
+    if (!budWaits) linnea.tail = tailGrown(save);
     linnea.update(dt, time, aboard ? sub.x : diver.x, aboard ? sub.y : diver.y, true);
     supplyBuoy.update(time);
     driftBottle.update(time, !!save.bottles?.waiting.length);
@@ -5487,7 +5530,7 @@ async function boot(): Promise<void> {
         // Phase 18: Linnea only speaks when Kestrel comes up to her and asks.
         // Phase 21: carrying a creature she asked for, the offer says so.
         const wish = !linneaSay.hasMore && [save.jar, save.jar2].some((j) => j && j.stage !== 'egg' && save.requests?.active.some((q) => matchesRequest(q, j.species, j.keep ? traitsOf(j.keep) : j.traits ?? { colour: -1, pattern: -1 })));
-        baseAct = { label: linneaSay.hasMore ? 'Listen to Linnea' : wish ? 'Show Linnea your creature' : 'Talk to Linnea', run: talkToLinnea };
+        baseAct = { label: linneaSay.hasMore ? 'Listen to Linnea' : wish ? 'Show Linnea your creature' : 'Talk to Linnea', run: () => talkToLinnea() };
       } else if (Math.hypot(supplyBuoy.x - (aboard ? sub.x : diver.x), supplyBuoy.y - (aboard ? sub.y : diver.y)) < 140 + (aboard ? 60 : 0)) {
         baseAct = { label: orderReady(save) ? 'Linnea’s order is ready to hand over' : 'See what Linnea needs', run: () => exchangePanel.show() };
       } else if (carried > 0 && Math.hypot(BUOY_X - (aboard ? sub.x : diver.x), groundY(BUOY_X) - 20 - (aboard ? sub.y : diver.y)) < 115) {
@@ -5634,6 +5677,8 @@ async function boot(): Promise<void> {
     }
 
     // Zoom out while building (the build camera is steered by pan and pinch).
+    // P36a: closer while Linnea shows him what has grown.
+    const showing = linnea.turned > 0 && linneaSay.shown && !aboard;
     const wantH = build.active
       ? build.cam.h
       : care.active
@@ -5644,7 +5689,9 @@ async function boot(): Promise<void> {
             ? VIEW_H_STATION
             : aboard
               ? VIEW_H_SUB * swimZoom
-              : VIEW_H * swimZoom * benchZoom;
+              : showing
+                ? Math.min(VIEW_H * swimZoom, VIEW_H * 0.56)
+                : VIEW_H * swimZoom * benchZoom;
     const viewW = easeView(dt, wantH, build.active ? 10 : 4);
     let [lookX, lookY] = aboard ? rideLook(sub) : swimLook(dt);
     if (build.active) {
@@ -5675,6 +5722,9 @@ async function boot(): Promise<void> {
         lookX = r.x + r.w / 2 + panelW / zoom / 2;
         lookY = r.y + r.h / 2 + 10;
       }
+    } else if (showing) {
+      lookX = (diver.x + linnea.x * 2) / 3;
+      lookY = linnea.y - 24;
     }
     const prevX = camCX;
     const prevY = camCY;
@@ -5949,7 +5999,7 @@ async function boot(): Promise<void> {
       const h = linnea.headWorld();
       const far = Math.hypot(linnea.x - (aboard ? sub.x : diver.x), linnea.y - (aboard ? sub.y : diver.y)) > LINNEA_TALK_RANGE + 260;
       if (far || !linnea.present || inside) linneaSay.hide();
-      else linneaSay.update(dt, (h.x - camX) * zoom, (h.y - camY) * zoom - 22 * zoom, cssW);
+      else if (linneaSay.update(dt, (h.x - camX) * zoom, (h.y - camY) * zoom - 22 * zoom, cssW)) talkToLinnea(true);
     }
 
     const depthM = Math.max(0, diver.y - SURFACE_Y + 6) / WU_PER_METRE;

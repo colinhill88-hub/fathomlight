@@ -84,6 +84,9 @@ export function stretchAt(x: number): Stretch | null {
   return STRETCHES.find((s) => x >= s.x0 && x < s.x1) ?? null;
 }
 
+/** The stretch a kind comes from. */
+export const SPECIES_HOME = (species: SpeciesId): StretchId => STRETCHES.find((s) => s.who.includes(species))!.id;
+
 const stepFor = (s: Stretch, n: number): number => s.at.filter((need) => n >= need).length;
 export const friendsAt = (save: SaveData, id: StretchId): number => save.sea?.n[id] ?? 0;
 export const stepOf = (save: SaveData, id: StretchId): number => stepFor(stretchOf(id), friendsAt(save, id));

@@ -177,8 +177,9 @@ export async function runUnlockChecks(server) {
     };
     assert.equal(say(), null, 'Not before first care');
     s.tips.push('care');
-    s.gear.push('satchel');
-    assert.match(say(), /Find a glowfin.*grotto/, 'What a friend taught does not end the guide');
+    s.gear.push('satchel', 'flare');
+    s.tips.push('linnea:edge');
+    assert.match(say(), /Find a glowfin.*grotto/, 'What a friend taught, and what Linnea gave, does not end the guide');
     s.jar = { species: 'glowfin', stage: 'young' };
     assert.match(say(), /Bring the glowfin home/);
     s.jar = null;
@@ -281,6 +282,7 @@ export async function runUnlockChecks(server) {
     const at = (o = {}) => storyCue(s, { x: 0, inside: false, baseX: 0, petrelX: 1380, full: true, ...o });
     assert.equal(at(), null, 'Before the light, the first guides lead');
     s.gear.push('light');
+    s.tips.push('darkcave');
     const hints = [...readFileSync(new URL('../src/game/linnea.ts', import.meta.url), 'utf8').matchAll(/hint: '([a-z0-9-]+)'/g)].map((m) => m[1]).filter((h) => !h.startsWith('cliff-') && h !== 'home-after');
     assert.ok(hints.length > 25);
     for (const h of hints) {

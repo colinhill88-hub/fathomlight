@@ -12,6 +12,8 @@ export class LinneaSpeech {
   private index = -1;
   private life = 0;
   shown = false;
+  /** She began it herself (P36a): the lines follow on without a press. Collect still hurries them. */
+  auto = false;
 
   constructor() {
     const el = (this.el = document.createElement('div'));
@@ -25,8 +27,9 @@ export class LinneaSpeech {
   }
 
   /** Start a conversation: the first line shows now. */
-  start(lines: string[]): string {
+  start(lines: string[], auto = false): string {
     this.lines = lines;
+    this.auto = auto;
     this.index = -1;
     return this.next()!;
   }
@@ -62,17 +65,19 @@ export class LinneaSpeech {
     this.el.classList.remove('show');
   }
 
-  /** Keep the card over her head (screen CSS px). dt is real seconds. */
-  update(dt: number, sx: number, sy: number, viewW: number): void {
-    if (!this.shown) return;
+  /** Keep the card over her head (screen CSS px). dt is real seconds. True when the next line is due by itself. */
+  update(dt: number, sx: number, sy: number, viewW: number): boolean {
+    if (!this.shown) return false;
     this.life -= dt;
     if (this.life <= 0) {
+      if (this.auto && this.hasMore) return true;
       this.hide();
-      return;
+      return false;
     }
     const x = Math.max(130, Math.min(viewW - 130, sx));
     this.el.style.left = `${x}px`;
     this.el.style.top = `${Math.max(70, sy)}px`;
     this.el.style.setProperty('--tail', `${Math.max(-100, Math.min(100, sx - x))}px`);
+    return false;
   }
 }

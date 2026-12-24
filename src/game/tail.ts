@@ -11,7 +11,7 @@ import type { SaveData } from './state';
  */
 
 /** How much of it there is at the first step. Below this it would be too small to notice. */
-const BUD = 0.16;
+const BUD = 0.24;
 
 /** 0 (none) to 1 (whole). */
 export function tailGrown(save: SaveData): number {

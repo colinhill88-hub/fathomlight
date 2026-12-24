@@ -2,6 +2,7 @@ import type { SaveData } from './state';
 import { currentDelivery, keyHint, keyNote, neededKey, stageForeshadow, stageOf } from './petrel';
 import { nextFragment, vocabulary } from './signals';
 import { KS1_SAILS, KS1_STAGES, ks1Done } from './sub';
+import { firstHome, homeWords, MEET } from './firsthome';
 import { SEA_STEPS, seaSteps } from './sea';
 import { WORLD_X0 } from '../world/terrain';
 
@@ -17,7 +18,7 @@ import { WORLD_X0 } from '../world/terrain';
  * The route and its gates are in docs/phase-12-progression-audit.md.
  */
 
-export type LinneaSpotId = 'cliff' | 'forest' | 'caves' | 'shelf' | 'corvina' | 'rim' | 'fulmar' | 'sanctum' | 'home';
+export type LinneaSpotId = 'edge' | 'cliff' | 'forest' | 'caves' | 'shelf' | 'corvina' | 'rim' | 'fulmar' | 'sanctum' | 'home';
 
 export interface LinneaSpot {
   id: LinneaSpotId;
@@ -36,6 +37,7 @@ export interface LinneaSpot {
  * claim Collect within 72 units; she talks within 150).
  */
 export const LINNEA_SPOTS: Record<LinneaSpotId, LinneaSpot> = {
+  edge: { id: 'edge', x: 5400, lift: 440, face: -1, where: 'the drop-off, where the reef ends and the faded water begins' },
   cliff: { id: 'cliff', x: 8330, lift: 110, face: -1, where: 'Sunlit Shallows, outside the dark cave in the east cliff' },
   forest: { id: 'forest', x: 10130, lift: 210, face: -1, where: 'Kelp Forest, where the cliff cave comes out' },
   caves: { id: 'caves', x: 14560, lift: 110, face: -1, where: 'Kelp Forest, outside the mouth of the kelp caves' },
@@ -48,7 +50,7 @@ export const LINNEA_SPOTS: Record<LinneaSpotId, LinneaSpot> = {
 };
 
 /** The order she moves through them (each one only while it is the current stage). */
-export const LINNEA_ORDER: LinneaSpotId[] = ['cliff', 'forest', 'caves', 'shelf', 'corvina', 'rim', 'fulmar', 'sanctum', 'home'];
+export const LINNEA_ORDER: LinneaSpotId[] = ['edge', 'cliff', 'forest', 'caves', 'shelf', 'corvina', 'rim', 'fulmar', 'sanctum', 'home'];
 
 export interface LinneaPlan {
   spot: LinneaSpotId;
@@ -77,6 +79,9 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   // The story is told: she is at home, whatever an older save skipped on the way.
   if (save.ending) return homePlan(save);
   const light = has(save, 'light');
+  // 0. The first friend to go home (P36a), until the dark cave or her bud.
+  const first = firstHome(save);
+  if (first) return { spot: MEET[first.at]!.spot, hint: `first-${first.step}`, lines: homeWords(first) };
   // 1. The first gear gate: the dark cave in the east cliff needs the dive light.
   if (!light) {
     if (bp(save, 'light') || researching(save, 'light'))

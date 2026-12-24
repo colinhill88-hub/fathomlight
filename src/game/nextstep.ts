@@ -7,6 +7,7 @@
 import { available, BaseLayout, isDone, isStoreKind, isTankKind, pieceCode, pieceCost, pieceRect, type PieceKind, type Placed } from './base';
 import { lineCost, lineRoute, newLineLane, PRESS_PLATE_CAP, PRESS_RATE, PLATE_RECIPE, whorlMult } from './factory';
 import { materialHint, toward, WHERE, type CueItem, type FindMaterial, type FirstDiveCue } from './firstdive';
+import { firstHomeCue } from './firsthome';
 import { creatureName, handFeedWait, isSleepy, KNOWS_KESTREL, SPECIES, worstNeed } from './creatures';
 import { GEAR, hasGear, jobSecondsLeft, RESEARCH } from './gear';
 import { TRUST_GEAR } from './trustgear';
@@ -23,6 +24,8 @@ export interface NextStepView {
   /** Room left in base storage (main.ts storageRoom). */
   room(k: MaterialId): number;
   find?: FindMaterial;
+  /** False once the first friend has been asked for long enough (firsthome.ts). */
+  patient?: boolean;
 }
 
 type Cost = Partial<Record<MaterialId, number>>;
@@ -66,8 +69,12 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
 
   const lit = hasGear(save, 'light');
   const toCave = () => ({ ...go('Explore', view.caveX, 'The dark cave in the east cliff', 'Switch on your Lamp and swim into the dark cave, about 7 m down in the cliff.'), title: 'Next: the dark cave' });
-  // Anything built in a Workshop means an older save, long past this. What friends teach doesn't count.
-  if (!lit && save.gear.some((g) => !TRUST_GEAR.some((t) => t.gear === g))) return null;
+  // Anything built in a Workshop means an older save, long past this. What friends teach, and Linnea's gift, don't count.
+  if (!lit && save.gear.some((g) => g !== 'flare' && !TRUST_GEAR.some((t) => t.gear === g))) return null;
+
+  // P36a: the first friend goes home, on the way to the light.
+  const friend = firstHomeCue(save, view);
+  if (friend) return friend;
 
   const pieces = (is: (k: PieceKind) => boolean) => layout.pieces.filter((p) => is(p.kind));
   const best = (is: (k: PieceKind) => boolean): Placed | undefined => {
@@ -117,13 +124,13 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
   // P26b: a glowfin that trusts Kestrel teaches the light.
   if (!decoded) {
     const friends = save.creatures.filter((c) => c.species === 'glowfin');
-    const friend = friends.filter((c) => c.stage !== 'egg').sort((a, b) => (b.bond ?? 0) - (a.bond ?? 0))[0];
-    if (friend) {
+    const teacher = friends.filter((c) => c.stage !== 'egg').sort((a, b) => (b.bond ?? 0) - (a.bond ?? 0))[0];
+    if (teacher) {
       // The lesson itself is given a moment after the trust is won.
-      if ((friend.bond ?? 0) >= KNOWS_KESTREL) return cue('Win a glowfin’s trust', `${creatureName(friend)} trusts Kestrel and is showing him how it glows.`);
-      const left = Math.max(1, Math.round((KNOWS_KESTREL - (friend.bond ?? 0)) * 100));
-      const wait = handFeedWait(save, friend);
-      return cue('Win a glowfin’s trust', `${inside ? '' : 'Go inside. '}At the Sanctuary tank, hand-feed ${creatureName(friend)}${wait ? ` again in ${wait} s` : ''}. ${left}% more trust and it shows Kestrel how it glows.`);
+      if ((teacher.bond ?? 0) >= KNOWS_KESTREL) return cue('Win a glowfin’s trust', `${creatureName(teacher)} trusts Kestrel and is showing him how it glows.`);
+      const left = Math.max(1, Math.round((KNOWS_KESTREL - (teacher.bond ?? 0)) * 100));
+      const wait = handFeedWait(save, teacher);
+      return cue('Win a glowfin’s trust', `${inside ? '' : 'Go inside. '}At the Sanctuary tank, hand-feed ${creatureName(teacher)}${wait ? ` again in ${wait} s` : ''}. ${left}% more trust and it shows Kestrel how it glows.`);
     }
     if (friends.length) return cue('A glowfin egg', 'It is hatching in the Sanctuary tank. Hand-feed the fry to win its trust.');
     if ([save.jar, save.jar2].some((j) => j?.species === 'glowfin')) {

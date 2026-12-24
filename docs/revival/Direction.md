@@ -102,6 +102,8 @@ Raised creatures bring the sea back (P33, Dec 23, 2026, Colin): the home reef is
 
 Linnea’s tail is the sea’s recovery you can love (P35b, Dec 24, 2026, Colin). An old net had it long ago; axolotls grow things back, but not in grey water. It shows a bud after the first step the sea takes, more with each, and all of it at the last. She is cheerful about it: never sore, never sad, nothing graphic, and she never asks him to hurry. She tells him once, and says one new thing at each stage. Pictures of her from outside the game’s clock (the ending) hide her tail, so they are true at any stage.
 
+The first friend goes home in front of her (P36a, Dec 24, 2026, Colin). The best idea in the game must not wait to be found: a new player should reach it within about 20 to 35 minutes. Linnea waits where the reef’s colour stops. She asks once, never presses, and says keeping it is all right too. She never asks for the only creature in the tank, nor for a glowfin that has not taught him its light. Nothing covers the colour coming back: no banner, no goal line, and the camera eases in while she shows the bud.
+
 Letting a creature go is never punished (Dec 23, 2026): whatever it taught the base goes on counting (`known` in `game/sea.ts`), so nobody is kept in a tank just to be counted.
 
 The giant under the base (Dec 23, 2026, Colin): the ground starts as a plain stepped hill with only hints of a shape, and ends, as the sea recovers, with plates, a flipper and a closed eye showing. Nothing in the game says what it is before the eye opens, and nothing denies it. Both paintings share one outline, which is the ground Kestrel swims against, so change the ground and the paintings together. Saves were broken for this once; the giant’s journeys must not need it again.

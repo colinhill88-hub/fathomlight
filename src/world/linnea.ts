@@ -56,6 +56,8 @@ export class LinneaActor {
   near = 0;
   /** How much of her tail there is (src/game/tail.ts). It eases there, so growing can be watched. */
   tail = 1;
+  /** Seconds left of turning her back, to show him what has grown there (P36a). */
+  turned = 0;
   private tailShown = -1;
   private shape: Record<string, readonly [number, number, number]> | undefined;
 
@@ -144,7 +146,8 @@ export class LinneaActor {
       this.turnTimer = 5 + Math.random() * 6;
       if (this.near === 0) this.idleFace = this.idleFace === 1 ? -1 : 1;
     }
-    if (this.near > 0.05) this.face = kx >= this.x ? 1 : -1;
+    this.turned = Math.max(0, this.turned - dt);
+    if (this.near > 0.05) this.face = kx >= this.x === !this.turned ? 1 : -1;
     else this.face = this.idleFace;
 
     // Talking: a chirp rhythm opens the mouth; the bob and fanned gills follow talkAmt.
