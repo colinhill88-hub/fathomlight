@@ -808,8 +808,9 @@ export class Kestrel3D {
     this.out = this.canvas.getContext('2d')!;
     this.tex = Texture.from(this.canvas);
     // He is drawn at 512 and shown at about a quarter of that: without smaller copies his kit turns to grain.
+    // The nearest copy only: a blend of two is so soft that his boots melt into a dark room.
     this.tex.source.autoGenerateMipmaps = true;
-    this.tex.source.mipmapFilter = 'linear';
+    this.tex.source.mipmapFilter = 'nearest';
     this.sprite = new Sprite(this.tex);
     this.sprite.anchor.set(0.5, 0.5);
     this.sprite.visible = false;

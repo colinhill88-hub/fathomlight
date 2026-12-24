@@ -223,7 +223,7 @@ PAL = {
     "suit": "#789C84", "suit_dk": "#587562", "badge": "#B9A97C",
     "brass": "#B07E3A", "brass_hi": "#D2A052", "brass_dk": "#7A562C",
     "copper": "#C27A50", "copper_hi": "#D9946A",
-    "leather": "#66351D", "leather_dk": "#4E2A1A", "belt": "#A25C3A", "hair": "#83401F", "hair_hi": "#B0622F", "skin": "#EDB08C", "rope": "#B49A6A",
+    "leather": "#66351D", "leather_dk": "#4E2A1A", "belt": "#A25C3A", "hair": "#5A2A16", "hair_hi": "#7A3D1F", "skin": "#EDB08C", "rope": "#B49A6A",
     "glove": "#A8573B", "boot": "#6F6C48", "sole": "#3A332E",
     "steel": "#8F999F", "gunmetal": "#50585F", "chrome": "#CAD3D8", "ore": "#6E4A38",
     "rubber": "#2F3B3F", "fin": "#2D4F58", "white": "#E3E5E0", "red": "#C94A3A",
@@ -859,7 +859,7 @@ def build_face_image():
          + px[y0 + 1, x0] * (1 - fx) * fy + px[y0 + 1, x0 + 1] * fx * fy)
     # The sea light is cool, so his skin starts warmer than it was painted.
     grey = c[..., :3].mean(axis=2, keepdims=True)
-    c[..., :3] = np.clip((grey + (c[..., :3] - grey) * 1.38) * np.array([0.98, 0.93, 0.90], np.float32), 0, 1)
+    c[..., :3] = np.clip((grey + (c[..., :3] - grey) * 1.12) * np.array([1.0, 0.97, 0.95], np.float32), 0, 1)
     c[..., 3] = 1.0
     img = bpy.data.images.new("KestrelFaceTex", width=N, height=N, alpha=False)
     img.pixels.foreach_set(c.astype(np.float32).ravel())
@@ -1332,7 +1332,7 @@ def head_y(x, z):
     jaw = 1.0 - 0.10 * clamp(-z / 0.14) ** 2
     q = 1.0 - (x / (HEAD.x * jaw)) ** 2 - (z / HEAD.z) ** 2
     y = HEAD.y * max(0.0, q) ** 0.42  # flatter in front than an egg
-    y += 0.014 * math.exp(-((x / 0.017) ** 2 + ((z + 0.020) / 0.020) ** 2))  # nose
+    y += 0.009 * math.exp(-((x / 0.024) ** 2 + ((z + 0.024) / 0.026) ** 2))  # nose
     for s in (-1, 1):
         y += 0.006 * math.exp(-(((x - s * 0.062) / 0.034) ** 2 + ((z + 0.045) / 0.032) ** 2))  # cheeks
         y -= 0.004 * math.exp(-(((x - s * 0.062) / 0.024) ** 2 + ((z - 0.004) / 0.020) ** 2))  # eyes
