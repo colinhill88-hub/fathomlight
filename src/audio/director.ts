@@ -1338,6 +1338,35 @@ export class SoundDirector {
     if (wake) audio.duckForSting(5);
   }
 
+  /** P40: one white whale calling: a few quick whistles that slide and turn, up in its forehead. */
+  whaleCall(pan = 0, gain = 1): void {
+    if (!audio.running) return;
+    let t = audio.now + 0.02;
+    const n = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const from = 620 + Math.random() * 760;
+      const dur = 0.16 + Math.random() * 0.4;
+      audio.tone({ t, freq: from, to: from * (Math.random() < 0.6 ? 1.35 : 0.72), dur, attack: 0.05, gain: 0.03 * gain, type: 'sine', pan, send: 0.7 });
+      audio.tone({ t: t + 0.01, freq: from * 1.5, to: from * 1.9, dur: dur * 0.7, attack: 0.06, gain: 0.009 * gain, type: 'sine', pan, send: 0.7 });
+      t += dur * 0.8 + 0.05 + Math.random() * 0.12;
+    }
+  }
+
+  /** Both waters under the ice are whole: the whales sing together for about eight seconds. */
+  whaleSong(): void {
+    if (!audio.running) return;
+    audio.duckForSting(12);
+    const t0 = audio.now + 0.1;
+    // A slow round on five notes, each voice a little behind the last.
+    const notes = [392, 440, 523.25, 587.33, 659.25, 523.25, 440, 392];
+    for (let v = 0; v < 3; v++)
+      notes.forEach((f, i) => {
+        const at = t0 + v * 1.1 + i * 0.86;
+        const freq = f * [1, 0.5, 1.5][v];
+        audio.tone({ t: at, freq: freq * 0.97, to: freq * 1.015, dur: 0.95, attack: 0.22, gain: [0.05, 0.05, 0.022][v], type: v === 1 ? 'triangle' : 'sine', pan: [-0.4, 0.1, 0.5][v], send: 0.8 });
+      });
+  }
+
   /** Milestone 10: crush depth. A deep metal groan from the suit or hull, faster and louder the worse it gets. */
   creak(severity: number): void {
     if (!audio.running) return;

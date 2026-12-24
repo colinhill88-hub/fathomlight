@@ -208,6 +208,17 @@ export class ZoneBackdrop {
 
   constructor(private readonly forestMidground?: Texture, private readonly shelfMidground?: Texture, private readonly art?: WorldArt, private readonly paintedShallows = false) {}
 
+  /** P40: a painting for water that has none here (under the ice). It is drawn like the rest. */
+  addLandscape(texture: Texture, placement: Omit<Landscape, 'asset'>, flip = false): void {
+    if (!this.landscapeView) return;
+    const sprite = new Sprite({ texture, label: 'world-ice' });
+    sprite.anchor.set(0.5);
+    if (flip) sprite.scale.x = -1;
+    sprite.visible = false;
+    this.landscapes.push({ placement: { ...placement, asset: 'basin' }, sprite });
+    this.landscapeView.addChild(sprite);
+  }
+
   build(): void {
     this.view.removeChildren().forEach((c) => destroyTree(c));
     this.zones = [];

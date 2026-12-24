@@ -1,5 +1,6 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
+import { iceTexture, type IceArtKey } from '../art/iceArt';
 import { getPropArt } from '../art/propArt';
 import { BottomAnimal, type BottomKind } from '../actors/bottomLife';
 import { STEPS, type StretchId } from '../game/sea';
@@ -11,7 +12,7 @@ import { groundY } from './terrain';
  * out of the painted seabed: scenery, never collected or scanned.
  */
 
-type Plant = 'coral' | 'fan' | 'grass' | 'bladder' | BottomKind;
+type Plant = 'coral' | 'fan' | 'grass' | 'bladder' | 'icecoral' | 'icesponge' | 'icekelp' | 'icewhite' | BottomKind;
 
 /** Where each stretch has open seabed, what grows there, and how many at each step. */
 const BEDS: Record<StretchId, { spans: [number, number][]; kinds: Plant[]; each: number }> = {
@@ -20,13 +21,19 @@ const BEDS: Record<StretchId, { spans: [number, number][]; kinds: Plant[]; each:
   forest: { spans: [[10100, 14650]], kinds: ['bladder', 'sponge', 'bladder', 'fan', 'lily'], each: 14 },
   shelf: { spans: [[19500, 25450]], kinds: ['fan', 'sponge', 'coral', 'lily', 'worm', 'fan'], each: 16 },
   vents: { spans: [[27150, 30350], [30800, 32450]], kinds: ['worm', 'pen', 'lily', 'worm', 'sponge'], each: 14 },
+  thin: { spans: [[-9250, -6250]], kinds: ['icecoral', 'sponge', 'icekelp', 'icesponge', 'star', 'lily', 'icewhite'], each: 16 },
+  old: { spans: [[-12950, -9700]], kinds: ['icekelp', 'icewhite', 'icesponge', 'lily', 'icecoral', 'sponge'], each: 16 },
 };
-const SIZE: Record<Plant, number> = { coral: 84, fan: 88, grass: 80, bladder: 96, lily: 46, sponge: 40, worm: 40, star: 22, pen: 42 };
-const PAINTED: Partial<Record<Plant, 'plant_coral' | 'sea_fan' | 'plant_grass' | 'plant_bladder'>> = {
+const SIZE: Record<Plant, number> = { coral: 84, fan: 88, grass: 80, bladder: 96, lily: 46, sponge: 40, worm: 40, star: 22, pen: 42, icecoral: 92, icesponge: 84, icekelp: 150, icewhite: 86 };
+const PAINTED: Partial<Record<Plant, 'plant_coral' | 'sea_fan' | 'plant_grass' | 'plant_bladder' | 'ice_coral' | 'ice_sponge' | 'ice_kelp' | 'ice_white'>> = {
   coral: 'plant_coral',
   fan: 'sea_fan',
   grass: 'plant_grass',
   bladder: 'plant_bladder',
+  icecoral: 'ice_coral',
+  icesponge: 'ice_sponge',
+  icekelp: 'ice_kelp',
+  icewhite: 'ice_white',
 };
 
 interface Grown {
@@ -76,7 +83,7 @@ export class Regrowth {
           if (!plant) continue;
           view.addChild(plant);
           const lean = Math.atan(slope) * 0.45;
-          list.push({ view: plant, x, lean, from: step + (i / each) * 0.55, phase, sways: kind === 'grass' || kind === 'bladder' });
+          list.push({ view: plant, x, lean, from: step + (i / each) * 0.55, phase, sways: kind === 'grass' || kind === 'bladder' || kind === 'icekelp' });
         }
       view.visible = false;
       this.view.addChild(view);
@@ -93,7 +100,7 @@ export class Regrowth {
       holder.position.set(x, groundY(x) + 3);
       return holder;
     }
-    const texture: Texture | undefined = getPropArt().landmarks[key];
+    const texture: Texture | undefined = key.startsWith('ice_') ? iceTexture(key.slice(4) as IceArtKey) : getPropArt().landmarks[key as 'plant_coral'];
     if (!texture) return null;
     const sprite = new Sprite(texture);
     sprite.anchor.set(0.5, 0.96);

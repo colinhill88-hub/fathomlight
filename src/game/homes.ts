@@ -23,6 +23,9 @@ export const HOME_SITES: Record<StretchId, HomeSite> = {
   forest: { x: 11480, parts: { plate: 10, glass: 4 } },
   shelf: { x: 21300, parts: { plate: 12, glass: 6, weave: 4 } },
   vents: { x: 27600, parts: { plate: 12, glass: 4, weave: 6 } },
+  // P40: under the ice a home is also somewhere to breathe, half-way between two holes.
+  thin: { x: -7420, parts: { plate: 8, glass: 3 } },
+  old: { x: -11480, parts: { plate: 10, weave: 4 } },
 };
 
 /** How many friends work from one home. */

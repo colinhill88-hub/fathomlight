@@ -1,4 +1,4 @@
-import { isSolid, WORLD_H, WORLD_W, WORLD_X0 } from './terrain';
+import { isSolid, SEA_X0, WORLD_H, WORLD_W } from './terrain';
 
 /**
  * Finding a way through open water (Colin, after milestone 12: KD-1 ferries
@@ -20,7 +20,7 @@ const C = 40;
 const CLEAR = 13;
 /** Nothing above this: that is the surface. */
 const TOP = 90;
-const COLS = Math.ceil((WORLD_W - WORLD_X0) / C);
+const COLS = Math.ceil((WORLD_W - SEA_X0) / C);
 const ROWS = Math.ceil(WORLD_H / C);
 const N = COLS * ROWS;
 /** Give up after this many cells (a route that long would be across the whole world twice). */
@@ -35,7 +35,7 @@ const seen = new Uint32Array(N);
 const shut = new Uint32Array(N);
 let stamp = 0;
 
-const cx = (i: number) => WORLD_X0 + ((i % COLS) + 0.5) * C;
+const cx = (i: number) => SEA_X0 + ((i % COLS) + 0.5) * C;
 const cy = (i: number) => (Math.floor(i / COLS) + 0.5) * C;
 
 function open(i: number): boolean {
@@ -50,7 +50,7 @@ function open(i: number): boolean {
 }
 
 function indexAt(x: number, y: number): number {
-  const c = Math.floor((x - WORLD_X0) / C);
+  const c = Math.floor((x - SEA_X0) / C);
   const r = Math.floor(y / C);
   if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return -1;
   return r * COLS + c;
@@ -60,7 +60,7 @@ function indexAt(x: number, y: number): number {
 function nearestOpen(x: number, y: number): number {
   const i0 = indexAt(x, y);
   if (i0 >= 0 && open(i0)) return i0;
-  const c0 = Math.floor((x - WORLD_X0) / C);
+  const c0 = Math.floor((x - SEA_X0) / C);
   const r0 = Math.floor(y / C);
   let best = -1;
   let bd = Infinity;

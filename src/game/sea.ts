@@ -12,7 +12,10 @@ import type { Traits } from './traits';
  * Only rules live here (no drawing), so scripts/test-sea.mjs can check them.
  */
 
-export type StretchId = 'drop' | 'meadow' | 'forest' | 'shelf' | 'vents';
+export type HomeId = 'drop' | 'meadow' | 'forest' | 'shelf' | 'vents';
+/** P40: the two waters under the ice, on the giant's first trip (src/game/trip.ts). */
+export type IceId = 'thin' | 'old';
+export type StretchId = HomeId | IceId;
 
 export interface Stretch {
   id: StretchId;
@@ -34,6 +37,19 @@ export const STRETCHES: Stretch[] = [
   { id: 'shelf', name: 'the wreck shelf', x0: 19300, x1: 26800, see: [19500, 26600], who: [], at: [1, 3, 5] },
   { id: 'vents', name: 'the trench', x0: 26800, x1: 40000, see: [27000, 40000], who: ['snail', 'eel', 'horse'], at: [1, 3, 5] },
 ];
+
+/**
+ * Under the ice. No kind comes from here, so whoever Kestrel lets go while the base is there may settle:
+ * the thin ice first, then the old ice past the great ridge. These never count towards the home sea, so
+ * the hill, Linnea's tail and the ending need nothing from the trip.
+ */
+export const ICE_STRETCHES: (Stretch & { id: IceId })[] = [
+  { id: 'thin', name: 'the thin ice', x0: -9400, x1: -5650, see: [-9200, -5820], who: [], at: [1, 2, 3] },
+  { id: 'old', name: 'the old ice', x0: -14000, x1: -9400, see: [-13100, -9650], who: [], at: [1, 2, 3] },
+];
+/** Every stretch, home and away. */
+export const WATERS: Stretch[] = [...STRETCHES, ...ICE_STRETCHES];
+export const isIce = (id: StretchId): id is IceId => id === 'thin' || id === 'old';
 
 export const STEPS = 3;
 /** How faded the water is at each step. */
@@ -88,11 +104,11 @@ export interface SeaData {
   homes?: Partial<Record<StretchId, HomeData>>;
 }
 
-export const stretchOf = (id: StretchId): Stretch => STRETCHES.find((s) => s.id === id)!;
+export const stretchOf = (id: StretchId): Stretch => WATERS.find((s) => s.id === id)!;
 
 /** The stretch at x, or null over the home reef (which never faded). */
 export function stretchAt(x: number): Stretch | null {
-  return STRETCHES.find((s) => x >= s.x0 && x < s.x1) ?? null;
+  return WATERS.find((s) => x >= s.x0 && x < s.x1) ?? null;
 }
 
 /** The stretch a kind comes from. */
@@ -108,6 +124,11 @@ export const SEA_STEPS = STRETCHES.length * STEPS;
 
 /** Where a released creature of this kind would go now. */
 export function homeFor(save: SaveData, species: SpeciesId): Stretch {
+  // While the base is under the ice they settle there, until both waters are whole.
+  if (save.trip?.at === 'ice') {
+    const next = ICE_STRETCHES.find((s) => stepOf(save, s.id) < STEPS);
+    if (next) return next;
+  }
   const own = STRETCHES.find((s) => s.who.includes(species))!;
   return stepOf(save, own.id) < STEPS || stepOf(save, 'shelf') >= STEPS ? own : stretchOf('shelf');
 }
@@ -162,7 +183,7 @@ export function goHome(save: SaveData, c: Leaving, name: string, traits: Traits,
 
 /** The friends out swimming in the world: the ones that know Kestrel first, then the newest. */
 export function friendsOut(save: SaveData): SeaFriend[] {
-  return STRETCHES.flatMap((s) =>
+  return WATERS.flatMap((s) =>
     (save.sea?.friends ?? [])
       .filter((f) => f.at === s.id)
       .reverse()
@@ -173,7 +194,7 @@ export function friendsOut(save: SaveData): SeaFriend[] {
 
 /** The stretch whose open water x is in, if any. */
 export function inOpenWater(x: number): Stretch | null {
-  return STRETCHES.find((s) => x >= s.see[0] && x <= s.see[1]) ?? null;
+  return WATERS.find((s) => x >= s.see[0] && x <= s.see[1]) ?? null;
 }
 
 /** Kestrel has swum into a stretch: the steps it has taken since he last saw it, if any. */
@@ -193,6 +214,11 @@ export function fadeAt(x: number, fade: (id: StretchId) => number): number {
     const t = Math.max(0, Math.min(1, v));
     return t * t * (3 - 2 * t);
   };
+  const [thin, old] = ICE_STRETCHES;
+  if (x < thin.x1) {
+    const w = smooth((x - thin.x0 + BLEND) / (BLEND * 2));
+    return w * fade(thin.id) + (1 - w) * fade(old.id);
+  }
   let out = 0;
   for (const s of STRETCHES) {
     const w = smooth((x - s.x0 + BLEND) / (BLEND * 2)) * (1 - smooth((x - s.x1 + BLEND) / (BLEND * 2)));
@@ -215,8 +241,12 @@ export function regrowAt(save: SaveData, x: number): number {
 }
 
 const STEP_LINE = ['', 'The first of it is coming back.', 'More of it comes back every day.', 'It is alive again.'];
+const ICE_LINE: Record<IceId, string[]> = {
+  thin: ['', 'Something green is growing, and a seal has moved in.', 'There are two seals now, and they are playing.', 'It is alive again, from the stones to the ice.'],
+  old: ['', 'A white whale has come to look at you.', 'She has brought another. They never stop talking.', 'A whole family of white whales lives here now.'],
+};
 /** What the player is told on swimming into a stretch that has changed. */
-export const stepLine = (step: number): string => STEP_LINE[step] ?? '';
+export const stepLine = (step: number, at?: StretchId): string => (at && isIce(at) ? ICE_LINE[at] : STEP_LINE)[step] ?? '';
 
 /** One line for the release button and the message after it. */
 export function homeLine(go: Homecoming): string {
@@ -227,17 +257,19 @@ export function homeLine(go: Homecoming): string {
   if (after > before) return `${cap(name)} will start to change: go and see.`;
   return `${more} more and ${name} changes again.`;
 }
+/** "goes home to the kelp forest", or "settles under the thin ice". */
+export const leaves = (s: Stretch): string => (isIce(s.id) ? `settles under ${s.name}` : `goes home to ${s.name}`);
 /** Before the second tap: what letting this one go would do. It never comes back to the tanks. */
 export function releaseNote(save: SaveData, c: Pick<Leaving, 'species' | 'stage'>): string {
   const go = preview(save, c);
-  return go ? `It goes home to ${go.stretch.name} for good. ${homeLine(go)}` : 'It goes home for good. Raise it first and it could help bring the water back.';
+  return go ? `It ${leaves(go.stretch)} for good. ${homeLine(go)}` : 'It goes home for good. Raise it first and it could help bring the water back.';
 }
 /** On the tank card, before a creature goes home: where, what it changes, whether it will know him, and what stays. */
 export function farewell(save: SaveData, c: Pick<Leaving, 'species' | 'stage' | 'bond'>, name: string, knows: boolean, last: boolean): string[] {
   const go = preview(save, c);
   if (!go) return [releaseNote(save, c)];
   return [
-    `${name} goes home to ${go.stretch.name} for good. ${homeLine(go)}`,
+    `${name} ${leaves(go.stretch)} for good. ${homeLine(go)}`,
     knows ? 'It knows Kestrel, and will swim up to him there.' : 'It does not trust Kestrel yet. Win its trust first and it will know him there.',
     ...(save.sea?.homes?.[go.stretch.id]?.done ? ['A home is waiting for it there, so it will go on sending the base what it makes.'] : []),
     `What it taught the base stays.${last ? ' It is the last of its kind here.' : ''}`,
@@ -251,7 +283,7 @@ export function fitSea(raw: unknown): SeaData | undefined {
   const d = raw as Partial<SeaData>;
   const counts = (v: unknown): Partial<Record<StretchId, number>> => {
     const out: Partial<Record<StretchId, number>> = {};
-    for (const s of STRETCHES) {
+    for (const s of WATERS) {
       const n = (v as Record<string, unknown> | undefined)?.[s.id];
       if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[s.id] = Math.floor(n);
     }
@@ -260,14 +292,14 @@ export function fitSea(raw: unknown): SeaData | undefined {
   const kinds = new Set(STRETCHES.flatMap((s) => s.who));
   const friends = (Array.isArray(d.friends) ? d.friends : []).filter(
     (f): f is SeaFriend =>
-      !!f && typeof f.id === 'number' && typeof f.name === 'string' && kinds.has(f.species) && !!f.traits && typeof f.traits === 'object' && STRETCHES.some((s) => s.id === f.at),
+      !!f && typeof f.id === 'number' && typeof f.name === 'string' && kinds.has(f.species) && !!f.traits && typeof f.traits === 'object' && WATERS.some((s) => s.id === f.at),
   );
   const list = (Array.isArray(d.known) ? d.known : []).filter((k): k is Known => !!k && kinds.has(k.s) && Number.isInteger(k.p) && k.p >= 0);
   const out: SeaData = { n: counts(d.n), shown: counts(d.shown), friends };
   if (list.length) out.known = list;
   // Saves from before P34a: those whose names were kept are known.
   else for (const f of friends) remember(out, f.species, f.traits);
-  for (const s of STRETCHES) {
+  for (const s of WATERS) {
     const h = (d.homes as Record<string, HomeData | undefined> | undefined)?.[s.id];
     if (!h || typeof h !== 'object') continue;
     const home: HomeData = {};

@@ -65,8 +65,17 @@ import { mulberry32, WORLD_SEED } from '../rng';
 /** West edge of the world (milestone 5 added the basin west of the old wall). */
 export const WORLD_X0 = -5600;
 export const WORLD_W = 33000;
-/** Width of the whole world, from WORLD_X0 to WORLD_W. */
+/** Width of the home sea, from WORLD_X0 to WORLD_W. */
 export const WORLD_SPAN = WORLD_W - WORLD_X0;
+/**
+ * P40: the water under the ice, past the home sea's west edge. That edge stays where it was (the saved
+ * map counts its columns from it), and rock lies between the two: the only way through is the passage at
+ * the giant's tail, and only while the base is away (src/game/trip.ts).
+ */
+export const ICE = { x0: -13200, x1: -5700, mid: -9400 } as const;
+/** West edge and width of everything there is, both seas. */
+export const SEA_X0 = ICE.x0 - 80;
+export const SEA_SPAN = WORLD_W - SEA_X0;
 /** Milestone 10: the trench goes down to about 100 m. Milestone 11: the sanctum below it, to about 128 m. */
 export const WORLD_H = 9700;
 export const WU_PER_METRE = 75;
@@ -869,6 +878,21 @@ export const BASIN_RISERS: readonly { x: number; w: number; to: number }[] = LEV
   return { x: l.rows > LEVELS[i].rows ? colX(l.col) : colX(l.col) - w, w, to: stepY(l.rows) };
 });
 export const BASIN_WEST = colX(10);
+/** P40: the passage at the giant's tail, and where it comes out under the ice. It stands on the floor at `foot`; `out` is where Kestrel appears. */
+export const PASSAGE = {
+  home: { x: -3755, y: 1395, foot: 1568, out: { x: -3560, y: 1390 } },
+  ice: { x: -5865, y: 1035, foot: 1208, out: { x: -6085, y: 1035 } },
+} as const;
+/** The breathing holes, east to west (HOLE_RULES in src/game/trip.ts says when each is open). */
+export const ICE_HOLES = [-6500, -8050, -9250, -10650, -12300] as const;
+/** Half a hole's width: KS-1 fits. */
+export const HOLE_HALF = 145;
+/** How far down new ice reaches in a hole that has closed. */
+export const NEW_ICE = 52;
+/** While the base is away, pack ice stands between it and the home reef. */
+export const PACK = { x0: 430, x1: 760 } as const;
+/** Set from the save: is the base away, and which holes are open. */
+export const ice = { away: false, open: [true, false, false, false, false] };
 /** The height of the loose sand round the hill. */
 export const BASIN_FLOOR = stepY(1);
 /** The sleeping hill: its back from tail to neck, and its head at the east foot. */
@@ -885,6 +909,37 @@ export const WALL_NOOK = { x: colX(7) + 40, y: stepY(10) };
 export function headRise(u: number): number {
   if (u <= 0 || u >= 1) return 0;
   return u < 0.36 ? 1 - 0.36 * ((0.36 - u) / 0.36) ** 2 : (1 - ((u - 0.36) / 0.64) ** 2.3) ** 0.62;
+}
+
+/** The underside of the ice at x (P40). It is thinnest at the edges of a hole, and one great ridge hangs between the two waters. */
+export function iceRoof(x: number): number {
+  let y = 168 + Math.sin(x * 0.0021) * 34 + Math.sin(x * 0.0067 + 1) * 20 + Math.sin(x * 0.019) * 7;
+  y += bump(x, -7260, 170, 190) + bump(x, -8640, 130, 150) + bump(x, -9760, 250, 560) + bump(x, -11480, 170, 170) + bump(x, -12850, 180, 260);
+  for (const h of ICE_HOLES) {
+    const t = smooth((Math.abs(x - h) - HOLE_HALF) / 230);
+    if (t < 1) y = 84 + (y - 84) * t;
+  }
+  return y;
+}
+/** Which hole x is in, or -1. */
+export const holeAt = (x: number): number => ICE_HOLES.findIndex((h) => Math.abs(x - h) < HOLE_HALF);
+
+/** The sea floor under the ice: down from the passage, a long shelf, a deep, a second shelf, and a wall at each end. */
+function iceFloor(x: number): number {
+  let y = 1180 + 560 * smooth((-6050 - x) / 1150);
+  y += 380 * smooth((-9300 - x) / 700) - 430 * smooth((-10700 - x) / 560);
+  y += Math.sin(x * 0.0052) * 13 + Math.sin(x * 0.0137 + 2) * 6;
+  y -= bump(x, -8720, 120, 70) + bump(x, -12700, 150, 90);
+  y -= (y - 40) * smooth((x + 5810) / 100);
+  y -= (y - 40) * smooth((-13070 - x) / 110);
+  return y;
+}
+
+/** Rock, or ice, under the ice. */
+function iceSolid(x: number, y: number): boolean {
+  if (x < ICE.x0 || x > ICE.x1 || y >= groundY(x)) return true;
+  const h = holeAt(x);
+  return h < 0 ? y < iceRoof(x) : !ice.open[h] && y < NEW_ICE;
 }
 
 function basinGround(x: number): number {
@@ -959,6 +1014,7 @@ export function groundY(x: number): number {
 }
 
 function seabedAt(x: number): number {
+  if (x < WORLD_X0) return iceFloor(x);
   if (x < 380) {
     // The basin (milestone 5). East of 380 the shallows are unchanged.
     let y = basinGround(x);
@@ -1047,7 +1103,9 @@ function inPolygon(x: number, y: number, poly: [number, number][]): boolean {
 
 /** Is this point inside rock or sand? Used for collisions. */
 export function isSolid(x: number, y: number): boolean {
-  if (x < WORLD_X0 || x > WORLD_W) return true;
+  if (x < WORLD_X0) return iceSolid(x, y);
+  if (x > WORLD_W) return true;
+  if (ice.away && x > PACK.x0 && x < PACK.x1) return true;
   if (!boom.open && Math.abs(x - BOOM_X) < 16 && y < SHELF.floor + 8) return true;
   if (!kelpWall.cut && x > KELP_WALL.x0 && x < KELP_WALL.x1 && y > KELP_WALL.y0 && y < KELP_WALL.y1) return true;
   if (!forestKelpWall.cut && x > FOREST_KELP_WALL.x0 && x < FOREST_KELP_WALL.x1 && y > FOREST_KELP_WALL.y0 && y < FOREST_KELP_WALL.y1) return true;
@@ -1115,13 +1173,17 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
   // The drill seam is baked open, so the lamp lights the grotto once it is bored (the plug is drawn as rock).
   const seamWas = seam.open;
   seam.open = true;
-  const w = Math.ceil(WORLD_SPAN / cell);
+  // P40: every hole in the ice lets the light down, even one with new ice in it.
+  const iceWas = { ...ice };
+  ice.away = false;
+  ice.open = ice.open.map(() => true);
+  const w = Math.ceil(SEA_SPAN / cell);
   const h = Math.ceil(WORLD_H / cell);
   const vis = new Float32Array(w * h);
   // Graphics session G2: which cells are rock, steel or sand, for the lamp's shadows (stored in the green channel, unblurred).
   const occ = new Uint8Array(w * h);
   for (let i = 0; i < w; i++) {
-    const x = WORLD_X0 + (i + 0.5) * cell;
+    const x = SEA_X0 + (i + 0.5) * cell;
     let rock = 0;
     // Milestone 10: west of the trench there is nothing but rock below the shelf, so skip the tests there.
     const deepRock = x < TRENCH.x0 - 300 ? 2300 : Infinity;
@@ -1137,7 +1199,9 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
       vis[j * w + i] = Math.exp(-rock / 70);
       if (solid) occ[j * w + i] = 255;
       // The hill is seen from the side, not cut through: daylight runs down its flank.
-      if (solid) rock += x > GIANT.x0 - 10 && x < GIANT.head.x1 && y < BASIN_FLOOR + 10 ? cell * 0.13 : cell;
+      // Ice lets some of the day through.
+      if (solid && x < WORLD_X0 && y < 900) rock += cell * 0.12;
+      else if (solid) rock += x > GIANT.x0 - 10 && x < GIANT.head.x1 && y < BASIN_FLOOR + 10 ? cell * 0.13 : cell;
       // Deep inside the cave nothing gets through.
       else if (x > CAVE.x0 && x < CAVE.x1 - 120 && y > caveTop(x) - 10 && y < caveBottom(x) + 10) rock += cell * 0.4;
       // Milestone 7: the kelp canopy shades the forest more the deeper you go.
@@ -1150,7 +1214,7 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
   }
   // Soft shadow edges: repeated small box blurs approximate a smooth blur.
   const tmp = new Float32Array(w * h);
-  const trenchI = Math.floor((TRENCH.x0 - 400 - WORLD_X0) / cell);
+  const trenchI = Math.floor((TRENCH.x0 - 400 - SEA_X0) / cell);
   const shallowJ = Math.min(h, Math.ceil(2400 / cell));
   for (let pass = 0; pass < blurPasses; pass++) {
     for (let j = 0; j < h; j++)
@@ -1198,6 +1262,7 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
   ctx.putImageData(img, 0, 0);
   boom.open = wasOpen;
   seam.open = seamWas;
+  Object.assign(ice, iceWas);
   return canvas;
 }
 

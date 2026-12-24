@@ -73,6 +73,8 @@ const FRIEND_X = {
   forest: [11600, 12620, 13300, 10800],
   shelf: [20700, 22000, 23300, 24600],
   vents: [29860, 30120, 29660, 30280],
+  thin: [-7120, -7760, -8350, -6900],
+  old: [-11050, -11900, -12250, -10450],
 } as const;
 const FRIEND_LIFT: Record<SpeciesId, number> = { glowfin: 110, puffcap: 240, ray: 90, crab: 8, shrimp: 60, snail: 7, eel: 60, horse: 200 };
 const FRIEND_SIZE: Record<SpeciesId, number> = { glowfin: 1.7, puffcap: 1.6, ray: 1.9, crab: 1.5, shrimp: 1.6, snail: 1.5, eel: 1.6, horse: 1.5 };

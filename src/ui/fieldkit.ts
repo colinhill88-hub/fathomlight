@@ -23,7 +23,7 @@ import { HELPER_ROOM, HELPERS, helpersOf } from '../game/helpers';
 import { ACHIEVEMENTS, afterSong } from '../game/achievements';
 import { TAIL_NOTE, tailStage } from '../game/tail';
 import { homeBuilt, homeOpen, homeRate, partsLeft, partsText } from '../game/homes';
-import { cap, friendsAt, SEA_STEPS, seaSteps, stepOf, STEPS, STRETCHES } from '../game/sea';
+import { cap, friendsAt, isIce, SEA_STEPS, seaSteps, stepOf, STEPS, WATERS } from '../game/sea';
 import { beenTo } from './zonemap';
 
 /*
@@ -605,14 +605,14 @@ export class FieldKit {
   /** P33: each stretch of sea, how far it has come back, and who lives there. */
   private seaSection(s: SaveData): string {
     const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const rows = STRETCHES.filter((st) => beenTo(s, st.x0 + 200, st.x1)).map((st) => {
+    const rows = WATERS.filter((st) => (isIce(st.id) ? !!s.trip?.been : beenTo(s, st.x0 + 200, st.x1))).map((st) => {
       const step = stepOf(s, st.id);
       const n = friendsAt(s, st.id);
       const next = st.at.find((need) => need > n);
       const kinds = st.who.filter((id) => s.scans.includes(SPECIES[id].scan)).map((id) => `${SPECIES[id].name.toLowerCase()}${id === 'shrimp' ? '' : 's'}`);
       const names = (s.sea?.friends ?? []).filter((f) => f.at === st.id).map((f) => f.name);
       const from = st.who.length ? (kinds.length ? `Home of ${kinds.join(', ')}` : 'Nobody you know lives here yet') : 'Creatures swim on here once their own stretch is whole';
-      const how = next === undefined ? 'Whole again. Materials grow back twice as fast.' : n ? `${from}. ${next - n} more and it changes again.` : `${from}.${st.who.length ? ' Send one home and it starts to change.' : ''}`;
+      const how = isIce(st.id) ? (next === undefined ? 'Whole again.' : `Creatures you release while the base is there settle here. ${next - n} more and it changes${n ? ' again' : ''}.`) : next === undefined ? 'Whole again. Materials grow back twice as fast.' : n ? `${from}. ${next - n} more and it changes again.` : `${from}.${st.who.length ? ' Send one home and it starts to change.' : ''}`;
       return `<li><b>${esc(cap(st.name))}</b><small>${how}${names.length ? `<br>Living here: ${esc(names.join(', '))}` : ''}${homeOpen(s, st.id) ? `<br>${homeBuilt(s, st.id) ? `Their home: about ${homeRate(s, st.id)} pieces an hour sent to the base` : `A home here still needs ${partsText(partsLeft(s, st.id))}`}` : ''}</small><span class="fk-sea" role="img" aria-label="${step} of ${STEPS} steps">${[1, 2, 3].map((k) => `<i class="${k <= step ? 'on' : ''}"></i>`).join('')}</span></li>`;
     });
     if (!rows.length) return '';

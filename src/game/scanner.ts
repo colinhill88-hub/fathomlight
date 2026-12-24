@@ -450,6 +450,25 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     category: 'Artefact',
     text: 'In the heart of the sanctum the Choir rose to meet you: rings and ribbons of living light, very old, very curious. It sang, and you answered with the resonator, phrase by phrase, in the patterns your creatures taught you. Then it sang back the patterns of every creature you had raised, as if naming them, and made you a gift: a gate of light that carries you home from its door, and a lantern of its own to power the Kestrel.',
   },
+  // P40: under the ice.
+  {
+    id: 'oldice',
+    name: 'Old ice',
+    category: 'Place',
+    text: 'Sea ice that has not melted in a very long time, up to eight metres thick. The green on its underside is alive: a meadow that grows upside down. There is no way up through it except at a breathing hole.',
+  },
+  {
+    id: 'ringseal',
+    name: 'Ringed seal',
+    category: 'Creature',
+    text: 'It scratches at the ice with its front claws all winter to keep its breathing holes from freezing shut. Everything else down here that needs air depends on it. That includes you.',
+  },
+  {
+    id: 'beluga',
+    name: 'White whale',
+    category: 'Creature',
+    text: 'Pale as the ice, and never quiet: it clicks, whistles and chirps to its family all day. It has a soft, round forehead that changes shape when it calls. It seems to be asking the giant something.',
+  },
 ];
 
 // Background discoveries share the same IDs as older hand scans and Lab recipes.

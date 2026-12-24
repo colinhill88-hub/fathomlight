@@ -1,7 +1,7 @@
 import { Geometry, Mesh, Shader, Texture, UniformGroup } from 'pixi.js';
 import { RT_VERTEX, GLSL_COMMON } from '../fx/shared';
 import { GLSL_SURFACE_MOTION, type SurfaceMotion } from '../fx/surfaceMotion';
-import { WORLD_H, WORLD_SPAN, WORLD_X0 } from '../world/terrain';
+import { SEA_SPAN, SEA_X0, WORLD_H } from '../world/terrain';
 
 /**
  * Dec 4, 2026 prototype: a 3D-looking sea surface (?water3d=off turns it off).
@@ -209,8 +209,8 @@ export class Sea3D {
       uResolution: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
       uCam: { value: new Float32Array([0, 0]), type: 'vec2<f32>' },
       uView: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
-      uWorld: { value: new Float32Array([WORLD_SPAN, WORLD_H]), type: 'vec2<f32>' },
-      uOrigin: { value: new Float32Array([WORLD_X0, 0]), type: 'vec2<f32>' },
+      uWorld: { value: new Float32Array([SEA_SPAN, WORLD_H]), type: 'vec2<f32>' },
+      uOrigin: { value: new Float32Array([SEA_X0, 0]), type: 'vec2<f32>' },
       uFidelity: { value: fidelity ? 1 : 0, type: 'f32' },
       uLivingWater: { value: 1, type: 'f32' },
       uImpacts: { value: surface.data, type: 'vec4<f32>', size: 4 },

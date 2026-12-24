@@ -72,6 +72,24 @@ export class Ending {
     this.showPage();
   }
 
+  /** P40: one page of its own, while the giant swims. `under` runs once nothing behind the page can be seen. */
+  voyage(p: { title: string; text: string; art: string; go: string }, under: () => void, onDone: () => void): void {
+    if (this.active) return;
+    this.active = true;
+    this.onDone = onDone;
+    const el = document.createElement('div');
+    el.id = 'contact';
+    el.className = 'credits finale voyage';
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    document.body.appendChild(el);
+    document.body.classList.add('contact-playing');
+    this.el = el;
+    el.innerHTML = `<div class="contact-credits"><div class="finale-page"><div class="finale-art"><img src="${p.art}" alt=""></div><h2>${p.title}</h2><p>${p.text}</p></div>
+      <button type="button" class="contact-go">${p.go}</button></div>`;
+    setTimeout(under, 1200);
+    this.button(4200, () => this.finish());
+  }
+
   private showPage(): void {
     const el = this.el!;
     const p = this.pages[this.page];

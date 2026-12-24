@@ -7792,6 +7792,18 @@ body.sanctuary-open #care-panel .filters button {
   color: #e4e4f8;
   margin: 0;
 }
+/* P40: the giant swims, with the base on its back. Warm: the Choir's colours are not its own. */
+#contact.voyage { animation: contact-dark 0.9s ease both; background: #06181c; }
+#contact.voyage::before { content: none; }
+#contact.voyage .contact-credits { animation: none; background: radial-gradient(ellipse at 50% 40%, #12363c, #051216); }
+#contact.voyage .contact-go { border-color: #c9ad6c; background: rgba(10, 32, 36, 0.85); color: #f2e3b8; }
+#contact.voyage .finale-page { width: min(900px, calc(100% - 40px)); animation: none; }
+#contact.voyage .finale-art { overflow: hidden; box-shadow: 0 0 40px rgba(240, 210, 140, 0.18); }
+#contact.voyage .finale-art img { display: block; width: 116%; max-width: none; animation: voyage-swim 16s ease-out both; }
+#contact.finale.voyage .finale-page h2 { background: none; color: #f2e3b8; }
+#contact.finale.voyage .finale-page p { color: #e6ebdf; }
+@keyframes voyage-swim { from { transform: translateX(-13.5%); } to { transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) { #contact.voyage .finale-art img { animation: none; width: 100%; } }
 /* A phone held sideways: the painting beside the words, clear of the button. */
 @media (max-height: 500px) and (min-width: 560px) {
   #contact.finale .finale-page {

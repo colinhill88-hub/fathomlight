@@ -2,7 +2,8 @@ import { cleanTraits, type Traits } from './traits';
 import { cleanHelpers, type Helper } from './helpers';
 import { cleanBottles, type BottleData } from './bottleCode';
 import { fitSea, type SeaData } from './sea';
-import { fitHill, type HillData } from './hill';
+import { eyeOpen, fitHill, type HillData } from './hill';
+import { fitTrip, type TripData } from './trip';
 /**
  * Everything about the player's progress that needs to survive closing the
  * app, plus automatic saving to the device (localStorage).
@@ -270,6 +271,7 @@ export type RoomDecorId =
   | 'mini_fulmar'
   | 'mini_sub'
   | 'mini_buoy'
+  | 'mini_whale'
   | 'fig_tick'
   | 'fig_drone'
   | 'fig_keeper'
@@ -633,6 +635,8 @@ export interface SaveData {
   sea?: SeaData;
   /** P33b: how much of the hill under the base has come loose (src/game/hill.ts). */
   hill?: HillData;
+  /** P40: the giant's trips (src/game/trip.ts). Missing: at home, and never been. */
+  trip?: TripData;
   /**
    * Phase 22: the rare forms page of the book (tiny, giant, each shape, heirloom, Choir-touched),
    * keyed "species:form" (src/game/collection.ts). Optional; filled from the creatures kept.
@@ -888,6 +892,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       restocked: d.restocked && typeof d.restocked === 'object' ? d.restocked : undefined,
       sea: fitSea(d.sea),
       hill: fitHill(d.hill),
+      trip: fitTrip(d.trip, eyeOpen({ hill: fitHill(d.hill) } as SaveData)),
       bookForms: d.bookForms && typeof d.bookForms === 'object' ? d.bookForms : undefined,
       autoSettle: typeof d.autoSettle === 'boolean' ? d.autoSettle : undefined,
       tankKits: typeof d.tankKits === 'number' ? d.tankKits : undefined,

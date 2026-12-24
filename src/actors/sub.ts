@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
-import { groundY, isSolid, WORLD_W, WORLD_X0 } from '../world/terrain';
+import { groundY, isSolid, SEA_X0, WORLD_W } from '../world/terrain';
 import type { Light } from '../fx/lighting';
 import type { CreatureData, SubModule } from '../game/state';
 import { SHRIMP_LIGHT } from '../game/riders';
@@ -1178,7 +1178,7 @@ export class Sub {
       this.y = minY;
       if (this.vy < 0) this.vy = 0;
     }
-    this.x = Math.max(WORLD_X0 + 140, Math.min(WORLD_W - 140, this.x));
+    this.x = Math.max(SEA_X0 + 140, Math.min(WORLD_W - 140, this.x));
     return impact;
   }
 

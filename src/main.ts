@@ -7,7 +7,10 @@ import { isKey, keyName, keysFor, padFor, padName, type Action } from './control
 import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
-import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, cap as capital, type StretchId } from './game/sea';
+import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, isIce, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, WATERS, cap as capital, type StretchId } from './game/sea';
+import { COLD_BREATH, fed, feed, headHome, holesOpen, isAway, MEAL, MOUTHFUL, readyToSwim, setOff, songDue, spare } from './game/trip';
+import { iceArtUrl, iceTexture, loadIceArt } from './art/iceArt';
+import { IceWater } from './world/iceWater';
 import { Regrowth } from './world/regrowth';
 import { FriendHomes } from './world/friendHomes';
 import { giveParts, homeBuilt, homeRate, partsCarried, partsLeft, partsText, residents, tickHomes } from './game/homes';
@@ -107,6 +110,10 @@ import {
   WORLD_H,
   WORLD_W,
   WORLD_X0,
+  ice,
+  PACK,
+  PASSAGE,
+  SEA_X0,
   WU_PER_METRE,
   CRUSH,
   crushRate,
@@ -374,6 +381,11 @@ async function boot(): Promise<void> {
   // Opened passages count from the very first frame, so a diver saved inside one isn't pushed out (after milestone 12).
   hidden.open = !!save.hiddenOpen;
   seam.open = !!save.seamOpen;
+  // P40: under the ice, or at home. Nobody may open the save on the wrong side of the pack ice.
+  ice.away = isAway(save);
+  ice.open = holesOpen(save);
+  for (const at of [save, save.sub])
+    if (at && (ice.away ? at.x > PACK.x0 - 30 : at.x < WORLD_X0)) Object.assign(at, PASSAGE.home.out);
   // Saves that already beat the Corvina's Hull Keeper get the gear it now gives.
   if (keeperBeaten(save.corvina.engine)) awardKeeperGear(save);
   // Goals (Nov 30, 2026): a save from before goals existed records what it has already earned, quietly.
@@ -567,7 +579,7 @@ async function boot(): Promise<void> {
         const whole = STRETCHES.find((s) => shownStep(save, s.id) >= STEPS && !save.tips.includes(`sea-whole-${s.id}`));
         if (eyeOpen(save) && !save.tips.includes('hill-awake')) {
           save.tips.push('hill-awake');
-          lines = ['It opened its eye! I always say good night to it. It never said it back, but I think it was listening.', ...lines];
+          lines = ['It opened its eye! I always say good night to it. It never said it back, but I think it was listening.', 'It\'s been asleep for ages and ages. I bet it\'s hungry. You\'ve got lots of bits in your storage...', ...lines];
         } else if (shedSeen(save) > 0 && !eyeOpen(save) && !save.tips.includes('hill-hums')) {
           save.tips.push('hill-hums');
           lines = [...lines, 'The hill hums at night. I thought everyone knew.'];
@@ -654,6 +666,8 @@ async function boot(): Promise<void> {
     forest: [schools[2], ...basinSchools.slice(-5, -3)],
     shelf: basinSchools.slice(-3, -2),
     vents: basinSchools.slice(-2),
+    thin: [],
+    old: [],
   };
   const comebacks: Record<StretchId, School[]> = {
     drop: [new School(14, { x0: 5200, x1: 6700, y0: 260, y1: 560 }, false, mulberry32(8501), 0.92, 'anthias')],
@@ -661,10 +675,18 @@ async function boot(): Promise<void> {
     forest: [new School(16, { x0: 10900, x1: 13900, y0: 480, y1: 1000 }, false, mulberry32(8503), 1.0, 'perch')],
     shelf: [new School(16, { x0: 20600, x1: 24800, y0: 760, y1: 1180 }, false, mulberry32(8504), 1.0, 'perch')],
     vents: [new School(14, { x0: 29300, x1: 30300, y0: 3700, y1: 4000 }, false, mulberry32(8505), 0.95, 'lanternfish')],
+    thin: [new School(16, { x0: -8900, x1: -6300, y0: 620, y1: 1250 }, false, mulberry32(8506), 0.8, 'silverbar')],
+    old: [new School(18, { x0: -12700, x1: -10100, y0: 700, y1: 1450 }, false, mulberry32(8507), 0.8, 'silverbar')],
   };
   const comebackList = Object.values(comebacks).flat();
   const regrowth = new Regrowth(preset.detail);
   const homes = new FriendHomes(save);
+  // P40: the water the giant swims to. Nothing of it is drawn or downloaded before the first trip.
+  const iceWater = new IceWater();
+  zoneBackdrop.addLandscape(iceTexture('far'), { x: [-9800, WORLD_X0 + 80], y: [-900, 3400], center: [-7600, 900], width: 3000, depth: 0.3, opacity: 0.9 });
+  zoneBackdrop.addLandscape(iceTexture('far'), { x: [SEA_X0 - 700, -9100], y: [-900, 3400], center: [-11300, 980], width: 3200, depth: 0.3, opacity: 0.9 }, true);
+  if (ice.away) void iceWater.arrive();
+  else iceWater.leave();
   let homeNews: { id: StretchId; wait: number } | null = null;
   boom.open = save.boomOpen;
   const scanner = new Scanner([
@@ -688,6 +710,9 @@ async function boot(): Promise<void> {
     { id: 'ray', points: () => wildlife.scanPoints('ray') },
     { id: 'whorl', points: () => pickups.whorlPoints() },
     ...ROCK_SCANS.map((id) => ({ id, points: () => (rockScan(save) === id ? [{ x: EYE.x - 60, y: 1270 }, { x: EYE.x + 150, y: 1370 }] : []) })),
+    { id: 'oldice', points: () => (ice.away ? [{ x: -7100, y: 260 }, { x: -9760, y: 700 }, { x: -6250, y: 230 }] : []) },
+    { id: 'ringseal', points: () => iceWater.spots('seal') },
+    { id: 'beluga', points: () => iceWater.spots('whale') },
     { id: 'basin', points: () => [{ x: -2200, y: groundY(-2200) - 60 }, { x: 90, y: 1200 }] },
     // Milestone 7: the kelp forest.
     { id: 'boom', points: () => scenery.scanPoints.boom },
@@ -842,6 +867,7 @@ async function boot(): Promise<void> {
     litCam.addChild(
       scenery.view,
       sleeper.view,
+      iceWater.view,
       regrowth.view,
       homes.view,
       baseView.view,
@@ -851,6 +877,8 @@ async function boot(): Promise<void> {
       linesView.view,
       pickups.view,
       lodeArt.view,
+      iceWater.animals,
+      iceWater.pack,
       wildlife.view,
       stellyFront,
       linnea.view,
@@ -876,7 +904,7 @@ async function boot(): Promise<void> {
     emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), trenchGlow.view, sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, stelly.emissive, surfaceFx.view);
     if (livingBases) emissiveCam.addChild(poolFx.view);
     if (wake) emissiveCam.addChildAt(wake.view, 0);
-    glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, homes.glow, linnea.glow, supplyBuoy.glow, driftBottle.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), trenchGlow.glow, sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
+    glowCam.addChild(iceWater.glow, scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, homes.glow, linnea.glow, supplyBuoy.glow, driftBottle.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), trenchGlow.glow, sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
     stelly.attachLayers(scenery.midCreatures, stellyFront);
   }
   populate();
@@ -1049,10 +1077,11 @@ async function boot(): Promise<void> {
     }
     // P35b: the sea takes a step, and so does she.
     const grew = grown && save.tips.includes('tail-told') ? ' Linnea will want to show you something.' : '';
+    if (isIce(home.stretch.id)) return `${name} swims off to live under ${home.stretch.name}. ${homeLine(home)}`;
     return `${name} swims home to ${home.stretch.name}. ${homeLine(home)}${grew}`;
   }
   /** P33: how far each stretch has come back, as drawn (0..3). It moves while Kestrel watches. */
-  const seaLook = Object.fromEntries(STRETCHES.map((s) => [s.id, shownStep(save, s.id)])) as Record<StretchId, number>;
+  const seaLook = Object.fromEntries(WATERS.map((s) => [s.id, shownStep(save, s.id)])) as Record<StretchId, number>;
   const seaFade = (id: StretchId) => along(FADE, seaLook[id]);
   function updateSea(dt: number): void {
     const x = save.sub?.aboard ? sub.x : diver.x;
@@ -1062,8 +1091,12 @@ async function boot(): Promise<void> {
         const { stretch, to } = news;
         const names = (save.sea?.friends ?? []).filter((f) => f.at === stretch.id).slice(-2).map((f) => f.name);
         // Beside Linnea nothing covers the colour coming back: she says it better.
-        if (budWaits) hud.toast(stepLine(to), 'big');
-        const line = `${stepLine(to)}${names.length ? ` ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} here somewhere.` : ''}`;
+        if (budWaits) hud.toast(stepLine(to, stretch.id), 'big');
+        // P40: the seals that come back keep more holes open.
+        const holes = ice.open.filter(Boolean).length;
+        ice.open = holesOpen(save);
+        const opened = ice.open.filter(Boolean).length > holes ? ' The seals have opened a new breathing hole.' : '';
+        const line = `${stepLine(to, stretch.id)}${opened}${names.length ? ` ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} here somewhere.` : ''}`;
         if (!budWaits) grant((to >= STEPS ? major : notable)('creature', to >= STEPS ? 'The sea remembers' : 'The water is changing', capital(stretch.name), line, 'life'));
         persist();
       } else if (!save.tips.includes('sea-grey') && !firstHome(save) && inOpenWater(x) && stepOf(save, inOpenWater(x)!.id) === 0) {
@@ -1071,7 +1104,7 @@ async function boot(): Promise<void> {
         hud.toast('The water turns grey past the reef. Hardly anything swims here now.');
       }
     }
-    for (const s of STRETCHES) {
+    for (const s of WATERS) {
       const want = shownStep(save, s.id);
       seaLook[s.id] = want > seaLook[s.id] ? Math.min(want, seaLook[s.id] + dt / 4) : want;
       for (const sc of seaSchools[s.id]) sc.abundance = along(SHOAL, seaLook[s.id]);
@@ -1123,6 +1156,119 @@ async function boot(): Promise<void> {
       siltPuffs.puff(px, groundY(px) + Math.random() * 90, 0.7);
     }
     sleeper.update(dt, camX, camX + viewW, shedSeen(save), eyeOpen(save), x, y);
+  }
+  // ---- P40: the giant's first trip (rules in game/trip.ts, drawing in world/iceWater.ts) ----
+  /** Is this under the ice, past the passage? */
+  const underIce = (x: number) => ice.away && x < WORLD_X0;
+  let passing: { t: number; to: 'home' | 'ice'; moved: boolean } | null = null;
+  let songWait = 5;
+  let songAnswer = 0;
+  let whaleWait = 9;
+  /** The base has arrived: under the ice, or home. Nobody sees this happen. */
+  function baseArrives(): void {
+    ice.away = isAway(save);
+    ice.open = holesOpen(save);
+    if (ice.away) void iceWater.arrive();
+    else iceWater.leave();
+    // KS-1 rides along, moored where she belongs.
+    const S = save.sub;
+    if (S?.stage === 'built' && !S.docked) {
+      const dock = subDock(save, layout) ?? docks(layout)[0] ?? null;
+      if (dock) berthSub(dock);
+      else {
+        delete S.ring;
+        sub.x = -2300;
+        sub.y = 640;
+        sub.vx = sub.vy = 0;
+      }
+    }
+    drone.teleport(diver.x, diver.y - 60, layout);
+    persist();
+  }
+  function travel(to: 'ice' | 'home'): void {
+    const first = !save.trip?.been;
+    if (to === 'ice' ? !setOff(save) : !headHome(save)) return;
+    crumb(`trip:${to}`);
+    sound.hillStirs(true);
+    diver.vx = diver.vy = 0;
+    ending.voyage(
+      to === 'ice'
+        ? {
+            title: 'It swims', art: iceArtUrl('voyage'), go: 'Look outside',
+            text: first
+              ? 'The whole sea floor lifts. Sand pours off its sides for an hour. Then the long flippers find the water, and the base, the tanks, the lamps and everybody in them go along for the ride. Three days later the light turns pale, and it stops.'
+              : 'It remembers the way. Three days of slow, warm wingbeats, and the light turns pale again.',
+          }
+        : { title: 'Going home', art: iceArtUrl('voyage'), go: 'Look outside', text: 'It turns round as gently as a harbour ship. Three days later it settles back into its own hollow in the sand, sighs, and half closes its eye.' },
+      baseArrives,
+      () => {
+        shake = Math.max(shake, 0.4);
+        if (to === 'ice') grant((first ? major : notable)('creature', first ? 'Somewhere new' : 'Under the ice', 'Under the ice', 'A passage has opened in the rock by its tail. It will swim home whenever you ask, for nothing.', 'life'));
+        else hud.toast('Home. The sea is just as you left it.', 'big');
+        persist();
+      },
+    );
+  }
+  /** Swimming through the passage: a moment of dark between the two waters. */
+  function passFrame(dt: number): void {
+    if (!passing) return;
+    passing.t += dt;
+    const { t } = passing;
+    if (!passing.moved && t >= 0.4) {
+      passing.moved = true;
+      const { out } = PASSAGE[passing.to];
+      const aboard = !!save.sub?.aboard;
+      if (aboard) {
+        sub.x = out.x;
+        sub.y = out.y;
+        sub.vx = passing.to === 'ice' ? -60 : 60;
+        sub.vy = 0;
+      }
+      diver.x = out.x;
+      diver.y = out.y;
+      diver.vx = passing.to === 'ice' ? -60 : 60;
+      diver.vy = 0;
+      camCX = out.x;
+      camCY = out.y;
+      // A delivery under way is finished first: it waits at the base until he is back.
+      if (!drone.hauling) drone.teleport(out.x + 40, out.y - 60, layout);
+      if (passing.to === 'ice' && !save.tips.includes('ice-cold')) {
+        save.tips.push('ice-cold');
+        hud.toast('It is bitterly cold, and Kestrel uses his air much faster. The ice is a roof: come up only where there is a hole.', 'big');
+      }
+      persist();
+    }
+    hud.setBlackout(t < 0.4 ? t / 0.4 : t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.5), '');
+    if (t >= 1.05) passing = null;
+  }
+  /** What the whales and the giant say to each other. */
+  function updateIce(dt: number, viewW: number): void {
+    if (!ice.away) return;
+    const at = save.sub?.aboard ? sub : diver;
+    iceWater.update({ dt, time, viewX0: camX, viewX1: camX + viewW, kestrel: at, thin: shownStep(save, 'thin'), old: shownStep(save, 'old'), open: ice.open });
+    if (interior.active || build.active) return;
+    const here = underIce(at.x);
+    if (here && songDue(save)) {
+      songWait -= dt;
+      if (songWait <= 0) {
+        save.trip = { ...save.trip, sung: true };
+        iceWater.singing = 11;
+        songAnswer = 9.5;
+        sound.whaleSong();
+        persist();
+      }
+    }
+    if (songAnswer > 0 && (songAnswer -= dt) <= 0) {
+      sound.hillStirs(true);
+      shake = Math.max(shake, 0.5);
+      grant(major('creature', 'It sings back', 'Under the ice', 'The whales have asked the same thing all this time, and at last something very old answers from behind the rock. They know each other.', 'life'));
+    }
+    whaleWait -= dt;
+    if (whaleWait <= 0) {
+      whaleWait = 9 + Math.random() * 14;
+      const near = iceWater.spots('whale').filter((w) => Math.abs(w.x - at.x) < 2600)[0];
+      if (near && here && songAnswer <= 0) sound.whaleCall(Math.max(-0.7, Math.min(0.7, (near.x - at.x) / 900)), 1 - Math.abs(near.x - at.x) / 3400);
+    }
   }
   /** Phase 20: a hatching, scaled by rarity. Call before the creature is in the book.
    *  Colin (Nov 23, 2026): meaningful notifications only — full popups for new book entries,
@@ -1185,7 +1331,7 @@ async function boot(): Promise<void> {
     },
     openLog: () => document.getElementById('log-btn')!.click(),
     canMap: () => hasArray(layout),
-    openMap: () => zoneMap.show(save, interior.active ? null : { x: diver.x, y: diver.y }, (id) => {
+    openMap: () => zoneMap.show(save, interior.active || underIce(diver.x) ? null : { x: diver.x, y: diver.y }, (id) => {
       const e = SCAN_ENTRIES.find((x) => x.id === id);
       if (e) hud.showReading(e.name, e.text, 'Kept in your scanner log.');
     }),
@@ -2186,7 +2332,7 @@ async function boot(): Promise<void> {
     if (j.keep && releaseArm?.id !== j.keep.id) {
       releaseArm = { id: j.keep.id, until: time + 4 };
       const home = homePreview(save, j.keep);
-      const where = home && inOpenWater(diver.x)?.id === home.stretch.id ? 'This is its home, and it will stay here for good.' : farewell(save, j.keep, creatureName(j.keep), false, false)[0];
+      const where = home && inOpenWater(diver.x)?.id === home.stretch.id ? `This ${isIce(home.stretch.id) ? 'will be' : 'is'} its home, and it will stay here for good.` : farewell(save, j.keep, creatureName(j.keep), false, false)[0];
       hud.toast(`Let ${what} go? ${where} ${again}.`, 'warn');
       return;
     }
@@ -2248,13 +2394,15 @@ async function boot(): Promise<void> {
     // Milestone 7 part 2: the nearest air relay.
     let relay = false;
     for (const r of save.relays) {
+      // P40: those left in the home sea are out of reach while the base is away.
+      if (ice.away && r.x > PACK.x0) continue;
       const d = Math.hypot(r.x - fromX, r.y - fromY);
       if (!best || d < best.d) {
         best = { x: r.x + 40, y: r.y - 60, dome: false, sub: false, d };
         relay = true;
       }
     }
-    return best ? { ...best, relay } : { ...SPAWN, dome: false, sub: false, relay: false };
+    return best ? { ...best, relay } : { ...(ice.away ? PASSAGE.home.out : SPAWN), dome: false, sub: false, relay: false };
   }
   let insideDome: number | null = null;
   // ---- Milestone 10: crush depth (Colin's numbers: Kestrel suit 30 m, PS-1 60 m, PS-2 110 m; KS-1 45 m, plated 120 m) ----
@@ -3798,7 +3946,7 @@ async function boot(): Promise<void> {
         // (A sleepy resident's line comes back whole either way.)
         return time < storyFullUntil ? whole : storyCue(save, { ...at, full: false });
       };
-      const cue = !show ? null : save.sub?.aboard ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
+      const cue = !show ? null : save.sub?.aboard || isAway(save) ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
         ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial, patient: friendAsked < 300 }) ?? story());
       goalCue = cue;
       if (cue?.id === 'friend') friendAsked += dt;
@@ -4654,9 +4802,10 @@ async function boot(): Promise<void> {
         fresh,
         // Air comes in from the first breath after breaking the surface.
         refill: domeAir || subAir || freshAir || aboard || diver.surfaceTime > 0.4,
-        work: diver.boosting ? 1.8 : pickups.working || drone.repairProgress > 0 ? 1.3 : 1,
-        turn: aboard ? null : 'Start heading up.',
+        work: (diver.boosting ? 1.8 : pickups.working || drone.repairProgress > 0 ? 1.3 : 1) * (underIce(diver.x) && !aboard ? COLD_BREATH : 1),
+        turn: aboard ? null : underIce(diver.x) ? 'Find a hole in the ice.' : 'Start heading up.',
         low: () => {
+          if (underIce(diver.x)) return `Oxygen low: find a hole in the ice${homeBuilt(save, 'thin') || homeBuilt(save, 'old') ? ', or a home' : ''}`;
           const sAir = save.sub && save.sub.stage === 'built' && save.sub.air > 20 && save.sub.hull > 0 && !aboard;
           return layout.powered.size && layout.count('dome')
             ? `Oxygen low: head for the surface${sAir ? ', the sub' : ''} or the dome`
@@ -4697,6 +4846,8 @@ async function boot(): Promise<void> {
         blackOut();
       }
     }
+    if (blackout === 0) passFrame(dt);
+    else passing = null;
     const wokeInside = blackoutFrame(dt, () => {
       // The specimen jar: a creature taken from a tank goes back to it; a wild one swims home,
       // except the protected first rescue (P10e), which stays in the jar.
@@ -4726,7 +4877,7 @@ async function boot(): Promise<void> {
       const homeDome = home.dome ? layout.pieces.find((p) => p.kind === 'dome' && layout.powered.has(p.id)) : null;
       drone.teleport(home.x, home.y, layout);
       return {
-        where: home.sub ? 'the sub, KS-1' : home.dome ? 'the dome habitat' : home.relay ? 'the nearest air relay' : 'the Kestrel buoy',
+        where: home.sub ? 'the sub, KS-1' : home.dome ? 'the dome habitat' : home.relay ? 'the nearest air relay' : ice.away ? 'the base' : 'the Kestrel buoy',
         note,
         // "You wake here after a blackout": inside the dome, by its airlock.
         indoors: homeDome ? () => enterBase(homeDome.id, true) : undefined,
@@ -4931,6 +5082,43 @@ async function boot(): Promise<void> {
     if (!aboard && blackout === 0 && canLaunch(save) && Math.abs(diver.x - PETREL_X) < 220 && diver.y < 480) {
       // Collect only holds under the water (collectHeld), so nothing shows at the surface: the goal line says to dive.
       if (!diver.surfaced) holdAct = { key: 'launch', label: 'Let the Petrel carry the Choir home', seconds: 1.4, done: () => launchPetrel() };
+    }
+    // P40: the passage at the giant's tail, on foot or aboard KS-1.
+    if (ice.away && !passing && blackout === 0 && inControl && !otherTarget && !(aboard && S?.docked)) {
+      const at = aboard ? sub : diver;
+      const from = underIce(at.x) ? 'ice' : 'home';
+      const p = PASSAGE[from];
+      if (Math.hypot(at.x - p.x, at.y - p.y) < (aboard ? 300 : 235))
+        holdAct = { key: 'passage', door: true, label: from === 'ice' ? 'Go back through to the base' : 'Go through the passage', seconds: 0.5, done: () => (passing = { t: 0, to: from === 'ice' ? 'home' : 'ice', moved: false }) };
+    }
+    // P40: at its eye, once it is awake.
+    if (!holdAct && eyeOpen(save) && hillNews <= 0 && !aboard && blackout === 0 && inControl && !otherTarget && !diver.surfaced && Math.hypot(diver.x - EYE.x, diver.y - EYE.y) < 330) {
+      if (isAway(save)) holdAct = { key: 'trip-home', label: 'Ask it to swim home', seconds: 2, done: () => travel('home') };
+      else if (readyToSwim(save)) holdAct = { key: 'trip-ice', label: 'Ask it to swim: under the ice', seconds: 2, done: () => travel('ice') };
+      else {
+        const some = Math.min(MOUTHFUL, MEAL - fed(save), spare(save).reduce((n, [, k]) => n + k, 0));
+        if (some > 0)
+          holdAct = {
+            key: 'trip-feed',
+            label: `Feed it ${some} spare pieces`,
+            seconds: 1.3,
+            done: () => {
+              void loadIceArt('voyage');
+              const took = feed(save);
+              hud.refreshInventory();
+              sound.hillStirs();
+              shake = Math.max(shake, 0.25);
+              siltPuffs.puff(NOSE.x - 30, NOSE.y, 0.9);
+              hud.toast(readyToSwim(save) ? 'It has had enough. Its flippers are moving under the sand.' : `It eats ${took} pieces out of storage, very politely. ${fed(save)} of ${MEAL}.`, 'big');
+            },
+          };
+        else infoAct = `It looks hungry: ${MEAL - fed(save)} more pieces. The base has none to spare.`;
+      }
+      if (!isAway(save) && !save.tips.includes('trip-hungry')) {
+        save.tips.push('trip-hungry');
+        void loadIceArt('voyage');
+        hud.toast('It is looking at your storage pods, and then at the open sea.', 'big');
+      }
     }
     const bootsMissing = !save.blueprints.includes('boots') && !hasGear(save, 'boots');
     scenery.setBootLocker(bootsMissing, time);
@@ -5363,7 +5551,7 @@ async function boot(): Promise<void> {
       }
       // Planting an air relay on open seabed, away from the base and the caves.
       if (save.relayKits > 0) {
-        const gyHere = groundY(Math.max(WORLD_X0, Math.min(WORLD_W, diver.x)));
+        const gyHere = groundY(Math.max(SEA_X0, Math.min(WORLD_W, diver.x)));
         const onFloor = gyHere - diver.y < 100 && gyHere - diver.y > 0 && gyHere > 200;
         const atBase = diver.x > GRID_X0 - 300 && diver.x < GRID_X1 + 300 && diver.y > 300;
         const spaced = save.relays.every((r) => Math.abs(r.x - diver.x) > 600);
@@ -5518,8 +5706,8 @@ async function boot(): Promise<void> {
     if (!holdAct || holdAct.key !== holdKey) holdProgress = 0;
     holdKey = holdAct?.key ?? '';
     // KS-1 hands parts to a home with or without a grabber.
-    const handing = aboard && inControl && s.collect && !!holdAct?.key.startsWith('home-');
-    if (holdAct && (collectHeld || handing) && speed < 70 && !(holdAct.door && s.doorLocked)) {
+    const handing = aboard && inControl && s.collect && (!!holdAct?.key.startsWith('home-') || holdAct?.key === 'passage');
+    if (holdAct && (collectHeld || handing) && (speed < 70 || holdAct.key === 'passage') && !(holdAct.door && s.doorLocked)) {
       holdProgress += dt / holdAct.seconds;
       if (holdProgress >= 1) {
         holdProgress = 0;
@@ -5784,7 +5972,9 @@ async function boot(): Promise<void> {
     const panelView = care.active || dockUI.active || station.active;
     followCamera(dt, [lookX, lookY], {
       rate: build.active ? 10 : 3.2, free: build.active, lift: !panelView,
-      sky: care.active ? 0 : skyRoom(aboard ? sub.breaching : diver.breaching), x0: WORLD_X0, x1: WORLD_W, h: WORLD_H,
+      sky: care.active ? 0 : skyRoom(aboard ? sub.breaching : diver.breaching),
+      // P40: each water has its own edges, and pack ice hides the home reef while the base is away.
+      x0: underIce(diver.x) ? SEA_X0 : WORLD_X0, x1: underIce(diver.x) ? WORLD_X0 : ice.away ? PACK.x0 + 190 : WORLD_W, h: WORLD_H,
     });
     if (wake && motion) {
       const source = aboard ? sub : diver;
@@ -5861,6 +6051,7 @@ async function boot(): Promise<void> {
     for (const sc of basinSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     updateSea(dt);
     updateHill(dt, viewW);
+    updateIce(dt, viewW);
     for (const sc of comebackList) if (sc.abundance > 0) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     regrowth.update(time, camX, camX + viewW, (id) => seaLook[id]);
     homes.update(save, dt, time, camX, camX + viewW);
@@ -5958,7 +6149,9 @@ async function boot(): Promise<void> {
     diver.lensGlow.position.set(lp.x, lp.y);
     diver.lensGlow.alpha = diver.lamp * diver.view.alpha;
 
-    const lights: Light[] = [...(save.sub ? sub.lights : []), lampLight, ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, ...homes.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fangfishSchools.map((s) => s.light!).filter(Boolean), ...trenchGlow.lights, ...fish.map((f) => f.light)];
+    const lights: Light[] = [...(save.sub ? sub.lights : []), lampLight,
+      // P40: Linnea keeps her colour in the grey water under the ice.
+      ...(linnea.present && underIce(linnea.x) ? [{ x: linnea.x, y: linnea.y - 20, radius: 260, intensity: 0.75, color: [1, 0.86, 0.74], haze: 0.12 } satisfies Light] : []), ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, ...homes.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fangfishSchools.map((s) => s.light!).filter(Boolean), ...trenchGlow.lights, ...fish.map((f) => f.light)];
     // G2: soft contact shadows where things meet the seabed (the diver's, the sub's, the drone's and the base's feet).
     const contacts: [number, number, number, number][] = [];
     if (fx.contact && preset.contactShadows > 0) {
@@ -5966,7 +6159,7 @@ async function boot(): Promise<void> {
         if (Math.abs(x - (camX + viewW / 2)) < viewW / 2 + r * 1.2 && strength > 0.02) contacts.push([x, y, r, strength]);
       };
       const under = (x: number, y: number, r: number, k: number, fall: number, reach: number) => {
-        const f = groundY(Math.max(WORLD_X0, Math.min(WORLD_W, x)));
+        const f = groundY(Math.max(SEA_X0, Math.min(WORLD_W, x)));
         const h = f - y;
         if (h < reach) add(x, f + 6, r + h * 0.25, k * Math.exp(-Math.max(0, h) / fall));
       };
@@ -5977,7 +6170,7 @@ async function boot(): Promise<void> {
         if (!isDone(p) || !onSeabed(p.gx, p.gy)) continue;
         const r = pieceRect(p);
         const cx = r.x + r.w / 2;
-        add(cx, groundY(Math.max(WORLD_X0, Math.min(WORLD_W, cx))) + 4, r.w * 0.55, preset.contactStrength * 0.8);
+        add(cx, groundY(Math.max(SEA_X0, Math.min(WORLD_W, cx))) + 4, r.w * 0.55, preset.contactStrength * 0.8);
       }
       const mx = camX + viewW / 2;
       contacts.sort((a, b) => Math.abs(a[0] - mx) - Math.abs(b[0] - mx));

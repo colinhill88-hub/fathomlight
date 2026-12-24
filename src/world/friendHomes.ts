@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { HOME_SITES, homeBuilt, homeOpen, homeShare } from '../game/homes';
 import type { SaveData } from '../game/state';
-import { STRETCHES, type StretchId } from '../game/sea';
+import { WATERS, type StretchId } from '../game/sea';
 import type { PointLight } from './scenery';
 import { groundY } from './terrain';
 
@@ -42,7 +42,7 @@ export class FriendHomes {
   private readonly all: Built[] = [];
 
   constructor(save: SaveData) {
-    STRETCHES.forEach(({ id }, i) => {
+    WATERS.forEach(({ id }, i) => {
       const { x } = HOME_SITES[id];
       const y = Math.max(groundY(x - 80), groundY(x), groundY(x + 80));
       const face = i % 2 ? -1 : 1;
