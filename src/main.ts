@@ -552,7 +552,7 @@ async function boot(): Promise<void> {
         const what = requestText(shown.req);
         lines = [`Oh! Is that ${shown.who}? ${an(what).replace(/^a/, 'A')}... it's even lovelier than I imagined!`, `Thank you for showing me. Here, take ${rewardText(shown.req.reward)}.`];
         grant((shown.req.reward.kind === 'display' ? major : notable)(shown.req.reward.kind === 'egg' ? 'egg' : 'piece', 'Linnea is delighted', `Request: ${what}`, shown.line, 'life'));
-        hud.toast(`Linnea's request done: ${shown.line}.`, 'big');
+        hud.note(`Linnea's request done: ${shown.line}.`);
       }
       // P36a: until the first friend is home she has one thing on her mind. Her wishes and orders wait.
       const first = plan.hint.startsWith('first-');
@@ -560,7 +560,7 @@ async function boot(): Promise<void> {
       if (fresh.length) {
         const ask = fresh.map((q) => requestText(q));
         lines = [...lines, `I've been dreaming of ${an(ask[0])}${ask[1] ? `, and ${an(ask[1])}` : ''}. If you ever raise one, would you bring it to show me?`];
-        hud.toast(`Linnea would love to see: ${ask.join('; ')}. Bring one in the jar to show her. Her wishes are in the Field kit's Book.`, 'big');
+        hud.toast(`Linnea would love to see: ${ask.join('; ')}. Her wishes are in the Field kit's Book.`, 'big');
       } else if (!shown && save.requests?.active.length && Math.random() < 0.35) {
         lines = [...lines, `I still dream about ${an(requestText(save.requests.active[0]))}...`];
       }
@@ -962,7 +962,7 @@ async function boot(): Promise<void> {
       if (!jarRoom(save)) return hasGear(save, 'satchel') ? 'The jar and the satchel are both full.' : 'The specimen jar is already full.';
       save.creatures = save.creatures.filter((x) => x.id !== c.id);
       putInJar(save, { species: c.species, stage: c.stage, keep: c, traits: c.traits });
-      hud.toast(divesWith(c) ? `${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} is coming along. It will swim beside Kestrel outside.` : `${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} is in the specimen jar.`, 'item');
+      hud.toast(divesWith(c) ? `${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} is coming along. It will swim beside Kestrel outside.` : `${creatureName(c)} the ${SPECIES[c.species].name.toLowerCase()} is in the specimen jar.`, 'done');
       hud.setJar(jarText());
       tankLife.sync(save, layout);
       baseHooks?.syncTanks();
@@ -1045,7 +1045,7 @@ async function boot(): Promise<void> {
   function noteRestock(species: SpeciesId, t: CreatureData['traits']): void {
     if (!restock(save, species, t)) return;
     wildlife.applyRestock(save);
-    hud.toast(`Its ${traitText(species, t!)} look will turn up on the reef from now on.`, 'big');
+    hud.toast(`Its ${traitText(species, t!)} look will turn up on the reef from now on.`, 'news');
   }
   /** P36a: when Linnea speaks up by herself (0: not waiting to), and whether her tail waits for it. */
   let linneaCall = 0;
@@ -1101,7 +1101,7 @@ async function boot(): Promise<void> {
         persist();
       } else if (!save.tips.includes('sea-grey') && !firstHome(save) && inOpenWater(x) && stepOf(save, inOpenWater(x)!.id) === 0) {
         save.tips.push('sea-grey');
-        hud.toast('The water turns grey past the reef. Hardly anything swims here now.');
+        hud.toast('The water turns grey past the reef. Hardly anything swims here now.', 'big');
       }
     }
     for (const s of WATERS) {
@@ -1131,7 +1131,7 @@ async function boot(): Promise<void> {
     const did = hillWait ? null : stir(save, near, near && Math.hypot(x - EYE.x, y - EYE.y) < 640);
     if (did === 'shed') {
       hillWait = 32;
-      hud.toast(HILL_STIRS[shedSeen(save) - 1]);
+      hud.toast(HILL_STIRS[shedSeen(save) - 1], 'news');
       sound.hillStirs();
       shake = Math.max(shake, 0.35);
       persist();
@@ -1204,7 +1204,7 @@ async function boot(): Promise<void> {
       () => {
         shake = Math.max(shake, 0.4);
         if (to === 'ice') grant((first ? major : notable)('creature', first ? 'Somewhere new' : 'Under the ice', 'Under the ice', 'A passage has opened in the rock by its tail. It will swim home whenever you ask, for nothing.', 'life'));
-        else hud.toast('Home. The sea is just as you left it.', 'big');
+        else hud.toast('Home. The sea is just as you left it.', 'place');
         persist();
       },
     );
@@ -1234,7 +1234,7 @@ async function boot(): Promise<void> {
       if (!drone.hauling) drone.teleport(out.x + 40, out.y - 60, layout);
       if (passing.to === 'ice' && !save.tips.includes('ice-cold')) {
         save.tips.push('ice-cold');
-        hud.toast('It is bitterly cold, and Kestrel uses his air much faster. The ice is a roof: come up only where there is a hole.', 'big');
+        hud.toast('It is bitterly cold, and Kestrel uses his air much faster. The ice is a roof: come up only where there is a hole.', 'place');
       }
       persist();
     }
@@ -1308,16 +1308,17 @@ async function boot(): Promise<void> {
   function claimRewards(): void {
     for (const r of claimBookRewards(save)) {
       grant((r.page ? major : notable)(r.page ? 'egg' : 'piece', r.page ? 'Book page complete' : 'Book row complete', r.title, r.line, 'life'));
-      hud.toast(`${r.title}! ${r.line}.`, 'big');
+      hud.note(`${r.title}! ${r.line}.`);
     }
   }
   // Phase 15: the Field kit (I): Kestrel's gear, KS-1, KD-1 and the collection. The world holds still while it is open.
   const fieldKit = new FieldKit({
     openCard: (c) => creatureCard.show(c),
+    lately: () => hud.lately,
     letMachineGo: (id) => {
       const h = letGo(save, id);
       if (!h) return;
-      hud.toast(`${h.name} is on its way back to the wreck. You can win it over again.`);
+      hud.toast(`${h.name} is on its way back to the wreck. You can win it over again.`, 'news');
       persist();
     },
     save: () => save,
@@ -1392,10 +1393,16 @@ async function boot(): Promise<void> {
   };
   // Phase 14: reward moments (animation and fanfare) for gear, upgrades, finds and solved puzzles.
   const reward = new Rewards();
+  /** Pickups in a row share one line: "+2 Scrap metal · +1 Quartz". */
+  const pickedUp = (kind: MaterialId) => ({
+    group: 'gathered',
+    item: MATERIALS[kind].name,
+    summary: (names: string[]) => [...new Set(names)].map((name) => `+${names.filter((x) => x === name).length} ${name}`).join(' · '),
+  });
   /** Show a reward card; `then` runs once the cards have closed (a reading panel, for example). */
   const grant = (spec: RewardSpec | { tier: 'automation'; line: string }, then?: () => void) => {
     if (spec.tier === 'automation') {
-      hud.toast(spec.line, 'scan', { group: 'automation', item: spec.line, summary: lines => lines.join(' · ') });
+      hud.toast(spec.line, 'news', { group: 'automation', item: spec.line, summary: lines => lines.join(' · ') });
       return;
     }
     reward.show(spec);
@@ -1425,6 +1432,8 @@ async function boot(): Promise<void> {
       persist();
     },
   });
+  /** What a panel says answers a press: it never waits behind a story. */
+  const answer = (text: string, kind?: 'item' | 'scan' | 'big' | 'warn') => hud.toast(text, kind === 'big' ? 'done' : kind);
   const exchangePanel = new ExchangePanel({
     save: () => save,
     persist,
@@ -1432,29 +1441,25 @@ async function boot(): Promise<void> {
       tankLife.sync(save, layout);
       baseHooks?.syncTanks();
     },
-    toast: (text, kind) => hud.toast(text, kind),
+    toast: answer,
     refreshInventory: () => hud.refreshInventory(),
     onOrder: (order, line) => {
       const kind = order.reward.kind;
       sound.toast('big');
       // A held card: it pops over the buoy's page, where a passing one would be hard to read.
       grant(major(kind === 'egg' ? 'egg' : kind === 'whorl' ? 'whorl' : kind === 'song' ? 'creature' : 'piece', 'Linnea is delighted', orderRewardName(order.reward), line, 'life'));
-      hud.toast(kind === 'song' ? `Linnea hums over the radio. ${line}.` : `Linnea's order done: ${line}.`, 'big');
+      hud.note(kind === 'song' ? `Linnea hums over the radio. ${line}.` : `Linnea's order done: ${line}.`);
     },
   });
-  {
-    const toast = hud.toast.bind(hud);
-    hud.toast = (text, kind = 'item', merge) => {
-      // While a major card holds the screen, its notices wait until it closes (warnings don't).
-      if (reward.holding && kind !== 'warn') {
-        reward.whenClear(() => toast(text, kind, merge));
-        return;
-      }
-      toast(text, kind, merge);
-      // A reward's own sting already covers the "big" chime.
-      if (!(reward.busy && kind === 'big')) sound.toast(kind);
-    };
-  }
+  // P41: stories wait for whoever is speaking, and nothing runs out behind a menu or a major card.
+  hud.manners = {
+    covered: () => reward.holding || document.body.classList.contains('menu-up') || document.body.classList.contains('intro-playing') || hud.reading,
+    quiet: () => reward.busy || linneaSay.shown || budWaits || fieldKit.open || ending.active,
+    // News makes no sound.
+    shown: (kind) => {
+      if (kind !== 'news' && kind !== 'home') sound.toast(kind === 'done' || kind === 'place' ? 'big' : kind);
+    },
+  };
   const soundUI = initSoundUI();
   document.getElementById('settings-btn')!.addEventListener('click', () => soundUI.refresh());
   const settingsPanel = document.getElementById('settings-panel')!;
@@ -1478,7 +1483,7 @@ async function boot(): Promise<void> {
       linesView.sync(save, layout);
       persist();
     },
-    toast: (t, k) => hud.toast(t, k),
+    toast: answer,
     refreshInventory: () => hud.refreshInventory(),
     capacity: () => storageCapacity(layout),
     droneReady: () => save.drone === 'active',
@@ -1501,7 +1506,7 @@ async function boot(): Promise<void> {
     layout,
     livingBases,
     deposit: (id) => depositJar(id),
-    toast: (t, k) => hud.toast(t, k),
+    toast: answer,
     refreshInventory: () => hud.refreshInventory(),
     persist: () => persist(),
     // Milestone 9: tending happens indoors too, so effects go to both views of the tank.
@@ -1557,7 +1562,7 @@ async function boot(): Promise<void> {
     save,
     layout,
     released: (c) => setFree(c),
-    toast: (t, k) => hud.toast(t, k),
+    toast: answer,
     persist: () => persist(),
     openCard: (c) => creatureCard.show(c),
     changed: () => {
@@ -1577,7 +1582,7 @@ async function boot(): Promise<void> {
   const dockUI = new DockMode({
     save,
     layout,
-    toast: (t, k) => hud.toast(t, k),
+    toast: answer,
     reward: (what) => {
       // Only the first fit of each module is a moment; refits after swapping are routine.
       const tip = `fit:${what}`;
@@ -1614,7 +1619,7 @@ async function boot(): Promise<void> {
       if (!d || !save.sub || save.sub.stage !== 'built' || save.sub.aboard || !layout.powered.has(id)) return;
       berthSub(d);
       sound.hatchCue(true);
-      hud.toast(`KS-1 answers the dock's call and settles into ${pieceCode(layout, d)}.`, 'big');
+      hud.toast(`KS-1 answers the dock's call and settles into ${pieceCode(layout, d)}.`, 'done');
       persist();
     },
   });
@@ -1622,7 +1627,7 @@ async function boot(): Promise<void> {
   const station = new StationMode({
     save,
     layout,
-    toast: (t, k) => hud.toast(t, k),
+    toast: answer,
     refreshInventory: () => hud.refreshInventory(),
     persist: () => persist(),
     refund,
@@ -1716,7 +1721,7 @@ async function boot(): Promise<void> {
         calmed > 0
           ? `Song of Stillness: Choir light ripples out — ${calmed} hunter${calmed === 1 ? '' : 's'} turn back into the dark, and your breathing steadies (+12 s air).`
           : 'Song of Stillness: warm Choir light steadies your breathing (+12 s air) and quiets the surrounding water.',
-        'big',
+        'done',
       );
       return;
     }
@@ -1728,7 +1733,7 @@ async function boot(): Promise<void> {
         scenery.setHidden(true);
         drone.cheer();
         grant(major('gear', 'Passage revealed', 'A hollow in the rock', 'The Choir echo parts the silt.', 'choir'));
-        hud.toast('Song of Echoes: the silt Curtain shivers and parts — a hidden hollow opens in the rock face!', 'big');
+        hud.note('Song of Echoes: the silt Curtain shivers and parts — a hidden hollow opens in the rock face!');
         persist();
         return;
       }
@@ -1757,16 +1762,16 @@ async function boot(): Promise<void> {
         const ew = nearest.x > diver.x + 120 ? 'east' : nearest.x < diver.x - 120 ? 'west' : '';
         const ud = nearest.y > diver.y + 160 ? 'deeper' : nearest.y < diver.y - 160 ? 'shallower' : '';
         const where = [ew, ud].filter(Boolean).join(' and ') || 'nearby';
-        hud.toast(`Song of Echoes: ${nearest.label} chimes back ~${Math.max(1, Math.round(nearest.d / WU_PER_METRE))} m ${where}.`, 'big');
+        hud.toast(`Song of Echoes: ${nearest.label} chimes back ~${Math.max(1, Math.round(nearest.d / WU_PER_METRE))} m ${where}.`, 'done');
       } else {
-        hud.toast('Song of Echoes: the whole reef answers clear — every whorl, tank, and lost log has been found.', 'big');
+        hud.toast('Song of Echoes: the whole reef answers clear — every whorl, tank, and lost log has been found.', 'done');
       }
       return;
     }
 
     if (song.id === 'kinship') {
       choirSlipstreamUntil = save.playSeconds + 20;
-      hud.toast('Song of Kinship: Choir light braids a 20 s slipstream around your fins (+22% swim speed)!', 'big');
+      hud.toast('Song of Kinship: Choir light braids a 20 s slipstream around your fins (+22% swim speed)!', 'done');
       return;
     }
 
@@ -1779,7 +1784,7 @@ async function boot(): Promise<void> {
       camCY = diver.y;
       shake = Math.min(1, shake + 0.3);
       persist();
-      hud.toast('Song of Passage: Choir light folds around you and opens on the Kestrel shelf.', 'big');
+      hud.toast('Song of Passage: Choir light folds around you and opens on the Kestrel shelf.', 'done');
     }
   }
 
@@ -2127,7 +2132,7 @@ async function boot(): Promise<void> {
       save.stored[k] += n;
       moved += n;
     }
-    if (moved) hud.toast(`Stored ${moved} item${moved === 1 ? '' : 's'} in the base${MATERIALS_LIST.some((k) => save.bag[k]) ? ' (storage is full)' : ''}`, 'big');
+    if (moved) hud.toast(`Stored ${moved} item${moved === 1 ? '' : 's'} in the base${MATERIALS_LIST.some((k) => save.bag[k]) ? ' (storage is full)' : ''}`, 'done');
     else hud.toast('Storage is full: build another storage pod', 'warn');
     hud.refreshInventory();
     persist();
@@ -2186,7 +2191,7 @@ async function boot(): Promise<void> {
     diver.surfaced = false;
     camCX = diver.x;
     hud.refreshInventory();
-    if (!quiet) hud.toast(`Climbed out of KS-1${moved ? ` · ${moved} item${moved > 1 ? 's' : ''} left in the cargo bay` : ''}`, moved ? 'big' : 'item');
+    if (!quiet) hud.toast(`Climbed out of KS-1${moved ? ` · ${moved} item${moved > 1 ? 's' : ''} left in the cargo bay` : ''}`, 'item');
   }
 
   /** Climb into the sub. The cargo bay's hold joins what the diver carries. */
@@ -2341,7 +2346,7 @@ async function boot(): Promise<void> {
     if (!j.keep) wildlife.release(j.species, j.stage, save);
     releaseJar(save);
     sound.release();
-    hud.toast(j.keep && j.stage !== 'egg' ? setFree(j.keep, { x: diver.x, y: diver.y }) : `Released ${what}. ${j.stage === 'egg' ? 'The clutch drifts down to settle' : 'It swims off'} towards ${sp.home}.`);
+    hud.toast(j.keep && j.stage !== 'egg' ? setFree(j.keep, { x: diver.x, y: diver.y }) : `Released ${what}. ${j.stage === 'egg' ? 'The clutch drifts down to settle' : 'It swims off'} towards ${sp.home}.`, 'done');
     hud.setJar(jarText());
     persist();
   }
@@ -2411,7 +2416,7 @@ async function boot(): Promise<void> {
     if ((save.suitShield ?? 0) <= 0) return false;
     save.suitShield = (save.suitShield ?? 1) - 1;
     sound.clamps(false);
-    hud.toast(save.suitShield > 0 ? `Pressurized seal absorbed the hit (${save.suitShield} charge left)` : 'Pressurized seal absorbed the hit (seal spent)', 'big');
+    hud.toast(save.suitShield > 0 ? `Pressurized seal absorbed the hit (${save.suitShield} charge left)` : 'Pressurized seal absorbed the hit (seal spent)', 'done');
     return true;
   };
   const diverLimit = () => (hasGear(save, 'psuit2') ? CRUSH.ps2 : hasGear(save, 'psuit') ? CRUSH.ps1 : CRUSH.kestrel) + (acclimated() ? 10 : 0);
@@ -2433,9 +2438,9 @@ async function boot(): Promise<void> {
   let cueHtml = '';
   /** The goal line on screen: Collect serves it first when targets overlap. */
   let goalCue: FirstDiveCue | null = null;
-  /** The story goal last shown, and until when its whole line stays up before it shrinks to a name and a distance. */
+  /** The story goal last shown, and how many seconds more its whole line stays up before it shrinks to a name and a distance. */
   let storyTitle = '';
-  let storyFullUntil = 0;
+  let storyFullFor = 0;
   const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   /** P10c: the nearest loose material of a kind still lying out, for the checklist's hint. */
   const nearestMaterial = (k: MaterialId) => {
@@ -2647,7 +2652,7 @@ async function boot(): Promise<void> {
       ev.left > 0
         ? `Bag full: ${n ? `${n} item${n === 1 ? '' : 's'} recovered, ` : ''}some cargo left at the marker. Free some room and come back.`
         : `Sample bag recovered (${n} item${n === 1 ? '' : 's'})`,
-      'big',
+      'done',
     );
   }
   const markBag = (p: { x: number; y: number } | null) =>
@@ -3223,7 +3228,7 @@ async function boot(): Promise<void> {
     if (build.active) build.close();
     hud.refreshInventory();
     sound.find('bag');
-    hud.toast(`KD-1 takes ${n} item${n === 1 ? '' : 's'} to base storage: back in about ${Math.ceil(eta)} s. No building until it's home.`, 'big');
+    hud.toast(`KD-1 takes ${n} item${n === 1 ? '' : 's'} to base storage: back in about ${Math.ceil(eta)} s. No building until it's home.`, 'done');
     if (!save.tips.includes('haul')) {
       save.tips.push('haul');
       setTimeout(() => hud.toast('KD-1 flies the long way round, through open water: the further from the base you are, the longer the trip.', 'big'), 3200);
@@ -3243,14 +3248,14 @@ async function boot(): Promise<void> {
       moved += n;
     }
     const left = cargoCount();
-    if (moved) hud.toast(`KD-1 stored ${moved} item${moved === 1 ? '' : 's'} in the base${left ? `; storage is full, so it keeps ${left}` : ''}. Heading back.`, 'item');
+    if (moved) hud.toast(`KD-1 stored ${moved} item${moved === 1 ? '' : 's'} in the base${left ? `; storage is full, so it keeps ${left}` : ''}. Heading back.`, 'news');
     else if (left) hud.toast(`Base storage is full: KD-1 keeps ${left} item${left === 1 ? '' : 's'} in its cradle. Build another storage pod.`, 'warn');
     hud.refreshInventory();
     persist();
   }
   function haulHome(): void {
     const left = cargoCount();
-    hud.toast(left ? `KD-1 is back, still holding ${left} item${left === 1 ? '' : 's'} (storage was full). You can build again.` : 'KD-1 is back. You can build again.', 'big');
+    hud.toast(left ? `KD-1 is back, still holding ${left} item${left === 1 ? '' : 's'} (storage was full). You can build again.` : 'KD-1 is back. You can build again.', 'news');
   }
   const haulBtn = document.getElementById('btn-haul') as HTMLButtonElement;
   // Benchmark runs only: a handle for headless checks of the delivery run.
@@ -3269,8 +3274,8 @@ async function boot(): Promise<void> {
     if (got.length === 1) grant(researchReward(names[0], where(got[0])));
     else grant(researchReward(`${got.length} new blueprints`, names.join(' · ')));
     if (!quiet) {
-      if (got.length === 1) hud.toast(`Kestrel has worked out the ${names[0]}. ${where(got[0])}`, 'big');
-      else hud.toast(`${got.length} blueprints learned: ${names.join(', ')}. New build cards are in build mode; gear plans go to a Workshop.`, 'big');
+      if (got.length === 1) hud.note(`Kestrel has worked out the ${names[0]}. ${where(got[0])}`);
+      else hud.note(`${got.length} blueprints learned: ${names.join(', ')}. New build cards are in build mode; gear plans go to a Workshop.`);
     }
     if (got.some((id) => !PIECE_BLUEPRINTS[id] && !OTHER_BLUEPRINTS[id]) && !layout.pieces.some((p) => p.kind === 'workshop'))
       setTimeout(() => hud.toast('A Workshop builds gear. First it needs hull plating: Storage pod, conveyor, then a Plate press.', 'big'), 2600);
@@ -3348,11 +3353,10 @@ async function boot(): Promise<void> {
             );
           } else {
             grant(major('module', `KS-1 · stage ${n} of ${KS1_STAGES.length}`, stage.name, stage.reward, 'kestrel', 'KS-1'));
-            hud.toast(
+            hud.note(
               stage.id === 'hull'
                 ? "KS-1's hull is whole. Next, her windows: set a press to lens glass, from quartz and brass."
                 : `KS-1's deep shell is on. She is safe to ${CRUSH.plated} m now.`,
-              'big',
             );
           }
         }
@@ -3370,7 +3374,7 @@ async function boot(): Promise<void> {
         save.drone = 'active';
         hud.refreshInventory();
         grant(major('drone', 'New companion', 'Build drone', 'It follows you and welds whatever you build.', 'kestrel', 'KD-1'));
-        hud.toast('Build drone KD-1 repaired! It follows you now, and welds whatever you build at the Kestrel site.', 'big');
+        hud.note('Build drone KD-1 repaired! It follows you now, and welds whatever you build at the Kestrel site.');
         persist();
       } else if (ev.type === 'finished') {
         layout.set(layout.pieces);
@@ -3388,7 +3392,7 @@ async function boot(): Promise<void> {
         }
         hud.toast(
           `Finished: ${PIECES[p.kind].name}${!POWER_MAKE[p.kind] && !powered ? ' (no power yet: join it to a current turbine)' : ''}`,
-          'big',
+          'news',
         );
         // Pacing (Nov 27, 2026): breeding takes a while (a lay every 18 minutes, then hatching and growing), and the
         // Signal array later wants patterns bred at the base, so say so as soon as the Creature room is up.
@@ -3414,14 +3418,18 @@ async function boot(): Promise<void> {
     // ---- Goals and achievements (Nov 30, 2026): announce each once, a few times a second at most ----
     if (Math.floor(time / 3) !== Math.floor((time - dt) / 3) && !intro.active) {
       for (const g of checkAchievements(save))
-        hud.toast(`Goal reached: ${g.name}. ${g.line}`, 'big', { group: 'goal', item: g.name, summary: (it) => `Goals reached: ${it.join(', ')}` });
+        hud.toast(`Goal reached: ${g.name}. ${g.line}`, 'news', { group: 'goal', item: g.name, summary: (it) => `Goals reached: ${it.join(', ')}` });
       // Gear a trusted creature has taught Kestrel. An older save can earn several at once: those share one card.
       const taught = earnTrustGear(save);
       if (taught.length) {
         if (taught.length === 1 && taught[0].recipe) grant(researchReward(GEAR[taught[0].gear].name, 'Ready to build in a Workshop.', 'Taught by a friend'));
         else if (taught.length === 1) grant(gearReward(taught[0].gear));
         else grant(major('creature', 'Taught by friends', `${taught.length} new lessons`, taught.map((t) => GEAR[t.gear].name).join(' · '), 'life'));
-        for (const t of taught) hud.toast(t.text, 'big');
+        for (const t of taught) {
+          // One lesson is a story; several at once share the card.
+          if (taught.length > 1) hud.note(t.text);
+          else hud.toast(t.text, 'big');
+        }
         persist();
       }
     }
@@ -3438,7 +3446,7 @@ async function boot(): Promise<void> {
       // Phase 21: tank kits are built again and again, so a smaller card.
       if (ev.id === 'tankkit' || ev.id === 'displaykit') grant({ ...notable('tank', 'Kit built', g.name, 'Fit it at a Habitat console.', 'life'), code: g.code });
       else grant(gearReward(ev.id));
-      hud.toast(
+      hud.note(
         ev.id === 'tankkit' || ev.id === 'displaykit'
           ? `${g.name} ${g.code} built! Stand at a tank's Habitat console and choose Upgrade to fit it.`
           : ev.id === 'light'
@@ -3454,8 +3462,6 @@ async function boot(): Promise<void> {
                   : ev.id === 'rivet2'
                     ? `${g.name} ${g.code} built and strapped to your forearm! Hold Shoot to fire automatic bursts of heavier, faster rivets — built for the deeper decks of the Fulmar.`
                     : `${g.name} ${g.code} built!`,
-        'big',
-        { group: 'built', item: `${g.name} ${g.code}`, summary: (it) => `${it.length} pieces of gear built: ${it.join(', ')}. Check the Field kit for what each one opens.` },
       );
       persist();
     }
@@ -3474,11 +3480,10 @@ async function boot(): Promise<void> {
       const n = FRAGMENTS.findIndex((f) => f.id === ev.id) + 1;
       const learned = SONGS.find((sg) => sg.fragment === ev.id);
       grant(major('fragment', 'Signal decoded', `Fragment ${n} of ${FRAGMENTS.length}`, learned ? `Learned ${learned.name} for the Alien resonator.` : 'The Choir’s song comes a little clearer.', 'choir'));
-      hud.toast(
+      hud.note(
         learned
           ? `The Signal array decoded fragment ${n} — and revealed the ${learned.name} for the Alien resonator!`
           : `The Signal array decoded fragment ${n}! Read it at the array's console, or in the scanner log.`,
-        'big',
       );
       persist();
     }
@@ -3520,11 +3525,10 @@ async function boot(): Promise<void> {
       if (away) away.stage = ev.index;
       const whole = ev.index + 1 === PETREL_DELIVERIES.length;
       grant(major('ship', `Petrel · ${stageOf(ev.delivery).name}`, ev.delivery.name, ev.delivery.reward, whole ? 'choir' : 'kestrel'));
-      hud.toast(
+      hud.note(
         whole
           ? 'The Petrel is whole. Swim up and look at her on the platform: she waits for her launch.'
           : `${ev.delivery.name} fitted to the Petrel! ${ev.delivery.reward}`,
-        'big',
       );
       persist();
     }
@@ -3625,7 +3629,7 @@ async function boot(): Promise<void> {
             lost += n - into;
           }
           void lost;
-          hud.toast('The salvage crane broke down a piece: +4 scrap, +2 brass, +1 hull plating', 'big');
+          hud.toast('The salvage crane broke down a piece: +4 scrap, +2 brass, +1 hull plating', 'news');
           hud.refreshInventory();
           persist();
         }
@@ -3651,7 +3655,7 @@ async function boot(): Promise<void> {
         persist();
       }
       const fresh = sweepBook(save);
-      for (const c of fresh) hud.toast(`New in your book: ${kindName(c.species, c.traits?.colour, c.traits?.pattern, c.traits?.radiant)}.`);
+      for (const c of fresh) hud.toast(`New in your book: ${kindName(c.species, c.traits?.colour, c.traits?.pattern, c.traits?.radiant)}.`, 'news');
       if (fresh.length) {
         claimRewards();
         persist();
@@ -3671,6 +3675,7 @@ async function boot(): Promise<void> {
         dozed.length > 1
           ? `${who} and ${dozed.length - 1} ${dozed.length > 2 ? 'others' : 'other'} are sleepy: ${name} ${need}. They rest until they are looked after.`
           : `${who} is sleepy: it ${need}. It ${c.stage === 'young' ? 'will not grow' : 'makes nothing'} until ${until}.`,
+          'news',
       );
     }
     for (const ev of careEvents) {
@@ -3681,7 +3686,7 @@ async function boot(): Promise<void> {
       // Milestone 9: breeding (Colin, Nov 23, 2026: only celebrate the first egg laid;
       // later eggs lay quietly so the hatching moment carries the excitement).
       if (ev.type === 'egg-held') {
-        hud.toast(`A ${name.toLowerCase()} pair has an egg ready, but ${where} is full. Rest a creature in the reserve and they will lay it.`, 'big');
+        hud.toast(`A ${name.toLowerCase()} pair has an egg ready, but ${where} is full. Rest a creature in the reserve and they will lay it.`, 'news');
         continue;
       }
       if (ev.type === 'laid') {
@@ -3689,7 +3694,7 @@ async function boot(): Promise<void> {
           const tp = layout.pieces.find((q) => q.id === ev.parents[0].tank);
           save.tips.push('laid');
           grant(notable('egg', 'New egg', `A ${name.toLowerCase()} egg`, traitText(ev.c.species, ev.c.traits!), 'life'));
-          hud.toast(`A ${name.toLowerCase()} pair in ${tp ? pieceCode(layout, tp) : 'a tank'} laid an egg in the tank (${traitText(ev.c.species, ev.c.traits!)}).`, 'big');
+          hud.note(`A ${name.toLowerCase()} pair in ${tp ? pieceCode(layout, tp) : 'a tank'} laid an egg in the tank (${traitText(ev.c.species, ev.c.traits!)}).`);
           setTimeout(() => hud.toast('Eggs hatch in the tank on their own. Tap one there to warm it and hurry it along.', 'big'), 2600);
         }
         baseHooks?.syncTanks();
@@ -3705,13 +3710,13 @@ async function boot(): Promise<void> {
         const homeText = home === 'reserve' ? 'the reserve' : typeof home === 'number' ? (() => { const tp = layout.pieces.find((q) => q.id === home); return tp ? pieceCode(layout, tp) : 'a tank'; })() : null;
         const shown = hatchMoment(ev.c, homeText ? `and swam to ${homeText}` : 'in the Creature room');
         if (!homeText) {
-          hud.toast(`A ${name.toLowerCase()} hatched in the Creature room (${traitText(ev.c.species, ev.c.traits!)}). No tank suits it yet: choose one at the Creature room console.`);
+          hud.toast(`A ${name.toLowerCase()} hatched in the Creature room (${traitText(ev.c.species, ev.c.traits!)}). No tank suits it yet: choose one at the Creature room console.`, 'news');
           if (!save.tips.includes('younghunger')) {
             save.tips.push('younghunger');
             setTimeout(() => hud.toast('Young in the Creature room get hungry while they wait: run a feed pipe from an auto feeder into it, or feed them by hand at its console.', 'big'), 5000);
           }
         } else if (shown) {
-          hud.toast(`A ${name.toLowerCase()} hatched (${traitText(ev.c.species, ev.c.traits!)}) and swam to ${homeText} by itself.`);
+          hud.toast(`A ${name.toLowerCase()} hatched (${traitText(ev.c.species, ev.c.traits!)}) and swam to ${homeText} by itself.`, 'news');
         }
         baseHooks?.syncTanks();
         persist();
@@ -3719,7 +3724,7 @@ async function boot(): Promise<void> {
       }
       if (ev.type === 'hatched') {
         const shown = hatchMoment(ev.c, `in ${where}`);
-        if (shown) hud.toast(`The ${name.toLowerCase()} egg hatched in ${where}! The young one needs feeding.`);
+        if (shown) hud.toast(`The ${name.toLowerCase()} egg hatched in ${where}! The young one needs feeding.`, 'news');
       }
       else if (ev.type === 'grown') {
         const ability = creatureMilestone(save, ev.c.species);
@@ -3941,10 +3946,12 @@ async function boot(): Promise<void> {
         const whole = storyCue(save, { ...at, full: true });
         if ((whole?.title ?? '') !== storyTitle) {
           storyTitle = whole?.title ?? '';
-          storyFullUntil = time + 20;
+          storyFullFor = 20;
         }
+        // One voice at a time: while a notice tells its story the goal is only a name and a distance.
+        if (!hud.speaking) storyFullFor -= dt;
         // (A sleepy resident's line comes back whole either way.)
-        return time < storyFullUntil ? whole : storyCue(save, { ...at, full: false });
+        return storyFullFor > 0 && !hud.speaking ? whole : storyCue(save, { ...at, full: false });
       };
       const cue = !show ? null : save.sub?.aboard || isAway(save) ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
         ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial, patient: friendAsked < 300 }) ?? story());
@@ -3964,6 +3971,7 @@ async function boot(): Promise<void> {
       }
       cueEl.classList.toggle('on', !!cue);
       cueEl.classList.toggle('list', !!cue?.title);
+      cueEl.classList.toggle('brief', !!cue?.title && hud.speaking);
       cueEl.classList.toggle('low', hasGear(save, 'light'));
       cueEl.dataset.state = cue?.state ?? '';
     }
@@ -4216,7 +4224,7 @@ async function boot(): Promise<void> {
             const on = layout.powered.has(d.id);
             hud.toast(
               on ? `Docked in ${pieceCode(layout, d)}: air refilling, cargo going to storage. Tap Dock to repair or refit.` : `Docked in ${pieceCode(layout, d)}, but the dock has no power: no air or unloading.`,
-              on ? 'big' : 'warn',
+              on ? 'done' : 'warn',
             );
             persist();
           }
@@ -4257,7 +4265,7 @@ async function boot(): Promise<void> {
       if (blackout === 0) patchHull(save, dt);
       const first = firstRide(save);
       if (first) {
-        hud.toast(`Riding along. ${first.map((c) => `${creatureName(c)} (${SPECIES[c.species].name.toLowerCase()}): ${RIDER_PERK[c.species]}`).join(' ')}`, 'big');
+        hud.toast(`Riding along. ${first.map((c) => `${creatureName(c)} (${SPECIES[c.species].name.toLowerCase()}): ${RIDER_PERK[c.species]}`).join(' ')}`, 'news');
         persist();
       }
       // Berthed in a powered dock: everything aboard goes into storage.
@@ -4281,7 +4289,7 @@ async function boot(): Promise<void> {
           }
         }
         if (moved) {
-          hud.toast(`KS-1 unloaded ${moved} item${moved > 1 ? 's' : ''} into storage`, 'big');
+          hud.toast(`KS-1 unloaded ${moved} item${moved > 1 ? 's' : ''} into storage`, 'done');
           hud.refreshInventory();
           persist();
         }
@@ -4561,7 +4569,7 @@ async function boot(): Promise<void> {
         llLit
           ? 'Lightless water: not even the dive light gets into it. But the glowfin\'s glow does. Stay close to it.'
           : 'Lightless water: your dive light dies a hand\'s width out, and the dark is total. Something that makes its own light might show the way. A grown glowfin that trusts Kestrel, perhaps?',
-        'big',
+        'place',
       );
     }
     scenery.setLightless(llLit ? 0.3 : 1);
@@ -4697,25 +4705,25 @@ async function boot(): Promise<void> {
     }
     if (!aboard && diver.x > TRENCH.x0 + 200 && blackout === 0 && !save.tips.includes('trench')) {
       save.tips.push('trench');
-      hud.toast('The trench. The shelf breaks off into the dark, ledge after ledge. Watch your depth: past your suit\'s crush depth the pressure crumples it.', 'big');
+      hud.toast('The trench. The shelf breaks off into the dark, ledge after ledge. Watch your depth: past your suit\'s crush depth the pressure crumples it.', 'place');
     }
     if (!aboard && Math.abs(diver.x - 29900) < 600 && diver.y > 3700 && blackout === 0 && !save.tips.includes('ventfield')) {
       save.tips.push('ventfield');
-      hud.toast('The vent field: chimneys breathing scalding water. Keep out of the shimmering plumes. Little iron-shelled snails graze the crust.', 'big');
+      hud.toast('The vent field: chimneys breathing scalding water. Keep out of the shimmering plumes. Little iron-shelled snails graze the crust.', 'place');
     }
     if (!aboard && diver.x > WRECK_SHELF.x0 && blackout === 0 && !save.tips.includes('wshelf')) {
       save.tips.push('wshelf');
-      hud.toast('The wreck shelf. Twilight, cold, and old wrecks half sunk in silt. Something lives under the wreckage: watch for glowing lures.', 'big');
+      hud.toast('The wreck shelf. Twilight, cold, and old wrecks half sunk in silt. Something lives under the wreckage: watch for glowing lures.', 'place');
     }
     scenery.setHatches(save.hatches);
     const inKC = !aboard && inKelpCaves(diver.x, diver.y);
     if (inKC && blackout === 0 && !save.tips.includes('kcaves')) {
       save.tips.push('kcaves');
-      hud.toast('The kelp caves. Cold water breathes out of the dark, and an earlier survey team left their gear in here. Air pockets in the roofs let you breathe.', 'big');
+      hud.toast('The kelp caves. Cold water breathes out of the dark, and an earlier survey team left their gear in here. Air pockets in the roofs let you breathe.', 'place');
     }
     if (inBlack && blackout === 0 && !save.tips.includes('blackwater')) {
       save.tips.push('blackwater');
-      hud.toast('Black water: silt so fine your light dies in it. Old lamp brackets cross the chamber. Set lumen moss from your bag on them (hold Collect) to light the way.', 'big');
+      hud.toast('Black water: silt so fine your light dies in it. Old lamp brackets cross the chamber. Set lumen moss from your bag on them (hold Collect) to light the way.', 'place');
     }
     const inCave = inCaveTunnel(diver.x, diver.y) && diver.x > CAVE.x0 + 120 && diver.x < CAVE_GATE_X + 40;
     // P11: the dive light's first use ends the next-step line.
@@ -4723,7 +4731,7 @@ async function boot(): Promise<void> {
     // First time through to the kelp forest.
     if (!aboard && diver.x > FOREST.x0 - 150 && blackout === 0 && !save.tips.includes('forest')) {
       save.tips.push('forest');
-      hud.toast('The kelp forest! Giant kelp from the floor to the surface, dim green light, and things watching your lamp. Swim close to kelp to log it.', 'big');
+      hud.toast('The kelp forest! Giant kelp from the floor to the surface, dim green light, and things watching your lamp. Swim close to kelp to log it.', 'place');
       persist();
     }
     const domeHere = blackout === 0 && !build.active && !aboard ? domeAround(diver.x, diver.y) : null;
@@ -4790,7 +4798,7 @@ async function boot(): Promise<void> {
     if ((dome?.id ?? null) !== insideDome) {
       insideDome = dome?.id ?? null;
       if (dome && domeAir) {
-        hud.toast('Dome habitat: breathing station air · progress saved', 'big');
+        hud.toast('Dome habitat: breathing station air · progress saved', 'item');
         persist();
       }
     }
@@ -4944,7 +4952,7 @@ async function boot(): Promise<void> {
         const key = `met-${ev.friend.id}`;
         if (!metFriends.has(key)) {
           metFriends.add(key);
-          hud.toast(ev.friend.knows ? `${ev.friend.name} remembers you.` : `${ev.friend.name} lives here now.`);
+          hud.toast(ev.friend.knows ? `${ev.friend.name} remembers you.` : `${ev.friend.name} lives here now.`, 'news');
         }
         continue;
       }
@@ -4955,14 +4963,14 @@ async function boot(): Promise<void> {
       const left = WILD_CAP - (save.wildCaught[ev.species] ?? 0);
       if (left <= 0 && !save.tips.includes(`wildcap-${ev.species}`)) {
         save.tips.push(`wildcap-${ev.species}`);
-        setTimeout(() => hud.toast(`That's the last ${SPECIES[ev.species].name.toLowerCase()} the wild will spare. For more, tap a grown one in the Sanctuary tank and choose Find a mate.`, 'big'), 4500);
+        setTimeout(() => hud.toast(`That's the last ${SPECIES[ev.species].name.toLowerCase()} the wild will spare. For more, tap a grown one in the Sanctuary tank and choose Find a mate.`, 'news'), 4500);
       }
       drone.cheer();
       const sp = SPECIES[ev.species];
       const name = ev.stage === 'egg' ? sp.eggName : sp.youngName;
       const hasTank = layout.pieces.some((p) => isTankKind(p.kind));
       grant(notable(ev.stage === 'egg' ? 'egg' : 'jar', 'Specimen caught', name.replace(/^./, (m) => m.toUpperCase()), 'Safe in the specimen jar.', 'life'));
-      hud.toast(
+      if (!save.tips.includes('care')) hud.toast(
         `${name.replace(/^./, (m) => m.toUpperCase())} in the specimen jar! ${
           hasTank ? 'Take it into the base (through the dome airlock) and put it in the Sanctuary tank from inside.' : 'To keep it, rebuild Kestrel: the dome, a turbine and the Sanctuary tank. The goal shows the materials and the nearest one.'
         }`,
@@ -5004,11 +5012,11 @@ async function boot(): Promise<void> {
         drone.cheer();
         hud.refreshInventory(ev.kind);
         reward.minor(hud.chip(ev.kind));
-        hud.toast(`+1 ${MATERIALS[ev.kind].name}`);
+        hud.toast(`+1 ${MATERIALS[ev.kind].name}`, 'item', pickedUp(ev.kind));
       } else if (ev.type === 'tank') {
         save.oxygen = maxOxygen(save);
         grant(tankReward(TANK_BONUS));
-        hud.toast(`Air tank upgrade! Dive time +${TANK_BONUS} s`, 'big');
+        hud.note(`Air tank upgrade! Dive time +${TANK_BONUS} s`);
         drone.cheer();
       } else if (ev.type === 'kit') {
         grant(kitReward(ev.what));
@@ -5027,7 +5035,7 @@ async function boot(): Promise<void> {
       } else if (ev.type === 'whorl') {
         grant(notable('whorl', 'Echo whorl', `Echo whorl ${save.whorls.length}`, 'Boost a tank, farm, feeder or press. Take it back anytime.', 'choir'));
         drone.cheer();
-        hud.toast(
+        if (save.whorls.length === 1) hud.toast(
           `Echo whorl found (${save.whorls.length})! Select a tank, farm, feeder or press in Build to preview the boost. Move it for free.`,
           'big',
         );
@@ -5068,7 +5076,7 @@ async function boot(): Promise<void> {
     const subReach = aboard ? workAt : null;
     if (aboard && !grab && (pt || wildTarget) && !grabTipShown && blackout === 0) {
       grabTipShown = true;
-      hud.toast('To collect from the sub, fit a grabber arm at the Moon pool dock. Or climb out (Exit) and swim.', 'big');
+      hud.toast('To collect from the sub, fit a grabber arm at the Moon pool dock. Or climb out (Exit) and swim.', 'done');
     }
     // Base actions (unload at a pod, take a tank's tray) when nothing else wants Collect.
     const collectRaw = inControl && s.collect && !diver.surfaced;
@@ -5109,7 +5117,7 @@ async function boot(): Promise<void> {
               sound.hillStirs();
               shake = Math.max(shake, 0.25);
               siltPuffs.puff(NOSE.x - 30, NOSE.y, 0.9);
-              hud.toast(readyToSwim(save) ? 'It has had enough. Its flippers are moving under the sand.' : `It eats ${took} pieces out of storage, very politely. ${fed(save)} of ${MEAL}.`, 'big');
+              hud.toast(readyToSwim(save) ? 'It has had enough. Its flippers are moving under the sand.' : `It eats ${took} pieces out of storage, very politely. ${fed(save)} of ${MEAL}.`, 'done');
             },
           };
         else infoAct = `It looks hungry: ${MEAL - fed(save)} more pieces. The base has none to spare.`;
@@ -5142,7 +5150,7 @@ async function boot(): Promise<void> {
               refund({ scrap: 6, copper: 2 });
               hud.refreshInventory();
               grant(notable('piece', 'Salvage', 'SLED 2 spares', '6 scrap metal and 2 copper nodules.'));
-              hud.toast('Sled spares salvaged: +6 scrap metal, +2 copper nodules.', 'big');
+              hud.note('Sled spares salvaged: +6 scrap metal, +2 copper nodules.');
               persist();
             }
           },
@@ -5153,7 +5161,7 @@ async function boot(): Promise<void> {
           done: () => {
             save.blueprints.push('boots');
             grant(notable('gear', 'Recovered', 'Damaged mag-boots', 'Restore in the Workshop.'));
-            hud.toast('The crew walked through the Race in these. Restore them in a Workshop with 2 plating, 3 copper and 2 resin.', 'big');
+            hud.note('The crew walked through the Race in these. Restore them in a Workshop with 2 plating, 3 copper and 2 resin.');
           },
         };
       }
@@ -5187,7 +5195,7 @@ async function boot(): Promise<void> {
               save.corvina.hatch = true;
               drone.cheer();
               grant(notable('cutter', 'Way opened', 'The Corvina’s deck hatch'));
-              hud.toast("The hatch drops into the dark. A ladder leads down into the Corvina: hold Collect to climb in.", 'big');
+              hud.note("The hatch drops into the dark. A ladder leads down into the Corvina: hold Collect to climb in.");
             },
           };
         else infoAct = 'Deck hatch, welded shut: a cutter torch would open it';
@@ -5210,7 +5218,7 @@ async function boot(): Promise<void> {
             save.bag.brass += 3;
             hud.refreshInventory();
             grant(notable('whorl', 'Echo whorl', `Echo whorl ${save.whorls.length}`, 'And 3 brass fittings beside it.', 'choir'));
-            hud.toast(`Inside the locker: 3 brass fittings and an Echo whorl (${save.whorls.length}), glowing in colours nothing else on the reef does.`, 'big');
+            hud.note(`Inside the locker: 3 brass fittings and an Echo whorl (${save.whorls.length}), glowing in colours nothing else on the reef does.`);
           },
         };
       // Milestone 9: the rusted strongbox in the west kelp forest pocket. A grown tinker crab picks its lock.
@@ -5256,7 +5264,7 @@ async function boot(): Promise<void> {
             drone.cheer();
             grant(notable('gear', 'Route opened', 'The flow vane', 'KS-1 can cross above the race.'));
             shake = Math.max(shake, 0.18);
-            hud.toast('The flow vane locks in place. Silt rolls down the face of the shelf as the upper water clears. KS-1 now has a permanent route over the race.', 'big');
+            hud.note('The flow vane locks in place. Silt rolls down the face of the shelf as the upper water clears. KS-1 now has a permanent route over the race.');
           },
         };
       // Sealed hatches on the small wrecks: the cutter torch opens them.
@@ -5283,7 +5291,7 @@ async function boot(): Promise<void> {
                 save.bag.brass += 2;
                 hud.refreshInventory();
                 grant(notable('piece', 'Salvage', 'A dry cargo locker', '3 hull plating and 2 brass fittings.'));
-                hud.toast('The hatch falls open onto a dry cargo locker: 3 hull plating and 2 brass fittings, still crated.', 'big');
+                hud.note('The hatch falls open onto a dry cargo locker: 3 hull plating and 2 brass fittings, still crated.');
               }
             },
           };
@@ -5312,7 +5320,7 @@ async function boot(): Promise<void> {
               drone.cheer();
               shake = Math.max(shake, 0.35);
               grant(major('gear', 'Shortcut opened', 'The outflow flume', 'Rushing cave water launches you straight to the upper shelf.'));
-              hud.toast('The sluice wheel gives way! Rushing water roars up the limestone chimney and carries you to the upper shelf!', 'big');
+              hud.note('The sluice wheel gives way! Rushing water roars up the limestone chimney and carries you to the upper shelf!');
               flumeRide = { t: 0, up: true, x0: diver.x, y0: diver.y, x1: KC_FLUME.top.x, y1: KC_FLUME.top.y };
             },
           };
@@ -5373,7 +5381,7 @@ async function boot(): Promise<void> {
               const n = save.brackets.filter(Boolean).length;
               if (n >= BRACKETS.length) grant(notable('light', 'Way lit', 'The black water', 'All four brackets glow.'));
               else reward.minor(null);
-              hud.toast(n >= BRACKETS.length ? 'All four brackets glow: the way through the black water is lit.' : `The moss glows on the bracket (${n} of ${BRACKETS.length} lit).`, 'big');
+              hud.toast(n >= BRACKETS.length ? 'All four brackets glow: the way through the black water is lit.' : `The moss glows on the bracket (${n} of ${BRACKETS.length} lit).`, 'done');
             },
           };
         else infoAct = 'Old lamp bracket: bring lumen moss in your bag';
@@ -5392,7 +5400,7 @@ async function boot(): Promise<void> {
               scenery.setForestKelpCut(true);
               drone.cheer();
               grant(notable('cutter', 'Way opened', 'Sunken kelp pocket', 'A rusted strongbox rests below.'));
-              hud.toast('The cutter torch clears the kelp wall. A rusted strongbox sits in the hollow below.', 'big');
+              hud.note('The cutter torch clears the kelp wall. A rusted strongbox sits in the hollow below.');
             },
           };
         else infoAct = 'Kelp wall in the seabed: far too thick. A cutter torch would cut it.';
@@ -5410,7 +5418,7 @@ async function boot(): Promise<void> {
               kelpWall.cut = true;
               drone.cheer();
               grant(notable('cutter', 'Way opened', 'The kelp wall', 'Something glints beyond.'));
-              hud.toast('The cutter torch burns through the kelp wall. Something glints in the little chamber beyond.', 'big');
+              hud.note('The cutter torch burns through the kelp wall. Something glints in the little chamber beyond.');
             },
           };
         else infoAct = 'Kelp wall: far too thick. A cutter torch would cut it.';
@@ -5502,7 +5510,7 @@ async function boot(): Promise<void> {
               save.fulmar.open = true;
               drone.cheer();
               grant(notable('gear', 'Way opened', 'The Fulmar’s hatch'));
-              hud.toast("The wheel grinds round and the hatch lifts. The airlock below is still sealed against the sea: the station's insides are dry. Hold Collect to climb in.", 'big');
+              hud.note("The wheel grinds round and the hatch lifts. The airlock below is still sealed against the sea: the station's insides are dry. Hold Collect to climb in.");
             },
           };
         else holdAct = { key: 'fulmarenter', door: true, label: 'Climb down into the Fulmar', seconds: 0.8, done: () => enterFulmar() };
@@ -5535,7 +5543,7 @@ async function boot(): Promise<void> {
             save.sanctum.locks[i] = true;
             drone.cheer();
             grant(notable('fragment', 'Song-lock opened', i === 0 ? 'The great hall' : 'The deepest pool', '', 'choir'));
-            hud.toast(i === 0 ? 'The lens of light shivers, sings back, and folds itself away into the stone. The great hall lies beyond.' : 'The second lock sings with you and parts. The way down to the deepest pool is open.', 'big');
+            hud.note(i === 0 ? 'The lens of light shivers, sings back, and folds itself away into the stone. The great hall lies beyond.' : 'The second lock sings with you and parts. The way down to the deepest pool is open.');
           });
         else infoAct = 'A song-lock: it parts only for the resonator.';
       });
@@ -5564,7 +5572,7 @@ async function boot(): Promise<void> {
               save.relays.push({ x: Math.round(diver.x), y: Math.round(gyHere) });
               save.relayKits--;
               scenery.setRelays(save.relays);
-              hud.toast('Air relay planted. Its float rises to the surface and air hisses down the hose: swim to the mooring to breathe. You wake up at the nearest relay after a blackout.', 'big');
+              hud.toast('Air relay planted. Its float rises to the surface and air hisses down the hose: swim to the mooring to breathe. You wake up at the nearest relay after a blackout.', 'done');
             },
           };
       }
@@ -5579,7 +5587,7 @@ async function boot(): Promise<void> {
             boom.open = true;
             drone.cheer();
             grant(notable('gear', 'Route opened', 'The boom gate', 'KS-1 can cross into the kelp forest.'));
-            hud.toast('The boom gate grinds up out of the water. The sub can now cross the shelf on top of the east cliff, into the kelp forest.', 'big');
+            hud.note('The boom gate grinds up out of the water. The sub can now cross the shelf on top of the east cliff, into the kelp forest.');
           },
         };
     }
@@ -5601,7 +5609,7 @@ async function boot(): Promise<void> {
                 : hasGear(save, 'resonator')
                   ? 'KS-1 settles on the ring, and the stone grips her hull. It is listening.'
                   : 'KS-1 settles on the ring, and the stone grips her hull. It is listening for a song she does not know yet.',
-              'big',
+              'done',
             );
           },
         };
@@ -5643,7 +5651,7 @@ async function boot(): Promise<void> {
               const { done } = giveParts(save, id);
               hud.refreshInventory();
               if (!done) {
-                hud.toast(`It is taking shape. Still needs ${partsText(partsLeft(save, id))}.`);
+                hud.toast(`It is taking shape. Still needs ${partsText(partsLeft(save, id))}.`, 'done');
                 return;
               }
               wildlife.settle(save);
@@ -5676,7 +5684,7 @@ async function boot(): Promise<void> {
                 layout.pieces.some((p) => p.kind === 'crane')
                   ? 'Salvage hooked! Take it home and lower it onto the salvage crane.'
                   : 'Salvage hooked! A salvage crane at the base could break it down.',
-                'big',
+                'done',
               );
             },
           };
@@ -5696,7 +5704,7 @@ async function boot(): Promise<void> {
               done: () => {
                 S.salvage = null;
                 save.craneQueue++;
-                hud.toast(`The crane takes the salvage (${save.craneQueue} waiting). It breaks each piece into 4 scrap, 2 brass and 1 hull plating.`, 'big');
+                hud.toast(`The crane takes the salvage (${save.craneQueue} waiting). It breaks each piece into 4 scrap, 2 brass and 1 hull plating.`, 'done');
               },
             };
           else infoAct = 'The salvage crane has no power';
@@ -5874,7 +5882,7 @@ async function boot(): Promise<void> {
           hidden.open = true;
           drone.cheer();
           grant(notable('sonar', 'Hidden chamber', 'Behind the silt', 'The pulse found a hollow.'));
-          hud.toast('The pulse comes back hollow: there is a chamber behind the silt slump at the foot of the shelf edge. The silt slides away.', 'big');
+          hud.note('The pulse comes back hollow: there is a chamber behind the silt slump at the foot of the shelf edge. The silt slides away.');
           persist();
         }
       }
@@ -6401,7 +6409,7 @@ async function boot(): Promise<void> {
     const device = input.state.lastDevice;
     const name = (action: 'shoot' | 'jump' | 'collect', touch: string) =>
       device === 'touch' ? touch : device === 'gamepad' ? padName(padFor(action)[0] ?? 0) : keyLabel(action);
-    hud.toast(line({ boss, round, torn, grapple: hasGear(save, 'tow') }, { shoot: name('shoot', 'Shoot'), jump: name('jump', 'Boost'), collect: name('collect', 'Collect') }), 'big');
+    hud.toast(line({ boss, round, torn, grapple: hasGear(save, 'tow') }, { shoot: name('shoot', 'Shoot'), jump: name('jump', 'Boost'), collect: name('collect', 'Collect') }), 'done');
   }
   /** Peaceful shooting layer for bases and upper Corvina decks: full rivet FX & sound, no enemies or ladder-blocking brace. */
   function peacefulGunHooks(): CombatLayer {
@@ -6452,7 +6460,7 @@ async function boot(): Promise<void> {
           input.state.lastDevice === 'touch'
             ? 'Inside the Corvina: dry, and dark. The stick walks, Boost jumps (hold for higher; down + Boost drops through a grating). When a ring is marked, tap Collect to fire the grapple and swing: the stick pumps the swing and climbs the line, Boost lets go and flies on.'
             : 'Inside the Corvina: dry, and dark. A/D walk, hold Shift to sprint, Space jumps (hold for higher; S + jump drops through a grating). When a ring is marked, tap C to fire the grapple and swing: A/D pump the swing, W/S climb the line, Space lets go and flies on.',
-          'big',
+          'place',
         );
       }, 900);
     persist();
@@ -6523,7 +6531,7 @@ async function boot(): Promise<void> {
         }
         if (result === 'perfect' && !save.tips.includes('perfectbrace')) {
           save.tips.push('perfectbrace');
-          hud.toast('A perfect brace! Raise the guard just as a hit lands and it knocks the attacker back (a drone\'s bolt flies home).', 'big');
+          hud.toast('A perfect brace! Raise the guard just as a hit lands and it knocks the attacker back (a drone\'s bolt flies home).', 'done');
         }
       },
       lamp: () => {
@@ -6569,7 +6577,7 @@ async function boot(): Promise<void> {
             : input.state.lastDevice === 'gamepad'
               ? "The weld gives. Inside: rust, the old engines, and the scrape of small machines. RT fires the Rivet driver. Hold the stick down to brace behind its guard. Watch each machine: it shows you what it's about to do."
               : "The weld gives. Inside: rust, the old engines, and the scrape of small machines. X fires the Rivet driver. Hold S to brace behind its guard. Watch each machine: it shows you what it's about to do.",
-          'big',
+          'place',
         );
       }, 900);
     persist();
@@ -6608,7 +6616,7 @@ async function boot(): Promise<void> {
   function machineDown(): void {
     if (save.tips.includes('spared') || !helperRoom(save)) return;
     save.tips.push('spared');
-    hud.toast(`It is down, but not broken. Leave it be and hold ${input.state.lastDevice === 'touch' ? 'Collect' : input.state.lastDevice === 'gamepad' ? padName(padFor('collect')[0] ?? 0) : keyLabel('collect')} beside it to mend it.`, 'big');
+    hud.toast(`It is down, but not broken. Leave it be and hold ${input.state.lastDevice === 'touch' ? 'Collect' : input.state.lastDevice === 'gamepad' ? padName(padFor('collect')[0] ?? 0) : keyLabel('collect')} beside it to mend it.`, 'done');
   }
   function fulmarHooks(hideWarden: boolean): CombatLayer {
     // Until Kestrel is armed the warden isn't there at all (as if beaten; nothing is saved).
@@ -6644,7 +6652,7 @@ async function boot(): Promise<void> {
         }
         if (result === 'perfect' && !save.tips.includes('perfectbrace')) {
           save.tips.push('perfectbrace');
-          hud.toast('A perfect brace! Raise the guard just as a hit lands and it knocks the attacker back (a drone\'s bolt flies home).', 'big');
+          hud.toast('A perfect brace! Raise the guard just as a hit lands and it knocks the attacker back (a drone\'s bolt flies home).', 'done');
         }
       },
       lamp: () => {
@@ -6670,11 +6678,10 @@ async function boot(): Promise<void> {
         );
         setTimeout(
           () =>
-            hud.toast(
+            hud.note(
               gotWhorl
                 ? 'The array warden topples and its ears go still. Inside its housing glows an Echo whorl, and the east hydrophone escape hatch unlocks.'
                 : 'The array warden topples and its ears go still. The east hydrophone escape hatch unlocks.',
-              'big',
             ),
           2200,
         );
@@ -6732,7 +6739,7 @@ async function boot(): Promise<void> {
           hasGear(save, 'rivet')
             ? "Inside the Fulmar. Dry, cold, and dark: her power is off, and something skitters in the lower decks. Find her breakers — and keep your Rivet driver ready."
             : "Inside the Fulmar. Dry, cold, and dark: her power is off, and something skitters in the lower decks. Check the countermeasure locker beside the airlock if you came unarmed.",
-          'big',
+          'place',
         );
       }, 900);
     persist();
@@ -6780,7 +6787,7 @@ async function boot(): Promise<void> {
         save.tips.push('heartin');
         hud.toast(
           'Through the arch, the water simply stops: dry air, cool and faintly sweet, and pale stone lit from inside. A chasm of light runs across the hall, with rings of light above it. Somewhere below, something is waiting.',
-          'big',
+          'place',
         );
       }, 900);
     persist();
@@ -6845,7 +6852,7 @@ async function boot(): Promise<void> {
     const finishReplay = () => {
       dropMate();
       save.sanctum.taken = save.sanctum.taken.filter((t) => t !== '9');
-      hud.toast(song.outstanding ? 'The light settles back into the well. Your whole collection is in its song now.' : 'The light settles back into the well, humming your creatures\' patterns.', 'big');
+      hud.toast(song.outstanding ? 'The light settles back into the well. Your whole collection is in its song now.' : 'The light settles back into the well, humming your creatures\' patterns.', 'done');
       persist();
     };
     if (again) {
@@ -6881,7 +6888,7 @@ async function boot(): Promise<void> {
     camCY = diver.y;
     shake = Math.min(1, shake + 0.3);
     sound.find('bag');
-    hud.toast(home ? 'Light folds round you, and opens on the Kestrel shelf.' : 'Light folds round you, and opens in the sanctum\'s antechamber.', 'big');
+    hud.toast(home ? 'Light folds round you, and opens on the Kestrel shelf.' : 'Light folds round you, and opens in the sanctum\'s antechamber.', 'done');
     persist();
   }
 
@@ -6996,7 +7003,7 @@ async function boot(): Promise<void> {
       save.suitShield = 2;
       suitCalm = 99;
       sound.clamps(true);
-      hud.toast('Recompression complete: Acclimated for 12 min (+25% O₂, +15% speed, +10 m depth) + 2-hit suit seal!', 'big');
+      hud.toast('Recompression complete: Acclimated for 12 min (+25% O₂, +15% speed, +10 m depth) + 2-hit suit seal!', 'done');
       persist();
     },
     restInBed: () => {
@@ -7005,7 +7012,7 @@ async function boot(): Promise<void> {
       suitCalm = 99;
       skyOffset += 90;
       sound.clamps(true);
-      hud.toast('Rested in Crew Quarters — suit & oxygen restored, and the ocean sky shifts toward the next horizon.', 'big');
+      hud.toast('Rested in Crew Quarters — suit & oxygen restored, and the ocean sky shifts toward the next horizon.', 'done');
       persist();
     },
     status: (p) => {
@@ -7185,7 +7192,7 @@ async function boot(): Promise<void> {
           input.state.lastDevice === 'touch'
             ? 'Inside the base: dry air, and everything is used from in here. Walk with the stick, push up or down at a ladder to climb, and hold Collect at a console, a storage rack or a tank window.'
             : 'Inside the base: dry air, and everything is used from in here. A/D walk (hold Shift to sprint), Space jumps, W/S climb ladders, and hold C at a console, a storage rack or a tank window.',
-          'big',
+          'place',
         );
       }, 900);
     } else if (report) hud.toast(report, 'home');
@@ -7376,8 +7383,8 @@ async function boot(): Promise<void> {
     if (first) grant(notable('gear', 'Lode cracked', `The ${l.where} lode`, `+${parts.join(', +')}`));
     else sound.find('bag');
     drone.cheer();
-    hud.toast(`The lode cracks open: +${parts.join(', +')}.${left ? ' The bag could not hold the rest.' : ''} It will seal over again in about ${Math.round(LODE_REGROW / 60)} minutes.`, first ? 'big' : 'item');
-    if (first) hud.toast(l.note, 'scan');
+    hud.toast(`The lode cracks open: +${parts.join(', +')}.${left ? ' The bag could not hold the rest.' : ''} It will seal over again in about ${Math.round(LODE_REGROW / 60)} minutes.`, 'done');
+    if (first) hud.toast(l.note, 'news');
     persist();
   }
 
@@ -7533,7 +7540,7 @@ async function boot(): Promise<void> {
             scenery.setSeam(true);
             drone.cheer();
             grant(major('gear', 'Way opened', 'A sealed grotto', 'The drill breaks through the seam.'));
-            hud.toast('The drill breaks through! Behind the seam, a sealed grotto: glowing blooms that never saw a lamp, vent ore, and an Echo whorl.', 'big');
+            hud.note('The drill breaks through! Behind the seam, a sealed grotto: glowing blooms that never saw a lamp, vent ore, and an Echo whorl.');
             persist();
           } else if (lode) drillLode(lode);
         }
@@ -7750,7 +7757,7 @@ async function boot(): Promise<void> {
         if (firstOpen) {
           drone.cheer();
           grant(major('gear', 'Escape & shortcut', 'Corvina seaward bulkhead', 'Lower hull shortcut permanently unsealed.'));
-          hud.toast('The heavy dogs slam back and the seaward bulkhead swings wide — you burst out onto the wreck shelf! This lower entrance stays open from now on.', 'big');
+          hud.note('The heavy dogs slam back and the seaward bulkhead swings wide — you burst out onto the wreck shelf! This lower entrance stays open from now on.');
         }
         exitCorvina(true);
         return;
@@ -7760,7 +7767,7 @@ async function boot(): Promise<void> {
         if (firstOpen) {
           drone.cheer();
           grant(notable('gear', 'Shortcut opened', 'East hydrophone hatch', 'Fast deep-floor shortcut beside the Sanctum.'));
-          hud.toast('The east hydrophone hatch grinds open onto the deep trench floor — a fast way back in and out of the Fulmar!', 'big');
+          hud.note('The east hydrophone hatch grinds open onto the deep trench floor — a fast way back in and out of the Fulmar!');
         }
         exitFulmar(true);
         return;
@@ -7773,7 +7780,7 @@ async function boot(): Promise<void> {
           if (e.id === '3') save.stored.plate = (save.stored.plate ?? 0) + 1;
           const lootText = e.id === '3' ? '1 brass fitting & 1 hull plating' : `1 ${MATERIALS[loot].name.toLowerCase()}`;
           hud.refreshInventory();
-          hud.toast(`Salvage crate: ${lootText} sent to base storage.`, 'big');
+          hud.toast(`Salvage crate: ${lootText} sent to base storage.`, 'done');
         } else if (e.id === '7') {
           save.corvina.engine ??= { taken: [] };
           if (!save.corvina.engine.taken.includes(e.id)) save.corvina.engine.taken.push(e.id);
@@ -7789,13 +7796,13 @@ async function boot(): Promise<void> {
           save.bag.quartz += 3;
           save.bag.plate += 2;
           hud.refreshInventory();
-          hud.toast("The keeper's hoard: everything its machines scraped off the ship for years. 4 brass fittings, 4 copper, 3 quartz and 2 hull plating.", 'big');
+          hud.note("The keeper's hoard: everything its machines scraped off the ship for years. 4 brass fittings, 4 copper, 3 quartz and 2 hull plating.");
         }
         persist();
       } else if (e.type === 'find' && inside === 'sanctum') {
         if (e.id === '1') {
           grant(notable('fragment', 'Song-lock opened', 'The heart', '', 'choir'));
-          hud.toast('The resonator sings, the lens of light sings back, and the song-lock folds itself away.', 'big');
+          hud.note('The resonator sings, the lens of light sings back, and the song-lock folds itself away.');
         } else if (e.id === '9') startContact();
         persist();
       } else if (e.type === 'breaker' && inside === 'fulmar') {
@@ -7818,7 +7825,7 @@ async function boot(): Promise<void> {
           if (e.id === '3') save.stored.plate = (save.stored.plate ?? 0) + 1;
           const lootText = e.id === '3' ? '1 glowing bloom & 1 hull plating' : `1 ${MATERIALS[loot].name.toLowerCase()}`;
           hud.refreshInventory();
-          hud.toast(`Deep salvage crate: ${lootText} sent to base storage.`, 'big');
+          hud.toast(`Deep salvage crate: ${lootText} sent to base storage.`, 'done');
           persist();
           continue;
         }
@@ -7862,14 +7869,14 @@ async function boot(): Promise<void> {
             save.stored.brass = (save.stored.brass ?? 0) + 2;
             save.stored.plate = (save.stored.plate ?? 0) + 1;
             hud.refreshInventory();
-            hud.toast('Airlock countermeasure locker: 2 brass fittings and 1 hull plating sent to base storage.', 'big');
+            hud.toast('Airlock countermeasure locker: 2 brass fittings and 1 hull plating sent to base storage.', 'done');
           }
         } else {
           save.bag.ore += 3;
           save.bag.brass += 2;
           save.bag.bloom += 1;
           hud.refreshInventory();
-          hud.toast('A supply locker: 3 vent ore, 2 brass fittings, and a glowing bloom pressed in a jar.', 'big');
+          hud.toast('A supply locker: 3 vent ore, 2 brass fittings, and a glowing bloom pressed in a jar.', 'done');
         }
         persist();
       } else if (e.type === 'breaker') {
@@ -7924,7 +7931,7 @@ async function boot(): Promise<void> {
           save.bag.brass += 3;
           save.bag.plate += 2;
           hud.refreshInventory();
-          hud.toast('A salvage crate: 3 brass fittings and 2 hull plating, still dry.', 'big');
+          hud.toast('A salvage crate: 3 brass fittings and 2 hull plating, still dry.', 'done');
         }
         persist();
       } else if (e.type === 'hurt') {

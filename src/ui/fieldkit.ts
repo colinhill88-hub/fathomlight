@@ -77,6 +77,8 @@ export interface FieldKitDeps {
   jar: () => JarLook | null;
   /** Phase 20: open a creature's card (above the Field kit). */
   openCard: (c: CreatureData) => void;
+  /** Notices to read again, the newest first (P41). */
+  lately: () => readonly string[];
   /** Send a won-over machine back to its wreck. */
   letMachineGo: (id: number) => void;
 }
@@ -546,7 +548,9 @@ export class FieldKit {
     const story = ACHIEVEMENTS.filter((a) => !a.after);
     const after = ACHIEVEMENTS.filter((a) => a.after);
     const n = (list: typeof ACHIEVEMENTS) => list.filter((a) => got.has(a.id)).length;
+    const lately = this.deps.lately();
     return `<section class="fk-goals">
+      ${lately.length ? `<details class="fk-lately"${lately.length < 4 ? ' open' : ''}><summary>Lately <span>${lately.length} to read again</span></summary><ul>${lately.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
       <h3>The story <span>${n(story)} of ${story.length}</span></h3>
       <div class="fk-goal-list">${story.map(row).join('')}</div>
       ${afterSong(s)

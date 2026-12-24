@@ -1,3 +1,4 @@
+import { NoticeDesk, type Notice, type NoticeKind, type NoticeMerge } from './notices';
 import { airClock, MODULES } from '../game/sub';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TOTAL_AIR_TANKS, maxOxygen, bagLimits, carriedKg } from '../game/state';
 import { SCAN_ENTRIES, entry } from '../game/scanner';
@@ -227,6 +228,13 @@ export class Hud {
       }
     });
     this.refreshInventory();
+    // A clock of its own: rooms, panels and menus each stop the game's frame in their own way.
+    window.setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(0.5, (now - this.noticeAt) / 1000);
+      this.noticeAt = now;
+      this.showNotices(dt);
+    }, 100);
   }
 
   /** Phase 14: the inventory chip for a material, for the pickup flare. */
@@ -295,70 +303,79 @@ export class Hud {
     if (!this.logPanel.hidden) this.renderLog();
   }
 
-  /**
-   * A message at the top of the screen. Streamlining (Colin, Nov 30, 2026): an identical message
-   * already showing gets a count (×2) instead of a copy, and messages with the same `group` that
-   * arrive while one is showing merge into one line (`summary` of every item so far).
-   */
-  toast(
-    text: string,
-    kind: 'item' | 'scan' | 'big' | 'warn' | 'home' = 'item',
-    merge?: { group: string; item: string; summary: (items: string[]) => string },
-  ): void {
-    const live = [...this.toasts.children].filter((c) => !c.classList.contains('fade')) as HTMLDivElement[];
-    const same = merge
-      ? live.find((c) => c.dataset.group === merge.group)
-      : live.find((c) => c.dataset.text === text);
-    if (same) {
-      if (merge) {
-        const items = [...JSON.parse(same.dataset.items ?? '[]'), merge.item] as string[];
-        same.dataset.items = JSON.stringify(items);
-        same.textContent = merge.summary(items);
-      } else {
-        const n = Number(same.dataset.count ?? '1') + 1;
-        same.dataset.count = String(n);
-        same.textContent = `${text} ×${n}`;
-      }
-      this.lifeToast(same, same.textContent ?? text, kind);
-      return;
-    }
-    const el = document.createElement('div');
-    el.className = `toast ${kind}`;
-    el.textContent = text;
-    el.dataset.text = text;
-    if (merge) {
-      el.dataset.group = merge.group;
-      el.dataset.items = JSON.stringify([merge.item]);
-    }
-    this.toasts.appendChild(el);
-    while (this.toasts.children.length > 4) this.toasts.firstElementChild!.remove();
-    el.addEventListener('click', () => el.remove());
-    this.lifeToast(el, text, kind);
+  /** Set by the game: when notices are hidden, when somebody else is speaking, and what to do as one goes up. */
+  manners = { covered: () => false, quiet: () => false, shown: (_kind: NoticeKind): void => {} };
+  private readonly desk = new NoticeDesk((kind) => this.manners.shown(kind));
+  private readonly noticeEls = new Map<number, HTMLDivElement>();
+  private noticeAt = performance.now();
+
+  /** A notice (P41): replies show at once, stories take turns. The rules are in `notices.ts`. */
+  toast(text: string, kind: NoticeKind = 'item', merge?: NoticeMerge): void {
+    this.desk.say(text, kind, merge);
+    this.showNotices(0);
+  }
+
+  /** Words a card has already said: not shown, only kept under Lately in the Field kit. */
+  note(text: string): void {
+    this.desk.keep(text);
+  }
+
+  get lately(): readonly string[] {
+    return this.desk.lately;
+  }
+
+  /** A story is up, or waiting for its turn. */
+  get speaking(): boolean {
+    return this.desk.speaking;
   }
 
   get announcementActive(): boolean {
-    return !!this.toasts.querySelector('.toast:is(.big,.scan,.warn):not(.fade)');
+    return this.desk.speaking || (!!this.desk.reply && this.desk.reply.kind !== 'item');
   }
 
   /** Take down any message showing that starts with this text (a hint that no longer applies). */
   dismissToasts(startsWith: string): void {
-    for (const c of [...this.toasts.children] as HTMLDivElement[]) {
-      if ((c.dataset.text ?? '').startsWith(startsWith)) c.remove();
-    }
+    this.desk.dismiss(startsWith);
+    this.showNotices(0);
   }
 
-  /** (Re)start a message's time on screen: longer messages stay longer, about a quarter of a second a word. */
-  private lifeToast(el: HTMLDivElement, text: string, kind: string): void {
-    // After milestone 8 part 2 (Colin: messages vanished too fast): longer messages
-    // stay longer, about a quarter of a second a word, and a tap dismisses one.
-    const words = text.split(/\s+/).length;
-    const base = kind === 'home' ? 5400 : kind === 'big' ? 4200 : kind === 'scan' ? 3200 : 2200;
-    const life = Math.min(14000, Math.max(base, words * (kind === 'big' || kind === 'warn' ? 280 : 200)));
-    window.clearTimeout(Number(el.dataset.fadeT ?? 0));
-    window.clearTimeout(Number(el.dataset.goneT ?? 0));
-    el.classList.remove('fade');
-    el.dataset.fadeT = String(window.setTimeout(() => el.classList.add('fade'), life));
-    el.dataset.goneT = String(window.setTimeout(() => el.remove(), life + 700));
+  private showNotices(dt: number): void {
+    // Something else may have cleared the notices away (the tank view does).
+    for (const [id, el] of this.noticeEls) {
+      if (el.isConnected) continue;
+      this.noticeEls.delete(id);
+      this.desk.close(id);
+    }
+    const covered = this.manners.covered();
+    this.desk.tick(dt, covered, covered || this.manners.quiet());
+    const up = [this.desk.story, this.desk.reply].filter((n): n is Notice => !!n);
+    for (const [id, el] of this.noticeEls) {
+      if (up.some((n) => n.id === id)) continue;
+      this.noticeEls.delete(id);
+      // The next one takes its place at once, so this one fades only where nothing follows it.
+      if (up.length) el.remove();
+      else {
+        el.classList.add('fade');
+        window.setTimeout(() => el.remove(), 700);
+      }
+    }
+    for (const n of up) {
+      let el = this.noticeEls.get(n.id);
+      if (!el) {
+        for (const old of this.toasts.querySelectorAll('.fade')) old.remove();
+        el = document.createElement('div');
+        el.className = `toast ${n.kind === 'done' || n.kind === 'place' ? 'big' : n.kind}`;
+        el.addEventListener('click', () => {
+          this.desk.close(n.id);
+          this.showNotices(0);
+        });
+        this.noticeEls.set(n.id, el);
+        // The story stands above the reply.
+        if (n === this.desk.story) this.toasts.prepend(el);
+        else this.toasts.appendChild(el);
+      }
+      if (el.textContent !== n.text) el.textContent = n.text;
+    }
   }
 
   private readEl: HTMLDivElement | null = null;
