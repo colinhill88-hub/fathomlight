@@ -14,7 +14,8 @@ import type { PointLight } from './scenery';
  * places, and never follows Kestrel).
  */
 
-const SCALE = 0.95;
+/** Bigger than life (P37, Colin): she matters more than her size in the first version said. */
+const SCALE = 1.5;
 /** Her 3D model's length, nose to tail tip, in the rig's units (the 2D rig is about this long). */
 const LEN_3D = 122;
 
@@ -22,7 +23,7 @@ const LEN_3D = 122;
 function tailShape(grown: number): Record<string, readonly [number, number, number]> | undefined {
   if (grown >= 1) return undefined;
   const long = 0.15 + 0.85 * grown;
-  const wide = 0.3 + 0.7 * Math.sqrt(grown);
+  const wide = 0.6 + 0.4 * Math.sqrt(grown);
   return { Tail0: [wide, long, wide] };
 }
 
@@ -30,10 +31,10 @@ export class LinneaActor {
   readonly view = new Container();
   readonly glow = new Container();
   /** A small warm light so she can be seen in dim water. */
-  readonly light: PointLight = { x: 0, y: 0, radius: 120, intensity: 0, color: [1, 0.72, 0.55] };
+  readonly light: PointLight = { x: 0, y: 0, radius: 190, intensity: 0, color: [1, 0.72, 0.55] };
   readonly rig = new LinneaRig(5);
-  /** Her 3D model (Dec 4, 2026), a shade deeper than its paint so Kestrel's lamp leaves her pink; the 2D rig stays until it loads, and for good without WebGL2. */
-  private readonly model3d = Creature3D.enabled() ? new Creature3D('linnea', { units: 2, turn: 0.5, tilt: 0.16, look: { sat: 1.4, val: 0.8 } }) : null;
+  /** Her 3D model (Dec 4, 2026), a shade deeper than its paint so Kestrel's lamp leaves her coral, not white; the 2D rig stays until it loads, and for good without WebGL2. */
+  private readonly model3d = Creature3D.enabled() ? new Creature3D('linnea', { units: 4, turn: 0.5, tilt: -0.02, look: { hue: -0.11, sat: 1.45, val: 0.58 }, close: true }) : null;
   spot: LinneaSpotId | null = null;
   x = 0;
   y = 0;
@@ -120,7 +121,7 @@ export class LinneaActor {
     if (this.pending !== null && this.alpha < 0.02) this.place(this.pending);
     const shown = this.spot !== null && this.alpha > 0.01;
     this.view.visible = this.glow.visible = shown;
-    this.light.intensity = shown ? 0.16 * this.alpha : 0;
+    this.light.intensity = shown ? 0.34 * this.alpha : 0;
     if (!shown) return;
 
     const d = Math.hypot(kx - this.x, ky - this.y);

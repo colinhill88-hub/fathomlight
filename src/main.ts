@@ -1025,7 +1025,7 @@ async function boot(): Promise<void> {
     const grown = tailGrown(save) > tailBefore;
     const beside = !!from && linnea.present && Math.hypot(linnea.x - from.x, linnea.y - from.y) < 400;
     // It leaves on his far side, so it never hides what she has to show him.
-    wildlife.settle(save, from && beside ? { x: from.x + (linnea.x > from.x ? -110 : 110), y: from.y - 30 } : from);
+    wildlife.settle(save, from && beside ? { x: from.x + (linnea.x > from.x ? -170 : 170), y: from.y - 30 } : from);
     // P36a: let go in its own water. The change plays around him, and Linnea, if she is close, has seen it all.
     if (from && inOpenWater(from.x)?.id === home.stretch.id) {
       if (grown && beside) {

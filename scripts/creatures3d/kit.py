@@ -206,6 +206,9 @@ KINDS = {
     "skin": dict(rough=0.55),
     "wet": dict(rough=0.32),
     "soft": dict(rough=0.7),
+    # Fine feathering: the game draws no ink line round it.
+    "frill": dict(rough=0.75),
+    "glint": dict(rough=0.2, emit=hexc("#fff6e6")),
     "shell": dict(rough=0.42),
     "chitin": dict(rough=0.36),
     "eye": dict(rough=0.06),
@@ -268,6 +271,8 @@ class Part:
         self.bind = bind
         self.hard = hard
         self.smooth = smooth
+        # How much baked shadow it takes; below 0.5 it casts none either (feathering, eyelids).
+        self.shadow = 1.0
         self.bm = bmesh.new()
         self.col = self.bm.verts.layers.float_color.new("Col")
 
@@ -801,6 +806,7 @@ class Model:
         col = out.verts.layers.float_color.new("Col")
         dl = out.verts.layers.deform.verify()
         kinds = []
+        light = []           # (vertex, its paint, how much shadow it takes)
         for part in self.parts:
             bm = part.bm
             if not bm.verts:
@@ -820,6 +826,8 @@ class Model:
                 for b, w in self.weights_at(v.co, part.bind).items():
                     nv[dl][bone_names.index(b)] = w
                 vm.append(nv)
+                if part.shadow < 1:
+                    light.append((nv, tuple(nv[col]), part.shadow))
             for f in bm.faces:
                 try:
                     nf = out.faces.new([vm[v.index] for v in f.verts])
@@ -836,7 +844,17 @@ class Model:
                             if ne:
                                 ne.smooth = False
         out.normal_update()
-        bake_ao(out, [out], self.ao_rays, self.ao_dist)
+        if light:
+            solid = out.copy()
+            solid.verts.ensure_lookup_table()
+            out.verts.index_update()
+            bmesh.ops.delete(solid, geom=[solid.verts[v.index] for v, _, k in light if k < 0.5], context="VERTS")
+            bake_ao(out, [solid], self.ao_rays, self.ao_dist)
+            solid.free()
+            for v, c, k in light:
+                v[col] = tuple(lerp(a, b, k) for a, b in zip(c, v[col]))
+        else:
+            bake_ao(out, [out], self.ao_rays, self.ao_dist)
 
         me = bpy.data.meshes.new(self.name)
         out.to_mesh(me)

@@ -49,9 +49,9 @@ const DPR = typeof devicePixelRatio === 'number' ? Math.min(2, Math.max(1, devic
 const RELEASE_AFTER = 1;
 
 /** The cell size (units of 64 px) for a model shown `px` device pixels across. */
-function unitsFor(px: number): number {
+function unitsFor(px: number, max: number): number {
   let u = 1;
-  while (u * UNIT < px * 0.9 && u < MAX_UNITS) u *= 2;
+  while (u * UNIT < px * 0.9 && u < max) u *= 2;
   return u;
 }
 
@@ -825,7 +825,8 @@ class Atlas {
       metal: pbr?.metallicFactor ?? 1,
       rough: pbr?.roughnessFactor ?? 1,
       see,
-      outline: !see,
+      // Fine feathering and catchlights are drawn without an ink line.
+      outline: !see && !/^(frill|glint)/.test(mat?.name ?? ''),
     };
   }
 }
@@ -897,6 +898,8 @@ export interface Creature3DOptions {
   units?: 1 | 2 | 4;
   /** Optional upper cap on atlas cell size (in 64 px units) for this instance. */
   maxUnits?: 1 | 2 | 4 | 8 | 16;
+  /** A face people look at closely (Linnea): twice the usual limit on phones. */
+  close?: boolean;
   /** How far it turns toward the camera when facing left or right (radians). */
   turn?: number;
   /** How far it tilts its back toward the camera (radians). */
@@ -913,6 +916,7 @@ export class Creature3D {
   private slot: Slot | null = null;
   private readonly guess: number;
   private readonly maxUnits: number;
+  private readonly close: boolean;
   private offFor = 0;
   private model: Model | null = null;
   private clip = '';
@@ -959,7 +963,9 @@ export class Creature3D {
     this.sprite.anchor.set(0.5);
     this.sprite.visible = false;
     this.guess = opts.units ?? 2;
-    this.maxUnits = Math.min(MAX_UNITS, opts.maxUnits ?? MAX_UNITS);
+    this.close = !!opts.close;
+    const most = this.close ? Math.min(16, MAX_UNITS * 2) : MAX_UNITS;
+    this.maxUnits = Math.min(most, opts.maxUnits ?? most);
     this.throttlePhase = this.uid & 1;
     if (A) Creature3D.made.add(name);
   }
@@ -1130,7 +1136,7 @@ export class Creature3D {
     }
     this.offFor = 0;
     // Bigger on screen: a bigger cell at once. Smaller: only once it is well under (no flip-flopping).
-    const want = Math.min(this.maxUnits, unitsFor(devPx));
+    const want = unitsFor(devPx, this.maxUnits);
     if (!this.slot || want > this.slot.units || want * 4 <= this.slot.units) this.take(A, want);
     if (!this.slot) {
       this.sprite.visible = false;
@@ -1189,7 +1195,7 @@ export class Creature3D {
     gl.uniform1f(L.uMode, 1);
     // About 1.2 device px for small ones up to 3 for a hunter filling the screen, whatever the cell.
     // Textured organic models (e.g. Stelly) use a gentler outline so fine fin silhouettes stay crisp.
-    const outlineMul = m.tex ? 0.52 : 1;
+    const outlineMul = m.tex || this.close ? 0.52 : 1;
     gl.uniform1f(L.uOutline, Math.min(3, 1.2 + devPx / 450) * outlineMul * (S / Math.max(16, devPx)));
     this.draw(gl, A, m, (p) => p.outline);
     gl.cullFace(gl.BACK);
