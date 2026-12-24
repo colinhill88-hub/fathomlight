@@ -36,6 +36,8 @@ export interface TripData {
   dug?: [number, number];
   /** The manatees have been to graze on its brow. */
   grazed?: true;
+  /** P43: how many strays Kestrel has carried to where they belong (strays.ts). */
+  strays?: number;
   /** The whales have sung, and it has answered. */
   sung?: true;
 }
@@ -123,9 +125,16 @@ export const MANATEES = [0, 1, 2, 4] as const;
 export const MUD_FINDS = [3, 5, 7, 9] as const;
 export const mudFinds = (save: SaveData): number => MUD_FINDS[shownStep(save, 'flats')];
 /** Where on the flats, between the pools. The first ones are there from the start. */
-export const MUD_SPOTS: readonly number[] = [-7430, -8060, -8720, -7960, -9130, -7510, -8160, -8640, -9230];
-/** Pieces in each. */
+export const MUD_SPOTS: readonly number[] = [-7400, -8060, -8720, -7960, -9115, -7530, -8190, -8640, -9245];
+/** Pieces in each, and where one of the friends in the pools has turned the mud over. */
 export const MUD_PIECES = 2;
+export const TENDED_PIECES = 3;
+/** P43: how many strays there are. All but the last settle in the pools and dig. */
+export const STRAY_COUNT = 4;
+export const friendsInMud = (save: SaveData): number => Math.min(STRAY_COUNT - 1, save.trip?.strays ?? 0);
+/** Has a friend turned this place over? Each of them takes every third. */
+export const tended = (save: SaveData, i: number): boolean => i % 3 < friendsInMud(save);
+export const mudPieces = (save: SaveData, i: number): number => (tended(save, i) ? TENDED_PIECES : MUD_PIECES);
 const tideNo = (save: SaveData): number => Math.floor(tideTime(save) / TIDE_CYCLE);
 /** The places that still hold something. Each tide fills them again. */
 export function mudLeft(save: SaveData): number[] {
@@ -133,8 +142,12 @@ export function mudLeft(save: SaveData): number[] {
   const gone = tide === tideNo(save) ? dug : 0;
   return MUD_SPOTS.map((_, i) => i).filter((i) => i < mudFinds(save) && !(gone & (1 << i)));
 }
-/** What lies there this tide: always raw material, so it can feed the giant again. */
-export const mudHolds = (save: SaveData, i: number): MaterialId => FOOD[(i * 5 + tideNo(save)) % FOOD.length];
+/** What lies there this tide: always raw material, so it can feed the giant again. A friend finds what the base has least of. */
+export function mudHolds(save: SaveData, i: number): MaterialId {
+  const have = (k: MaterialId) => (save.stored[k] ?? 0) + (save.bag?.[k] ?? 0);
+  if (tended(save, i)) return FOOD.reduce((a, b) => (have(b) < have(a) ? b : a));
+  return FOOD[(i * 5 + tideNo(save)) % FOOD.length];
+}
 /** Dig one out. Returns what it was. */
 export function digMud(save: SaveData, i: number): MaterialId | null {
   if (save.trip?.at !== 'river' || !mudLeft(save).includes(i)) return null;
@@ -166,6 +179,7 @@ export function fitTrip(raw: unknown, awake: boolean): TripData | undefined {
   if (d.river === true || out.at === 'river') out.river = true;
   if (out.at === 'river' && typeof d.since === 'number' && Number.isFinite(d.since) && d.since > 0) out.since = d.since;
   if (out.at === 'river' && Array.isArray(d.dug) && d.dug.length === 2 && d.dug.every((n) => Number.isInteger(n) && n >= 0)) out.dug = [d.dug[0], d.dug[1]];
+  if (Number.isInteger(d.strays) && d.strays! > 0) out.strays = Math.min(STRAY_COUNT, d.strays!);
   if (d.sung === true) out.sung = true;
   if (d.grazed === true) out.grazed = true;
   return Object.keys(out).length ? out : undefined;

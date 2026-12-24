@@ -23,7 +23,7 @@ const TREES: readonly [number, number, number][] = [
   [-9960, 300, 1], [-10700, 330, 1], [-10290, 380, 2], [-11060, 390, 2], [-9830, 400, 3], [-10930, 340, 3],
 ];
 /** Where each heron fishes when the water is low, and the tree it sits in when it is high. */
-const HERON_AT: readonly { stand: number; tree: number }[] = [{ stand: -8160, tree: 0 }, { stand: -7440, tree: 1 }, { stand: -9170, tree: 2 }];
+const HERON_AT: readonly { stand: number; tree: number }[] = [{ stand: -8010, tree: 0 }, { stand: -7345, tree: 1 }, { stand: -9070, tree: 2 }];
 /** The manatees keep to the deep green pool, or, once both waters are whole, come to the giant's brow. */
 const POOL = [-12850, -11560] as const;
 const BROW = [EYE.x - 640, EYE.x + 120] as const;
@@ -61,6 +61,8 @@ interface Frame {
   roots: number;
   /** Which places in the mud still hold something. */
   finds: readonly number[];
+  /** Which of them a friend from the pools has turned over. */
+  tended: (i: number) => boolean;
   /** The manatees may come to the base, and whether Kestrel is outside to see it. */
   graze: boolean;
 }
@@ -77,7 +79,7 @@ export class RiverWater {
   private readonly passageHome = new Container();
   private readonly tiles: Sprite[] = [];
   private readonly trees: { g: Sprite; size: number; step: number; phase: number }[] = [];
-  private readonly mud: { g: Container; bubble: Graphics; phase: number }[] = [];
+  private readonly mud: { g: Container; bubble: Graphics; ring: Graphics; phase: number }[] = [];
   private herons: Heron[] = [];
   private herd: Manatee[] = [];
   private atHome = false;
@@ -173,9 +175,17 @@ export class RiverWater {
         .moveTo(-22, -4).quadraticCurveTo(-4, -13, 15, -5).stroke({ color: 0xd9bd90, width: 2.4, alpha: 0.75, cap: 'round' })
         .poly([4, -5, 15, -19, 25, -13, 20, -1]).fill(0xb58a4a).stroke({ color: 0x4a3420, width: 1.6 });
       const bubble = new Graphics().circle(0, 0, 5).fill({ color: 0xe9dcc0, alpha: 0.35 }).stroke({ color: 0xf6ecd2, width: 1.4, alpha: 0.85 });
-      g.addChild(heap, bubble);
+      // P43: a ring of shells, laid by a friend from the pools.
+      const ring = new Graphics();
+      for (let i = 0; i < 11; i++) {
+        const a = (i / 11) * Math.PI * 2 + 0.2;
+        const sx = Math.cos(a) * 45;
+        const sy = 4 + Math.sin(a) * 13;
+        ring.ellipse(sx, sy, 5.4, 4.2).fill(i % 3 ? 0xf3e8d0 : 0xe0b48c).stroke({ color: 0x4a3420, width: 1.3 });
+      }
+      g.addChild(heap, ring, bubble);
       g.position.set(x, groundIn('river', x) + 2);
-      this.mud.push({ g, bubble, phase: this.rng() * 3 });
+      this.mud.push({ g, bubble, ring, phase: this.rng() * 3 });
       this.view.addChild(g);
     }
     const mouth = passageMouth(PASSAGE.river, 1);
@@ -249,6 +259,7 @@ export class RiverWater {
     this.mud.forEach((m, i) => {
       m.g.visible = o.finds.includes(i) && m.g.x > o.viewX0 - 60 && m.g.x < o.viewX1 + 60;
       if (!m.g.visible) return;
+      m.ring.visible = o.tended(i);
       const k = (time * 0.6 + m.phase) % 1.4;
       m.bubble.visible = sea > m.g.y && k < 1;
       m.bubble.scale.set(k);

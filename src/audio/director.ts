@@ -1345,6 +1345,18 @@ export class SoundDirector {
     audio.hiss({ dur: 4, attack: 1.4, gain: 0.03 * gain, freq: 520, q: 0.4, brown: true, pan });
   }
 
+  /** P43: something small splashing in a puddle, or let go into deep water (`big`). */
+  smallSplash(pan = 0, gain = 1, big = false): void {
+    if (!audio.running) return;
+    const n = big ? 5 : 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const t = audio.now + 0.01 + i * (0.07 + Math.random() * 0.06);
+      const from = (big ? 420 : 760) + Math.random() * 380;
+      audio.tone({ t, freq: from, to: from * 1.7, dur: 0.07, attack: 0.006, gain: 0.03 * gain, type: 'sine', pan, send: 0.2 });
+    }
+    audio.hiss({ dur: big ? 0.5 : 0.22, attack: 0.01, gain: (big ? 0.07 : 0.03) * gain, freq: big ? 1500 : 2600, q: 0.6, pan });
+  }
+
   /** P40: one white whale calling: a few quick whistles that slide and turn, up in its forehead. */
   whaleCall(pan = 0, gain = 1): void {
     if (!audio.running) return;

@@ -59,9 +59,9 @@ const TRIP_LINES: Record<TripHint, string[]> = {
   'ice-more': ['The seals bite the ice to keep the holes open. They\'re so clever.', 'If there were more friends here, there\'d be more seals. And more holes. And you could go further.'],
   'ice-whole': ['Listen... that\'s the whales. They talk all day long.', 'We can go home whenever you like. It knows the way. Just ask it.'],
   'river-arrive': ['It\'s so warm here! I think a river comes out somewhere over that way.', 'Watch the water. It goes away! And then it comes back. I counted.', 'When it\'s gone you can walk on the mud. I tried. I\'m better at swimming.'],
-  'river-friend': ['If you let a friend go while we\'re here, I think it would stay. It would be the first one!', 'There\'s a big bank with oysters on it. You can only get over it when the water\'s high.'],
+  'river-friend': ['If you let a friend go while we\'re here, I think it would stay. It would be the first one!', 'There\'s a big bank with oysters on it. You can only get over it when the water\'s high.', 'Sometimes somebody small gets left behind when the water goes. I can\'t walk over there. You can!'],
   'river-see': ['Somebody\'s moved in! Did you see? Go and look!'],
-  'river-more': ['The mud is full of things when there\'s somebody living in it. You have to wait until it\'s dry.', 'I like the bit when the water comes back. It tickles.'],
+  'river-more': ['The mud is full of things when there\'s somebody living in it. You have to wait until it\'s dry.', 'Sometimes somebody small gets left behind when the water goes. I can\'t walk over there. You can!', 'I heard splashing on the other side of the big bank once.', 'I like the bit when the water comes back. It tickles.'],
   'river-whole': ['The manatees said hello. It took them ages. They do everything slowly.', 'We can go home whenever you like. It knows the way. Just ask it.'],
 };
 

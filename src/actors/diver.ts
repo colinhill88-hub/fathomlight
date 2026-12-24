@@ -1826,6 +1826,12 @@ export class Diver {
     return this.walkPt;
   }
 
+  /** P43: where something hangs from his near hand, in world space. */
+  handPoint(): { x: number; y: number } {
+    if (this.clamped && this.walkRig) return this.walkWorld(this.walkRig.hand());
+    return { x: this.x + this.face * 15, y: this.y + 13 };
+  }
+
   /** The middle of the helmet, in world space (for breath vapour and the surface splash). */
   helmetPoint(): [number, number] {
     if (this.clamped && this.walkRig) {

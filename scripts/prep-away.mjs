@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const NAMES = {
   ice: ['voyage', 'roof', 'floor', 'far', 'beluga', 'seal', 'plants', 'mouth', 'wall', 'toy'],
-  river: ['voyage', 'floor', 'far', 'shore', 'manatee', 'heron', 'mangrove', 'plants', 'boat', 'thicket', 'toy'],
+  river: ['voyage', 'floor', 'far', 'shore', 'manatee', 'heron', 'mangrove', 'plants', 'boat', 'thicket', 'toy', 'strays', 'hatchling', 'pail'],
 };
 const [place, dir] = process.argv.slice(2);
 const names = NAMES[place];
@@ -129,6 +129,9 @@ async function prep(src, place) {
     dry.getContext('2d').drawImage(roots, 0, 0);
     write('thicket', crop(cut(dry, true)), 512);
     write('toy', crop(cut(await load(src.toy), true)), 96, 0.92);
+    await row('strays', ['ray', 'puffer', 'octopus'], 200, 0.9, [0.385, 0.68, 1]);
+    write('hatchling', crop(cut(await load(src.hatchling))), 260, 0.9);
+    write('pail', crop(cut(await load(src.pail), true)), 120, 0.9);
     return files;
   }
   write('far', soften(cold(await whole('far'), water, 0.06), 0.12, 0.07), 1024, 0.84);

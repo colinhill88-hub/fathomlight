@@ -126,4 +126,6 @@ The giant’s trips (P40, Dec 24, 2026, Colin chose the place). A trip must play
 
 The river mouth (P42, Dec 24, 2026, Colin chose the place). The water moves, and only there: the home sea always keeps its level. The tide never harms Kestrel. It sets him down gently, lifts him gently, and leaves air wherever it leaves him. A bell says when it turns, so nobody has to watch a clock. Low water is for walking and digging, high water for getting over the bank. Mud finds are spare raw pieces, a few each tide, never fine parts. KS-1 stays behind at the passage, because it is too shallow for her.
 
+The strays (P43, Dec 24, 2026, Colin). The tide leaves one small animal behind at a time, and Kestrel carries it to the water it looks towards. The race with the tide is gentle: if he loses, it swims off happy and is there again next time. Rescued friends make an existing chore better (they turn the mud over and find what the base has least of) instead of paying out something new. There are four, then it is done.
+
 One voice at a time (P41, Dec 24, 2026). Call `hud.toast` with the kind that fits: `item` or `done` answers a press, `warn` is danger, `place` is somewhere just reached, `big` is a lesson, `news` happened without him and makes no sound. If a reward card says it, use `hud.note`, which only files it under Lately. Never write a notice to repeat a card.

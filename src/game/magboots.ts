@@ -44,7 +44,7 @@ export const MAG = {
 } as const;
 
 /** P42: on wet mud with his head out of the water he walks faster, and falls and hops as anybody does in air. */
-export const ASHORE = { walk: 150, hop: 330, gravity: 1150, sink: 560 } as const;
+export const ASHORE = { walk: 150, hop: 330, gravity: 1150, sink: 560, stepUp: 34, settle: 460 } as const;
 
 export interface MagBody {
   x: number;
@@ -74,9 +74,9 @@ export function floorBetween(x: number, y0: number, y1: number, solid: Solid): n
 }
 
 /** Is there a wall at x between the helmet and just above the tallest step? */
-function wallAt(x: number, y: number, solid: Solid): boolean {
+function wallAt(x: number, y: number, solid: Solid, step: number): boolean {
   const top = y - MAG.head;
-  const low = y + MAG.foot - MAG.stepUp - 2;
+  const low = y + MAG.foot - step - 2;
   for (let yy = top; yy <= low; yy += 8) if (solid(x, yy)) return true;
   return solid(x, low);
 }
@@ -106,7 +106,7 @@ export function magStep(b: MagBody, moveX: number, hop: boolean, dt: number, sol
   // Sideways, stopped by walls (small steps and slopes are walked up below).
   if (Math.abs(b.vx) > 0.01) {
     const nx = b.x + b.vx * dt;
-    if (wallAt(nx + Math.sign(b.vx) * MAG.half, b.y, solid)) {
+    if (wallAt(nx + Math.sign(b.vx) * MAG.half, b.y, solid, go.stepUp)) {
       out.blocked = Math.abs(want) > 0;
       b.vx = 0;
     } else b.x = nx;
@@ -120,13 +120,13 @@ export function magStep(b: MagBody, moveX: number, hop: boolean, dt: number, sol
   if (b.onFloor) {
     // Keep the soles on the floor: up a step or slope, down a slope; off an edge, he starts to sink.
     const sole = b.y + MAG.foot;
-    const f = floorBetween(b.x, sole - MAG.stepUp, sole + MAG.stepUp, solid);
+    const f = floorBetween(b.x, sole - go.stepUp, sole + go.stepUp, solid);
     if (f === null) {
       b.onFloor = false;
       b.vy = 0;
     } else {
       const d = f - sole;
-      const m = MAG.settle * dt;
+      const m = go.settle * dt;
       b.y += Math.max(-m, Math.min(m, d));
       b.vy = 0;
     }

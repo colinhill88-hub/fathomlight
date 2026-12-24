@@ -8,13 +8,15 @@ import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
 import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, isAwayWater, within, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, WATERS, cap as capital, type StretchId } from './game/sea';
-import { beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, isAway, MEAL, MOUTHFUL, MUD_PIECES, MUD_SPOTS, mudHolds, mudLeft, placeWhole, readyToSwim, setOff, songDue, spare, tideTime } from './game/trip';
+import { beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, isAway, MEAL, MOUTHFUL, MUD_SPOTS, mudHolds, mudLeft, mudPieces, tended, placeWhole, readyToSwim, setOff, songDue, spare, tideTime } from './game/trip';
 import { iceArtUrl, iceTexture, loadIceArt } from './art/iceArt';
 import { loadRiverArt, riverArtUrl, riverTexture } from './art/riverArt';
 import { IceWater } from './world/iceWater';
 import { west, type Place } from './world/west';
 import { BOAT, RiverWater } from './world/riverWater';
-import { seaLevel, tidePhase, tideRun, type TidePhase } from './game/tide';
+import { bringHome, looks, strayNow, straysHome, wantsIt, type Stray } from './game/strays';
+import { StrayAnimals } from './world/strays';
+import { seaLevel, TIDE_CYCLE, tidePhase, tideRun, type TidePhase } from './game/tide';
 import { Regrowth } from './world/regrowth';
 import { FriendHomes } from './world/friendHomes';
 import { giveParts, homeBuilt, homeRate, partsCarried, partsLeft, partsText, residents, tickHomes } from './game/homes';
@@ -698,6 +700,7 @@ async function boot(): Promise<void> {
   // P40: the water the giant swims to. Nothing of it is drawn or downloaded before the first trip.
   const iceWater = new IceWater();
   const riverWater = new RiverWater();
+  const strays = new StrayAnimals();
   /** P42: draw the water the giant has swum to, and nothing of the other. */
   function showWest(): void {
     if (ice.away && west.place === 'ice') void iceWater.arrive();
@@ -911,6 +914,7 @@ async function boot(): Promise<void> {
       iceWater.pack,
       riverWater.animals,
       riverWater.pack,
+      strays.view,
       wildlife.view,
       stellyFront,
       linnea.view,
@@ -928,6 +932,7 @@ async function boot(): Promise<void> {
       subBubbles.view,
       drone.view,
       diver.view,
+      strays.front,
       siltPuffs.view,
       bubbles.view,
       baseView.front,
@@ -1354,20 +1359,82 @@ async function boot(): Promise<void> {
   // ---- P42: the river mouth (rules in game/tide.ts and trip.ts, drawing in world/riverWater.ts) ----
   let tideWas: TidePhase | null = null;
   let scratch = 0;
+  // P43: the strays (rules in game/strays.ts, drawing in world/strays.ts).
+  let pail: Stray | null = null;
+  /** The tide on which one was last brought home: the next is left behind on a later one. */
+  let strayTide = -1;
+  const tideNow = () => Math.floor(tideTime(save) / TIDE_CYCLE);
+  /** The one in its puddle, while the mud round it is dry. */
+  const puddle = (): Stray | null => {
+    const s = pail || strayTide === tideNow() ? null : strayNow(save);
+    return s && groundY(s.at) < west.level - 5 ? s : null;
+  };
+  const side = (d: number) => (d < 0 ? 'west' : 'east');
+  function takeUp(s: Stray): void {
+    pail = s;
+    strays.splash(s.at, groundY(s.at), 9);
+    sound.smallSplash(0, 1, true);
+    if (save.tips.includes('stray-pail')) return;
+    save.tips.push('stray-pail');
+    hud.toast('It fits in the old boat’s pail, and leans out the way it wants to go. Take it there before the water comes back.', 'big');
+  }
+  function putBack(): void {
+    const at = diver.handPoint();
+    const s = bringHome(save, diver.x);
+    pail = null;
+    if (!s) return;
+    strayTide = tideNow();
+    strays.letGo(s, at.x, at.y + 12);
+    sound.smallSplash(0, 1, true);
+    grant((strayNow(save) ? notable : major)('creature', 'Back where it belongs', s.title, s.line, 'life'));
+    persist();
+  }
+  /** What Kestrel can do about a stray here: something to hold, or a line to read. */
+  function strayAct(): { key: string; label: string; seconds: number; done: () => void } | string | null {
+    if (!atRiver(diver.x)) return null;
+    if (pail) return wantsIt(pail, diver.x) ? { key: 'stray-go', label: 'Let it go here', seconds: 0.5, done: putBack } : `It is looking ${side(looks(pail, diver.x))}`;
+    const s = ashore ? puddle() : null;
+    return s && Math.abs(s.at - diver.x) < 78 ? { key: 'stray-up', label: 'Scoop it into the pail', seconds: 0.7, done: () => takeUp(s) } : null;
+  }
+  function updateStrays(dt: number, viewW: number, here: boolean): void {
+    const outside = !interior.active && !build.active;
+    if (pail && (!here || blackout > 0)) pail = null;
+    // The water is back over the flats: it hops out and swims off. It is there again on the next tide.
+    if (pail && tidePhase(tideTime(save)).phase === 'flood' && west.level < 262) {
+      pail = null;
+      strays.splash(diver.x, diver.y, 12);
+      sound.smallSplash(0, 1, true);
+      hud.toast('The tide got here first. It hops out of the pail and swims off, very pleased with itself.', 'done');
+    }
+    const s = here ? puddle() : null;
+    strays.update({
+      dt, time, viewX0: camX, viewX1: camX + viewW, sea: west.level, here, river: ice.away && west.place === 'river',
+      night: shallowNightTint(time + skyOffset, 0), kestrel: diver, hand: diver.handPoint(), puddle: s, pail, home: straysHome(save),
+    });
+    if (!s || !outside) return;
+    const far = s.at - diver.x;
+    if (strays.splashed && Math.abs(far) < 1300) sound.smallSplash(Math.max(-0.7, Math.min(0.7, far / 700)), 1 - Math.abs(far) / 1500);
+    const tip = `stray-${s.id}`;
+    if (ashore && !save.tips.includes(tip)) {
+      save.tips.push(tip);
+      hud.toast(s.id === 'hatchling' ? `Something very small has been left behind on the mud, to the ${side(far)}.` : `Something is splashing in a puddle, to the ${side(far)}.`, 'big');
+    }
+  }
   /** The place in the mud within Kestrel's reach, once the water has left it. */
   function mudHere(): number | null {
-    if (!atRiver(diver.x) || !ashore) return null;
+    if (!atRiver(diver.x) || !ashore || pail) return null;
     return mudLeft(save).find((i) => Math.abs(MUD_SPOTS[i] - diver.x) < 74 && groundY(MUD_SPOTS[i]) < diver.seaTop) ?? null;
   }
   function dig(i: number): void {
     const kind = mudHolds(save, i);
+    const pieces = mudPieces(save, i);
     if (!bagHasRoom(save, kind)) {
       hud.toast(`Your bag has no room for more ${MATERIALS[kind].plural.toLowerCase()}.`, 'warn');
       return;
     }
     if (!digMud(save, i)) return;
     let got = 0;
-    for (; got < MUD_PIECES && bagHasRoom(save, kind); got++) save.bag[kind]++;
+    for (; got < pieces && bagHasRoom(save, kind); got++) save.bag[kind]++;
     sound.pickup(kind);
     siltPuffs.puff(MUD_SPOTS[i], groundY(MUD_SPOTS[i]), 0.5);
     hud.refreshInventory(kind);
@@ -1376,6 +1443,7 @@ async function boot(): Promise<void> {
     persist();
   }
   function updateRiver(dt: number, viewW: number): void {
+    updateStrays(dt, viewW, atRiver(diver.x) && !save.sub?.aboard);
     if (!ice.away || west.place !== 'river') {
       tideWas = null;
       return;
@@ -1385,7 +1453,7 @@ async function boot(): Promise<void> {
     const here = atRiver(at.x);
     riverWater.update({
       dt, time, viewX0: camX, viewX1: camX + viewW, sea: west.level, kestrel: at,
-      night: shallowNightTint(time + skyOffset, 0), flats: seaLook.flats, roots: seaLook.roots, finds: here ? mudLeft(save) : [],
+      night: shallowNightTint(time + skyOffset, 0), flats: seaLook.flats, roots: seaLook.roots, finds: here ? mudLeft(save) : [], tended: (i) => tended(save, i),
       graze: placeWhole(save, 'river') && (outside || riverWater.grazing() > 0),
     });
     // The tide rings the bell in the old boat each time it turns.
@@ -2874,7 +2942,7 @@ async function boot(): Promise<void> {
   }
   /** Phase 17b: one frame walking the seabed in clamped mag-boots. Jump (the same key as Boost) hops. `race`: 0..1, a current he leans into. */
   function walkStep(dt: number, s: typeof input.state, inControl: boolean, moveX: number, race = 0): void {
-    const w = diver.walkFrame(dt, inControl ? moveX : 0, inControl && s.boost, inControl && s.lamp, race, ashore && diver.y < diver.seaTop + 40);
+    const w = diver.walkFrame(dt, inControl ? moveX : 0, inControl && s.boost, inControl && s.lamp, race, ashore && diver.y < diver.seaTop + 46);
     if (w.step) {
       sound.magStep(Math.min(1, Math.abs(diver.vx) / 95), race);
       if (race > 0.1) siltPuffs.puff(w.stepX, w.stepY, 0.45, -110 * race);
@@ -5257,7 +5325,7 @@ async function boot(): Promise<void> {
       if (!diver.surfaced) holdAct = { key: 'launch', label: 'Let the Petrel carry the Choir home', seconds: 1.4, done: () => launchPetrel() };
     }
     // P40: the passage at the giant's tail, on foot or aboard KS-1.
-    if (ice.away && !passing && blackout === 0 && inControl && !otherTarget && !(aboard && S?.docked)) {
+    if (ice.away && !passing && !pail && blackout === 0 && inControl && !otherTarget && !(aboard && S?.docked)) {
       const at = aboard ? sub : diver;
       const from = past(at.x) ? 'away' : 'home';
       const p = PASSAGE[from === 'home' ? 'home' : west.place];
@@ -5297,6 +5365,10 @@ async function boot(): Promise<void> {
         hud.toast('It is looking at your storage pods, and then at the open sea.', 'big');
       }
     }
+    // P43: a stray in its puddle, or in the pail. It comes before anything in the mud.
+    const stray = !holdAct && !infoAct && !otherTarget && !aboard && blackout === 0 && inControl ? strayAct() : null;
+    if (typeof stray === 'string') infoAct = stray;
+    else if (stray) holdAct = stray;
     // P42: what the tide has uncovered.
     const mud = !holdAct && !otherTarget && !aboard && blackout === 0 && inControl ? mudHere() : null;
     if (mud !== null) holdAct = { key: `mud-${mud}`, label: 'Dig it out', seconds: 0.9, done: () => dig(mud) };
@@ -5885,9 +5957,9 @@ async function boot(): Promise<void> {
     }
     if (!holdAct || holdAct.key !== holdKey) holdProgress = 0;
     holdKey = holdAct?.key ?? '';
-    // KS-1 hands parts to a home with or without a grabber.
-    const handing = aboard && inControl && s.collect && (!!holdAct?.key.startsWith('home-') || holdAct?.key === 'passage');
-    if (holdAct && (collectHeld || handing) && (speed < 70 || holdAct.key === 'passage') && !(holdAct.door && s.doorLocked)) {
+    // KS-1 hands parts to a home with or without a grabber. A stray is let go with his head above the water too.
+    const handing = inControl && s.collect && (holdAct?.key === 'stray-go' || (aboard && (!!holdAct?.key.startsWith('home-') || holdAct?.key === 'passage')));
+    if (holdAct && (collectHeld || handing) && (speed < 70 || holdAct.key === 'passage' || holdAct.key === 'stray-go') && !(holdAct.door && s.doorLocked)) {
       holdProgress += dt / holdAct.seconds;
       if (holdProgress >= 1) {
         holdProgress = 0;
