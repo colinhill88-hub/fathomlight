@@ -112,6 +112,8 @@ Linnea looks like her painting (P37, Dec 24, 2026, Colin). `src/art/creatures/li
 
 Kestrel looks like his painting too (P39, Dec 24, 2026, Colin). `docs/art/kestrel_for_meshy.jpg` is the reference: his face fills the porthole, the suit is worn sage canvas, the leather is broad and dark. Judge him at the size he is played at, where the suit has to stay lighter than the water behind it. Bolts, buckles and hair take no ink line.
 
+Each attachment is told apart by its shape and one main colour (P46b, Dec 24, 2026, Colin): red flare, brass and steel tanks, wooden grapple, green visor, silver cowl. A new piece of gear needs a `Gear_*` model, a card in the Field kit and its best side in `LOOKS` (`src/ui/kestrelPortrait.ts`). The light on a chosen piece is gold, never a Choir colour. Broad metal seen face on uses the `plate` finish; a full metal goes nearly black there.
+
 The first friend goes home in front of her (P36a, Dec 24, 2026, Colin). The best idea in the game must not wait to be found: a new player should reach it within about 20 to 35 minutes. Linnea waits where the reef’s colour stops. She asks once, never presses, and says keeping it is all right too. She never asks for the only creature in the tank, nor for a glowfin that has not taught him its light. Nothing covers the colour coming back: no banner, no goal line, and the camera eases in while she shows the bud.
 
 Letting a creature go is never punished (Dec 23, 2026): whatever it taught the base goes on counting (`known` in `game/sea.ts`), so nobody is kept in a tank just to be counted.

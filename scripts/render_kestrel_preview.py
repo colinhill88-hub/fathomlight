@@ -57,10 +57,10 @@ def gear_name(o):
 SETS = {
     "core": {"Gear_Tank1", "Gear_Tank2"},
     "kit1": {"Gear_Tank1", "Gear_Tank2", "Gear_Spear", "Gear_Jar", "Gear_Satchel", "Gear_Flare", "Gear_Dart",
-             "Gear_Rivet1", "Gear_RivetGuard", "Gear_Thruster1", "Gear_Dash", "Gear_PSuit1", "Gear_Visor",
+             "Gear_Net1", "Gear_Guard", "Gear_Lamp", "Gear_Cutter", "Gear_Thruster1", "Gear_Dash", "Gear_PSuit1", "Gear_Visor",
              "Gear_Resonator", "Gear_Fins"},
     "kit2": {"Gear_Tank1", "Gear_Tank2", "Gear_Tank3", "Gear_Tank4", "Gear_Spear", "Gear_Jar", "Gear_Satchel",
-             "Gear_Rivet2", "Gear_RivetGuard", "Gear_Thruster2", "Gear_PSuit2", "Gear_Cowl", "Gear_Boots"},
+             "Gear_Net2", "Gear_Guard", "Gear_Light", "Gear_Sonar", "Gear_Thruster2", "Gear_PSuit2", "Gear_Cowl", "Gear_Boots"},
     "tank0": {"Gear_Tank0"},
 }
 for o in meshes:

@@ -63,7 +63,9 @@ HAND_VOXEL = 0.0050 if FAST else 0.0030
 BOOT_VOXEL = 0.0060 if FAST else 0.0034
 BODY_FACES = 9000 if FAST else 26000
 AO_RAYS = 6 if FAST else 22
-SHRINK = 0.5  # final per-group decimate ratio (keeps the GLB ~3 MB and the GPU load sprite-sized)
+SHRINK = 0.5  # final per-group decimate ratio (keeps the GLB small and the GPU load sprite-sized)
+GEAR_SHRINK = 0.72  # the gear is modelled lean already, and the Field kit looks at it close up
+GEAR_SHRINK_BY = {"Gear_PSuit1": 0.5, "Gear_PSuit2": 0.5, "Gear_Cowl": 0.55, "Gear_Boots": 0.55, "Gear_Fins": 0.4}  # the big ones
 
 
 # =============================================================================
@@ -230,6 +232,7 @@ PAL = {
     "interior": "#1C1612", "lamp": "#FFF3C4", "lime": "#C2F24A", "choir": "#7CEFFF",
     "glass": "#BACFC4", "glint": "#FFFFFF", "hot": "#FF9A4A",
     "tankbrass": "#C39646", "tank_steel": "#C6CFD4", "face": "#FFFFFF",
+    "wood": "#8E5A30", "canvas": "#B7A06C", "limeglass": "#CBE86A",
 }
 
 KINDS = {
@@ -237,6 +240,7 @@ KINDS = {
     "leather": dict(rough=0.70, metal=0.0),
     "rubber": dict(rough=0.62, metal=0.0),
     "brass": dict(rough=0.34, metal=0.85),
+    "plate": dict(rough=0.42, metal=0.42),  # broad metal seen face on: a full metal has nothing bright to reflect there
     "copper": dict(rough=0.38, metal=0.80),
     "steel": dict(rough=0.40, metal=0.70),
     "chrome": dict(rough=0.14, metal=1.00),
@@ -265,7 +269,9 @@ LOOK = {
     "sole": (0.06, 14.0, 0.30, 0.10, None), "rope": (0.10, 30.0, 0.30, 0.10, None),
     "steel": (0.08, 10.0, 0.40, 0.25, None), "gunmetal": (0.08, 10.0, 0.40, 0.25, None),
     "chrome": (0.04, 8.0, 0.35, 0.30, None), "ore": (0.16, 10.0, 0.40, 0.20, "wear"),
-    "tank_steel": (0.07, 8.0, 0.35, 0.22, None),
+    "tank_steel": (0.07, 8.0, 0.35, 0.22, None), "white": (0.06, 9.0, 0.40, 0.10, "wear"), "red": (0.10, 10.0, 0.40, 0.16, "wear"),
+    "wood": (0.20, 16.0, 0.40, 0.20, "wear"), "canvas": (0.12, 14.0, 0.45, 0.12, None), "rubber": (0.08, 12.0, 0.35, 0.14, None),
+    "fin": (0.12, 8.0, 0.40, 0.20, None),
     "belt": (0.12, 12.0, 0.35, 0.20, "wear"), "hair": (0.16, 26.0, 0.40, 0.16, None), "hair_hi": (0.14, 26.0, 0.40, 0.18, None),
     "skin": (0.03, 10.0, 0.20, 0.05, None),
 }
@@ -290,8 +296,8 @@ def acc(group, pal, kind=None, bind=("rigid", "Chest"), hard=False):
                     "rope": "cloth", "steel": "steel", "gunmetal": "steel", "chrome": "chrome",
                     "ore": "steel", "rubber": "rubber", "fin": "rubber", "white": "leather",
                     "red": "rubber", "interior": "dark", "copper": "copper", "copper_hi": "copper",
-                    "tankbrass": "brass", "tank_steel": "steel", "belt": "leather",
-                    "brass_hi": "trim", "brass_dk": "trim", "hair": "hair", "hair_hi": "hair", "skin": "hair"}.get(pal, "brass")
+                    "tankbrass": "plate", "tank_steel": "steel", "belt": "leather",
+                    "wood": "leather", "canvas": "cloth", "brass_hi": "trim", "brass_dk": "trim", "hair": "hair", "hair_hi": "hair", "skin": "hair"}.get(pal, "brass")
     key = (group, pal, kind, bind, hard)
     if key not in ACCS:
         ACCS[key] = Acc(group, pal, kind, bind, hard)
@@ -1013,7 +1019,7 @@ def finish_part(bm, hard):
     bm.normal_update()
 
 
-def bake_ao(group_bm, occluder_bms, rays, dist=0.11, strength=0.85):
+def bake_ao(group_bm, occluder_bms, rays, dist=0.11, strength=0.85, floor=0.0):
     verts, polys = [], []
     for obm in occluder_bms:
         off = len(verts)
@@ -1043,7 +1049,7 @@ def bake_ao(group_bm, occluder_bms, rays, dist=0.11, strength=0.85):
             if hit[0] is not None:
                 occ += 1.0 - (hit[3] / dist) ** 0.7
         ao = 1.0 - strength * occ / rays
-        ao = ao * ao * 0.35 + ao * 0.65
+        ao = max(floor, ao * ao * 0.35 + ao * 0.65)
         c = v[col]
         v[col] = (c[0] * ao, c[1] * ao, c[2] * ao, 1.0)
 
@@ -1671,7 +1677,7 @@ def build():
     print("SHRINK")
     for name, g in groups.items():
         if name != "Kestrel_Face":
-            shrink_group(g, SHRINK)
+            shrink_group(g, SHRINK if name == "Kestrel_Body" else GEAR_SHRINK_BY.get(name, GEAR_SHRINK))
 
     print("AO")
     core_bms = [groups["Kestrel_Body"].bm]
@@ -1681,7 +1687,8 @@ def build():
         elif name == "Kestrel_Face":
             bake_ao(g.bm, core_bms + [g.bm], max(4, AO_RAYS // 2), dist=0.04, strength=0.45)
         else:
-            bake_ao(g.bm, core_bms + [g.bm], AO_RAYS)
+            # A floor: a long wall ends under its straps, and would carry their shade right along it.
+            bake_ao(g.bm, core_bms + [g.bm], AO_RAYS, floor=0.66)
 
     print("OBJECTS")
     total_v = 0
@@ -1726,7 +1733,9 @@ def build():
 
 
 def compact_glb(path):
-    """Store normals as int8 and skin weights as uint8 (KHR_mesh_quantization): ~40% smaller."""
+    """Store positions as int16, normals as int8 and skin weights as uint8 (KHR_mesh_quantization): about half the size.
+    Positions are kept as fractions of POS; the inverse bind matrices scale them back up."""
+    POS = 2.0
     import json
     import struct
     data = open(path, "rb").read()
@@ -1787,7 +1796,16 @@ def compact_glb(path):
         arr = read(i)
         sem = usage.get(i, "")
         a["byteOffset"] = 0
-        if sem == "NORMAL":
+        if sem == "POSITION":
+            q4 = np.zeros((len(arr), 4), np.int16)
+            q4[:, :3] = np.clip(np.round(arr / POS * 32767.0), -32767, 32767)
+            a.update(componentType=5122, normalized=True, min=q4[:, :3].min(0).tolist(), max=q4[:, :3].max(0).tolist())
+            a["bufferView"] = add_view(q4.tobytes(), stride=8, target=34962)
+        elif i in {s.get("inverseBindMatrices") for s in js.get("skins", [])}:
+            m4 = arr.copy()
+            m4[:, :12] *= POS
+            a["bufferView"] = add_view(m4.astype(np.float32).tobytes())
+        elif sem == "NORMAL":
             q = np.clip(np.round(arr * 127.0), -127, 127).astype(np.int8)
             q4 = np.zeros((len(q), 4), np.int8)
             q4[:, :3] = q
@@ -2012,118 +2030,289 @@ def build_watch():
 
 # =============================================================================
 # Gear (each piece one Gear_* mesh; the game shows it when it is unlocked)
+#
+# Every piece has a shape and a main colour of its own, so it can be told apart
+# from the rest at a glance: the Field kit lights them one at a time.
 # =============================================================================
-def tank(bm_main, M, r, h, valve_bm, wheel_bm, wheel_out=V(1, 0, 0)):
-    lathe(bm_main, M, [(0.0, -h * 0.5 - r * 0.85), (r * 0.55, -h * 0.5 - r * 0.72), (r * 0.88, -h * 0.5 - r * 0.38),
-                       (r, -h * 0.5), (r, h * 0.5), (r * 0.88, h * 0.5 + r * 0.42), (r * 0.55, h * 0.5 + r * 0.78),
-                       (r * 0.30, h * 0.5 + r * 0.92), (r * 0.30, h * 0.5 + r * 1.05), (0.0, h * 0.5 + r * 1.05)], 32)
-    top = M @ V(0, 0, h * 0.5 + r * 1.05)
+def hoop(bm, M, ri, ro, w, segs=28, scale=(1.0, 1.0)):
+    """A flat band round local Z with bevelled edges."""
+    b = min(w * 0.28, (ro - ri) * 0.6)
+    prof = [(ri, -w / 2), (ro - b, -w / 2), (ro, -w / 2 + b), (ro, w / 2 - b), (ro - b, w / 2), (ri, w / 2)]
+    lathe(bm, M @ Matrix.Diagonal((scale[0], scale[1], 1, 1)), prof, segs, closed_profile=True)
+
+
+def loft(bm, secs, xa, ya, segs=20, power=2.8):
+    """A rounded bar through sections (centre, half width along xa, half height along ya)."""
+    skin_rings(bm, [ring_pts(c, xa, ya, w, h, segs, power=power) for c, w, h in secs], True, True)
+
+
+def stitches(g, bind, pts, n, up, r=0.0021, gap=0.45):
+    """A row of thread along a path. It takes no ink line."""
+    bm = acc(g, "rope", "hair", bind)
+    P = resample(catmull(pts, 4), 0.003)
+    m = len(P) - 1
+    for k in range(n):
+        a, b = (k + gap / 2) / n, (k + 1 - gap / 2) / n
+        tube(bm, [P[int(round(a * m))], P[int(round(b * m))]], r, 5, up_hint=up)
+
+
+def stud(bm, origin, normal, r=0.006):
+    """A low domed rivet (a third of the faces of dome_rivet)."""
+    lathe(bm, frame(origin, normal), [(r, -r * 0.3), (r * 0.92, r * 0.20), (r * 0.52, r * 0.52), (0.0, r * 0.62)], 8, cap0=False)
+
+
+def straight(r, z0, z1, n=6):
+    """Rings along a straight wall, so shade baked at its ends stays there."""
+    return [(r, lerp(z0, z1, i / n)) for i in range(n + 1)]
+
+
+def handwheel(bm, M, R=0.024, r=0.0052, spokes=5):
+    torus(bm, M, R, r, 20, 6)
+    for k in range(spokes):
+        a = k / spokes * math.tau
+        tube(bm, [M @ V(0, 0, 0), M @ V(math.cos(a) * R, math.sin(a) * R, 0)], 0.0032, 5)
+    cyl(bm, M, 0.0085, 0.014, 10)
+
+
+def dial(g, M, r, bind, needle=0.6):
+    """A little pressure gauge: brass case, cream face, red needle, glass."""
+    lathe(acc(g, "brass_hi", bind=bind), M, [(0.0, -0.010), (r * 0.9, -0.010), (r * 1.12, -0.002), (r * 1.12, 0.008), (r * 0.94, 0.012), (r * 0.92, 0.006), (0.0, 0.006)], 24)
+    cyl(acc(g, "white", "hair", bind), M @ Matrix.Translation(V(0, 0, 0.0068)), r * 0.90, 0.002, 24)
+    rbox(acc(g, "red", "hair", bind), M @ Matrix.Rotation(needle, 4, "Z") @ Matrix.Translation(V(r * 0.28, 0, 0.0088)), r * 0.85, r * 0.13, 0.0016, 0.0)
+    cyl(acc(g, "glass", "glass", bind), M @ Matrix.Translation(V(0, 0, 0.0125)), r * 0.94, 0.0014, 24)
+
+
+def tank(g, M, r, h, paint, side, bind, stripe="white", bands=2, wheel=0.024):
+    """An air cylinder: rubber boot, painted shoulder, buckled straps, a proper valve and handwheel."""
+    B = acc(g, paint, bind=bind)
+    lathe(B, M, [(0.0, -h * 0.5 - r * 0.80), (r * 0.60, -h * 0.5 - r * 0.70), (r * 0.92, -h * 0.5 - r * 0.32), *straight(r, -h * 0.5, h * 0.5, 9), (r * 0.93, h * 0.5 + r * 0.34), (r * 0.72, h * 0.5 + r * 0.66), (r * 0.42, h * 0.5 + r * 0.86), (0.0, h * 0.5 + r * 0.90)], 32)
+    # Boot, and the painted ring every filled cylinder wears.
+    boot = acc(g, "rubber", bind=bind)
+    lathe(boot, M, [(0.0, -h * 0.5 - r * 0.92), (r * 0.70, -h * 0.5 - r * 0.90), (r * 1.06, -h * 0.5 - r * 0.52), (r * 1.10, -h * 0.5 + r * 0.10), (r * 1.13, -h * 0.5 + r * 0.16),
+                    (r * 1.10, -h * 0.5 + r * 0.24), (r * 0.98, -h * 0.5 + r * 0.24)], 28, cap1=False)
+    hoop(acc(g, stripe, "steel", bind), M @ Matrix.Translation(V(0, 0, h * 0.5 - r * 0.05)), r * 0.97, r * 1.022, r * 0.34, 32)
     ax = M.col[2].to_3d().normalized()
-    lathe(valve_bm, frame(top, ax), [(0.0, 0.0), (0.020, 0.0), (0.020, 0.030), (0.016, 0.036), (0.016, 0.052), (0.0, 0.052)], 16)
-    side = top + ax * 0.034
-    wo = (wheel_out - ax * wheel_out.dot(ax)).normalized()
-    cyl(valve_bm, frame(side + wo * 0.020, wo), 0.007, 0.030, 10)
-    Mw = frame(side + wo * 0.036, wo)
-    torus(wheel_bm, Mw, 0.020, 0.0042, 24, 6)
-    for k in range(4):
-        a = k / 4 * math.tau
-        tube(wheel_bm, [Mw @ V(0, 0, 0), Mw @ V(math.cos(a) * 0.020, math.sin(a) * 0.020, 0)], 0.0028, 6)
-    cyl(wheel_bm, Mw, 0.0065, 0.010, 12)
+    out = (side - ax * side.dot(ax)).normalized()
+    zs = (-0.24, 0.24) if bands == 2 else (0.0,)
+    for z in zs:
+        Mz = M @ Matrix.Translation(V(0, 0, h * z))
+        hoop(acc(g, "leather", bind=bind), Mz, r * 0.98, r + 0.0075, 0.030, 32)
+        p = M @ V(0, 0, h * z)
+        back = (V(0, 1, 0) + out * 0.35).normalized()
+        buckle(acc(g, "brass_hi", bind=bind), p + back * (r + 0.007), back, back.cross(ax), 0.034, 0.040, 0.0042, True)
+    # Valve: collar, body, outlet nut and handwheel.
+    top = M @ V(0, 0, h * 0.5 + r * 0.86)
+    Mt = frame(top, ax)
+    lathe(acc(g, "brass_dk", bind=bind), Mt, [(0.0, -0.004), (r * 0.50, -0.004), (r * 0.50, 0.008), (r * 0.38, 0.014), (0.0, 0.014)], 20)
+    cyl(acc(g, "brass_hi", bind=bind), Mt @ Matrix.Translation(V(0, 0, 0.018)), r * 0.44, 0.012, 6)
+    lathe(acc(g, "brass", bind=bind), Mt, [(0.0, 0.020), (0.0165, 0.020), (0.0175, 0.036), (0.013, 0.052), (0.008, 0.058), (0.0, 0.058)], 16)
+    c = top + ax * 0.036
+    cyl(acc(g, "brass_dk", bind=bind), frame(c + out * 0.020, out), 0.0085, 0.030, 10)
+    handwheel(acc(g, "red", "leather", bind), frame(c + out * 0.038, out), wheel)
     return top
 
 
 def build_gear(surf, gsurf, boots, hc, hr):
     C = ("rigid", "Chest")
     H = ("rigid", "Hips")
-    # ---------------- tanks ----------------
+    HD = ("rigid", "Head")
+    # ---------------- air: a pony bottle, the brass twins, the steel pair ----------------
     g = "Gear_Tank0"
-    top = tank(acc(g, "tank_steel", bind=C), frame(V(0.0, 0.205, 0.955), V(0, 0, 1)), 0.050, 0.17,
-               acc(g, "brass_dk", bind=C), acc(g, "brass_hi", bind=C), V(-1, 0, 0))
-    for z in (0.905, 1.01):
-        torus(acc(g, "leather", bind=C), frame(V(0, 0.205, z), V(0, 0, 1)), 0.0525, 0.0045, 32, 6, flat=0.5)
-    for zz in (0.905, 1.01):
-        strap(acc(g, "leather", bind=C), surf, [V(-0.10, 0.3, zz), V(-0.05, 0.3, zz), V(0.05, 0.3, zz), V(0.10, 0.3, zz)], 0.022, 0.006)
+    tank(g, frame(V(0.0, 0.222, 0.950), V(0, 0, 1)), 0.058, 0.19, "tank_steel", V(-1, 0, 0), C, "red")
+    rbox(acc(g, "leather_dk", bind=C), frame(V(0.0, 0.170, 0.950), V(0, 1, 0), V(1, 0, 0)), 0.090, 0.22, 0.020, 0.008, 2)
     for side, g in ((-1, "Gear_Tank1"), (1, "Gear_Tank2")):
-        x = side * 0.088
-        M = frame(V(x, 0.255, 0.965), V(0, 0, 1))
-        tank(acc(g, "tankbrass", bind=C), M, 0.071, 0.33, acc(g, "brass_dk", bind=C), acc(g, "brass_hi", bind=C), V(side, 0, 0))
-        for z in (0.875, 1.065):
-            torus(acc(g, "leather", bind=C), frame(V(x, 0.255, z), V(0, 0, 1)), 0.0735, 0.0058, 40, 6, flat=0.45)
-            hexnut(acc(g, "brass_hi", bind=C), V(x + side * 0.0, 0.255 + 0.077, z), V(0, 1, 0), 0.007, 0.006)
-        for z in (0.875, 1.065):
-            strap(acc(g, "leather", bind=C), surf, [V(side * 0.02, 0.3, z), V(side * 0.07, 0.3, z), V(side * 0.12, 0.3, z), V(side * 0.15, 0.3, z - 0.01)], 0.026, 0.007)
-        rbox(acc(g, "leather_dk", bind=C), frame(V(x * 0.55, 0.182, 0.965), V(0, 1, 0), V(1, 0, 0)), 0.060, 0.30, 0.012, 0.005, 2)
+        x = side * 0.090
+        tank(g, frame(V(x, 0.258, 0.960), V(0, 0, 1)), 0.073, 0.31, "tankbrass", V(side, 0, 0), C)
+        # The padded back plate they are strapped to.
+        rbox(acc(g, "leather_dk", bind=C), frame(V(x * 0.60, 0.180, 0.945), V(0, 1, 0), V(1, 0, 0)), 0.100, 0.31, 0.022, 0.010, 3)
+        stitches(g, C, [V(x * 0.60 + side * 0.044, 0.193, 0.815), V(x * 0.60 + side * 0.044, 0.193, 1.070)], 14, V(0, 1, 0))
     g = "Gear_Tank2"
-    man = [V(-0.088, 0.255, 1.235), V(-0.04, 0.262, 1.262), V(0.04, 0.262, 1.262), V(0.088, 0.255, 1.235)]
-    tube(acc(g, "brass_dk", bind=C), resample(catmull(man, 5), 0.006), 0.0085, 10)
-    Mg = frame(V(0.0, 0.282, 1.262), V(0, 1, 0.15).normalized(), V(1, 0, 0))
-    lathe(acc(g, "brass_hi", bind=C), Mg, [(0.0, -0.010), (0.026, -0.010), (0.029, 0.0), (0.029, 0.012), (0.0, 0.012)], 24)
-    cyl(acc(g, "glass", "glass", C), Mg @ Matrix.Translation(V(0, 0, 0.013)), 0.022, 0.002, 24)
-    rbox(acc(g, "red", bind=C), Mg @ Matrix.Translation(V(0.006, 0.004, 0.015)) @ Matrix.Rotation(0.6, 4, "Z"), 0.016, 0.0024, 0.0015, 0.0)
+    man = [V(-0.090, 0.262, 1.222), V(-0.070, 0.275, 1.245), V(0.0, 0.282, 1.250), V(0.070, 0.275, 1.245), V(0.090, 0.262, 1.222)]
+    tube(acc(g, "copper", bind=C), resample(catmull(man, 5), 0.008), 0.0105, 12)
+    for x in (-0.045, 0.045):
+        cyl(acc(g, "brass_hi", bind=C), frame(V(x, 0.280, 1.248), V(1, 0, 0)), 0.0165, 0.014, 6)
+    dial(g, frame(V(0.0, 0.300, 1.250), V(0, 1, 0.12), V(1, 0, 0)), 0.030, C)
     for side, g in ((-1, "Gear_Tank3"), (1, "Gear_Tank4")):
-        M = frame(V(side * 0.200, 0.236, 0.880), V(side * 0.10, 0.0, 1.0).normalized())
-        tank(acc(g, "tank_steel", bind=C), M, 0.038, 0.19, acc(g, "brass_dk", bind=C), acc(g, "brass_hi", bind=C), V(side, 0, 0))
-        for z in (-0.06, 0.06):
-            torus(acc(g, "leather_dk", bind=C), M @ Matrix.Translation(V(0, 0, z)), 0.0400, 0.0042, 28, 6, flat=0.5)
-        rbox(acc(g, "brass_dk", bind=C), frame(V(side * 0.160, 0.248, 0.880), V(side, 0, 0), V(0, 0, 1)), 0.20, 0.024, 0.010, 0.003)
+        M = frame(V(side * 0.205, 0.246, 0.875), V(side * 0.10, 0.0, 1.0).normalized())
+        tank(g, M, 0.043, 0.18, "tank_steel", V(side, 0, 0), C, "red", 2, 0.019)
+        for z in (0.84, 0.92):
+            rbox(acc(g, "brass_dk", bind=C), frame(V(side * 0.165, 0.250, z), V(0, 0, 1), V(1, 0, 0)), 0.040, 0.030, 0.012, 0.004, 1)
+        hose = [M @ V(0, 0, 0.180), V(side * 0.195, 0.285, 1.105), V(side * 0.150, 0.300, 1.175), V(side * 0.105, 0.285, 1.200)]
+        tube(acc(g, "rubber", bind=C), resample(catmull(hose, 6), 0.010), 0.0075, 8)
 
-    # ---------------- grapple harpoon on the back ----------------
+    # ---------------- grapple: a wooden-stocked gun with a winch and a three-pronged hook ----------------
     g = "Gear_Spear"
-    a0, a1 = V(-0.235, 0.360, 0.735), V(0.245, 0.360, 1.360)
+    a0, a1 = V(-0.250, 0.372, 0.720), V(0.250, 0.372, 1.355)
     ax = (a1 - a0).normalized()
     up = V(0, 1, 0)
     side = ax.cross(up).normalized()
+    if side.z > 0:
+        side = -side
 
     def A(t, o=(0, 0)):
         return a0.lerp(a1, t) + side * o[0] + up * o[1]
-    W = acc(g, "white", "leather", C)
-    rbox(W, frame(A(0.10), ax, side), 0.048, 0.034, 0.17, 0.010, 3)
-    rbox(W, frame(A(0.23, (0.026, 0)), (ax + side * 0.9).normalized(), up), 0.026, 0.020, 0.075, 0.007, 2)
-    cyl(acc(g, "steel", bind=C), frame(A(0.55), ax), 0.0145, 0.50, 16)
-    for t in (0.33, 0.62, 0.80):
-        torus(acc(g, "brass_hi", bind=C), frame(A(t), ax), 0.0165, 0.0038, 20, 6)
-    Ms = frame(A(0.28, (0, 0.020)), up, ax)
-    lathe(acc(g, "brass", bind=C), Ms, [(0.012, -0.024), (0.040, -0.024), (0.040, -0.018), (0.030, -0.016), (0.030, 0.016), (0.040, 0.018), (0.040, 0.024), (0.012, 0.024)], 32, closed_profile=True)
+    loft(acc(g, "wood", bind=C), [(A(-0.010, (0.022, 0)), 0.036, 0.017), (A(0.030, (0.018, 0)), 0.038, 0.021), (A(0.085, (0.010, 0)), 0.027, 0.020), (A(0.140, (0.003, 0)), 0.018, 0.017),
+                                  (A(0.185, (0.004, 0)), 0.022, 0.018), (A(0.240, (0.002, 0)), 0.028, 0.022), (A(0.380, (0.0, 0)), 0.027, 0.022), (A(0.500, (0, 0)), 0.021, 0.018), (A(0.535, (0, 0)), 0.014, 0.012)], side, up, 20)
+    rbox(acc(g, "brass_dk", bind=C), frame(A(-0.020, (0.023, 0)), ax, side), 0.078, 0.040, 0.012, 0.005, 2)
+    grip = [A(0.150, (0.014, 0)), A(0.120, (0.044, 0)), A(0.108, (0.062, 0))]
+    tube(acc(g, "wood", bind=C), resample(catmull(grip, 4), 0.010), lambda t: 0.016 * (1 - 0.12 * t), 10)
+    tube(acc(g, "brass_hi", bind=C), resample(catmull([A(0.170, (0.018, 0)), A(0.178, (0.044, 0)), A(0.225, (0.048, 0)), A(0.250, (0.024, 0))], 5), 0.007), 0.0038, 6)
+    tube(acc(g, "brass_dk", bind=C), [A(0.205, (0.020, 0)), A(0.198, (0.038, 0))], 0.0036, 6)
+    cyl(acc(g, "steel", bind=C), frame(A(0.590), ax), 0.0165, 0.42, 18)
+    for t in (0.350, 0.500, 0.690, 0.845):
+        hoop(acc(g, "brass_hi", bind=C), frame(A(t), ax), 0.012, 0.0225 if t > 0.4 else 0.027, 0.016, 20, (1.0, 1.0))
+    # The winch: two flanges, a fat drum of line, and a crank.
+    Ms = frame(A(0.285, (0.0, 0.018)), up, ax)
+    for z in (0.006, 0.044):
+        lathe(acc(g, "brass", bind=C), Ms, [(0.0, z), (0.050, z), (0.052, z + 0.004), (0.050, z + 0.008), (0.0, z + 0.008)], 28)
     rope = acc(g, "rope", "cloth", C)
     for k in range(5):
-        torus(rope, Ms @ Matrix.Translation(V(0, 0, -0.012 + k * 0.006)), 0.0335, 0.0033, 32, 6)
-    tube(acc(g, "steel", bind=C), [A(0.80), A(0.98)], 0.0062, 10)
-    tip = A(0.98)
-    lathe(acc(g, "brass_hi", bind=C), frame(tip, ax), [(0.0, 0.0), (0.016, 0.0), (0.012, 0.030), (0.0, 0.070)], 16)
-    for sgn in (-1, 1):
-        tube(acc(g, "brass_dk", bind=C), [tip + ax * 0.012 + side * sgn * 0.004, tip - ax * 0.012 + side * sgn * 0.030], lambda t: 0.0045 * (1 - 0.7 * t), 8)
-    sling = [A(0.05, (0.0, -0.022)), V(-0.18, 0.33, 1.02), V(0.08, 0.34, 1.20), A(0.78, (0.0, -0.020))]
-    tube(acc(g, "leather", bind=C), resample(catmull(sling, 6), 0.008), 0.0072, 8, flat=0.35, up_hint=up)
-
-    # ---------------- specimen jar (near hip) and satchel (far hip) ----------------
-    g = "Gear_Jar"
-    jc = V(-0.262, -0.010, 0.672)
-    Mj = frame(jc, V(0, 0, 1))
-    lathe(acc(g, "glass", "glass", H), Mj, [(0.0, -0.052), (0.040, -0.052), (0.043, -0.040), (0.043, 0.030), (0.034, 0.046), (0.028, 0.050), (0.0, 0.050)], 28)
-    sphere(acc(g, "lime", "lime", H), Mj @ Matrix.Translation(V(0.0, 0.0, -0.010)) @ Matrix.Diagonal((0.016, 0.010, 0.011, 1)), 1.0, 12, 8)
-    B = acc(g, "brass", bind=H)
-    lathe(B, Mj, [(0.0, -0.062), (0.047, -0.062), (0.047, -0.048), (0.0, -0.048)], 28)
-    lathe(acc(g, "brass_hi", bind=H), Mj, [(0.0, 0.048), (0.034, 0.048), (0.036, 0.062), (0.024, 0.070), (0.0, 0.072)], 28)
+        torus(rope, Ms @ Matrix.Translation(V(0, 0, 0.018 + k * 0.0064)), 0.0405, 0.0045, 28, 6)
     for k in range(5):
         a = k / 5 * math.tau
-        tube(B, [Mj @ V(math.cos(a) * 0.046, math.sin(a) * 0.046, -0.050), Mj @ V(math.cos(a) * 0.046, math.sin(a) * 0.046, 0.030),
-                 Mj @ V(math.cos(a) * 0.036, math.sin(a) * 0.036, 0.050)], 0.0030, 6)
-    for z in (-0.020, 0.018):
-        torus(B, Mj @ Matrix.Translation(V(0, 0, z)), 0.0465, 0.0030, 32, 6)
-    bail = [Mj @ V(math.cos(a) * 0.036, 0.0, 0.064 + math.sin(a) * 0.020) for a in np.linspace(0, math.pi, 10)]
-    tube(acc(g, "brass_hi", bind=H), bail, 0.0026, 6)
-    tube(acc(g, "leather_dk", bind=H), [jc + V(0.030, -0.006, 0.050), jc + V(0.046, 0.0, 0.085), jc + V(0.050, 0.0, BELT_Z + 0.03 - jc.z + jc.z)], 0.0075, 8, flat=0.4)
+        cyl(acc(g, "brass_dk", bind=C), Ms @ Matrix.Translation(V(math.cos(a) * 0.034, math.sin(a) * 0.034, 0.054)), 0.0062, 0.003, 10)
+    tube(acc(g, "steel", bind=C), [Ms @ V(0, 0, 0.050), Ms @ V(0, 0, 0.064), Ms @ V(-0.022, 0.026, 0.066)], 0.0055, 8)
+    lathe(acc(g, "wood", bind=C), Ms @ Matrix.Translation(V(-0.022, 0.026, 0.064)), [(0.0, 0.0), (0.009, 0.0), (0.011, 0.012), (0.008, 0.024), (0.0, 0.026)], 12)
+    line = [Ms @ V(0.030, 0.030, 0.030), A(0.440, (-0.028, 0.020)), A(0.640, (-0.024, 0.014)), A(0.830, (-0.020, 0.008)), A(0.915, (-0.004, 0.010))]
+    tube(rope, resample(catmull(line, 6), 0.010), 0.0044, 6)
+    # The hook: a steel shank and three curled prongs.
+    tube(acc(g, "steel", bind=C), [A(0.840), A(0.985)], 0.0090, 12)
+    torus(acc(g, "steel", bind=C), frame(A(0.900, (0, 0.010)), side), 0.011, 0.0038, 14, 6)
+    tip = A(0.985)
+    lathe(acc(g, "brass_hi", bind=C), frame(tip - ax * 0.012, ax), [(0.0, 0.0), (0.015, 0.0), (0.017, 0.010), (0.013, 0.022), (0.0, 0.028)], 16)
+    for k in range(3):
+        a = k / 3 * math.tau + 0.52
+        o = side * math.cos(a) + up * math.sin(a)
+        prong = [tip, tip + ax * 0.030 + o * 0.024, tip + ax * 0.026 + o * 0.052, tip - ax * 0.004 + o * 0.064, tip - ax * 0.028 + o * 0.058]
+        tube(acc(g, "steel", bind=C), resample(catmull(prong, 5), 0.007), lambda t: 0.0085 * (1 - 0.72 * t), 8)
+    sling = [A(0.030, (0.0, -0.022)), V(-0.150, 0.335, 1.000), V(0.060, 0.335, 1.190), A(0.690, (0.0, -0.018))]
+    tube(acc(g, "leather", bind=C), resample(catmull(sling, 6), 0.012), 0.0120, 8, flat=0.30, up_hint=ax)
 
+    # ---------------- specimen jar: hung from the near front of the belt ----------------
+    g = "Gear_Jar"
+    jd = V(-0.758, -0.652, 0.0)
+    jc = V(jd.x * 0.272, jd.y * 0.272, 0.652)
+    Mj = frame(jc, V(0, 0, 1))
+    lathe(acc(g, "glass", "glass", H), Mj, [(0.0, -0.056), (0.044, -0.056), (0.049, -0.044), (0.049, 0.026), (0.040, 0.044), (0.034, 0.050), (0.0, 0.050)], 28)
+    B = acc(g, "copper", bind=H)
+    lathe(B, Mj, [(0.0, -0.074), (0.050, -0.074), (0.056, -0.068), (0.056, -0.050), (0.050, -0.045), (0.0, -0.045)], 28)
+    lathe(B, Mj, [(0.0, 0.046), (0.041, 0.046), (0.045, 0.052), (0.045, 0.064), (0.036, 0.074), (0.016, 0.080), (0.0, 0.081)], 28)
+    hoop(acc(g, "rubber", bind=H), Mj @ Matrix.Translation(V(0, 0, 0.045)), 0.034, 0.0475, 0.008, 28)
+    for k in range(4):
+        a = k / 4 * math.tau + 0.65
+        tube(acc(g, "copper_hi", "trim", H), [Mj @ V(math.cos(a) * 0.0535, math.sin(a) * 0.0535, -0.052), Mj @ V(math.cos(a) * 0.0535, math.sin(a) * 0.0535, 0.026),
+                                              Mj @ V(math.cos(a) * 0.044, math.sin(a) * 0.044, 0.054)], 0.0042, 6)
+    torus(acc(g, "copper_hi", "trim", H), Mj @ Matrix.Translation(V(0, 0, 0.022)), 0.0525, 0.0038, 28, 6)
+    # A wire bail, an air tap, and the strap up to the belt.
+    bail = [Mj @ (V(math.cos(a) * 0.046 * jd.y, -math.cos(a) * 0.046 * jd.x, 0.062 + math.sin(a) * 0.036)) for a in np.linspace(0, math.pi, 10)]
+    tube(acc(g, "brass_hi", bind=H), bail, 0.0036, 6)
+    cyl(acc(g, "brass_hi", bind=H), Mj @ Matrix.Translation(V(jd.x * 0.018, jd.y * 0.018, 0.086)), 0.006, 0.016, 8)
+    tube(acc(g, "leather_dk", bind=H), [jc - jd * 0.004 + V(0, 0, 0.092), jc - jd * 0.022 + V(0, 0, 0.112), jc - jd * 0.066 + V(0, 0, 0.122)], 0.0130, 8, flat=0.32, up_hint=jd.cross(V(0, 0, 1)))
+    # Whoever is inside (shown only while somebody is).
+    pet = "Gear_JarPet"
+    lathe(acc(pet, "glass", "glass", H), Mj, [(0.0, -0.043), (0.045, -0.043), (0.046, 0.012), (0.0, 0.012)], 24)
+    sphere(acc(pet, "lime", "lime", H), Mj @ Matrix.Translation(V(0.0, 0.0, -0.014)) @ Matrix.Diagonal((0.020, 0.014, 0.014, 1)), 1.0, 14, 8)
+    lathe(acc(pet, "lime", "lime", H), frame(Mj @ V(0.017, 0, -0.014), V(1, 0, 0)), [(0.0, 0.0), (0.004, 0.002), (0.011, 0.014), (0.0, 0.012)], 8)
+
+    # ---------------- satchel: a stitched shoulder bag on the far hip ----------------
     g = "Gear_Satchel"
-    sc = V(0.266, 0.004, 0.670)
-    Msat = frame(sc, V(0, 0, 1), V(1, 0, 0))
-    lathe(acc(g, "leather", bind=H), Msat, [(0.0, -0.060), (0.040, -0.060), (0.050, -0.050), (0.052, 0.020), (0.046, 0.044), (0.0, 0.046)], 32,
-          rfun=lambda a, z: 1.0 + 0.045 * abs(math.cos(a * 4)) * (1 if -0.05 < z < 0.03 else 0))
-    lathe(acc(g, "leather_dk", bind=H), Msat, [(0.0, 0.040), (0.052, 0.040), (0.056, 0.050), (0.050, 0.064), (0.0, 0.066)], 32)
-    strapline = [Msat @ V(0.052, 0, 0.060), Msat @ V(0.060, 0, 0.020), Msat @ V(0.058, 0, -0.020)]
-    tube(acc(g, "leather_dk", bind=H), strapline, 0.0065, 8, flat=0.4)
-    buckle(acc(g, "brass_hi", bind=H), Msat @ V(0.060, 0, 0.004), V(1, 0, 0), V(0, 0, 1), 0.020, 0.022, 0.0028, True)
-    tube(acc(g, "leather_dk", bind=H), [sc + V(-0.030, -0.004, 0.050), sc + V(-0.044, 0.0, 0.080), sc + V(-0.046, 0.0, 0.098)], 0.0075, 8, flat=0.4)
+    sc = V(0.246, 0.040, 0.640)
+    Msat = frame(sc, V(1, 0, 0), V(0, 1, 0))  # local x: back, y: up, z: out
+    rbox(acc(g, "canvas", "cloth", H), Msat, 0.150, 0.128, 0.066, 0.018, 3)
+    rbox(acc(g, "leather", bind=H), Msat @ Matrix.Translation(V(0, -0.052, 0.0)), 0.156, 0.030, 0.071, 0.012, 2)
+    rbox(acc(g, "leather", bind=H), Msat @ Matrix.Translation(V(0, 0.030, 0.012)), 0.160, 0.080, 0.062, 0.016, 3)  # the flap
+    edge = [Msat @ V(-0.070, 0.060, 0.044), Msat @ V(-0.068, 0.000, 0.0445), Msat @ V(0.0, -0.003, 0.0445), Msat @ V(0.068, 0.000, 0.0445), Msat @ V(0.070, 0.060, 0.044)]
+    stitches(g, H, edge, 24, V(1, 0, 0))
+    for y in (-0.040, 0.040):
+        rbox(acc(g, "leather_dk", bind=H), Msat @ Matrix.Translation(V(y, -0.004, 0.044)), 0.020, 0.088, 0.008, 0.003, 1)
+        buckle(acc(g, "brass_hi", bind=H), Msat @ V(y, -0.020, 0.047), V(1, 0, 0), V(0, 0, 1), 0.026, 0.030, 0.0034, True)
+    # A rolled blanket on top, and the strap up over the belt.
+    Mr = frame(sc + V(0.004, 0.0, 0.086), V(0, 1, 0))
+    lathe(acc(g, "red", "cloth", H), Mr, [(0.0, -0.074), (0.016, -0.078), (0.027, -0.070), (0.028, 0.070), (0.016, 0.078), (0.0, 0.074)], 20)
+    for y in (-0.040, 0.040):
+        hoop(acc(g, "leather_dk", bind=H), Mr @ Matrix.Translation(V(0, 0, y)), 0.026, 0.0315, 0.014, 20)
+
+    # ---------------- cutter torch: holstered on the near thigh ----------------
+    g = "Gear_Cutter"
+    T = ("rigid", "LegL")
+    hip, kn = J["hipL"], J["knL"]
+    dth, uth, wth = limb_axes(hip, kn)
+    tc = hip.lerp(kn, 0.58)
+    loc, nn = surf.ray(tc + V(-0.3, -0.012, 0), V(1, 0, 0))
+    loc = loc or tc + V(-0.10, -0.012, 0)
+    for t in (0.52, 0.78):
+        c = hip.lerp(kn, t)
+        ring = [c + V(math.cos(a) * 0.13, math.sin(a) * 0.13, 0) for a in np.linspace(0, math.tau, 18, endpoint=False)]
+        strap(acc(g, "leather_dk", bind=T), surf, ring, 0.030, 0.011, off=0.003, closed=True, step=0.012, axis=(hip, kn))
+    o = V(loc.x - 0.044, -0.022, tc.z - 0.012)
+    lean = V(0.0, -0.10, 1.0).normalized()
+    out = V(-1, 0, 0)
+    fwd = lean.cross(out).normalized()
+    if fwd.y > 0:
+        fwd = -fwd
+    loft(acc(g, "leather", bind=T), [(o - lean * 0.072, 0.016, 0.013), (o - lean * 0.064, 0.024, 0.019), (o, 0.031, 0.024), (o + lean * 0.050, 0.035, 0.027), (o + lean * 0.056, 0.031, 0.023)], fwd, out, 20)
+    stitches(g, T, [o + lean * 0.046 + fwd * 0.022 + out * 0.023, o - lean * 0.058 + fwd * 0.014 + out * 0.017], 8, out)
+    stud(acc(g, "brass_hi", bind=T), o + lean * 0.036 + out * 0.026, out, 0.007)
+    # The torch: knurled brass grip, two taps, a bent copper neck and a hot tip.
+    lathe(acc(g, "brass", bind=T), frame(o + lean * 0.045, lean), [(0.0, 0.0), (0.017, 0.0), (0.019, 0.010), (0.016, 0.018), (0.019, 0.026), (0.016, 0.034), (0.020, 0.044), (0.020, 0.062), (0.010, 0.070), (0.0, 0.070)], 18)
+    for s_, pal in ((1, "red"), (-1, "tank_steel")):
+        q = o + lean * 0.098 + fwd * s_ * 0.022
+        cyl(acc(g, "brass_dk", bind=T), frame(q, fwd * s_), 0.005, 0.018, 8)
+        lathe(acc(g, pal, "leather", T), frame(q + fwd * s_ * 0.008, fwd * s_), [(0.0, 0.0), (0.010, 0.0), (0.012, 0.006), (0.010, 0.012), (0.0, 0.013)], 12)
+    neck = [o + lean * 0.110, o + lean * 0.150, o + lean * 0.176 + fwd * 0.012, o + lean * 0.182 + fwd * 0.044]
+    tube(acc(g, "copper", bind=T), resample(catmull(neck, 6), 0.007), 0.0090, 10)
+    e = o + lean * 0.182 + fwd * 0.044
+    lathe(acc(g, "copper", bind=T), frame(e, (fwd - lean * 0.10).normalized()), [(0.0, -0.004), (0.014, -0.004), (0.015, 0.010), (0.008, 0.030), (0.0, 0.030)], 14)
+    sphere(acc(g, "hot", "hot", T), Matrix.Translation(e + (fwd - lean * 0.10).normalized() * 0.032), 0.0072, 10, 6)
+    # Its two little gas bottles, behind the holster, with their hoses.
+    for i, pal in ((0, "red"), (1, "tank_steel")):
+        q = V(o.x + 0.010 + i * 0.008, 0.032 + i * 0.041, tc.z - 0.004)
+        Mb = frame(q, V(0, 0.02, 1).normalized())
+        lathe(acc(g, pal, "steel", T), Mb, [(0.0, -0.062), (0.014, -0.058), (0.0195, -0.046), (0.0195, 0.036), (0.013, 0.050), (0.0, 0.053)], 18)
+        cyl(acc(g, "brass_hi", bind=T), Mb @ Matrix.Translation(V(0, 0, 0.058)), 0.0085, 0.014, 6)
+        hose = [Mb @ V(0, 0, 0.062), Mb @ V(-0.006, -0.010, 0.094 + i * 0.012), o + lean * (0.118 + i * 0.010) - fwd * 0.020, o + lean * 0.112]
+        tube(acc(g, "rubber", bind=T), resample(catmull(hose, 6), 0.008), 0.0048, 7)
+    hoop(acc(g, "brass_dk", bind=T), frame(V(o.x + 0.014, 0.052, tc.z + 0.004), V(0, 0, 1)), 0.019, 0.0245, 0.016, 24, (1.0, 1.95))
+
+    # ---------------- sonar sounder: a brass bell with a green eye, on the far front of the belt ----------------
+    g = "Gear_Sonar"
+    sd = V(0.758, -0.652, 0.0)
+    Mso = frame(V(sd.x * 0.248, sd.y * 0.248, 0.690), (sd + V(0, 0, 0.10)).normalized(), V(0, 0, 1))
+    lathe(acc(g, "brass", bind=H), Mso, [(0.0, -0.030), (0.036, -0.030), (0.040, -0.022), (0.040, 0.004), (0.056, 0.022), (0.060, 0.030), (0.056, 0.034), (0.049, 0.028), (0.034, 0.010), (0.0, 0.008)], 32)
+    for r, z in ((0.043, 0.024), (0.032, 0.016)):
+        torus(acc(g, "brass_dk", bind=H), Mso @ Matrix.Translation(V(0, 0, z)), r, 0.0032, 28, 6)
+    lathe(acc(g, "lime", "lime", H), Mso, [(0.0, 0.006), (0.020, 0.008), (0.018, 0.016), (0.010, 0.022), (0.0, 0.024)], 20)
+    for k in range(10):
+        a = k / 10 * math.tau
+        stud(acc(g, "brass_hi", bind=H), Mso @ V(math.cos(a) * 0.0395, math.sin(a) * 0.0395, -0.010), (Mso.to_3x3() @ V(math.cos(a), math.sin(a), 0)).normalized(), 0.0050)
+    rbox(acc(g, "leather_dk", bind=H), Mso @ Matrix.Translation(V(0.052, 0, -0.022)), 0.044, 0.034, 0.012, 0.004, 1)
+    torus(acc(g, "steel", bind=H), Mso @ Matrix.Translation(V(0.062, 0, -0.012)), 0.013, 0.0040, 16, 6)
+
+    # ---------------- shoulder lamp, and the dive light that takes its place ----------------
+    a = -math.pi / 2 + 0.86
+    p, n = cors_pt(0.62, a), cors_normal(0.62, a)
+    lamp_ax = V(0.10, -1.0, -0.06).normalized()
+    g = "Gear_Lamp"
+    rbox(acc(g, "brass_dk", bind=C), frame(p + n * 0.008, n), 0.034, 0.034, 0.016, 0.005, 1)
+    Ml = frame(p + n * 0.034 + lamp_ax * 0.012, lamp_ax)
+    lathe(acc(g, "brass", bind=C), Ml, [(0.0, -0.034), (0.016, -0.034), (0.022, -0.026), (0.024, 0.0), (0.031, 0.014), (0.032, 0.024), (0.026, 0.024), (0.0, 0.016)], 24)
+    sphere(acc(g, "lamp", "lamp", C), Ml @ Matrix.Translation(V(0, 0, 0.018)) @ Matrix.Diagonal((0.025, 0.025, 0.010, 1)), 1.0, 18, 8)
+    g = "Gear_Light"
+    rbox(acc(g, "gunmetal", bind=C), frame(p + n * 0.010, n), 0.046, 0.046, 0.022, 0.006, 2)
+    Ml = frame(p + n * 0.058 + lamp_ax * 0.030 + V(0, 0, 0.004), lamp_ax, V(0, 0, 1))
+    tube(acc(g, "steel", bind=C), [p + n * 0.014, p + n * 0.044], 0.012, 12)
+    lathe(acc(g, "gunmetal", bind=C), Ml, [(0.0, -0.066), (0.022, -0.066), (0.032, -0.058), (0.035, -0.020), (0.052, 0.006), (0.057, 0.014), (0.057, 0.030), (0.049, 0.032), (0.045, 0.016), (0.0, 0.010)], 30)
+    for z in (-0.054, -0.042, -0.030):  # cooling fins
+        hoop(acc(g, "steel", bind=C), Ml @ Matrix.Translation(V(0, 0, z)), 0.030, 0.042, 0.0055, 26)
+    hoop(acc(g, "brass_hi", bind=C), Ml @ Matrix.Translation(V(0, 0, 0.027)), 0.049, 0.0605, 0.015, 32)
+    sphere(acc(g, "lamp", "lamp", C), Ml @ Matrix.Translation(V(0, 0, 0.018)) @ Matrix.Diagonal((0.049, 0.049, 0.017, 1)), 1.0, 24, 10)
+    for k in range(3):  # the cage
+        a_ = k / 3 * math.pi + math.pi / 2
+        e = V(math.cos(a_), math.sin(a_), 0) * 0.055
+        tube(acc(g, "brass_hi", bind=C), [Ml @ (e + V(0, 0, 0.032)), Ml @ (e * 0.62 + V(0, 0, 0.044)), Ml @ (e * -0.62 + V(0, 0, 0.044)), Ml @ (V(0, 0, 0.032) - e)], 0.0036, 6)
+    tube(acc(g, "leather_dk", bind=C), resample(catmull([Ml @ V(0.036, 0, -0.052), Ml @ V(0.068, 0, -0.044), Ml @ V(0.070, 0, -0.006), Ml @ V(0.050, 0, 0.008)], 5), 0.008), 0.0068, 8)
+    cable = [Ml @ V(0, 0, -0.066), Ml @ V(0, 0.010, -0.086), cors_pt(0.62, a + 0.42) + cors_normal(0.62, a + 0.42) * 0.014, cors_pt(0.70, a + 0.86) + cors_normal(0.70, a + 0.86) * 0.010]
+    tube(acc(g, "rubber", bind=C), resample(catmull(cable, 6), 0.009), 0.0062, 8)
 
     # ---------------- forearm kit ----------------
     def arm_spot(n, t, ang, gs, off=0.0):
@@ -2137,289 +2326,456 @@ def build_gear(surf, gsurf, boots, hc, hr):
             loc, nn = c + dirv * 0.06, dirv
         return loc + dirv * off, dirv, d, c
 
-    # Flare launcher: a tube on the far (right) wrist
+    def cuff(g, n, t, width, pal="leather_dk", thick=0.008):
+        el, wr = J["el" + n], J["wr" + n]
+        d, u, w = limb_axes(el, wr)
+        strap(acc(g, pal, bind=("rigid", "Fore" + n)), gsurf[n], ring_pts(el + (wr - el) * t, w, u, 0.12, 0.12, 20), width, thick, off=0.002, closed=True, step=0.012, axis=(el, wr))
+
+    # Flare launcher: a fat red-mouthed barrel on the far wrist, with spare flares
     g = "Gear_Flare"
     bind = ("rigid", "ForeR")
-    p, nn, d, c = arm_spot("R", 0.70, 0.35, gsurf["R"], 0.020)
-    cyl(acc(g, "steel", bind=bind), frame(p, d), 0.018, 0.12, 18)
-    cyl(acc(g, "red", bind=bind), frame(p + d * 0.064, d), 0.0145, 0.012, 16)
-    for t in (-0.045, 0.0, 0.045):
-        torus(acc(g, "brass_hi", bind=bind), frame(p + d * t, d), 0.0188, 0.0030, 20, 6)
-    for t in (-0.03, 0.03):
-        ring = ring_pts(c + (J["wrR"] - J["elR"]).normalized() * t, *limb_axes(J["elR"], J["wrR"])[2:0:-1], 0.059, 0.055, 32)
-        tube(acc(g, "leather_dk", bind=bind), ring, 0.0045, 6, closed=True, flat=0.45, up_hint=d)
-
-    # Stun dart launcher on the far forearm, near the elbow
-    g = "Gear_Dart"
-    p, nn, d, c = arm_spot("R", 0.42, 1.25, gsurf["R"], 0.020)
-    M = frame(p, nn, d)
-    rbox(acc(g, "steel", bind=bind), M, 0.10, 0.040, 0.026, 0.007, 3)
-    cyl(acc(g, "brass_hi", bind=bind), frame(p + d * 0.062 + nn * 0.004, d), 0.0085, 0.032, 12)
+    for t in (0.50, 0.82):
+        cuff(g, "R", t, 0.026)
+    p, nn, d, c = arm_spot("R", 0.66, 0.35, gsurf["R"], 0.026)
+    s_ = d.cross(nn).normalized()
+    rbox(acc(g, "gunmetal", bind=bind), frame(p - nn * 0.012, nn, d), 0.110, 0.034, 0.024, 0.006, 2)
+    lathe(acc(g, "red", "steel", bind), frame(p + nn * 0.010, d), [(0.0, -0.062), (0.018, -0.062), *straight(0.024, -0.054, 0.036, 5), (0.029, 0.060), (0.031, 0.070), (0.026, 0.072), (0.020, 0.060), (0.0, 0.050)], 22)
+    for t in (-0.046, 0.030):
+        hoop(acc(g, "brass_hi", bind=bind), frame(p + nn * 0.010 + d * t, d), 0.022, 0.0285, 0.013, 24)
+    hoop(acc(g, "brass_hi", bind=bind), frame(p + nn * 0.010 + d * 0.070, d), 0.024, 0.0335, 0.009, 24)
+    sphere(acc(g, "hot", "hot", bind), Matrix.Translation(p + nn * 0.010 + d * 0.054), 0.017, 12, 8)
+    tube(acc(g, "steel", bind=bind), [p + nn * 0.026 - d * 0.050, p + nn * 0.050 - d * 0.066], 0.0048, 8)
+    sphere(acc(g, "wood", bind=bind), Matrix.Translation(p + nn * 0.052 - d * 0.068), 0.0095, 12, 8)
     for k in range(3):
-        q = p + d * (-0.030 + k * 0.024) + nn * 0.016 + (d.cross(nn)) * 0.0
-        tube(acc(g, "red", bind=bind), [q - d * 0.008, q + d * 0.010], 0.0045, 8)
-        lathe(acc(g, "brass_dk", bind=bind), frame(q + d * 0.010, d), [(0.0, 0.0), (0.0045, 0.0), (0.0, 0.012)], 8)
-    for t in (-0.035, 0.035):
-        ring = ring_pts(c + d * t, *limb_axes(J["elR"], J["wrR"])[2:0:-1], 0.064, 0.060, 32)
-        tube(acc(g, "leather_dk", bind=bind), ring, 0.0045, 6, closed=True, flat=0.45, up_hint=d)
+        q = p + s_ * 0.040 - nn * 0.012 + d * (-0.030 + k * 0.027)
+        lathe(acc(g, "red", "leather", bind), frame(q - nn * 0.018, nn), [(0.0, 0.0), (0.0095, 0.0), (0.0095, 0.026), (0.006, 0.034), (0.0, 0.035)], 12)
+        cyl(acc(g, "brass_hi", bind=bind), frame(q - nn * 0.014, nn), 0.0112, 0.010, 12)
 
-    # Rivet driver RD-1 on the near forearm (+ guard plate), RD-2 carbine
+    # Stun dart launcher (only old saves have one): a small revolver of darts by the far elbow
+    g = "Gear_Dart"
+    cuff(g, "R", 0.38, 0.030)
+    p, nn, d, c = arm_spot("R", 0.40, 1.25, gsurf["R"], 0.026)
+    loft(acc(g, "gunmetal", bind=bind), [(p - d * 0.058, 0.012, 0.010), (p - d * 0.050, 0.020, 0.017), (p + d * 0.018, 0.022, 0.019), (p + d * 0.050, 0.014, 0.013), (p + d * 0.056, 0.010, 0.010)], d.cross(nn), nn, 18)
+    Mr = frame(p - d * 0.010 + nn * 0.010, d)
+    lathe(acc(g, "steel", bind=bind), Mr, [(0.0, -0.024), (0.022, -0.024), (0.026, -0.018), (0.026, 0.018), (0.022, 0.024), (0.0, 0.024)], 24, rfun=lambda a, z: 1.0 - 0.10 * (math.cos(a * 6) > 0.6))
+    for k in range(6):
+        a_ = k / 6 * math.tau + 0.5
+        lathe(acc(g, "red", "leather", bind), Mr @ Matrix.Translation(V(math.cos(a_) * 0.0165, math.sin(a_) * 0.0165, 0.022)), [(0.0, 0.0), (0.0050, 0.0), (0.0050, 0.008), (0.0, 0.018)], 8)
+    cyl(acc(g, "brass_hi", bind=bind), frame(p + d * 0.072, d), 0.0095, 0.040, 14)
+    hoop(acc(g, "brass_hi", bind=bind), frame(p + d * 0.090, d), 0.008, 0.0135, 0.010, 16)
+
+    # The catch net on the near forearm: a basket of line with weights round its mouth. CN-2 is wider and has two rings.
     bindL = ("rigid", "ForeL")
-    for g, big in (("Gear_Rivet1", False), ("Gear_Rivet2", True)):
-        p, nn, d, c = arm_spot("L", 0.62, 1.35, gsurf["L"], 0.028 if big else 0.024)
-        M = frame(p, nn, d)
-        S = acc(g, "gunmetal" if big else "steel", bind=bindL)
-        rbox(S, M, 0.18 if big else 0.16, 0.056 if big else 0.048, 0.040 if big else 0.034, 0.008, 3)
-        bar_len = 0.10 if big else 0.09
-        for off in ((-0.010, 0.010), (0.012, 0.010)) if big else ((0.0, 0.010),):
-            q = p + d * 0.08 + (d.cross(nn)) * off[0] + nn * off[1]
-            cyl(acc(g, "brass_hi", bind=bindL), frame(q + d * bar_len * 0.5, d), 0.010 if big else 0.012, bar_len, 14)
-            torus(acc(g, "brass_dk", bind=bindL), frame(q + d * bar_len, d), 0.012 if big else 0.0135, 0.003, 16, 6)
-        hop = acc(g, "brass", bind=bindL)
-        rbox(hop, frame(p + nn * 0.026 - d * 0.02, nn, d), 0.06, 0.030, 0.016, 0.004, 2)
-        for k in range(3):
-            sphere(acc(g, "hot", "hot", bindL), Matrix.Translation(p + nn * 0.036 - d * (0.04 - k * 0.018)), 0.0062, 10, 6)
-        sphere(acc(g, "lime", "lime", bindL), Matrix.Translation(p + nn * 0.024 + d * 0.06 + d.cross(nn) * 0.022), 0.0058, 10, 6)
-        for t in (-0.05, 0.05):
-            ring = ring_pts(c + d * t, *limb_axes(J["elL"], J["wrL"])[2:0:-1], 0.066, 0.062, 32)
-            tube(acc(g, "leather_dk", bind=bindL), ring, 0.0050, 6, closed=True, flat=0.45, up_hint=d)
+    for g, big in (("Gear_Net1", False), ("Gear_Net2", True)):
+        k_ = 1.20 if big else 1.0
+        for t in (0.42, 0.72):
+            cuff(g, "L", t, 0.026)
+        p, nn, d, c = arm_spot("L", 0.58, 1.40, gsurf["L"], 0.034 * k_)
+        M = frame(p, d, nn)
+        rbox(acc(g, "leather_dk", bind=bindL), frame(p - nn * 0.030 * k_, nn, d), 0.110, 0.040, 0.014, 0.005, 1)
+        lathe(acc(g, "wood", bind=bindL), M, [(0.0, -0.066), (0.022 * k_, -0.066), (0.028 * k_, -0.056), (0.030 * k_, 0.0), (0.034 * k_, 0.040), (0.028 * k_, 0.040), (0.0, 0.030)], 24)
+        for z, r in ((-0.050, 0.0285), (-0.008, 0.0300), (0.036, 0.0338)):
+            hoop(acc(g, "brass_hi", bind=bindL), M @ Matrix.Translation(V(0, 0, z)), r * k_ - 0.002, r * k_ + 0.0045, 0.011, 26)
+        # The bundled net bulging out of the mouth.
+        NB = acc(g, "rope", "cloth", bindL)
+        R = 0.034 * k_
+        cz = 0.052
+        sphere(acc(g, "leather_dk", bind=bindL), M @ Matrix.Translation(V(0, 0, cz)) @ Matrix.Diagonal((R * 0.92, R * 0.92, R * 0.86, 1)), 1.0, 16, 10)
+        turns = 5 if big else 4
+        for s2 in (1, -1):
+            for q in range(turns):
+                a_ = q / turns * math.tau
+                pts = []
+                for i in range(9):
+                    th = 0.25 + i / 8 * 1.75
+                    ph = a_ + s2 * i / 8 * 1.9
+                    pts.append(M @ V(math.sin(th) * math.cos(ph) * R, math.sin(th) * math.sin(ph) * R, cz + math.cos(th) * R * 0.94))
+                tube(NB, pts, 0.0036, 5)
+        nw = 7 if big else 5
+        for q in range(nw):
+            a_ = q / nw * math.tau + 0.3
+            w0 = M @ V(math.cos(a_) * R * 0.98, math.sin(a_) * R * 0.98, 0.046)
+            w1 = M @ V(math.cos(a_) * (R + 0.009), math.sin(a_) * (R + 0.009), 0.064)
+            tube(NB, [w0, w1], 0.0030, 5)
+            sphere(acc(g, "gunmetal", bind=bindL), Matrix.Translation(w1), 0.0095, 10, 7)
         if big:
-            Md = frame(p + nn * 0.042 - d * 0.010, d.cross(nn), d)
-            lathe(acc(g, "brass_hi", bind=bindL), Md, [(0.0, -0.016), (0.040, -0.016), (0.044, -0.010), (0.044, 0.010), (0.040, 0.016), (0.0, 0.016)], 32,
-                  rfun=lambda a, z: 1.0 + 0.04 * (math.cos(a * 12) > 0.5))
-            for k in range(4):
-                torus(acc(g, "brass_dk", bind=bindL), frame(p + d * (0.10 + k * 0.016) + nn * 0.010, d), 0.020, 0.0035, 18, 6)
-    # Guard plate (folds out on the GuardL bone when Kestrel braces)
-    g = "Gear_RivetGuard"
-    p, nn, d, c = arm_spot("L", 0.52, 1.55, gsurf["L"], 0.050)
-    side = d.cross(nn)
-    GW, GL = 0.046, 0.062
-    gp = []
-    for j in range(9):
-        for i in range(7):
-            u = (i / 6) * 2 - 1
-            v = (j / 8) * 2 - 1
-            gp.append(p + side * (u * GW) + d * (v * GL) + nn * (-0.012 * u * u))
-    GB = acc(g, "gunmetal", bind=("rigid", "GuardL"))
-    rows = [[GB.verts.new(gp[j * 7 + i]) for i in range(7)] for j in range(9)]
-    fs = []
-    for j in range(8):
-        for i in range(6):
-            fs.append(GB.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i])))
-    bmesh.ops.recalc_face_normals(GB, faces=fs)
-    solidify(GB, fs, 0.006)
-    edge = [rows[0][i].co for i in range(7)] + [rows[j][6].co for j in range(1, 9)] + [rows[8][i].co for i in range(5, -1, -1)] + [rows[j][0].co for j in range(7, 0, -1)]
-    tube(acc(g, "brass_hi", bind=("rigid", "GuardL")), resample(edge, 0.006, closed=True), 0.0036, 6, closed=True)
-    for u, v in ((-0.8, -0.85), (0.8, -0.85), (-0.8, 0.85), (0.8, 0.85), (0, 0)):
-        dome_rivet(acc(g, "brass_hi", bind=("rigid", "GuardL")), p + side * (u * GW) + d * (v * GL) + nn * (0.004 - 0.012 * u * u), nn, 0.0048)
-    tube(acc(g, "brass_dk", bind=("rigid", "GuardL")), [p - d * GL + side * GW * 0.8 - nn * 0.012, p - d * GL - side * GW * 0.8 - nn * 0.012], 0.0060, 10)
+            # The second spring ring, and the spare coil behind.
+            torus(acc(g, "copper", bind=bindL), M @ Matrix.Translation(V(0, 0, 0.012)), 0.0415, 0.0040, 26, 6)
+            for q in range(4):
+                a_ = q / 4 * math.tau
+                tube(acc(g, "copper", bind=bindL), [M @ V(math.cos(a_) * 0.036, math.sin(a_) * 0.036, -0.030), M @ V(math.cos(a_) * 0.0415, math.sin(a_) * 0.0415, 0.012)], 0.0036, 6)
+        # The spring lever that throws it.
+        tube(acc(g, "steel", bind=bindL), [M @ V(0.026 * k_, 0, -0.062), M @ V(0.048 * k_, 0, -0.050), M @ V(0.052 * k_, 0, -0.022)], 0.0046, 8)
 
-    # ---------------- thrusters and dash head ----------------
+    # Guard plate: a little round-cornered shield (folds out on the GuardL bone when Kestrel braces)
+    g = "Gear_Guard"
+    GB_ = ("rigid", "GuardL")
+    p, nn, d, c = arm_spot("L", 0.50, 1.55, gsurf["L"], 0.086)
+    side = d.cross(nn)
+    GW, GL = 0.056, 0.076
+    nx, ny = 12, 14
+    grid = []
+    for j in range(ny + 1):
+        row = []
+        for i in range(nx + 1):
+            u, v = (i / nx) * 2 - 1, (j / ny) * 2 - 1
+            r = (abs(u) ** 3.6 + abs(v) ** 3.6) ** (1 / 3.6)
+            q = 1.0 / max(1.0, r)
+            u, v = u * q, v * q
+            boss = 0.010 * math.exp(-((u / 0.34) ** 2 + (v / 0.34) ** 2) * 2.2) + 0.0035 * bump(abs(u), 0.62, 0.10)
+            row.append(p + side * (u * GW) + d * (v * GL) + nn * (0.006 - 0.022 * u * u - 0.008 * v * v + boss))
+        grid.append(row)
+    GB = acc(g, "tank_steel", bind=GB_)
+    rows = [[GB.verts.new(q) for q in row] for row in grid]
+    fs = [GB.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i])) for j in range(ny) for i in range(nx)]
+    bmesh.ops.recalc_face_normals(GB, faces=fs)
+    if sum((f.normal.dot(nn) for f in fs), 0.0) < 0:
+        bmesh.ops.reverse_faces(GB, faces=fs)
+    solidify(GB, fs, 0.007)
+    edge = grid[0] + [grid[j][nx] for j in range(1, ny + 1)] + [grid[ny][i] for i in range(nx - 1, -1, -1)] + [grid[j][0] for j in range(ny - 1, 0, -1)]
+    tube(acc(g, "brass_hi", "brass", GB_), resample(edge, 0.009, closed=True), 0.0062, 8, closed=True)
+    for u, v in ((-0.72, -0.74), (0.72, -0.74), (-0.72, 0.74), (0.72, 0.74)):
+        stud(acc(g, "brass_hi", bind=GB_), p + side * (u * GW) + d * (v * GL) + nn * (0.004 - 0.022 * u * u - 0.008 * v * v), nn, 0.0062)
+    tube(acc(g, "brass_dk", bind=GB_), [p - d * GL * 0.98 + side * GW * 0.7 - nn * 0.012, p - d * GL * 0.98 - side * GW * 0.7 - nn * 0.012], 0.0075, 10)
+
+    # ---------------- hip jets: TH-1 has one nozzle a side, TH-2 two, and TH-3 adds a fan behind ----------------
     for g, big in (("Gear_Thruster1", False), ("Gear_Thruster2", True)):
         for sx in (-1, 1):
-            r = 0.050 if big else 0.041
-            Ln = 0.19 if big else 0.15
-            base = V(sx * (0.172 if big else 0.165), 0.168 if big else 0.160, 0.735)
+            Ln = 0.17 if big else 0.15
+            r = 0.050 if big else 0.044
+            base = V(sx * 0.176, 0.176, 0.735)
             axd = V(sx * 0.10, 0.42, -0.90).normalized()
             M = frame(base, axd, V(sx, 0, 0))
-            mat = "gunmetal" if big else "steel"
-            lathe(acc(g, mat, bind=H), M, [(0.0, -Ln * 0.45), (r * 0.7, -Ln * 0.5), (r, -Ln * 0.38), (r, Ln * 0.30), (r * 0.80, Ln * 0.40), (0.0, Ln * 0.40)], 28)
-            lathe(acc(g, "brass_hi" if big else "brass", bind=H), M, [(r * 0.70, Ln * 0.36), (r * 1.06, Ln * 0.62), (r * 0.98, Ln * 0.64), (r * 0.62, Ln * 0.42)], 28, closed_profile=True)
-            cyl(acc(g, "lime", "lime", H), M @ Matrix.Translation(V(0, 0, Ln * 0.45)), r * 0.62, 0.004, 24)
-            for z in (-0.20, 0.0, 0.20):
-                torus(acc(g, "brass_dk", bind=H), M @ Matrix.Translation(V(0, 0, Ln * z)), r * 1.01, 0.0034, 28, 6)
+            # The motor: a cream shell with a slatted intake on top.
+            lathe(acc(g, "white" if big else "copper", "plate", H), M, [(0.0, -Ln * 0.44), (r * 0.62, -Ln * 0.44), (r * 0.92, -Ln * 0.34), *straight(r, -Ln * 0.20, Ln * 0.18, 5), (r * 0.88, Ln * 0.30), (0.0, Ln * 0.30)], 28)
+            lathe(acc(g, "gunmetal", bind=H), M, [(0.0, -Ln * 0.50), (r * 0.50, -Ln * 0.50), (r * 0.72, -Ln * 0.44), (r * 0.72, -Ln * 0.38), (0.0, -Ln * 0.38)], 24)
+            for k in range(-1, 2):
+                rbox(acc(g, "brass_dk", bind=H), M @ Matrix.Translation(V(0, k * r * 0.38, -Ln * 0.505)), r * (1.15 if k == 0 else 0.92), 0.006, 0.008, 0.002, 1)
+            for z in (-0.20, 0.16):
+                hoop(acc(g, "brass_hi", bind=H), M @ Matrix.Translation(V(0, 0, Ln * z)), r * 0.98, r + 0.0060, 0.015, 30)
             if big:
-                for k in range(8):
-                    a = k / 8 * math.tau
-                    rbox(acc(g, "gunmetal", bind=H), M @ Matrix.Translation(V(math.cos(a) * r, math.sin(a) * r, -Ln * 0.05)) @ Matrix.Rotation(a, 4, "Z"),
-                         0.012, 0.004, Ln * 0.5, 0.0015, 1)
-            rbox(acc(g, "leather_dk", bind=H), frame(base + V(-sx * 0.010, -0.030, 0.020), V(0, -0.5, 0.1).normalized(), V(0, 0, 1)), 0.030, 0.060, 0.010, 0.004)
+                hoop(acc(g, "red", "steel", H), M @ Matrix.Translation(V(0, 0, -Ln * 0.02)), r * 0.98, r + 0.0030, 0.020, 30)
+            # Nozzles.
+            for off in ((-0.027, 0.027) if big else (0.0,)):
+                nr_ = 0.027 if big else 0.036
+                Mn = M @ Matrix.Translation(V(0, off, Ln * 0.28)) @ Matrix.Rotation(-off * 5.5, 4, "X")
+                lathe(acc(g, "gunmetal", bind=H), Mn, [(nr_ * 0.60, -0.006), (nr_ * 0.66, 0.012), (nr_ * 0.58, 0.020)], 20, cap0=False, cap1=False)
+                lathe(acc(g, "brass", bind=H), Mn, [(nr_ * 0.58, 0.012), (nr_ * 0.74, 0.024), (nr_ * 1.06, 0.056), (nr_ * 1.12, 0.062), (nr_ * 1.02, 0.064), (nr_ * 0.66, 0.030), (nr_ * 0.50, 0.018)], 24, closed_profile=True)
+                cyl(acc(g, "lime", "lime", H), Mn @ Matrix.Translation(V(0, 0, 0.030)), nr_ * 0.62, 0.004, 20)
+            # Swivel bracket to the belt, and the feed hose.
+            q = V(sx * 0.128, 0.128, 0.750)
+            loft(acc(g, "gunmetal", bind=H), [(q, 0.024, 0.016), (q.lerp(base, 0.55), 0.020, 0.014)], V(0, 0, 1), V(sx, -1, 0).normalized(), 14)
+            cyl(acc(g, "brass_hi", bind=H), frame(base + V(sx * (r + 0.004), -0.004, 0.012), V(sx, 0, 0)), 0.014, 0.016, 6)
+            hose = [M @ V(-sx * 0 + 0.0, -r * 0.7, -Ln * 0.42), V(sx * 0.150, 0.200, 0.850), V(sx * 0.105, 0.205, 0.840), V(sx * 0.080, 0.170, 0.780)]
+            tube(acc(g, "rubber", bind=H), resample(catmull(hose, 6), 0.009), 0.0070, 8)
     g = "Gear_Dash"
-    M = frame(V(0.0, 0.205, 0.700), V(0, 0.38, -0.92).normalized(), V(1, 0, 0))
-    lathe(acc(g, "steel", bind=H), M, [(0.0, -0.06), (0.030, -0.06), (0.036, -0.04), (0.036, 0.03), (0.0, 0.03)], 24)
-    lathe(acc(g, "brass_hi", bind=H), M, [(0.026, 0.028), (0.046, 0.070), (0.042, 0.072), (0.020, 0.032)], 24, closed_profile=True)
-    cyl(acc(g, "lime", "lime", H), M @ Matrix.Translation(V(0, 0, 0.040)), 0.024, 0.004, 20)
-    for k in range(3):
-        a = k / 3 * math.tau + 0.5
-        rbox(acc(g, "brass", bind=H), M @ Matrix.Translation(V(math.cos(a) * 0.040, math.sin(a) * 0.040, -0.02)) @ Matrix.Rotation(a, 4, "Z"), 0.024, 0.004, 0.060, 0.0015, 1)
+    M = frame(V(0.0, 0.226, 0.676), V(0, 0.86, -0.50).normalized(), V(1, 0, 0))
+    lathe(acc(g, "gunmetal", bind=H), M, [(0.052, -0.030), (0.066, -0.026), (0.072, -0.006), (0.070, 0.024), (0.062, 0.032), (0.056, 0.026), (0.056, -0.020)], 36, closed_profile=True)
+    hoop(acc(g, "brass_hi", bind=H), M @ Matrix.Translation(V(0, 0, 0.028)), 0.056, 0.0705, 0.012, 36)
+    lathe(acc(g, "brass", bind=H), M, [(0.0, -0.024), (0.018, -0.024), (0.022, -0.010), (0.021, 0.012), (0.012, 0.030), (0.0, 0.036)], 20)
+    cyl(acc(g, "lime", "lime", H), M @ Matrix.Translation(V(0, 0, -0.022)), 0.055, 0.004, 28)
+    for k in range(6):
+        a_ = k / 6 * math.tau
+        Mb = M @ Matrix.Rotation(a_, 4, "Z") @ Matrix.Translation(V(0.038, 0, 0.004)) @ Matrix.Rotation(0.62, 4, "X")
+        rbox(acc(g, "copper", bind=H), Mb, 0.036, 0.026, 0.0045, 0.002, 1)
+    loft(acc(g, "gunmetal", bind=H), [(V(0, 0.140, 0.738), 0.030, 0.016), (V(0, 0.186, 0.715), 0.026, 0.014)], V(1, 0, 0), V(0, 0.4, 0.9).normalized(), 14)
 
-    # ---------------- pressure suits ----------------
-    def limb_ring(bm, n, a_key, b_key, t, r, minor, prof_r=None):
-        a, b = J[a_key + n], J[b_key + n]
-        d, u, w = limb_axes(a, b)
-        c = a + (b - a) * t
-        tube(bm, ring_pts(c, w, u, r, r * 0.97, 30), minor, 6, closed=True, up_hint=d)
+    # ---------------- pressure suits: brass plate, then forged ore plate with thigh guards and a gorget ----------------
+    def limb_band(g, mat, rim, n, ak, bk, t, w, r, bone, rivets=8):
+        a, b = J[ak + n], J[bk + n]
+        d, u, wd = limb_axes(a, b)
+        M = frame(a + (b - a) * t, d, wd)
+        hoop(acc(g, mat, "plate", ("rigid", bone + n)), M, r - 0.012, r + 0.006, w, 28)
+        for z in (-w / 2, w / 2):
+            torus(acc(g, rim, "brass", ("rigid", bone + n)), M @ Matrix.Translation(V(0, 0, z)), r + 0.002, 0.0062, 28, 6)
+        for k in range(rivets):
+            a_ = (k + 0.5) / rivets * math.tau
+            o_ = (M.to_3x3() @ V(math.cos(a_), math.sin(a_), 0)).normalized()
+            stud(acc(g, rim, bind=("rigid", bone + n)), M.to_translation() + o_ * (r + 0.006), o_, 0.0058)
 
     for g, mat, rim in (("Gear_PSuit1", "brass", "brass_hi"), ("Gear_PSuit2", "ore", "brass_hi")):
         big = g == "Gear_PSuit2"
-        k = 1.12 if big else 1.0
+        k = 1.10 if big else 1.0
         for n, s in SIDES:
-            for (ak, bk, t, r, bone) in (("sh", "el", 0.45, 0.088, "Arm"), ("el", "wr", 0.14, 0.085, "Fore"),
-                                         ("hip", "kn", 0.45, 0.109, "Leg"), ("kn", "an", 0.37, 0.112, "Shin")):
-                B = acc(g, mat, bind=("rigid", bone + n))
-                limb_ring(B, n, ak, bk, t, r * (1.02 if big else 1.0), 0.0085 * k)
-                limb_ring(acc(g, rim, bind=("rigid", bone + n)), n, ak, bk, t - 0.06, r * 0.99, 0.0040 * k)
-                limb_ring(acc(g, rim, bind=("rigid", bone + n)), n, ak, bk, t + 0.06, r * 0.99, 0.0040 * k)
-            # Pauldron: two overlapping domed lames over the shoulder
+            for (ak, bk, t, w, r, bone) in (("sh", "el", 0.58, 0.040, 0.092, "Arm"), ("el", "wr", 0.13, 0.036, 0.090, "Fore"),
+                                            ("hip", "kn", 0.60, 0.044, 0.113, "Leg"), ("kn", "an", 0.40, 0.046, 0.118, "Shin")):
+                limb_band(g, mat, rim, n, ak, bk, t, w * k, r * (1.03 if big else 1.0), bone)
+            # Pauldron: three overlapping lames down the shoulder, each with a rolled edge
             sh = J["sh" + n]
             out = V(s * 0.62, 0.0, 0.78).normalized()
-            for lame, (rad, drop) in enumerate(((0.119 * k, 0.0), (0.112 * k, 0.046))):
-                Pb = acc(g, mat, bind=("rigid", "Arm" + n))
-                M = frame(sh + V(s * 0.012, 0.0, 0.006 - drop), out, V(0, -1, 0))
-                cap = []
-                nr, ns = 6, 28
-                for i in range(nr + 1):
-                    th = (0.12 + i / nr * 1.05) if lame == 0 else (0.75 + i / nr * 0.55)
-                    cap.append([M @ V(math.sin(th) * math.cos(a) * rad, math.sin(th) * math.sin(a) * rad * 1.05, math.cos(th) * rad * 0.85)
-                                for a in (j / ns * math.tau for j in range(ns))])
-                rows = skin_rings(Pb, cap, lame == 0 and M @ V(0, 0, rad * 0.85) or False, False)
+            B_ = ("rigid", "Arm" + n)
+            for lame in range(3):
+                rad = (0.124 - lame * 0.005) * k
+                M = frame(sh + V(s * 0.012, 0.0, 0.010) - out * lame * 0.026, out, V(0, -1, 0))
+                nr, ns = (6 if lame == 0 else 3), 30
+                th0, th1 = (0.10, 0.98) if lame == 0 else (0.80, 1.20)
+                cap = [[M @ V(math.sin(th) * math.cos(a_) * rad, math.sin(th) * math.sin(a_) * rad * 1.04, math.cos(th) * rad * 0.86)
+                        for a_ in (j / ns * math.tau for j in range(ns))] for th in (lerp(th0, th1, i / nr) for i in range(nr + 1))]
+                Pb = acc(g, mat, "plate", B_)
+                rows = skin_rings(Pb, cap, M @ V(0, 0, rad * 0.86) if lame == 0 else False, False)
                 fs = list({f for row in rows for v in row for f in v.link_faces})
                 bmesh.ops.recalc_face_normals(Pb, faces=fs)
-                solidify(Pb, fs, 0.006)
-                tube(acc(g, rim, bind=("rigid", "Arm" + n)), cap[-1], 0.0042 * k, 6, closed=True)
-                for j in range(0, ns, 7):
-                    dome_rivet(acc(g, rim, bind=("rigid", "Arm" + n)), cap[-2][j] + (cap[-2][j] - sh).normalized() * 0.003, (cap[-2][j] - sh).normalized(), 0.0045)
-        # Chest plate over the stomach
-        c = V(0.0, -0.10, 0.880)
-        P = acc(g, mat, bind=("at", (0.0, -0.14, 0.88)))
-        grid = patch(P, surf, c, V(1, 0, 0), V(0, 0, 1), 0.110 * k, 0.075 * k, 0.010, 0.018, 0.008, 16, 12, toward=V(0, 1, 0), power=3.4)
-        edge = [grid[0][i] for i in range(17)] + [grid[j][16] for j in range(1, 13)] + [grid[12][i] for i in range(15, -1, -1)] + [grid[j][0] for j in range(11, 0, -1)]
-        tube(acc(g, rim, bind=("at", (0.0, -0.14, 0.88))), resample(edge, 0.005, closed=True), 0.0045 * k, 6, closed=True)
-        for i, j in ((2, 2), (14, 2), (2, 10), (14, 10), (8, 6)):
-            dome_rivet(acc(g, rim, bind=("at", (0.0, -0.14, 0.88))), grid[j][i], V(0, -1, 0), 0.0055)
+                if sum((f.normal.dot(f.calc_center_median() - sh) for f in fs), 0.0) < 0:
+                    bmesh.ops.reverse_faces(Pb, faces=fs)
+                solidify(Pb, fs, 0.008)
+                tube(acc(g, rim, "brass", B_), cap[-1][::2], 0.0058 * k, 7, closed=True)
+                for j in range(2, ns, 5):
+                    q = cap[-2][j]
+                    o_ = (q - sh).normalized()
+                    stud(acc(g, rim, bind=B_), q + o_ * 0.002, o_, 0.0060)
+            lathe(acc(g, rim, "brass", B_), frame(sh + V(s * 0.012, 0, 0.010) + out * 0.124 * k * 0.86, out), [(0.0, -0.004), (0.024, -0.004), (0.026, 0.002), (0.016, 0.010), (0.0, 0.013)], 20)
+        # Breastplate over the stomach: smooth, keeled, in three lames
+        W = ("at", (0.0, -0.14, 0.88))
+
+        def plate(u, v, lift=0.0, hw=0.128, z0=0.880, hh=0.078):
+            z = z0 + v * hh
+            rx, ry, cy = torso_radius(z)
+            a_ = -math.pi / 2 + u * hw / rx
+            off = 0.026 + 0.012 * bump(u, 0, 0.16) + lift
+            return V(math.cos(a_) * (rx + off), math.sin(a_) * (ry + off) + cy, z)
+
+        for lame in range(3):
+            v0, v1 = 1.0 - lame * 0.64, 1.0 - lame * 0.64 - 0.76
+            nx, ny = 18, 6
+            hw = (0.138, 0.130, 0.116)[lame] * k
+            grid = []
+            for j in range(ny + 1):
+                v = lerp(v0, v1, j / ny)
+                row = []
+                for i in range(nx + 1):
+                    u = (i / nx) * 2 - 1
+                    row.append(plate(u, v - 0.10 * (1 - abs(u) ** 2.4) * (j / ny), 0.004 * j / ny + (0.004 if lame == 0 else 0.0), hw))
+                grid.append(row)
+            P = acc(g, mat, "plate", W)
+            rows = [[P.verts.new(q) for q in row] for row in grid]
+            fs = [P.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i])) for j in range(ny) for i in range(nx)]
+            for f in fs:
+                f.normal_update()
+            if sum(f.normal.y for f in fs) > 0:
+                bmesh.ops.reverse_faces(P, faces=fs)
+            solidify(P, fs, 0.010)
+            tube(acc(g, rim, "brass", W), resample(grid[-1], 0.012), 0.0055 * k, 7)
+            if lame == 0:
+                tube(acc(g, rim, "brass", W), resample(grid[0], 0.012), 0.0055 * k, 7)
+            for i in (1, nx - 1):
+                q = grid[ny // 2][i]
+                stud(acc(g, rim, bind=W), q + V(0, -0.002, 0), V(q.x, q.y, 0).normalized(), 0.0066)
+        dial(g, frame(plate(0.0, 0.42) + V(0, -0.010, 0), V(0, -1, 0), V(1, 0, 0)), 0.027 * k, W, 2.2 if big else 0.8)
         if big:
             # Forged collar round the corselet's neck
-            CB = acc(g, "gunmetal", bind=C)
-            lathe(CB, frame(V(0, 0.004, 1.150), V(0, 0, 1)), [(0.180, 0.0), (0.214, 0.010), (0.218, 0.030), (0.196, 0.046), (0.170, 0.040)], 64, closed_profile=True,
-                  rfun=lambda a, z: 1.0 - 0.06 * math.sin(a) ** 2)
+            CB = acc(g, "ore", "plate", C)
+            lathe(CB, frame(V(0, 0.004, 1.146), V(0, 0, 1)), [(0.182, 0.0), (0.216, 0.008), (0.224, 0.024), (0.216, 0.044), (0.186, 0.052), (0.172, 0.040)], 56, closed_profile=True,
+                  rfun=lambda a_, z: 1.0 - 0.06 * math.sin(a_) ** 2)
+            for z, r in ((1.156, 0.218), (1.190, 0.212)):
+                torus(acc(g, rim, "brass", C), frame(V(0, 0.004, z), V(0, 0, 1)), r, 0.0055, 56, 7, scale=(1.0, 0.94))
             for kk in range(12):
-                a = kk / 12 * math.tau
-                hexnut(acc(g, "brass_hi", bind=C), V(math.cos(a) * 0.212, math.sin(a) * 0.200 + 0.004, 1.176), V(math.cos(a), math.sin(a), 0.6).normalized(), 0.008, 0.006)
+                a_ = kk / 12 * math.tau
+                hexnut(acc(g, "brass_hi", bind=C), V(math.cos(a_) * 0.222, math.sin(a_) * 0.209 + 0.004, 1.172), V(math.cos(a_), math.sin(a_), 0.1).normalized(), 0.0105, 0.007)
+            # Thigh guards hung from the belt
+            for n, s in SIDES:
+                hp, kn_ = J["hip" + n], J["kn" + n]
+                d, u, wd = limb_axes(hp, kn_)
+                o_ = wd if wd.x * s > 0 else -wd
+                for lame in range(2):
+                    grid = []
+                    for j in range(5):
+                        t = 0.10 + lame * 0.16 + j / 4 * 0.24
+                        c = hp + (kn_ - hp) * t
+                        rr = 0.124 + 0.004 * j - lame * 0.004
+                        grid.append([c + (u * math.cos(a_) + o_ * math.sin(a_)) * rr for a_ in np.linspace(-0.35, 1.45, 13)])
+                    P = acc(g, mat, "plate", ("rigid", "Leg" + n))
+                    rows = [[P.verts.new(q) for q in row] for row in grid]
+                    fs = [P.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i])) for j in range(4) for i in range(12)]
+                    ctr = hp.lerp(kn_, 0.3)
+                    for f in fs:
+                        f.normal_update()
+                    if sum(f.normal.dot(f.calc_center_median() - ctr) for f in fs) < 0:
+                        bmesh.ops.reverse_faces(P, faces=fs)
+                    solidify(P, fs, 0.009)
+                    tube(acc(g, rim, "brass", ("rigid", "Leg" + n)), [grid[j][0] for j in range(4)] + grid[4] + [grid[j][12] for j in range(3, -1, -1)], 0.0055, 7)
 
     # ---------------- resonator: crystal hoop on the pack + bracer on the near arm ----------------
     g = "Gear_Resonator"
-    Mh = frame(V(0.0, 0.420, 1.300), V(0, 1, 0), V(1, 0, 0))
-    torus(acc(g, "brass_hi", bind=C), Mh, 0.135, 0.0145, 64, 10)
-    torus(acc(g, "brass_dk", bind=C), Mh, 0.118, 0.0055, 64, 6)
+    Mh = frame(V(0.0, 0.430, 1.300), V(0, 1, 0), V(1, 0, 0))
+    lathe(acc(g, "brass_hi", "brass", C), Mh, [(0.122, -0.012), (0.138, -0.018), (0.152, -0.010), (0.156, 0.0), (0.152, 0.010), (0.138, 0.018), (0.122, 0.012), (0.126, 0.0)], 56, closed_profile=True,
+          rfun=lambda a_, z: 1.0 + 0.012 * math.cos(a_ * 16))
+    torus(acc(g, "brass_dk", bind=C), Mh, 0.112, 0.0050, 48, 6)
     CR = acc(g, "choir", "choir", C)
     for k in range(8):
-        a = k / 8 * math.tau
-        base = Mh @ V(math.cos(a) * 0.118, math.sin(a) * 0.118, 0)
-        tipp = Mh @ V(math.cos(a) * 0.070, math.sin(a) * 0.070, 0)
-        lathe(CR, frame(base, tipp - base), [(0.0, 0.0), (0.012, 0.010), (0.009, 0.034), (0.0, 0.046)], 6)
-        sphere(acc(g, "brass_hi", bind=C), Matrix.Translation(Mh @ V(math.cos(a) * 0.135, math.sin(a) * 0.135, 0.0)), 0.0105, 10, 6)
-    lathe(CR, Mh @ frame(V(0, 0, 0), V(0, 1, 0)), [(0.0, -0.050), (0.026, 0.0), (0.0, 0.050)], 6)
+        a_ = k / 8 * math.tau
+        base = Mh @ V(math.cos(a_) * 0.122, math.sin(a_) * 0.122, 0)
+        tipp = Mh @ V(math.cos(a_) * 0.060, math.sin(a_) * 0.060, 0)
+        big = k % 2 == 0
+        lathe(CR, frame(base, tipp - base), [(0.0, 0.0), (0.015 if big else 0.010, 0.012), (0.012 if big else 0.008, 0.036 if big else 0.024), (0.0, 0.058 if big else 0.038)], 6)
+        # A petal of forged brass holds each crystal.
+        lathe(acc(g, "brass_dk", bind=C), frame(base, tipp - base), [(0.0, -0.006), (0.017 if big else 0.012, -0.004), (0.018 if big else 0.013, 0.010), (0.012 if big else 0.008, 0.012)], 8, cap1=False)
+        if big:
+            fl = Mh @ V(math.cos(a_) * 0.152, math.sin(a_) * 0.152, 0)
+            lathe(acc(g, "brass_hi", bind=C), frame(fl, fl - Mh.to_translation()), [(0.0, 0.0), (0.012, 0.002), (0.009, 0.014), (0.0, 0.028)], 10)
+    lathe(CR, Mh @ frame(V(0, 0, 0), V(0, 1, 0)), [(0.0, -0.058), (0.030, 0.0), (0.0, 0.058)], 6)
     for k in range(4):
-        a = k / 4 * math.tau + math.pi / 4
-        tube(acc(g, "brass_dk", bind=C), [Mh @ V(math.cos(a) * 0.020, math.sin(a) * 0.020, 0), Mh @ V(math.cos(a) * 0.118, math.sin(a) * 0.118, 0)], 0.0028, 6)
-    tube(acc(g, "brass_dk", bind=C), resample(catmull([V(0, 0.300, 1.160), V(0, 0.345, 1.150), V(0, 0.400, 1.165)], 6), 0.006), 0.010, 10)
-    rbox(acc(g, "brass_dk", bind=C), frame(V(0, 0.290, 1.150), V(0, 1, 0), V(1, 0, 0)), 0.060, 0.030, 0.012, 0.004)
-    bindL = ("rigid", "ForeL")
-    for t in (0.10, 0.16, 0.22):
-        a, b = J["elL"], J["wrL"]
-        d, u, w = limb_axes(a, b)
-        tube(acc(g, "brass_hi", bind=bindL), ring_pts(a + (b - a) * t, w, u, 0.082, 0.079, 40), 0.0064, 8, closed=True, up_hint=d)
+        a_ = k / 4 * math.tau + math.pi / 4
+        mid = Mh @ V(math.cos(a_ + 0.22) * 0.070, math.sin(a_ + 0.22) * 0.070, 0.006)
+        tube(acc(g, "brass_dk", bind=C), resample(catmull([Mh @ V(math.cos(a_) * 0.022, math.sin(a_) * 0.022, 0), mid, Mh @ V(math.cos(a_) * 0.116, math.sin(a_) * 0.116, 0)], 4), 0.012), 0.0036, 6)
+    for x in (-0.030, 0.030):
+        tube(acc(g, "brass_dk", bind=C), resample(catmull([V(x, 0.196, 1.140), V(x * 1.2, 0.330, 1.120), V(x * 0.7, 0.418, 1.160)], 6), 0.010), 0.0095, 10)
+    rbox(acc(g, "brass_dk", bind=C), frame(V(0, 0.418, 1.156), V(0, 1, 0), V(1, 0, 0)), 0.064, 0.030, 0.022, 0.006, 2)
     a, b = J["elL"], J["wrL"]
     d, u, w = limb_axes(a, b)
+    Mbr = frame(a + (b - a) * 0.17, d, w)
+    lathe(acc(g, "brass_hi", "brass", bindL), Mbr, [(0.078, -0.024), (0.090, -0.026), (0.094, -0.020), (0.088, -0.012), (0.088, 0.012), (0.094, 0.020), (0.090, 0.026), (0.078, 0.024)], 40, closed_profile=True)
     out = -w if w.x > 0 else w
-    q = a + (b - a) * 0.16 + out * 0.088
-    lathe(acc(g, "choir", "choir", bindL), frame(q, out), [(0.0, 0.0), (0.012, 0.004), (0.010, 0.016), (0.0, 0.026)], 6)
+    q = Mbr.to_translation() + out * 0.088
+    lathe(acc(g, "brass_dk", bind=bindL), frame(q, out), [(0.0, -0.002), (0.020, -0.002), (0.021, 0.006), (0.015, 0.009)], 16, cap1=False)
+    lathe(acc(g, "choir", "choir", bindL), frame(q, out), [(0.0, 0.0), (0.016, 0.006), (0.013, 0.020), (0.0, 0.034)], 6)
 
-    # ---------------- heat-shield cowl + shoulder mantle ----------------
+    # ---------------- heat cowl: a ribbed silver hood and a cape of scales ----------------
     g = "Gear_Cowl"
-    HC, R = hc, hr + 0.022
-    CH = acc(g, "chrome", bind=("rigid", "Head"))
+    HC, R = hc, hr + 0.020
+    CH = acc(g, "chrome", bind=HD)
     # A hood over the top and back of the helmet: open at the porthole and
     # cut away below the ears so it clears the corselet.
-    nr, nt = 14, 30
-    phi0 = 1.10
-    th0, th1 = -0.16 * math.pi, 1.16 * math.pi  # around the front axis; the bottom wedge stays open
-    grid = []
-    for i in range(nr + 1):
-        phi = phi0 + (i / nr) * (math.pi - 0.002 - phi0)
-        so, coz = math.sin(phi), math.cos(phi)
-        row = []
-        for k in range(nt + 1):
-            th = lerp(th0, th1, k / nt)
-            row.append(HC + V(so * math.cos(th) * R, -coz * R, so * math.sin(th) * R))
-        grid.append(row)
+    nr, nt = 14, 45
+    phi0 = 1.12
+    th0, th1 = -0.10 * math.pi, 1.10 * math.pi  # around the front axis; the bottom wedge stays open
+    ribs = 9
+
+    def hood(phi, t, lift=0.0):
+        th = lerp(th0, th1, t)
+        q = abs((t * ribs) % 1.0 - 0.5) * 2  # 1 on the seams, 0 between them
+        rr = R + lift + 0.008 * (1 - q ** 3) * math.sin(phi)
+        return HC + V(math.sin(phi) * math.cos(th) * rr, -math.cos(phi) * rr, math.sin(phi) * math.sin(th) * rr)
+    grid = [[hood(phi0 + (i / nr) * (math.pi - 0.05 - phi0), k / nt) for k in range(nt + 1)] for i in range(nr + 1)]
     rv = [[CH.verts.new(p) for p in row] for row in grid]
-    fs = []
-    for i in range(nr):
-        for k in range(nt):
-            try:
-                fs.append(CH.faces.new((rv[i][k], rv[i][k + 1], rv[i + 1][k + 1], rv[i + 1][k])))
-            except ValueError:
-                pass
-    bmesh.ops.recalc_face_normals(CH, faces=fs)
-    solidify(CH, fs, 0.010)
-    rim = grid[0] + [grid[i][-1] for i in range(1, nr + 1)]
-    rim = [p + (p - HC).normalized() * 0.004 for p in rim]
-    tube(acc(g, "brass_hi", bind=("rigid", "Head")), resample(rim, 0.006), 0.0062, 8)
-    tube(acc(g, "brass_hi", bind=("rigid", "Head")), resample([grid[i][0] + (grid[i][0] - HC).normalized() * 0.004 for i in range(nr + 1)], 0.006), 0.0062, 8)
-    for i in (nr // 3, 2 * nr // 3, nr):
-        for k in (0, nt):
-            dome_rivet(acc(g, "brass_hi", bind=("rigid", "Head")), grid[i][k] + (grid[i][k] - HC).normalized() * 0.009, (grid[i][k] - HC).normalized(), 0.0045)
-    crest = [HC + V(0, -0.10, R + 0.004), HC + V(0, 0.02, R + 0.028), HC + V(0, 0.15, R - 0.02), HC + V(0, 0.22, R - 0.11)]
-    tube(acc(g, "chrome", bind=("rigid", "Head")), resample(catmull(crest, 6), 0.006), lambda t: 0.010 * (1 - 0.4 * t), 8, flat=0.45)
-    # Mantle: two padded shoulder capes over the corselet
+    fs = [CH.faces.new((rv[i][k], rv[i][k + 1], rv[i + 1][k + 1], rv[i + 1][k])) for i in range(nr) for k in range(nt)]
+    for f in fs:
+        f.normal_update()
+    if sum(f.normal.dot(f.calc_center_median() - HC) for f in fs) < 0:
+        bmesh.ops.reverse_faces(CH, faces=fs)
+    solidify(CH, fs, 0.012)
+    tube(acc(g, "copper", bind=HD), resample([hood(phi0, k / 40, 0.004) for k in range(41)], 0.014), 0.0110, 10)
+    for t in (0.0, 1.0):
+        tube(acc(g, "copper", bind=HD), resample([hood(phi0 + (i / nr) * (math.pi - 0.05 - phi0), t, 0.003) for i in range(nr + 1)], 0.014), 0.0080, 8)
+    back = HC + V(0, R + 0.004, 0)
+    lathe(acc(g, "copper", bind=HD), frame(back, V(0, 1, 0)), [(0.0, -0.006), (0.034, -0.006), (0.036, 0.004), (0.022, 0.012), (0.0, 0.015)], 24)
+    for k in range(1, ribs):
+        for i in (1, nr // 2):
+            q = hood(phi0 + (i / nr) * (math.pi - 0.05 - phi0), k / ribs, 0.001)
+            stud(acc(g, "copper_hi", "trim", HD), q, (q - HC).normalized(), 0.0066)
+    # Three louvres on the crown let the heat out.
+    for k in range(3):
+        y = -0.035 + k * 0.062
+        zz = math.sqrt(max(0.0, (R + 0.010) ** 2 - y * y))
+        nrm = V(0, y, zz).normalized()
+        rbox(acc(g, "copper", bind=HD), frame(HC + nrm * (R + 0.012), (nrm + V(0, 0.26, 0)).normalized(), V(1, 0, 0)), 0.104 - 0.010 * k, 0.046, 0.014, 0.005, 2)
+
+    # Cape: rows of overlapping scales over the shoulders, open in front and behind
+    def cape(uu, a_):
+        q = cors_pt(min(uu, 1.0), a_)
+        nrm = cors_normal(min(uu, 1.0), a_)
+        flat = abs(math.cos(a_)) ** 2
+        if uu > 1.0:
+            q = q + V(math.cos(a_), math.sin(a_), 0) * (uu - 1.0) * lerp(0.02, 0.30, flat) + V(0, 0, -(uu - 1.0) * lerp(0.34, 0.24, flat))
+            nrm = (nrm + V(0, 0, 0.5)).normalized()
+        return q + nrm * 0.028 + V(0, 0, 0.012 * clamp((uu - 0.8) * 3)), nrm
     for n, s in SIDES:
         MA = acc(g, "chrome", "chrome", ("transfer",))
-        grid = []
-        nu, na = 10, 22
-        for i in range(nu + 1):
-            u = 0.42 + i / nu * 0.95
-            row = []
-            for j in range(na + 1):
-                a_r = -math.pi / 2 + 0.38 + j / na * (math.pi - 0.38 - 0.62)
-                a = a_r if s > 0 else math.pi - a_r
-                hem = 1.30 + 0.05 * math.cos(j / na * math.pi * 6)
-                uu = min(u, hem)
-                p = cors_pt(min(uu, 1.0), a)
-                nrm = cors_normal(min(uu, 1.0), a)
-                if uu > 1.0:
-                    # Out over the shoulder, and hanging in front and behind.
-                    flat = abs(math.cos(a)) ** 2
-                    p = p + V(math.cos(a), math.sin(a), 0) * (uu - 1.0) * lerp(0.0, 0.36, flat) + V(0, 0, -(uu - 1.0) * lerp(0.30, 0.13, flat))
-                row.append(p + nrm * (0.026 + 0.005 * math.sin(j * 1.3)) + V(0, 0, 0.012 * clamp((uu - 0.8) * 3)))
-            grid.append(row)
-        rv = [[MA.verts.new(p) for p in row] for row in grid]
-        fs = []
-        for i in range(nu):
-            for j in range(na):
-                fs.append(MA.faces.new((rv[i][j], rv[i][j + 1], rv[i + 1][j + 1], rv[i + 1][j])))
-        bmesh.ops.recalc_face_normals(MA, faces=fs)
-        solidify(MA, fs, 0.008)
-        tube(acc(g, "brass_hi", bind=("transfer",)), grid[-1], 0.0045, 6)
+        for row in range(2):
+            cnt = 5 - row
+            u0, u1 = 0.88 - row * 0.32, 1.34 - row * 0.36
+            for c_ in range(cnt):
+                mid = -math.pi / 2 + 0.52 + (c_ + 0.5) / cnt * (math.pi - 1.12)
+                half = (math.pi - 1.12) / cnt * 0.56
+                grid = []
+                for j in range(6):
+                    v = j / 5
+                    r_ = []
+                    for i in range(7):
+                        u = (i / 6) * 2 - 1
+                        taper = math.sqrt(max(0.0, 1 - max(0.0, (v - 0.50) / 0.62) ** 2))
+                        a_ = mid + u * half * lerp(1.0, taper, 0.9)
+                        a_ = a_ if s > 0 else math.pi - a_
+                        q, nrm = cape(lerp(u0, u1, v), a_)
+                        r_.append(q + nrm * (0.007 * v + 0.006 * (1 - u * u) + row * 0.009))
+                    grid.append(r_)
+                rv = [[MA.verts.new(q) for q in r_] for r_ in grid]
+                fs = [MA.faces.new((rv[j][i], rv[j][i + 1], rv[j + 1][i + 1], rv[j + 1][i])) for j in range(5) for i in range(6)]
+                for f in fs:
+                    f.normal_update()
+                if sum(f.normal.dot(V(f.calc_center_median().x, f.calc_center_median().y, 0.15)) for f in fs) < 0:
+                    bmesh.ops.reverse_faces(MA, faces=fs)
+                solidify(MA, fs, 0.006)
+                tube(acc(g, "copper", bind=("transfer",)), resample([grid[2][0], grid[3][0], grid[4][0]] + grid[-1] + [grid[4][-1], grid[3][-1], grid[2][-1]], 0.012), 0.0050, 6)
+                q = grid[1][3]
+                stud(acc(g, "copper_hi", "trim", ("transfer",)), q, (q - V(0, 0, q.z)).normalized() * 0.7 + V(0, 0, 0.7), 0.0056)
 
-    # ---------------- echo visor: a lime band in the helmet glass ----------------
+    # ---------------- echo visor: a green lens hinged over the top of the porthole ----------------
     g = "Gear_Visor"
-    fy = hc.y - hr * math.cos(PORT) * 0.97 + 0.002
-    band = [V(x, fy - 0.004 * (1 - (x / 0.13) ** 2), hc.z + 0.058 - 0.010 * (x / 0.13) ** 2) for x in np.linspace(-0.128, 0.128, 16)]
-    tube(acc(g, "lime", "lime", ("rigid", "Head")), band, 0.0042, 8, flat=0.45, up_hint=V(0, -1, 0))
-    for sx in (-1, 1):
-        p = V(sx * 0.200, fy - 0.018, hc.z + 0.060)
-        lathe(acc(g, "brass_hi", bind=("rigid", "Head")), frame(p, V(0, -1, 0)), [(0.0, -0.010), (0.014, -0.010), (0.014, 0.010), (0.0, 0.012)], 14)
-        sphere(acc(g, "lime", "lime", ("rigid", "Head")), Matrix.Translation(p + V(0, -0.011, 0)), 0.0065, 10, 6)
+    fy = hc.y - hr * math.cos(PORT) * 0.97 - 0.024
+    hole = hr * math.sin(PORT)
 
-    # ---------------- mag-boots ----------------
+    def lens(u, v, lift=0.0):
+        z = lerp(0.046, 0.158, v) - 0.016 * u * u * (1 - v)
+        x = u * math.sqrt(max(0.0, (hole + 0.010) ** 2 - z * z))
+        return V(x, fy - 0.010 - 0.044 * (1 - u * u) * (0.55 + 0.45 * (1 - v)) - lift, hc.z + z)
+    LG = acc(g, "limeglass", "glass", HD)
+    nx, ny = 20, 6
+    grid = [[lens((i / nx) * 2 - 1, j / ny) for i in range(nx + 1)] for j in range(ny + 1)]
+    rv = [[LG.verts.new(q) for q in row] for row in grid]
+    fs = [LG.faces.new((rv[j][i], rv[j][i + 1], rv[j + 1][i + 1], rv[j + 1][i])) for j in range(ny) for i in range(nx)]
+    for f in fs:
+        f.normal_update()
+    if sum(f.normal.y for f in fs) > 0:
+        bmesh.ops.reverse_faces(LG, faces=fs)
+    edge = grid[0] + [grid[j][nx] for j in range(1, ny)] + list(reversed(grid[ny])) + [grid[j][0] for j in range(ny - 1, 0, -1)]
+    tube(acc(g, "brass_hi", "brass", HD), resample(edge, 0.010, closed=True), 0.0072, 8, closed=True)
+    # The echo line it draws, just above the frame.
+    tube(acc(g, "lime", "lime", HD), [lens(u, 0.13, 0.002) for u in np.linspace(-0.92, 0.92, 18)], 0.0040, 6)
+    for sx in (-1, 1):
+        q = V(sx * (hole + 0.030), fy + 0.004, hc.z + 0.066)
+        lathe(acc(g, "brass", bind=HD), frame(q, V(0, -1, 0)), [(0.0, -0.014), (0.022, -0.014), (0.024, 0.0), (0.024, 0.014), (0.016, 0.022), (0.0, 0.024)], 20, rfun=lambda a_, z: 1.0 + 0.05 * math.cos(a_ * 10))
+        sphere(acc(g, "lime", "lime", HD), Matrix.Translation(q + V(0, -0.022, 0)), 0.0095, 12, 8)
+        tube(acc(g, "brass_hi", bind=HD), [q + V(0, -0.010, 0), V(sx * hole * 0.97, fy - 0.014, hc.z + 0.056)], 0.0065, 8)
+
+    # ---------------- mag-boots: a steel overshoe with a red horseshoe magnet round each toe ----------------
     g = "Gear_Boots"
     for n, s in SIDES:
         boot, secs, (ax, ay) = boots[n]
+        bs = Surface([boot])
         bind = ("rigid", "Foot" + n)
-        loop = sole_outline(secs, ax, ay, 0.014)
-        extrude_outline(acc(g, "gunmetal", bind=bind), loop, -0.022, 0.004, 0.005)
+        extrude_outline(acc(g, "gunmetal", bind=bind), sole_outline(secs, ax, ay, 0.016), -0.022, 0.012, 0.006)
+        for y in (-0.130, -0.070, 0.060):  # tread bars
+            rbox(acc(g, "steel", bind=bind), frame(V(ax, ay + y, -0.020), V(0, 0, 1)), 0.150, 0.020, 0.010, 0.003, 1)
+        # Horseshoe: red round the toe, bare steel at its two ends.
+        shoe = [q for q in sole_outline(secs, ax, ay, 0.024) if q.y < ay + 0.020]
+        shoe.sort(key=lambda q: math.atan2(q.x - ax, -(q.y - (ay + 0.020))))
+        lift = V(0, 0, 0.020)
+        P = resample([q + lift for q in shoe], 0.010)
+        m = len(P)
+        e = max(2, int(m * 0.15))
+        for a_, b_, pal in ((0, e, "tank_steel"), (e - 1, m - e + 1, "red"), (m - e, m, "tank_steel")):
+            tube(acc(g, pal, "steel", bind), P[a_:b_], 0.0175, 10, up_hint=V(0, 0, 1), flat=1.0)
+        # Coils at the heel, and the strap that holds it all on.
         for sx in (-1, 1):
-            M = frame(V(ax + sx * 0.100, ay - 0.04, 0.016), V(0, 1, 0), V(0, 0, 1))
-            cyl(acc(g, "gunmetal", bind=bind), M, 0.017, 0.15, 18)
-            for yy in (-0.075, 0.075):
-                cyl(acc(g, "brass_hi", bind=bind), M @ Matrix.Translation(V(0, 0, yy)), 0.019, 0.010, 18)
-            for yy in np.linspace(-0.05, 0.05, 5):
-                torus(acc(g, "copper", bind=bind), M @ Matrix.Translation(V(0, 0, yy)), 0.0175, 0.0022, 18, 5)
-            sphere(acc(g, "lamp", "lamp", bind), Matrix.Translation(V(ax + sx * 0.118, ay - 0.04, 0.016)), 0.0055, 8, 6)
+            M = frame(V(ax + sx * 0.094, ay + 0.068, 0.024), V(0, 1, 0), V(0, 0, 1))
+            cyl(acc(g, "gunmetal", bind=bind), M, 0.016, 0.074, 14)
+            for yy in np.linspace(-0.024, 0.024, 6):
+                torus(acc(g, "copper", bind=bind), M @ Matrix.Translation(V(0, 0, yy)), 0.0185, 0.0048, 18, 6)
+            for yy in (-0.036, 0.036):
+                cyl(acc(g, "brass_hi", bind=bind), M @ Matrix.Translation(V(0, 0, yy)), 0.0225, 0.009, 18)
+        y = ay - 0.085
+        arch = [V(ax + math.cos(a_) * 0.13, y, 0.060 + math.sin(a_) * 0.095) for a_ in np.linspace(-0.30, math.pi + 0.30, 12)]
+        strap(acc(g, "gunmetal", bind=bind), bs, arch, 0.034, 0.012, off=0.008, step=0.012)
+        loc, nn = bs.ray(V(ax, y, 0.3), V(0, 0, -1))
+        if loc is not None:
+            lathe(acc(g, "brass_hi", "brass", bind), frame(loc + V(0, 0, 0.018), V(0, -0.2, 1).normalized()), [(0.0, 0.0), (0.021, 0.0), (0.022, 0.008), (0.014, 0.012), (0.0, 0.012)], 18)
+            sphere(acc(g, "lamp", "lamp", bind), Matrix.Translation(loc + V(0, -0.002, 0.030)), 0.0085, 10, 6)
         Mr = frame(V(ax, ay + 0.012, 0.135), V(0, 0, 1))
-        torus(acc(g, "gunmetal", bind=("rigid", "Shin" + n)), Mr, 0.080, 0.0105, 40, 8, scale=(1.0, 1.05))
-        rbox(acc(g, "brass_hi", bind=("rigid", "Shin" + n)), frame(V(ax + s * 0.090, ay + 0.012, 0.135), V(s, 0, 0), V(0, 0, 1)), 0.030, 0.020, 0.012, 0.003)
+        hoop(acc(g, "gunmetal", bind=("rigid", "Shin" + n)), Mr, 0.070, 0.090, 0.030, 32, (1.0, 1.06))
+        for z in (-0.015, 0.015):
+            torus(acc(g, "brass_hi", bind=("rigid", "Shin" + n)), Mr @ Matrix.Translation(V(0, 0, z)), 0.088, 0.0048, 32, 6, scale=(1.0, 1.06))
+        for sx in (-1, 1):
+            tube(acc(g, "steel", bind=bind), [V(ax + sx * 0.094, ay + 0.030, 0.030), V(ax + sx * 0.096, ay + 0.022, 0.085), V(ax + sx * 0.092, ay + 0.014, 0.128)], 0.0085, 8)
 
     # ---------------- swim fins with a flexing blade ----------------
     g = "Gear_Fins"
@@ -2430,33 +2786,33 @@ def build_gear(surf, gsurf, boots, hc, hr):
         ACCS_add(g, "fin", "rubber", ("fn", fn), pocket)
         bs = Surface([boot])
         heel = [V(ax - 0.12, ay + 0.005, 0.070), V(ax - 0.06, ay + 0.085, 0.075), V(ax, ay + 0.11, 0.078), V(ax + 0.06, ay + 0.085, 0.075), V(ax + 0.12, ay + 0.005, 0.070)]
-        strap(acc(g, "rubber", "rubber", ("fn", fn)), bs, heel, 0.022, 0.006, off=0.008)
-        # Blade: tapered, cupped, with stiff side rails and a centre channel
+        strap(acc(g, "rubber", "rubber", ("fn", fn)), bs, heel, 0.026, 0.008, off=0.008)
+        for sx in (-1, 1):
+            loc, nn = bs.ray(V(ax + sx * 0.3, ay - 0.004, 0.070), V(-sx, 0, 0))
+            if loc is not None:
+                buckle(acc(g, "brass_hi", bind=("fn", fn)), loc + nn * 0.018, nn, V(0, 1, 0), 0.028, 0.032, 0.0038, True)
+        # Blade: swept, with a rounded and notched tip, stiff rails and three ribs
         BL = acc(g, "fin", "rubber", ("fn", fn))
-        nx, ny = 10, 16
-        y0, y1 = ay - 0.130, ay - 0.470
-        top = []
-        for j in range(ny + 1):
-            v = j / ny
-            y = lerp(y0, y1, v)
-            half = lerp(0.074, 0.112, v ** 0.8)
-            row = []
-            for i in range(nx + 1):
-                uu = (i / nx) * 2 - 1
-                z = 0.020 + 0.006 * uu * uu - 0.004 * bump(uu, 0, 0.18) - v * 0.008
-                row.append(V(ax + uu * half, y, z))
-            top.append(row)
+        nx, ny = 14, 18
+        y0, y1 = ay - 0.130, ay - 0.480
+
+        def blade(uu, v):
+            half = lerp(0.076, 0.118, v ** 0.8)
+            tip_ = 1.0 - 0.10 * abs(uu) ** 3.2 - 0.035 * bump(uu, 0, 0.22)
+            z = 0.022 + 0.010 * uu * uu - 0.010 * v + 0.0022 * math.cos(uu * math.pi * 2)
+            return V(ax + uu * half, lerp(y0, lerp(y0, y1, tip_), v), z)
+        top = [[blade((i / nx) * 2 - 1, j / ny) for i in range(nx + 1)] for j in range(ny + 1)]
         rv = [[BL.verts.new(p) for p in row] for row in top]
-        fs = []
-        for j in range(ny):
-            for i in range(nx):
-                fs.append(BL.faces.new((rv[j][i], rv[j][i + 1], rv[j + 1][i + 1], rv[j + 1][i])))
-        bmesh.ops.recalc_face_normals(BL, faces=fs)
-        solidify(BL, fs, 0.007)
-        RL = acc(g, "brass_dk", bind=("fn", fn))
-        for i in (0, nx):
-            tube(RL, [top[j][i] + V(0, 0, 0.002) for j in range(ny + 1)], lambda t: 0.0075 * (1 - 0.45 * t), 8)
-        tube(RL, [top[j][nx // 2] + V(0, 0, 0.004) for j in range(ny - 3)], lambda t: 0.0045 * (1 - 0.5 * t), 6)
+        fs = [BL.faces.new((rv[j][i], rv[j][i + 1], rv[j + 1][i + 1], rv[j + 1][i])) for j in range(ny) for i in range(nx)]
+        for f in fs:
+            f.normal_update()
+        if sum(f.normal.z for f in fs) < 0:
+            bmesh.ops.reverse_faces(BL, faces=fs)
+        solidify(BL, fs, 0.008)
+        for uu, r in ((-1.0, 0.0090), (1.0, 0.0090)):
+            tube(acc(g, "rubber", "rubber", ("fn", fn)), [blade(uu, j / 12) + V(0, 0, 0.002) for j in range(13)], lambda t, r=r: r * (1 - 0.45 * t), 8)
+        for uu in (-0.5, 0.0, 0.5):
+            tube(acc(g, "rubber", "rubber", ("fn", fn)), [blade(uu, j / 10 * 0.80) + V(0, 0, 0.004) for j in range(11)], lambda t: 0.0056 * (1 - 0.55 * t), 6)
 
 
 if __name__ == "__main__":

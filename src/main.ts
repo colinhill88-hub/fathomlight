@@ -2633,6 +2633,9 @@ async function boot(): Promise<void> {
       dart: hasGear(save, 'dart'),
       rivet: hasGear(save, 'rivet'),
       rivet2: hasGear(save, 'rivet2'),
+      light: hasGear(save, 'light'),
+      cutter: hasGear(save, 'cutter'),
+      sonar: hasGear(save, 'sonar'),
     };
   }
   let noThrusterAt = -99;

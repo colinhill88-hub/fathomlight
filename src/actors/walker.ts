@@ -29,7 +29,7 @@ import { getPropArt } from '../art/propArt';
 
 export type WalkPose = 'stand' | 'walk' | 'jump' | 'fall' | 'hang' | 'climb';
 /** Phase 17: the parts of Kestrel's kit the Field kit portrait can light up. */
-export type KitPart = 'suit' | 'tanks' | 'harpoon' | 'thruster' | 'light' | 'boots' | 'visor' | 'cowl' | 'flare' | 'dart' | 'jar' | 'resonator' | 'rivet';
+export type KitPart = 'suit' | 'tanks' | 'harpoon' | 'thruster' | 'light' | 'boots' | 'visor' | 'cowl' | 'flare' | 'dart' | 'jar' | 'satchel' | 'resonator' | 'rivet' | 'cutter' | 'sonar';
 
 const rand = mulberry32(0x3a1c);
 const FAR_TINT = 0x9a9a9a;
@@ -926,9 +926,13 @@ export class Walker {
       case 'cowl': return [this.cowlG];
       case 'flare': return [this.flareG];
       case 'dart': return [this.dartG];
-      case 'jar': return [this.beltJar.view, this.satchelG];
+      case 'jar': return [this.beltJar.view];
+      case 'satchel': return [this.satchelG];
       case 'resonator': return [this.hoopG, this.bracer];
       case 'rivet': return [this.guardG];
+      // The flat Kestrel never carried these two where they could be seen.
+      case 'cutter':
+      case 'sonar': return [];
     }
   }
 
@@ -1321,6 +1325,7 @@ export class Walker {
           stride: mode === 'ground' ? this.walkAmt * Math.min(1, speed / 200) : 0 },
         time: this.time,
         kit: this.kit,
+        jarred: !!this.jar,
       });
       this.handOut.x = this.x + this.model3d.nearHand.x * this.view.scale.x;
       this.handOut.y = this.y + this.model3d.nearHand.y;

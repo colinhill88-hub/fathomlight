@@ -22,7 +22,17 @@ import { Walker, type KitPart } from '../actors/walker';
 /** A warm gold, the Field kit's own colour (never the Choir's cyan, violet or magenta). */
 const GOLD = 0xffd27a;
 
-export class KitPortrait {
+/** What the Field kit needs of a portrait: this one, or the 3D one (kestrelPortrait.ts). */
+export interface Portrait {
+  readonly canvas: HTMLCanvasElement;
+  setKit(kit: KitLook, jar: JarLook | null): void;
+  highlight(part: KitPart | null, known?: boolean): void;
+  show(): void;
+  hide(): void;
+}
+
+/** The flat Kestrel's portrait, for devices that cannot draw the 3D one (and `?kestrel3d=off`). */
+export class KitPortrait implements Portrait {
   readonly canvas = document.createElement('canvas');
   private app: Application | null = null;
   private starting: Promise<void> | null = null;
@@ -234,6 +244,7 @@ function wearPart(k: KitLook, part: KitPart): void {
     case 'dart': k.dart = true; break;
     case 'rivet': k.rivet = true; break;
     case 'jar': k.jar = true; break;
+    case 'satchel': k.satchel = true; break;
     case 'resonator': k.resonator = true; break;
     case 'tanks': k.tanks = Math.max(1, k.tanks); break;
     default: break;

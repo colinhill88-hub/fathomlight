@@ -117,6 +117,30 @@ export interface Kestrel3DPose {
   time: number;
   /** Equipped kit: picks which `Gear_*` meshes are shown. */
   kit?: KitLook;
+  /** Somebody is in the specimen jar. */
+  jarred?: boolean;
+}
+
+/** How the Field kit looks at him: from any side, close up, with one part lit and the rest in shade. */
+export interface KestrelShot {
+  /** Turn about the upright axis: 0 faces the viewer, positive shows his left side, pi his back. */
+  yaw: number;
+  /** Half the height of the view, in normalized model units. */
+  half: number;
+  /** The model point in the middle of the view. */
+  centre: readonly [number, number, number];
+  /** The `Gear_*` tags to light ('' is Kestrel himself), or null for none. */
+  lit: ReadonlySet<string> | null;
+  /** 0..1: how much of the lit part shows through whatever stands in front of it. */
+  ghost: number;
+  /** 0..1: how far the rest has gone into shade, and the glow's pulse. */
+  shade: number;
+  pulse: number;
+}
+/** A place on the model: the joint that carries it, and the point at rest. */
+export interface KestrelSpot {
+  joint: JointName;
+  at: readonly [number, number, number];
 }
 
 // ---------------------------------------------------------------------------
@@ -218,13 +242,15 @@ uniform mat4 uView;
 uniform mat4 uProj;
 uniform float uOutline;
 uniform float uPx;
+uniform float uPosScale;
 out vec3 vN;
 out vec4 vCol;
 out vec2 vUV;
 void main() {
+  vec3 pos = aPos * uPosScale;
   mat4 S = aWeights.x * uJoint[aJoints.x] + aWeights.y * uJoint[aJoints.y]
          + aWeights.z * uJoint[aJoints.z] + aWeights.w * uJoint[aJoints.w];
-  vec4 vp = uView * (S * vec4(aPos, 1.0));
+  vec4 vp = uView * (S * vec4(pos, 1.0));
   vec3 vn = normalize(mat3(uView) * (mat3(S) * aNorm));
   vec4 cp = uProj * vp;
   if (uOutline > 0.0) {
@@ -253,6 +279,7 @@ uniform vec3 uEmit;
 uniform float uMetal;
 uniform float uRough;
 uniform float uMode; // 0 lit, 1 outline, 2 glass
+uniform float uShade; // 0..1: in the shade while another part is lit (Field kit)
 out vec4 fragColor;
 
 vec3 toSrgb(vec3 c) {
@@ -267,7 +294,7 @@ void main() {
   if (uHasTex > 0.5) alb *= pow(texture(uTex, vUV).rgb, vec3(2.2));
   if (uMode > 0.5 && uMode < 1.5) {
     // Ink line: a deep, slightly coloured shade of what it outlines.
-    fragColor = vec4(toSrgb(alb * 0.10 + vec3(0.006, 0.014, 0.016)), 1.0);
+    fragColor = vec4(toSrgb((alb * 0.10 + vec3(0.006, 0.014, 0.016)) * (1.0 - 0.5 * uShade)), 1.0);
     return;
   }
   vec3 N = normalize(vN);
@@ -312,6 +339,8 @@ void main() {
   vec3 col = diffuse + spec + refl + uEmit;
   float rim = pow(1.0 - ndv, 3.0) * smoothstep(-0.2, 0.6, dot(N, Lr));
   col += Cr * rim * (0.16 + 0.22 * (1.0 - rough)) * (0.5 + 0.5 * vCol.a);
+
+  col = mix(col, dot(col, vec3(0.30, 0.55, 0.15)) * vec3(0.16, 0.24, 0.27) + vec3(0.004, 0.010, 0.013), uShade);
 
   if (uMode > 1.5) {
     // Glass: mostly reflection, a faint tint, more opaque at grazing angles.
@@ -441,7 +470,7 @@ const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi 
 // ---------------------------------------------------------------------------
 
 /** Whether a `Gear_*` mesh is shown for the current kit and mode. */
-function isGearVisible(tag: string | null, kit: KitLook | undefined, mode: Kestrel3DPose['mode']): boolean {
+function isGearVisible(tag: string | null, kit: KitLook | undefined, mode: Kestrel3DPose['mode'], jarred: boolean): boolean {
   if (!tag) return true;
   if (tag === 'Gear_Fins') return mode === 'swim';
   if (!kit) return tag === 'Gear_Tank1' || tag === 'Gear_Tank2';
@@ -453,6 +482,11 @@ function isGearVisible(tag: string | null, kit: KitLook | undefined, mode: Kestr
     case 'Gear_Tank4': return kit.tanks >= 4;
     case 'Gear_Spear': return !!kit.spear;
     case 'Gear_Jar': return !!kit.jar;
+    case 'Gear_JarPet': return !!kit.jar && jarred;
+    case 'Gear_Cutter': return !!kit.cutter;
+    case 'Gear_Sonar': return !!kit.sonar;
+    case 'Gear_Lamp': return !kit.light;
+    case 'Gear_Light': return !!kit.light;
     case 'Gear_Satchel': return !!kit.satchel;
     case 'Gear_Flare': return !!kit.flare;
     case 'Gear_Thruster1': return kit.thruster === 1;
@@ -464,10 +498,9 @@ function isGearVisible(tag: string | null, kit: KitLook | undefined, mode: Kestr
     case 'Gear_Cowl': return !!kit.cowl;
     case 'Gear_Visor': return !!kit.visor;
     case 'Gear_Dart': return !!kit.dart;
-    // The old Rivet driver is still in the model file, and never worn (the net took its place).
-    case 'Gear_Rivet1':
-    case 'Gear_Rivet2': return false;
-    case 'Gear_RivetGuard': return !!kit.rivet || !!kit.rivet2;
+    case 'Gear_Net1': return !!kit.rivet && !kit.rivet2;
+    case 'Gear_Net2': return !!kit.rivet2;
+    case 'Gear_Guard': return !!kit.rivet || !!kit.rivet2;
     // Mag-boots stay on under the strapped-on fins, so the upgrade shows in every pose.
     case 'Gear_Boots': return !!kit.boots;
     default: return true;
@@ -524,8 +557,15 @@ class KestrelRig {
   legs: { L: LegGeo; R: LegGeo } | null = null;
   center: [number, number, number] = [0, 0, 0];
   normScale = 1;
+  /** What stored positions are fractions of (the build packs them into 16 bits; the skin matrices carry the scale). */
+  posScale = 1;
   floorY = 0;
   ready = false;
+
+  /** The drawing surface is shared too: the Field kit's portrait asks for a bigger one than the game does. */
+  resize(side: number): void {
+    if (this.canvas.width !== side) this.canvas.width = this.canvas.height = side;
+  }
 
   private constructor() {
     this.canvas = document.createElement('canvas');
@@ -566,7 +606,7 @@ class KestrelRig {
       const nodes = J.nodes!;
 
       this.prog = linkProgram(gl, VERT, FRAG);
-      for (const u of ['uJoint', 'uView', 'uProj', 'uOutline', 'uPx', 'uTex', 'uHasTex', 'uBase', 'uEmit', 'uMetal', 'uRough', 'uMode']) {
+      for (const u of ['uJoint', 'uView', 'uProj', 'uOutline', 'uPx', 'uTex', 'uHasTex', 'uBase', 'uEmit', 'uMetal', 'uRough', 'uMode', 'uShade', 'uPosScale']) {
         this.loc[u] = gl.getUniformLocation(this.prog, u);
       }
 
@@ -624,6 +664,9 @@ class KestrelRig {
           };
         });
         this.joints.forEach((j, k) => this.byName.set(j.name, k));
+        const b0 = this.joints[0]?.bind;
+        if (b0) this.posScale = Math.hypot(b0[0], b0[1], b0[2]) || 1;
+        for (const j of this.joints) for (let k = 0; k < 12; k++) j.bind[k] /= this.posScale;
       }
       if (this.joints.length >= MAX_JOINTS) throw new Error('Kestrel3D: too many joints');
       const legGeo = (side: 'L' | 'R'): LegGeo | null => {
@@ -659,7 +702,8 @@ class KestrelRig {
             if ((prim.mode ?? 4) !== 4 || prim.attributes.POSITION === undefined) continue;
             const pa = J.accessors![prim.attributes.POSITION];
             if (!gearTag && pa.min && pa.max) {
-              const w = skinned ? ident() : world[i];
+              const s = (pa.normalized ? 1 / 32767 : 1) * this.posScale;
+              const w = skinned ? scale3(s, s, s) : world[i];
               for (const cx of [pa.min[0], pa.max[0]]) for (const cy of [pa.min[1], pa.max[1]]) for (const cz of [pa.min[2], pa.max[2]]) {
                 const [x, y, z] = apply(w, cx, cy, cz);
                 minX = Math.min(minX, x); maxX = Math.max(maxX, x);
@@ -800,6 +844,11 @@ export class Kestrel3D {
   static hasModel(): boolean {
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('kestrel3d') === 'off') return false;
     return Object.keys(glbFiles).length > 0;
+  }
+
+  /** The model can be drawn on this device (there is a file for it, and WebGL2). */
+  static usable(): boolean {
+    return Kestrel3D.hasModel() && !!KestrelRig.get().gl;
   }
 
   constructor() {
@@ -947,8 +996,9 @@ export class Kestrel3D {
 
   /** Pose, draw into the canvas and place the sprite in the parent view. */
   render(dt: number, pose: Kestrel3DPose): void {
-    const { gl, prog, prims, normScale, floorY } = this.rig;
+    const { gl, prog, normScale, floorY } = this.rig;
     if (!this.ready || !gl || !prog) return;
+    this.rig.resize(CANVAS_SIZE);
 
     // Three-quarter view; it eases toward facing the camera as the parent turns round.
     // Lying flat to swim, he rolls further toward the camera so the face in the porthole shows.
@@ -978,51 +1028,8 @@ export class Kestrel3D {
     } else {
       view = mul(scale3(mirror ? -1 : 1, 1, 1), mul(rotZ(-pose.body), mul(rotY(yaw), N)));
     }
-    const proj = ortho(ORTHO, -4, 4);
-
-    gl.viewport(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.enable(gl.CULL_FACE);
-    gl.frontFace(mirror ? gl.CW : gl.CCW);
-    gl.disable(gl.BLEND);
-    gl.depthMask(true);
-    gl.useProgram(prog);
-    const L = this.loc;
-    gl.uniformMatrix4fv(L.uView, false, view);
-    gl.uniformMatrix4fv(L.uProj, false, proj);
-    gl.uniform1f(L.uPx, 2 / CANVAS_SIZE);
-    gl.uniform1i(L.uTex, 0);
-
-    const mode = pose.mode;
-    const visible = prims.filter((p) => isGearVisible(p.gearTag, pose.kit, mode));
-    const pulse = 0.75 + 0.25 * Math.sin(pose.time * 2.3);
-
-    // Pass 1: ink outline (back faces pushed out).
-    gl.cullFace(gl.FRONT);
-    gl.uniform1f(L.uMode, 1);
-    gl.uniform1f(L.uOutline, 2.2 * (CANVAS_SIZE / 512) * clamp(186 / Math.max(60, pose.size), 0.8, 1.6));
-    this.drawPrims(gl, visible.filter((p) => p.outline), pulse);
-
-    // Pass 2: lit surfaces.
-    gl.cullFace(gl.BACK);
-    gl.uniform1f(L.uOutline, 0);
-    gl.uniform1f(L.uMode, 0);
-    this.drawPrims(gl, visible.filter((p) => !p.glass), pulse);
-
-    // Pass 3: glass, see-through, on top.
-    const glass = visible.filter((p) => p.glass);
-    if (glass.length) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.uniform1f(L.uMode, 2);
-      this.drawPrims(gl, glass, pulse);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-    }
+    this.begin(gl, prog, view, ortho(ORTHO, -4, 4), CANVAS_SIZE, mirror);
+    this.drawPasses(gl, this.worn(pose), 2.2 * (CANVAS_SIZE / 512) * clamp(186 / Math.max(60, pose.size), 0.8, 1.6), this.pulse(pose));
     gl.bindVertexArray(null);
     gl.frontFace(gl.CCW);
     // Copy now, while the drawing buffer still holds this frame.
@@ -1054,6 +1061,121 @@ export class Kestrel3D {
     const [hx, hy] = apply(view, hd[0], hd[1], hd[2]);
     this.nearHand.x = this.sprite.x + (hx / ORTHO) * (CANVAS_SIZE / 2) * this.sprite.scale.x;
     this.nearHand.y = this.sprite.y - (hy / ORTHO) * (CANVAS_SIZE / 2) * this.sprite.scale.y;
+  }
+
+  private worn(pose: Kestrel3DPose): DrawPrim[] {
+    return this.rig.prims.filter((p) => isGearVisible(p.gearTag, pose.kit, pose.mode, !!pose.jarred));
+  }
+  private pulse(pose: Kestrel3DPose): number {
+    return 0.75 + 0.25 * Math.sin(pose.time * 2.3);
+  }
+
+  /** A clean picture, and the state every pass starts from. */
+  private begin(gl: WebGL2RenderingContext, prog: WebGLProgram, view: M4, proj: M4, side: number, mirror: boolean): void {
+    gl.viewport(0, 0, side, side);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+    gl.frontFace(mirror ? gl.CW : gl.CCW);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    gl.useProgram(prog);
+    const L = this.loc;
+    gl.uniformMatrix4fv(L.uView, false, view);
+    gl.uniformMatrix4fv(L.uProj, false, proj);
+    gl.uniform1f(L.uPx, 2 / side);
+    gl.uniform1i(L.uTex, 0);
+    gl.uniform1f(L.uShade, 0);
+    gl.uniform1f(L.uPosScale, this.rig.posScale);
+  }
+
+  private drawPasses(gl: WebGL2RenderingContext, visible: DrawPrim[], ink: number, pulse: number): void {
+    const L = this.loc;
+    // Pass 1: ink outline (back faces pushed out).
+    gl.cullFace(gl.FRONT);
+    gl.uniform1f(L.uMode, 1);
+    gl.uniform1f(L.uOutline, ink);
+    this.drawPrims(gl, visible.filter((p) => p.outline), pulse);
+
+    // Pass 2: lit surfaces.
+    gl.cullFace(gl.BACK);
+    gl.uniform1f(L.uOutline, 0);
+    gl.uniform1f(L.uMode, 0);
+    this.drawPrims(gl, visible.filter((p) => !p.glass), pulse);
+
+    // Pass 3: glass, see-through, on top.
+    const glass = visible.filter((p) => p.glass);
+    if (glass.length) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.uniform1f(L.uMode, 2);
+      this.drawPrims(gl, glass, pulse);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+  }
+
+  /** Where a place on the model is, as last posed. */
+  spot(s: KestrelSpot): [number, number, number] {
+    const i = this.byName.get(s.joint);
+    if (i === undefined) return [s.at[0], s.at[1], s.at[2]];
+    return apply(this.jointBuf.subarray(i * 16, i * 16 + 16) as M4, s.at[0], s.at[1], s.at[2]);
+  }
+
+  /**
+   * The Field kit's portrait: pose him and draw him, seen as `shot` says, over the whole of a square of
+   * `side` pixels centred on (x, y) in the caller's own canvas. Call `frame` once he is posed to choose the shot.
+   */
+  portrait(ctx: CanvasRenderingContext2D, x: number, y: number, side: number, dt: number, pose: Kestrel3DPose, frame: () => KestrelShot): void {
+    const { gl, prog, normScale: n } = this.rig;
+    if (!this.ready || !gl || !prog) return;
+    this.rig.resize(side);
+    this.poseJoints(pose, 1, 1, dt);
+    const shot = frame();
+    const [cx, cy, cz] = shot.centre;
+    const view = mul(rotY(shot.yaw), mul(scale3(n, n, n), translate(-cx, -cy, -cz)));
+    const proj = ortho(shot.half, -4, 4);
+    const visible = this.worn(pose);
+    const pulse = this.pulse(pose);
+    const ink = (1.5 * side) / 512;
+    const put = () => ctx.drawImage(this.rig.canvas, x - side / 2, y - side / 2);
+    this.begin(gl, prog, view, proj, side, false);
+    gl.uniform1f(this.loc.uShade, shot.lit ? shot.shade : 0);
+    this.drawPasses(gl, visible, ink, pulse);
+    put();
+    const lit = shot.lit;
+    const parts = lit ? visible.filter((p) => lit.has(p.gearTag ?? '')) : [];
+    if (parts.length) {
+      // First the whole of it, faintly, so what stands in front of it cannot hide it.
+      this.begin(gl, prog, view, proj, side, false);
+      this.drawPasses(gl, parts, ink, pulse);
+      ctx.save();
+      ctx.globalAlpha = shot.ghost * shot.shade;
+      put();
+      ctx.restore();
+      // Then the part that really shows, with a gold glow round its shape.
+      this.begin(gl, prog, view, proj, side, false);
+      gl.colorMask(false, false, false, false);
+      gl.cullFace(gl.BACK);
+      gl.uniform1f(this.loc.uOutline, 0);
+      gl.uniform1f(this.loc.uMode, 0);
+      this.drawPrims(gl, visible.filter((p) => !p.glass), pulse);
+      gl.colorMask(true, true, true, true);
+      this.drawPasses(gl, parts, ink, pulse);
+      ctx.save();
+      ctx.shadowColor = `rgba(255, 190, 84, ${(0.55 + 0.45 * shot.pulse) * shot.shade})`;
+      ctx.shadowBlur = (side / 512) * (16 + 10 * shot.pulse);
+      put();
+      ctx.shadowColor = `rgba(255, 226, 150, ${shot.shade})`;
+      ctx.shadowBlur = (side / 512) * 3.5;
+      put();
+      put();
+      ctx.restore();
+    }
+    gl.bindVertexArray(null);
   }
 
   private drawPrims(gl: WebGL2RenderingContext, prims: DrawPrim[], pulse: number): void {

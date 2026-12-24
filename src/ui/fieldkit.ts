@@ -13,7 +13,9 @@ import { CRUSH } from '../world/terrain';
 import { emblemSvg, type RewardIcon } from './reward';
 import type { JarLook, KitLook } from '../actors/diver';
 import type { KitPart } from '../actors/walker';
-import { KitPortrait } from './kitPortrait';
+import { Kestrel3D } from '../actors/kestrel3d';
+import { KestrelPortrait } from './kestrelPortrait';
+import { KitPortrait, type Portrait } from './kitPortrait';
 import { book, DECOR, DECOR_ORDER, FORM_ROW, formName, formsOf, formsPage, formTier, kindKey, kindName, pageOf, requestText, rewardText, sourceText, type FormId } from '../game/collection';
 import { allKept, creatureName } from '../game/creatures';
 import { COLOURS, PATTERNS, RARE_COLOUR, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
@@ -97,7 +99,7 @@ export class FieldKit {
   /** Phase 22: the chosen rare form on the page. */
   private form: FormId | null = null;
   open = false;
-  private portrait = new KitPortrait();
+  private portrait: Portrait = Kestrel3D.usable() ? new KestrelPortrait() : new KitPortrait();
   /** The card under the mouse, and the one tapped or clicked (it stays lit until another is chosen). */
   private hoverCard: HTMLElement | null = null;
   private chosenId: string | null = null;
@@ -360,10 +362,11 @@ export class FieldKit {
       { icon: 'tank', name: 'Air supply', line: `${maxOxygen(s)} s of air · ${tanks}/${TOTAL_AIR_TANKS} upgrades (+${TANK_BONUS} s each)`, have: true, part: 'tanks' },
       g('light') ? gear('light', 'light', 'Wide beam for dark caves', 'light') : { icon: 'light', name: 'Shoulder lamp', line: 'A small lamp. Something brighter exists.', have: true, part: 'light' },
       thruster,
-      { icon: 'jar', name: g('satchel') ? 'Jar and satchel' : 'Specimen jar', code: g('satchel') ? 'SJ-2' : undefined, line: g('satchel') ? 'Carry two creatures at once' : 'Carry one egg or young creature', have: s.kit.jar, part: 'jar' },
-      gear('cutter', 'cutter', 'Kelp walls and welded hatches'),
+      { icon: 'jar', name: 'Specimen jar', line: 'Carry one egg or young creature', have: s.kit.jar, part: 'jar' },
+      gear('satchel', 'jar', 'Room for a second creature', 'satchel'),
+      gear('cutter', 'cutter', 'Kelp walls and welded hatches', 'cutter'),
       gear('tow', 'gear', 'Swing across interior gaps', 'harpoon'),
-      gear('sonar', 'sonar', 'Find hollows, send lurkers home'),
+      gear('sonar', 'sonar', 'Find hollows, send lurkers home', 'sonar'),
       gear('boots', 'boots', 'Clamp on to walk the seabed, out of the current', 'boots'),
       gear('visor', 'suit', 'See finds through rock', 'visor'),
       gear('cowl', 'suit', 'Vent heat scalds far less', 'cowl'),

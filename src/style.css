@@ -4640,7 +4640,7 @@ body.stationing #kit-btn {
 }
 .fk-kit {
   display: grid;
-  grid-template-columns: minmax(170px, 240px) 1fr;
+  grid-template-columns: minmax(170px, 320px) 1fr;
   gap: 16px;
 }
 .fk-portrait {
@@ -4667,8 +4667,9 @@ body.stationing #kit-btn {
 .fk-rig {
   display: block;
   margin: 0 auto;
-  max-height: 300px;
+  max-height: min(420px, 56vh);
   touch-action: pan-y;
+  cursor: grab;
 }
 /* A card that lights a part of Kestrel: a button that looks like the other cards. */
 button.fk-slot {

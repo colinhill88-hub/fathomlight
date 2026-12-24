@@ -60,6 +60,10 @@ export interface KitLook {
   rivet?: boolean;
   /** The wide net CN-2. */
   rivet2?: boolean;
+  /** The dive light DL-1 in place of the small shoulder lamp, the cutter torch and the sonar sounder (3D only). */
+  light?: boolean;
+  cutter?: boolean;
+  sonar?: boolean;
 }
 export const FULL_KIT: KitLook = { tanks: 2, spear: true, jar: true, thruster: 1, psuit: 0, resonator: false };
 export function kitKey(k: KitLook): string {
@@ -2385,6 +2389,7 @@ export class Diver {
         treading: useScubaSwim ? tb : 0,
         time: this.time,
         kit: this.kit,
+        jarred: !!this.jar,
       });
     } else if (this.model3d) {
       this.model3d.sprite.visible = false;
