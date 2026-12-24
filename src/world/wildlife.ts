@@ -77,6 +77,8 @@ const FRIEND_X = {
   old: [-11050, -11900, -12250, -10450],
   flats: [-6640, -6420, -6240, -6540],
   roots: [-12250, -12500, -12050, -12700],
+  lanes: [-7440, -6420, -8290, -9310],
+  green: [-12330, -11330, -12750, -9600],
 } as const;
 const FRIEND_LIFT: Record<SpeciesId, number> = { glowfin: 110, puffcap: 240, ray: 90, crab: 8, shrimp: 60, snail: 7, eel: 60, horse: 200 };
 const FRIEND_SIZE: Record<SpeciesId, number> = { glowfin: 1.7, puffcap: 1.6, ray: 1.9, crab: 1.5, shrimp: 1.6, snail: 1.5, eel: 1.6, horse: 1.5 };

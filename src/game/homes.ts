@@ -29,6 +29,9 @@ export const HOME_SITES: Record<StretchId, HomeSite> = {
   // P42: at the river mouth, on the bed of the channel and of the deep pool, where there is always water.
   flats: { x: -6600, parts: { plate: 8, fibre: 6 } },
   roots: { x: -12420, parts: { plate: 10, copper: 6 } },
+  // P46: in the drowned village, at the top of the lane and behind the bell tower.
+  lanes: { x: -6270, parts: { plate: 8, resin: 6 } },
+  green: { x: -12540, parts: { plate: 10, glass: 4 } },
 };
 
 /** How many friends work from one home. */

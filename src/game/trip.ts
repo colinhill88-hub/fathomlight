@@ -3,6 +3,7 @@ import type { Place } from '../world/west';
 import { eyeOpen } from './hill';
 import { TIDE_CYCLE } from './tide';
 import { AWAY, shownStep, stepOf, STEPS, type IceId } from './sea';
+import { fitVillage, type VillageData } from './village';
 
 /**
  * P40, the giant's first trip (Colin, Dec 24, 2026): under the ice. Once its eye is open Kestrel can feed
@@ -19,9 +20,12 @@ import { AWAY, shownStep, stepOf, STEPS, type IceId } from './sea';
  * is air everywhere, so it is the gentler trip. Living flats hold more. When both waters are whole the manatees
  * come to the base, to graze on the giant's brow.
  *
+ * P46, the drowned village (Colin chose it): stone houses Kestrel swims in and out of, and an octopus that plays hide
+ * and seek with him. Its own rules are in village.ts.
+ *
  * Only rules live here (no drawing); scripts/test-trip.mjs checks them. Progress is save.trip.
  */
-export interface TripData {
+export interface TripData extends VillageData {
   /** Away from home. Missing: at home. */
   at?: Place;
   /** Pieces it has eaten towards the next trip. */
@@ -30,6 +34,8 @@ export interface TripData {
   been?: true;
   /** It has been to the river mouth before. */
   river?: true;
+  /** It has been to the drowned village before. */
+  village?: true;
   /** Play time when it came to the river mouth, at high water. */
   since?: number;
   /** Which places in the mud he has emptied, and on which tide. */
@@ -41,6 +47,10 @@ export interface TripData {
   /** The whales have sung, and it has answered. */
   sung?: true;
 }
+
+export const PLACES: readonly Place[] = ['ice', 'river', 'village'];
+/** What a save calls each place it has been to. */
+const BEEN = { ice: 'been', river: 'river', village: 'village' } as const satisfies Record<Place, keyof TripData>;
 
 /** What a trip out costs, in pieces of raw material. */
 export const MEAL = 60;
@@ -85,15 +95,15 @@ export function feed(save: SaveData): number {
 export function setOff(save: SaveData, to: Place): boolean {
   if (!readyToSwim(save)) return false;
   const { fed: _eaten, ...rest } = save.trip!;
-  save.trip = to === 'ice' ? { ...rest, at: 'ice', been: true } : { ...rest, at: 'river', river: true, since: Math.floor(save.playSeconds) };
+  save.trip = { ...rest, at: to, [BEEN[to]]: true, ...(to === 'river' ? { since: Math.floor(save.playSeconds) } : {}) };
   return true;
 }
-export const beenThere = (save: SaveData, to: Place): boolean => (to === 'ice' ? !!save.trip?.been : !!save.trip?.river);
+export const beenThere = (save: SaveData, to: Place): boolean => !!save.trip?.[BEEN[to]];
 
 /** It swims home: always, and for nothing. */
 export function headHome(save: SaveData): boolean {
   if (!isAway(save)) return false;
-  const { at: _at, since: _since, dug: _dug, ...rest } = save.trip!;
+  const { at: _at, since: _since, dug: _dug, hid: _hid, gifts: _gifts, ...rest } = save.trip!;
   save.trip = rest;
   return true;
 }
@@ -109,7 +119,7 @@ export const HOLE_RULES: readonly { at: IceId | null; step: number }[] = [
 /** Open once Kestrel has seen the water change, so none opens behind his back. */
 export const holesOpen = (save: SaveData): boolean[] => HOLE_RULES.map((h) => !h.at || shownStep(save, h.at) >= h.step);
 
-/** Both waters whole: the whales can sing. */
+/** Both waters of a place whole. */
 export const placeWhole = (save: SaveData, at: Place): boolean => AWAY[at].every((s) => shownStep(save, s.id) >= STEPS);
 export const iceWhole = (save: SaveData): boolean => placeWhole(save, 'ice');
 export const songDue = (save: SaveData): boolean => save.trip?.at === 'ice' && iceWhole(save) && !save.trip?.sung;
@@ -142,10 +152,12 @@ export function mudLeft(save: SaveData): number[] {
   const gone = tide === tideNo(save) ? dug : 0;
   return MUD_SPOTS.map((_, i) => i).filter((i) => i < mudFinds(save) && !(gone & (1 << i)));
 }
+const have = (save: SaveData, k: MaterialId): number => (save.stored[k] ?? 0) + (save.bag?.[k] ?? 0);
+/** The raw material the base has least of. */
+export const scarcest = (save: SaveData): MaterialId => FOOD.reduce((a, b) => (have(save, b) < have(save, a) ? b : a));
 /** What lies there this tide: always raw material, so it can feed the giant again. A friend finds what the base has least of. */
 export function mudHolds(save: SaveData, i: number): MaterialId {
-  const have = (k: MaterialId) => (save.stored[k] ?? 0) + (save.bag?.[k] ?? 0);
-  if (tended(save, i)) return FOOD.reduce((a, b) => (have(b) < have(a) ? b : a));
+  if (tended(save, i)) return scarcest(save);
   return FOOD[(i * 5 + tideNo(save)) % FOOD.length];
 }
 /** Dig one out. Returns what it was. */
@@ -173,10 +185,10 @@ export function fitTrip(raw: unknown, awake: boolean): TripData | undefined {
   if (!raw || typeof raw !== 'object' || !awake) return undefined;
   const d = raw as Partial<TripData>;
   const out: TripData = {};
-  if (d.at === 'ice' || d.at === 'river') out.at = d.at;
+  if (PLACES.includes(d.at as Place)) out.at = d.at;
   if (typeof d.fed === 'number' && Number.isFinite(d.fed) && d.fed >= 1) out.fed = Math.min(MEAL, Math.floor(d.fed));
-  if (d.been === true || out.at === 'ice') out.been = true;
-  if (d.river === true || out.at === 'river') out.river = true;
+  for (const p of PLACES) if (d[BEEN[p]] === true || out.at === p) out[BEEN[p]] = true;
+  Object.assign(out, fitVillage(d, out.at === 'village'));
   if (out.at === 'river' && typeof d.since === 'number' && Number.isFinite(d.since) && d.since > 0) out.since = d.since;
   if (out.at === 'river' && Array.isArray(d.dug) && d.dug.length === 2 && d.dug.every((n) => Number.isInteger(n) && n >= 0)) out.dug = [d.dug[0], d.dug[1]];
   if (Number.isInteger(d.strays) && d.strays! > 0) out.strays = Math.min(STRAY_COUNT, d.strays!);

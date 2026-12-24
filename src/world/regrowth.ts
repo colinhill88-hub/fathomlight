@@ -2,6 +2,7 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { iceTexture, type IceArtKey } from '../art/iceArt';
 import { riverTexture, type RiverArtKey } from '../art/riverArt';
+import { villageTexture, type VillageArtKey } from '../art/villageArt';
 import { getPropArt } from '../art/propArt';
 import { BottomAnimal, type BottomKind } from '../actors/bottomLife';
 import { isHere, placeOf, STEPS, type StretchId } from '../game/sea';
@@ -14,7 +15,7 @@ import { groundIn } from './terrain';
  * out of the painted seabed: scenery, never collected or scanned.
  */
 
-type Plant = 'coral' | 'fan' | 'grass' | 'bladder' | 'icecoral' | 'icesponge' | 'icekelp' | 'icewhite' | 'seagrass' | 'oyster' | 'seedling' | 'reeds' | BottomKind;
+type Plant = 'coral' | 'fan' | 'grass' | 'bladder' | 'icecoral' | 'icesponge' | 'icekelp' | 'icewhite' | 'seagrass' | 'oyster' | 'seedling' | 'reeds' | 'rose' | 'lettuce' | 'oarweed' | 'pinkfan' | BottomKind;
 
 /** Where each stretch has open seabed, what grows there, and how many at each step. */
 const BEDS: Record<StretchId, { spans: [number, number][]; kinds: Plant[]; each: number }> = {
@@ -27,9 +28,11 @@ const BEDS: Record<StretchId, { spans: [number, number][]; kinds: Plant[]; each:
   old: { spans: [[-12950, -9700]], kinds: ['icekelp', 'icewhite', 'icesponge', 'lily', 'icecoral', 'sponge'], each: 16 },
   flats: { spans: [[-9280, -7340], [-6820, -6080]], kinds: ['seagrass', 'oyster', 'seagrass', 'seagrass'], each: 18 },
   roots: { spans: [[-11240, -9540], [-12950, -11740]], kinds: ['seedling', 'seagrass', 'oyster', 'reeds', 'seagrass'], each: 18 },
+  lanes: { spans: [[-6560, -6060], [-7560, -7250], [-8410, -8150], [-9400, -9210]], kinds: ['rose', 'lettuce', 'oarweed', 'rose', 'pinkfan'], each: 15 },
+  green: { spans: [[-9760, -9420], [-11500, -10740], [-13000, -11960]], kinds: ['lettuce', 'pinkfan', 'rose', 'oarweed', 'lettuce'], each: 18 },
 };
-const SIZE: Record<Plant, number> = { coral: 84, fan: 88, grass: 80, bladder: 96, lily: 46, sponge: 40, worm: 40, star: 22, pen: 42, icecoral: 92, icesponge: 84, icekelp: 150, icewhite: 86, seagrass: 74, oyster: 44, seedling: 88, reeds: 104 };
-const PAINTED: Partial<Record<Plant, 'plant_coral' | 'sea_fan' | 'plant_grass' | 'plant_bladder' | 'ice_coral' | 'ice_sponge' | 'ice_kelp' | 'ice_white' | `river_${'seagrass' | 'oyster' | 'seedling' | 'reeds'}`>> = {
+const SIZE: Record<Plant, number> = { coral: 84, fan: 88, grass: 80, bladder: 96, lily: 46, sponge: 40, worm: 40, star: 22, pen: 42, icecoral: 92, icesponge: 84, icekelp: 150, icewhite: 86, seagrass: 74, oyster: 44, seedling: 88, reeds: 104, rose: 52, lettuce: 58, oarweed: 128, pinkfan: 84 };
+const PAINTED: Partial<Record<Plant, 'plant_coral' | 'sea_fan' | 'plant_grass' | 'plant_bladder' | 'ice_coral' | 'ice_sponge' | 'ice_kelp' | 'ice_white' | `river_${'seagrass' | 'oyster' | 'seedling' | 'reeds'}` | `village_${'anemone' | 'lettuce' | 'oarweed' | 'pinkfan'}`>> = {
   coral: 'plant_coral',
   fan: 'sea_fan',
   grass: 'plant_grass',
@@ -42,8 +45,12 @@ const PAINTED: Partial<Record<Plant, 'plant_coral' | 'sea_fan' | 'plant_grass' |
   oyster: 'river_oyster',
   seedling: 'river_seedling',
   reeds: 'river_reeds',
+  rose: 'village_anemone',
+  lettuce: 'village_lettuce',
+  oarweed: 'village_oarweed',
+  pinkfan: 'village_pinkfan',
 };
-const SWAY: readonly Plant[] = ['grass', 'bladder', 'icekelp', 'seagrass', 'reeds'];
+const SWAY: readonly Plant[] = ['grass', 'bladder', 'icekelp', 'seagrass', 'reeds', 'oarweed'];
 
 interface Grown {
   view: Container;
@@ -111,7 +118,7 @@ export class Regrowth {
       holder.position.set(x, groundIn(place, x) + 3);
       return holder;
     }
-    const texture: Texture | undefined = key.startsWith('ice_') ? iceTexture(key.slice(4) as IceArtKey) : key.startsWith('river_') ? riverTexture(key.slice(6) as RiverArtKey) : getPropArt().landmarks[key as 'plant_coral'];
+    const texture: Texture | undefined = key.startsWith('ice_') ? iceTexture(key.slice(4) as IceArtKey) : key.startsWith('river_') ? riverTexture(key.slice(6) as RiverArtKey) : key.startsWith('village_') ? villageTexture(key.slice(8) as VillageArtKey) : getPropArt().landmarks[key as 'plant_coral'];
     if (!texture) return null;
     const sprite = new Sprite(texture);
     sprite.anchor.set(0.5, 0.96);

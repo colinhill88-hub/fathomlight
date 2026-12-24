@@ -1,6 +1,7 @@
 import { west, type Place } from './west';
 import { stillContext } from '../art/stillCanvas';
 import { mulberry32, WORLD_SEED } from '../rng';
+import { LOFT_AIR, villageFloor, wallAt } from './villagePlan';
 
 /**
  * The shape of the Sunlit Shallows (milestone 2), in world units (wu).
@@ -884,6 +885,7 @@ export const PASSAGE = {
   home: { x: -3755, y: 1395, foot: 1568, out: { x: -3560, y: 1390 } },
   ice: { x: -5865, y: 1035, foot: 1208, out: { x: -6085, y: 1035 } },
   river: { x: -5865, y: 622, foot: 795, out: { x: -6085, y: 622 } },
+  village: { x: -5865, y: 730, foot: 903, out: { x: -6085, y: 730 } },
 } as const;
 /** The breathing holes, east to west (HOLE_RULES in src/game/trip.ts says when each is open). */
 export const ICE_HOLES = [-6500, -8050, -9250, -10650, -12300] as const;
@@ -965,13 +967,19 @@ function riverFloor(x: number): number {
   y -= (y - 40) * smooth((-13070 - x) / 110);
   return y;
 }
-/** The sea floor west of the edge in either place, whichever the giant is in. Anywhere else it is the one there is. */
-export const groundIn = (place: Place | null, x: number): number => (place && x < WORLD_X0 ? (place === 'river' ? riverFloor(x) : iceFloor(x)) : groundY(x));
+/** The sea floor west of the edge in any of the places, whichever the giant is in. Anywhere else it is the one there is. */
+const FLOORS: Record<Place, (x: number) => number> = { ice: iceFloor, river: riverFloor, village: villageFloor };
+export const groundIn = (place: Place | null, x: number): number => (place && x < WORLD_X0 ? FLOORS[place](x) : groundY(x));
 
-/** Rock, or ice, under the ice. */
-function iceSolid(x: number, y: number): boolean {
+/** Where Kestrel can breathe under a roof: in the kelp caves, and in one loft in the drowned village. */
+export const airPockets = (): readonly { shape: CaveShape; waterY: number }[] => (ice.away && west.place === 'village' ? VILLAGE_AIR : AIR_POCKETS);
+const VILLAGE_AIR = [...AIR_POCKETS, LOFT_AIR];
+
+/** Rock past the west edge; ice too, or the walls of a house. */
+function westSolid(x: number, y: number): boolean {
   if (x < ICE.x0 || x > ICE.x1 || y >= groundY(x)) return true;
   if (west.place === 'river') return false;
+  if (west.place === 'village') return wallAt(x, y);
   const h = holeAt(x);
   return h < 0 ? y < iceRoof(x) : !ice.open[h] && y < NEW_ICE;
 }
@@ -1048,7 +1056,7 @@ export function groundY(x: number): number {
 }
 
 function seabedAt(x: number): number {
-  if (x < WORLD_X0) return west.place === 'river' ? riverFloor(x) : iceFloor(x);
+  if (x < WORLD_X0) return FLOORS[west.place](x);
   if (x < 380) {
     // The basin (milestone 5). East of 380 the shallows are unchanged.
     let y = basinGround(x);
@@ -1137,7 +1145,7 @@ function inPolygon(x: number, y: number, poly: [number, number][]): boolean {
 
 /** Is this point inside rock or sand? Used for collisions. */
 export function isSolid(x: number, y: number): boolean {
-  if (x < WORLD_X0) return iceSolid(x, y);
+  if (x < WORLD_X0) return westSolid(x, y);
   if (x > WORLD_W) return true;
   if (ice.away && x > PACK.x0 && x < PACK.x1) return true;
   if (!boom.open && Math.abs(x - BOOM_X) < 16 && y < SHELF.floor + 8) return true;

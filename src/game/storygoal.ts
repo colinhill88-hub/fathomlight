@@ -15,6 +15,8 @@ import type { Place } from '../world/west';
 import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
 import { MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
 import { ks1Stage, ks1Status, missingText } from './sub';
+import { GAME, hasClapper, hiding, tags } from './village';
+import { BELL } from '../world/villagePlan';
 
 export interface StoryView {
   x: number;
@@ -83,6 +85,21 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'See who has moved in', x: stepOf(save, 'flats') > shownStep(save, 'flats') ? -8000 : -10200, place: 'The river mouth', near: 'The water is changing here.' };
     case 'river-more':
       return { title: 'Bring the river mouth back to life', near: `Release more grown creatures: ${awayLeft(save, 'river')} more and both waters are whole.` };
+    // P46: in the drowned village. Once the lanes are not empty, somebody there wants to play.
+    case 'village-arrive':
+      return { title: 'See where it has brought you', x: LINNEA_SPOTS.village.x, place: 'Through the passage by its tail', near: 'Linnea is here. The houses are open.' };
+    case 'village-friend':
+      return { title: 'Bring the village back to life', near: 'Release a grown creature while the base is here. It will settle in the lanes.' };
+    case 'village-see':
+      return { title: 'See who has moved in', x: stepOf(save, 'lanes') > shownStep(save, 'lanes') ? -7400 : -10900, place: 'The drowned village', near: 'There is a light on down there.' };
+    case 'village-more':
+    case 'village-whole': {
+      const at = hiding(save);
+      if (at && tags(save) < GAME) return { title: 'Find who is hiding', x: at.x, place: 'The drowned village', near: 'It waves when you are close, and then ducks down again.' };
+      if (hasClapper(save)) return { title: 'Hang the clapper in the bell', x: BELL.x, place: 'The bell tower', near: 'The bell hangs at the very top, under the roof.' };
+      if (hint === 'village-whole') return null;
+      return { title: 'Bring the village back to life', near: `Release more grown creatures: ${awayLeft(save, 'village')} more and both waters are whole.` };
+    }
     case 'river-whole':
     case 'ice-whole':
       return null;

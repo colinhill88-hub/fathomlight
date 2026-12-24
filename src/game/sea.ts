@@ -18,7 +18,9 @@ export type HomeId = 'drop' | 'meadow' | 'forest' | 'shelf' | 'vents';
 export type IceId = 'thin' | 'old';
 /** P42: the two waters at the river mouth, on its second. */
 export type RiverId = 'flats' | 'roots';
-export type AwayId = IceId | RiverId;
+/** P46: the two waters of the drowned village, on its third. */
+export type VillageId = 'lanes' | 'green';
+export type AwayId = IceId | RiverId | VillageId;
 export type StretchId = HomeId | AwayId;
 
 export interface Stretch {
@@ -45,7 +47,7 @@ export const STRETCHES: Stretch[] = [
 /**
  * Where the giant swims. No kind comes from there, so whoever Kestrel lets go while the base is there may
  * settle: the near water first, then the one past it. These never count towards the home sea, so the hill,
- * Linnea's tail and the ending need nothing from a trip. Both places share the same stretch of map (west.ts).
+ * Linnea's tail and the ending need nothing from a trip. The places share the same stretch of map (west.ts).
  */
 export const AWAY: Record<Place, [Stretch & { id: AwayId }, Stretch & { id: AwayId }]> = {
   ice: [
@@ -56,16 +58,20 @@ export const AWAY: Record<Place, [Stretch & { id: AwayId }, Stretch & { id: Away
     { id: 'flats', name: 'the tide flats', x0: -9400, x1: -5650, see: [-9200, -5820], who: [], at: [1, 2, 3] },
     { id: 'roots', name: 'the mangroves', x0: -14000, x1: -9400, see: [-13100, -9560], who: [], at: [1, 2, 3] },
   ],
+  village: [
+    { id: 'lanes', name: 'the old lanes', x0: -9400, x1: -5650, see: [-9200, -5820], who: [], at: [1, 2, 3] },
+    { id: 'green', name: 'the village green', x0: -14000, x1: -9400, see: [-13100, -9560], who: [], at: [1, 2, 3] },
+  ],
 };
 /** Which place a water away from home is in, or null for the home sea. */
-export const placeOf = (id: StretchId): Place | null => (id === 'thin' || id === 'old' ? 'ice' : id === 'flats' || id === 'roots' ? 'river' : null);
+export const placeOf = (id: StretchId): Place | null => (Object.keys(AWAY) as Place[]).find((at) => AWAY[at].some((s) => s.id === id)) ?? null;
 /** Is this water in the world now? Of the giant's places, only the last one it swam to is. */
 export const isHere = (id: StretchId): boolean => {
   const at = placeOf(id);
   return !at || at === west.place;
 };
 /** Every stretch, home and away. */
-export const WATERS: Stretch[] = [...STRETCHES, ...AWAY.ice, ...AWAY.river];
+export const WATERS: Stretch[] = [...STRETCHES, ...AWAY.ice, ...AWAY.river, ...AWAY.village];
 export const isAwayWater = (id: StretchId): id is AwayId => placeOf(id) !== null;
 
 export const STEPS = 3;
@@ -263,6 +269,8 @@ const AWAY_LINE: Record<AwayId, string[]> = {
   old: ['', 'A white whale has come to look at you.', 'She has brought another. They never stop talking.', 'A whole family of white whales lives here now.'],
   flats: ['', 'Seagrass is coming up through the mud, and a heron is fishing in it.', 'A second heron has come. There is more to find when the tide goes out.', 'It is alive again, wet or dry.'],
   roots: ['', 'Young mangroves have taken hold, and a manatee is eating the grass between them.', 'There are two manatees now. They hardly ever hurry.', 'A whole family of manatees lives here now, with a little one.'],
+  lanes: ['', 'There is a light in the cottage window, and a small spotted shark asleep on the step.', 'The bakery is lit as well, and somebody new is asleep outside it.', 'Every window in the lanes is lit again.'],
+  green: ['', 'A light on the green, and something big and round is drifting over the roofs.', 'Two lights, and two of the round ones. They look surprised about everything.', 'The green is alive again. There are lights right up to the bell tower.'],
 };
 /** What the player is told on swimming into a stretch that has changed. */
 export const stepLine = (step: number, at?: StretchId): string => (at && isAwayWater(at) ? AWAY_LINE[at] : STEP_LINE)[step] ?? '';
@@ -276,8 +284,8 @@ export function homeLine(go: Homecoming): string {
   if (after > before) return `${cap(name)} will start to change: go and see.`;
   return `${more} more and ${name} changes again.`;
 }
-/** "under the thin ice", "on the tide flats". */
-export const within = (s: Stretch): string => `${placeOf(s.id) === 'ice' ? 'under' : s.id === 'flats' ? 'on' : s.id === 'roots' ? 'among' : 'in'} ${s.name}`;
+/** "under the thin ice", "on the tide flats", "in the old lanes". */
+export const within = (s: Stretch): string => `${placeOf(s.id) === 'ice' ? 'under' : s.id === 'flats' || s.id === 'green' ? 'on' : s.id === 'roots' ? 'among' : 'in'} ${s.name}`;
 /** "goes home to the kelp forest", or "settles under the thin ice". */
 export const leaves = (s: Stretch): string => (isAwayWater(s.id) ? `settles ${within(s)}` : `goes home to ${s.name}`);
 /** Before the second tap: what letting this one go would do. It never comes back to the tanks. */

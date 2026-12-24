@@ -7804,9 +7804,9 @@ body.sanctuary-open #care-panel .filters button {
 #contact.finale.voyage .finale-page p { color: #e6ebdf; }
 @keyframes voyage-swim { from { transform: translateX(-13.5%); } to { transform: translateX(0); } }
 @media (prefers-reduced-motion: reduce) { #contact.voyage .finale-art img { animation: none; width: 100%; } }
-/* P42: where should it swim? Two paintings to choose from. */
+/* P42: where should it swim? Three paintings to choose from. */
 #contact.voyage.choice .finale-page { display: block; top: 50%; bottom: auto; transform: translateY(-50%); text-align: center; }
-#contact.choice .trip-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; opacity: 0.55; transition: opacity 0.3s; }
+#contact.choice .trip-picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; opacity: 0.55; transition: opacity 0.3s; }
 #contact.choice.ready .trip-picks { opacity: 1; }
 #contact.choice .trip-picks button { display: flex; flex-direction: column; align-items: center; padding: 0 0 14px; border-radius: 12px; border: 1px solid rgba(201, 173, 108, 0.55); background: rgba(10, 32, 36, 0.85); color: #e6ebdf; font: inherit; overflow: hidden; cursor: pointer; }
 #contact.choice .trip-picks button:hover, #contact.choice .trip-picks button:focus-visible { border-color: #f2d488; outline: 2px solid #f2d488; outline-offset: 1px; }
@@ -7814,7 +7814,7 @@ body.sanctuary-open #care-panel .filters button {
 #contact.choice .trip-picks b { display: block; margin: 12px 12px 4px; font-size: 19px; font-weight: normal; color: #f2e3b8; }
 #contact.choice .trip-picks span { display: block; margin: 0 14px; font-size: 15px; line-height: 1.45; }
 #contact.choice .trip-stay { margin-top: 16px; min-height: 46px; min-width: 160px; border-radius: 12px; border: 1px solid rgba(201, 173, 108, 0.4); background: none; color: #e6ebdf; font: inherit; font-size: 16px; cursor: pointer; }
-@media (max-width: 560px) and (orientation: portrait) { #contact.choice .trip-picks { grid-template-columns: 1fr; } #contact.choice .trip-picks img { aspect-ratio: 2.9; } }
+@media (max-width: 560px) and (orientation: portrait) { #contact.choice .trip-picks { grid-template-columns: 1fr; } #contact.choice .trip-picks img { aspect-ratio: 3.6; } }
 @media (max-height: 460px) { #contact.choice .finale-page h2 { margin-bottom: 8px; font-size: 21px; } #contact.choice .trip-picks img { aspect-ratio: 3; } #contact.choice .trip-picks span { font-size: 13.5px; } #contact.choice .trip-stay { margin-top: 10px; } }
 /* A phone held sideways: the painting beside the words, clear of the button. */
 @media (max-height: 500px) and (min-width: 560px) {

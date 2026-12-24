@@ -8,7 +8,7 @@ import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
 import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, isAwayWater, within, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, WATERS, cap as capital, type StretchId } from './game/sea';
-import { beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, isAway, MEAL, MOUTHFUL, MUD_SPOTS, mudHolds, mudLeft, mudPieces, tended, placeWhole, readyToSwim, setOff, songDue, spare, tideTime } from './game/trip';
+import { PLACES, scarcest, beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, isAway, MEAL, MOUTHFUL, MUD_SPOTS, mudHolds, mudLeft, mudPieces, tended, placeWhole, readyToSwim, setOff, songDue, spare, tideTime } from './game/trip';
 import { iceArtUrl, iceTexture, loadIceArt } from './art/iceArt';
 import { loadRiverArt, riverArtUrl, riverTexture } from './art/riverArt';
 import { IceWater } from './world/iceWater';
@@ -16,6 +16,10 @@ import { west, type Place } from './world/west';
 import { BOAT, RiverWater } from './world/riverWater';
 import { bringHome, looks, strayNow, straysHome, wantsIt, type Stray } from './game/strays';
 import { StrayAnimals } from './world/strays';
+import { loadVillageArt, villageArtUrl, villageTexture } from './art/villageArt';
+import { VillageWater } from './world/villageWater';
+import { BELL, HOMES as VILLAGE_HOMES } from './world/villagePlan';
+import { foundIt, GAME, GIFT_PIECES, giftsLeft, hasClapper, hiding, lived, PRIZE, ringBell, ringsItself, tags, takeGift } from './game/village';
 import { seaLevel, TIDE_CYCLE, tidePhase, tideRun, type TidePhase } from './game/tide';
 import { Regrowth } from './world/regrowth';
 import { FriendHomes } from './world/friendHomes';
@@ -81,7 +85,7 @@ import {
   groundY,
   inCaveTunnel,
   isSolid,
-  AIR_POCKETS,
+  airPockets,
   BRACKETS,
   caveFloor,
   inShape,
@@ -684,6 +688,8 @@ async function boot(): Promise<void> {
     old: [],
     flats: [],
     roots: [],
+    lanes: [],
+    green: [],
   };
   const comebacks: Record<StretchId, School[]> = {
     drop: [new School(14, { x0: 5200, x1: 6700, y0: 260, y1: 560 }, false, mulberry32(8501), 0.92, 'anthias')],
@@ -696,6 +702,9 @@ async function boot(): Promise<void> {
     // P42: in the river they keep to the water that never runs out.
     flats: [new School(14, { x0: -6780, x1: -6060, y0: 420, y1: 690 }, false, mulberry32(8508), 0.8, 'silverbar')],
     roots: [new School(16, { x0: -12800, x1: -11600, y0: 440, y1: 800 }, false, mulberry32(8509), 0.8, 'perch')],
+    // P46: over the roofs.
+    lanes: [new School(16, { x0: -9000, x1: -6500, y0: 270, y1: 450 }, false, mulberry32(8510), 0.8, 'silverbar')],
+    green: [new School(18, { x0: -11200, x1: -9800, y0: 330, y1: 640 }, false, mulberry32(8511), 0.8, 'perch')],
   };
   const comebackList = Object.values(comebacks).flat();
   const regrowth = new Regrowth(preset.detail);
@@ -704,17 +713,22 @@ async function boot(): Promise<void> {
   const iceWater = new IceWater();
   const riverWater = new RiverWater();
   const strays = new StrayAnimals();
-  /** P42: draw the water the giant has swum to, and nothing of the other. */
+  const villageWater = new VillageWater();
+  /** P42: draw the water the giant has swum to, and nothing of the others. */
   function showWest(): void {
     if (ice.away && west.place === 'ice') void iceWater.arrive();
     else iceWater.leave();
     if (ice.away && west.place === 'river') void riverWater.arrive();
     else riverWater.leave();
+    if (ice.away && west.place === 'village') void villageWater.arrive();
+    else villageWater.leave();
   }
   zoneBackdrop.addLandscape(iceTexture('far'), { x: [-9800, WORLD_X0 + 80], y: [-900, 3400], center: [-7600, 900], width: 3000, depth: 0.3, opacity: 0.9, place: 'ice' });
   zoneBackdrop.addLandscape(iceTexture('far'), { x: [SEA_X0 - 700, -9100], y: [-900, 3400], center: [-11300, 980], width: 3200, depth: 0.3, opacity: 0.9, place: 'ice' }, true);
   zoneBackdrop.addLandscape(riverTexture('far'), { x: [-9800, WORLD_X0 + 80], y: [-900, 3400], center: [-7600, 560], width: 2900, depth: 0.3, opacity: 0.85, place: 'river' });
   zoneBackdrop.addLandscape(riverTexture('far'), { x: [SEA_X0 - 700, -9100], y: [-900, 3400], center: [-11300, 620], width: 3100, depth: 0.3, opacity: 0.85, place: 'river' }, true);
+  zoneBackdrop.addLandscape(villageTexture('far'), { x: [-9800, WORLD_X0 + 80], y: [-900, 3400], center: [-7600, 640], width: 2900, depth: 0.3, opacity: 0.85, place: 'village' });
+  zoneBackdrop.addLandscape(villageTexture('far'), { x: [SEA_X0 - 700, -9100], y: [-900, 3400], center: [-11300, 820], width: 3100, depth: 0.3, opacity: 0.85, place: 'village' }, true);
   showWest();
   let homeNews: { id: StretchId; wait: number } | null = null;
   boom.open = save.boomOpen;
@@ -747,6 +761,12 @@ async function boot(): Promise<void> {
     { id: 'heron', points: () => riverWater.spots('heron') },
     { id: 'manatee', points: () => riverWater.spots('manatee') },
     { id: 'oldboat', points: () => riverWater.spots('boat') },
+    { id: 'oldhouse', points: () => villageWater.spots('house') },
+    { id: 'belltower', points: () => villageWater.spots('bell') },
+    { id: 'appletree', points: () => villageWater.spots('tree') },
+    { id: 'octopus', points: () => villageWater.spots('octopus') },
+    { id: 'catshark', points: () => villageWater.spots('cat') },
+    { id: 'sunfish', points: () => villageWater.spots('sunfish') },
     { id: 'basin', points: () => [{ x: -2200, y: groundY(-2200) - 60 }, { x: 90, y: 1200 }] },
     // Milestone 7: the kelp forest.
     { id: 'boom', points: () => scenery.scanPoints.boom },
@@ -904,6 +924,7 @@ async function boot(): Promise<void> {
       sleeper.view,
       iceWater.view,
       riverWater.view,
+      villageWater.view,
       regrowth.view,
       homes.view,
       baseView.view,
@@ -917,6 +938,8 @@ async function boot(): Promise<void> {
       iceWater.pack,
       riverWater.animals,
       riverWater.pack,
+      villageWater.animals,
+      villageWater.pack,
       strays.view,
       wildlife.view,
       stellyFront,
@@ -936,12 +959,13 @@ async function boot(): Promise<void> {
       drone.view,
       diver.view,
       strays.front,
+      villageWater.walls,
       siltPuffs.view,
       bubbles.view,
       baseView.front,
       scenery.over,
     );
-    emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), trenchGlow.view, sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, stelly.emissive, surfaceFx.view);
+    emissiveCam.addChild(villageWater.emissive, gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), trenchGlow.view, sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, stelly.emissive, surfaceFx.view);
     if (livingBases) emissiveCam.addChild(poolFx.view);
     if (wake) emissiveCam.addChildAt(wake.view, 0);
     glowCam.addChild(iceWater.glow, scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, homes.glow, linnea.glow, supplyBuoy.glow, driftBottle.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), trenchGlow.glow, sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
@@ -1202,6 +1226,7 @@ async function boot(): Promise<void> {
   const past = (x: number) => ice.away && x < WORLD_X0;
   const underIce = (x: number) => past(x) && west.place === 'ice';
   const atRiver = (x: number) => past(x) && west.place === 'river';
+  const inVillage = (x: number) => past(x) && west.place === 'village';
   let passing: { t: number; to: 'home' | 'away'; moved: boolean } | null = null;
   let songWait = 5;
   let songAnswer = 0;
@@ -1250,18 +1275,25 @@ async function boot(): Promise<void> {
       name: 'The river mouth',
       there: 'A passage has opened by its tail, and past it the sea goes out and comes back again. It will swim home whenever you ask, for nothing.',
     },
+    village: {
+      art: () => villageArtUrl('voyage'),
+      first: 'It swims east, along a coast with no lights on it. On the fifth evening it slows right down and goes the last mile with great care, the way you walk through a room where somebody is asleep. There are chimneys under it. It settles at the top of a lane.',
+      again: 'It remembers where the chimneys are. Five days along the dark coast, and it settles at the top of the lane.',
+      name: 'The drowned village',
+      there: 'A passage has opened by its tail, and past it are houses. It will swim home whenever you ask, for nothing.',
+    },
   };
   function travel(to: Place | 'home'): void {
     const from = save.trip?.at ?? 'ice';
     const first = to !== 'home' && !beenThere(save, to);
-    const any = !beenThere(save, 'ice') && !beenThere(save, 'river');
+    const any = PLACES.every((p) => !beenThere(save, p));
     if (to === 'home' ? !headHome(save) : !setOff(save, to)) return;
     crumb(`trip:${to}`);
     sound.hillStirs(true);
     diver.vx = diver.vy = 0;
     const v = VOYAGES[to === 'home' ? from : to];
     // Whichever place comes first, the first time it ever moves is told.
-    const lift = to === 'river' && any ? 'The whole sea floor lifts, and the base, the tanks, the lamps and everybody in them go along for the ride. ' : '';
+    const lift = to !== 'ice' && any ? 'The whole sea floor lifts, and the base, the tanks, the lamps and everybody in them go along for the ride. ' : '';
     ending.voyage(
       to === 'home'
         ? { title: 'Going home', art: v.art(), go: 'Look outside', text: 'It turns round as gently as a harbour ship. Days later it settles back into its own hollow in the sand, sighs, and half closes its eye.' }
@@ -1279,6 +1311,7 @@ async function boot(): Promise<void> {
   function askWhere(): void {
     void loadIceArt('voyage');
     void loadRiverArt('voyage');
+    void loadVillageArt('voyage');
     diver.vx = diver.vy = 0;
     ending.choose(
       {
@@ -1287,10 +1320,11 @@ async function boot(): Promise<void> {
         picks: [
           { name: 'Under the ice', text: 'Cold and quiet. The ice is a roof, and there is air only at a hole in it.', art: iceArtUrl('voyage') },
           { name: 'The river mouth', text: 'Warm and shallow. The sea goes out there, and comes back.', art: riverArtUrl('voyage') },
+          { name: 'The drowned village', text: 'Quiet lanes and empty houses. Somebody is still at home.', art: villageArtUrl('voyage') },
         ],
       },
       (i) => {
-        if (i !== null) travel(i ? 'river' : 'ice');
+        if (i !== null) travel(PLACES[i]);
       },
     );
   }
@@ -1320,6 +1354,10 @@ async function boot(): Promise<void> {
       if (passing.to === 'away' && west.place === 'river' && !save.tips.includes('river-tide')) {
         save.tips.push('river-tide');
         hud.toast('Warm, shallow water, and it is moving. The sea goes out here and comes back in. When it is low you can walk.', 'place');
+      }
+      if (passing.to === 'away' && west.place === 'village' && !save.tips.includes('village-lane')) {
+        save.tips.push('village-lane');
+        hud.toast('A lane, going down into the green. There were people here once. The walls have fallen in here and there, and he can swim right inside.', 'place');
       }
       if (passing.to === 'away' && west.place === 'ice' && !save.tips.includes('ice-cold')) {
         save.tips.push('ice-cold');
@@ -1479,6 +1517,94 @@ async function boot(): Promise<void> {
       sound.hillStirs(true);
       shake = Math.max(shake, 0.3);
       grant(major('creature', 'Somebody is scratching its head', 'The river mouth', 'The manatees have come through the roots to eat the weed off its brow. It has been itching there for about four hundred years.', 'life'));
+      persist();
+    }
+  }
+  // ---- P46: the drowned village (rules in game/village.ts, drawing in world/villageWater.ts) ----
+  /** Seconds until something that was set going happens. */
+  let bellWait = 0;
+  /** Put pieces in the bag, as many as fit. Returns how many. */
+  function pocket(kind: MaterialId, pieces: number): number {
+    let got = 0;
+    for (; got < pieces && bagHasRoom(save, kind); got++) save.bag[kind]++;
+    if (!got) return 0;
+    sound.pickup(kind);
+    hud.refreshInventory(kind);
+    reward.minor(hud.chip(kind));
+    return got;
+  }
+  function findOctopus(): void {
+    const at = hiding(save);
+    if (!at) return;
+    const gives = foundIt(save, Math.random());
+    villageWater.found(at.x, at.y);
+    sound.octopusBubbles(true);
+    if (gives) grant(notable('creature', 'Found it again', 'The clapper', 'It gives up. It has been sitting on this the whole time: the clapper of the village bell. It would like to hear it.', 'life'));
+    else if (tags(save) > GAME) {
+      const kind = scarcest(save);
+      const got = pocket(kind, PRIZE);
+      hud.toast(got ? `Found you! It was keeping something for Kestrel: +${got} ${MATERIALS[kind].name}` : 'Found you! It had something for Kestrel, but the bag is full.', 'done');
+    } else hud.toast(tags(save) === 1 ? 'Found you! It turns red with joy, and is off again, further down the lane.' : 'Found you! Again! It goes off towards the bell tower.', 'done');
+    persist();
+  }
+  function ring(first: boolean): void {
+    villageWater.ring(1);
+    sound.villageBell(first ? 3 : 1);
+    if (first) shake = Math.max(shake, 0.25);
+  }
+  /** What Kestrel can do here, if anything. */
+  function villageAct(): { key: string; label: string; seconds: number; done: () => void } | null {
+    if (!inVillage(diver.x)) return null;
+    const h = hiding(save);
+    if (h && Math.hypot(diver.x - h.x, diver.y - h.y + 20) < 92) return { key: `octopus-${h.id}`, label: 'Found you!', seconds: 0.25, done: findOctopus };
+    if (Math.hypot(diver.x - BELL.x, diver.y - BELL.y - 50) < 125) {
+      if (hasClapper(save))
+        return {
+          key: 'bell-hang', label: 'Hang the clapper in the bell', seconds: 1.2, done: () => {
+            if (!ringBell(save)) return;
+            ring(true);
+            grant(major('creature', 'It rings', 'The village bell', 'One note, very deep, out over the roofs and the dead orchard. Far away in the dark, all the fish turn round to look.', 'life'));
+            persist();
+          },
+        };
+      if (save.trip?.bell && bellWait <= 0) return { key: 'bell-ring', label: 'Ring the bell', seconds: 0.35, done: () => { ring(false); bellWait = 2.4; } };
+    }
+    const g = giftsLeft(save).find((i) => Math.hypot(diver.x - VILLAGE_HOMES[i].gift, diver.y - groundY(VILLAGE_HOMES[i].gift) + 20) < 88);
+    if (g === undefined) return null;
+    const kind = scarcest(save);
+    if (!bagHasRoom(save, kind)) return null;
+    return { key: `gift-${g}`, label: 'See what they left', seconds: 0.4, done: () => {
+      if (!takeGift(save, g)) return;
+      const got = pocket(kind, GIFT_PIECES);
+      hud.toast(`+${got} ${MATERIALS[kind].name}, left out for Kestrel`, 'item');
+      persist();
+    } };
+  }
+  function updateVillage(dt: number, viewW: number): void {
+    if (!ice.away || west.place !== 'village') return;
+    const at = save.sub?.aboard ? sub : diver;
+    const outside = !interior.active && !build.active;
+    const here = inVillage(at.x);
+    bellWait = Math.max(0, bellWait - dt);
+    villageWater.update({
+      dt, time, viewX0: camX, viewX1: camX + viewW, night: shallowNightTint(time + skyOffset, 0), kestrel: at, swims: !save.sub?.aboard,
+      lanes: seaLook.lanes, green: seaLook.green, lived: lived(save), gifts: here ? giftsLeft(save) : [], hide: hiding(save),
+      carried: here && !save.sub?.aboard && hasClapper(save), hung: !!save.trip?.bell, hand: diver.handPoint(),
+    });
+    if (!here || !outside) return;
+    const h = hiding(save);
+    if (villageWater.peeked && h) sound.octopusBubbles(false, Math.max(-0.7, Math.min(0.7, (h.x - at.x) / 600)), Math.max(0.2, 1 - Math.abs(h.x - at.x) / 900));
+    if (h && !tags(save) && !save.tips.includes('village-octopus')) {
+      save.tips.push('village-octopus');
+      hud.toast('Somebody in the lane waves an arm, and ducks down again. It wants to be found.', 'big');
+    }
+    // Every window lit: it goes up and rings the bell itself, but never on top of Kestrel's own first ring.
+    if (ringsItself(save) && h && at.x < -8800) {
+      save.trip = { ...save.trip, rang: true };
+      villageWater.atBell();
+      villageWater.ring(1.2);
+      sound.villageBell(5, Math.max(-0.6, Math.min(0.6, (BELL.x - at.x) / 1500)));
+      grant(major('creature', 'Somebody is ringing the bell', 'The drowned village', 'It is supper time, as far as the octopus can tell. Every window in the village is lit, and somebody has to call them all in.', 'life'));
       persist();
     }
   }
@@ -4211,7 +4337,7 @@ async function boot(): Promise<void> {
       // P13k: sorting the bag underwater is not free: air drains at a quarter of the usual rate while the kit is open.
       // (The kit already holds the world still; this changes only the air.)
       if (fieldKit.open && !menus.paused && !introHoldingWorld && !exchangePanel.open && !interior.active && !save.sub?.aboard && blackout === 0 && !diver.surfaced) {
-        const inPocket = AIR_POCKETS.some((a) => inShape(a.shape, diver.x, diver.y) && diver.y < a.waterY) || save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140);
+        const inPocket = airPockets().some((a) => inShape(a.shape, diver.x, diver.y) && diver.y < a.waterY) || save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140);
         if (!inPocket && save.oxygen > 0) {
           if (!kitAirNoted) {
             kitAirNoted = true;
@@ -4708,7 +4834,7 @@ async function boot(): Promise<void> {
       walkStep(dt, s, inControl, sinking ? 0 : s.moveX, raceHere);
     } else if (!aboard) {
       const pocketWater = !pool
-        ? (AIR_POCKETS.find((a) => inShape(a.shape, diver.x, diver.y, 14) && diver.y <= a.waterY + 75 && !isSolid(diver.x, a.waterY - 12)) ?? null)
+        ? (airPockets().find((a) => inShape(a.shape, diver.x, diver.y, 14) && diver.y <= a.waterY + 75 && !isSolid(diver.x, a.waterY - 12)) ?? null)
         : null;
       if (diver.surfaced && !pool && !pocketWater && diver.y > diver.seaTop + 120) {
         diver.surfaced = false;
@@ -4742,7 +4868,7 @@ async function boot(): Promise<void> {
 
     // Breaking the surface: a splash, then breath vapour with each breath out.
     const [hx, hy] = diver.helmetPoint();
-    const activePocket = !pool && !aboard ? (AIR_POCKETS.find((a) => inShape(a.shape, diver.x, diver.y, 18) && diver.y <= a.waterY + 85) ?? null) : null;
+    const activePocket = !pool && !aboard ? (airPockets().find((a) => inShape(a.shape, diver.x, diver.y, 18) && diver.y <= a.waterY + 85) ?? null) : null;
     if (diver.splash > 0) {
       if (pool) poolFx.splash(hx - pool.x, diver.splash * 0.58, time, diver.vx, diver.splashEntering);
       else if (activePocket) {
@@ -5016,7 +5142,7 @@ async function boot(): Promise<void> {
     const dome = null as Placed | null;
     const domeAir = false;
     // Milestone 7 part 2: trapped air in the kelp caves' roofs, and planted air relays.
-    const pocketAir = blackout === 0 && !aboard && ((!!activePocket && diver.surfaced) || AIR_POCKETS.some((a) => inShape(a.shape, hx, hy) && hy < a.waterY));
+    const pocketAir = blackout === 0 && !aboard && ((!!activePocket && diver.surfaced) || airPockets().some((a) => inShape(a.shape, hx, hy) && hy < a.waterY));
     // P38: a home he built for friends holds air too.
     const airHome = blackout === 0 && !aboard ? homes.near(save, diver.x, diver.y, 150) : null;
     const relayAir = blackout === 0 && !aboard && (save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140) || (!!airHome && homeBuilt(save, airHome.id)));
@@ -5352,6 +5478,7 @@ async function boot(): Promise<void> {
             done: () => {
               void loadIceArt('voyage');
               void loadRiverArt('voyage');
+              void loadVillageArt('voyage');
               const took = feed(save);
               hud.refreshInventory();
               sound.hillStirs();
@@ -5374,6 +5501,8 @@ async function boot(): Promise<void> {
     else if (stray) holdAct = stray;
     // P42: what the tide has uncovered.
     const mud = !holdAct && !otherTarget && !aboard && blackout === 0 && inControl ? mudHere() : null;
+    // P46: somebody hiding, the bell, or something left by a wall.
+    if (!holdAct && !infoAct && !otherTarget && !aboard && blackout === 0 && inControl) holdAct = villageAct();
     if (mud !== null) holdAct = { key: `mud-${mud}`, label: 'Dig it out', seconds: 0.9, done: () => dig(mud) };
     const bootsMissing = !save.blueprints.includes('boots') && !hasGear(save, 'boots');
     scenery.setBootLocker(bootsMissing, time);
@@ -6309,6 +6438,7 @@ async function boot(): Promise<void> {
     updateHill(dt, viewW);
     updateIce(dt, viewW);
     updateRiver(dt, viewW);
+    updateVillage(dt, viewW);
     for (const sc of comebackList) if (sc.abundance > 0) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     regrowth.update(time, camX, camX + viewW, (id) => seaLook[id]);
     homes.update(save, dt, time, camX, camX + viewW);
@@ -6408,7 +6538,7 @@ async function boot(): Promise<void> {
 
     const lights: Light[] = [...(save.sub ? sub.lights : []), lampLight,
       // P40: Linnea keeps her colour in the grey water under the ice.
-      ...(linnea.present && underIce(linnea.x) ? [{ x: linnea.x, y: linnea.y - 20, radius: 260, intensity: 0.75, color: [1, 0.86, 0.74], haze: 0.12 } satisfies Light] : []), ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, ...homes.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fangfishSchools.map((s) => s.light!).filter(Boolean), ...trenchGlow.lights, ...fish.map((f) => f.light)];
+      ...(linnea.present && underIce(linnea.x) ? [{ x: linnea.x, y: linnea.y - 20, radius: 260, intensity: 0.75, color: [1, 0.86, 0.74], haze: 0.12 } satisfies Light] : []), ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, ...homes.lights, ...villageWater.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fangfishSchools.map((s) => s.light!).filter(Boolean), ...trenchGlow.lights, ...fish.map((f) => f.light)];
     // G2: soft contact shadows where things meet the seabed (the diver's, the sub's, the drone's and the base's feet).
     const contacts: [number, number, number, number][] = [];
     if (fx.contact && preset.contactShadows > 0) {
@@ -8358,6 +8488,7 @@ async function boot(): Promise<void> {
       for (let t = 0; t < sec; t += 0.5) tickPetrel(save, layout, 0.5);
     },
     resonatorBar,
+    villageWater,
   };
 }
 

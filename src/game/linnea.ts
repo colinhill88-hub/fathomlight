@@ -19,7 +19,7 @@ import { WORLD_X0 } from '../world/terrain';
  * The route and its gates are in docs/phase-12-progression-audit.md.
  */
 
-export type LinneaSpotId = 'edge' | 'cliff' | 'forest' | 'caves' | 'shelf' | 'corvina' | 'rim' | 'fulmar' | 'sanctum' | 'home' | 'ice' | 'river';
+export type LinneaSpotId = 'edge' | 'cliff' | 'forest' | 'caves' | 'shelf' | 'corvina' | 'rim' | 'fulmar' | 'sanctum' | 'home' | 'ice' | 'river' | 'village';
 
 export interface LinneaSpot {
   id: LinneaSpotId;
@@ -50,6 +50,7 @@ export const LINNEA_SPOTS: Record<LinneaSpotId, LinneaSpot> = {
   home: { id: 'home', x: 1820, lift: 265, face: -1, where: 'Sunlit Shallows, just east of the Kestrel base, after first contact' },
   ice: { id: 'ice', x: -6760, lift: 520, face: 1, where: 'under the ice, past the passage at the giant\'s tail, while the base is away' },
   river: { id: 'river', x: -6330, lift: 290, face: 1, where: 'in the channel at the river mouth, which never runs dry, while the base is away' },
+  village: { id: 'village', x: -6130, lift: 330, face: 1, where: 'above the top of the lane in the drowned village, while the base is away' },
 };
 /** P40, P42: what she says while the base is away. She came along on the giant's back. */
 const TRIP_LINES: Record<TripHint, string[]> = {
@@ -63,6 +64,11 @@ const TRIP_LINES: Record<TripHint, string[]> = {
   'river-see': ['Somebody\'s moved in! Did you see? Go and look!'],
   'river-more': ['The mud is full of things when there\'s somebody living in it. You have to wait until it\'s dry.', 'Sometimes somebody small gets left behind when the water goes. I can\'t walk over there. You can!', 'I heard splashing on the other side of the big bank once.', 'I like the bit when the water comes back. It tickles.'],
   'river-whole': ['The manatees said hello. It took them ages. They do everything slowly.', 'We can go home whenever you like. It knows the way. Just ask it.'],
+  'village-arrive': ['People used to live here! With chairs and everything.', 'You can swim right into the houses. Nobody minds. I knocked.', 'I think somebody\'s still here, though. I saw an eye.'],
+  'village-friend': ['If you let a friend go while we\'re here, I think it would stay. It would be the first one!', 'It\'s a nice village. It just needs somebody in it.'],
+  'village-see': ['Somebody\'s moved in! There\'s a light on! Go and look!'],
+  'village-more': ['There are cats here. Sort of. They\'re sharks. But they sleep on the step.', 'If the octopus waves at you, that means it wants you to find it.', 'I looked in the cottage roof and there was AIR in there. Old air. It smelled like toast.'],
+  'village-whole': ['All the windows are lit! It looks like somebody\'s birthday.', 'We can go home whenever you like. It knows the way. Just ask it.'],
 };
 
 /** The order she moves through them (each one only while it is the current stage). */

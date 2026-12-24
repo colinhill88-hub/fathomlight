@@ -500,6 +500,43 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     category: 'Place',
     text: 'It has lain here since long before the Kestrel. Somebody hung a bell on the bow, and the tide still rings it, twice a day, for nobody.',
   },
+  // P46: in the drowned village.
+  {
+    id: 'oldhouse',
+    name: 'Drowned house',
+    category: 'Place',
+    text: 'The valley was flooded to make a lake, and later the sea came in and took the lake. Everybody had moved out long before. They left the plates on the dresser, washed.',
+  },
+  {
+    id: 'belltower',
+    name: 'Village bell',
+    category: 'Place',
+    text: 'Cast in one piece, for one note. When the wind was right the fishing boats could hear it from the open sea, and knew which way was home. It has no clapper. Somebody has been in and unhooked it.',
+  },
+  {
+    id: 'appletree',
+    name: 'Apple tree',
+    category: 'Plant',
+    text: 'It has been dead for a hundred years and has never looked busier. Weed for leaves, and sea squirts, round and red, where the apples were.',
+  },
+  {
+    id: 'octopus',
+    name: 'Common octopus',
+    category: 'Creature',
+    text: 'Three hearts, eight arms, and something like a small brain in every arm. It can fit through any gap its beak fits through, it remembers faces, and it plays, which almost nobody else down here does. It has been playing by itself.',
+  },
+  {
+    id: 'catshark',
+    name: 'Catshark',
+    category: 'Creature',
+    text: 'A small spotted shark with eyes like a cat’s. It hunts at night and sleeps all day, preferably in a heap, preferably somewhere out of the current. A doorstep will do.',
+  },
+  {
+    id: 'sunfish',
+    name: 'Ocean sunfish',
+    category: 'Creature',
+    text: 'The heaviest bony fish there is, and it seems to have lost the back half. It lies flat at the surface to warm up, and lets birds pick it clean. It always looks as if it had just remembered something.',
+  },
 ];
 
 // Background discoveries share the same IDs as older hand scans and Lab recipes.

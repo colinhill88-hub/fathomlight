@@ -1345,6 +1345,26 @@ export class SoundDirector {
     audio.hiss({ dur: 4, attack: 1.4, gain: 0.03 * gain, freq: 520, q: 0.4, brown: true, pan });
   }
 
+  /** P46: the old village bell: one deep note, with the hum under it that a big bell has. */
+  villageBell(strokes = 1, pan = 0, gain = 1): void {
+    if (!audio.running) return;
+    for (let i = 0; i < strokes; i++) {
+      const t = audio.now + 0.03 + i * 1.9;
+      audio.bell({ t, freq: 293.66, gain: 0.2 * gain, decay: 6.5, bus: 'sfx' });
+      audio.tone({ t, freq: 146.83, to: 146.4, dur: 5.5, attack: 0.02, gain: 0.07 * gain, type: 'sine', pan, send: 0.7 });
+      audio.tone({ t: t + 0.01, freq: 349.23, to: 348.4, dur: 2.6, attack: 0.02, gain: 0.022 * gain, type: 'sine', pan, send: 0.7 });
+    }
+  }
+  /** The octopus: a few round bubbles, going up when it peeps out and tumbling over each other when it is found. */
+  octopusBubbles(found = false, pan = 0, gain = 1): void {
+    if (!audio.running) return;
+    const n = found ? 9 : 3;
+    for (let i = 0; i < n; i++) {
+      const from = (found ? 300 + Math.random() * 420 : 340 + i * 90) * (0.96 + Math.random() * 0.08);
+      audio.tone({ t: audio.now + 0.02 + i * (found ? 0.075 : 0.11), freq: from, to: from * 1.75, dur: 0.09, attack: 0.008, gain: 0.034 * gain, type: 'sine', pan, send: 0.3 });
+    }
+  }
+
   /** P43: something small splashing in a puddle, or let go into deep water (`big`). */
   smallSplash(pan = 0, gain = 1, big = false): void {
     if (!audio.running) return;

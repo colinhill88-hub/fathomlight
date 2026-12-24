@@ -1,5 +1,6 @@
 import { iceTexture, loadIceArt } from '../art/iceArt';
 import { loadRiverArt, riverTexture } from '../art/riverArt';
+import { loadVillageArt, villageTexture } from '../art/villageArt';
 import { openRecipes, pressRecipe, recipeText, spareCopper, type PressMakes } from '../game/factory';
 import { cargo, ease, type Shipment } from '../world/petrelCargo';
 import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, type Renderer, type Texture } from 'pixi.js';
@@ -1686,6 +1687,10 @@ export class BaseHooks implements InteriorHooks {
         if (owned.has('mini_manatee')) {
           void loadRiverArt('toy');
           placeTrinket(riverTexture('toy'), shX + 380, tiers[1], 46);
+        }
+        if (owned.has('mini_octopus')) {
+          void loadVillageArt('toy');
+          placeTrinket(villageTexture('toy'), shX + 210, tiers[2], 48);
         }
         if (owned.has('mini_sled')) placeTrinket(propArt.landmarks.sled, shX + 265, tiers[0], 40);
         if (owned.has('mini_sub')) placeTrinket(propArt.vehicles.sub, shX + 356, tiers[0], 38);

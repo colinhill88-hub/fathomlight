@@ -130,4 +130,6 @@ The river mouth (P42, Dec 24, 2026, Colin chose the place). The water moves, and
 
 The strays (P43, Dec 24, 2026, Colin). The tide leaves one small animal behind at a time, and Kestrel carries it to the water it looks towards. The race with the tide is gentle: if he loses, it swims off happy and is there again next time. Rescued friends make an existing chore better (they turn the mud over and find what the base has least of) instead of paying out something new. There are four, then it is done.
 
+The drowned village (P46, Dec 24, 2026, Colin chose the place). It is quiet, never sad: nobody drowned here, people moved up the hill long ago and left the houses to the sea. The houses are for going into, so every broken wall that looks like a way in is one, and the front fades when he is inside. The octopus is a playmate, not a quest giver. It wants to be found, waves when he is near, and its presents stay small.
+
 One voice at a time (P41, Dec 24, 2026). Call `hud.toast` with the kind that fits: `item` or `done` answers a press, `warn` is danger, `place` is somewhere just reached, `big` is a lesson, `news` happened without him and makes no sound. If a reward card says it, use `hud.note`, which only files it under Lately. Never write a notice to repeat a card.

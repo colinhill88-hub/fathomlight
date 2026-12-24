@@ -1,24 +1,28 @@
-// Cut the paintings of a place the giant swims to (P40, P42) from their white backgrounds and write what the game loads.
-// Usage: node scripts/prep-away.mjs <ice|river> <folder>   (Node 22 and Chrome)
+// Cut the paintings of a place the giant swims to (P40, P42, P46) from their white backgrounds and write what the game loads.
+// Usage: node scripts/prep-away.mjs <ice|river|village> <folder>   (Node 22 and Chrome)
 // The folder holds that place's paintings as .png, named as in NAMES below. See docs/art/SOURCES.md.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const NAMES = {
-  ice: ['voyage', 'roof', 'floor', 'far', 'beluga', 'seal', 'plants', 'mouth', 'wall', 'toy'],
+  ice: ['voyage', 'roof', 'floor', 'far', 'beluga', 'seal', 'plants', 'mouth', 'wall', 'toy', 'star'],
   river: ['voyage', 'floor', 'far', 'shore', 'manatee', 'heron', 'mangrove', 'plants', 'boat', 'thicket', 'toy', 'strays', 'hatchling', 'pail'],
+  village: ['voyage', 'floor', 'far', 'dam', 'cottage', 'croft', 'bakery', 'school', 'tower', 'room-cottage', 'room-croft', 'room-bakery', 'room-school', 'room-tower', 'octopus', 'octoswim', 'things', 'plants', 'tree', 'catshark', 'sunfish', 'toy'],
 };
 const [place, dir] = process.argv.slice(2);
 const names = NAMES[place];
-if (!names || !dir) throw new Error('Usage: node scripts/prep-away.mjs <ice|river> <folder>');
+if (!names || !dir) throw new Error('Usage: node scripts/prep-away.mjs <ice|river|village> <folder>');
 const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/world', place);
 mkdirSync(out, { recursive: true });
+// P46: the houses' rooms and the places where their walls have fallen in, in pixels of the paintings written here.
+const plan = join(out, 'houses.json');
+const houses = existsSync(plan) ? JSON.parse(readFileSync(plan, 'utf8')) : null;
 
 /** Runs in the page. */
-async function prep(src, place) {
+async function prep(src, place, houses) {
   const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
   const load = async (s) => { const i = new Image(); i.src = s; await i.decode(); return i; };
   const files = {};
@@ -114,7 +118,102 @@ async function prep(src, place) {
     parts.forEach((n, i) => write(n, crop(sheet, Math.round(sheet.width * (at[i - 1] ?? 0)), Math.round(sheet.width * at[i])), width, q));
   };
 
+  /**
+   * A house in three layers: the walls that always stand (with the gaps where they have fallen in), the front that
+   * fades while Kestrel is inside, and the room behind it. All cut along the same lines the game bumps into.
+   */
+  const house = async (name, width, room) => {
+    const art = crop(cut(await load(src[name]), true)), h = Math.round((art.height * width) / art.width);
+    const face = canvas(width, h), g = face.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(art, 0, 0, width, h);
+    const plan = houses?.[name];
+    if (!plan) return write(name, face, width, 0.88);
+    // Fallen stone is ragged: each straight run is broken up a little, the same way every time.
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+    const ragged = plan.gaps.map((pts) => pts.flatMap(([x, y], i) => {
+      const [x2, y2] = pts[(i + 1) % pts.length], n = Math.max(1, Math.round(Math.hypot(x2 - x, y2 - y) / 17));
+      return Array.from({ length: n }, (_, k) => (k ? [x + ((x2 - x) * k) / n + rnd() * 13, y + ((y2 - y) * k) / n + rnd() * 13] : [x, y]));
+    }));
+    const path = (g, pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+    /** A stroke of shadow and a paler worn edge along a cut, only on what is painted. */
+    const edge = (g, pts, inside) => {
+      g.save();
+      g.globalCompositeOperation = 'source-atop';
+      g.lineJoin = 'round';
+      for (const [w, c] of inside ? [[46, 'rgba(8,10,12,.28)'], [26, 'rgba(8,10,12,.3)']] : [[17, 'rgba(214,196,160,.3)'], [5, 'rgba(24,19,15,.8)']]) { path(g, pts); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
+      g.restore();
+    };
+    const only = (pts, how) => {
+      const c = canvas(width, h), q = c.getContext('2d');
+      q.drawImage(face, 0, 0);
+      q.globalCompositeOperation = how;
+      path(q, pts);
+      q.fill();
+      return c;
+    };
+    // What always stands: everything but the room and the gaps.
+    const rim = only(plan.room, 'destination-out'), r = rim.getContext('2d');
+    r.globalCompositeOperation = 'destination-out';
+    for (const gap of ragged) { path(r, gap); r.fill(); }
+    r.globalCompositeOperation = 'source-over';
+    for (const gap of ragged) edge(r, gap, false);
+    // The front: the room's own patch, without the gaps.
+    const front = only(plan.room, 'destination-in'), f = front.getContext('2d');
+    f.globalCompositeOperation = 'destination-out';
+    for (const gap of ragged) { path(f, gap); f.fill(); }
+    f.globalCompositeOperation = 'source-over';
+    for (const gap of ragged) edge(f, gap, false);
+    // The room, as wide as the walls, darker towards them.
+    const back = canvas(width, h), b = back.getContext('2d'), pic = await load(src[room]);
+    const xs = plan.room.map((p) => p[0]), ys = plan.room.map((p) => p[1]), [x0, x1, y0, y1] = [Math.min(...xs) - 14, Math.max(...xs) + 14, Math.min(...ys) - 6, Math.max(...ys) + 6];
+    const [cx, cy, cr, cb] = (plan.crop ?? [0, 0, 1, 1]).map((v, i) => v * (i % 2 ? pic.height : pic.width)), pw = cr - cx, ph = cb - cy;
+    const k = Math.max((x1 - x0) / pw, (y1 - (plan.top ?? y0)) / ph);
+    b.imageSmoothingQuality = 'high';
+    if (plan.top) { b.fillStyle = '#2a2622'; b.fillRect(x0, y0, x1 - x0, y1 - y0); }
+    b.drawImage(pic, cx, cy, pw, ph, (x0 + x1) / 2 - (pw * k) / 2, y1 - ph * k, pw * k, ph * k);
+    if (plan.top) { b.globalAlpha = 0.9; b.drawImage(art, 0, 0, art.width, art.height * 0.3, x0, y0, x1 - x0, plan.top - y0 + 8); b.globalAlpha = 1; b.fillStyle = 'rgba(24,20,17,.62)'; b.fillRect(x0, y0, x1 - x0, plan.top - y0); b.fillStyle = '#3a2c20'; b.fillRect(x0, plan.top - 9, x1 - x0, 15); }
+    b.fillStyle = 'rgba(30,34,34,.24)'; b.fillRect(0, 0, width, h);
+    const keep = canvas(width, h), m = keep.getContext('2d');
+    for (const pts of [plan.room, ...ragged]) { path(m, pts); m.fill(); }
+    b.globalCompositeOperation = 'destination-in';
+    b.drawImage(keep, 0, 0);
+    b.drawImage(face, 0, 0);
+    b.globalCompositeOperation = 'source-over';
+    edge(b, plan.room, true);
+    write(`${name}`, rim, width, 0.88);
+    write(`${name}_front`, front, width, 0.88);
+    write(`${name}_room`, back, Math.round(width * 0.8), 0.84);
+  };
+
   write('voyage', await whole('voyage'), 1280, 0.84);
+  if (place === 'village') {
+    write('far', soften(await whole('far'), 0.12, 0.07), 1024, 0.84);
+    write('floor', topOf(crop(cut(await load(src.floor)))), 1400);
+    // Without the water painted along its foot.
+    const wall = await whole('dam'), dry = canvas(wall.width, Math.round(wall.height * 0.84));
+    dry.getContext('2d').drawImage(wall, 0, 0);
+    write('dam', crop(cut(dry)), 512);
+    await house('cottage', 800, 'room-cottage');
+    await house('croft', 720, 'room-croft');
+    await house('bakery', 860, 'room-bakery');
+    await house('school', 1100, 'room-school');
+    await house('tower', 380, 'room-tower');
+    await row('octopus', ['octoswim', 'octosit', 'octowave'], 300, 0.9);
+    // Its swimming pose comes from another sheet, where it swims to the left.
+    const swims = crop(cut(await load(src.octoswim), true), 0, Math.round((await load(src.octoswim)).width * 0.36)), turned = canvas(swims.width, swims.height), q = turned.getContext('2d');
+    q.scale(-1, 1);
+    q.drawImage(swims, -swims.width, 0);
+    write('octoswim', turned, 340, 0.9);
+    await row('things', ['bell', 'clapper', 'well', 'barrel', 'chest'], 260, 0.9, [0.26, 0.355, 0.61, 0.77, 1]);
+    await row('plants', ['anemone', 'lettuce', 'oarweed', 'pinkfan'], 200, 0.88, [0.27, 0.5, 0.73, 1]);
+    write('tree', crop(cut(await load(src.tree), true)), 600, 0.88);
+    write('catshark', crop(cut(await load(src.catshark))), 420, 0.9);
+    write('sunfish', crop(cut(await load(src.sunfish))), 400, 0.9);
+    write('toy', crop(cut(await load(src.toy), true)), 96, 0.92);
+    return files;
+  }
   if (place === 'river') {
     write('far', soften(await whole('far'), 0.12, 0.07), 1024, 0.84);
     write('floor', topOf(crop(cut(await load(src.floor)))), 1400);
@@ -143,6 +242,7 @@ async function prep(src, place) {
   write('mouth', crop(cut(await load(src.mouth))), 420);
   write('wall', cold(crop(cut(await load(src.wall))), ice, 0.25), 512);
   write('toy', crop(cut(await load(src.toy), true)), 96, 0.92);
+  write('star', crop(cut(await load(src.star))), 260, 0.9);
   return files;
 }
 
@@ -159,7 +259,7 @@ try {
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   const answer = new Promise((r) => (ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id === 1) r(d); }));
-  ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(${prep})(${JSON.stringify(input)}, ${JSON.stringify(place)})`, awaitPromise: true, returnByValue: true } }));
+  ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(${prep})(${JSON.stringify(input)}, ${JSON.stringify(place)}, ${JSON.stringify(houses)})`, awaitPromise: true, returnByValue: true } }));
   const d = await answer;
   if (d.error || d.result.exceptionDetails) throw new Error(JSON.stringify(d.error ?? d.result.exceptionDetails.exception?.description));
   const files = d.result.result.value;

@@ -30,6 +30,7 @@ export const KEEPSAKES: readonly Keepsake[] = [
   { id: 'mini_fulmar', name: 'Fulmar Station Model', earned: (s) => s.fulmar.open || s.scans.includes('fulmarlog') },
   { id: 'mini_whale', name: 'Carved White Whale', earned: (s) => !!s.trip?.sung },
   { id: 'mini_manatee', name: 'Carved Manatees', earned: (s) => !!s.trip?.grazed },
+  { id: 'mini_octopus', name: 'Carved Octopus', earned: (s) => !!s.trip?.bell },
   { id: 'fig_tick', name: 'Rust Tick Figurine', earned: (s) => beaten(s, 'tick') || engineFinds(s) },
   { id: 'fig_drone', name: 'Weld Drone Ceiling Mobile', earned: (s) => beaten(s, 'drone') || engineFinds(s) },
   { id: 'fig_spider', name: 'Abyssal Spider Figurine', earned: (s) => beaten(s, 'spider') },
