@@ -1,0 +1,24 @@
+name: Tests
+
+# On a codex branch these only report. The deploy workflow calls them too, and nothing goes live unless they pass.
+on:
+  push:
+    branches: ['codex/**']
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

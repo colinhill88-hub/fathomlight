@@ -15,6 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -31,7 +34,8 @@ jobs:
           path: dist
 
   deploy:
-    needs: build
+    # Nothing goes live unless every check passes.
+    needs: [build, test]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
