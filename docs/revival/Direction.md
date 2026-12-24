@@ -106,6 +106,8 @@ Linnea’s tail is the sea’s recovery you can love (P35b, Dec 24, 2026, Colin)
 
 Linnea looks like her painting (P37, Dec 24, 2026, Colin). `src/art/creatures/linnea.webp` is the reference for any model of her: big head, large amber eye, rosy cheek, clear smile, cream jaw, coral and peach. She is bigger than life because she matters that much. Her gills and catchlights take no ink line.
 
+Kestrel looks like his painting too (P39, Dec 24, 2026, Colin). `docs/art/kestrel_for_meshy.jpg` is the reference: his face fills the porthole, the suit is worn sage canvas, the leather is broad and dark. Judge him at the size he is played at, where the suit has to stay lighter than the water behind it. Bolts, buckles and hair take no ink line.
+
 The first friend goes home in front of her (P36a, Dec 24, 2026, Colin). The best idea in the game must not wait to be found: a new player should reach it within about 20 to 35 minutes. Linnea waits where the reef’s colour stops. She asks once, never presses, and says keeping it is all right too. She never asks for the only creature in the tank, nor for a glowfin that has not taught him its light. Nothing covers the colour coming back: no banner, no goal line, and the camera eases in while she shows the bud.
 
 Letting a creature go is never punished (Dec 23, 2026): whatever it taught the base goes on counting (`known` in `game/sea.ts`), so nobody is kept in a tank just to be counted.

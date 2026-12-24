@@ -762,7 +762,7 @@ class KestrelRig {
       rough: pbr?.roughnessFactor ?? 1,
       glass,
       choir: name.endsWith('choir'),
-      outline: !glass && !name.endsWith('glint') && !name.endsWith('face'),
+      outline: !glass && !/(?:glint|face|trim|hair)$/.test(name),
       gearTag,
       hasN,
       hasC,
@@ -807,6 +807,9 @@ export class Kestrel3D {
     this.canvas.height = CANVAS_SIZE;
     this.out = this.canvas.getContext('2d')!;
     this.tex = Texture.from(this.canvas);
+    // He is drawn at 512 and shown at about a quarter of that: without smaller copies his kit turns to grain.
+    this.tex.source.autoGenerateMipmaps = true;
+    this.tex.source.mipmapFilter = 'linear';
     this.sprite = new Sprite(this.tex);
     this.sprite.anchor.set(0.5, 0.5);
     this.sprite.visible = false;

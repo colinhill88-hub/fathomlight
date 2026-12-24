@@ -178,18 +178,20 @@ J = {
     "neck": V(0.0, 0.0, 1.180),
 }
 SIDES = (("L", -1.0), ("R", 1.0))
+BOOT_X = 0.138  # how far each boot stands from the middle
+PORT = math.radians(44)  # the porthole's half-angle on the helmet
 for _n, _s in SIDES:
     J["sh" + _n] = V(_s * 0.245, 0.000, 1.045)
     J["el" + _n] = V(_s * 0.343, -0.012, 0.862)
     J["wr" + _n] = V(_s * 0.428, -0.032, 0.684)
     _hd = (J["wr" + _n] - J["el" + _n]).normalized()
     J["hand" + _n] = J["wr" + _n] + (_hd * 0.8 + V(0, 0, -0.2)).normalized() * 0.150
-    J["hip" + _n] = V(_s * 0.105, 0.000, 0.625)
-    J["kn" + _n] = V(_s * 0.116, -0.010, 0.388)
-    J["an" + _n] = V(_s * 0.122, 0.012, 0.128)
-    J["toe" + _n] = V(_s * 0.124, -0.130, 0.045)
-    J["fin" + _n] = V(_s * 0.124, -0.250, 0.022)
-    J["fintip" + _n] = V(_s * 0.124, -0.460, 0.020)
+    J["hip" + _n] = V(_s * 0.110, 0.000, 0.625)
+    J["kn" + _n] = V(_s * 0.128, -0.010, 0.388)
+    J["an" + _n] = V(_s * BOOT_X, 0.012, 0.128)
+    J["toe" + _n] = V(_s * BOOT_X, -0.130, 0.045)
+    J["fin" + _n] = V(_s * BOOT_X, -0.250, 0.022)
+    J["fintip" + _n] = V(_s * BOOT_X, -0.460, 0.020)
 
 BONES = [
     # name, head, tail, parent
@@ -218,11 +220,11 @@ BODY_DEFORM = {"Hips", "Spine", "Chest", "ArmL", "ForeL", "HandL", "ArmR", "Fore
 # Palette (sRGB) and material kinds
 # =============================================================================
 PAL = {
-    "suit": "#6B9580", "suit_dk": "#557A68", "badge": "#B9A97C",
-    "brass": "#B68A3E", "brass_hi": "#D8B262", "brass_dk": "#8C6B35",
+    "suit": "#789C84", "suit_dk": "#587562", "badge": "#B9A97C",
+    "brass": "#B07E3A", "brass_hi": "#D2A052", "brass_dk": "#7A562C",
     "copper": "#C27A50", "copper_hi": "#D9946A",
-    "leather": "#8B5332", "leather_dk": "#653D27", "rope": "#B49A6A",
-    "glove": "#C46B4B", "boot": "#6F6C48", "sole": "#3A332E",
+    "leather": "#66351D", "leather_dk": "#4E2A1A", "belt": "#A25C3A", "hair": "#83401F", "hair_hi": "#B0622F", "skin": "#EDB08C", "rope": "#B49A6A",
+    "glove": "#A8573B", "boot": "#6F6C48", "sole": "#3A332E",
     "steel": "#8F999F", "gunmetal": "#50585F", "chrome": "#CAD3D8", "ore": "#6E4A38",
     "rubber": "#2F3B3F", "fin": "#2D4F58", "white": "#E3E5E0", "red": "#C94A3A",
     "interior": "#1C1612", "lamp": "#FFF3C4", "lime": "#C2F24A", "choir": "#7CEFFF",
@@ -245,13 +247,16 @@ KINDS = {
     "choir": dict(rough=0.10, metal=0.0, emit=(0.40, 0.90, 1.00)),
     "hot": dict(rough=0.30, metal=0.0, emit=(1.00, 0.42, 0.10)),
     "dark": dict(rough=0.96, metal=0.0),
-    "face": dict(rough=0.80, metal=0.0),
+    "face": dict(rough=0.80, metal=0.0, emit=(0.035, 0.022, 0.014)),
+    # No ink line in the game: at its size a line round every bolt and lock of hair is only specks.
+    "trim": dict(rough=0.34, metal=0.85),
+    "hair": dict(rough=0.62, metal=0.0, emit=(0.012, 0.005, 0.002)),
 }
 
 # How each palette is painted: mottle strength, noise scale, cavity darkening,
 # edge lightening, and a special effect.
 LOOK = {
-    "suit": (0.10, 7.0, 0.30, 0.06, "suit"), "suit_dk": (0.08, 7.0, 0.30, 0.05, "suit"),
+    "suit": (0.17, 6.0, 0.55, 0.12, "suit"), "suit_dk": (0.12, 7.0, 0.40, 0.08, "suit"),
     "brass": (0.13, 9.0, 0.45, 0.22, "patina"), "brass_hi": (0.10, 9.0, 0.40, 0.25, "patina"),
     "brass_dk": (0.12, 9.0, 0.40, 0.18, "patina"), "tankbrass": (0.12, 6.0, 0.40, 0.20, "patina"),
     "copper": (0.12, 8.0, 0.40, 0.22, "patina"), "copper_hi": (0.10, 8.0, 0.40, 0.22, "patina"),
@@ -261,6 +266,8 @@ LOOK = {
     "steel": (0.08, 10.0, 0.40, 0.25, None), "gunmetal": (0.08, 10.0, 0.40, 0.25, None),
     "chrome": (0.04, 8.0, 0.35, 0.30, None), "ore": (0.16, 10.0, 0.40, 0.20, "wear"),
     "tank_steel": (0.07, 8.0, 0.35, 0.22, None),
+    "belt": (0.12, 12.0, 0.35, 0.20, "wear"), "hair": (0.16, 26.0, 0.40, 0.16, None), "hair_hi": (0.14, 26.0, 0.40, 0.18, None),
+    "skin": (0.03, 10.0, 0.20, 0.05, None),
 }
 
 
@@ -283,7 +290,8 @@ def acc(group, pal, kind=None, bind=("rigid", "Chest"), hard=False):
                     "rope": "cloth", "steel": "steel", "gunmetal": "steel", "chrome": "chrome",
                     "ore": "steel", "rubber": "rubber", "fin": "rubber", "white": "leather",
                     "red": "rubber", "interior": "dark", "copper": "copper", "copper_hi": "copper",
-                    "tankbrass": "brass", "tank_steel": "steel"}.get(pal, "brass")
+                    "tankbrass": "brass", "tank_steel": "steel", "belt": "leather",
+                    "brass_hi": "trim", "brass_dk": "trim", "hair": "hair", "hair_hi": "hair", "skin": "hair"}.get(pal, "brass")
     key = (group, pal, kind, bind, hard)
     if key not in ACCS:
         ACCS[key] = Acc(group, pal, kind, bind, hard)
@@ -479,27 +487,28 @@ def buckle(bm, center, normal, along, w=0.040, h=0.034, r=0.0042, prong=True):
 TORSO = [  # z, rx, ry, cy
     (0.575, 0.090, 0.080, 0.000),
     (0.600, 0.150, 0.118, 0.000),
-    (0.640, 0.178, 0.132, 0.002),
-    (0.690, 0.186, 0.136, 0.002),
-    (0.740, 0.176, 0.130, 0.000),
-    (0.780, 0.180, 0.133, -0.002),
+    (0.640, 0.186, 0.136, 0.002),
+    (0.690, 0.192, 0.140, 0.002),
+    (0.740, 0.172, 0.128, 0.000),
+    (0.780, 0.184, 0.137, -0.002),
     (0.840, 0.190, 0.140, -0.004),
     (0.900, 0.197, 0.146, -0.006),
     (0.960, 0.201, 0.150, -0.006),
-    (1.010, 0.198, 0.148, -0.004),
-    (1.060, 0.186, 0.142, 0.000),
-    (1.110, 0.164, 0.134, 0.004),
-    (1.150, 0.134, 0.124, 0.006),
+    (1.010, 0.206, 0.150, -0.004),
+    (1.060, 0.210, 0.146, 0.000),
+    (1.110, 0.198, 0.136, 0.004),
+    (1.150, 0.158, 0.124, 0.006),
     (1.190, 0.104, 0.104, 0.006),
 ]
-UPPER = [(-0.30, 0.050, 0.055), (-0.15, 0.071, 0.073), (0.0, 0.080, 0.080), (0.2, 0.075, 0.073),
-         (0.5, 0.068, 0.065), (0.8, 0.062, 0.060), (1.0, 0.059, 0.057), (1.08, 0.058, 0.056)]
-FORE = [(-0.06, 0.059, 0.057), (0.18, 0.062, 0.059), (0.45, 0.057, 0.053), (0.70, 0.050, 0.046),
-        (0.95, 0.043, 0.040), (1.03, 0.040, 0.038)]
-THIGH = [(-0.25, 0.085, 0.085), (0.0, 0.098, 0.096), (0.3, 0.091, 0.089), (0.6, 0.083, 0.081),
-         (0.85, 0.077, 0.076), (1.0, 0.074, 0.074), (1.08, 0.073, 0.073)]
-SHIN = [(-0.06, 0.074, 0.074), (0.12, 0.076, 0.077), (0.28, 0.080, 0.082), (0.40, 0.086, 0.087),
-        (0.48, 0.071, 0.071), (0.60, 0.061, 0.061), (1.00, 0.053, 0.053)]
+# Baggy work canvas: full sleeves hemmed over the gauntlets, legs bloused over the boots.
+UPPER = [(-0.30, 0.050, 0.055), (-0.15, 0.070, 0.074), (0.0, 0.082, 0.085), (0.2, 0.086, 0.084),
+         (0.5, 0.080, 0.077), (0.8, 0.077, 0.074), (1.0, 0.074, 0.072), (1.08, 0.072, 0.070)]
+FORE = [(-0.06, 0.072, 0.070), (0.10, 0.077, 0.074), (0.20, 0.082, 0.079), (0.27, 0.085, 0.082),
+        (0.31, 0.066, 0.062), (0.45, 0.054, 0.050), (0.70, 0.048, 0.044), (0.95, 0.043, 0.040), (1.03, 0.040, 0.038)]
+THIGH = [(-0.25, 0.086, 0.086), (0.0, 0.105, 0.103), (0.3, 0.103, 0.101), (0.6, 0.099, 0.097),
+         (0.85, 0.092, 0.090), (1.0, 0.087, 0.087), (1.08, 0.086, 0.086)]
+SHIN = [(-0.06, 0.087, 0.087), (0.12, 0.092, 0.092), (0.28, 0.102, 0.102), (0.38, 0.105, 0.105),
+        (0.44, 0.098, 0.098), (0.485, 0.082, 0.082), (0.52, 0.063, 0.063), (0.62, 0.057, 0.057), (1.00, 0.053, 0.053)]
 
 
 def limb_axes(a, b):
@@ -529,11 +538,11 @@ def torso_radius(z):
 SEGS = []  # (name, a, b, radius, side)
 for _n, _s in SIDES:
     SEGS += [
-        ("upper" + _n, J["sh" + _n], J["el" + _n], 0.068, _s),
-        ("fore" + _n, J["el" + _n], J["wr" + _n], 0.054, _s),
+        ("upper" + _n, J["sh" + _n], J["el" + _n], 0.080, _s),
+        ("fore" + _n, J["el" + _n], J["wr" + _n], 0.066, _s),
         ("hand" + _n, J["wr" + _n], J["hand" + _n], 0.040, _s),
-        ("thigh" + _n, J["hip" + _n], J["kn" + _n], 0.088, _s),
-        ("shin" + _n, J["kn" + _n], J["an" + _n], 0.072, _s),
+        ("thigh" + _n, J["hip" + _n], J["kn" + _n], 0.099, _s),
+        ("shin" + _n, J["kn" + _n], J["an" + _n], 0.090, _s),
         ("foot" + _n, J["an" + _n], J["toe" + _n], 0.060, _s),
     ]
 
@@ -576,7 +585,8 @@ def body_detail(p):
         z = t
         d += 0.0068 * bump(z, 0.795, 0.016) * (0.75 + 0.25 * nz(p, 9.0))
         g = bump(z, 0.705, 0.035) + 0.6 * bump(z, 0.818, 0.022)
-        d += 0.0030 * g * math.sin(ang * 16 + 2.5 * nz(p, 6.0))
+        d += 0.0062 * g * math.sin(ang * 11 + 2.5 * nz(p, 6.0))
+        d += 0.0050 * bump(z, 0.90, 0.07) * math.sin(z * 62 + abs(ang) * 2.2 + 3.0 * nz(p, 4.0))
         if z < 0.66:
             d += 0.0026 * sstep(0.66, 0.585, z) * math.sin(ang * 9 + 3 * nz(p, 5.0))
         s1 = seam(ang, math.pi / 2, 0.075) + seam(ang, -math.pi / 2, 0.075)
@@ -594,12 +604,12 @@ def body_detail(p):
         d -= 0.0024 * s1
         sm = s1
         front = max(0.0, math.cos(ang + 0.5))
-        d += 0.0058 * bump(t, 0.90, 0.12) * front * math.sin(t * 58 + ang * 1.6 + 2.0 * nz(p, 7.0))
+        d += 0.0105 * bump(t, 0.90, 0.17) * (0.35 + 0.65 * front) * math.sin(t * 33 + ang * 1.4 + 2.0 * nz(p, 6.0))
         d += 0.0042 * bump(t, 0.06, 0.12) * max(0.0, -math.sin(ang)) * math.sin(ang * 6 + t * 32)
-        d += 0.0020 * bump(t, 0.45, 0.2) * math.sin(t * 22 + ang * 2.4 + 3 * nz(p, 4.0))
+        d += 0.0062 * bump(t, 0.45, 0.22) * math.sin(t * 20 + ang * 2.2 + 3 * nz(p, 4.0))
     elif kind == "fore":
-        d += 0.0074 * bump(t, 0.33, 0.032)  # bloused roll over the gauntlet
-        d += 0.0036 * bump(t, 0.14, 0.12) * math.sin(t * 46 + ang * 2.0 + 2.0 * nz(p, 6.0))
+        d += 0.0070 * bump(t, 0.255, 0.024)  # the turned hem over the gauntlet
+        d += 0.0088 * bump(t, 0.09, 0.09) * math.sin(t * 40 + ang * 1.6 + 2.0 * nz(p, 6.0))
         d += 0.0030 * bump(t, 0.02, 0.07) * max(0.0, -math.cos(ang)) * math.sin(t * 70)
         s1 = seam(ang, math.pi / 2, 0.12)
         d -= 0.0020 * s1
@@ -609,16 +619,16 @@ def body_detail(p):
         s2 = seam(ang, -math.pi / 2, 0.075)
         d -= 0.0024 * s1 + 0.0018 * s2
         sm = max(s1, s2)
-        d += 0.0048 * bump(t, 0.10, 0.11) * max(0.0, math.cos(ang)) * math.sin(t * 42 + ang * 3 + 2 * nz(p, 5.0))
+        d += 0.0080 * bump(t, 0.12, 0.13) * max(0.0, math.cos(ang)) * math.sin(t * 34 + ang * 2.4 + 2 * nz(p, 5.0))
         d += 0.0058 * bump(t, 0.93, 0.09) * max(0.0, -math.cos(ang)) * math.sin(t * 62 + ang * 2)
-        d += 0.0020 * bump(t, 0.5, 0.25) * math.sin(t * 18 + ang * 1.7 + 3 * nz(p, 3.0))
+        d += 0.0064 * bump(t, 0.55, 0.25) * math.sin(t * 19 + ang * 1.9 + 3 * nz(p, 3.0))
     elif kind == "shin":
         s1 = seam(ang, math.pi / 2, 0.08)
         d -= 0.0022 * s1
         sm = s1
         d += 0.0060 * bump(t, 0.05, 0.07) * max(0.0, -math.cos(ang)) * math.sin(t * 72 + ang)
-        d += 0.0048 * bump(t, 0.38, 0.065) * (0.6 + 0.4 * math.sin(ang * 5 + 2 * nz(p, 4.0))) * math.sin(t * 92)
-        d += 0.0022 * bump(t, 0.22, 0.12) * math.sin(t * 30 + ang * 2.2 + 2 * nz(p, 4.0))
+        d += 0.0085 * bump(t, 0.33, 0.09) * (0.6 + 0.4 * math.sin(ang * 4 + 2 * nz(p, 4.0))) * math.sin(t * 52 + 1.2 * math.sin(ang * 2))
+        d += 0.0060 * bump(t, 0.20, 0.12) * math.sin(t * 28 + ang * 2.0 + 2 * nz(p, 4.0))
     return d, sm
 
 
@@ -682,6 +692,8 @@ def build_body():
     rings = [ring_pts(V(0, cy, z), V(1, 0, 0), V(0, 1, 0), rx, ry, 48, power=2.25) for z, rx, ry, cy in TORSO]
     skin_rings(bm, rings, True, True)
     for n, s in SIDES:
+        # The yoke: canvas sloping from under the corselet out over the shoulder.
+        loft_limb(bm, V(s * 0.07, 0.0, 1.105), J["sh" + n], [(0.0, 0.098, 0.084), (0.6, 0.090, 0.082), (1.0, 0.080, 0.080)])
         loft_limb(bm, J["sh" + n], J["el" + n], UPPER)
         loft_limb(bm, J["el" + n], J["wr" + n], FORE)
         loft_limb(bm, J["hip" + n], J["kn" + n], THIGH)
@@ -818,23 +830,36 @@ class WeightSource:
 # =============================================================================
 # Face texture, materials
 # =============================================================================
+FACE_PX = 0.00186  # metres on the head for one pixel of the painting
+FACE_CROP = 92.0  # half the crop, in the painting's pixels
+
+
 def build_face_image():
+    """His painted face, cropped round its middle, with the eyes a touch larger so they read when he is small."""
     src = bpy.data.images.load(REF_IMG)
     w, h = src.size
     px = np.empty(w * h * 4, dtype=np.float32)
     src.pixels.foreach_get(px)
     px = px.reshape(h, w, 4)
-    cx, cy, rad = w * 0.5, h * 0.816, w * 0.097
+    k = w / 896.0
+    cx, cy = 452.0 * k, h - 232.0 * k
     N = 512
-    xs = cx - rad + np.arange(N) / (N - 1) * 2 * rad
-    ys = cy - rad + np.arange(N) / (N - 1) * 2 * rad
-    X, Y = np.meshgrid(xs, ys)
+    g = np.linspace(-FACE_CROP, FACE_CROP, N)
+    X, Y = np.meshgrid(g, g)
+    for ex, ey in ((-34.0, 2.0), (32.0, 2.0)):
+        dx, dy = X - ex, Y - ey
+        near = np.exp(-(dx * dx + dy * dy) / (2 * 15.0 ** 2))
+        X, Y = X - dx * near * 0.24, Y - dy * near * 0.24
+    X, Y = cx + X * k, cy + Y * k
     x0 = np.clip(np.floor(X).astype(int), 0, w - 2)
     y0 = np.clip(np.floor(Y).astype(int), 0, h - 2)
     fx = (X - x0)[..., None]
     fy = (Y - y0)[..., None]
     c = (px[y0, x0] * (1 - fx) * (1 - fy) + px[y0, x0 + 1] * fx * (1 - fy)
          + px[y0 + 1, x0] * (1 - fx) * fy + px[y0 + 1, x0 + 1] * fx * fy)
+    # The sea light is cool, so his skin starts warmer than it was painted.
+    grey = c[..., :3].mean(axis=2, keepdims=True)
+    c[..., :3] = np.clip((grey + (c[..., :3] - grey) * 1.38) * np.array([0.98, 0.93, 0.90], np.float32), 0, 1)
     c[..., 3] = 1.0
     img = bpy.data.images.new("KestrelFaceTex", width=N, height=N, alpha=False)
     img.pixels.foreach_set(c.astype(np.float32).ravel())
@@ -897,6 +922,7 @@ def paint(bm, pal, seamf=None):
     mot, scale, cav, edge, fx = LOOK.get(pal, (0.05, 10.0, 0.25, 0.10, None))
     cur = curvature(bm)
     verd = hex_srgb("#6F8F70")
+    tarn = hex_srgb("#6E4526")
     out = []
     for v in bm.verts:
         p = v.co
@@ -910,13 +936,15 @@ def paint(bm, pal, seamf=None):
         c = [ch * (1.0 - cav * conc) + edge * conv * (1.0 - ch) * 0.8 for ch in c]
         if fx == "patina":
             pv = clamp(conc * 1.6 * (0.5 + 0.5 * nz(p, 22.0, (9, 2, 4))) + max(0.0, nz(p, 6.0, (1, 8, 2)) - 0.45) * 0.9)
-            c = [lerp(ch, vc, pv * 0.55) for ch, vc in zip(c, verd)]
+            c = [lerp(ch, vc, pv * 0.28) for ch, vc in zip(c, verd)]
+            tv = clamp((nz(p, 5.0, (7, 3, 3)) + 0.35 * nz(p, 15.0, (2, 9, 1)) + 0.02) * 3.0)
+            c = [lerp(ch, vc, tv * 0.50) for ch, vc in zip(c, tarn)]
         elif fx == "suit":
-            grime = sstep(0.42, 0.10, p.z) * 0.18 + max(0.0, nz(p, 4.0, (2, 2, 2)) - 0.3) * 0.12
+            grime = sstep(0.42, 0.10, p.z) * 0.18 + max(0.0, nz(p, 5.0, (2, 2, 2)) - 0.08) * 0.90
             c = [ch * (1.0 - grime) + g * grime * 0.6 for ch, g in zip(c, (0.42, 0.36, 0.26))]
             if seamf is not None:
                 s = seamf[v.index]
-                c = [ch * (1.0 - 0.22 * s) for ch in c]
+                c = [ch * (1.0 - 0.38 * s) for ch in c]
         elif fx == "wear":
             scuff = max(0.0, nz(p, 18.0, (4, 4, 1)) - 0.35) * 0.35 + conv * 0.12
             c = [ch + (1.0 - ch) * scuff * 0.45 for ch in c]
@@ -1132,10 +1160,9 @@ CORE = "core"
 def cors_pt(u, a):
     """Corselet (brass breastplate) surface: u 0 at the neck, 1 at the rim."""
     ca, sa = math.cos(a), math.sin(a)
-    f = sa * sa
-    rx = lerp(0.140, 0.279, u)
-    ry = lerp(0.128, 0.176, u)
-    z_rim = 1.122 - 0.118 * f
+    rx = lerp(0.140, 0.226, u)
+    ry = lerp(0.128, 0.180, u)
+    z_rim = 1.142 - 0.142 * (1.0 - abs(ca) ** 2.8)  # a round bib
     z = lerp(1.192, z_rim, u ** 1.25)
     bul = 0.014 * math.sin(math.pi * clamp(u))
     return V(ca * (rx + bul), sa * (ry + bul) + 0.004, z)
@@ -1159,18 +1186,18 @@ def build_corselet():
     faces = list({f for row in rows for v in row for f in v.link_faces})
     bmesh.ops.recalc_face_normals(bm, faces=faces)
     solidify(bm, faces, 0.014)
-    hi = acc(CORE, "brass_hi", bind=("rigid", "Chest"))
+    hi = acc(CORE, "brass_hi", "brass", ("rigid", "Chest"))
     dk = acc(CORE, "brass_dk", bind=("rigid", "Chest"))
     # Rolled rim and neck flange
     rim = [cors_pt(1.0, k / 72 * math.tau) + cors_normal(1.0, k / 72 * math.tau) * 0.002 for k in range(72)]
-    tube(hi, rim, 0.0085, 10, closed=True)
+    tube(hi, rim, 0.0110, 10, closed=True)
     torus(hi, frame(V(0, 0.004, 1.192), V(0, 0, 1)), 0.142, 0.015, 48, 10, scale=(1.0, 0.92))
     torus(dk, frame(V(0, 0.004, 1.214), V(0, 0, 1)), 0.150, 0.010, 48, 8, scale=(1.0, 0.92))
     # Bolts round the rim (hex nuts), studs on the neck ring
     for k in range(16):
         a = k / 16 * math.tau + math.pi / 16
         p = cors_pt(0.86, a)
-        hexnut(dk, p, cors_normal(0.86, a), 0.0095, 0.006)
+        hexnut(dk, p, cors_normal(0.86, a), 0.0110, 0.008)
     for k in range(8):
         a = k / 8 * math.tau + math.pi / 8
         p = V(math.cos(a) * 0.150, math.sin(a) * 0.138 + 0.004, 1.200)
@@ -1201,9 +1228,10 @@ def build_corselet():
 def build_helmet():
     HC = V(0.0, 0.012, 1.420)
     R = 0.243
-    phi0 = math.radians(41)
+    phi0 = PORT
     b = acc(CORE, "brass", bind=("rigid", "Head"))
     hi = acc(CORE, "brass_hi", bind=("rigid", "Head"))
+    ring = acc(CORE, "brass_hi", "brass", ("rigid", "Head"))
     dk = acc(CORE, "brass_dk", bind=("rigid", "Head"))
     # Dome: revolve around the front axis (-Y) with a real porthole hole and wall thickness.
     segs, nr = 48, 22
@@ -1229,7 +1257,7 @@ def build_helmet():
     F = V(0, -1, 0)
     # Porthole bezel: a stepped lathe ring, 12 bolts, hinge and wing-nut latch
     Mb = frame(V(HC.x, front_y + 0.004, HC.z), F, V(1, 0, 0))
-    lathe(hi, Mb, [(hole_r - 0.012, 0.0), (hole_r - 0.012, 0.016), (hole_r - 0.004, 0.024), (hole_r + 0.030, 0.024),
+    lathe(ring, Mb, [(hole_r - 0.012, 0.0), (hole_r - 0.012, 0.016), (hole_r - 0.004, 0.024), (hole_r + 0.030, 0.024),
                    (hole_r + 0.042, 0.014), (hole_r + 0.044, -0.004), (hole_r + 0.034, -0.018), (hole_r - 0.004, -0.010)],
           72, closed_profile=True)
     torus(dk, Mb @ Matrix.Translation(V(0, 0, 0.018)), hole_r - 0.010, 0.0045, 64, 8)
@@ -1245,12 +1273,12 @@ def build_helmet():
     cyl(hi, frame(lp + V(-0.004, -0.018, 0), V(0, -1, 0)), 0.006, 0.020, 10)
     rbox(hi, frame(lp + V(-0.004, -0.030, 0), V(0, -1, 0), V(0, 0, 1)), 0.036, 0.010, 0.006, 0.003)
     # Dark interior behind the face, the face itself, and a glint on the glass
-    sphere(acc(CORE, "interior", "dark", ("rigid", "Head")), Matrix.Translation(HC + V(0, 0.03, 0)) @ Matrix.Diagonal((0.205, 0.175, 0.205, 1)), 1.0, 24, 12)
-    build_face(V(0.0, -0.086, HC.z), 0.150)
+    cyl(acc(CORE, "interior", "dark", ("rigid", "Head")), frame(HC + V(0, 0.045, 0), F), 0.212, 0.012, 40)
+    build_head(V(0.0, -0.028, HC.z - 0.004))
     glint = acc(CORE, "glint", "glint", ("rigid", "Head"))
-    arc = [V(math.cos(a) * 0.118, front_y + 0.010, HC.z + math.sin(a) * 0.118) for a in np.linspace(math.radians(108), math.radians(158), 14)]
-    tube(glint, arc, lambda t: 0.0016 + 0.0030 * math.sin(t * math.pi), 6)
-    arc2 = [V(math.cos(a) * 0.098, front_y + 0.010, HC.z + math.sin(a) * 0.098) for a in np.linspace(math.radians(118), math.radians(136), 6)]
+    arc = [V(math.cos(a) * 0.140, front_y - 0.004, HC.z + math.sin(a) * 0.140) for a in np.linspace(math.radians(108), math.radians(158), 14)]
+    tube(glint, arc, lambda t: 0.0014 + 0.0042 * math.sin(t * math.pi), 6)
+    arc2 = [V(math.cos(a) * 0.121, front_y - 0.004, HC.z + math.sin(a) * 0.121) for a in np.linspace(math.radians(118), math.radians(136), 6)]
     tube(glint, arc2, lambda t: 0.001 + 0.0016 * math.sin(t * math.pi), 6)
     # Side ear-ports: boss, glass, cross bars
     glass = acc(CORE, "glass", "glass", ("rigid", "Head"))
@@ -1258,7 +1286,7 @@ def build_helmet():
         n = V(sx, 0.05, 0.02).normalized()
         p = HC + V(n.x * R * 0.985, n.y * R * 0.97, n.z * R * 0.985)
         M = frame(p, n, V(0, 0, 1))
-        lathe(hi, M, [(0.040, -0.012), (0.066, -0.006), (0.070, 0.010), (0.062, 0.026), (0.044, 0.026), (0.040, 0.014)], 40, closed_profile=True)
+        lathe(ring, M, [(0.040, -0.012), (0.066, -0.006), (0.070, 0.010), (0.062, 0.026), (0.044, 0.026), (0.040, 0.014)], 40, closed_profile=True)
         cyl(glass, M @ Matrix.Translation(V(0, 0, 0.012)), 0.042, 0.006, 32)
         rbox(dk, M @ Matrix.Translation(V(0, 0, 0.022)), 0.090, 0.010, 0.008, 0.003)
         rbox(dk, M @ Matrix.Translation(V(0, 0, 0.022)), 0.010, 0.090, 0.008, 0.003)
@@ -1271,7 +1299,7 @@ def build_helmet():
     rbox(dk, frame(p + lampd * 0.010, lampd, V(1, 0, 0)), 0.050, 0.030, 0.020, 0.004)
     lampax = V(0, -1, -0.12).normalized()
     Ml = frame(p + lampd * 0.040 + V(0, -0.010, 0), lampax, V(1, 0, 0))
-    lathe(hi, Ml, [(0.0, -0.040), (0.030, -0.040), (0.034, -0.030), (0.034, 0.010), (0.040, 0.020), (0.040, 0.030), (0.033, 0.030), (0.0, 0.020)], 32)
+    lathe(ring, Ml, [(0.0, -0.040), (0.030, -0.040), (0.034, -0.030), (0.034, 0.010), (0.040, 0.020), (0.040, 0.030), (0.033, 0.030), (0.0, 0.020)], 32)
     sphere(acc(CORE, "lamp", "lamp", ("rigid", "Head")), Ml @ Matrix.Translation(V(0, 0, 0.022)) @ Matrix.Diagonal((0.031, 0.031, 0.012, 1)), 1.0, 20, 10)
     torus(dk, Ml @ Matrix.Translation(V(0, 0, 0.031)), 0.036, 0.004, 32, 6)
     # Exhaust valve (right) and the air inlet gooseneck at the back
@@ -1296,53 +1324,89 @@ def build_helmet():
 FACE_PARTS = []
 
 
-def build_face(center, radius):
+HEAD = V(0.136, 0.116, 0.143)  # half width, depth and height of his head
+
+
+def head_y(x, z):
+    """How far forward the face is at (x, z), measured from the head's centre."""
+    jaw = 1.0 - 0.10 * clamp(-z / 0.14) ** 2
+    q = 1.0 - (x / (HEAD.x * jaw)) ** 2 - (z / HEAD.z) ** 2
+    y = HEAD.y * max(0.0, q) ** 0.42  # flatter in front than an egg
+    y += 0.014 * math.exp(-((x / 0.017) ** 2 + ((z + 0.020) / 0.020) ** 2))  # nose
+    for s in (-1, 1):
+        y += 0.006 * math.exp(-(((x - s * 0.062) / 0.034) ** 2 + ((z + 0.045) / 0.032) ** 2))  # cheeks
+        y -= 0.004 * math.exp(-(((x - s * 0.062) / 0.024) ** 2 + ((z - 0.004) / 0.020) ** 2))  # eyes
+    return -y
+
+
+def build_head(c):
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
-    cx, cy, cz = center
-    rings, segs = 22, 56
-    vc = bm.verts.new((cx, cy - radius * 0.40 - 0.004, cz))
-    rows = []
-    for ri in range(1, rings + 1):
-        t = ri / rings
-        r = t * radius
-        row = []
-        for si in range(segs):
-            a = si / segs * math.tau
-            nx, nzz = math.cos(a) * t, math.sin(a) * t
-            dome = math.sqrt(max(0.0, 1.0 - min(0.985, t * t))) * radius * 0.40
-            nose = math.exp(-((nx * 5.0) ** 2 + ((nzz + 0.05) * 5.4) ** 2)) * 0.013
-            cheeks = (math.exp(-(((nx - 0.36) * 3.6) ** 2 + ((nzz + 0.20) * 3.6) ** 2))
-                      + math.exp(-(((nx + 0.36) * 3.6) ** 2 + ((nzz + 0.20) * 3.6) ** 2))) * 0.008
-            brow = math.exp(-((nx * 1.6) ** 2 + ((nzz - 0.42) * 4.2) ** 2)) * 0.007
-            eyes = (math.exp(-(((nx - 0.30) * 6.0) ** 2 + ((nzz - 0.12) * 7.0) ** 2))
-                    + math.exp(-(((nx + 0.30) * 6.0) ** 2 + ((nzz - 0.12) * 7.0) ** 2))) * -0.004
-            chin = math.exp(-((nx * 2.6) ** 2 + ((nzz + 0.62) * 4.0) ** 2)) * 0.006
-            row.append(bm.verts.new((cx + math.cos(a) * r, cy - (dome + nose + cheeks + brow + eyes + chin), cz + math.sin(a) * r)))
-        rows.append(row)
+    rings, segs = 26, 60
+
+    def pt(t, a):
+        # Rings out from the nose; the last ones run round to the ears.
+        x, z = math.cos(a) * t, math.sin(a) * t
+        jaw = 1.0 - 0.10 * clamp(-z * HEAD.z / 0.14) ** 2
+        px, pz = x * HEAD.x * jaw, z * HEAD.z
+        return V(px, head_y(px, pz), pz)
+
+    mid = bm.verts.new(c + V(0, head_y(0, 0), 0))
+    rows = [[bm.verts.new(c + pt(math.sin(ri / rings * math.pi / 2), si / segs * math.tau)) for si in range(segs)]
+            for ri in range(1, rings + 1)]
+    back = [bm.verts.new(v.co + V(0, 0.050, 0)) for v in rows[-1]]
+    rows.append(back)
 
     def uv_of(v):
-        return (clamp(0.5 + (v.co.x - cx) / (radius * 2.02)), clamp(0.5 + (v.co.z - cz) / (radius * 2.02)))
+        # Slightly squeezed toward the edges, so the sides of his head are cheek and not the helmet behind it.
+        x, z = v.co.x - c.x, v.co.z - c.z
+        u = x / FACE_PX * (1.0 - 0.20 * (x / HEAD.x) ** 2)
+        w = z / FACE_PX * (1.0 - 0.16 * (z / HEAD.z) ** 2)
+        return clamp(0.5 + u / (2 * FACE_CROP)), clamp(0.5 + w / (2 * FACE_CROP))
 
     for si in range(segs):
-        f = bm.faces.new((vc, rows[0][si], rows[0][(si + 1) % segs]))
-        for lp in f.loops:
-            lp[uv].uv = uv_of(lp.vert)
-    for ri in range(rings - 1):
+        bm.faces.new((mid, rows[0][si], rows[0][(si + 1) % segs]))
+    for ri in range(len(rows) - 1):
         for si in range(segs):
             sn = (si + 1) % segs
-            f = bm.faces.new((rows[ri][si], rows[ri + 1][si], rows[ri + 1][sn], rows[ri][sn]))
-            for lp in f.loops:
-                lp[uv].uv = uv_of(lp.vert)
-    # Orient toward the front (-Y)
-    for f in bm.faces:
-        f.normal_update()
-        if f.normal.y > 0:
-            f.normal_flip()
+            bm.faces.new((rows[ri][si], rows[ri + 1][si], rows[ri + 1][sn], rows[ri][sn]))
     for f in bm.faces:
         f.smooth = True
+        f.normal_update()
+        if f.normal.dot(f.calc_center_median() - (c + V(0, 0.02, 0))) < 0:
+            f.normal_flip()
+        for lp in f.loops:
+            lp[uv].uv = uv_of(lp.vert)
     bm.normal_update()
     FACE_PARTS.append(bm)
+
+    bind = ("rigid", "Head")
+    skin = acc("Kestrel_Face", "skin", bind=bind)
+    hair = acc("Kestrel_Face", "hair", bind=bind)
+    light = acc("Kestrel_Face", "hair_hi", bind=bind)
+    for s in (-1, 1):
+        sphere(skin, Matrix.Translation(c + V(s * 0.131, -0.004, -0.012)) @ Matrix.Rotation(s * 0.5, 4, "Z") @ Matrix.Diagonal((0.013, 0.023, 0.032, 1)), 1.0, 14, 10)
+    # The mass of his hair, then a swept fringe and side locks over it.
+    sphere(hair, Matrix.Translation(c + V(0, 0.032, 0.022)) @ Matrix.Diagonal((0.145, 0.132, 0.152, 1)), 1.0, 28, 18)
+
+    def lock(bm_, x0, x1, z1, r, lift=0.010, z0=0.142):
+        top = c + V(x0, -0.055, z0)
+        tip = c + V(x1, head_y(clamp(x1, -0.118, 0.118), z1) - 0.004, z1)
+        midp = V(lerp(top.x, tip.x, 0.45), min(top.y, tip.y) - lift, lerp(top.z, tip.z, 0.38) + 0.010)
+        path = resample(catmull([top, midp, tip], 8), 0.006)
+        tube(bm_, path, lambda t: r * (0.55 + 0.75 * t * (1 - t) * 2.0) * (1.0 - t ** 3) + 0.0012, 8, up_hint=V(0, -1, 0), flat=1.0)
+
+    for k, (x0, x1, z1, r) in enumerate((
+            # Parted over his left eye and swept across, as painted: long locks one way, short ones the other.
+            (0.046, -0.112, 0.030, 0.024), (0.050, -0.088, 0.062, 0.027), (0.052, -0.052, 0.078, 0.027),
+            (0.054, -0.012, 0.070, 0.025), (0.056, 0.026, 0.086, 0.023), (0.050, 0.066, 0.074, 0.024),
+            (0.050, 0.098, 0.058, 0.025), (0.052, 0.118, 0.022, 0.022))):
+        lock(light if k in (1, 3, 6) else hair, x0, x1, z1, r, 0.016 if k % 2 else 0.009)
+    for s in (-1, 1):
+        lock(hair, s * 0.095, s * 0.124, -0.022, 0.016, 0.004, 0.105)
+    glint = acc(CORE, "glint", "glint", bind)
+    for x in (-0.057, 0.064):
+        sphere(glint, Matrix.Translation(c + V(x + 0.004, head_y(x, 0.010) - 0.0015, 0.011)), 0.0046, 8, 6)
 
 
 def build_hose(start, start_n, end):
@@ -1376,18 +1440,18 @@ def build_glove(n, s):
     el, wr, d, hd, pn, side = glove_frame(n, s)
     _, u, w = limb_axes(el, wr)
     bm = bmesh.new()
-    prof = [(0.300, 0.077, 0.073), (0.36, 0.076, 0.072), (0.50, 0.067, 0.063), (0.70, 0.057, 0.052),
+    prof = [(0.270, 0.079, 0.076), (0.36, 0.078, 0.074), (0.50, 0.069, 0.065), (0.70, 0.057, 0.052),
             (0.88, 0.050, 0.045), (1.00, 0.047, 0.042), (1.07, 0.046, 0.040)]
     skin_rings(bm, [ring_pts(el + (wr - el) * t, w, u, rs, rf, 32) for t, rs, rf in prof], True, True)
-    tube(bm, ring_pts(el + (wr - el) * 0.302, w, u, 0.078, 0.074, 40), 0.0062, 8, closed=True, up_hint=d)
+    tube(bm, ring_pts(el + (wr - el) * 0.345, w, u, 0.079, 0.075, 40), 0.0062, 8, closed=True, up_hint=d)
     O = wr + hd * 0.004
     curl_axis = hd.cross(pn)
-    HS = 1.28  # chunky storybook gauntlets
+    HS = 1.42  # chunky storybook gauntlets
 
     def P(a, bb, c):
         return O + hd * (a * HS) + side * (bb * HS) + pn * (c * HS)
 
-    palm = [(0.000, 0.040, 0.021), (0.030, 0.044, 0.020), (0.060, 0.046, 0.018), (0.083, 0.044, 0.015)]
+    palm = [(-0.020, 0.030, 0.025), (0.006, 0.036, 0.023), (0.030, 0.044, 0.020), (0.060, 0.046, 0.018), (0.083, 0.044, 0.015)]
     skin_rings(bm, [ring_pts(P(a, 0, 0), side, pn, hw * HS, ht * HS, 28, power=2.6) for a, hw, ht in palm], True, True)
     for bb, flen, fr in ((0.031, 0.062, 0.0100), (0.011, 0.068, 0.0104), (-0.010, 0.065, 0.0100), (-0.029, 0.053, 0.0090)):
         flen, fr = flen * HS, fr * HS * 1.05
@@ -1419,14 +1483,14 @@ def build_glove(n, s):
 
 
 def build_boot(n, s):
-    ax, ay = s * 0.122, 0.012
+    ax, ay = s * BOOT_X, 0.012
     bm = bmesh.new()
     shaft = [(0.272, 0.073, 0.076, 0.004), (0.262, 0.071, 0.074, 0.004), (0.220, 0.067, 0.071, 0.006),
              (0.170, 0.066, 0.072, 0.008), (0.120, 0.068, 0.078, 0.012), (0.075, 0.064, 0.080, 0.016)]
     skin_rings(bm, [ring_pts(V(ax, ay + cy, z), V(1, 0, 0), V(0, 1, 0), rx, ry, 36) for z, rx, ry, cy in shaft], True, True)
-    secs = [(0.090, 0.046, 0.105, 0.032), (0.070, 0.056, 0.118, 0.022), (0.030, 0.062, 0.128, 0.020),
-            (-0.010, 0.064, 0.125, 0.020), (-0.055, 0.068, 0.112, 0.020), (-0.100, 0.070, 0.098, 0.021),
-            (-0.135, 0.066, 0.090, 0.024), (-0.160, 0.055, 0.082, 0.030), (-0.178, 0.032, 0.070, 0.040)]
+    secs = [(0.095, 0.050, 0.108, 0.032), (0.072, 0.062, 0.122, 0.022), (0.030, 0.070, 0.136, 0.020),
+            (-0.010, 0.075, 0.137, 0.020), (-0.055, 0.083, 0.131, 0.020), (-0.100, 0.089, 0.122, 0.021),
+            (-0.140, 0.085, 0.112, 0.024), (-0.172, 0.067, 0.097, 0.030), (-0.190, 0.038, 0.077, 0.042)]
     rings = []
     for y, hw, top, bot in secs:
         cz, hh = (top + bot) / 2, (top - bot) / 2
@@ -1615,7 +1679,7 @@ def build():
         if name == "Kestrel_Body":
             bake_ao(g.bm, [g.bm], AO_RAYS)
         elif name == "Kestrel_Face":
-            bake_ao(g.bm, core_bms + [g.bm], max(4, AO_RAYS // 2), dist=0.05, strength=0.5)
+            bake_ao(g.bm, core_bms + [g.bm], max(4, AO_RAYS // 2), dist=0.04, strength=0.45)
         else:
             bake_ao(g.bm, core_bms + [g.bm], AO_RAYS)
 
@@ -1793,22 +1857,23 @@ def build_harness(surf, wsrc):
         a = k / 24 * math.tau
         rx, ry, cy = torso_radius(BELT_Z)
         belt.append(V(math.cos(a) * (rx + 0.03), math.sin(a) * (ry + 0.03) + cy, BELT_Z))
-    BP, BN = strap(L, surf, belt, 0.052, 0.011, closed=True, step=0.006)
+    BP, BN = strap(acc(CORE, "belt", bind=("transfer",)), surf, belt, 0.066, 0.014, closed=True, step=0.006)
     # Shoulder straps front and back, from under the corselet rim to the belt
     for sx in (-1, 1):
         x = sx * 0.092
-        strap(L, surf, [V(x, -0.30, 1.03), V(x * 1.02, -0.30, 0.95), V(x * 1.04, -0.30, 0.86), V(x * 1.06, -0.30, BELT_Z + 0.02)], 0.036, 0.010)
-        strap(L, surf, [V(x, 0.30, 1.03), V(x * 1.03, 0.30, 0.93), V(x * 1.06, 0.30, BELT_Z + 0.02)], 0.036, 0.010)
+        strap(L, surf, [V(x, -0.30, 1.06), V(x * 1.02, -0.30, 0.95), V(x * 1.04, -0.30, 0.86), V(x * 1.06, -0.30, BELT_Z)], 0.046, 0.013, axis=(V(x, 0, 1.1), V(x, 0, 0.5)))
+        strap(L, surf, [V(x, 0.30, 1.06), V(x * 1.03, 0.30, 0.93), V(x * 1.06, 0.30, BELT_Z)], 0.046, 0.013, axis=(V(x, 0, 1.1), V(x, 0, 0.5)))
         # Leg loops: a strap round each upper thigh, hung from the belt front and back
         n = "L" if sx < 0 else "R"
         hip, kn = J["hip" + n], J["kn" + n]
-        c = hip.lerp(kn, 0.27)
-        ring = [c + V(math.cos(a) * 0.112, math.sin(a) * 0.112, 0.020 * math.cos(a) * sx) for a in np.linspace(0, math.tau, 20, endpoint=False)]
-        strap(L, surf, ring, 0.030, 0.009, closed=True, axis=(hip + V(0, 0, 0.1), kn))
-        strap(L, surf, [V(sx * 0.118, -0.3, BELT_Z - 0.02), V(sx * 0.122, -0.3, (BELT_Z + c.z) * 0.5), V(sx * 0.125, -0.3, c.z + 0.012)], 0.028, 0.009)
-        strap(L, surf, [V(sx * 0.118, 0.3, BELT_Z - 0.02), V(sx * 0.122, 0.3, (BELT_Z + c.z) * 0.5), V(sx * 0.125, 0.3, c.z + 0.012)], 0.028, 0.009)
+        c = hip.lerp(kn, 0.20)
+        # High on the hip and low between the legs, the way a climbing harness sits.
+        ring = [c + V(math.cos(a) * 0.125, math.sin(a) * 0.125, 0.058 * math.cos(a) * sx) for a in np.linspace(0, math.tau, 20, endpoint=False)]
+        strap(L, surf, ring, 0.040, 0.012, closed=True, axis=(hip + V(0, 0, 0.1), kn))
+        strap(L, surf, [V(sx * 0.118, -0.3, BELT_Z - 0.02), V(sx * 0.122, -0.3, (BELT_Z + c.z) * 0.5), V(sx * 0.125, -0.3, c.z)], 0.038, 0.011, axis=(V(sx * 0.12, 0, 1.1), V(sx * 0.12, 0, 0.4)))
+        strap(L, surf, [V(sx * 0.118, 0.3, BELT_Z - 0.02), V(sx * 0.122, 0.3, (BELT_Z + c.z) * 0.5), V(sx * 0.125, 0.3, c.z)], 0.038, 0.011, axis=(V(sx * 0.12, 0, 1.1), V(sx * 0.12, 0, 0.4)))
     # Chest cross strap
-    strap(L, surf, [V(-0.13, -0.3, 0.935), V(0.0, -0.3, 0.940), V(0.13, -0.3, 0.935)], 0.030, 0.009)
+    strap(L, surf, [V(-0.13, -0.3, 0.935), V(0.0, -0.3, 0.940), V(0.13, -0.3, 0.935)], 0.040, 0.012)
     # Front placket down the middle of the suit
     strap(acc(CORE, "suit_dk", "cloth", ("transfer",)), surf, [V(0, -0.3, 1.00), V(0, -0.3, 0.90), V(0, -0.3, 0.80), V(0, -0.3, BELT_Z + 0.03)], 0.030, 0.004, off=0.0008)
     for z in (0.975, 0.905, 0.835):
@@ -1816,33 +1881,33 @@ def build_harness(surf, wsrc):
         if loc is not None:
             cyl(acc(CORE, "brass_dk", bind=("transfer",)), frame(loc + n * 0.006, n), 0.0065, 0.004, 12)
     # Buckles and ring fittings
-    hi = acc(CORE, "brass_hi", bind=("at", (0.0, -0.15, BELT_Z)))
+    hi = acc(CORE, "steel", bind=("at", (0.0, -0.15, BELT_Z)))
     loc, n = surf.ray(V(0, -0.4, BELT_Z), V(0, 1, 0))
     if loc is not None:
-        c = loc + n * 0.012
-        buckle(hi, c, n, V(1, 0, 0), 0.072, 0.064, 0.0055, True)
-        rbox(acc(CORE, "leather_dk", bind=("at", (0.0, -0.15, BELT_Z))), frame(c + V(0.050, 0, 0) + n * 0.004, n, V(1, 0, 0)), 0.016, 0.060, 0.010, 0.003)
+        c = loc + n * 0.016
+        buckle(hi, c, n, V(1, 0, 0), 0.084, 0.084, 0.0078, True)
+        rbox(acc(CORE, "leather_dk", bind=("at", (0.0, -0.15, BELT_Z))), frame(c + V(0.050, 0, 0) + n * 0.004, n, V(1, 0, 0)), 0.016, 0.074, 0.010, 0.003)
     for sx in (-1, 1):
         for z, x in ((0.935, 0.095), (BELT_Z + 0.002, 0.098)):
             loc, n = surf.ray(V(sx * x, -0.4, z), V(0, 1, 0))
             if loc is not None:
                 buckle(acc(CORE, "brass_hi", bind=("at", tuple(loc))), loc + n * 0.011, n, V(1, 0, 0), 0.046, 0.040, 0.0040, False)
     # Belt pouches: two in front, two behind
-    for ang in (-math.pi / 2 - 0.62, -math.pi / 2 + 0.62, math.pi / 2 - 0.70, math.pi / 2 + 0.70):
+    for ang in (-math.pi / 2 - 0.86, -math.pi / 2 + 0.86, math.pi / 2 - 0.70, math.pi / 2 + 0.70):
         rx, ry, cy = torso_radius(BELT_Z)
         o = V(math.cos(ang) * (rx + 0.2), math.sin(ang) * (ry + 0.2) + cy, BELT_Z - 0.010)
         loc, n = surf.ray(o, V(0, cy, BELT_Z - 0.01) - o)
         if loc is None:
             continue
         n = V(n.x, n.y, 0).normalized()
-        c = loc + n * 0.030
+        c = loc + n * 0.034
         bind = ("at", tuple(loc))
         M = frame(c, n, V(0, 0, 1))
         P1 = acc(CORE, "leather", bind=bind)
-        rbox(P1, M @ Matrix.Translation(V(0, -0.004, 0)), 0.064, 0.054, 0.032, 0.009, 3)
+        rbox(P1, M @ Matrix.Translation(V(0, -0.004, 0)), 0.086, 0.066, 0.042, 0.010, 3)
         P2 = acc(CORE, "leather_dk", bind=bind)
-        rbox(P2, M @ Matrix.Translation(V(0.020, 0, 0.010)), 0.026, 0.060, 0.026, 0.006, 3)
-        cyl(acc(CORE, "brass_hi", bind=bind), frame(c + n * 0.024 + V(0, 0, -0.004), n), 0.0055, 0.004, 10)
+        rbox(P2, M @ Matrix.Translation(V(0.026, 0, 0.010)), 0.036, 0.073, 0.034, 0.007, 3)
+        cyl(acc(CORE, "brass_hi", bind=bind), frame(c + n * 0.028 + V(0, 0, 0.012), n), 0.0085, 0.005, 10)
 
 
 def build_knee_pads(surf):
@@ -1850,8 +1915,8 @@ def build_knee_pads(surf):
         kn = J["kn" + n]
         c = kn + V(0, 0, 0.006)
         P = acc(CORE, "copper", bind=("rigid", "Shin" + n))
-        grid = patch(P, surf, c, V(1, 0, 0), V(0, 0, 1), 0.058, 0.066, 0.020, 0.010, 0.007, 14, 14, toward=V(0, 1, 0))
-        hi = acc(CORE, "copper_hi", bind=("rigid", "Shin" + n))
+        grid = patch(P, surf, c, V(1, 0, 0), V(0, 0, 1), 0.066, 0.082, 0.028, 0.011, 0.008, 14, 14, toward=V(0, 1, 0))
+        hi = acc(CORE, "copper_hi", "trim", ("rigid", "Shin" + n))
         edge = [grid[0][i] for i in range(15)] + [grid[j][14] for j in range(1, 15)] + \
                [grid[14][i] for i in range(13, -1, -1)] + [grid[j][0] for j in range(13, 0, -1)]
         tube(hi, resample(edge, 0.004, closed=True), 0.0048, 8, closed=True)
@@ -1859,7 +1924,7 @@ def build_knee_pads(surf):
             p = grid[j][i]
             dome_rivet(hi, p, (p - kn).normalized(), 0.0052)
         LD = acc(CORE, "leather_dk", bind=("transfer",))
-        strap(LD, surf, [kn + V(s * 0.09 * math.cos(a), 0.09 * math.sin(a) + 0.0, 0.0) for a in np.linspace(0, math.tau, 16, endpoint=False)], 0.026, 0.007, closed=True)
+        strap(LD, surf, [kn + V(s * 0.11 * math.cos(a), 0.11 * math.sin(a) + 0.0, 0.0) for a in np.linspace(0, math.tau, 16, endpoint=False)], 0.036, 0.009, closed=True)
         loc, nn = surf.ray(kn + V(s * 0.3, 0.0, 0.0), V(-s, 0, 0))
         if loc is not None:
             buckle(acc(CORE, "brass_hi", bind=("rigid", "Shin" + n)), loc + nn * 0.009, nn, V(0, 1, 0), 0.030, 0.034, 0.0036, True)
@@ -1905,14 +1970,14 @@ def build_boot_details(boots):
         # Copper straps with buckles round the shaft, and over the instep
         C = acc(CORE, "copper", bind=bind)
         for z in (0.232, 0.168):
-            ring = [V(ax + math.cos(a) * 0.09, ay + math.sin(a) * 0.095, z) for a in np.linspace(0, math.tau, 18, endpoint=False)]
-            strap(C, bs, ring, 0.024, 0.0055, closed=True, step=0.008)
+            ring = [V(ax + math.cos(a) * 0.10, ay + math.sin(a) * 0.105, z) for a in np.linspace(0, math.tau, 18, endpoint=False)]
+            strap(C, bs, ring, 0.034, 0.0070, closed=True, step=0.008)
             loc, nn = bs.ray(V(ax + s * 0.3, ay, z), V(-s, 0, 0))
             if loc is not None:
                 buckle(acc(CORE, "brass_hi", bind=bind), loc + nn * 0.007, nn, V(0, 1, 0), 0.028, 0.030, 0.0034, True)
         y = ay - 0.040
-        arch = [V(ax + math.cos(a) * 0.10, y, 0.065 + math.sin(a) * 0.075) for a in np.linspace(-0.25, math.pi + 0.25, 12)]
-        strap(C, bs, arch, 0.024, 0.0055, step=0.008)
+        arch = [V(ax + math.cos(a) * 0.12, y, 0.065 + math.sin(a) * 0.085) for a in np.linspace(-0.25, math.pi + 0.25, 12)]
+        strap(C, bs, arch, 0.034, 0.0070, step=0.008)
         loc, nn = bs.ray(V(ax + s * 0.3, y, 0.075), V(-s, 0, 0))
         if loc is not None:
             buckle(acc(CORE, "brass_hi", bind=("rigid", "Foot" + n)), loc + nn * 0.007, nn, V(0, 0, 1), 0.028, 0.030, 0.0034, True)
@@ -2032,7 +2097,7 @@ def build_gear(surf, gsurf, boots, hc, hr):
 
     # ---------------- specimen jar (near hip) and satchel (far hip) ----------------
     g = "Gear_Jar"
-    jc = V(-0.234, -0.020, 0.682)
+    jc = V(-0.262, -0.010, 0.672)
     Mj = frame(jc, V(0, 0, 1))
     lathe(acc(g, "glass", "glass", H), Mj, [(0.0, -0.052), (0.040, -0.052), (0.043, -0.040), (0.043, 0.030), (0.034, 0.046), (0.028, 0.050), (0.0, 0.050)], 28)
     sphere(acc(g, "lime", "lime", H), Mj @ Matrix.Translation(V(0.0, 0.0, -0.010)) @ Matrix.Diagonal((0.016, 0.010, 0.011, 1)), 1.0, 12, 8)
@@ -2050,7 +2115,7 @@ def build_gear(surf, gsurf, boots, hc, hr):
     tube(acc(g, "leather_dk", bind=H), [jc + V(0.030, -0.006, 0.050), jc + V(0.046, 0.0, 0.085), jc + V(0.050, 0.0, BELT_Z + 0.03 - jc.z + jc.z)], 0.0075, 8, flat=0.4)
 
     g = "Gear_Satchel"
-    sc = V(0.234, 0.004, 0.680)
+    sc = V(0.266, 0.004, 0.670)
     Msat = frame(sc, V(0, 0, 1), V(1, 0, 0))
     lathe(acc(g, "leather", bind=H), Msat, [(0.0, -0.060), (0.040, -0.060), (0.050, -0.050), (0.052, 0.020), (0.046, 0.044), (0.0, 0.046)], 32,
           rfun=lambda a, z: 1.0 + 0.045 * abs(math.cos(a * 4)) * (1 if -0.05 < z < 0.03 else 0))
@@ -2088,7 +2153,7 @@ def build_gear(surf, gsurf, boots, hc, hr):
     g = "Gear_Dart"
     p, nn, d, c = arm_spot("R", 0.42, 1.25, gsurf["R"], 0.020)
     M = frame(p, nn, d)
-    rbox(acc(g, "steel", bind=bind), M, 0.040, 0.10, 0.026, 0.007, 3)
+    rbox(acc(g, "steel", bind=bind), M, 0.10, 0.040, 0.026, 0.007, 3)
     cyl(acc(g, "brass_hi", bind=bind), frame(p + d * 0.062 + nn * 0.004, d), 0.0085, 0.032, 12)
     for k in range(3):
         q = p + d * (-0.030 + k * 0.024) + nn * 0.016 + (d.cross(nn)) * 0.0
@@ -2104,14 +2169,14 @@ def build_gear(surf, gsurf, boots, hc, hr):
         p, nn, d, c = arm_spot("L", 0.62, 1.35, gsurf["L"], 0.028 if big else 0.024)
         M = frame(p, nn, d)
         S = acc(g, "gunmetal" if big else "steel", bind=bindL)
-        rbox(S, M, 0.056 if big else 0.048, 0.18 if big else 0.16, 0.040 if big else 0.034, 0.008, 3)
+        rbox(S, M, 0.18 if big else 0.16, 0.056 if big else 0.048, 0.040 if big else 0.034, 0.008, 3)
         bar_len = 0.10 if big else 0.09
         for off in ((-0.010, 0.010), (0.012, 0.010)) if big else ((0.0, 0.010),):
             q = p + d * 0.08 + (d.cross(nn)) * off[0] + nn * off[1]
             cyl(acc(g, "brass_hi", bind=bindL), frame(q + d * bar_len * 0.5, d), 0.010 if big else 0.012, bar_len, 14)
             torus(acc(g, "brass_dk", bind=bindL), frame(q + d * bar_len, d), 0.012 if big else 0.0135, 0.003, 16, 6)
         hop = acc(g, "brass", bind=bindL)
-        rbox(hop, frame(p + nn * 0.026 - d * 0.02, nn, d), 0.030, 0.06, 0.016, 0.004, 2)
+        rbox(hop, frame(p + nn * 0.026 - d * 0.02, nn, d), 0.06, 0.030, 0.016, 0.004, 2)
         for k in range(3):
             sphere(acc(g, "hot", "hot", bindL), Matrix.Translation(p + nn * 0.036 - d * (0.04 - k * 0.018)), 0.0062, 10, 6)
         sphere(acc(g, "lime", "lime", bindL), Matrix.Translation(p + nn * 0.024 + d * 0.06 + d.cross(nn) * 0.022), 0.0058, 10, 6)
@@ -2189,8 +2254,8 @@ def build_gear(surf, gsurf, boots, hc, hr):
         big = g == "Gear_PSuit2"
         k = 1.12 if big else 1.0
         for n, s in SIDES:
-            for (ak, bk, t, r, bone) in (("sh", "el", 0.45, 0.075, "Arm"), ("el", "wr", 0.20, 0.069, "Fore"),
-                                         ("hip", "kn", 0.45, 0.093, "Leg"), ("kn", "an", 0.30, 0.088, "Shin")):
+            for (ak, bk, t, r, bone) in (("sh", "el", 0.45, 0.088, "Arm"), ("el", "wr", 0.14, 0.085, "Fore"),
+                                         ("hip", "kn", 0.45, 0.109, "Leg"), ("kn", "an", 0.37, 0.112, "Shin")):
                 B = acc(g, mat, bind=("rigid", bone + n))
                 limb_ring(B, n, ak, bk, t, r * (1.02 if big else 1.0), 0.0085 * k)
                 limb_ring(acc(g, rim, bind=("rigid", bone + n)), n, ak, bk, t - 0.06, r * 0.99, 0.0040 * k)
@@ -2198,7 +2263,7 @@ def build_gear(surf, gsurf, boots, hc, hr):
             # Pauldron: two overlapping domed lames over the shoulder
             sh = J["sh" + n]
             out = V(s * 0.62, 0.0, 0.78).normalized()
-            for lame, (rad, drop) in enumerate(((0.100 * k, 0.0), (0.094 * k, 0.040))):
+            for lame, (rad, drop) in enumerate(((0.119 * k, 0.0), (0.112 * k, 0.046))):
                 Pb = acc(g, mat, bind=("rigid", "Arm" + n))
                 M = frame(sh + V(s * 0.012, 0.0, 0.006 - drop), out, V(0, -1, 0))
                 cap = []
@@ -2253,11 +2318,11 @@ def build_gear(surf, gsurf, boots, hc, hr):
     for t in (0.10, 0.16, 0.22):
         a, b = J["elL"], J["wrL"]
         d, u, w = limb_axes(a, b)
-        tube(acc(g, "brass_hi", bind=bindL), ring_pts(a + (b - a) * t, w, u, 0.066, 0.063, 40), 0.0058, 8, closed=True, up_hint=d)
+        tube(acc(g, "brass_hi", bind=bindL), ring_pts(a + (b - a) * t, w, u, 0.082, 0.079, 40), 0.0064, 8, closed=True, up_hint=d)
     a, b = J["elL"], J["wrL"]
     d, u, w = limb_axes(a, b)
     out = -w if w.x > 0 else w
-    q = a + (b - a) * 0.16 + out * 0.072
+    q = a + (b - a) * 0.16 + out * 0.088
     lathe(acc(g, "choir", "choir", bindL), frame(q, out), [(0.0, 0.0), (0.012, 0.004), (0.010, 0.016), (0.0, 0.026)], 6)
 
     # ---------------- heat-shield cowl + shoulder mantle ----------------
@@ -2313,8 +2378,10 @@ def build_gear(surf, gsurf, boots, hc, hr):
                 p = cors_pt(min(uu, 1.0), a)
                 nrm = cors_normal(min(uu, 1.0), a)
                 if uu > 1.0:
-                    p = p + V(math.cos(a), math.sin(a), 0) * (uu - 1.0) * 0.10 + V(0, 0, -(uu - 1.0) * 0.30)
-                row.append(p + nrm * (0.024 + 0.006 * math.sin(j * 1.3)))
+                    # Out over the shoulder, and hanging in front and behind.
+                    flat = abs(math.cos(a)) ** 2
+                    p = p + V(math.cos(a), math.sin(a), 0) * (uu - 1.0) * lerp(0.0, 0.36, flat) + V(0, 0, -(uu - 1.0) * lerp(0.30, 0.13, flat))
+                row.append(p + nrm * (0.026 + 0.005 * math.sin(j * 1.3)) + V(0, 0, 0.012 * clamp((uu - 0.8) * 3)))
             grid.append(row)
         rv = [[MA.verts.new(p) for p in row] for row in grid]
         fs = []
@@ -2327,7 +2394,7 @@ def build_gear(surf, gsurf, boots, hc, hr):
 
     # ---------------- echo visor: a lime band in the helmet glass ----------------
     g = "Gear_Visor"
-    fy = hc.y - hr * math.cos(math.radians(41)) * 0.97 + 0.014
+    fy = hc.y - hr * math.cos(PORT) * 0.97 + 0.002
     band = [V(x, fy - 0.004 * (1 - (x / 0.13) ** 2), hc.z + 0.058 - 0.010 * (x / 0.13) ** 2) for x in np.linspace(-0.128, 0.128, 16)]
     tube(acc(g, "lime", "lime", ("rigid", "Head")), band, 0.0042, 8, flat=0.45, up_hint=V(0, -1, 0))
     for sx in (-1, 1):
@@ -2343,13 +2410,13 @@ def build_gear(surf, gsurf, boots, hc, hr):
         loop = sole_outline(secs, ax, ay, 0.014)
         extrude_outline(acc(g, "gunmetal", bind=bind), loop, -0.022, 0.004, 0.005)
         for sx in (-1, 1):
-            M = frame(V(ax + sx * 0.080, ay - 0.04, 0.016), V(0, 1, 0), V(0, 0, 1))
+            M = frame(V(ax + sx * 0.100, ay - 0.04, 0.016), V(0, 1, 0), V(0, 0, 1))
             cyl(acc(g, "gunmetal", bind=bind), M, 0.017, 0.15, 18)
             for yy in (-0.075, 0.075):
                 cyl(acc(g, "brass_hi", bind=bind), M @ Matrix.Translation(V(0, 0, yy)), 0.019, 0.010, 18)
             for yy in np.linspace(-0.05, 0.05, 5):
                 torus(acc(g, "copper", bind=bind), M @ Matrix.Translation(V(0, 0, yy)), 0.0175, 0.0022, 18, 5)
-            sphere(acc(g, "lamp", "lamp", bind), Matrix.Translation(V(ax + sx * 0.098, ay - 0.04, 0.016)), 0.0055, 8, 6)
+            sphere(acc(g, "lamp", "lamp", bind), Matrix.Translation(V(ax + sx * 0.118, ay - 0.04, 0.016)), 0.0055, 8, 6)
         Mr = frame(V(ax, ay + 0.012, 0.135), V(0, 0, 1))
         torus(acc(g, "gunmetal", bind=("rigid", "Shin" + n)), Mr, 0.080, 0.0105, 40, 8, scale=(1.0, 1.05))
         rbox(acc(g, "brass_hi", bind=("rigid", "Shin" + n)), frame(V(ax + s * 0.090, ay + 0.012, 0.135), V(s, 0, 0), V(0, 0, 1)), 0.030, 0.020, 0.012, 0.003)
@@ -2359,10 +2426,10 @@ def build_gear(surf, gsurf, boots, hc, hr):
     for n, s in SIDES:
         boot, secs, (ax, ay) = boots[n]
         fn = fin_weight_fn(n, ay)
-        pocket = shell_from(boot, lambda c: c.y < ay + 0.010 and c.z < 0.125, 0.007, 0.0055)
+        pocket = shell_from(boot, lambda c: c.y < ay + 0.010 and c.z < 0.135, 0.0135, 0.0060)
         ACCS_add(g, "fin", "rubber", ("fn", fn), pocket)
         bs = Surface([boot])
-        heel = [V(ax - 0.10, ay + 0.005, 0.070), V(ax - 0.06, ay + 0.085, 0.075), V(ax, ay + 0.11, 0.078), V(ax + 0.06, ay + 0.085, 0.075), V(ax + 0.10, ay + 0.005, 0.070)]
+        heel = [V(ax - 0.12, ay + 0.005, 0.070), V(ax - 0.06, ay + 0.085, 0.075), V(ax, ay + 0.11, 0.078), V(ax + 0.06, ay + 0.085, 0.075), V(ax + 0.12, ay + 0.005, 0.070)]
         strap(acc(g, "rubber", "rubber", ("fn", fn)), bs, heel, 0.022, 0.006, off=0.008)
         # Blade: tapered, cupped, with stiff side rails and a centre channel
         BL = acc(g, "fin", "rubber", ("fn", fn))
@@ -2372,7 +2439,7 @@ def build_gear(surf, gsurf, boots, hc, hr):
         for j in range(ny + 1):
             v = j / ny
             y = lerp(y0, y1, v)
-            half = lerp(0.062, 0.102, v ** 0.8)
+            half = lerp(0.074, 0.112, v ** 0.8)
             row = []
             for i in range(nx + 1):
                 uu = (i / nx) * 2 - 1
