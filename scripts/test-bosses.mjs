@@ -1,9 +1,9 @@
 /**
- * The two three-round bosses (run from test-progression.mjs). The fights run on
+ * The two big machines, three rounds each (run from test-progression.mjs). They run on
  * the real maps through the game's own loop (Interior.update with the drawing
  * stubbed out, and the real CombatLayer), so the movement, ledges, crates and
  * Collect prompts are the ones played. The scripted player only walks, creeps,
- * jumps, shoots and holds Collect.
+ * jumps, throws the net and holds Collect.
  */
 import assert from 'node:assert/strict';
 
@@ -22,8 +22,8 @@ export async function runBossChecks(server) {
   const { BOSS, KEEPER, SPEAKER, WARDEN, KEEPER_BEATEN } = combat;
 
   /** A level as the game runs it, minus the pictures. */
-  function level(map, opts, layout, { grapple = true, rapid = false, at } = {}) {
-    const walker = { x: 0, y: 0, vx: 0, vy: 0, face: 1, onGround: true, pose: 'stand', view: { alpha: 1 }, guard: 0, aim: 0, aiming: 0, kick: 0, spear: 'back', working: 0, visorTarget: 1, breakerPull: 0, hangTo: null, climbPhase: 0 };
+  function level(map, opts, layout, { grapple = true, wide = false, at } = {}) {
+    const walker = { x: 0, y: 0, vx: 0, vy: 0, face: 1, onGround: true, pose: 'stand', view: { alpha: 1 }, guard: 0, aim: 0, aiming: 0, tumble: 0, spear: 'back', working: 0, visorTarget: 1, breakerPull: 0, hangTo: null, climbPhase: 0 };
     const room = Object.assign(Object.create(Interior.prototype), {
       active: true, map, W: map[0].length, H: map.length, walker, state: { breakers: [], taken: [] }, opts: { ...opts, powered: true }, hooks: null,
       broken: new Set(), crates: new Map(), spots: [], anchors: [], vents: [], ride: null, grapple: null, climbing: false, canGrapple: grapple,
@@ -31,13 +31,11 @@ export async function runBossChecks(server) {
       sprinting: false, coyote: 0, buffer: 0, dropTimer: 0, flingT: 0, fallFrom: 0, lastSafe: { x: 0, y: 0 },
       redrawState() {}, render() {},
     });
-    const game = { room, walker, section: { taken: [] }, rounds: [], hints: [], cues: [], hurts: [], beaten: 0, suit: 1, deaths: 0, seconds: 0 };
+    const game = { room, walker, section: { taken: [] }, rounds: [], hints: [], cues: [], hurts: [], beaten: 0, seconds: 0 };
+    walker.hand = () => ({ x: walker.x + walker.face * 20, y: walker.y - 60 });
     const layer = new CombatLayer(room, layout, () => game.section, {
       cue: (c) => game.cues.push(c),
-      hurt: (attack, result) => {
-        game.hurts.push({ attack, result, t: game.seconds });
-        game.suit = combat.afterHit(game.suit, attack, result);
-      },
+      hurt: (attack, result) => game.hurts.push({ attack, result, t: game.seconds }),
       lamp: () => {},
       keeperBeaten: () => {
         game.beaten++;
@@ -48,7 +46,7 @@ export async function runBossChecks(server) {
       hint: (n, boss, torn) => game.hints.push({ n, boss, torn, t: game.seconds }),
     });
     room.opts.combat = layer;
-    layer.rapid = rapid;
+    layer.wide = wide;
     game.layer = layer;
     game.boss = () => layer.field.foes.find((f) => f.kind === 'keeper');
     game.put = (x, y) => Object.assign(walker, { x, y, vx: 0, vy: 0, onGround: true });
@@ -89,7 +87,6 @@ export async function runBossChecks(server) {
     assert.ok(fLay.speakers.every((s) => s.y === DECK), 'on the array deck');
     assert.equal(fLay.spawns.filter((s) => s.kind === 'drone' && s.x >= k.arena[0] && s.y <= DECK).length, 0, 'No drone watches the warden room');
     assert.equal(ENGINE_MAP[10][col(50) / T - 0.5], '3');
-    assert.equal(combat.FOE_HP.keeper, 9);
     assert.ok([KEEPER.windSlam, KEEPER.windCharge, KEEPER.windMin, WARDEN.smashAfter].every((w) => w >= 0.8), 'Every wind-up is at least 0.8 s');
     for (const base of [KEEPER.windSlam, KEEPER.windCharge]) assert.ok(foesMod.windTime({ shield: 'gone' }, base) >= 0.8 && foesMod.windTime({ shield: 'gone' }, base) < base);
   }
@@ -118,7 +115,6 @@ export async function runBossChecks(server) {
   const setRound = (f, round) => {
     f.round = round;
     f.told = round;
-    f.hp = BOSS.hp - (round - 1) * BOSS.roundHp;
     if (!f.boss) f.shield = round === 1 ? 'up' : round === 2 ? 'locked' : 'loose';
   };
   const wake = (g, f) => { g.tick(); assert.notEqual(f.state, 'idle'); };
@@ -144,20 +140,63 @@ export async function runBossChecks(server) {
     assert.equal(f.shield, 'cracked', 'The wall cracks the shield');
   }
 
-  // ---- A round can never take more than a third, even with the RD-2 ----
-  for (const rapid of [false, true]) {
-    const g = engine({ rapid, at: { x: col(46), y: FLOOR } });
+  // ---- One opening is one net, and one round, with either net ----
+  for (const wide of [false, true]) {
+    const g = engine({ wide, at: { x: col(46), y: FLOOR } });
     const f = g.boss();
     wake(g, f);
+    f.x = g.walker.x + 220;
+    f.state = 'walk';
+    f.rest = 9;
+    g.layer.throwNet();
+    g.run(0.7);
+    assert.ok(g.cues.includes('slip') && f.round === 1, 'Behind its shield the net slides off');
+    f.x = g.walker.x + 220;
     f.state = 'stuck';
     f.hold = 99;
     f.t = 0;
-    g.run(4, () => { g.layer.shoot(); return {}; });
-    assert.equal(f.hp, 6, `One opening stops at the mark (rapid ${rapid})`);
+    g.run(4, () => { g.layer.throwNet(); return {}; });
+    assert.equal(g.cues.filter((c) => c === 'caught').length, 1, `One opening takes one net (wide ${wide})`);
     assert.equal(f.round, 2);
     assert.equal(f.shield, 'locked');
-    assert.ok(g.cues.includes('keeperRoar') && g.cues.includes('ping'), 'It roars and the core is shut');
+    assert.ok(g.cues.includes('keeperRoar'), 'It roars and tears free');
     assert.deepEqual(g.rounds.map((r) => r.n), [1, 2], 'Each round is announced once');
+  }
+
+  // ---- Knocked over: he sits a moment, then has time to get clear. Nothing else is lost. ----
+  {
+    const g = engine({ at: { x: col(55), y: FLOOR } });
+    const f = g.boss();
+    wake(g, f);
+    f.x = col(57);
+    f.state = 'windSlam';
+    f.t = 0;
+    g.run(3, () => (g.hurts.length ? 'stop' : {}));
+    assert.deepEqual(g.hurts.map((h) => h.result), ['hit']);
+    f.state = 'walk';
+    f.rest = 99;
+    g.run(0.45);
+    const sat = g.walker.x;
+    g.run(combat.TUMBLE - 0.62, () => ({ moveX: -1, jump: true }));
+    assert.ok(Math.abs(g.walker.x - sat) < 12 && g.walker.tumble > 0.8, `Sat down, he goes nowhere (${g.walker.x - sat}, ${g.walker.tumble})`);
+    g.run(0.7, () => ({ moveX: -1 }));
+    assert.ok(g.walker.x < sat - 40, 'and then he is up and away');
+    assert.ok(combat.HURT_GRACE > combat.TUMBLE + 0.8, 'with a moment when nothing can knock him over again');
+  }
+
+  // ---- A throw drops the guard, so a perfect brace can be followed up with Down still held ----
+  {
+    const g = engine({ at: { x: col(46), y: FLOOR } });
+    const f = g.boss();
+    wake(g, f);
+    f.x = g.walker.x + 200;
+    f.state = 'stagger';
+    f.t = 0;
+    f.hold = 9;
+    g.run(0.3, () => ({ moveY: 1 }));
+    g.layer.throwNet();
+    g.run(1, () => ({ moveY: 1 }));
+    assert.equal(f.round, 2);
   }
 
   // ---- Round 2: a slam opens nothing; a plain brace gives nothing; a perfect one staggers it ----
@@ -189,7 +228,7 @@ export async function runBossChecks(server) {
       k.t = 0;
       b.run(3, () => (k.state === 'stagger' || (k.state === 'recover' && k.t > 0.1) ? 'stop' : { moveY: !perfect || (k.state === 'charge' && Math.abs(k.x - b.walker.x) < 130) ? 1 : 0, moveX: k.state === 'windCharge' ? (k.x > b.walker.x ? 0.2 : -0.2) : 0 }));
       assert.equal(k.state, perfect ? 'stagger' : 'recover', perfect ? 'A perfect brace staggers it open' : 'A plain brace opens nothing');
-      assert.equal(b.suit, 1);
+      assert.ok(!b.hurts.some((h) => h.result === 'hit'));
     }
   }
 
@@ -260,40 +299,42 @@ export async function runBossChecks(server) {
     return w.y >= f.y - 1 && g.layer.field.waves.some((v) => (w.x - v.x) * v.dir > 0 && Math.abs(w.x - v.x) < 70);
   };
   const toward = (g, x, k = 1) => (Math.abs(x - g.walker.x) < 10 ? 0 : x > g.walker.x ? k : -k);
-  const shootAt = (g, x) => {
+  const netAt = (g, x) => {
     const w = g.walker;
-    g.layer.shoot();
+    // Close enough first: the net only flies so far.
+    if (Math.abs(x - w.x) > 300) return { moveX: toward(g, x) };
+    g.layer.throwNet();
     return { moveX: (x > w.x ? 1 : -1) !== w.face ? (x > w.x ? 0.2 : -0.2) : 0 };
   };
 
-  function fightKeeper({ grapple, rapid }) {
+  function fightKeeper({ grapple, wide }) {
     const lamp = eLay.lamps[2];
-    const g = engine({ grapple, rapid, at: { x: lamp.x, y: lamp.y } });
+    const g = engine({ grapple, wide, at: { x: lamp.x, y: lamp.y } });
     const f = g.boss();
     const sides = [{ step: col(44), perch: col(47) }, { step: col(61), perch: col(58) }];
     let side = null;
     const openings = [];
-    let was = f.hp;
+    let was = 1;
     g.run(240, () => {
       const w = g.walker;
-      if (f.hp < was) { openings.push(f.round); was = f.hp; }
+      if (f.round !== was) { openings.push(was); was = f.round; }
       if (f.dead) return 'stop';
       const open = f.state === 'stuck' || f.state === 'stagger';
       let jump = dodge(g, f);
       if (open) {
         side = null;
-        // Down off the ledge first: a rivet flies flat.
+        // Down off the ledge first.
         if (w.y < FLOOR - 2) return { moveX: toward(g, f.x + (f.x > (f.arena[0] + f.arena[1]) / 2 ? -240 : 240)) };
-        return { ...shootAt(g, f.x), jump };
+        return { ...netAt(g, f.x), jump };
       }
       const wantsPerch = f.round === 2 || (f.round === 3 && f.shield === 'loose' && !grapple);
       if (wantsPerch) {
         // Stood close it only slams: give it room first, then get up high.
         const charging = f.state === 'windCharge' || f.state === 'charge';
-        if (!charging && Math.abs(w.x - f.x) < KEEPER.chargeFrom + 20) {
+        // It is solid to walk into, so back away on his own side of it. Cornered, climb the step and go over it.
+        const far = w.x < f.x ? f.arena[0] + 30 : f.arena[1] - 30;
+        if (!charging && Math.abs(w.x - f.x) < KEEPER.chargeFrom + 20 && Math.abs(w.x - far) > 150) {
           side = null;
-          // It is solid to walk into, so back away on his own side of it.
-          const far = w.x < f.x ? f.arena[0] + 30 : f.arena[1] - 30;
           const move = toward(g, far);
           const blocked = w.onGround && move !== 0 && g.room.solidAt(w.x + Math.sign(move) * 40, w.y - 10);
           return { moveX: move, jump: jump || (blocked && !g.room.jumpWas) };
@@ -317,19 +358,19 @@ export async function runBossChecks(server) {
   }
 
   const times = {};
-  for (const [name, o] of [['keeper, RD-1, grapple', { grapple: true, rapid: false }], ['keeper, RD-1, no grapple', { grapple: false, rapid: false }], ['keeper, RD-2, grapple', { grapple: true, rapid: true }]]) {
+  for (const [name, o] of [['keeper, CN-1, grapple', { grapple: true, wide: false }], ['keeper, CN-1, no grapple', { grapple: false, wide: false }], ['keeper, CN-2, grapple', { grapple: true, wide: true }]]) {
     const { g, f, openings } = fightKeeper(o);
-    assert.ok(f.dead, `${name}: beaten (round ${f.round}, hp ${f.hp}, ${f.state}, at ${Math.round(g.walker.x)},${g.walker.y}, hurt ${g.hurts.map((h) => h.attack)})`);
+    assert.ok(f.dead, `${name}: stopped (round ${f.round}, ${f.state}, at ${Math.round(g.walker.x)},${g.walker.y}, hurt ${g.hurts.map((h) => h.attack)})`);
     assert.equal(g.beaten, 1);
     assert.deepEqual(g.rounds.map((r) => r.n), [1, 2, 3], `${name}: three rounds`);
-    assert.ok(openings.includes(1) && openings.includes(2) && openings.includes(3));
-    assert.ok(g.cues.includes('tear') && g.cues.includes('keeperWall') && g.suit > 0, `${name}: the shield came off and he lived (${g.suit})`);
-    times[name] = `${g.seconds.toFixed(1)} s, suit ${Math.round(g.suit * 100)}%`;
+    assert.deepEqual(openings, [1, 2]);
+    assert.ok(g.cues.includes('tear') && g.cues.includes('keeperWall'), `${name}: the shield came off`);
+    times[name] = `${g.seconds.toFixed(1)} s, knocked over ${g.hurts.filter((h) => h.result === 'hit').length}`;
   }
 
-  function fightWarden({ rapid }) {
+  function fightWarden({ wide }) {
     const lamp = fLay.lamps[3];
-    const g = fulmar({ rapid, at: { x: lamp.x, y: lamp.y } });
+    const g = fulmar({ wide, at: { x: lamp.x, y: lamp.y } });
     const f = g.boss();
     const field = g.layer.field;
     let target = -1;
@@ -338,12 +379,11 @@ export async function runBossChecks(server) {
       const w = g.walker;
       if (f.dead) return 'stop';
       const jump = dodge(g, f);
-      if (f.state === 'stuck') return { ...shootAt(g, f.x), jump };
       if (jump) return { jump, moveX: !w.onGround && target >= 0 ? toward(g, field.speakers[target].x) : 0 };
       const blaring = field.speakers.find((s) => s.state === 'blare');
       if (blaring) {
-        // Stand off it, face it, and shoot it when the warden arrives.
-        if (Math.abs(f.x - blaring.x) <= SPEAKER.overloadRange - 8) return shootAt(g, blaring.x);
+        // Stand off it, and net the warden once it is there and listening.
+        if (f.rapt) return netAt(g, f.x);
         const spot = blaring.x + (f.x > blaring.x ? -170 : 170);
         const inRoom = Math.max(f.arena[0] + 30, Math.min(f.arena[1] - 30, spot));
         return { moveX: toward(g, inRoom, creep) };
@@ -365,14 +405,13 @@ export async function runBossChecks(server) {
     return { g, f };
   }
 
-  for (const [name, o] of [['warden, RD-1', { rapid: false }], ['warden, RD-2', { rapid: true }]]) {
+  for (const [name, o] of [['warden, CN-1', { wide: false }], ['warden, CN-2', { wide: true }]]) {
     const { g, f } = fightWarden(o);
-    assert.ok(f.dead, `${name}: beaten (round ${f.round}, hp ${f.hp}, ${f.state} at ${Math.round(f.x)}, him ${Math.round(g.walker.x)}, hurt ${g.hurts.map((h) => h.attack)})`);
+    assert.ok(f.dead, `${name}: stopped (round ${f.round}, ${f.state} at ${Math.round(f.x)}, him ${Math.round(g.walker.x)}, hurt ${g.hurts.map((h) => h.attack)})`);
     assert.equal(g.beaten, 1);
     assert.deepEqual(g.rounds.map((r) => r.n), [1, 2, 3], `${name}: three rounds`);
-    assert.ok(g.cues.filter((c) => c === 'speakerBang').length >= 3, 'Each round took an overload');
-    assert.ok(g.suit > 0);
-    times[name] = `${g.seconds.toFixed(1)} s, suit ${Math.round(g.suit * 100)}%`;
+    assert.ok(g.cues.filter((c) => c === 'blare').length >= 3, 'Each round took a speaker');
+    times[name] = `${g.seconds.toFixed(1)} s, knocked over ${g.hurts.filter((h) => h.result === 'hit').length}`;
   }
 
   // ---- The warden's ears ----
@@ -391,16 +430,16 @@ export async function runBossChecks(server) {
     g.run(WARDEN.sweep);
     assert.equal(f.state, 'listen');
     assert.equal(winds(), 0);
-    // A creep is not heard; a landing and a shot are.
+    // A creep and the net are not heard; a landing is.
     f.x = col(110);
     g.run(1.5, () => ({ moveX: 0.5 }));
     assert.ok(f.heard > 1, 'A slow walk is quiet');
     g.run(0.8, (t) => ({ jump: t < 0.3 }));
     assert.ok(f.heard < 0.8, 'A landing is loud');
     g.run(2);
-    g.layer.shoot();
-    g.run(0.3);
-    assert.ok(f.heard < 0.3, 'So is the Rivet driver');
+    g.layer.throwNet();
+    g.run(0.5);
+    assert.ok(g.cues.includes('throw') && f.heard > 1.5, 'The net is quiet');
     // From round 2 it charges at a far noise, but never from so far off that the wind-up is off screen.
     g.run(2);
     setRound(f, 2);
@@ -409,12 +448,13 @@ export async function runBossChecks(server) {
     f.state = 'listen';
     f.rest = 0;
     f.x = far;
-    g.run(0.8, () => (g.layer.shoot(), {}));
+    const noise = () => Object.assign(f, { heard: 0, hearX: g.walker.x });
+    g.run(0.8, () => (noise(), {}));
     assert.ok(!g.cues.includes('keeperWindCharge') && f.state === 'seek', 'Too far: it walks');
     f.state = 'listen';
     f.rest = 0;
     f.x = g.walker.x + 380;
-    g.run(2.5, () => (g.cues.includes('keeperCharge') ? 'stop' : (g.layer.shoot(), {})));
+    g.run(2.5, () => (g.cues.includes('keeperCharge') ? 'stop' : (noise(), {})));
     assert.ok(g.cues.includes('keeperCharge'), 'Round 2: it charges a far sound');
     // A jump clears the charge; standing there does not.
     for (const jumps of [true, false]) {
@@ -432,10 +472,10 @@ export async function runBossChecks(server) {
     // Its core never opens to a braced charge.
     g.run(2, () => (f.state === 'dazed' ? 'stop' : {}));
     f.state = 'dazed';
-    assert.equal(foesMod.vulnerable(f), false);
+    assert.equal(foesMod.catchable(f), false);
   }
 
-  // ---- Speakers: one draws it and overloading it opens the core; a wasted one comes back ----
+  // ---- Speakers: one draws it, and right beside it the warden hears nothing else ----
   {
     const g = fulmar({ at: { x: col(97), y: DECK } });
     const f = g.boss();
@@ -445,42 +485,29 @@ export async function runBossChecks(server) {
     const i = g.layer.field.speakers.findIndex((s) => s.state === 'blare');
     assert.ok(i >= 0, 'A 0.7 s hold switches it on');
     const s = g.layer.field.speakers[i];
-    // With the warden far off, a rivet only silences it.
-    f.x = col(112);
-    g.put(col(92), DECK);
+    // On its way there it still slips a net.
+    f.x = s.x + 300;
+    g.put(s.x + 60, DECK);
     g.walker.face = 1;
     g.run(0.05);
-    f.x = col(112);
-    g.layer.shoot();
-    g.run(0.5);
-    assert.equal(s.state, 'spent');
-    assert.notEqual(f.state, 'stuck');
-    assert.equal(g.layer.act(g.walker), null);
-    g.run(SPEAKER.recover);
-    assert.equal(s.state, 'idle', 'It recovers');
-    // Again, and this time wait for the warden.
-    g.layer.field.switchOn(i, []);
-    g.put(col(92), DECK);
+    assert.ok(!f.rapt);
+    g.layer.throwNet();
+    g.run(0.45, () => (g.cues.includes('slip') ? 'stop' : {}));
+    assert.ok(g.cues.includes('slip') && f.round === 1, 'Not while it is still walking there');
+    assert.equal(s.state, 'blare', 'and the net leaves the speaker alone');
+    // Beside it, it is caught, and the speaker winds down.
+    g.put(s.x - 170, DECK);
     g.walker.face = 1;
-    g.run(SPEAKER.blare - 0.5, () => (Math.abs(f.x - s.x) <= SPEAKER.overloadRange - 10 ? 'stop' : {}));
-    assert.ok(Math.abs(f.x - s.x) <= SPEAKER.overloadRange, `The blare draws it (${f.x} to ${s.x}, ${f.state})`);
-    g.layer.shoot();
-    g.run(0.6, () => (f.state === 'stuck' ? 'stop' : {}));
-    assert.equal(f.state, 'stuck', 'Overloading it opens the core');
-    assert.ok(Math.abs(f.hold - WARDEN.stunned) < 1e-9);
+    g.run(SPEAKER.blare - 1.5, () => (f.rapt ? 'stop' : {}));
+    assert.ok(f.rapt && Math.abs(f.x - s.x) <= SPEAKER.near, `The blare draws it (${f.x} to ${s.x}, ${f.state})`);
+    g.run(1.5, () => (f.round === 2 ? 'stop' : (g.layer.throwNet(), {})));
+    assert.equal(f.round, 2, 'Netted while it listens');
+    assert.equal(s.state, 'spent');
+    assert.equal(g.layer.act(g.walker), null);
+    g.run(SPEAKER.recover + 0.2);
+    assert.equal(s.state, 'idle', 'It recovers');
   }
   {
-    // A warden standing in the way: a rivet still reaches the blaring speaker behind it.
-    const g = fulmar({ at: { x: col(92), y: DECK } });
-    const f = g.boss();
-    g.run(0.1);
-    g.layer.field.switchOn(1, []);
-    const s = g.layer.field.speakers[1];
-    f.x = s.x - SPEAKER.reach;
-    g.walker.face = 1;
-    g.layer.shoot();
-    g.run(0.5);
-    assert.equal(f.state, 'stuck', 'The aim goes past the warden to the speaker');
     // Round 3: left alone, it smashes the speaker, which still recovers.
     const h = fulmar({ at: { x: col(80), y: DECK } });
     const k = h.boss();
@@ -507,29 +534,21 @@ export async function runBossChecks(server) {
     }
   }
 
-  // ---- Losing puts everything back ----
+  // ---- Leaving starts it over, and one that has been stopped stays stopped ----
   for (const [make, lay, room] of [[engine, eLay, 2], [fulmar, fLay, 3]]) {
     const lamp = lay.lamps[room];
     const g = make({ at: { x: lamp.x, y: lamp.y } });
     const f = g.boss();
     g.run(0.2);
     setRound(f, 3);
-    f.shield = f.boss ? 'none' : 'gone';
     f.x = f.arena[0] + 100;
-    const crate = lay === eLay ? { x: col(48), y: FLOOR - 10 } : { x: col(106), y: DECK - 10 };
-    assert.ok(g.room.smash(crate.x, crate.y));
     if (g.layer.field.speakers.length) g.layer.field.switchOn(0, []);
-    const at = g.layer.wake();
-    assert.deepEqual([at.x, at.y], [lamp.x, lamp.y], 'He wakes at the lamp by the boss room');
+    g.layer.begin();
     const fresh = g.boss();
-    assert.equal(fresh.hp, BOSS.hp);
     assert.equal(fresh.round, 1);
     assert.equal(fresh.shield, fresh.boss ? 'none' : 'up');
     assert.equal(fresh.x, lay.spawns.find((s) => s.kind === 'keeper').x);
-    assert.equal(g.room.solidAt(crate.x, crate.y), true, 'The crates are back');
-    assert.ok(g.layer.field.speakers.every((s) => s.state === 'idle'), 'and the speakers');
-    assert.equal(g.layer.field.alive.filter((e) => e.room === room).length, lay.spawns.filter((s) => s.room === room).length, 'and its small machines');
-    // A beaten boss stays beaten.
+    assert.ok(g.layer.field.speakers.every((s) => s.state === 'idle'));
     g.section.taken.push(KEEPER_BEATEN);
     g.layer.begin();
     assert.equal(g.boss(), undefined);
@@ -542,10 +561,10 @@ export async function runBossChecks(server) {
     g.run(BOSS.hintAfter * 2.2, () => { g.walker.x = col(43); return {}; });
     assert.equal(g.hints.length, 1, 'One hint per round');
     assert.ok(g.hints[0].t >= BOSS.hintAfter - 0.1);
-    assert.equal(f.hp, BOSS.hp);
+    assert.equal(f.round, 1);
   }
   // Every line names the controls in hand and is short enough for a toast.
-  const keys = { shoot: 'X', jump: 'Space', collect: 'C' };
+  const keys = { net: 'X', jump: 'Space', collect: 'C' };
   for (const boss of ['keeper', 'warden'])
     for (const round of [1, 2, 3])
       for (const torn of [false, true])
@@ -554,7 +573,8 @@ export async function runBossChecks(server) {
             const text = line({ boss, round, torn, grapple }, keys);
             assert.ok(text.length > 20 && text.length < 190, `${text.length}: ${text}`);
             if (!grapple) assert.ok(!/grapple/.test(text), text);
+            assert.ok(!/shoot|rivet|fire/i.test(text), text);
           }
 
-  console.log('Boss fights (game seconds):', JSON.stringify(times));
+  console.log('Big machines (game seconds):', JSON.stringify(times));
 }

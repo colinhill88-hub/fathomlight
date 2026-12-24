@@ -464,8 +464,9 @@ function isGearVisible(tag: string | null, kit: KitLook | undefined, mode: Kestr
     case 'Gear_Cowl': return !!kit.cowl;
     case 'Gear_Visor': return !!kit.visor;
     case 'Gear_Dart': return !!kit.dart;
-    case 'Gear_Rivet1': return !!kit.rivet && !kit.rivet2;
-    case 'Gear_Rivet2': return !!kit.rivet2;
+    // The old Rivet driver is still in the model file, and never worn (the net took its place).
+    case 'Gear_Rivet1':
+    case 'Gear_Rivet2': return false;
     case 'Gear_RivetGuard': return !!kit.rivet || !!kit.rivet2;
     // Mag-boots stay on under the strapped-on fins, so the upgrade shows in every pose.
     case 'Gear_Boots': return !!kit.boots;
@@ -941,6 +942,9 @@ export class Kestrel3D {
   // Drawing
   // -------------------------------------------------------------------------
 
+  /** Where the near hand was drawn, in the parent view's space (ropes and the net leave from it). */
+  readonly nearHand = { x: 0, y: 0 };
+
   /** Pose, draw into the canvas and place the sprite in the parent view. */
   render(dt: number, pose: Kestrel3DPose): void {
     const { gl, prog, prims, normScale, floorY } = this.rig;
@@ -1046,6 +1050,10 @@ export class Kestrel3D {
       y = -hipH3 + (pose.y - f.standHip) * rho + drop * k2d;
     }
     this.sprite.position.set(pose.x - ax * this.sprite.scale.x, y - ay * this.sprite.scale.y);
+    const hd = this.posedPoint('HandL');
+    const [hx, hy] = apply(view, hd[0], hd[1], hd[2]);
+    this.nearHand.x = this.sprite.x + (hx / ORTHO) * (CANVAS_SIZE / 2) * this.sprite.scale.x;
+    this.nearHand.y = this.sprite.y - (hy / ORTHO) * (CANVAS_SIZE / 2) * this.sprite.scale.y;
   }
 
   private drawPrims(gl: WebGL2RenderingContext, prims: DrawPrim[], pulse: number): void {

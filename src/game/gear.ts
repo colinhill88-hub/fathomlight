@@ -198,11 +198,12 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
     finds: [],
     scans: ['lurker', 'wreck'],
   },
-  // Phase 19 (Colin, Nov 22, 2026): the weapon for the infested wrecks.
+  // The catch net for the infested wrecks. It took the Rivet driver's place (Colin, Dec 24, 2026: no more shooting)
+  // and keeps its ids, 'rivet' and 'rivet2', so every save that had one has the other.
   rivet: {
     id: 'rivet',
-    name: 'Rivet driver blueprint',
-    text: "Reads the drawings from the Corvina's bosun's locker: a forearm rivet driver grown from the harpoon's barrel, with a guard plate that folds out to brace behind. Made by her crew for when the hull keeper's machines mistook a diver for fouling.",
+    name: 'Catch net blueprint',
+    text: "Reads the drawings from the Corvina's bosun's locker: a weighted net to throw over the hull keeper's machines, and a guard plate for the forearm to brace behind. Her crew used it to bring them in for mending. The knots slip loose around anything alive.",
     finds: ['rivetplans'],
     scans: [],
   },
@@ -279,8 +280,8 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   },
   rivet2: {
     id: 'rivet2',
-    name: 'Auto-rivet carbine RD-2 blueprint',
-    text: "Decoded from the Corvina Hull Keeper's salvaged pneumatic actuator core: a heavy drum-fed automatic rivet carbine that cycles twice as fast and hits harder while Shoot is held.",
+    name: 'Wide net CN-2 blueprint',
+    text: "Decoded from the Corvina Hull Keeper's own winch: a net that opens half as wide again, flies further and is back in the hand sooner.",
     finds: ['keepercore'],
     scans: [],
   },
@@ -481,18 +482,18 @@ export const GEAR: Record<GearId, GearDef> = {
   },
   rivet: {
     id: 'rivet',
-    name: 'Rivet driver',
-    code: 'RD-1',
-    job: "Strapped to the forearm: fires glowing hot rivets at the hull keeper's machines in infested wrecks (Shoot: X, RT on a gamepad, or the Shoot button). Hold Down to brace behind its fold-out guard: it blocks attacks from the front, and a brace raised just as a hit lands knocks the attacker back. Works on foot only.",
+    name: 'Catch net',
+    code: 'CN-1',
+    job: "A weighted net for the hull keeper's machines in infested wrecks (Net: X, RT on a gamepad, or the Net button). It holds one that is on its back, or whose vents are open. Then it can come home and work. Hold Down to brace behind the guard plate: it stops what comes from the front, and raised just as a blow lands it knocks the machine back. Works on foot only.",
     blueprint: 'rivet',
     cost: { brass: 3, copper: 4, quartz: 2 },
     seconds: 60,
   },
   rivet2: {
     id: 'rivet2',
-    name: 'Auto-rivet carbine',
-    code: 'RD-2',
-    job: 'Upgrades the forearm Rivet driver with a drum-fed automatic actuator: hold Shoot (X, RT, or the Shoot button) for rapid full-auto fire, faster bolts, and heavier punch against deep-wreck machines and stalkers.',
+    name: 'Wide net',
+    code: 'CN-2',
+    job: "The Hull Keeper's own winch, on the wrist: the net opens half as wide again, flies further and is back in the hand sooner.",
     blueprint: 'rivet2',
     cost: { brass: 4, plate: 3, ore: 3, quartz: 2 },
     seconds: 75,
@@ -509,7 +510,7 @@ export const GEAR: Record<GearId, GearDef> = {
 };
 export function gearBlocker(save: SaveData, id: GearId): string | null {
   if (id === 'dash' && save.kit.thruster < 2) return 'It fits the TH-2 thruster head. Find that first.';
-  if (id === 'rivet2' && !hasGear(save, 'rivet')) return 'Upgrades the Rivet driver RD-1. Build that first.';
+  if (id === 'rivet2' && !hasGear(save, 'rivet')) return 'Upgrades the Catch net CN-1. Build that first.';
   return null;
 }
 /** All the gear a save can still come to own, built in a Workshop or earned. */
@@ -534,8 +535,8 @@ export const FINDS: Record<FindId, { name: string; text: string }> = {
   hulllogs: { name: 'Fulmar probe hull logs', text: "The stress recorder from the crushed deep probe on the trench's first ledge: where its hull buckled, and why." },
   ps2plans: { name: 'PS-2 suit drawings', text: "Drawings from a Fulmar cargo pod in the cleft: her divers' deep suit." },
   resonplans: { name: 'Resonator drawings', text: "The Fulmar crew's drawings for a device that sings the Choir's patterns back." },
-  rivetplans: { name: 'Rivet driver drawings', text: "Oilcloth drawings from the Corvina's bosun's locker: a forearm rivet driver with a fold-out guard." },
-  keepercore: { name: 'Hull Keeper actuator core', text: "The high-pressure pneumatic drive core salvaged from the Corvina's Hull Keeper. It turns the Rivet driver into a full-auto carbine." },
+  rivetplans: { name: 'Catch net drawings', text: "Oilcloth drawings from the Corvina's bosun's locker: a weighted net, and a guard plate for the forearm." },
+  keepercore: { name: 'Hull Keeper winch', text: "The winch from the Corvina's Hull Keeper. It turns the Catch net into a wide one." },
   nurserylog: { name: 'Kestrel nursery log', text: 'A waterproof log from a sealed crate behind the kelp wall in the caves: how the first crew raised young in their tank.' },
 };
 
@@ -548,9 +549,9 @@ export function hasGear(save: SaveData, g: GearId): boolean {
 }
 
 /**
- * The Hull Keeper's auto-core is the RD-2's drum: beating it upgrades the Rivet driver on the spot
+ * The Hull Keeper's winch makes the wide net CN-2: stopping it upgrades the net on the spot
  * (Dec 19, 2026), with nothing to decode or build. Also run on load for saves that beat it before:
- * one carrying the core, or decoding it, gets the carbine; a paid Workshop job finishes by itself.
+ * one carrying the winch, or decoding it, gets the wide net; a paid Workshop job finishes by itself.
  */
 export function awardKeeperGear(save: SaveData): boolean {
   save.finds = save.finds.filter((f) => f !== 'keepercore');

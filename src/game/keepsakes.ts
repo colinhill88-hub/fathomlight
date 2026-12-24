@@ -16,7 +16,7 @@ export interface Keepsake {
   earned: (s: SaveData) => boolean;
 }
 
-/** Machines scrapped, driven off or mended. */
+/** Machines caught or brought home. */
 const beaten = (s: SaveData, kind: 'tick' | 'drone' | 'spider') => !!s.defeatedFoes?.includes(kind) || !!s.helpers?.list.some((h) => h.kind === kind);
 const engineFinds = (s: SaveData) => (s.corvina.engine?.taken.length ?? 0) > 0;
 

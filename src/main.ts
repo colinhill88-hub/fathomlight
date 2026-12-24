@@ -235,10 +235,10 @@ import { Lurkers } from './actors/lurker';
 import { Interior, InteriorEvent } from './interior/interior';
 import { CORVINA_MAP, CORVINA_OPTS } from './interior/corvina';
 import { ENGINE_MAP, ENGINE_OPTS, engineLayout } from './interior/engineRoom';
-import { CombatLayer } from './interior/combatLayer';
+import { CombatLayer, type CombatHooks } from './interior/combatLayer';
 import { hintLine, roundLine } from './game/bossTalk';
-import { KEEPER_BEATEN, WAKE_SUIT, afterHit, combatOn, engineDoorOpen, keeperBeaten, mendSuit, type FoeSpawn } from './game/combat';
-import { HELPER_ROOM, HELPERS, helperRoom, letGo, stillWild, winOver, type HelperKind } from './game/helpers';
+import { KEEPER_BEATEN, combatOn, engineDoorOpen, keeperBeaten, mendSuit } from './game/combat';
+import { HELPER_ROOM, HELPERS, helperRoom, letGo, stillWild, winOver } from './game/helpers';
 import { BaseCtx, BaseHooks, OCEAN_POOL_DEPTH, baseSignature, buildBaseLevel } from './interior/baselevel';
 import { SCAN_ENTRIES } from './game/scanner';
 import { CHOIR_AT, ChoirForm, HEART_MAP, heartOptions, PLINTH_AT } from './interior/sanctum';
@@ -3683,10 +3683,10 @@ async function boot(): Promise<void> {
               : ev.id === 'resonator'
                 ? `${g.name} ${g.code} built! Its hoop rides on your pack and its bracer on your arm, humming in colours nothing on the reef makes. The fourth fragment said: down and east, past the trench floor. Look for a door at the floor's far end.`
                 : ev.id === 'rivet'
-                  ? `${g.name} ${g.code} built and strapped to your forearm, its guard plate folded along the barrel. It only works on foot. The welded engine room door in the Corvina's hold can be forced now.`
+                  ? `${g.name} ${g.code} made, and its guard plate strapped to your forearm. It only works on foot. The welded engine room door in the Corvina's hold can be forced now.`
                   : ev.id === 'rivet2'
-                    ? `${g.name} ${g.code} built and strapped to your forearm! Hold Shoot to fire automatic bursts of heavier, faster rivets — built for the deeper decks of the Fulmar.`
-                    : `${g.name} ${g.code} built!`,
+                    ? `${g.name} ${g.code} made! It opens wider, flies further and is back in your hand sooner.`
+                     : `${g.name} ${g.code} built!`,
       );
       persist();
     }
@@ -6631,7 +6631,7 @@ async function boot(): Promise<void> {
       if (engineDoorOpen(save))
         return { key: 'engine', label: save.corvina.engine ? 'Go into the engine room' : 'Force the engine room door', seconds: save.corvina.engine ? 0.6 : 1.4, done: () => ev.push({ type: 'door', ch: 'E' }) };
       return save.corvina.taken?.includes('6')
-        ? 'Welded shut. Behind it, something scrapes and whirs. Build the Rivet driver first'
+        ? 'Welded shut. Behind it, something scrapes and whirs. Make the Catch net first'
         : 'Welded shut. Behind it, something scrapes and whirs. The locker beside it?';
     },
     animate: (d: Graphics, de: Graphics, t: number) => {
@@ -6654,32 +6654,14 @@ async function boot(): Promise<void> {
     const ty = CORVINA_MAP.findIndex((r) => r.includes(ch));
     return { x: CORVINA_MAP[ty].indexOf(ch) * 40 + 20, y: ty * 40 + 40 };
   }
-  /** A boss round's rule, or its hint, with the controls named for the device in hand. */
-  function bossSay(line: typeof roundLine, boss: 'keeper' | 'warden', round: number, torn: boolean): void {
+  /** A control's name on the device in hand ('touch' is what its button says). */
+  function named(action: 'net' | 'jump' | 'collect', touch: string): string {
     const device = input.state.lastDevice;
-    const name = (action: 'shoot' | 'jump' | 'collect', touch: string) =>
-      device === 'touch' ? touch : device === 'gamepad' ? padName(padFor(action)[0] ?? 0) : keyLabel(action);
-    hud.toast(line({ boss, round, torn, grapple: hasGear(save, 'tow') }, { shoot: name('shoot', 'Shoot'), jump: name('jump', 'Boost'), collect: name('collect', 'Collect') }), 'done');
+    return device === 'touch' ? touch : device === 'gamepad' ? padName(padFor(action)[0] ?? 0) : keyLabel(action);
   }
-  /** Peaceful shooting layer for bases and upper Corvina decks: full rivet FX & sound, no enemies or ladder-blocking brace. */
-  function peacefulGunHooks(): CombatLayer {
-    const c = new CombatLayer(
-      interior,
-      { lamps: [], roomStarts: [], spawns: [], door: { x: 0, y: 0 } },
-      () => undefined,
-      {
-        cue: (cue, x) => sound.foe(cue, x - interior.walker.x),
-        hurt: () => {},
-        lamp: () => {},
-        keeperBeaten: () => {},
-        round: () => {},
-        hint: () => {},
-      },
-    );
-    c.canBrace = false;
-    c.armed = hasGear(save, 'rivet');
-    c.rapid = hasGear(save, 'rivet2');
-    return c;
+  /** A big machine's rule for the round, or its hint. */
+  function bossSay(line: typeof roundLine, boss: 'keeper' | 'warden', round: number, torn: boolean): void {
+    hud.toast(line({ boss, round, torn, grapple: hasGear(save, 'tow') }, { net: named('net', 'Net'), jump: named('jump', 'Boost'), collect: named('collect', 'Collect') }), 'done');
   }
 
   function enterCorvina(mode: 'hatch' | 'engine' | 'door' = 'hatch'): void {
@@ -6687,8 +6669,8 @@ async function boot(): Promise<void> {
     if (!save.tips.includes(INSIDE_CORVINA)) save.tips.push(INSIDE_CORVINA);
     save.corvina.taken ??= [];
     if (mode !== 'engine') corvinaSurge = 0;
-    combat = peacefulGunHooks();
-    interior.enter(CORVINA_MAP, { breakers: save.corvina.breakers, taken: save.corvina.taken }, null, { ...corvinaOpts, combat },
+    combat = null;
+    interior.enter(CORVINA_MAP, { breakers: save.corvina.breakers, taken: save.corvina.taken }, null, corvinaOpts,
       oceanCapture?.source({ x: CORVINA.x0 - 165, y: CV_HATCH.y - 177, sx: 0.37, sy: 0.42 }));
     inside = 'corvina';
     if (mode === 'engine') {
@@ -6719,7 +6701,7 @@ async function boot(): Promise<void> {
     input.lockDoors();
     corvinaSurge = 0;
     combat = null;
-    interior.walker.guard = interior.walker.aiming = 0;
+    interior.walker.guard = interior.walker.aiming = interior.walker.tumble = 0;
     interior.leave();
     inside = null;
     backToWater();
@@ -6746,62 +6728,63 @@ async function boot(): Promise<void> {
   let combat: CombatLayer | null = null;
   /** Per-visit repeatable salvage crates taken in the engine room (respawn on every fresh visit). */
   let engineVisitTaken: string[] = [];
-  /** A blackout in the fight: counts up while the screen goes dark and Kestrel wakes by the safe lamp. */
-  let knockout = 0;
-  let knockedWoke = false;
-  function engineHooks(): CombatLayer {
-    return new CombatLayer(interior, engineLay, () => save.corvina.engine, {
-      ...helperHooks,
+  /** The machines of a wreck, and what the game says about them. */
+  function wreckHooks(keeperBeaten: () => void): CombatHooks {
+    /** Each thing about the net is said once, the first time it matters, and at once: a late "quick" is no use. */
+    const teach = (tip: string, text: string) => {
+      if (save.tips.includes(tip) || !hasGear(save, 'rivet')) return;
+      save.tips.push(tip);
+      hud.toast(text, 'done');
+    };
+    const net = () => (input.state.lastDevice === 'touch' ? 'tap Net' : `throw the net (${named('net', 'Net')})`);
+    return {
+      wild: (spawns) => stillWild(save, spawns),
+      mend: (kind, id) => {
+        const h = winOver(save, kind, id);
+        if (!h) {
+          hud.toast(`${HELPER_ROOM} machines already live at the base. Let one go from the Field kit to make room.`, 'warn');
+          return false;
+        }
+        grant(major('drone', 'It is coming home', h.name, HELPERS[kind].job, 'kestrel'));
+        persist();
+        return true;
+      },
       round: (n, boss, torn) => bossSay(roundLine, boss, n, torn),
       hint: (n, boss, torn) => bossSay(hintLine, boss, n, torn),
       cue: (c, x, _y, kind) => {
         sound.foe(c, x - interior.walker.x);
-        if (c === 'spared') machineDown();
-        if (c === 'down') {
-          if (kind) {
-            const def = (save.defeatedFoes ??= []);
-            if (!def.includes(kind)) def.push(kind);
-          }
-          hud.toast('Machine scrapped');
+        if ((c === 'tickLand' || c === 'tipped') && kind !== 'drone') teach('net-tick', `It is on its back. Quick, ${net()}!`);
+        else if (c === 'tickTell' && kind === 'spider') teach('net-spider', 'This one pounces high. Net it in the air, or just as it lands.');
+        else if (c === 'droneCool' || c === 'tipped') teach('net-drone', c === 'tipped' ? `It is down. Quick, ${net()}!` : `Its vents are open and it can hardly move. Get close and ${net()}!`);
+        else if (c === 'slip') teach('net-slip', 'The net slid off. Every machine has its moment: a tick when its lunge has missed you, a drone when it stops to cool.');
+        else if (c === 'caught' && kind && kind !== 'keeper') {
+          const met = (save.defeatedFoes ??= []);
+          if (!met.includes(kind)) met.push(kind);
+          if (helperRoom(save)) teach('net-home', `Got it! Hold ${named('collect', 'Collect')} beside it and it comes home with you.`);
           persist();
         }
       },
-      hurt: (attack, result) => {
+      hurt: (_attack, result) => {
         if (result === 'hit') {
-          if (!consumeSuitShield()) {
-            save.suit = afterHit(save.suit, attack, result);
-            suitCalm = 0;
-            hud.suitHit();
-            sound.suitHit();
-          }
-          if (save.suit <= 0 && knockout === 0) {
-            knockout = 0.0001;
-            knockedWoke = false;
-          }
+          sound.tumble();
+          teach('net-tumble', 'Knocked over, and no harm done. Jump out of the way, or hold Down to brace behind the guard plate.');
         }
-        if (result === 'perfect' && !save.tips.includes('perfectbrace')) {
-          save.tips.push('perfectbrace');
-          hud.toast('A perfect brace! Raise the guard just as a hit lands and it knocks the attacker back (a drone\'s bolt flies home).', 'done');
-        }
+        if (result === 'perfect') teach('perfectbrace', "A perfect brace! Raise the guard just as a blow lands and it knocks the machine back (a drone's bolt flies home).");
       },
-      lamp: () => {
-        sound.safeLamp();
-        if (!save.tips.includes('safelamp')) {
-          save.tips.push('safelamp');
-          hud.toast('A safe lamp lights as you pass. If your suit gives way in here, you wake beside the last one you lit, with everything you carry.', 'big');
-        }
-      },
-      keeperBeaten: () => {
+      lamp: () => sound.safeLamp(),
+      keeperBeaten,
+    };
+  }
+  function engineHooks(): CombatLayer {
+    return new CombatLayer(interior, engineLay, () => save.corvina.engine, wreckHooks(() => {
         const sec = (save.corvina.engine ??= { taken: [] });
         if (!sec.taken.includes(KEEPER_BEATEN)) sec.taken.push(KEEPER_BEATEN);
-        const carbine = awardKeeperGear(save);
-        if (combat) combat.rapid = hasGear(save, 'rivet2');
-        grant(major('gear', 'Wreck cleared', 'The hull keeper is down', 'Its store is open.'));
-        if (carbine) grant(gearReward('rivet2'));
-        setTimeout(() => hud.toast(`The hull keeper shudders, its core gutters out, and it folds over its own shield. ${carbine ? 'Its rotary auto-core locks straight onto the Rivet driver: hold Shoot for automatic fire. ' : ''}Somewhere a relay clicks and the store's shutter grinds up.`, 'big'), 2400);
+        const wide = awardKeeperGear(save);
+        grant(major('gear', 'Wreck cleared', 'The hull keeper is quiet', 'Its store is open.'));
+        if (wide) grant(gearReward('rivet2'));
+        setTimeout(() => hud.toast(`The hull keeper gives one long sigh, folds over its own shield and switches off under the net. ${wide ? 'Its winch fits your wrist: the net opens wider now. ' : ''}Somewhere a relay clicks and the store's shutter grinds up.`, 'big'), 2400);
         persist();
-      },
-    });
+      }));
   }
   function enterEngine(): void {
     input.lockDoors();
@@ -6809,33 +6792,23 @@ async function boot(): Promise<void> {
     save.corvina.engine ??= { taken: [] };
     engineVisitTaken = [];
     combat = engineHooks();
-    combat.armed = hasGear(save, 'rivet');
-    combat.rapid = hasGear(save, 'rivet2');
     interior.enter(ENGINE_MAP, { breakers: [], taken: [...save.corvina.engine.taken] }, null, {
       ...ENGINE_OPTS,
       ambient: [0.24, 0.22, 0.2],
       combat,
     });
     inside = 'engine';
-    knockout = 0;
     sound.hatchCue(true);
     if (first)
       setTimeout(() => {
-        hud.toast(
-          input.state.lastDevice === 'touch'
-            ? "The weld gives. Inside: rust, the old engines, and the scrape of small machines. Shoot fires the Rivet driver. Hold the stick down to brace behind its guard. Watch each machine: it shows you what it's about to do."
-            : input.state.lastDevice === 'gamepad'
-              ? "The weld gives. Inside: rust, the old engines, and the scrape of small machines. RT fires the Rivet driver. Hold the stick down to brace behind its guard. Watch each machine: it shows you what it's about to do."
-              : "The weld gives. Inside: rust, the old engines, and the scrape of small machines. X fires the Rivet driver. Hold S to brace behind its guard. Watch each machine: it shows you what it's about to do.",
-          'place',
-        );
+        hud.toast(`The weld gives. Inside: rust, the old engines, and the scrape of small machines. They can't hurt you, only knock you over. Watch each one, and when it can't get away, ${input.state.lastDevice === 'touch' ? 'tap Net' : `throw the net (${named('net', 'Net')})`}.`, 'place');
       }, 900);
     persist();
   }
   function exitEngine(): void {
     input.lockDoors();
     combat = null;
-    interior.walker.guard = interior.walker.aiming = 0;
+    interior.walker.guard = interior.walker.aiming = interior.walker.tumble = 0;
     interior.walker.view.alpha = 1;
     enterCorvina('engine');
     sound.hatchCue(false);
@@ -6849,70 +6822,10 @@ async function boot(): Promise<void> {
     const ty = FULMAR_MAP.findIndex((r) => r.includes(ch));
     return { x: FULMAR_MAP[ty].indexOf(ch) * 40 + 20, y: ty * 40 + 40 };
   }
-  /** Machines stopped by a brace can be mended, and come home (helpers.ts). */
-  const helperHooks = {
-    wild: (spawns: FoeSpawn[]) => stillWild(save, spawns),
-    mend: (kind: HelperKind, id: string): boolean => {
-      const h = winOver(save, kind, id);
-      if (!h) {
-        hud.toast(`${HELPER_ROOM} machines already live at the base. Let one go from the Field kit to make room.`, 'warn');
-        return false;
-      }
-      grant(major('drone', 'It is coming home', h.name, HELPERS[kind].job, 'kestrel'));
-      persist();
-      return true;
-    },
-  };
-  function machineDown(): void {
-    if (save.tips.includes('spared') || !helperRoom(save)) return;
-    save.tips.push('spared');
-    hud.toast(`It is down, but not broken. Leave it be and hold ${input.state.lastDevice === 'touch' ? 'Collect' : input.state.lastDevice === 'gamepad' ? padName(padFor('collect')[0] ?? 0) : keyLabel('collect')} beside it to mend it.`, 'done');
-  }
   function fulmarHooks(hideWarden: boolean): CombatLayer {
-    // Until Kestrel is armed the warden isn't there at all (as if beaten; nothing is saved).
+    // Until Kestrel has the net the warden isn't there at all (as if beaten; nothing is saved).
     const section = () => (hideWarden ? { taken: [...save.fulmar.taken, KEEPER_BEATEN] } : save.fulmar);
-    return new CombatLayer(interior, fulmarLay, section, {
-      ...helperHooks,
-      round: (n, boss, torn) => bossSay(roundLine, boss, n, torn),
-      hint: (n, boss, torn) => bossSay(hintLine, boss, n, torn),
-      cue: (c, x, _y, kind) => {
-        sound.foe(c, x - interior.walker.x);
-        if (c === 'spared') machineDown();
-        if (c === 'down') {
-          if (kind) {
-            const def = (save.defeatedFoes ??= []);
-            if (!def.includes(kind)) def.push(kind);
-          }
-          hud.toast(kind === 'spider' ? 'Abyssal spider driven off' : 'Machine scrapped');
-          persist();
-        }
-      },
-      hurt: (attack, result) => {
-        if (result === 'hit') {
-          if (!consumeSuitShield()) {
-            save.suit = afterHit(save.suit, attack, result);
-            suitCalm = 0;
-            hud.suitHit();
-            sound.suitHit();
-          }
-          if (save.suit <= 0 && knockout === 0) {
-            knockout = 0.0001;
-            knockedWoke = false;
-          }
-        }
-        if (result === 'perfect' && !save.tips.includes('perfectbrace')) {
-          save.tips.push('perfectbrace');
-          hud.toast('A perfect brace! Raise the guard just as a hit lands and it knocks the attacker back (a drone\'s bolt flies home).', 'done');
-        }
-      },
-      lamp: () => {
-        sound.safeLamp();
-        if (!save.tips.includes('safelamp')) {
-          save.tips.push('safelamp');
-          hud.toast('A safe lamp lights as you pass. If your suit gives way in here, you wake beside the last one you lit, with everything you carry.', 'big');
-        }
-      },
-      keeperBeaten: () => {
+    return new CombatLayer(interior, fulmarLay, section, wreckHooks(() => {
         if (!save.fulmar.taken.includes(KEEPER_BEATEN)) save.fulmar.taken.push(KEEPER_BEATEN);
         save.fulmarEscape = true;
         const gotWhorl = !save.whorls.includes('whorl-fulmar');
@@ -6921,7 +6834,7 @@ async function boot(): Promise<void> {
           major(
             gotWhorl ? 'whorl' : 'gear',
             'Station cleared',
-            'The array warden is down',
+            'The array warden is quiet',
             gotWhorl ? 'An Echo whorl, and the east hydrophone hatch unlocks.' : 'The east hydrophone hatch unlocks.',
             gotWhorl ? 'choir' : 'kestrel',
           ),
@@ -6930,25 +6843,20 @@ async function boot(): Promise<void> {
           () =>
             hud.note(
               gotWhorl
-                ? 'The array warden topples and its ears go still. Inside its housing glows an Echo whorl, and the east hydrophone escape hatch unlocks.'
-                : 'The array warden topples and its ears go still. The east hydrophone escape hatch unlocks.',
+                ? 'The array warden settles under the net and its ears go still. Inside its housing glows an Echo whorl, and the east hydrophone escape hatch unlocks.'
+                : 'The array warden settles under the net and its ears go still. The east hydrophone escape hatch unlocks.',
             ),
           2200,
         );
         persist();
-      },
-    });
+      }));
   }
   function enterFulmar(fromEast = false): void {
     input.lockDoors();
     fulmarVisitTaken = [];
-    // Only spawn the heavy Array Warden once Kestrel is armed; unarmed visitors can grab the airlock schematic safely.
+    // Only spawn the heavy Array Warden once Kestrel has the net; without it he can grab the airlock schematic safely.
     const hideWarden = !hasGear(save, 'rivet') && !save.fulmar.taken.includes(KEEPER_BEATEN);
     combat = combatOn() ? fulmarHooks(hideWarden) : null;
-    if (combat) {
-      combat.armed = hasGear(save, 'rivet');
-      combat.rapid = hasGear(save, 'rivet2');
-    }
     const takenView = hideWarden ? [...save.fulmar.taken, KEEPER_BEATEN] : [...save.fulmar.taken];
     interior.enter(FULMAR_MAP, { breakers: save.fulmar.breakers, taken: takenView }, null, {
       ...FULMAR_OPTS,
@@ -6975,7 +6883,6 @@ async function boot(): Promise<void> {
     },
       oceanCapture?.source({ x: FULMAR.mainX1 - 320, y: FULMAR_HATCH.y - 383, sx: 0.52, sy: 0.78 }));
     inside = 'fulmar';
-    knockout = 0;
     if (fromEast) {
       const at = fulmarSpot('W');
       interior.place(at.x, at.y, -1);
@@ -6987,8 +6894,8 @@ async function boot(): Promise<void> {
         save.tips.push('fulmarin');
         hud.toast(
           hasGear(save, 'rivet')
-            ? "Inside the Fulmar. Dry, cold, and dark: her power is off, and something skitters in the lower decks. Find her breakers — and keep your Rivet driver ready."
-            : "Inside the Fulmar. Dry, cold, and dark: her power is off, and something skitters in the lower decks. Check the countermeasure locker beside the airlock if you came unarmed.",
+            ? "Inside the Fulmar. Dry, cold, and dark: her power is off, and something skitters in the lower decks. Find her breakers, and keep your net ready."
+            : "Inside the Fulmar. Dry, cold, and dark: her power is off, and something skitters in the lower decks. There is a locker beside the airlock.",
           'place',
         );
       }, 900);
@@ -6997,7 +6904,7 @@ async function boot(): Promise<void> {
   function exitFulmar(viaEast = false): void {
     input.lockDoors();
     combat = null;
-    interior.walker.guard = interior.walker.aiming = 0;
+    interior.walker.guard = interior.walker.aiming = interior.walker.tumble = 0;
     interior.walker.view.alpha = 1;
     interior.leave();
     inside = null;
@@ -7414,8 +7321,8 @@ async function boot(): Promise<void> {
     const screen = { x: (diver.x - camX) * zoom / cssW, y: (diver.y - camY) * zoom / cssH };
     baseDome = domeId;
     baseHooks = new BaseHooks(level, baseCtx, domeId);
-    combat = peacefulGunHooks();
-    interior.enter(level.map, { breakers: [], taken: [] }, baseHooks, { combat });
+    combat = null;
+    interior.enter(level.map, { breakers: [], taken: [] }, baseHooks, {});
     const dsp = viaDock !== null ? baseHooks.dockSpawn(viaDock) : null;
     const ladder = viaPool && viaDock !== null ? baseHooks.moonpoolLadder(viaDock) : null;
     if (ladder) {
@@ -7454,7 +7361,7 @@ async function boot(): Promise<void> {
     const height = interior.cameraHeight;
     const facing = interior.walker.face;
     combat = null;
-    interior.walker.guard = interior.walker.aiming = 0;
+    interior.walker.guard = interior.walker.aiming = interior.walker.tumble = 0;
     interior.leave();
     inside = null;
     backToWater();
@@ -7802,7 +7709,7 @@ async function boot(): Promise<void> {
     singBtn.hidden = aboard || !canSingResonator(save);
   }
   const flareBtn = document.getElementById('btn-flare') as HTMLButtonElement;
-  const shootBtn = document.getElementById('btn-shoot') as HTMLButtonElement;
+  const netBtn = document.getElementById('btn-net') as HTMLButtonElement;
   const dartBtn = document.getElementById('btn-dart') as HTMLButtonElement;
   const FIND_NOTE = 'Kept in your scanner log.';
   function interiorFrame(dt: number, deltaMS: number): void {
@@ -7818,13 +7725,13 @@ async function boot(): Promise<void> {
     if (inside === 'fulmar') interior.syncState(save.fulmar.breakers, [...save.fulmar.taken, ...fulmarVisitTaken]);
     if (inside === 'sanctum') interior.syncState([], save.sanctum.taken);
     if (inside === 'engine') interior.syncState([], [...(save.corvina.engine ??= { taken: [] }).taken, ...engineVisitTaken]);
-    // Phase 19: the fight. Shoot fires the Rivet driver (RD-2 fires full-auto while held).
+    // The machines of a wreck: Net throws the catch net.
     if (combat) {
       combat.armed = hasGear(save, 'rivet');
-      combat.rapid = hasGear(save, 'rivet2');
-      if ((s.shoot || (combat.rapid && s.shootHeld)) && !paused && knockout === 0) combat.shoot();
+      combat.wide = hasGear(save, 'rivet2');
+      if (s.net && !paused) combat.throwNet();
     }
-    shootBtn.hidden = !((inside === 'engine' || inside === 'fulmar' || inside === 'corvina' || inside === 'base') && hasGear(save, 'rivet'));
+    netBtn.hidden = !(combat && hasGear(save, 'rivet'));
     if (inside === 'base' && baseHooks && (keepsakeRedraw || baseHooks.level.signature !== baseSignature(layout))) {
       keepsakeRedraw = false;
       // A piece finished or was taken down while you were inside: rebuild the rooms around you.
@@ -7889,7 +7796,7 @@ async function boot(): Promise<void> {
     tankLife.setSuspended(sanctuary.active);
     baseHooks?.tankLife.setSuspended(sanctuary.active);
     if (sanctuary.active) sanctuary.update(dt, cssW, cssH);
-    const frozen = care.active || sanctuary.active || garden.active || hatchPanel.active || station.active || petrelPanel.open || contact.active || knockout > 0 || !!poolBoard;
+    const frozen = care.active || sanctuary.active || garden.active || hatchPanel.active || station.active || petrelPanel.open || contact.active || !!poolBoard;
     const poolAt = livingBases && inside === 'base' ? baseHooks?.moonpoolAt(interior.walker.x, interior.walker.y) : undefined;
     // The resonator sings at the song-lock, and while you answer the Choir.
     {
@@ -7960,31 +7867,12 @@ async function boot(): Promise<void> {
       save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
       suitCalm += dt;
       if (inside === 'base') save.suit = Math.min(1, save.suit + dt * 0.25);
-      // Phase 19: in a fight the suit seals itself once the machines have been quiet a few seconds.
-      else if (combat && knockout === 0) save.suit = mendSuit(save.suit, Math.min(suitCalm, combat.field.calm), dt);
+      // In the machines' wrecks the suit seals itself after a few quiet seconds (steam and bilge water still sting).
+      else if (combat) save.suit = mendSuit(save.suit, suitCalm, dt);
       else if (suitCalm > 8) save.suit = Math.min(1, save.suit + dt * 0.012);
       if (inside === 'base') {
         const o = baseOutside();
         simBase(dt, { x: o.x, y: o.y, face: 1, speed: 0, repairing: false, aboard: false });
-      }
-    }
-    // Phase 19: blacking out in the fight. Fade to dark, wake by the last safe lamp with everything, fade back in.
-    if (knockout > 0 && !paused) {
-      knockout += dt;
-      const dark = knockout < 0.9 ? knockout / 0.9 : knockout < 2.4 ? 1 : Math.max(0, 1 - (knockout - 2.4) / 1);
-      if (knockout >= 0.9 && !knockedWoke && combat) {
-        knockedWoke = true;
-        const at = combat.wake();
-        interior.place(at.x, at.y, 1);
-        interior.walker.guard = 0;
-        save.suit = Math.max(save.suit, WAKE_SUIT);
-        suitCalm = 0;
-      }
-      hud.setBlackout(dark, knockedWoke ? 'Your suit gave way and you blacked out. You wake by the safe lamp, with everything you carry.' : '');
-      if (knockout >= 3.4) {
-        knockout = 0;
-        hud.setBlackout(0, '');
-        persist();
       }
     }
     // Waking up in the dome after a blackout: the screen fades back in here.
@@ -8112,7 +8000,7 @@ async function boot(): Promise<void> {
             takeFind('rivetplans');
             hud.showReading(
               'Airlock countermeasure locker',
-              "Sealed in an emergency cylinder beside the Fulmar's airlock: duplicate Kestrel fleet drawings for the RD-1 Rivet Driver and its fold-out guard plate.\n\nA grease-pencil warning on the lid reads: \"Lower reactor & turbine decks overrun by maintenance drones and striders. Do NOT descend without a Rivet driver. Build one at your station first.\"",
+              "Sealed in an emergency cylinder beside the Fulmar's airlock: her crew's own drawings for the CN-1 catch net and its guard plate.\n\nA grease-pencil note on the lid: \"The maintenance machines have the reactor and turbine decks. They only want tidying up. Bring a net, and be kind to them.\"",
               'Learned: a Workshop can build it.',
             );
           } else {
@@ -8170,11 +8058,11 @@ async function boot(): Promise<void> {
           const entry = SCAN_ENTRIES.find((x) => x.id === 'cvlog')!;
           hud.showReading("The Corvina's log", entry.text, FIND_NOTE);
         } else if (e.id === '6') {
-          // Phase 19: the Rivet driver drawings, beside the welded engine room door.
+          // Phase 19: the catch net drawings, beside the welded engine room door.
           if (!save.blueprints.includes('rivet') && !hasGear(save, 'rivet')) takeFind('rivetplans');
           hud.showReading(
             "The bosun's locker",
-            "Oilcloth drawings stamped HULL KEEPER COUNTERMEASURE: a rivet driver that straps to the forearm, grown from a harpoon's barrel, with a guard plate that folds out to brace behind. Pencilled on the back: \"For when the keeper's machines take a diver for fouling. The engine room door is welded. Don't open it without one of these.\"",
+            "Oilcloth drawings stamped HULL KEEPER: a weighted net, and a guard plate for the forearm to brace behind. The knots slip loose around anything alive. Pencilled on the back: \"For bringing the keeper's machines in for mending. They take a diver for fouling now, so wait till they fall over. The engine room door is welded. Don't open it without one of these.\"",
             'Learned: a Workshop can build it.',
           );
         } else {

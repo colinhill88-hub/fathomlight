@@ -1,6 +1,6 @@
 /**
- * The machines won over in the wrecks (run from test-progression.mjs): stopping one without
- * breaking it, mending it, and what each does at home. The fights run on the real foe rules.
+ * The catch net and the machines it brings home (run from test-progression.mjs): when each can be
+ * caught, getting it home, and what each does there. The chases run on the real foe rules.
  */
 import assert from 'node:assert/strict';
 
@@ -33,86 +33,146 @@ export async function runHelperChecks(server) {
     return { f, hero, all, step, cues: () => all.filter((e) => e.type === 'cue').map((e) => e.cue) };
   };
 
+  // No machine ends up in the bilge, where he couldn't fetch it: not where it starts, and not after him.
+  const [{ FULMAR_MAP, fulmarLayout }, { ENGINE_MAP, engineLayout }] = await Promise.all([load('/src/interior/fulmar.ts'), load('/src/interior/engineRoom.ts')]);
+  for (const [name, map, lay] of [['Fulmar', FULMAR_MAP, fulmarLayout(FULMAR_MAP)], ['engine room', ENGINE_MAP, engineLayout(ENGINE_MAP)]]) {
+    const at = (x, y) => map[Math.floor(y / 40)]?.[Math.floor(x / 40)] ?? '#';
+    const wet = (x, y) => at(x, y) === '~';
+    const real = { tile: 40, solid: (x, y) => at(x, y) === '#' || at(x, y) === 'c', clear: () => true, wet };
+    for (const s of lay.spawns.filter((q) => q.kind !== 'keeper')) {
+      const f = new foes.FoeField(real, lay.roomStarts);
+      if (s.kind !== 'drone') assert.ok(real.solid(s.x, s.y + 5), `${name}: ${s.id} starts on a floor`);
+      for (const way of [-1, 1]) {
+        f.reset([s]);
+        const foe = f.foes[0];
+        const hero = { x: s.x, y: s.y, face: -way, onGround: true, braced: false, braceAge: 0, grace: 0 };
+        for (let t = 0; t < 12; t += DT) {
+          // Always just past it, wherever that leads.
+          hero.x = Math.max(f.roomStarts[foe.room] + 5, Math.min(foe.x + way * 170, (f.roomStarts[foe.room + 1] ?? map[0].length * 40) - 5));
+          f.step(DT, hero, []);
+          assert.ok(!wet(foe.x, foe.y - 5), `${name}: ${s.id} keeps out of the bilge going ${way > 0 ? 'right' : 'left'} (${Math.round(foe.x)})`);
+        }
+        foe.state = 'caught';
+        for (let t = 0; t < 5; t += DT) f.step(DT, hero, []);
+        assert.ok(!f.overWater(foe.x, foe.y), `${name}: ${s.id} lies on a floor once caught (${Math.round(foe.x)}, ${Math.round(foe.y)})`);
+      }
+    }
+  }
+
+  // Each machine has its moment. At any other the net slides off.
+  const can = (kind, st, o = {}) => foes.catchable(Object.assign(foes.makeFoe({ id: 'q', kind, x: 0, y: 0, room: 0 }), { state: st }, o));
+  for (const [kind, yes, no] of [
+    ['tick', ['flipped'], ['walk', 'tell', 'lunge', 'caught']],
+    ['spider', ['lunge', 'flipped'], ['walk', 'tell', 'caught']],
+    ['drone', ['cool', 'flipped'], ['hover', 'aim', 'caught']],
+    ['keeper', ['stuck', 'stagger'], ['idle', 'walk', 'windSlam', 'slam', 'windCharge', 'charge', 'recover', 'roar']],
+  ]) {
+    for (const st of yes) assert.ok(can(kind, st), `${kind}: the net holds it in ${st}`);
+    for (const st of no) assert.ok(!can(kind, st), `${kind}: it slides off in ${st}`);
+  }
+
   for (const kind of ['tick', 'spider']) {
-    // A steady brace leaves it on its back, whole.
+    // A steady brace leaves it on its back, where it falls.
     const a = fight(kind);
     a.hero.braced = true;
     a.hero.braceAge = 1;
-    assert.ok(a.step(8, () => a.f.foes[0].spare && 'stop'), `${kind}: a braced lunge leaves it down but whole`);
-    assert.ok(a.cues().includes('spared'));
+    assert.ok(a.step(8, (f) => f.state === 'flipped' && 'stop'), `${kind}: a braced lunge leaves it on its back`);
+    assert.ok(a.cues().includes('tipped'));
     const foe = a.f.foes[0];
     const fell = foe.x;
-    a.step(1.2);
-    assert.ok(Math.abs(foe.x - fell) < 30, `${kind}: it stops where it falls (${foe.x - fell})`);
-    a.hero.x = foe.x + 200;
-    assert.equal(a.f.mendable(a.hero), null, 'Too far away to mend');
+    // It can't come home without the net.
     a.hero.x = foe.x - 40;
-    assert.equal(a.f.mendable(a.hero), foe);
+    assert.equal(a.f.netted(a.hero), null);
+    a.hero.x = foe.x - 150;
+    a.f.throwNet();
+    assert.ok(a.step(1, (f) => f.state === 'caught' && 'stop'), `${kind}: the net holds it`);
+    assert.ok(a.cues().includes('throw') && a.cues().includes('caught'));
+    a.step(15);
+    assert.equal(foe.state, 'caught', 'It stays under the net for the rest of the visit');
+    assert.ok(Math.abs(foe.x - fell) < 40, `${kind}: it stops where it falls (${foe.x - fell})`);
+    a.hero.x = foe.x + 200;
+    assert.equal(a.f.netted(a.hero), null, 'Too far away to reach');
+    a.hero.x = foe.x - 40;
+    assert.equal(a.f.netted(a.hero), foe);
     const ev = [];
     a.f.mend(foe, ev);
     assert.equal(a.f.foes.length, 0);
     assert.equal(ev[0].cue, 'mended');
-    // It keeps up with Kestrel, and nothing can hurt it now.
+    // It keeps up with Kestrel, and the net leaves it alone now.
     a.hero.x = 1200;
     a.step(6);
     assert.ok(Math.abs(foe.x - 1200) < 120, `${kind}: it follows him (${foe.x})`);
-    a.f.shoot();
+    a.f.throwNet();
     a.step(1);
-    assert.ok(!foe.dead);
+    assert.equal(foe.state, 'follow');
 
-    // Left alone, it gets up and fights on.
+    // Left alone, it gets up and carries on.
     const b = fight(kind);
     b.hero.braced = true;
     b.hero.braceAge = 1;
-    b.step(8, (f) => f.spare && 'stop');
+    b.step(8, (f) => f.state === 'flipped' && 'stop');
     b.step(H.DOWN.braced + 0.1);
-    assert.ok(!b.f.foes[0].spare && b.f.foes[0].state !== 'flipped', `${kind}: it gets up again`);
+    assert.notEqual(b.f.foes[0].state, 'flipped', `${kind}: it gets up again`);
 
-    // Jumped over (no brace), it lands on its back for a moment but can't be mended.
+    // Jumped (no brace), it lands on its back behind him: he turns and nets it. No guard plate needed.
     const c = fight(kind);
-    let seen = false;
     c.step(8, (f) => {
       if (f.state === 'lunge') c.hero.y = 250;
-      if (f.state === 'flipped') {
-        seen = true;
-        assert.ok(!f.spare);
-        return 'stop';
-      }
+      return f.state === 'flipped' && 'stop';
     });
-    assert.ok(seen);
+    c.hero.y = 440;
+    c.hero.x = c.f.foes[0].x + 130;
+    c.hero.face = 1;
+    c.f.throwNet();
+    assert.ok(c.step(1, (f) => f.state === 'caught' && 'stop'), `${kind}: netted behind him`);
+    assert.ok(Math.cos(c.f.aim) < 0);
   }
 
-  // A drone: its own bolt, sent back by a perfect brace, brings it down whole.
+  // Thrown too early it slides off, he reels it in, and the wide net is back sooner.
+  for (const wide of [false, true]) {
+    const a = fight('tick');
+    a.f.wide = wide;
+    a.hero.grace = 99;
+    a.step(0.4);
+    a.f.throwNet();
+    a.step(3, () => a.cues().includes('slip') && 'stop');
+    assert.ok(a.cues().includes('slip') && a.f.foes[0].state !== 'caught');
+    assert.equal(a.f.ready, false);
+    let wait = 0;
+    while (!a.f.ready && wait < 3) { a.step(DT); wait += DT; }
+    assert.ok(Math.abs(wait - (wide ? combat.NET_WIDE.again : combat.NET.again)) < 0.05, `back in his hand after ${wait}`);
+  }
+  assert.ok(combat.NET_WIDE.radius > combat.NET.radius && combat.NET_WIDE.range > combat.NET.range);
+
+  // A drone: its own bolt, sent back by a perfect brace, brings it down.
   const d = fight('drone');
-  const down = d.step(12, () => {
-    const s = d.f.shots.find((q) => q.from === 'drone');
+  const down = d.step(12, (f) => {
+    const s = d.f.shots.find((q) => !q.returned);
     d.hero.braced = !!s && Math.abs(s.x - d.hero.x) < 90;
     if (!d.hero.braced) d.hero.braceAge = 0;
-    return d.f.foes[0].spare && 'stop';
+    return f.state === 'flipped' && 'stop';
   });
   assert.ok(down, 'A returned bolt brings the drone down');
   const drone = d.f.foes[0];
-  assert.ok(!drone.dead && drone.hp > 0);
   d.hero.braced = false;
   d.step(1);
   assert.ok(drone.y > 415 && drone.y < 440, `It lies on the floor (${drone.y})`);
-  d.hero.x = drone.x - 30;
-  assert.equal(d.f.mendable(d.hero), drone, 'and can be reached there');
   d.step(H.DOWN.perfect);
   d.step(3);
   assert.ok(drone.y < 330, 'Left alone, it flies again');
-  // Shooting one that is down breaks it for good, as before.
-  const e = fight('tick');
-  e.hero.braced = true;
-  e.hero.braceAge = 1;
-  e.step(8, (f) => f.spare && 'stop');
-  e.hero.braced = false;
-  e.hero.x = e.f.foes[0].x - 120;
-  for (let i = 0; i < 4; i++) {
-    e.f.shoot();
-    e.step(0.4);
-  }
-  assert.ok(e.f.foes[0].dead && !e.f.foes[0].spare && !e.f.mendable({ x: e.f.foes[0].x, y: 440 }));
+  // And the plain way: net it out of the air while its vents are open. It drops to where he can reach it.
+  const e = fight('drone');
+  e.hero.grace = 99;
+  assert.ok(e.step(12, (f) => {
+    if (f.state === 'cool') {
+      e.hero.x = f.x - 180;
+      e.f.throwNet();
+    }
+    return f.state === 'caught' && 'stop';
+  }), 'A cooling drone is netted out of the air');
+  e.step(1.5);
+  e.hero.x = e.f.foes[0].x - 30;
+  assert.equal(e.f.netted(e.hero), e.f.foes[0], 'and can be reached on the floor');
 
   // ---- Who lives at home ----
   const save = state.freshSave(0, 0);
@@ -123,8 +183,12 @@ export async function runHelperChecks(server) {
   H.winOver(save, 'drone', 'd2');
   H.winOver(save, 'spider', 'fp3');
   assert.equal(new Set(H.helpersOf(save).map((h) => h.name)).size, 3);
+  assert.equal(H.HELPER_ROOM, 6);
+  assert.ok(H.helperRoom(save), 'Three used to be the limit');
+  for (const id of ['d3', 'd4', 'd5']) assert.ok(H.winOver(save, 'drone', id));
+  assert.equal(new Set(H.helpersOf(save).map((h) => h.name)).size, 6, 'Six different names');
   assert.ok(!H.helperRoom(save));
-  assert.equal(H.winOver(save, 'drone', 'd9'), null, 'Room for three');
+  assert.equal(H.winOver(save, 'drone', 'd9'), null, 'Room for six');
   const spawns = ['t0', 't1', 'd2'].map((id) => ({ id, kind: 'tick', x: 0, y: 0, room: 0 }));
   assert.deepEqual(H.stillWild(save, spawns).map((s) => s.id), ['t1'], 'The ones at home are gone from the wreck');
   const old = one.name;
@@ -158,6 +222,7 @@ export async function runHelperChecks(server) {
   assert.ok(g.s.tankData[2].glassSoil < 0.01, 'The scrubber clears the glass');
   assert.equal(H.glassBonus(0.6), 0);
   assert.equal(H.glassBonus(0.1), H.CLEAR_BONUS);
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => Math.round(H.glassBonus(0.1, n) * 100)), [10, 15, 20, 25, 25], 'Each other scrubber adds a little, up to three');
   const c = { id: 9, species: 'glowfin', tank: 2, stage: 'grown', fed: 1, comfort: 1, growth: 1, make: 0, bond: 0, traits: { colour: 0, pattern: 0, gen: 1 } };
   g.s.creatures.push(c);
   const clear = care.makeRate(g.s, g.layout, c);
@@ -196,7 +261,7 @@ export async function runHelperChecks(server) {
   assert.equal(w.s.tankData[2].out.quartz, 2, 'Storage full: it leaves things where they are');
   run(2);
   assert.equal(w.s.stored.quartz, 4, 'and has not saved up a burst');
-  console.log('Won-over machines: braced and returned hits, mending, home limit, saves, glass, press and carrying passed.');
+  console.log('Catch net: each machine\'s moment, misses, coming home, room for six, saves, glass, press and carrying passed.');
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {

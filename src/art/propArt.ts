@@ -30,7 +30,7 @@ export type KestrelArtKey =
   | 'thigh' | 'shin' | 'fin' | 'fin_walk' | 'boot' | 'fin_blade'
   | 'joint_shoulder' | 'joint_knee'
   | 'jar' | 'thruster' | 'thruster_mk2' | 'harpoon'
-  | 'rivet' | 'rivet_bolt' | 'dart' | 'stun_dart' | 'flare' | 'resonator' | 'magboots' | 'satchel'
+  | 'dart' | 'stun_dart' | 'flare' | 'resonator' | 'magboots' | 'satchel'
   | 'lamp' | 'hose';
 export type WreckArtKey = 'fulmar' | 'corvina' | 'barge' | 'trawler';
 export type InteriorArtKey =
@@ -112,7 +112,7 @@ const KESTREL_KEYS: readonly KestrelArtKey[] = [
   'thigh', 'shin', 'fin', 'fin_walk', 'boot', 'fin_blade',
   'joint_shoulder', 'joint_knee',
   'jar', 'thruster', 'thruster_mk2', 'harpoon',
-  'rivet', 'rivet_bolt', 'dart', 'stun_dart', 'flare', 'resonator', 'magboots', 'satchel',
+  'dart', 'stun_dart', 'flare', 'resonator', 'magboots', 'satchel',
   'lamp', 'hose',
 ];
 const VEHICLE_KEYS: readonly VehicleArtKey[] = [

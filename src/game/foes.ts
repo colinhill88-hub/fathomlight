@@ -1,29 +1,29 @@
 import { DOWN, MEND_REACH, type HelperKind } from './helpers';
-import { BOSS, BRACE, DRONE, FOE_HP, KEEPER, RIVET, RIVET_MK2, SPEAKER, SPIDER, TICK, WARDEN, resolveHit, type FoeKind, type FoeSpawn, type HitResult } from './combat';
+import { BOSS, BRACE, DRONE, KEEPER, NET, NET_WIDE, SPEAKER, SPIDER, TICK, WARDEN, resolveHit, type FoeKind, type FoeSpawn, type HitResult } from './combat';
 
 /**
- * Phase 19: the hull keeper's machines, moving and fighting. Plain numbers
- * (no drawing), so a fight can be stepped in Node. src/interior/foeArt.ts
- * draws them and src/audio/director.ts voices the cues.
+ * Phase 19: the hull keeper's machines, moving, and the net they are caught with. Plain
+ * numbers (no drawing), so a chase can be stepped in Node. src/interior/foeArt.ts draws
+ * them, src/interior/netArt.ts the net, and src/audio/director.ts voices the cues.
  *
- * Each machine telegraphs every attack with a pose, a glow and a sound
- * before it lands (a `cue` event goes out at the start of the tell):
+ * Each machine telegraphs every attack with a pose, a glow and a sound before it lands
+ * (a `cue` event goes out at the start of the tell), and each can be netted at its own
+ * moment. At any other the net slides off:
  *
- *  - Rust tick: scuttles close, crouches and rattles (`tickTell`), then
- *    lunges along the floor. Jump it or brace; it lands on its back.
- *  - Weld drone: hovers out of reach, aims a sighting line that follows
- *    Kestrel and then holds still (`droneAim`), then fires a hot bolt.
- *    Armoured except while it charges (a hit interrupts it) and while its
- *    vents are open cooling down afterwards.
- *  - Hull keeper: a heavy loader behind a scoop shield, in three rounds.
- *    It lifts its arm (`keeperWindSlam`) and slams a shockwave along the floor
- *    (jump it), or leans back hissing (`keeperWindCharge`) and charges. Rivets
- *    only hurt it while its core is open. Round 1: it only slams, and the slam
- *    opens the core. Round 2: the shield locks; only a charge into a wall (or a
- *    perfect brace) opens it. Round 3: the cracked shield hangs loose until it
- *    is torn off (grapple, or one more wall), then slams open it again too.
- *  - Array warden: the same body, blind. It goes to the last sound it heard.
- *    Only a speaker overloading beside it opens its core.
+ *  - Rust tick: scuttles close, crouches and rattles (`tickTell`), then lunges along the
+ *    floor. Jump it or brace; it lands on its back. Net it there.
+ *  - Spider tick: the same, quicker and higher. Net it out of its pounce, or as it lands.
+ *  - Weld drone: hovers out of reach, aims a sighting line that follows Kestrel and then
+ *    holds still (`droneAim`), then fires a hot bolt. Net it while its vents are open
+ *    afterwards, or send the bolt back with a perfect brace and it drops.
+ *  - Hull keeper: a heavy loader behind a scoop shield, in three rounds. It lifts its arm
+ *    (`keeperWindSlam`) and slams a shockwave along the floor (jump it), or leans back
+ *    hissing (`keeperWindCharge`) and charges. The net only holds it while its core is
+ *    open. Round 1: it only slams, and the slam opens the core. Round 2: the shield locks;
+ *    only a charge into a wall (or a perfect brace) opens it. Round 3: the cracked shield
+ *    hangs loose until it is torn off (grapple, or one more wall), then slams open it too.
+ *  - Array warden: the same body, blind. It goes to the last sound it heard. Beside a
+ *    blaring speaker it hears nothing else: net it there.
  *
  * A slam also shakes any ledge or crate within reach: jump it.
  */
@@ -38,28 +38,27 @@ export interface Foe {
   vx: number;
   vy: number;
   face: number;
-  hp: number;
   state: string;
   /** Seconds in the current state. */
   t: number;
   homeX: number;
   homeY: number;
   onGround: boolean;
-  /** 1 just after a rivet lands, fading (the hit flash). */
+  /** 1 just after the net lands, fading. */
   flash: number;
-  /** Armour pinged (sparks off the shield or shell), fading. */
+  /** The net slid off it, fading. */
   ping: number;
   /** Seconds before the next attack may start. */
   rest: number;
   /** The drone's sighting line target (world point). */
   aimX: number;
   aimY: number;
+  /** A big machine that has been stopped for good, and the seconds since (for the art). */
   dead: boolean;
-  /** Seconds since it fell apart (for the art). */
   deadT: number;
-  /** Stopped by a brace, not a rivet: down but whole, so it can be mended (helpers.ts). */
-  spare: boolean;
-  /** Mended: it trots along behind Kestrel for the rest of the visit. */
+  /** Seconds since a net landed on it (-1: none). A small one lies under it for the rest of the visit (state 'caught'). */
+  netT: number;
+  /** On its way home: it trots along behind Kestrel for the rest of the visit. */
   won: boolean;
   // ---- Bosses only (kind 'keeper') ----
   boss?: 'warden';
@@ -69,7 +68,7 @@ export interface Foe {
   told: number;
   /** Seconds the current opening or pause lasts. */
   hold: number;
-  /** Seconds awake since it was last damaged, and whether this round's hint has gone out. */
+  /** Seconds awake since it was last netted, and whether this round's hint has gone out. */
   dry: number;
   hinted: boolean;
   /** Slams in a row since it last charged. */
@@ -84,6 +83,8 @@ export interface Foe {
   heard: number;
   /** The speaker it is about to smash. */
   target: number;
+  /** The warden, listening right beside a blaring speaker. */
+  rapt: boolean;
 }
 
 /** One of the warden room's speaker cabinets; y is its foot. */
@@ -100,12 +101,20 @@ export interface Shot {
   vx: number;
   vy: number;
   life: number;
-  /** Kestrel's rivet, or a drone's bolt (a perfectly braced bolt is sent back as Kestrel's). */
-  from: 'kestrel' | 'drone';
-  /** A bolt sent back by a perfect brace: it always hurts the drone it hits. */
+  /** A drone's bolt, sent back by a perfect brace: it knocks down the small machine it hits. */
   returned?: boolean;
-  /** Aimed at this blaring speaker: it flies past the warden to reach it. */
-  speaker?: number;
+}
+
+/** The net in the air, or being reeled back in after a miss. */
+export interface Net {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  t: number;
+  life: number;
+  /** Missed: where he started to reel it in from. */
+  back: { x: number; y: number } | null;
 }
 
 export interface Wave {
@@ -120,6 +129,8 @@ export interface FoeWorld {
   tile: number;
   solid(x: number, y: number): boolean;
   clear(ax: number, ay: number, bx: number, by: number): boolean;
+  /** Bilge water at this point: no machine goes where he couldn't fetch it. */
+  wet?(x: number, y: number): boolean;
   /** Break a loose crate at this point (bosses barge through them): its middle, or null. */
   smash?(x: number, y: number): { x: number; y: number } | null;
 }
@@ -135,7 +146,7 @@ export interface Hero {
   braceAge: number;
   /** Seconds left of the grace after a hit (no new hits land). */
   grace: number;
-  /** Optional vertical stick/key tilt (-1 up .. 1 down) for manual angled aiming when no foe is locked. */
+  /** Stick or key tilt (-1 up .. 1 down), for a throw with nothing to aim at. */
   aimTilt?: number;
   /** How fast he is moving, and whether the grapple is out (what the warden hears). */
   vx?: number;
@@ -146,8 +157,8 @@ export type FoeCue =
   | 'tickTell' | 'tickLunge' | 'tickLand'
   | 'droneAim' | 'droneFire' | 'droneCool'
   | 'keeperWindSlam' | 'keeperSlam' | 'keeperWindCharge' | 'keeperCharge' | 'keeperWall' | 'keeperOpen'
-  | 'keeperRoar' | 'crate' | 'crack' | 'tear' | 'speakerOn' | 'blare' | 'speakerBang' | 'speakerOff' | 'speakerSmash'
-  | 'shot' | 'rivetWall' | 'ping' | 'hit' | 'down' | 'keeperDown' | 'block' | 'perfect' | 'wake' | 'spared' | 'mended';
+  | 'keeperRoar' | 'crate' | 'crack' | 'tear' | 'speakerOn' | 'blare' | 'speakerOff' | 'speakerSmash'
+  | 'throw' | 'netMiss' | 'slip' | 'caught' | 'keeperDown' | 'block' | 'perfect' | 'wake' | 'tipped' | 'mended';
 
 export type FoeEvent =
   | { type: 'cue'; cue: FoeCue; x: number; y: number; kind?: FoeKind }
@@ -164,15 +175,15 @@ const DRONE_REST = 15;
 
 export function makeFoe(s: FoeSpawn): Foe {
   return {
-    id: s.id, kind: s.kind, room: s.room, x: s.x, y: s.kind === 'drone' ? s.y - DRONE.hover : s.y, vx: 0, vy: 0, face: -1, hp: FOE_HP[s.kind],
+    id: s.id, kind: s.kind, room: s.room, x: s.x, y: s.kind === 'drone' ? s.y - DRONE.hover : s.y, vx: 0, vy: 0, face: -1,
     state: 'idle', t: 0, homeX: s.x, homeY: s.kind === 'drone' ? s.y - DRONE.hover : s.y, onGround: s.kind !== 'drone', flash: 0, ping: 0,
-    rest: 0.4 + (s.x % 7) * 0.08, aimX: 0, aimY: 0, dead: false, deadT: 0, spare: false, won: false,
+    rest: 0.4 + (s.x % 7) * 0.08, aimX: 0, aimY: 0, dead: false, deadT: 0, netT: -1, won: false,
     boss: s.boss, arena: s.arena, round: 1, told: 0, hold: 0, dry: 0, hinted: false, slams: 0, shield: s.kind === 'keeper' && !s.boss ? 'up' : 'none', window: 0,
-    hearX: s.x, hearY: s.y, heard: 99, target: -1,
+    hearX: s.x, hearY: s.y, heard: 99, target: -1, rapt: false,
   };
 }
 
-/** The box a rivet must enter to touch a foe: [x0, y0, x1, y1]. */
+/** The room a machine takes up: [x0, y0, x1, y1]. */
 export function foeBox(f: Foe): [number, number, number, number] {
   if (f.kind === 'tick') return [f.x - TICK.halfW, f.y - TICK.height, f.x + TICK.halfW, f.y];
   if (f.kind === 'spider') return [f.x - SPIDER.halfW, f.y - SPIDER.height, f.x + SPIDER.halfW, f.y];
@@ -183,34 +194,41 @@ export function foeBox(f: Foe): [number, number, number, number] {
 /** Kinds that can come home (every small one). */
 export const canComeHome = (k: FoeKind): k is HelperKind => k !== 'keeper';
 
-/** Can a rivet hurt it right now? (Otherwise it pings off armour.) */
-export function vulnerable(f: Foe): boolean {
-  if (f.dead) return false;
-  if (f.kind === 'tick' || f.kind === 'spider') return true;
-  if (f.kind === 'drone') return f.state === 'aim' || f.state === 'cool' || f.state === 'reel' || f.state === 'flipped';
-  return f.state === 'stuck' || f.state === 'stagger';
+/** Will the net hold it right now? (Otherwise it slides off.) */
+export function catchable(f: Foe): boolean {
+  if (f.dead || f.state === 'caught') return false;
+  if (f.kind === 'tick') return f.state === 'flipped';
+  if (f.kind === 'spider') return f.state === 'lunge' || f.state === 'flipped';
+  if (f.kind === 'drone') return f.state === 'cool' || f.state === 'flipped';
+  return f.boss === 'warden' ? f.rapt : f.state === 'stuck' || f.state === 'stagger';
 }
-
-export const speakerBox = (s: Speaker): [number, number, number, number] => [s.x - SPEAKER.halfW, s.y - SPEAKER.height, s.x + SPEAKER.halfW, s.y];
 
 /** The hull keeper's wind-ups and walk, quicker once its shield is gone. */
 export const windTime = (f: Foe, base: number): number => (f.shield === 'gone' ? Math.max(KEEPER.windMin, base * KEEPER.quickWind) : base);
 
 const inBox = (b: [number, number, number, number], x: number, y: number, pad = 0) => x >= b[0] - pad && x <= b[2] + pad && y >= b[1] - pad && y <= b[3] + pad;
 
+/** Does a circle reach into this box? */
+const touches = (b: [number, number, number, number], x: number, y: number, r: number) =>
+  (x - Math.max(b[0], Math.min(b[2], x))) ** 2 + (y - Math.max(b[1], Math.min(b[3], y))) ** 2 <= r * r;
+/** The point the net is thrown at. */
+function middle(f: Foe): [number, number] {
+  const b = foeBox(f);
+  return [(b[0] + b[2]) / 2, f.kind === 'keeper' ? f.y - 70 : (b[1] + b[3]) / 2];
+}
+
 export class FoeField {
   foes: Foe[] = [];
-  /** The ones he mended on this visit. */
+  /** The ones on their way home, this visit. */
   friends: Foe[] = [];
   shots: Shot[] = [];
+  net: Net | null = null;
   waves: Wave[] = [];
   /** The room Kestrel is in (by the safe lamps), and the furthest reached this visit. */
   heroRoom = 0;
   reached = 0;
-  /** Seconds since any awake foe was close (the suit mends after a while). */
-  calm = 99;
-  /** True when Kestrel carries the upgraded RD-2 Automatic Rivet Carbine. */
-  rapid = false;
+  /** He has the wide net. */
+  wide = false;
   private cool = 0;
   private queued = 0;
   /** The warden's room: where its speakers stand, how they are now, and the last one switched on. */
@@ -221,15 +239,16 @@ export class FoeField {
   /** Did Kestrel make a noise this frame, and was he on the floor last frame? */
   private loud = false;
   private wasGround = true;
-  /** The angle of the last shot (the walker's arm follows it), and how long ago. */
+  /** The angle of the last throw (his arm follows it), and how long ago. */
   aim = 0;
   aimT = 9;
 
   constructor(private readonly world: FoeWorld, private readonly roomStarts: number[]) {}
 
-  reset(spawns: FoeSpawn[], keepRoomsBefore = -1): void {
-    this.foes = [...this.foes.filter((f) => f.room < keepRoomsBefore), ...spawns.map(makeFoe)];
+  reset(spawns: FoeSpawn[]): void {
+    this.foes = spawns.map(makeFoe);
     this.shots = [];
+    this.net = null;
     this.waves = [];
     this.cool = 0;
     this.queued = 0;
@@ -238,7 +257,7 @@ export class FoeField {
     this.wasGround = true;
   }
 
-  /** The boss Kestrel is fighting right now, if one is awake. */
+  /** The big machine that is up right now, if one is. */
   get boss(): Foe | null {
     return this.foes.find((f) => f.kind === 'keeper' && !f.dead && f.state !== 'idle') ?? null;
   }
@@ -271,29 +290,15 @@ export class FoeField {
     s.t = 0;
   }
 
-  /** A rivet into a blaring speaker: with the warden beside it, it blows and stuns it; else it just goes quiet. */
-  private hitSpeaker(i: number, ev: FoeEvent[]): void {
-    const s = this.speakers[i];
-    this.spend(s);
-    const w = this.foes.find((f) => f.boss === 'warden' && !f.dead && f.state !== 'idle' && f.state !== 'roar' && Math.abs(f.x - s.x) <= SPEAKER.overloadRange);
-    if (!w) {
-      ev.push({ type: 'cue', cue: 'speakerOff', x: s.x, y: s.y - 50 });
-      return;
-    }
-    ev.push({ type: 'cue', cue: 'speakerBang', x: s.x, y: s.y - 50 });
-    w.vx = 0;
-    this.open(w, WARDEN.stunned, ev);
+  /** The machine under a net within reach, if there is one. */
+  netted(hero: { x: number; y: number }): Foe | null {
+    return this.foes.find((f) => f.state === 'caught' && Math.abs(f.x - hero.x) < MEND_REACH && Math.abs(f.y - hero.y) < 60) ?? null;
   }
 
-  /** The machine lying whole within reach, if one is. */
-  mendable(hero: { x: number; y: number }): Foe | null {
-    return this.foes.find((f) => f.spare && !f.dead && Math.abs(f.x - hero.x) < MEND_REACH && Math.abs(f.y - hero.y) < 60) ?? null;
-  }
-
-  /** Mended: it gets up on Kestrel's side. */
+  /** Out from under the net, mended: it gets up on Kestrel's side. */
   mend(f: Foe, ev: FoeEvent[]): void {
     this.foes = this.foes.filter((q) => q !== f);
-    f.spare = false;
+    f.netT = -1;
     f.won = true;
     f.state = 'follow';
     f.t = 0;
@@ -303,16 +308,15 @@ export class FoeField {
     ev.push({ type: 'cue', cue: 'mended', x: f.x, y: f.y, kind: f.kind });
   }
 
-  /** Down and whole, for this long. */
-  private spareIt(f: Foe, secs: number, ev: FoeEvent[]): void {
+  /** Knocked down by a brace, for this long. */
+  private tip(f: Foe, secs: number, ev: FoeEvent[]): void {
     f.state = 'flipped';
     f.t = 0;
     f.hold = secs;
-    f.spare = true;
-    ev.push({ type: 'cue', cue: 'spared', x: f.x, y: f.y, kind: f.kind });
+    ev.push({ type: 'cue', cue: 'tipped', x: f.x, y: f.y, kind: f.kind });
   }
 
-  /** A mended machine keeps up with him, hopping over what is in its way. */
+  /** One on its way home keeps up with him, hopping over what is in its way. */
   private follow(f: Foe, i: number, dt: number, hero: Hero): void {
     f.t += dt;
     f.flash = Math.max(0, f.flash - dt * 4);
@@ -334,6 +338,12 @@ export class FoeField {
     if (this.walk(f, dt, cfg.halfW, -Infinity, Infinity) && f.onGround) {
       f.vy = -cfg.climb;
       f.vx = wish;
+    }
+    // It couldn't make a jump that he did: it scrambles out beside him.
+    if (hero.onGround && this.world.wet?.(f.x, f.y - 10)) {
+      f.x = hero.x;
+      f.y = hero.y;
+      f.vx = f.vy = 0;
     }
   }
 
@@ -379,9 +389,16 @@ export class FoeField {
     return this.foes.filter((f) => !f.dead);
   }
 
-  /** Pull the trigger (a press; buffered briefly if the driver is still cycling). */
-  shoot(): void {
-    this.queued = RIVET.buffer;
+  /** Let go of the net (kept a moment if the last one isn't back yet). */
+  throwNet(): void {
+    this.queued = NET.buffer;
+  }
+  /** Is the net in his hand? */
+  get ready(): boolean {
+    return !this.net && this.cool <= 0;
+  }
+  private get reach(): { range: number; radius: number; again: number } {
+    return this.wide ? NET_WIDE : NET;
   }
 
   step(dt: number, hero: Hero, ev: FoeEvent[]): void {
@@ -391,14 +408,12 @@ export class FoeField {
     this.cool = Math.max(0, this.cool - dt);
     this.queued = Math.max(0, this.queued - dt);
     this.aimT += dt;
-    if (this.queued > 0 && this.cool <= 0) {
-      this.fire(hero, ev);
+    if (this.queued > 0 && this.ready) {
+      this.launch(hero, ev);
       this.queued = 0;
-      this.cool = this.rapid ? RIVET_MK2.cooldown : RIVET.cooldown;
     }
-    // What can be heard: running (or any walk faster than a creep), a landing, a shot, the grapple.
-    const fired = ev.some((e) => e.type === 'cue' && e.cue === 'shot');
-    this.loud = fired || !!hero.grappling || (hero.onGround && (!this.wasGround || Math.abs(hero.vx ?? 0) > WARDEN.quietSpeed));
+    // What can be heard: running (or any walk faster than a creep), a landing, the grapple. A net is quiet.
+    this.loud = !!hero.grappling || (hero.onGround && (!this.wasGround || Math.abs(hero.vx ?? 0) > WARDEN.quietSpeed));
     this.wasGround = hero.onGround;
     for (const s of this.speakers) {
       if (s.state === 'idle') continue;
@@ -414,10 +429,10 @@ export class FoeField {
         ev.push({ type: 'cue', cue: 'blare', x: lure.x, y: lure.y - 50 });
       }
     }
-    let close = false;
     for (const f of this.foes) {
       f.flash = Math.max(0, f.flash - dt * 4);
       f.ping = Math.max(0, f.ping - dt * 5);
+      if (f.netT >= 0) f.netT += dt;
       if (f.dead) {
         f.deadT += dt;
         continue;
@@ -427,7 +442,7 @@ export class FoeField {
         f.state = f.boss ? 'listen' : f.kind === 'keeper' ? 'walk' : f.kind === 'drone' ? 'hover' : 'chase';
         f.t = 0;
         if (f.kind === 'keeper') ev.push({ type: 'cue', cue: 'wake', x: f.x, y: f.y, kind: f.kind });
-      } else if (!awake && f.state !== 'idle' && !['lunge', 'charge', 'slam', 'flipped'].includes(f.state)) {
+      } else if (!awake && f.state !== 'idle' && !['lunge', 'charge', 'slam', 'flipped', 'caught'].includes(f.state)) {
         f.state = 'idle';
         f.t = 0;
       }
@@ -440,90 +455,168 @@ export class FoeField {
         if (f.boss === 'warden') this.warden(f, dt, hero, awake, ev);
         else this.keeper(f, dt, hero, ev);
       }
-      if (awake && Math.abs(f.x - hero.x) < 520) close = true;
     }
     this.friends.forEach((f, i) => this.follow(f, i, dt, hero));
-    this.calm = close ? 0 : this.calm + dt;
+    this.moveNet(dt, hero, ev);
     this.moveShots(dt, hero, ev);
     this.moveWaves(dt, hero, ev);
   }
 
-  // ---- Kestrel's rivets ----
+  // ---- The net ----
 
-  /** The muzzle: the forearm, in front of the chest (lower while braced). */
-  muzzle(hero: Hero): { x: number; y: number } {
-    return { x: hero.x + hero.face * 30, y: hero.y - (hero.braced ? 40 : 62) };
+  /** Where it leaves his hand. */
+  hand(hero: Hero): { x: number; y: number } {
+    return { x: hero.x + hero.face * 26, y: hero.y - 70 };
   }
 
-  private fire(hero: Hero, ev: FoeEvent[]): void {
-    const m = this.muzzle(hero);
-    // Soft aim: the nearest foe ahead, within the cone and in sight.
-    const spd = this.rapid ? RIVET_MK2.speed : RIVET.speed;
-    const rng = this.rapid ? RIVET_MK2.range : RIVET.range;
-    let bestD = rng;
-    const tilt = hero.aimTilt && hero.aimTilt < -0.35 ? -0.52 : hero.aimTilt && hero.aimTilt > 0.35 && !hero.onGround ? 0.45 : 0;
-    let ang = hero.face > 0 ? tilt : Math.PI - tilt;
-    // A blaring speaker with the warden beside it comes first: the rivet goes for the speaker.
-    let speaker: number | undefined;
-    this.speakers.forEach((s, i) => {
-      if (speaker !== undefined || s.state !== 'blare' || !this.foes.some((f) => f.boss === 'warden' && !f.dead && Math.abs(f.x - s.x) <= SPEAKER.overloadRange)) return;
-      const tx = s.x;
-      const ty = s.y - SPEAKER.height * 0.65;
+  private launch(hero: Hero, ev: FoeEvent[]): void {
+    let m = this.hand(hero);
+    const { range } = this.reach;
+    // At a machine in sight: one it would hold before one it would slide off, then the nearest.
+    // One it would hold is aimed at behind him too (he has just jumped it): he turns to throw.
+    let best: Foe | null = null;
+    let bestD = Infinity;
+    for (const f of this.alive) {
+      if (f.state === 'caught') continue;
+      const [tx, ty] = middle(f);
       const dx = tx - m.x;
-      const dy = ty - m.y;
-      if (dx * hero.face <= 0 || Math.hypot(dx, dy) > rng || Math.abs(Math.atan2(dy, Math.abs(dx))) > RIVET.aimCone || !this.world.clear(m.x, m.y, tx, ty)) return;
-      speaker = i;
-      ang = Math.atan2(dy, dx);
-    });
-    for (const f of speaker === undefined ? this.alive : []) {
-      const b = foeBox(f);
-      const tx = (b[0] + b[2]) / 2;
-      const ty = f.kind === 'keeper' ? f.y - 70 : (b[1] + b[3]) / 2;
-      const dx = tx - m.x;
-      const dy = ty - m.y;
-      if (dx * hero.face <= 0) continue;
-      const d = Math.hypot(dx, dy);
-      // An open core can be hit from a ledge above it.
-      const cone = f.kind === 'keeper' && vulnerable(f) ? BOSS.openCone : RIVET.aimCone;
-      if (d > bestD || Math.abs(Math.atan2(dy, Math.abs(dx))) > cone) continue;
+      const d = Math.hypot(dx, ty - m.y);
+      if (d > range + 40 || (dx * hero.face <= 0 && d > 50 && !catchable(f)) || Math.abs(Math.atan2(ty - m.y, Math.abs(dx))) > NET.aimCone) continue;
       if (!this.world.clear(m.x, m.y, tx, ty)) continue;
-      bestD = d;
-      ang = Math.atan2(dy, dx);
+      const score = d + (catchable(f) ? 0 : 1000);
+      if (score < bestD) {
+        bestD = score;
+        best = f;
+      }
     }
-    this.aim = ang;
+    let dx = hero.face * range * 0.8;
+    let dy = hero.aimTilt && hero.aimTilt < -0.35 ? -130 : 44;
+    let time = (range * 0.8) / NET.speed;
+    if (best) {
+      const [tx, ty] = middle(best);
+      m = this.hand({ ...hero, face: tx >= hero.x ? 1 : -1 });
+      dx = tx - m.x;
+      dy = ty - m.y;
+      time = Math.max(0.08, Math.hypot(dx, dy) / NET.speed);
+      // One that is moving is met where it will be (on its back it slides to a stop).
+      for (let i = 0; i < 2; i++) {
+        dx = tx + best.vx * (best.state === 'flipped' ? (1 - Math.exp(-9 * time)) / 9 : time) - m.x;
+        time = Math.max(0.08, Math.hypot(dx, dy) / NET.speed);
+      }
+    }
+    // Lobbed: it goes up a little and comes down on them.
+    const vx = dx / time;
+    const vy = dy / time - (NET.gravity * time) / 2;
+    this.aim = Math.atan2(vy, vx);
     this.aimT = 0;
-    this.shots.push({ x: m.x, y: m.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: rng / spd, from: 'kestrel', speaker });
-    ev.push({ type: 'cue', cue: 'shot', x: m.x, y: m.y });
+    this.net = { x: m.x, y: m.y, vx, vy, t: 0, life: range / NET.speed + 0.12, back: null };
+    ev.push({ type: 'cue', cue: 'throw', x: m.x, y: m.y });
   }
+
+  /** How wide the net is open now. */
+  netRadius(n: Net): number {
+    return 8 + (this.reach.radius - 8) * Math.min(1, n.t / NET.opens);
+  }
+
+  private moveNet(dt: number, hero: Hero, ev: FoeEvent[]): void {
+    const n = this.net;
+    if (!n) return;
+    n.t += dt;
+    if (n.back) {
+      // Reeled in, hand over hand.
+      const h = this.hand(hero);
+      const k = 1 - this.cool / this.reach.again;
+      n.x = n.back.x + (h.x - n.back.x) * k;
+      n.y = n.back.y + (h.y - n.back.y) * k;
+      if (this.cool <= 0) this.net = null;
+      return;
+    }
+    n.life -= dt;
+    const steps = Math.max(1, Math.ceil((Math.hypot(n.vx, n.vy) * dt) / 8));
+    for (let k = 0; k < steps; k++) {
+      n.vy += (NET.gravity * dt) / steps;
+      n.x += (n.vx * dt) / steps;
+      n.y += (n.vy * dt) / steps;
+      const r = this.netRadius(n);
+      const hit = this.foes.filter((f) => !f.dead && f.state !== 'caught' && touches(foeBox(f), n.x, n.y, r));
+      const f = hit.find(catchable) ?? hit[0];
+      if (f) {
+        if (catchable(f)) this.caught(f, ev);
+        else {
+          f.ping = 1;
+          this.missed(n, 'slip', ev, f.kind);
+        }
+        return;
+      }
+      if (this.world.solid(n.x, n.y)) {
+        this.missed(n, 'netMiss', ev);
+        return;
+      }
+    }
+    if (n.life <= 0) this.missed(n, 'netMiss', ev);
+  }
+
+  private missed(n: Net, cue: 'slip' | 'netMiss', ev: FoeEvent[], kind?: FoeKind): void {
+    n.back = { x: n.x, y: n.y };
+    this.cool = this.reach.again;
+    ev.push({ type: 'cue', cue, x: n.x, y: n.y, kind });
+  }
+
+  private caught(f: Foe, ev: FoeEvent[]): void {
+    this.net = null;
+    this.cool = NET.after;
+    f.netT = 0;
+    f.flash = 1;
+    f.dry = 0;
+    f.vx *= 0.25;
+    if (f.kind !== 'keeper') {
+      f.state = 'caught';
+      f.t = 0;
+      ev.push({ type: 'cue', cue: 'caught', x: f.x, y: f.y, kind: f.kind });
+      return;
+    }
+    if (f.boss) {
+      const s = this.speakers[this.blaring()];
+      if (s) {
+        this.spend(s);
+        ev.push({ type: 'cue', cue: 'speakerOff', x: s.x, y: s.y - 50 });
+      }
+    }
+    if (f.round >= BOSS.rounds) {
+      f.dead = true;
+      f.deadT = 0;
+      this.waves = [];
+      ev.push({ type: 'cue', cue: 'keeperDown', x: f.x, y: f.y, kind: f.kind });
+    } else {
+      ev.push({ type: 'cue', cue: 'caught', x: f.x, y: f.y, kind: f.kind });
+      this.nextRound(f, ev);
+    }
+  }
+
+  // ---- The drones' bolts ----
 
   private moveShots(dt: number, hero: Hero, ev: FoeEvent[]): void {
     const keep: Shot[] = [];
     for (const s of this.shots) {
       s.life -= dt;
       let gone = s.life <= 0;
-      // Sub-steps so a fast rivet can't skip through a thin foe or a crate.
+      // Sub-steps so a fast bolt can't skip through a crate.
       const n = Math.max(1, Math.ceil((Math.hypot(s.vx, s.vy) * dt) / 10));
       for (let k = 0; k < n && !gone; k++) {
         s.x += (s.vx * dt) / n;
         s.y += (s.vy * dt) / n;
         if (this.world.solid(s.x, s.y)) {
           gone = true;
-          ev.push({ type: 'cue', cue: s.from === 'kestrel' ? 'rivetWall' : 'block', x: s.x, y: s.y });
+          ev.push({ type: 'cue', cue: 'block', x: s.x, y: s.y });
           break;
         }
-        if (s.from === 'kestrel') {
-          const sp = this.speakers.findIndex((c) => c.state === 'blare' && inBox(speakerBox(c), s.x, s.y, 2));
-          if (sp >= 0) {
-            gone = true;
-            this.hitSpeaker(sp, ev);
-            break;
-          }
-          for (const f of this.foes) {
-            if (f.dead || (s.speaker !== undefined && f.boss === 'warden') || !inBox(foeBox(f), s.x, s.y, 2)) continue;
-            gone = true;
-            this.rivetHits(f, s, ev);
-            break;
-          }
+        if (s.returned) {
+          const f = this.foes.find((q) => !q.dead && q.state !== 'caught' && inBox(foeBox(q), s.x, s.y, 2));
+          if (!f) continue;
+          gone = true;
+          f.flash = 1;
+          if (f.kind === 'keeper') ev.push({ type: 'cue', cue: 'block', x: s.x, y: s.y });
+          else this.tip(f, DOWN.perfect, ev);
         } else if (hero.grace <= 0) {
           // A guard raised just in time meets a bolt aimed at his chest; he has not ducked under it yet.
           const h = hero.braced && hero.braceAge > BRACE.perfect ? BRACE.lowHeight : BRACE.height;
@@ -533,7 +626,6 @@ export class FoeField {
               // Sent straight back where it came from.
               s.vx = -s.vx * 1.15;
               s.vy = -s.vy * 1.15;
-              s.from = 'kestrel';
               s.returned = true;
               s.life = 1;
               ev.push({ type: 'cue', cue: 'perfect', x: s.x, y: s.y });
@@ -550,44 +642,7 @@ export class FoeField {
     this.shots = keep;
   }
 
-  private rivetHits(f: Foe, s: Shot, ev: FoeEvent[]): void {
-    if (!vulnerable(f) && !s.returned) {
-      f.ping = 1;
-      ev.push({ type: 'cue', cue: 'ping', x: s.x, y: s.y, kind: f.kind });
-      return;
-    }
-    const damage = this.rapid ? RIVET_MK2.damage : RIVET.damage;
-    // A boss can't lose more than the round it is in.
-    const mark = f.kind === 'keeper' ? BOSS.hp - f.round * BOSS.roundHp : -Infinity;
-    f.hp = Math.max(mark, f.hp - damage);
-    f.dry = 0;
-    f.flash = 1;
-    if (s.returned && f.kind === 'drone') {
-      // Its own bolt knocks it out of the air whole.
-      f.hp = Math.max(1, f.hp);
-      this.spareIt(f, DOWN.perfect, ev);
-      ev.push({ type: 'cue', cue: 'hit', x: s.x, y: s.y, kind: f.kind });
-      return;
-    }
-    if (f.kind === 'drone' && f.state === 'aim') {
-      // A hit mid-charge spoils the shot and knocks it reeling.
-      f.state = 'reel';
-      f.t = 0;
-    }
-    if (f.kind === 'tick' || f.kind === 'spider') f.vx += Math.sign(s.vx) * 90;
-    if (f.hp <= 0) {
-      f.dead = true;
-      f.spare = false;
-      f.deadT = 0;
-      f.vx = Math.sign(s.vx) * 120;
-      ev.push({ type: 'cue', cue: f.kind === 'keeper' ? 'keeperDown' : 'down', x: f.x, y: f.y, kind: f.kind });
-    } else {
-      ev.push({ type: 'cue', cue: 'hit', x: s.x, y: s.y, kind: f.kind });
-      if (f.kind === 'keeper' && f.hp <= mark) this.nextRound(f, ev);
-    }
-  }
-
-  /** The core slams shut: a roar, a shove, and the next round's rule. */
+  /** It tears its way out: a roar, a shove, and the next round's rule. */
   private nextRound(f: Foe, ev: FoeEvent[]): void {
     f.round++;
     f.state = 'roar';
@@ -617,6 +672,27 @@ export class FoeField {
       f.hinted = true;
       ev.push({ type: 'hint', n: f.round, boss, shield: f.shield });
     }
+  }
+
+  /** Straight down from here, is there water before there is a floor? */
+  overWater(x: number, y: number): boolean {
+    const T = this.world.tile;
+    if (!this.world.wet) return false;
+    for (let k = 0; k < 40; k++) {
+      if (this.world.solid(x, y + k * T)) return false;
+      if (this.world.wet(x, y + k * T)) return true;
+    }
+    return false;
+  }
+
+  /** The nearest place beside it with a floor below, his side first. */
+  private ashore(f: Foe, hero: Hero): number {
+    const T = this.world.tile;
+    const side = hero.x >= f.x ? 1 : -1;
+    for (let k = 1; k <= 14; k++) {
+      for (const s of [side, -side]) if (!this.overWater(f.x + s * k * T, f.y)) return f.x + s * (k + 0.6) * T;
+    }
+    return f.x;
   }
 
   // ---- Movement on the floor (ticks and the keeper) ----
@@ -700,7 +776,7 @@ export class FoeField {
           // Bounced off: flung back onto its back (longer after a perfect brace).
           f.vx = -f.face * (r === 'perfect' ? 380 : 220);
           f.vy = -200;
-          if (r !== 'hit') this.spareIt(f, r === 'perfect' ? DOWN.perfect : DOWN.braced, ev);
+          if (r !== 'hit') this.tip(f, r === 'perfect' ? DOWN.perfect : DOWN.braced, ev);
           else {
             f.state = 'flipped';
             f.t = 0;
@@ -716,16 +792,20 @@ export class FoeField {
         }
         break;
       case 'flipped':
-        // One that can be mended stops where it lands, or it would slide out of his reach.
-        f.vx *= Math.max(0, 1 - dt * (f.spare ? 14 : 5));
+        f.vx *= Math.max(0, 1 - dt * 9);
         if (f.t >= f.hold) {
-          f.spare = false;
           f.state = 'chase';
           f.t = 0;
           f.rest = cfg.rest;
         }
         break;
+      case 'caught':
+        // Under the net it stops where it is, or it would slide out of his reach.
+        f.vx *= Math.max(0, 1 - dt * 14);
+        break;
     }
+    // It stops at the edge of a hole with the bilge below it, even in the middle of a lunge.
+    if (f.vx !== 0 && this.overWater(f.x + f.vx * dt + Math.sign(f.vx) * cfg.halfW, f.y - 10) && !this.overWater(f.x, f.y - 10)) f.vx = 0;
     const blocked = this.walk(f, dt, cfg.halfW, minX, maxX);
     // Chasing into a crate: it scrambles up and over.
     if (blocked && f.state === 'chase' && f.onGround) {
@@ -735,16 +815,21 @@ export class FoeField {
   }
 
   private drone(f: Foe, dt: number, hero: Hero, ev: FoeEvent[]): void {
-    if (f.state === 'flipped') {
-      // Knocked out of the air: it drops, and lies there until its rotors catch again.
+    if (f.state === 'flipped' || f.state === 'caught') {
+      // Out of the air: it drops, and lies there until its rotors catch again (or for good, under the net).
       f.vx *= Math.max(0, 1 - dt * 3);
-      f.vy = Math.min(900, f.vy + GRAV * dt);
+      const wet = this.overWater(f.x, f.y);
+      if (wet && f.state === 'caught') {
+        // The line swings it over to the nearest floor before it comes down.
+        const nx = f.x + Math.sign(this.ashore(f, hero) - f.x) * 170 * dt;
+        if (!this.world.solid(nx, f.y)) f.x = nx;
+      }
+      f.vy = wet ? 0 : Math.min(900, f.vy + GRAV * dt);
       if (this.world.solid(f.x, f.y + DRONE_REST + f.vy * dt)) {
         f.y = Math.floor((f.y + DRONE_REST + f.vy * dt) / this.world.tile) * this.world.tile - DRONE_REST;
         f.vy = 0;
       } else f.y += f.vy * dt;
-      if (f.t >= f.hold) {
-        f.spare = false;
+      if (f.state === 'flipped' && f.t >= f.hold) {
         f.state = 'hover';
         f.t = 0;
         f.vy = 0;
@@ -764,8 +849,8 @@ export class FoeField {
       if (dist < DRONE.keepNear) wantX = f.x - f.face * 80;
       else if (dist > DRONE.keepFar) wantX = f.x + f.face * 80;
     } else wantX = f.homeX + Math.sin(f.t * 0.5) * 30;
-    const holding = f.state === 'aim' || f.state === 'reel';
-    const sp = holding ? 20 : DRONE.speed;
+    // Its vents open, it hangs almost still.
+    const sp = f.state === 'aim' || f.state === 'cool' ? 20 : DRONE.speed;
     const [minX, maxX] = this.bounds(f, DRONE.halfW);
     const vx = Math.max(-sp, Math.min(sp, (wantX - f.x) * 2));
     const nx = Math.max(minX, Math.min(maxX, f.x + vx * dt));
@@ -789,7 +874,7 @@ export class FoeField {
         }
         if (f.t >= DRONE.track + DRONE.lock) {
           const a = Math.atan2(f.aimY - f.y, f.aimX - f.x);
-          this.shots.push({ x: f.x + Math.cos(a) * 22, y: f.y + Math.sin(a) * 22, vx: Math.cos(a) * DRONE.boltSpeed, vy: Math.sin(a) * DRONE.boltSpeed, life: 1.6, from: 'drone' });
+          this.shots.push({ x: f.x + Math.cos(a) * 22, y: f.y + Math.sin(a) * 22, vx: Math.cos(a) * DRONE.boltSpeed, vy: Math.sin(a) * DRONE.boltSpeed, life: 1.6 });
           ev.push({ type: 'cue', cue: 'droneFire', x: f.x, y: f.y });
           f.state = 'cool';
           f.t = 0;
@@ -801,13 +886,6 @@ export class FoeField {
           f.state = 'hover';
           f.t = 0;
           f.rest = DRONE.rest;
-        }
-        break;
-      case 'reel':
-        f.y += Math.sin(f.t * 30) * 0.8;
-        if (f.t >= 0.8) {
-          f.state = 'cool';
-          f.t = DRONE.cool * 0.4;
         }
         break;
     }
@@ -958,6 +1036,7 @@ export class FoeField {
   /** The array warden: blind, it goes for the last thing it heard, and a blaring speaker above all. */
   private warden(f: Foe, dt: number, hero: Hero, awake: boolean, ev: FoeEvent[]): void {
     const [minX, maxX] = this.walls(f);
+    f.rapt = false;
     if (awake && this.loud) {
       f.hearX = hero.x;
       f.hearY = hero.y;
@@ -1023,6 +1102,7 @@ export class FoeField {
         }
         turnTo(s.x);
         const d = Math.abs(s.x - f.x);
+        f.rapt = d <= SPEAKER.near;
         f.vx = d > SPEAKER.reach ? f.face * WARDEN.lureSpeed : 0;
         if (d <= SPEAKER.reach && f.round >= 3) {
           f.state = 'smash';
@@ -1035,7 +1115,8 @@ export class FoeField {
       case 'smash': {
         f.vx = 0;
         const s = this.speakers[f.target];
-        if (s?.state !== 'blare') this.pause(f, WARDEN.recover);
+        f.rapt = s?.state === 'blare';
+        if (!f.rapt || !s) this.pause(f, WARDEN.recover);
         else if (f.t >= WARDEN.smashAfter) {
           this.spend(s);
           ev.push({ type: 'cue', cue: 'speakerSmash', x: s.x, y: s.y - 50 });

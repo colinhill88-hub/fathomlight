@@ -24,7 +24,7 @@
  * drive it (Boost fires the thrusters, Lamp switches its lights).
  *
  * Mag-boots (Phase 17b): N, the d-pad's up or the Boots button clamps them on and off.
- * Rivet driver (Phase 19): X, RT or the Shoot button fires; hold Down to brace (on foot, in infested wrecks).
+ * Catch net: X, RT or the Net button throws it; hold Down to brace (on foot, in infested wrecks).
  *
  * Build mode (src/ui/build.ts) has its own controls; while it is open this
  * class is `suspended` and reports no swimming input.
@@ -56,10 +56,8 @@ export interface InputState {
   kit: boolean;
   /** Phase 17b: one frame when Boots was pressed (N, d-pad up, the Boots button): clamp the mag-boots on or off. */
   boots: boolean;
-  /** Phase 19: one frame when Shoot was pressed (X, RT, the Shoot button): fire the Rivet driver. */
-  shoot: boolean;
-  /** Held while Shoot is down (for RD-2 full-auto fire). */
-  shootHeld: boolean;
+  /** One frame when Net was pressed (X, RT, the Net button): throw the catch net. */
+  net: boolean;
   /** Playable Alien Resonator: one frame when Sing was pressed (P / U, D-pad right, Touch Sing). */
   sing: boolean;
   /** Which kind of control was used last, so on-screen hints can match it. */
@@ -73,7 +71,7 @@ const STICK_RADIUS = 56;
 const DEADZONE = 0.15;
 
 export class Input {
-  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, doorLocked: false, board: false, flare: false, dart: false, haul: false, release: false, kit: false, boots: false, shoot: false, shootHeld: false, sing: false, lastDevice: 'keyboard' };
+  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, doorLocked: false, board: false, flare: false, dart: false, haul: false, release: false, kit: false, boots: false, net: false, sing: false, lastDevice: 'keyboard' };
 
   private keys = new Set<string>();
   private boostQueued = false;
@@ -98,8 +96,7 @@ export class Input {
   private releaseQueued = false;
   private kitQueued = false;
   private bootsQueued = false;
-  private shootQueued = false;
-  private shootButton = false;
+  private netQueued = false;
   private singQueued = false;
 
   // Touch stick.
@@ -157,7 +154,7 @@ export class Input {
       if (isKey('release', k)) this.releaseQueued = true;
       if (isKey('kit', k)) this.kitQueued = true;
       if (isKey('boots', k)) this.bootsQueued = true;
-      if (isKey('shoot', k)) this.shootQueued = true;
+      if (isKey('net', k)) this.netQueued = true;
       if (isKey('sing', k)) this.singQueued = true;
       if (k.startsWith('arrow') || k === ' ') e.preventDefault();
     });
@@ -268,12 +265,9 @@ export class Input {
     press('kit-btn', () => (this.kitQueued = true));
     press('btn-boots', () => (this.bootsQueued = true));
     press('btn-sing', () => (this.singQueued = true));
-    press('btn-shoot', () => {
-      this.shootQueued = true;
-      this.shootButton = true;
+    press('btn-net', () => {
+      this.netQueued = true;
     });
-    const shootEl = document.getElementById('btn-shoot')!;
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) shootEl.addEventListener(ev, () => (this.shootButton = false));
     // Scan is held, not tapped.
     const scanEl = document.getElementById('btn-scan')!;
     scanEl.addEventListener('pointerdown', (e) => {
@@ -365,7 +359,6 @@ export class Input {
     this.collectTapQueued = false;
     // On foot, Space jumps and Shift sprints (Colin, after the terrain pass). In the water both still boost.
     let jumpHeld = this.boostButton || held('jump');
-    let shootHeld = this.shootButton || held('shoot');
     let sprint = held('sprint') || (this.stickId !== null && this.stickFar);
 
     // Gamepad (first connected pad).
@@ -391,9 +384,8 @@ export class Input {
       if (pressed('release')) this.releaseQueued = true;
       if (pressed('kit')) this.kitQueued = true;
       if (pressed('boots')) this.bootsQueued = true;
-      if (pressed('shoot')) this.shootQueued = true;
+      if (pressed('net')) this.netQueued = true;
       if (pressed('sing')) this.singQueued = true;
-      if (btn('shoot')) shootHeld = true;
       if (pressed('lamp')) this.lampQueued = true;
       if (btn('scan')) scan = true;
       if (pressed('scan')) this.scanTapQueued = true;
@@ -411,7 +403,7 @@ export class Input {
     if (this._suspended) {
       x = y = 0;
       scan = collect = false;
-      this.boostQueued = this.lampQueued = this.scanTapQueued = this.boardQueued = this.flareQueued = this.dartQueued = this.haulQueued = this.releaseQueued = this.bootsQueued = this.shootQueued = false;
+      this.boostQueued = this.lampQueued = this.scanTapQueued = this.boardQueued = this.flareQueued = this.dartQueued = this.haulQueued = this.releaseQueued = this.bootsQueued = this.netQueued = false;
     }
     this.state.moveX = x;
     this.state.moveY = y;
@@ -430,9 +422,8 @@ export class Input {
     this.state.release = this.releaseQueued;
     this.state.boots = this.bootsQueued;
     this.bootsQueued = false;
-    this.state.shoot = this.shootQueued;
-    this.state.shootHeld = shootHeld && !this._suspended;
-    this.shootQueued = false;
+    this.state.net = this.netQueued;
+    this.netQueued = false;
     // The Field kit and Resonator toggle even while panels suspend play (so I / P closes them again).
     this.state.kit = this.kitQueued;
     this.state.sing = this.singQueued;

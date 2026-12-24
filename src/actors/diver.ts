@@ -56,9 +56,9 @@ export interface KitLook {
   dash?: boolean;
   /** Phase 17: the stun-dart launcher, clipped to the far forearm. */
   dart?: boolean;
-  /** Phase 19: the Rivet driver RD-1, strapped to the near forearm. */
+  /** The catch net CN-1 (its guard plate rides on the near forearm on foot). */
   rivet?: boolean;
-  /** Upgraded RD-2 automatic heavy rivet carbine (unlocked after beating the Corvina Hull Keeper). */
+  /** The wide net CN-2. */
   rivet2?: boolean;
 }
 export const FULL_KIT: KitLook = { tanks: 2, spear: true, jar: true, thruster: 1, psuit: 0, resonator: false };
@@ -141,45 +141,6 @@ export const BRASS = 0xc9a13a;
 export const BRASS_DARK = 0x7a5e1e;
 
 /**
- * Phase 19: the Rivet driver RD-1, drawn in a forearm's own space (the
- * forearm runs along +x from the elbow to the wrist, the top is -y). It grew
- * from the harpoon: the same white stock and chrome barrel, now a chunky
- * housing strapped on with two red bands, a rivet drum on top, a short
- * barrel past the wrist with a brass muzzle ring, and a lime sight lamp.
- * `k` scales it (the swimmer's forearm is a touch longer).
- */
-export function drawRivetDriver(g: Graphics, k = 1): Graphics {
-  const paintedRivet = getPropArt().kestrel.rivet;
-  if (paintedRivet) {
-    const spr = new Sprite(paintedRivet);
-    spr.anchor.set(0.36, 0.68);
-    spr.scale.set((34 * k) / Math.max(1, paintedRivet.width));
-    spr.position.set(7 * k, -3 * k);
-    g.addChild(spr);
-    return g;
-  }
-  const s = (n: number) => n * k;
-  g.roundRect(s(-1), s(-11.5), s(19), s(8.5), s(2.6)).fill({ color: 0x2a2f32 });
-  g.roundRect(s(-1), s(-11.5), s(19), s(2.2), s(1.1)).fill({ color: 0x8e979c, alpha: 0.7 });
-  // The white stock the harpoon had, along the back of the housing.
-  g.roundRect(s(-3), s(-9.5), s(7), s(4.5), s(2)).fill({ color: 0xd8dde0 });
-  // Barrel and muzzle ring.
-  g.rect(s(17.5), s(-10), s(9.5), s(4.4)).fill({ color: 0x4d5d77 });
-  g.rect(s(17.5), s(-10), s(9.5), s(1.3)).fill({ color: 0xc8d2d8, alpha: 0.7 });
-  g.rect(s(25.5), s(-10.8), s(2.6), s(6)).fill({ color: BRASS });
-  // The rivet drum on top, brass-banded.
-  g.circle(s(7), s(-13), s(4.6)).fill({ color: 0x3a4044 });
-  g.circle(s(7), s(-13), s(4.6)).stroke({ color: BRASS, width: s(1.4) });
-  g.circle(s(7), s(-13), s(1.6)).fill({ color: 0xa8822e });
-  // Red straps round the forearm, like the gloves and belt.
-  g.rect(s(2.5), s(-4), s(2.4), s(8.5)).fill({ color: 0xa83a2a });
-  g.rect(s(12), s(-4), s(2.4), s(8.5)).fill({ color: 0xa83a2a });
-  // Lime sight lamp at the front of the drum.
-  g.circle(s(14.5), s(-12.6), s(1.5)).fill({ color: 0xc6f03a });
-  return g;
-}
-
-/**
  * Echo Visor: a tarnished-brass hinged sonar rangefinder shield that bolts onto
  * Kestrel's helmet ear-boss and hugs the upper brow of the glass faceplate.
  */
@@ -229,7 +190,7 @@ export function drawEchoVisor(g: Graphics, ox = 0, oy = 0): Graphics {
 
 /**
  * Phase 19: the guard plate: the harpoon's barbs grown into a round plate
- * that folds out from the driver when Kestrel braces. Drawn centred on its
+ * that folds out from his forearm when Kestrel braces. Drawn centred on its
  * pivot (scale it down to fold it flat along the housing).
  */
 export function drawGuardPlate(g: Graphics, k = 1): Graphics {
@@ -1260,8 +1221,6 @@ export class Diver {
   private flareTube = new Graphics();
   /** Phase 17: the stun-dart launcher on the far forearm. */
   private dartPod = new Graphics();
-  /** Phase 19: the Rivet driver on the near forearm. */
-  private rivetPod = new Graphics();
   private plume = new Graphics();
   /** Physics-driven trailing dive lanyard clipped to Kestrel's belt (flows in the water current). */
   private lanyard = new Graphics();
@@ -1440,12 +1399,6 @@ export class Diver {
       d.visible = false;
       this.farArm.fore.addChild(d);
     }
-    {
-      // Phase 19: the Rivet driver on the near forearm (its guard folded flat while swimming).
-      const r = drawRivetDriver(this.rivetPod, 1.05);
-      r.visible = false;
-      this.nearArm.fore.addChild(r);
-    }
     // The suit's own graphics, to take the pressure suit's bronze cast.
     const collect = (c: Container) => {
       for (const ch of c.children) {
@@ -1578,8 +1531,6 @@ export class Diver {
     for (const b of this.bootBits) b.visible = !!k.boots;
     this.flareTube.visible = !!k.flare;
     this.dartPod.visible = !!k.dart;
-    this.rivetPod.visible = !!k.rivet;
-    this.rivetPod.scale.set(k.rivet2 ? 1.24 : 1);
     const x = this.extras.clear();
     if (k.dash && k.thruster >= 1) {
       // TH-3: a third, upturned nozzle on the hip thruster.

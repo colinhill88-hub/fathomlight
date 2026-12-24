@@ -272,7 +272,7 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'enginelog',
     name: "The chief engineer's log",
     category: 'Artefact',
-    text: "\"Day 212. The hull keeper's scrubbers have started on the engine casings. Rewrote its rules twice; it rewrites them back. It thinks rust is the ship and we are the fouling.\n\nDay 214. Welded the door. Told the bosun to leave the driver drawings in his locker, for whoever comes next. Don't fight it in the dark. Watch what it does before it does it.\"",
+    text: "\"Day 212. The hull keeper's scrubbers have started on the engine casings. Rewrote its rules twice; it rewrites them back. It thinks rust is the ship and we are the fouling.\n\nDay 214. Welded the door. Told the bosun to leave the net drawings in his locker, for whoever comes next. Don't meet it in the dark. Watch what it does before it does it.\"",
   },
   {
     id: 'hidden',

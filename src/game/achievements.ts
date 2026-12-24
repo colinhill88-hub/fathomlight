@@ -36,7 +36,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'going-home', name: 'Going home', line: 'Release a grown creature and see what it changes.', test: (s) => STRETCHES.some((x) => shownStep(s, x.id) >= 1) },
   { id: 'forest', name: 'Under the canopy', line: 'Reach the kelp forest.', test: (s) => s.scans.includes('forest') },
   { id: 'wreck', name: 'Wreck diver', line: 'Find the Corvina.', test: (s) => s.scans.includes('corvina') || !!s.corvina?.hatch },
-  { id: 'hull-keeper', name: 'Rust and rivets', line: 'Beat the Hull Keeper.', test: (s) => s.gear.includes('rivet2') || s.finds.includes('keepercore') || s.blueprints.includes('rivet2') },
+  { id: 'hull-keeper', name: 'Rust and rivets', line: 'Quiet the Hull Keeper.', test: (s) => s.gear.includes('rivet2') || s.finds.includes('keepercore') || s.blueprints.includes('rivet2') },
   { id: 'sea-whole', name: 'The sea remembers', line: 'Bring one stretch of sea all the way back.', test: (s) => STRETCHES.some((x) => shownStep(s, x.id) >= STEPS) },
   { id: 'good-morning', name: 'Good morning', line: 'Bring back enough of the sea.', test: (s) => !!s.hill?.eye },
   { id: 'trench', name: 'The deep', line: 'Reach the trench.', test: (s) => s.tips.includes('trench') },

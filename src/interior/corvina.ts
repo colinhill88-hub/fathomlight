@@ -13,8 +13,8 @@
  *   D  powered door   U  lift stop (powered: the car carries you between the hold and the upper deck)
  *   L  the lift shaft (the car rides up and down it)   G  the lift's gate at a stop
  *   1  sonar test logs   2  pressure suit drawings   3  the Corvina's log   $  a salvage crate
- *   E  the welded engine room door (Phase 19: the Rivet driver forces it; the infested engine room is behind)
- *   6  the bosun's locker beside it (the Rivet driver drawings)
+ *   E  the welded engine room door (Phase 19: he forces it once he has the catch net; the infested engine room is behind)
+ *   6  the bosun's locker beside it (the catch net drawings)
  */
 export const CORVINA_MAP: string[] = [
   '####################################################################################################',

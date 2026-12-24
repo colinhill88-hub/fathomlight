@@ -1,19 +1,18 @@
 import type { SaveData } from './state';
 
 /**
- * Phase 19: combat inside the wrecks (Colin, Nov 22, 2026). The rules only,
- * no drawing, so they can be checked in Node and tuned in one place.
+ * The machines in the wrecks (Phase 19, Nov 22, 2026; no more shooting since Dec 24,
+ * 2026, Colin). The rules only, no drawing, so they can be checked in Node and tuned
+ * in one place.
  *
  *  - On foot, inside infested wreck sections only (the first is the Corvina's
  *    engine room). Never while swimming; never the sea's wildlife.
- *  - Kestrel's health is his suit integrity (the ring on the dive watch).
- *    Hits crack it; out of a fight it seals itself again.
- *  - Losing is gentle: a blackout, then awake at the last safe lamp he
- *    passed (or the section's door), keeping everything.
- *  - The hull keeper stays beaten once beaten (saved); the small machines
- *    rebuild themselves every time Kestrel comes back in.
+ *  - Nothing is broken. Kestrel throws a weighted net over a machine at the moment
+ *    it can't get out of the way, and it can come home and work (helpers.ts).
+ *  - A mistake costs no suit and never a blackout: he is knocked over and gets up.
+ *  - The hull keeper stays quiet once it is stopped (saved); the small machines
+ *    that don't live at the base are up and about again on the next visit.
  *
- * Every number is here so Colin's notes after playing are one edit away.
  * `combatOn()` is the switch: `?combat=off` in the address closes the engine
  * room door again without touching anything else.
  */
@@ -25,32 +24,34 @@ export function combatOn(search: string = typeof location !== 'undefined' ? loca
   return new URLSearchParams(search).get('combat') !== 'off';
 }
 
-/** The Rivet driver RD-1 on Kestrel's forearm, and the upgraded RD-2 Automatic Rivet Carbine. */
-export const RIVET = {
-  /** Seconds between shots. */
-  cooldown: 0.3,
-  /** A press this long before the driver is ready still fires when it is. */
-  buffer: 0.15,
-  speed: 1250,
-  range: 760,
-  /** Soft aim: the nearest foe in front within this angle (radians) of level is aimed at. */
-  aimCone: 1.0,
-  damage: 1,
+/** The catch net CN-1, thrown by hand (save id 'rivet': it took the Rivet driver's place). */
+export const NET = {
+  /** His arm goes back this long before the net leaves his hand. */
+  windUp: 0.16,
+  /** A press this long before the net is back in his hand still throws it when it is. */
+  buffer: 0.25,
+  speed: 660,
+  gravity: 700,
+  range: 390,
+  /** How wide it is open, and how long it takes to open. */
+  radius: 30,
+  opens: 0.18,
+  /** The nearest machine in front within this angle (radians) of level is aimed at. */
+  aimCone: 1.25,
+  /** Seconds until he can throw again: after a miss (he reels it in), and after a catch (he carries spares). */
+  again: 0.85,
+  after: 0.35,
 };
+/** The wide net CN-2 (save id 'rivet2'): the hull keeper's winch on his wrist. */
+export const NET_WIDE = { range: 500, radius: 46, again: 0.5 };
 export const HITSTOP = {
   perfect: 0.055,
-  down: 0.045,
-};
-export const RIVET_MK2 = {
-  cooldown: 0.145,
-  speed: 1520,
-  range: 860,
-  damage: 1.5,
+  caught: 0.045,
 };
 
 /** Bracing behind the guard plate (hold Down). */
 export const BRACE = {
-  /** A brace raised this recently when a hit lands is a perfect brace: no harm, and the attacker is knocked back. */
+  /** A brace raised this recently when a hit lands is a perfect brace: the attacker is knocked back. */
   perfect: 0.22,
   /** Kestrel's height braced (crouched) and standing, for what passes over him. */
   lowHeight: 52,
@@ -59,32 +60,21 @@ export const BRACE = {
   stun: 1.3,
 };
 
-/** After a hit Kestrel can't be hit again for a moment (he flickers). */
-export const HURT_GRACE = 0.9;
-
-/** How much suit integrity each attack takes (1 is a whole suit). */
-export const DAMAGE: Record<string, number> = {
-  lunge: 0.2,
-  bolt: 0.22,
-  slam: 0.28,
-  charge: 0.3,
-  touch: 0.1,
-};
+/** Knocked over: how long he sits there, and how long after that nothing can knock him over again. */
+export const TUMBLE = 0.75;
+export const HURT_GRACE = TUMBLE + 1;
 
 /**
- * A boss fight (the Hull Keeper and the Array Warden): three rounds of `roundHp`.
- * One opening can never take more than the round it is in: at the mark the core
- * slams shut, the boss roars (shoving Kestrel back, no harm) and the next round
- * starts. A round that goes `hintAfter` seconds without damage gets one hint.
+ * A big machine (the Hull Keeper and the Array Warden) takes three nets, one a round.
+ * It shrugs off the first two with a roar (shoving Kestrel back, no harm), and each
+ * time it has a new rule. A round that goes `hintAfter` seconds gets one hint.
  */
-export const BOSS = { hp: 9, roundHp: 3, rounds: 3, hintAfter: 25, roar: 1.2, shove: 520, shoveReach: 320, openCone: 1.2 };
-
-export const FOE_HP: Record<FoeKind, number> = { tick: 2, drone: 2, keeper: BOSS.hp, spider: 3 };
+export const BOSS = { rounds: 3, hintAfter: 25, roar: 1.2, shove: 520, shoveReach: 320 };
 
 /** Timings of each foe's moves (seconds) and speeds (units/s). */
-export const TICK = { sight: 360, speed: 150, tell: 0.55, lunge: 0.42, lungeSpeed: 640, lungeHop: 230, flipped: 1.1, rest: 0.6, height: 26, halfW: 16, climb: 680 };
-export const SPIDER = { sight: 460, speed: 215, tell: 0.42, lunge: 0.36, lungeSpeed: 740, lungeHop: 290, flipped: 0.9, rest: 0.45, height: 32, halfW: 20, climb: 760 };
-export const DRONE = { sight: 640, hover: 150, keepNear: 240, keepFar: 430, speed: 120, track: 0.75, lock: 0.4, boltSpeed: 720, cool: 1.1, rest: 1.4, halfW: 18 };
+export const TICK = { sight: 360, speed: 150, tell: 0.55, lunge: 0.42, lungeSpeed: 640, lungeHop: 230, flipped: 1.7, rest: 0.6, height: 26, halfW: 16, climb: 680 };
+export const SPIDER = { sight: 460, speed: 215, tell: 0.42, lunge: 0.36, lungeSpeed: 740, lungeHop: 290, flipped: 1.2, rest: 0.45, height: 32, halfW: 20, climb: 760 };
+export const DRONE = { sight: 640, hover: 150, keepNear: 240, keepFar: 430, speed: 120, track: 0.75, lock: 0.4, boltSpeed: 720, cool: 2, rest: 1.4, halfW: 18 };
 export const KEEPER = {
   speed: 90,
   /** Once its shield is torn off: faster on its feet, and wind-ups this much shorter (never under `windMin`). */
@@ -107,8 +97,8 @@ export const KEEPER = {
   waveLife: 1.7,
   waveHeight: 30,
   /** Core open after a slam, after a charge into a wall, and after a perfect brace. */
-  stuck: 1.7,
-  wallStuck: 2.2,
+  stuck: 2.2,
+  wallStuck: 3.2,
   stagger: 2.4,
   /** A pause behind its shield after an attack that opened nothing. */
   recover: 0.8,
@@ -131,8 +121,7 @@ export const WARDEN = {
   sweep: 2.4,
   chargeMax: 1.3,
   recover: 0.9,
-  /** Core open after a speaker overloads beside it; only staggered (shut) after a perfect brace. */
-  stunned: 2.6,
+  /** Only staggered after a perfect brace. */
   dazed: 1,
   /** Round 3: how long it stands at a blaring speaker before it smashes it. */
   smashAfter: 1.4,
@@ -147,15 +136,15 @@ export const SPEAKER = {
   /** Long enough for the Warden to cross from its place to the farthest speaker. */
   blare: 7.5,
   recover: 10,
-  /** A rivet into a blaring speaker with the Warden this close overloads it. */
-  overloadRange: 120,
+  /** This close to a blaring speaker the Warden hears nothing else, and can be netted. */
+  near: 120,
   /** The Warden stops this far short of a speaker. */
   reach: 50,
   halfW: 22,
   height: 84,
 };
 
-/** What happens when an attack reaches Kestrel. */
+/** What happens when an attack reaches Kestrel ('hit': he is knocked over). */
 export type HitResult = 'perfect' | 'block' | 'hit';
 
 /**
@@ -171,23 +160,12 @@ export function resolveHit(o: { attack: 'lunge' | 'bolt' | 'slam' | 'charge' | '
   return o.braceAge <= BRACE.perfect ? 'perfect' : 'block';
 }
 
-/** Suit integrity after a hit (blocked hits cost nothing). */
-export function afterHit(suit: number, attack: keyof typeof DAMAGE, result: HitResult): number {
-  if (result !== 'hit') return suit;
-  return Math.max(0, suit - (DAMAGE[attack] ?? 0.2));
-}
-
-/**
- * Out of a fight the suit seals itself: once no foe has been awake and close
- * for CALM seconds it mends at MEND a second (a full suit in about 12 s).
- */
+/** Steam or bilge water in a wreck: the suit seals itself, a few seconds after the last knock (a full suit in about 12 s). */
 export const SUIT_CALM = 4;
 export const SUIT_MEND = 0.08;
 export function mendSuit(suit: number, calm: number, dt: number): number {
   return calm >= SUIT_CALM ? Math.min(1, suit + SUIT_MEND * dt) : suit;
 }
-/** Waking after a blackout in a fight: the suit is patched to this much. */
-export const WAKE_SUIT = 0.6;
 
 /** A foe placed in a section, and the room (by its order) it guards. */
 export interface FoeSpawn {
@@ -212,22 +190,12 @@ export function keeperBeaten(sec: SectionSave | undefined): boolean {
   return !!sec?.taken.includes(KEEPER_BEATEN);
 }
 
-/**
- * Who is waiting in a section this visit: every small machine (they rebuild
- * themselves while Kestrel is away), and the keeper only until it is beaten.
- * After a blackout only the rooms from the safe lamp onward fill again.
- */
-export function foesFor(spawns: FoeSpawn[], sec: SectionSave | undefined, fromRoom = 0): FoeSpawn[] {
-  return spawns.filter((s) => s.room >= fromRoom && !(s.kind === 'keeper' && keeperBeaten(sec)));
+/** Who is up and about in a section this visit: every small machine, and the keeper only until it is stopped. */
+export function foesFor(spawns: FoeSpawn[], sec: SectionSave | undefined): FoeSpawn[] {
+  return spawns.filter((s) => !(s.kind === 'keeper' && keeperBeaten(sec)));
 }
 
-/** Where to wake after a blackout: the furthest safe lamp reached this visit, else the door. */
-export function wakePoint(door: { x: number; y: number }, lamps: { x: number; y: number; room: number }[], reached: number): { x: number; y: number; room: number } {
-  const lit = lamps.filter((l) => l.room <= reached).sort((a, b) => b.room - a.room)[0];
-  return lit ?? { ...door, room: 0 };
-}
-
-/** The engine room door in the Corvina's hold opens with the Rivet driver (and combat switched on). */
+/** The engine room door in the Corvina's hold opens with the catch net (and combat switched on). */
 export function engineDoorOpen(save: Pick<SaveData, 'gear'>, on = true): boolean {
   return on && save.gear.includes('rivet');
 }

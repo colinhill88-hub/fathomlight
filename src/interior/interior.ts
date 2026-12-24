@@ -179,12 +179,14 @@ export interface InteriorOptions {
 /**
  * Phase 19: fights on foot inside an infested wreck section. The interior
  * calls it each frame: `steer` before movement (bracing holds Kestrel
- * still), `step` after it (machines, rivets, hits), `draw` into the lit
+ * still), `step` after it (machines, the net, knocks), `draw` into the lit
  * layer behind and in front of Kestrel, the unlit (emissive) layer and the
  * glow layer, and `lights` for the shader.
  */
 export interface InteriorCombat {
   steer(inp: InteriorInput, walker: Walker, dt: number): InteriorInput;
+  /** A machine has just knocked him over. */
+  readonly tumbling: boolean;
   step(dt: number, walker: Walker, ev: InteriorEvent[]): void;
   draw(back: Graphics, front: Graphics, emissive: Graphics, glow: Graphics, time: number): void;
   lights(): Light[];
@@ -452,14 +454,6 @@ export class Interior {
     return { x: tx * T + T / 2, y: ty * T + T / 2 };
   }
 
-  /** The fight starts again: the crates are back. */
-  restoreCrates(): void {
-    if (!this.broken.size) return;
-    this.broken.clear();
-    for (const art of this.crates.values()) art.visible = true;
-    this.shadows();
-  }
-
   /** What casts shadows: the walls and whatever crates still stand. */
   private shadows(): void {
     // A painted room's frame is drawn over its wall tiles, so those cast no shadows (they'd speckle it).
@@ -496,9 +490,13 @@ export class Interior {
       for (let tx = Math.floor(x0 / T); tx <= Math.floor((x1 - 0.01) / T); tx++) if (this.solidTile(tx, ty)) return true;
     return false;
   }
-  /** Phase 19: is this point inside something solid (for rivets and machines)? */
+  /** Phase 19: is this point inside something solid (for the net and machines)? */
   solidAt(x: number, y: number): boolean {
     return this.solidTile(Math.floor(x / T), Math.floor(y / T));
+  }
+  /** Bilge water here. */
+  wetAt(x: number, y: number): boolean {
+    return this.ch(Math.floor(x / T), Math.floor(y / T)) === '~';
   }
   lineClear(ax: number, ay: number, bx: number, by: number): boolean {
     const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 12);
@@ -1626,14 +1624,15 @@ export class Interior {
     }
     if (this.ch(Math.floor(w.x / T), Math.floor((w.y - 10) / T)) === '~') {
       // The sanctum's pool of light only lifts you back out; the bilge stings.
-      if (!this.sanctum) ev.push({ type: 'hurt', amount: 0.1, why: 'bilge' });
+      // Nor does it when a machine knocked him in: they never hurt him.
+      if (!this.sanctum && !this.opts.combat?.tumbling) ev.push({ type: 'hurt', amount: 0.1, why: 'bilge' });
       w.x = this.lastSafe.x;
       w.y = this.lastSafe.y;
       w.vx = w.vy = 0;
       this.dropGrapple();
     }
 
-    // ---- Phase 19: the machines, the rivets and what they hit ----
+    // ---- Phase 19: the machines and the net ----
     this.opts.combat?.step(dt, w, ev);
 
     // ---- Banners ----

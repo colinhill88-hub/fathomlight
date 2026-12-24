@@ -14,7 +14,7 @@ import { windTime, type Foe, type Speaker } from '../game/foes';
  * shakes and its eye flares; the drone's torch builds gold and its sighting
  * line goes solid and blinks when it locks; the keeper raises its hammer
  * arm (slam) or rears back venting steam (charge), and its core blazes
- * when it is open to rivets.
+ * when the net will hold it.
  */
 
 const RUST = 0x6e3e26;
@@ -49,7 +49,7 @@ export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number, body3
   if (f.kind === 'tick' || f.kind === 'spider') {
     if (f.dead) return;
     const tell = f.state === 'tell' ? Math.min(1, f.t / TICK.tell) : 0;
-    const flipped = f.state === 'flipped';
+    const flipped = f.state === 'flipped' || f.state === 'caught';
     const ex = f.x + (f.kind === 'spider' ? 18 : 15) * s;
     const ey = f.y - (flipped ? 8 : f.kind === 'spider' ? 18 : 14);
     const col = f.kind === 'spider' ? HOT : RED;
@@ -88,7 +88,9 @@ export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number, body3
       e.circle(tx, ty, 2 + charge * 4).fill({ color: HOT, alpha: 0.6 + 0.4 * charge });
       gl.circle(tx, ty, 8 + charge * 20).fill({ color: 0xffa83a, alpha: 0.25 + 0.35 * charge });
     }
-    e.circle(x + 15 * s, y - 2, 3.2).fill({ color: RED, alpha: locked ? 1 : 0.78 });
+    const out = f.state === 'caught' || f.state === 'flipped';
+    e.circle(x + 15 * s, y - 2, 3.2).fill({ color: RED, alpha: locked ? 1 : out ? 0.25 : 0.78 });
+    if (out) return;
     gl.circle(x + 15 * s, y - 2, 9).fill({ color: RED, alpha: locked ? 0.55 : 0.24 });
     return;
   }
@@ -108,6 +110,12 @@ export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number, body3
       e.ellipse(f.x, f.y - 66, 50 + k * 130, 56 + k * 90).stroke({ color: HOT, width: 3, alpha: 0.8 * (1 - k) });
     }
   }
+  // Listening beside a speaker: rings run in to its horns.
+  if (f.rapt)
+    for (let i = 0; i < 3; i++) {
+      const k = 1 - ((time * 1.1 + i / 3) % 1);
+      e.ellipse(f.x, f.y - 128, 18 + k * 46, 10 + k * 26).stroke({ color: HOT, width: 2.2, alpha: 0.75 * (1 - k) });
+    }
   // Overloaded: sparks crawl over it.
   if (f.boss && open) {
     for (let i = 0; i < 5; i++) {

@@ -662,7 +662,7 @@ try {
       assert.deepEqual(notesOf(kind, n, 'puffcap').filter((x) => !x.good && /tank-mate|Lonely|Crowded|drift/.test(x.text)), [], `${n} puffcaps are neither lonely nor crowded`);
   }
 
-  // ---- Phase 19: combat inside the wrecks ----
+  // ---- Phase 19: the machines inside the wrecks ----
   {
     const combat = await server.ssrLoadModule('/src/game/combat.ts');
     const foesMod = await server.ssrLoadModule('/src/game/foes.ts');
@@ -674,7 +674,7 @@ try {
     // The switch: ?combat=off closes the engine room door; on by default.
     assert.equal(combat.combatOn(''), true);
     assert.equal(combat.combatOn('?combat=off'), false, 'combat can be switched off from the address');
-    // The door opens with the Rivet driver only.
+    // The door opens with the catch net only.
     assert.equal(combat.engineDoorOpen({ gear: [] }), false);
     assert.equal(combat.engineDoorOpen({ gear: ['rivet'] }), true);
     assert.equal(combat.engineDoorOpen({ gear: ['rivet'] }, false), false, 'switched off, the door stays shut');
@@ -686,10 +686,8 @@ try {
     assert.equal(hit({ braced: false }), 'hit');
     assert.equal(hit({ fromX: -100 }), 'hit', 'The guard does not cover her back');
     assert.equal(hit({ attack: 'slam', braceAge: 0.05 }), 'hit', 'The keeper\'s shockwave rolls under the guard');
-    assert.equal(combat.afterHit(1, 'bolt', 'block'), 1, 'A blocked hit costs nothing');
-    assert.ok(combat.afterHit(1, 'bolt', 'hit') < 1);
-    assert.equal(combat.afterHit(0.1, 'charge', 'hit'), 0, 'Suit integrity never goes below zero');
-    // The suit seals itself only once the fight has been quiet a while.
+    // The suit (steam and bilge water still sting) seals itself after a few quiet seconds. The machines never harm it.
+    assert.ok(!('afterHit' in combat) && !('DAMAGE' in combat));
     assert.equal(combat.mendSuit(0.5, 1, 1), 0.5);
     assert.ok(combat.mendSuit(0.5, combat.SUIT_CALM, 1) > 0.5);
     assert.equal(combat.mendSuit(0.99, 10, 10), 1);
@@ -712,9 +710,6 @@ try {
     assert.equal(combat.foesFor(lay.spawns, undefined).length, 6);
     assert.equal(combat.foesFor(lay.spawns, { taken: ['k'] }).length, 5, 'A beaten keeper stays beaten');
     assert.ok(combat.foesFor(lay.spawns, { taken: ['k'] }).every((sp) => sp.kind !== 'keeper'));
-    assert.deepEqual(combat.foesFor(lay.spawns, undefined, 2).map((sp) => sp.kind), ['keeper'], 'After a blackout only the rooms from the lamp on refill');
-    assert.deepEqual(combat.wakePoint(lay.door, lay.lamps, 1), lay.lamps[1]);
-    assert.deepEqual(combat.wakePoint(lay.door, [], 0), { ...lay.door, room: 0 }, 'No lamp: wake at the door');
 
     // The Corvina's hold has the engine room door and the bosun's locker, on the floor and apart from the salvage crate.
     const at = (ch) => { const ty = CORVINA_MAP.findIndex((r) => r.includes(ch)); return { tx: CORVINA_MAP[ty].indexOf(ch), ty }; };
@@ -733,10 +728,10 @@ try {
       assert.ok(Math.hypot(sp.x - terrain.CV_BOLLARD.x, sp.y - terrain.CV_BOLLARD.y) < 230, 'It is in scan reach of the bollard, the way in');
       assert.ok(Math.hypot(sp.x - terrain.CV_HATCH.x, sp.y - terrain.CV_HATCH.y) < 230, 'and of the deck hatch');
     }
-    // The weapon comes the usual way: drawings, then the Workshop.
+    // The net comes the usual way: drawings, then the Workshop.
     assert.deepEqual(gearMod.RESEARCH.rivet.finds, ['rivetplans']);
     assert.equal(gearMod.GEAR.rivet.blueprint, 'rivet');
-    assert.equal(gearMod.GEAR.rivet.code, 'RD-1');
+    assert.equal(gearMod.GEAR.rivet.code, 'CN-1');
     assert.ok(gearMod.RESEARCH_ORDER.includes('rivet') && gearMod.GEAR_ORDER.includes('rivet'));
 
     // Saves: an old save has no engine room; a saved one round-trips; junk is dropped.
@@ -751,12 +746,12 @@ try {
     assert.deepEqual(state.loadSave(0, 0).data.corvina.engine, { taken: ['k', '7'] }, 'The engine room state is kept (strings only)');
     delete globalThis.localStorage;
 
-    // Controls: Shoot is X / RT (the stun dart's keys: the dart is swim-only, the driver foot-only), Brace is Down.
-    assert.equal(bindings.isKey('shoot', 'x'), true);
-    assert.deepEqual(bindings.padFor('shoot'), [7]);
+    // Controls: Net is X / RT (the stun dart's keys: the dart is swim-only, the net foot-only), Brace is Down.
+    assert.equal(bindings.isKey('net', 'x'), true);
+    assert.deepEqual(bindings.padFor('net'), [7]);
     const foot = ids(ctx({ mode: 'foot', combat: true }));
-    assert.ok(foot.includes('shoot') && foot.includes('brace'), 'On foot in a fight the helper shows Shoot and Brace');
-    assert.ok(!ids(ctx({ mode: 'foot' })).includes('shoot'), 'No Shoot row outside a fight');
+    assert.ok(foot.includes('net') && foot.includes('brace'), 'On foot among the machines the helper shows Net and Brace');
+    assert.ok(!ids(ctx({ mode: 'foot' })).includes('net'), 'No Net row anywhere else');
     assert.ok(ids(ctx({ mode: 'foot', combat: true, device: 'gamepad' })).includes('brace'), 'The pad shows bracing on the stick');
 
     // ---- A fight stepped in Node: a flat floor 20 tiles long at y = 400 ----
@@ -807,24 +802,8 @@ try {
       for (let t = 0; t < 6 && !over; t += 1 / 60) { f.step(1 / 60, h, []); if (f.foes[0].x < 400) over = true; }
       assert.ok(over, 'A tick climbs over a crate between it and Kestrel');
     }
-    // Rivets: soft aim finds the tick; two hits and it falls apart.
+    // The drone announces every bolt.
     {
-      const f = new foesMod.FoeField(world, [0]);
-      f.reset([{ id: 't', kind: 'tick', x: 700, y: 400, room: 5 }]);
-      const evs = run(f, hero(), 1.6, (t, field) => { if (t < 1.2) field.shoot(); });
-      assert.ok(cues(evs).filter((c) => c === 'shot').length >= 2, 'Holding the trigger fires at the driver\'s pace');
-      assert.ok(f.foes[0].dead, 'Two rivets stop a tick');
-      assert.ok(cues(evs).includes('down'));
-    }
-    // The drone is armoured while it hovers, open while it charges and cools, and every shot is announced.
-    {
-      const d = foesMod.makeFoe({ id: 'd', kind: 'drone', x: 600, y: 400, room: 0 });
-      d.state = 'hover';
-      assert.equal(foesMod.vulnerable(d), false);
-      d.state = 'aim';
-      assert.equal(foesMod.vulnerable(d), true, 'A shot while it charges interrupts it');
-      d.state = 'cool';
-      assert.equal(foesMod.vulnerable(d), true);
       const f = new foesMod.FoeField(world, [0]);
       f.reset([{ id: 'd', kind: 'drone', x: 650, y: 400, room: 0 }]);
       const evs = run(f, hero(), 5);
@@ -838,11 +817,8 @@ try {
       const evs2 = run(g, h, 5, (t, field) => { const fo = field.foes[0]; if (fo.state === 'aim' && fo.t > combat.DRONE.track) { h.braced = true; h.braceAge = 2; } if (fo.state === 'cool' && !field.shots.length) h.braced = false; });
       assert.ok(!evs2.some((e) => e.type === 'hurt' && e.attack === 'bolt' && e.result === 'hit'), 'Ducking after the lock makes the bolt miss');
     }
-    // The keeper: rivets only spark off its shield until an attack leaves its core open.
+    // The keeper winds up, slams, and leaves its core open.
     {
-      const k = foesMod.makeFoe({ id: 'h', kind: 'keeper', x: 600, y: 400, room: 0 });
-      for (const st of ['idle', 'walk', 'windSlam', 'windCharge', 'charge']) { k.state = st; assert.equal(foesMod.vulnerable(k), false, `keeper shielded while ${st}`); }
-      for (const st of ['stuck', 'stagger']) { k.state = st; assert.equal(foesMod.vulnerable(k), true, `keeper open while ${st}`); }
       const f = new foesMod.FoeField(world, [0]);
       f.reset([{ id: 'h', kind: 'keeper', x: 420, y: 400, room: 0 }]);
       const h = hero({ x: 300 });

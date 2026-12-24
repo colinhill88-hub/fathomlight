@@ -2,11 +2,10 @@ import type { FoeKind, FoeSpawn } from './combat';
 import type { SaveData } from './state';
 
 /**
- * Machines you can win over (Colin, Dec 22, 2026). A small machine in the wrecks
- * that Kestrel stops without breaking (a braced lunge leaves a tick on its back,
- * a perfect brace sends a drone's bolt home) can be mended instead of shot. It
- * comes home and works. Each kind has one job, and the base has room for three,
- * so who to bring home is the choice. The rules only, no drawing.
+ * Machines that come home (Colin, Dec 22 and 24, 2026). A small machine in the wrecks
+ * that Kestrel catches in his net can be brought to the base, where it works. Each kind
+ * has one job, and the base has room for six, so who to bring home is the choice. The
+ * rules only, no drawing.
  *
  * The glass scrubber brings back an idea from Colin's Unity version: machines
  * crawling over the Grand Tank's glass, keeping it clean.
@@ -24,17 +23,19 @@ export interface Helper {
 }
 
 /** Machines that can live at the base at once. */
-export const HELPER_ROOM = 3;
-/** Hold Collect this long to mend one. */
+export const HELPER_ROOM = 6;
+/** Hold Collect this long to get one out of the net and on its feet. */
 export const MEND_SECONDS = 1.1;
-/** Seconds a machine stays down, ready to mend: after a braced hit, and after a perfect brace. */
+/** Seconds a machine stays down after a braced hit, and after a perfect brace: longer than when it just missed him. */
 export const DOWN = { braced: 3.2, perfect: 5.5 };
-/** How close Kestrel must be to mend it (level units). */
+/** How close Kestrel must be for that (level units). */
 export const MEND_REACH = 84;
 
 /** Glass at or under this much film is clear, and everything in that tank makes this much more. */
 export const CLEAR_GLASS = 0.2;
 export const CLEAR_BONUS = 0.1;
+/** Each scrubber after the first polishes it brighter still: this much more, up to three of them. */
+export const POLISH_BONUS = 0.05;
 /** How fast a scrubber takes the film off (all of it in this many seconds). */
 export const SCRUB_SECONDS = 150;
 /** Each weld drone at home makes the presses this much faster. */
@@ -43,7 +44,7 @@ export const PRESS_BOOST = 0.3;
 export const CARRY_SECONDS = 15;
 
 export const HELPERS: Record<HelperKind, { name: string; job: string; short: string }> = {
-  tick: { name: 'Rust tick', job: "Crawls over the Grand Tank's glass and keeps it clear. Clear glass lets the light in: everything in the tank makes 10% more.", short: 'Keeps the tank glass clear' },
+  tick: { name: 'Rust tick', job: "Crawls over the Grand Tank's glass and keeps it clear. Clear glass lets the light in: everything in the tank makes 10% more, and 5% more for each other tick, up to three.", short: 'Keeps the tank glass clear' },
   drone: { name: 'Weld drone', job: 'Tends the presses. They run 30% faster.', short: 'Presses run 30% faster' },
   spider: { name: 'Spider tick', job: 'Carries what waits in trays and racks to storage, a piece every 15 seconds. No conveyor needed.', short: 'Carries full trays to storage' },
 };
@@ -59,7 +60,7 @@ export function helperRoom(save: Pick<SaveData, 'helpers'>): boolean {
   return helpersOf(save).length < HELPER_ROOM;
 }
 
-/** Bring one home. Null when three already live there. */
+/** Bring one home. Null when the base is full. */
 export function winOver(save: Pick<SaveData, 'helpers'>, kind: HelperKind, from: string): Helper | null {
   if (!helperRoom(save) || helpersOf(save).some((h) => h.from === from)) return null;
   const data = (save.helpers ??= { list: [], nextId: 1 });
@@ -85,9 +86,9 @@ export function stillWild(save: Pick<SaveData, 'helpers'>, spawns: FoeSpawn[]): 
   return spawns.filter((s) => !home.has(s.id));
 }
 
-/** How much more a tank makes for its clear glass (0 or CLEAR_BONUS). */
-export function glassBonus(soil: number | undefined): number {
-  return (soil ?? 0.12) <= CLEAR_GLASS ? CLEAR_BONUS : 0;
+/** How much more a tank makes for its clear glass, with this many scrubbers at work. */
+export function glassBonus(soil: number | undefined, scrubbers = 0): number {
+  return (soil ?? 0.12) <= CLEAR_GLASS ? CLEAR_BONUS + POLISH_BONUS * Math.min(3, Math.max(0, scrubbers - 1)) : 0;
 }
 /** The film after dt seconds with this many scrubbers on it. */
 export function scrubbed(soil: number, scrubbers: number, dt: number): number {

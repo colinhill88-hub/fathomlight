@@ -3,22 +3,22 @@ import type { FoeKind, FoeSpawn } from '../game/combat';
 /**
  * Phase 19: the Corvina's engine room, the first infested wreck section
  * (Colin's choice, Nov 22, 2026: a new, optional sealed part of the
- * Corvina, so nobody is stuck on the main route without the weapon).
+ * Corvina, so nobody is stuck on the main route without the net).
  *
  * The story: the Corvina carried a team of small hull-keeping machines that
  * scrubbed fouling off her plates and patched welds on long surveys. When
  * she sank her automatic "hull keeper" kept running on a trickle of power
  * down here, and over the years its machines rebuilt themselves out of
  * rust and scrap. Now they treat anything that moves as fouling. Her crew
- * welded the door shut and left drawings for a rivet driver in the bosun's
+ * welded the door shut and left drawings for a catch net in the bosun's
  * locker beside it.
  *
  * One tile is 40 units. Letters as in src/interior/corvina.ts, plus:
- *   K  a safe lamp (lit as Kestrel passes; after a blackout he wakes at the last one)
+ *   K  a safe lamp (lit as Kestrel passes)
  *   t  a rust tick      d  a weld drone (hovers above this spot)      h  the hull keeper
  *   Y  the shutter to the keeper's store (it lifts once the keeper is beaten)
  *   =  a one-way ledge; in the keeper's room a step (two tiles up) and a perch (three) a charge passes under
- *   c  a loose crate (the keeper's charge smashes it; it is back next fight or visit)
+ *   c  a loose crate (the keeper's charge smashes it; it is back next visit)
  *   7  the chief engineer's log       $  the keeper's hoard of salvage
  * The safe lamps also mark the rooms: a machine guards the room it starts in
  * and wakes when Kestrel walks into it.

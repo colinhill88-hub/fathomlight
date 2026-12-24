@@ -31,8 +31,8 @@ export type Action =
   | 'kit'
   // Phase 17b: clamp the mag-boots on and off (walk the seabed).
   | 'boots'
-  // Phase 19: fire the Rivet driver (on foot, in infested wrecks). Bracing is Down, held.
-  | 'shoot'
+  // Throw the catch net (on foot, in infested wrecks). Bracing is Down, held.
+  | 'net'
   // Playable Alien Resonator songs in open water (P / U, D-pad right, touch Sing).
   | 'sing'
   | 'build'
@@ -90,9 +90,9 @@ const DEFAULTS: Record<Action, Binding> = {
   kit: { keys: ['i'], pad: [8] },
   // N (free on the keyboard), the d-pad's up (free on the pad), the Boots button on touch.
   boots: { keys: ['n'], pad: [12] },
-  // Phase 19: the stun dart's own keys (X, RT). The dart only works swimming and the Rivet driver only
-  // on foot, so the two never compete. Plus the Shoot button on touch once the driver is built.
-  shoot: { keys: ['x'], pad: [7] },
+  // Phase 19: the stun dart's own keys (X, RT). The dart only works swimming and the net only
+  // on foot, so the two never compete. Plus the Net button on touch once the net is made.
+  net: { keys: ['x'], pad: [7] },
   sing: { keys: ['p', 'u'], pad: [15] },
   build: { keys: ['b'], pad: [] },
   tend: { keys: ['t'], pad: [] },

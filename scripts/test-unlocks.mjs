@@ -210,7 +210,7 @@ export async function runUnlockChecks(server) {
     assert.match(say(), /^Next: the dark cave \| The dark cave in the east cliff · \d+ m east/);
   }
 
-  // ---- The Hull Keeper gives the carbine itself ----
+  // ---- The Hull Keeper gives the wide net itself ----
   {
     const s = fresh();
     assert.equal(gear.awardKeeperGear(s), true);
@@ -220,7 +220,7 @@ export async function runUnlockChecks(server) {
     carrying.finds = ['keepercore', 'recorder'];
     carrying.jobs['1'] = { id: 'research:rivet2', progress: 0.4 };
     gear.awardKeeperGear(carrying);
-    assert.deepEqual([carrying.finds, carrying.jobs, carrying.gear], [['recorder'], {}, ['rivet2']], 'A core in hand or in the Lab becomes the carbine');
+    assert.deepEqual([carrying.finds, carrying.jobs, carrying.gear], [['recorder'], {}, ['rivet2']], 'A winch in hand or in the Lab becomes the wide net');
     const paid = fresh();
     paid.jobs['1'] = { id: 'build:rivet2', progress: 0.4 };
     assert.equal(gear.awardKeeperGear(paid), false);

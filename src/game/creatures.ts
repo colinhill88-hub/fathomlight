@@ -575,7 +575,7 @@ export function makeRate(
   const radiant = traitsOf(c).radiant ? RADIANT_MAKE : 1;
   const trust = TRUST_MAKE * Math.min(1, c.bond ?? 0);
   // Clear glass lets the light in (polish it by hand, or keep a rust tick).
-  const glass = glassBonus(glassDirt(save, c.tank));
+  const glass = glassBonus(glassDirt(save, c.tank), helperCount(save, 'tick'));
   // Beyond Earth: the Petrel's spare navigation lenses focus the tank lamps.
   return { perMin: base * (1 + trust) * (1 + shoal + clean) * (1 + reef) * (1 + harmony) * (1 + glass) * whorl * radiant * petrelYield(save) * songYield(save), shoal, reef, whorl, clean, radiant, harmony, trust, glass };
 }

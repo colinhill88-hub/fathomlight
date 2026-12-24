@@ -368,7 +368,7 @@ export class FieldKit {
       gear('cowl', 'suit', 'Vent heat scalds far less', 'cowl'),
       gear('flare', 'light', 'Light dark water ahead', 'flare'),
       ...(g('dart') ? [gear('dart', 'gear', 'Stun a predator', 'dart')] : []),
-      gear('rivet', 'rivet', 'Shoot and brace in infested wrecks', 'rivet'),
+      gear('rivet', 'rivet', 'Catch the machines in the wrecks, and brace', 'rivet'),
       gear('resonator', 'fragment', "Sings the Choir's song", 'resonator'),
     ];
     if (s.relayKits > 0) diver.push({ icon: 'tank', name: 'Air relay kits', code: 'AR-1', line: `${s.relayKits} ready to plant`, have: true });
@@ -423,7 +423,7 @@ export class FieldKit {
         return `<li><b>${h.name}</b><small>${HELPERS[h.kind].name} · ${HELPERS[h.kind].short}</small><span class="fk-mach-acts">${ask ? `<button type="button" class="fk-yes" data-act="mach-yes" data-id="${h.id}">Let ${h.name} go</button>` : ''}<button type="button" data-act="mach-ask" data-id="${h.id}">${ask ? 'Keep' : 'Let go'}</button></span></li>`;
       })
       .join('');
-    const how = list.length < HELPER_ROOM ? '<p class="fk-mach-how">Small machines in the wrecks can come home. Brace against a tick\'s lunge, or send a drone\'s bolt back with a perfect brace. While it is down, mend it instead of shooting.</p>' : '';
+    const how = list.length < HELPER_ROOM ? '<p class="fk-mach-how">Small machines in the wrecks can come home. Throw the net over a tick when its lunge has missed you, or a drone while its vents are open. Then hold Collect beside it.</p>' : '';
     return `<h3>Machines at home <span>${list.length}/${HELPER_ROOM}</span></h3><ul class="fk-mach">${rows}</ul>${how}`;
   }
   private goAsk: number | null = null;

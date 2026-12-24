@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { mulberry32 } from '../rng';
-import { BRASS, BeltJar, C, drawEchoVisor, drawGuardPlate, drawRivetDriver, choirColour, drawResonatorBracer, drawResonatorHoop, FULL_KIT, JarLook, KitLook, PSUIT2_TINT, PSUIT_TINT, accentBand, buildDiveBag, kitKey, mulColour, playerHelmet, playerPart, buildShoulderLamp, chromeBands, coiledHose, etching, rimEdge, rivets, scratches, segment, suitMaterialLayer } from './diver';
+import { BRASS, BeltJar, C, drawEchoVisor, drawGuardPlate, choirColour, drawResonatorBracer, drawResonatorHoop, FULL_KIT, JarLook, KitLook, PSUIT2_TINT, PSUIT_TINT, accentBand, buildDiveBag, kitKey, mulColour, playerHelmet, playerPart, buildShoulderLamp, chromeBands, coiledHose, etching, rimEdge, rivets, scratches, segment, suitMaterialLayer } from './diver';
 import { Glance, Spring, approach, batchAll, breathShape, clamp, smoothstep } from './animkit';
 import { KestrelExpression, kestrelFin, kestrelHand, kestrelLimb, kestrelTorso } from './kestrelArt';
 import { Kestrel3D, type Kestrel3DFoot, type Kestrel3DSide } from './kestrel3d';
@@ -579,19 +579,19 @@ export class Walker {
   private dashG = new Graphics();
   private visorG = new Graphics();
   private cowlG = new Graphics();
-  /** Phase 19: the Rivet driver on the near forearm, and its guard plate (folded flat until Kestrel braces). */
-  private rivetG = new Graphics();
+  /** Phase 19: the guard plate on the near forearm (folded flat until Kestrel braces). */
   private guardG = new Graphics();
   /**
    * Phase 19 (set by the fight each frame): 0..1 braced behind the guard
    * (a low crouch, the near forearm raised in front with the plate folded
-   * out); `aim` the angle of the last shot in world space and `aiming` 0..1
-   * while the near arm points along it; `kick` a recoil impulse to apply.
+   * out); `aim` the angle the near arm throws along, in world space, and
+   * `aiming` 0..1 while it follows it.
    */
   guard = 0;
   aim = 0;
   aiming = 0;
-  kick = 0;
+  /** 0..1 knocked over: sat on the floor, leaning back on his hands. */
+  tumble = 0;
   /** Phase 17: counts footfalls while walking (the boots' stomp and silt puff follow it). */
   footfalls = 0;
   /** Phase 17: where the last footfall landed (world x, the walker's own units). */
@@ -903,13 +903,11 @@ export class Walker {
     cw.moveTo(48.5, 13).quadraticCurveTo(69.5, 23.5, 90.5, 13).stroke({ color: C.chromeDark, width: 1, alpha: 0.8 });
     cw.visible = false;
     hel.addChild(cw, v);
-    // Phase 19: the Rivet driver, and the guard plate pivoting from the middle of the housing.
-    drawRivetDriver(this.rivetG);
-    this.rivetG.visible = false;
+    // Phase 19: the guard plate.
     drawGuardPlate(this.guardG);
     this.guardG.position.set(8, -4);
     this.guardG.visible = false;
-    this.nearArm.fore.addChild(this.rivetG, this.guardG);
+    this.nearArm.fore.addChild(this.guardG);
   }
 
   /**
@@ -930,7 +928,7 @@ export class Walker {
       case 'dart': return [this.dartG];
       case 'jar': return [this.beltJar.view, this.satchelG];
       case 'resonator': return [this.hoopG, this.bracer];
-      case 'rivet': return [this.rivetG, this.guardG];
+      case 'rivet': return [this.guardG];
     }
   }
 
@@ -961,8 +959,7 @@ export class Walker {
     }
     this.flareG.visible = !!k.flare;
     this.dartG.visible = !!k.dart;
-    this.rivetG.visible = this.guardG.visible = !!k.rivet;
-    this.rivetG.scale.set(k.rivet2 ? 1.26 : 1);
+    this.guardG.visible = !!k.rivet;
     this.satchelG.visible = !!k.satchel;
     this.dashG.visible = !!k.dash && k.thruster >= 1;
     this.visorG.visible = !!k.visor;
@@ -1089,13 +1086,6 @@ export class Walker {
       this.guardG.scale.set(0.42 + 0.58 * k, 0.5 + 0.5 * k);
       this.guardG.position.set(8 + 2 * k, -4 + 5 * k);
     }
-    if (this.kick > 0) {
-      this.arms[0].jolt.v -= this.kick * 1.15;
-      this.arms[1].jolt.v -= this.kick * 0.72;
-      this.lean.v -= this.kick * 0.34;
-      this.hipDrop.v += this.kick * 2.1;
-      this.kick = 0;
-    }
     // Moved by the game (a lift, back from the bilge): stand again where we are.
     if (Math.abs(this.x - this.lastX) > 80 || Math.abs(this.y - this.lastY) > 80) {
       this.lastX = this.x;
@@ -1178,7 +1168,14 @@ export class Walker {
         leanT += this.guard * 0.18;
         lookT -= this.guard * 0.06;
       }
-      // Firing stance: drop hips slightly and lean into a planted brace while raising & firing the rivet driver.
+      if (this.tumble > 0.01) {
+        const d = smoothstep(this.tumble);
+        hipY += d * 31;
+        hipXT -= d * 13;
+        leanT -= d * 0.42;
+        lookT += d * 0.2;
+      }
+      // Throwing the net: he leans into it.
       if (this.aiming > 0.01) {
         const ab = smoothstep(this.aiming);
         hipY += ab * 7;
@@ -1325,6 +1322,8 @@ export class Walker {
         time: this.time,
         kit: this.kit,
       });
+      this.handOut.x = this.x + this.model3d.nearHand.x * this.view.scale.x;
+      this.handOut.y = this.y + this.model3d.nearHand.y;
     } else if (this.model3d) {
       this.model3d.sprite.visible = false;
       this.rig.visible = true;
@@ -1983,13 +1982,12 @@ export class Walker {
           iky = shy + (dy / d) * 29;
         }
       }
-      // Phase 19: shooting. Smoothly raise the near arm along the shot line and bring the far hand up to brace
-      // underneath the forearm — never snapping in 1 frame from the resting pose!
-      if (this.aiming > 0.01 && mode !== 'hang' && mode !== 'climb') {
+      // Throwing the net: the near arm follows `aim`, back over his shoulder and out in front, from wherever it was.
+      if (i === 0 && this.aiming > 0.01 && mode !== 'hang' && mode !== 'climb') {
         const lx = Math.cos(this.aim) * this.face;
         const ly = Math.sin(this.aim);
-        const ax = i === 0 ? shx + lx * 29 : shx + lx * 20 - ly * 3;
-        const ay = i === 0 ? shy + ly * 29 : shy + ly * 20 + lx * 3 + 3;
+        const ax = shx + lx * 29;
+        const ay = shy + ly * 29;
         const ab = smoothstep(this.aiming);
         if (Number.isNaN(ikx)) {
           const restU = Math.PI / 2 + L - sw;

@@ -57,7 +57,7 @@ export interface HelperContext {
   boots?: 'offer' | 'own' | null;
   /** On foot: a ladder within reach. */
   ladder: boolean;
-  /** Phase 19: on foot in an infested wreck with the Rivet driver: Shoot and Brace. */
+  /** Phase 19: on foot in an infested wreck with the catch net: Net and Brace. */
   combat?: boolean;
   /** Playable Alien Resonator owned (open water). */
   sing?: boolean;
@@ -98,7 +98,7 @@ function dashIcon(id: string): string {
     case 'haul': return s('<rect x="6" y="8" width="12" height="7" rx="3.5"/><path d="M12 5v3M4 11h2M18 11h2M9 18l3-3 3 3"/>');
     case 'boots': case 'unclamp': return s('<path d="M7 5v7l-2 4v3h14v-3l-3-2H12V5z"/>');
     case 'kit': return s('<rect x="4" y="7" width="16" height="13" rx="2.5"/><path d="M9 7V5a3 3 0 0 1 6 0v2M4 12h16"/>');
-    case 'shoot': return s('<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>');
+    case 'net': return s('<path d="M4 7c0 8 3 13 8 13s8-5 8-13"/><ellipse cx="12" cy="7" rx="8" ry="3"/><path d="M9 9.7c0 4 1 8 3 10.300M15 9.700c0 4-1 8-3 10.300M5.200 13.500h13.600"/>');
     case 'sing': return s('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/>');
     case 'brace': return s('<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3z"/>');
     case 'ladder': case 'climb': return s('<path d="M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8"/>');
@@ -170,7 +170,7 @@ export function helperRows(c: HelperContext): HelperRow[] {
       add({ id: 'sprint', keys: ['sprint'], label: 'Sprint', hold: true });
       if (c.ladder) add({ id: 'ladder', keys: ['moveY'], label: 'Climb', context: true });
       if (c.combat) {
-        add({ id: 'shoot', keys: ['shoot'], label: 'Shoot' });
+        add({ id: 'net', keys: ['net'], label: 'Throw net' });
         // The pad braces with the stick held down (no button), so it shows the stick.
         add({ id: 'brace', keys: [pad ? 'moveY' : 'down'], label: pad ? 'Down: brace · duck' : 'Brace · duck', hold: true });
       }

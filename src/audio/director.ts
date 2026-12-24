@@ -1487,8 +1487,8 @@ export class SoundDirector {
    * it lands: each tell starts with the attack's wind-up and is placed toward
    * the machine (`dx`, units from Kestrel). Tells and hits go on the ui bus
    * (danger comes first: never muffled) and dip the soundtrack, as the
-   * lurker's warning does (Phase 16). Kestrel's own rivets stay on sfx, so
-   * the room's echo carries them.
+   * lurker's warning does (Phase 16). Kestrel's own net stays on sfx, so
+   * the room's echo carries it.
    */
   foe(cue: string, dx = 0): void {
     if (!audio.running) return;
@@ -1514,7 +1514,7 @@ export class SoundDirector {
       case 'tickLand':
         for (let i = 0; i < 3; i++) audio.metal({ t: t + i * 0.04, freq: (380 + Math.random() * 260) * up, gain: 0.025 * far, decay: 0.12, pan });
         break;
-      case 'spared':
+      case 'tipped':
         audio.tone({ t, freq: 420, to: 120, dur: 0.5, gain: 0.04 * far, type: 'triangle', bus: 'ui', pan, send: 0.3 });
         audio.hiss({ t: t + 0.1, dur: 0.6, attack: 0.05, gain: 0.03 * far, freq: 1400, to: 600, q: 0.8, bus: 'ui', pan, send: 0.3 });
         break;
@@ -1569,7 +1569,7 @@ export class SoundDirector {
         audio.metal({ t, freq: 120, gain: 0.14, decay: 1.6, bus: 'ui', pan, send: 0.5 });
         break;
       case 'keeperOpen':
-        // The opening: steam bleeds off and the core spins up bright (the cue to shoot).
+        // The opening: steam bleeds off and the core spins up bright (the cue to throw).
         audio.hiss({ t, dur: 0.6, gain: 0.06, freq: 3000, to: 1200, q: 0.8, pan, send: 0.3 });
         audio.tone({ t: t + 0.05, freq: 330, to: 660, dur: 0.3, attack: 0.08, gain: 0.04, type: 'triangle', pan, send: 0.3 });
         break;
@@ -1601,11 +1601,6 @@ export class SoundDirector {
         audio.tone({ t, freq: 392, dur: 0.3, attack: 0.02, gain: 0.07 * far, type: 'square', lp: 1600, bus: 'ui', pan, send: 0.3 });
         audio.tone({ t: t + 0.32, freq: 294, dur: 0.3, attack: 0.02, gain: 0.07 * far, type: 'square', lp: 1600, bus: 'ui', pan, send: 0.3 });
         break;
-      case 'speakerBang':
-        audio.thump({ t, freq: 60, gain: 0.32, dur: 0.5, bus: 'ui', pan, send: 0.5 });
-        audio.hiss({ t, dur: 0.5, gain: 0.16, freq: 4200, to: 600, q: 0.7, bus: 'ui', pan, send: 0.4 });
-        audio.tone({ t, freq: 1500, to: 90, dur: 0.5, gain: 0.08, type: 'sawtooth', lp: 3000, bus: 'ui', pan, send: 0.3 });
-        break;
       case 'speakerOff':
       case 'speakerSmash':
         audio.thump({ t, freq: 80, gain: (cue === 'speakerSmash' ? 0.24 : 0.1) * far, dur: 0.25, bus: 'ui', pan, send: 0.3 });
@@ -1617,30 +1612,25 @@ export class SoundDirector {
         for (let i = 0; i < 10; i++) audio.metal({ t: t + 0.55 + i * 0.07 + Math.random() * 0.05, freq: 150 + Math.random() * 600, gain: 0.05, decay: 0.4, bus: 'ui', pan, send: 0.4 });
         audio.hiss({ t: t + 0.5, dur: 2.4, attack: 0.05, gain: 0.07, freq: 1600, to: 500, q: 0.6, pan, send: 0.5 });
         break;
-      // ---- Kestrel's rivets and what they hit ----
-      case 'shot':
-        audio.thump({ t, freq: 145 * up, gain: 0.12, dur: 0.08, send: 0.22 });
-        if (!this.sam('rivet', { t, gain: 0.16, rate: 1.05 * up, send: 0.25 })) {
-          audio.hiss({ t, dur: 0.07, gain: 0.09, freq: 3600 * up, to: 1800, q: 1.3, send: 0.25 });
-        }
-        audio.metal({ t: t + 0.005, freq: 1250 * up, gain: 0.025, decay: 0.12, send: 0.2 });
+      // ---- The net: a swish of rope, brass weights, and what it lands on ----
+      case 'throw':
+        audio.hiss({ t, dur: 0.3, attack: 0.05, gain: 0.09, freq: 700 * up, to: 2300 * up, q: 0.9, send: 0.25 });
+        audio.metal({ t: t + 0.05, freq: 1900 * up, gain: 0.012, decay: 0.1, send: 0.2 });
         break;
-      case 'rivetWall':
-        audio.metal({ t, freq: (900 + Math.random() * 500) * up, gain: 0.035 * far, decay: 0.18, pan, send: 0.3 });
+      case 'netMiss':
+        audio.thump({ t, freq: 130 * up, gain: 0.05 * far, dur: 0.1, pan, send: 0.2 });
+        for (let i = 0; i < 3; i++) audio.metal({ t: t + i * 0.05, freq: (1500 + Math.random() * 500) * up, gain: 0.014 * far, decay: 0.12, pan, send: 0.2 });
         break;
-      case 'ping':
-        audio.metal({ t, freq: (1700 + Math.random() * 400) * up, gain: 0.05 * far, decay: 0.25, pan, send: 0.3 });
-        audio.metal({ t: t + 0.01, freq: 2600 * up, gain: 0.02 * far, decay: 0.15, pan });
+      case 'slip':
+        audio.hiss({ t, dur: 0.22, gain: 0.06 * far, freq: 2600 * up, to: 900, q: 1.3, pan, send: 0.2 });
+        audio.metal({ t, freq: (900 + Math.random() * 200) * up, gain: 0.03 * far, decay: 0.2, pan, send: 0.3 });
         break;
-      case 'hit':
-        audio.thump({ t, freq: 120 * up, gain: 0.12 * far, dur: 0.12, pan, send: 0.2 });
-        audio.metal({ t, freq: 420 * up, gain: 0.07 * far, decay: 0.3, pan, send: 0.3 });
-        audio.hiss({ t, dur: 0.12, gain: 0.06 * far, freq: 2400, q: 1.5, pan });
-        break;
-      case 'down':
-        audio.thump({ t, freq: 90, gain: 0.12 * far, dur: 0.2, pan, send: 0.3 });
-        for (let i = 0; i < 6; i++) audio.metal({ t: t + i * 0.045 + Math.random() * 0.03, freq: 250 + Math.random() * 700, gain: 0.04 * far, decay: 0.25, pan, send: 0.3 });
-        audio.hiss({ t, dur: 0.5, gain: 0.05 * far, freq: 2800, to: 900, q: 1, pan, send: 0.3 });
+      case 'caught':
+        // A soft landing, the weights settling, and two warm notes: got it.
+        audio.thump({ t, freq: 105 * up, gain: 0.13 * far, dur: 0.18, pan, send: 0.25 });
+        audio.hiss({ t, dur: 0.35, gain: 0.07 * far, freq: 1500, to: 500, q: 0.9, pan, send: 0.2 });
+        for (let i = 0; i < 5; i++) audio.metal({ t: t + 0.03 + i * 0.05, freq: (1100 + Math.random() * 600) * up, gain: 0.018 * far, decay: 0.14, pan, send: 0.2 });
+        [523, 784].forEach((f, i) => audio.tone({ t: t + 0.12 + i * 0.1, freq: f, dur: 0.14, attack: 0.01, gain: 0.05, type: 'triangle', bus: 'ui', pan, send: 0.3 }));
         break;
       case 'block':
         audio.metal({ t, freq: 520 * up, gain: 0.1, decay: 0.45, bus: 'ui', send: 0.3 });
@@ -1654,16 +1644,16 @@ export class SoundDirector {
         break;
     }
   }
-  /** Phase 19: Kestrel takes a hit in a fight: a crunch on the suit and a short hiss (softer than a bite). */
-  suitHit(): void {
+  /** Knocked over: he sits down hard, and his tanks clank. No harm done. */
+  tumble(): void {
     if (!audio.running) return;
     const t = audio.now;
-    audio.thump({ t, freq: 100, gain: 0.24, dur: 0.2, bus: 'ui', send: 0.2 });
-    audio.metal({ t: t + 0.02, freq: 300, gain: 0.07, decay: 0.35, bus: 'ui' });
-    audio.hiss({ t: t + 0.05, dur: 0.5, attack: 0.02, gain: 0.06, freq: 3000, to: 1700, q: 1, bus: 'ui', send: 0.1 });
-    audio.duckForSting(0.8);
+    audio.thump({ t, freq: 120, gain: 0.16, dur: 0.14, bus: 'ui', send: 0.2 });
+    audio.thump({ t: t + 0.2, freq: 92, gain: 0.2, dur: 0.18, bus: 'ui', send: 0.2 });
+    audio.metal({ t: t + 0.22, freq: 420, gain: 0.05, decay: 0.3, bus: 'ui' });
+    audio.tone({ t: t + 0.02, freq: 420, to: 190, dur: 0.24, attack: 0.01, gain: 0.05, type: 'triangle', bus: 'ui', send: 0.2 });
   }
-  /** Phase 19: a safe lamp lights as Kestrel passes: a warm click and a soft rising hum. */
+  /** Phase 19: a lamp lights as Kestrel passes: a warm click and a soft rising hum. */
   safeLamp(): void {
     if (!audio.running) return;
     const t = audio.now;
