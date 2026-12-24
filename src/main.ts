@@ -1042,6 +1042,13 @@ async function boot(): Promise<void> {
       persist();
       return null;
     },
+    goHome: (c) => {
+      save.creatures = save.creatures.filter((x) => x.id !== c.id);
+      hud.toast(setFree(c), 'big');
+      tankLife.sync(save, layout);
+      baseHooks?.syncTanks();
+      persist();
+    },
     fromJar: (id) => {
       depositJar(id);
       hud.setJar(jarText());

@@ -7,6 +7,7 @@ import { PETREL_STAGES } from '../game/petrel';
 import { trustHint } from '../game/trustgear';
 import { SPECIES_GLOW } from '../game/choirSong';
 import { divesWith } from '../game/companions';
+import { farewell, preview } from '../game/sea';
 import { COURT_FED, courtship, matesFor, stopCourting } from '../game/mates';
 import { snapImg } from '../ui/creatureSnap';
 import { HUM_STEP, HUM_STEPS, humBar, hummers, humPhrase, type HumNote } from '../game/hum';
@@ -105,6 +106,8 @@ export interface SanctuaryHooks {
   jarLabel(): string | null;
   /** Carry this creature in the jar. Null when done, or why not. */
   toJar(c: CreatureData): string | null;
+  /** Let this creature go home, for good. */
+  goHome(c: CreatureData): void;
   /** Put the jar's creature into this tank. */
   fromJar(tankId: number): void;
   /** The catch's one like or dislike, and whether this tank suits it. */
@@ -244,6 +247,8 @@ export class SanctuaryView {
   private camTargetY = 360;
 
   private inspClock = 0;
+  /** The creature whose card asks "Let it go home?". */
+  private homeAsk: number | null = null;
   private screenW = 0;
   private screenH = 0;
   private time = 0;
@@ -1738,6 +1743,7 @@ export class SanctuaryView {
 
   private showInspector(c: CreatureData, firstTreat = false): void {
     this.selectedFishId = c.id;
+    if (this.homeAsk !== c.id) this.homeAsk = null;
     this.markFloraGift();
     const sp = SPECIES[c.species];
     const gift = this.save && c.stage !== 'egg' && pendingPlant(this.save) === sp.plant ? PLANTS[sp.plant].name : null;
@@ -1781,6 +1787,20 @@ export class SanctuaryView {
     // Dock the inspector on the opposite side of the inspected creature so it stays unobstructed.
     const swScreenX = sw ? this.tankToScreen(sw.x, sw.y).x : this.screenW * 0.5;
     this.inspectorEl.classList.toggle('insp-right', !!welcome || swScreenX < this.screenW * 0.48);
+    if (this.save && this.homeAsk === c.id) {
+      const last = ![...this.save.creatures, ...(this.save.reserve ?? [])].some((o) => o.id !== c.id && o.species === c.species);
+      const [where, ...more] = farewell(this.save, c, creatureName(c), (c.bond ?? 0) >= KNOWS_KESTREL, last);
+      this.inspectorEl.innerHTML = `
+        <div class="sanct-insp-head"><strong>Let ${creatureName(c)} go home?</strong><button type="button" class="sanct-insp-x" data-act="insp-close">✕</button></div>
+        <p class="sanct-farewell">${where}</p>
+        ${more.map((t) => `<p class="sanct-farewell small">${t}</p>`).join('')}
+        <div class="sanct-insp-btns">
+          <button type="button" class="sanct-chip on" data-act="home-yes"><span>Go home, ${creatureName(c)}</span></button>
+          <button type="button" class="sanct-chip" data-act="home-no"><span>Stay a while</span></button>
+        </div>`;
+      return;
+    }
+    const home = this.save && !welcome ? preview(this.save, c) : null;
     const previousNeeds = this.inspectorEl.querySelector('.sanct-insp-habitat');
     const scrollTop = previousNeeds?.getAttribute('data-resident') === String(c.id) ? previousNeeds.scrollTop : 0;
     this.inspectorEl.innerHTML = `
@@ -1806,6 +1826,7 @@ export class SanctuaryView {
         ${divesWith(c) ? `<button type="button" class="sanct-chip" data-act="dive">${icon('jar')}<span>Dive together <small>swims beside Kestrel</small></span></button>` : ''}
         ${c.stage === 'grown' && !welcome ? `<button type="button" class="sanct-chip" data-act="mates">${icon('breed')}<span>${love ? 'Change mate' : 'Find a mate'} <small>see their young</small></span></button>` : ''}
         <button type="button" class="sanct-chip" data-act="rest"><span>Rest<i> in the reserve</i> <small>no care needed</small></span></button>
+        ${home ? `<button type="button" class="sanct-chip sanct-home" data-act="home"><span>Go home <small>to ${home.stretch.name}</small></span></button>` : ''}
       </div>` : ''}
     `;
     if (scrollTop) this.inspectorEl.querySelector('.sanct-insp-habitat')?.scrollTo(0, scrollTop);
@@ -1883,6 +1904,25 @@ export class SanctuaryView {
         if (this.tool === 'jar') this.renderJarTray();
         return;
       }
+      if ((act === 'home' || act === 'home-no' || act === 'home-yes') && this.selectedFishId !== null) {
+        const c = this.save.creatures.find((x) => x.id === this.selectedFishId);
+        if (act === 'home-yes' && c && this.homeAsk === c.id) {
+          const sw = this.swimmers.find((q) => q.data.id === c.id);
+          if (sw) this.spawnPops(sw.x, sw.y, 14, 0xbfe8d0);
+          this.hooks.goHome(c);
+          this.hooks.onSound('bubble');
+          this.homeAsk = null;
+          this.selectedFishId = null;
+          this.inspectorEl.hidden = true;
+          this.syncTankContents(true);
+          this.refreshHud();
+          return;
+        }
+        this.homeAsk = act === 'home' && c ? c.id : null;
+        this.hooks.onSound('ui');
+        if (c) this.showInspector(c);
+        return;
+      }
       if (act === 'dive' && this.selectedFishId !== null) {
         const c = this.save.creatures.find((x) => x.id === this.selectedFishId);
         const why = c ? this.hooks.toJar(c) : 'It has moved already.';
@@ -1922,6 +1962,7 @@ export class SanctuaryView {
         return;
       }
       if (act === 'insp-close') {
+        this.homeAsk = null;
         this.selectedFishId = null;
         this.inspectorEl.hidden = true;
         return;

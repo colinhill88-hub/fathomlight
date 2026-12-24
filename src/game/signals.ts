@@ -1,3 +1,4 @@
+import { known } from './sea';
 import { BaseLayout, isDone } from './base';
 import type { SaveData } from './state';
 
@@ -38,10 +39,11 @@ export const PATTERN_NOTE = 'Each kind of creature you raise shows at least one.
 /** Seconds of decoding per fragment (with power). */
 export const DECODE_SECONDS = 40;
 
-/** The base's light vocabulary: different glow patterns among grown creatures in tanks. */
+/** The base's light vocabulary: different glow patterns among grown creatures, those that went home too. */
 export function vocabulary(save: SaveData): number {
   const words = new Set<string>();
   for (const c of [...save.creatures, ...(save.reserve ?? [])]) if (c.stage === 'grown') words.add(`${c.species}:${c.traits?.pattern ?? 0}`);
+  for (const k of known(save)) words.add(`${k.s}:${k.p}`);
   return words.size;
 }
 
@@ -49,6 +51,7 @@ export function vocabulary(save: SaveData): number {
 export function bredWords(save: SaveData): number {
   const words = new Set<string>();
   for (const c of [...save.creatures, ...(save.reserve ?? [])]) if (c.stage === 'grown' && (c.traits?.gen ?? 1) >= 2) words.add(`${c.species}:${c.traits?.pattern ?? 0}`);
+  for (const k of known(save)) if (k.bred) words.add(`${k.s}:${k.p}`);
   return words.size;
 }
 

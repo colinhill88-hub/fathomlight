@@ -58,12 +58,23 @@ export interface SeaFriend {
   knows?: boolean;
 }
 
+/** What the base learned from a grown creature that went home (P34a): it goes on counting. */
+export interface Known {
+  s: SpeciesId;
+  /** Its glow pattern. */
+  p: number;
+  /** Raised from a pair at the base. */
+  bred?: true;
+  choir?: true;
+}
+
 export interface SeaData {
   /** Friends gone home, per stretch. */
   n: Partial<Record<StretchId, number>>;
   /** The step Kestrel has seen for himself: the change plays when he swims in. */
   shown: Partial<Record<StretchId, number>>;
   friends: SeaFriend[];
+  known?: Known[];
 }
 
 export const stretchOf = (id: StretchId): Stretch => STRETCHES.find((s) => s.id === id)!;
@@ -106,6 +117,17 @@ export function preview(save: SaveData, c: Pick<Leaving, 'species' | 'stage'>): 
   return { stretch, before: stepFor(stretch, n - 1), after: stepFor(stretch, n), more: next === undefined ? 0 : next - n };
 }
 
+/** Never more than this many alike: no need asks for more of one species. */
+const KNOWN_ALIKE = 3;
+function remember(sea: SeaData, s: SpeciesId, t: Traits): void {
+  const k: Known = { s, p: t.pattern ?? 0, ...((t.gen ?? 1) >= 2 ? { bred: true as const } : {}), ...(t.choir ? { choir: true as const } : {}) };
+  const list = (sea.known ??= []);
+  const alike = list.filter((o) => o.s === k.s && o.p === k.p && !!o.bred === !!k.bred && !!o.choir === !!k.choir);
+  if (alike.length < KNOWN_ALIKE) list.push(k);
+}
+/** Grown creatures that went home, as far as the works and the array care. */
+export const known = (save: SaveData): readonly Known[] => save.sea?.known ?? [];
+
 /** A creature goes home. Call once, when it leaves the base for good. */
 export function goHome(save: SaveData, c: Leaving, name: string, traits: Traits, knows: boolean): Homecoming | null {
   const go = preview(save, c);
@@ -114,6 +136,7 @@ export function goHome(save: SaveData, c: Leaving, name: string, traits: Traits,
   const at = go.stretch.id;
   sea.n[at] = friendsAt(save, at) + 1;
   sea.friends.push({ id: c.id, name, species: c.species, traits: { ...traits }, at, ...(knows ? { knows: true } : {}) });
+  remember(sea, c.species, traits);
   const here = sea.friends.filter((f) => f.at === at);
   // Those that know Kestrel are kept longest, then the newest.
   if (here.length > NAMES_KEPT) {
@@ -195,6 +218,16 @@ export function releaseNote(save: SaveData, c: Pick<Leaving, 'species' | 'stage'
   const go = preview(save, c);
   return go ? `It goes home to ${go.stretch.name} for good. ${homeLine(go)}` : 'It goes home for good. Raise it first and it could help bring the water back.';
 }
+/** On the tank card, before a creature goes home: where, what it changes, whether it will know him, and what stays. */
+export function farewell(save: SaveData, c: Pick<Leaving, 'species' | 'stage' | 'bond'>, name: string, knows: boolean, last: boolean): string[] {
+  const go = preview(save, c);
+  if (!go) return [releaseNote(save, c)];
+  return [
+    `${name} goes home to ${go.stretch.name} for good. ${homeLine(go)}`,
+    knows ? 'It knows Kestrel, and will swim up to him there.' : 'It does not trust Kestrel yet. Win its trust first and it will know him there.',
+    `What it taught the base stays.${last ? ' It is the last of its kind here.' : ''}`,
+  ];
+}
 export const cap = (t: string): string => t.replace(/^./, (m) => m.toUpperCase());
 
 /** Read back from a save: anything odd is dropped. */
@@ -214,5 +247,10 @@ export function fitSea(raw: unknown): SeaData | undefined {
     (f): f is SeaFriend =>
       !!f && typeof f.id === 'number' && typeof f.name === 'string' && kinds.has(f.species) && !!f.traits && typeof f.traits === 'object' && STRETCHES.some((s) => s.id === f.at),
   );
-  return { n: counts(d.n), shown: counts(d.shown), friends };
+  const list = (Array.isArray(d.known) ? d.known : []).filter((k): k is Known => !!k && kinds.has(k.s) && Number.isInteger(k.p) && k.p >= 0);
+  const out: SeaData = { n: counts(d.n), shown: counts(d.shown), friends };
+  if (list.length) out.known = list;
+  // Saves from before P34a: those whose names were kept are known.
+  else for (const f of friends) remember(out, f.species, f.traits);
+  return out;
 }

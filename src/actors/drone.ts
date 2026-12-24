@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { groundY, isSolid, SLED_X } from '../world/terrain';
+import { REPAIR_REACH } from '../game/reach';
 import { BaseLayout, CELL, GRID_BASE, GRID_ROWS, GRID_X1, PIECES, pieceRect, Placed } from '../game/base';
 import type { PointLight } from '../world/scenery';
 import { clearLine, findPath, pathLength } from '../world/navgrid';
@@ -54,8 +55,7 @@ const PAL = {
 /** Where the stranded drone rests on the sandy slope east of the survey sled (towards the beacon knoll). */
 const STRAND_X = SLED_X + 420;
 const STRAND = { x: STRAND_X, y: groundY(STRAND_X) - 22, rot: -0.26 };
-/** How close the diver must be to work on the stranded drone. */
-export const REPAIR_REACH = 150; // about 2 m (P13k; was 80)
+export { REPAIR_REACH };
 export const REPAIR_SECONDS = 4;
 /** The middle of the camera ball in the dome, where the eye sits. */
 const EYE = { x: 0, y: -11.5 };

@@ -397,6 +397,25 @@ body.touch #btn-scan {
 .sanct-insp-btns i {
   font-style: normal;
 }
+.sanct-insp-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 4px;
+}
+@media (min-height: 481px) {
+  /* Five buttons in one row would cover the tank. */
+  #sanctuary-hud .sanct-inspector { max-width: min(700px, 96vw); }
+}
+.sanct-farewell {
+  margin: 4px 0 6px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.sanct-farewell.small {
+  font-size: 12px;
+  color: rgba(234, 226, 204, 0.86);
+}
 .sanct-care-why {
   margin: 4px 0 6px;
   padding: 5px 9px;

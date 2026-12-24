@@ -2,6 +2,7 @@ import { MATERIALS, TRUSTED_BOND } from './state';
 import { BaseLayout, isDone } from './base';
 import { handOver, lacking, spendStock, stockOf, stockValue } from './stock';
 import { PETREL_AIR, type CreatureData, type MaterialId, type SaveData, type SpeciesId } from './state';
+import { known } from './sea';
 import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
 
 /**
@@ -15,8 +16,8 @@ import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
  * A finished, powered Petrel works PW-1 makes the next delivery from base
  * storage (it never takes from the dive bag; Kestrel can hand pieces over). A
  * stage only starts once the base has grown the creatures whose biology it
- * needs (grown, in the tank or the reserve: they lend the works their know-how,
- * they are never used up). Each delivery is fitted to the ship at once, shows
+ * needs (grown, in the tank or the reserve, or gone home since: they lend the
+ * works their know-how, they are never used up). Each delivery is fitted to the ship at once, shows
  * the next model on the platform and pays off with a reward.
  *
  * Every number is one constant below, easy to tune.
@@ -201,18 +202,25 @@ export function hasWorks(layout: BaseLayout): boolean {
 /** Everyone living at the base: in the tank or resting in the reserve (P26b: the tank has limited room). */
 const kept = (save: SaveData) => [...save.creatures, ...(save.reserve ?? [])];
 
+/** The glow pattern of every grown creature of a kind the base has raised: living here, or gone home since (P34a). */
+const patternsOf = (save: SaveData, s: SpeciesId): number[] => [
+  ...kept(save).filter((c) => c.species === s && c.stage === 'grown').map((c) => traitsOf(c).pattern),
+  ...known(save).filter((k) => k.s === s).map((k) => k.p),
+];
+const hasChoir = (save: SaveData): boolean => kept(save).some((c) => traitsOf(c).choir) || known(save).some((k) => k.choir);
+
 /** One unmet key, in words, or null when the stage's creatures are all there. */
 export function missingKey(save: SaveData, stage: PetrelStage): string | null {
   for (const k of stage.keys) {
-    const grown = kept(save).filter((c) => c.species === k.species && c.stage === 'grown');
+    const grown = patternsOf(save, k.species);
     const need = k.count ?? 1;
     if (grown.length < need) return `${need > 1 ? `${need} grown` : 'a grown'} ${SPECIES_NAME[k.species]}${need > 1 ? 's' : ''} at the base`;
     if (k.patterns) {
-      const pats = new Set(grown.map((c) => traitsOf(c).pattern));
+      const pats = new Set(grown);
       if (pats.size < k.patterns) return `${SPECIES_NAME[k.species]}s showing ${k.patterns} different glow patterns (you have ${pats.size})`;
     }
   }
-  if (stage.choir && !kept(save).some((c) => traitsOf(c).choir)) return 'a Choir-touched creature in the base (an egg counts)';
+  if (stage.choir && !hasChoir(save)) return 'a Choir-touched creature in the base (an egg counts)';
   return null;
 }
 
@@ -236,11 +244,11 @@ export function patternHow(species: SpeciesId, short = false): string {
 export function keyHint(save: SaveData, stage: PetrelStage, short = false): string | null {
   const k = bredPatternKey(stage);
   if (k) {
-    const pats = new Set(kept(save).filter((c) => c.species === k.species && c.stage === 'grown').map((c) => traitsOf(c).pattern));
+    const pats = new Set(patternsOf(save, k.species));
     if (pats.size < (k.patterns ?? 0)) return patternHow(k.species, short);
   }
   // (P13b) A stage that wants a Choir-touched creature says where one comes from.
-  if (stage.choir && !kept(save).some((c) => traitsOf(c).choir)) return choirHow(short);
+  if (stage.choir && !hasChoir(save)) return choirHow(short);
   return null;
 }
 
@@ -252,7 +260,7 @@ export function stageForeshadow(save: SaveData): string | null {
   const next = PETREL_STAGES.find((s) => bredPatternKey(s));
   const k = next && bredPatternKey(next);
   if (!next || !k || petrelDone(save) > firstDeliveryOf(next)) return null;
-  const seen = save.creatures.some((c) => c.species === k.species && c.stage === 'grown' && traitsOf(c).pattern >= WILD_PATTERNS);
+  const seen = patternsOf(save, k.species).some((p) => p >= WILD_PATTERNS);
   return seen ? null : `For her lenses, the ship will want a ${SPECIES_NAME[k.species]} pattern the wild never shows. ${patternHow(k.species, true)}`;
 }
 
@@ -287,9 +295,9 @@ export function partHow(k: MaterialId): string {
 /** The first unmet species in a stage's keys, or null (the same tests as missingKey). */
 function unmetSpecies(save: SaveData, stage: PetrelStage): SpeciesId | null {
   for (const k of stage.keys) {
-    const grown = kept(save).filter((c) => c.species === k.species && c.stage === 'grown');
+    const grown = patternsOf(save, k.species);
     if (grown.length < (k.count ?? 1)) return k.species;
-    if (k.patterns && new Set(grown.map((c) => traitsOf(c).pattern)).size < k.patterns) return k.species;
+    if (k.patterns && new Set(grown).size < k.patterns) return k.species;
   }
   return null;
 }

@@ -5,6 +5,8 @@ import { isSolid } from '../world/terrain';
  * collecting (src/world/pickups.ts) and for the first-dive checklist's "hold Collect" (src/game/firstdive.ts).
  */
 export const COLLECT_REACH = 84;
+/** How close the diver must be to work on the stranded drone: about 2 m (P13k; was 80). */
+export const REPAIR_REACH = 150;
 /** The reach before P10f. Inside it nothing changed; the extra beyond it needs open water. */
 const CLOSE_REACH = 72;
 /** Faster than this and the diver cannot work (no collecting while swimming past). */

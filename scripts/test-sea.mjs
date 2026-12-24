@@ -4,7 +4,7 @@ import { createServer } from 'vite';
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
 try {
-  const [S, creatures] = await Promise.all(['sea', 'creatures'].map((f) => server.ssrLoadModule(`/src/game/${f}.ts`)));
+  const [S, creatures, petrel, signals, first, reach] = await Promise.all(['sea', 'creatures', 'petrel', 'signals', 'firstdive', 'reach'].map((f) => server.ssrLoadModule(`/src/game/${f}.ts`)));
   const look = { colour: 1, pattern: 0, gen: 2 };
   let id = 1;
   const go = (save, species, stage = 'grown', knows = false) => S.goHome(save, { id: id++, species, stage }, `N${id}`, look, knows);
@@ -82,6 +82,33 @@ try {
   assert.deepEqual(S.fitSea(JSON.parse(JSON.stringify(all.sea))), all.sea);
   assert.equal(S.fitSea(undefined), undefined);
   assert.deepEqual(S.fitSea({ n: { meadow: -2, forest: 'x', moon: 3, drop: 2.7 }, friends: [null, { id: 1 }] }), { n: { drop: 2 }, shown: {}, friends: [] });
+
+  // P34a: what a creature taught the base stays when it goes home.
+  const base = { creatures: [], reserve: [], nursery: [] };
+  S.goHome(base, { id: 1, species: 'glowfin', stage: 'grown' }, 'A', { colour: 0, pattern: 0, gen: 1 }, false);
+  S.goHome(base, { id: 2, species: 'glowfin', stage: 'grown' }, 'B', { colour: 0, pattern: 1, gen: 2 }, false);
+  S.goHome(base, { id: 3, species: 'glowfin', stage: 'grown' }, 'C', { colour: 0, pattern: 2, gen: 2, choir: true }, false);
+  assert.equal(signals.vocabulary(base), 3);
+  assert.equal(signals.bredWords(base), 2);
+  for (const stage of petrel.PETREL_STAGES)
+    if (stage.choir) assert.doesNotMatch(String(petrel.missingKey(base, stage)), /Choir/);
+  const needs = petrel.PETREL_STAGES.find((q) => q.keys.some((k) => k.species === 'glowfin'));
+  if (needs) assert.doesNotMatch(String(petrel.missingKey(base, needs)), /glowfin/);
+  // An egg or a young one teaches nothing, and alike ones are not piled up.
+  for (let i = 0; i < 30; i++) S.goHome(base, { id: 10 + i, species: 'ray', stage: 'grown' }, 'R', look, false);
+  assert.equal(S.known(base).filter((k) => k.s === 'ray').length, 3);
+  assert.deepEqual(S.fitSea(JSON.parse(JSON.stringify(base.sea))), base.sea);
+  // Saves from before: the friends whose names were kept are known.
+  const { known: _gone, ...before } = base.sea;
+  assert.ok(S.known({ sea: S.fitSea(before) }).some((k) => k.choir));
+
+  // The jar and the drone: "hold" only where holding works, and up or down is said.
+  const J = first.JAR_SPOT;
+  const cue = (x, y) => first.firstDiveCue({ kit: {}, scans: [], tips: [], creatures: [], pieces: [], bag: {}, stored: {} }, x, false, y);
+  assert.match(cue(J.x, J.y - 20).text, /^Hold Collect/);
+  assert.doesNotMatch(cue(J.x, J.y - 600).text, /Hold Collect/i);
+  assert.match(cue(J.x, J.y - 600).text, /below/);
+  assert.ok(reach.REPAIR_REACH > reach.COLLECT_REACH);
 
   console.log('sea ok');
 } finally {

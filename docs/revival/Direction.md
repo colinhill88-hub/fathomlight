@@ -104,6 +104,8 @@ The Petrel is three stages and five deliveries (P32c, Dec 23, 2026, Colin): few,
 
 Raised creatures bring the sea back (P33, Dec 23, 2026, Colin): the home reef is always beautiful, and the water beyond it is faded until its animals come home. Only grown creatures count, so raising them matters. Every step must be plain to see from the water, not only in a menu, and wait until Kestrel is there to watch it. Friends keep their names and those that trusted him swim up to him. Nothing fades again and nothing is timed.
 
+Letting a creature go is never punished (Dec 23, 2026): whatever it taught the base goes on counting (`known` in `game/sea.ts`), so nobody is kept in a tank just to be counted.
+
 The giant under the base (Dec 23, 2026, Colin): the ground starts as a plain stepped hill with only hints of a shape, and ends, as the sea recovers, with plates, a flipper and a closed eye showing. Nothing in the game says what it is before the eye opens, and nothing denies it. Both paintings share one outline, which is the ground Kestrel swims against, so change the ground and the paintings together. Saves were broken for this once; the giant’s journeys must not need it again.
 
 Friends share creatures, not progress (P32a, Dec 23, 2026, Colin). A bottle holds one egg’s looks and nothing about the sender, and needs no server or account. Radiance, an heirloom line and the Choir’s touch are earned at home and do not travel. Links already sent must keep opening, so the format in `game/bottle.ts` only grows at its end.

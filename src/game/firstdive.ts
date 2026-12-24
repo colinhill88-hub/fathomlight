@@ -1,11 +1,13 @@
 import { available, BaseLayout, GRID_BASE, GRID_X0, GRID_X1, isDone, isTankKind, pieceCost, pieceRect, type PieceKind } from './base';
 import { PLANTS } from './creatures';
 import { pendingPlant } from './firstrescue';
-import { inCollectReach } from './reach';
+import { inCollectReach, REPAIR_REACH } from './reach';
+import { groundY } from '../world/terrain';
 import { DRONE_REPAIR_COST, MATERIAL_ORDER, MATERIALS, type MaterialId, type SaveData } from './state';
 
-export const JAR_SPOT = { x: 2770 };
-export const DRONE_SPOT = { x: 4540 };
+/** Where both lie on the seabed (src/world/pickups.ts, src/actors/drone.ts). */
+export const JAR_SPOT = { x: 2770, y: groundY(2770) - 6 };
+export const DRONE_SPOT = { x: 4540, y: groundY(4540) - 22 };
 /** One line of the live construction checklist (P10c). */
 export interface CueItem {
   id: MaterialId;
@@ -140,6 +142,14 @@ export function toward(id: FirstDiveCue['id'], dx: number, title: string, nearby
   return { id, dir: dx > 0 ? 1 : -1, text: `${title} · ${metres} m ${dx > 0 ? 'east' : 'west'}` };
 }
 
+/** A thing on the seabed: which way it lies, up and down too, and "hold Collect" only once that works (P34a). */
+function seek(id: FirstDiveCue['id'], dx: number, dy: number, there: boolean, title: string, nearby: string): FirstDiveCue {
+  if (there) return { id, dir: 0, text: nearby };
+  const at = materialHint(dx, dy);
+  // In reach but for a bump of sand in between: it is still down there.
+  return { id, dir: at.dir, text: `${title} · ${at.text.startsWith('within') ? 'just below you' : at.text}` };
+}
+
 /** No quest counter. Re-evaluate after building out of order, a rescue or a reload. */
 export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, livingBases = true, find?: FindMaterial, layout?: BaseLayout, bagCue = true): FirstDiveCue | null {
   const say = (id: FirstDiveCue['id'], text: string): FirstDiveCue => ({ id, text, dir: 0 });
@@ -170,12 +180,12 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
   // P10e: a protected rescue can still be in the jar while the bag lies on the seabed.
   // P13k: the bag keeps its own marker; its line only leads the goal for a short while after a blackout (the caller says when).
   if (bagCue && save.dropped && (!held || essentialSteps(save).some((s) => !s.done))) return toward('bag', save.dropped.x - x, 'Dropped bag', 'Swim into the blinking amber bag on the seabed.');
-  if (!save.kit.jar) return toward('jar', JAR_SPOT.x - x, 'Old specimen jar by the anchor', 'Hold Collect by the anchor to take the jar.');
+  if (!save.kit.jar) return seek('jar', JAR_SPOT.x - x, JAR_SPOT.y - y, inCollectReach(x, y, JAR_SPOT.x, JAR_SPOT.y), 'Old specimen jar by the anchor', 'Hold Collect to take the jar.');
   if (save.drone !== 'active') {
     const cost = '2 scrap, 1 copper, 1 fibre';
     const have = available(save.bag, save.stored);
     const wants = MATERIAL_ORDER.filter((k) => have[k] < (DRONE_REPAIR_COST[k] ?? 0));
-    return { wants, ...toward('drone', DRONE_SPOT.x - x, 'The small drone near the sled wreck · ' + cost, 'Hold Collect by the small drone (KD-1) to repair it with ' + cost + '.', 500) };
+    return { wants, ...seek('drone', DRONE_SPOT.x - x, DRONE_SPOT.y - y, Math.hypot(DRONE_SPOT.x - x, DRONE_SPOT.y - y) < REPAIR_REACH, 'The small drone near the sled wreck · ' + cost, 'Hold Collect to repair the small drone (KD-1) with ' + cost + '.') };
   }
   if (!held) {
     const known = save.scans.includes('puffcap') ? 'puffcap' : save.scans.includes('ray') ? 'dapple ray' : null;
