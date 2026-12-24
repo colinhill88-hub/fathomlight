@@ -1,6 +1,4 @@
-import { ColdTankView } from './scene/coldTankView';
-import { loadEuropaArt } from './art/europaArt';
-import { Application, BlurFilter, Container, Graphics, Matrix, RenderTexture, Sprite, Texture, UPDATE_PRIORITY, getMaxFragmentPrecision, getTestContext } from 'pixi.js';
+import { Application, BlurFilter, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY, getMaxFragmentPrecision, getTestContext } from 'pixi.js';
 import { useSnapRenderer } from './ui/creatureSnap';
 import * as roomArt from './interior/roomArt';
 import { enableWreckArt, updateWreckArt, type WreckSite } from './interior/wreckRooms';
@@ -23,7 +21,7 @@ import { Water } from './scene/water';
 import { Sea3D } from './scene/sea3d';
 import { Shafts3D } from './scene/shafts3d';
 import { SkyLife } from './scene/skyLife';
-import { isWaterAir, setWaterWorld, ventLensAt, WaterMotion } from './scene/waterMotion';
+import { isWaterAir, ventLensAt, WaterMotion } from './scene/waterMotion';
 import { SurfaceMotion } from './fx/surfaceMotion';
 import { moonpoolOf, POOL_HALF_WIDTH } from './world/moonpool';
 import { WaterWake } from './fx/waterWake';
@@ -42,22 +40,21 @@ import { loadWorldArt } from './art/worldArt';
 import { initSettingsUI } from './ui';
 import { Input } from './input';
 import { Diver, type KitLook } from './actors/diver';
-import { SWIM, type SwimContext, resetWaterState, swimAction, swimDrive, visualCurrentOf } from './actors/swimInputs';
+import { SWIM, type SwimContext, swimAction, swimDrive, visualCurrentOf } from './actors/swimInputs';
 import { MAG } from './game/magboots';
 import { Walker } from './actors/walker';
 import { SiltPuffs } from './fx/siltPuffs';
 import { Glowfin } from './actors/glowfin';
 import { Bubbles } from './fx/bubbles';
 import { Light, Lighting } from './fx/lighting';
-import { bakeEuropaLight, EUROPA_H, europaAreas, europaLook, europaOpenSpans, europaWave } from './fx/europaLight';
 import { Scenery } from './world/scenery';
-import { bagRestingPlace, DroppedBagView, EFFORT, Pickups, type BagEvent } from './world/pickups';
+import { bagRestingPlace, EFFORT, Pickups, type BagEvent } from './world/pickups';
 import { isFangfish3DLoaded, School, setFangfish3DEnabled } from './actors/school';
 import { TrenchGlow } from './actors/trenchGlow';
 import { Stelly } from './actors/stelly';
-import { releaseWildlifeBiome, releaseWildlifeSheets, wildlife3dStats } from './actors/wildlife3dPool';
+import { releaseWildlifeBiome, wildlife3dStats } from './actors/wildlife3dPool';
 import { mulberry32 } from './rng';
-import { OceanCapture, type OceanRect, type OceanRegistration } from './interior/oceanCapture';
+import { OceanCapture, type OceanRect } from './interior/oceanCapture';
 import { HousingSea } from './interior/housingSea';
 import {
   bakeSkyVisibility,
@@ -131,15 +128,13 @@ import {
 import { DeepHunters } from './actors/deep';
 import { FULMAR_MAP, FULMAR_OPTS, fulmarLayout } from './interior/fulmar';
 import { hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
-import { PETREL_DELIVERIES, deliverToWorks, partHow, worksValue, petrelDone, petrelScald, petrelStatus, stageOf, tickPetrel } from './game/petrel';
-import { setSolidOverride } from './world/terrain';
+import { PETREL_DELIVERIES, deliverToWorks, partHow, worksValue, petrelDone, canLaunch, petrelScald, petrelStatus, stageOf, tickPetrel } from './game/petrel';
 import {
   bagHasRoom,
   bagLimits,
   bagLoad,
   bagWeight,
   carriedKg,
-  europaCarryKg,
   clearSave,
   diverLimits,
   DRONE_REPAIR_COST,
@@ -183,128 +178,6 @@ import { DriftBottle } from './world/driftBottle';
 import { arrivalText, bottleArrives, bottleCodes, bottleHash, openBottle } from './game/bottle';
 import { PetrelView } from './world/petrelView';
 import { PetrelPanel } from './ui/petrelPanel';
-import { EuropaScene } from './scene/europaScene';
-import { EuropaPanel } from './ui/europaPanel';
-import { rayGearWhere, whereToBuild, type EuropaView } from './game/europaRooms';
-import { newRayCall, stepRayCall } from './game/rayCall';
-import { Finale } from './ui/finale';
-import { buildEuropaLevel, europaBaseSignature, EuropaBaseHooks } from './interior/europaBaseLevel';
-import { VoyageCutscene, type VoyageKind } from './ui/voyageCutscene';
-import { KinSong } from './ui/kinSong';
-import {
-  arrive,
-  canLaunch,
-  EUROPA_CREATURES,
-  EUROPA_LOG,
-  EUROPA_MAT,
-  EUROPA_MATS,
-  EUROPA_MODULES,
-  EUROPA_SPOTS,
-  europaOf,
-  flyHome,
-  fuelNote,
-  GLYPHS,
-  isPresent,
-  readGlyph,
-  startModule,
-  sendPod,
-  tickSupply,
-  upgradeSupply,
-  SUPPLY_LEVELS,
-  takeSpot,
-  catchYoung,
-  releaseToTank,
-  tickColdTank,
-  autoTendTank,
-  takeTray as takeColdTray,
-  takeTrayOne,
-  feedTank,
-  chillTank,
-  courtRays,
-  queuePart,
-  tickProduction,
-  EUROPA_PART,
-  type EuropaMat,
-  feedCalf,
-  tickRayCalf,
-  claimRequest,
-  grantWishGear,
-  WILD_RAYS,
-  youngPresent,
-  YOUNG_SPOTS,
-  EUROPA_CREATURES as EU_CREATURES,
-  euBagHasRoom,
-  europaBag,
-  unloadEuropa,
-  dropCargo,
-  europaWeld,
-  loadCargo,
-  tickEuropa,
-  tickBase,
-  pieceRect as euPieceRect,
-  placeBase,
-  moveFittingsIndoors,
-  fittingSpot,
-  BASE_KINDS,
-  type BaseKind,
-  type EuropaModuleId,
-  RAY_GEAR,
-  RAY_HOME,
-  RAY_TRUST,
-  rayOf,
-  rayTrusts,
-  hasRayGear,
-  offerFrond,
-  tickRayGear,
-  canCrossPassage,
-  PASSAGE_CURRENT,
-  breakIce,
-  startGear,
-  type RayGearId,
-  kinOf,
-  kinRestored,
-  meetKin,
-  makeCore,
-  ventNeeds,
-  rekindle,
-  KIN_GATES,
-  kinCanAsk,
-  kinAsk,
-  sendSong,
-  choirAnswers,
-  FINALE_TEXT,
-  makeHome,
-  windCoil,
-  HOME_RECIPES,
-  sendHome,
-  goodName,
-  type HomeGood,
-  isWarm,
-  tickWarmTank,
-  feedWarmTank,
-  takeWarmTray,
-  letGoCold,
-  letGoWarm,
-  type TankSpecies,
-  type WarmSpecies,
-  feedCalfOil,
-  BELL_AT,
-  BEACON_AT,
-  HOP_COST,
-  hopPetrel,
-  openCrack,
-  CRYSTALS,
-  CRYSTAL_R,
-  CRYSTAL_GATE,
-  TUNES,
-  NOTE_NAMES,
-  SEALS,
-  sealOpen,
-  singMouth,
-  ringNote,
-  hearMemory,
-} from './game/europa';
-import { ABYSS, BRINE_POOLS, caveAir, ceilY, DEAD_VENTS, EUROPA_W, europaBrokenKey, europaSolid, inCaverns, inPlumeField, plumeAt, plumeEruption, PLUME_PERIOD, PLUMES, FLOE_X0, FLOES, HEARTH, inBlackWater, inWarmDeep, floorY, habAir, habSpawn, ICE_WALL_X, inPassage, LANDER, OPEN, openToSky, setEuropaBroken, SKYLIGHT } from './world/europaTerrain';
 import { PETREL_X } from './world/petrelView';
 import { ExchangePanel } from './ui/exchange';
 import { earnKeepsakes, INSIDE_CORVINA, keepsakeLine } from './game/keepsakes';
@@ -333,8 +206,10 @@ import { Factory, TRAY_CAP, FARM_TRAY, bedsOf, heldIn, hold, machineData, pressR
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
+import { TAIL_GIFT_LINE, tailGrown, tailStage, tailTalk } from './game/tail';
+import { Ending } from './ui/ending';
 import { awardKeeperGear, DIVE_LIGHT, FINDS, GEAR, hasGear, LAMP, learnBlueprints, signalArrayNote, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, RESEARCH, tickStations } from './game/gear';
-import type { BlueprintId, FindId, CreatureData, DroppedBag, GearId, SpeciesId } from './game/state';
+import type { BlueprintId, FindId, CreatureData, GearId, SpeciesId } from './game/state';
 import { audio } from './audio/engine';
 import { SoundDirector, WorkKind, zoneMix } from './audio/director';
 import { Lurkers } from './actors/lurker';
@@ -496,9 +371,8 @@ async function boot(): Promise<void> {
   // Opened passages count from the very first frame, so a diver saved inside one isn't pushed out (after milestone 12).
   hidden.open = !!save.hiddenOpen;
   seam.open = !!save.seamOpen;
-  // Saves that already beat the Corvina's Hull Keeper, or met Linnea's first wish on Europa, get the gear it now gives.
+  // Saves that already beat the Corvina's Hull Keeper get the gear it now gives.
   if (keeperBeaten(save.corvina.engine)) awardKeeperGear(save);
-  grantWishGear(save);
   // Goals (Nov 30, 2026): a save from before goals existed records what it has already earned, quietly.
   if (save.achieved === undefined) checkAchievements(save);
   // The Petrel is built in single deliveries: a save made with parts keeps what was put in.
@@ -509,7 +383,7 @@ async function boot(): Promise<void> {
   const visualMode = (flag: string, approved = 'painted') => (urlq.get(flag) ?? approved) === approved;
   const redesigned = urlq.get('character') !== 'original';
   /**
-   * P05: the swim wake, shared by Earth and Europa. A mount (KS-1, Floe Ray) passes its wider
+   * P05: the swim wake. A mount (KS-1) passes its wider
    * radius and leaves no fin stroke; Kestrel alone trails her stroke wake.
    */
   const trackWake = (dt: number, src: { x: number; y: number; vx: number; vy: number }, mountRadius: number | null, active: boolean, now: number): void => {
@@ -553,7 +427,7 @@ async function boot(): Promise<void> {
   zoneBackdrop.build();
   const shallowsBackdrop = shallowsArt ? new ShallowsBackdrop(shallowsArt) : null;
   // The first two biomes in live 3D (Colin, Dec 4, 2026): replaces the 2D backdrop layers there once loaded.
-  // Earth uses painted scenery by default. Keep bases, actors and Europa independent.
+  // Earth uses painted scenery by default. Keep bases and actors independent.
   const fullScenery = ['on', '1'].includes(urlq.get('scenery3d') ?? '');
   const backdrop3d = fullScenery || !shallowsArt ? Backdrop3D.create() : null;
   let scenery = new Scenery(renderer, preset.detail, shallowsArt?.reef, shallowsSeabed ?? undefined, shallowsKelp ?? undefined, forestOutcrop, worldArt, livingCreatures, livingBases);
@@ -605,7 +479,7 @@ async function boot(): Promise<void> {
   if (wake) wake.onWash = (x, y, dx, dy, strength) => {
     if (diver.clamped || time < nextWash || strength < 0.54 || dy > 0.55) return;
     const floorX = x - dx * 18;
-    const bottom = onEuropa ? floorY(floorX) : groundY(floorX);
+    const bottom = groundY(floorX);
     const gap = bottom - y;
     const reach = 26 + strength * 35;
     if (gap < 0 || gap >= reach || isSolid(floorX, bottom - 5) || !isSolid(floorX, bottom + 3)) return;
@@ -676,8 +550,15 @@ async function boot(): Promise<void> {
       // Her two orders, once per new pair (not on top of the very first hello).
       const orders = hello ? null : linneaOrderLine(save);
       if (orders) lines = [...lines, orders];
-      // P33: the faded water, once there is someone grown to send home; then each stretch that is whole.
-      if (!hello) {
+      // P35b: her tail comes first, then P33: the faded water, once there is someone grown to send home; then each stretch that is whole.
+      const tail = tailTalk(save, !!hello);
+      if (tail) {
+        save.tips.push(...tail.tips);
+        // At the first meeting it follows her name, before any hint.
+        lines = hello ? [lines[0], ...tail.lines, ...lines.slice(1)] : [...tail.lines, ...(tail.gift ? [TAIL_GIFT_LINE] : []), ...lines];
+        // It is his from the start of the talk, so leaving early loses nothing; the banner waits for her words below.
+        if (tail.gift) save.gear.push('flare');
+      } else if (!hello) {
         const whole = STRETCHES.find((s) => shownStep(save, s.id) >= STEPS && !save.tips.includes(`sea-whole-${s.id}`));
         if (eyeOpen(save) && !save.tips.includes('hill-awake')) {
           save.tips.push('hill-awake');
@@ -690,12 +571,13 @@ async function boot(): Promise<void> {
           lines = [`I swam through ${whole.name} today. It's loud again! Everybody's talking at once.`, ...lines];
         } else if (!save.sea && !save.tips.includes('sea-told') && save.creatures.some((c) => c.stage === 'grown')) {
           save.tips.push('sea-told');
-          lines = [...lines, 'The water\'s so grey past the reef. The animals went away, and the colour went after them.', 'You have grown ones at home now. If you let one go... do you think it would come back?'];
+          lines = [...lines, 'The water\'s so grey past the reef. The animals went away, and the colour went after them. Nothing grows right in it. Not even me!', 'You have grown ones at home now. If you let one go... do you think it would come back?'];
         }
       }
       line = linneaSay.start(lines);
       persist();
     }
+    if (line === TAIL_GIFT_LINE) grant(major('gear', 'From Linnea', GEAR.flare.name, GEAR.flare.job, 'life'));
     const words = line.split(/\s+/).length;
     const chirps = Math.max(3, Math.min(8, Math.round(words / 2.2)));
     linnea.talk(0.5 + chirps * 0.21, chirps);
@@ -1074,94 +956,13 @@ async function boot(): Promise<void> {
   // After milestone 8 part 2: dry interiors on foot, drawn over the (hidden) world.
   const interior = new Interior(renderer, paintedFace, paintedSuit?.walker, worldArt, redesigned, compact, livingBases, fidelity);
   hdrRoot.addChild(interior.view);
-  // Beyond Earth (Nov 27, 2026): Europa, shown in place of the Earth ocean while Kestrel is there.
-  const euSurface = new SurfaceMotion(europaWave);
-  const euSurfaceFx = new SurfaceFx(euSurface);
-  const europaScene = new EuropaScene(euSurface);
-  europaScene.overLit.addChild(euSurfaceFx.view);
-  hdrRoot.addChild(europaScene.view);
-  /** P14d: Earth's lighting and light shafts with Europa's own light map; made on the first visit. */
-  let euLit: { canvas: HTMLCanvasElement; mask: Texture; key: string; lighting: Lighting; shafts: Shafts3D | null } | null = null;
-  const euWater = { play: 0 };
-  const euCamera = new Matrix();
-  const euGlandLight: Light = { x: 0, y: 0, radius: 980, intensity: 0, color: [0.84, 1, 0.95], coneCos: 0.78, coneSoft: 0.16, haze: 0.34, shadow: true };
-  /** What moves between the two worlds (Kestrel, KD-1, the wake, bubbles, silt, flares and specks), and its place on Earth. */
-  const onLoan = new Map<Container, { parent: Container; index: number }>();
-  const europaLayers = [europaScene.overLit, europaScene.actors, europaScene.light, europaScene.specks];
-  function lend(view: Container, to: Container, index = to.children.length): void {
-    if (view.parent && !europaLayers.includes(view.parent)) {
-      onLoan.delete(view);
-      onLoan.set(view, { parent: view.parent, index: view.parent.getChildIndex(view) });
-    }
-    to.addChildAt(view, Math.min(index, to.children.length));
-  }
-  /** Europa's own dropped bag. */
-  const euBag = new DroppedBagView();
-  europaScene.actors.addChildAt(euBag.view, 0);
-  europaScene.light.addChild(euBag.lamp, euBag.halo);
-  function attachToEuropa(): void {
-    if (wake) lend(wake.view, europaScene.overLit, 0);
-    for (const v of [drone.view, diver.view, siltPuffs.view, bubbles.view]) lend(v, europaScene.actors);
-    for (const v of [gearFx.emissive, drone.emissive, drone.glow]) lend(v, europaScene.light);
-    lend(snow.view, europaScene.specks);
-    snow.view.visible = true;
-    siltPuffs.view.tint = 0x9db8cc;
-  }
-  /** Everything back to its place on Earth (last out, first in, so the saved places still fit). */
-  function returnToEarth(): void {
-    for (const [view, { parent, index }] of [...onLoan].reverse()) parent.addChildAt(view, Math.min(index, parent.children.length));
-    onLoan.clear();
-    siltPuffs.view.tint = 0xffffff;
-  }
-  const voyage = new VoyageCutscene();
-  const europaHud = document.createElement('div');
-  europaHud.id = 'europa-hud';
-  europaHud.hidden = true;
-  document.body.appendChild(europaHud);
-  let onEuropa = false;
   worldLayers.push(overlayCam);
   /** Which interior you're on foot in, if any. */
-  let inside: 'corvina' | 'base' | 'fulmar' | 'sanctum' | 'engine' | 'europa' | null = null;
-  /** The Europa base on foot (stage 2, Nov 28, 2026). */
-  let euHooks: EuropaBaseHooks | null = null;
-  let euFitSig = '';
-  let euExitPending: 'hab' | 'moonpool' | null = null;
-  /** Biome 5: the plume eruption that last scalded Kestrel (so each one only stings once). */
-  let euScalded = '';
-  /** Phase 7: Europa's ending, the Choir's answer and the credits. */
-  const finale = new Finale();
-  /** The Petrel's hop (biome 5): between the hab and the landing beacon in the plume fields. */
-  function hopTo(dest: 'hab' | 'beacon'): void {
-    const why = hopPetrel(save);
-    if (why) return hud.toast(why, 'warn');
-    europaPanel.close();
-    if (inside === 'europa') exitEuropaBase('hab');
-    const r = rayOf(save);
-    if (r.riding) dismountRay();
-    const to = dest === 'hab' ? habSpawn() : { x: BEACON_AT.x + 90, y: BEACON_AT.y + 140 };
-    diver.x = to.x;
-    diver.y = to.y;
-    diver.vx = diver.vy = 0;
-    // Your ray comes along, if it trusts you (it rides in the Petrel's moon pool).
-    if (rayTrusts(save)) {
-      r.x = to.x - 160;
-      r.y = to.y + 60;
-    }
-    camCX = diver.x;
-    camCY = diver.y;
-    drone.teleport(diver.x, diver.y);
-    sound.clip();
-    hud.toast(dest === 'hab' ? 'The Petrel lifts off the ice, hops back over the shelf and sets down over the bore shaft.' : 'The Petrel lifts off over the shaft, crosses the ice in one long hop, and sets down beside the beacon in the plume fields.', 'big');
-    persist();
-  }
-  /** Biome 4: which singing crystals Kestrel is inside now, and how far along each seal's tune he is. */
-  const euCrystalIn = new Set<number>();
-  const euTune: Partial<Record<'s1' | 's2', number>> = {};
-  /** The four notes, as the kin sing them. */
-  const CRYSTAL_HZ = [261.63, 329.63, 392, 493.88];
+  let inside: 'corvina' | 'base' | 'fulmar' | 'sanctum' | 'engine' | null = null;
   /** Milestone 11: the Choir in the sanctum's heart, and first contact (the ending). */
   const choir = new ChoirForm(livingCreatures);
   const contact = new Contact(choir);
+  const ending = new Ending();
   /** Milestone 11: the Signal array's zone map (opened at its console). */
   const zoneMap = new ZoneMap();
   // Phase 20: creature cards (from the Habitat console, the Hatchery and the collection book).
@@ -1204,12 +1005,15 @@ async function boot(): Promise<void> {
   /** A creature let go for good (the tank, the reserve or the jar). Returns what to tell the player. */
   function setFree(c: CreatureData): string {
     const name = creatureName(c);
+    const tailBefore = tailGrown(save);
     wildlife.release(c.species, c.stage, save);
     noteRestock(c.species, c.traits);
     const home = goHome(save, c, name, traitsOf(c), (c.bond ?? 0) >= KNOWS_KESTREL);
     if (!home) return `Released. ${name} heads home to ${SPECIES[c.species].home}. Only grown creatures bring the water back.`;
     wildlife.settle(save);
-    return `${name} swims home to ${home.stretch.name}. ${homeLine(home)}`;
+    // P35b: the sea takes a step, and so does she.
+    const grew = tailGrown(save) > tailBefore && save.tips.includes('tail-told') ? ' Linnea will want to show you something.' : '';
+    return `${name} swims home to ${home.stretch.name}. ${homeLine(home)}${grew}`;
   }
   /** P33: how far each stretch has come back, as drawn (0..3). It moves while Kestrel watches. */
   const seaLook = Object.fromEntries(STRETCHES.map((s) => [s.id, shownStep(save, s.id)])) as Record<StretchId, number>;
@@ -1434,20 +1238,6 @@ async function boot(): Promise<void> {
       sound.factoryCue('arrival', 'plate', 0, 0);
       hud.refreshInventory();
       hud.toast('Delivered ' + n + ' to Petrel Works');
-      persist();
-    },
-    makeHome: (id) => {
-      const why = makeHome(save, id);
-      if (why) return hud.toast(why, 'warn');
-      grant(major('piece', 'Made with Europa’s goods', HOME_RECIPES[id].name, HOME_RECIPES[id].job, 'kestrel'));
-      hud.refreshInventory();
-      persist();
-    },
-    windCoil: () => {
-      const why = windCoil(save);
-      if (why) return hud.toast(why, 'warn');
-      sound.clip();
-      hud.toast(`A copper coil wound (${save.europa?.home?.coils ?? 0} waiting for the pod to Europa).`, 'item');
       persist();
     },
   });
@@ -1726,18 +1516,16 @@ async function boot(): Promise<void> {
       audio.bell({ t: i * 0.09, freq: CHOIR_NOTE_HZ[n] * 1.5, gain: 0.14, decay: 2.4, bus: 'sfx' });
     }
     diver.singing = 1;
-    if (!onEuropa) bubbles.puff(diver.x, diver.y - 12, 0, -45, 10);
+    bubbles.puff(diver.x, diver.y - 12, 0, -45, 10);
 
     if (song.id === 'stillness') {
       let calmed = 0;
-      if (!onEuropa) {
-        for (const l of lurkers.list) {
-          const h = l.head();
-          if (Math.hypot(h.x - diver.x, h.y - diver.y) < 950 && l.scare()) calmed++;
-        }
-        for (const h of hunters.list) {
-          if (Math.hypot(h.x - diver.x, h.y - diver.y) < 1050 && h.scare()) calmed++;
-        }
+      for (const l of lurkers.list) {
+        const h = l.head();
+        if (Math.hypot(h.x - diver.x, h.y - diver.y) < 950 && l.scare()) calmed++;
+      }
+      for (const h of hunters.list) {
+        if (Math.hypot(h.x - diver.x, h.y - diver.y) < 1050 && h.scare()) calmed++;
       }
       save.oxygen = Math.min(maxOxygen(save), save.oxygen + 12);
       hud.toast(
@@ -1750,22 +1538,6 @@ async function boot(): Promise<void> {
     }
 
     if (song.id === 'echoes') {
-      if (onEuropa) {
-        const at = rayOf(save).riding ? rayOf(save) : diver;
-        let best: { x: number; y: number; d: number } | null = null;
-        for (const g of GLYPHS) {
-          if (europaOf(save).scans.includes(`glyph_${g.id}`)) continue;
-          const d = Math.hypot(g.x - at.x, g.y - at.y);
-          if (!best || d < best.d) best = { x: g.x, y: g.y, d };
-        }
-        if (best) {
-          const dir = best.x > at.x + 80 ? 'east' : best.x < at.x - 80 ? 'west' : best.y < at.y ? 'above' : 'deeper';
-          hud.toast(`Song of Echoes: an unread Choir glyph sings back ${Math.max(1, Math.round(best.d / 75))} m ${dir}.`, 'big');
-        } else {
-          hud.toast('Song of Echoes: every Choir glyph in Europa’s ice already answers in harmony.', 'big');
-        }
-        return;
-      }
       if (!save.hiddenOpen && Math.hypot(diver.x - HIDDEN.x, diver.y - HIDDEN.y) < 750) {
         save.hiddenOpen = true;
         hidden.open = true;
@@ -1810,44 +1582,20 @@ async function boot(): Promise<void> {
 
     if (song.id === 'kinship') {
       choirSlipstreamUntil = save.playSeconds + 20;
-      if (onEuropa && rayTrusts(save) && !rayOf(save).riding) {
-        rayRt.calling = true;
-        hud.toast('Song of Kinship: Choir light braids a 20 s slipstream (+22% swim speed), and your floe ray turns to glide to you!', 'big');
-      } else {
-        hud.toast('Song of Kinship: Choir light braids a 20 s slipstream around your fins (+22% swim speed)!', 'big');
-      }
+      hud.toast('Song of Kinship: Choir light braids a 20 s slipstream around your fins (+22% swim speed)!', 'big');
       return;
     }
 
     if (song.id === 'passage') {
-      if (onEuropa) {
-        const r = rayOf(save);
-        if (r.riding) dismountRay();
-        const to = habSpawn();
-        diver.x = to.x;
-        diver.y = to.y;
-        diver.vx = diver.vy = 0;
-        if (rayTrusts(save)) {
-          r.x = to.x - 150;
-          r.y = to.y + 55;
-        }
-        save.oxygen = maxOxygen(save);
-        camCX = diver.x;
-        camCY = diver.y;
-        shake = Math.min(1, shake + 0.3);
-        persist();
-        hud.toast('Song of Passage: Choir light folds around you and opens beneath the Petrel’s hab.', 'big');
-      } else {
-        diver.x = SANCTUM.homeGate.x + 160;
-        diver.y = SANCTUM.homeGate.y - 120;
-        diver.vx = diver.vy = 0;
-        diver.surfaced = false;
-        camCX = diver.x;
-        camCY = diver.y;
-        shake = Math.min(1, shake + 0.3);
-        persist();
-        hud.toast('Song of Passage: Choir light folds around you and opens on the Kestrel shelf.', 'big');
-      }
+      diver.x = SANCTUM.homeGate.x + 160;
+      diver.y = SANCTUM.homeGate.y - 120;
+      diver.vx = diver.vy = 0;
+      diver.surfaced = false;
+      camCX = diver.x;
+      camCY = diver.y;
+      shake = Math.min(1, shake + 0.3);
+      persist();
+      hud.toast('Song of Passage: Choir light folds around you and opens on the Kestrel shelf.', 'big');
     }
   }
 
@@ -1863,8 +1611,8 @@ async function boot(): Promise<void> {
   });
 
   const zoomFree = () => !peek && !build.active && !care.active && !sanctuary.active && !dockUI.active &&
-    !station.active && !garden.active && !hatchPanel.active && !contact.active && !hud.reading && !zoneMap.open && !rates.open && !resonatorBar.open &&
-    !europaPanel.open && !coldTankView.active && !menus.paused && settingsPanel.hidden && logPanel.hidden && !padNav.active;
+    !station.active && !garden.active && !hatchPanel.active && !contact.active && !ending.active && !hud.reading && !zoneMap.open && !rates.open && !resonatorBar.open &&
+    !menus.paused && settingsPanel.hidden && logPanel.hidden && !padNav.active;
   const adjustZoom = (factor: number) => {
     if (inside) interior.adjustBaseZoom(factor);
     else setSwimZoom(swimZoom * factor);
@@ -2564,7 +2312,7 @@ async function boot(): Promise<void> {
   const BLACK_HOLD = 2.6;
   const BLACK_OUT = 1.2;
 
-  // ---- The dive itself, the same on Earth and Europa: each world's frame says only what its own water is doing ----
+  // ---- The dive itself ----
   /** How fast air goes, before any hard work: acclimated divers use less, and a heavy bag makes him breathe harder. */
   const breathRate = () => (acclimated() ? 0.8 : 1) * (1 + 0.2 * Math.min(1.6, diver.load));
 
@@ -2655,18 +2403,13 @@ async function boot(): Promise<void> {
 
   /** Drop everything carried in a bag on the seabed (with whatever is still in one left there before). */
   function dropBag(): void {
-    const eu = onEuropa ? europaBag(save) : null;
-    if (Object.values(save.bag).reduce((a, b) => a + b, 0) + (eu ? Object.values(eu).reduce((a, b) => a + b, 0) : 0) <= 0) return;
-    const world: { dropped?: DroppedBag | null } = eu ? europaOf(save) : save;
-    const empty = <K extends string>(bag: Record<K, number>, into: Partial<Record<K, number>>) => {
-      for (const k of Object.keys(bag) as K[]) {
-        if (bag[k] > 0) into[k] = (into[k] ?? 0) + bag[k];
-        bag[k] = 0;
-      }
-      return into;
-    };
-    const items = empty(save.bag, { ...world.dropped?.items });
-    world.dropped = { ...bagRestingPlace(diver.x, diver.y), items, ...(eu ? { eu: empty(eu, { ...world.dropped?.eu }) } : {}) };
+    if (Object.values(save.bag).reduce((a, b) => a + b, 0) <= 0) return;
+    const items = { ...save.dropped?.items };
+    for (const k of MATERIALS_LIST) {
+      if (save.bag[k] > 0) items[k] = (items[k] ?? 0) + save.bag[k];
+      save.bag[k] = 0;
+    }
+    save.dropped = { ...bagRestingPlace(diver.x, diver.y), items };
     hud.refreshInventory();
   }
   /** Blacking out: dark, the bag dropped, awake somewhere safe (`wake` puts him there), and light again. True when he woke indoors: this frame is over. */
@@ -2689,7 +2432,7 @@ async function boot(): Promise<void> {
       hud.setLowOxygen(0);
       const why = blackoutCause === 'suit' ? 'Your suit gave way and you blacked out' : 'You blacked out';
       blackoutCause = 'air';
-      const left = (onEuropa ? europaOf(save) : save).dropped ? ' Your sample bag is on the seabed where you fell; its amber light is blinking.' : '';
+      const left = save.dropped ? ' Your sample bag is on the seabed where you fell; its amber light is blinking.' : '';
       blackoutMsg = `${why}. The crew pulled you back to ${where}.${left}${note}`;
       blackout = BLACK_IN + 0.0001;
       writeSave(Object.assign(save, { x: diver.x, y: diver.y }));
@@ -2706,14 +2449,10 @@ async function boot(): Promise<void> {
   /** The dropped bag was picked up (or as much of it as fits). */
   function bagRecovered(ev: BagEvent): void {
     let n = 0;
-    const take = <K extends string>(into: Record<K, number>, from: Partial<Record<K, number>>) => {
-      for (const k of Object.keys(from) as K[]) {
-        into[k] += from[k] ?? 0;
-        n += from[k] ?? 0;
-      }
-    };
-    take(save.bag, ev.items);
-    if (onEuropa) take(europaBag(save), ev.eu);
+    for (const k of MATERIALS_LIST) {
+      save.bag[k] += ev.items[k] ?? 0;
+      n += ev.items[k] ?? 0;
+    }
     hud.refreshInventory();
     sound.find('bag');
     hud.toast(
@@ -2854,7 +2593,7 @@ async function boot(): Promise<void> {
     swimLead += (lead - swimLead) * (1 - Math.exp(-5 * dt));
     return [diver.x + swimLead, diver.y + diver.vy * 0.25 + 30];
   }
-  /** And for something he rides (KS-1, the floe ray): further ahead, but never off a narrow screen. */
+  /** And for something he rides (KS-1): further ahead, but never off a narrow screen. */
   const rideLook = (v: { x: number; y: number; vx: number; vy: number; face: number }): [number, number] =>
     [v.x + Math.max(-0.3 * lastViewW, Math.min(0.3 * lastViewW, v.vx * 0.45 + v.face * 130)), v.y + v.vy * 0.25 + 20];
   /** Ease the camera there, within the world, and shake it. `lift`: near the open surface, show more sky than rock. `sky`: how much sky it may show. */
@@ -2954,7 +2693,6 @@ async function boot(): Promise<void> {
       if (terrain3d) scenery.useTerrain3d(terrain3d.view);
       builtDetail = preset.detail;
       populate();
-      if (onEuropa) attachToEuropa();
     }
     ui.refresh();
   }
@@ -3139,7 +2877,7 @@ async function boot(): Promise<void> {
       resetting = true;
     },
     panelOpen: () =>
-      intro.active || build.active || care.active || sanctuary.active || dockUI.active || station.active || garden.active || hatchPanel.active || contact.active || zoneMap.open || hud.reading || rates.open || fieldKit.open || exchangePanel.open || petrelPanel.open || europaPanel.open || coldTankView.active || resonatorBar.open || !settingsPanel.hidden || !logPanel.hidden,
+      intro.active || build.active || care.active || sanctuary.active || dockUI.active || station.active || garden.active || hatchPanel.active || contact.active || ending.active || zoneMap.open || hud.reading || rates.open || fieldKit.open || exchangePanel.open || petrelPanel.open || resonatorBar.open || !settingsPanel.hidden || !logPanel.hidden,
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !logPanel.hidden) document.getElementById('log-btn')!.click();
@@ -3236,12 +2974,10 @@ async function boot(): Promise<void> {
   // ---- KD-1's delivery run (Colin, after milestone 12) ----
   /** Items in KD-1's cargo cradle. */
   function cargoCount(): number {
-    if (onEuropa) return EUROPA_MATS.reduce((n, k) => n + (save.europa?.cargo?.[k] ?? 0), 0);
     return MATERIALS_LIST.reduce((n, k) => n + (save.droneCargo?.[k] ?? 0), 0);
   }
   /** A point just above the powered storage pod nearest a spot, or null if there is none. */
   function haulPod(x: number, y: number): { x: number; y: number } | null {
-    if (onEuropa) return habSpawn();
     let best: { x: number; y: number } | null = null;
     let bd = Infinity;
     for (const p of layout.pieces) {
@@ -3258,7 +2994,7 @@ async function boot(): Promise<void> {
   }
   /** H (d-pad down, or the Send button): KD-1 takes the dive bag's materials to base storage. */
   function sendHaul(): void {
-    if (!save.kit.carrier && !onEuropa) return;
+    if (!save.kit.carrier) return;
     if (save.drone !== 'active') {
       hud.toast('KD-1 has to be repaired before it can carry anything (it lies in the survey sled wreck).', 'warn');
       return;
@@ -3273,7 +3009,7 @@ async function boot(): Promise<void> {
       return;
     }
     if (can !== 'ok') return;
-    const bagged = onEuropa ? EUROPA_MATS.reduce((t, k) => t + europaBag(save)[k], 0) : MATERIALS_LIST.reduce((t, k) => t + save.bag[k], 0);
+    const bagged = MATERIALS_LIST.reduce((t, k) => t + save.bag[k], 0);
     if (!bagged && !cargoCount()) {
       hud.toast('Your dive bag is empty: nothing for KD-1 to carry.', 'warn');
       return;
@@ -3289,20 +3025,17 @@ async function boot(): Promise<void> {
       return;
     }
     // Into the cradle: everything in the bag (creatures in the jar stay with you).
-    if (onEuropa) loadCargo(save);
-    else {
-      const cargo = (save.droneCargo ??= {});
-      for (const k of MATERIALS_LIST) {
-        if (!save.bag[k]) continue;
-        cargo[k] = (cargo[k] ?? 0) + save.bag[k];
-        save.bag[k] = 0;
-      }
+    const cargo = (save.droneCargo ??= {});
+    for (const k of MATERIALS_LIST) {
+      if (!save.bag[k]) continue;
+      cargo[k] = (cargo[k] ?? 0) + save.bag[k];
+      save.bag[k] = 0;
     }
     const n = cargoCount();
     if (build.active) build.close();
     hud.refreshInventory();
     sound.find('bag');
-    hud.toast(`KD-1 takes ${n} item${n === 1 ? '' : 's'} to ${onEuropa ? 'the hab' : 'base storage'}: back in about ${Math.ceil(eta)} s. No building until it's home.`, 'big');
+    hud.toast(`KD-1 takes ${n} item${n === 1 ? '' : 's'} to base storage: back in about ${Math.ceil(eta)} s. No building until it's home.`, 'big');
     if (!save.tips.includes('haul')) {
       save.tips.push('haul');
       setTimeout(() => hud.toast('KD-1 flies the long way round, through open water: the further from the base you are, the longer the trip.', 'big'), 3200);
@@ -3311,13 +3044,6 @@ async function boot(): Promise<void> {
   }
   /** KD-1 is over the storage pod: unload what fits. */
   function haulDrop(): void {
-    if (onEuropa) {
-      const n = dropCargo(save);
-      if (n) hud.toast(`KD-1 stored ${n} item${n === 1 ? '' : 's'} in the hab. Heading back.`, 'item');
-      refreshEuropaHud();
-      persist();
-      return;
-    }
     const cargo = save.droneCargo ?? {};
     let moved = 0;
     for (const k of MATERIALS_LIST) {
@@ -3618,8 +3344,8 @@ async function boot(): Promise<void> {
     {
       const hasAnyWorks = layout.pieces.some((p) => p.kind === 'works');
       // Before the Petrel, the same bar follows KS-1's build, at home only: out on a dive it would be noise.
-      const ks1 = !onEuropa && !save.sanctum?.contact && save.sub && (inside === 'base' || atKestrel(at.x, at.y)) ? ks1Status(save, layout.powered.has(save.sub.dock)) : null;
-      const showPetrelHud = !onEuropa && !!save.sanctum?.contact && hasAnyWorks && !(save.europa?.visited && petrelDone(save) >= PETREL_DELIVERIES.length);
+      const ks1 = !save.sanctum?.contact && save.sub && (inside === 'base' || atKestrel(at.x, at.y)) ? ks1Status(save, layout.powered.has(save.sub.dock)) : null;
+      const showPetrelHud = !!save.sanctum?.contact && hasAnyWorks && !save.ending;
       if (ks1?.stage && ks1.state !== 'locked') {
         const parts = save.sub!.works?.parts ?? 0;
         const stalled = ks1.state !== 'weld';
@@ -3645,7 +3371,7 @@ async function boot(): Promise<void> {
             stageFrac: 1,
             title: 'Petrel · Ready',
             count: `${total}/${total} fitted`,
-            note: `Ready to launch on the surface platform. ${fuelNote(save)}`,
+            note: 'Ready to launch on the surface platform.',
             mode: 'ready',
           });
         } else {
@@ -3915,38 +3641,13 @@ async function boot(): Promise<void> {
     const k = zoneEased ? 1 - Math.exp(-2.5 * dt) : 1;
     zoneEased = true;
     for (const z of ['shallows', 'basin', 'forest', 'cave', 'shelf', 'trench', 'sanctum'] as const) zoneNow[z] += (target[z] - zoneNow[z]) * k;
-    const europaGrade = onEuropa && !interior.active ? (() => {
-      const sm = (v: number) => { const u = Math.max(0, Math.min(1, v)); return u * u * (3 - 2 * u); };
-      const deep = sm((camCX - ABYSS.x0) / 360) * (1 - sm((camCX - (ABYSS.x1 - 240)) / 360)) * sm((camCY - ABYSS.blackTop) / 700);
-      const cave = sm((camCX - 13700) / 500) * (1 - sm((camCX - 17500) / 500));
-      const plume = sm((camCX - 17500) / 500);
-      const ice = Math.max(0, 1 - Math.min(1, deep + cave + plume));
-      const norm = Math.max(0.001, ice + deep + cave + plume);
-      const wi = ice / norm, wd = deep / norm, wc = cave / norm, wp = plume / norm;
-      return {
-        tint: [
-          0.91 * wi + 0.98 * wd + 0.98 * wc + 1.08 * wp,
-          1.01 * wi + 0.96 * wd + 0.96 * wc + 1.00 * wp,
-          1.11 * wi + 1.08 * wd + 1.12 * wc + 0.94 * wp,
-        ] as [number, number, number],
-        exposure: 1.04 * wi + 1.02 * wd + 1.07 * wc + 1.05 * wp,
-        sat: 1.12 * wi + 1.06 * wd + 1.18 * wc + 1.14 * wp,
-        contrast: 1.07 * wi + 1.11 * wd + 1.06 * wc + 1.08 * wp,
-        lift: [
-          0.002 * wi + 0.010 * wd + 0.012 * wc + 0.014 * wp,
-          0.012 * wi + 0.006 * wd + 0.008 * wc + 0.008 * wp,
-          0.026 * wi + 0.018 * wd + 0.028 * wc + 0.006 * wp,
-        ] as [number, number, number],
-      };
-    })() : undefined;
     post.update({
       time,
       cssW,
       cssH,
-      zone: interior.active || onEuropa ? null : zoneNow,
-      europaGrade,
-      fade: interior.active || onEuropa ? 0 : fadeAt(camCX, seaFade),
-      alive: interior.active || onEuropa ? 0 : fadeAt(camCX, (id) => seaLook[id] / STEPS),
+      zone: interior.active ? null : zoneNow,
+      fade: interior.active ? 0 : fadeAt(camCX, seaFade),
+      alive: interior.active ? 0 : fadeAt(camCX, (id) => seaLook[id] / STEPS),
       // An 8-bit picture can't hold light brighter than white, so there is nothing for the shoulder to roll off
       // (it would only dim the highlights), and bloom has to start lower to catch anything at all.
       tone: fx.tone && post.halfFloat ? preset.toneMap : 0,
@@ -3958,12 +3659,7 @@ async function boot(): Promise<void> {
       bloomGlowFeed: preset.bloomGlowFeed,
       // G3: rays only near the surface (they fade out with depth) and synced to water.ts's live 6-min Day/Night sun.
       ...(() => {
-        if (onEuropa && !interior.active) {
-          // Faint rays from the open water over the floe field: starlight and Jupiter, so no day or night.
-          const rays = fx.rays ? preset.godRays * 0.6 * europaAreas(camCX, camCY).floes * Math.exp(-Math.max(0, camCY) / 650) : 0;
-          return { rays, raySteps: preset.godRaySteps, rayPhase: camCX * 0.0016, raySunX: 0.6, rayTint: [0.6, 0.84, 1] as [number, number, number] };
-        }
-        const rays = fx.rays && !interior.active && !onEuropa ? preset.godRays * Math.exp(-Math.max(0, camCY) / 650) : 0;
+        const rays = fx.rays && !interior.active ? preset.godRays * Math.exp(-Math.max(0, camCY) / 650) : 0;
         if (!waterExp || rays <= 0.01) return { rays, raySteps: preset.godRaySteps, rayPhase: camCX * 0.0016 };
         const dayPhase = (((time + skyOffset) / 360 + 0.715) % 1 + 1) % 1;
         const sunAngle = (dayPhase - 0.25) * Math.PI * 2;
@@ -4044,8 +3740,8 @@ async function boot(): Promise<void> {
     helperFrame(dt);
     // Update before early returns so old directions never follow Kestrel through a doorway.
     {
-      const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open && !voyage.active &&
-        !onEuropa && (!interior.active || inside === 'base') && !peek &&
+      const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open &&
+        (!interior.active || inside === 'base') && !peek &&
         blackout === 0 && !input.suspended && !sanctuary.active && !care.active && !build.active && !hud.reading;
       // P11: once the first resident is cared for, the same line leads on to the dive light.
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
@@ -4081,13 +3777,13 @@ async function boot(): Promise<void> {
       cueEl.dataset.state = cue?.state ?? '';
     }
     // The title screen, pause menu, and claymation intro hold the world still. So does a found recording in Earth's
-    // open water: Kestrel can't move while it is up, so his air must not run either (rooms and Europa hold their own).
-    const readingOutside = hud.reading && !onEuropa && !interior.active && blackout === 0;
-    if (menus.paused || introHoldingWorld || fieldKit.open || exchangePanel.open || voyage.active || readingOutside) {
+    // open water: Kestrel can't move while it is up, so his air must not run either (rooms hold their own).
+    const readingOutside = (hud.reading || ending.active) && !interior.active && blackout === 0;
+    if (menus.paused || introHoldingWorld || fieldKit.open || exchangePanel.open || readingOutside) {
       // P13k: sorting the bag underwater is not free: air drains at a quarter of the usual rate while the kit is open.
       // (The kit already holds the world still; this changes only the air.)
-      if (fieldKit.open && !menus.paused && !introHoldingWorld && !exchangePanel.open && !voyage.active && !interior.active && !save.sub?.aboard && blackout === 0 && !diver.surfaced) {
-        const inPocket = onEuropa ? europaAir().fresh : AIR_POCKETS.some((a) => inShape(a.shape, diver.x, diver.y) && diver.y < a.waterY) || save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140);
+      if (fieldKit.open && !menus.paused && !introHoldingWorld && !exchangePanel.open && !interior.active && !save.sub?.aboard && blackout === 0 && !diver.surfaced) {
+        const inPocket = AIR_POCKETS.some((a) => inShape(a.shape, diver.x, diver.y) && diver.y < a.waterY) || save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140);
         if (!inPocket && save.oxygen > 0) {
           if (!kitAirNoted) {
             kitAirNoted = true;
@@ -4104,11 +3800,6 @@ async function boot(): Promise<void> {
     }
     kitAirNoted = false;
     pausedFrames = 0;
-    if (onEuropa) {
-      if (interior.active && inside === 'europa') europaInsideFrame(dt);
-      else europaFrame(dt);
-      return;
-    }
     if (interior.active) {
       diver.cancelSurfaceReaction();
       // Phase 17b: indoors Kestrel walks anyway; the boots let go on the way in.
@@ -4282,14 +3973,13 @@ async function boot(): Promise<void> {
         boost: piloted && s.boost,
         piloted,
         hold: subHold(),
-        canBreach: !onEuropa,
         speed: speedFactor(save),
       });
       if (aboard && raceBlocksEast(subBeforeRace) && sub.x > subBeforeRace) {
         sub.x = subBeforeRace;
         sub.vx = Math.min(0, sub.vx);
       }
-      if (sub.splash > 0 && !onEuropa) {
+      if (sub.splash > 0) {
         surfaceFx.splash(sub.x + sub.face * 44, 1.25, time, sub.vx, sub.splashEntering);
         surfaceFx.splash(sub.x - sub.face * 34, 0.95, time, sub.vx * 0.7, sub.splashEntering);
         if (sub.splashEntering) {
@@ -4877,8 +4567,6 @@ async function boot(): Promise<void> {
             ? 'This habitat has no power. Join it to a current turbine (directly or through corridors) to get air here.'
             : aboard && !subSilent && sub.x > TRENCH.x0 - 200 && hunters.anyHunting(sub.x, sub.y, 820)
               ? 'Predator tracking KS-1 · switch off Floodlights and ease off Thrusters to run silent'
-            : !aboard && canLaunch(save) && diver.surfaced && Math.abs(diver.x - PETREL_X) < 220
-              ? 'Dive a little to climb aboard the Petrel'
             : '',
     );
 
@@ -5030,6 +4718,7 @@ async function boot(): Promise<void> {
     const wildOk = !!wt && wtKnown && wildSpare && save.kit.jar && !jarFull && !diver.surfaced && !atDrone && !goalFirst;
     // Phase 18: Linnea at her current spot; she turns to Kestrel (or KS-1) as it comes near.
     linnea.setSpot(linneaPlan(save).spot);
+    linnea.tail = tailGrown(save);
     linnea.update(dt, time, aboard ? sub.x : diver.x, aboard ? sub.y : diver.y, true);
     supplyBuoy.update(time);
     driftBottle.update(time, !!save.bottles?.waiting.length);
@@ -5179,11 +4868,10 @@ async function boot(): Promise<void> {
     // Milestone 7: hold-to-do actions out in the world (the sled recorder, the boom winch).
     let holdAct: { key: string; label: string; seconds: number; done: () => void; door?: boolean } | null = null;
     let infoAct = '';
-    // Beyond Earth: under the Petrel's platform, once she is whole, climb aboard and fly to Europa.
+    // Beyond Earth: under the Petrel's platform, once she is whole, she takes the Choir home.
     if (!aboard && blackout === 0 && canLaunch(save) && Math.abs(diver.x - PETREL_X) < 220 && diver.y < 480) {
-      const first = !save.europa?.visited;
-      // Collect only holds under the water (collectHeld), so at the surface a banner says to dive instead of showing a hold that cannot fill.
-      if (!diver.surfaced) holdAct = { key: 'launch', label: first ? 'Climb aboard the Petrel and launch' : 'Climb aboard the Petrel and fly to Europa', seconds: 1.4, done: () => startVoyage(first ? 'launch' : 'out') };
+      // Collect only holds under the water (collectHeld), so nothing shows at the surface: the goal line says to dive.
+      if (!diver.surfaced) holdAct = { key: 'launch', label: 'Let the Petrel carry the Choir home', seconds: 1.4, done: () => launchPetrel() };
     }
     const bootsMissing = !save.blueprints.includes('boots') && !hasGear(save, 'boots');
     scenery.setBootLocker(bootsMissing, time);
@@ -6035,9 +5723,9 @@ async function boot(): Promise<void> {
         if (bestW) lighting.setWaterLocal(bestW.x, bestW.y, bestW.strength, bestW.radius, 3);
         else lighting.setWaterLocal(0, 0, 0, 1, 3);
       }
-      lighting.setHeroClarity(diver.x, diver.y, 76, waterExp && !aboard && !interior.active && !onEuropa);
+      lighting.setHeroClarity(diver.x, diver.y, 76, waterExp && !aboard && !interior.active);
     }
-    if (!onEuropa && !interior.active) {
+    if (!interior.active) {
       biomeGrounds.update(camX, camX + viewW, dt);
       if (!forestGroundDriven) {
         const nearForest = camX + viewW >= FOREST.x0 - 1100 && camX <= FOREST.x1 + 1100;
@@ -6046,8 +5734,6 @@ async function boot(): Promise<void> {
       if (stelly.active) {
         stelly.update(dt, time, diver.x, diver.y, sub.x, sub.y, aboard, camX, camX + viewW, surfaceMotion);
       }
-    } else if (onEuropa && stelly.active) {
-      stelly.setActive(false);
     }
     scenery.update(time, diver.x, diver.y, diver.vx, camX, camX + viewW, motion, dt, diver.vy);
     const storedNow = MATERIALS_LIST.reduce((a, k) => a + save.stored[k], 0);
@@ -6070,15 +5756,11 @@ async function boot(): Promise<void> {
     }
     for (const sc of schools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     for (const sc of basinSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
-    if (!onEuropa) {
-      updateSea(dt);
-      updateHill(dt, viewW);
-      for (const sc of comebackList) if (sc.abundance > 0) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
-      regrowth.update(time, camX, camX + viewW, (id) => seaLook[id]);
-    }
-    regrowth.view.visible = !onEuropa;
-    if (onEuropa) sleeper.view.visible = false;
-    if (!onEuropa && !interior.active) {
+    updateSea(dt);
+    updateHill(dt, viewW);
+    for (const sc of comebackList) if (sc.abundance > 0) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
+    regrowth.update(time, camX, camX + viewW, (id) => seaLook[id]);
+    if (!interior.active) {
       for (const sc of fangfishSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion, camY, camY + viewH);
       trenchGlow.update(dt, time, diver.x, diver.y, camX, camX + viewW, camY, camY + viewH);
     }
@@ -6096,8 +5778,8 @@ async function boot(): Promise<void> {
       c.position.set(-camX * zoom, -camY * zoom);
     }
     // The 3D terrain, drawn for exactly this camera (shake included) before the lighting reads it.
-    if (terrain3d && !onEuropa && !interior.active) terrain3d.update(time, camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
-    if (!onEuropa && !interior.active) baseView.render3d(camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
+    if (terrain3d && !interior.active) terrain3d.update(time, camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
+    if (!interior.active) baseView.render3d(camX + viewW / 2, camY + viewH / 2, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW));
 
     // The sub: visible once started; its frame, dents, lights and grabber.
     sub.view.visible = sub.emissive.visible = sub.glow.visible = !!save.sub;
@@ -6215,7 +5897,7 @@ async function boot(): Promise<void> {
     });
     water.update(time + skyOffset, camX, camY, viewW, viewH, app.canvas.width, app.canvas.height);
     sea3d?.update(time + skyOffset, camX, camY, viewW, viewH, app.canvas.width, app.canvas.height);
-    shafts3d?.update(time + skyOffset, camX, camY, viewW, viewH, fx.rays && !interior.active && !onEuropa ? 1 : 0);
+    shafts3d?.update(time + skyOffset, camX, camY, viewW, viewH, fx.rays && !interior.active ? 1 : 0);
     skyLife.update(dt, time + skyOffset, camX, camY, viewW, viewH, cssW, cssH);
     backdrop.update(camCX, camCY, zoom, cssW, cssH, time + skyOffset);
     const shallowsCover = shallowsBackdrop ? shallowsBackdrop.update(camCX, camCY, zoom, cssW, cssH, time + skyOffset) : 0;
@@ -6791,16 +6473,6 @@ async function boot(): Promise<void> {
     inside = 'sanctum';
     goOnFoot();
     sound.hatchCue(true);
-    // Phase 7: the kin's song has reached Earth: the Choir answers, Linnea has the last word, the credits roll.
-    if (save.europa?.finale?.sent && !save.europa.finale.answered)
-      setTimeout(() => {
-        if (inside !== 'sanctum' || !choirAnswers(save)) return;
-        persist();
-        finale.start(() => {
-          grant(major('fragment', 'Two worlds singing', 'The Choir answered', 'The kin and the Choir sing to each other now, through the Petrel. Keep exploring both worlds.', 'choir'));
-          persist();
-        });
-      }, 2500);
     if (!save.tips.includes('heartin'))
       setTimeout(() => {
         save.tips.push('heartin');
@@ -6889,7 +6561,7 @@ async function boot(): Promise<void> {
       exitHeart({ x: SANCTUM.gate.x - 150, y: SANCTUM.gate.y + 20 });
       hud.showReading(
         "The Choir's gifts",
-        "You come to yourself floating in the antechamber, the resonator still warm on your back. Where the water was empty, a ring of light now stands: a Choir gate. It carries you home to the Kestrel, and its twin by the buoy brings you back here.\n\nAnd in your mind, clear as a drawing, the shape of a Choir lantern: a seed of its light that powers the base anywhere on the site, no current needed. Its build card is in build mode now.\n\nSomething else stays with you, too. The Choir has heard your creatures now. Every so often, very rarely, an egg laid in your tank may carry a little of its light.\n\nAnd one more thing, the strangest. As the song ended the Choir showed you where it came from: not the deep at all, but the sky. A small, cold moon, white with ice, and under the ice a black ocean where others like it are still singing. Then a ship: Kestrel hardware on the outside, a ring of Choir light at its heart, standing on a platform above your base. You know how to build the shop that makes her parts: the Petrel works is in build mode now.\n\nThe game goes on. There is a whole ocean of creatures still to raise, a ship to build, and the plinth in the heart will sing with you again whenever you come back.",
+        "You come to yourself floating in the antechamber, the resonator still warm on your back. Where the water was empty, a ring of light now stands: a Choir gate. It carries you home to the Kestrel, and its twin by the buoy brings you back here.\n\nAnd in your mind, clear as a drawing, the shape of a Choir lantern: a seed of its light that powers the base anywhere on the site, no current needed. Its build card is in build mode now.\n\nSomething else stays with you, too. The Choir has heard your creatures now. Every so often, very rarely, an egg laid in your tank may carry a little of its light.\n\nAnd one more thing, the strangest. As the song ended the Choir showed you where it came from: not the deep at all, but the sky. A small, cold moon, white with ice, and under the ice a black ocean where others like it are still singing. It would like to go home. Then a ship: Kestrel hardware on the outside, a ring of Choir light at its heart, standing on a platform above your base. You know how to build the shop that makes her parts: the Petrel works is in build mode now.\n\nThe game goes on. There is a whole ocean of creatures still to raise, a ship to build, and the plinth in the heart will sing with you again whenever you come back.",
         'First contact is in your scanner log.',
       );
       persist();
@@ -7132,1588 +6804,16 @@ async function boot(): Promise<void> {
       return cap ? Math.min(1, MATERIALS_LIST.reduce((a, k) => a + save.stored[k], 0) / cap) : 0;
     },
   };
-  // ---- Beyond Earth (Nov 27, 2026): Europa ----
-  /** Europa's own clocks. */
-  let euHold = { key: '', progress: 0 };
-  let euScan = { key: '', progress: 0 };
-  /** P05: where Kestrel looks and reaches when scanning on Europa (last frame's local scan target). */
-  let euLook: { id: string; x: number; y: number } | null = null;
-  let euSaveClock = 0;
-  const kinSong = new KinSong();
-  // Cold-tank care (Phase 2): feeding (a frost frond) and chilling (a rime crystal), from the console or the tank.
-  const doFeedTank = (): boolean => {
-    const why = feedTank(save);
-    if (why) {
-      hud.toast(why, 'warn');
-      return false;
-    }
-    sound.toast('item');
-    hud.toast('You feed the cold tank: a frost frond, shredded fine.', 'item');
-    persist();
-    return true;
-  };
-  const doChillTank = (): boolean => {
-    const why = chillTank(save);
-    if (why) {
-      hud.toast(why, 'warn');
-      return false;
-    }
-    sound.release();
-    hud.toast('A rime crystal into the chiller: the tank runs cold again.', 'item');
-    persist();
-    return true;
-  };
-  // Letting a creature go (Colin, Dec 4, 2026): it frees a place in a full tank.
-  const letGoTank = (c: { species: TankSpecies | WarmSpecies; grown?: boolean } | null, tank: 'cold' | 'warm') => {
-    if (!c) return;
-    sound.toast('item');
-    const name = EUROPA_CREATURES[c.species].name.toLowerCase();
-    hud.toast(
-      tank === 'warm'
-        ? `You let a ${c.grown ? '' : 'young '}${name} go by the vents: it drifts down into the warm water. A place is free in the warm tank.`
-        : `You let a ${c.grown ? '' : 'young '}${name} go through the hab’s lock: it slips away into the dark. A place is free in the cold tank.`,
-      'item',
-    );
-    persist();
-  };
-  // Europa's cold tank, full screen (Colin, Nov 28, 2026), like the sanctuary tank on Earth.
-  const coldTankView = new ColdTankView({
-    letGo: (id) => letGoTank(letGoCold(save, { id }), 'cold'),
-    feed: () => doFeedTank(),
-    chill: () => doChillTank(),
-    save: () => save,
-    takeOne: (mat) => {
-      if (takeTrayOne(save, mat)) {
-        sound.find('bag');
-        hud.toast(`+1 ${EUROPA_MAT[mat].name} into the hab's stores`, 'item');
-        persist();
-      }
-    },
-    takeAll: () => {
-      const n = takeColdTray(save);
-      if (n) {
-        sound.find('bag');
-        hud.toast(`Took ${n} from the cold tank into the hab's stores.`, 'big');
-        persist();
-      }
-    },
-    onClose: () => persist(),
-  });
-  app.stage.addChild(coldTankView.view);
-  const openColdTank = () => {
-    europaPanel.close();
-    coldTankView.open(cssW, cssH);
-  };
-  const europaPanel = new EuropaPanel({
-    save: () => save,
-    makeCore: () => {
-      const why = makeCore(save);
-      if (why) hud.toast(why, 'warn');
-      else {
-        sound.clip();
-        hud.toast(`A kindling core, warm in your hands (${kinOf(save).cores} carried). Take it down to a cold vent.`, 'big');
-        persist();
-      }
-    },
-    build: (id: EuropaModuleId) => {
-      const why = startModule(save, id);
-      if (why) hud.toast(why, 'warn');
-      else {
-        sound.clip();
-        hud.toast(`KD-1 starts welding the ${EUROPA_MODULES[id].name.toLowerCase()}.`, 'big');
-        persist();
-      }
-    },
-    growGear: (id: RayGearId) => {
-      const why = startGear(save, id);
-      if (why) hud.toast(why, 'warn');
-      else {
-        sound.clip();
-        hud.toast(`The brine vat starts growing the ${RAY_GEAR[id].name.toLowerCase()}.`, 'big');
-        persist();
-      }
-    },
-    flyHome: () => {
-      const why = flyHome(save);
-      if (why) return hud.toast(why, 'warn');
-      europaPanel.close();
-      persist();
-      startVoyage('home');
-    },
-    upgradeSupply: () => {
-      const why = upgradeSupply(save);
-      if (why) return hud.toast(why, 'warn');
-      sound.clip();
-      hud.toast(`KD-1 rigs a bigger pod: it carries ${SUPPLY_LEVELS[(save.europa?.supply?.level ?? 1) - 1].kg} kg now.`, 'big');
-      persist();
-    },
-    openTank: () => openColdTank(),
-    hop: () => hopTo('beacon'),
-    feedWarm: () => {
-      const why = feedWarmTank(save);
-      if (why) return hud.toast(why, 'warn');
-      sound.toast('item');
-      hud.toast('A brine salt into the warm tank’s burner: the water steams gently.', 'item');
-      persist();
-    },
-    takeWarm: () => {
-      const n = takeWarmTray(save);
-      if (n) {
-        sound.find('bag');
-        hud.toast(`Took ${n} from the warm tank: vent pearls to the hab’s shelf, kindling cores into your pack.`, 'big');
-        persist();
-      }
-    },
-    letGo: (tank, sp) => {
-      if (tank === 'warm') letGoTank(letGoWarm(save, sp as WarmSpecies), 'warm');
-      else letGoTank(letGoCold(save, { species: sp as TankSpecies }), 'cold');
-    },
-    oilCalf: () => {
-      const why = feedCalfOil(save);
-      if (why) return hud.toast(why, 'warn');
-      sound.toast('item');
-      hud.toast('A cup of krill oil for the calf: it gulps it down, and you can almost see it grow.', 'item');
-      persist();
-    },
-    placeBase: (kind: BaseKind, gx: number, gy: number) => {
-      const why = placeBase(save, kind, gx, gy);
-      if (why) {
-        hud.toast(why, 'warn');
-        return false;
-      }
-      sound.clip();
-      hud.toast(`KD-1 starts welding the ${BASE_KINDS[kind].name.toLowerCase()}'s frame.`, 'item');
-      persist();
-      return true;
-    },
-    feedTank: () => void doFeedTank(),
-    makePart: (part, n) => {
-      const why = queuePart(save, part, n);
-      if (why) return hud.toast(why, 'warn');
-      sound.clip();
-      hud.toast(`The ${EUROPA_MODULES[EUROPA_PART[part].maker].name.toLowerCase()} starts on ${n} ${EUROPA_PART[part].plural.toLowerCase()}.`, 'item');
-      persist();
-    },
-    feedCalf: () => {
-      const why = feedCalf(save);
-      if (why) return hud.toast(why, 'warn');
-      sound.toast('item');
-      hud.toast('Two frost fronds for the calf: it gulps them down.', 'item');
-      persist();
-    },
-    claimRequest: () => {
-      const hadFlare = hasGear(save, 'flare');
-      const got = claimRequest(save);
-      if (typeof got === 'string') return hud.toast(got, 'warn');
-      const what = Object.entries(got).map(([k, n]) => `${n} ${EUROPA_MAT[k as EuropaMat].plural.toLowerCase()}`).join(', ');
-      grant(notable('piece', 'Linnea is delighted', 'A wish come true', `She shares what she's been saving: ${what}, into the hab's stores.`, 'life'));
-      if (!hadFlare && hasGear(save, 'flare')) {
-        grant(gearReward('flare'));
-        hud.toast("Linnea remembered where the Petrel keeps her signal flares. Press Flare (Z, the flame button, or LT) to light dark water: they're free on Europa.", 'big');
-      }
-      persist();
-    },
-    chillTank: () => void doChillTank(),
-    takeTray: () => {
-      const n = takeColdTray(save);
-      if (n) {
-        sound.find('bag');
-        hud.toast(`Took ${n} from the cold tank's tray into the hab's stores.`, 'big');
-        persist();
-      }
-    },
-    sendPod: (items, coils) => {
-      const why = sendPod(save, items, coils);
-      if (why) return hud.toast(why, 'warn');
-      sound.clip();
-      hud.toast('The call goes up the shaft. On Earth, the base loads a pod onto the Petrel’s platform and sends it.', 'big');
-      persist();
-    },
-    sendHome: (goods) => {
-      const why = sendHome(save, goods);
-      if (why) return hud.toast(why, 'warn');
-      sound.clip();
-      hud.toast('KD-1 loads the pod and it rises up the shaft, bound for the Petrel’s platform on Earth.', 'big');
-      persist();
-    },
-  });
-
-  // Colin's painted Europa art: fetched only once Europa is in play (a voyage, or a save already there).
-  const europaArtReady = (): Promise<void> =>
-    loadEuropaArt()
-      .then((a) => europaScene.applyArt(a))
-      .catch(() => undefined);
-  if (save.europa?.visited || save.roomDecor?.some((id) => id.startsWith('eu_'))) void europaArtReady();
-
-  function startVoyage(kind: VoyageKind): void {
-    crumb(`voyage ${kind}`);
-    // Leaving: the welcome reading must not pop up over the flight home (P13e); exitEuropa clears it too.
-    if (kind === 'home') clearTimeout(euWelcomeTimer);
+  /** Beyond Earth: the Petrel's launch from her platform, the game's ending (src/ui/ending.ts). */
+  function launchPetrel(): void {
+    crumb('launch');
     sound.clip();
-    // Give the paintings a moment to arrive so the voyage opens on them (it plays regardless after 2.5 s).
-    void Promise.race([europaArtReady(), new Promise((r) => setTimeout(r, 2500))]).then(() => playVoyage(kind));
-  }
-
-  function playVoyage(kind: VoyageKind): void {
-    voyage.play(kind, () => {
-      if (kind === 'home') exitEuropa();
-      else enterEuropa(true);
+    // Her platform is empty and the story counted once it has been seen through; a reload before that only starts it over.
+    ending.start(tailStage(save), () => {
+      save.ending ??= { at: save.playSeconds };
+      grant(major('whorl', 'Homeward', 'The Choir is home', 'The Petrel’s platform is quiet. The sea is still yours.', 'choir'));
+      persist();
     });
-  }
-
-  /** The HUD on Europa: what Kestrel is carrying (the hab's stores are on its console). */
-  function refreshEuropaHud(): void {
-    const b = europaBag(save);
-    const lim = bagLimits(save);
-    const html =
-      EUROPA_MATS.map((k) => `<span>${EUROPA_MAT[k].name}: ${b[k]}</span>`).join('') +
-      `<span class="${carriedKg(save) > lim.rated ? 'heavy' : ''}">Bag ${Math.round(carriedKg(save) * 10) / 10} / ${lim.max} kg</span>`;
-    if (europaHud.innerHTML !== html) europaHud.innerHTML = html;
-  }
-
-  /** Inside the hab: unload the bag into its stores and let the jar's young into the cold tank. */
-  function unloadAtHab(): void {
-    // (And what KD-1 still holds from a trip that was cut short.)
-    const n = unloadEuropa(save) + (drone.hauling ? 0 : dropCargo(save));
-    if (n) {
-      hud.toast(`Unloaded ${n} into the hab's stores`, 'big');
-      sound.find('bag');
-      refreshEuropaHud();
-    }
-    const young = releaseToTank(save);
-    if (young) {
-      grant(
-        isWarm(young)
-          ? notable('jar', 'Into the warm tank', `Young ${EU_CREATURES[young].name.toLowerCase()}`, young === 'snail' ? 'It will grow up here and make vent pearls.' : 'It will grow up here and make kindling cores.', 'life')
-          : notable('jar', 'Into the cold tank', `Young ${EU_CREATURES[young].name.toLowerCase()}`, 'It will grow up here, make materials and its own product, and breed with another of its kind.', 'life'),
-      );
-      sound.find('bag');
-    }
-    if (n || young) persist();
-  }
-  /** At the hab or in a room: unload, then open that place's controls (the hab console, Linnea, or a room). */
-  function openHab(view: EuropaView = 'hab'): void {
-    unloadAtHab();
-    europaPanel.show(view);
-  }
-
-  /** Into the Europa base on foot, by the hab's moon pool or the moon pool room's. */
-  function enterEuropaBase(via: 'hab' | 'moonpool'): void {
-    crumb('went into the Europa base');
-    if (save.europa?.ray?.riding) dismountRay();
-    const level = buildEuropaLevel(save);
-    euHooks = new EuropaBaseHooks(level, euCtx);
-    combat = peacefulGunHooks();
-    interior.enter(level.map, { breakers: [], taken: [] }, euHooks, { combat });
-    inside = 'europa';
-    const at = euHooks.exitPoint(via);
-    if (at) interior.place(at.x + (via === 'hab' ? 70 : -110), at.y, 1);
-    interior.lampOn = diver.lampOn;
-    europaScene.view.visible = false;
-    goOnFoot();
-    sound.hatchCue(true);
-    unloadAtHab();
-    if (!save.tips.includes('eu-base-foot'))
-      setTimeout(() => {
-        save.tips.push('eu-base-foot');
-        hud.toast('Inside the base: dry air. The console and Linnea are in the hab; each room has its own controls, through the doors and up the ladders. Hold Collect at a station, and each tells you what it is doing.', 'big');
-      }, 900);
-    persist();
-  }
-  function exitEuropaBase(via: 'hab' | 'moonpool'): void {
-    europaPanel.close();
-    diver.lampOn = interior.lampOn;
-    combat = null;
-    interior.walker.guard = interior.walker.aiming = 0;
-    shootBtn.hidden = true;
-    interior.leave();
-    inside = null;
-    euHooks = null;
-    euFitSig = '';
-    europaScene.view.visible = true;
-    document.body.classList.remove('on-foot');
-    const mp = (save.europa?.base?.pieces ?? []).find((p) => p.kind === 'moonpool' && p.progress === undefined);
-    const r = via === 'moonpool' && mp ? euPieceRect(mp) : null;
-    const at = r ? { x: r.x + r.w / 2, y: r.y + r.h + 70 } : habSpawn();
-    diver.x = at.x;
-    diver.y = at.y;
-    diver.vx = 0;
-    diver.vy = 40;
-    camCX = diver.x;
-    camCY = diver.y;
-    sound.hatchCue(false);
-    persist();
-  }
-  // The ocean around the Europa base, seen from inside (Colin, Nov 29, 2026): captured from the
-  // Europa scene the way Earth's base captures its ocean, behind a dark cold-water wash.
-  const euWash = new Graphics();
-  const europaOcean = new OceanCapture(renderer, europaScene.world, () => europaScene.oceanLayers(), (_b, w, h) => {
-    euWash.clear().rect(0, 0, w, h).fill({ color: 0x061620 });
-    return { view: euWash, terrainTint: 0xffffff };
-  });
-  europaOcean.setHighQuality(true);
-  const euCtx = {
-    oceanSurround: (registration: OceanRegistration) => europaOcean.source(registration),
-    base3d: () => {
-      europaScene.syncBase3D(save);
-      return europaScene.base3d;
-    },
-    save: () => save,
-    art: () => europaScene.art?.europa,
-    openPanel: (view: EuropaView) => openHab(view),
-    openTank: () => openColdTank(),
-    // Taken after the interior's update, not in the middle of it.
-    exit: (via: 'hab' | 'moonpool') => void (euExitPending = via),
-  };
-
-  /** The Europa base on foot: the walker, the rooms, and Europa's clocks running on. */
-  function europaInsideFrame(dt: number): void {
-    haulBtn.hidden = true;
-    if (coldTankView.active) coldTankView.update(dt, cssW, cssH);
-    input.suspended = padNav.active || europaPanel.open || coldTankView.active;
-    input.update();
-    const s = input.state;
-    if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
-    // Waking up in the hab after a blackout: the screen fades back in here.
-    blackoutFrame(dt);
-    const paused = hud.reading || europaPanel.open || coldTankView.active || blackout > 0;
-    if (!paused) save.playSeconds += dt;
-    if (combat) {
-      combat.armed = hasGear(save, 'rivet');
-      combat.rapid = hasGear(save, 'rivet2');
-      if ((s.shoot || (combat.rapid && s.shootHeld)) && !paused) combat.shoot();
-    }
-    shootBtn.hidden = !hasGear(save, 'rivet');
-    // A piece finished welding while Kestrel is inside: rebuild the rooms around him.
-    if (euHooks && euHooks.level.signature !== europaBaseSignature(save)) {
-      const level = buildEuropaLevel(save);
-      euHooks = new EuropaBaseHooks(level, euCtx);
-      interior.reload(level.map, euHooks);
-      if (!interior.standable(interior.walker.x, interior.walker.y)) interior.place(euHooks.spawn.x, euHooks.spawn.y, 1);
-    }
-    // The fittings' sprites follow what is built: rebuild when that changes.
-    const fitSig = `${save.europa?.built.join(',')}|${save.europa?.welding?.id ?? ''}|${save.europa?.ray?.calf?.stage ?? ''}`;
-    if (euHooks && fitSig !== euFitSig) {
-      if (euFitSig) {
-        const level = buildEuropaLevel(save);
-        euHooks = new EuropaBaseHooks(level, euCtx);
-        interior.reload(level.map, euHooks);
-      }
-      euFitSig = fitSig;
-    }
-    interior.walker.load = bagLoad(save);
-    const evs = interior.update(
-      dt,
-      paused ? { moveX: 0, moveY: 0, jump: false, collect: false, lamp: false } : { moveX: s.moveX, moveY: s.moveY, jump: s.jumpHeld, sprint: s.sprint, collect: s.collect, lamp: s.lamp },
-      paused,
-    );
-    for (const ev of evs) {
-      if (ev.type === 'jump') sound.step(true);
-      else if (ev.type === 'land') sound.step(false, ev.hard);
-    }
-    if (euExitPending) {
-      const via = euExitPending;
-      euExitPending = null;
-      exitEuropaBase(via);
-      return;
-    }
-    const maxO2 = maxOxygen(save);
-    save.oxygen = Math.min(maxO2, save.oxygen + (maxO2 / 3) * dt);
-    europaTicks(dt);
-    if (!inside) return;
-    hud.setCollect(paused ? null : interior.label, paused ? 0 : interior.progress, false, interior.labelInfo);
-    hud.setBanner('');
-    watch.draw(performance.now(), save.oxygen, maxO2, 0, 0, true, { kg: carriedKg(save), ...bagLimits(save) }, save.suit);
-    refreshEuropaHud();
-    sound.update({
-      dt,
-      x: SANCTUM.heart.x,
-      y: SANCTUM.heart.y - 100,
-      depthM: 25,
-      surfaced: false,
-      aboard: false,
-      inDome: true,
-      blackout: 0,
-      panel: paused ? 'read' : '',
-      speed: Math.abs(interior.walker.vx),
-      boosting: false,
-      lampOn: interior.lampOn,
-      lowAir: 0,
-      freeAir: true,
-      work: interior.progress > 0 ? 'winch' : null,
-      workX: SANCTUM.heart.x,
-      workProgress: interior.progress,
-      indoors: 'base',
-      walk: { speed: interior.walker.vx, ground: interior.walker.onGround },
-      scanning: null,
-      drone: { x: 0, y: 0, welding: false },
-      presses: [],
-      feeders: [],
-      sub: null,
-      splash: 0,
-      exhale: false,
-      surge: 0,
-      inAir: true,
-      race: 0,
-      suit: save.suit,
-    });
-    euSaveClock += dt;
-    if (euSaveClock > 15) {
-      euSaveClock = 0;
-      persist();
-    }
-  }
-
-  /** The first-arrival reading's timer: it must not fire once the player has flown home (P13e). */
-  let euWelcomeTimer: ReturnType<typeof setTimeout> | undefined;
-  function enterEuropa(fromVoyage: boolean): void {
-    crumb('arrived on Europa');
-    void europaArtReady();
-    const first = arrive(save);
-    onEuropa = true;
-    document.body.classList.add('on-europa');
-    hud.setPetrel(null);
-    // Kestrel always arrives (or wakes) beside the hab, off the ray; it waits where it was left.
-    if (save.europa?.ray) save.europa.ray.riding = false;
-    setEuropaBroken(!!save.europa?.skylight, save.europa?.brokenFloes ?? [], save.europa?.caverns?.seals ?? []);
-    setSolidOverride(europaSolid);
-    // Saves from before the base (Nov 28, 2026): KD-1 moves anything built outside into rooms.
-    const movedIn = moveFittingsIndoors(save);
-    if (movedIn.length)
-      setTimeout(() => hud.toast(`KD-1 built a base under the ice and moved everything indoors: ${movedIn.map((k) => BASE_KINDS[k].name.toLowerCase()).join(', ')}.`, 'big'), 1500);
-    for (const l of worldLayers) l.visible = false;
-    releaseWildlifeSheets(true);
-    if (!euLit) {
-      const canvas = document.createElement('canvas');
-      bakeEuropaLight(canvas);
-      const euMask = Texture.from(canvas);
-      euMask.source.style.addressMode = 'clamp-to-edge';
-      euMask.source.style.scaleMode = 'linear';
-      const size = { w: EUROPA_W, h: EUROPA_H };
-      euLit = { canvas, mask: euMask, key: europaBrokenKey(), lighting: new Lighting(litRT, euMask, euSurface, size), shafts: water3d ? new Shafts3D(euMask, euSurface, size) : null };
-      europaScene.litSlot.addChild(euLit.lighting.view);
-      if (euLit.shafts) europaScene.shaftSlot.addChild(euLit.shafts.view);
-    }
-    setWaterWorld(euWater);
-    euSurfaceFx.reset();
-    // Earth's last glow picture must not bleed into Europa's bloom.
-    renderer.render({ container: new Container(), target: glowRT, clear: true, clearColor: [0, 0, 0, 0] });
-    europaScene.view.visible = true;
-    wake?.reset();
-    attachToEuropa();
-    const at = habSpawn();
-    diver.x = at.x;
-    diver.y = at.y;
-    diver.vx = diver.vy = 0;
-    diver.surfaced = false;
-    diver.ridingRay = false;
-    resetWaterState(diver);
-    euLook = null;
-    // Earth's scanner stays behind: its frame and prompt go with it.
-    scanner.target = null;
-    hud.setScanTarget(null, 0);
-    scanner.overlay.visible = false;
-    if (diver.clamped) diver.setClamped(false);
-    diver.lampOn = true;
-    gatherHold = false;
-    drone.teleport(diver.x, diver.y);
-    save.oxygen = maxOxygen(save);
-    camCX = diver.x;
-    camCY = diver.y;
-    build.setAvailable(false);
-    europaHud.hidden = false;
-    refreshEuropaHud();
-    persist();
-    if (fromVoyage && first) {
-      grant(major('ship', 'A new world', 'Europa', 'Under the ice. Kestrel, KD-1 and Linnea came along.', 'choir'));
-      // The welcome reading waits until the reward card has had its moment.
-      euWelcomeTimer = setTimeout(() => onEuropa && hud.showReading(
-        'Under the ice',
-        'The Petrel stands on the ice of Europa, and her hab hangs below it, at the foot of the shaft her drill bored: a bubble of warm air in a black ocean no sun has ever reached.\n\nKD-1 is folded in the hab’s hold. Linnea is in her jar by the porthole, gills wide, staring out.\n\nEarth’s hardware cracks in this cold, so nothing from the Kestrel kit can be built here. But the Choir’s kin left glyphs carved into the ice, and the Petrel’s core can read them. Find them, gather what this place grows, and when you want to go home, the hab’s console fuels the Petrel from Europa’s brine and rime.\n\nFar to the east, behind the ice, something is singing.',
-        'Use the hab (hold Collect under it) for the console and Linnea.',
-      ), 3800);
-    } else if (fromVoyage) hud.toast('Back under the ice of Europa.', 'big');
-  }
-
-  function exitEuropa(): void {
-    crumb('left Europa');
-    clearTimeout(euWelcomeTimer);
-    // Flying home from the console inside the base: off foot first.
-    if (inside === 'europa') {
-      interior.leave();
-      inside = null;
-      euHooks = null;
-      euFitSig = '';
-      document.body.classList.remove('on-foot');
-    }
-    onEuropa = false;
-    document.body.classList.remove('on-europa');
-    setSolidOverride(null);
-    europaScene.view.visible = false;
-    europaScene.leave();
-    europaPanel.close();
-    for (const l of worldLayers) l.visible = true;
-    setWaterWorld(null);
-    returnToEarth();
-    diver.ridingRay = false;
-    resetWaterState(diver);
-    // Earth's scan and wildlife targets are from before the trip: refreshed on Earth's next scan pass.
-    scanner.target = null;
-    scanner.overlay.visible = true;
-    wildlife.target = null;
-    if (diver.clamped) diver.setClamped(false);
-    wake?.reset();
-    diver.x = PETREL_X - 160;
-    diver.y = 120;
-    drone.teleport(diver.x, diver.y, layout);
-    diver.vx = diver.vy = 0;
-    save.oxygen = maxOxygen(save);
-    camCX = diver.x;
-    camCY = diver.y;
-    europaHud.hidden = true;
-    hud.setCollect(null, 0);
-    persist();
-    hud.toast('Home. The Petrel is back on her platform, and the Kestrel base is just as you left it.', 'big');
-  }
-
-  /** The floe ray's moment-to-moment state (its place is saved in save.europa.ray). */
-  const rayRt = { vx: 0, vy: 0, facing: 1, pitch: 0, effort: 0, time: 0, calling: false, call: newRayCall() };
-  function callRay(): void {
-    rayRt.calling = true;
-    rayRt.call = newRayCall();
-    hud.toast('You call. Far off, your floe ray turns and comes gliding.', 'item');
-  }
-  /** Collect is still held from the last ray action: these wait for a fresh press. */
-  let euRayHeld = false;
-  const RAY_HOLDS = new Set(['ray-mount', 'ray-off', 'ray-call']);
-  /** Is there ice, rock or a floe where the ray's body would be? */
-  function raySolid(x: number, y: number): boolean {
-    return europaSolid(x, y) || europaSolid(x + 80, y) || europaSolid(x - 80, y) || europaSolid(x, y - 26) || europaSolid(x, y + 26);
-  }
-  function mountRay(): void {
-    const ray = rayOf(save);
-    ray.riding = true;
-    rayRt.calling = false;
-    rayRt.vx = rayRt.vy = 0;
-    if (diver.clamped) diver.setClamped(false);
-    diver.ridingRay = true;
-    sound.rayMount(true);
-    if (!save.tips.includes('eu-ride')) {
-      save.tips.push('eu-ride');
-      hud.toast('Riding! Steer as you swim, Boost for speed. Board (or hold Collect) to slide off.', 'big');
-    }
-  }
-  function dismountRay(): void {
-    const ray = rayOf(save);
-    ray.riding = false;
-    diver.ridingRay = false;
-    diver.x = ray.x;
-    diver.y = ray.y - 70;
-    if (europaSolid(diver.x, diver.y)) diver.y = ray.y + 60;
-    diver.vx = diver.vy = 0;
-    rayRt.vx = rayRt.vy = 0;
-    sound.rayMount(false);
-  }
-  /** The ice-breaker crest: rising fast into thin ice breaks it. */
-  function rayRam(): void {
-    const ray = rayOf(save);
-    if (rayRt.vy > -140) return;
-    const hitSky = !save.europa?.skylight && Math.abs(ray.x - SKYLIGHT.x) < SKYLIGHT.half + 40 && ceilY(SKYLIGHT.x) !== OPEN && ray.y - ceilY(SKYLIGHT.x) < 90;
-    const floe = FLOES.find((f) => f.thin && !(save.europa?.brokenFloes ?? []).includes(f.id) && Math.abs(ray.x - f.x) < f.w / 2 + 30 && ray.y - f.depth < 90 && ray.y > f.depth - 20);
-    if (!hitSky && !floe) return;
-    if (!hasRayGear(save, 'crest')) {
-      if (!save.tips.includes('eu-thin')) {
-        save.tips.push('eu-thin');
-        hud.toast('The ice here is thin and cracked. Something hard on the ray’s brow might break it.', 'item');
-      }
-      return;
-    }
-    if (breakIce(save, hitSky ? 'skylight' : floe!.id)) {
-      setEuropaBroken(!!save.europa?.skylight, save.europa?.brokenFloes ?? [], save.europa?.caverns?.seals ?? []);
-      audio.thump({ freq: 90, gain: 0.5, dur: 0.7 });
-      grant(notable('creature', 'Ice broken', hitSky ? 'A skylight to the surface' : 'A thin floe', hitSky ? 'Air and sky, close to the icicle forest.' : 'A new lead opens.', 'life'));
-      hud.toast(hitSky ? 'CRACK! The crest bursts up through the thin ice: a shaft of open water to the surface, and the sky.' : 'The thin floe shatters into floating shards: a new lead.', 'big');
-      persist();
-    }
-  }
-
-  /** One frame on Europa: swim, breathe, gather, read glyphs, scan, and the hab. */
-  /** Europa's clocks: ray gear, workshops and rooms, the calf, the cold tank, the supply pod and KD-1's welding (outside and indoors). */
-  function europaTicks(dt: number): void {
-    const e = europaOf(save);
-    // KD-1: the same drone as on Earth, following, welding what is on order and carrying the bag to the hab.
-    const outside = !interior.active;
-    const ride = rayOf(save);
-    const v = outside && ride.riding ? rayRt : diver;
-    const here = outside ? diver : habSpawn();
-    drone.cradle = true;
-    drone.loaded = cargoCount() > 0;
-    for (const ev of drone.update(dt, time, {
-      diverX: here.x, diverY: here.y, diverFace: outside ? diver.facing : 1, diverSpeed: outside ? Math.hypot(v.vx, v.vy) : 0,
-      repairing: false, home: habSpawn(), rate: droneWeldRate(save), extra: europaWeld(save),
-      gap: outside && ride.riding ? { x: 165, y: 86 } : undefined,
-    })) {
-      if (ev.type === 'haulDrop') haulDrop();
-      else if (ev.type === 'haulHome') haulHome();
-    }
-    // The hab's brine vat: ray gear grows, then fits itself.
-    const grown = tickRayGear(save, dt);
-    if (grown) {
-      const g = RAY_GEAR[grown];
-      grant(major('creature', 'Floe ray gear', g.name, g.job, 'life'));
-      hud.toast(`${g.name} grown and fitted to your floe ray! ${g.job}`, 'big');
-      persist();
-    }
-
-    // Phase 3: the workshops and the rooms, on the play clock.
-    const prod = tickProduction(save);
-    if (prod.made.length) {
-      const counts = prod.made.reduce<Record<string, number>>((a, p) => ((a[p] = (a[p] ?? 0) + 1), a), {});
-      hud.toast(`Made: ${Object.entries(counts).map(([p, n]) => `${n} ${EUROPA_PART[p as keyof typeof EUROPA_PART].plural.toLowerCase()}`).join(', ')}`, 'item');
-      persist();
-    }
-    if (prod.grown.length) persist();
-
-    // The ray pen's egg case and calf, on the play clock.
-    const calf = tickRayCalf(save);
-    if (calf === 'hatched') hud.toast('The egg case in the ray pen splits: a floe ray calf! Feed it frost fronds at the hab.', 'big');
-    if (calf === 'grown') {
-      grant(major('creature', 'Floe ray calf', 'Your pack ray', 'Grown, it follows you about Europa and carries some of the load: the bag holds more.', 'life'));
-      refreshEuropaHud();
-    }
-    if (calf) persist();
-
-    // The cold tank, on the play clock. With the extension built, the hab tends it from its stores.
-    const tended = autoTendTank(save);
-    if (tended.fed || tended.chilled) {
-      hud.toast(`The hab ${tended.fed && tended.chilled ? 'fed and chilled' : tended.fed ? 'fed' : 'chilled'} the cold tank from its stores.`, 'item');
-      persist();
-    }
-    const tank = tickColdTank(save);
-    for (const sp of tank.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the cold tank has grown up: it will make materials now.`, 'item');
-    for (const sp of tank.born) hud.toast(`New young in the cold tank: a ${EU_CREATURES[sp].name.toLowerCase()}.`, 'big');
-    if (tank.grew.length || tank.born.length) persist();
-    // The warm tank (Nov 29, 2026).
-    const warm = tickWarmTank(save);
-    for (const sp of warm.grew) hud.toast(`A young ${EU_CREATURES[sp].name.toLowerCase()} in the warm tank has grown up: it will make ${sp === 'snail' ? 'vent pearls' : 'kindling cores'} now.`, 'item');
-    if (warm.grew.length || warm.made.length) persist();
-
-    // The supply line: a pod drops down the bore shaft when it is due.
-    const podWas = save.europa?.supply?.pod;
-    const landed = tickSupply(save);
-    if (landed && podWas?.home) {
-      // Phase 6: it landed on Earth with Europa's goods, and comes back empty.
-      const what = (Object.entries(podWas.home) as [HomeGood, number][]).map(([k, n]) => `${n} ${goodName(k, n)}`).join(', ');
-      hud.toast(`The pod lands on the Petrel’s platform on Earth: ${what}, waiting in the Petrel works. It is back at the hab, empty.`, 'big');
-      persist();
-    } else if (landed) {
-      const what = [...Object.entries(landed).map(([k, n]) => `${n} ${MATERIALS[k as MaterialId].plural.toLowerCase()}`), ...(podWas?.coils ? [`${podWas.coils} copper coil${podWas.coils > 1 ? 's' : ''}`] : [])].join(', ');
-      europaScene.podArrives();
-      sound.find('bag');
-      hud.toast(`A pod from Earth drops down the bore shaft: ${what}, in the crate at the hab.`, 'big');
-      if (podWas?.coils && !save.tips.includes('eu-coils')) {
-        save.tips.push('eu-coils');
-        setTimeout(() => hud.toast('The Petrel’s core reads the works’ drawings that came with the coils: a warm tank extension, and coil-heated workshops. Build them in the moon pool and the workshop (at the hab console until you have those rooms).', 'big'), 2500);
-      }
-      refreshEuropaHud();
-      persist();
-    }
-
-    // What KD-1 has finished welding: the base's frames (one at a time), then the fittings.
-    const framed = tickBase(save, 0);
-    if (framed) {
-      const d = BASE_KINDS[framed.kind];
-      if (framed.kind === 'corridor') hud.toast('Corridor welded and sealed.', 'item');
-      else {
-        grant(notable('piece', 'Europa base', d.name, d.job, 'kestrel'));
-        hud.toast(`${d.name} ${d.code} welded! ${d.job}`, 'big');
-      }
-      persist();
-    }
-
-    const learnedBefore = e.learned.length;
-    const finished = tickEuropa(save, 0);
-    if (finished) {
-      const d = EUROPA_MODULES[finished];
-      grant(major('piece', 'Europa piece', d.name, d.job, 'kestrel', d.code));
-      hud.toast(`${d.name} ${d.code} built! ${d.job}`, 'big');
-      // Phase 7: KD-1 and Linnea with the finished song crystal.
-      if (finished === 'songcrystal') setTimeout(() => hud.showReading('The song crystal', FINALE_TEXT.built, 'Take it to the great plume on your ray, in its heat plating.'), 3600);
-      // Phase 3: a room the core can draw now that its workshops are built.
-      for (const id of e.learned.slice(learnedBefore)) {
-        const r = EUROPA_MODULES[id];
-        grant(notable('piece', 'The core draws a new room', r.name, r.job, 'kestrel'));
-      }
-      persist();
-    }
-  }
-
-  /** P14d: Europa through Earth's lighting. Its solid layers become the lit picture; its own lights, light map and colours do the rest. */
-  function europaLitFrame(dt: number, viewW: number, spans: [number, number][], driftX: number, driftY: number, gland: boolean, ridingWithGland: boolean): void {
-    if (!euLit) return;
-    const ray = rayOf(save);
-    if (euLit.key !== europaBrokenKey()) {
-      euLit.key = europaBrokenKey();
-      bakeEuropaLight(euLit.canvas);
-      euLit.mask.source.update();
-    }
-    const L = euLit.lighting;
-    const lp = diver.lampPose();
-    const spec = hasGear(save, 'light') ? DIVE_LIGHT : LAMP;
-    Object.assign(lampLight, { x: lp.x, y: lp.y, dirX: lp.dirX, dirY: lp.dirY, radius: spec.radius, coneCos: spec.coneCos, intensity: ridingWithGland ? 0 : spec.intensity * diver.lamp });
-    const pitch = rayRt.pitch;
-    Object.assign(euGlandLight, { x: ray.x + 100 * rayRt.facing, y: ray.y - 16, dirX: rayRt.facing * Math.cos(pitch), dirY: Math.sin(pitch), intensity: gland ? 2.2 : 0 });
-    // A little of the lamp's light falls back on his suit, so he reads in the dark.
-    const suit: Light = { x: diver.x, y: diver.y - 10, radius: 150, intensity: 0.5, color: [0.95, 0.97, 1], haze: 0.02 };
-    const lights: Light[] = [lampLight, euGlandLight, suit, ...gearFx.lights, ...drone.lights, euBag.light, ...europaScene.lights];
-
-    // Bent water: round Kestrel (or his ray), over an erupting plume, and above a hot vent.
-    const src = ray.riding ? { x: ray.x, y: ray.y, vx: rayRt.vx, vy: rayRt.vy } : diver;
-    const inWater = !isWaterAir(src.x, src.y) && !diver.surfaced;
-    motion?.setSwimmer(diver.x, diver.y, diver.vx - diver.current.x, diver.vy - diver.current.y, inWater && !ray.riding && !diver.clamped);
-    if (motion) {
-      const flow = motion.sample(camCX, camCY, cameraFlow);
-      L.setWaterFlow(flow.x, flow.y);
-    }
-    if (inWater && !ray.riding) L.setSwimmerFlow(src.x, src.y, src.vx, src.vy);
-    else L.setWaterLocal(src.x - src.vx * 0.24, src.y - src.vy * 0.24, inWater ? Math.min(0.79, Math.hypot(src.vx, src.vy) / 420) : 0, 130, 0);
-    L.setWaterLocal(0, 0, 0, 1, 1);
-    const plume = PLUMES.find((p) => Math.abs(p.x - camCX) < viewW / 2 + 120);
-    if (plume) L.setWaterLocal(plume.x, Math.max(90, Math.min(floorY(plume.x) - 130, camCY)), plumeEruption(plume, save.playSeconds) >= 0 ? 2.4 : 0.7, 190, 1);
-    else if (camCY > 3500) {
-      const hot = [HEARTH, ...DEAD_VENTS.filter((v) => save.europa?.kin?.vents?.includes(v.id))].find((v) => Math.abs(v.x - camCX) < viewW / 2);
-      if (hot) L.setWaterLocal(hot.x, floorY(hot.x) - 330, 1.7, 165, 1);
-    }
-    droneWake(dt, L);
-    L.setHeroClarity(diver.x, diver.y, 76, waterExp);
-
-    const contacts: [number, number, number, number][] = [];
-    if (fx.contact && preset.contactShadows > 0)
-      for (const [x, y, r, k] of [[diver.x, diver.y, 70, 0.55], [ray.x, ray.y, 150, 0.45]] as const) {
-        const f = floorY(x);
-        const hgt = Math.max(0, f - y);
-        if (hgt < 420 && Math.abs(x - camCX) < viewW / 2 + r) contacts.push([x, f + 6, r + hgt * 0.25, k * Math.exp(-hgt / 220)]);
-      }
-    const areas = europaAreas(camCX, camCY);
-    L.setEuropa(europaLook(areas), spans);
-    L.update({
-      time, camX, camY, viewW, viewH, cssW, cssH, lights, maxLights: preset.maxLights,
-      chromatic: preset.chromaticCaustics,
-      skipHiddenCaustics: preset.skipHiddenCaustics && fx.causticSkip,
-      contacts,
-      shadowLights: fx.shadows ? preset.lightShadows : 0,
-      shadowSteps: preset.shadowSteps,
-      relief: fx.relief ? preset.relief : 0,
-      reliefWide: preset.reliefWide,
-      grime: fx.grime ? preset.grime : 0,
-      sheen: fx.sheen ? preset.sheen : 0,
-      fidelity,
-    });
-    euLit.shafts?.update(time, camX, camY, viewW, viewH, fx.rays ? 0.85 : 0, spans);
-    const snowLamps: SnowLight[] = fx.litSnow
-      ? lights
-          .filter((l) => l.intensity > 0.05 && Math.hypot(l.x - camCX, l.y - camCY) < viewW + l.radius)
-          .sort((a, b) => b.intensity * b.radius - a.intensity * a.radius)
-          .slice(0, 4)
-          .map((l) => ({ x: (l.x - camX) * zoom, y: (l.y - camY) * zoom, r: l.radius * zoom, k: preset.snowLight * Math.min(1.2, l.intensity), dirX: l.dirX ?? 0, dirY: l.dirY ?? 0, cone: l.coneCos ?? -2 }))
-      : [];
-    snow.update(dt, time, driftX, driftY, 0.7, snowLamps, motion, camX, camY, zoom);
-    perf.lights = L.lightCount;
-    euCamera.set(zoom, 0, 0, zoom, -camX * zoom, -camY * zoom);
-    perf.pass('lit', () => renderer.render({ container: europaScene.lit, target: litRT, transform: euCamera, clear: true, clearColor: [0, 0, 0, 0] }));
-  }
-
-  /** The air on Europa: the hab, a built air bell, the surface in the open leads, the vault's, and the ray's air bladder. */
-  function europaAir(): { atSurface: boolean; fresh: boolean } {
-    const ray = rayOf(save);
-    // At the surface of open water (a lead, or a broken skylight): Kestrel's head is out, so he breathes.
-    const atSurface = diver.surfaced || (!ray.riding && openToSky(diver.x) && diver.y < 64) || (ray.riding && openToSky(ray.x) && ray.y < 60);
-    const fresh = atSurface || habAir(diver.x, diver.y) || EuropaScene.inBell(save, diver.x, diver.y) || caveAir(diver.x, diver.y) || (ray.riding && hasRayGear(save, 'bladder'));
-    return { atSurface, fresh };
-  }
-
-  function europaFrame(dt: number): void {
-    if (coldTankView.active) coldTankView.update(dt, cssW, cssH);
-    singBtn.hidden = !canSingResonator(save);
-    input.suspended = padNav.active || europaPanel.open || kinSong.active || coldTankView.active || resonatorBar.open;
-    input.update();
-    const s = input.state;
-    if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
-    if (s.sing && !padNav.active && !menus.paused && canSingResonator(save)) {
-      if (!resonatorBar.open) resonatorBar.show();
-      else if (s.lastDevice === 'touch') resonatorBar.close();
-    }
-    const paused = hud.reading || europaPanel.open || kinSong.active || coldTankView.active || resonatorBar.open;
-    const inControl = !paused && blackout === 0;
-    // The play clock runs on Europa too (Nov 28, 2026 fix: it used to stand still here, so the
-    // workshops, rooms, cold tank, calf and supply pod never moved on while Kestrel was on Europa).
-    if (!paused) save.playSeconds += dt;
-    const e = europaOf(save);
-    const ray = rayOf(save);
-    const trusted = rayTrusts(save);
-    if (inControl && s.haul && !input.suspended) sendHaul();
-    haulBtn.hidden = false;
-    haulBtn.classList.toggle('away', drone.hauling);
-    setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
-    rayRt.time += dt;
-
-    // ---- The floe ray: wild near the hab, waiting where it was left, called over, or ridden ----
-    if (!ray.riding) {
-      if (!trusted) {
-        // Gliding a slow loop by the first pool, curious about the hab.
-        const t = rayRt.time * 0.12;
-        const nx = RAY_HOME.x + Math.sin(t) * 380;
-        rayRt.facing = Math.cos(t) >= 0 ? 1 : -1;
-        ray.x = nx;
-        ray.y = RAY_HOME.y + Math.sin(t * 2) * 80;
-        rayRt.effort = 0.15;
-      } else if (rayRt.calling) {
-        rayRt.facing = diver.x >= ray.x ? 1 : -1;
-        const got = stepRayCall(ray, rayRt.call, diver.x, diver.y + 40, dt, raySolid);
-        if (got !== 'coming') rayRt.calling = false;
-        if (got === 'lost') hud.toast('Ice is in the way: your floe ray can\u2019t get any closer. Swim to it, or call again from open water.', 'warn');
-        rayRt.effort = 0.6;
-      } else rayRt.effort = 0.1;
-    }
-    // Board (V, RB, or the sub button): get on or off; called from afar, it swims over.
-    if (inControl && s.board && trusted) {
-      if (ray.riding) dismountRay();
-      else if (Math.hypot(diver.x - ray.x, diver.y - ray.y) < 320) mountRay();
-      else {
-        callRay();
-      }
-    }
-
-    if (ray.riding) {
-      const rayGlide = ((rayRt as { glide?: number }).glide = Math.max(0, ((rayRt as { glide?: number }).glide ?? 0) - dt));
-      if (inControl && s.boost && rayGlide <= 0.35) {
-        (rayRt as { glide?: number }).glide = 1.25;
-        const bx = Math.hypot(s.moveX, s.moveY) > 0.2 ? s.moveX : rayRt.facing;
-        const by = Math.hypot(s.moveX, s.moveY) > 0.2 ? s.moveY * 0.85 : 0;
-        const bl = Math.hypot(bx, by) || 1;
-        rayRt.vx += (bx / bl) * 210;
-        rayRt.vy += (by / bl) * 180;
-        sound.dash();
-      }
-      const gliding = ((rayRt as { glide?: number }).glide ?? 0) > 0;
-      const spd = (hasRayGear(save, 'saddle') ? 520 : 400) * (gliding ? 1.38 : 1) * (inSlipstream() ? 1.15 : 1);
-      const steerEffort = Math.hypot(s.moveX, s.moveY);
-      const k = 1 - Math.exp(-(steerEffort > 0.12 ? 3.4 : 1.5) * dt);
-      let tvx = inControl ? s.moveX * spd : 0;
-      const tvy = inControl ? s.moveY * spd * 0.82 : 0;
-      // The passage's current turns back a ray that can't keep its rider breathing.
-      const pushed = inPassage(ray.x) && !canCrossPassage(save);
-      if (pushed) tvx -= PASSAGE_CURRENT;
-      rayRt.vx += (tvx - rayRt.vx) * k;
-      rayRt.vy += (tvy - rayRt.vy) * k;
-      if (Math.abs(rayRt.vx) > 40) rayRt.facing = rayRt.vx > 0 ? 1 : -1;
-      // Crest: ram thin ice from below at speed.
-      rayRam();
-      let nx = ray.x + rayRt.vx * dt;
-      let ny = ray.y + rayRt.vy * dt;
-      if (openToSky(nx) && ny < 34) {
-        ny = 34;
-        rayRt.vy = Math.max(0, rayRt.vy);
-      }
-      if (raySolid(nx, ny)) {
-        if (!raySolid(nx, ray.y)) ny = ray.y;
-        else if (!raySolid(ray.x, ny)) nx = ray.x;
-        else {
-          nx = ray.x;
-          ny = ray.y;
-        }
-        rayRt.vx *= 0.5;
-        rayRt.vy *= 0.5;
-      }
-      ray.x = nx;
-      ray.y = ny;
-      rayRt.effort = Math.min(1, Math.hypot(rayRt.vx, rayRt.vy) / 500);
-      rayRt.pitch = Math.max(-1, Math.min(1, -rayRt.vy / 400));
-      if (pushed && !save.tips.includes('eu-current')) {
-        save.tips.push('eu-current');
-        hud.toast('The current pours out of the passage, freezing. Your ray turns back: it won’t carry you through without air for you.', 'warn');
-      }
-      // Kestrel sits rock-solid on the Floe Ray's back/saddle (positioned BEFORE diver.update so there is zero 1-frame lag!).
-      diver.ridingRay = true;
-      diver.visualAction = 'free';
-      diver.visualTarget = null; // Riding keeps its own pose: no scan glances from the saddle.
-      diver.setFacing(rayRt.facing);
-      diver.x = ray.x - rayRt.facing * 6;
-      diver.y = ray.y - 26;
-      diver.vx = rayRt.vx;
-      diver.vy = rayRt.vy;
-      const hasGland = hasRayGear(save, 'gland');
-      if (hasGland && inControl && s.lamp) {
-        ray.glandLit = !ray.glandLit;
-        persist();
-      }
-      diver.update(dt, 0, 0, false, !hasGland && inControl && s.lamp, false);
-      diver.current.x = diver.current.y = 0;
-    } else {
-      diver.ridingRay = false;
-      diver.load = bagLoad(save);
-      diver.noSink = paused;
-      // Currents carry the body, as on Earth: the freezing water pouring out of the passage, and an erupting plume.
-      const x0 = diver.x;
-      const y0 = diver.y;
-      const inFlow = inPassage(x0);
-      const p = plumeAt(x0, Math.max(0, y0));
-      const roaring = !!p && plumeEruption(p, save.playSeconds) >= 0;
-      diver.current.x = inFlow ? -PASSAGE_CURRENT * 0.9 : roaring && p!.great ? -480 : 0;
-      diver.current.y = roaring && y0 > 0 ? -560 : 0;
-      if (redesigned) {
-        diver.visualTarget = euLook; // Europa's own scan candidates.
-        diver.visualAction = swimAction(swimContext(s, inControl));
-        diver.visualCurrent = motion && !diver.clamped ? visualCurrentOf(motion.sample(x0, y0, cameraFlow, true).x, diver.facing) : 0;
-      }
-      // Mag-boots on Europa: clamp onto the seabed and walk!
-      if (diver.clamped && (!hasGear(save, 'boots') || blackout > 0)) diver.setClamped(false);
-      if (s.boots && inControl && !input.suspended) toggleBoots();
-      if (diver.clamped) walkStep(dt, s, inControl, s.moveX);
-      else {
-        // Europa's waterline: the bell's air, else the open surface.
-        const bellLine = EuropaScene.inBell(save, x0, y0) ? BELL_AT.y + 42 : undefined;
-        const euIncomingVY = diver.vy;
-        swimStep(dt, s, inControl, bellLine);
-        const [euHx, euHy] = diver.helmetPoint();
-        if (diver.splash > 0 && bellLine) europaScene.splash(diver.x, bellLine, diver.splash);
-        else if (diver.splash > 0) {
-          const strength = Math.min(1.25, diver.splash * 0.74 + Math.max(Math.abs(euIncomingVY), Math.abs(diver.vy)) / 580 + Math.abs(diver.vx) / 960);
-          euSurfaceFx.splash(euHx, strength, time, diver.vx, diver.splashEntering);
-          if (diver.splashEntering) bubbles.puff(euHx, 14, diver.vx * 0.28, 95, 11);
-        }
-        if (diver.exhale && euHy < 0) euSurfaceFx.breath(euHx + (euHx > diver.x ? 10 : -10), euHy - 4, euHx > diver.x ? 1 : -1);
-      }
-      if ((inFlow && !diver.clamped) || (roaring && p!.great)) holdBack(x0, y0);
-      if (inFlow && !diver.clamped && !save.tips.includes('eu-current-swim')) {
-        save.tips.push('eu-current-swim');
-        hud.toast('A freezing current pours out of the passage. Nobody could swim against it.', 'warn');
-      }
-    }
-    bootsNear = hasGear(save, 'boots') && !ray.riding && !diver.clamped && !diver.surfaced && blackout === 0 && footing();
-    gearFx.update(dt, time, handGear(s, inControl && !input.suspended, !ray.riding), null, zoom);
-    // First time out into the floe field.
-    const at = ray.riding ? ray : diver;
-    if (at.x > FLOE_X0 && !e.scans.includes('eu_floes')) {
-      e.scans.push('eu_floes');
-      grant(major('ship', 'A new place', 'The floe field', 'Open water, floating ice, and Jupiter.', 'kestrel'));
-      setTimeout(() => hud.showReading(EUROPA_LOG.eu_floes.name, EUROPA_LOG.eu_floes.text, 'Surface in the leads between the floes to breathe.'), 3600);
-      persist();
-    }
-    // Biome 4: first time into the crystal caverns.
-    if (inCaverns(at.x) && !e.scans.includes('eu_caverns')) {
-      e.scans.push('eu_caverns');
-      grant(major('ship', 'A new place', 'The crystal caverns', 'Caves of singing crystal, where the kin led you.', 'choir'));
-      setTimeout(() => hud.showReading(EUROPA_LOG.eu_caverns.name, EUROPA_LOG.eu_caverns.text, 'Air has gathered under the Hall of Echoes’ vault.'), 3600);
-      persist();
-    }
-    // Biome 5: first time into the plume fields.
-    if (inPlumeField(at.x) && !e.scans.includes('eu_plumes')) {
-      e.scans.push('eu_plumes');
-      grant(major('ship', 'A new place', 'The plume fields', 'Where Europa breathes out into space.', 'choir'));
-      setTimeout(() => hud.showReading(EUROPA_LOG.eu_plumes.name, EUROPA_LOG.eu_plumes.text, 'The fissures above the vents are open to the sky: you can breathe there between eruptions.'), 3600);
-      persist();
-    }
-    // Biome 5: an erupting plume throws whoever is in its column up toward the sky, and scalds the suit.
-    let scald = 0;
-    {
-      const p = plumeAt(at.x, at.y);
-      const k = p ? plumeEruption(p, save.playSeconds) : -1;
-      // Heat plating (the animals' loop, Nov 29, 2026): a plated ray swims straight through, even the great plume.
-      const plated = ray.riding && hasRayGear(save, 'plating');
-      if (p && k >= 0 && plated) {
-        if (!save.tips.includes('eu-plated')) {
-          save.tips.push('eu-plated');
-          hud.toast('The plume roars round you, and the heat plating shrugs it off: your ray swims straight through.', 'big');
-        }
-      } else if (p && k >= 0) {
-        // The great plume never sleeps: it also throws you back the way you came.
-        // (Swimming, it is a current: see the swim above.)
-        if (ray.riding) {
-          const nx = ray.x - 520 * dt;
-          if (p.great && !europaSolid(nx, ray.y)) ray.x = nx;
-          const ny = ray.y - 620 * dt;
-          if (!europaSolid(ray.x, ny)) ray.y = ny;
-          diver.x = ray.x;
-          diver.y = ray.y - 52;
-        }
-        scald = 1;
-        const cycle = `${p.id}:${Math.floor((save.playSeconds + p.phase) / PLUME_PERIOD)}`;
-        if (euScalded !== cycle) {
-          euScalded = cycle;
-          if (!save.tips.includes('scald')) save.tips.push('scald');
-          sound.clamps(true);
-          hud.toast(
-            p.great
-              ? 'The great plume never sleeps: its scalding column throws you back. Only plates that shrug off the heat could take you through.'
-              : ray.riding
-                ? 'The plume erupts under you: your ray is thrown up the column, and the scalding water stings through your suit.'
-                : 'The plume erupts: scalding water throws you up the column! Cross between eruptions.',
-            'warn',
-          );
-        }
-      }
-    }
-
-    // Biome 4: swimming through a singing crystal rings its note; in the tune's order, the seal opens.
-    CRYSTALS.forEach((c, i) => {
-      const inside = Math.hypot(at.x - c.x, at.y - c.y) < CRYSTAL_R;
-      const was = euCrystalIn.has(i);
-      if (inside && !was) {
-        euCrystalIn.add(i);
-        audio.bell({ freq: CRYSTAL_HZ[c.note], gain: 0.18, decay: 2.2, bus: 'sfx' });
-        europaScene.ringCrystal(i);
-        if (sealOpen(save, c.seal)) return;
-        const before = euTune[c.seal] ?? 0;
-        const r = ringNote(save, c.seal, before, c.note);
-        euTune[c.seal] = r.progress;
-        if (r.opened) {
-          setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
-          for (const [k, hz] of CRYSTAL_HZ.entries()) audio.bell({ t: k * 0.12, freq: hz * 2, gain: 0.12, decay: 2.6, bus: 'sfx' });
-          grant(notable('fragment', 'The seal sings open', c.seal === 's1' ? 'The Hall of Echoes' : 'The Gallery', 'The ice rings with the whole tune and falls away into glittering dust.', 'choir'));
-          hud.toast('Every crystal in the chamber rings at once, and the seal of ice shatters into glittering dust.', 'big');
-          persist();
-        } else if (r.wrong && before > 0) hud.toast(`The tune falls apart (${NOTE_NAMES[c.note]} was out of order). Start again from its first note.`, 'item');
-        else if (!r.wrong) hud.toast(`${NOTE_NAMES[c.note][0].toUpperCase()}${NOTE_NAMES[c.note].slice(1)}… (${r.progress} of ${TUNES[c.seal].length})`, 'item');
-      } else if (!inside && was) euCrystalIn.delete(i);
-    });
-
-    // The fitted gland grants passage. The lamp switch only changes illumination.
-    const ridingWithGland = ray.riding && hasRayGear(save, 'gland');
-    if (!ridingWithGland && inBlackWater(at.x, at.y + 20)) {
-      if (ray.riding) {
-        ray.y = Math.min(ray.y, ABYSS.blackTop - 30);
-        rayRt.vy = Math.min(0, rayRt.vy);
-      } else {
-        diver.y = Math.min(diver.y, ABYSS.blackTop - 30);
-        diver.vy = Math.min(0, diver.vy);
-      }
-      if (!save.tips.includes('eu-black')) {
-        save.tips.push('eu-black');
-        hud.toast(ray.riding ? 'Black water: you can’t see your own glove. Your ray balks. A light grown on its brow might show the way.' : 'Black water: you can’t see your own glove, and your lamp only lights the murk. You turn back up.', 'warn');
-      }
-    }
-    if (inWarmDeep(at.x, at.y) && !e.scans.includes('eu_deep')) {
-      e.scans.push('eu_deep');
-      grant(major('fragment', 'A new place', 'The warm deep', 'The only warm water on Europa, and lights like the Choir’s.', 'choir'));
-      setTimeout(() => hud.showReading(EUROPA_LOG.eu_deep.name, EUROPA_LOG.eu_deep.text, 'Kept in the Petrel’s Europa log.'), 3600);
-      persist();
-    }
-
-    europaTicks(dt);
-
-    // Camera: follow Kestrel (or his ray, a little wider), as on Earth.
-    const euPrevX = camCX;
-    const euPrevY = camCY;
-    const viewW = easeView(dt, (ray.riding ? VIEW_H_SUB : VIEW_H) * swimZoom);
-    followCamera(dt, ray.riding ? rideLook({ x: ray.x, y: ray.y, vx: rayRt.vx, vy: rayRt.vy, face: rayRt.facing }) : swimLook(dt), {
-      lift: openToSky(at.x) || (at.x > FLOE_X0 && !inCaverns(at.x)), sky: skyRoom(diver.breaching), x0: -200, x1: EUROPA_W + 200, h: EUROPA_H,
-    });
-    overlayCam.scale.set(zoom);
-    overlayCam.position.set(-camX * zoom, -camY * zoom);
-    // The shared water: the surface, currents, bubbles, silt and swim wake.
-    euWater.play = save.playSeconds;
-    motion?.advance(time);
-    euSurface.update(dt);
-    const [euBx, euBy] = diver.bubblePoint();
-    bubbles.update(dt, euBx, euBy, diver.vx, diver.vy, diver.takeBubbles(), (x) => {
-      const c = ceilY(x);
-      return c === OPEN ? 0 : c;
-    });
-    {
-      const wvx = ray.riding ? rayRt.vx : diver.vx;
-      const wvy = ray.riding ? rayRt.vy : diver.vy;
-      // As on Earth, no swim wake while Kestrel treads in air (the bell).
-      trackWake(dt, { x: at.x, y: at.y, vx: wvx, vy: wvy }, ray.riding ? 74 : null, !paused && (ray.riding || !diver.surfaced), time);
-    }
-    const gland = ridingWithGland && ray.glandLit === true;
-    // The ray's wings lift silt as it skims the seabed.
-    if (ray.riding && !paused && time >= nextWash && Math.abs(rayRt.vx) > 110) {
-      const gap = floorY(ray.x) - ray.y;
-      if (gap > 0 && gap < 130) {
-        siltPuffs.puff(ray.x - rayRt.facing * 40, floorY(ray.x - rayRt.facing * 40) - 4, 0.8 * (1 - gap / 150), -rayRt.vx * 0.16);
-        nextWash = time + (mobileProfile ? 0.24 : 0.16);
-      }
-    }
-    siltPuffs.update(dt);
-    const euSpans = europaOpenSpans(camX, viewW);
-    europaScene.update(
-      dt,
-      save,
-      { x: camX, y: camY, zoom },
-      { w: cssW, h: cssH },
-      { x: diver.x, y: diver.y, facing: diver.facing, lampOn: !ridingWithGland && diver.lampOn },
-      { time, spans: euSpans },
-      { x: ray.x, y: ray.y, facing: rayRt.facing, pitch: rayRt.pitch, effort: rayRt.effort, gear: ray.gear, glandLit: gland },
-      gland,
-    );
-    for (const v of [diver.view, drone.view, drone.emissive, drone.glow]) v.alpha = 1;
-    euSurfaceFx.update(dt, time, camX, camX + viewW, camY, diver.surfaced && openToSky(diver.x) ? { x: diver.helmetPoint()[0] } : null, euSpans);
-    europaLitFrame(dt, viewW, euSpans, (camCX - euPrevX) * zoom, (camCY - euPrevY) * zoom, gland, ridingWithGland);
-    input.diverScreen = { x: (at.x - camX) * zoom, y: (at.y - camY) * zoom };
-
-    // Air, the suit and blacking out.
-    const maxO2 = maxOxygen(save);
-    const { atSurface, fresh: breathing } = europaAir();
-    const ceilHere = ceilY(diver.x);
-    const depthM = Math.max(0, (diver.y - (ceilHere === OPEN ? 0 : ceilHere)) / WU_PER_METRE);
-    if (blackout === 0 && (!paused || breathing)) {
-      airFrame(dt, {
-        fresh: breathing,
-        refill: !diver.surfaced || diver.surfaceTime > 0.4,
-        work: !ray.riding && diver.boosting ? 1.8 : diver.working ? 1.3 : 1,
-        turn: 'Head back for air.',
-        low: () => `Oxygen low: head for the hab${save.europa?.built.includes('bell') ? ', the air bell' : ''} or open water`,
-      });
-      suitFrame(dt, { mend: breathing ? 0.25 : 0, scald, depthM });
-      if (save.oxygen <= 0 || save.suit <= 0) {
-        if (ray.riding) dismountRay();
-        blackOut();
-      }
-    }
-    if (blackoutFrame(dt, () => {
-      const hab = habSpawn();
-      diver.x = hab.x;
-      diver.y = hab.y;
-      drone.teleport(hab.x, hab.y);
-      euHold = { key: '', progress: 0 };
-      refreshEuropaHud();
-      return { where: 'the hab', indoors: () => enterEuropaBase('hab') };
-    })) return;
-    const found = euBag.update(time, diver.x, diver.y, save, e);
-    if (found) {
-      bagRecovered(found);
-      refreshEuropaHud();
-      persist();
-    }
-    markBag(euBag.pos);
-    bagWeightNote();
-    watch.draw(performance.now(), save.oxygen, maxO2, breathing && atSurface ? 0 : depthM, diveTime, breathing, { kg: carriedKg(save), ...bagLimits(save) }, save.suit, diverLimit());
-    suitHud(depthM, true, false);
-
-    // Hold Collect: the nearest thing in reach.
-    type Act = { key: string; label: string; seconds: number; done: () => void };
-    let act: Act | null = null;
-    const near = (x: number, y: number, r: number) => Math.hypot(at.x - x, at.y - y) < r;
-    let rideInfo = '';
-    if (!ray.riding && Math.hypot(diver.x - ray.x, diver.y - ray.y) < 240) {
-      if (!trusted)
-        act = {
-          key: 'ray-offer',
-          label: `Offer the floe ray a frost frond (${ray.trust}/${RAY_TRUST})`,
-          seconds: 1,
-          done: () => {
-            const r = offerFrond(save);
-            if (r === 'no-frond') hud.toast('It noses at your empty hands. Frost fronds grow on the seabed.', 'warn');
-            else if (r === 'trusting') hud.toast(`The ray takes the frond from your glove and circles closer (${ray.trust}/${RAY_TRUST}).`, 'item');
-            else if (r === 'trusts') {
-              grant(major('creature', 'Befriended', 'Floe ray', 'It lets you ride. Hold Collect beside it, or press Board.', 'life'));
-              hud.toast('The floe ray glides right up to you and waits. It trusts you now: climb on (hold Collect, or press Board).', 'big');
-            }
-            refreshEuropaHud();
-          },
-        };
-      else act = { key: 'ray-mount', label: 'Climb onto your floe ray', seconds: 0.5, done: () => mountRay() };
-    }
-    const tankAt = e.built.includes('tank') ? fittingSpot(save, 'tank') : null;
-    if (tankAt && near(tankAt.cx, tankAt.cy, 95))
-      act = { key: 'coldtank', label: 'Look into the cold tank', seconds: 0.4, done: () => openColdTank() };
-    else if (near(LANDER.x, ceilY(LANDER.x) + 200, 170)) act = { key: 'hab', label: europaCarryKg(save) > 0 ? 'Climb up into the hab and unload' : 'Climb up into the hab', seconds: 0.4, done: () => enterEuropaBase('hab') };
-    else {
-      // The moon pool room: a second way in, from under the base.
-      const mp = (e.base?.pieces ?? []).find((p) => p.kind === 'moonpool' && p.progress === undefined);
-      const r = mp ? euPieceRect(mp) : null;
-      if (r && near(r.x + r.w / 2, r.y + r.h + 60, 130)) act = { key: 'moonpool-in', label: 'Climb up through the moon pool', seconds: 0.4, done: () => enterEuropaBase('moonpool') };
-    }
-    for (const g of GLYPHS) {
-      if (europaOf(save).scans.includes(`glyph_${g.id}`) || !near(g.x, g.y, 130)) continue;
-      act = {
-        key: `glyph-${g.id}`,
-        label: g.id === 'memory' ? 'Listen to the crystals’ song' : g.tune ? 'Read the tune in the crystal' : 'Read the glyph in the ice',
-        seconds: 1.6,
-        done: () => {
-          readGlyph(save, g);
-          if (g.module) {
-            const m = EUROPA_MODULES[g.module];
-            grant(major('blueprint', 'Choir glyph read', m.name, `The Petrel’s core drew it out. Build it ${whereToBuild(save, m.id)}.`, 'choir', m.code));
-            hud.showReading('A glyph in the ice', g.text, `${m.name} ${m.code}: build it ${whereToBuild(save, m.id)}.`);
-          } else if (g.gear) {
-            const m = RAY_GEAR[g.gear];
-            grant(major('creature', 'Floe ray gear', m.name, `Grow it ${rayGearWhere(save)}.`, 'choir'));
-            hud.showReading('A glyph in the ice', g.text, `${m.name}: grow it ${rayGearWhere(save)}, and it fits your floe ray.`);
-          } else if (g.tune) {
-            // Biome 4: a tune. Its notes stay lit on the glyph.
-            const words = g.tune.notes.map((n) => NOTE_NAMES[n]).join(', ');
-            hud.showReading('A tune in the crystal', g.text, `The tune: ${words}. Its colours stay lit on the glyph. Swim through the crystals in that order.`);
-          } else if (g.id === 'plumes') {
-            grant(major('fragment', 'The oldest glyph', 'How the Choir left', 'On a plume, as seeds of song, to the warm blue world. The kin are still waiting for it to answer.', 'choir'));
-            hud.showReading('The oldest glyph', g.text, 'The kin have waited a very long time for the Choir to answer.');
-          } else if (g.id === 'memory') {
-            hearMemory(save);
-            // The song cracks the chamber's far wall: the way on, to the plume fields.
-            if (openCrack(save)) {
-              setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
-              setTimeout(() => hud.toast('As the song ends, the far wall of the chamber cracks from floor to roof, and warm water pours through.', 'big'), 4200);
-            }
-            grant(major('fragment', 'The kin remember', 'Where the Choir came from', 'And the way they came: the plumes, where Europa breathes out into space.', 'choir'));
-            hud.showReading('The kin’s memory', g.text, 'Next: the plume fields, where Europa’s water rises through the ice.');
-          }
-        },
-      };
-    }
-    // Biome 3: the hearth (sing with the kin), the cold vents (rekindle them), and the kin's gates.
-    const kin = e.kin;
-    if (near(HEARTH.x, HEARTH.y - 80, 300)) {
-      if (!kin?.met) {
-        if (hasGear(save, 'resonator'))
-          act = {
-            key: 'kin-sing',
-            label: 'Sing with the Choir’s kin (the resonator)',
-            seconds: 0.8,
-            done: () =>
-              kinSong.start(
-                (n) => europaScene.flashKin(n),
-                () => {
-                  meetKin(save);
-                  grant(major('fragment', 'Second contact', 'The Choir’s kin', 'They are fading. Rekindle the cold vents.', 'choir'));
-                  setTimeout(() => hud.showReading(EUROPA_LOG.eu_kin.name, EUROPA_LOG.eu_kin.text, 'Kindling cores are made at the hab’s console.'), 3600);
-                  persist();
-                },
-              ),
-          };
-        else rideInfo = 'Faint rings of light turn toward you. You have no way to answer them.';
-      } else
-        rideInfo = kinRestored(save)
-          ? sealOpen(save, 'mouth')
-            ? 'The kin shine, whole again, and sing.'
-            : 'The kin shine, whole again, and their song turns east: past the last floe, where the ice comes down, something sings back.'
-          : `The kin glow faintly around the hearth (${kin.vents.length} of ${DEAD_VENTS.length} vents burning).`;
-    }
-    for (const v of DEAD_VENTS) {
-      if (!near(v.x, floorY(v.x) - 180, 220) || kin?.vents.includes(v.id)) continue;
-      const needs = ventNeeds(save, v.id);
-      if (needs) rideInfo = `A cold vent. To rekindle it: ${needs}.`;
-      else
-        act = {
-          key: `vent-${v.id}`,
-          label: 'Rekindle the cold vent',
-          seconds: 1.6,
-          done: () => {
-            if (!rekindle(save, v.id)) return;
-            audio.thump({ freq: 80, gain: 0.5, dur: 1 });
-            const k = kinOf(save);
-            if (kinRestored(save)) {
-              grant(major('fragment', 'The kin restored', 'Every vent burns', 'They left a gate of light: the hab to the hearth.', 'choir'));
-              setTimeout(
-                () =>
-                  hud.showReading(
-                    'The kin, restored',
-                    'The last vent roars awake, and the warm deep fills with light. The kin rise from the hearth, bright and whole, and sing, and this time the song does not shiver.\n\nWhen it ends they leave something behind: two rings of light, one beside the hearth and one beside the Petrel’s hab, a gate between them. Whatever lies beyond the deep, they seem to say, they will show you when you are ready.',
-                    'Step through either ring to cross between the hab and the hearth.',
-                  ),
-                3600,
-              );
-            } else {
-              grant(notable('fragment', 'Vent rekindled', `${k.vents.length} of ${DEAD_VENTS.length}`, 'The kin brighten.', 'choir'));
-              hud.toast(`The vent catches with a deep thud, and warm water pours up. The kin brighten (${k.vents.length} of ${DEAD_VENTS.length}).`, 'big');
-            }
-            persist();
-          },
-        };
-    }
-    if (kinRestored(save))
-      for (const [from, to] of [
-        [KIN_GATES.hab, KIN_GATES.deep],
-        [KIN_GATES.deep, KIN_GATES.hab],
-      ] as const)
-        if (near(from.x, from.y, 120))
-          act = {
-            key: `kin-gate-${from === KIN_GATES.hab ? 'hab' : 'deep'}`,
-            label: from === KIN_GATES.hab ? 'Step through the kin’s gate (to the hearth)' : 'Step through the kin’s gate (to the hab)',
-            seconds: 0.8,
-            done: () => {
-              const dx = to.x + (to === KIN_GATES.hab ? 120 : 140);
-              if (ray.riding) {
-                ray.x = dx;
-                ray.y = to.y;
-              } else {
-                diver.x = dx;
-                diver.y = to.y;
-              }
-              camCX = dx;
-              camCY = to.y;
-              hud.toast('Light folds round you, and opens somewhere else.', 'big');
-            },
-          };
-    // Phase 7: with the oldest glyph read, the kin at the hearth ask Kestrel to carry their song home.
-    if (kinCanAsk(save) && near(HEARTH.x, HEARTH.y - 80, 300))
-      act = {
-        key: 'kin-ask',
-        label: 'Tell the kin what the oldest glyph said',
-        seconds: 1,
-        done: () => {
-          kinAsk(save);
-          for (const [k, hz] of CRYSTAL_HZ.entries()) audio.bell({ t: k * 0.3, freq: hz, gain: 0.14, decay: 2.6, bus: 'sfx' });
-          grant(major('fragment', 'The kin ask', 'Carry their song home', 'The core draws a song crystal: build it at the hab’s console.', 'choir', 'SC-1'));
-          setTimeout(() => hud.showReading('The kin ask', FINALE_TEXT.ask, 'Song crystal SC-1: build it at the hab’s console. It takes something from every creature you keep.'), 3600);
-          persist();
-        },
-      };
-    // Phase 7: the plated ray carries the song crystal into the great plume, which throws the song toward Earth.
-    {
-      const p = plumeAt(at.x, at.y);
-      if (p?.great && e.built.includes('songcrystal') && !e.finale?.sent && ray.riding && hasRayGear(save, 'plating'))
-        act = {
-          key: 'send-song',
-          label: 'Give the song crystal to the great plume',
-          seconds: 1.4,
-          done: () => {
-            if (sendSong(save)) return;
-            europaScene.songRise();
-            for (let n = 0; n < 8; n++) audio.bell({ t: n * 0.25, freq: CRYSTAL_HZ[n % 4] * (n < 4 ? 1 : 2), gain: 0.14, decay: 3, bus: 'sfx' });
-            grant(major('fragment', 'The song is on its way', 'Home to the Choir', 'Fly home and go down to the Choir’s chamber to hear it answer.', 'choir'));
-            setTimeout(() => hud.showReading('The great plume', FINALE_TEXT.sent, 'Fly home to Earth, and go down to the Choir’s chamber.'), 3600);
-            persist();
-          },
-        };
-    }
-    // Biome 4: the mouth of the caverns, sung open with the kin's song once they are whole.
-    const mouth = SEALS[0];
-    if (!sealOpen(save, 'mouth') && Math.abs(at.x - (mouth.x - 80)) < 160 && at.y > ceilY(mouth.x) && at.y < floorY(mouth.x)) {
-      if (kinRestored(save))
-        act = {
-          key: 'sing-mouth',
-          label: 'Sing the kin’s song to the ice',
-          seconds: 1.2,
-          done: () => {
-            if (singMouth(save)) return;
-            setEuropaBroken(!!e.skylight, e.brokenFloes ?? [], e.caverns?.seals ?? []);
-            for (const [k, hz] of CRYSTAL_HZ.entries()) audio.bell({ t: k * 0.18, freq: hz, gain: 0.16, decay: 2.4, bus: 'sfx' });
-            grant(notable('fragment', 'The ice answers', 'The crystal caverns', 'The kin’s song opens the way into the ice.', 'choir'));
-            hud.toast('You sing the kin’s song into the ice, and the ice sings it back, louder, until the seal rings itself apart.', 'big');
-          },
-        };
-      else rideInfo = 'A wall of clear, ringing ice. Something behind it hums, too faint to answer. The kin might know it.';
-    }
-    // Biome 5: the landing beacon, floating in the third plume's crater: the Petrel hops you back to the hab.
-    if (e.built.includes('beacon') && near(BEACON_AT.x, BEACON_AT.y, 170))
-      act = {
-        key: 'hop-hab',
-        label: `Signal the Petrel: hop back to the hab (${HOP_COST.brine} brine salt for fuel)`,
-        seconds: 0.8,
-        done: () => hopTo('hab'),
-      };
-    // The crystal gate (the resonator): the hab and the caverns' Hall of Echoes.
-    if (e.built.includes('resonator'))
-      for (const [from, to] of [
-        [CRYSTAL_GATE.hab, CRYSTAL_GATE.hall],
-        [CRYSTAL_GATE.hall, CRYSTAL_GATE.hab],
-      ] as const)
-        if (near(from.x, from.y, 110))
-          act = {
-            key: `crystal-gate-${from === CRYSTAL_GATE.hab ? 'hab' : 'hall'}`,
-            label: from === CRYSTAL_GATE.hab ? 'Step through the crystal gate (to the caverns)' : 'Step through the crystal gate (to the hab)',
-            seconds: 0.8,
-            done: () => {
-              const dx = to.x + 130;
-              if (ray.riding) {
-                ray.x = dx;
-                ray.y = to.y;
-              } else {
-                diver.x = dx;
-                diver.y = to.y;
-              }
-              camCX = dx;
-              camCY = to.y;
-              for (const [k, hz] of CRYSTAL_HZ.entries()) audio.bell({ t: k * 0.08, freq: hz * 2, gain: 0.1, decay: 1.8, bus: 'sfx' });
-              hud.toast('The crystal sings one long note, and the note carries you.', 'big');
-            },
-          };
-    // Phase 2: ride your ray up to a wild one in the floe field, with the pen built, and they court.
-    if (!act && ray.riding && e.built.includes('pen') && !ray.calf && at.x > WILD_RAYS.x0 && at.x < WILD_RAYS.x1) {
-      const w = europaScene.nearestWildRay(at.x, at.y);
-      if (w && w.d < 320)
-        act = {
-          key: 'court',
-          label: 'Let your ray court the wild one',
-          seconds: 2,
-          done: () => {
-            const why = courtRays(save);
-            if (why) return hud.toast(why, 'warn');
-            grant(notable('egg', 'The rays court', 'An egg case', 'The two rays circle each other, slowly, for a long time. Back at the hab, an egg case has appeared in the ray pen.', 'life'));
-            persist();
-          },
-        };
-    }
-    // The cold tank's young (Colin, Nov 28, 2026: caught in the specimen jar, like on Earth).
-    if (!act) {
-      for (const y of YOUNG_SPOTS) {
-        if (!youngPresent(save, y) || Math.hypot(at.x - y.x, at.y - y.y) > (ray.riding ? 150 : 90)) continue;
-        const name = EU_CREATURES[y.species].name.toLowerCase();
-        act = {
-          key: `young-${y.id}`,
-          label: `Catch the young ${name}`,
-          seconds: 1.2,
-          done: () => {
-            const why = catchYoung(save, y);
-            if (why) return hud.toast(why, 'warn');
-            grant(notable('jar', 'Specimen caught', `Young ${name}`, `Safe in the specimen jar: take it to the ${isWarm(y.species) ? 'warm' : 'cold'} tank at the hab.`, 'life'));
-            sound.find('bag');
-            persist();
-          },
-        };
-        break;
-      }
-    }
-    let bestSpot: (typeof EUROPA_SPOTS)[number] | null = null;
-    let bestD = ray.riding ? 160 : 90;
-    for (const sp of EUROPA_SPOTS) {
-      const d = Math.hypot(at.x - sp.x, at.y - sp.y);
-      if (d < bestD && isPresent(save, sp)) {
-        bestD = d;
-        bestSpot = sp;
-      }
-    }
-    if (bestSpot && ray.riding && !hasRayGear(save, 'saddle')) {
-      rideInfo = 'Get off to gather (a saddle with a pouch would let you gather from its back)';
-      bestSpot = null;
-    }
-    if (bestSpot && !euBagHasRoom(save, bestSpot.kind)) {
-      // Colin, Nov 28, 2026: carried like on Earth, so a full bag means a trip to the hab.
-      rideInfo = `Your bag is full (${Math.round(carriedKg(save))} kg): unload at the hab`;
-      bestSpot = null;
-    }
-    if (bestSpot && !act) {
-      const sp = bestSpot;
-      const m = EUROPA_MAT[sp.kind];
-      act = {
-        key: `spot-${sp.id}`,
-        label: `Gather ${m.name.toLowerCase()}`,
-        seconds: m.effort,
-        done: () => {
-          if (takeSpot(save, sp)) {
-            europaScene.collectSpot(sp.id, at.x, at.y);
-            drone.cheer();
-            hud.toast(`+1 ${m.name} in your bag (unload it at the hab)`, 'item');
-            sound.find('bag');
-            refreshEuropaHud();
-          }
-        },
-      };
-    }
-    if (ray.riding && !act) act = { key: 'ray-off', label: 'Slide off your floe ray', seconds: 0.5, done: () => dismountRay() };
-    // Touch has no Board button out here: calling the ray from afar is a hold of Collect when nothing else is in reach.
-    if (!ray.riding && !act && trusted && !rayRt.calling && Math.hypot(diver.x - ray.x, diver.y - ray.y) > 320)
-      act = {
-        key: 'ray-call',
-        label: 'Call your floe ray',
-        seconds: 0.6,
-        done: () => callRay(),
-      };
-    if (act && act.key !== euHold.key) euHold = { key: act.key, progress: 0 };
-    // Getting on, off or calling takes a fresh press: one long hold used to flip Kestrel on and off the ray.
-    if (!s.collect) euRayHeld = false;
-    const gatheringNow = !!(act && inControl && s.collect && !(euRayHeld && RAY_HOLDS.has(act.key)) && (ray.riding || Math.hypot(diver.vx, diver.vy) < 90));
-    const isGatherSpot = !!(gatheringNow && bestSpot && act?.key === `spot-${bestSpot.id}`);
-    diver.working = !ray.riding && isGatherSpot && bestSpot ? { x: bestSpot.x, y: bestSpot.y } : null;
-    gatherHold = !ray.riding && inControl && s.collect && !!bestSpot && act?.key === `spot-${bestSpot.id}`;
-    holdAirNote(gatherHold, act?.seconds ?? 2, breathing);
-    if (gatheringNow && act) {
-      euHold.progress += dt / act.seconds;
-      if (euHold.progress >= 1) {
-        euHold = { key: '', progress: 0 };
-        diver.working = null;
-        // (After anything: gathering from the saddle must not slide into getting off.)
-        euRayHeld = true;
-        act.done();
-        persist();
-      }
-    } else euHold.progress = Math.max(0, euHold.progress - dt);
-
-    // Hold Scan: Europa's creatures and places go in its own log.
-    let scanTarget: { key: string; name: string; text: string } | null = null;
-    const c = europaScene.nearestCreature(diver.x, diver.y, 200);
-    const krillNear = [9250, 10250, 11500, 12300].some((x) => near(x, 160, 320));
-    if (!e.scans.includes('floeray') && Math.hypot(diver.x - ray.x, diver.y - ray.y) < 300 && !ray.riding)
-      scanTarget = { key: 'floeray', name: EUROPA_CREATURES.floeray.name, text: EUROPA_CREATURES.floeray.text };
-    else if (krillNear && !e.scans.includes('krill')) scanTarget = { key: 'krill', name: EUROPA_CREATURES.krill.name, text: EUROPA_CREATURES.krill.text };
-    else if (c && !e.scans.includes(c.species)) scanTarget = { key: c.species, name: EUROPA_CREATURES[c.species].name, text: EUROPA_CREATURES[c.species].text };
-    else if (!e.scans.includes('eu_brine') && BRINE_POOLS.some((p) => near(p.x, floorY(p.x) - 30, 260))) scanTarget = { key: 'eu_brine', ...EUROPA_LOG.eu_brine };
-    else if (!e.scans.includes('eu_wall') && diver.x > ICE_WALL_X - 380) scanTarget = { key: 'eu_wall', ...EUROPA_LOG.eu_wall };
-    // P05: the same look-and-reach Earth scans use, aimed at Europa's local target (read next frame).
-    euLook = null;
-    if (scanTarget) {
-      const k = scanTarget.key;
-      const pool = k === 'eu_brine' ? BRINE_POOLS.find((p) => near(p.x, floorY(p.x) - 30, 260)) : undefined;
-      const krillX = k === 'krill' ? [9250, 10250, 11500, 12300].find((x) => near(x, 160, 320)) : undefined;
-      const spot = k === 'floeray' ? ray : c && k === c.species ? c : pool ? { x: pool.x, y: floorY(pool.x) - 30 }
-        : krillX !== undefined ? { x: krillX, y: 160 } : k === 'eu_wall' ? { x: ICE_WALL_X, y: diver.y } : null;
-      if (spot) euLook = { id: k, x: spot.x, y: spot.y };
-    }
-    if (scanTarget && scanTarget.key !== euScan.key) euScan = { key: scanTarget.key, progress: 0 };
-    if (scanTarget && inControl && s.scan) {
-      euScan.progress += dt / 1.4;
-      if (euScan.progress >= 1) {
-        e.scans.push(scanTarget.key);
-        euScan = { key: '', progress: 0 };
-        sound.clip();
-        hud.showReading(scanTarget.name, scanTarget.text, 'Kept in the Petrel’s Europa log.');
-        persist();
-      }
-    }
-
-    if (paused) hud.setCollect(null, 0);
-    else if (scanTarget && s.scan) hud.setCollect(`Scanning: ${scanTarget.name}`, euScan.progress);
-    else if (act) hud.setCollect(act.label, euHold.progress);
-    else if (rideInfo) hud.setCollect(rideInfo, 0, false, true);
-    else if (scanTarget) hud.setCollect(`Hold Scan: ${scanTarget.name}`, 0, false, true);
-    else hud.setCollect(null, 0);
-
-    refreshEuropaHud();
-    const hearX = inCaverns(at.x) || inWarmDeep(at.x, at.y) ? SANCTUM.heart.x : at.x > FLOE_X0 ? 3500 : -1200;
-    const hearY = Math.max(60, Math.min(3600, at.y + 300));
-    // Drive Europa ambient music, underwater swim/exhale audio & gathering work sounds.
-    sound.update({
-      dt,
-      x: hearX,
-      y: hearY,
-      depthM: breathing && atSurface ? 0 : depthM,
-      surfaced: atSurface,
-      aboard: false,
-      inDome: false,
-      blackout: blackoutDark(),
-      panel: paused ? 'read' : '',
-      // (KD-1 is placed by its real distance from him: the x and y above only pick the music.)
-      speed: Math.hypot(ray.riding ? rayRt.vx : diver.vx, ray.riding ? rayRt.vy : diver.vy),
-      boosting: !ray.riding && diver.boosting,
-        thruster: save.kit.thruster,
-        finSide: diver.strokeWake.side,
-        finPower: ray.riding ? 0 : diver.strokeWake.strength,
-        flowSpeed: ray.riding ? undefined : Math.hypot(diver.vx - diver.current.x, diver.vy - diver.current.y),
-      lampOn: diver.lampOn,
-      lowAir: breathing || blackout > 0 ? 0 : Math.max(0, 1 - save.oxygen / Math.max(1, maxO2 * 0.25)),
-      freeAir: breathing,
-      work: isGatherSpot ? 'ore' : null,
-      workX: at.x,
-      workProgress: euHold.progress,
-      indoors: null,
-      scanning: scanTarget && inControl && s.scan && euScan.progress > 0 ? euScan.progress : null,
-      drone: { x: hearX + drone.x - at.x, y: hearY + drone.y - at.y, welding: drone.weldingSub },
-      presses: [],
-      feeders: [],
-      sub: null,
-      splash: diver.splash,
-      exhale: !ray.riding && diver.exhale,
-      surge: 0,
-      inAir: breathing && atSurface,
-      race: 0,
-      suit: save.suit,
-    });
-    euSaveClock += dt;
-    if (euSaveClock > 15) {
-      euSaveClock = 0;
-      persist();
-    }
   }
 
   /**
@@ -8721,11 +6821,11 @@ async function boot(): Promise<void> {
    * (he may wake there) or within about 20 m of one; dropped once every one is 40 m away.
    */
   function roomArtFrame(dt: number): void {
-    const atHome = inside === 'base' || (blackout > 0 && !onEuropa);
+    const atHome = inside === 'base' || blackout > 0;
     for (const kind of roomArt.ROOM_ART_KINDS) {
       let nearest = Infinity;
       for (const p of layout.pieces) {
-        if (paintedKindOf(p) !== kind || onEuropa) continue;
+        if (paintedKindOf(p) !== kind) continue;
         const r = pieceRect(p);
         nearest = Math.min(nearest, Math.hypot(diver.x - r.x - r.w / 2, diver.y - r.y - r.h / 2));
       }
@@ -8740,7 +6840,7 @@ async function boot(): Promise<void> {
   function wreckNearness(site: WreckSite): 'near' | 'between' | 'far' {
     const corvina = inside === 'corvina' || inside === 'engine';
     if (site === 'corvina' || site === 'engine' ? corvina : inside === (site === 'heart' ? 'sanctum' : site)) return 'near';
-    if (site === 'engine' || onEuropa) return 'far';
+    if (site === 'engine') return 'far';
     const hatch = site === 'corvina' ? CV_HATCH : site === 'fulmar' ? FULMAR_HATCH : SANCTUM.heart;
     const d = Math.hypot(diver.x - hatch.x, diver.y - hatch.y);
     return d < 1500 ? 'near' : d > 3000 ? 'far' : 'between';
@@ -8900,7 +7000,7 @@ async function boot(): Promise<void> {
   let bootsNear = false;
   let noBootsAt = -99;
   function helperMode(): HelperMode {
-    if (menus.paused || intro.active || blackout > 0 || boarding || hud.reading || zoneMap.open || contact.active || resonatorBar.open || padNav.active) return 'none';
+    if (menus.paused || intro.active || blackout > 0 || boarding || hud.reading || zoneMap.open || contact.active || ending.active || resonatorBar.open || padNav.active) return 'none';
     if (build.active) return 'build';
     if (care.active || sanctuary.active || dockUI.active || station.active || petrelPanel.open || garden.active || hatchPanel.active || rates.open || !settingsPanel.hidden || !logPanel.hidden) return 'none';
     if (interior.active) return interior.swinging ? 'swing' : interior.pos.climbing ? 'climb' : 'foot';
@@ -8925,7 +7025,7 @@ async function boot(): Promise<void> {
       lab: outside && station.available !== null && !station.active,
       flare: hasGear(save, 'flare') && !aboard,
       dart: hasGear(save, 'dart') && !aboard,
-      haul: onEuropa ? outside : !!save.kit.carrier,
+      haul: !!save.kit.carrier,
       release: outside && !aboard ? jarReleaseLabel() : null,
       sonar: hasGear(save, 'sonar') && !aboard,
       sing: outside && !aboard && canSingResonator(save),
@@ -8979,7 +7079,7 @@ async function boot(): Promise<void> {
     persist();
   }
 
-  /** What Kestrel carries in his hands and on his suit, on either world: the boots button, flares, the stun dart and the Echo visor (its marks are returned). */
+  /** What Kestrel carries in his hands and on his suit: the boots button, flares, the stun dart and the Echo visor (its marks are returned). */
   function handGear(s: typeof input.state, live: boolean, free: boolean): { x: number; y: number; teal?: boolean; young?: boolean }[] {
     // Phase 17b: the Boots button shows once the boots are built, and stays lit while they are clamped.
     bootsBtn.hidden = !free || !hasGear(save, 'boots');
@@ -9014,8 +7114,7 @@ async function boot(): Promise<void> {
         const lp = diver.lampPose();
         let best: { x: number; y: number; hit: () => boolean } | null = null;
         let bd = 700;
-        // (Europa has no predators yet: there it flies wide, and recharges as any miss does.)
-        for (const p of onEuropa ? [] : [...lurkers.list, ...hunters.list]) {
+        for (const p of [...lurkers.list, ...hunters.list]) {
           const { x, y } = 'head' in p ? p.head() : p;
           const dx = x - diver.x;
           const d = Math.hypot(dx, y - diver.y);
@@ -9041,9 +7140,8 @@ async function boot(): Promise<void> {
     // Marks: the Echo visor (materials and young, about 20 m) and, in gearFrame, the sonar dome (materials, about 25 m).
     if (!hasGear(save, 'visor') || interior.active) return [];
     const close = (p: { x: number; y: number }) => Math.hypot(p.x - diver.x, p.y - diver.y) < 1500;
-    const [loose, young] = onEuropa
-      ? [EUROPA_SPOTS.filter((p) => isPresent(save, p)), YOUNG_SPOTS.filter((y) => youngPresent(save, y))]
-      : [pickups.materials(), wildlife.youngSpots()];
+    const loose = pickups.materials();
+    const young = wildlife.youngSpots();
     return [...loose.filter(close).map((m) => ({ x: m.x, y: m.y })), ...young.filter(close).map((w) => ({ x: w.x, y: w.y, young: true }))];
   }
 
@@ -9155,7 +7253,7 @@ async function boot(): Promise<void> {
     input.update();
     const s = input.state;
     if (s.kit && !padNav.active && !menus.paused) fieldKit.toggle();
-    const paused = hud.reading || zoneMap.open || finale.active;
+    const paused = hud.reading || zoneMap.open;
     // The interior reads her state straight from the save, so they never drift apart.
     if (inside === 'corvina') interior.syncState(save.corvina.breakers, save.corvina.taken ?? []);
     if (inside === 'fulmar') interior.syncState(save.fulmar.breakers, [...save.fulmar.taken, ...fulmarVisitTaken]);
@@ -9683,7 +7781,6 @@ async function boot(): Promise<void> {
     ['opened the tank', sanctuary, 'open'],
     ['opened build mode', build, 'open'],
     ['opened the Field kit', fieldKit, 'show'],
-    ['opened the hab console', europaPanel, 'show'],
     ['opened a Lab or Workshop', station, 'open'],
     ['opened a habitat console', care, 'open'],
   ] as const) {
@@ -9707,14 +7804,8 @@ async function boot(): Promise<void> {
     artReady: () => nearArtProgress(),
     artLoaded,
     propArt: () => getPropArt(),
-    finale: () => finale,
     enterHeart: () => enterHeart(),
-    hopTo: (d: 'hab' | 'beacon') => hopTo(d),
-    enterEuropaBase,
-    exitEuropaBase,
-    euHooks: () => euHooks,
     interiorRef: () => interior,
-    crystals: () => CRYSTALS,
     perf,
     adaptFrame: (ms: number) => adaptFrame(ms),
     renderScale,
@@ -9814,22 +7905,8 @@ async function boot(): Promise<void> {
     tickPetrel: (sec: number) => {
       for (let t = 0; t < sec; t += 0.5) tickPetrel(save, layout, 0.5);
     },
-    // Beyond Earth: Europa (for checks).
-    europaScene,
-    youngSpots: YOUNG_SPOTS,
-    coldTankView,
-    europaPanel,
-    voyage,
-    loadEuropaArt,
-    kinSong,
     resonatorBar,
-    enterEuropa: () => enterEuropa(false),
-    exitEuropa: () => exitEuropa(),
-    startVoyage: (k: VoyageKind) => startVoyage(k),
-    onEuropa: () => onEuropa,
   };
-  // A save made on Europa starts there.
-  if (save.europa?.here) enterEuropa(false);
 }
 
 boot().catch((err) => {

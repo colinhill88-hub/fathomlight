@@ -43,8 +43,6 @@ export class SurfaceMotion {
   readonly data = new Float32Array(IMPACTS * 4);
   private next = 0;
 
-  constructor(private readonly base: (x: number, time: number) => number = baseWaveHeight) {}
-
   strike(x: number, strength: number, vx: number): void {
     this.data.set([x, 0, strength, Math.max(-1, Math.min(1, vx / 250))], this.next * 4);
     this.next = (this.next + 1) % IMPACTS;
@@ -66,7 +64,7 @@ export class SurfaceMotion {
   }
 
   height(x: number, time: number): number {
-    let y = this.base(x, time);
+    let y = baseWaveHeight(x, time);
     for (let i = 0; i < this.data.length; i += 4) {
       const strength = this.data[i + 2];
       if (!strength) continue;

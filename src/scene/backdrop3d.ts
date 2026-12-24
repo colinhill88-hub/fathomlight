@@ -4,7 +4,6 @@ import { GLSL_COMMON } from '../fx/shared';
 import { GLSL_SURFACE_MOTION, type SurfaceMotion } from '../fx/surfaceMotion';
 import { mulberry32 } from '../rng';
 import { EYE_D, FAR, NEAR, tiltFor, view3d } from './view3d';
-import { ceilY as europaCeilY, EUROPA_W, floorY as europaFloorY, OPEN as EUROPA_OPEN } from '../world/europaTerrain';
 import { FOREST, groundY, KC_BOUNDS, WORLD_W, WORLD_X0 } from '../world/terrain';
 
 /**
@@ -159,7 +158,7 @@ export async function loadKit(url: string): Promise<Map<string, MeshData>> {
       vo += p.pos.length / 3;
       io += p.index.length;
     }
-    // Its height up from its origin, or down for the props that hang from the ice.
+    // Its height up from its origin, or down for a model that hangs below it.
     let top = 0;
     let bottom = 0;
     for (let i = 1; i < m.pos.length; i += 3) {
@@ -207,7 +206,7 @@ void main() {
     p.z += sin(uTime * 10.0 + ph - p.x * 6.0) * 0.11 * w;
   }
   if (uKind > 0.5 && uKind < 1.5) {
-    float h = clamp(abs(p.y) / uHeight, 0.0, 1.0); // (brinicles hang down, and sway at the tip)
+    float h = clamp(abs(p.y) / uHeight, 0.0, 1.0);
     float t = uTime * 0.85 + ph + iPos.x * 0.0011;
     float s = (sin(t) + 0.4 * sin(t * 2.3 + 1.3)) * uSway * h * h;
     p.x += s;
@@ -244,7 +243,6 @@ uniform float uTime;
 uniform vec4 uCam;   // camera centre x, y (world), zoom (css px per unit), css height
 uniform vec2 uRes;   // canvas height in pixels, css px per canvas px
 uniform vec2 uFog;   // fog length, where the far end starts to dissolve
-uniform float uEuropa; // 1 on Europa: no sun, light glowing down through the ice
 out vec4 fragColor;
 ${GLSL_COMMON}
 
@@ -283,15 +281,8 @@ void main() {
   // In the shallows the reef keeps some of its own colour (coral, sponges, fans), as in the
   // painted foreground, instead of all going to the water's teal.
   col = mix(col, alb * (0.5 + 0.5 * wrap) * sky, 0.4 * (1.0 - smoothstep(150.0, 1400.0, depth)));
-  // Nothing above the water: the 3D sea's surface (WATER_FRAG) takes over there, and on Europa
-  // the world's own sky. (A floe's top pokes out a little.)
-  if (vWorld.y > (uEuropa > 0.5 ? 20.0 : 1.0)) discard;
-  if (uEuropa > 0.5) {
-    // Europa: no sun. Cold light seeps down through the ice, so whatever faces up (or is ice,
-    // seen from below) is a little lit, and it dims with depth into the black.
-    vec3 cold = mix(vec3(0.22, 0.36, 0.44), vec3(0.04, 0.07, 0.10), smoothstep(300.0, 3800.0, depth));
-    col = alb * cold * (0.6 + 0.8 * abs(N.y));
-  }
+  // Nothing above the water: the 3D sea's surface (WATER_FRAG) takes over there.
+  if (vWorld.y > 1.0) discard;
 
   // Fog (Dec 4, 2026): fade into the game's own water layer drawn behind this one, rather than
   // toward a colour, so the haze matches it exactly: its depth, the shade under rock, the shafts
@@ -338,7 +329,6 @@ uniform vec3 uLens;     // focal length, aspect, canvas height in pixels
 uniform float uShift;   // the lens shift (view3d.ts): NDC y of the line straight ahead
 uniform vec2 uNearFar;
 uniform float uTime;    // the sky's clock (water.ts's)
-uniform float uEuropa;
 out vec4 fragColor;
 ${GLSL_COMMON}
 ${GLSL_SURFACE_MOTION}
@@ -370,7 +360,6 @@ vec3 seaWaves(vec2 p, float t, float wind, float fp) {
 
 // The surface's height (3D y) right behind the playfield follows the 2D waterline.
 float nearHeight(float x, float d) {
-  if (uEuropa > 0.5) return 0.0;
   return -waterline(x, uTime) * exp(-d / 220.0);
 }
 
@@ -389,16 +378,14 @@ void main() {
   }
   if (t <= 0.0 || P.z > 0.0) discard;
   float d = -P.z;
-  // On Europa the world's own sky covers the water from above (europaSea3d draws that side).
-  if (uEuropa > 0.5 && !below) discard;
 
-  float windAmt = uEuropa > 0.5 ? 0.0 : weatherWind(uTime);
+  float windAmt = weatherWind(uTime);
   vec3 V = normalize(dir);
   // How much sea one pixel covers there, so waves too fine to draw fade instead of shimmering.
   float fp = t * 2.0 / (uLens.x * uLens.z) / max(abs(V.y), 0.03);
   vec3 H = seaWaves(vec2(P.x, d), uTime, windAmt, fp);
   float near = exp(-d / 220.0);
-  float wlx = uEuropa > 0.5 ? 0.0 : (waterline(P.x + 3.0, uTime) - waterline(P.x - 3.0, uTime)) / 6.0 * near;
+  float wlx = (waterline(P.x + 3.0, uTime) - waterline(P.x - 3.0, uTime)) / 6.0 * near;
   // Normal of y = h(x, away): (-dh/dx, 1, dh/daway), with the waterline's slope near the front.
   vec3 N = normalize(vec3(-H.y + wlx, 1.0, H.z));
 
@@ -460,17 +447,10 @@ void main() {
     float cosI = dot(V, N);
     // Softer than the real critical angle, so gentle waves still open windows.
     float win = smoothstep(0.44, 0.56, cosI);
-    vec3 mirror;
-    vec3 skyIn;
-    if (uEuropa > 0.5) {
-      mirror = vec3(0.05, 0.10, 0.13);
-      skyIn = vec3(0.10, 0.09, 0.08);
-    } else {
-      mirror = mix(waterColor(60.0) * 1.15, underGlow, 0.22);
-      skyIn = mix(underGlow * 1.5, mix(cHor, cMid, 0.3), 0.55) + reflCol * 0.12 * (sunVis + moonVis * 0.4);
-    }
+    vec3 mirror = mix(waterColor(60.0) * 1.15, underGlow, 0.22);
+    vec3 skyIn = mix(underGlow * 1.5, mix(cHor, cMid, 0.3), 0.55) + reflCol * 0.12 * (sunVis + moonVis * 0.4);
     col = mix(mirror, skyIn, win);
-    col += vec3(0.30, 0.42, 0.42) * smoothstep(0.36, 0.44, cosI) * (1.0 - win) * 0.5 * (1.0 - uEuropa);
+    col += vec3(0.30, 0.42, 0.42) * smoothstep(0.36, 0.44, cosI) * (1.0 - win) * 0.5;
     // Seen from below it fades into the water with distance, as the seabed does.
     a = 0.7 * exp(-d / 2200.0);
   }
@@ -533,31 +513,26 @@ const lin = (c: number) => Math.pow(c, 2.2);
 // The seabed
 // ---------------------------------------------------------------------------
 
-/** A 2D line the 3D surfaces follow (world y, down is +); Europa's ceiling gives OPEN_UP where open to the sky. */
+/** A 2D line the 3D seabed follows (world y, down is +). */
 type LineFn = (x: number) => number;
 
 /**
- * A floor or a ceiling behind the playfield, seamless with the 2D one in front (Colin, Dec 4, 2026).
+ * A floor behind the playfield, seamless with the 2D one in front (Colin, Dec 4, 2026).
  *
  * A point d behind the playfield shows on screen at a column up to about 0.45·d (more when zoomed
  * out) nearer the camera's centre than its own x. A floor there higher than the 2D ground in that
  * column would be seen from below, as a shelf floating in the water. So at each d a floor is never
  * higher than the deepest 2D ground within ±(0.8·d + 60): seen from above, it runs back from the
  * edge of the land in front, and whatever would be higher falls inside the 2D rock and is hidden.
- * A ceiling (Europa's ice) is the mirror image: never lower than the highest 2D ceiling nearby, so
- * it is only ever seen from below. Relief only ever goes away from the playfield's open water.
+ * Relief only ever goes away from the playfield's open water.
  */
 const G_STEP = 25;
 class Line {
   private readonly table: Float32Array[];
-  private readonly sign: number;
-
-  constructor(fn: LineFn, private readonly ceiling: boolean, private readonly x0: number, x1: number) {
-    // Store the floor as is and the ceiling negated, so both take a maximum.
-    this.sign = ceiling ? -1 : 1;
+  constructor(fn: LineFn, private readonly x0: number, x1: number) {
     const n = Math.ceil((x1 - x0) / G_STEP) + 1;
     const base = new Float32Array(n);
-    for (let i = 0; i < n; i++) base[i] = fn(x0 + i * G_STEP) * this.sign;
+    for (let i = 0; i < n; i++) base[i] = fn(x0 + i * G_STEP);
     this.table = [base];
     for (let k = 1; 1 << k <= n; k++) {
       const prev = this.table[k - 1];
@@ -568,7 +543,7 @@ class Line {
     }
   }
 
-  /** The most "away" value (deepest floor, highest ceiling, as stored) between two x. */
+  /** The deepest floor between two x. */
   private extreme(xa: number, xb: number): number {
     const n = this.table[0].length;
     const i0 = Math.max(0, Math.min(n - 1, Math.floor((xa - this.x0) / G_STEP)));
@@ -597,9 +572,9 @@ class Line {
     v /= wsum;
     const w = smooth(d / 2400);
     // Rolling relief, always away from the open water, and a gentle slope away with distance.
-    v += (0.55 + 0.45 * fbm(x * 0.0011 + (this.ceiling ? 7.3 : 0), d * 0.0011)) * (12 + 170 * w);
+    v += (0.55 + 0.45 * fbm(x * 0.0011, d * 0.0011)) * (12 + 170 * w);
     v += d * 0.035;
-    return v * this.sign;
+    return v;
   }
 }
 
@@ -644,7 +619,6 @@ function buildSurface(gl: WebGL2RenderingContext, line: Line, x0: number, x1: nu
         const hx = H(x + e, d) - H(x - e, d);
         const hz = H(x, d + dzs) - H(x, Math.max(0, d - dzs));
         // Normal of the surface Y = H(x, z) (z = -d): (-dH/dx, 1, -dH/dz) with dH/dz = -dH/dd.
-        // (A ceiling keeps it too: the shader turns every normal toward the camera.)
         let nx_ = -hx / (2 * e);
         let ny_ = 1;
         let nz_ = hz / (2 * dzs);
@@ -701,32 +675,6 @@ const earthFloorColour: SurfaceColour = (x, d, depth, slope) => {
   return [r_, g_, b_, 1 - 0.75 * roofed(x) * smooth((depth - 900) / 200)];
 };
 
-// ---- Europa ----
-
-/** Where Europa's ice is open to the sky, the ceiling line stands this far above the water (out of sight). */
-const OPEN_UP = -400;
-
-/** Europa's seabed: dark basalt and grey silt, white rime on the flats. */
-const europaFloorColour: SurfaceColour = (x, d, _depth, slope) => {
-  const patch = fbm(x * 0.003 + 4.1, d * 0.003, 3);
-  let r_ = 0.36, g_ = 0.38, b_ = 0.4; // grey silt
-  const rock = smooth((slope - 0.1) / 0.25);
-  r_ += (0.2 - r_) * rock; g_ += (0.21 - g_) * rock; b_ += (0.23 - b_) * rock;
-  const rime = smooth((patch + 0.1) / 0.5) * (1 - rock);
-  r_ += (0.78 - r_) * rime * 0.6; g_ += (0.84 - g_) * rime * 0.6; b_ += (0.88 - b_) * rime * 0.6;
-  return [r_, g_, b_, 1];
-};
-
-/** Europa's ice from below: pale blue-white, with darker blue where it's thick and cracked. */
-const europaCeilColour: SurfaceColour = (x, d, _depth, slope) => {
-  const crack = fbm(x * 0.006, d * 0.006 + 2.2, 3);
-  const k = smooth((crack + 0.2) / 0.6);
-  const r_ = 0.62 + (0.42 - 0.62) * k - slope * 0.1;
-  const g_ = 0.76 + (0.58 - 0.76) * k - slope * 0.08;
-  const b_ = 0.84 + (0.72 - 0.84) * k;
-  return [r_, g_, b_, 1];
-};
-
 export function meshVao(gl: WebGL2RenderingContext, pos: Float32Array, norm: Float32Array, col: Float32Array, index: Uint32Array, inst?: WebGLBuffer): WebGLVertexArrayObject {
   const vao = gl.createVertexArray()!;
   gl.bindVertexArray(vao);
@@ -766,14 +714,9 @@ export type PropName =
   | 'arch_tall' | 'rock_window' | 'sea_stack' | 'coral_mound' | 'coral_pillar' | 'coral_plates' | 'anemone' | 'soft_coral' | 'urchins'
   // The deep kit: the wreck shelf, the trench and the abyss.
   | 'wreck_hull' | 'ship_ribs' | 'gantry' | 'anchor' | 'debris' | 'basalt_columns' | 'cliff_block' | 'vent_chimney'
-  | 'tube_worms' | 'sea_whip'
-  // The Europa kit: ice that hangs from the ceiling, floats at the surface or stands on the seabed.
-  | 'ice_stalactite' | 'icicle_cluster' | 'brinicle' | 'ice_floe' | 'ice_boulder' | 'rime_rock' | 'ice_spike' | 'ice_crystals'
-  | 'ice_curtain' | 'ice_ridge' | 'ice_arch' | 'ice_shards' | 'frost_flowers';
+  | 'tube_worms' | 'sea_whip';
 
 export interface PropSpec {
-  /** Where it goes: on the floor (default), hanging from the ceiling, or floating at the surface (its model hangs down from its origin). */
-  at?: 'ceil' | 'surface';
   kind: 0 | 1 | 2;
   sway: number;
   /** World units per model unit, [min, max]; tall props are sized by the water's depth instead. */
@@ -819,19 +762,6 @@ export const SPECS: Record<PropName, PropSpec> = {
   vent_chimney: { kind: 0, sway: 0, size: [90, 180], tall: 1.6, tint: [1, 1, 1], tintVar: 0.1 },
   tube_worms: { kind: 1, sway: 0.03, size: [50, 90], tint: [1, 1, 1], tintVar: 0.1 },
   sea_whip: { kind: 1, sway: 0.06, size: [80, 160], tint: [1, 1, 1], tintVar: 0.15 },
-  ice_stalactite: { at: 'ceil', kind: 0, sway: 0, size: [90, 260], tall: 1.3, tint: [1, 1, 1], tintVar: 0.08 },
-  icicle_cluster: { at: 'ceil', kind: 0, sway: 0, size: [80, 200], tint: [1, 1, 1], tintVar: 0.08 },
-  brinicle: { at: 'ceil', kind: 1, sway: 0.03, size: [160, 420], tint: [1, 1, 1], tintVar: 0.08 },
-  ice_floe: { at: 'surface', kind: 0, sway: 0, size: [220, 520], tint: [1, 1, 1], tintVar: 0.06 },
-  ice_boulder: { kind: 0, sway: 0, size: [60, 200], tint: [1, 1, 1], tintVar: 0.08 },
-  rime_rock: { kind: 0, sway: 0, size: [50, 180], tint: [1, 1, 1], tintVar: 0.1 },
-  ice_spike: { kind: 0, sway: 0, size: [60, 160], tall: 1.5, tint: [1, 1, 1], tintVar: 0.08 },
-  ice_crystals: { kind: 0, sway: 0, size: [60, 170], tint: [1, 1, 1], tintVar: 0.08 },
-  ice_curtain: { at: 'ceil', kind: 0, sway: 0, size: [120, 280], facing: true, tint: [1, 1, 1], tintVar: 0.08 },
-  ice_ridge: { kind: 0, sway: 0, size: [120, 300], facing: true, tint: [1, 1, 1], tintVar: 0.08 },
-  ice_arch: { kind: 0, sway: 0, size: [100, 220], facing: true, tint: [1, 1, 1], tintVar: 0.08 },
-  ice_shards: { kind: 0, sway: 0, size: [60, 160], tint: [1, 1, 1], tintVar: 0.08 },
-  frost_flowers: { kind: 0, sway: 0, size: [40, 90], tint: [1, 1, 1], tintVar: 0.06 },
 };
 
 interface Region {
@@ -880,56 +810,15 @@ const EARTH_REGIONS: Region[] = [
   },
 ];
 
-/** Europa (Colin, Dec 4, 2026: "do Europa"): ice above, rime and rock below. */
-const EUROPA_REGIONS: Region[] = [
-  // Under the ice: stalactites and icicles from the shelf, rimed rock and ice boulders below.
-  {
-    x0: -3000, x1: 6200, zMax: 6000,
-    items: [['ice_stalactite', 130], ['icicle_cluster', 100], ['brinicle', 30], ['ice_curtain', 45], ['rime_rock', 70], ['ice_boulder', 45], ['ice_spike', 30], ['ice_shards', 40], ['frost_flowers', 60], ['ice_ridge', 15], ['ice_arch', 5]],
-    outcrops: [['rime_rock', 3], ['ice_boulder', 3], ['ice_spike', 3], ['ice_ridge', 2], ['ice_arch', 1]],
-  },
-  // The icicle forest, where the ceiling hangs low.
-  { x0: 3900, x1: 5100, zMax: 5000, items: [['ice_stalactite', 80], ['icicle_cluster', 70], ['brinicle', 26], ['ice_curtain', 30]], outcropDensity: 0 },
-  // The passage under the thick-ice wall.
-  {
-    x0: 6200, x1: 8600, zMax: 5600,
-    items: [['ice_stalactite', 90], ['icicle_cluster', 60], ['ice_curtain', 30], ['ice_boulder', 35], ['rime_rock', 35], ['ice_shards', 30], ['frost_flowers', 40], ['ice_ridge', 10]],
-    outcrops: [['ice_boulder', 4], ['rime_rock', 4], ['ice_spike', 2]],
-  },
-  // The floe field: floes on the open water, a rimed seabed far below.
-  {
-    x0: 8600, x1: 13900, zMax: 6400,
-    items: [['ice_floe', 110], ['brinicle', 14], ['rime_rock', 60], ['ice_spike', 25], ['ice_boulder', 30], ['ice_shards', 30], ['frost_flowers', 40], ['ice_ridge', 14]],
-    outcrops: [['rime_rock', 4], ['cliff_block', 3], ['ice_spike', 3]],
-  },
-  // The warm deep in the abyss: dead and living vents, tube worms, black rock.
-  { x0: 11150, x1: 13600, zMax: 5000, items: [['vent_chimney', 26], ['tube_worms', 30], ['basalt_columns', 16]], outcropDensity: 0 },
-  // The crystal caverns: crystals, spikes and hanging ice.
-  {
-    x0: 13900, x1: 17900, zMax: 5400,
-    items: [['ice_crystals', 140], ['ice_stalactite', 90], ['icicle_cluster', 60], ['ice_curtain', 30], ['ice_spike', 45], ['ice_boulder', 30], ['ice_shards', 50], ['frost_flowers', 50], ['ice_arch', 8]],
-    outcrops: [['ice_crystals', 4], ['ice_spike', 3], ['ice_boulder', 3]],
-  },
-  // The plume fields: vents under thin ice, hanging ice between them.
-  {
-    x0: 17900, x1: 26000, zMax: 5800,
-    items: [['vent_chimney', 40], ['rime_rock', 45], ['basalt_columns', 20], ['ice_stalactite', 80], ['icicle_cluster', 45], ['ice_curtain', 25], ['tube_worms', 20], ['ice_shards', 30], ['frost_flowers', 30]],
-    outcrops: [['basalt_columns', 3], ['rime_rock', 4], ['vent_chimney', 3]],
-  },
-];
-
-/** One world's 3D backdrop: its 2D lines, what grows where, how it's lit. */
+/** The 3D backdrop: its 2D seabed line, what grows where, how it's lit. */
 export interface WorldSpec {
-  europa: boolean;
   /** The surfaces' x extent. */
   x0: number;
   x1: number;
   /** Where the backdrop shows (0..1) for a camera centre, once loaded. */
   cover: (camCX: number) => number;
   floor: LineFn;
-  ceiling?: LineFn;
   floorColour: SurfaceColour;
-  ceilColour?: SurfaceColour;
   regions: Region[];
   /** Which kits it loads (file stems in src/art/scenery3d). */
   kits: string[];
@@ -940,7 +829,6 @@ export interface WorldSpec {
 }
 
 export const EARTH_SPEC: WorldSpec = {
-  europa: false,
   x0: TX0,
   x1: TX1,
   cover: (camCX) => smooth((BACKDROP3D_X1 + FADE_X / 2 - camCX) / FADE_X),
@@ -952,23 +840,6 @@ export const EARTH_SPEC: WorldSpec = {
   shade: (x, floor) => 1 - 0.75 * roofed(x) * smooth((floor - 900) / 200),
 };
 
-export const EUROPA_SPEC: WorldSpec = {
-  europa: true,
-  x0: -6000,
-  x1: 30000,
-  cover: () => 1,
-  floor: (x) => europaFloorY(Math.max(0, Math.min(EUROPA_W, x))),
-  // Open to the sky (OPEN): stand the line well above the water, where the world's sky hides it.
-  ceiling: (x) => {
-    const c = europaCeilY(Math.max(0, Math.min(EUROPA_W, x)));
-    return c === EUROPA_OPEN || c < 0 ? OPEN_UP : c;
-  },
-  floorColour: europaFloorColour,
-  ceilColour: europaCeilColour,
-  regions: EUROPA_REGIONS,
-  kits: ['shallows_kit', 'deep_kit', 'europa_kit'],
-};
-
 interface Placed {
   name: PropName;
   data: Float32Array; // 12 floats: pos(4), scale(4), tint(4)
@@ -977,8 +848,8 @@ interface Placed {
   r: number;
 }
 
-function scatter(kit: Map<string, MeshData>, world: WorldSpec, floorLine: Line, ceilLine: Line | null): Placed[] {
-  const rand = mulberry32(world.europa ? 0xe0a5 : 0x3d5ea);
+function scatter(kit: Map<string, MeshData>, world: WorldSpec, floorLine: Line): Placed[] {
+  const rand = mulberry32(0x3d5ea);
   const out: Placed[] = [];
   const shade = world.shade ?? (() => 1);
   for (const reg of world.regions) {
@@ -994,20 +865,7 @@ function scatter(kit: Map<string, MeshData>, world: WorldSpec, floorLine: Line, 
         const floor = floorLine.at(x, d);
         let s = spec.size[0] + rand() * (spec.size[1] - spec.size[0]);
         let sy = s * (spec.tall ?? 1) * (0.85 + rand() * 0.3);
-        // Where it stands (world y of its origin).
-        let base = floor;
-        if (spec.at === 'ceil') {
-          // Hanging from the ice: only where there is ice, and never reaching the floor.
-          const ceil = ceilLine ? ceilLine.at(x, d) : OPEN_UP;
-          if (ceil < 40) continue;
-          base = ceil;
-          sy = Math.min(sy, (floor - ceil) * 0.45);
-          if (sy < 40) continue;
-        } else if (spec.at === 'surface') {
-          // Floating at the surface: only where the water is open to the sky.
-          if (ceilLine && ceilLine.at(x, d) > -100) continue;
-          base = 0;
-        } else if (floor < 60) continue;
+        if (floor < 60) continue;
         if (kelp) {
           // Kelp reaches most of the way to the surface.
           const reach = (floor - 40 - rand() * Math.min(260, floor * 0.3)) / mesh.height;
@@ -1017,14 +875,14 @@ function scatter(kit: Map<string, MeshData>, world: WorldSpec, floorLine: Line, 
         // Things further back are bigger: the distance would otherwise shrink them to crumbs.
         const grow = 1 + d / 7000;
         s *= grow;
-        if (!kelp && !spec.at) sy *= grow;
+        if (!kelp) sy *= grow;
         const sx = s * (0.85 + rand() * 0.3);
         const sz = s * (0.85 + rand() * 0.3);
         const yaw = spec.facing ? (rand() - 0.5) * 1.1 : rand() * Math.PI * 2;
         const tv = 1 + (rand() - 0.5) * 2 * spec.tintVar;
-        // A floor prop sinks a touch into the floor; a hanging one into the ice.
-        const sink = kelp || spec.at === 'surface' ? 0 : spec.at === 'ceil' ? -sy * 0.04 : sy * 0.02;
-        const data = new Float32Array([x, -base - sink, -d, yaw, sx, sy, sz, rand(), spec.tint[0] * tv, spec.tint[1] * tv, spec.tint[2] * tv, shade(x, floor)]);
+        // A floor prop sinks a touch into the floor.
+        const sink = kelp ? 0 : sy * 0.02;
+        const data = new Float32Array([x, -floor - sink, -d, yaw, sx, sy, sz, rand(), spec.tint[0] * tv, spec.tint[1] * tv, spec.tint[2] * tv, shade(x, floor)]);
         out.push({ name, data, x, z: -d, r: Math.max(sx, sy, sz) * 1.5 });
       }
     }
@@ -1051,15 +909,11 @@ function scatter(kit: Map<string, MeshData>, world: WorldSpec, floorLine: Line, 
       const floor = floorLine.at(x, d);
       const land = world.floor(x);
       // Capped: over the trench the seabed behind can be thousands of units down, and an outcrop
-      // that tall would be a wall the width of the screen. Under ice, never up into the ice.
-      let rise = Math.min(1300, Math.max(160, (floor - Math.max(land, 120)) * (0.45 + rand() * 0.6) + 60));
-      if (ceilLine) {
-        const ceil = ceilLine.at(x, d);
-        if (ceil > 40) rise = Math.min(rise, (floor - ceil) * 0.7);
-      }
+      // that tall would be a wall the width of the screen.
+      const rise = Math.min(1300, Math.max(160, (floor - Math.max(land, 120)) * (0.45 + rand() * 0.6) + 60));
       if (rise < 60) continue;
       const sy = rise / mesh.height;
-      const wide = name === 'rock_spire' || name === 'vent_chimney' || name === 'ice_spike' ? 0.5 + rand() * 0.25 : name === 'cliff_block' ? 0.35 + rand() * 0.25 : 0.75 + rand() * 0.5;
+      const wide = name === 'rock_spire' || name === 'vent_chimney' ? 0.5 + rand() * 0.25 : name === 'cliff_block' ? 0.35 + rand() * 0.25 : 0.75 + rand() * 0.5;
       const sx = sy * wide * (0.85 + rand() * 0.3);
       const sz = sy * wide * (0.85 + rand() * 0.3);
       const yaw = rand() * Math.PI * 2;
@@ -1131,16 +985,15 @@ export class Backdrop3D {
   private fishGpu: PropGpu | null = null;
   private ready = false;
 
-  /** Earth's backdrop by default; Europa's with EUROPA_SPEC. */
-  static create(world: WorldSpec = EARTH_SPEC): Backdrop3D | null {
+  static create(): Backdrop3D | null {
     if (!SCENERY3D_ENABLED) return null;
-    const urls = world.kits.map((k) => kitFiles[`../art/scenery3d/${k}.glb`]).filter((u): u is string => !!u);
+    const urls = EARTH_SPEC.kits.map((k) => kitFiles[`../art/scenery3d/${k}.glb`]).filter((u): u is string => !!u);
     if (!urls.length) return null;
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true });
     if (!gl) return null;
     try {
-      const b = new Backdrop3D(canvas, gl, world);
+      const b = new Backdrop3D(canvas, gl);
       void b.load(urls);
       return b;
     } catch (e) {
@@ -1149,7 +1002,9 @@ export class Backdrop3D {
     }
   }
 
-  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, private readonly world: WorldSpec) {
+  private readonly world = EARTH_SPEC;
+
+  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.canvas = canvas;
     this.gl = gl;
     canvas.width = 4;
@@ -1160,7 +1015,7 @@ export class Backdrop3D {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Backdrop3D link: ${gl.getProgramInfoLog(p)}`);
     this.prog = p;
-    for (const n of ['uProj', 'uEye', 'uTime', 'uKind', 'uSway', 'uHeight', 'uCam', 'uRes', 'uFog', 'uEuropa']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uProj', 'uEye', 'uTime', 'uKind', 'uSway', 'uHeight', 'uCam', 'uRes', 'uFog']) this.u[n] = gl.getUniformLocation(p, n);
     this.tex = Texture.from(canvas);
     this.sprite = new Sprite(this.tex);
     this.sprite.label = 'backdrop3d';
@@ -1172,7 +1027,7 @@ export class Backdrop3D {
     if (!gl.getProgramParameter(wp, gl.LINK_STATUS)) throw new Error(`Backdrop3D water link: ${gl.getProgramInfoLog(wp)}`);
     this.waterProg = wp;
     this.emptyVao = gl.createVertexArray()!;
-    for (const n of ['uEye', 'uLens', 'uShift', 'uNearFar', 'uTime', 'uEuropa', 'uLivingWater', 'uImpacts']) this.wu[n] = gl.getUniformLocation(wp, n);
+    for (const n of ['uEye', 'uLens', 'uShift', 'uNearFar', 'uTime', 'uLivingWater', 'uImpacts']) this.wu[n] = gl.getUniformLocation(wp, n);
     this.view.visible = false;
   }
 
@@ -1183,11 +1038,9 @@ export class Backdrop3D {
       for (const part of await Promise.all(urls.map((u) => loadKit(u)))) for (const [k, v] of part) kit.set(k, v);
       const gl = this.gl;
       const w = this.world;
-      const floorLine = new Line(w.floor, false, w.x0 - 2000, w.x1 + 2000);
-      const ceilLine = w.ceiling ? new Line(w.ceiling, true, w.x0 - 2000, w.x1 + 2000) : null;
+      const floorLine = new Line(w.floor, w.x0 - 2000, w.x1 + 2000);
       this.chunks = buildSurface(gl, floorLine, w.x0, w.x1, w.floorColour);
-      if (ceilLine && w.ceilColour) this.chunks.push(...buildSurface(gl, ceilLine, w.x0, w.x1, w.ceilColour));
-      const placed = scatter(kit, w, floorLine, ceilLine);
+      const placed = scatter(kit, w, floorLine);
       for (const [name, mesh] of kit) {
         const mine = placed.filter((p) => p.name === name).sort((a, b) => a.x - b.x);
         const isFish = name === 'fish';
@@ -1237,15 +1090,14 @@ export class Backdrop3D {
     gl.useProgram(this.prog);
 
     // The camera: on the playfield plane (Z = 0) it shows exactly what the 2D camera shows (with
-    // the eye raised a little on Earth: see view3d.ts).
-    const { P, eye, f, aspect, shift } = view3d(camCX, camCY, zoom, cssW, cssH, tiltFor(camCY, !this.world.europa));
+    // the eye raised a little: see view3d.ts).
+    const { P, eye, f, aspect, shift } = view3d(camCX, camCY, zoom, cssW, cssH, tiltFor(camCY));
     gl.uniformMatrix4fv(this.u.uProj, false, P);
     gl.uniform3f(this.u.uEye, eye[0], eye[1], eye[2]);
     gl.uniform1f(this.u.uTime, time);
     gl.uniform4f(this.u.uCam, camCX, camCY, zoom, cssH);
     gl.uniform2f(this.u.uRes, h, cssH / h);
     gl.uniform2f(this.u.uFog, 3200, 5600);
-    gl.uniform1f(this.u.uEuropa, this.world.europa ? 1 : 0);
 
     // Half the view's width at a distance d behind the playfield.
     const halfW = (d: number) => (cssW / zoom / 2) * ((EYE_D + d) / EYE_D);
@@ -1317,7 +1169,6 @@ export class Backdrop3D {
     gl.uniform1f(wu.uShift, shift);
     gl.uniform2f(wu.uNearFar, NEAR, FAR);
     gl.uniform1f(wu.uTime, time);
-    gl.uniform1f(wu.uEuropa, this.world.europa ? 1 : 0);
     gl.uniform1f(wu.uLivingWater, 1);
     gl.uniform4fv(wu.uImpacts, surfaceMotion ? surfaceMotion.data : this.noImpacts);
     gl.enable(gl.BLEND);
@@ -1350,7 +1201,7 @@ export class Backdrop3D {
     gl.drawElementsInstanced(gl.TRIANGLES, p.count, gl.UNSIGNED_INT, 0, n);
   }
 
-  /** Hide it (interiors, Europa). */
+  /** Hide it (interiors). */
   hide(): void {
     this.view.visible = false;
   }

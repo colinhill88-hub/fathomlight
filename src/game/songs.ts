@@ -4,7 +4,7 @@ import type { SaveData } from './state';
  * Playable Alien Resonator songs (Ocarina-inspired Choir light phrases).
  *
  * Once Kestrel builds the Alien Resonator (Workshop), he can play three-note
- * phrases of Choir light in open water on Earth or Europa. Each Signal
+ * phrases of Choir light in open water. Each Signal
  * Fragment decoded at the Signal Array teaches one phrase:
  *
  *  0 = Cyan   (Left)
@@ -50,7 +50,7 @@ export const SONGS: readonly SongDef[] = [
     notes: [1, 2, 1],
     fragment: 'sig2',
     cooldown: 12,
-    summary: 'Rings unfound Echo whorls, air tanks, data finds, or glyphs with a directional Choir echo.',
+    summary: 'Rings unfound Echo whorls, air tanks or data finds with a directional Choir echo.',
   },
   {
     id: 'kinship',
@@ -58,7 +58,7 @@ export const SONGS: readonly SongDef[] = [
     notes: [0, 2, 0],
     fragment: 'sig3',
     cooldown: 20,
-    summary: 'Calls your Floe Ray on Europa and weaves a 20 s Choir slipstream (+22% swim speed).',
+    summary: 'Weaves a 20 s Choir slipstream (+22% swim speed).',
   },
   {
     id: 'passage',
@@ -67,7 +67,7 @@ export const SONGS: readonly SongDef[] = [
     fragment: 'sig4',
     needsContact: true,
     cooldown: 45,
-    summary: 'Folds Choir light around you in open water to carry you home to the Kestrel buoy or Petrel hab.',
+    summary: 'Folds Choir light around you in open water to carry you home to the Kestrel buoy.',
   },
 ];
 

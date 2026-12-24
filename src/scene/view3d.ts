@@ -21,8 +21,8 @@ export const TILT_H = tiltQuery === null ? 220 : Math.max(0, Math.min(600, Numbe
  * The rise for this camera height: near the surface it eases off, so the eye never goes above the
  * water while the camera is under it (the sea would then be seen from above).
  */
-export function tiltFor(camCY: number, earth: boolean): number {
-  if (!earth || TILT_H <= 0) return 0;
+export function tiltFor(camCY: number): number {
+  if (TILT_H <= 0) return 0;
   return Math.min(TILT_H, Math.max(0, (camCY - 20) * 0.7));
 }
 

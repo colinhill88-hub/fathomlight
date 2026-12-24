@@ -4,32 +4,26 @@
  * blackout bag, which this must never touch). Base storage, gear, creatures, finds
  * and progress are never read or changed here.
  */
-import { bagLimits, carriedKg, EUROPA_KG, MATERIAL_ORDER, MATERIALS, type DroppedBag, type MaterialId, type SaveData } from './state';
+import { bagLimits, carriedKg, MATERIAL_ORDER, MATERIALS, type DroppedBag, type MaterialId, type SaveData } from './state';
 
 /**
  * P13k: what of the dropped bag fits in the dive bag now. Recovery never goes over the full load:
  * whatever doesn't fit stays in the dropped bag. Nothing is changed here; the caller moves the cargo.
  */
-export function splitDropped(d: SaveData, bag: DroppedBag | null | undefined = d.dropped): Split<MaterialId> & { eu: Split<keyof typeof EUROPA_KG> } {
+export function splitDropped(d: SaveData, bag: DroppedBag | null | undefined = d.dropped): Split<MaterialId> {
   const max = bagLimits(d).max;
   let kg = carriedKg(d);
-  const split = <K extends string>(items: Partial<Record<K, number>>, order: K[], weigh: (k: K) => number): Split<K> => {
-    const out: Split<K> = { taken: {}, left: {} };
-    for (const k of order) {
-      const n = items[k] ?? 0;
-      if (n <= 0) continue;
-      const each = weigh(k);
-      const fit = each > 0 ? Math.max(0, Math.min(n, Math.floor((max - kg + 1e-6) / each))) : n;
-      if (fit > 0) out.taken[k] = fit;
-      if (n - fit > 0) out.left[k] = n - fit;
-      kg += fit * each;
-    }
-    return out;
-  };
-  return {
-    ...split(bag?.items ?? {}, [...MATERIAL_ORDER], (k) => MATERIALS[k].kg),
-    eu: split(bag?.eu ?? {}, Object.keys(EUROPA_KG) as (keyof typeof EUROPA_KG)[], (k) => EUROPA_KG[k]),
-  };
+  const out: Split<MaterialId> = { taken: {}, left: {} };
+  for (const k of MATERIAL_ORDER) {
+    const n = bag?.items[k] ?? 0;
+    if (n <= 0) continue;
+    const each = MATERIALS[k].kg;
+    const fit = each > 0 ? Math.max(0, Math.min(n, Math.floor((max - kg + 1e-6) / each))) : n;
+    if (fit > 0) out.taken[k] = fit;
+    if (n - fit > 0) out.left[k] = n - fit;
+    kg += fit * each;
+  }
+  return out;
 }
 interface Split<K extends string> {
   taken: Partial<Record<K, number>>;

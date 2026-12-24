@@ -277,15 +277,6 @@ export async function runPetrelChecks(server) {
     assert.equal(C.HATCH_SECONDS, 90);
     assert.equal((C.COURT_SECONDS + C.HATCH_SECONDS + C.GROW_SECONDS) / 60, 21.5);
   }
-  // P13e: the first-trip fuel line reads the real amounts, and follows the still.
-  {
-    const E = await server.ssrLoadModule('/src/game/europa.ts');
-    const s = state.freshSave(0, 0);
-    assert.equal(E.fuelNote(s), 'The trip home needs 4 brine salt and 3 rime crystals, gathered on Europa.');
-    assert.equal(E.FUEL_COST.brine, 4); assert.equal(E.FUEL_COST.rime, 3);
-    E.europaOf(s).built.push('still');
-    assert.equal(E.fuelNote(s), 'The trip home needs 2 brine salt and 2 rime crystals, gathered on Europa.');
-  }
   // Rewards: heat tiles, a spare air cartridge, brighter tank lamps; the whole ship.
   {
     const s = state.freshSave(0, 0);

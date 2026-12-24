@@ -736,7 +736,7 @@ export class EarthBase3D {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.prog);
-    const v = view3d(cx, cy, zoom, cssW, cssH, inside ? 0 : tiltFor(cy, true));
+    const v = view3d(cx, cy, zoom, cssW, cssH, inside ? 0 : tiltFor(cy));
     gl.uniformMatrix4fv(this.u.uProj, false, v.P);
     gl.uniform3f(this.u.uEye, v.eye[0], v.eye[1], v.eye[2]);
     gl.uniform1f(this.u.uDepth, inside ? ROOM_DEPTH : DEPTH);

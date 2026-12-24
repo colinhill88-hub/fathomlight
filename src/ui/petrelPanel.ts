@@ -3,8 +3,6 @@ import { deliverySeconds, firstDeliveryOf, keyHint, mentorFor, missingKey, needs
 import { propArtUrl } from '../art/propArt';
 import { fineOf } from '../game/fine';
 import { MATERIALS, type MaterialId, type SaveData } from '../game/state';
-import { europaArtUrl } from '../art/europaArt';
-import { COIL_COST, goodName, HOME_RECIPES, type HomeGood, type HomeRecipeId } from '../game/europa';
 
 /**
  * Beyond Earth (Nov 27, 2026): the Petrel works' panel. Opened at the works'
@@ -16,9 +14,6 @@ export interface PetrelPanelDeps {
   save(): SaveData;
   layout(): BaseLayout;
   code(): string;
-  /** Phase 6 (Nov 29, 2026): Earth recipes with Europa's goods, and copper coils for Europa. */
-  makeHome(id: HomeRecipeId): void;
-  windCoil(): void;
   deliver(): void;
 }
 
@@ -45,9 +40,7 @@ export class PetrelPanel {
         this.el.querySelector('[data-stage="' + b.dataset.id + '"]')?.scrollIntoView({ block: 'start' });
         return;
       }
-      if (b?.dataset.pw === 'make') this.deps.makeHome(b.dataset.id as HomeRecipeId);
       if (b?.dataset.pw === 'deliver') this.deps.deliver();
-      if (b?.dataset.pw === 'coil') this.deps.windCoil();
       if (b) this.render();
     });
     window.addEventListener('keydown', (e) => {
@@ -75,40 +68,6 @@ export class PetrelPanel {
     this.open = false;
     this.el.hidden = true;
     window.clearInterval(this.timer);
-  }
-
-  /** Phase 6: Europa's goods brought home by pod, the recipes they make, and copper coils for Europa. */
-  private europaRows(save: SaveData): string {
-    if (!save.europa?.visited) return '';
-    const h = save.europa.home;
-    const goods = (Object.entries(h?.goods ?? {}) as [HomeGood, number][]).filter(([, n]) => n > 0);
-    const goodsText = goods.length
-      ? goods.map(([k, n]) => `<span class="pw-mat">${n} ${esc(goodName(k, n))}</span>`).join('')
-      : '<span class="pw-mat">None yet: load the pod at the hab on Europa and send it home</span>';
-    const recipes = (Object.keys(HOME_RECIPES) as HomeRecipeId[])
-      .map((id) => {
-        const r = HOME_RECIPES[id];
-        const made = !!h?.made.includes(id);
-        const need = [
-          ...(Object.entries(r.goods) as [HomeGood, number][]).map(([k, n]) => `<span class="pw-mat${(h?.goods[k] ?? 0) < n ? ' short' : ''}">${n} ${esc(goodName(k, n))}</span>`),
-          ...(Object.entries(r.earth) as [MaterialId, number][]).map(([k, n]) => `<span class="pw-mat${(save.stored[k] ?? 0) < n ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}</span>`),
-        ].join('');
-        const ok = !made && (Object.entries(r.goods) as [HomeGood, number][]).every(([k, n]) => (h?.goods[k] ?? 0) >= n) && (Object.entries(r.earth) as [MaterialId, number][]).every(([k, n]) => (save.stored[k] ?? 0) >= n);
-        // Colin's painted icons for the lining and the frame (Nov 29, 2026).
-        const icon = europaArtUrl(`icon_${id}` as 'icon_lining');
-        return `<li class="pw-stage ${made ? 'done' : 'now'}"><div class="pw-stage-head"><strong>${icon ? `<img class="pw-recipe-icon" src="${icon}" alt="">` : ''}${esc(r.name)}</strong><span class="pw-parts">${made ? 'Made' : ''}</span></div>
-          <p class="pw-why">${esc(r.job)}</p>
-          ${made ? '' : `<div class="pw-recipe">${need}<button type="button" class="eu-btn" data-pw="make" data-id="${id}" ${ok ? '' : 'disabled'}>Make it</button></div>`}</li>`;
-      })
-      .join('');
-    const coilOk = (Object.entries(COIL_COST) as [MaterialId, number][]).every(([k, n]) => (save.stored[k] ?? 0) >= n);
-    const coilCost = (Object.entries(COIL_COST) as [MaterialId, number][]).map(([k, n]) => `<span class="pw-mat${(save.stored[k] ?? 0) < n ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}</span>`).join('');
-    return `<li class="pw-stage now"><div class="pw-stage-head"><strong>From Europa</strong></div>
-        <p class="pw-why">What the pod has brought home from the hab on Europa.</p><div class="pw-recipe">${goodsText}</div></li>
-      ${recipes}
-      <li class="pw-stage now"><div class="pw-stage-head"><strong>Copper coils, for Europa</strong><span class="pw-parts">${h?.coils ?? 0} wound</span></div>
-        <p class="pw-why">Only Earth has the copper to wind them. Order them from the hab on Europa and the pod takes them out: they build a warm tank extension and coil-heated workshops there.</p>
-        <div class="pw-recipe">${coilCost}<button type="button" class="eu-btn" data-pw="coil" ${coilOk ? '' : 'disabled'}>Wind a coil</button></div></li>`;
   }
 
   /** One delivery inside its stage: what it takes and what it gives. */
@@ -224,7 +183,7 @@ export class PetrelPanel {
           <button type="button" class="pw-close" data-pw="close" aria-label="Close">✕</button>
         </header>
         <div class="pw-status ${st.state}">${stateLine}</div>
-        <ol class="pw-stages">${this.nextLook(save)}${this.europaRows(save)}${rows}</ol>`;
+        <ol class="pw-stages">${this.nextLook(save)}${rows}</ol>`;
     // Only redraw when something changed, so a tap is never lost to a redraw under the finger
     // (Nov 29, 2026: the panel now has buttons; it used to only read).
     if (html === this.lastHtml) return;

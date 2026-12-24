@@ -62,35 +62,11 @@ export class HousingHull {
    * `shelled` rooms bring their own painted hull: no skin or casing is drawn for them. `framed` ones
    * (paintedRoom.ts) also have painted doorways, so the joints into them stop short and leave those showing.
    */
-  constructor(level: BaseLevel | null, private readonly layout: BaseLayout | null, tile: number,
+  constructor(level: BaseLevel, private readonly layout: BaseLayout, tile: number,
     private readonly shelled: ReadonlySet<number> = new Set(), private readonly framed: ReadonlySet<number> = new Set(),
     /** Painted rooms with a hatch in the ceiling and floor: how far a joint reaches in to clear it (paintedRoom.ts `hatch`). */
     private readonly hatches: ReadonlyMap<number, { ceil: number; floor: number }> = new Map()) {
-    if (level && layout) this.buildEarth(level, layout, tile);
-  }
-
-  /**
-   * Europa's base (Colin, Nov 29, 2026: "I prefer these code drawn perimeters as opposed to the cropped
-   * art ... Let's do that for Europa as well"): the same shells round its rooms, joints at its doorways
-   * and ladders. Rooms are in tiles; `doors` are the x of a doorway (between two rooms) and its floor
-   * row; `ladders` the x and the top of the room below.
-   */
-  static forRooms(rooms: { kind: string; tx0: number; ty0: number; tw: number; th: number }[], doors: { x: number; floorTy: number }[], ladders: { x: number; y: number }[], tile: number): HousingHull {
-    const h = new HousingHull(null, null, tile);
-    for (const r of rooms) {
-      const x = r.tx0 * tile;
-      const y = r.ty0 * tile;
-      const w = r.tw * tile;
-      const ht = r.th * tile;
-      const tube = r.kind === 'corridor';
-      h.drawSkin({ l: x + (tube ? 24 : 18), r: x + w - (tube ? 24 : 18), t: y + (tube ? 26 : 5), b: y + ht - (tube ? 22 : 12) }, tube ? 31 : 39, tube ? 30 : 39, 15);
-    }
-    for (const d of doors) {
-      const top = (d.floorTy - 3) * tile;
-      h.drawJoint({ l: d.x - 34, r: d.x + 34, t: top - 15, b: d.floorTy * tile + 27 }, false);
-    }
-    for (const l of ladders) h.drawJoint({ l: l.x - 46, r: l.x + 46, t: l.y - 35, b: l.y + 38 }, true);
-    return h;
+    this.buildEarth(level, layout, tile);
   }
 
   private buildEarth(level: BaseLevel, layout: BaseLayout, tile: number): void {

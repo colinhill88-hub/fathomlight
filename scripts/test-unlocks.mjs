@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 /** Fewer unlocks (Dec 19, 2026): what finds and scans teach, what is earned elsewhere, and what older saves keep. */
 export async function runUnlockChecks(server) {
   const load = (p) => server.ssrLoadModule(p);
-  const [state, gear, trust, care, sub, base, europa] = await Promise.all([
+  const [state, gear, trust, care, sub, base] = await Promise.all([
     load('/src/game/state.ts'), load('/src/game/gear.ts'), load('/src/game/trustgear.ts'), load('/src/game/creatures.ts'),
-    load('/src/game/sub.ts'), load('/src/game/base.ts'), load('/src/game/europa.ts'),
+    load('/src/game/sub.ts'), load('/src/game/base.ts'),
   ]);
   const fresh = () => state.freshSave(0, 0);
   const workshop = () => {
@@ -226,20 +226,6 @@ export async function runUnlockChecks(server) {
     assert.ok(paid.jobs['1'], 'A paid build is left to finish');
   }
 
-  // ---- Linnea's first wish on Europa gives the flare launcher ----
-  {
-    const s = fresh();
-    europa.grantWishGear(s);
-    assert.ok(!s.gear.includes('flare'));
-    europa.europaOf(s).coldTank = { creatures: [1, 2].map((id) => ({ id, species: 'moth', grown: true })) };
-    assert.equal(typeof europa.claimRequest(s), 'object');
-    assert.ok(s.gear.includes('flare'));
-    s.gear = [];
-    europa.grantWishGear(s);
-    europa.grantWishGear(s);
-    assert.deepEqual(s.gear, ['flare'], 'A save that met the wish earlier gets it once');
-  }
-
   // ---- Older saves keep what they decoded, queued, fitted or were working on ----
   {
     const s = fresh();
@@ -295,7 +281,7 @@ export async function runUnlockChecks(server) {
     const at = (o = {}) => storyCue(s, { x: 0, inside: false, baseX: 0, petrelX: 1380, full: true, ...o });
     assert.equal(at(), null, 'Before the light, the first guides lead');
     s.gear.push('light');
-    const hints = [...readFileSync(new URL('../src/game/linnea.ts', import.meta.url), 'utf8').matchAll(/hint: '([a-z0-9-]+)'/g)].map((m) => m[1]).filter((h) => !h.startsWith('cliff-'));
+    const hints = [...readFileSync(new URL('../src/game/linnea.ts', import.meta.url), 'utf8').matchAll(/hint: '([a-z0-9-]+)'/g)].map((m) => m[1]).filter((h) => !h.startsWith('cliff-') && h !== 'home-after');
     assert.ok(hints.length > 25);
     for (const h of hints) {
       const g = goalFor(s, h);
@@ -329,7 +315,7 @@ export async function runUnlockChecks(server) {
     assert.equal(at().dir, 1);
     assert.match(at({ full: false }).text, /^Meet the Choir · \d+ m east$/);
     assert.equal(at({ inside: true }).dir, 0);
-    // Indoors a sleepy resident comes first, and Europa keeps its own story.
+    // Indoors a sleepy resident comes first.
     const c = care.newCreature(s, 'puffcap', 'grown', 1);
     Object.assign(c, { fed: 0.1 });
     if (!s.creatures.includes(c)) s.creatures.push(c);
@@ -356,12 +342,15 @@ export async function runUnlockChecks(server) {
     assert.match(goalFor(s, 'sanctum-array').near, /needs 4 different glow patterns/);
     s.signals.decoded = ['sig1', 'sig2'];
     assert.match(goalFor(s, 'sanctum-array').near, /Fulmar/);
-    // Home from Europa the ship is still the way on, until its story is told.
+    // The whole ship sends the Choir home; after that no goal is set. A save that had been to Europa is no different.
     s.sanctum.contact = true;
     s.petrel = { done: 5, parts: 0, progress: 0 };
-    s.europa = { visited: true };
-    assert.equal(at().title, 'Fly back to Europa');
-    s.europa.finale = { answered: true };
+    s.europa = { visited: true, finale: { answered: true } };
+    assert.equal(at().title, 'Send the Choir home');
+    s.pieces = s.pieces.filter((p) => p.kind !== 'works');
+    assert.equal(at().title, 'Send the Choir home', 'a whole ship does not ask for the works again');
+    s.ending = { at: 100 };
+    assert.equal(linneaPlan(s).hint, 'home-after');
     assert.equal(at(), null);
   }
   // The Revival pool is gone (Dec 22, 2026). A base that had one keeps its shape: two corridors stand in its place.

@@ -32,11 +32,6 @@ export const KEEPSAKES: readonly Keepsake[] = [
   { id: 'fig_drone', name: 'Weld Drone Ceiling Mobile', earned: (s) => beaten(s, 'drone') || engineFinds(s) },
   { id: 'fig_spider', name: 'Abyssal Spider Figurine', earned: (s) => beaten(s, 'spider') },
   { id: 'fig_keeper', name: 'Hull Keeper Bronze Statuette', earned: (s) => !!s.corvina.engine?.taken.includes(KEEPER_BEATEN) },
-  { id: 'eu_hab', name: 'Europa Ice Lander Model', earned: (s) => !!s.europa?.visited },
-  { id: 'eu_ray', name: 'Floe Ray Keepsake', earned: (s) => (s.europa?.ray?.trust ?? 0) >= 3 || !!s.europa?.ray?.gear?.includes('saddle') },
-  { id: 'eu_crystal', name: 'Singing Crystal Prism', earned: (s) => (s.europa?.caverns?.seals?.length ?? 0) > 0 || !!s.europa?.caverns?.memory },
-  { id: 'eu_beacon', name: 'Plume Beacon Figurine', earned: (s) => !!s.europa?.built?.includes('beacon') || !!s.europa?.learned?.includes('beacon') },
-  { id: 'eu_kin', name: 'Choir Kin Relic', earned: (s) => !!s.europa?.finale?.answered || !!s.europa?.finale?.sent },
 ];
 
 /** Put every newly earned keepsake on the shelf. Returns the new ones. */

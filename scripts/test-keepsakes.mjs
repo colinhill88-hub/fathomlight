@@ -7,8 +7,8 @@ export async function runKeepsakeChecks(server) {
   const fresh = () => state.freshSave(0, 0);
   const ids = (list) => list.map((k) => k.id);
 
-  assert.equal(K.KEEPSAKES.length, 16);
-  assert.equal(new Set(ids(K.KEEPSAKES)).size, 16);
+  assert.equal(K.KEEPSAKES.length, 11);
+  assert.equal(new Set(ids(K.KEEPSAKES)).size, 11);
   assert.deepEqual(K.earnKeepsakes(fresh()), [], 'A new game has earned nothing');
 
   // Each deed earns its own, once.

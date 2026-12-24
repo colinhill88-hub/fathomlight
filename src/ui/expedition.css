@@ -11,14 +11,14 @@
   --pick-ink: #1a3026;
   --h-size: 22px;
 }
-#resonator-bar, #sanctuary-hud, #coldtank-hud, #build-ui { --h-size: 19px; }
+#resonator-bar, #sanctuary-hud, #build-ui { --h-size: 19px; }
 @media (max-height: 520px), (max-width: 680px) { :root { --h-size: 19px; } }
 
 /* Colours inside every panel and bar. */
 #field-kit .fk-card, #hud #settings-panel, #save-code .code-card, #station-panel, #care-panel,
-#dock-panel, #rates-panel, #petrel-panel .pw-card, #europa-panel .pw-card, #zone-map .zm-card,
+#dock-panel, #rates-panel, #petrel-panel .pw-card, #zone-map .zm-card,
 #read-panel .read-card, .ex-card, .cc-card, #hatch-reveal .hr-card, #sorting-panel, .greenhouse,
-#resonator-bar .res-card, #sanctuary-hud, #coldtank-hud, #build-ui {
+#resonator-bar .res-card, #sanctuary-hud, #build-ui {
   --m-text: #fff1da;
   --m-dim: #d4c8af;
   --m-faint: #b5aa95;
@@ -31,7 +31,7 @@
   --ui-line: var(--m-line);
 }
 /* Blueprint. */
-#dock-panel, #rates-panel, #petrel-panel .pw-card, #europa-panel .pw-card, #zone-map .zm-card,
+#dock-panel, #rates-panel, #petrel-panel .pw-card, #zone-map .zm-card,
 #station-panel[data-room=lab], #build-ui {
   --stock: var(--plans);
   --m-dim: #c8d8de;
@@ -39,10 +39,9 @@
 }
 /* Material and frame: panels and cards, then the small floating bars (and the Build UI). */
 #field-kit .fk-card, #hud #settings-panel, #save-code .code-card, #station-panel, #care-panel,
-#dock-panel, #rates-panel, #petrel-panel .pw-card, #europa-panel .pw-card, #zone-map .zm-card,
+#dock-panel, #rates-panel, #petrel-panel .pw-card, #zone-map .zm-card,
 #read-panel .read-card, .ex-card, .cc-card, #hatch-reveal .hr-card, #sorting-panel, .greenhouse,
 #resonator-bar .res-card, #sanctuary-hud :is(.sanct-toolbar, .sanct-tray, .sanct-inspector, .sanct-actions .sanct-btn),
-#coldtank-hud :is(.sanct-title-card, .sanct-toolbar, .sanct-tray, .sanct-inspector, .sanct-btn),
 #build-ui :is(#build-title, #build-info, #build-bar) {
   background: var(--stock, var(--enamel)) !important;
   border-radius: 7px !important;
@@ -50,7 +49,7 @@
   text-shadow: none !important;
 }
 #field-kit .fk-card, #hud #settings-panel, #hud #log-panel, #save-code .code-card, #station-panel,
-#care-panel, #dock-panel, #rates-panel, #petrel-panel .pw-card, #europa-panel .pw-card,
+#care-panel, #dock-panel, #rates-panel, #petrel-panel .pw-card,
 #zone-map .zm-card, #read-panel .read-card, .ex-card, .cc-card, #hatch-reveal .hr-card,
 #sorting-panel, .greenhouse {
   border: 2px ridge var(--edge) !important;
@@ -58,22 +57,20 @@
   box-shadow: inset 0 0 0 2px #0a1613, inset 0 0 0 3px #d8ae5d59, 0 8px 24px #0006 !important;
 }
 #resonator-bar .res-card, #sanctuary-hud :is(.sanct-toolbar, .sanct-tray, .sanct-inspector, .sanct-actions .sanct-btn),
-#coldtank-hud :is(.sanct-title-card, .sanct-toolbar, .sanct-tray, .sanct-inspector, .sanct-btn),
 #build-ui :is(#build-title, #build-info, #build-bar) {
   border: 1px solid var(--edge) !important;
   box-shadow: 0 8px 24px #0006 !important;
 }
 /* The console's button while it is open: filled like every other selected button, so its dark ink reads. */
-#sanctuary-hud .sanct-actions .sanct-btn.active, #coldtank-hud .sanct-btn.active { background: var(--pick) !important; }
+#sanctuary-hud .sanct-actions .sanct-btn.active { background: var(--pick) !important; }
 /* One heading; the code chip beside one stays upright. */
 .pw-code { font-style: normal; }
 #field-kit .fk-head h2, #hud #settings-panel h2, #save-code .code-card .head b,
 #station-panel .head b, #dock-panel .head b, #care-panel .care-head > b,
-#petrel-panel .pw-head h2, #europa-panel .pw-head h2, .ex-card .ex-head h2,
+#petrel-panel .pw-head h2, .ex-card .ex-head h2,
 #read-panel .read-card h2, #rates-panel .rates-head h2, #zone-map .zm-head b,
 #creature-card .cc-info h3, #hatch-reveal .hr-what, #sorting-panel header strong,
-.greenhouse header strong, #resonator-bar .res-head b, #sanctuary-hud .sanct-insp-head strong,
-#coldtank-hud .sanct-eyebrow, #coldtank-hud .sanct-insp-head strong, #build-ui #build-title {
+.greenhouse header strong, #resonator-bar .res-head b, #sanctuary-hud .sanct-insp-head strong, #build-ui #build-title {
   font: italic var(--h-size)/1.12 Georgia, serif !important;
   color: #ffdfa1 !important;
   letter-spacing: normal !important;

@@ -24,7 +24,7 @@ export interface Achievement {
 
 const tankIds = (save: SaveData) => save.pieces.filter((p) => isTankKind(p.kind) && isDone(p)).map((p) => p.id);
 const kept = (save: SaveData) => allKept(save).filter((c) => c.stage !== 'egg');
-const ended = (save: SaveData) => !!save.europa?.finale?.answered;
+const ended = (save: SaveData) => !!save.ending;
 
 export const ACHIEVEMENTS: Achievement[] = [
   // The story.
@@ -43,8 +43,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'fragments', name: 'The language of light', line: 'Decode all four signal fragments.', test: (s) => s.signals.decoded.length >= 4 },
   { id: 'contact', name: 'First contact', line: 'Meet the Choir.', test: (s) => !!s.sanctum.contact },
   { id: 'petrel', name: 'The Petrel', line: 'Finish the ship.', test: (s) => (s.petrel?.done ?? 0) >= 5 },
-  { id: 'europa', name: 'Another sea', line: 'Reach Europa.', test: (s) => !!s.europa },
-  { id: 'song', name: 'Carry the song home', line: 'Bring the song back to Earth.', test: ended },
+  { id: 'song', name: 'Homeward', line: 'Send the Choir home in the Petrel.', test: ended },
   // After the song: the long game.
   { id: 'page', name: 'A full page', line: 'Complete one species’ page in the collection book.', after: true, test: (s) => SPECIES_ORDER.some((sp) => pageOf(s, sp).complete) },
   { id: 'book', name: 'The whole book', line: 'Complete every page of the collection book.', after: true, test: (s) => SPECIES_ORDER.every((sp) => pageOf(s, sp).complete) },

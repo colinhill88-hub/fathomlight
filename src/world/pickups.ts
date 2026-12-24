@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { isSolid, CREVICE_X, caveBottom, groundY, WALL_NOOK, WORLD_H, SEAM, seam } from './terrain';
 import { WhorlArt } from './whorl';
-import { MATERIALS, MaterialId, ReefMaterial, regrowSeconds, SaveData, DroppedBag } from '../game/state';
+import { MATERIALS, MaterialId, ReefMaterial, regrowSeconds, SaveData } from '../game/state';
 import { regrowAt } from '../game/sea';
 import { splitDropped } from '../game/bag';
 import type { PointLight } from './scenery';
@@ -350,11 +350,11 @@ export type PickupEvent =
   | { type: 'whorl'; id: string }
   | { type: 'kit'; what: KitFind }
   | BagEvent;
-export type BagEvent = { type: 'bag'; items: Partial<Record<MaterialId, number>>; eu: NonNullable<DroppedBag['eu']>; left: number };
+export type BagEvent = { type: 'bag'; items: Partial<Record<MaterialId, number>>; left: number };
 
 const total = (m: Partial<Record<string, number>>): number => Object.values(m).reduce<number>((a, b) => a + (b ?? 0), 0);
 
-/** The sample bag a blackout leaves on the seabed, on either world: its amber light blinks, and swimming up to it picks it up. */
+/** The sample bag a blackout leaves on the seabed: its amber light blinks, and swimming up to it picks it up. */
 export class DroppedBagView {
   readonly view = new Graphics();
   readonly lamp = new Graphics();
@@ -381,9 +381,8 @@ export class DroppedBagView {
     this.halo.circle(0, 0, 18).fill({ color: 0xffa040 });
   }
 
-  /** `world` holds the bag: the save for Earth's, save.europa for Europa's. */
-  update(time: number, dx: number, dy: number, save: SaveData, world: { dropped?: DroppedBag | null }): BagEvent | null {
-    const bag = world.dropped;
+  update(time: number, dx: number, dy: number, save: SaveData): BagEvent | null {
+    const bag = save.dropped;
     this.pos = bag ? { x: bag.x, y: bag.y } : null;
     this.view.visible = this.lamp.visible = this.halo.visible = !!bag;
     this.light.intensity = 0;
@@ -403,15 +402,14 @@ export class DroppedBagView {
       return null;
     }
     // P13k: only what fits comes up; the rest stays at the marker (and says so once per visit).
-    const { taken, left, eu } = splitDropped(save, bag);
-    const nLeft = total(left) + total(eu.left);
-    if (total(taken) + total(eu.taken) === 0 && (nLeft === 0 || this.blocked)) return null;
+    const { taken, left } = splitDropped(save, bag);
+    const nLeft = total(left);
+    if (total(taken) === 0 && (nLeft === 0 || this.blocked)) return null;
     if (nLeft > 0) {
       bag.items = left;
-      if (bag.eu) bag.eu = eu.left;
       this.blocked = true;
-    } else world.dropped = null;
-    return { type: 'bag', items: taken, eu: eu.taken, left: nLeft };
+    } else save.dropped = null;
+    return { type: 'bag', items: taken, left: nLeft };
   }
 }
 
@@ -691,7 +689,7 @@ export class Pickups {
     this.drawFx(dt, time);
 
     // The dropped sample bag.
-    const found = this.bag.update(time, dx, dy, save, save);
+    const found = this.bag.update(time, dx, dy, save);
     if (found) events.push(found);
     return events;
   }

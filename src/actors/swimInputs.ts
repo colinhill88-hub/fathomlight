@@ -1,8 +1,8 @@
 import type { KestrelAction } from './kestrelMotion';
 
 /**
- * P05: the diver's free-swim inputs, shared by Earth and Europa.
- * Each planet supplies its own context and states its overrides explicitly;
+ * P05: the diver's free-swim inputs.
+ * The caller supplies its context and states its overrides explicitly;
  * the rules for drive, gating, action and current live only here.
  */
 
@@ -86,12 +86,4 @@ export interface WaterState {
   visualCurrent: number;
   visualTarget: { id: string; x: number; y: number } | null;
   visualAction: KestrelAction;
-}
-
-/** Clear current, target and action when the diver changes worlds, so nothing carries over. */
-export function resetWaterState(d: WaterState): void {
-  d.current.x = d.current.y = 0;
-  d.visualCurrent = 0;
-  d.visualTarget = null;
-  d.visualAction = 'free';
 }

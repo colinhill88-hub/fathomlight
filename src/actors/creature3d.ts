@@ -33,7 +33,6 @@ export type CreatureModel =
   | 'lurker' | 'lanternjaw' | 'stalker' | 'strider' | 'fangfish' | 'stelly'
   | 'robot_tick' | 'robot_spider' | 'robot_drone' | 'robot_keeper'
   | 'helper_tick' | 'helper_spider' | 'helper_drone'
-  | 'europa_moth' | 'europa_glasshorn' | 'europa_krill' | 'europa_bellwing' | 'europa_snail' | 'europa_eel' | 'europa_floeray'
   | 'linnea'
   | 'siphonophore' | 'vampire_squid' | 'pyrosome' | 'sea_pen'
   | 'ufo' | 'petrel_1' | 'petrel_2' | 'petrel_3' | 'petrel_4' | 'petrel_5';
@@ -345,6 +344,7 @@ class Model {
   prims: Prim[] = [];
   vbo: WebGLBuffer | null = null;
   tex: WebGLTexture | null = null;
+  names: string[] = [];
   parent: Int16Array = new Int16Array(0);
   order: number[] = [];
   restT: Float32Array = new Float32Array(0);
@@ -371,7 +371,7 @@ class Model {
   jointBuf: Float32Array = new Float32Array(MAX_JOINTS * 16);
 
   /** Pose from a clip at time t (seconds), optionally blended over the pose `from` (weight w of this clip). */
-  pose(a: Clip | undefined, ta: number, b: Clip | undefined, tb: number, w: number): void {
+  pose(a: Clip | undefined, ta: number, b: Clip | undefined, tb: number, w: number, shape?: Creature3DFrame['shape']): void {
     this.T.set(this.restT); this.R.set(this.restR); this.S.set(this.restS);
     if (a) Model.sample(a, ta, this.T, this.R, this.S);
     if (b && w < 1) {
@@ -391,6 +391,10 @@ class Model {
         x /= l; y /= l; z /= l; q /= l;
         R[i] = x; R[i + 1] = y; R[i + 2] = z; R[i + 3] = q;
       }
+    }
+    for (const node in shape) {
+      const i = this.names.indexOf(node);
+      if (i >= 0) for (let k = 0; k < 3; k++) this.S[i * 3 + k] *= shape[node][k];
     }
     const n = this.parent.length;
     for (let i = 0; i < n; i++) trsInto(this.local, i * 16, this.T, i * 3, this.R, i * 4, this.S, i * 3);
@@ -665,6 +669,7 @@ class Atlas {
       const m = new Model();
       const nodes = J.nodes;
       const n = nodes.length;
+      m.names = nodes.map((nd) => nd.name ?? '');
       m.parent = new Int16Array(n).fill(-1);
       nodes.forEach((nd, i) => (nd.children ?? []).forEach((c) => (m.parent[c] = i)));
       const seen = new Set<number>();
@@ -880,6 +885,8 @@ export interface Creature3DFrame {
   origin?: boolean;
   /** How many CSS pixels across it shows, when it has no Pixi parent (drawn with drawTo). */
   screenPx?: number;
+  /** Extra scale for named joints, on top of the clip (Linnea's tail growing back). */
+  shape?: Record<string, readonly [number, number, number]>;
 }
 
 export interface Creature3DOptions {
@@ -971,11 +978,11 @@ export class Creature3D {
 
   /**
    * Fetch, one at a time, the models of creatures that are out there but have not been seen, so they
-   * are already in 3D when Kestrel meets them. Europa's wait for Europa. Call once the paintings are in.
+   * are already in 3D when Kestrel meets them. Call once the paintings are in.
    */
   static async loadUnseen(): Promise<void> {
     // The saucer is a rare sight, and by far the biggest: last.
-    const names = [...Creature3D.made].filter((n) => !n.startsWith('europa_')).sort((a, b) => Number(a === 'ufo') - Number(b === 'ufo'));
+    const names = [...Creature3D.made].sort((a, b) => Number(a === 'ufo') - Number(b === 'ufo'));
     for (const n of names) await atlasMaybe?.model(n);
   }
 
@@ -1149,7 +1156,7 @@ export class Creature3D {
     }
     this.needsDraw = false;
 
-    m.pose(a, this.clipT, b, this.prevT, w);
+    m.pose(a, this.clipT, b, this.prevT, w, f.shape);
     const px = this.slot.x * UNIT;
     const py = A.canvas.height - this.slot.y * UNIT - S;
     gl.viewport(px, py, S, S);

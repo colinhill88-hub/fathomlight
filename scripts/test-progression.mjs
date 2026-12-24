@@ -8,7 +8,6 @@ import { runInventoryChecks } from './test-inventory.mjs';
 import { runRarityChecks } from './test-rarity.mjs';
 import { runPetrelChecks } from './test-petrel.mjs';
 import { runKeepsakeChecks } from './test-keepsakes.mjs';
-import { runEuropaChecks } from './test-europa.mjs';
 import { runFirstRescueChecks } from './test-first-rescue.mjs';
 import { runUnlockChecks } from './test-unlocks.mjs';
 import { runSaveChecks } from './test-saves.mjs';
@@ -1058,7 +1057,7 @@ try {
   // Beyond Earth: the Petrel.
   await runPetrelChecks(server);
   await runKeepsakeChecks(server);
-  await runEuropaChecks(server);
+
   await runSaveChecks(server); // last: it ends with saving locked, as before a reload
 
   console.log('Progression checks passed.');

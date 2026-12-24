@@ -296,7 +296,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
 export const RESEARCH_ORDER: BlueprintId[] = ['sorter', 'relay', 'welder', 'cutter', 'crane', 'thermal', 'rivet', 'booster', 'psuit', 'plating', 'psuit2', 'drill', 'signal', 'resonator'];
 /**
  * Fewer unlocks (Colin, Dec 19 and 21, 2026). Finds and scans no longer teach these: the first eight are earned
- * elsewhere (trustgear.ts, the Hull Keeper, Linnea's first wish on Europa) and the rest are cut.
+ * elsewhere (trustgear.ts, the Hull Keeper, Linnea) and the rest are cut.
  * Their definitions stay so a save that decoded, queued or was decoding one keeps it.
  */
 export const RETIRED_RESEARCH: BlueprintId[] = ['light', 'sonar', 'satchel', 'dash', 'visor', 'cowl', 'rivet2', 'flare', 'recomp', 'dart', 'ballast', 'tractor', 'sdome', 'habitat'];
@@ -438,7 +438,7 @@ export const GEAR: Record<GearId, GearDef> = {
     id: 'flare',
     name: 'Flare launcher',
     code: 'FX-1',
-    job: 'A tube on the wrist. Press Flare (Z, the flame button, or LT on a gamepad) to fire a flare ahead: it lands and burns for 90 s, lighting dark water. Free on Europa; on Earth each flare uses 1 quartz.',
+    job: 'A tube on the wrist. Press Flare (Z, the flame button, or LT on a gamepad) to fire a flare ahead: it lands and burns for 90 s, lighting dark water. Each flare uses 1 quartz.',
     blueprint: 'flare',
     cost: { quartz: 4, copper: 2, moss: 2 },
     seconds: 50,

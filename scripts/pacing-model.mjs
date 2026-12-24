@@ -97,7 +97,7 @@ try {
     trench: ['plating', 'drill'],
   };
   // Optional gear that needs no blueprint from finds or scans: creature trust, the Hull Keeper, Linnea's first wish.
-  const EARNED = { shallows: ['satchel'], kelp: ['dash', 'visor'], shelf: ['rivet2'], trench: ['cowl'], Europa: ['flare'] };
+  const EARNED = { shallows: ['satchel'], kelp: ['dash', 'visor'], shelf: ['rivet2'], trench: ['cowl'] };
   const optionalCraft = new Set(['relay', 'welder', 'sonar', 'rivet']);
   const optionalPiece = { sorter: 'sorter', crane: 'crane', thermal: 'thermal' };
 

@@ -17,7 +17,7 @@ import { Creature3D, type CreatureModel } from './creature3d';
  *
  * Strips and unused GLB models are released when their biome is left, when the Sanctuary
  * closes, or after going untouched for several seconds. Predators, Linnea, robots,
- * Petrel, UFO and Europa actors stay on live `Creature3D`.
+ * Petrel and UFO actors stay on live `Creature3D`.
  */
 
 /** Big enough that a grown creature is not stretched on a 1080p screen, or in the care camera on a phone. */
@@ -376,7 +376,7 @@ class Wildlife3DSheetPool {
     if (removed.size) Creature3D.compactAtlas();
   }
 
-  /** Release all idle wildlife strips (e.g. closing Sanctuary or leaving Earth for Europa). */
+  /** Release all idle wildlife strips (e.g. closing Sanctuary). */
   releaseIdle(maxAgeMs = 400): void {
     this.reapStale(performance.now(), maxAgeMs);
   }

@@ -94,7 +94,7 @@ export class SurfaceFx {
     }
   }
 
-  update(dt: number, time: number, viewX0: number, viewX1: number, viewY0: number, treading: { x: number } | null, spans?: [number, number][]): void {
+  update(dt: number, time: number, viewX0: number, viewX1: number, viewY0: number, treading: { x: number } | null): void {
     // Ripples while treading water.
     if (treading) {
       this.rippleClock -= dt;
@@ -165,11 +165,6 @@ export class SurfaceFx {
     l.clear();
     if (viewY0 > 30) return;
     const step = 8;
-    // (On Europa the water only shows its surface where the ice is open.)
-    if (spans) {
-      for (const [a, b] of spans) if (b > viewX0 && a < viewX1) this.drawLine(Math.max(a, viewX0 - step), Math.min(b, viewX1 + step), step, time);
-      return;
-    }
     this.drawLine(this.sheltered ? viewX0 : Math.floor(viewX0 / step) * step - step, this.sheltered ? viewX1 : viewX1 + step, step, time);
   }
 

@@ -135,7 +135,7 @@ export function helperRows(c: HelperContext): HelperRow[] {
       if (!c.scan) add({ id: 'scan', keys: ['scan'], label: c.sonar ? 'Scan · Sonar' : 'Scan', hold: false });
       add({ id: 'lamp', keys: ['lamp'], label: 'Lamp' });
       // Dynamic upgrade dashboard slots: illuminate once unlocked/built, subtly recessed while locked.
-      // Flares come from Europa and the dart is cut, so neither shows an empty slot on Earth.
+      // The flare launcher is a gift and the dart is cut, so neither shows an empty slot.
       if (c.flare) add({ id: 'flare', keys: ['flare'], label: 'Flare' });
       if (c.dart) add({ id: 'dart', keys: ['dart'], label: 'Stun dart' });
       add({ id: 'boots', keys: ['boots'], label: 'Mag-boots', locked: c.boots !== 'own' && c.boots !== 'offer' });

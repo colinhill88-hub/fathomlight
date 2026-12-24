@@ -107,7 +107,7 @@ function frame(dt: number): void {
  * right then turning to face left. Labels show the model and the clip.
  */
 const MODELS: CreatureModel[] = ['glowfin', 'puffcap', 'ray', 'crab', 'shrimp', 'snail', 'eel', 'horse', 'lurker', 'lanternjaw', 'stalker', 'strider',
-  'robot_tick', 'robot_spider', 'robot_drone', 'robot_keeper', 'europa_moth', 'europa_glasshorn', 'europa_krill', 'europa_bellwing', 'europa_snail', 'europa_eel'];
+  'robot_tick', 'robot_spider', 'robot_drone', 'robot_keeper'];
 const models3d: { c: Creature3D; label: HTMLSpanElement; x: number; y: number; len: number }[] = [];
 function layoutModels(): void {
   for (const m of models3d) m.c.destroy();

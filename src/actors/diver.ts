@@ -1164,8 +1164,6 @@ export class Diver {
 
   /** True while treading water with the head above the surface. */
   surfaced = false;
-  /** True while mounted on the Floe Ray on Europa (seated forward, hands gripping the saddle/back). */
-  ridingRay = false;
   /** Seconds since breaking the surface (for the oxygen refill to start after the first breath). */
   surfaceTime = 0;
   /** Set for one frame: how hard (0..1) the diver hit the surface, or ducked back under. Read by main. */
@@ -1907,11 +1905,6 @@ export class Diver {
     return this.face;
   }
 
-  /** Beyond Earth: riding the floe ray, Kestrel faces the way it swims. */
-  setFacing(f: number): void {
-    this.face = f < 0 ? -1 : 1;
-  }
-
   get boosting(): boolean {
     return this.boostTime > 0;
   }
@@ -2031,14 +2024,6 @@ export class Diver {
         // A fresh ascent needs real submersion. Surface bobbing and surface spawns cannot arm it.
         if (this.y >= waterline + 110) this.surfaceReactionReady = true;
       }
-    }
-    if (this.ridingRay) {
-      // Mounted on the Floe Ray: never enter solo surface-treading or breach arcs!
-      this.surfaced = false;
-      this.breaching = false;
-      this.speedNorm = Math.min(1.4, Math.hypot(this.vx, this.vy) / Diver.SPEED);
-      this.animate(dt, moveX, moveY);
-      return;
     }
     if (this.breaching) {
       this.vy += 880 * dt;
@@ -2185,7 +2170,7 @@ export class Diver {
     // A weighted critically damped spring (~0.38 s underwater banking turn, never a harsh snap).
     // Begin banking on deliberate counter-steer, before velocity crosses zero.
     // Keep gameplay facing (aim, kick-off and collision) on its existing timing.
-    const steer = !this.working && !this.surfaced && !this.ridingRay && Math.abs(moveX) > 0.55;
+    const steer = !this.working && !this.surfaced && Math.abs(moveX) > 0.55;
     const heading = steer ? Math.sign(moveX) : this.face;
     this.faceS.step(heading, 8.6, 0.98, dt);
     this.dashPose = Math.max(0, this.dashPose - dt / 0.32);
@@ -2240,7 +2225,6 @@ export class Diver {
     if (this.breaching) targetPitch = Math.max(-1.26, Math.min(1.26, Math.atan2(this.vy, Math.abs(this.vx) + 15)));
     // Upright and treading water at the surface; the head tips back a little with each breath in.
     if (this.surfaced) targetPitch = -1.50 - this.heave * 0.08 + Math.sin(this.time * 1.4) * 0.04;
-    if (this.ridingRay) targetPitch = clamp(Math.atan2(this.vy, Math.max(120, Math.abs(this.vx))) * 0.55 - 0.58, -1.05, -0.2);
     if (this.working) targetPitch = Math.atan2(this.working.y - this.y, Math.abs(this.working.x - this.x) + 30) * 0.8;
     {
       // A slightly soft spring: the body settles with a hint of follow-through, never a snap.
@@ -2280,7 +2264,7 @@ export class Diver {
     this.animateGear(dt);
     if (this.character && !this.working) this.poseKestrelLimbs(dt, this.character);
     else this.animateLimbs(dt);
-    if (this.character && (!this.model3d?.ready || this.clamped || this.breaching || this.ridingRay || this.visualAction === 'grapple')) {
+    if (this.character && (!this.model3d?.ready || this.clamped || this.breaching || this.visualAction === 'grapple')) {
       this.placeStrokeWake(this.character, input);
     }
 
@@ -2312,7 +2296,7 @@ export class Diver {
       } else if (scanning) {
         this.reachAngle *= Math.exp(-10 * dt);
       }
-      if (!useScubaSwim || this.ridingRay) reach = 0;
+      if (!useScubaSwim) reach = 0;
       const blend = 1 - Math.exp(-9 * dt);
       this.reachWeight += (reach - this.reachWeight) * blend;
       if (reach > 0) this.toolBend += ((scanning ? 1 : 0) - this.toolBend) * blend;
@@ -2336,7 +2320,7 @@ export class Diver {
       this.treadBlend += ((this.surfaced ? 1 : 0) - this.treadBlend) * Math.min(1, dt * 6.5);
       const tb = this.treadBlend;
       const k = this.scubaKick;
-      if (useScubaSwim && !this.ridingRay && this.character) {
+      if (useScubaSwim && this.character) {
         this.placeStrokeWake(this.character, input, k);
         this.strokeWake.strength *= (1 - this.finBrake) * (this.slipstream ? 0.74 : 1);
         if (this.dashPose > 0.5) this.strokeWake.jet = 3;
@@ -2346,22 +2330,6 @@ export class Diver {
       // Subtle underwater inertia: diving down lets arms trail slightly up, climbing up lets them trail slightly down.
       const velBob = clamp(-this.vy * 0.0013, -0.22, 0.22);
       const side = (leg: Leg, arm: Arm, isNear: boolean): Kestrel3DSide => {
-        if (this.ridingRay) {
-          // Mounted on the Floe Ray: seated forward over its back, knees bent gripping the saddle,
-          // hands reaching forward/down onto the harness/fins, gently rocking with the ray's glide!
-          const rideBob = Math.sin(this.time * 3.2 + (isNear ? 0 : 0.4)) * 0.05;
-          return {
-            hip: -0.68 + rideBob * 0.4,
-            knee: 1.08 - rideBob * 0.3,
-            ankle: 0.42,
-            fin: 0.28 + Math.sin(this.time * 2.8 + (isNear ? 0 : Math.PI)) * 0.06,
-            shoulder: -0.92 + rideBob,
-            elbow: -0.42 - rideBob * 0.5,
-            wrist: 0.18,
-            flare: 0.26,
-            twist: 0.12,
-          };
-        }
         if (useScubaSwim) {
           const legPhase = isNear ? 0 : Math.PI;
           const armPhase = isNear ? 0 : Math.PI * 0.82;
@@ -2442,19 +2410,19 @@ export class Diver {
       this.model3d.render(dt, {
         mode: 'swim',
         face: this.view.scale.x,
-        swimFacing: this.ridingRay ? undefined : clamp(this.faceS.x, -1, 1),
+        swimFacing: clamp(this.faceS.x, -1, 1),
         size: 112,
-        x: this.ridingRay ? 0 : this.body.x,
-        y: this.ridingRay ? 0 : this.body.y,
+        x: this.body.x,
+        y: this.body.y,
         anchor: 'center',
         body: this.body.rotation + Math.PI / 2,
         lean: 0,
         spine: flex * 0.4,
         chest: flex * 0.6,
-        head: this.ridingRay ? -0.32 : useScubaSwim ? (0.04 * tb - (0.26 * sw + 0.09 * this.finBrake - 0.07 * jet) * (1 - tb)) : this.helmet.rotation - flex,
+        head: useScubaSwim ? (0.04 * tb - (0.26 * sw + 0.09 * this.finBrake - 0.07 * jet) * (1 - tb)) : this.helmet.rotation - flex,
         near: side(this.nearLeg, this.nearArm, true),
         far: side(this.farLeg, this.farArm, false),
-        treading: !this.ridingRay && useScubaSwim ? tb : 0,
+        treading: useScubaSwim ? tb : 0,
         time: this.time,
         kit: this.kit,
       });
@@ -2483,7 +2451,7 @@ export class Diver {
     this.body.scale.y *= bankDip;
     // Slight natural head-up hover tilt (-12°) flattening cleanly into a streamlined horizontal glide while swimming.
     const hoverTilt = !this.surfaced && !this.breaching ? -0.20 * (1 - motion.travel) : 0;
-    if (this.model3d?.ready && !this.clamped && !this.breaching && !this.ridingRay && this.visualAction !== 'grapple') {
+    if (this.model3d?.ready && !this.clamped && !this.breaching && this.visualAction !== 'grapple') {
       // The sprite rig's two kick clocks are independent of the 3D fins.
       // Keep pitch, buoyancy and a single subtle follow-through on the swim rig.
       this.body.rotation = this.pitch + hoverTilt + 0.005 * this.finEffort * Math.sin(this.scubaKick);

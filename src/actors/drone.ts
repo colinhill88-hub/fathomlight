@@ -124,11 +124,9 @@ export interface DroneInput {
   repairing: boolean;
   /** The base whose frames it welds (Earth's). */
   layout?: BaseLayout;
-  /** Where to wait when the diver is far off, instead of over that base (Europa's hab). */
-  home?: { x: number; y: number };
   /** Welding speed (1 = normal). */
   rate: number;
-  /** One more thing to weld after the base frames: the sub's frame, or whatever is next on Europa. */
+  /** One more thing to weld after the base frames: the sub's frame. */
   extra?: WeldJob | null;
   /** How far beside and above the one it follows to keep (bigger for the sub). */
   gap?: { x: number; y: number };
@@ -520,8 +518,7 @@ export class Drone {
   }
 
   /** Where to wait when parked: just above the middle of what is built (or the shelf). */
-  private home({ layout, home }: DroneInput): { x: number; y: number } {
-    if (home) return home;
+  private home({ layout }: DroneInput): { x: number; y: number } {
     if (!layout?.pieces.length) return { x: GRID_X1 - 5 * CELL, y: GRID_BASE - GRID_ROWS * CELL - 30 };
     let x = 0;
     let top = Infinity;

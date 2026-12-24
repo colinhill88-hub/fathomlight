@@ -62,6 +62,8 @@ const N = 16;
 /** Spine x from the neck (s = 0) back to the tail tip (s = 1). */
 const NECK_X = 14;
 const TAIL_X = -74;
+/** Where her tail starts along the spine (s), just behind the back legs. */
+const TAIL_S = 0.5;
 
 let skinGradient: FillGradient | null = null;
 function skin(): FillGradient {
@@ -147,6 +149,8 @@ export class LinneaRig {
   private turn = 1;
   private paddle = 0;
   private randState: number;
+  /** How much of her tail there is, 0 (a rounded stump) to 1. */
+  tail = 1;
 
   constructor(seed = 7) {
     this.randState = seed * 2654435761 >>> 0;
@@ -369,7 +373,9 @@ export class LinneaRig {
     const torso = s < 0.4 ? 11.4 + Math.sin((s / 0.4) * Math.PI) * 1.8 : 11.4 * (1 - (s - 0.4) / 0.6) ** 1.25 + 0.5;
     const dorsal = s < 0.16 ? 0 : s < 0.62 ? 7.2 * Math.sin(((s - 0.16) / 0.46) * Math.PI * 0.5) : 7.2 - (s - 0.62) * 9;
     const ventral = s < 0.5 ? 0 : s < 0.75 ? 5.4 * Math.sin(((s - 0.5) / 0.25) * Math.PI * 0.5) : 5.4 - (s - 0.75) * 12;
-    return { top: torso * 0.88, bottom: torso * 1.12, dorsal: Math.max(0, dorsal), ventral: Math.max(0, ventral) };
+    // The fins grow with the tail.
+    const fin = s > TAIL_S ? 0.35 + 0.65 * this.tail : 1;
+    return { top: torso * 0.88, bottom: torso * 1.12, dorsal: Math.max(0, dorsal) * fin, ventral: Math.max(0, ventral) * fin };
   }
 
   private drawBody(): void {
@@ -391,7 +397,7 @@ export class LinneaRig {
         const dy = Y[i - 1] - Y[i];
         seg.position.set(X[i - 1], Y[i - 1]);
         seg.rotation = Math.atan2(dy, dx);
-        seg.width = segStep * 2.25;
+        seg.width = Math.max(segStep * 0.8, X[i - 1] - X[i]) * 2.25;
         seg.height = Math.max(8, (prof.top + prof.bottom + prof.dorsal + prof.ventral) * 1.15);
       }
       if (this.tailSprite) {
@@ -399,8 +405,8 @@ export class LinneaRig {
         const dy = Y[N - 2] - Y[N - 1];
         this.tailSprite.position.set(X[N - 2], Y[N - 2]);
         this.tailSprite.rotation = Math.atan2(dy, dx);
-        this.tailSprite.width = segStep * 4.2;
-        this.tailSprite.height = 19;
+        this.tailSprite.width = segStep * 4.2 * (0.3 + 0.7 * this.tail);
+        this.tailSprite.height = 19 * (0.55 + 0.45 * this.tail);
       }
       return;
     }
@@ -424,7 +430,7 @@ export class LinneaRig {
     };
     // Fins first, behind the body: soft translucent peach with fine rays.
     // The fins meet in a soft rounded point past the end of the tail.
-    const tipX = X[N - 1] - 9;
+    const tipX = X[N - 1] - 9 * (0.3 + 0.7 * this.tail);
     const tipY = Y[N - 1] + (Y[N - 1] - Y[N - 2]) * 1.5;
     f.moveTo(X[1], top[1] + 1);
     smooth(f, X, finTop, 1, N - 2, 1);
@@ -510,7 +516,8 @@ export class LinneaRig {
     const bobY = Math.sin(t * 7.2) * 1.6 * this.bob + Math.sin(t * 1.1) * 1.2;
     for (let i = 0; i < N; i++) {
       const s = i / (N - 1);
-      this.spineY[i] = bobY * (1 - s * 0.6) + amp * Math.sin(s * 5.2 - this.phase * Math.PI * 2) * s ** 1.5 - s * 2;
+      this.spineX[i] = NECK_X + (TAIL_X - NECK_X) * (s <= TAIL_S ? s : TAIL_S + (s - TAIL_S) * (0.12 + 0.88 * this.tail));
+      this.spineY[i] = bobY * (1 - s * 0.6) + (s > TAIL_S ? 0.25 + 0.75 * this.tail : 1) * amp * Math.sin(s * 5.2 - this.phase * Math.PI * 2) * s ** 1.5 - s * 2;
     }
     this.drawBody();
 

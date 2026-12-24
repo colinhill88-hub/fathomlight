@@ -1,16 +1,13 @@
 import { sceneryEnabled } from '../presets';
 import { CanvasSource, Container, Sprite, Texture } from 'pixi.js';
 import { mulberry32 } from '../rng';
-import { ceilY, OPEN, SKYLIGHT } from '../world/europaTerrain';
 import { cleft, hidden, seam } from '../world/terrain';
-import { buildLip, buildTile, EARTH_TERRAIN, EUROPA_TERRAIN, floorTop, openFloor, TILE, type TerrainWorld, type TileMesh } from '../world/terrainMesh';
+import { buildLip, buildTile, EARTH_TERRAIN, floorTop, openFloor, TILE, type TerrainWorld, type TileMesh } from '../world/terrainMesh';
 import { kitUrl, loadKit, meshVao, PROP_VERT, SPECS, type MeshData, type PropName } from './backdrop3d';
-import { buildEuropaFeatures } from './europaFeatures3d';
 import { EYE_D, tiltFor, view3d } from './view3d';
 
 /**
- * The terrain in 3D: Earth's (Colin, Dec 4, 2026: "I want to do all earth's terrain in one big pass"),
- * then Europa's ("start on europa now").
+ * Earth's terrain in 3D (Colin, Dec 4, 2026: "I want to do all earth's terrain in one big pass").
  * Draws the slab built by src/world/terrainMesh.ts (the rock's cut face at the playfield, its sides
  * running back into the screen, the cave back walls and the lip of the seabed) with the same camera
  * as the 3D backdrop (view3d.ts), into its own WebGL2 canvas.
@@ -19,9 +16,6 @@ import { EYE_D, tiltFor, view3d } from './view3d';
  * the painted ground used to be, so the game's 2D lighting lights it like everything else (sunlight
  * by depth, the shade under rock, caustics, the diver's lamp and the other lights, and their
  * shadows). Here it only gets its colours and a soft shape from an overhead light, so its form reads.
- *
- * Europa has no 2D lighting pass (its scene is flat colours and additive lamps), so there the spec's
- * `selfLit` has the shader do a little more: deeper water and distance fade it toward the sea's dark.
  *
  * Off with `?terrain3d=off` (or `?scenery3d=off`, or without WebGL2): the painted 2D terrain stays.
  */
@@ -78,8 +72,6 @@ in vec3 vWorld;
 in vec3 vN;
 in vec4 vCol;
 out vec4 fragColor;
-// x: 1 where the scene has no lighting pass of its own (Europa); yzw: the colour far water fades to.
-uniform vec4 uFog;
 uniform vec3 uEye;
 uniform float uTime;
 
@@ -109,7 +101,6 @@ void main() {
   vec3 T = abs(N.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N));
   vec3 B = cross(N, T);
   if (kind == 0.0 || kind == 2.0 || kind == 3.0) N = normalize(N - (T * hx + B * hy) * 1.6);
-  if (kind == 6.0) N = normalize(N - (T * hx + B * hy) * 0.35);
 
   vec3 alb = vCol.rgb * (0.84 + 0.3 * grain);
   // Light from above and a little in front, so tops are bright, ceilings dark and the form reads.
@@ -119,40 +110,13 @@ void main() {
   float shade = 0.48 + 0.64 * wrap;
   if (kind == 1.0) shade = 0.86;
   vec3 col = alb * shade;
-  vec3 V = normalize(uEye - vWorld);
-  if (kind == 4.0) {
-    // Brine (europaFeatures3d.ts): heavy, glassy water lying in its hollow. Slow ripples, and the
-    // light above caught in it, more at a grazing look.
-    vec2 rp = vWorld.xz * 0.045 + vec2(uTime * 0.05, uTime * 0.03);
-    vec3 n = normalize(vec3((noise(rp) - 0.5) * 0.25, 1.0, (noise(rp + 3.7) - 0.5) * 0.25));
-    float fres = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0);
-    float glint = pow(clamp(dot(reflect(-V, n), L), 0.0, 1.0), 24.0);
-    col = vCol.rgb * 0.7 + vec3(0.62, 0.72, 0.78) * (0.07 + 0.42 * fres) + vec3(0.85, 0.9, 0.92) * glint * 0.5;
-  }
-  if (kind == 5.0) {
-    // The pool's section: clearer near its surface, dense and dark below (a halocline; the colours
-    // are set top and bottom), with a little cloudiness.
-    col = vCol.rgb * (0.88 + 0.24 * grain);
-  }
-  if (kind == 6.0) {
-    // Ice: lit through at the edges, a little cold light held inside.
-    float rim = pow(1.0 - abs(dot(N, V)), 2.0);
-    col = alb * (0.55 + 0.5 * wrap) + vec3(0.7, 0.8, 0.86) * rim * 0.45;
-  }
   // Further back is darker (less of the light reaches in); the back walls fade out with distance.
   float dist = max(0.0, -vWorld.z);
   col *= mix(1.0, 0.42, smoothstep(0.0, 1300.0, dist));
-  if (uFog.x > 0.5) {
-    // No lighting pass here: deeper down is darker, and the far sides fade into the water.
-    col *= mix(1.0, 0.62, smoothstep(300.0, 4600.0, -vWorld.y));
-    col = mix(col, uFog.yzw, 0.55 * smoothstep(60.0, 900.0, dist));
-  }
   float a = 1.0;
   // A cave's back wall fades out over the whole of its soft edge (how roofed it is, terrainMesh.ts),
   // not just where it falls back: that left a hard upright edge against open water.
   if (kind == 2.0) a = smoothstep(0.12, 0.9, clamp((vCol.a - 2.0) / 0.45, 0.0, 1.0));
-  // A brine pool's surface fades at its rim the same way (europaFeatures3d.ts).
-  if (kind == 4.0) a = smoothstep(0.0, 1.0, clamp((vCol.a - 4.0) / 0.45, 0.0, 1.0));
   if (a <= 0.003) discard;
   fragColor = vec4(col * a, a);}
 `;
@@ -247,19 +211,8 @@ const HEIGHT: Partial<Record<PropName, [number, number]>> = {
   rock_round: [22, 64], rock_slab: [18, 46], rock_basalt: [28, 76], coral_branch: [45, 92], coral_brain: [34, 70],
   coral_table: [36, 72], coral_plates: [40, 80], coral_pillar: [50, 96], soft_coral: [40, 82], anemone: [22, 40],
   urchins: [12, 22], sea_fan: [52, 96], seagrass: [26, 62], sponge_tubes: [34, 72], debris: [24, 54], sea_whip: [46, 92],
-  tube_worms: [24, 46], rime_rock: [24, 70], ice_boulder: [22, 64], frost_flowers: [14, 30], ice_crystals: [30, 84],
-  ice_shards: [20, 50], ice_spike: [28, 66],
+  tube_worms: [24, 46],
 };
-
-/** Europa's seabed: rime and ice under the shelf, vents in the abyss, crystals in the caverns. */
-const EUROPA_GROWTH: Growth = [
-  [-99999, 130, [['rime_rock', 3], ['ice_boulder', 2], ['ice_shards', 2], ['frost_flowers', 3]]],
-  [8600, 120, [['rime_rock', 3], ['ice_boulder', 2], ['ice_spike', 1], ['ice_shards', 2], ['frost_flowers', 2]]],
-  [11150, 90, [['tube_worms', 3], ['rock_basalt', 3], ['rime_rock', 1]]],
-  [13600, 120, [['rime_rock', 3], ['ice_boulder', 2], ['frost_flowers', 2]]],
-  [13900, 85, [['ice_crystals', 4], ['ice_shards', 3], ['ice_spike', 1], ['frost_flowers', 2], ['ice_boulder', 1]]],
-  [17900, 110, [['rock_basalt', 3], ['rime_rock', 2], ['tube_worms', 2], ['frost_flowers', 1]]],
-];
 
 /**
  * The rise per unit of depth of the oblique view (VERT): about what perspective showed with the
@@ -269,44 +222,14 @@ function holdShear(tiltH: number): number {
   return 0.05 + (0.5 * tiltH) / EYE_D;
 }
 
-/** One world's 3D terrain. */
-export interface Terrain3DSpec {
-  world: TerrainWorld;
+/** What the 3D terrain is built from. */
+const SPEC = {
+  world: EARTH_TERRAIN as TerrainWorld,
   /** The backdrop kits its props come from. */
-  kits: string[];
-  growth: Growth;
-  /** The progress that changes the rock: tiles built for another state are rebuilt. */
-  state: () => string;
-  /** Earth's camera tilt (view3d.ts). */
-  tilt: boolean;
-  /** Set where it lights itself (no 2D lighting pass): the colour far water fades to. */
-  selfLit: [number, number, number] | null;
-  /** Hold walls and ceilings to their outline on screen (in the vertex shader), so the rock shows where the collision is. */
-  holdSides: boolean;
-  /** Pieces that aren't rock, built once and drawn with it (Europa's brine pools and glyph pillars). */
-  extras?: () => TileMesh;
-}
-
-export const EARTH_TERRAIN3D: Terrain3DSpec = {
-  world: EARTH_TERRAIN,
   kits: ['shallows_kit', 'deep_kit'],
   growth: GROWTH,
-  state: () => `${hidden.open ? 1 : 0}${seam.open ? 1 : 0}${cleft.open ? 1 : 0}`,
-  tilt: true,
-  selfLit: null,
-  holdSides: true,
-};
-
-export const EUROPA_TERRAIN3D: Terrain3DSpec = {
-  world: EUROPA_TERRAIN,
-  kits: ['deep_kit', 'europa_kit'],
-  growth: EUROPA_GROWTH,
-  state: () => (ceilY(SKYLIGHT.x) === OPEN ? 'sky' : 'shut'),
-  tilt: false,
-  selfLit: [0.03, 0.07, 0.11],
-  // (The ice shelf's underside running back into the screen is Europa's look; not asked to change.)
-  holdSides: false,
-  extras: buildEuropaFeatures,
+  /** The progress that changes the rock: tiles built for another state are rebuilt. */
+  state: (): string => `${hidden.open ? 1 : 0}${seam.open ? 1 : 0}${cleft.open ? 1 : 0}`,
 };
 
 interface PropGpu {
@@ -357,28 +280,25 @@ export class Terrain3D {
   private readonly gl: WebGL2RenderingContext;
   private readonly prog: WebGLProgram;
   private readonly u: Record<string, WebGLUniformLocation | null> = {};
-  /**
-   * Made on the first draw, not here: Europa's scene is built before Pixi's renderer starts, and a
-   * texture of this canvas made that early never uploads its pixels.
-   */
+  /** Made on the first draw: a texture of this canvas made before Pixi's renderer starts never uploads its pixels. */
   private tex: Texture | null = null;
   private readonly tiles = new Map<string, Gpu>();
   private readonly lips = new Map<number, Gpu>();
 
-  static create(spec: Terrain3DSpec = EARTH_TERRAIN3D): Terrain3D | null {
+  static create(): Terrain3D | null {
     if (!TERRAIN3D_ENABLED || typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true });
     if (!gl) return null;
     try {
-      return new Terrain3D(spec, canvas, gl);
+      return new Terrain3D(canvas, gl);
     } catch (e) {
       console.warn('The 3D terrain could not start; the 2D terrain stays.', e);
       return null;
     }
   }
 
-  private constructor(readonly spec: Terrain3DSpec, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.canvas = canvas;
     this.gl = gl;
     canvas.width = 4;
@@ -389,7 +309,7 @@ export class Terrain3D {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Terrain3D link: ${gl.getProgramInfoLog(p)}`);
     this.prog = p;
-    for (const n of ['uProj', 'uEye', 'uFog', 'uHold', 'uTime']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uProj', 'uEye', 'uHold', 'uTime']) this.u[n] = gl.getUniformLocation(p, n);
     this.sprite = new Sprite(Texture.EMPTY);
     this.sprite.label = 'terrain3d';
     this.view.addChild(this.sprite);
@@ -402,7 +322,6 @@ export class Terrain3D {
     for (const n of ['uProj', 'uEye', 'uTime', 'uKind', 'uSway', 'uHeight', 'uShear', 'uFan']) this.pu[n] = gl.getUniformLocation(pp, n);
   }
 
-  private extras: Gpu | null = null;
   private readonly propProg: WebGLProgram;
   private readonly pu: Record<string, WebGLUniformLocation | null> = {};
   private props: PropGpu[] = [];
@@ -417,7 +336,7 @@ export class Terrain3D {
   grow(coral: number[], fans: number[]): void {
     if (this.propsAsked) return;
     this.propsAsked = true;
-    const urls = this.spec.kits.map(kitUrl).filter((u): u is string => !!u);
+    const urls = SPEC.kits.map(kitUrl).filter((u): u is string => !!u);
     void Promise.all(urls.map((u) => loadKit(u)))
       .then((parts) => {
         const kit = new Map<string, MeshData>();
@@ -435,7 +354,7 @@ export class Terrain3D {
       const mesh = kit.get(name);
       const hr = HEIGHT[name];
       if (!mesh || !hr) return;
-      if (openFloor(x, this.spec.world) < 0.6) return;
+      if (openFloor(x, SPEC.world) < 0.6) return;
       const spec = SPECS[name];
       const H = R(hr[0], hr[1]);
       const sy = H / mesh.height;
@@ -445,7 +364,7 @@ export class Terrain3D {
       const s = Math.min(sy * R(0.85, 1.2), (H * (name.startsWith('rock') ? 1.3 : 0.8)) / reach);
       const yaw = spec.facing ? R(-0.5, 0.5) : R(0, Math.PI * 2);
       const tv = 1 + (rand() - 0.5) * 2 * spec.tintVar;
-      const y = floorTop(x, d, this.spec.world) + H * 0.03;
+      const y = floorTop(x, d, SPEC.world) + H * 0.03;
       const list = placed.get(name) ?? [];
       list.push([x, -y, -d, yaw, s, sy, s * R(0.85, 1.15), rand(), tv, tv, tv, 1]);
       placed.set(name, list);
@@ -454,7 +373,7 @@ export class Terrain3D {
     const coralKinds: PropName[] = ['coral_branch', 'coral_brain', 'coral_table', 'coral_plates', 'coral_pillar', 'soft_coral'];
     for (const x of coral) put(shallow(x) ? coralKinds[Math.floor(rand() * coralKinds.length)] : rand() < 0.5 ? 'soft_coral' : 'sponge_tubes', x, R(30, 90));
     for (const x of fans) put('sea_fan', x, R(34, 100));
-    const { growth, world } = this.spec;
+    const { growth, world } = SPEC;
     for (let b = 0; b < growth.length; b++) {
       const [from, step, mix] = growth[b];
       const to = b + 1 < growth.length ? growth[b + 1][0] : world.x1;
@@ -557,8 +476,8 @@ export class Terrain3D {
     const viewW = cssW / zoom;
     const viewH = cssH / zoom;
     // ---- Build what's missing or out of date: everything on screen now, then the margin over a few frames ----
-    const state = this.spec.state();
-    const world = this.spec.world;
+    const state = SPEC.state();
+    const world = SPEC.world;
     const T = world.tiles;
     // Rock off the screen's edge still shows: its sides run back toward the middle of the view (a
     // point 720 back is drawn at 0.66 of its distance from the eye's line).
@@ -610,10 +529,8 @@ export class Terrain3D {
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     gl.useProgram(this.prog);
-    const v = view3d(cx, cy, zoom, cssW, cssH, tiltFor(cy, this.spec.tilt));
-    const fog = this.spec.selfLit;
-    gl.uniform4f(this.u.uFog, fog ? 1 : 0, fog?.[0] ?? 0, fog?.[1] ?? 0, fog?.[2] ?? 0);
-    const shear = this.spec.holdSides ? holdShear(tiltFor(cy, this.spec.tilt)) : 0;
+    const v = view3d(cx, cy, zoom, cssW, cssH, tiltFor(cy));
+    const shear = holdShear(tiltFor(cy));
     gl.uniform1f(this.u.uHold, shear);
     gl.uniform1f(this.u.uTime, time);
     gl.uniformMatrix4fv(this.u.uProj, false, v.P);
@@ -631,15 +548,6 @@ export class Terrain3D {
         gl.bindVertexArray(g.vao);
         gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0);
       }
-    }
-    if (this.spec.extras && !this.extras) this.extras = this.upload(this.spec.extras(), '');
-    if (this.extras) {
-      // Blended (premultiplied): a pool's rim fades into the rock under it.
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindVertexArray(this.extras.vao);
-      gl.drawElements(gl.TRIANGLES, this.extras.count, gl.UNSIGNED_INT, 0);
-      gl.disable(gl.BLEND);
     }
     const half = viewW * 0.5 * 1.55 + 200;
     this.drawProps(time, v.P, v.eye, cx - half, cx + half, shear);

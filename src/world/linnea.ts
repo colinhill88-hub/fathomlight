@@ -18,14 +18,22 @@ const SCALE = 0.95;
 /** Her 3D model's length, nose to tail tip, in the rig's units (the 2D rig is about this long). */
 const LEN_3D = 122;
 
+/** Her tail's first joint carries the rest: shorter first, and a little slimmer, down to a rounded stump. */
+function tailShape(grown: number): Record<string, readonly [number, number, number]> | undefined {
+  if (grown >= 1) return undefined;
+  const long = 0.15 + 0.85 * grown;
+  const wide = 0.3 + 0.7 * Math.sqrt(grown);
+  return { Tail0: [wide, long, wide] };
+}
+
 export class LinneaActor {
   readonly view = new Container();
   readonly glow = new Container();
   /** A small warm light so she can be seen in dim water. */
   readonly light: PointLight = { x: 0, y: 0, radius: 120, intensity: 0, color: [1, 0.72, 0.55] };
   readonly rig = new LinneaRig(5);
-  /** Her 3D model (Dec 4, 2026); the 2D rig stays until it loads, and for good without WebGL2. */
-  private readonly model3d = Creature3D.enabled() ? new Creature3D('linnea', { units: 2, turn: 0.5, tilt: 0.16 }) : null;
+  /** Her 3D model (Dec 4, 2026), a shade deeper than its paint so Kestrel's lamp leaves her pink; the 2D rig stays until it loads, and for good without WebGL2. */
+  private readonly model3d = Creature3D.enabled() ? new Creature3D('linnea', { units: 2, turn: 0.5, tilt: 0.16, look: { sat: 1.4, val: 0.8 } }) : null;
   spot: LinneaSpotId | null = null;
   x = 0;
   y = 0;
@@ -46,6 +54,10 @@ export class LinneaActor {
   private syllables: number[] = [];
   private sylT = 0;
   near = 0;
+  /** How much of her tail there is (src/game/tail.ts). It eases there, so growing can be watched. */
+  tail = 1;
+  private tailShown = -1;
+  private shape: Record<string, readonly [number, number, number]> | undefined;
 
   constructor() {
     this.view.addChild(this.rig.view);
@@ -110,6 +122,13 @@ export class LinneaActor {
     if (!shown) return;
 
     const d = Math.hypot(kx - this.x, ky - this.y);
+    if (this.tailShown !== this.tail) {
+      // What grew while she was out of sight is simply there; beside her it grows as you look.
+      const next = this.tailShown < 0 || d > 900 ? this.tail : approach(this.tailShown, this.tail, 0.8, dt);
+      this.tailShown = Math.abs(next - this.tail) < 0.002 ? this.tail : next;
+      this.shape = tailShape(this.tailShown);
+      this.rig.tail = this.tailShown;
+    }
     this.near = clamp(1 - (d - 90) / (LINNEA_NOTICE_RANGE - 90), 0, 1);
     // A gentle wander around her spot (she stays put: she never follows Kestrel).
     this.driftT += dt;
@@ -153,6 +172,7 @@ export class LinneaActor {
       len: LEN_3D,
       x: -12 * this.face,
       y: 2,
+      shape: this.shape,
     });
     this.view.position.set(this.x, this.y);
     this.glow.position.set(this.x, this.y);

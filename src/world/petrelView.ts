@@ -109,7 +109,9 @@ export class PetrelView {
     if (this.shipment && save.playSeconds - this.shipment.start >= 5) this.shipment = undefined;
     if (this.shipment) return;
     const done = petrelDone(save);
-    const sig = `${show}|${done}`;
+    // Once she has carried the Choir home her platform stays, empty.
+    const gone = !!save.ending;
+    const sig = `${show}|${done}|${gone}`;
     if (sig === this.sig) return;
     this.sig = sig;
     this.visible = show;
@@ -118,13 +120,14 @@ export class PetrelView {
     for (const c of [this.body, this.emBody, this.glowBody])
       for (const ch of c.removeChildren()) if (ch !== this.beacon && ch !== this.coreGlow && ch !== this.shipBox) destroyTree(ch);
     if (!show) return;
-    this.hasCore = done >= 5;
-    this.draw(done);
+    this.hasCore = done >= 5 && !gone;
+    this.draw(done, gone);
     // The 3D ship (a new model after each delivery).
-    if (done !== this.shipStage) {
+    const stage = gone ? 0 : done;
+    if (stage !== this.shipStage) {
       this.ship3d?.destroy();
-      this.ship3d = done > 0 && Creature3D.enabled() ? new Creature3D(`petrel_${done}` as CreatureModel, { units: 4, turn: 0, tilt: 0.05 }) : null;
-      this.shipStage = done;
+      this.ship3d = stage > 0 && Creature3D.enabled() ? new Creature3D(`petrel_${stage}` as CreatureModel, { units: 4, turn: 0, tilt: 0.05 }) : null;
+      this.shipStage = stage;
     }
   }
 
@@ -171,7 +174,7 @@ export class PetrelView {
 
   // -------------------------------------------------------------------------
 
-  private draw(done: number): void {
+  private draw(done: number, gone = false): void {
     const art = getPropArt().landmarks as Partial<Record<PetrelTexKey, Texture>>;
     const shipTex = done > 0 ? art[`petrel_${done}` as PetrelTexKey] : undefined;
     const platformTex = art.petrel_platform;
@@ -194,7 +197,9 @@ export class PetrelView {
 
     // The ship: the painted stage image when there is one (sized by height, standing in the cradle),
     // otherwise drawn system by system.
-    if (shipTex) {
+    if (gone) {
+      // Nothing in the cradle.
+    } else if (shipTex) {
       const spr = new Sprite(shipTex);
       spr.anchor.set(0.5, 1);
       spr.scale.set(PAINTED_SHIP_H / Math.max(1, shipTex.height));

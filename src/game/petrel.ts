@@ -9,9 +9,9 @@ import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
  * The Petrel (planned with Colin, Nov 27, 2026; see "Beyond Earth" in
  * docs/ROADMAP.md). No drawing here, just the rules.
  *
- * After first contact the Choir shows Kestrel its kin under the ice of a far
- * moon. The Petrel is the ship that will carry him there. It is built in three
- * stages and five deliveries on a launch platform at the surface above the base.
+ * After first contact the Petrel is built in three stages and five deliveries
+ * on a launch platform at the surface above the base. Her launch, carrying the
+ * Choir home, is the end of the game.
  *
  * A finished, powered Petrel works PW-1 makes the next delivery from base
  * storage (it never takes from the dive bag; Kestrel can hand pieces over). A
@@ -181,6 +181,11 @@ export function petrelDone(save: SaveData): number {
 
 export function petrelComplete(save: SaveData): boolean {
   return petrelDone(save) >= PETREL_DELIVERIES.length;
+}
+
+/** She is whole and has not flown yet. */
+export function canLaunch(save: SaveData): boolean {
+  return petrelComplete(save) && !save.ending;
 }
 
 /** The delivery being made, or null once the ship is whole. */

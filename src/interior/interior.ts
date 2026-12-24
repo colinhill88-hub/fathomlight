@@ -120,7 +120,7 @@ export interface InteriorHooks {
   /** Move the actors, every frame (x0..x1: the camera's view in level units). */
   tick?(dt: number, time: number, x0: number, x1: number): void;
   /**
-   * Scenery over the hull's shell, under the tiles (the rooms in 3D, base3d.ts), and a call each
+   * Scenery over the hull's shell, under the tiles (the rooms in 3D, earthBase3d.ts), and a call each
    * frame with the camera: its centre and zoom (CSS px per level unit) and the view's CSS size.
    */
   readonly backdrop3d?: Container;

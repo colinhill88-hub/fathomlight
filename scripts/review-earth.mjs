@@ -4,7 +4,7 @@ import { createServer } from 'vite';
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
 try {
-  const [S, F, P, E] = await Promise.all(['state', 'factory', 'petrel', 'europa'].map(id => server.ssrLoadModule('/src/game/' + id + '.ts')));
+  const [S, F, P] = await Promise.all(['state', 'factory', 'petrel'].map(id => server.ssrLoadModule('/src/game/' + id + '.ts')));
   const bill = {};
   for (const delivery of P.PETREL_DELIVERIES) {
     for (const [k, n] of Object.entries(delivery.recipe)) bill[k] = (bill[k] ?? 0) + n;
@@ -68,9 +68,10 @@ try {
       }
       if (mode === 'manual' && t % 180 === 0) P.deliverToWorks(save, grid);
       for (const ev of P.tickPetrel(save, grid, 0.5)) if (ev.type === 'delivery') fitted.push(t);
-      if (E.canLaunch(save)) {
+      if (P.canLaunch(save)) {
         assert.equal(fitted.length, 5);
-        assert.ok(E.arrive(save) && !E.canLaunch(save));
+        save.ending = { at: t };
+        assert.ok(!P.canLaunch(save));
         return { fitted, trips, seconds: t };
       }
     }

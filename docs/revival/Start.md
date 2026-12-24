@@ -1,6 +1,6 @@
 # Earth revival · Start here
 
-Fathomlight is a side-view underwater exploration game. Dive, discover, return home, care for wildlife and use new equipment to reach further. Polish Earth first. Preserve Europa and share behavior across worlds.
+Fathomlight is a side-view underwater exploration game. Dive, discover, return home, care for wildlife and use new equipment to reach further. Earth is the whole game. The Petrel carries the Choir home, and that is the ending.
 
 ## Run one milestone
 

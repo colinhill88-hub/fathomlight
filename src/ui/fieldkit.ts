@@ -7,7 +7,7 @@ import { LODES } from '../game/lodes';
 import { SCAN_ENTRIES } from '../game/scanner';
 import { FRAGMENTS, fragmentNeed, vocabulary } from '../game/signals';
 import { orderReady, orderWants, takenOrder } from '../game/orders';
-import { BASE_OXYGEN, bagLimits, carriedKg, EUROPA_KG, GearId, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
+import { BASE_OXYGEN, bagLimits, carriedKg, GearId, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
 import { KS1_STAGES, ks1Done, MODULES, moduleList } from '../game/sub';
 import { CRUSH } from '../world/terrain';
 import { emblemSvg, type RewardIcon } from './reward';
@@ -19,12 +19,11 @@ import { allKept, creatureName } from '../game/creatures';
 import { COLOURS, PATTERNS, RARE_COLOUR, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
 import type { CreatureData, SpeciesId } from '../game/state';
 import { snapImg } from './creatureSnap';
-import { europaArtUrl } from '../art/europaArt';
 import { HELPER_ROOM, HELPERS, helpersOf } from '../game/helpers';
 import { ACHIEVEMENTS, afterSong } from '../game/achievements';
+import { TAIL_NOTE, tailStage } from '../game/tail';
 import { cap, friendsAt, SEA_STEPS, seaSteps, stepOf, STEPS, STRETCHES } from '../game/sea';
 import { beenTo } from './zonemap';
-import { EUROPA_CREATURES, isWarm, RAY_TRUST, TANK_TRAITS, type EuropaSpecies, type TankTrait } from '../game/europa';
 
 /*
  * Phase 15: the Field kit (I, the View button, or the kit button by the log).
@@ -328,14 +327,10 @@ export class FieldKit {
         <div class="fk-drop">${button(false, 'Discard 1')}${button(true, `Discard all ${n}`)}</div>
       </li>`;
     });
-    // Europa's cargo weighs on the same bag; it is unloaded there, not thrown out here.
-    const eu = s.europa?.bag;
-    const other = eu ? (Object.keys(EUROPA_KG) as (keyof typeof EUROPA_KG)[]).reduce((a, k) => a + (eu[k] ?? 0) * EUROPA_KG[k], 0) : 0;
     return `<section class="fk-bag">
       <div class="fk-load ${state}"><b>${showKg(kg)} / ${lim.max} kg</b><small>${over ? `Over capacity by ${showKg(kg - lim.max)} kg: discard or unload at a pod` : state === 'full' ? 'Full' : state === 'heavy' ? 'Heavy: you swim slower' : 'Comfortable'} · easy up to ${lim.rated} kg</small><i><em style="width:${Math.min(100, (kg / lim.max) * 100)}%"></em></i></div>
       <p class="fk-freed" role="status">${this.freed}</p>
       ${rows.length ? `<ul>${rows.join('')}</ul>` : '<p>No materials in your dive bag.</p>'}
-      ${other ? `<p>Europa cargo: ${showKg(other)} kg (unload it at the hab).</p>` : ''}
       <p class="fk-note">Discarding is permanent. Base storage and equipment are not touched.</p>
     </section>`;
   }
@@ -577,7 +572,6 @@ export class FieldKit {
         }</small></div>
       </div>`;
     }).join('');
-    const europa = this.europaCreatures(s);
     const scans = SCAN_ENTRIES.filter((e) => s.scans.includes(e.id)).length;
     const lodes = LODES.filter((l) => (s.lodeNotes ?? []).includes(l.id)).length;
     const found = s.signals.found.length;
@@ -591,7 +585,7 @@ export class FieldKit {
     </div>`;
     return `<div class="fk-collection">
       <h3>Creatures</h3>
-      <div class="fk-grid">${rows}</div>${europa}${this.seaSection(s)}
+      <div class="fk-grid">${rows}</div>${this.seaSection(s)}
       <h3>Finds</h3>
       <div class="fk-stats">
         ${stat('tank', 'Air tank upgrades', s.tanks.length, TOTAL_AIR_TANKS, `${BASE_OXYGEN} s base, +${TANK_BONUS} s each`)}
@@ -621,37 +615,6 @@ export class FieldKit {
       return `<li><b>${esc(cap(st.name))}</b><small>${how}${names.length ? `<br>Living here: ${esc(names.join(', '))}` : ''}</small><span class="fk-sea" role="img" aria-label="${step} of ${STEPS} steps">${[1, 2, 3].map((k) => `<i class="${k <= step ? 'on' : ''}"></i>`).join('')}</span></li>`;
     });
     if (!rows.length) return '';
-    return `<h3>The sea <span>${seaSteps(s)} of ${SEA_STEPS}</span></h3><p class="fk-mach-how">Grown creatures you release swim home, and the grey water comes back to life around them.</p><ul class="fk-mach fk-seas">${rows.join('')}</ul>`;
-  }
-
-  /** Europa's creatures (Colin, Dec 4, 2026), once Kestrel has been there: what's scanned, kept and grown. */
-  private europaCreatures(s: SaveData): string {
-    const e = s.europa;
-    if (!e?.visited) return '';
-    const cold = e.coldTank?.creatures ?? [];
-    const warm = e.warmTank?.creatures ?? [];
-    const slots = (Object.keys(EUROPA_CREATURES) as EuropaSpecies[]).map((sp) => {
-      const known = e.scans.includes(sp);
-      let line = 'Not scanned yet';
-      if (known && sp === 'floeray') {
-        const ray = e.ray;
-        const calf = ray?.calf;
-        line = [ray && ray.trust >= RAY_TRUST ? 'Befriended' : 'Wild', calf ? (calf.stage === 'egg' ? 'an egg case in the pen' : calf.stage === 'calf' ? 'a calf in the pen' : 'a grown pack ray') : ''].filter(Boolean).join(' · ');
-      } else if (known && isWarm(sp)) {
-        const kept = warm.filter((c) => c.species === sp);
-        line = `${kept.length} in the warm tank · ${kept.filter((c) => c.grown).length} grown`;
-      } else if (known) {
-        const kept = cold.filter((c) => c.species === sp);
-        const looks = [...new Set(kept.map((c) => c.trait).filter((x): x is TankTrait => !!x))].map((k) => TANK_TRAITS[k].name.toLowerCase());
-        line = `${kept.length} in the cold tank · ${kept.filter((c) => c.grown).length} grown${looks.length ? ` · ${looks.join(', ')}` : ''}`;
-      }
-      return `<div class="fk-slot${known ? '' : ' unknown'}">
-        <div class="fk-pic"><img src="${europaArtUrl(sp === 'floeray' ? 'floe_ray' : sp) ?? ''}" alt="" draggable="false"></div>
-        <div class="fk-text"><b>${known ? EUROPA_CREATURES[sp].name : '???'}</b><small>${line}</small></div>
-      </div>`;
-    });
-    const scanned = (Object.keys(EUROPA_CREATURES) as EuropaSpecies[]).filter((sp) => e.scans.includes(sp)).length;
-    return `<h3>Europa <span>${scanned} of ${slots.length} scanned</span></h3>
-      <div class="fk-grid">${slots.join('')}</div>`;
+    return `<h3>The sea <span>${seaSteps(s)} of ${SEA_STEPS}</span></h3><p class="fk-mach-how">Grown creatures you release swim home, and the grey water comes back to life around them.${s.tips.includes('tail-told') ? ` ${TAIL_NOTE[tailStage(s)]}` : ''}</p><ul class="fk-mach fk-seas">${rows.join('')}</ul>`;
   }
 }

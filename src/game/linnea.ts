@@ -2,6 +2,7 @@ import type { SaveData } from './state';
 import { currentDelivery, keyHint, keyNote, neededKey, stageForeshadow, stageOf } from './petrel';
 import { nextFragment, vocabulary } from './signals';
 import { KS1_SAILS, KS1_STAGES, ks1Done } from './sub';
+import { SEA_STEPS, seaSteps } from './sea';
 import { WORLD_X0 } from '../world/terrain';
 
 /**
@@ -73,6 +74,8 @@ const CORVINA_X = 25900;
 
 /** Where Linnea is now, and what she would say. */
 export function linneaPlan(save: SaveData): LinneaPlan {
+  // The story is told: she is at home, whatever an older save skipped on the way.
+  if (save.ending) return homePlan(save);
   const light = has(save, 'light');
   // 1. The first gear gate: the dark cave in the east cliff needs the dive light.
   if (!light) {
@@ -169,9 +172,15 @@ export function linneaPlan(save: SaveData): LinneaPlan {
 
 /** After first contact (Beyond Earth, Nov 27, 2026): Linnea at home in the shallows, following the Petrel's build. */
 export function homePlan(save: SaveData): LinneaPlan {
-  if (!save.pieces.some((p) => p.kind === 'works'))
-    return { spot: 'home', hint: 'home-works', lines: ['You did it! The Choir sang all the way up to the shallows.', 'It showed you a ship, didn\'t it? I saw it in the light. A workshop for her parts would be a start.'] };
+  if (save.ending) {
+    const lines = ['I look up every night. I think that one is the Petrel. The one that winks.'];
+    lines.push(seaSteps(save) >= SEA_STEPS ? 'It\'s nice, isn\'t it? Being home.' : 'There\'s still some grey water out there. We could wake it up. There\'s no hurry.');
+    return { spot: 'home', hint: 'home-after', lines };
+  }
   const delivery = currentDelivery(save);
+  // A whole ship no longer needs the works.
+  if (delivery && !save.pieces.some((p) => p.kind === 'works'))
+    return { spot: 'home', hint: 'home-works', lines: ['You did it! The Choir sang all the way up to the shallows.', 'It showed you a ship, didn\'t it? I saw it in the light. A workshop for her parts would be a start.'] };
   if (delivery) {
     const stage = stageOf(delivery);
     const key = neededKey(save);
@@ -182,7 +191,7 @@ export function homePlan(save: SaveData): LinneaPlan {
     const ahead = stageForeshadow(save);
     return { spot: 'home', hint: `home-petrel-run-${delivery.id}`, lines: ['Look up! She gets a little bigger every time I surface.', 'Keep the storage full, and the works will build the next piece of her.', ...(ahead ? [ahead] : [])] };
   }
-  return { spot: 'home', hint: 'home-petrel-whole', lines: ['She\'s whole! The Petrel, waiting on the water.', 'A cold moon with an ocean under the ice... Do you think the water tastes different there?'] };
+  return { spot: 'home', hint: 'home-petrel-whole', lines: ['She\'s whole! The Petrel, waiting on the water.', 'The Choir has been away from home for such a long time. I think it\'s ready.'] };
 }
 
 /** How close Kestrel must be to talk (world units), and where she notices Kestrel coming. */

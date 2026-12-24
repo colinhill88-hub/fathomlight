@@ -1,12 +1,12 @@
 // The 3D terrain's seam test (Dec 4, 2026): the rock you see must be the rock you bump into.
 //
-// For every tile of the 3D terrain (src/world/terrainMesh.ts), Earth's and Europa's, the cut face
+// For every tile of the 3D terrain (src/world/terrainMesh.ts), the cut face
 // (the rock's cross-section at the playfield, Z = 0) is sampled on a grid and compared with the
 // collision (the world's `solid`). Anywhere they disagree must be within 3 units of the rock's edge
 // (or in a notch narrower than the 16-unit grid, which is too small to swim into and is smoothed
-// over). It also checks that each world's `solid` is the game's collision everywhere except where
-// the things drawn as objects are (on Earth the boom gate, the kelp walls, the Corvina, the Fulmar
-// and the sanctum's doors; on Europa the song seals and the floes, and the air above the ice).
+// over). It also checks that the world's `solid` is the game's collision everywhere except where
+// the things drawn as objects are (the boom gate, the kelp walls, the Corvina, the Fulmar and the
+// sanctum's doors).
 //
 // Run: node scripts/test-terrain-seam.mjs
 import assert from 'node:assert/strict';
@@ -15,9 +15,8 @@ import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true, watch: null }, appType: 'custom', logLevel: 'error' });
 try {
   const terrain = await server.ssrLoadModule('/src/world/terrain.ts');
-  const eu = await server.ssrLoadModule('/src/world/europaTerrain.ts');
   const mesh = await server.ssrLoadModule('/src/world/terrainMesh.ts');
-  const { TILE, KIND_CUT, EARTH_TERRAIN, EUROPA_TERRAIN } = mesh;
+  const { TILE, KIND_CUT, EARTH_TERRAIN } = mesh;
   const STEP = 8;
   const TOL = 3;
   const t0 = performance.now();
@@ -94,7 +93,7 @@ try {
               if (solidAt(x + Math.cos(ang) * 8, y + Math.sin(ang) * 8) !== solid) sliver = true;
             }
             if (sliver) slivers++;
-            else bad.push({ world: world.id, x, y, solid, state });
+            else bad.push({ world: 'earth', x, y, solid, state });
           }
         }
       }
@@ -131,23 +130,6 @@ try {
     }
   }
 
-  // ---- Europa: with the skylight whole, then broken (its tiles only) ----
-  for (const broken of [false, true]) {
-    eu.setEuropaBroken(broken, [], []);
-    checkTiles(EUROPA_TERRAIN, broken ? 'skylight broken' : 'skylight whole', (x0) => !broken || Math.abs(x0 + TILE / 2 - eu.SKYLIGHT.x) < TILE);
-  }
-  // europaRock is europaSolid but for the song seals and the floes (drawn on their own), and the air above the ice.
-  eu.setEuropaBroken(false, [], []);
-  let euObj = 0;
-  for (let x = 5; x < eu.EUROPA_W; x += 23) {
-    for (let y = -40; y < eu.ABYSS.floor + 600; y += 17) {
-      if (mesh.europaRock(x, y) === eu.europaSolid(x, y)) continue;
-      const seal = eu.SEALS.some((s) => Math.abs(x - s.x) < 36);
-      if (seal || eu.floeAt(x, y) !== null) euObj++;
-      else bad.push({ world: 'europa', x, y, solid: mesh.europaRock(x, y), state: 'europaSolid' });
-    }
-  }
-
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
   if (bad.length) {
     console.error(`Seam test: ${bad.length} places where the 3D cut face and the collision disagree by more than ${TOL} units:`);
@@ -155,7 +137,7 @@ try {
   }
   assert.equal(bad.length, 0, 'the 3D terrain must match the collision');
   console.log(
-    `Seam test passed: ${samples} samples in ${edgeTiles} tiles with edges (Earth and Europa), within ${TOL} units (${slivers} samples in notches under 16 units wide smoothed over; ${objMismatch} differences inside Earth's objects drawn on their own, ${euObj} in Europa's seals and floes), ${secs}s.`,
+    `Seam test passed: ${samples} samples in ${edgeTiles} tiles with edges, within ${TOL} units (${slivers} samples in notches under 16 units wide smoothed over; ${objMismatch} differences inside objects drawn on their own), ${secs}s.`,
   );
 } finally {
   await server.close();

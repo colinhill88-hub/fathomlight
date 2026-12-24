@@ -23,12 +23,6 @@ const ks1Files = import.meta.glob<string>('../art/ks1/ks1_hd.glb', {
   query: '?url&no-inline',
 });
 
-const floerayFiles = import.meta.glob<string>('../art/europa/floeray_hd.glb', {
-  eager: true,
-  import: 'default',
-  query: '?url&no-inline',
-});
-
 type M4 = Float32Array;
 
 interface GltfJson {
@@ -108,8 +102,6 @@ export interface Vehicle3DPose {
   time: number;
   /** Active `Mod_*` upgrade prefixes (for KS-1). */
   mods?: ReadonlySet<string>;
-  /** Keep this upgrade fitted while turning off its own emission. */
-  unlitMod?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -309,7 +301,7 @@ const RIG_SIZE = 512;
 
 /**
  * The GL side of every vehicle (P10i): one WebGL2 context, one program and one copy of each model,
- * shared by the KD-1s, the KS-1 outside and docked, and Kestrel's floe ray. Phones allow about 8 live
+ * shared by the KD-1s and the KS-1 outside and docked. Phones allow about 8 live
  * contexts. Each Vehicle3D copies its frame into its own 2D canvas (as kestrel3d.ts does), so two
  * vehicles can show in the same frame.
  */
@@ -528,13 +520,6 @@ export class Vehicle3D {
     return new Vehicle3D(url, 512, -0.26, -Math.PI + 0.26, 2.6, true);
   }
 
-  static forFloeRay(): Vehicle3D | null {
-    const url = Object.values(floerayFiles)[0];
-    if (!url || !Vehicle3D.has3DEnabled()) return null;
-    // Floe Ray bow is +X in glTF -> graceful 3D manta turn between -0.24 (right) and -PI+0.24 (left) through -PI/2 (facing camera!).
-    return new Vehicle3D(url, 384, -0.24, -Math.PI + 0.24, 3.0, true);
-  }
-
   private constructor(url: string, canvasSize: number, yawRight: number, yawLeft: number, turnSpeed: number, isBowX: boolean) {
     this.url = url;
     this.canvasSize = Math.min(RIG_SIZE, canvasSize);
@@ -596,8 +581,7 @@ export class Vehicle3D {
       for (const p of list) {
         gl.uniformMatrix4fv(L.uWorld, false, p.world);
         gl.uniform4fv(L.uBase, p.baseColor);
-        if (p.modTag === pose.unlitMod) gl.uniform3f(L.uEmit, 0, 0, 0);
-        else gl.uniform3fv(L.uEmit, p.emissive);
+        gl.uniform3fv(L.uEmit, p.emissive);
         gl.uniform1f(L.uMetal, p.metal);
         gl.uniform1f(L.uRough, p.rough);
         gl.bindVertexArray(p.vao);

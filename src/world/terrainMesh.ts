@@ -1,4 +1,3 @@
-import { ABYSS, ceilY, EUROPA_W, floorY, OPEN, PLUME_FIELD } from './europaTerrain';
 import { groundY, rockSolid, WORLD_H, WORLD_W, WORLD_X0 } from './terrain';
 
 /**
@@ -137,14 +136,11 @@ function biome(x: number): [RGB, RGB] {
   const mix = (a: RGB, b: RGB): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   return [mix(r0, next[1]), mix(f0, next[2])];
 }
-const mixRGB = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-
 /**
  * A world's terrain, for building: what is solid, where its seabed is (for the lip and what stands
  * on it), its colours, and whether its hollows get back walls.
  */
 export interface TerrainWorld {
-  id: 'earth' | 'europa';
   solid: (x: number, y: number) => boolean;
   /** The seabed line (world y) at x. */
   ground: (x: number) => number;
@@ -152,8 +148,6 @@ export interface TerrainWorld {
   material: (x: number, y: number) => [RGB, RGB];
   /** The colour of the cut face (the cross-section at the playfield). */
   cutColour: (x: number, y: number) => RGB;
-  /** Close the hollows (water with rock above it) behind the playfield. */
-  backWalls: boolean;
   x0: number;
   x1: number;
   /** Which tiles exist (tile indices). */
@@ -161,7 +155,6 @@ export interface TerrainWorld {
 }
 
 export const EARTH_TERRAIN: TerrainWorld = {
-  id: 'earth',
   solid: rockSolid,
   ground: gy,
   material: (x) => biome(x),
@@ -172,67 +165,9 @@ export const EARTH_TERRAIN: TerrainWorld = {
     const k = 0.78 * band * (0.92 + 0.16 * fbm(x * 0.017, y * 0.017));
     return [rock[0] * k, rock[1] * k, rock[2] * k];
   },
-  backWalls: true,
   x0: WORLD_X0,
   x1: WORLD_W,
   tiles: { i0: TILE_I0, i1: TILE_I1, j0: TILE_J0, j1: TILE_J1 },
-};
-
-// ---- Europa (Colin, Dec 4, 2026: "start on europa now") ----
-
-/** The top of Europa's ice: kilometres up, except the thin, snowy ice over the plume fields. */
-const iceTop = (x: number) => (x > PLUME_FIELD.x0 - 60 ? -70 + Math.sin(x * 0.013) * 8 : -3000);
-const euCeil = (x: number) => ceilY(Math.max(0, Math.min(EUROPA_W, x)));
-const euFloor = (x: number) => floorY(Math.max(0, Math.min(EUROPA_W, x)));
-
-/** Europa's ice and rock: europaSolid without the song seals and the floes (drawn on their own), and nothing above the ice's top. */
-export function europaRock(x: number, y: number): boolean {
-  if (y < iceTop(x)) return false;
-  if (x < 60 || x > EUROPA_W - 60 || x > PLUME_FIELD.x1 + 40) return true;
-  const c = ceilY(x);
-  if (c !== OPEN && y < c) return true;
-  return y > floorY(x);
-}
-
-/** Is this point (in or by the solid) ice, rather than the seabed's rock? */
-function isIce(x: number, y: number): boolean {
-  const c = euCeil(x);
-  const f = euFloor(x);
-  if (c === OPEN) return y < 0;
-  return y < (c + f) / 2;
-}
-
-// Pale grey-blue ice (never cyan: that's the Choir's) and dark basalt with rime on its flats.
-const ICE_WALL: RGB = [0.27, 0.42, 0.53];
-const ICE_TOP: RGB = [0.82, 0.88, 0.92];
-const ICE_DARK: RGB = [0.04, 0.09, 0.14];
-const BASALT: RGB = [0.17, 0.21, 0.25];
-const RIME: RGB = [0.36, 0.44, 0.5];
-const BASALT_DARK: RGB = [0.07, 0.09, 0.11];
-
-export const EUROPA_TERRAIN: TerrainWorld = {
-  id: 'europa',
-  solid: europaRock,
-  ground: euFloor,
-  material: (x, y) => (isIce(x, y) ? [ICE_WALL, ICE_TOP] : [BASALT, RIME]),
-  cutColour: (x, y) => {
-    const n = 0.9 + 0.2 * fbm(x * 0.015, y * 0.015);
-    if (isIce(x, y)) {
-      // Clear at the underside, darker deeper into the ice, as the painted ice was.
-      const c = euCeil(x);
-      const into = c === OPEN ? 400 : c - y;
-      const band = 0.94 + 0.06 * Math.sin(y * 0.03 + fbm(x * 0.003, y * 0.003) * 5);
-      return mixRGB(ICE_WALL, ICE_DARK, smooth(into / 380)).map((v) => v * n * band) as RGB;
-    }
-    const into = y - euFloor(x);
-    const band = 0.9 + 0.1 * Math.sin(y * 0.05 + fbm(x * 0.004, y * 0.004) * 6);
-    return mixRGB([0.15, 0.19, 0.23], BASALT_DARK, smooth(into / 320)).map((v) => v * n * band) as RGB;
-  },
-  // Its hollows open into the 3D background's own ice and seabed behind.
-  backWalls: false,
-  x0: 0,
-  x1: EUROPA_W,
-  tiles: { i0: -1, i1: Math.floor((EUROPA_W + 200) / TILE), j0: Math.floor(-3100 / TILE), j1: Math.floor((ABYSS.floor + 900) / TILE) },
 };
 
 /** Colour of rock at (x, y) whose surface faces up by `up` (-1..1). */
@@ -248,8 +183,8 @@ function surfaceColour(world: TerrainWorld, x: number, y: number, up: number): R
 // Building
 // ---------------------------------------------------------------------------
 
-/** Collects a mesh's vertices and triangles (also used for the extra pieces, europaFeatures3d.ts). */
-export class Builder {
+/** Collects a mesh's vertices and triangles. */
+class Builder {
   pos: number[] = [];
   norm: number[] = [];
   col: number[] = [];
@@ -487,7 +422,6 @@ export function buildTile(ti: number, tj: number, world: TerrainWorld = EARTH_TE
   }
 
   // ---- Back walls: where the water has rock above it ----
-  if (!world.backWalls) return b.done();
   const roof = new Float32Array(NX * NY);
   for (let i = 0; i < NX; i++) {
     let last = -1e9;

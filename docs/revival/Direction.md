@@ -16,9 +16,7 @@ Colin wants entirely painted Grand Tank assets. Use separate original painted la
 
 Earth defaults to painted backgrounds and terrain on both profiles when available. Compare the 3D version with ?scenery3d=on. The diver retains its own settings. Keep the upper ledge visible at the Shallows arch (1700, 185).
 
-Europa follows the same rule (P10i): its painted zone layers and 2D ice and seabed show by default. Its 3D terrain and backdrop return with ?scenery3d=on, or ?terrain3d=on for the terrain alone, until the separate Europa art pass.
-
-Base pieces are painted too (P10i, Colin): the 3D base renderers for Earth and Europa, inside and outside, are retired on every profile. The paintings they baked from draw instead. `earthBase3d.ts`, `base3d.ts` and the Europa base kit are kept for reference and return with ?base3d=on. Characters, vehicles and creatures keep their 3D models.
+Base pieces are painted too (P10i, Colin): the 3D base renderers, inside and outside, are retired on every profile. The paintings they baked from draw instead. `earthBase3d.ts` is kept for reference and returns with ?base3d=on. Characters, vehicles and creatures keep their 3D models.
 
 ## Graphics budget (P10i)
 
@@ -38,7 +36,7 @@ Move a save already supports code and file transfer with a destination backup. V
 
 ## Keep the game, replace specific parts
 
-The large src/main.ts coordinates more than one world. Its size signals coupling, not the cost of starting over. A blank project would have to reproduce saves, touch controls, progression, discovery, gear, creature genetics and Europa before a comparison was credible.
+The large src/main.ts coordinates nearly everything. Its size signals coupling, not the cost of starting over. A blank project would have to reproduce saves, touch controls, progression, discovery, gear and creature genetics before a comparison was credible.
 
 1. Capture a reproducible behavior in the existing build. Keep the existing save boundary and controls.
 2. Move a calculation out only when it helps the current feature. Start with character pose inputs and joint output. Keep motion, animation and rendering separable.
@@ -48,7 +46,7 @@ The large src/main.ts coordinates more than one world. Its size signals coupling
 
 ## Earth first
 
-Explore → scan or rescue → return home → improve a habitat or craft gear → reach somewhere new. Give every trip one memorable discovery and a visible homecoming payoff. Preserve free exploration. Progress from safe air and the reef through a living Sanctuary, industry, wrecks, deep expeditions, Choir contact and the Petrel. Keep Europa playable for regression tests until Earth is accepted.
+Explore → scan or rescue → return home → improve a habitat or craft gear → reach somewhere new. Give every trip one memorable discovery and a visible homecoming payoff. Preserve free exploration. Progress from safe air and the reef through a living Sanctuary, industry, wrecks, deep expeditions, Choir contact and the Petrel.
 
 Use Colin’s archway as the visual reference. Prioritize overlapping silhouettes, light falloff, useful landmarks and swimming space. Keep a modular Blender diver. Use layered paintings or pre-rendered architecture where profiling supports it. The Sanctuary should visibly reward habitat choices and affection while automation makes long expeditions safe.
 
@@ -58,13 +56,11 @@ Creature tank retired; the Sanctuary tank is the only creature tank (P11c, Dec 1
 
 Creature room retired (Dec 16, Colin): eggs are laid into the tank and hatch there, and pairing needs no room. New players cannot unlock or build it; rooms in older saves keep working, so `PieceKind` `hatch`, its drawing and its panel stay.
 
-One water and one lighting system on both worlds (Dec 19, 2026, Colin): Europa uses Earth's distortion, shadows, light shafts, surface waves, splashes, wake, silt and drifting specks. Only its values differ: cold, dim water, daylight only through open water and thin ice, warm vents and glowing crystals. Add new water or light effects to the shared code, not to one planet.
+One world, and an ending (P35a, Dec 24, 2026, Colin): Europa is gone. A second, thinner sea took work from the first and left the story without an end. The Petrel is still built, and she carries the Choir home while Kestrel stays. The game then goes on: the sea, the base and Linnea are still there, and no goal is set. The clay toy film stays, because the child in the bath is who all this belongs to. Old saves keep their Europa data unread; everything up to `4694e1b` in git still has the second world.
 
-One loop on both worlds (Dec 19, 2026, Colin): Europa builds on Earth's systems instead of having its own progression. Explore, find animals, and use those animals to build upgrades. Its look, its mount and how riding feels stay its own. The dive itself is the same code on both (Dec 20, 2026): each planet only says where its air, currents and heat are. Change a mechanic once, for both. Earth may change too where that makes the shared loop better.
+Fewer unlocks (Dec 19, 2026, Colin): cutting something already built is fine when the game is better for it. Finds and scans teach the critical gear and 9 optional blueprints; don't add another without removing one. Optional gear is better earned by doing something: the first creature to trust Kestrel earns the satchel, a ray the dash, a lantern shrimp the Echo visor, a cinder snail the heat cowl, the Hull Keeper the RD-2, and the first bud of Linnea's tail the flare launcher. Cut: stun dart, recompression room, ballast pod, sonar dome and habitat pod. The grabber arm gathers loose materials by itself, so the tractor beam is gone too. KS-1 refills Kestrel's own tank from the start. Retired items leave the `*_ORDER` lists and keep their definitions, so saves that decoded, queued or built one can still use it.
 
-Fewer unlocks (Dec 19, 2026, Colin): cutting something already built is fine when the game is better for it. Finds and scans teach the critical gear and 9 optional blueprints; don't add another without removing one. Optional gear is better earned by doing something: the first creature to trust Kestrel earns the satchel, a ray the dash, a lantern shrimp the Echo visor, a cinder snail the heat cowl, the Hull Keeper the RD-2, and Linnea's first wish on Europa the flare launcher. Cut: stun dart, recompression room, ballast pod, sonar dome and habitat pod. The grabber arm gathers loose materials by itself, so the tractor beam is gone too. KS-1 refills Kestrel's own tank from the start. Retired items leave the `*_ORDER` lists and keep their definitions, so saves that decoded, queued or built one can still use it.
-
-Creatures are the raw material source (Dec 21, 2026, Colin): in place of a factory game's resource nodes, the tank supplies the materials, the factory refines them into parts, and the Petrel, then Europa, is the growing project that uses them.
+Creatures are the raw material source (Dec 21, 2026, Colin): in place of a factory game's resource nodes, the tank supplies the materials, the factory refines them into parts, and KS-1, then the Petrel, is the growing project that uses them.
 
 Care decides the supply (P27a, Dec 21, 2026, Colin): trust raises how fast a creature works, and trust with its tank's Harmony decides how many of its pieces are fine. A fine piece counts double at the press and the works, so good care shortens the ship. Keep the factory deeper, not wider: one press with three recipes, no new machines, and at most three inputs for a Petrel part. Nothing may need fine pieces.
 
@@ -78,7 +74,7 @@ First contact has the screen to itself (Dec 21, 2026, Colin): no HUD, the Choir 
 
 Dungeon walls are paintings of real rooms, drawn to Kestrel's scale, and carry no gameplay: platforms, foes and finds are always drawn in front of them. Human wrecks are riveted, worn and industrial. The Choir's rooms are grown from shell and nacre, with no pipes, lamps or metal.
 
-Menus use three materials. Green enamel is for menus, rooms and tank controls. Blueprint is for plans: Build, dock, rates, zone map, Lab, Petrel and the Europa panel. Paper is for the scanner log and the Sanctuary's title. All share one brass frame, one italic heading, one button set and one close cross, set at the top of `src/ui/expedition.css` and the end of `src/style.css`. A pale fill means chosen, or the one main action.
+Menus use three materials. Green enamel is for menus, rooms and tank controls. Blueprint is for plans: Build, dock, rates, zone map, Lab and Petrel. Paper is for the scanner log and the Sanctuary's title. All share one brass frame, one italic heading, one button set and one close cross, set at the top of `src/ui/expedition.css` and the end of `src/style.css`. A pale fill means chosen, or the one main action.
 
 Creatures are company, not only supply (P28b, Dec 21, 2026, Colin): each hums its own pattern, quietly, at most four at once, in a scale that cannot sound the Choir's chord. One that trusts Kestrel can dive beside him. The lightless grotto is the glowfin's place, and the glowfin has to trust him first. Crawlers stay in the jar until they reach their own work.
 
@@ -103,6 +99,8 @@ KS-1’s crew are creatures (P31c, Dec 23, 2026, Colin). Two seats, one of a spe
 The Petrel is three stages and five deliveries (P32c, Dec 23, 2026, Colin): few, big and different, never the same part again. Each delivery must change how she looks on the platform and give Kestrel something at once. Creatures are asked for once a stage, not once a delivery.
 
 Raised creatures bring the sea back (P33, Dec 23, 2026, Colin): the home reef is always beautiful, and the water beyond it is faded until its animals come home. Only grown creatures count, so raising them matters. Every step must be plain to see from the water, not only in a menu, and wait until Kestrel is there to watch it. Friends keep their names and those that trusted him swim up to him. Nothing fades again and nothing is timed.
+
+Linnea’s tail is the sea’s recovery you can love (P35b, Dec 24, 2026, Colin). An old net had it long ago; axolotls grow things back, but not in grey water. It shows a bud after the first step the sea takes, more with each, and all of it at the last. She is cheerful about it: never sore, never sad, nothing graphic, and she never asks him to hurry. She tells him once, and says one new thing at each stage. Pictures of her from outside the game’s clock (the ending) hide her tail, so they are true at any stage.
 
 Letting a creature go is never punished (Dec 23, 2026): whatever it taught the base goes on counting (`known` in `game/sea.ts`), so nobody is kept in a tank just to be counted.
 

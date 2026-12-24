@@ -131,7 +131,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'home-works':
       return { title: 'Build the Petrel Works', near: 'In Build, join the Petrel works to the base.' };
     case 'home-petrel-whole':
-      return { title: 'Fly the Petrel', x: Number.NaN, place: 'Her platform', near: 'Dive under the platform and climb aboard.' };
+      return { title: 'Send the Choir home', x: Number.NaN, place: 'The Petrel’s platform', near: 'She is ready. Dive under the platform.' };
   }
   if (hint.startsWith('home-petrel-')) {
     const delivery = currentDelivery(save);
@@ -152,19 +152,17 @@ function worksNote(save: SaveData, delivery: PetrelDelivery): string {
 }
 
 export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
-  // Before the first light the first-dive and next-step guides lead. On Europa the story has its own.
+  // Before the first light the first-dive and next-step guides lead.
   if (!hasGear(save, 'light')) return null;
   const care = careCue(save, view.inside);
   if (care) return care;
   const hint = linneaPlan(save).hint;
-  // Back on Earth after the first flight, the way on is the Petrel again, until Europa's story is told.
-  const flown = !!save.europa?.visited && hint === 'home-petrel-whole';
-  if (flown && save.europa?.finale?.answered) return null;
+  // The story is told: from here on the sea is his own to explore.
+  if (hint === 'home-after') return null;
   // Past the stone door every way leads down: a distance back to the door would send Kestrel the wrong way.
   if (view.sanctum && hint === 'sanctum-heart') return { id: 'next', dir: 0, title: 'Meet the Choir', text: 'Follow the water down. They are waiting at the bottom.' };
   const goal = goalFor(save, hint);
   if (!goal) return null;
-  if (flown) goal.title = 'Fly back to Europa';
   const away = goal.x !== undefined;
   const x = goal.x === undefined ? view.baseX : Number.isNaN(goal.x) ? view.petrelX : goal.x;
   if (view.inside) return { id: 'next', dir: 0, title: goal.title, text: away ? `${goal.place}.` : goal.near };

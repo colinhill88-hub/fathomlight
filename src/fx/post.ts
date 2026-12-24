@@ -305,8 +305,6 @@ export interface PostOptions {
   cssH: number;
   /** null while on foot indoors. */
   zone: ZoneWeights | null;
-  /** Optional custom per-biome colour grade (used on Europa). */
-  europaGrade?: Grade;
   /** P33: 0..1, water the animals have left: the colour drains and the dark goes milky. */
   fade?: number;
   /** P33: 0..1, water they have come back to: brighter and richer than it ever was. */
@@ -516,8 +514,8 @@ export class PostStack {
     f.uTime = o.time;
     f.uResolution[0] = o.cssW;
     f.uResolution[1] = o.cssH;
-    const g = o.europaGrade ?? gradeFor(o.zone);
-    if (o.zone && !o.europaGrade) seaGrade(g, o.fade ?? 0, o.alive ?? 0);
+    const g = gradeFor(o.zone);
+    if (o.zone) seaGrade(g, o.fade ?? 0, o.alive ?? 0);
     const a = o.grade;
     const mix = (x: number, n: number) => n + (x - n) * a;
     f.uFlags[0] = o.tone;

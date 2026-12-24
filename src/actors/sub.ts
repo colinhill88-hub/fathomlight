@@ -185,8 +185,6 @@ export interface SubUpdate {
   piloted: boolean;
   /** Ease into this spot (a dock's berth) and hold still there. */
   hold: { x: number; y: number } | null;
-  /** False on worlds with an ice ceiling (Europa) so the sub never breaches through solid ice. */
-  canBreach?: boolean;
   /** Cruise and boost are multiplied by this (a riding dapple ray). */
   speed?: number;
 }
@@ -1106,7 +1104,7 @@ export class Sub {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       // High-speed boosted ascent into open sky: launch into a dolphin breach!
-      if (inp.piloted && inp.canBreach !== false && this.thrust > 0 && this.y <= 78 && this.vy < -170 && this.breachCooldown <= 0) {
+      if (inp.piloted && this.thrust > 0 && this.y <= 78 && this.vy < -170 && this.breachCooldown <= 0) {
         const ab = this.afterburner ? 1.15 : 1;
         this.breaching = true;
         this.vy = Math.max(-540 * ab, Math.min(-390 * ab, this.vy * 1.28 - 95));

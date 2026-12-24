@@ -6887,25 +6887,6 @@ body.sanctuary-open canvas {
 #sanctuary-hud[hidden] {
   display: none;
 }
-/* Europa's cold tank (Nov 28, 2026) uses the sanctuary's HUD look. */
-#coldtank-hud {
-  position: fixed;
-  inset: 0;
-  z-index: 35;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: calc(var(--safe-top) + 16px) 20px calc(var(--safe-bottom) + 16px);
-  font-family: inherit;
-  color: #eef5ee;
-}
-#coldtank-hud[hidden] { display: none; }
-#coldtank-hud .sanct-inspector { align-self: flex-start; max-width: min(420px, 90vw); }
-#coldtank-hud .sanct-insp-sub, #coldtank-hud .sanct-insp-bars { line-height: 1.4; }
-body.coldtank-open #europa-hud,
-body.coldtank-open #controls,
-body.coldtank-open #hint { display: none !important; }
 .sanct-top {
   display: flex;
   align-items: flex-start;
@@ -7776,127 +7757,8 @@ body.sanctuary-open #care-panel .filters button {
   pointer-events: none;
 }
 
-/* Europa's material chips (top left, under the watch, while on Europa). */
-body.on-europa #inventory {
-  display: none !important;
-}
-#europa-hud {
-  position: fixed;
-  /* Beside the dive watch, where the Earth inventory tray sits (hidden while on Europa). */
-  top: calc(var(--safe-top) + 14px);
-  left: calc(var(--safe-left) + var(--watch, 154px) + 22px);
-  flex-wrap: wrap;
-  max-width: 60vw;
-  display: flex;
-  gap: 6px;
-  z-index: 12;
-  pointer-events: none;
-}
-#europa-hud[hidden] { display: none; }
-@media (max-height: 500px) {
-  /* Phones in landscape: a small column under the dive watch, clear of the messages at the top. */
-  #europa-hud { left: calc(var(--safe-left) + 10px); top: calc(var(--safe-top) + 98px); flex-direction: column; align-items: flex-start; }
-  #europa-hud span { font-size: 11px; padding: 2px 8px; }
-}
-#europa-hud span {
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(168, 212, 234, 0.45);
-  background: rgba(8, 22, 32, 0.78);
-  color: #e8fbff;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-#europa-panel {
-  position: fixed;
-  inset: 0;
-  z-index: 44;
-  display: grid;
-  place-items: center;
-  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 10px) calc(var(--safe-left) + 12px);
-  background: radial-gradient(ellipse at 50% 40%, rgba(4, 14, 24, 0.6), rgba(2, 6, 12, 0.88));
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
-#europa-panel[hidden] { display: none; }
-#europa-panel .pw-recipe { align-items: center; }
-.eu-btn {
-  margin-left: auto;
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 22px;
-  border: 1px solid var(--ui-brass);
-  background: rgba(201, 162, 74, 0.24);
-  color: #ffe8a8;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.eu-btn:disabled { opacity: 0.45; cursor: default; }
-/* "Let one go" (Dec 4, 2026): quieter than the care buttons; the theme's warning colour when it asks "Sure?". */
-#europa-panel .eu-btn.eu-letgo { margin: 6px 0 0 8px; padding: 0 12px; font-size: 12.5px; background: transparent; }
-.sanct-btn.sanct-letgo { margin-top: 4px; }
-#coldtank-hud .sanct-btn.sanct-letgo.sure,
-#europa-panel .eu-btn.eu-letgo.sure { border-color: var(--m-bad) !important; color: var(--m-bad) !important; }
-/* The supply line's order: a material per row, with − and + (44 px targets for touch). */
-.eu-order {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 6px 0;
-  font-size: 13.5px;
-}
-.eu-order > span { flex: 1; }
-.eu-order small { opacity: 0.7; }
-.eu-order b { min-width: 1.6em; text-align: center; color: #ffe8a8; }
-.eu-step {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 1px solid var(--ui-brass);
-  background: rgba(201, 162, 74, 0.18);
-  color: #ffe8a8;
-  font: inherit;
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-}
-.eu-step:disabled { cursor: default; }
-/* While singing with the Choir's kin, the screen is theirs: no swim controls or tips under the pads. */
-body.kin-singing #controls,
-body.kin-singing #hint,
-body.kin-singing #europa-hud { display: none; }
-/* Over the bag's rated load: Kestrel is slowed (Colin, Nov 28, 2026: Europa's materials are carried too). */
-#europa-hud .heavy { color: #ffb070; }
 
-/* The Europa base planner (Nov 28, 2026). */
-.eu-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.eu-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--ui-line); background: rgba(255, 255, 255, 0.04); color: inherit; font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
-.eu-pick span { display: flex; flex-wrap: wrap; gap: 3px; }
-.eu-pick small { opacity: 0.7; }
-.eu-pick.on { border-color: #e8c878; background: rgba(232, 200, 120, 0.16); }
-.eu-pick:disabled { opacity: 0.45; cursor: default; }
-.eu-grid { display: grid; gap: 2px; margin: 6px 0; grid-auto-rows: minmax(18px, auto); }
-.eu-cell { display: block; min-height: 18px; aspect-ratio: 1; border-radius: 3px; background: rgba(160, 210, 230, 0.08); border: 1px solid rgba(160, 210, 230, 0.14); padding: 0; }
-.eu-cell.hab { background: #b8913e; border-color: #e8c878; }
-.eu-cell.ok { background: rgba(140, 230, 255, 0.22); border: 1px dashed #bff0ff; cursor: pointer; animation: eu-cell-pulse 1.4s ease-in-out infinite; }
-@keyframes eu-cell-pulse { 50% { background: rgba(140, 230, 255, 0.45); } }
-.eu-cell.k-corridor { background: #7a8a96; }
-.eu-cell.k-workshop { background: #b8743a; }
-.eu-cell.k-greenhouse { background: #5f9a5a; }
-.eu-cell.k-tankroom { background: #4a8ab0; }
-.eu-cell.k-moonpool { background: #2f6f86; }
-.eu-cell.weld { opacity: 0.5; background-image: repeating-linear-gradient(45deg, transparent 0 3px, rgba(255, 255, 255, 0.25) 3px 5px); }
-.eu-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; opacity: 0.8; margin: 2px 0 0; }
-.eu-legend .eu-cell { display: inline-block; width: 11px; min-height: 11px; height: 11px; margin-right: 3px; vertical-align: middle; }
-
-/* Europa's animal products (Nov 29, 2026): set apart from the materials. */
-.pw-mat.prod { border-color: rgba(255, 190, 120, 0.55); color: #ffd9b0; }
-.pw-recipe-icon { height: 2.2em; width: auto; vertical-align: middle; margin-right: 8px; }
-.pw-mat .pw-icon { height: 1.35em; width: auto; vertical-align: -0.35em; margin-right: 4px; }
-
-/* Europa's ending (phase 7, Nov 29, 2026): the Choir's answer, a page at a time, before the credits. */
+/* The ending (ui/ending.ts): a page at a time, before the credits. */
 #contact.finale .finale-page {
   position: absolute;
   top: 50%;
@@ -7929,6 +7791,28 @@ body.kin-singing #europa-hud { display: none; }
   line-height: 1.6;
   color: #e4e4f8;
   margin: 0;
+}
+/* A phone held sideways: the painting beside the words, clear of the button. */
+@media (max-height: 500px) and (min-width: 560px) {
+  #contact.finale .finale-page {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    grid-template-rows: 1fr auto auto 1fr;
+    column-gap: 22px;
+    top: calc(var(--safe-top) + 12px);
+    bottom: calc(var(--safe-bottom) + 74px);
+    transform: none;
+    width: min(860px, calc(100% - var(--safe-left) - var(--safe-right) - 40px));
+    text-align: left;
+  }
+  #contact.finale .finale-art {
+    grid-row: 1 / -1;
+    align-self: center;
+    max-height: 100%;
+    margin: 0;
+  }
+  #contact.finale .finale-page h2 { grid-area: 2 / 2; font-size: 22px; margin-bottom: 8px; }
+  #contact.finale .finale-page p { grid-area: 3 / 2; font-size: 15px; line-height: 1.5; }
 }
 
 /* Phones wide enough for it (Colin, Nov 29, 2026): the materials in five columns, two rows instead of
@@ -8228,7 +8112,6 @@ small,
 #hud button,
 #build-ui button,
 #sanctuary-hud button,
-#coldtank-hud button,
 #care-panel select,
 #station-panel select {
   background: transparent !important;
@@ -8251,7 +8134,6 @@ small,
 .fk-card button.on,
 .fk-card [aria-selected='true'],
 .ex-card button.on,
-.pw-card .eu-pick.on,
 #petrel-panel .stage-rail button[aria-current],
 #care-panel button.on,
 #care-panel .filters button.on,
@@ -8265,8 +8147,7 @@ small,
 .greenhouse :is(header, nav) button[aria-pressed='true'],
 #sanctuary-hud .sanct-tool.active,
 #sanctuary-hud .sanct-chip.on,
-#sanctuary-hud .sanct-btn.active,
-#coldtank-hud .sanct-btn.active {
+#sanctuary-hud .sanct-btn.active {
   background: var(--pick) !important;
   border-color: var(--pick) !important;
   color: var(--pick-ink) !important;
@@ -8280,7 +8161,6 @@ small,
 /* Whatever sits inside a selected button takes its dark ink. */
 #care-panel .tab.care-tile.on :is(span, small, i),
 #build-ui .piece-card[aria-pressed='true'] :is(b, span, small),
-.pw-card .eu-pick.on small,
 .fk-card .bk-tab.on small,
 #sanctuary-hud .sanct-chip.on small {
   color: var(--pick-ink) !important;
@@ -8315,8 +8195,7 @@ body.build-linking #build-ui #build-place:not(:disabled) {
   #settings-panel button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
   #hud button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
   #build-ui button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
-  #sanctuary-hud button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover,
-  #coldtank-hud button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover {
+  #sanctuary-hud button:not(:disabled, .on, .active, .primary, .big, .decode-all, .keep, [aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]):hover {
     background: var(--m-hover) !important;
     border-color: rgba(236, 232, 223, 0.36) !important;
     transform: none !important;
@@ -8362,7 +8241,7 @@ body.touch :is(.x, .fk-close, .pw-close, .sanct-insp-x, .rates-head [data-act='c
 }
 
 /* Always at the right end of its heading. */
-#station-panel[data-room=lab] .head .x, #europa-panel .pw-close { margin-left: auto !important; }
+#station-panel[data-room=lab] .head .x { margin-left: auto !important; }
 
 /* P28c: a card's buttons and the possible mates are things to press, so they are not muted. */
 #sanctuary-hud .sanct-insp-btns .sanct-chip:not(:disabled, .on),
@@ -8421,7 +8300,6 @@ body.touch :is(.x, .fk-close, .pw-close, .sanct-insp-x, .rates-head [data-act='c
   opacity: 0.85;
 }
 #sanctuary-hud button,
-#coldtank-hud button,
 #sanctuary-hud .sanct-lure-stat,
 #sanctuary-hud .sanct-lock-tag {
   display: inline-flex;
@@ -8775,7 +8653,6 @@ body.touch :is(.x, .fk-close, .pw-close, .sanct-insp-x, .rates-head [data-act='c
 #station-panel,
 #field-kit .fk-card,
 #petrel-panel .pw-card,
-#europa-panel .pw-card,
 #exchange-panel .ex-card,
 #zone-map .zm-card,
 #read-panel .read-card,
@@ -8783,7 +8660,6 @@ body.touch :is(.x, .fk-close, .pw-close, .sanct-insp-x, .rates-head [data-act='c
 #save-code .code-card,
 .title-card,
 #sanctuary-hud,
-#coldtank-hud,
 #creature-card,
 #resonator-bar,
 #build-ui {
