@@ -98,7 +98,7 @@ export function signalStatus(save: SaveData, layout: BaseLayout): string {
   const n = save.signals.decoded.length;
   if (!layout.pieces.some((p) => p.kind === 'signal' && isDone(p))) return `Signal fragments: ${save.signals.found.length} found, ${n} decoded. Build a Signal array to read them.`;
   if (!hasArray(layout)) return 'Signal array: no power. Join it to a current turbine.';
-  if (!f) return save.signals.found.length ? `Signal array: all ${n} fragment${n === 1 ? '' : 's'} found so far decoded. More spools wait in the trench.` : 'Signal array: listening. No pattern spools to read yet: look for them in the trench.';
+  if (!f) return n >= FRAGMENTS.length ? 'Signal array: all four spools are read.' : save.signals.found.length ? `Signal array: all ${n} fragment${n === 1 ? '' : 's'} found so far decoded. More spools wait in the trench.` : 'Signal array: listening. No pattern spools to read yet: look for them in the trench.';
   const have = vocabulary(save);
   if (have < f.need)
     return `Signal array: the next fragment needs ${f.need} different glow patterns among your grown creatures (you have ${have}). ${PATTERN_NOTE}`;

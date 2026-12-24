@@ -40,7 +40,6 @@ export interface HelperContext {
   lab: boolean;
   /** Owned tools. */
   flare: boolean;
-  dart: boolean;
   haul: boolean;
   /** Phase 15: what the jar holds, offered for release (e.g. "glowfin fry"). */
   release?: string | null;
@@ -94,7 +93,6 @@ function dashIcon(id: string): string {
     case 'jump': case 'hop': return s('<path d="M12 19V5m-5 5 5-5 5 5"/>');
     case 'lamp': return s('<circle cx="12" cy="11" r="4"/><path d="M12 3v2M12 19v2M4 11h2M18 11h2M6.3 5.3l1.4 1.4M16.3 5.3l-1.4 1.4M9.5 16h5"/>');
     case 'flare': return s('<path d="M12 3c2 3 4 5.2 4 8a4 4 0 0 1-8 0c0-1.6.7-3.1 1.7-4.5.4 1.3 1.2 2 2.3 2-.5-2 0-3.8 0-5.5z"/><path d="M9 20h6"/>');
-    case 'dart': return s('<path d="M4 20 20 4m0 0-6 1m6-1-1 6M7 13l4 4"/>');
     case 'haul': return s('<rect x="6" y="8" width="12" height="7" rx="3.5"/><path d="M12 5v3M4 11h2M18 11h2M9 18l3-3 3 3"/>');
     case 'boots': case 'unclamp': return s('<path d="M7 5v7l-2 4v3h14v-3l-3-2H12V5z"/>');
     case 'kit': return s('<rect x="4" y="7" width="16" height="13" rx="2.5"/><path d="M9 7V5a3 3 0 0 1 6 0v2M4 12h16"/>');
@@ -135,9 +133,8 @@ export function helperRows(c: HelperContext): HelperRow[] {
       if (!c.scan) add({ id: 'scan', keys: ['scan'], label: c.sonar ? 'Scan · Sonar' : 'Scan', hold: false });
       add({ id: 'lamp', keys: ['lamp'], label: 'Lamp' });
       // Dynamic upgrade dashboard slots: illuminate once unlocked/built, subtly recessed while locked.
-      // The flare launcher is a gift and the dart is cut, so neither shows an empty slot.
+      // The flare launcher is a gift, so it shows no empty slot.
       if (c.flare) add({ id: 'flare', keys: ['flare'], label: 'Flare' });
-      if (c.dart) add({ id: 'dart', keys: ['dart'], label: 'Stun dart' });
       add({ id: 'boots', keys: ['boots'], label: 'Mag-boots', locked: c.boots !== 'own' && c.boots !== 'offer' });
       if (c.sing) add({ id: 'sing', keys: ['sing'], label: 'Resonator' });
       if (c.haul) add({ id: 'haul', keys: ['haul'], label: 'Send KD-1 home' });
@@ -153,7 +150,6 @@ export function helperRows(c: HelperContext): HelperRow[] {
       if (!c.scan) add({ id: 'scan', keys: ['scan'], label: c.sonar ? 'Scan · sonar pulse' : 'Scan', hold: false });
       add({ id: 'lamp', keys: ['lamp'], label: 'Lamp' });
       if (c.flare) add({ id: 'flare', keys: ['flare'], label: 'Flare' });
-      if (c.dart) add({ id: 'dart', keys: ['dart'], label: 'Stun dart' });
       if (c.release) add({ id: 'release:' + c.release, keys: ['release'], label: `Release ${c.release}` });
       add({ id: 'kit', keys: ['kit'], label: 'Field kit' });
       break;

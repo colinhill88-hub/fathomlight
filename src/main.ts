@@ -567,7 +567,7 @@ async function boot(): Promise<void> {
       if (shown) {
         const what = requestText(shown.req);
         lines = [`Oh! Is that ${shown.who}? ${an(what).replace(/^a/, 'A')}... it's even lovelier than I imagined!`, `Thank you for showing me. Here, take ${rewardText(shown.req.reward)}.`];
-        grant((shown.req.reward.kind === 'display' ? major : notable)(shown.req.reward.kind === 'egg' ? 'egg' : 'piece', 'Linnea is delighted', `Request: ${what}`, shown.line, 'life'));
+        grant(notable(shown.req.reward.kind === 'egg' ? 'egg' : 'piece', 'Linnea is delighted', `Request: ${what}`, shown.line, 'life'));
         hud.note(`Linnea's request done: ${shown.line}.`);
       }
       // P36a: until the first friend is home she has one thing on her mind. Her wishes and orders wait.
@@ -2135,7 +2135,7 @@ async function boot(): Promise<void> {
       save.oxygen = Math.min(maxOxygen(save), save.oxygen + 12);
       hud.toast(
         calmed > 0
-          ? `Song of Stillness: Choir light ripples out — ${calmed} hunter${calmed === 1 ? '' : 's'} turn back into the dark, and your breathing steadies (+12 s air).`
+          ? `Song of Stillness: Choir light ripples out — ${calmed} ${calmed === 1 ? 'hunter turns' : 'hunters turn'} back into the dark, and your breathing steadies (+12 s air).`
           : 'Song of Stillness: warm Choir light steadies your breathing (+12 s air) and quiets the surrounding water.',
         'done',
       );
@@ -2149,7 +2149,7 @@ async function boot(): Promise<void> {
         scenery.setHidden(true);
         drone.cheer();
         grant(major('gear', 'Passage revealed', 'A hollow in the rock', 'The Choir echo parts the silt.', 'choir'));
-        hud.note('Song of Echoes: the silt Curtain shivers and parts — a hidden hollow opens in the rock face!');
+        hud.note('Song of Echoes: the silt curtain shivers and parts — a hidden hollow opens in the rock face!');
         persist();
         return;
       }
@@ -2615,7 +2615,7 @@ async function boot(): Promise<void> {
     const S = save.sub;
     if (!S || S.aboard || S.stage !== 'built') return;
     if (S.hull <= 0) {
-      if (!quiet) hud.toast('The hull is breached. Repair it at the Moon pool dock (tap Dock) before taking it out.', 'warn');
+      if (!quiet) hud.toast('The hull is breached. Repair it at the Moon pool dock (tap Dock) before taking her out.', 'warn');
       return;
     }
     S.aboard = true;
@@ -2665,8 +2665,8 @@ async function boot(): Promise<void> {
     if (home) berthSub(home);
     hud.toast(
       home
-        ? `Hull breached! You bail out, and the crew winches KS-1 home to ${pieceCode(layout, home)}. Repair it there with hull plating.`
-        : 'Hull breached! You bail out. KS-1 sits where it is until a Moon pool dock can repair it.',
+        ? `Hull breached! You bail out, and the crew winches KS-1 home to ${pieceCode(layout, home)}. Repair her there with hull plating.`
+        : 'Hull breached! You bail out. KS-1 stays where she is until a Moon pool dock can repair her.',
       'warn',
     );
     persist();
@@ -2708,7 +2708,6 @@ async function boot(): Promise<void> {
       boots: hasGear(save, 'boots'),
       cowl: hasGear(save, 'cowl'),
       dash: hasGear(save, 'dash'),
-      dart: hasGear(save, 'dart'),
       rivet: hasGear(save, 'rivet'),
       rivet2: hasGear(save, 'rivet2'),
       light: hasGear(save, 'light'),
@@ -2836,7 +2835,7 @@ async function boot(): Promise<void> {
     if ((save.suitShield ?? 0) <= 0) return false;
     save.suitShield = (save.suitShield ?? 1) - 1;
     sound.clamps(false);
-    hud.toast(save.suitShield > 0 ? `Pressurized seal absorbed the hit (${save.suitShield} charge left)` : 'Pressurized seal absorbed the hit (seal spent)', 'done');
+    hud.toast(save.suitShield > 0 ? `Pressurised seal absorbed the hit (${save.suitShield} charge left)` : 'Pressurised seal absorbed the hit (seal spent)', 'done');
     return true;
   };
   const diverLimit = () => (hasGear(save, 'psuit2') ? CRUSH.ps2 : hasGear(save, 'psuit') ? CRUSH.ps1 : CRUSH.kestrel) + (acclimated() ? 10 : 0);
@@ -3112,7 +3111,7 @@ async function boot(): Promise<void> {
   /** P05: the swim's inputs. Read at each use: menus and boosts can change between the pose and the swim. */
   const swimContext = (s: typeof input.state, inControl: boolean): SwimContext => ({
     inControl, suspended: input.suspended, s, thruster: save.kit.thruster, slipstream: inSlipstream(),
-    speed: acclimated() ? SWIM.acclimated : 1, busy: s.dart, hold: !!peek,
+    speed: acclimated() ? SWIM.acclimated : 1, hold: !!peek,
   });
   /** One frame of free swimming: kicks off rock, easing to a stop to gather, the swim itself, and the TH-3 dash. `waterline`: air here other than the open surface. */
   function swimStep(dt: number, s: typeof input.state, inControl: boolean, waterline?: number): void {
@@ -3893,7 +3892,7 @@ async function boot(): Promise<void> {
       else grant(gearReward(ev.id));
       hud.note(
         ev.id === 'tankkit' || ev.id === 'displaykit'
-          ? `${g.name} ${g.code} built! Stand at a tank's Habitat console and choose Upgrade to fit it.`
+          ? `${g.name} ${g.code} finished. The Sanctuary tank already has all of this built in.`
           : ev.id === 'light'
           ? `${g.name} ${g.code} built and clipped to your suit! It replaces the shoulder lamp: much brighter and wider. The dark cave in the east cliff is open to you now.`
           : ev.id === 'psuit'
@@ -4196,7 +4195,7 @@ async function boot(): Promise<void> {
           setTimeout(
             () =>
               hud.toast(
-                "What creatures make now waits in their tank's output tray (4 items). Stop by the tank and tap Collect to take it, or run a conveyor from the tank to a storage pod or a machine.",
+                "What creatures make waits in their tank's output tray (4 items). Inside the base, hold Collect at the tray to take it, or run a conveyor from the tank to a storage pod or a machine.",
                 'big',
               ),
             2400,
@@ -4530,7 +4529,7 @@ async function boot(): Promise<void> {
     if (dockHere && !save.tips.includes('dock') && blackout === 0) {
       save.tips.push('dock');
       hud.toast(
-        `Moon pool dock: tap Dock${input.state.lastDevice === 'touch' ? '' : ` (${keyLabel('dock')})`} to build the submersible here, and later to repair and refit it`,
+        `Moon pool dock: tap Dock${input.state.lastDevice === 'touch' ? '' : ` (${keyLabel('dock')})`} to build the submersible here, and later to repair and refit her`,
         'big',
       );
     }
@@ -4688,7 +4687,7 @@ async function boot(): Promise<void> {
         if (S.hull <= 0) breach();
         else if (time - dentToastAt > 1.4) {
           dentToastAt = time;
-          hud.toast(`Hull dented: ${Math.round(S.hull * 100)}%${S.hull < 0.35 ? '. Get it to the Moon pool dock for repairs!' : ''}`, 'warn');
+          hud.toast(`Hull dented: ${Math.round(S.hull * 100)}%${S.hull < 0.35 ? '. Get her to the Moon pool dock for repairs!' : ''}`, 'warn');
         }
       }
       // Air: refills berthed in a powered dock or at the surface; used while aboard underwater.
@@ -5067,7 +5066,7 @@ async function boot(): Promise<void> {
       hud.suitHit();
       hud.toast(
         save.suit > 0
-          ? `Bitten! Suit integrity ${Math.round(save.suit * 100)}%. It seals itself slowly; a dome, the sub, a relay or the surface repair it fully.`
+          ? `Bitten! Suit integrity ${Math.round(save.suit * 100)}%. It seals itself slowly; a dome, the sub, a relay or the surface repairs it fully.`
           : 'Bitten! Your suit gives way.',
         'warn',
       );
@@ -5576,7 +5575,7 @@ async function boot(): Promise<void> {
               sound.hillStirs();
               shake = Math.max(shake, 0.25);
               siltPuffs.puff(NOSE.x - 30, NOSE.y, 0.9);
-              hud.toast(readyToSwim(save) ? 'It has had enough. Its flippers are moving under the sand.' : `It eats ${took} pieces out of storage, very politely. ${fed(save)} of ${MEAL}.`, 'done');
+              hud.toast(readyToSwim(save) ? 'It has had enough. Its flippers are moving under the sand.' : `It eats ${took} ${took === 1 ? 'piece' : 'pieces'} out of storage, very politely. ${fed(save)} of ${MEAL}.`, 'done');
             },
           };
         else infoAct = `It looks hungry: ${MEAL - fed(save)} more pieces. The base has none to spare.`;
@@ -6355,7 +6354,7 @@ async function boot(): Promise<void> {
         for (const l of lurkers.list) if (Math.hypot(l.denX - px, l.denY - py) < 750 && l.scare()) scared++;
         if (scared) hud.toast(`The sonar pulse rolls out: ${scared === 1 ? 'a lurker shrinks' : `${scared} lurkers shrink`} back into ${scared === 1 ? 'its den' : 'their dens'}.`);
         const deepScared = hunters.scare(px, py, aboard ? 950 : 800);
-        if (deepScared) hud.toast(`The sonar pulse rolls out: ${deepScared === 1 ? 'the hunter' : `${deepScared} hunters`} turn away into the dark.`);
+        if (deepScared) hud.toast(`The sonar pulse rolls out: ${deepScared === 1 ? 'the hunter turns' : `${deepScared} hunters turn`} away into the dark.`);
         if (!save.hiddenOpen && Math.hypot(px - HIDDEN.x, py - HIDDEN.y) < 700) {
           save.hiddenOpen = true;
           hidden.open = true;
@@ -7265,7 +7264,7 @@ async function boot(): Promise<void> {
       exitHeart({ x: SANCTUM.gate.x - 150, y: SANCTUM.gate.y + 20 });
       hud.showReading(
         "The Choir's gifts",
-        "You come to yourself floating in the antechamber, the resonator still warm on your back. Where the water was empty, a ring of light now stands: a Choir gate. It carries you home to the Kestrel, and its twin by the buoy brings you back here.\n\nAnd in your mind, clear as a drawing, the shape of a Choir lantern: a seed of its light that powers the base anywhere on the site, no current needed. Its build card is in build mode now.\n\nSomething else stays with you, too. The Choir has heard your creatures now. Every so often, very rarely, an egg laid in your tank may carry a little of its light.\n\nAnd one more thing, the strangest. As the song ended the Choir showed you where it came from: not the deep at all, but the sky. A small, cold moon, white with ice, and under the ice a black ocean where others like it are still singing. It would like to go home. Then a ship: Kestrel hardware on the outside, a ring of Choir light at its heart, standing on a platform above your base. You know how to build the shop that makes her parts: the Petrel works is in build mode now.\n\nThe game goes on. There is a whole ocean of creatures still to raise, a ship to build, and the plinth in the heart will sing with you again whenever you come back.",
+        "You come to yourself floating in the antechamber, the resonator still warm on your back. Where the water was empty, a ring of light now stands: a Choir gate. It carries you home to the Kestrel, and its twin by the buoy brings you back here.\n\nAnd in your mind, clear as a drawing, the shape of a Choir lantern: a seed of its light that powers the base anywhere on the site, no current needed. Its build card is in build mode now.\n\nSomething else stays with you, too. The Choir has heard your creatures now. Every so often, very rarely, an egg laid in your tank may carry a little of its light.\n\nAnd one more thing, the strangest. As the song ended the Choir showed you where it came from: not the deep at all, but the sky. A small, cold moon, white with ice, and under the ice a black ocean where others like it are still singing. It would like to go home. Then a ship: Kestrel hardware on the outside, a ring of Choir light at her heart, standing on a platform above your base. You know how to build the shop that makes her parts: the Petrel works is in build mode now.\n\nThe game goes on. There is a whole ocean of creatures still to raise, a ship to build, and the plinth in the heart will sing with you again whenever you come back.",
         'First contact is in your scanner log.',
       );
       persist();
@@ -7338,7 +7337,7 @@ async function boot(): Promise<void> {
     subDocked: (id) => !!save.sub && save.sub.stage === 'built' && save.sub.docked && save.sub.dock === id,
     boardSub: () => {
       if (!save.sub || save.sub.hull <= 0) {
-        hud.toast('The hull is breached. Repair it at the dock panel before taking it out.', 'warn');
+        hud.toast('The hull is breached. Repair it at the dock panel before taking her out.', 'warn');
         return;
       }
       const berth = save.sub.dock != null ? baseHooks?.subBerthPos(save.sub.dock) : null;
@@ -7728,7 +7727,6 @@ async function boot(): Promise<void> {
       dock: outside && dockUI.available !== null && !dockUI.active,
       lab: outside && station.available !== null && !station.active,
       flare: hasGear(save, 'flare') && !aboard,
-      dart: hasGear(save, 'dart') && !aboard,
       haul: !!save.kit.carrier,
       release: outside && !aboard ? jarReleaseLabel() : null,
       sonar: hasGear(save, 'sonar') && !aboard,
@@ -7783,7 +7781,7 @@ async function boot(): Promise<void> {
     persist();
   }
 
-  /** What Kestrel carries in his hands and on his suit: the boots button, flares, the stun dart and the Echo visor (its marks are returned). */
+  /** What Kestrel carries in his hands and on his suit: the boots button, flares and the Echo visor (its marks are returned). */
   function handGear(s: typeof input.state, live: boolean, free: boolean): { x: number; y: number; teal?: boolean; young?: boolean }[] {
     // Phase 17b: the Boots button shows once the boots are built, and stays lit while they are clamped.
     bootsBtn.hidden = !free || ashore || !hasGear(save, 'boots');
@@ -7792,7 +7790,6 @@ async function boot(): Promise<void> {
       bootsBtn.setAttribute('aria-pressed', String(diver.clamped));
     }
     flareBtn.hidden = !free || !hasGear(save, 'flare');
-    dartBtn.hidden = !free || !hasGear(save, 'dart');
     if (!free) return [];
     // Flare launcher (Z, LT, or the flare button).
     if (s.flare && live) {
@@ -7809,36 +7806,6 @@ async function boot(): Promise<void> {
         const lp = diver.lampPose();
         gearFx.fireFlare(lp.x, lp.y, diver.facing);
         sound.flare();
-      }
-    }
-    // Stun dart (X, RT, or the dart button): the nearest predator ahead, sharing the sonar's cooldown.
-    if (s.dart && live && hasGear(save, 'dart')) {
-      if (time - sonarAt < 6) hud.toast(`The harpoon is recharging (${Math.ceil(6 - (time - sonarAt))} s)`, 'warn');
-      else {
-        const lp = diver.lampPose();
-        let best: { x: number; y: number; hit: () => boolean } | null = null;
-        let bd = 700;
-        for (const p of [...lurkers.list, ...hunters.list]) {
-          const { x, y } = 'head' in p ? p.head() : p;
-          const dx = x - diver.x;
-          const d = Math.hypot(dx, y - diver.y);
-          if (dx * diver.facing > -60 && d < bd) {
-            bd = d;
-            best = { x, y, hit: () => p.scare() };
-          }
-        }
-        sonarAt = time;
-        const b = best as { x: number; y: number; hit: () => boolean } | null;
-        if (b) {
-          gearFx.fireDart(lp.x, lp.y, b.x, b.y);
-          const stunned = b.hit();
-          sound.dart(true);
-          hud.toast(stunned ? 'The dart strikes: the predator jerks away into the dark.' : 'The dart strikes, but it was already retreating.');
-        } else {
-          gearFx.fireDart(lp.x, lp.y, lp.x + diver.facing * 520, lp.y);
-          sound.dart(false);
-          sonarAt = time - 4.5; // a miss recharges quicker
-        }
       }
     }
     // Marks: the Echo visor (materials and young, about 20 m) and, in gearFrame, the sonar dome (materials, about 25 m).
@@ -7948,7 +7915,6 @@ async function boot(): Promise<void> {
   }
   const flareBtn = document.getElementById('btn-flare') as HTMLButtonElement;
   const netBtn = document.getElementById('btn-net') as HTMLButtonElement;
-  const dartBtn = document.getElementById('btn-dart') as HTMLButtonElement;
   const FIND_NOTE = 'Kept in your scanner log.';
   function interiorFrame(dt: number, deltaMS: number): void {
     // The full-screen tank, care and the other panels own the pointer while they are open, as in the

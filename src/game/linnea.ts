@@ -229,7 +229,7 @@ export function homePlan(save: SaveData): LinneaPlan {
   const delivery = currentDelivery(save);
   // A whole ship no longer needs the works.
   if (delivery && !save.pieces.some((p) => p.kind === 'works'))
-    return { spot: 'home', hint: 'home-works', lines: ['You did it! The Choir sang all the way up to the shallows.', 'It showed you a ship, didn\'t it? I saw it in the light. A workshop for her parts would be a start.'] };
+    return { spot: 'home', hint: 'home-works', lines: ['You did it! The Choir sang all the way up to the shallows.', 'It showed you a ship, didn\'t it? I saw it in the light. The Petrel works would be a start.'] };
   if (delivery) {
     const stage = stageOf(delivery);
     const key = neededKey(save);

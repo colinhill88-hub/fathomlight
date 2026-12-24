@@ -300,8 +300,8 @@ export function giveReward(save: SaveData, r: Reward): string {
     return `${DECOR[r.decor].name}: place it at a Habitat console`;
   }
   if (r.kind === 'display') {
-    if (!save.blueprints.includes('display')) save.blueprints.push('display');
-    return 'Display aquarium plans: the Workshop can build a display refit for a Grand tank';
+    // Promised by older saves only: every Sanctuary tank is a display aquarium now, so she gives a decoration.
+    return giveReward(save, { kind: 'decor', decor: DISPLAY_INSTEAD });
   }
   giftEgg(save, r.species, r);
   return `A rare ${SPECIES[r.species].name.toLowerCase()} egg (${kindName(r.species, r.colour, r.pattern, r.radiant)}) is laid in the tank`;
@@ -355,8 +355,8 @@ export function kindName(species: SpeciesId, colour?: number, pattern?: number, 
 // ---- Phase 21: Linnea's creature requests ----
 /** How many requests she has open at once. They have no time limit (Colin). */
 export const REQUESTS_OPEN = 2;
-/** The request whose reward is the display aquarium plans (her third). */
-export const DISPLAY_REQUEST = 3;
+/** What an older save gets where she had promised the display aquarium plans. */
+const DISPLAY_INSTEAD: DecorId = DECOR_ORDER[0];
 
 /** Requests open once something has been bred (she has heard about the Hatchery). */
 export function requestsOpen(save: SaveData): boolean {
@@ -398,8 +398,7 @@ export function makeRequest(save: SaveData): CreatureRequest | null {
   }
   const number = n + 1;
   let reward: Reward;
-  if (number === DISPLAY_REQUEST && !save.blueprints.includes('display')) reward = { kind: 'display' };
-  else if (number % 2 === 0) {
+  if (number % 2 === 0) {
     const sp = known[Math.floor(r() * known.length)];
     const rare = r() < 0.5;
     reward = { kind: 'egg', species: sp, colour: rare ? RARE_COLOUR : Math.floor(r() * 3), pattern: rare ? Math.floor(r() * 2) : 2, radiant: number >= 6 && r() < 0.5 ? true : undefined };
@@ -432,7 +431,7 @@ export function requestText(q: CreatureRequest): string {
 }
 export function rewardText(r: Reward): string {
   if (r.kind === 'decor') return DECOR[r.decor].name.toLowerCase();
-  if (r.kind === 'display') return 'plans for a display aquarium';
+  if (r.kind === 'display') return DECOR[DISPLAY_INSTEAD].name.toLowerCase();
   return `a rare ${SPECIES[r.species].name.toLowerCase()} egg`;
 }
 

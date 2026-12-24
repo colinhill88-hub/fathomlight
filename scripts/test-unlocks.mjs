@@ -236,7 +236,7 @@ export async function runUnlockChecks(server) {
     s.scans = [...gear.RESEARCH.sdome.scans];
     s.jobs['1'] = { id: 'research:recomp', progress: 0.99 };
     assert.deepEqual(sub.moduleList(s).slice(5), ['ballast', 'tractor', 'habitat']);
-    assert.deepEqual(gear.buildableNow(s).sort(), ['dart', 'visor'], 'A decoded plan can still be built');
+    assert.deepEqual(gear.buildableNow(s).sort(), ['visor'], 'A decoded plan can still be built, except the dart: nothing shoots');
     // An older save's Lab hands over what it had running or queued, through a real save and load.
     s.blueprints = ['dart', 'ballast', 'visor'];
     s.finds = ['weldchip'];

@@ -455,7 +455,7 @@ export class Hud {
       ['dock', 'Moon pool dock'],
       ['lab', 'Lab'],
       ['workshop', 'Workshop'],
-      ['gtank', 'Grand tank'],
+      ['gtank', 'Sanctuary tank'],
       ['sorter', 'Sorting pod'],
       ['recomp', 'Recompression room'],
       ['crane', 'Salvage crane'],

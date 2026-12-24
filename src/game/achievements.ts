@@ -38,10 +38,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'wreck', name: 'Wreck diver', line: 'Find the Corvina.', test: (s) => s.scans.includes('corvina') || !!s.corvina?.hatch },
   { id: 'hull-keeper', name: 'Rust and rivets', line: 'Quiet the Hull Keeper.', test: (s) => s.gear.includes('rivet2') || s.finds.includes('keepercore') || s.blueprints.includes('rivet2') },
   { id: 'sea-whole', name: 'The sea remembers', line: 'Bring one stretch of sea all the way back.', test: (s) => STRETCHES.some((x) => shownStep(s, x.id) >= STEPS) },
-  { id: 'good-morning', name: 'Good morning', line: 'Bring back enough of the sea.', test: (s) => !!s.hill?.eye },
   { id: 'trench', name: 'The deep', line: 'Reach the trench.', test: (s) => s.tips.includes('trench') },
   { id: 'fragments', name: 'The language of light', line: 'Decode all four signal fragments.', test: (s) => s.signals.decoded.length >= 4 },
   { id: 'contact', name: 'First contact', line: 'Meet the Choir.', test: (s) => !!s.sanctum.contact },
+  { id: 'good-morning', name: 'Good morning', line: 'After the Choir, bring the sea back six steps.', test: (s) => !!s.hill?.eye },
   { id: 'petrel', name: 'The Petrel', line: 'Finish the ship.', test: (s) => (s.petrel?.done ?? 0) >= 5 },
   { id: 'song', name: 'Homeward', line: 'Send the Choir home in the Petrel.', test: ended },
   // After the song: the long game.

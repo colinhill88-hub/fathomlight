@@ -259,7 +259,7 @@ export class RatesPanel {
       ${table}
       <div class="rates-cols">
         <section><h3>Machines and tanks</h3>${mach.length ? `<ul class="rates-mach">${mach.join('')}</ul>` : '<p class="rates-note">No machines yet.</p>'}</section>
-        <section><h3>Lines</h3>${lineRows ? `<ul class="rates-lines">${lineRows}</ul>` : '<p class="rates-note">No conveyors or pipes yet. Select a piece in build mode, then Conveyor to… or Conveyor from….</p>'}</section>
+        <section><h3>Lines</h3>${lineRows ? `<ul class="rates-lines">${lineRows}</ul>` : '<p class="rates-note">No conveyors or pipes yet. Select a piece in build mode, then Send items or Receive items.</p>'}</section>
       </div>`;
     if (this.el.innerHTML !== html) {
       const scroll = this.el.scrollTop;

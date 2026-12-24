@@ -93,7 +93,7 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'drone',
     name: 'Build drone KD-1',
     category: 'Wreckage',
-    text: 'A Kestrel construction drone that went missing on the sled survey. Patched up with a little scrap, copper and kelp fibre, it welds base frames together while you dive. Later upgrades could make it faster, or add a second drone.',
+    text: 'A Kestrel construction drone that went missing on the sled survey. Patched up with a little scrap, copper and kelp fibre, it welds base frames together while you dive. A better welder would make it faster.',
   },
   {
     id: 'beacon',
@@ -252,7 +252,7 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'corvina',
     name: 'The Corvina',
     category: 'Wreckage',
-    text: 'A large survey ship lying on the shelf, its bow raised on a rock. Its bulkhead door is sealed from the inside. Whatever her crew were studying, they locked it away.',
+    text: 'A large survey ship lying on the shelf, her bow raised on a rock. Her bulkhead door is sealed from the inside. Whatever her crew were studying, they locked it away.',
   },
   // Milestone 8 part 2: the Corvina and the shelf's salvage.
   {

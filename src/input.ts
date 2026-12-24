@@ -46,9 +46,8 @@ export interface InputState {
   doorLocked: boolean;
   /** True for the one frame Board / Exit was pressed (the submersible, milestone 6). */
   board: boolean;
-  /** After milestone 12: one frame each for the flare launcher (Z, LT) and the stun dart (X, RT). */
+  /** After milestone 12: one frame for the flare launcher (Z, LT). */
   flare: boolean;
-  dart: boolean;
   /** True for the one frame KD-1 was sent home with the dive bag (H, d-pad down, the Send button). */
   haul: boolean;
   /** Phase 15: one frame each for releasing the jar's creature (J, d-pad left) and the Field kit (I, View). */
@@ -71,7 +70,7 @@ const STICK_RADIUS = 56;
 const DEADZONE = 0.15;
 
 export class Input {
-  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, doorLocked: false, board: false, flare: false, dart: false, haul: false, release: false, kit: false, boots: false, net: false, sing: false, lastDevice: 'keyboard' };
+  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, doorLocked: false, board: false, flare: false, haul: false, release: false, kit: false, boots: false, net: false, sing: false, lastDevice: 'keyboard' };
 
   private keys = new Set<string>();
   private boostQueued = false;
@@ -91,7 +90,6 @@ export class Input {
   }
   private boardQueued = false;
   private flareQueued = false;
-  private dartQueued = false;
   private haulQueued = false;
   private releaseQueued = false;
   private kitQueued = false;
@@ -149,7 +147,6 @@ export class Input {
       if (isKey('scan', k)) this.scanTapQueued = true;
       if (isKey('board', k)) this.boardQueued = true;
       if (isKey('flare', k)) this.flareQueued = true;
-      if (isKey('dart', k)) this.dartQueued = true;
       if (isKey('haul', k)) this.haulQueued = true;
       if (isKey('release', k)) this.releaseQueued = true;
       if (isKey('kit', k)) this.kitQueued = true;
@@ -259,7 +256,6 @@ export class Input {
     press('btn-lamp', () => (this.lampQueued = true));
     press('btn-sub', () => (this.boardQueued = true));
     press('btn-flare', () => (this.flareQueued = true));
-    press('btn-dart', () => (this.dartQueued = true));
     press('btn-haul', () => (this.haulQueued = true));
     press('btn-release', () => (this.releaseQueued = true));
     press('kit-btn', () => (this.kitQueued = true));
@@ -379,7 +375,6 @@ export class Input {
       if (pressed('boost')) this.boostQueued = true;
       if (pressed('board')) this.boardQueued = true;
       if (pressed('flare')) this.flareQueued = true;
-      if (pressed('dart')) this.dartQueued = true;
       if (pressed('haul')) this.haulQueued = true;
       if (pressed('release')) this.releaseQueued = true;
       if (pressed('kit')) this.kitQueued = true;
@@ -403,7 +398,7 @@ export class Input {
     if (this._suspended) {
       x = y = 0;
       scan = collect = false;
-      this.boostQueued = this.lampQueued = this.scanTapQueued = this.boardQueued = this.flareQueued = this.dartQueued = this.haulQueued = this.releaseQueued = this.bootsQueued = this.netQueued = false;
+      this.boostQueued = this.lampQueued = this.scanTapQueued = this.boardQueued = this.flareQueued = this.haulQueued = this.releaseQueued = this.bootsQueued = this.netQueued = false;
     }
     this.state.moveX = x;
     this.state.moveY = y;
@@ -417,7 +412,6 @@ export class Input {
     this.state.board = this.boardQueued;
     this.boardQueued = false;
     this.state.flare = this.flareQueued;
-    this.state.dart = this.dartQueued;
     this.state.haul = this.haulQueued;
     this.state.release = this.releaseQueued;
     this.state.boots = this.bootsQueued;
@@ -427,7 +421,7 @@ export class Input {
     // The Field kit and Resonator toggle even while panels suspend play (so I / P closes them again).
     this.state.kit = this.kitQueued;
     this.state.sing = this.singQueued;
-    this.flareQueued = this.dartQueued = this.haulQueued = this.releaseQueued = this.kitQueued = this.singQueued = false;
+    this.flareQueued = this.haulQueued = this.releaseQueued = this.kitQueued = this.singQueued = false;
     this.scanTapQueued = false;
     this.boostQueued = false;
     this.lampQueued = false;

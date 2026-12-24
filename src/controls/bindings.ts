@@ -24,7 +24,6 @@ export type Action =
   | 'collect'
   | 'board'
   | 'flare'
-  | 'dart'
   | 'haul'
   // Phase 15: release the creature in the jar; open the Field kit.
   | 'release'
@@ -84,14 +83,12 @@ const DEFAULTS: Record<Action, Binding> = {
   collect: { keys: ['c', 'r'], pad: [2] },
   board: { keys: ['v'], pad: [5] },
   flare: { keys: ['z'], pad: [6] },
-  dart: { keys: ['x'], pad: [7] },
   haul: { keys: ['h'], pad: [13] },
   release: { keys: ['j'], pad: [14] },
   kit: { keys: ['i'], pad: [8] },
   // N (free on the keyboard), the d-pad's up (free on the pad), the Boots button on touch.
   boots: { keys: ['n'], pad: [12] },
-  // Phase 19: the stun dart's own keys (X, RT). The dart only works swimming and the net only
-  // on foot, so the two never compete. Plus the Net button on touch once the net is made.
+  // On foot only. Plus the Net button on touch once the net is made.
   net: { keys: ['x'], pad: [7] },
   sing: { keys: ['p', 'u'], pad: [15] },
   build: { keys: ['b'], pad: [] },

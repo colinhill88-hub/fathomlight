@@ -674,7 +674,7 @@ export class BuildMode {
       return;
     }
     if (p.kind === 'dock' && save.sub && (save.sub.dock === p.id && (save.sub.stage === 'frame' || save.sub.docked))) {
-      this.deps.toast(save.sub.stage === 'frame' ? 'The submersible is being built in this dock. It has to stay until it is finished.' : 'The submersible is berthed here. Drive it out first.', 'warn');
+      this.deps.toast(save.sub.stage === 'frame' ? 'KS-1 is being built in this dock. It has to stay until she is finished.' : 'KS-1 is berthed here. Drive her out first.', 'warn');
       this.refresh();
       return;
     }
@@ -684,7 +684,7 @@ export class BuildMode {
       return;
     }
     if (isTankKind(p.kind) && save.creatures.some((c) => c.tank === p.id)) {
-      this.deps.toast('Creatures live in this tank. Move them to another tank or release them first (tap Tend at the tank).', 'warn');
+      this.deps.toast('Creatures live in this tank. Inside the base, rest them in the reserve or let them go home first.', 'warn');
       this.refresh();
       return;
     }
@@ -1754,7 +1754,7 @@ export class BuildMode {
       );
       out.push(
         `<span class="${tray >= TRAY_CAP ? 'why' : 'rate'}">Output tray ${tray}/${TRAY_CAP}${
-          belt ? ' · a conveyor carries it off' : ' · no conveyor out: swim up to take it, or tap Send items'
+          belt ? ' · a conveyor carries it off' : ' · no conveyor out: take it at the tray inside, or tap Send items'
         }${tray >= TRAY_CAP ? belt ? ' · full, new output can ship if there is room' : ' · full, making paused' : ''}</span>`,
       );
       const stuck = stuckInTray(save, layout, p.id);

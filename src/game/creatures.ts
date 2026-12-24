@@ -727,7 +727,7 @@ export function statusLine(save: SaveData, c: CreatureData): string {
   const sp = SPECIES[c.species];
   const w = worstNeed(save, c);
   const glowWord =
-    c.species === 'glowfin' ? 'Lantern' : c.species === 'puffcap' ? 'Spots are' : c.species === 'crab' ? 'Eyes are' : c.species === 'shrimp' ? 'Lights are' : 'Dapples are';
+    c.species === 'glowfin' ? 'Lantern' : c.species === 'puffcap' ? 'Spots are' : c.species === 'crab' ? 'Eyes are' : c.species === 'shrimp' ? 'Lights are' : c.species === 'snail' ? 'Seams are' : c.species === 'eel' ? 'Embers are' : c.species === 'horse' ? 'Crown is' : 'Dapples are';
   const what = { fed: 'Hungry', comfort: 'Unsettled', water: 'Water is dirty' }[w.which];
   if (isSleepy(save, c)) return `Sleepy: ${what.toLowerCase()}. ${glowWord === 'Lantern' ? 'Lantern is' : glowWord} dim.`;
   if (w.value < 0.45) return `${what}. ${glowWord === 'Lantern' ? 'Lantern is' : glowWord} dimming.`;

@@ -375,7 +375,6 @@ export class FieldKit {
       gear('visor', 'suit', 'See finds through rock', 'visor'),
       gear('cowl', 'suit', 'Vent heat scalds far less', 'cowl'),
       gear('flare', 'light', 'Light dark water ahead', 'flare'),
-      ...(g('dart') ? [gear('dart', 'gear', 'Stun a predator', 'dart')] : []),
       gear('rivet', 'rivet', 'Catch the machines in the wrecks, and brace', 'rivet'),
       gear('resonator', 'fragment', "Sings the Choir's song", 'resonator'),
     ];

@@ -280,17 +280,18 @@ export async function runCreatureCareChecks(server) {
     assert.equal(save.requests.done, 1);
     assert.equal(save.requests.active.length, 1);
     assert.equal(col.showToLinnea(save), null, 'A creature that matches nothing does nothing');
-    // The third request pays the display aquarium plans; requests never expire.
+    // Every gift is one she can really give (the display plans build nothing since the Sanctuary tank); requests never expire.
     col.topUpRequests(save);
-    const third = save.requests.active.find((x) => x.reward.kind === 'display');
-    assert.ok(third, 'Her third request gives the display aquarium plans');
+    const third = save.requests.active.at(-1);
+    assert.ok(save.requests.active.every((x) => x.reward.kind !== 'display'), 'No gift is plans for something that cannot be built');
     save.playSeconds += 1e6;
     col.topUpRequests(save);
     assert.ok(save.requests.active.includes(third), 'No time limits');
     assert.equal(col.matchesRequest({ species: 'ray', pattern: 1, radiant: true }, 'ray', { colour: 2, pattern: 1 }), false, 'A radiant request needs a radiant one');
     assert.equal(col.matchesRequest({ species: 'ray', pattern: 1, radiant: true }, 'ray', { colour: 2, pattern: 1, radiant: true }), true);
-    col.giveReward(save, { kind: 'display' });
-    assert.ok(save.blueprints.includes('display'));
+    const owned = JSON.stringify(save.decor ?? null);
+    assert.ok(/place it/.test(col.giveReward(save, { kind: 'display' })), 'An older promise becomes a decoration');
+    assert.ok(!save.blueprints.includes('display') && JSON.stringify(save.decor ?? null) !== owned);
   }
 
   // ---- Restocking the reef ----

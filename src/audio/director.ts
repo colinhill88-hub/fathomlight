@@ -1196,20 +1196,6 @@ export class SoundDirector {
     audio.hiss({ t: t + 0.05, dur: 0.9, gain: 0.06, freq: 2400, to: 1400, q: 0.8, send: 0.4 });
     audio.bubbles({ t, n: 6, spread: 0.3, gain: 0.03 });
   }
-  /** The stun dart: a crisp pneumatic release and a recorded electric zap where it strikes. */
-  dart(hit: boolean): void {
-    if (!audio.running) return;
-    const t = audio.now;
-    if (!this.sam('rivet', { t, gain: 0.14, rate: 1.35, send: 0.25 })) {
-      audio.thump({ t, freq: 260, gain: 0.1, dur: 0.08 });
-      audio.hiss({ t, dur: 0.15, gain: 0.08, freq: 3000, to: 1200, q: 1.5 });
-    }
-    if (hit) {
-      if (!this.sam('zap', { t: t + 0.2, gain: 0.16, rate: 1.05, bus: 'ui', send: 0.3 })) {
-        for (let i = 0; i < 6; i++) audio.hiss({ t: t + 0.18 + i * 0.03, dur: 0.02, gain: 0.07, freq: 4000 + Math.random() * 2000, q: 4 });
-      }
-    }
-  }
   /**
    * Phase 17b: one heavy step in clamped mag-boots. A deep, clanking stomp:
    * a low body thump, a recorded metal impact and footstep slowed right down,

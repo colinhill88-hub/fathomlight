@@ -345,14 +345,14 @@ export class DockMode {
             ? `<button type="button" class="act big" data-act="repair" ${haveFor(save, { plate: rc }) ? '' : 'disabled'}>Repair the hull <span class="costs">${costChips(save, { plate: rc })}</span></button>`
             : "<p class=\"ok\">Hull sound. The sub's air refills while berthed, and Kestrel's own tank refills whenever he is aboard.</p>"
         }
-        ${s.hull <= 0 ? '<p class="why">The hull is breached: it must be repaired before anyone can take it out.</p>' : ''}
+        ${s.hull <= 0 ? '<p class="why">The hull is breached: it must be repaired before anyone can take her out.</p>' : ''}
         ${this.riding()}
         <h3>Fitted modules</h3>
         ${fitted || '<p>No modules fitted yet.</p>'}
         ${fits ? `<h3>Modules to fit</h3>${fits}` : '<p class="ok">Every module available so far is fitted.</p>'}
         <h3>Deep shell</h3>
         ${ks1Done(save) >= KS1_STAGES.length ? `<div class="mod"><div><b>Deep shell</b> <small>Fitted: she is safe to ${CRUSH.plated} m.</small></div></div>` : this.stages()}
-        <p>${s.aboard ? 'You are aboard: tap Exit (V) to climb out, or drive off.' : 'Swim up to the sub and tap Board (V) to take it out.'}</p>`;
+        <p>${s.aboard ? 'You are aboard: tap Exit (V) to climb out, or drive off.' : 'Swim up to the sub and tap Board (V) to take her out.'}</p>`;
     }
     const html = `<div class="head"><b>${code} · Moon pool dock</b><span>${powered ? 'powered' : 'no power'}</span>
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>${body}`;

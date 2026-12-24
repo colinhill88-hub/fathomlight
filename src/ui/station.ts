@@ -219,7 +219,7 @@ export class StationMode {
           if (missing.length) for (const f of r.finds) if (save.finds.includes(f)) waiting.push(`<div class="mod"><div><b>${FINDS[f].name}</b><small>${FINDS[f].text}</small></div></div>`);
         }
         const known = [...RESEARCH_ORDER, ...RETIRED_RESEARCH]
-          .filter((id) => save.blueprints.includes(id))
+          .filter((id) => id !== 'dart' && save.blueprints.includes(id))
           .map((id) => `<div class="mod"><div><b>${RESEARCH[id].name}</b><small>${PIECE_BLUEPRINTS[id] ? 'Its build card is in build mode.' : (OTHER_BLUEPRINTS[id] ?? 'Build it in a Workshop.')}</small></div></div>`);
         body += '<p>Kestrel works out blueprints as he finds them. This bench keeps the records.</p>';
         if (needed.length) body += '<h3>Still to find</h3>' + needed.join('');

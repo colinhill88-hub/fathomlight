@@ -216,7 +216,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     const find = neededFind(save);
     if (!find) return null;
     const left = MEAL - fed(save);
-    return { title: `Swim ${{ ice: 'under the ice', river: 'to the river mouth', village: 'to the drowned village' }[find.at]}`, x: EYE.x, place: 'The sleeper’s eye', near: `The ship needs ${find.wants}. ${left ? `Feed it ${left} spare pieces, and ask it to swim.` : 'It has eaten: ask it to swim.'}` };
+    return { title: `Swim ${{ ice: 'under the ice', river: 'to the river mouth', village: 'to the drowned village' }[find.at]}`, x: EYE.x, place: 'The sleeper’s eye', near: `The ship needs ${find.wants}. ${left ? `Feed it ${left} spare ${left === 1 ? 'piece' : 'pieces'}, and ask it to swim.` : 'It has eaten: ask it to swim.'}` };
   }
   if (hint.startsWith('home-petrel-')) {
     const delivery = currentDelivery(save);

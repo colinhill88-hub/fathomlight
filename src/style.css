@@ -4015,9 +4015,8 @@ body.title-up #sub-marker {
   color: #e8ffb8;
 }
 
-/* After milestone 12: the flare launcher and stun dart buttons (shown once built). */
-#btn-flare,
-#btn-dart {
+/* After milestone 12: the flare launcher button (shown once built). */
+#btn-flare {
   position: absolute;
   width: 46px;
   height: 46px;
@@ -4029,20 +4028,14 @@ body.title-up #sub-marker {
   align-items: center;
   justify-content: center;
 }
-body.touch #btn-flare:not([hidden]),
-body.touch #btn-dart:not([hidden]) {
+body.touch #btn-flare:not([hidden]) {
   display: flex;
 }
 #btn-flare {
   right: calc(var(--safe-right) + 176px);
   bottom: calc(var(--safe-bottom) + 112px);
 }
-#btn-dart {
-  right: calc(var(--safe-right) + 186px);
-  bottom: calc(var(--safe-bottom) + 170px);
-}
-#btn-flare.pressed,
-#btn-dart.pressed {
+#btn-flare.pressed {
   background: var(--ui-accent);
   color: #1d1a12;
 }
@@ -4511,9 +4504,8 @@ body.touch #btn-release:not([hidden]) {
 }
 
 /* Phase 17b: the touch buttons added after the first set sit inside #controls (pointer-events: none),
-   so they must take touches themselves. Before this, Flare, Dart, Send and Release let taps fall through. */
+   so they must take touches themselves. Before this, Flare, Send and Release let taps fall through. */
 #btn-flare,
-#btn-dart,
 #btn-haul,
 #btn-release,
 #btn-boots {
@@ -5036,8 +5028,7 @@ body.touch #btn-net:not([hidden]) {
   color: #1d1a12;
 }
 /* On foot the swimming tools have nothing to do. */
-body.on-foot #btn-flare,
-body.on-foot #btn-dart {
+body.on-foot #btn-flare {
   display: none !important;
 }
 
@@ -7184,7 +7175,6 @@ body.sanctuary-open canvas {
 #btn-collect,
 #btn-sub,
 #btn-flare,
-#btn-dart,
 #btn-haul,
 #btn-release,
 #btn-boots,
@@ -7226,10 +7216,6 @@ body.sanctuary-open canvas {
 }
 #btn-flare {
   right: calc(var(--safe-right) + 178px);
-  bottom: calc(var(--safe-bottom) + 98px);
-}
-#btn-dart {
-  right: calc(var(--safe-right) + 234px);
   bottom: calc(var(--safe-bottom) + 98px);
 }
 #btn-haul {

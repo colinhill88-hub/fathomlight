@@ -305,13 +305,14 @@ export const RETIRED_RESEARCH: BlueprintId[] = ['light', 'sonar', 'satchel', 'da
 export const PIECE_BLUEPRINTS: Partial<Record<BlueprintId, string>> = { sorter: 'sorter', recomp: 'recomp', crane: 'crane', signal: 'signal', thermal: 'thermal', lantern: 'lantern', works: 'works' };
 /** Milestone 10: blueprints that are fitted elsewhere (the dock) or built later, not in the Workshop. */
 export const OTHER_BLUEPRINTS: Partial<Record<BlueprintId, string>> = {
-  plating: 'Fit it to KS-1 at a Moon pool dock (the Dock panel).',
+  plating: 'Build it onto KS-1 at a Moon pool dock (the Dock panel).',
   booster: 'Fit it to KS-1 at a Moon pool dock (the Dock panel).',
   ballast: 'Fit it to KS-1 at a Moon pool dock (the Dock panel).',
   tractor: 'Fit it to KS-1 at a Moon pool dock (the Dock panel).',
   sdome: 'Fit it to KS-1 at a Moon pool dock (the Dock panel).',
   habitat: 'Fit it to KS-1 at a Moon pool dock (the Dock panel).',
   drill: 'Fit it to KS-1 at a Moon pool dock (the Dock panel).',
+  resonator: "KS-1's deep shell is tuned to it once the Signal array has read all four spools.",
 };
 
 export interface GearDef {
@@ -475,7 +476,7 @@ export const GEAR: Record<GearId, GearDef> = {
     id: 'dart',
     name: 'Stun dart',
     code: 'SD-1',
-    job: 'A charge for the harpoon. Press Dart (X, the dart button, or RT on a gamepad) to fire at the nearest predator ahead: it is stunned and turns away for a while. Shares the sonar\'s 6 s cooldown.',
+    job: 'Retired: nothing shoots any more.',
     blueprint: 'dart',
     cost: { brass: 3, plate: 2, copper: 2 },
     seconds: 60,
@@ -515,11 +516,10 @@ export function gearBlocker(save: SaveData, id: GearId): string | null {
 }
 /** All the gear a save can still come to own, built in a Workshop or earned. */
 export const GEAR_ORDER: GearId[] = ['light', 'satchel', 'cutter', 'boots', 'tow', 'welder', 'relay', 'flare', 'visor', 'dash', 'sonar', 'rivet', 'rivet2', 'psuit', 'psuit2', 'cowl', 'resonator'];
-/** What a Workshop lists for this save: the stun dart was cut, but a save that decoded it can still build it. */
+/** What a Workshop lists for this save. (Nothing shoots since Dec 23, 2026: the stun dart is gone for old saves too.) */
 export function shopList(save: SaveData): GearId[] {
   // The resonator comes with KS-1's deep shell now (Dec 22, 2026: ringReady in sub.ts), so it is listed only once owned.
-  const list = GEAR_ORDER.filter((g) => g !== 'resonator' || hasGear(save, g));
-  return save.blueprints.includes('dart') || save.gear.includes('dart') ? [...list, 'dart'] : list;
+  return GEAR_ORDER.filter((g) => g !== 'resonator' || hasGear(save, g));
 }
 /** Gear that is a kit you can build again and again (it isn't kept in save.gear). */
 export const KIT_GEAR: GearId[] = ['relay'];
