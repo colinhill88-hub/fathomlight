@@ -1,6 +1,6 @@
 import { cleanTraits, type Traits } from './traits';
 import { cleanHelpers, type Helper } from './helpers';
-import { cleanBottles, type BottleData } from './bottle';
+import { cleanBottles, type BottleData } from './bottleCode';
 import { fitSea, type SeaData } from './sea';
 import { fitHill, type HillData } from './hill';
 /**
