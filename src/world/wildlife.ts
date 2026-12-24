@@ -7,6 +7,7 @@ import { wildLook, type Traits } from '../game/traits';
 import { restockedLook } from '../game/collection';
 import { wildAllowed } from '../game/creatures';
 import { friendsOut, stretchOf, type SeaFriend } from '../game/sea';
+import { HOME_SITES, homeBuilt } from '../game/homes';
 import { REGROW_SECONDS, SaveData, SpeciesId } from '../game/state';
 import type { PointLight } from './scenery';
 import type { FlowSample, WaterMotion } from '../scene/waterMotion';
@@ -128,7 +129,22 @@ export class Wildlife {
       return false;
     });
     for (const f of want) {
-      if (this.all.some((w) => w.friend?.id === f.id)) continue;
+      const there = this.all.find((w) => w.friend?.id === f.id);
+      if (there) {
+        // P38: a home was built since: it moves in. One too far off to be seen is there already.
+        const spot = homeBuilt(save, f.at) ? this.byHome(f, Number(there.id.slice(-1))) : null;
+        if (spot && spot.x !== there.homeX) {
+          there.homeX = spot.x;
+          there.homeY = spot.y;
+          there.range = 90;
+          if (Math.hypot(there.x - spot.x, there.y - spot.y) > 900) {
+            there.x = spot.x;
+            there.y = spot.y;
+          }
+          this.pickTarget(there);
+        }
+        continue;
+      }
       const used = this.all.filter((w) => w.friend?.at === f.at).map((w) => w.friend!.id);
       const spot = [0, 1, 2, 3].find((i) => !this.all.some((w) => w.id === `friend-${f.at}-${i}`)) ?? used.length % 4;
       let x: number = FRIEND_X[f.at][spot];
@@ -144,13 +160,21 @@ export class Wildlife {
         x = [31950, 32120, 32050, 32200][spot];
         y = 7960;
       }
+      const housed = homeBuilt(save, f.at);
+      if (housed) ({ x, y } = this.byHome(f, spot));
       const roomy = Math.min(200, (stretchOf(f.at).x1 - stretchOf(f.at).x0) / 8);
-      const w = this.add({ id: `friend-${f.at}-${spot}`, species: f.species, stage: 'grown', collectible: false, homeX: x, homeY: y, range: f.at === 'vents' || f.species === 'glowfin' ? 80 : roomy, size: FRIEND_SIZE[f.species], friend: f });
+      const w = this.add({ id: `friend-${f.at}-${spot}`, species: f.species, stage: 'grown', collectible: false, homeX: x, homeY: y, range: housed || f.at === 'vents' || f.species === 'glowfin' ? 80 : roomy, size: FRIEND_SIZE[f.species], friend: f });
       if (from && Math.abs(from.x - x) < roomy + 260) {
         w.x = from.x;
         w.y = from.y;
       }
     }
+  }
+
+  /** Round the home built for its stretch. */
+  private byHome(f: SeaFriend, spot: number): { x: number; y: number } {
+    const x = HOME_SITES[f.at].x + [-170, 160, -60, 70][spot];
+    return { x, y: groundY(x) - Math.max(FRIEND_LIFT[f.species], spot > 1 && FRIEND_LIFT[f.species] > 20 ? 170 : 0) };
   }
 
   constructor(private readonly living = false) {

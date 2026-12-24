@@ -7,8 +7,10 @@ import { isKey, keyName, keysFor, padFor, padName, type Action } from './control
 import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
-import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, shownStep, stepLine, stepOf, STEPS, STRETCHES, cap as capital, type StretchId } from './game/sea';
+import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, cap as capital, type StretchId } from './game/sea';
 import { Regrowth } from './world/regrowth';
+import { FriendHomes } from './world/friendHomes';
+import { giveParts, homeBuilt, homeRate, partsCarried, partsLeft, partsText, residents, tickHomes } from './game/homes';
 import { EYE, NOSE, PAINTED, Sleeper } from './world/sleeper';
 import { eyeOpen, ROCK_SCANS, rockScan, shedSeen, stir } from './game/hill';
 import { LodeArt, LODES, LODE_REGROW, LODE_SECONDS, lodeAt, lodeFirst, lodeWait, lodeY, type Lode } from './world/lodes';
@@ -662,6 +664,8 @@ async function boot(): Promise<void> {
   };
   const comebackList = Object.values(comebacks).flat();
   const regrowth = new Regrowth(preset.detail);
+  const homes = new FriendHomes(save);
+  let homeNews: { id: StretchId; wait: number } | null = null;
   boom.open = save.boomOpen;
   const scanner = new Scanner([
     { id: 'silverbar', points: () => schools.map((s) => ({ x: s.cx, y: s.cy })) },
@@ -798,6 +802,13 @@ async function boot(): Promise<void> {
   function tickBaseProduction(dt: number): ReturnType<typeof tickCare> {
     let events: ReturnType<typeof tickCare> = [];
     factory.tick(save, layout, dt, storageRoom, ship => { events = tickCare(save, layout, dt, ship); });
+    // P38: what friends at sea send from the homes he built them.
+    for (const { friend, item, at } of tickHomes(save, dt, storageRoom, (s) => SPECIES[s].makes)) {
+      if (away) away.sea = (away.sea ?? 0) + 1;
+      if (save.tips.includes('home-sent')) continue;
+      save.tips.push('home-sent');
+      hud.toast(`${friend.name} sent ${partsText([[item, 1]])} to the base from ${stretchOf(at).name}.`, 'big');
+    }
     // Rare eggs waiting from before (or bought before a tank was built) go into the tank (Dec 2, 2026).
     if (save.gifts?.length && settleGifts(save) > 0) {
       tankLife.sync(save, layout);
@@ -832,6 +843,7 @@ async function boot(): Promise<void> {
       scenery.view,
       sleeper.view,
       regrowth.view,
+      homes.view,
       baseView.view,
       ...(oceanSupports ? [oceanSupports] : []),
       ...(oceanFoundations ? [oceanFoundations] : []),
@@ -864,7 +876,7 @@ async function boot(): Promise<void> {
     emissiveCam.addChild(gearFx.emissive, lodeArt.emissive, scenery.emissive, baseView.emissive, tankLife.emissive, pickups.emissive, wildlife.emissive, supplyBuoy.emissive, petrelView.emissive, escort.emissive, lurkers.emissive, hunters.emissive, ...fangfishSchools.map((s) => s.view), trenchGlow.view, sub.emissive, drone.emissive, ...fish.map((f) => f.lure), diver.lens, diver.resonDot, stelly.emissive, surfaceFx.view);
     if (livingBases) emissiveCam.addChild(poolFx.view);
     if (wake) emissiveCam.addChildAt(wake.view, 0);
-    glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, linnea.glow, supplyBuoy.glow, driftBottle.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), trenchGlow.glow, sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
+    glowCam.addChild(scenery.glow, baseView.glow, tankLife.glow, pickups.glow, wildlife.glow, homes.glow, linnea.glow, supplyBuoy.glow, driftBottle.glow, petrelView.glow, escort.glow, lurkers.glow, hunters.glow, ...fangfishSchools.map((s) => s.glow!).filter(Boolean), trenchGlow.glow, sub.glow, drone.glow, ...fish.map((f) => f.halo), diver.lensGlow, diver.resonGlow);
     stelly.attachLayers(scenery.midCreatures, stellyFront);
   }
   populate();
@@ -4613,7 +4625,9 @@ async function boot(): Promise<void> {
     const domeAir = false;
     // Milestone 7 part 2: trapped air in the kelp caves' roofs, and planted air relays.
     const pocketAir = blackout === 0 && !aboard && ((!!activePocket && diver.surfaced) || AIR_POCKETS.some((a) => inShape(a.shape, hx, hy) && hy < a.waterY));
-    const relayAir = blackout === 0 && !aboard && save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140);
+    // P38: a home he built for friends holds air too.
+    const airHome = blackout === 0 && !aboard ? homes.near(save, diver.x, diver.y, 150) : null;
+    const relayAir = blackout === 0 && !aboard && (save.relays.some((r) => Math.hypot(diver.x - r.x, diver.y - (r.y - 50)) < 140) || (!!airHome && homeBuilt(save, airHome.id)));
     // Milestone 8 part 2: inside a finished, powered recompression room.
     const recompHere = null as Placed | null;
     if (recompHere && !save.tips.includes('recomp')) {
@@ -5422,6 +5436,41 @@ async function boot(): Promise<void> {
         };
       else infoAct = 'The ring holds her fast. It is listening for a song: the Signal array has to read all four patterns.';
     }
+    // P38: a home for the friends of this stretch, built from what the press makes. KS-1 can hand parts over from her bay.
+    const homeAt = blackout === 0 && inControl && !otherTarget && !holdAct && !infoAct
+      ? homes.near(save, aboard ? sub.x : diver.x, aboard ? sub.y : diver.y, aboard ? 260 : 170) : null;
+    if (homeAt) {
+      const { id } = homeAt;
+      if (homeBuilt(save, id)) {
+        const names = residents(save, id).slice(0, 2).map((f) => f.name);
+        if (names.length) infoAct = `Home of ${names.join(' and ')}`;
+      } else {
+        const carried = partsCarried(save, id);
+        if (carried.length)
+          holdAct = {
+            key: `home-${id}`,
+            label: `Build their home: ${carried.reduce((n, [, k]) => n + k, 0)} parts`,
+            seconds: 1.6,
+            done: () => {
+              const { done } = giveParts(save, id);
+              hud.refreshInventory();
+              if (!done) {
+                hud.toast(`It is taking shape. Still needs ${partsText(partsLeft(save, id))}.`);
+                return;
+              }
+              wildlife.settle(save);
+              drone.cheer();
+              // Nothing covers the last plates going on: the card waits for them.
+              homeNews = { id, wait: 1.6 };
+            },
+          };
+        else infoAct = `A home for friends needs ${partsText(partsLeft(save, id))}`;
+        if (!save.tips.includes('home-ring')) {
+          save.tips.push('home-ring');
+          hud.toast('Your friends have laid a ring of shells. A home could stand here. Bring what your press makes.', 'big');
+        }
+      }
+    }
     // Milestone 8 part 2: heavy salvage, lifted by the sub's grabber and lowered onto a salvage crane.
     if (aboard && grab && S && S.stage === 'built' && blackout === 0 && inControl && !otherTarget) {
       const claw = sub.clawPoint();
@@ -5468,7 +5517,9 @@ async function boot(): Promise<void> {
     }
     if (!holdAct || holdAct.key !== holdKey) holdProgress = 0;
     holdKey = holdAct?.key ?? '';
-    if (holdAct && collectHeld && speed < 70 && !(holdAct.door && s.doorLocked)) {
+    // KS-1 hands parts to a home with or without a grabber.
+    const handing = aboard && inControl && s.collect && !!holdAct?.key.startsWith('home-');
+    if (holdAct && (collectHeld || handing) && speed < 70 && !(holdAct.door && s.doorLocked)) {
       holdProgress += dt / holdAct.seconds;
       if (holdProgress >= 1) {
         holdProgress = 0;
@@ -5812,6 +5863,12 @@ async function boot(): Promise<void> {
     updateHill(dt, viewW);
     for (const sc of comebackList) if (sc.abundance > 0) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     regrowth.update(time, camX, camX + viewW, (id) => seaLook[id]);
+    homes.update(save, dt, time, camX, camX + viewW);
+    if (homeNews && homes.stands(save, homeNews.id) && (homeNews.wait -= dt) <= 0) {
+      const { id } = homeNews;
+      homeNews = null;
+      grant(major('creature', 'A home at sea', capital(stretchOf(id).name), `There is air here for you too. Its friends will send about ${homeRate(save, id)} pieces an hour to the base.`, 'life'));
+    }
     if (!interior.active) {
       for (const sc of fangfishSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion, camY, camY + viewH);
       trenchGlow.update(dt, time, diver.x, diver.y, camX, camX + viewW, camY, camY + viewH);
@@ -5901,7 +5958,7 @@ async function boot(): Promise<void> {
     diver.lensGlow.position.set(lp.x, lp.y);
     diver.lensGlow.alpha = diver.lamp * diver.view.alpha;
 
-    const lights: Light[] = [...(save.sub ? sub.lights : []), lampLight, ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fangfishSchools.map((s) => s.light!).filter(Boolean), ...trenchGlow.lights, ...fish.map((f) => f.light)];
+    const lights: Light[] = [...(save.sub ? sub.lights : []), lampLight, ...gearFx.lights, ...drone.lights, ...scenery.lights, ...baseView.lights, ...pickups.lights, ...wildlife.lights, ...homes.lights, linnea.light, escort.light, ...lurkers.lights, ...hunters.lights, ...fangfishSchools.map((s) => s.light!).filter(Boolean), ...trenchGlow.lights, ...fish.map((f) => f.light)];
     // G2: soft contact shadows where things meet the seabed (the diver's, the sub's, the drone's and the base's feet).
     const contacts: [number, number, number, number][] = [];
     if (fx.contact && preset.contactShadows > 0) {

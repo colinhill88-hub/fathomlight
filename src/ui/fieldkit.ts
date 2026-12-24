@@ -22,6 +22,7 @@ import { snapImg } from './creatureSnap';
 import { HELPER_ROOM, HELPERS, helpersOf } from '../game/helpers';
 import { ACHIEVEMENTS, afterSong } from '../game/achievements';
 import { TAIL_NOTE, tailStage } from '../game/tail';
+import { homeBuilt, homeOpen, homeRate, partsLeft, partsText } from '../game/homes';
 import { cap, friendsAt, SEA_STEPS, seaSteps, stepOf, STEPS, STRETCHES } from '../game/sea';
 import { beenTo } from './zonemap';
 
@@ -612,7 +613,7 @@ export class FieldKit {
       const names = (s.sea?.friends ?? []).filter((f) => f.at === st.id).map((f) => f.name);
       const from = st.who.length ? (kinds.length ? `Home of ${kinds.join(', ')}` : 'Nobody you know lives here yet') : 'Creatures swim on here once their own stretch is whole';
       const how = next === undefined ? 'Whole again. Materials grow back twice as fast.' : n ? `${from}. ${next - n} more and it changes again.` : `${from}.${st.who.length ? ' Send one home and it starts to change.' : ''}`;
-      return `<li><b>${esc(cap(st.name))}</b><small>${how}${names.length ? `<br>Living here: ${esc(names.join(', '))}` : ''}</small><span class="fk-sea" role="img" aria-label="${step} of ${STEPS} steps">${[1, 2, 3].map((k) => `<i class="${k <= step ? 'on' : ''}"></i>`).join('')}</span></li>`;
+      return `<li><b>${esc(cap(st.name))}</b><small>${how}${names.length ? `<br>Living here: ${esc(names.join(', '))}` : ''}${homeOpen(s, st.id) ? `<br>${homeBuilt(s, st.id) ? `Their home: about ${homeRate(s, st.id)} pieces an hour sent to the base` : `A home here still needs ${partsText(partsLeft(s, st.id))}`}` : ''}</small><span class="fk-sea" role="img" aria-label="${step} of ${STEPS} steps">${[1, 2, 3].map((k) => `<i class="${k <= step ? 'on' : ''}"></i>`).join('')}</span></li>`;
     });
     if (!rows.length) return '';
     return `<h3>The sea <span>${seaSteps(s)} of ${SEA_STEPS}</span></h3><p class="fk-mach-how">Grown creatures you release swim home, and the grey water comes back to life around them.${s.tips.includes('tail-told') ? ` ${TAIL_NOTE[tailStage(s)]}` : ''}</p><ul class="fk-mach fk-seas">${rows.join('')}</ul>`;

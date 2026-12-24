@@ -86,6 +86,8 @@ Neglect costs work, never the animal (P30a, Dec 22, 2026, Colin): there is no si
 
 The factory matters before the Petrel (P30b, Dec 22, 2026, Colin): KS-1 is its first big project, built in three stages from what the creatures and the press supply. Hand-gathering still works, only slower. No new machines for it. The Petrel then asks for more of the same skills.
 
+The chain is a circle (P38, Dec 24, 2026): creatures feed the press, the press builds homes at sea, and the friends in them feed the base. Letting a creature go must never feel like losing a worker. A home asks for plating and at most two other things, needs no upkeep, and always gives Kestrel something himself: air and a light. The same circle should carry over to any new water the giant visits.
+
 Only KS-1 opens the way to the Choir (P30b, Dec 22, 2026, Colin): the ring of the stone door seals against a hull, not a diver. Her deep shell carries the song, so the resonator comes with it. The door then stays open. Anything the story needs KS-1 for must leave a way to get her back, which is why a powered dock can call her home.
 
 A boss is three short lessons (P30c, Dec 22, 2026, Colin asked for a little challenge). Each round adds one rule, said in one line as it starts, with one hint if it drags. An opening never takes more than the round it is in. Every attack has an answer on keyboard, pad and touch, and its wind-up happens on screen and lights the boss. A blackout starts the fight again from the safe lamp.

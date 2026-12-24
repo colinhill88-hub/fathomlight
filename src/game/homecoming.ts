@@ -5,6 +5,8 @@ import { FARM_TRAY, heldIn, pressRecipe, PRESS_PLATE_CAP, TRAY_CAP, trayCount } 
 export interface DiveOutput {
   seconds: number;
   made: Partial<Record<MaterialId, number>>;
+  /** Pieces sent home by friends at sea (P38). */
+  sea?: number;
   /** The Petrel delivery fitted during the trip. */
   stage?: number;
 }
@@ -39,10 +41,12 @@ export function homecoming(save: SaveData, quiet = false): string {
   const goods = MATERIAL_ORDER.filter(k => trip.made[k]).sort((a, b) => trip.made[b]! - trip.made[a]!);
   const total = goods.reduce((sum, k) => sum + trip.made[k]!, 0);
   const stage = trip.stage === undefined ? undefined : PETREL_DELIVERIES[trip.stage];
-  if (!stage && total < 6) return '';
+  const sea = trip.sea ?? 0;
+  if (!stage && total + sea < 6) return '';
   save.lastHomeNote = save.playSeconds;
   const lines: string[] = [];
   if (stage) lines.push(stage.name + ' fitted');
+  if (sea) lines.push(`${sea} ${sea === 1 ? 'piece' : 'pieces'} sent home by friends`);
   const slots = 3 - lines.length;
   let remaining = total;
   for (const k of goods.slice(0, goods.length > slots ? slots - 1 : slots)) {

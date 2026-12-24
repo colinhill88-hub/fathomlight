@@ -1,4 +1,4 @@
-import type { SaveData, SpeciesId } from './state';
+import type { MaterialId, SaveData, SpeciesId } from './state';
 import type { Traits } from './traits';
 
 /**
@@ -68,6 +68,16 @@ export interface Known {
   choir?: true;
 }
 
+/** P38: a home being built for a stretch's friends, or built (rules in homes.ts). */
+export interface HomeData {
+  /** Parts handed over so far. */
+  given?: Partial<Record<MaterialId, number>>;
+  done?: true;
+  /** Part-way to the next piece sent, and whose turn it is. */
+  t?: number;
+  n?: number;
+}
+
 export interface SeaData {
   /** Friends gone home, per stretch. */
   n: Partial<Record<StretchId, number>>;
@@ -75,6 +85,7 @@ export interface SeaData {
   shown: Partial<Record<StretchId, number>>;
   friends: SeaFriend[];
   known?: Known[];
+  homes?: Partial<Record<StretchId, HomeData>>;
 }
 
 export const stretchOf = (id: StretchId): Stretch => STRETCHES.find((s) => s.id === id)!;
@@ -228,6 +239,7 @@ export function farewell(save: SaveData, c: Pick<Leaving, 'species' | 'stage' | 
   return [
     `${name} goes home to ${go.stretch.name} for good. ${homeLine(go)}`,
     knows ? 'It knows Kestrel, and will swim up to him there.' : 'It does not trust Kestrel yet. Win its trust first and it will know him there.',
+    ...(save.sea?.homes?.[go.stretch.id]?.done ? ['A home is waiting for it there, so it will go on sending the base what it makes.'] : []),
     `What it taught the base stays.${last ? ' It is the last of its kind here.' : ''}`,
   ];
 }
@@ -255,5 +267,18 @@ export function fitSea(raw: unknown): SeaData | undefined {
   if (list.length) out.known = list;
   // Saves from before P34a: those whose names were kept are known.
   else for (const f of friends) remember(out, f.species, f.traits);
+  for (const s of STRETCHES) {
+    const h = (d.homes as Record<string, HomeData | undefined> | undefined)?.[s.id];
+    if (!h || typeof h !== 'object') continue;
+    const home: HomeData = {};
+    if (h.done === true) home.done = true;
+    else {
+      home.given = {};
+      for (const [k, n] of Object.entries(h.given ?? {})) if (Number.isInteger(n) && n > 0 && n < 100) home.given[k as MaterialId] = n;
+    }
+    if (typeof h.t === 'number' && h.t > 0 && h.t <= 1) home.t = h.t;
+    if (Number.isInteger(h.n) && h.n! > 0) home.n = h.n;
+    (out.homes ??= {})[s.id] = home;
+  }
   return out;
 }

@@ -752,3 +752,9 @@ In `src/art/ending/`, shown by `src/ui/ending.ts`. The two new paintings are loc
 ## Retired with Europa (P35a, Dec 24, 2026)
 
 Everything this ledger lists under `src/art/europa/` and `src/art/creatures3d/europa_*`, the voyage paintings in `src/art/voyage/` and Europa's animal parts left the game with the second world. The files and the scripts that prepared them are in git up to commit `4694e1b`. The rows above stay as the record of where they came from.
+
+## Homes for friends (P38, Dec 24, 2026)
+
+Local Qwen Image 2.1 INT8 ConvRot by `C:/AI/Personal/New-Image.ps1`, text only. The master stays in C:/AI/Personal/Images/ with its full settings.
+
+- `src/art/landmarks/friend_home.jpg`: 2026-12-24_friends-home_a8f664f3, variation 3, job seed 1727245373, cropped on white; cut out into `src/art/cut/landmarks/friend_home.webp` (70 KB) by `scripts/prep-cutouts.mjs` and hung by `src/world/friendHomes.ts`, which draws a plain dome without it. Prompt: "A small cosy shelter for sea creatures standing on the sea floor, seen exactly from the side, painterly hand painted video game illustration in Victorian watercolour and gouache. A low rounded dome built from old brass ribs and riveted dull copper hull plates, like half of an antique diving bell, wide open at the front as an arched porch with a soft bed of woven golden kelp netting inside. Two small round windows glowing warm amber, one little brass lantern hanging from a hook over the porch. Rust orange corals, olive green weed and pale sponges already growing on its feet and roof. Weathered, sturdy, homely, no people, no animals, no text. Muted brass, copper, olive and cream colours, soft dark outline, light from above. The whole object is centred with wide empty margins on a plain pure white background, no ground, no shadow."

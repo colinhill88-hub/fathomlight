@@ -795,6 +795,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       diveOutput: d.diveOutput && Number.isFinite(d.diveOutput.seconds) ? {
         seconds: Math.max(0, d.diveOutput.seconds),
         made: cleanMaterials(d.diveOutput.made),
+        ...(Number.isSafeInteger(d.diveOutput.sea) && d.diveOutput.sea! > 0 ? { sea: d.diveOutput.sea } : {}),
         stage: Number.isSafeInteger(d.diveOutput.stage) ? d.diveOutput.stage : undefined,
       } : undefined,
       lastHomeNote: Number.isFinite(d.lastHomeNote) ? d.lastHomeNote : undefined,

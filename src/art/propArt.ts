@@ -52,7 +52,7 @@ export type BottomArtKey = 'lily' | 'sponge' | 'worm' | 'star' | 'pen';
 export type SkyArtKey = 'sun' | 'moon' | 'ufo' | 'gull_body' | 'gull_wing';
 export type LandmarkArtKey = 'sled' | 'beacon' | 'lode' | 'cache' | 'winch' | 'winch_wheel' | 'mooring_buoy' | 'relay_buoy' | 'welder_crate' | 'nursery_crate' | 'probe' | 'shelf_shallows' | 'shelf_kelp' | 'shelf_trench' | 'shelf_sanctum' | 'ribbon_kelp'
   | 'petrel_platform' | 'petrel_1' | 'petrel_2' | 'petrel_3' | 'petrel_4' | 'petrel_5'
-  | 'plant_coral' | 'plant_grass' | 'plant_bladder' | 'plant_lumen' | 'sea_fan'
+  | 'plant_coral' | 'plant_grass' | 'plant_bladder' | 'plant_lumen' | 'sea_fan' | 'friend_home'
   | 'whorl' | 'nacre_vault' | 'sanctum_plinth' | 'sanctum_lift' | 'sanctum_callstone' | 'sanctum_ledge' | 'trench_vent'
   | 'cleft_cargo_pod' | 'cleft_spool_case' | 'trench_relay_buoy' | 'probe_recorder' | 'fulmar_hatch_shut' | 'fulmar_hatch_open' | 'towcoil';
 
@@ -154,7 +154,7 @@ const LANDMARK_KEYS: readonly LandmarkArtKey[] = [
   'sled', 'beacon', 'lode', 'cache', 'winch', 'winch_wheel', 'mooring_buoy', 'relay_buoy', 'welder_crate', 'nursery_crate', 'probe',
   'shelf_shallows', 'shelf_kelp', 'shelf_trench', 'shelf_sanctum', 'ribbon_kelp',
   'petrel_platform', 'petrel_1', 'petrel_2', 'petrel_3', 'petrel_4', 'petrel_5',
-  'plant_coral', 'plant_grass', 'plant_bladder', 'plant_lumen', 'sea_fan',
+  'plant_coral', 'plant_grass', 'plant_bladder', 'plant_lumen', 'sea_fan', 'friend_home',
   'whorl', 'nacre_vault', 'sanctum_plinth', 'sanctum_lift', 'sanctum_callstone', 'sanctum_ledge', 'trench_vent',
   'cleft_cargo_pod', 'cleft_spool_case', 'trench_relay_buoy', 'probe_recorder', 'fulmar_hatch_shut', 'fulmar_hatch_open', 'towcoil',
 ];
