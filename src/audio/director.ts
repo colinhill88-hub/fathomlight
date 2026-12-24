@@ -1338,6 +1338,13 @@ export class SoundDirector {
     if (wake) audio.duckForSting(5);
   }
 
+  /** P42: the bell in the old rowing boat, when the tide turns. */
+  tideBell(strokes: number, pan = 0, gain = 1): void {
+    if (!audio.running) return;
+    for (let i = 0; i < strokes; i++) audio.bell({ t: audio.now + 0.05 + i * 1.15 + Math.random() * 0.12, freq: 587.33, gain: 0.11 * gain * (1 - i * 0.18), decay: 3.2, bus: 'sfx' });
+    audio.hiss({ dur: 4, attack: 1.4, gain: 0.03 * gain, freq: 520, q: 0.4, brown: true, pan });
+  }
+
   /** P40: one white whale calling: a few quick whistles that slide and turn, up in its forehead. */
   whaleCall(pan = 0, gain = 1): void {
     if (!audio.running) return;

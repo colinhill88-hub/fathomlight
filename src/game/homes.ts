@@ -26,6 +26,9 @@ export const HOME_SITES: Record<StretchId, HomeSite> = {
   // P40: under the ice a home is also somewhere to breathe, half-way between two holes.
   thin: { x: -7420, parts: { plate: 8, glass: 3 } },
   old: { x: -11480, parts: { plate: 10, weave: 4 } },
+  // P42: at the river mouth, on the bed of the channel and of the deep pool, where there is always water.
+  flats: { x: -6600, parts: { plate: 8, fibre: 6 } },
+  roots: { x: -12420, parts: { plate: 10, copper: 6 } },
 };
 
 /** How many friends work from one home. */

@@ -85,7 +85,7 @@ void main() {
 
 export class Shafts3D {
   readonly view: Mesh<Geometry, Shader>;
-  private readonly u: { uTime: number; uCam: Float32Array; uView: Float32Array; uStrength: number };
+  private readonly u: { uTime: number; uCam: Float32Array; uView: Float32Array; uOrigin: Float32Array; uStrength: number };
 
   constructor(mask: Texture, surface: SurfaceMotion) {
     const geometry = new Geometry({
@@ -113,14 +113,15 @@ export class Shafts3D {
   }
 
   /** The same camera as Water.update; strength 0 hides it (inside, or in caves). */
-  update(time: number, camX: number, camY: number, viewW: number, viewH: number, strength: number): void {
+  update(time: number, camX: number, camY: number, viewW: number, viewH: number, strength: number, sea = 0): void {
     const u = this.u;
     u.uTime = time;
     u.uCam[0] = camX;
-    u.uCam[1] = camY;
+    u.uCam[1] = camY - sea;
+    u.uOrigin[1] = -sea;
     u.uView[0] = viewW;
     u.uView[1] = viewH;
     u.uStrength = strength;
-    this.view.visible = strength > 0.01 && camY + viewH > 0 && camY < 1500;
+    this.view.visible = strength > 0.01 && camY + viewH > sea && camY < 1500;
   }
 }

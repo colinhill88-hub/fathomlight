@@ -43,6 +43,9 @@ export const MAG = {
   settle: 260,
 } as const;
 
+/** P42: on wet mud with his head out of the water he walks faster, and falls and hops as anybody does in air. */
+export const ASHORE = { walk: 150, hop: 330, gravity: 1150, sink: 560 } as const;
+
 export interface MagBody {
   x: number;
   y: number;
@@ -91,12 +94,13 @@ export function magClamp(b: MagBody, solid: Solid): void {
  * One step of walking in clamped mag-boots. `moveX` is the stick or keys
  * (-1..1); `hop` is true on the frame Jump was pressed.
  */
-export function magStep(b: MagBody, moveX: number, hop: boolean, dt: number, solid: Solid): MagResult {
+export function magStep(b: MagBody, moveX: number, hop: boolean, dt: number, solid: Solid, air = false): MagResult {
   const out: MagResult = { landed: 0, hopped: false, blocked: false };
   if (dt <= 0) return out;
   dt = Math.min(dt, 0.05);
+  const go = air ? ASHORE : MAG;
   // Walking: ease towards the wanted speed (no currents add to it).
-  const want = Math.abs(moveX) < 0.15 ? 0 : Math.sign(moveX) * Math.min(1, Math.abs(moveX) * 1.2) * MAG.walk;
+  const want = Math.abs(moveX) < 0.15 ? 0 : Math.sign(moveX) * Math.min(1, Math.abs(moveX) * 1.2) * go.walk;
   const k = 1 - Math.exp(-MAG.accel * (b.onFloor ? 1 : 0.45) * dt);
   b.vx += (want - b.vx) * k;
   // Sideways, stopped by walls (small steps and slopes are walked up below).
@@ -110,7 +114,7 @@ export function magStep(b: MagBody, moveX: number, hop: boolean, dt: number, sol
   // The hop.
   if (hop && b.onFloor && !solid(b.x, b.y - MAG.head - 6)) {
     b.onFloor = false;
-    b.vy = -MAG.hop;
+    b.vy = -go.hop;
     out.hopped = true;
   }
   if (b.onFloor) {
@@ -128,7 +132,7 @@ export function magStep(b: MagBody, moveX: number, hop: boolean, dt: number, sol
     }
   } else {
     // Off the floor: a slow, heavy sink (after a hop's rise).
-    b.vy = Math.min(MAG.sink, b.vy + MAG.gravity * dt);
+    b.vy = Math.min(go.sink, b.vy + go.gravity * dt);
     const ny = b.y + b.vy * dt;
     if (b.vy < 0) {
       if (solid(b.x, ny - MAG.head)) b.vy = 0;
@@ -138,7 +142,7 @@ export function magStep(b: MagBody, moveX: number, hop: boolean, dt: number, sol
       if (f !== null) {
         b.y = f - MAG.foot;
         // How hard: a hop's landing is light, a long sink off a ledge lands with the full thud.
-        out.landed = Math.max(0.05, Math.min(1, b.vy / MAG.sink));
+        out.landed = Math.max(0.05, Math.min(1, b.vy / go.sink));
         b.vy = 0;
         b.onFloor = true;
       } else b.y = ny;

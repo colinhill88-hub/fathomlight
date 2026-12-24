@@ -1,18 +1,24 @@
-// Cut the paintings of the water under the ice (P40) from their white backgrounds and write what the game loads.
-// Usage: node scripts/prep-ice.mjs <folder>   (Node 22 and Chrome)
-// The folder holds voyage, roof, floor, far, beluga, seal, plants, mouth, wall and toy as .png. See docs/art/SOURCES.md.
+// Cut the paintings of a place the giant swims to (P40, P42) from their white backgrounds and write what the game loads.
+// Usage: node scripts/prep-away.mjs <ice|river> <folder>   (Node 22 and Chrome)
+// The folder holds that place's paintings as .png, named as in NAMES below. See docs/art/SOURCES.md.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const dir = process.argv[2];
-const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/world/ice');
+const NAMES = {
+  ice: ['voyage', 'roof', 'floor', 'far', 'beluga', 'seal', 'plants', 'mouth', 'wall', 'toy'],
+  river: ['voyage', 'floor', 'far', 'shore', 'manatee', 'heron', 'mangrove', 'plants', 'boat', 'thicket', 'toy'],
+};
+const [place, dir] = process.argv.slice(2);
+const names = NAMES[place];
+if (!names || !dir) throw new Error('Usage: node scripts/prep-away.mjs <ice|river> <folder>');
+const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/world', place);
 mkdirSync(out, { recursive: true });
 
 /** Runs in the page. */
-async function prep(src) {
+async function prep(src, place) {
   const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
   const load = async (s) => { const i = new Image(); i.src = s; await i.decode(); return i; };
   const files = {};
@@ -92,28 +98,51 @@ async function prep(src) {
   const water = [[0, [8, 24, 33]], [0.3, [16, 44, 56]], [0.62, [34, 74, 88]], [0.85, [66, 112, 124]], [1, [104, 146, 154]]];
   const ice = [[0, [22, 42, 52]], [0.35, [62, 96, 108]], [0.7, [150, 182, 188]], [1, [226, 236, 238]]];
 
+  /** The top of a painted sea floor, clear towards its foot. */
+  const topOf = (floor) => {
+    const band = canvas(floor.width, Math.round(floor.width * 0.17)), g = band.getContext('2d');
+    g.drawImage(floor, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    const fade = g.createLinearGradient(0, band.height * 0.62, 0, band.height);
+    fade.addColorStop(0, '#000'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = fade; g.fillRect(0, 0, band.width, band.height);
+    return band;
+  };
+  /** Separate things standing in one row. `at` says where each ends, as a share of the width (even shares without it). */
+  const row = async (name, parts, width, q, at = parts.map((_, i) => (i + 1) / parts.length)) => {
+    const sheet = cut(await load(src[name]), true);
+    parts.forEach((n, i) => write(n, crop(sheet, Math.round(sheet.width * (at[i - 1] ?? 0)), Math.round(sheet.width * at[i])), width, q));
+  };
+
   write('voyage', await whole('voyage'), 1280, 0.84);
+  if (place === 'river') {
+    write('far', soften(await whole('far'), 0.12, 0.07), 1024, 0.84);
+    write('floor', topOf(crop(cut(await load(src.floor)))), 1400);
+    write('shore', crop(cut(await load(src.shore), true)), 1400);
+    write('manatee', crop(cut(await load(src.manatee))), 560, 0.9);
+    await row('heron', ['heron', 'heronfly'], 300, 0.9);
+    write('mangrove', crop(cut(await load(src.mangrove), true)), 640, 0.88);
+    await row('plants', ['seagrass', 'oyster', 'seedling', 'reeds'], 200, 0.88, [0.26, 0.51, 0.71, 1]);
+    write('boat', crop(cut(await load(src.boat), true)), 560, 0.88);
+    // Without the water painted round its foot.
+    const roots = await whole('thicket'), dry = canvas(roots.width, Math.round(roots.height * 0.86));
+    dry.getContext('2d').drawImage(roots, 0, 0);
+    write('thicket', crop(cut(dry, true)), 512);
+    write('toy', crop(cut(await load(src.toy), true)), 96, 0.92);
+    return files;
+  }
   write('far', soften(cold(await whole('far'), water, 0.06), 0.12, 0.07), 1024, 0.84);
   write('roof', cold(crop(cut(await load(src.roof))), ice, 0.3), 1400);
-  const floor = crop(cut(await load(src.floor)));
-  const band = canvas(floor.width, Math.round(floor.width * 0.17)), g = band.getContext('2d');
-  g.drawImage(floor, 0, 0);
-  g.globalCompositeOperation = 'destination-in';
-  const fade = g.createLinearGradient(0, band.height * 0.62, 0, band.height);
-  fade.addColorStop(0, '#000'); fade.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = fade; g.fillRect(0, 0, band.width, band.height);
-  write('floor', band, 1400);
+  write('floor', topOf(crop(cut(await load(src.floor)))), 1400);
   write('beluga', crop(cut(await load(src.beluga))), 640, 0.9);
   write('seal', crop(cut(await load(src.seal))), 480, 0.9);
-  const plants = cut(await load(src.plants), true), q = plants.width / 4;
-  ['coral', 'sponge', 'kelp', 'white'].forEach((n, i) => write(n, crop(plants, Math.round(q * i), Math.round(q * (i + 1))), 200, 0.88));
+  await row('plants', ['coral', 'sponge', 'kelp', 'white'], 200, 0.88);
   write('mouth', crop(cut(await load(src.mouth))), 420);
   write('wall', cold(crop(cut(await load(src.wall))), ice, 0.25), 512);
   write('toy', crop(cut(await load(src.toy), true)), 96, 0.92);
   return files;
 }
 
-const names = ['voyage', 'roof', 'floor', 'far', 'beluga', 'seal', 'plants', 'mouth', 'wall', 'toy'];
 const input = Object.fromEntries(names.map((n) => [n, `data:image/png;base64,${readFileSync(join(dir, `${n}.png`)).toString('base64')}`]));
 const profile = mkdtempSync(join(tmpdir(), 'fl-ice-'));
 const chrome = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -127,7 +156,7 @@ try {
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   const answer = new Promise((r) => (ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id === 1) r(d); }));
-  ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(${prep})(${JSON.stringify(input)})`, awaitPromise: true, returnByValue: true } }));
+  ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(${prep})(${JSON.stringify(input)}, ${JSON.stringify(place)})`, awaitPromise: true, returnByValue: true } }));
   const d = await answer;
   if (d.error || d.result.exceptionDetails) throw new Error(JSON.stringify(d.error ?? d.result.exceptionDetails.exception?.description));
   const files = d.result.result.value;

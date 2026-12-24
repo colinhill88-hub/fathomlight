@@ -10,7 +10,8 @@ import { GEAR, hasGear, signalArrayNote } from './gear';
 import { LINNEA_SPOTS, linneaPlan } from './linnea';
 import { careCue } from './nextstep';
 import { currentDelivery, keyHint, needsCulture, neededKey, partHow, shortOf, stageOf, type PetrelDelivery } from './petrel';
-import { friendsAt, ICE_STRETCHES, shownStep, stepOf } from './sea';
+import { AWAY, friendsAt, shownStep, stepOf } from './sea';
+import type { Place } from '../world/west';
 import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
 import { MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
 import { ks1Stage, ks1Status, missingText } from './sub';
@@ -37,8 +38,8 @@ interface Goal {
   near: string;
 }
 
-/** Friends still wanted under the ice. */
-const iceLeft = (save: SaveData): number => ICE_STRETCHES.reduce((n, s) => n + Math.max(0, s.at[2] - friendsAt(save, s.id)), 0);
+/** Friends still wanted where the giant has swum to. */
+const awayLeft = (save: SaveData, at: Place): number => AWAY[at].reduce((n, s) => n + Math.max(0, s.at[2] - friendsAt(save, s.id)), 0);
 const CAVES_MOUTH = SITE_MOUTH.x;
 const RACE = 19150;
 const TRAWLER = WRECKS[0].hatchX;
@@ -72,7 +73,17 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'ice-see':
       return { title: 'See who has moved in', x: stepOf(save, 'thin') > shownStep(save, 'thin') ? -7600 : -10400, place: 'Under the ice', near: 'The water is changing here.' };
     case 'ice-more':
-      return { title: 'Bring the ice back to life', near: `Release more grown creatures: ${iceLeft(save)} more and both waters are whole.` };
+      return { title: 'Bring the ice back to life', near: `Release more grown creatures: ${awayLeft(save, 'ice')} more and both waters are whole.` };
+    // P42: at the river mouth.
+    case 'river-arrive':
+      return { title: 'See where it has brought you', x: LINNEA_SPOTS.river.x, place: 'Through the passage by its tail', near: 'Linnea is here. Watch what the water does.' };
+    case 'river-friend':
+      return { title: 'Bring the river mouth back to life', near: 'Release a grown creature while the base is here. It will settle on the flats.' };
+    case 'river-see':
+      return { title: 'See who has moved in', x: stepOf(save, 'flats') > shownStep(save, 'flats') ? -8000 : -10200, place: 'The river mouth', near: 'The water is changing here.' };
+    case 'river-more':
+      return { title: 'Bring the river mouth back to life', near: `Release more grown creatures: ${awayLeft(save, 'river')} more and both waters are whole.` };
+    case 'river-whole':
     case 'ice-whole':
       return null;
     case 'forest-boom':

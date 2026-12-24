@@ -374,6 +374,8 @@ export class SkyLife {
   readonly view = new Container();
   private readonly clipMask = new Graphics();
   private readonly sunRays: Sprite;
+  /** P42: a wooded shore stands along the horizon. */
+  trees = false;
   private readonly sunDisc: Sprite;
   private readonly moonDisc: Sprite;
   private readonly paintedSun: boolean;
@@ -472,28 +474,32 @@ export class SkyLife {
     const sunScreenX = (0.5 + sunXNorm / aspect) * cssW;
     const sunScreenY = horizonScreenY - sunYNorm * skySpanPx;
     const sunSize = Math.max(88, Math.min(185, cssH * 0.22)) * (1 + duskAmt * 0.18);
-    this.sunDisc.visible = this.sunRays.visible = sunVis > 0.01;
+    // P42: with trees along the horizon, the sun and the moon set behind them.
+    const over = (y: number) => (this.trees ? smoothstep(0, 1, (horizonScreenY - 48 * zoom - y) / (34 * zoom)) : 1);
+    const sunLit = sunVis * over(sunScreenY);
+    this.sunDisc.visible = this.sunRays.visible = sunLit > 0.01;
     if (this.sunDisc.visible) {
       this.sunDisc.position.set(sunScreenX, sunScreenY);
       const discScale = this.paintedSun ? 0.42 : 1;
       this.sunDisc.width = this.sunDisc.height = sunSize * discScale;
-      this.sunDisc.alpha = sunVis;
+      this.sunDisc.alpha = sunLit;
       this.sunDisc.tint = lerpRgb([255, 250, 232], [255, 198, 130], duskAmt * 0.85);
 
       this.sunRays.position.set(sunScreenX, sunScreenY);
       this.sunRays.width = this.sunRays.height = sunSize * 1.55;
       this.sunRays.rotation = time * 0.035;
-      this.sunRays.alpha = sunVis * (0.55 + duskAmt * 0.35);
+      this.sunRays.alpha = sunLit * (0.55 + duskAmt * 0.35);
       this.sunRays.tint = lerpRgb([255, 245, 210], [255, 178, 108], duskAmt * 0.9);
     }
 
     // 2. Painterly Moon sprite with lunar maria craters.
     const moonElev = -sunElev;
-    const moonVis = smoothstep(-0.08, 0.14, moonElev);
+    const moonUp = smoothstep(-0.08, 0.14, moonElev);
     const moonXNorm = Math.cos(sunAngle) * 0.48;
     const moonYNorm = Math.max(-0.2, Math.min(0.88, moonElev * 0.80 + 0.12));
     const moonScreenX = (0.5 + moonXNorm / aspect) * cssW;
     const moonScreenY = horizonScreenY - moonYNorm * skySpanPx;
+    const moonVis = moonUp * over(moonScreenY);
     const moonSize = Math.max(72, Math.min(148, cssH * 0.175));
     this.moonDisc.visible = moonVis > 0.01;
     if (this.moonDisc.visible) {

@@ -1,30 +1,16 @@
-import { Container, Graphics, Mesh, MeshGeometry, Sprite, Texture } from 'pixi.js';
+import { Container, Graphics, Mesh, Sprite } from 'pixi.js';
 import { iceTexture, loadIceArt } from '../art/iceArt';
 import { SEALS, WHALES } from '../game/trip';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { destroyTree } from '../scene/destroyTree';
-import { groundY, HOLE_HALF, holeAt, ICE, ICE_HOLES, iceRoof, NEW_ICE, PACK, PASSAGE, SEA_X0, smooth, WORLD_X0 } from './terrain';
+import { bend, bentMesh, groundBand, join, meshOf, strip, type Bent } from './bentAnimal';
+import { groundY, HOLE_HALF, holeAt, ICE, ICE_HOLES, iceRoof, NEW_ICE, PACK, PASSAGE, SEA_X0, WORLD_X0 } from './terrain';
 
 /**
  * P40: the water under the ice, where the giant swims on its first trip (rules in src/game/trip.ts, shapes in
  * terrain.ts). One painted slab makes the roof, bent to the line Kestrel really bumps into; one painted band of
  * stones follows the real floor. Built when the base first arrives and shown only while it is there.
  */
-
-type Points = { positions: number[]; uvs: number[]; indices: number[] };
-const strip = (): Points => ({ positions: [], uvs: [], indices: [] });
-/** Join the last two columns of `rows` points with triangles. */
-function join(p: Points, rows: number): void {
-  const n = p.positions.length / 2;
-  if (n < rows * 2) return;
-  for (let r = 0; r < rows - 1; r++) {
-    const a = n - rows * 2 + r;
-    const b = n - rows + r;
-    p.indices.push(a, a + 1, b, b, a + 1, b + 1);
-  }
-}
-const meshOf = (p: Points, texture: Texture): Mesh =>
-  new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array(p.positions), uvs: new Float32Array(p.uvs), indices: new Uint32Array(p.indices) }), texture });
 
 /** How long one pass of the painted slab is in the world, and how much of each end is its rounded end. */
 const PASS = 1300;
@@ -79,26 +65,9 @@ function newIce(at: number): Mesh {
 
 /** The stones along the floor, laid square to the slope so the walls at each end are stony too. */
 function floorBand(): Mesh {
-  const p = strip();
   const line: [number, number][] = [];
   for (let x = ICE.x0 - 60; x <= WORLD_X0 - 2; x += 8) line.push([x, groundY(x)]);
-  let along = 0;
-  let last = -1e9;
-  for (let i = 1; i < line.length - 1; i++) {
-    const [x, y] = line[i];
-    along += Math.hypot(x - line[i - 1][0], y - line[i - 1][1]);
-    if (along - last < 22) continue;
-    last = along;
-    const a = line[Math.max(0, i - 5)];
-    const b = line[Math.min(line.length - 1, i + 5)];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const nx = (b[1] - a[1]) / l;
-    const ny = -(b[0] - a[0]) / l;
-    p.positions.push(x + nx * 34, y + ny * 34, x - nx * 158, y - ny * 158);
-    p.uvs.push(along / 1130, 0, along / 1130, 1);
-    join(p, 2);
-  }
-  return meshOf(p, iceTexture('floor'));
+  return groundBand(line, iceTexture('floor'), 34, 158, 1130);
 }
 
 /** Dark rock under the stones, down past anything the camera shows. */
@@ -108,41 +77,25 @@ function floorRock(): Graphics {
   return g.lineTo(WORLD_X0 + 20, 60).lineTo(WORLD_X0 + 20, 3600).closePath().fill(0x12161d);
 }
 
-interface Animal {
+/** The stones round either end of the passage. */
+export function passageMouth(p: { x: number; foot: number }, way: 1 | -1): Sprite {
+  const m = new Sprite(iceTexture('mouth'));
+  m.anchor.set(0.5, 1);
+  m.scale.set((390 / m.texture.width) * way, 390 / m.texture.width);
+  m.position.set(p.x, p.foot);
+  return m;
+}
+
+interface Animal extends Bent {
   kind: 'seal' | 'whale';
-  body: Container;
   pale: Mesh | null;
-  mesh: Mesh;
-  rest: Float32Array;
-  len: number;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
   tx: number;
   ty: number;
   wait: number;
-  swing: number;
-  face: number;
   /** Seconds until it needs a breath, and whether it is on its way to one. */
   breath: number;
   up: boolean;
   shy: number;
-}
-
-const COLS = 16;
-/** An animal's painting on a strip that bends as it swims. */
-function animalMesh(kind: Animal['kind'], len: number): { mesh: Mesh; rest: Float32Array } {
-  const t = iceTexture(kind === 'seal' ? 'seal' : 'beluga');
-  const h = (len * t.height) / t.width;
-  const p = strip();
-  for (let i = 0; i <= COLS; i++) {
-    const u = i / COLS;
-    p.positions.push((u - 0.55) * len, -h / 2, (u - 0.55) * len, h / 2);
-    p.uvs.push(u, 0, u, 1);
-    join(p, 2);
-  }
-  return { mesh: meshOf(p, t), rest: new Float32Array(p.positions) };
 }
 
 /** Where each water's animals keep to. */
@@ -201,15 +154,8 @@ export class IceWater {
       this.shafts.push(s);
     });
     this.view.addChild(floorRock(), floorBand());
-    const mouth = (p: { x: number; foot: number }, into: Container, way: 1 | -1) => {
-      const m = new Sprite(iceTexture('mouth'));
-      m.anchor.set(0.5, 1);
-      m.scale.set((390 / m.texture.width) * way, 390 / m.texture.width);
-      m.position.set(p.x, p.foot);
-      into.addChild(m);
-    };
-    mouth(PASSAGE.ice, this.view, 1);
-    mouth(PASSAGE.home, this.passageHome, -1);
+    this.view.addChild(passageMouth(PASSAGE.ice, 1));
+    this.passageHome.addChild(passageMouth(PASSAGE.home, -1));
     // Pack ice between the base and the home reef, and loose floes on the water over the base.
     // It stands on the clifftop: the painting ends where the rock begins.
     const t = iceTexture('wall');
@@ -237,7 +183,7 @@ export class IceWater {
 
   private add(kind: Animal['kind'], k: number): void {
     const len = (kind === 'seal' ? 150 : 330) * (0.9 + this.rng() * 0.2) * (k === 3 ? 0.62 : 1);
-    const { mesh, rest } = animalMesh(kind, len);
+    const { mesh, rest } = bentMesh(iceTexture(kind === 'seal' ? 'seal' : 'beluga'), len);
     const body = new Container();
     body.addChild(mesh);
     this.animals.addChild(body);
@@ -342,24 +288,7 @@ export class IceWater {
     a.body.visible = seen;
     if (a.pale) a.pale.visible = seen;
     if (!seen) return;
-    const speed = Math.hypot(a.vx, a.vy);
-    if (Math.abs(a.vx) > 14) a.face += (Math.sign(a.vx) - a.face) * (1 - Math.exp(-4 * dt));
-    a.swing += dt * (1.4 + (speed / top) * (a.kind === 'seal' ? 6.5 : 3.6));
-    const p = a.mesh.geometry.getBuffer('aPosition');
-    const at = p.data as Float32Array;
-    const amp = a.len * (0.018 + 0.035 * Math.min(1, speed / top));
-    for (let i = 0; i <= COLS; i++) {
-      const tail = 1 - i / COLS;
-      const y = Math.sin(a.swing - tail * 2.6) * amp * tail ** 1.6 * 2;
-      at[i * 4 + 1] = a.rest[i * 4 + 1] + y;
-      at[i * 4 + 3] = a.rest[i * 4 + 3] + y;
-    }
-    p.update();
-    // Turning, it is seen for a moment from the front, never quite flat.
-    const f = Math.abs(a.face) < 0.18 ? 0.18 * (a.face < 0 ? -1 : 1) : a.face;
-    a.body.scale.x = f;
-    a.body.rotation = Math.max(-0.9, Math.min(0.9, Math.atan2(a.vy, Math.max(40, Math.abs(a.vx))))) * smooth(speed / 40) * Math.sign(f);
-    a.body.position.set(a.x, a.y);
+    bend(a, dt, top, a.kind === 'seal' ? 6.5 : 3.6);
     if (a.pale) {
       a.pale.position.copyFrom(a.body.position);
       a.pale.scale.copyFrom(a.body.scale);

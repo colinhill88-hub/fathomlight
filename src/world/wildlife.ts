@@ -1,12 +1,12 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
-import { groundY, isSolid, WORLD_H, WORLD_W } from './terrain';
+import { groundY, isSolid, waterTop, WORLD_H, WORLD_W } from './terrain';
 import { Critter } from '../actors/critters';
 import { tickWildlife3d } from '../actors/wildlife3dPool';
 import { wildLook, type Traits } from '../game/traits';
 import { restockedLook } from '../game/collection';
 import { wildAllowed } from '../game/creatures';
-import { friendsOut, stretchOf, type SeaFriend } from '../game/sea';
+import { friendsOut, isHere, stretchOf, type SeaFriend } from '../game/sea';
 import { HOME_SITES, homeBuilt } from '../game/homes';
 import { REGROW_SECONDS, SaveData, SpeciesId } from '../game/state';
 import type { PointLight } from './scenery';
@@ -75,6 +75,8 @@ const FRIEND_X = {
   vents: [29860, 30120, 29660, 30280],
   thin: [-7120, -7760, -8350, -6900],
   old: [-11050, -11900, -12250, -10450],
+  flats: [-6640, -6420, -6240, -6540],
+  roots: [-12250, -12500, -12050, -12700],
 } as const;
 const FRIEND_LIFT: Record<SpeciesId, number> = { glowfin: 110, puffcap: 240, ray: 90, crab: 8, shrimp: 60, snail: 7, eel: 60, horse: 200 };
 const FRIEND_SIZE: Record<SpeciesId, number> = { glowfin: 1.7, puffcap: 1.6, ray: 1.9, crab: 1.5, shrimp: 1.6, snail: 1.5, eel: 1.6, horse: 1.5 };
@@ -120,7 +122,7 @@ export class Wildlife {
 
   /** P33: the friends that have gone home, each in the stretch it brought back. Call on load and after a release. One let go close by sets off from `from`. */
   settle(save: SaveData, from?: { x: number; y: number }): void {
-    const want = friendsOut(save);
+    const want = friendsOut(save).filter((f) => isHere(f.at));
     this.all = this.all.filter((w) => {
       if (!w.friend || want.some((f) => f.id === w.friend!.id && f.at === w.friend!.at)) return true;
       w.critter.release3d();
@@ -296,7 +298,7 @@ export class Wildlife {
   private pickTarget(w: Wild): void {
     for (let i = 0; i < 10; i++) {
       w.tx = w.homeX + R(-w.range, w.range);
-      const gy = groundY(Math.max(0, Math.min(WORLD_W, w.tx)));
+      const gy = groundY(Math.min(WORLD_W, w.tx));
       if (w.species === 'ray') {
         // Rays keep low over the grass.
         w.ty = gy - (w.stage === 'grown' ? R(70, 130) : R(36, 80));
@@ -435,7 +437,7 @@ export class Wildlife {
           w.x = Math.max(w.homeX - w.range - 200, Math.min(w.homeX + w.range + 200, nx));
           w.y = groundY(w.x) - (w.species === 'snail' ? 6 : 8);
           w.vy = 0;
-        } else if (!isSolid(nx, ny + 6) && ny > 60) {
+        } else if (!isSolid(nx, ny + 6) && ny > waterTop(nx) + 60) {
           w.x = nx;
           w.y = ny;
         } else {

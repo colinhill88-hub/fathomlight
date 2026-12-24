@@ -197,6 +197,7 @@ export class Sea3D {
     uResolution: Float32Array;
     uCam: Float32Array;
     uView: Float32Array;
+    uOrigin: Float32Array;
   };
 
   constructor(mask: Texture, surface: SurfaceMotion, fidelity = false) {
@@ -225,11 +226,12 @@ export class Sea3D {
   }
 
   /** The same camera as Water.update. */
-  update(time: number, camX: number, camY: number, viewW: number, viewH: number, pxW: number, pxH: number): void {
+  update(time: number, camX: number, camY: number, viewW: number, viewH: number, pxW: number, pxH: number, sea = 0): void {
     const u = this.u;
     u.uTime = time;
     u.uCam[0] = camX;
-    u.uCam[1] = camY;
+    u.uCam[1] = camY - sea;
+    u.uOrigin[1] = -sea;
     u.uView[0] = viewW;
     u.uView[1] = viewH;
     u.uResolution[0] = pxW;

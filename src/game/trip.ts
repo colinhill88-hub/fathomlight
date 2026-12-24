@@ -1,6 +1,8 @@
 import type { MaterialId, SaveData } from './state';
+import type { Place } from '../world/west';
 import { eyeOpen } from './hill';
-import { ICE_STRETCHES, shownStep, stepOf, STEPS, type IceId } from './sea';
+import { TIDE_CYCLE } from './tide';
+import { AWAY, shownStep, stepOf, STEPS, type IceId } from './sea';
 
 /**
  * P40, the giant's first trip (Colin, Dec 24, 2026): under the ice. Once its eye is open Kestrel can feed
@@ -12,15 +14,28 @@ import { ICE_STRETCHES, shownStep, stepOf, STEPS, type IceId } from './sea';
  * (the two ice stretches in sea.ts), seals return with them, and the seals keep more holes open. So each
  * friend lets him go further.
  *
+ * P42, the river mouth (Colin chose it the same day): there the sea itself rises and falls (tide.ts). At high
+ * water he swims over the mud, at low water he walks on it, and only then can he dig out what lies in it. There
+ * is air everywhere, so it is the gentler trip. Living flats hold more. When both waters are whole the manatees
+ * come to the base, to graze on the giant's brow.
+ *
  * Only rules live here (no drawing); scripts/test-trip.mjs checks them. Progress is save.trip.
  */
 export interface TripData {
   /** Away from home. Missing: at home. */
-  at?: 'ice';
+  at?: Place;
   /** Pieces it has eaten towards the next trip. */
   fed?: number;
-  /** It has made the trip before. */
+  /** It has been under the ice before. */
   been?: true;
+  /** It has been to the river mouth before. */
+  river?: true;
+  /** Play time when it came to the river mouth, at high water. */
+  since?: number;
+  /** Which places in the mud he has emptied, and on which tide. */
+  dug?: [number, number];
+  /** The manatees have been to graze on its brow. */
+  grazed?: true;
   /** The whales have sung, and it has answered. */
   sung?: true;
 }
@@ -36,7 +51,7 @@ export const FOOD: readonly MaterialId[] = ['scrap', 'copper', 'quartz', 'fibre'
 /** Air goes this much faster in the cold. */
 export const COLD_BREATH = 2.4;
 
-export const isAway = (save: SaveData): boolean => save.trip?.at === 'ice';
+export const isAway = (save: SaveData): boolean => !!save.trip?.at;
 export const fed = (save: SaveData): number => Math.min(MEAL, save.trip?.fed ?? 0);
 export const readyToSwim = (save: SaveData): boolean => eyeOpen(save) && !isAway(save) && fed(save) >= MEAL;
 
@@ -65,17 +80,18 @@ export function feed(save: SaveData): number {
 }
 
 /** It swims out. The meal is used up. */
-export function setOff(save: SaveData): boolean {
+export function setOff(save: SaveData, to: Place): boolean {
   if (!readyToSwim(save)) return false;
   const { fed: _eaten, ...rest } = save.trip!;
-  save.trip = { ...rest, at: 'ice', been: true };
+  save.trip = to === 'ice' ? { ...rest, at: 'ice', been: true } : { ...rest, at: 'river', river: true, since: Math.floor(save.playSeconds) };
   return true;
 }
+export const beenThere = (save: SaveData, to: Place): boolean => (to === 'ice' ? !!save.trip?.been : !!save.trip?.river);
 
 /** It swims home: always, and for nothing. */
 export function headHome(save: SaveData): boolean {
   if (!isAway(save)) return false;
-  const { at: _at, ...rest } = save.trip!;
+  const { at: _at, since: _since, dug: _dug, ...rest } = save.trip!;
   save.trip = rest;
   return true;
 }
@@ -92,19 +108,51 @@ export const HOLE_RULES: readonly { at: IceId | null; step: number }[] = [
 export const holesOpen = (save: SaveData): boolean[] => HOLE_RULES.map((h) => !h.at || shownStep(save, h.at) >= h.step);
 
 /** Both waters whole: the whales can sing. */
-export const iceWhole = (save: SaveData): boolean => ICE_STRETCHES.every((s) => shownStep(save, s.id) >= STEPS);
-export const songDue = (save: SaveData): boolean => isAway(save) && iceWhole(save) && !save.trip?.sung;
+export const placeWhole = (save: SaveData, at: Place): boolean => AWAY[at].every((s) => shownStep(save, s.id) >= STEPS);
+export const iceWhole = (save: SaveData): boolean => placeWhole(save, 'ice');
+export const songDue = (save: SaveData): boolean => save.trip?.at === 'ice' && iceWhole(save) && !save.trip?.sung;
 /** Seals and whales about, for each step seen. */
 export const SEALS = [0, 1, 2, 3] as const;
 export const WHALES = [0, 1, 2, 4] as const;
 
-/** Where Linnea's hints and the goal line stand under the ice. */
-export type IceHint = 'ice-arrive' | 'ice-friend' | 'ice-see' | 'ice-more' | 'ice-whole';
-export function iceHint(save: SaveData): IceHint {
-  if (iceWhole(save)) return 'ice-whole';
-  if (ICE_STRETCHES.some((s) => stepOf(save, s.id) > shownStep(save, s.id))) return 'ice-see';
-  if (ICE_STRETCHES.some((s) => shownStep(save, s.id) > 0)) return 'ice-more';
-  return save.tips.includes('linnea:ice') ? 'ice-friend' : 'ice-arrive';
+/** P42: seconds of tide so far. It was high water when the base arrived. */
+export const tideTime = (save: SaveData): number => save.playSeconds - (save.trip?.since ?? 0);
+export const HERONS = [0, 1, 2, 3] as const;
+export const MANATEES = [0, 1, 2, 4] as const;
+/** How many places in the mud hold something, for each step of the flats Kestrel has seen. */
+export const MUD_FINDS = [3, 5, 7, 9] as const;
+export const mudFinds = (save: SaveData): number => MUD_FINDS[shownStep(save, 'flats')];
+/** Where on the flats, between the pools. The first ones are there from the start. */
+export const MUD_SPOTS: readonly number[] = [-7430, -8060, -8720, -7960, -9130, -7510, -8160, -8640, -9230];
+/** Pieces in each. */
+export const MUD_PIECES = 2;
+const tideNo = (save: SaveData): number => Math.floor(tideTime(save) / TIDE_CYCLE);
+/** The places that still hold something. Each tide fills them again. */
+export function mudLeft(save: SaveData): number[] {
+  const [tide, dug] = save.trip?.dug ?? [-1, 0];
+  const gone = tide === tideNo(save) ? dug : 0;
+  return MUD_SPOTS.map((_, i) => i).filter((i) => i < mudFinds(save) && !(gone & (1 << i)));
+}
+/** What lies there this tide: always raw material, so it can feed the giant again. */
+export const mudHolds = (save: SaveData, i: number): MaterialId => FOOD[(i * 5 + tideNo(save)) % FOOD.length];
+/** Dig one out. Returns what it was. */
+export function digMud(save: SaveData, i: number): MaterialId | null {
+  if (save.trip?.at !== 'river' || !mudLeft(save).includes(i)) return null;
+  const tide = tideNo(save);
+  save.trip.dug = [tide, (save.trip.dug?.[0] === tide ? save.trip.dug[1] : 0) | (1 << i)];
+  return mudHolds(save, i);
+}
+/** Both of its waters whole, and nobody has scratched the giant's head yet. */
+export const grazeDue = (save: SaveData): boolean => save.trip?.at === 'river' && placeWhole(save, 'river') && !save.trip?.grazed;
+
+/** Where Linnea's hints and the goal line stand while the base is away. */
+export type TripHint = `${Place}-${'arrive' | 'friend' | 'see' | 'more' | 'whole'}`;
+export function tripHint(save: SaveData): TripHint {
+  const at = save.trip?.at ?? 'ice';
+  if (placeWhole(save, at)) return `${at}-whole`;
+  if (AWAY[at].some((s) => stepOf(save, s.id) > shownStep(save, s.id))) return `${at}-see`;
+  if (AWAY[at].some((s) => shownStep(save, s.id) > 0)) return `${at}-more`;
+  return save.tips.includes(`linnea:${at}`) ? `${at}-friend` : `${at}-arrive`;
 }
 
 /** Read back from a save: anything odd is dropped, and a base can only be away if the giant could have woken. */
@@ -112,9 +160,13 @@ export function fitTrip(raw: unknown, awake: boolean): TripData | undefined {
   if (!raw || typeof raw !== 'object' || !awake) return undefined;
   const d = raw as Partial<TripData>;
   const out: TripData = {};
-  if (d.at === 'ice') out.at = 'ice';
+  if (d.at === 'ice' || d.at === 'river') out.at = d.at;
   if (typeof d.fed === 'number' && Number.isFinite(d.fed) && d.fed >= 1) out.fed = Math.min(MEAL, Math.floor(d.fed));
-  if (d.been === true || out.at) out.been = true;
+  if (d.been === true || out.at === 'ice') out.been = true;
+  if (d.river === true || out.at === 'river') out.river = true;
+  if (out.at === 'river' && typeof d.since === 'number' && Number.isFinite(d.since) && d.since > 0) out.since = d.since;
+  if (out.at === 'river' && Array.isArray(d.dug) && d.dug.length === 2 && d.dug.every((n) => Number.isInteger(n) && n >= 0)) out.dug = [d.dug[0], d.dug[1]];
   if (d.sung === true) out.sung = true;
+  if (d.grazed === true) out.grazed = true;
   return Object.keys(out).length ? out : undefined;
 }

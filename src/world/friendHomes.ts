@@ -2,9 +2,9 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { HOME_SITES, homeBuilt, homeOpen, homeShare } from '../game/homes';
 import type { SaveData } from '../game/state';
-import { WATERS, type StretchId } from '../game/sea';
+import { isHere, placeOf, WATERS, type StretchId } from '../game/sea';
 import type { PointLight } from './scenery';
-import { groundY } from './terrain';
+import { groundIn } from './terrain';
 
 /**
  * P38: the homes Kestrel builds for his friends (rules in src/game/homes.ts). First a ring of shells the
@@ -44,14 +44,15 @@ export class FriendHomes {
   constructor(save: SaveData) {
     WATERS.forEach(({ id }, i) => {
       const { x } = HOME_SITES[id];
-      const y = Math.max(groundY(x - 80), groundY(x), groundY(x + 80));
+      const bed = (at: number) => groundIn(placeOf(id), at);
+      const y = Math.max(bed(x - 80), bed(x), bed(x + 80));
       const face = i % 2 ? -1 : 1;
       const view = new Container();
       const shells = new Graphics();
       for (let k = 0; k < 15; k++) {
         const a = (k / 15) * Math.PI * 2;
         const sx = Math.cos(a) * 104;
-        const sy = groundY(x + sx) - y + Math.sin(a) * 9 + 1;
+        const sy = bed(x + sx) - y + Math.sin(a) * 9 + 1;
         const r = 5 + ((k * 7) % 4);
         shells.moveTo(sx - r, sy).arc(sx, sy, r, Math.PI, 0).closePath().fill(k % 3 ? 0xe9dcc0 : 0xd9a58c).stroke({ color: 0x5d4a3c, width: 1.2 });
         for (const q of [-0.45, 0, 0.45]) shells.moveTo(sx, sy).lineTo(sx + q * r * 1.5, sy - r * 0.8).stroke({ color: 0x8d7561, width: 0.8 });
@@ -107,13 +108,13 @@ export class FriendHomes {
 
   /** The home beside (x, y), if a home stands or could stand there. */
   near(save: SaveData, x: number, y: number, reach: number): { id: StretchId; x: number; y: number } | null {
-    const h = this.all.find((o) => Math.hypot(o.x - x, o.y - 70 - y) < reach);
+    const h = this.all.find((o) => isHere(o.id) && Math.hypot(o.x - x, o.y - 70 - y) < reach);
     return h && homeOpen(save, h.id) ? { id: h.id, x: h.x, y: h.y } : null;
   }
 
   update(save: SaveData, dt: number, time: number, viewX0: number, viewX1: number): void {
     for (const h of this.all) {
-      const seen = homeOpen(save, h.id) && h.x > viewX0 - 200 && h.x < viewX1 + 200;
+      const seen = homeOpen(save, h.id) && isHere(h.id) && h.x > viewX0 - 200 && h.x < viewX1 + 200;
       const built = homeBuilt(save, h.id);
       const want = homeShare(save, h.id);
       h.share = seen ? Math.min(want, h.share + dt / 2.5) : want;

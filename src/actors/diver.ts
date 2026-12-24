@@ -1751,6 +1751,9 @@ export class Diver {
     }
   }
 
+  /** P42: the height of the open sea's surface where he is. It only moves with the tide at the river mouth. */
+  seaTop = 0;
+
   /** Is the clamped diver standing on the bottom (not mid-hop or sinking off a ledge)? */
   get onFloor(): boolean {
     return this.clamped && this.mag.onFloor;
@@ -1760,7 +1763,7 @@ export class Diver {
    * Phase 17b: one frame walking in clamped boots (instead of `update`).
    * Returns what happened (a landing, a hop) and whether a boot came down.
    */
-  walkFrame(dt: number, moveX: number, hop: boolean, toggleLamp: boolean, raceLoad = 0): MagResult & { step: boolean; stepX: number; stepY: number } {
+  walkFrame(dt: number, moveX: number, hop: boolean, toggleLamp: boolean, raceLoad = 0, ashore = false): MagResult & { step: boolean; stepX: number; stepY: number } {
     const w = this.walkRig!;
     const K = Diver.WALK_K;
     this.time += dt;
@@ -1773,7 +1776,7 @@ export class Diver {
     m.x = this.x;
     m.y = this.y;
     // A heavy dive bag makes the walk a little slower still.
-    const r = magStep(m, moveX * (1 - 0.15 * Math.min(1.6, this.load)), hop, dt, isSolid);
+    const r = magStep(m, moveX * (1 - 0.15 * Math.min(1.6, this.load)), hop, dt, isSolid, ashore);
     this.x = m.x;
     this.y = m.y;
     this.vx = m.vx;
@@ -1786,7 +1789,7 @@ export class Diver {
     this.walkBreath -= dt;
     if (this.walkBreath <= 0) {
       this.walkBreath = 3.6 - 0.8 * Math.min(1, Math.abs(this.vx) / MAG.walk);
-      this.bubblesDue += 4;
+      if (!ashore) this.bubblesDue += 4;
     }
     w.x = this.x / K;
     w.y = (this.y + MAG.foot) / K;
@@ -1983,7 +1986,7 @@ export class Diver {
     return true;
   }
 
-  update(dt: number, moveX: number, moveY: number, boost: boolean, toggleLamp: boolean, freeSwimming = false, waterline = 0, bracing = false): void {
+  update(dt: number, moveX: number, moveY: number, boost: boolean, toggleLamp: boolean, freeSwimming = false, waterline = this.seaTop, bracing = false): void {
     this.time += dt;
     this.kickedOff = null;
     this.wallKickCooldown = Math.max(0, this.wallKickCooldown - dt);
@@ -2067,7 +2070,7 @@ export class Diver {
         this.splashEntering = true;
         this.diveCooldown = 0.7;
       }
-    } else if (waterline === 0 && this.y <= 46 && this.vy < -210 && this.boostTime > 0 && this.diveCooldown <= 0) {
+    } else if (waterline === this.seaTop && this.y <= waterline + 46 && this.vy < -210 && this.boostTime > 0 && this.diveCooldown <= 0) {
       // High-speed boosted ascent at the open sea: dolphin breach arc above the waves!
       const tier = this.kit.thruster >= 2 ? 1.16 : 1;
       this.breaching = true;
@@ -2119,7 +2122,7 @@ export class Diver {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     if (this.surfaced) this.treadWater(dt, waterline);
-    if (waterline > 0 && this.y < waterline + 18 * Diver.SWIM_K) {
+    if (waterline !== this.seaTop && this.y < waterline + 18 * Diver.SWIM_K) {
       this.y = waterline + 18 * Diver.SWIM_K;
       this.vy = Math.max(0, this.vy);
     }
@@ -2908,7 +2911,7 @@ export class Diver {
       }
     }
     // The surface: the helmet can break it, and a boosted dolphin breach arcs cleanly high above the waves.
-    const minSurfaceY = this.breaching ? -280 : 18;
+    const minSurfaceY = this.seaTop + (this.breaching ? -280 : 18);
     if (this.y < minSurfaceY) {
       this.y = minSurfaceY;
       if (this.vy < 0) this.vy = 0;

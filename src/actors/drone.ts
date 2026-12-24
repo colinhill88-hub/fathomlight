@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
-import { groundY, isSolid, SLED_X } from '../world/terrain';
+import { groundY, isSolid, SLED_X, waterTop } from '../world/terrain';
 import { REPAIR_REACH } from '../game/reach';
 import { BaseLayout, CELL, GRID_BASE, GRID_ROWS, GRID_X1, PIECES, pieceRect, Placed } from '../game/base';
 import type { PointLight } from '../world/scenery';
@@ -760,8 +760,10 @@ export class Drone {
         this.y -= 90 * dt;
         if (this.vy > 0) this.vy = 0;
       }
-      if (this.y < 78) {
-        this.y = 78;
+      const top = Math.min(waterTop(this.x) + 78, groundY(this.x) - 16);
+      if (this.y < top) {
+        // P42: the tide lowers it on to the mud, no faster than it would sink.
+        this.y = Math.min(top, this.y + Math.max(120 * dt, 78 - this.y));
         if (this.vy < 0) this.vy = 0;
       }
       // Antenna: a spring that a change of speed sets wobbling.

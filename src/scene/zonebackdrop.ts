@@ -4,6 +4,7 @@ import { shallowNightTint, waterColor } from '../fx/shared';
 import { baseWaveHeight, type SurfaceMotion } from '../fx/surfaceMotion';
 import type { WorldArt } from '../art/worldArt';
 import { BASIN_EAST, BASIN_WEST, FOREST, WRECK_SHELF, groundY, smooth } from '../world/terrain';
+import { west, type Place } from '../world/west';
 import { destroyTree } from './destroyTree';
 
 /**
@@ -65,6 +66,8 @@ interface Landscape {
   depth: number;
   opacity: number;
   shallowsGap?: boolean;
+  /** P42: only while the giant is in this place. */
+  place?: Place;
   /** A stand-in, shown only until this painting exists. */
   until?: keyof WorldArt['plates'];
 }
@@ -208,7 +211,7 @@ export class ZoneBackdrop {
 
   constructor(private readonly forestMidground?: Texture, private readonly shelfMidground?: Texture, private readonly art?: WorldArt, private readonly paintedShallows = false) {}
 
-  /** P40: a painting for water that has none here (under the ice). It is drawn like the rest. */
+  /** P40: a painting for water that has none here (where the giant swims to). It is drawn like the rest. */
   addLandscape(texture: Texture, placement: Omit<Landscape, 'asset'>, flip = false): void {
     if (!this.landscapeView) return;
     const sprite = new Sprite({ texture, label: 'world-ice' });
@@ -320,14 +323,14 @@ export class ZoneBackdrop {
   }
 
   /** Camera centre in world units, zoom = CSS px per world unit. Returns painted landscape coverage (0..1). */
-  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, time = 0, surfaceMotion?: SurfaceMotion, skyTime?: number): number {
+  update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, time = 0, surfaceMotion?: SurfaceMotion, skyTime?: number, sea = 0): number {
     const ox = camCX * PARALLAX;
     const oy = REF_DEPTH + (camCY - REF_DEPTH) * PARALLAX;
-    const fog = waterColor(camCY + 80);
+    const fog = waterColor(camCY - sea + 80);
     const nt = skyTime !== undefined ? shallowNightTint(skyTime, camCY) : ([1, 1, 1] as const);
     if (this.landscapeView && this.waterline) {
       // Follow the exact live wave surface (including wind swells and splash impacts) so there is never a flat line under waves.
-      const baseSurface = cssH / 2 + (0 - camCY) * zoom;
+      const baseSurface = cssH / 2 + (sea - camCY) * zoom;
       if (baseSurface > -80 * zoom) {
         const g = this.waterline.clear();
         const step = Math.max(12, Math.round(cssW / 72));
@@ -335,7 +338,7 @@ export class ZoneBackdrop {
         const yAt = (sx: number) => {
           const wx = wx0 + sx / zoom;
           const wy = surfaceMotion ? surfaceMotion.height(wx, time) : baseWaveHeight(wx, time);
-          return cssH / 2 + (wy - camCY) * zoom;
+          return cssH / 2 + (wy + sea - camCY) * zoom;
         };
         g.moveTo(0, cssH);
         g.lineTo(0, yAt(0));
@@ -352,6 +355,10 @@ export class ZoneBackdrop {
     let paintedCover = 0;
     for (const { placement, sprite } of this.landscapes) {
       const { x, y, center, width, depth, opacity } = placement;
+      if (placement.place && placement.place !== west.place) {
+        sprite.visible = false;
+        continue;
+      }
       const edgeX = Math.min(camCX - x[0], x[1] - camCX);
       const edgeY = Math.min(camCY - y[0], y[1] - camCY);
       // Keep the high ledge behind the original arch, then clear the anchor transition.

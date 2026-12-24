@@ -146,7 +146,8 @@ export function helperRows(c: HelperContext): HelperRow[] {
       break;
     case 'boots':
       // Phase 17b: walking the seabed in clamped mag-boots.
-      add({ id: 'unclamp', keys: ['boots'], label: 'Let go (swim)', context: true });
+      // (Not when he simply walks on dry ground, at the river mouth.)
+      if (c.boots !== null) add({ id: 'unclamp', keys: ['boots'], label: 'Let go (swim)', context: true });
       add({ id: 'walk', keys: ['moveX'], label: 'Walk' });
       add({ id: 'hop', keys: ['jump'], label: 'Hop' });
       if (!c.scan) add({ id: 'scan', keys: ['scan'], label: c.sonar ? 'Scan · sonar pulse' : 'Scan', hold: false });

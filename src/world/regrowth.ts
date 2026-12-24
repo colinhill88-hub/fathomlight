@@ -1,10 +1,12 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { iceTexture, type IceArtKey } from '../art/iceArt';
+import { riverTexture, type RiverArtKey } from '../art/riverArt';
 import { getPropArt } from '../art/propArt';
 import { BottomAnimal, type BottomKind } from '../actors/bottomLife';
-import { STEPS, type StretchId } from '../game/sea';
-import { groundY } from './terrain';
+import { isHere, placeOf, STEPS, type StretchId } from '../game/sea';
+import type { Place } from './west';
+import { groundIn } from './terrain';
 
 /**
  * P33: what grows back as each stretch of sea recovers (rules in src/game/sea.ts). Every step has
@@ -12,7 +14,7 @@ import { groundY } from './terrain';
  * out of the painted seabed: scenery, never collected or scanned.
  */
 
-type Plant = 'coral' | 'fan' | 'grass' | 'bladder' | 'icecoral' | 'icesponge' | 'icekelp' | 'icewhite' | BottomKind;
+type Plant = 'coral' | 'fan' | 'grass' | 'bladder' | 'icecoral' | 'icesponge' | 'icekelp' | 'icewhite' | 'seagrass' | 'oyster' | 'seedling' | 'reeds' | BottomKind;
 
 /** Where each stretch has open seabed, what grows there, and how many at each step. */
 const BEDS: Record<StretchId, { spans: [number, number][]; kinds: Plant[]; each: number }> = {
@@ -23,9 +25,11 @@ const BEDS: Record<StretchId, { spans: [number, number][]; kinds: Plant[]; each:
   vents: { spans: [[27150, 30350], [30800, 32450]], kinds: ['worm', 'pen', 'lily', 'worm', 'sponge'], each: 14 },
   thin: { spans: [[-9250, -6250]], kinds: ['icecoral', 'sponge', 'icekelp', 'icesponge', 'star', 'lily', 'icewhite'], each: 16 },
   old: { spans: [[-12950, -9700]], kinds: ['icekelp', 'icewhite', 'icesponge', 'lily', 'icecoral', 'sponge'], each: 16 },
+  flats: { spans: [[-9280, -7340], [-6820, -6080]], kinds: ['seagrass', 'oyster', 'seagrass', 'seagrass'], each: 18 },
+  roots: { spans: [[-11240, -9540], [-12950, -11740]], kinds: ['seedling', 'seagrass', 'oyster', 'reeds', 'seagrass'], each: 18 },
 };
-const SIZE: Record<Plant, number> = { coral: 84, fan: 88, grass: 80, bladder: 96, lily: 46, sponge: 40, worm: 40, star: 22, pen: 42, icecoral: 92, icesponge: 84, icekelp: 150, icewhite: 86 };
-const PAINTED: Partial<Record<Plant, 'plant_coral' | 'sea_fan' | 'plant_grass' | 'plant_bladder' | 'ice_coral' | 'ice_sponge' | 'ice_kelp' | 'ice_white'>> = {
+const SIZE: Record<Plant, number> = { coral: 84, fan: 88, grass: 80, bladder: 96, lily: 46, sponge: 40, worm: 40, star: 22, pen: 42, icecoral: 92, icesponge: 84, icekelp: 150, icewhite: 86, seagrass: 74, oyster: 44, seedling: 88, reeds: 104 };
+const PAINTED: Partial<Record<Plant, 'plant_coral' | 'sea_fan' | 'plant_grass' | 'plant_bladder' | 'ice_coral' | 'ice_sponge' | 'ice_kelp' | 'ice_white' | `river_${'seagrass' | 'oyster' | 'seedling' | 'reeds'}`>> = {
   coral: 'plant_coral',
   fan: 'sea_fan',
   grass: 'plant_grass',
@@ -34,7 +38,12 @@ const PAINTED: Partial<Record<Plant, 'plant_coral' | 'sea_fan' | 'plant_grass' |
   icesponge: 'ice_sponge',
   icekelp: 'ice_kelp',
   icewhite: 'ice_white',
+  seagrass: 'river_seagrass',
+  oyster: 'river_oyster',
+  seedling: 'river_seedling',
+  reeds: 'river_reeds',
 };
+const SWAY: readonly Plant[] = ['grass', 'bladder', 'icekelp', 'seagrass', 'reeds'];
 
 interface Grown {
   view: Container;
@@ -57,6 +66,8 @@ export class Regrowth {
     for (const [id, bed] of Object.entries(BEDS) as [StretchId, (typeof BEDS)[StretchId]][]) {
       const view = new Container();
       const list: Grown[] = [];
+      const place = placeOf(id);
+      const ground = (x: number) => groundIn(place, x);
       const span = bed.spans.reduce((n, [a, b]) => n + b - a, 0);
       const each = Math.max(6, Math.round(bed.each * Math.min(1, detail)));
       for (let step = 0; step < STEPS; step++)
@@ -75,15 +86,15 @@ export class Regrowth {
             }
             at -= b - a;
           }
-          const slope = (groundY(x + 20) - groundY(x - 20)) / 40;
+          const slope = (ground(x + 20) - ground(x - 20)) / 40;
           // Not on a cliff, nor in a narrow pit, where finds lie.
-          const pit = groundY(x) - Math.max(groundY(x - 90), groundY(x + 90)) > 25;
+          const pit = ground(x) - Math.max(ground(x - 90), ground(x + 90)) > 25;
           if (!x || Math.abs(slope) > 1.3 || pit) continue;
-          const plant = this.make(kind, SIZE[kind] * big, x, phase, rng() < 0.5);
+          const plant = this.make(kind, SIZE[kind] * big, x, phase, rng() < 0.5, place);
           if (!plant) continue;
           view.addChild(plant);
           const lean = Math.atan(slope) * 0.45;
-          list.push({ view: plant, x, lean, from: step + (i / each) * 0.55, phase, sways: kind === 'grass' || kind === 'bladder' || kind === 'icekelp' });
+          list.push({ view: plant, x, lean, from: step + (i / each) * 0.55, phase, sways: SWAY.includes(kind) });
         }
       view.visible = false;
       this.view.addChild(view);
@@ -91,23 +102,23 @@ export class Regrowth {
     }
   }
 
-  private make(kind: Plant, size: number, x: number, phase: number, flip: boolean): Container | null {
+  private make(kind: Plant, size: number, x: number, phase: number, flip: boolean, place: Place | null): Container | null {
     const key = PAINTED[kind];
     if (!key) {
       const animal = new BottomAnimal(kind as BottomKind, 0, 0, size, phase);
       const holder = new Container();
       holder.addChild(animal.view);
-      holder.position.set(x, groundY(x) + 3);
+      holder.position.set(x, groundIn(place, x) + 3);
       return holder;
     }
-    const texture: Texture | undefined = key.startsWith('ice_') ? iceTexture(key.slice(4) as IceArtKey) : getPropArt().landmarks[key as 'plant_coral'];
+    const texture: Texture | undefined = key.startsWith('ice_') ? iceTexture(key.slice(4) as IceArtKey) : key.startsWith('river_') ? riverTexture(key.slice(6) as RiverArtKey) : getPropArt().landmarks[key as 'plant_coral'];
     if (!texture) return null;
     const sprite = new Sprite(texture);
     sprite.anchor.set(0.5, 0.96);
     sprite.scale.set((size / Math.max(texture.width, texture.height)) * (flip ? -1 : 1), size / Math.max(texture.width, texture.height));
     const holder = new Container();
     holder.addChild(sprite);
-    holder.position.set(x, groundY(x) + 5);
+    holder.position.set(x, groundIn(place, x) + 5);
     return holder;
   }
 
@@ -115,7 +126,7 @@ export class Regrowth {
   update(time: number, viewX0: number, viewX1: number, step: (id: StretchId) => number): void {
     for (const bed of this.beds) {
       const at = step(bed.id);
-      bed.view.visible = at > 0 && viewX1 > bed.x0 && viewX0 < bed.x1;
+      bed.view.visible = at > 0 && isHere(bed.id) && viewX1 > bed.x0 && viewX0 < bed.x1;
       if (!bed.view.visible) continue;
       for (const p of bed.list) {
         const up = Math.max(0, Math.min(1, (at - p.from) / 0.45));

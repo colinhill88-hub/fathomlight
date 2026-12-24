@@ -272,6 +272,7 @@ export type RoomDecorId =
   | 'mini_sub'
   | 'mini_buoy'
   | 'mini_whale'
+  | 'mini_manatee'
   | 'fig_tick'
   | 'fig_drone'
   | 'fig_keeper'

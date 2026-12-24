@@ -327,11 +327,13 @@ export class Lighting {
     uWaterFlow: Float32Array;
   };
   private readonly shader: Shader;
+  /** P42: how far the open surface stands below high water. The shader measures from the surface, so everything is handed to it that much higher. Set it before the frame's other calls. */
+  sea = 0;
   setWaterLocal(x: number, y: number, strength: number, radius: number, slot = 0): void {
     const i = Math.max(0, Math.min(MAX_WAKES - 1, slot)) * 4;
     if (i === 0) this.u.uSwimAxis.fill(0);
     const data = this.u.uWaterLocal;
-    data[i] = x; data[i + 1] = y; data[i + 2] = strength; data[i + 3] = radius;
+    data[i] = x; data[i + 1] = y - this.sea; data[i + 2] = strength; data[i + 3] = radius;
   }
 
   setSwimmerFlow(x: number, y: number, vx: number, vy: number): void {
@@ -345,7 +347,7 @@ export class Lighting {
 
   setHeroClarity(x: number, y: number, radius: number, enabled: boolean): void {
     const h = this.u.uHeroPos;
-    h[0] = x; h[1] = y; h[2] = radius; h[3] = enabled ? 1 : 0;
+    h[0] = x; h[1] = y - this.sea; h[2] = radius; h[3] = enabled ? 1 : 0;
   }
 
   setWaterFlow(x: number, y: number): void {
@@ -423,9 +425,11 @@ export class Lighting {
     fidelity?: boolean;
   }): void {
     const u = this.u;
+    const sea = this.sea;
     u.uTime = opts.time;
     u.uCam[0] = opts.camX;
-    u.uCam[1] = opts.camY;
+    u.uCam[1] = opts.camY - sea;
+    u.uOrigin[1] = -sea;
     u.uView[0] = opts.viewW;
     u.uView[1] = opts.viewH;
     u.uResolution[0] = opts.cssW;
@@ -446,7 +450,10 @@ export class Lighting {
     u.uShadowCfg[2] = opts.relief;
     u.uShadowCfg[3] = opts.reliefWide ? 1 : 0;
     const nc = Math.min(MAX_CONTACTS, opts.contacts.length);
-    for (let i = 0; i < nc; i++) u.uContact.set(opts.contacts[i], i * 4);
+    for (let i = 0; i < nc; i++) {
+      const [x, y, r, strength] = opts.contacts[i];
+      u.uContact.set([x, y - sea, r, strength], i * 4);
+    }
     u.uContactCount = nc;
 
     // Keep the lights that matter most on screen: skip ones too far away,
@@ -473,7 +480,7 @@ export class Lighting {
       // Smoothly fade lights near the outer culling edge instead of popping off.
       const dist = Math.hypot(l.x - cx, l.y - cy);
       const edgeFade = Math.min(1, Math.max(0, (reach + l.radius - dist) / 120));
-      u.uLightA.set([l.x, l.y, l.radius, l.intensity * edgeFade], i * 4);
+      u.uLightA.set([l.x, l.y - sea, l.radius, l.intensity * edgeFade], i * 4);
       u.uLightB.set([l.color[0], l.color[1], l.color[2], l.coneCos ?? -2], i * 4);
       u.uLightC.set([l.dirX ?? 0, l.dirY ?? 0, l.coneSoft ?? 0.1, l.haze ?? 0.1], i * 4);
     });

@@ -7,8 +7,8 @@ export async function runKeepsakeChecks(server) {
   const fresh = () => state.freshSave(0, 0);
   const ids = (list) => list.map((k) => k.id);
 
-  assert.equal(K.KEEPSAKES.length, 12);
-  assert.equal(new Set(ids(K.KEEPSAKES)).size, 12);
+  assert.equal(K.KEEPSAKES.length, 13);
+  assert.equal(new Set(ids(K.KEEPSAKES)).size, 13);
   assert.deepEqual(K.earnKeepsakes(fresh()), [], 'A new game has earned nothing');
 
   // Each deed earns its own, once.
@@ -19,6 +19,7 @@ export async function runKeepsakeChecks(server) {
     mini_sled: (s) => s.finds.push('recorder'),
     mini_fulmar: (s) => (s.fulmar.open = true),
     mini_whale: (s) => (s.trip = { been: true, sung: true }),
+    mini_manatee: (s) => (s.trip = { ...s.trip, river: true, grazed: true }),
     fig_spider: (s) => (s.defeatedFoes = ['spider']),
   };
   for (const [id, deed] of Object.entries(deeds)) {
@@ -41,9 +42,9 @@ export async function runKeepsakeChecks(server) {
   for (const deed of Object.values(deeds)) deed(old);
   old.sub = { ...(old.sub ?? {}), stage: 'built' };
   const got = K.earnKeepsakes(old);
-  assert.deepEqual(ids(got).sort(), ['beacon_lamp', 'mini_anchor', 'mini_buoy', 'mini_fulmar', 'mini_sled', 'mini_sub', 'mini_whale']);
-  assert.equal(old.roomDecor.length, 8);
-  assert.equal(K.keepsakeLine(got), '7 keepsakes for your quarters, for all you have done');
+  assert.deepEqual(ids(got).sort(), ['beacon_lamp', 'mini_anchor', 'mini_buoy', 'mini_fulmar', 'mini_manatee', 'mini_sled', 'mini_sub', 'mini_whale']);
+  assert.equal(old.roomDecor.length, 9);
+  assert.equal(K.keepsakeLine(got), '8 keepsakes for your quarters, for all you have done');
   assert.equal(K.keepsakeLine(got.slice(0, 1)), `A keepsake for your quarters: ${got[0].name}`);
   assert.match(K.keepsakeLine(got.slice(0, 2)), /^Keepsakes for your quarters: .+, .+$/);
   assert.deepEqual(K.earnKeepsakes(old), []);

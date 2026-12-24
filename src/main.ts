@@ -7,10 +7,14 @@ import { isKey, keyName, keysFor, padFor, padName, type Action } from './control
 import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
-import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, isIce, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, WATERS, cap as capital, type StretchId } from './game/sea';
-import { COLD_BREATH, fed, feed, headHome, holesOpen, isAway, MEAL, MOUTHFUL, readyToSwim, setOff, songDue, spare } from './game/trip';
+import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, isAwayWater, within, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, WATERS, cap as capital, type StretchId } from './game/sea';
+import { beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, isAway, MEAL, MOUTHFUL, MUD_PIECES, MUD_SPOTS, mudHolds, mudLeft, placeWhole, readyToSwim, setOff, songDue, spare, tideTime } from './game/trip';
 import { iceArtUrl, iceTexture, loadIceArt } from './art/iceArt';
+import { loadRiverArt, riverArtUrl, riverTexture } from './art/riverArt';
 import { IceWater } from './world/iceWater';
+import { west, type Place } from './world/west';
+import { BOAT, RiverWater } from './world/riverWater';
+import { seaLevel, tidePhase, tideRun, type TidePhase } from './game/tide';
 import { Regrowth } from './world/regrowth';
 import { FriendHomes } from './world/friendHomes';
 import { giveParts, homeBuilt, homeRate, partsCarried, partsLeft, partsText, residents, tickHomes } from './game/homes';
@@ -26,6 +30,7 @@ import { Water } from './scene/water';
 import { Sea3D } from './scene/sea3d';
 import { Shafts3D } from './scene/shafts3d';
 import { SkyLife } from './scene/skyLife';
+import { shallowNightTint } from './fx/shared';
 import { isWaterAir, ventLensAt, WaterMotion } from './scene/waterMotion';
 import { SurfaceMotion } from './fx/surfaceMotion';
 import { moonpoolOf, POOL_HALF_WIDTH } from './world/moonpool';
@@ -112,6 +117,8 @@ import {
   WORLD_X0,
   ice,
   PACK,
+  setWest,
+  waterTop,
   PASSAGE,
   SEA_X0,
   WU_PER_METRE,
@@ -330,6 +337,10 @@ async function boot(): Promise<void> {
   useSnapRenderer(renderer);
   perf.attach((renderer as unknown as { gl: WebGL2RenderingContext }).gl);
 
+  // Progress from the last visit (or a fresh start at the Kestrel buoy). Read first, as it says which water the giant is in.
+  const loaded = loadSave(START.x, START.y);
+  const save: SaveData = loaded.data;
+  setWest(save.trip?.at ?? 'ice');
   // Baked daylight/shadow map for the whole world (soft shadows under rock).
   const mask = Texture.from(bakeSkyVisibility(8, 3));
   mask.source.style.addressMode = 'clamp-to-edge';
@@ -375,15 +386,13 @@ async function boot(): Promise<void> {
   const glowCam = new Container();
   const overlayCam = new Container();
 
-  // Progress from the last visit (or a fresh start at the Kestrel buoy).
-  const loaded = loadSave(START.x, START.y);
-  const save: SaveData = loaded.data;
   // Opened passages count from the very first frame, so a diver saved inside one isn't pushed out (after milestone 12).
   hidden.open = !!save.hiddenOpen;
   seam.open = !!save.seamOpen;
   // P40: under the ice, or at home. Nobody may open the save on the wrong side of the pack ice.
   ice.away = isAway(save);
   ice.open = holesOpen(save);
+  if (save.trip?.at === 'river') west.level = seaLevel(tideTime(save));
   for (const at of [save, save.sub])
     if (at && (ice.away ? at.x > PACK.x0 - 30 : at.x < WORLD_X0)) Object.assign(at, PASSAGE.home.out);
   // Saves that already beat the Corvina's Hull Keeper get the gear it now gives.
@@ -668,6 +677,8 @@ async function boot(): Promise<void> {
     vents: basinSchools.slice(-2),
     thin: [],
     old: [],
+    flats: [],
+    roots: [],
   };
   const comebacks: Record<StretchId, School[]> = {
     drop: [new School(14, { x0: 5200, x1: 6700, y0: 260, y1: 560 }, false, mulberry32(8501), 0.92, 'anthias')],
@@ -677,16 +688,28 @@ async function boot(): Promise<void> {
     vents: [new School(14, { x0: 29300, x1: 30300, y0: 3700, y1: 4000 }, false, mulberry32(8505), 0.95, 'lanternfish')],
     thin: [new School(16, { x0: -8900, x1: -6300, y0: 620, y1: 1250 }, false, mulberry32(8506), 0.8, 'silverbar')],
     old: [new School(18, { x0: -12700, x1: -10100, y0: 700, y1: 1450 }, false, mulberry32(8507), 0.8, 'silverbar')],
+    // P42: in the river they keep to the water that never runs out.
+    flats: [new School(14, { x0: -6780, x1: -6060, y0: 420, y1: 690 }, false, mulberry32(8508), 0.8, 'silverbar')],
+    roots: [new School(16, { x0: -12800, x1: -11600, y0: 440, y1: 800 }, false, mulberry32(8509), 0.8, 'perch')],
   };
   const comebackList = Object.values(comebacks).flat();
   const regrowth = new Regrowth(preset.detail);
   const homes = new FriendHomes(save);
   // P40: the water the giant swims to. Nothing of it is drawn or downloaded before the first trip.
   const iceWater = new IceWater();
-  zoneBackdrop.addLandscape(iceTexture('far'), { x: [-9800, WORLD_X0 + 80], y: [-900, 3400], center: [-7600, 900], width: 3000, depth: 0.3, opacity: 0.9 });
-  zoneBackdrop.addLandscape(iceTexture('far'), { x: [SEA_X0 - 700, -9100], y: [-900, 3400], center: [-11300, 980], width: 3200, depth: 0.3, opacity: 0.9 }, true);
-  if (ice.away) void iceWater.arrive();
-  else iceWater.leave();
+  const riverWater = new RiverWater();
+  /** P42: draw the water the giant has swum to, and nothing of the other. */
+  function showWest(): void {
+    if (ice.away && west.place === 'ice') void iceWater.arrive();
+    else iceWater.leave();
+    if (ice.away && west.place === 'river') void riverWater.arrive();
+    else riverWater.leave();
+  }
+  zoneBackdrop.addLandscape(iceTexture('far'), { x: [-9800, WORLD_X0 + 80], y: [-900, 3400], center: [-7600, 900], width: 3000, depth: 0.3, opacity: 0.9, place: 'ice' });
+  zoneBackdrop.addLandscape(iceTexture('far'), { x: [SEA_X0 - 700, -9100], y: [-900, 3400], center: [-11300, 980], width: 3200, depth: 0.3, opacity: 0.9, place: 'ice' }, true);
+  zoneBackdrop.addLandscape(riverTexture('far'), { x: [-9800, WORLD_X0 + 80], y: [-900, 3400], center: [-7600, 560], width: 2900, depth: 0.3, opacity: 0.85, place: 'river' });
+  zoneBackdrop.addLandscape(riverTexture('far'), { x: [SEA_X0 - 700, -9100], y: [-900, 3400], center: [-11300, 620], width: 3100, depth: 0.3, opacity: 0.85, place: 'river' }, true);
+  showWest();
   let homeNews: { id: StretchId; wait: number } | null = null;
   boom.open = save.boomOpen;
   const scanner = new Scanner([
@@ -710,9 +733,14 @@ async function boot(): Promise<void> {
     { id: 'ray', points: () => wildlife.scanPoints('ray') },
     { id: 'whorl', points: () => pickups.whorlPoints() },
     ...ROCK_SCANS.map((id) => ({ id, points: () => (rockScan(save) === id ? [{ x: EYE.x - 60, y: 1270 }, { x: EYE.x + 150, y: 1370 }] : []) })),
-    { id: 'oldice', points: () => (ice.away ? [{ x: -7100, y: 260 }, { x: -9760, y: 700 }, { x: -6250, y: 230 }] : []) },
+    { id: 'oldice', points: () => (ice.away && west.place === 'ice' ? [{ x: -7100, y: 260 }, { x: -9760, y: 700 }, { x: -6250, y: 230 }] : []) },
     { id: 'ringseal', points: () => iceWater.spots('seal') },
     { id: 'beluga', points: () => iceWater.spots('whale') },
+    { id: 'tideflat', points: () => riverWater.spots('mud') },
+    { id: 'mangrove', points: () => riverWater.spots('tree') },
+    { id: 'heron', points: () => riverWater.spots('heron') },
+    { id: 'manatee', points: () => riverWater.spots('manatee') },
+    { id: 'oldboat', points: () => riverWater.spots('boat') },
     { id: 'basin', points: () => [{ x: -2200, y: groundY(-2200) - 60 }, { x: 90, y: 1200 }] },
     // Milestone 7: the kelp forest.
     { id: 'boom', points: () => scenery.scanPoints.boom },
@@ -865,9 +893,11 @@ async function boot(): Promise<void> {
     emissiveCam.removeChildren();
     glowCam.removeChildren();
     litCam.addChild(
+      riverWater.shore,
       scenery.view,
       sleeper.view,
       iceWater.view,
+      riverWater.view,
       regrowth.view,
       homes.view,
       baseView.view,
@@ -879,6 +909,8 @@ async function boot(): Promise<void> {
       lodeArt.view,
       iceWater.animals,
       iceWater.pack,
+      riverWater.animals,
+      riverWater.pack,
       wildlife.view,
       stellyFront,
       linnea.view,
@@ -1077,7 +1109,7 @@ async function boot(): Promise<void> {
     }
     // P35b: the sea takes a step, and so does she.
     const grew = grown && save.tips.includes('tail-told') ? ' Linnea will want to show you something.' : '';
-    if (isIce(home.stretch.id)) return `${name} swims off to live under ${home.stretch.name}. ${homeLine(home)}`;
+    if (isAwayWater(home.stretch.id)) return `${name} swims off to live ${within(home.stretch)}. ${homeLine(home)}`;
     return `${name} swims home to ${home.stretch.name}. ${homeLine(home)}${grew}`;
   }
   /** P33: how far each stretch has come back, as drawn (0..3). It moves while Kestrel watches. */
@@ -1159,17 +1191,26 @@ async function boot(): Promise<void> {
   }
   // ---- P40: the giant's first trip (rules in game/trip.ts, drawing in world/iceWater.ts) ----
   /** Is this under the ice, past the passage? */
-  const underIce = (x: number) => ice.away && x < WORLD_X0;
-  let passing: { t: number; to: 'home' | 'ice'; moved: boolean } | null = null;
+  const past = (x: number) => ice.away && x < WORLD_X0;
+  const underIce = (x: number) => past(x) && west.place === 'ice';
+  const atRiver = (x: number) => past(x) && west.place === 'river';
+  let passing: { t: number; to: 'home' | 'away'; moved: boolean } | null = null;
   let songWait = 5;
   let songAnswer = 0;
   let whaleWait = 9;
   /** The base has arrived: under the ice, or home. Nobody sees this happen. */
   function baseArrives(): void {
     ice.away = isAway(save);
+    if (save.trip?.at && save.trip.at !== west.place) {
+      // The other water lies there now: its daylight goes into the west end of the same picture.
+      setWest(save.trip.at);
+      (mask.source.resource as HTMLCanvasElement).getContext('2d')!.drawImage(bakeSkyVisibility(8, 3, WORLD_X0), 0, 0);
+      mask.source.update();
+    }
     ice.open = holesOpen(save);
-    if (ice.away) void iceWater.arrive();
-    else iceWater.leave();
+    west.level = 0;
+    showWest();
+    wildlife.settle(save);
     // KS-1 rides along, moored where she belongs.
     const S = save.sub;
     if (S?.stage === 'built' && !S.docked) {
@@ -1185,27 +1226,63 @@ async function boot(): Promise<void> {
     drone.teleport(diver.x, diver.y - 60, layout);
     persist();
   }
-  function travel(to: 'ice' | 'home'): void {
-    const first = !save.trip?.been;
-    if (to === 'ice' ? !setOff(save) : !headHome(save)) return;
+  /** What is said on the way to each place, the first time and after. */
+  const VOYAGES: Record<Place, { art: () => string; first: string; again: string; name: string; there: string }> = {
+    ice: {
+      art: () => iceArtUrl('voyage'),
+      first: 'The whole sea floor lifts. Sand pours off its sides for an hour. Then the long flippers find the water, and the base, the tanks, the lamps and everybody in them go along for the ride. Three days later the light turns pale, and it stops.',
+      again: 'It remembers the way. Three days of slow, warm wingbeats, and the light turns pale again.',
+      name: 'Under the ice',
+      there: 'A passage has opened in the rock by its tail. It will swim home whenever you ask, for nothing.',
+    },
+    river: {
+      art: () => riverArtUrl('voyage'),
+      first: 'It swims south this time, close to the top, so that the sun lies on its back all day. The water turns from blue to green, and from green to gold. On the fourth morning it noses in between the roots of the trees, very carefully, and settles.',
+      again: 'It knows the warm way south. Four days with the sun on its back, and the water turns to gold again.',
+      name: 'The river mouth',
+      there: 'A passage has opened by its tail, and past it the sea goes out and comes back again. It will swim home whenever you ask, for nothing.',
+    },
+  };
+  function travel(to: Place | 'home'): void {
+    const from = save.trip?.at ?? 'ice';
+    const first = to !== 'home' && !beenThere(save, to);
+    const any = !beenThere(save, 'ice') && !beenThere(save, 'river');
+    if (to === 'home' ? !headHome(save) : !setOff(save, to)) return;
     crumb(`trip:${to}`);
     sound.hillStirs(true);
     diver.vx = diver.vy = 0;
+    const v = VOYAGES[to === 'home' ? from : to];
+    // Whichever place comes first, the first time it ever moves is told.
+    const lift = to === 'river' && any ? 'The whole sea floor lifts, and the base, the tanks, the lamps and everybody in them go along for the ride. ' : '';
     ending.voyage(
-      to === 'ice'
-        ? {
-            title: 'It swims', art: iceArtUrl('voyage'), go: 'Look outside',
-            text: first
-              ? 'The whole sea floor lifts. Sand pours off its sides for an hour. Then the long flippers find the water, and the base, the tanks, the lamps and everybody in them go along for the ride. Three days later the light turns pale, and it stops.'
-              : 'It remembers the way. Three days of slow, warm wingbeats, and the light turns pale again.',
-          }
-        : { title: 'Going home', art: iceArtUrl('voyage'), go: 'Look outside', text: 'It turns round as gently as a harbour ship. Three days later it settles back into its own hollow in the sand, sighs, and half closes its eye.' },
+      to === 'home'
+        ? { title: 'Going home', art: v.art(), go: 'Look outside', text: 'It turns round as gently as a harbour ship. Days later it settles back into its own hollow in the sand, sighs, and half closes its eye.' }
+        : { title: 'It swims', art: v.art(), go: 'Look outside', text: first ? `${lift}${lift ? v.first.replace('It swims south this time', 'It swims south') : v.first}` : v.again },
       baseArrives,
       () => {
         shake = Math.max(shake, 0.4);
-        if (to === 'ice') grant((first ? major : notable)('creature', first ? 'Somewhere new' : 'Under the ice', 'Under the ice', 'A passage has opened in the rock by its tail. It will swim home whenever you ask, for nothing.', 'life'));
-        else hud.toast('Home. The sea is just as you left it.', 'place');
+        if (to === 'home') hud.toast('Home. The sea is just as you left it.', 'place');
+        else grant((first ? major : notable)('creature', first ? 'Somewhere new' : v.name, v.name, v.there, 'life'));
         persist();
+      },
+    );
+  }
+  /** P42: it is fed and awake. Where to? */
+  function askWhere(): void {
+    void loadIceArt('voyage');
+    void loadRiverArt('voyage');
+    diver.vx = diver.vy = 0;
+    ending.choose(
+      {
+        title: 'Where should it swim?',
+        stay: 'Not yet',
+        picks: [
+          { name: 'Under the ice', text: 'Cold and quiet. The ice is a roof, and there is air only at a hole in it.', art: iceArtUrl('voyage') },
+          { name: 'The river mouth', text: 'Warm and shallow. The sea goes out there, and comes back.', art: riverArtUrl('voyage') },
+        ],
+      },
+      (i) => {
+        if (i !== null) travel(i ? 'river' : 'ice');
       },
     );
   }
@@ -1216,23 +1293,27 @@ async function boot(): Promise<void> {
     const { t } = passing;
     if (!passing.moved && t >= 0.4) {
       passing.moved = true;
-      const { out } = PASSAGE[passing.to];
+      const { out } = PASSAGE[passing.to === 'home' ? 'home' : west.place];
       const aboard = !!save.sub?.aboard;
       if (aboard) {
         sub.x = out.x;
         sub.y = out.y;
-        sub.vx = passing.to === 'ice' ? -60 : 60;
+        sub.vx = passing.to === 'away' ? -60 : 60;
         sub.vy = 0;
       }
       diver.x = out.x;
       diver.y = out.y;
-      diver.vx = passing.to === 'ice' ? -60 : 60;
+      diver.vx = passing.to === 'away' ? -60 : 60;
       diver.vy = 0;
       camCX = out.x;
       camCY = out.y;
       // A delivery under way is finished first: it waits at the base until he is back.
       if (!drone.hauling) drone.teleport(out.x + 40, out.y - 60, layout);
-      if (passing.to === 'ice' && !save.tips.includes('ice-cold')) {
+      if (passing.to === 'away' && west.place === 'river' && !save.tips.includes('river-tide')) {
+        save.tips.push('river-tide');
+        hud.toast('Warm, shallow water, and it is moving. The sea goes out here and comes back in. When it is low you can walk.', 'place');
+      }
+      if (passing.to === 'away' && west.place === 'ice' && !save.tips.includes('ice-cold')) {
         save.tips.push('ice-cold');
         hud.toast('It is bitterly cold, and Kestrel uses his air much faster. The ice is a roof: come up only where there is a hole.', 'place');
       }
@@ -1243,7 +1324,7 @@ async function boot(): Promise<void> {
   }
   /** What the whales and the giant say to each other. */
   function updateIce(dt: number, viewW: number): void {
-    if (!ice.away) return;
+    if (!ice.away || west.place !== 'ice') return;
     const at = save.sub?.aboard ? sub : diver;
     iceWater.update({ dt, time, viewX0: camX, viewX1: camX + viewW, kestrel: at, thin: shownStep(save, 'thin'), old: shownStep(save, 'old'), open: ice.open });
     if (interior.active || build.active) return;
@@ -1268,6 +1349,66 @@ async function boot(): Promise<void> {
       whaleWait = 9 + Math.random() * 14;
       const near = iceWater.spots('whale').filter((w) => Math.abs(w.x - at.x) < 2600)[0];
       if (near && here && songAnswer <= 0) sound.whaleCall(Math.max(-0.7, Math.min(0.7, (near.x - at.x) / 900)), 1 - Math.abs(near.x - at.x) / 3400);
+    }
+  }
+  // ---- P42: the river mouth (rules in game/tide.ts and trip.ts, drawing in world/riverWater.ts) ----
+  let tideWas: TidePhase | null = null;
+  let scratch = 0;
+  /** The place in the mud within Kestrel's reach, once the water has left it. */
+  function mudHere(): number | null {
+    if (!atRiver(diver.x) || !ashore) return null;
+    return mudLeft(save).find((i) => Math.abs(MUD_SPOTS[i] - diver.x) < 74 && groundY(MUD_SPOTS[i]) < diver.seaTop) ?? null;
+  }
+  function dig(i: number): void {
+    const kind = mudHolds(save, i);
+    if (!bagHasRoom(save, kind)) {
+      hud.toast(`Your bag has no room for more ${MATERIALS[kind].plural.toLowerCase()}.`, 'warn');
+      return;
+    }
+    if (!digMud(save, i)) return;
+    let got = 0;
+    for (; got < MUD_PIECES && bagHasRoom(save, kind); got++) save.bag[kind]++;
+    sound.pickup(kind);
+    siltPuffs.puff(MUD_SPOTS[i], groundY(MUD_SPOTS[i]), 0.5);
+    hud.refreshInventory(kind);
+    reward.minor(hud.chip(kind));
+    hud.toast(`+${got} ${MATERIALS[kind].name}`, 'item');
+    persist();
+  }
+  function updateRiver(dt: number, viewW: number): void {
+    if (!ice.away || west.place !== 'river') {
+      tideWas = null;
+      return;
+    }
+    const at = save.sub?.aboard ? sub : diver;
+    const outside = !interior.active && !build.active;
+    const here = atRiver(at.x);
+    riverWater.update({
+      dt, time, viewX0: camX, viewX1: camX + viewW, sea: west.level, kestrel: at,
+      night: shallowNightTint(time + skyOffset, 0), flats: seaLook.flats, roots: seaLook.roots, finds: here ? mudLeft(save) : [],
+      graze: placeWhole(save, 'river') && (outside || riverWater.grazing() > 0),
+    });
+    // The tide rings the bell in the old boat each time it turns.
+    const { phase } = tidePhase(tideTime(save));
+    if (tideWas && phase !== tideWas && here && outside && (phase === 'ebb' || phase === 'flood')) {
+      const far = BOAT.x - at.x;
+      sound.tideBell(phase === 'ebb' ? 2 : 3, Math.max(-0.7, Math.min(0.7, far / 1200)), Math.max(0.3, 1 - Math.abs(far) / 4200));
+      const tip = `river-${phase}`;
+      if (!save.tips.includes(tip)) {
+        save.tips.push(tip);
+        hud.toast(phase === 'ebb' ? 'A bell rings twice, somewhere over the flats. The water is going out.' : 'The bell rings three times. The water is coming back.', 'big');
+      }
+    }
+    tideWas = phase;
+    // Both waters whole: they come to the giant.
+    if (grazeDue(save) && outside && !here && scratch === 0 && riverWater.grazing() >= 3) scratch = 4;
+    if (scratch > 0 && (scratch -= dt) <= 0) {
+      scratch = 0;
+      save.trip = { ...save.trip, grazed: true };
+      sound.hillStirs(true);
+      shake = Math.max(shake, 0.3);
+      grant(major('creature', 'Somebody is scratching its head', 'The river mouth', 'The manatees have come through the roots to eat the weed off its brow. It has been itching there for about four hundred years.', 'life'));
+      persist();
     }
   }
   /** Phase 20: a hatching, scaled by rarity. Call before the creature is in the book.
@@ -1332,7 +1473,7 @@ async function boot(): Promise<void> {
     },
     openLog: () => document.getElementById('log-btn')!.click(),
     canMap: () => hasArray(layout),
-    openMap: () => zoneMap.show(save, interior.active || underIce(diver.x) ? null : { x: diver.x, y: diver.y }, (id) => {
+    openMap: () => zoneMap.show(save, interior.active || past(diver.x) ? null : { x: diver.x, y: diver.y }, (id) => {
       const e = SCAN_ENTRIES.find((x) => x.id === id);
       if (e) hud.showReading(e.name, e.text, 'Kept in your scanner log.');
     }),
@@ -2337,7 +2478,7 @@ async function boot(): Promise<void> {
     if (j.keep && releaseArm?.id !== j.keep.id) {
       releaseArm = { id: j.keep.id, until: time + 4 };
       const home = homePreview(save, j.keep);
-      const where = home && inOpenWater(diver.x)?.id === home.stretch.id ? `This ${isIce(home.stretch.id) ? 'will be' : 'is'} its home, and it will stay here for good.` : farewell(save, j.keep, creatureName(j.keep), false, false)[0];
+      const where = home && inOpenWater(diver.x)?.id === home.stretch.id ? `This ${isAwayWater(home.stretch.id) ? 'will be' : 'is'} its home, and it will stay here for good.` : farewell(save, j.keep, creatureName(j.keep), false, false)[0];
       hud.toast(`Let ${what} go? ${where} ${again}.`, 'warn');
       return;
     }
@@ -2733,7 +2874,7 @@ async function boot(): Promise<void> {
   }
   /** Phase 17b: one frame walking the seabed in clamped mag-boots. Jump (the same key as Boost) hops. `race`: 0..1, a current he leans into. */
   function walkStep(dt: number, s: typeof input.state, inControl: boolean, moveX: number, race = 0): void {
-    const w = diver.walkFrame(dt, inControl ? moveX : 0, inControl && s.boost, inControl && s.lamp, race);
+    const w = diver.walkFrame(dt, inControl ? moveX : 0, inControl && s.boost, inControl && s.lamp, race, ashore && diver.y < diver.seaTop + 40);
     if (w.step) {
       sound.magStep(Math.min(1, Math.abs(diver.vx) / 95), race);
       if (race > 0.1) siltPuffs.puff(w.stepX, w.stepY, 0.45, -110 * race);
@@ -2746,8 +2887,24 @@ async function boot(): Promise<void> {
     }
     if (w.hopped) siltPuffs.puff(diver.x, diver.y + MAG.foot, 0.25);
   }
+  /** P42: at the river mouth he finds his feet when the water gets shallow, and floats off again when it comes back. */
+  let ashore = false;
+  function wade(): void {
+    const floor = groundY(diver.x);
+    const deep = floor - diver.seaTop;
+    if (ashore && !diver.clamped) ashore = false;
+    if (ashore) {
+      if (atRiver(diver.x) && deep < 74 && (diver.onFloor || diver.y < diver.seaTop + 30)) return;
+      ashore = false;
+      diver.setClamped(false);
+    } else if (atRiver(diver.x) && deep < 60 && !diver.clamped && blackout === 0 && diver.y + MAG.foot > floor - 14) {
+      ashore = true;
+      diver.setClamped(true);
+    }
+  }
   /** The Boots action: clamp on, or let go. */
   function toggleBoots(): void {
+    if (ashore) return;
     if (!hasGear(save, 'boots')) {
       if (time - noBootsAt > 6) {
         noBootsAt = time;
@@ -3834,6 +3991,7 @@ async function boot(): Promise<void> {
     const k = zoneEased ? 1 - Math.exp(-2.5 * dt) : 1;
     zoneEased = true;
     for (const z of ['shallows', 'basin', 'forest', 'cave', 'shelf', 'trench', 'sanctum'] as const) zoneNow[z] += (target[z] - zoneNow[z]) * k;
+    const sea = waterTop(camCX);
     post.update({
       time,
       cssW,
@@ -3841,7 +3999,7 @@ async function boot(): Promise<void> {
       zone: interior.active ? null : zoneNow,
       fade: interior.active ? 0 : fadeAt(camCX, seaFade),
       alive: interior.active ? 0 : fadeAt(camCX, (id) => seaLook[id] / STEPS),
-      depth: camCY,
+      depth: camCY - sea,
       hero: { x: ((at.x - camX) * zoom) / cssW, y: ((at.y - camY) * zoom) / cssH, r: ((at === sub ? 170 : 50) * zoom) / cssH },
       // An 8-bit picture can't hold light brighter than white, so there is nothing for the shoulder to roll off
       // (it would only dim the highlights), and bloom has to start lower to catch anything at all.
@@ -3854,7 +4012,7 @@ async function boot(): Promise<void> {
       bloomGlowFeed: preset.bloomGlowFeed,
       // G3: rays only near the surface (they fade out with depth) and synced to water.ts's live 6-min Day/Night sun.
       ...(() => {
-        const rays = fx.rays && !interior.active ? preset.godRays * Math.exp(-Math.max(0, camCY) / 650) : 0;
+        const rays = fx.rays && !interior.active ? preset.godRays * Math.exp(-Math.max(0, camCY - sea) / 650) : 0;
         if (!waterExp || rays <= 0.01) return { rays, raySteps: preset.godRaySteps, rayPhase: camCX * 0.0016 };
         const dayPhase = (((time + skyOffset) / 360 + 0.715) % 1 + 1) % 1;
         const sunAngle = (dayPhase - 0.25) * Math.PI * 2;
@@ -4325,6 +4483,11 @@ async function boot(): Promise<void> {
     const surge = smooth(cyc / 0.7) * (1 - smooth((cyc - 3.6) / 0.7));
     const inSqueeze = !aboard && inShape(KC.squeeze, diver.x, diver.y) && !KC.pockets.some((p) => inShape(p, diver.x, diver.y));
     diver.current.x = inSqueeze ? -560 * surge - 25 : 0;
+    // P42: the tide at the river mouth. The water runs hardest half-way, and carries whoever is afloat in it.
+    if (ice.away && west.place === 'river') west.level = seaLevel(tideTime(save));
+    surfaceFx.dry = west.level > 1 && atRiver(diver.x) ? (x) => groundY(x) < waterTop(x) : null;
+    diver.seaTop = waterTop(diver.x);
+    if (atRiver(diver.x) && !ashore) diver.current.x += tideRun(tideTime(save)) * 95;
     const raceStartX = diver.x;
     const raceStartY = diver.y;
     const raceHere = aboard ? 0 : raceAt(diver.x, diver.y);
@@ -4349,7 +4512,7 @@ async function boot(): Promise<void> {
     // Offered on the control bar when the seabed is close below, or in the race.
     bootsNear = bootsOwned && !diver.clamped && !diver.surfaced && blackout === 0 &&
       (footing() || raceHere > 0.3);
-    if (diver.clamped && (!bootsOwned || boarding || swimmingPool || peek || blackout > 0)) diver.setClamped(false);
+    if (diver.clamped && ((!bootsOwned && !ashore) || boarding || swimmingPool || peek || blackout > 0)) diver.setClamped(false);
     // (KS-1 has no boots: the key does nothing aboard.)
     if (s.boots && inControl && !input.suspended && !peek && !aboard && !boarding && !swimmingPool) toggleBoots();
     // Milestone 8 part 2: the Corvina's state, and the hidden passage and salvage.
@@ -4467,6 +4630,7 @@ async function boot(): Promise<void> {
         diver.vy = up ? -220 : 50;
       }
     } else if (!aboard && diver.clamped) {
+      if (ashore) wade();
       // Phase 17b: walking the seabed in clamped mag-boots. Jump (the same key as Boost) hops.
       // Sink off the shelf lip before taking the first step on the deep floor.
       const sinking = raceBlocksEast(diver.x) && !diver.onFloor && groundY(diver.x) - diver.y > 100;
@@ -4475,12 +4639,13 @@ async function boot(): Promise<void> {
       const pocketWater = !pool
         ? (AIR_POCKETS.find((a) => inShape(a.shape, diver.x, diver.y, 14) && diver.y <= a.waterY + 75 && !isSolid(diver.x, a.waterY - 12)) ?? null)
         : null;
-      if (diver.surfaced && !pool && !pocketWater && diver.y > 120) {
+      if (diver.surfaced && !pool && !pocketWater && diver.y > diver.seaTop + 120) {
         diver.surfaced = false;
         diver.cancelSurfaceReaction();
       }
       // Earth's waterline: the moon pool, then an air pocket, else the open surface.
       swimStep(dt, s, inControl, pool?.y ?? pocketWater?.waterY);
+      if (past(diver.x)) wade();
     }
 
     // The unturned vane drives water across the full water column, including
@@ -4514,10 +4679,10 @@ async function boot(): Promise<void> {
       } else if (surfaceMotion && !aboard) {
         const strength = Math.min(1.25, diver.splash * 0.74 + Math.max(Math.abs(incomingVY), Math.abs(diver.vy)) / 580 + Math.abs(diver.vx) / 960);
         surfaceFx.splash(hx, strength, time, diver.vx, diver.splashEntering);
-        if (diver.splashEntering) bubbles.puff(hx, 14, diver.vx * 0.28, 95, 11);
+        if (diver.splashEntering) bubbles.puff(hx, diver.seaTop + 14, diver.vx * 0.28, 95, 11);
       } else surfaceFx.splash(hx, diver.splash, time, diver.vx, diver.splashEntering);
     }
-    if (diver.exhale && hy < 0) surfaceFx.breath(hx + (hx > diver.x ? 10 : -10), hy - 4, hx > diver.x ? 1 : -1);
+    if (diver.exhale && hy < diver.seaTop) surfaceFx.breath(hx + (hx > diver.x ? 10 : -10), hy - diver.seaTop - 4, hx > diver.x ? 1 : -1);
 
     // The cave in the east cliff is too dark to go further in without the
     // dive light (milestone 7), switched on.
@@ -4770,7 +4935,7 @@ async function boot(): Promise<void> {
     );
 
     // ---- Oxygen ----
-    const atSurface = aboard ? sub.surfaced : diver.surfaced;
+    const atSurface = aboard ? sub.surfaced : diver.surfaced || (ashore && diver.y < diver.seaTop + 44);
     // Aboard the sub with air in its reserve: the diver breathes the sub's air.
     const subAir = aboard && !!S && S.air > 0;
     const maxO2 = maxOxygen(save);
@@ -4809,7 +4974,7 @@ async function boot(): Promise<void> {
       airFrame(dt, {
         fresh,
         // Air comes in from the first breath after breaking the surface.
-        refill: domeAir || subAir || freshAir || aboard || diver.surfaceTime > 0.4,
+        refill: ashore || domeAir || subAir || freshAir || aboard || diver.surfaceTime > 0.4,
         work: (diver.boosting ? 1.8 : pickups.working || drone.repairProgress > 0 ? 1.3 : 1) * (underIce(diver.x) && !aboard ? COLD_BREATH : 1),
         turn: aboard ? null : underIce(diver.x) ? 'Find a hole in the ice.' : 'Start heading up.',
         low: () => {
@@ -5094,15 +5259,18 @@ async function boot(): Promise<void> {
     // P40: the passage at the giant's tail, on foot or aboard KS-1.
     if (ice.away && !passing && blackout === 0 && inControl && !otherTarget && !(aboard && S?.docked)) {
       const at = aboard ? sub : diver;
-      const from = underIce(at.x) ? 'ice' : 'home';
-      const p = PASSAGE[from];
-      if (Math.hypot(at.x - p.x, at.y - p.y) < (aboard ? 300 : 235))
-        holdAct = { key: 'passage', door: true, label: from === 'ice' ? 'Go back through to the base' : 'Go through the passage', seconds: 0.5, done: () => (passing = { t: 0, to: from === 'ice' ? 'home' : 'ice', moved: false }) };
+      const from = past(at.x) ? 'away' : 'home';
+      const p = PASSAGE[from === 'home' ? 'home' : west.place];
+      if (Math.hypot(at.x - p.x, at.y - p.y) < (aboard ? 300 : 235)) {
+        // P42: the water past it is no deeper than she is tall, twice a day.
+        if (aboard && west.place === 'river') infoAct = 'Too shallow past here for KS-1. Moor her and swim through.';
+        else holdAct = { key: 'passage', door: true, label: from === 'away' ? 'Go back through to the base' : 'Go through the passage', seconds: 0.5, done: () => (passing = { t: 0, to: from === 'away' ? 'home' : 'away', moved: false }) };
+      }
     }
     // P40: at its eye, once it is awake.
     if (!holdAct && eyeOpen(save) && hillNews <= 0 && !aboard && blackout === 0 && inControl && !otherTarget && !diver.surfaced && Math.hypot(diver.x - EYE.x, diver.y - EYE.y) < 330) {
       if (isAway(save)) holdAct = { key: 'trip-home', label: 'Ask it to swim home', seconds: 2, done: () => travel('home') };
-      else if (readyToSwim(save)) holdAct = { key: 'trip-ice', label: 'Ask it to swim: under the ice', seconds: 2, done: () => travel('ice') };
+      else if (readyToSwim(save)) holdAct = { key: 'trip-out', label: 'Ask it to swim', seconds: 1.4, done: askWhere };
       else {
         const some = Math.min(MOUTHFUL, MEAL - fed(save), spare(save).reduce((n, [, k]) => n + k, 0));
         if (some > 0)
@@ -5112,6 +5280,7 @@ async function boot(): Promise<void> {
             seconds: 1.3,
             done: () => {
               void loadIceArt('voyage');
+              void loadRiverArt('voyage');
               const took = feed(save);
               hud.refreshInventory();
               sound.hillStirs();
@@ -5128,6 +5297,9 @@ async function boot(): Promise<void> {
         hud.toast('It is looking at your storage pods, and then at the open sea.', 'big');
       }
     }
+    // P42: what the tide has uncovered.
+    const mud = !holdAct && !otherTarget && !aboard && blackout === 0 && inControl ? mudHere() : null;
+    if (mud !== null) holdAct = { key: `mud-${mud}`, label: 'Dig it out', seconds: 0.9, done: () => dig(mud) };
     const bootsMissing = !save.blueprints.includes('boots') && !hasGear(save, 'boots');
     scenery.setBootLocker(bootsMissing, time);
     scenery.setRecorder(recorderOut(), Math.abs(diver.x - RECORDER_X) < 260 && Math.abs(diver.y - groundY(RECORDER_X)) < 260, time);
@@ -5982,7 +6154,7 @@ async function boot(): Promise<void> {
       rate: build.active ? 10 : 3.2, free: build.active, lift: !panelView,
       sky: care.active ? 0 : skyRoom(aboard ? sub.breaching : diver.breaching),
       // P40: each water has its own edges, and pack ice hides the home reef while the base is away.
-      x0: underIce(diver.x) ? SEA_X0 : WORLD_X0, x1: underIce(diver.x) ? WORLD_X0 : ice.away ? PACK.x0 + 190 : WORLD_W, h: WORLD_H,
+      x0: past(diver.x) ? SEA_X0 : WORLD_X0, x1: past(diver.x) ? WORLD_X0 : ice.away ? PACK.x0 + 190 : WORLD_W, h: WORLD_H,
     });
     if (wake && motion) {
       const source = aboard ? sub : diver;
@@ -5990,6 +6162,7 @@ async function boot(): Promise<void> {
       motion.setSwimmer(diver.x, diver.y, diver.vx - diver.current.x, diver.vy - diver.current.y,
         active && !aboard && !diver.clamped && !interior.active);
       trackWake(dt, source, aboard ? 83 : null, active, time);
+      lighting.sea = waterTop(camCX);
       const flow = motion.sample(camCX, camCY, cameraFlow);
       lighting.setWaterFlow(flow.x, flow.y);
       const plume = ventLensAt(camCX, camCY);
@@ -6060,6 +6233,7 @@ async function boot(): Promise<void> {
     updateSea(dt);
     updateHill(dt, viewW);
     updateIce(dt, viewW);
+    updateRiver(dt, viewW);
     for (const sc of comebackList) if (sc.abundance > 0) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     regrowth.update(time, camX, camX + viewW, (id) => seaLook[id]);
     homes.update(save, dt, time, camX, camX + viewW);
@@ -6184,6 +6358,8 @@ async function boot(): Promise<void> {
       contacts.sort((a, b) => Math.abs(a[0] - mx) - Math.abs(b[0] - mx));
       contacts.length = Math.min(contacts.length, preset.contactShadows);
     }
+    // P42: every drawing of the sea measures from its surface, which the tide moves at the river mouth.
+    const sea = waterTop(camCX);
     lighting.update({
       time,
       camX,
@@ -6205,15 +6381,16 @@ async function boot(): Promise<void> {
       sheen: fx.sheen ? preset.sheen : 0,
       fidelity,
     });
-    water.update(time + skyOffset, camX, camY, viewW, viewH, app.canvas.width, app.canvas.height);
-    sea3d?.update(time + skyOffset, camX, camY, viewW, viewH, app.canvas.width, app.canvas.height);
-    shafts3d?.update(time + skyOffset, camX, camY, viewW, viewH, fx.rays && !interior.active ? 1 : 0);
-    skyLife.update(dt, time + skyOffset, camX, camY, viewW, viewH, cssW, cssH);
-    backdrop.update(camCX, camCY, zoom, cssW, cssH, time + skyOffset);
+    water.update(time + skyOffset, camX, camY, viewW, viewH, app.canvas.width, app.canvas.height, sea);
+    sea3d?.update(time + skyOffset, camX, camY, viewW, viewH, app.canvas.width, app.canvas.height, sea);
+    shafts3d?.update(time + skyOffset, camX, camY, viewW, viewH, fx.rays && !interior.active ? 1 : 0, sea);
+    skyLife.trees = riverWater.shore.visible;
+    skyLife.update(dt, time + skyOffset, camX, camY - sea, viewW, viewH, cssW, cssH);
+    backdrop.update(camCX, camCY - sea, zoom, cssW, cssH, time + skyOffset);
     const shallowsCover = shallowsBackdrop ? shallowsBackdrop.update(camCX, camCY, zoom, cssW, cssH, time + skyOffset) : 0;
     zoneBackdrop.view.visible = fx.zones;
     zoneBackdrop.view.alpha = preset.zoneAlpha;
-    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion, time + skyOffset) : 0;
+    const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion, time + skyOffset, sea) : 0;
     // Fade the repeating ridge and arch silhouettes out beneath the painted Shallows.
     backdrop.view.alpha = (1 - shallowsCover) * (1 - zoneCover * 0.58);
     // Where the 3D backdrop covers, the 2D layers behind the playfield step aside.
@@ -6239,14 +6416,15 @@ async function boot(): Promise<void> {
           .slice(0, 4)
           .map((l) => ({ x: (l.x - camX) * zoom, y: (l.y - camY) * zoom, r: l.radius * zoom, k: preset.snowLight * Math.min(1.2, l.intensity), dirX: l.dirX ?? 0, dirY: l.dirY ?? 0, cone: l.coneCos ?? -2 }))
       : [];
-    snow.update(dt, time, (camCX - prevX) * zoom, (camCY - prevY) * zoom, Math.max(0.25, 1 - camCY / 1400), snowLamps, motion, camX, camY, zoom);
+    snow.update(dt, time, (camCX - prevX) * zoom, (camCY - prevY) * zoom, Math.max(0.25, 1 - (camCY - sea) / 1400), snowLamps, motion, camX, camY, zoom);
 
     perf.lights = lighting.lightCount;
     perf.pass('lit', () => renderer.render({ container: litCam, target: litRT, clear: true, clearColor: [0, 0, 0, 0] }));
     perf.pass('glow', () => renderer.render({ container: glowCam, target: glowRT, clear: true, clearColor: [0, 0, 0, 0] }));
 
     input.diverScreen = aboard ? { x: (sub.x - camX) * zoom, y: (sub.y - camY) * zoom } : { x: (diver.x - camX) * zoom, y: (diver.y - camY) * zoom };
-    surfaceFx.update(dt, time, camX, camX + viewW, camY, diver.surfaced && !pool && !activePocket ? { x: hx } : null);
+    surfaceFx.view.y = sea;
+    surfaceFx.update(dt, time, camX, camX + viewW, camY - sea, diver.surfaced && !pool && !activePocket ? { x: hx } : null);
     poolFx.view.visible = !!pool;
     if (pool) {
       poolFx.view.position.set(pool.x, pool.y);
@@ -7340,7 +7518,7 @@ async function boot(): Promise<void> {
       sing: outside && !aboard && canSingResonator(save),
       lights: aboard ? mods.includes('lights') : true,
       brace: false,
-      boots: !outside || aboard || !hasGear(save, 'boots') ? null : bootsNear ? 'offer' : 'own',
+      boots: !outside || aboard || ashore || !hasGear(save, 'boots') ? null : bootsNear ? 'offer' : 'own',
       ladder: interior.active && interior.nearLadder,
       combat: (inside === 'engine' || inside === 'fulmar') && hasGear(save, 'rivet'),
       zoom: zoomFree(),
@@ -7391,7 +7569,7 @@ async function boot(): Promise<void> {
   /** What Kestrel carries in his hands and on his suit: the boots button, flares, the stun dart and the Echo visor (its marks are returned). */
   function handGear(s: typeof input.state, live: boolean, free: boolean): { x: number; y: number; teal?: boolean; young?: boolean }[] {
     // Phase 17b: the Boots button shows once the boots are built, and stays lit while they are clamped.
-    bootsBtn.hidden = !free || !hasGear(save, 'boots');
+    bootsBtn.hidden = !free || ashore || !hasGear(save, 'boots');
     if (bootsBtn.classList.contains('on') !== diver.clamped) {
       bootsBtn.classList.toggle('on', diver.clamped);
       bootsBtn.setAttribute('aria-pressed', String(diver.clamped));

@@ -90,6 +90,40 @@ export class Ending {
     this.button(4200, () => this.finish());
   }
 
+  /** P42: where it should swim. `onPick` gets the number of the choice, or null for "Not yet". */
+  choose(p: { title: string; picks: { name: string; text: string; art: string }[]; stay: string }, onPick: (i: number | null) => void): void {
+    if (this.active) return;
+    this.active = true;
+    let picked: number | null = null;
+    this.onDone = () => onPick(picked);
+    const el = document.createElement('div');
+    el.id = 'contact';
+    el.className = 'credits finale voyage choice';
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.innerHTML = `<div class="contact-credits"><div class="finale-page"><h2>${p.title}</h2><div class="trip-picks">${p.picks
+      .map((c, i) => `<button type="button" data-pick="${i}"><img src="${c.art}" alt=""><b>${c.name}</b><span>${c.text}</span></button>`)
+      .join('')}</div><button type="button" class="trip-stay" data-close>${p.stay}</button></div></div>`;
+    document.body.appendChild(el);
+    document.body.classList.add('contact-playing');
+    this.el = el;
+    el.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') this.finish();
+    });
+    // A moment first, so the press that opened it cannot also choose.
+    setTimeout(() => {
+      if (this.el !== el) return;
+      el.classList.add('ready');
+      el.querySelector<HTMLButtonElement>('[data-pick]')!.focus({ preventScroll: true });
+      el.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest('button');
+        if (!b) return;
+        if (b.dataset.pick !== undefined) picked = Number(b.dataset.pick);
+        this.finish();
+      });
+    }, 500);
+  }
+
   private showPage(): void {
     const el = this.el!;
     const p = this.pages[this.page];

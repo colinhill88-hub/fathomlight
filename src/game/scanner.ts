@@ -469,6 +469,37 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     category: 'Creature',
     text: 'Pale as the ice, and never quiet: it clicks, whistles and chirps to its family all day. It has a soft, round forehead that changes shape when it calls. It seems to be asking the giant something.',
   },
+  // P42: at the river mouth.
+  {
+    id: 'tideflat',
+    name: 'Tide flat',
+    category: 'Place',
+    text: 'Mud, twice a day a sea floor and twice a day a field. What lives in it closes up tight when the water leaves and waits. The mud lets go of what is buried in it only when it is dry.',
+  },
+  {
+    id: 'mangrove',
+    name: 'Mangrove',
+    category: 'Plant',
+    text: 'A tree that stands in the sea on stilts. Its roots drink salt water, hold the mud together and hide small creatures from everything bigger. Where one takes hold, the coast stops washing away.',
+  },
+  {
+    id: 'heron',
+    name: 'Heron',
+    category: 'Creature',
+    text: 'It stands so still that the fish forget about it. When the tide comes in it flies up to the trees and stands still there.',
+  },
+  {
+    id: 'manatee',
+    name: 'Manatee',
+    category: 'Creature',
+    text: 'As heavy as a small car, and it eats grass. It comes up to breathe every few minutes, even in its sleep. It has never been in a hurry and sees no reason to begin.',
+  },
+  {
+    id: 'oldboat',
+    name: 'Old rowing boat',
+    category: 'Place',
+    text: 'It has lain here since long before the Kestrel. Somebody hung a bell on the bow, and the tide still rings it, twice a day, for nobody.',
+  },
 ];
 
 // Background discoveries share the same IDs as older hand scans and Lab recipes.

@@ -48,6 +48,8 @@ export class SurfaceFx {
   readonly view = new Container();
   private g = new Graphics();
   private line = new Graphics();
+  /** P42: is there ground, not water, at the surface here? */
+  dry: ((x: number) => boolean) | null = null;
   private drops: Drop[] = [];
   private rings: Ring[] = [];
   private puffs: Puff[] = [];
@@ -165,6 +167,19 @@ export class SurfaceFx {
     l.clear();
     if (viewY0 > 30) return;
     const step = 8;
+    if (this.dry) {
+      // In pieces, from one shore to the next.
+      let from: number | null = null;
+      for (let x = Math.floor(viewX0 / step) * step - step; x <= viewX1 + step * 2; x += step) {
+        const wet = x <= viewX1 + step && !this.dry(x);
+        if (wet) from ??= x;
+        else if (from !== null) {
+          if (x - step > from) this.drawLine(from, x - step, step, time);
+          from = null;
+        }
+      }
+      return;
+    }
     this.drawLine(this.sheltered ? viewX0 : Math.floor(viewX0 / step) * step - step, this.sheltered ? viewX1 : viewX1 + step, step, time);
   }
 

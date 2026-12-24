@@ -1,5 +1,6 @@
 import type { MaterialId, SaveData, SpeciesId } from './state';
 import type { Traits } from './traits';
+import { west, type Place } from '../world/west';
 
 /**
  * P33, the sea recovering (Colin, Dec 23, 2026: "I really like creatures bringing the sea back to life").
@@ -15,7 +16,10 @@ import type { Traits } from './traits';
 export type HomeId = 'drop' | 'meadow' | 'forest' | 'shelf' | 'vents';
 /** P40: the two waters under the ice, on the giant's first trip (src/game/trip.ts). */
 export type IceId = 'thin' | 'old';
-export type StretchId = HomeId | IceId;
+/** P42: the two waters at the river mouth, on its second. */
+export type RiverId = 'flats' | 'roots';
+export type AwayId = IceId | RiverId;
+export type StretchId = HomeId | AwayId;
 
 export interface Stretch {
   id: StretchId;
@@ -39,17 +43,30 @@ export const STRETCHES: Stretch[] = [
 ];
 
 /**
- * Under the ice. No kind comes from here, so whoever Kestrel lets go while the base is there may settle:
- * the thin ice first, then the old ice past the great ridge. These never count towards the home sea, so
- * the hill, Linnea's tail and the ending need nothing from the trip.
+ * Where the giant swims. No kind comes from there, so whoever Kestrel lets go while the base is there may
+ * settle: the near water first, then the one past it. These never count towards the home sea, so the hill,
+ * Linnea's tail and the ending need nothing from a trip. Both places share the same stretch of map (west.ts).
  */
-export const ICE_STRETCHES: (Stretch & { id: IceId })[] = [
-  { id: 'thin', name: 'the thin ice', x0: -9400, x1: -5650, see: [-9200, -5820], who: [], at: [1, 2, 3] },
-  { id: 'old', name: 'the old ice', x0: -14000, x1: -9400, see: [-13100, -9650], who: [], at: [1, 2, 3] },
-];
+export const AWAY: Record<Place, [Stretch & { id: AwayId }, Stretch & { id: AwayId }]> = {
+  ice: [
+    { id: 'thin', name: 'the thin ice', x0: -9400, x1: -5650, see: [-9200, -5820], who: [], at: [1, 2, 3] },
+    { id: 'old', name: 'the old ice', x0: -14000, x1: -9400, see: [-13100, -9650], who: [], at: [1, 2, 3] },
+  ],
+  river: [
+    { id: 'flats', name: 'the tide flats', x0: -9400, x1: -5650, see: [-9200, -5820], who: [], at: [1, 2, 3] },
+    { id: 'roots', name: 'the mangroves', x0: -14000, x1: -9400, see: [-13100, -9560], who: [], at: [1, 2, 3] },
+  ],
+};
+/** Which place a water away from home is in, or null for the home sea. */
+export const placeOf = (id: StretchId): Place | null => (id === 'thin' || id === 'old' ? 'ice' : id === 'flats' || id === 'roots' ? 'river' : null);
+/** Is this water in the world now? Of the giant's places, only the last one it swam to is. */
+export const isHere = (id: StretchId): boolean => {
+  const at = placeOf(id);
+  return !at || at === west.place;
+};
 /** Every stretch, home and away. */
-export const WATERS: Stretch[] = [...STRETCHES, ...ICE_STRETCHES];
-export const isIce = (id: StretchId): id is IceId => id === 'thin' || id === 'old';
+export const WATERS: Stretch[] = [...STRETCHES, ...AWAY.ice, ...AWAY.river];
+export const isAwayWater = (id: StretchId): id is AwayId => placeOf(id) !== null;
 
 export const STEPS = 3;
 /** How faded the water is at each step. */
@@ -108,7 +125,7 @@ export const stretchOf = (id: StretchId): Stretch => WATERS.find((s) => s.id ===
 
 /** The stretch at x, or null over the home reef (which never faded). */
 export function stretchAt(x: number): Stretch | null {
-  return WATERS.find((s) => x >= s.x0 && x < s.x1) ?? null;
+  return WATERS.find((s) => x >= s.x0 && x < s.x1 && isHere(s.id)) ?? null;
 }
 
 /** The stretch a kind comes from. */
@@ -124,9 +141,9 @@ export const SEA_STEPS = STRETCHES.length * STEPS;
 
 /** Where a released creature of this kind would go now. */
 export function homeFor(save: SaveData, species: SpeciesId): Stretch {
-  // While the base is under the ice they settle there, until both waters are whole.
-  if (save.trip?.at === 'ice') {
-    const next = ICE_STRETCHES.find((s) => stepOf(save, s.id) < STEPS);
+  // While the base is away they settle there, until both waters are whole.
+  if (save.trip?.at) {
+    const next = AWAY[save.trip.at].find((s) => stepOf(save, s.id) < STEPS);
     if (next) return next;
   }
   const own = STRETCHES.find((s) => s.who.includes(species))!;
@@ -183,7 +200,7 @@ export function goHome(save: SaveData, c: Leaving, name: string, traits: Traits,
 
 /** The friends out swimming in the world: the ones that know Kestrel first, then the newest. */
 export function friendsOut(save: SaveData): SeaFriend[] {
-  return WATERS.flatMap((s) =>
+  return WATERS.filter((s) => isHere(s.id)).flatMap((s) =>
     (save.sea?.friends ?? [])
       .filter((f) => f.at === s.id)
       .reverse()
@@ -194,7 +211,7 @@ export function friendsOut(save: SaveData): SeaFriend[] {
 
 /** The stretch whose open water x is in, if any. */
 export function inOpenWater(x: number): Stretch | null {
-  return WATERS.find((s) => x >= s.see[0] && x <= s.see[1]) ?? null;
+  return WATERS.find((s) => x >= s.see[0] && x <= s.see[1] && isHere(s.id)) ?? null;
 }
 
 /** Kestrel has swum into a stretch: the steps it has taken since he last saw it, if any. */
@@ -214,10 +231,10 @@ export function fadeAt(x: number, fade: (id: StretchId) => number): number {
     const t = Math.max(0, Math.min(1, v));
     return t * t * (3 - 2 * t);
   };
-  const [thin, old] = ICE_STRETCHES;
-  if (x < thin.x1) {
-    const w = smooth((x - thin.x0 + BLEND) / (BLEND * 2));
-    return w * fade(thin.id) + (1 - w) * fade(old.id);
+  const [near, far] = AWAY[west.place];
+  if (x < near.x1) {
+    const w = smooth((x - near.x0 + BLEND) / (BLEND * 2));
+    return w * fade(near.id) + (1 - w) * fade(far.id);
   }
   let out = 0;
   for (const s of STRETCHES) {
@@ -241,12 +258,14 @@ export function regrowAt(save: SaveData, x: number): number {
 }
 
 const STEP_LINE = ['', 'The first of it is coming back.', 'More of it comes back every day.', 'It is alive again.'];
-const ICE_LINE: Record<IceId, string[]> = {
+const AWAY_LINE: Record<AwayId, string[]> = {
   thin: ['', 'Something green is growing, and a seal has moved in.', 'There are two seals now, and they are playing.', 'It is alive again, from the stones to the ice.'],
   old: ['', 'A white whale has come to look at you.', 'She has brought another. They never stop talking.', 'A whole family of white whales lives here now.'],
+  flats: ['', 'Seagrass is coming up through the mud, and a heron is fishing in it.', 'A second heron has come. There is more to find when the tide goes out.', 'It is alive again, wet or dry.'],
+  roots: ['', 'Young mangroves have taken hold, and a manatee is eating the grass between them.', 'There are two manatees now. They hardly ever hurry.', 'A whole family of manatees lives here now, with a little one.'],
 };
 /** What the player is told on swimming into a stretch that has changed. */
-export const stepLine = (step: number, at?: StretchId): string => (at && isIce(at) ? ICE_LINE[at] : STEP_LINE)[step] ?? '';
+export const stepLine = (step: number, at?: StretchId): string => (at && isAwayWater(at) ? AWAY_LINE[at] : STEP_LINE)[step] ?? '';
 
 /** One line for the release button and the message after it. */
 export function homeLine(go: Homecoming): string {
@@ -257,8 +276,10 @@ export function homeLine(go: Homecoming): string {
   if (after > before) return `${cap(name)} will start to change: go and see.`;
   return `${more} more and ${name} changes again.`;
 }
+/** "under the thin ice", "on the tide flats". */
+export const within = (s: Stretch): string => `${placeOf(s.id) === 'ice' ? 'under' : s.id === 'flats' ? 'on' : s.id === 'roots' ? 'among' : 'in'} ${s.name}`;
 /** "goes home to the kelp forest", or "settles under the thin ice". */
-export const leaves = (s: Stretch): string => (isIce(s.id) ? `settles under ${s.name}` : `goes home to ${s.name}`);
+export const leaves = (s: Stretch): string => (isAwayWater(s.id) ? `settles ${within(s)}` : `goes home to ${s.name}`);
 /** Before the second tap: what letting this one go would do. It never comes back to the tanks. */
 export function releaseNote(save: SaveData, c: Pick<Leaving, 'species' | 'stage'>): string {
   const go = preview(save, c);

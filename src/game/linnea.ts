@@ -4,7 +4,7 @@ import { nextFragment, vocabulary } from './signals';
 import { KS1_SAILS, KS1_STAGES, ks1Done } from './sub';
 import { firstHome, homeWords, MEET } from './firsthome';
 import { SEA_STEPS, seaSteps } from './sea';
-import { iceHint, isAway, type IceHint } from './trip';
+import { isAway, tripHint, type TripHint } from './trip';
 import { WORLD_X0 } from '../world/terrain';
 
 /**
@@ -19,7 +19,7 @@ import { WORLD_X0 } from '../world/terrain';
  * The route and its gates are in docs/phase-12-progression-audit.md.
  */
 
-export type LinneaSpotId = 'edge' | 'cliff' | 'forest' | 'caves' | 'shelf' | 'corvina' | 'rim' | 'fulmar' | 'sanctum' | 'home' | 'ice';
+export type LinneaSpotId = 'edge' | 'cliff' | 'forest' | 'caves' | 'shelf' | 'corvina' | 'rim' | 'fulmar' | 'sanctum' | 'home' | 'ice' | 'river';
 
 export interface LinneaSpot {
   id: LinneaSpotId;
@@ -49,14 +49,20 @@ export const LINNEA_SPOTS: Record<LinneaSpotId, LinneaSpot> = {
   sanctum: { id: 'sanctum', x: 32215, lift: 215, face: -1, where: 'the trench floor, by the round stone door' },
   home: { id: 'home', x: 1820, lift: 265, face: -1, where: 'Sunlit Shallows, just east of the Kestrel base, after first contact' },
   ice: { id: 'ice', x: -6760, lift: 520, face: 1, where: 'under the ice, past the passage at the giant\'s tail, while the base is away' },
+  river: { id: 'river', x: -6330, lift: 290, face: 1, where: 'in the channel at the river mouth, which never runs dry, while the base is away' },
 };
-/** P40: what she says under the ice. She came along on the giant's back. */
-const ICE_LINES: Record<IceHint, string[]> = {
+/** P40, P42: what she says while the base is away. She came along on the giant's back. */
+const TRIP_LINES: Record<TripHint, string[]> = {
   'ice-arrive': ['We came such a long way! I held on to its shell the whole time.', 'It\'s so quiet under here. There\'s nobody home.', 'You can\'t come up just anywhere. Look for the round holes, that\'s where the air is.'],
   'ice-friend': ['If you let a friend go while we\'re here, I think it would stay. It would be the first one!', 'It\'s cold, but it\'s a nice cold. Like when you put your face near the window.'],
   'ice-see': ['Somebody\'s moved in! Did you see? Go and look!'],
   'ice-more': ['The seals bite the ice to keep the holes open. They\'re so clever.', 'If there were more friends here, there\'d be more seals. And more holes. And you could go further.'],
   'ice-whole': ['Listen... that\'s the whales. They talk all day long.', 'We can go home whenever you like. It knows the way. Just ask it.'],
+  'river-arrive': ['It\'s so warm here! I think a river comes out somewhere over that way.', 'Watch the water. It goes away! And then it comes back. I counted.', 'When it\'s gone you can walk on the mud. I tried. I\'m better at swimming.'],
+  'river-friend': ['If you let a friend go while we\'re here, I think it would stay. It would be the first one!', 'There\'s a big bank with oysters on it. You can only get over it when the water\'s high.'],
+  'river-see': ['Somebody\'s moved in! Did you see? Go and look!'],
+  'river-more': ['The mud is full of things when there\'s somebody living in it. You have to wait until it\'s dry.', 'I like the bit when the water comes back. It tickles.'],
+  'river-whole': ['The manatees said hello. It took them ages. They do everything slowly.', 'We can go home whenever you like. It knows the way. Just ask it.'],
 };
 
 /** The order she moves through them (each one only while it is the current stage). */
@@ -86,10 +92,10 @@ const CORVINA_X = 25900;
 
 /** Where Linnea is now, and what she would say. */
 export function linneaPlan(save: SaveData): LinneaPlan {
-  // P40: she came along under the ice.
+  // P40: she came along.
   if (isAway(save)) {
-    const hint = iceHint(save);
-    return { spot: 'ice', hint, lines: ICE_LINES[hint] };
+    const hint = tripHint(save);
+    return { spot: save.trip!.at!, hint, lines: TRIP_LINES[hint] };
   }
   // The story is told: she is at home, whatever an older save skipped on the way.
   if (save.ending) return homePlan(save);

@@ -15,14 +15,14 @@ try {
   // Asleep, it neither eats nor swims.
   const early = { stored: stored(99), tips: [] };
   assert.equal(T.feed(early), 0);
-  assert.equal(T.setOff(early), false);
+  assert.equal(T.setOff(early, 'ice'), false);
   assert.equal(early.trip, undefined);
 
   const save = awake();
   assert.ok(hill.eyeOpen(save), 'the test save has an open eye');
 
   // It eats from the biggest piles, never the last of anything, and never what the press makes.
-  assert.equal(T.setOff(save), false, 'not on an empty stomach');
+  assert.equal(T.setOff(save, 'ice'), false, 'not on an empty stomach');
   const before = Object.values(save.stored).reduce((a, b) => a + b, 0);
   let took = 0;
   for (let i = 0; i < 9; i++) took += T.feed(save);
@@ -34,23 +34,23 @@ try {
   assert.equal(T.feed(poor), 0);
 
   // Out for a meal, home for nothing.
-  assert.ok(T.setOff(save));
+  assert.ok(T.setOff(save, 'ice'));
   assert.ok(T.isAway(save));
   assert.equal(T.fed(save), 0);
   assert.equal(T.feed(save), 0, 'it does not eat on holiday');
-  assert.equal(T.setOff(save), false);
+  assert.equal(T.setOff(save, 'river'), false, 'one place at a time');
 
   // Friends let go now settle under the ice, and count for nothing at home.
   const home = S.seaSteps(save);
   assert.deepEqual(T.holesOpen(save), [true, false, false, false, false]);
-  assert.equal(T.iceHint(save), 'ice-arrive');
+  assert.equal(T.tripHint(save), 'ice-arrive');
   const seen = [];
   for (let n = 1; n <= 6; n++) {
     const said = S.preview(save, { species: 'crab', stage: 'grown' });
     const g = friend(save, 'crab');
     assert.deepEqual(g, said);
     seen.push(`${g.stretch.id}${g.after}`);
-    assert.equal(T.iceHint(save), 'ice-see');
+    assert.equal(T.tripHint(save), 'ice-see');
     // No hole opens before he has swum in and seen it.
     const [a, b] = g.stretch.see;
     const holes = T.holesOpen(save).filter(Boolean).length;
@@ -60,7 +60,7 @@ try {
   assert.deepEqual(seen, ['thin1', 'thin2', 'thin3', 'old1', 'old2', 'old3']);
   assert.deepEqual(T.holesOpen(save), [true, true, true, true, true]);
   assert.equal(S.seaSteps(save), home, 'the home sea is untouched');
-  assert.ok(!S.isIce(friend(save, 'crab').stretch.id), 'once both are whole, they go home as before');
+  assert.ok(!S.isAwayWater(friend(save, 'crab').stretch.id), 'once both are whole, they go home as before');
   assert.ok(T.songDue(save));
   save.trip.sung = true;
   assert.ok(!T.songDue(save));

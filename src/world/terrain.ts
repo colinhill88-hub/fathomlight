@@ -1,3 +1,4 @@
+import { west, type Place } from './west';
 import { stillContext } from '../art/stillCanvas';
 import { mulberry32, WORLD_SEED } from '../rng';
 
@@ -882,6 +883,7 @@ export const BASIN_WEST = colX(10);
 export const PASSAGE = {
   home: { x: -3755, y: 1395, foot: 1568, out: { x: -3560, y: 1390 } },
   ice: { x: -5865, y: 1035, foot: 1208, out: { x: -6085, y: 1035 } },
+  river: { x: -5865, y: 622, foot: 795, out: { x: -6085, y: 622 } },
 } as const;
 /** The breathing holes, east to west (HOLE_RULES in src/game/trip.ts says when each is open). */
 export const ICE_HOLES = [-6500, -8050, -9250, -10650, -12300] as const;
@@ -893,6 +895,16 @@ export const NEW_ICE = 52;
 export const PACK = { x0: 430, x1: 760 } as const;
 /** Set from the save: is the base away, and which holes are open. */
 export const ice = { away: false, open: [true, false, false, false, false] };
+
+/** P42: put another water past the west edge (west.ts). The seabed is remembered column by column, so that is forgotten. */
+export function setWest(place: Place): void {
+  if (west.place === place) return;
+  west.place = place;
+  west.level = 0;
+  seenX.fill(NaN);
+}
+/** The height of the open surface at x. */
+export const waterTop = (x: number): number => (x < WORLD_X0 && west.place === 'river' ? west.level : 0);
 /** The height of the loose sand round the hill. */
 export const BASIN_FLOOR = stepY(1);
 /** The sleeping hill: its back from tail to neck, and its head at the east foot. */
@@ -935,9 +947,31 @@ function iceFloor(x: number): number {
   return y;
 }
 
+/** Pools on the flats that hold water when the tide is out: where, how wide each way, how soft their sides, how deep. */
+export const RIVER_POOLS: readonly [number, number, number, number][] = [[-7720, 170, 130, 190], [-8420, 210, 150, 250], [-9790, 90, 90, 150], [-10500, 170, 120, 220]];
+/** A bank of oysters across the river, too steep to climb. Only high water covers it. */
+export const RIVER_BAR = { x0: -9500, x1: -9310, top: 150 } as const;
+/**
+ * The river mouth: a channel that never runs dry, a wide flat with pools in it, the bank of oysters, the mud among
+ * the mangroves, and the deep green pool where the river comes in. The mud lies just above low water.
+ */
+function riverFloor(x: number): number {
+  const land = smooth((-6900 - x) / 420) * (1 - smooth((-11300 - x) / 420));
+  let y = 800 + Math.sin(x * 0.0047) * 16 + 130 * smooth((-11300 - x) / 420);
+  y += (298 + Math.sin(x * 0.011) * 5 + Math.sin(x * 0.031 + 1) * 2.5 - y) * land;
+  for (const [at, half, side, deep] of RIVER_POOLS) y += deep * smooth((half - Math.abs(x - at)) / side);
+  y += (RIVER_BAR.top - y) * smooth((x - RIVER_BAR.x0) / 14) * smooth((RIVER_BAR.x1 - x) / 14);
+  y -= (y - 40) * smooth((x + 5810) / 100);
+  y -= (y - 40) * smooth((-13070 - x) / 110);
+  return y;
+}
+/** The sea floor west of the edge in either place, whichever the giant is in. Anywhere else it is the one there is. */
+export const groundIn = (place: Place | null, x: number): number => (place && x < WORLD_X0 ? (place === 'river' ? riverFloor(x) : iceFloor(x)) : groundY(x));
+
 /** Rock, or ice, under the ice. */
 function iceSolid(x: number, y: number): boolean {
   if (x < ICE.x0 || x > ICE.x1 || y >= groundY(x)) return true;
+  if (west.place === 'river') return false;
   const h = holeAt(x);
   return h < 0 ? y < iceRoof(x) : !ice.open[h] && y < NEW_ICE;
 }
@@ -1014,7 +1048,7 @@ export function groundY(x: number): number {
 }
 
 function seabedAt(x: number): number {
-  if (x < WORLD_X0) return iceFloor(x);
+  if (x < WORLD_X0) return west.place === 'river' ? riverFloor(x) : iceFloor(x);
   if (x < 380) {
     // The basin (milestone 5). East of 380 the shallows are unchanged.
     let y = basinGround(x);
@@ -1166,8 +1200,9 @@ export function inCaveTunnel(x: number, y: number): boolean {
  * image covering the whole world (red = daylight, green = solid, for lamp shadows). 1 = open water under the sun,
  * lower = shaded by rock above. It is blurred so the shadows are soft.
  * The lighting shader reads it every frame, so shadows cost nothing at runtime.
+ * With `x1`, only the part of the picture west of it (P42: when the giant arrives in another water).
  */
-export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasElement {
+export function bakeSkyVisibility(cell: number, blurPasses: number, x1: number = WORLD_W): HTMLCanvasElement {
   const wasOpen = boom.open;
   boom.open = true;
   // The drill seam is baked open, so the lamp lights the grotto once it is bored (the plug is drawn as rock).
@@ -1177,7 +1212,7 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
   const iceWas = { ...ice };
   ice.away = false;
   ice.open = ice.open.map(() => true);
-  const w = Math.ceil(SEA_SPAN / cell);
+  const w = Math.ceil((x1 - SEA_X0) / cell);
   const h = Math.ceil(WORLD_H / cell);
   const vis = new Float32Array(w * h);
   // Graphics session G2: which cells are rock, steel or sand, for the lamp's shadows (stored in the green channel, unblurred).
