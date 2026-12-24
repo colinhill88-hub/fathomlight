@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 
-const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' });
+const server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' });
 try {
   const { NoticeDesk, STORY_WAIT, PLACE_WAIT, LATELY, lifeOf } = await server.ssrLoadModule('/src/ui/notices.ts');
   const heard = [];

@@ -103,7 +103,7 @@ export async function runHillChecks(server) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
   try {
     await runHillChecks(server);
   } finally {

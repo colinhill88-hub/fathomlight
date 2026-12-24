@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
-const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom', logLevel: 'error' });
 try {
   const [B, state, creatures, collection, achievements] = await Promise.all(['bottle', 'state', 'creatures', 'collection', 'achievements'].map((f) => server.ssrLoadModule(`/src/game/${f}.ts`)));
   const kinds = Object.keys(creatures.SPECIES);

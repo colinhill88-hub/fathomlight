@@ -23,7 +23,7 @@ const loop = [];
 if (from.has(state)) for (let f = state; loop.length < 20 && !(loop.length && f === state); f = from.get(f)) loop.unshift(path.basename(f));
 assert.deepEqual(loop, [], `state.ts loads a file that leads back to it: ${loop.join(' -> ')}`);
 
-const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
 try {
   const S = await server.ssrLoadModule('/src/game/state.ts');
   const C = await server.ssrLoadModule('/src/game/creatures.ts');

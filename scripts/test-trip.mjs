@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
-const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom', logLevel: 'error' });
 try {
   const load = (f) => server.ssrLoadModule(`/src/${f}.ts`);
   const [T, S, H, hill, linnea, goals, keep, W] = await Promise.all(['game/trip', 'game/sea', 'game/homes', 'game/hill', 'game/linnea', 'game/storygoal', 'game/keepsakes', 'world/terrain'].map(load));

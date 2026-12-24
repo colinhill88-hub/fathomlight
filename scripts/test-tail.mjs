@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
-const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom', logLevel: 'error' });
 try {
   const [T, S] = await Promise.all(['tail', 'sea'].map((f) => server.ssrLoadModule(`/src/game/${f}.ts`)));
   const fresh = () => ({ tips: [], gear: [] });
