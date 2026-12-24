@@ -25,6 +25,7 @@ try {
   function run(mode) {
     const save = S.freshSave(0, 0);
     save.sanctum.contact = true;
+    save.trip = { star: true, seed: true, bell: true }; // P47: the giant's three trips are done
     save.creatures = ['crab', 'eel', 'puffcap', 'glowfin', 'glowfin', 'glowfin', 'horse'].map((species, i) =>
       ({ id: i + 1, species, tank: 9, stage: 'grown', traits: { colour: 0, pattern: i % 3, gen: 2, choir: i === 6 } }));
     Object.assign(save.stored, bill);

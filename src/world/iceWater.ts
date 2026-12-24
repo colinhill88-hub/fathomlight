@@ -1,5 +1,6 @@
-import { Container, Graphics, Mesh, Sprite } from 'pixi.js';
+import { Container, Graphics, Mesh, Sprite, Texture } from 'pixi.js';
 import { iceTexture, loadIceArt } from '../art/iceArt';
+import type { StarState } from '../game/treasures';
 import { SEALS, WHALES } from '../game/trip';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { destroyTree } from '../scene/destroyTree';
@@ -86,6 +87,43 @@ export function passageMouth(p: { x: number; foot: number }, way: 1 | -1): Sprit
   return m;
 }
 
+/** P47: how wide the fallen star is, and how fast it sinks. */
+const STAR_W = 66;
+const STAR_SINK = 340;
+/** Its foot while it is frozen in, and how near Kestrel must be before the open hole lets it go: he should see it fall. */
+const STAR_ICE = 76;
+const STAR_NEAR = 480;
+
+/** Only the gold in its cracks, taken from the painting: it shines a little, so the star is no ordinary boulder in blue water. */
+function goldOf(from: Texture): Texture {
+  const w = Math.round(from.width), h = Math.round(from.height);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const img = from.source.resource as CanvasImageSource | undefined;
+  if (!g || !img) return Texture.EMPTY;
+  try {
+    g.drawImage(img, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h);
+    for (let i = 0; i < d.data.length; i += 4) {
+      const [r, gr, b, a] = d.data.subarray(i, i + 4);
+      const gold = Math.max(0, Math.min(1, (r - b - 22) / 24)) * Math.max(0, Math.min(1, (gr - 90) / 60));
+      d.data[i + 3] = a * gold;
+    }
+    g.putImageData(d, 0, 0);
+    // The veins are a pixel wide at played size: widened, they can be seen.
+    const wide = document.createElement('canvas');
+    wide.width = w;
+    wide.height = h;
+    const q = wide.getContext('2d')!;
+    for (let i = 0; i < 12; i++) q.drawImage(c, Math.cos((i / 6) * Math.PI) * (i % 2 ? 3 : 1.5), Math.sin((i / 6) * Math.PI) * (i % 2 ? 3 : 1.5));
+    return Texture.from(wide);
+  } catch {
+    return Texture.EMPTY; // The star without its shine is still a star.
+  }
+}
+
 interface Animal extends Bent {
   kind: 'seal' | 'whale';
   pale: Mesh | null;
@@ -96,6 +134,19 @@ interface Animal extends Bent {
   breath: number;
   up: boolean;
   shy: number;
+}
+
+interface Frame {
+  dt: number;
+  time: number;
+  viewX0: number;
+  viewX1: number;
+  kestrel: { x: number; y: number; vx: number };
+  thin: number;
+  old: number;
+  open: readonly boolean[];
+  /** `x`: where it hangs or lies. */
+  star: { state: StarState; x: number; hand: { x: number; y: number } };
 }
 
 /** Where each water's animals keep to. */
@@ -118,6 +169,19 @@ export class IceWater {
   private readonly rng = mulberry32(WORLD_SEED ^ 0x40ce);
   /** Seconds the whales go on singing. */
   singing = 0;
+  /** P47: the fallen star: in the ice, sinking, on the floor, or in Kestrel's hands (`front`, drawn before him). */
+  readonly front = new Container({ label: 'fallen star' });
+  private readonly star = new Sprite(iceTexture('star'));
+  private readonly starGlow = new Graphics();
+  private readonly starGold = new Sprite();
+  private starWas: StarState | null = null;
+  private starY = 0;
+  private starWaits = false;
+  private starAt = 0;
+  private swing = 0;
+  /** Where it lies once it has come to rest, and whether it has just landed. */
+  starRest: { x: number; y: number } | null = null;
+  starLanded = false;
 
   /** Build it and fetch its paintings. Resolves once they are in. */
   arrive(): Promise<unknown> {
@@ -127,7 +191,8 @@ export class IceWater {
   }
 
   leave(): void {
-    this.view.visible = this.animals.visible = this.glow.visible = this.pack.visible = false;
+    this.view.visible = this.animals.visible = this.glow.visible = this.pack.visible = this.star.visible = false;
+    this.starWas = this.starRest = null;
     for (const a of this.all) {
       a.pale?.destroy();
       destroyTree(a.body);
@@ -179,6 +244,63 @@ export class IceWater {
       this.floes.push({ g, x: -5350 + i * 440 + this.rng() * 170, phase: this.rng() * 6.3 });
     }
     this.view.addChild(this.passageHome);
+    this.star.anchor.set(0.5, 1);
+    this.star.scale.set(STAR_W / this.star.texture.width);
+    // The gold in it catches what light there is, so it can be found from above.
+    for (const [r, alpha] of [[150, 0.03], [96, 0.045], [54, 0.06]]) this.starGlow.circle(0, -26, r).fill({ color: 0xffd78c, alpha });
+    this.starGold.texture = goldOf(this.star.texture);
+    this.starGold.anchor.set(0.5, 1);
+    this.starGold.tint = 0xffab2e;
+    this.starGold.scale.copyFrom(this.star.scale);
+    this.glow.addChild(this.starGlow, this.starGold);
+  }
+
+  private moveStar(o: Frame): void {
+    const { state, x, hand } = o.star;
+    this.starLanded = false;
+    this.star.visible = this.starGlow.visible = this.starGold.visible = state !== 'gone';
+    if (state !== this.starWas) {
+      // It starts where it was seen last; on the way in it already lies where it lay.
+      if (state === 'hand') this.front.addChild(this.star);
+      else this.view.addChildAt(this.star, state === 'ice' ? 0 : this.view.children.length - (this.star.parent === this.view ? 1 : 0));
+      if (state === 'floor') this.starY = this.starWas === 'ice' ? STAR_ICE : this.starWas === 'hand' ? this.star.y : Infinity;
+      this.starWaits = state === 'floor' && this.starWas === 'ice';
+      this.starRest = null;
+      this.starWas = state;
+    }
+    if (state === 'gone') return;
+    if (this.starWaits && Math.abs(o.kestrel.x - x) < STAR_NEAR) this.starWaits = false;
+    let y = STAR_ICE;
+    this.star.tint = 0xffffff;
+    if (state === 'ice' || this.starWaits) {
+      this.starAt = x;
+      this.star.tint = 0xb9d0d4;
+      this.star.rotation = 0.5;
+    } else if (state === 'hand') {
+      // Held against him in both hands: it lags behind and swings a little.
+      this.swing += (Math.max(-0.3, Math.min(0.3, o.kestrel.vx * 0.0012)) - this.swing) * Math.min(1, o.dt * 5);
+      this.starAt = hand.x;
+      y = hand.y + 34;
+      this.star.rotation = this.swing;
+    } else {
+      this.starAt += (x - this.starAt) * (this.starY === Infinity ? 1 : Math.min(1, o.dt * 6));
+      const bed = groundY(x) + 9;
+      const falling = this.starY < bed;
+      this.starY = Math.min(bed, this.starY + STAR_SINK * o.dt);
+      y = this.starY;
+      if (falling) this.star.rotation = this.starY >= bed ? 0.09 : this.star.rotation + (0.09 - this.star.rotation) * Math.min(1, o.dt * 1.5);
+      else this.star.rotation = 0.09;
+      if (this.starY >= bed) {
+        this.starLanded = falling;
+        this.starRest = { x, y: bed - 26 };
+      }
+    }
+    this.star.position.set(this.starAt, y);
+    this.starGlow.position.set(this.starAt, y);
+    this.starGold.position.set(this.starAt, y);
+    this.starGold.rotation = this.star.rotation;
+    this.starGold.alpha = 0.85 + 0.15 * Math.sin(o.time * 1.7);
+    this.starGlow.alpha = (state === 'ice' ? 0.6 : 1) * (0.85 + 0.15 * Math.sin(o.time * 1.7));
   }
 
   private add(kind: Animal['kind'], k: number): void {
@@ -205,8 +327,9 @@ export class IceWater {
     return this.view.visible ? this.all.filter((a) => a.kind === kind).map((a) => ({ x: a.x, y: a.y })) : [];
   }
 
-  update(o: { dt: number; time: number; viewX0: number; viewX1: number; kestrel: { x: number; y: number; vx: number }; thin: number; old: number; open: readonly boolean[] }): void {
+  update(o: Frame): void {
     if (!this.view.visible) return;
+    this.moveStar(o);
     const { dt, time } = o;
     const under = o.viewX0 < WORLD_X0;
     this.passageHome.visible = this.pack.visible = !under || o.viewX1 > WORLD_X0 + 40;

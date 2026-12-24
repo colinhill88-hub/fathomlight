@@ -1145,6 +1145,8 @@ export class Diver {
    * the diver slowly sinks when not swimming.
    */
   load = 0;
+  /** How full the bag itself looks: `load` without what he holds in his hands (P47). */
+  bagFill = 0;
   /** Set while standing on a floor that holds the diver up (inside a dome): no sinking. */
   noSink = false;
   /** Milestone 7 part 2: water flowing past (the cold surge in the kelp caves), in units per second. */
@@ -2696,8 +2698,8 @@ export class Diver {
     // Forward acceleration, in the body's own frame (positive = speeding up the way it faces).
     const ax = ((this.vx - this.lastVx) / dt) * (this.face);
     this.lastVx = this.vx;
-    const fill = Math.min(1.6, this.load);
-    this.diveBag.visible = this.load > 0.005;
+    const fill = Math.min(1.6, this.bagFill);
+    this.diveBag.visible = this.bagFill > 0.005;
     this.diveBag.scale.set(0.55 + 0.32 * fill, 0.5 + 0.45 * fill);
     {
       // A pendulum: hangs straight down in the world, swings back when the

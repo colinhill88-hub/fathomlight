@@ -22,6 +22,8 @@ export async function runPetrelChecks(server) {
     save.pieces = [{ id: 1, kind: 'works', gx: 0, gy: 0, rot: 0 }];
     save.oxygenCulture = true;
     save.sanctum.contact = true;
+    // What the giant's trips bring (P47) has its own checks in test-treasures.mjs.
+    save.trip = { star: true, seed: true, bell: true };
     return { save, layout };
   };
   const grow = (save, species, n = 1, pattern = 0) => {

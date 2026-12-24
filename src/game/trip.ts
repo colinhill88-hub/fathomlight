@@ -3,6 +3,7 @@ import type { Place } from '../world/west';
 import { eyeOpen } from './hill';
 import { TIDE_CYCLE } from './tide';
 import { AWAY, shownStep, stepOf, STEPS, type IceId } from './sea';
+import { fitTreasures, hasTreasure, treasureAt, type TreasureData } from './treasures';
 import { fitVillage, type VillageData } from './village';
 
 /**
@@ -23,9 +24,11 @@ import { fitVillage, type VillageData } from './village';
  * P46, the drowned village (Colin chose it): stone houses Kestrel swims in and out of, and an octopus that plays hide
  * and seek with him. Its own rules are in village.ts.
  *
+ * P47: each place holds one thing the Petrel can't be built without (treasures.ts), and it only swims after first contact.
+ *
  * Only rules live here (no drawing); scripts/test-trip.mjs checks them. Progress is save.trip.
  */
-export interface TripData extends VillageData {
+export interface TripData extends VillageData, TreasureData {
   /** Away from home. Missing: at home. */
   at?: Place;
   /** Pieces it has eaten towards the next trip. */
@@ -103,7 +106,7 @@ export const beenThere = (save: SaveData, to: Place): boolean => !!save.trip?.[B
 /** It swims home: always, and for nothing. */
 export function headHome(save: SaveData): boolean {
   if (!isAway(save)) return false;
-  const { at: _at, since: _since, dug: _dug, hid: _hid, gifts: _gifts, ...rest } = save.trip!;
+  const { at: _at, since: _since, dug: _dug, hid: _hid, gifts: _gifts, lift: _lift, left: _left, ...rest } = save.trip!;
   save.trip = rest;
   return true;
 }
@@ -171,13 +174,15 @@ export function digMud(save: SaveData, i: number): MaterialId | null {
 export const grazeDue = (save: SaveData): boolean => save.trip?.at === 'river' && placeWhole(save, 'river') && !save.trip?.grazed;
 
 /** Where Linnea's hints and the goal line stand while the base is away. */
-export type TripHint = `${Place}-${'arrive' | 'friend' | 'see' | 'more' | 'whole'}`;
+export type TripHint = `${Place}-${'arrive' | 'friend' | 'see' | 'find' | 'home' | 'more' | 'whole'}`;
 export function tripHint(save: SaveData): TripHint {
   const at = save.trip?.at ?? 'ice';
-  if (placeWhole(save, at)) return `${at}-whole`;
   if (AWAY[at].some((s) => stepOf(save, s.id) > shownStep(save, s.id))) return `${at}-see`;
-  if (AWAY[at].some((s) => shownStep(save, s.id) > 0)) return `${at}-more`;
-  return save.tips.includes(`linnea:${at}`) ? `${at}-friend` : `${at}-arrive`;
+  if (!AWAY[at].some((s) => shownStep(save, s.id) > 0)) return save.tips.includes(`linnea:${at}`) ? `${at}-friend` : `${at}-arrive`;
+  // P47: the story comes first while it lasts: what the ship needs from here, and then the way home.
+  if (!save.ending && !hasTreasure(save, treasureAt(at).id)) return `${at}-find`;
+  if (placeWhole(save, at)) return `${at}-whole`;
+  return save.ending ? `${at}-more` : `${at}-home`;
 }
 
 /** Read back from a save: anything odd is dropped, and a base can only be away if the giant could have woken. */
@@ -188,7 +193,7 @@ export function fitTrip(raw: unknown, awake: boolean): TripData | undefined {
   if (PLACES.includes(d.at as Place)) out.at = d.at;
   if (typeof d.fed === 'number' && Number.isFinite(d.fed) && d.fed >= 1) out.fed = Math.min(MEAL, Math.floor(d.fed));
   for (const p of PLACES) if (d[BEEN[p]] === true || out.at === p) out[BEEN[p]] = true;
-  Object.assign(out, fitVillage(d, out.at === 'village'));
+  Object.assign(out, fitVillage(d, out.at === 'village'), fitTreasures(d, out.at));
   if (out.at === 'river' && typeof d.since === 'number' && Number.isFinite(d.since) && d.since > 0) out.since = d.since;
   if (out.at === 'river' && Array.isArray(d.dug) && d.dug.length === 2 && d.dug.every((n) => Number.isInteger(n) && n >= 0)) out.dug = [d.dug[0], d.dug[1]];
   if (Number.isInteger(d.strays) && d.strays! > 0) out.strays = Math.min(STRAY_COUNT, d.strays!);

@@ -80,7 +80,7 @@ try {
   assert.equal(T.tripHint(save), 'village-see');
   assert.equal(V.hiding(save), null, 'not before he has seen the light');
   see(save);
-  assert.equal(T.tripHint(save), 'village-more');
+  assert.equal(T.tripHint(save), 'village-find', 'P47: the bell is what the ship needs from here');
   const shown = [];
   for (let i = 0; i < V.GAME; i++) {
     const at = V.hiding(save);
@@ -120,7 +120,9 @@ try {
   while (!T.placeWhole(save, 'village')) { friend(save); see(save); }
   assert.deepEqual(V.lived(save), [true, true, true, true, true]);
   assert.ok(V.ringsItself(save));
-  assert.equal(goals.goalFor(save, T.tripHint(save)), null);
+  save.ending = true;
+  assert.equal(goals.goalFor(save, T.tripHint(save)), null, 'nothing left to ask once the story is told');
+  delete save.ending;
   save.trip.rang = true;
   assert.ok(!V.ringsItself(save));
   assert.equal(S.seaSteps(save), 0, 'nothing here counts at home');

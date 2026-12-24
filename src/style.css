@@ -7814,6 +7814,7 @@ body.sanctuary-open #care-panel .filters button {
 #contact.choice .trip-picks img { display: block; width: 100%; aspect-ratio: 2.1; object-fit: cover; object-position: 45% 50%; }
 #contact.choice .trip-picks b { display: block; margin: 12px 12px 4px; font-size: 19px; font-weight: normal; color: #f2e3b8; }
 #contact.choice .trip-picks span { display: block; margin: 0 14px; font-size: 15px; line-height: 1.45; }
+#contact.choice .trip-picks em { display: block; margin: 10px 14px 0; padding: 5px 12px; border-radius: 12px; border: 1px solid rgba(242, 212, 136, 0.6); color: #f2d488; font-size: 14px; font-style: normal; line-height: 1.35; }
 #contact.choice .trip-stay { margin-top: 16px; min-height: 46px; min-width: 160px; border-radius: 12px; border: 1px solid rgba(201, 173, 108, 0.4); background: none; color: #e6ebdf; font: inherit; font-size: 16px; cursor: pointer; }
 @media (max-width: 560px) and (orientation: portrait) { #contact.choice .trip-picks { grid-template-columns: 1fr; } #contact.choice .trip-picks img { aspect-ratio: 3.6; } }
 @media (max-height: 460px) { #contact.choice .finale-page h2 { margin-bottom: 8px; font-size: 21px; } #contact.choice .trip-picks img { aspect-ratio: 3; } #contact.choice .trip-picks span { font-size: 13.5px; } #contact.choice .trip-stay { margin-top: 10px; } }
@@ -9055,6 +9056,8 @@ body.intro-playing #toasts {
 .fk-cargo { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 12px; border: 1px solid var(--ui-line); background: rgba(111, 179, 164, 0.08); }
 .fk-cargo .fk-text { flex: 1; min-width: 0; }
 .fk-cargo b span { color: #f2d488; }
+.fk-cargo.held { border-color: #c9ad6c; }
+.fk-cargo.held .bag-art { height: auto; object-fit: contain; }
 .fk-cargo small { display: block; font-size: 12px; opacity: 0.8; }
 .fk-cargo.asking { border-color: #e0825c; background: rgba(224, 130, 92, 0.12); }
 .fk-cargo.asking small { opacity: 1; }

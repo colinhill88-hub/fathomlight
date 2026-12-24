@@ -1,10 +1,12 @@
 import type { SaveData } from './state';
-import { currentDelivery, keyHint, keyNote, neededKey, stageForeshadow, stageOf } from './petrel';
+import { currentDelivery, keyHint, keyNote, neededFind, neededKey, stageForeshadow, stageOf } from './petrel';
 import { nextFragment, vocabulary } from './signals';
 import { KS1_SAILS, KS1_STAGES, ks1Done } from './sub';
 import { firstHome, homeWords, MEET } from './firsthome';
 import { SEA_STEPS, seaSteps } from './sea';
-import { isAway, tripHint, type TripHint } from './trip';
+import { eyeOpen, shedSeen } from './hill';
+import { fed, isAway, MEAL, tripHint, type TripHint } from './trip';
+import type { TreasureId } from './treasures';
 import { WORLD_X0 } from '../world/terrain';
 
 /**
@@ -57,22 +59,35 @@ const TRIP_LINES: Record<TripHint, string[]> = {
   'ice-arrive': ['We came such a long way! I held on to its shell the whole time.', 'It\'s so quiet under here. There\'s nobody home.', 'You can\'t come up just anywhere. Look for the round holes, that\'s where the air is.'],
   'ice-friend': ['If you let a friend go while we\'re here, I think it would stay. It would be the first one!', 'It\'s cold, but it\'s a nice cold. Like when you put your face near the window.'],
   'ice-see': ['Somebody\'s moved in! Did you see? Go and look!'],
+  'ice-find': ['There was something IN the ice, where the seals made the new hole! Did you see?', 'It isn\'t a stone from here. I think it fell out of the sky, ages and ages ago.'],
+  'ice-home': ['You\'ve got the star! It\'s so heavy. I tried to push it and I went backwards.', 'We can go home whenever you like. It knows the way. Just ask it.'],
   'ice-more': ['The seals bite the ice to keep the holes open. They\'re so clever.', 'If there were more friends here, there\'d be more seals. And more holes. And you could go further.'],
   'ice-whole': ['Listen... that\'s the whales. They talk all day long.', 'We can go home whenever you like. It knows the way. Just ask it.'],
   'river-arrive': ['It\'s so warm here! I think a river comes out somewhere over that way.', 'Watch the water. It goes away! And then it comes back. I counted.', 'When it\'s gone you can walk on the mud. I tried. I\'m better at swimming.'],
   'river-friend': ['If you let a friend go while we\'re here, I think it would stay. It would be the first one!', 'There\'s a big bank with oysters on it. You can only get over it when the water\'s high.', 'Sometimes somebody small gets left behind when the water goes. I can\'t walk over there. You can!'],
   'river-see': ['Somebody\'s moved in! Did you see? Go and look!'],
+  'river-find': ['There are baby trees in the mud, on the other side of the big bank. They drink salt water! Imagine!', 'You can only get over the bank when the water\'s high. I don\'t think the trees mind waiting.'],
+  'river-home': ['You found a baby tree! Keep its feet wet. I would want that.', 'We can go home whenever you like. It knows the way. Just ask it.'],
   'river-more': ['The mud is full of things when there\'s somebody living in it. You have to wait until it\'s dry.', 'Sometimes somebody small gets left behind when the water goes. I can\'t walk over there. You can!', 'I heard splashing on the other side of the big bank once.', 'I like the bit when the water comes back. It tickles.'],
   'river-whole': ['The manatees said hello. It took them ages. They do everything slowly.', 'We can go home whenever you like. It knows the way. Just ask it.'],
   'village-arrive': ['People used to live here! With chairs and everything.', 'You can swim right into the houses. Nobody minds. I knocked.', 'I think somebody\'s still here, though. I saw an eye.'],
   'village-friend': ['If you let a friend go while we\'re here, I think it would stay. It would be the first one!', 'It\'s a nice village. It just needs somebody in it.'],
   'village-see': ['Somebody\'s moved in! There\'s a light on! Go and look!'],
+  'village-find': ['If the octopus waves at you, that means it wants you to find it.', 'It took something out of the bell, so that it wouldn\'t get lost. I think it only wants somebody to ask.', 'I looked in the cottage roof and there was AIR in there. Old air. It smelled like toast.'],
+  'village-home': ['I heard the bell! I felt it in my toes.', 'We can go home whenever you like. It knows the way. Just ask it.'],
   'village-more': ['There are cats here. Sort of. They\'re sharks. But they sleep on the step.', 'If the octopus waves at you, that means it wants you to find it.', 'I looked in the cottage roof and there was AIR in there. Old air. It smelled like toast.'],
   'village-whole': ['All the windows are lit! It looks like somebody\'s birthday.', 'We can go home whenever you like. It knows the way. Just ask it.'],
 };
 
 /** The order she moves through them (each one only while it is the current stage). */
 export const LINNEA_ORDER: LinneaSpotId[] = ['edge', 'cliff', 'forest', 'caves', 'shelf', 'corvina', 'rim', 'fulmar', 'sanctum', 'home'];
+
+/** P47: what the ship is waiting for, before anybody knows where it is, and once the sleeper is awake. */
+const FIND_LINES: Record<TreasureId, { need: string; trip: string }> = {
+  star: { need: 'Her nose needs iron that has fallen out of the sky once already. I looked everywhere. There isn\'t any here.', trip: 'I bet things that fall out of the sky get stuck in the ice! It could take us there. I can hold on.' },
+  seed: { need: 'Her garden needs a plant that likes salt water. Nothing here has proper leaves.', trip: 'There are trees that stand in the sea, where a river comes out. I\'ve never seen one. Can we go?' },
+  bell: { need: 'The Choir wants one deep note to steer by. I tried. Mine isn\'t deep enough.', trip: 'I know who has a deep note. A bell! There\'s a whole village under the water somewhere. We could go and ask.' },
+};
 
 export interface LinneaPlan {
   spot: LinneaSpotId;
@@ -101,7 +116,9 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   // P40: she came along.
   if (isAway(save)) {
     const hint = tripHint(save);
-    return { spot: save.trip!.at!, hint, lines: TRIP_LINES[hint] };
+    // An older save can be out here before it has met the Choir: the song is still waiting at home.
+    const song = !save.sanctum?.contact && !save.ending && /-(home|whole)$/.test(hint) ? ['And somebody is still singing at home, right down at the bottom. We never found out who.'] : [];
+    return { spot: save.trip!.at!, hint, lines: [...TRIP_LINES[hint], ...song] };
   }
   // The story is told: she is at home, whatever an older save skipped on the way.
   if (save.ending) return homePlan(save);
@@ -219,6 +236,14 @@ export function homePlan(save: SaveData): LinneaPlan {
     if (key) {
       const how = keyNote(save, stage) ?? keyHint(save, stage, true);
       return { spot: 'home', hint: `home-petrel-${stage.id}`, lines: [`Her ${stage.words} needs what your creatures know.`, `I think it wants ${key}.`, ...(how ? [how] : [])] };
+    }
+    // P47: then the one thing that isn't in this sea. The sleeper wakes for it, and takes them there.
+    const find = neededFind(save);
+    if (find) {
+      const { need, trip } = FIND_LINES[find.id];
+      if (!eyeOpen(save))
+        return { spot: 'home', hint: 'home-wake', lines: [need, shedSeen(save) ? 'The hill moved again! It does that whenever the sea gets a bit louder. I wonder what happens if you go on.' : 'If more of the sea woke up, maybe somebody would know where to look.'] };
+      return { spot: 'home', hint: `home-trip-${find.at}`, lines: [trip, ...(fed(save) < MEAL ? ['It\'s hungry first, though. It likes the bits in your storage.'] : [])] };
     }
     const ahead = stageForeshadow(save);
     return { spot: 'home', hint: `home-petrel-run-${delivery.id}`, lines: ['Look up! She gets a little bigger every time I surface.', 'Keep the storage full, and the works will build the next piece of her.', ...(ahead ? [ahead] : [])] };

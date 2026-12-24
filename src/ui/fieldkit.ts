@@ -27,6 +27,8 @@ import { ACHIEVEMENTS, afterSong } from '../game/achievements';
 import { TAIL_NOTE, tailStage } from '../game/tail';
 import { homeBuilt, homeOpen, homeRate, partsLeft, partsText } from '../game/homes';
 import { beenThere } from '../game/trip';
+import { liftKg, STAR_KG } from '../game/treasures';
+import { iceArtUrl } from '../art/iceArt';
 import { cap, friendsAt, isAwayWater, placeOf, SEA_STEPS, seaSteps, stepOf, STEPS, WATERS } from '../game/sea';
 import { beenTo } from './zonemap';
 
@@ -334,6 +336,8 @@ export class FieldKit {
         <div class="fk-drop">${button(false, 'Discard 1')}${button(true, `Discard all ${n}`)}</div>
       </li>`;
     });
+    // P47: not in the bag, but he has the weight of it all the same.
+    if (liftKg(s)) rows.unshift(`<li class="fk-cargo held"><img class="bag-art" src="${iceArtUrl('star')}" alt=""><div class="fk-text"><b>Fallen star</b><small>${STAR_KG} kg · in his hands. Take it through the passage, or hold Collect to put it down.</small></div></li>`);
     return `<section class="fk-bag">
       <div class="fk-load ${state}"><b>${showKg(kg)} / ${lim.max} kg</b><small>${over ? `Over capacity by ${showKg(kg - lim.max)} kg: discard or unload at a pod` : state === 'full' ? 'Full' : state === 'heavy' ? 'Heavy: you swim slower' : 'Comfortable'} · easy up to ${lim.rated} kg</small><i><em style="width:${Math.min(100, (kg / lim.max) * 100)}%"></em></i></div>
       <p class="fk-freed" role="status">${this.freed}</p>

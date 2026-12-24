@@ -916,6 +916,8 @@ export const GIANT = {
   top: stepY(5),
   head: { x0: colX(37), x1: colX(43) - 30, top: stepY(4) },
 } as const;
+/** Its closed eye, as painted (sleeper.ts): the patch the open eye covers. */
+export const EYE = { x: -408, y: 1378, w: 350, h: 262 } as const;
 /** A nook on a ledge of the west wall (an Echo whorl hides there). */
 export const WALL_NOOK = { x: colX(7) + 40, y: stepY(10) };
 

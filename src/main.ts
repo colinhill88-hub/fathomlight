@@ -8,6 +8,7 @@ import { destroyTree } from './scene/destroyTree';
 /** Phase 13: the first key bound to an action, for messages. */
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
 import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, isAwayWater, within, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, WATERS, cap as capital, type StretchId } from './game/sea';
+import { bringStar, dropStar, liftStar, SEED_X, seedState, STAR_KG, STAR_X, starState, starX, takeSeed } from './game/treasures';
 import { PLACES, scarcest, beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, isAway, MEAL, MOUTHFUL, MUD_SPOTS, mudHolds, mudLeft, mudPieces, tended, placeWhole, readyToSwim, setOff, songDue, spare, tideTime } from './game/trip';
 import { iceArtUrl, iceTexture, loadIceArt } from './art/iceArt';
 import { loadRiverArt, riverArtUrl, riverTexture } from './art/riverArt';
@@ -150,7 +151,7 @@ import {
 import { DeepHunters } from './actors/deep';
 import { FULMAR_MAP, FULMAR_OPTS, fulmarLayout } from './interior/fulmar';
 import { hasArray, FRAGMENTS, nextFragment, signalStatus, tickSignals } from './game/signals';
-import { PETREL_DELIVERIES, deliverToWorks, partHow, worksValue, petrelDone, canLaunch, petrelScald, petrelStatus, stageOf, tickPetrel } from './game/petrel';
+import { PETREL_DELIVERIES, deliverToWorks, nextFind, partHow, worksValue, petrelDone, canLaunch, petrelScald, petrelStatus, stageOf, tickPetrel } from './game/petrel';
 import {
   bagHasRoom,
   bagLimits,
@@ -260,7 +261,7 @@ import { initSoundUI } from './ui/sound';
 import { Rewards, type RewardSpec } from './ui/reward';
 import { FieldKit } from './ui/fieldkit';
 import { ReleaseLatch } from './controls/latch';
-import { discardFromBag, fullBagText, kgShort } from './game/bag';
+import { discardFromBag, fullBagText, kgShort, showKg } from './game/bag';
 import { gatherBrake } from './game/reach';
 import { LinneaActor } from './world/linnea';
 import { LINNEA_TALK_RANGE, linneaGreeting, linneaPlan, markLinneaMet } from './game/linnea';
@@ -959,6 +960,7 @@ async function boot(): Promise<void> {
       drone.view,
       diver.view,
       strays.front,
+      iceWater.front,
       villageWater.walls,
       siltPuffs.view,
       bubbles.view,
@@ -1141,6 +1143,8 @@ async function boot(): Promise<void> {
     }
     // P35b: the sea takes a step, and so does she.
     const grew = grown && save.tips.includes('tail-told') ? ' Linnea will want to show you something.' : '';
+    // P47: home is days away. The change waits until the base is back.
+    if (isAway(save) && !isAwayWater(home.stretch.id)) return `${name} sets off for ${home.stretch.name}. It is a long swim, but it knows the way.${home.after > home.before ? ' The water there will have changed when the base is home.' : ''}`;
     if (isAwayWater(home.stretch.id)) return `${name} swims off to live ${within(home.stretch)}. ${homeLine(home)}`;
     return `${name} swims home to ${home.stretch.name}. ${homeLine(home)}${grew}`;
   }
@@ -1208,7 +1212,7 @@ async function boot(): Promise<void> {
     }
     // The words wait until he has seen it for himself.
     if (hillNews > 0 && (hillNews -= dt) <= 0)
-      grant(major('creature', 'It was never a hill', 'The sleeper', 'Something very old has been lying under Kestrel all this time. The sea is loud enough to wake for.', 'life'));
+      grant(major('creature', 'It was never a hill', 'The sleeper', 'Something very old has been lying under Kestrel all this time. The sea is loud again, and somebody in it has been singing. That is worth waking up for.', 'life'));
     // It has always breathed; hardly anyone looks.
     hillBreath -= dt;
     if (hillBreath <= 0) {
@@ -1231,6 +1235,7 @@ async function boot(): Promise<void> {
   let songWait = 5;
   let songAnswer = 0;
   let whaleWait = 9;
+  let bagFetched = false;
   /** The base has arrived: under the ice, or home. Nobody sees this happen. */
   function baseArrives(): void {
     ice.away = isAway(save);
@@ -1242,6 +1247,13 @@ async function boot(): Promise<void> {
     }
     ice.open = holesOpen(save);
     west.level = 0;
+    // P47: a bag he dropped in the water they leave would be lost, so the crew fetch it first.
+    if (save.dropped) {
+      for (const k of MATERIALS_LIST) save.stored[k] += save.dropped.items[k] ?? 0;
+      save.dropped = null;
+      bagFetched = true;
+      hud.refreshInventory();
+    }
     showWest();
     wildlife.settle(save);
     // KS-1 rides along, moored where she belongs.
@@ -1303,6 +1315,8 @@ async function boot(): Promise<void> {
         shake = Math.max(shake, 0.4);
         if (to === 'home') hud.toast('Home. The sea is just as you left it.', 'place');
         else grant((first ? major : notable)('creature', first ? 'Somewhere new' : v.name, v.name, v.there, 'life'));
+        if (bagFetched) hud.toast('The crew fetched the bag Kestrel had dropped before they left. It is in storage.', 'news');
+        bagFetched = false;
         persist();
       },
     );
@@ -1313,14 +1327,17 @@ async function boot(): Promise<void> {
     void loadRiverArt('voyage');
     void loadVillageArt('voyage');
     diver.vx = diver.vy = 0;
+    // P47: the place that has what the ship needs next is marked, and he may still go anywhere.
+    const need = nextFind(save);
+    const wants = (at: Place) => (need?.at === at ? { wants: `The ship needs ${need.wants}` } : {});
     ending.choose(
       {
         title: 'Where should it swim?',
         stay: 'Not yet',
         picks: [
-          { name: 'Under the ice', text: 'Cold and quiet. The ice is a roof, and there is air only at a hole in it.', art: iceArtUrl('voyage') },
-          { name: 'The river mouth', text: 'Warm and shallow. The sea goes out there, and comes back.', art: riverArtUrl('voyage') },
-          { name: 'The drowned village', text: 'Quiet lanes and empty houses. Somebody is still at home.', art: villageArtUrl('voyage') },
+          { name: 'Under the ice', text: 'Cold and quiet. The ice is a roof, and there is air only at a hole in it.', art: iceArtUrl('voyage'), ...wants('ice') },
+          { name: 'The river mouth', text: 'Warm and shallow. The sea goes out there, and comes back.', art: riverArtUrl('voyage'), ...wants('river') },
+          { name: 'The drowned village', text: 'Quiet lanes and empty houses. Somebody is still at home.', art: villageArtUrl('voyage'), ...wants('village') },
         ],
       },
       (i) => {
@@ -1349,6 +1366,10 @@ async function boot(): Promise<void> {
       diver.vy = 0;
       camCX = out.x;
       camCY = out.y;
+      if (passing.to === 'home' && bringStar(save)) {
+        loadState = loadLevel();
+        grant(major('ship', 'Heavier than it looks', 'The fallen star', `Iron that has come through the sky already, and did not mind.${save.sanctum?.contact ? ' It will be the Petrel’s nose.' : ' Somebody will know what it is for.'}`, 'kestrel'));
+      }
       // A delivery under way is finished first: it waits at the base until he is back.
       if (!drone.hauling) drone.teleport(out.x + 40, out.y - 60, layout);
       if (passing.to === 'away' && west.place === 'river' && !save.tips.includes('river-tide')) {
@@ -1372,9 +1393,22 @@ async function boot(): Promise<void> {
   function updateIce(dt: number, viewW: number): void {
     if (!ice.away || west.place !== 'ice') return;
     const at = save.sub?.aboard ? sub : diver;
-    iceWater.update({ dt, time, viewX0: camX, viewX1: camX + viewW, kestrel: at, thin: shownStep(save, 'thin'), old: shownStep(save, 'old'), open: ice.open });
+    iceWater.update({ dt, time, viewX0: camX, viewX1: camX + viewW, kestrel: at, thin: shownStep(save, 'thin'), old: shownStep(save, 'old'), open: ice.open,
+      // Aboard KS-1 it is stowed.
+      star: { state: starState(save) === 'hand' && save.sub?.aboard ? 'gone' : starState(save), x: starX(save), hand: diver.handPoint() } });
+    if (iceWater.starLanded && iceWater.starRest) {
+      const { x, y } = iceWater.starRest;
+      const far = Math.hypot(at.x - x, at.y - y);
+      siltPuffs.puff(x, y + 20, 1);
+      if (far < 2200) sound.hillStirs();
+      if (far < 900) shake = Math.max(shake, 0.25);
+    }
     if (interior.active || build.active) return;
     const here = underIce(at.x);
+    if (here && starState(save) === 'ice' && Math.abs(at.x - STAR_X) < 560 && !save.tips.includes('star-ice')) {
+      save.tips.push('star-ice');
+      hud.toast('Something dark is frozen into the new ice up there, with gold in its cracks. It is not a stone from here.', 'big');
+    }
     if (here && songDue(save)) {
       songWait -= dt;
       if (songWait <= 0) {
@@ -1396,6 +1430,50 @@ async function boot(): Promise<void> {
       const near = iceWater.spots('whale').filter((w) => Math.abs(w.x - at.x) < 2600)[0];
       if (near && here && songAnswer <= 0) sound.whaleCall(Math.max(-0.7, Math.min(0.7, (near.x - at.x) / 900)), 1 - Math.abs(near.x - at.x) / 3400);
     }
+  }
+  // ---- P47: the fallen star and the seedling (rules in game/treasures.ts) ----
+  /** He has just picked it up or put it down: Collect has to be let go first. */
+  let starHeld = false;
+  function dropLift(x: number): void {
+    if (!dropStar(save, x)) return;
+    loadState = loadLevel();
+    persist();
+  }
+  /** Lifting it, or why he can't. Putting it down comes last, when nothing else wants Collect (`last`). */
+  function starAct(last: boolean): { key: string; label: string; seconds: number; done: () => void } | string | null {
+    if (starHeld || !underIce(diver.x)) return null;
+    if (last)
+      return starState(save) === 'hand' ? { key: 'star-down', label: 'Put the star down', seconds: 0.9, done: () => {
+        starHeld = true;
+        dropLift(diver.x);
+      } } : null;
+    const at = iceWater.starRest;
+    if (starState(save) !== 'floor' || !at || Math.hypot(diver.x - at.x, diver.y - at.y) > 105) return null;
+    const over = carriedKg(save) + STAR_KG - bagLimits(save).max;
+    if (over > 0.05) return `${STAR_KG} kg: too heavy with this bag. Free ${showKg(Math.ceil(over * 10) / 10)} kg first`;
+    return { key: 'star-up', label: `Lift the fallen star (${STAR_KG} kg)`, seconds: 1.4, done: () => {
+      if (!liftStar(save)) return;
+      starHeld = true;
+      loadState = loadLevel();
+      sound.pickup('ore');
+      siltPuffs.puff(at.x, at.y + 20, 0.8);
+      if (!save.tips.includes('star-heavy')) {
+        save.tips.push('star-heavy');
+        hud.toast(`It weighs ${STAR_KG} kg. Kestrel swims slower with it, sinks when he stops, and uses more air. He can put it down and come back.`, 'big');
+      }
+      persist();
+    } };
+  }
+  function seedAct(): { key: string; label: string; seconds: number; done: () => void } | string | null {
+    if (!atRiver(diver.x) || pail || Math.abs(diver.x - SEED_X) > 78 || groundY(SEED_X) - diver.y > 170) return null;
+    const state = seedState(save);
+    if (state === 'small') return 'Too small to move yet. The flats need some life in them first';
+    return state === 'gone' ? null : { key: 'seed', label: 'Ease the seedling out of the mud', seconds: 1.2, done: () => {
+      if (!takeSeed(save)) return;
+      siltPuffs.puff(SEED_X, groundY(SEED_X), 0.6);
+      grant(major('ship', 'It holds on with every toe', 'A mangrove seedling', `It drinks salt water and breathes out sweet air.${save.sanctum?.contact ? ' The Petrel’s garden will grow round it.' : ' Somebody will know where it should grow.'}`, 'life'));
+      persist();
+    } };
   }
   // ---- P42: the river mouth (rules in game/tide.ts and trip.ts, drawing in world/riverWater.ts) ----
   let tideWas: TidePhase | null = null;
@@ -1494,7 +1572,7 @@ async function boot(): Promise<void> {
     const here = atRiver(at.x);
     riverWater.update({
       dt, time, viewX0: camX, viewX1: camX + viewW, sea: west.level, kestrel: at,
-      night: shallowNightTint(time + skyOffset, 0), flats: seaLook.flats, roots: seaLook.roots, finds: here ? mudLeft(save) : [], tended: (i) => tended(save, i),
+      night: shallowNightTint(time + skyOffset, 0), flats: seaLook.flats, roots: seaLook.roots, finds: here ? mudLeft(save) : [], seed: seedState(save), tended: (i) => tended(save, i),
       graze: placeWhole(save, 'river') && (outside || riverWater.grazing() > 0),
     });
     // The tide rings the bell in the old boat each time it turns.
@@ -1563,7 +1641,7 @@ async function boot(): Promise<void> {
           key: 'bell-hang', label: 'Hang the clapper in the bell', seconds: 1.2, done: () => {
             if (!ringBell(save)) return;
             ring(true);
-            grant(major('creature', 'It rings', 'The village bell', 'One note, very deep, out over the roofs and the dead orchard. Far away in the dark, all the fish turn round to look.', 'life'));
+            grant(major('creature', 'It rings', 'The village bell', `One note, very deep, out over the roofs and the dead orchard. Far away in the dark, all the fish turn round to look.${save.sanctum?.contact ? ' The Choir has heard it too, and will not forget it.' : ''}`, 'life'));
             persist();
           },
         };
@@ -2512,7 +2590,7 @@ async function boot(): Promise<void> {
     const lim = diverLimits();
     let moved = 0;
     for (const k of [...MATERIALS_LIST].sort((a, b) => MATERIALS[b].kg - MATERIALS[a].kg)) {
-      while (save.bag[k] > 0 && bagWeight(save.bag) > lim.max + 1e-6) {
+      while (save.bag[k] > 0 && carriedKg(save) > lim.max + 1e-6) {
         save.bag[k]--;
         S.hold[k] = (S.hold[k] ?? 0) + 1;
         moved++;
@@ -2700,7 +2778,8 @@ async function boot(): Promise<void> {
     });
   }
   /** 0 light, 1 heavy (past the rated load), 2 full. For the one-off messages. */
-  let loadState = 0;
+  /** Below 0: not looked at yet, so what he was already carrying when the game opened is no news. */
+  let loadState = -1;
   let fullWarnAt = -99;
   /** P10d: the full-bag warning is said once per Collect hold. */
   const bagWarned = new ReleaseLatch();
@@ -2954,6 +3033,9 @@ async function boot(): Promise<void> {
       respawned = true;
       bagCueUntil = time + 24;
       dropBag();
+      // P47: the star stays where he let go of it.
+      const starLeft = starState(save) === 'hand';
+      dropLift(save.sub?.aboard ? sub.x : diver.x);
       const { where, note = '', indoors } = wakeUp();
       diver.vx = diver.vy = 0;
       diver.surfaced = false;
@@ -2967,7 +3049,8 @@ async function boot(): Promise<void> {
       const why = blackoutCause === 'suit' ? 'Your suit gave way and you blacked out' : 'You blacked out';
       blackoutCause = 'air';
       const left = save.dropped ? ' Your sample bag is on the seabed where you fell; its amber light is blinking.' : '';
-      blackoutMsg = `${why}. The crew pulled you back to ${where}.${left}${note}`;
+      const star = starLeft ? ' The star is lying where you let go of it.' : '';
+      blackoutMsg = `${why}. The crew pulled you back to ${where}.${left}${star}${note}`;
       blackout = BLACK_IN + 0.0001;
       writeSave(Object.assign(save, { x: diver.x, y: diver.y }));
       if (indoors) {
@@ -2999,10 +3082,15 @@ async function boot(): Promise<void> {
   const markBag = (p: { x: number; y: number } | null) =>
     p ? hud.setBagMarker((p.x - camX) * zoom, (p.y - camY) * zoom, Math.hypot(p.x - diver.x, p.y - diver.y) / WU_PER_METRE) : hud.setBagMarker(null, 0, 0);
   /** The dive bag getting heavy, then full. */
-  function bagWeightNote(): void {
+  function loadLevel(): number {
     const lim = bagLimits(save);
     const kg = carriedKg(save);
-    const ls = kg >= lim.max - 0.01 ? 2 : kg > lim.rated + 0.01 ? 1 : 0;
+    return kg >= lim.max - 0.01 ? 2 : kg > lim.rated + 0.01 ? 1 : 0;
+  }
+  function bagWeightNote(): void {
+    const lim = bagLimits(save);
+    const ls = loadLevel();
+    if (loadState < 0) loadState = ls;
     if (ls > loadState && blackout === 0) {
       if (ls === 1) {
         if (!save.tips.includes('heavy')) {
@@ -4757,6 +4845,7 @@ async function boot(): Promise<void> {
 
     // The dive bag's weight slows the diver (no sinking through a dome's floor).
     diver.load = bagLoad(save);
+    diver.bagFill = bagWeight(save.bag) / bagLimits(save).rated;
     diver.jar = save.jar;
     diver.kit = kitLook();
     // Planning in build view (or reading a panel out here): the diver treads water where they are
@@ -5290,7 +5379,7 @@ async function boot(): Promise<void> {
     const toLinnea = Math.hypot(linnea.x - (aboard ? sub.x : diver.x), linnea.y - (aboard ? sub.y : diver.y));
     if (linnea.spot === null || (toLinnea > 900 && !linneaSay.shown)) linnea.setSpot(linneaPlan(save).spot);
     if (!linneaCall && !linneaSay.shown && !aboard && toLinnea < 300 && linnea.present) {
-      const first = firstHome(save);
+      const first = isAway(save) ? null : firstHome(save);
       if (first?.step === 'open' && sawFriend !== first.who!.id) {
         sawFriend = first.who!.id;
         linneaCall = time + 0.4;
@@ -5502,6 +5591,13 @@ async function boot(): Promise<void> {
     const stray = !holdAct && !infoAct && !otherTarget && !aboard && blackout === 0 && inControl ? strayAct() : null;
     if (typeof stray === 'string') infoAct = stray;
     else if (stray) holdAct = stray;
+    // P47: what the ship needs from here.
+    if (!s.collect) starHeld = false;
+    if (!holdAct && !infoAct && !otherTarget && !aboard && blackout === 0 && inControl) {
+      const it = starAct(false) ?? seedAct();
+      if (typeof it === 'string') infoAct = it;
+      else if (it) holdAct = it;
+    }
     // P42: what the tide has uncovered.
     const mud = !holdAct && !otherTarget && !aboard && blackout === 0 && inControl ? mudHere() : null;
     // P46: somebody hiding, the bell, or something left by a wall.
@@ -6090,6 +6186,39 @@ async function boot(): Promise<void> {
         }
       }
     }
+    let baseAct: { label: string; run: () => void } | null = null;
+    if (!otherTarget && !atRing && blackout === 0 && inControl && !diver.surfaced) {
+      const trayN = tankHere ? MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(tankHere.id)]?.out?.[k] ?? 0), 0) : 0;
+      const carried = MATERIALS_LIST.reduce((a, k) => a + save.bag[k], 0);
+      if (tankHere && save.jar) {
+        const id = tankHere.id;
+        const sp = SPECIES[save.jar.species];
+        const full = creaturesIn(save, id).length >= tankCapacity(layout, id, save);
+        const what = save.jar.stage === 'egg' ? sp.eggName : save.jar.stage === 'young' ? sp.youngName : sp.name.toLowerCase();
+        baseAct = { label: full ? `Tank ${tankNumber(layout, id)} is full` : `Put ${what} in tank ${tankNumber(layout, id)} · ${fitNote(save, id, save.jar.species).text.toLowerCase()}`, run: () => depositJar(id) };
+      } else if (tankHere && trayN) {
+        const id = tankHere.id;
+        baseAct = { label: `Take ${trayN} from tank ${tankNumber(layout, id)}'s tray`, run: () => takeTray(id) };
+      } else if (!aboard && save.bottles?.waiting.length && Math.hypot(driftBottle.x - diver.x, driftBottle.y - diver.y) < 130) {
+        baseAct = { label: 'Open the bottle', run: uncork };
+      } else if (linnea.present && Math.hypot(linnea.x - (aboard ? sub.x : diver.x), linnea.y - (aboard ? sub.y : diver.y)) < LINNEA_TALK_RANGE + (aboard ? 60 : 0)) {
+        // Phase 18: Linnea only speaks when Kestrel comes up to her and asks.
+        // Phase 21: carrying a creature she asked for, the offer says so.
+        const wish = !linneaSay.hasMore && [save.jar, save.jar2].some((j) => j && j.stage !== 'egg' && save.requests?.active.some((q) => matchesRequest(q, j.species, j.keep ? traitsOf(j.keep) : j.traits ?? { colour: -1, pattern: -1 })));
+        baseAct = { label: linneaSay.hasMore ? 'Listen to Linnea' : wish ? 'Show Linnea your creature' : 'Talk to Linnea', run: () => talkToLinnea() };
+      } else if (Math.hypot(supplyBuoy.x - (aboard ? sub.x : diver.x), supplyBuoy.y - (aboard ? sub.y : diver.y)) < 140 + (aboard ? 60 : 0)) {
+        baseAct = { label: orderReady(save) ? 'Linnea’s order is ready to hand over' : 'See what Linnea needs', run: () => exchangePanel.show() };
+      } else if (carried > 0 && Math.hypot(BUOY_X - (aboard ? sub.x : diver.x), groundY(BUOY_X) - 20 - (aboard ? sub.y : diver.y)) < 115) {
+        baseAct = {
+          label: `Stash ${carried} item${carried === 1 ? '' : 's'} in intake locker`,
+          run: () => unloadAtPod({ powered: true, frame: false }),
+        };
+      }
+    }
+    if (!holdAct && !infoAct && !baseAct && !otherTarget && !aboard && blackout === 0 && inControl && !diver.surfaced) {
+      const it = starAct(true);
+      if (it && typeof it !== 'string') holdAct = it;
+    }
     if (!holdAct || holdAct.key !== holdKey) holdProgress = 0;
     holdKey = holdAct?.key ?? '';
     // KS-1 hands parts to a home with or without a grabber. A stray is let go with his head above the water too.
@@ -6139,35 +6268,6 @@ async function boot(): Promise<void> {
     race.vane = save.vane;
     vaneT += ((save.vane ? 1 : 0) - vaneT) * Math.min(1, dt * 0.6);
     scenery.setVane(vaneT > 0.995 ? 1 : vaneT);
-    let baseAct: { label: string; run: () => void } | null = null;
-    if (!otherTarget && !atRing && blackout === 0 && inControl && !diver.surfaced) {
-      const trayN = tankHere ? MATERIALS_LIST.reduce((a, k) => a + (save.tankData[String(tankHere.id)]?.out?.[k] ?? 0), 0) : 0;
-      const carried = MATERIALS_LIST.reduce((a, k) => a + save.bag[k], 0);
-      if (tankHere && save.jar) {
-        const id = tankHere.id;
-        const sp = SPECIES[save.jar.species];
-        const full = creaturesIn(save, id).length >= tankCapacity(layout, id, save);
-        const what = save.jar.stage === 'egg' ? sp.eggName : save.jar.stage === 'young' ? sp.youngName : sp.name.toLowerCase();
-        baseAct = { label: full ? `Tank ${tankNumber(layout, id)} is full` : `Put ${what} in tank ${tankNumber(layout, id)} · ${fitNote(save, id, save.jar.species).text.toLowerCase()}`, run: () => depositJar(id) };
-      } else if (tankHere && trayN) {
-        const id = tankHere.id;
-        baseAct = { label: `Take ${trayN} from tank ${tankNumber(layout, id)}'s tray`, run: () => takeTray(id) };
-      } else if (!aboard && save.bottles?.waiting.length && Math.hypot(driftBottle.x - diver.x, driftBottle.y - diver.y) < 130) {
-        baseAct = { label: 'Open the bottle', run: uncork };
-      } else if (linnea.present && Math.hypot(linnea.x - (aboard ? sub.x : diver.x), linnea.y - (aboard ? sub.y : diver.y)) < LINNEA_TALK_RANGE + (aboard ? 60 : 0)) {
-        // Phase 18: Linnea only speaks when Kestrel comes up to her and asks.
-        // Phase 21: carrying a creature she asked for, the offer says so.
-        const wish = !linneaSay.hasMore && [save.jar, save.jar2].some((j) => j && j.stage !== 'egg' && save.requests?.active.some((q) => matchesRequest(q, j.species, j.keep ? traitsOf(j.keep) : j.traits ?? { colour: -1, pattern: -1 })));
-        baseAct = { label: linneaSay.hasMore ? 'Listen to Linnea' : wish ? 'Show Linnea your creature' : 'Talk to Linnea', run: () => talkToLinnea() };
-      } else if (Math.hypot(supplyBuoy.x - (aboard ? sub.x : diver.x), supplyBuoy.y - (aboard ? sub.y : diver.y)) < 140 + (aboard ? 60 : 0)) {
-        baseAct = { label: orderReady(save) ? 'Linnea’s order is ready to hand over' : 'See what Linnea needs', run: () => exchangePanel.show() };
-      } else if (carried > 0 && Math.hypot(BUOY_X - (aboard ? sub.x : diver.x), groundY(BUOY_X) - 20 - (aboard ? sub.y : diver.y)) < 115) {
-        baseAct = {
-          label: `Stash ${carried} item${carried === 1 ? '' : 's'} in intake locker`,
-          run: () => unloadAtPod({ powered: true, frame: false }),
-        };
-      }
-    }
     if (baseAct && collectTap) baseAct.run();
 
     // P13k: Collect held near the broken drone, with nothing else in reach, but too far to work on it.
@@ -6218,7 +6318,7 @@ async function boot(): Promise<void> {
 
     // ---- Dive bag weight messages ----
     const lim = bagLimits(save);
-    const kg = bagWeight(save.bag);
+    const kg = carriedKg(save);
     bagWeightNote();
 
     simBase(dt, { x: diver.x, y: diver.y, face: aboard ? sub.face : diver.facing, speed, repairing, aboard });

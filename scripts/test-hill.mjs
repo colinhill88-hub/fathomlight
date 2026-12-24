@@ -89,6 +89,9 @@ export async function runHillChecks(server) {
     recover(hill.EYE_AT - 1);
     assert.equal(hill.stir(s, true, true), null, 'not before enough of the sea is back');
     recover(hill.EYE_AT);
+    // P47: its trips belong to the ship's story, so it sleeps until the Choir has been heard.
+    assert.equal(hill.stir(s, true, true), null, 'not before first contact');
+    s.sanctum.contact = true;
     assert.equal(hill.stir(s, true, true), 'eye');
     assert.equal(hill.stir(s, true, true), null, 'once');
     s.scans.push('notrock');

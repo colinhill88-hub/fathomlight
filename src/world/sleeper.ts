@@ -2,7 +2,7 @@ import { Container, Geometry, Mesh, Shader, type Texture } from 'pixi.js';
 import { BIOME_GROUNDS, createBiomeGroundStrip, fetchTexture } from '../art/biomeGround';
 import { mobileProfile } from '../presets';
 import { SHED_AT } from '../game/hill';
-import { BASIN_FLOOR, GIANT, smooth } from './terrain';
+import { BASIN_FLOOR, EYE, GIANT, smooth } from './terrain';
 
 /**
  * P33b: the hill the base stands on, painted twice with one outline: as a rocky hill, and as what is
@@ -14,7 +14,7 @@ import { BASIN_FLOOR, GIANT, smooth } from './terrain';
 /** The world rectangle the paintings cover. */
 export const PAINTED = { x0: -3660, x1: 22, y0: 940, y1: 1640 } as const;
 /** The closed eyelid in the paintings, and the patch around it that the open eye covers. */
-export const EYE = { x: -408, y: 1378, w: 350, h: 262 } as const;
+export { EYE };
 /** Where its breath comes out. */
 export const NOSE = { x: GIANT.head.x1 - 14, y: 1500 } as const;
 

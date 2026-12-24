@@ -3,14 +3,14 @@ import { seaSteps } from './sea';
 
 /**
  * P33b: the hill under the base is the back of something asleep. As the sea recovers (src/game/sea.ts)
- * its sand and weed fall away in stages, and at the end its eye opens. Rules only; the painting is
- * src/world/sleeper.ts. Before the eye opens nothing here, or anywhere in the game, says what it is.
+ * its sand and weed fall away in stages, and at the end its eye opens: only once somebody has sung with the
+ * Choir (P47), because its trips are part of the ship's story. Rules only; the painting is src/world/sleeper.ts. Before the eye opens nothing here, or anywhere in the game, says what it is.
  */
 
 /** Steps of recovered sea at which each stage of sand comes loose. */
-export const SHED_AT = [2, 4, 6, 8] as const;
+export const SHED_AT = [1, 2, 4, 5] as const;
 /** Steps of recovered sea at which the eye can open (of 15: it doesn't need every stretch whole). */
-export const EYE_AT = 10;
+export const EYE_AT = 6;
 
 export interface HillData {
   /** Stages already seen to fall (0..SHED_AT.length). */
@@ -22,6 +22,8 @@ export interface HillData {
 export const shedDue = (save: SaveData): number => SHED_AT.filter((n) => seaSteps(save) >= n).length;
 export const shedSeen = (save: SaveData): number => Math.min(shedDue(save), save.hill?.shed ?? 0);
 export const eyeOpen = (save: SaveData): boolean => !!save.hill?.eye;
+/** All its sand is off, the sea is loud enough, and it has heard the Choir: it opens as soon as he is close. */
+export const eyeReady = (save: SaveData): boolean => !eyeOpen(save) && !!save.sanctum?.contact && shedSeen(save) >= SHED_AT.length && seaSteps(save) >= EYE_AT;
 
 /**
  * Kestrel is outside, near the hill (`near`), or right by the boulder (`face`): the next thing it
@@ -33,7 +35,7 @@ export function stir(save: SaveData, near: boolean, face: boolean): 'shed' | 'ey
     save.hill = { ...save.hill, shed: seen + 1 };
     return 'shed';
   }
-  if (face && !eyeOpen(save) && seen >= SHED_AT.length && seaSteps(save) >= EYE_AT) {
+  if (face && eyeReady(save)) {
     save.hill = { shed: seen, eye: true };
     return 'eye';
   }

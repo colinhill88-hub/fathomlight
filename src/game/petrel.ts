@@ -3,6 +3,8 @@ import { BaseLayout, isDone } from './base';
 import { handOver, lacking, spendStock, stockOf, stockValue } from './stock';
 import { PETREL_AIR, type CreatureData, type MaterialId, type SaveData, type SpeciesId } from './state';
 import { known } from './sea';
+import { eyeOpen } from './hill';
+import { hasTreasure, TREASURES, type Treasure, type TreasureId } from './treasures';
 import { bredPatternHow, choirHow, traitsOf, WILD_PATTERNS } from './traits';
 
 /**
@@ -44,6 +46,8 @@ export interface PetrelStage {
   keys: PetrelKey[];
   /** Also needs a Choir-touched creature somewhere in the base (an egg counts). */
   choir?: boolean;
+  /** P47: and one thing from a water the giant swims to. */
+  find: TreasureId;
   /** One line on what the stage does for the ship. */
   why: string;
 }
@@ -65,14 +69,16 @@ export const PETREL_STAGES: PetrelStage[] = [
     name: 'Hull',
     words: 'hull',
     keys: [{ species: 'crab' }, { species: 'eel' }],
-    why: 'Tinker crabs know old metal, and kiln eels live beside the vents without burning. Together they show the works how to make a hull that flexes and shrugs off fire.',
+    find: 'star',
+    why: 'Tinker crabs know old metal, and kiln eels live beside the vents without burning. Together they show the works how to make a hull that flexes and shrugs off fire. Her nose has to be iron that has come through the sky before.',
   },
   {
     id: 'life',
     name: 'Life aboard',
     words: 'life aboard',
     keys: [{ species: 'puffcap' }, { species: 'glowfin', count: 3, patterns: 3 }],
-    why: 'Puffcap threads grow a garden that keeps the air fresh. Glowfins steer by light, so three with three patterns teach the works to grind lenses that read the stars.',
+    find: 'seed',
+    why: 'Puffcap threads grow round a plant that drinks salt water, and keep the air fresh. Glowfins steer by light, so three with three patterns teach the works to grind lenses that read the stars.',
   },
   {
     id: 'core',
@@ -80,7 +86,8 @@ export const PETREL_STAGES: PetrelStage[] = [
     words: 'Choir core',
     keys: [{ species: 'horse' }],
     choir: true,
-    why: 'Chime seahorses hum the Choir’s pitch, and a Choir-touched creature carries its light. The core is grown, not built: it sings the ship awake.',
+    find: 'bell',
+    why: 'Chime seahorses hum the Choir’s pitch, and a Choir-touched creature carries its light. The core is grown, not built: it sings the ship awake, round one deep note that never wavers.',
   },
 ];
 
@@ -235,6 +242,28 @@ export function neededKey(save: SaveData): string | null {
   return stage && petrelDone(save) === firstDeliveryOf(stage) ? missingKey(save, stage) : null;
 }
 
+/** P47: what a stage still needs from one of the giant's waters. */
+export const missingFind = (save: SaveData, stage: PetrelStage): Treasure | null => (hasTreasure(save, stage.find) ? null : TREASURES[stage.find]);
+/** Has this stage's first delivery been begun? Then it never asks: ships from before P47 are finished as they were started. */
+const begun = (save: SaveData, stage: PetrelStage): boolean => {
+  const first = firstDeliveryOf(stage);
+  return petrelDone(save) > first || (petrelDone(save) === first && (save.petrel?.progress ?? 0) > 0);
+};
+/** What holds the next delivery back, creatures aside. */
+export function neededFind(save: SaveData): Treasure | null {
+  const stage = currentStage(save);
+  return stage && !begun(save, stage) ? missingFind(save, stage) : null;
+}
+/** What the ship will want next from one of those waters, now or later. */
+export function nextFind(save: SaveData): Treasure | null {
+  if (save.ending) return null;
+  const stage = PETREL_STAGES.find((s) => !begun(save, s) && missingFind(save, s));
+  return stage ? missingFind(save, stage) : null;
+}
+/** Where to look for it, as far as he can know. */
+export const findHow = (save: SaveData, t: Treasure): string =>
+  save.trip?.at === t.at ? 'It is somewhere here, past the passage.' : eyeOpen(save) || save.trip?.at ? `The sleeper could swim there: ${t.where}.` : 'There is none in this sea.';
+
 /** The stage's pattern key, when it asks for a bred-only pattern the wild never shows (the third of a species). */
 function bredPatternKey(stage: PetrelStage): PetrelKey | undefined {
   return stage.keys.find((k) => (k.patterns ?? 0) > WILD_PATTERNS);
@@ -277,7 +306,7 @@ export function stageNeeds(stage: PetrelStage): string {
   });
   if (stage.choir) parts.push('a Choir-touched creature');
   const k = bredPatternKey(stage);
-  return `${parts.join(', ')}.${k ? ` ${patternHow(k.species, true)}` : ''}${stage.choir ? ` ${choirHow(true)}` : ''}`;
+  return `${parts.join(', ')}.${k ? ` ${patternHow(k.species, true)}` : ''}${stage.choir ? ` ${choirHow(true)}` : ''} And ${TREASURES[stage.find].name}, from far away.`;
 }
 
 /**
@@ -363,6 +392,8 @@ export interface PetrelStatus {
   delivery: PetrelDelivery | null;
   /** The unmet key or the missing material, in words. */
   why: string;
+  /** Made, and waiting for the base to come home to be fitted. */
+  waits?: true;
 }
 
 export function petrelStatus(save: SaveData, layout: BaseLayout): PetrelStatus {
@@ -377,12 +408,15 @@ export function petrelStatus(save: SaveData, layout: BaseLayout): PetrelStatus {
     const note = keyNote(save, stage);
     return is('needs-key', `Needs ${key}.${note ? ` ${note}` : ''}`);
   }
+  const find = neededFind(save);
+  if (find) return is('needs-key', `Needs ${find.name}: ${find.wants}. ${findHow(save, find)}`);
   if (needsCulture(save, delivery)) return is('short', 'Grow and harvest an oxygen culture at the Kelp farm console for the air garden.');
   const short = shortOf(save, delivery);
   if (short) {
     const how = (Object.entries(delivery.recipe) as [MaterialId, number][]).filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);
     return is('short', `Waiting for ${MATERIALS[short].name.toLowerCase()} in storage or at the works.${how ? ` ${how}` : ''}`);
   }
+  if (save.trip?.at && (save.petrel?.progress ?? 0) >= READY) return { ...is('running', `The ${delivery.name.toLowerCase()} is ready. It is fitted when the base is home.`), waits: true };
   return is('running', `Making the ${delivery.name.toLowerCase()}.`);
 }
 
@@ -392,6 +426,9 @@ export function needsCulture(save: SaveData, delivery: PetrelDelivery): boolean 
     (petrelDone(save) === 2 && !save.petrel?.progress));
 }
 
+/** P47: she stands on her platform at home, so while the base is away the work stops just short of fitting. */
+const READY = 0.995;
+
 /** A delivery was made and fitted; `index` is its place in PETREL_DELIVERIES. */
 export type PetrelEvent = { type: 'delivery'; delivery: PetrelDelivery; index: number; works: number };
 
@@ -399,7 +436,7 @@ export type PetrelEvent = { type: 'delivery'; delivery: PetrelDelivery; index: n
 export function tickPetrel(save: SaveData, layout: BaseLayout, dt: number): PetrelEvent[] {
   if (!save.sanctum?.contact) return [];
   const delivery = currentDelivery(save);
-  if (!delivery || !hasWorks(layout) || neededKey(save) || needsCulture(save, delivery) || shortOf(save, delivery)) return [];
+  if (!delivery || !hasWorks(layout) || neededKey(save) || neededFind(save) || needsCulture(save, delivery) || shortOf(save, delivery)) return [];
   let works = 0, rate = 0;
   for (const p of layout.pieces) {
     if (p.kind !== 'works' || !isDone(p) || !layout.powered.has(p.id)) continue;
@@ -408,7 +445,7 @@ export function tickPetrel(save: SaveData, layout: BaseLayout, dt: number): Petr
   }
   if (!rate) return [];
   const pd = petrelOf(save);
-  pd.progress = Math.min(1, pd.progress + (dt * rate) / deliverySeconds(save, delivery));
+  pd.progress = Math.min(save.trip?.at ? Math.max(READY, pd.progress) : 1, pd.progress + (dt * rate) / deliverySeconds(save, delivery));
   if (pd.progress < 1) return [];
   pd.progress = 0;
   spendStock(save, pd.delivered ?? {}, delivery.recipe);

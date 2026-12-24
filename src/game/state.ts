@@ -4,6 +4,7 @@ import { cleanBottles, type BottleData } from './bottleCode';
 import { fitSea, type SeaData } from './sea';
 import { eyeOpen, fitHill, type HillData } from './hill';
 import { fitTrip, type TripData } from './trip';
+import { liftKg } from './treasures';
 /**
  * Everything about the player's progress that needs to survive closing the
  * app, plus automatic saving to the device (localStorage).
@@ -119,9 +120,9 @@ export function bagWeight(bag: Record<MaterialId, number>): number {
   return MATERIAL_ORDER.reduce((a, k) => a + bag[k] * MATERIALS[k].kg, 0);
 }
 
-/** Everything in the dive bag, in kg. */
+/** Everything Kestrel carries, in kg: the dive bag, and the fallen star when he has it (P47). */
 export function carriedKg(d: SaveData): number {
-  return bagWeight(d.bag);
+  return bagWeight(d.bag) + liftKg(d);
 }
 
 /**

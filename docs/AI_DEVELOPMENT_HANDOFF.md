@@ -55,6 +55,7 @@ Use this page for navigation. Search for the symbol or file you need. Paths belo
 | Which notice shows, and when? | `ui/notices.ts` (the two lanes, the waiting, Lately) | `ui/hud.ts` `toast` and `note` (drawing), `main.ts` `hud.manners` (who else is speaking) and `answer` (panels); `scripts/test-notices.mjs` |
 | Who rides in KS-1, and what does each do? | `game/riders.ts` | `actors/riders.ts` (portholes), `ui/dock.ts` (Riding along); `scripts/test-riders.mjs` |
 | How does Earth progression unlock travel? | `game/gear.ts`, `game/sub.ts`, `game/signals.ts` | `game/petrel.ts` (stages, deliveries, keys, `keyHint`/`stageForeshadow`/`stageNeeds` for bred-only patterns the Choir-touched source, `platingHow` (with the second-press hint) and `keyNote` (animals that do not count); the shared wording is `bredPatternHow`/`choirHow` in `game/traits.ts`, signal fragments need no bred pattern) and `ui/petrelPanel.ts`; Linnea's home lines in `game/linnea.ts` |
+| What does the ship need from the giant’s trips? | `game/treasures.ts` (kept in `save.trip`; the star’s weight counts in `carriedKg` in `game/state.ts`) | `game/petrel.ts` `neededFind`/`nextFind`, `game/trip.ts` `tripHint`, `game/storygoal.ts` `swimHome`, `starAct`/`seedAct` in `main.ts`, `world/iceWater.ts` and `world/riverWater.ts` (drawing); `scripts/test-treasures.mjs` |
 
 ## Historical references
 

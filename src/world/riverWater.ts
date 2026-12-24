@@ -1,6 +1,7 @@
 import { Container, Graphics, Mesh, Sprite } from 'pixi.js';
 import { loadIceArt } from '../art/iceArt';
 import { loadRiverArt, riverTexture } from '../art/riverArt';
+import { SEED_X } from '../game/treasures';
 import { HERONS, MANATEES, MUD_SPOTS } from '../game/trip';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { destroyTree } from '../scene/destroyTree';
@@ -61,6 +62,8 @@ interface Frame {
   roots: number;
   /** Which places in the mud still hold something. */
   finds: readonly number[];
+  /** P47: the seedling the ship needs: still small, ready to go, or taken. */
+  seed: 'gone' | 'small' | 'ready';
   /** Which of them a friend from the pools has turned over. */
   tended: (i: number) => boolean;
   /** The manatees may come to the base, and whether Kestrel is outside to see it. */
@@ -80,6 +83,8 @@ export class RiverWater {
   private readonly tiles: Sprite[] = [];
   private readonly trees: { g: Sprite; size: number; step: number; phase: number }[] = [];
   private readonly mud: { g: Container; bubble: Graphics; ring: Graphics; phase: number }[] = [];
+  private readonly seed = new Container();
+  private seedSize = 0;
   private herons: Heron[] = [];
   private herd: Manatee[] = [];
   private atHome = false;
@@ -188,6 +193,18 @@ export class RiverWater {
       this.mud.push({ g, bubble, ring, phase: this.rng() * 3 });
       this.view.addChild(g);
     }
+    // P47: one young tree with a ring of pale shells round its foot, so it is not just any of them.
+    const young = new Sprite(riverTexture('seedling'));
+    young.anchor.set(0.5, 0.97);
+    young.scale.set(112 / young.texture.height);
+    const shells = new Graphics().ellipse(0, 5, 46, 11).fill({ color: 0x5e452c, alpha: 0.75 });
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.3;
+      shells.ellipse(Math.cos(a) * 41, 5 + Math.sin(a) * 10, 5.6, 4.2).fill(i % 3 ? 0xf3e8d0 : 0xe8c79a).stroke({ color: 0x4a3420, width: 1.3 });
+    }
+    this.seed.addChild(shells, young);
+    this.seed.position.set(SEED_X, groundIn('river', SEED_X) + 2);
+    this.view.addChild(this.seed);
     const mouth = passageMouth(PASSAGE.river, 1);
     mouth.tint = 0xe0d2b4;
     this.view.addChild(mouth);
@@ -265,6 +282,10 @@ export class RiverWater {
       m.bubble.scale.set(k);
       m.bubble.position.set(-26 + ((m.phase * 17) % 9), -2 - k * 4);
     });
+    this.seed.visible = o.seed !== 'gone' && SEED_X > o.viewX0 - 100 && SEED_X < o.viewX1 + 100;
+    this.seedSize += ((o.seed === 'ready' ? 1 : 0.55) - this.seedSize) * (this.seedSize ? Math.min(1, o.dt) : 1);
+    this.seed.children[1].scale.set((112 / riverTexture('seedling').height) * this.seedSize);
+    this.seed.children[1].skew.x = Math.sin(time * 0.9) * 0.03;
     this.fillHerons(o);
     for (const h of this.herons) this.heron(h, o);
     this.fillHerd(o);

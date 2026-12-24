@@ -46,8 +46,8 @@ export const STRETCHES: Stretch[] = [
 
 /**
  * Where the giant swims. No kind comes from there, so whoever Kestrel lets go while the base is there may
- * settle: the near water first, then the one past it. These never count towards the home sea, so the hill,
- * Linnea's tail and the ending need nothing from a trip. The places share the same stretch of map (west.ts).
+ * settle: the near water first, then the one past it. These never count towards the home sea, the hill or
+ * Linnea's tail. What the ship needs from each place is in treasures.ts (P47). The places share the same stretch of map (west.ts).
  */
 export const AWAY: Record<Place, [Stretch & { id: AwayId }, Stretch & { id: AwayId }]> = {
   ice: [

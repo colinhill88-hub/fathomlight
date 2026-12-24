@@ -4,16 +4,20 @@
  * disagree: this line says where to go, and she keeps the hints about how.
  * Judged from the save alone, with no drawing and no saved state of its own.
  */
-import { BOOT_LOCKER_X, CLEFT, CV_HATCH, FULMAR, SANCTUM, SITE_MOUTH, WINCH_X, WRECKS } from '../world/terrain';
+import { BOOT_LOCKER_X, CLEFT, CV_HATCH, EYE, FULMAR, PASSAGE, SANCTUM, SITE_MOUTH, WINCH_X, WRECKS } from '../world/terrain';
 import { toward, type FirstDiveCue } from './firstdive';
 import { GEAR, hasGear, signalArrayNote } from './gear';
 import { LINNEA_SPOTS, linneaPlan } from './linnea';
 import { careCue } from './nextstep';
-import { currentDelivery, keyHint, needsCulture, neededKey, partHow, shortOf, stageOf, type PetrelDelivery } from './petrel';
-import { AWAY, friendsAt, shownStep, stepOf } from './sea';
+import { showKg } from './bag';
+import { eyeReady, EYE_AT, SHED_AT } from './hill';
+import { currentDelivery, keyHint, needsCulture, neededFind, neededKey, partHow, shortOf, stageOf, type PetrelDelivery } from './petrel';
+import { AWAY, friendsAt, seaSteps, shownStep, stepOf } from './sea';
+import { SEED_X, STAR_KG, starState, starX } from './treasures';
+import { fed, isAway, MEAL } from './trip';
 import type { Place } from '../world/west';
 import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
-import { MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
+import { BAG_MAX_KG, bagWeight, MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
 import { ks1Stage, ks1Status, missingText } from './sub';
 import { GAME, hasClapper, hiding, tags } from './village';
 import { BELL } from '../world/villagePlan';
@@ -64,6 +68,19 @@ function shop(save: SaveData, id: GearId, title: string, ready: string): Goal {
   return { title, near: `Still needs ${missingText(save, cost)}.${from ? ` ${from}` : ''}` };
 }
 
+/** P47: the way home, and what is waiting there. While the base is away nothing east of the pack ice can be reached. */
+function swimHome(save: SaveData, at: Place): Goal | null {
+  // The story is told: he may stay as long as he likes.
+  if (save.ending) return null;
+  const { at: _at, ...trip } = save.trip ?? {};
+  const next = goalFor({ ...save, trip }, linneaPlan({ ...save, trip }).hint)?.title.replace(/^The Petrel: /, 'the Petrel’s ');
+  const left = awayLeft(save, at);
+  return {
+    title: 'Ask it to swim home', x: EYE.x, place: 'At its eye',
+    near: `${next ? `Waiting there: ${next}.` : 'The reef is waiting.'}${left ? ` Or stay a while: ${left} more friend${left > 1 ? 's' : ''} and these waters are whole.` : ''}`,
+  };
+}
+
 /** One goal for each of Linnea's hints (src/game/linnea.ts). */
 export function goalFor(save: SaveData, hint: string): Goal | null {
   switch (hint) {
@@ -74,6 +91,17 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Bring the ice back to life', near: 'Release a grown creature while the base is here. It will settle under the ice.' };
     case 'ice-see':
       return { title: 'See who has moved in', x: stepOf(save, 'thin') > shownStep(save, 'thin') ? -7600 : -10400, place: 'Under the ice', near: 'The water is changing here.' };
+    case 'ice-find': {
+      const kg = bagWeight(save.bag) + STAR_KG - BAG_MAX_KG;
+      if (starState(save) === 'hand') return { title: 'Carry the star home', x: PASSAGE.ice.x, place: 'The passage by its tail', near: 'Take it through. It is heavy: mind your air.' };
+      return { title: 'Lift the fallen star', x: starX(save), place: 'Under the seals’ new hole', near: kg > 0.05 ? `It weighs ${STAR_KG} kg. Free ${showKg(Math.ceil(kg * 10) / 10)} kg from your bag first.` : `It lies on the bottom, and weighs ${STAR_KG} kg.` };
+    }
+    case 'river-find':
+      return { title: 'Find a mangrove seedling', x: SEED_X, place: 'Past the oyster bank', near: 'It stands in the mud between the big trees.' };
+    case 'ice-home':
+    case 'river-home':
+    case 'village-home':
+      return swimHome(save, hint.slice(0, -5) as Place);
     case 'ice-more':
       return { title: 'Bring the ice back to life', near: `Release more grown creatures: ${awayLeft(save, 'ice')} more and both waters are whole.` };
     // P42: at the river mouth.
@@ -92,17 +120,19 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Bring the village back to life', near: 'Release a grown creature while the base is here. It will settle in the lanes.' };
     case 'village-see':
       return { title: 'See who has moved in', x: stepOf(save, 'lanes') > shownStep(save, 'lanes') ? -7400 : -10900, place: 'The drowned village', near: 'There is a light on down there.' };
+    case 'village-find':
     case 'village-more':
     case 'village-whole': {
       const at = hiding(save);
       if (at && tags(save) < GAME) return { title: 'Find who is hiding', x: at.x, place: 'The drowned village', near: 'It waves when you are close, and then ducks down again.' };
       if (hasClapper(save)) return { title: 'Hang the clapper in the bell', x: BELL.x, place: 'The bell tower', near: 'The bell hangs at the very top, under the roof.' };
-      if (hint === 'village-whole') return null;
+      if (hint === 'village-whole') return swimHome(save, 'village');
       return { title: 'Bring the village back to life', near: `Release more grown creatures: ${awayLeft(save, 'village')} more and both waters are whole.` };
     }
     case 'river-whole':
+      return swimHome(save, 'river');
     case 'ice-whole':
-      return null;
+      return swimHome(save, 'ice');
     case 'forest-boom':
     case 'forest-east':
       return { title: 'Explore the kelp forest', x: CAVES_MOUTH, place: 'Something echoes in the rock wall', near: 'Look for a way into the rock wall.' };
@@ -172,8 +202,21 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Meet the Choir', x: SANCTUM.door.x, place: 'The round stone door', near: 'Swim down. They are waiting at the bottom.' };
     case 'home-works':
       return { title: 'Build the Petrel Works', near: 'In Build, join the Petrel works to the base.' };
+    // P47: nothing here may say what the hill is.
+    case 'home-wake': {
+      const more = EYE_AT - seaSteps(save);
+      if (more <= 0) return { title: 'Look at the old boulder', x: EYE.x, place: 'At the east foot of the hill', near: eyeReady(save) || (save.hill?.shed ?? 0) < SHED_AT.length ? 'Its sand is coming loose. Stay close and watch.' : 'Swim right up to it.' };
+      const find = neededFind(save);
+      return { title: 'Wake more of the sea', near: `${find ? `The ship needs ${find.wants}: there is none here. ` : ''}Let grown creatures go home: ${more} more change${more > 1 ? 's' : ''} in the sea.` };
+    }
     case 'home-petrel-whole':
       return { title: 'Send the Choir home', x: Number.NaN, place: 'The Petrel’s platform', near: 'She is ready. Dive under the platform.' };
+  }
+  if (hint.startsWith('home-trip-')) {
+    const find = neededFind(save);
+    if (!find) return null;
+    const left = MEAL - fed(save);
+    return { title: `Swim ${{ ice: 'under the ice', river: 'to the river mouth', village: 'to the drowned village' }[find.at]}`, x: EYE.x, place: 'The sleeper’s eye', near: `The ship needs ${find.wants}. ${left ? `Feed it ${left} spare pieces, and ask it to swim.` : 'It has eaten: ask it to swim.'}` };
   }
   if (hint.startsWith('home-petrel-')) {
     const delivery = currentDelivery(save);
@@ -194,8 +237,8 @@ function worksNote(save: SaveData, delivery: PetrelDelivery): string {
 }
 
 export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
-  // Before the first light the first-dive and next-step guides lead.
-  if (!hasGear(save, 'light')) return null;
+  // Before the first light the first-dive and next-step guides lead, but they only know the home reef.
+  if (!hasGear(save, 'light') && !isAway(save)) return null;
   const care = careCue(save, view.inside);
   if (care) return care;
   const hint = linneaPlan(save).hint;
