@@ -1593,6 +1593,22 @@ export class SoundDirector {
         audio.metal({ t: t + 0.12, freq: 180, gain: 0.14, decay: 1.1, bus: 'ui', pan, send: 0.5 });
         for (let i = 0; i < 4; i++) audio.metal({ t: t + 0.55 + i * 0.16, freq: (230 - i * 30) * up, gain: 0.09 - i * 0.016, decay: 0.35, bus: 'ui', pan, send: 0.4 });
         break;
+      case 'pull':
+        // A knife switch thrown: a hard clack, and one motor runs down.
+        audio.metal({ t, freq: 640, gain: 0.12, decay: 0.12, bus: 'ui', pan, send: 0.3 });
+        audio.thump({ t, freq: 150, gain: 0.16, dur: 0.1, bus: 'ui', pan });
+        audio.tone({ t: t + 0.08, freq: 300, to: 60, dur: 0.9, attack: 0.01, gain: 0.07, type: 'sawtooth', lp: 1100, bus: 'ui', pan, send: 0.4 });
+        break;
+      case 'keeperBrake':
+        audio.hiss({ t, dur: 0.55, gain: 0.12 * far, freq: 3400, to: 1500, q: 5, bus: 'ui', pan, send: 0.3 });
+        audio.metal({ t: t + 0.05, freq: 900 * up, gain: 0.05 * far, decay: 0.5, bus: 'ui', pan, send: 0.3 });
+        break;
+      case 'docked':
+        // Clamps close, and the charge comes up in three warm notes.
+        for (let i = 0; i < 2; i++) audio.metal({ t: t + i * 0.16, freq: 240 - i * 50, gain: 0.12, decay: 0.5, bus: 'ui', pan, send: 0.4 });
+        audio.tone({ t: t + 0.4, freq: 65, to: 130, dur: 0.9, attack: 1.1, gain: 0.08, type: 'triangle', bus: 'ui', pan, send: 0.4 });
+        [330, 440, 554].forEach((f, i) => audio.tone({ t: t + 0.7 + i * 0.22, freq: f, dur: 0.5, attack: 0.03, gain: 0.05, type: 'triangle', bus: 'ui', pan, send: 0.4 }));
+        break;
       case 'speakerOn':
         audio.metal({ t, freq: 700 * up, gain: 0.04 * far, decay: 0.1, bus: 'ui', pan });
         audio.tone({ t: t + 0.05, freq: 200, to: 520, dur: 0.25, attack: 0.02, gain: 0.07 * far, type: 'square', lp: 1800, bus: 'ui', pan, send: 0.3 });

@@ -4,14 +4,15 @@ import type { SaveData } from './state';
 /**
  * Machines that come home (Colin, Dec 22 and 24, 2026). A small machine in the wrecks
  * that Kestrel catches in his net can be brought to the base, where it works. Each kind
- * has one job, and the base has room for six, so who to bring home is the choice. The
- * rules only, no drawing.
+ * has one job, and the base has room for six, so who to bring home is the choice. The Hull
+ * Keeper comes home too, once it has been switched off: it is the heavy lifter, and has a
+ * place of its own. The rules only, no drawing.
  *
  * The glass scrubber brings back an idea from Colin's Unity version: machines
  * crawling over the Grand Tank's glass, keeping it clean.
  */
 
-export type HelperKind = Exclude<FoeKind, 'keeper'>;
+export type HelperKind = FoeKind;
 
 /** One machine living at the base. */
 export interface Helper {
@@ -22,10 +23,11 @@ export interface Helper {
   from: string;
 }
 
-/** Machines that can live at the base at once. */
+/** Small machines that can live at the base at once. */
 export const HELPER_ROOM = 6;
-/** Hold Collect this long to get one out of the net and on its feet. */
+/** Hold Collect this long to get one out of the net and on its feet, and to wake the big one. */
 export const MEND_SECONDS = 1.1;
+export const WAKE_SECONDS = 1.6;
 /** Seconds a machine stays down after a braced hit, and after a perfect brace: longer than when it just missed him. */
 export const DOWN = { braced: 3.2, perfect: 5.5 };
 /** How close Kestrel must be for that (level units). */
@@ -42,12 +44,17 @@ export const SCRUB_SECONDS = 150;
 export const PRESS_BOOST = 0.3;
 /** Each spider tick carries one piece to storage this often (seconds). */
 export const CARRY_SECONDS = 15;
+/** The Hull Keeper drags a slab of old hull home this often (seconds), worth one hull plating. */
+export const HAUL_SECONDS = 120;
 
 export const HELPERS: Record<HelperKind, { name: string; job: string; short: string }> = {
   tick: { name: 'Rust tick', job: "Crawls over the Grand Tank's glass and keeps it clear. Clear glass lets the light in: everything in the tank makes 10% more, and 5% more for each other tick, up to three.", short: 'Keeps the tank glass clear' },
   drone: { name: 'Weld drone', job: 'Tends the presses. They run 30% faster.', short: 'Presses run 30% faster' },
   spider: { name: 'Spider tick', job: 'Carries what waits in trays and racks to storage, a piece every 15 seconds. No conveyor needed.', short: 'Carries full trays to storage' },
+  keeper: { name: 'Hull Keeper', job: 'Your heavy lifter. It drags old hull in from the wrecks: one hull plating to storage every two minutes, even while you dive.', short: 'Hauls in a hull plating every 2 minutes' },
 };
+/** The big one's name. */
+const KEEPER_NAME = 'Hoist';
 const NAMES = ['Button', 'Sprocket', 'Rusty', 'Tumble', 'Bolt', 'Clank', 'Pip', 'Washer', 'Cog', 'Dent', 'Rattle', 'Shim'];
 
 export function helpersOf(save: Pick<SaveData, 'helpers'>): Helper[] {
@@ -56,18 +63,21 @@ export function helpersOf(save: Pick<SaveData, 'helpers'>): Helper[] {
 export function helperCount(save: Pick<SaveData, 'helpers'>, kind: HelperKind): number {
   return helpersOf(save).filter((h) => h.kind === kind).length;
 }
-export function helperRoom(save: Pick<SaveData, 'helpers'>): boolean {
-  return helpersOf(save).length < HELPER_ROOM;
+/** The ones that share the six places: every kind but the big one. */
+export const smallHelpers = (save: Pick<SaveData, 'helpers'>): number => helpersOf(save).filter((h) => h.kind !== 'keeper').length;
+/** Is there a place for one of this kind? */
+export function helperRoom(save: Pick<SaveData, 'helpers'>, kind: HelperKind = 'tick'): boolean {
+  return kind === 'keeper' ? !helperCount(save, 'keeper') : smallHelpers(save) < HELPER_ROOM;
 }
 
 /** Bring one home. Null when the base is full. */
 export function winOver(save: Pick<SaveData, 'helpers'>, kind: HelperKind, from: string): Helper | null {
-  if (!helperRoom(save) || helpersOf(save).some((h) => h.from === from)) return null;
+  if (!helperRoom(save, kind) || helpersOf(save).some((h) => h.from === from)) return null;
   const data = (save.helpers ??= { list: [], nextId: 1 });
   const taken = new Set(data.list.map((h) => h.name));
   let k = data.nextId - 1;
   while (taken.has(NAMES[k % NAMES.length])) k++;
-  const h: Helper = { id: data.nextId++, kind, name: NAMES[k % NAMES.length], from };
+  const h: Helper = { id: data.nextId++, kind, name: kind === 'keeper' ? KEEPER_NAME : NAMES[k % NAMES.length], from };
   data.list.push(h);
   return h;
 }
@@ -104,9 +114,9 @@ export function cleanHelpers(raw: unknown): SaveData['helpers'] {
   if (!d || typeof d !== 'object' || !Array.isArray(d.list)) return undefined;
   const list: Helper[] = [];
   for (const x of d.list as Partial<Helper>[]) {
-    if (list.length >= HELPER_ROOM || !x || typeof x !== 'object') continue;
+    if (!x || typeof x !== 'object') continue;
     if (!Number.isSafeInteger(x.id) || typeof x.name !== 'string' || typeof x.from !== 'string' || !(x.kind && Object.hasOwn(HELPERS, x.kind))) continue;
-    if (list.some((h) => h.id === x.id || h.from === x.from)) continue;
+    if (list.some((h) => h.id === x.id || h.from === x.from) || !helperRoom({ helpers: { list, nextId: 1 } }, x.kind)) continue;
     list.push({ id: x.id!, kind: x.kind, name: x.name.slice(0, 20), from: x.from });
   }
   const top = list.reduce((n, h) => Math.max(n, h.id), 0) + 1;

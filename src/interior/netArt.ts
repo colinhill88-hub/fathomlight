@@ -67,33 +67,19 @@ export function drawNet(g: Graphics, e: Graphics, at: { x: number; y: number }, 
   for (const [x, y] of rim) weight(g, e, x, y, 2.5, alpha);
 }
 
-/** Lying over a machine. It struggles for a moment, then gives up. A big one tears it off. */
+/** Lying over a machine. It struggles for a moment, then gives up. A big one has it round its legs. */
 export function drawWrapped(f: Foe, g: Graphics, e: Graphics, time: number): void {
   if (f.netT < 0) return;
   const b = foeBox(f);
   const big = f.kind === 'keeper';
   const lands = Math.min(1, f.netT / 0.14);
-  let half = (b[2] - b[0]) / 2 + (big ? 30 : 9);
-  // The big ones are drawn taller than the room they take up.
-  let top = b[1] - (big ? 44 : f.kind === 'drone' ? 4 : 1);
-  let bottom = big ? b[3] - 34 : b[3];
-  let alpha = 1;
+  const half = (b[2] - b[0]) / 2 + (big ? 22 : 9);
+  let top = big ? b[3] - 52 : b[1] - (f.kind === 'drone' ? 4 : 1);
+  const bottom = b[3];
+  const alpha = 1;
   let fight = Math.max(0, 1 - f.netT / 1.3) * (big ? 5 : 3.2);
-  if (big && f.dead) {
-    // It folds down under this one, and sleeps.
-    const k = Math.min(1, f.deadT / 1.05);
-    half += k * 14;
-    top += k * 16;
-    bottom = b[3];
-  } else if (big) {
-    const off = Math.max(0, (f.netT - 0.55) / 0.55);
-    if (off >= 1) return;
-    half *= 1 + off * 0.9;
-    top -= off * 40;
-    alpha = 1 - off;
-    fight = 6;
-  } else if (Math.sin(time * 0.9 + f.homeX) > 0.93) fight += 1.4;
-  if (alpha <= 0) return;
+  if (big) fight = 3;
+  else if (Math.sin(time * 0.9 + f.homeX) > 0.93) fight += 1.4;
   top -= (bottom - top) * (1 - lands) * 0.5;
   // Draped: k 0 runs along the machine's back, lumpy, and k 1 along the floor in front of it, where the weights lie.
   const at = (u: number, k: number): Pt => {

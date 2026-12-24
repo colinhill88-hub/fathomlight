@@ -96,7 +96,8 @@ export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number, body3
   }
   // Hull Keeper emissive core + visor warning flare.
   if (f.dead) return;
-  const open = f.state === 'stuck' || f.state === 'stagger';
+  // The core shows once the shield is off, and blazes while the hammer is stuck.
+  const open = f.shield === 'gone' && f.state === 'stuck';
   const warn = f.state === 'windSlam' || f.state === 'windCharge' || f.state === 'charge' || f.state === 'smash' || f.state === 'roar';
   const coreX = f.x + 2 * s;
   const coreY = f.y - 68;
@@ -116,15 +117,6 @@ export function drawFoeFx(f: Foe, e: Graphics, gl: Graphics, time: number, body3
       const k = 1 - ((time * 1.1 + i / 3) % 1);
       e.ellipse(f.x, f.y - 128, 18 + k * 46, 10 + k * 26).stroke({ color: HOT, width: 2.2, alpha: 0.75 * (1 - k) });
     }
-  // Overloaded: sparks crawl over it.
-  if (f.boss && open) {
-    for (let i = 0; i < 5; i++) {
-      const a = time * 9 + i * 1.9;
-      const x = f.x + Math.sin(a * 1.3) * 34;
-      const y = f.y - 74 + Math.cos(a) * 40;
-      e.moveTo(x, y).lineTo(x + 7, y - 5).lineTo(x + 3, y + 3).lineTo(x + 11, y - 1).stroke({ color: HOT, width: 1.8, alpha: 0.9 });
-    }
-  }
   if (open) {
     gl.circle(coreX, coreY, 40 + pulse * 12).fill({ color: 0xff9a2a, alpha: 0.5 });
     e.circle(coreX, coreY, 18 + pulse * 3).stroke({ color: HOT, width: 2.2, alpha: 0.78 });
@@ -351,9 +343,9 @@ const PLATE_SHAPE: [number, number][] = [[-20, 0], [12, -3], [23, 17], [27, 40],
 
 /** Where the keeper's shield hangs from, and how far it swings out. */
 export function shieldHang(f: Foe, time: number): { x: number; y: number; a: number } {
-  const open = f.state === 'stuck' || f.state === 'stagger';
+  const jammed = f.state === 'stuck' || f.state === 'stagger';
   const loose = f.shield === 'loose';
-  return { x: f.x + (loose ? 14 : 2) * f.face, y: f.y - 106 + (open ? 10 : 0), a: open ? 1.15 : loose ? 0.22 + Math.sin(time * 3.2) * 0.12 : 0 };
+  return { x: f.x + (loose ? 14 : 2) * f.face, y: f.y - 106 + (jammed ? 4 : 0), a: loose ? 0.22 + Math.sin(time * 3.2) * 0.12 : jammed ? 0.16 : 0 };
 }
 
 /** Where the warden's two listening horns sit on its head: `k` is the side, `a` how far each leans out. */
@@ -362,7 +354,7 @@ export function hornHang(f: Foe): { x: number; y: number; k: number; a: number; 
   const keen = f.heard < 0.4 ? 1 : 0;
   // The head sits a little to the right of the body's middle, whichever way it faces.
   const x = f.x + 12 - 5 * f.face;
-  const slump = f.state === 'stuck' ? 0.7 : 0;
+  const slump = f.dead ? 0.7 * Math.min(1, f.deadT) : 0;
   return [-1, 1].map((k) => ({ x: x + k * 11, y: f.y - 138 + slump * 8, k, a: slump - keen * 0.3 + k * sweep * 0.35, keen }));
 }
 
@@ -380,13 +372,16 @@ export function drawPlate(g: Graphics, px: number, py: number, s: number, a: num
 
 /**
  * What tells a boss's state apart, drawn over whichever body it has (3D,
- * painted or drawn): the keeper's shield (up, locked, cracked, hanging by its
- * hinge) or the warden's listening horns, and the amber pips for rounds left.
+ * painted or drawn): the keeper's shield (up, or hanging by its hinge), its three
+ * switches and the pips for those still on, or the warden's listening horns and how
+ * little charge it has.
  */
 export function drawBossGear(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number, painted = false): void {
-  if (f.dead) return;
+  if (f.dead) {
+    if (f.boss) drawAsleep(f, e, gl, time);
+    return;
+  }
   const s = f.face;
-  const open = f.state === 'stuck' || f.state === 'stagger';
   if (f.boss === 'warden') {
     // Two brass ear-horns that lift to a sound and swing while it searches.
     for (const { x, y, k, a, keen } of hornHang(f)) {
@@ -407,16 +402,7 @@ export function drawBossGear(f: Foe, g: Graphics, e: Graphics, gl: Graphics, tim
     const { x: px, y: py, a } = shieldHang(f, time);
     if (!painted) drawPlate(g, px, py, s, a);
     const at = (x: number, y: number): [number, number] => [px + s * (x * Math.cos(a) + y * Math.sin(a)), py - x * Math.sin(a) + y * Math.cos(a)];
-    if ((f.shield === 'locked' || f.shield === 'cracked') && !open) {
-      // Locked over the core: two thick bolts across it, amber lamps at their ends.
-      for (const y of [22, 42]) {
-        g.moveTo(...at(-29, y)).lineTo(...at(32, y)).stroke({ color: 0x1d1a18, width: 9, cap: 'round' });
-        g.moveTo(...at(-27, y)).lineTo(...at(30, y)).stroke({ color: CHROME, width: 4, cap: 'round' });
-        e.circle(...at(-29, y), 3.4).fill({ color: HOT, alpha: 0.95 });
-        e.circle(...at(32, y), 3.4).fill({ color: HOT, alpha: 0.95 });
-      }
-    }
-    if (f.shield === 'cracked' || loose) {
+    if (loose) {
       const crack: [number, number][] = [[-6, 0], [4, 16], [-8, 30], [6, 44], [-2, 58], [8, 78]];
       g.moveTo(...at(...crack[0]));
       for (const p of crack.slice(1)) g.lineTo(...at(...p));
@@ -435,9 +421,19 @@ export function drawBossGear(f: Foe, g: Graphics, e: Graphics, gl: Graphics, tim
     }
     if (f.ping > 0) g.poly(PLATE_SHAPE.flatMap((p) => at(...p))).stroke({ color: 0xffffff, width: 3, alpha: f.ping * 0.8 });
   }
-  // Pips: rounds left.
-  const y = f.y - (f.boss === 'warden' ? 196 : 174);
-  for (let i = 0; i < BOSS.rounds; i++) {
+  if (f.boss === 'warden') {
+    // A battery with one weak cell left, blinking: it wants its charger.
+    const y = f.y - 200;
+    e.roundRect(f.x - 21, y - 9, 38, 18, 3).fill({ color: 0x14100a, alpha: 0.85 }).stroke({ color: 0x8a6a2a, width: 2 });
+    e.rect(f.x + 17, y - 4, 4, 8).fill({ color: 0x8a6a2a });
+    if (Math.sin(time * 5) > -0.3) {
+      e.rect(f.x - 17, y - 5, 8, 10).fill({ color: RED });
+      gl.circle(f.x - 13, y, 14).fill({ color: RED, alpha: 0.35 });
+    }
+  } else drawSwitches(f, g, e, gl, time);
+  // Pips: switches still on.
+  const y = f.y - 174;
+  for (let i = 0; i < (f.boss ? 0 : BOSS.rounds); i++) {
     const x = f.x + (i - (BOSS.rounds - 1) / 2) * 24;
     const d = [x, y - 11, x + 9, y, x, y + 11, x - 9, y];
     e.poly(d).fill({ color: 0x14100a, alpha: 0.85 }).stroke({ color: 0x8a6a2a, width: 2 });
@@ -453,6 +449,79 @@ export function drawBossGear(f: Foe, g: Graphics, e: Graphics, gl: Graphics, tim
     e.circle(f.hearX, f.hearY - 36, 20).stroke({ color: HOT, width: 2.4, alpha: 0.75 * fade });
     e.circle(f.hearX, f.hearY - 36, 20 + ripple * 22).stroke({ color: HOT, width: 1.6, alpha: 0.6 * fade * (1 - ripple) });
     gl.circle(f.hearX, f.hearY - 36, 30).fill({ color: 0xffa83a, alpha: 0.25 * fade });
+  }
+}
+
+/** The keeper's knife switches: two on its back, and one on its chest that the shield covers. */
+function drawSwitches(f: Foe, g: Graphics, e: Graphics, gl: Graphics, time: number): void {
+  const s = f.face;
+  const reach = f.state === 'stuck' || f.state === 'stagger';
+  for (let i = 0; i < BOSS.rounds; i++) {
+    const chest = i === BOSS.rounds - 1;
+    if (chest && f.shield !== 'gone') continue;
+    const x = f.x + (chest ? 30 : -34) * s;
+    const y = f.y - (chest ? 66 : 62 + i * 30);
+    const on = f.round <= i + 1;
+    const now = on && f.round === i + 1 && reach;
+    g.roundRect(x - 10, y - 12, 20, 24, 4).fill({ color: 0x2a2624 }).stroke({ color: BRASS, width: 2 });
+    // The lever: up while it is on.
+    const up = on ? -1 : 1;
+    g.moveTo(x, y).lineTo(x - (chest ? -5 : 5) * s, y + up * 11).stroke({ color: CHROME, width: 4, cap: 'round' });
+    const kx = x - (chest ? -5 : 5) * s;
+    const ky = y + up * 11;
+    if (!on) {
+      g.circle(kx, ky, 4.5).fill({ color: 0x5a4a30 });
+      continue;
+    }
+    const pulse = 0.5 + 0.5 * Math.sin(time * (now ? 10 : 3) + i);
+    e.circle(kx, ky, 4.8).fill({ color: HOT, alpha: now ? 1 : 0.75 });
+    gl.circle(kx, ky, now ? 26 + pulse * 10 : 10).fill({ color: 0xff9a2a, alpha: now ? 0.55 : 0.25 });
+    if (now) e.circle(x, y, 19 + pulse * 6).stroke({ color: HOT, width: 2.6, alpha: 0.9 });
+  }
+}
+
+/** The warden asleep on its charger: a soft green breath, and the cells over its head filling up. */
+function drawAsleep(f: Foe, e: Graphics, gl: Graphics, time: number): void {
+  const breath = 0.5 + 0.5 * Math.sin(time * 1.3);
+  const k = Math.min(1, f.deadT / 1.2);
+  gl.ellipse(f.x, f.y - 66, 54, 40).fill({ color: 0xc6f03a, alpha: k * (0.1 + 0.12 * breath) });
+  const y = f.y - 196;
+  e.roundRect(f.x - 21, y - 9, 38, 18, 3).fill({ color: 0x14100a, alpha: 0.85 * k }).stroke({ color: 0x8a6a2a, width: 2, alpha: k });
+  e.rect(f.x + 17, y - 4, 4, 8).fill({ color: 0x8a6a2a, alpha: k });
+  const cells = Math.min(3, 1 + Math.floor(f.deadT / 1.4));
+  for (let i = 0; i < 3; i++) if (i < cells) e.rect(f.x - 17 + i * 11, y - 5, 8, 10).fill({ color: 0xc6f03a, alpha: k * (i === cells - 1 ? 0.55 + 0.45 * breath : 0.9) });
+}
+
+/** The warden's charging dock: a cradle on the deck under an arch of cable, its lamp calling until it is home. */
+export function drawDock(x: number, y: number, home: boolean, g: Graphics, e: Graphics, gl: Graphics, time: number): void {
+  // The arch.
+  for (const k of [-1, 1]) {
+    g.roundRect(x + k * 66 - 9, y - 168, 18, 168, 4).fill({ color: 0x33373a }).stroke({ color: 0x14100d, width: 2.5 });
+    g.rect(x + k * 66 - 5, y - 160, 3, 150).fill({ color: CHROME, alpha: 0.45 });
+    for (let i = 0; i < 4; i++) g.circle(x + k * 66 + 3, y - 146 + i * 38, 2).fill({ color: 0xc8a888, alpha: 0.7 });
+    g.roundRect(x + k * 66 - 15, y - 14, 30, 14, 3).fill({ color: 0x25282a });
+  }
+  g.roundRect(x - 82, y - 184, 164, 22, 6).fill({ color: 0x3e4346 }).stroke({ color: 0x14100d, width: 2.5 });
+  for (let i = -3; i <= 3; i++) g.poly([x + i * 22 - 8, y - 181, x + i * 22 + 2, y - 181, x + i * 22 - 4, y - 165, x + i * 22 - 14, y - 165]).fill({ color: 0xa8822e, alpha: 0.75 });
+  // A coil of charging cable on each side, reaching for its shoulders once it is home.
+  for (const k of [-1, 1]) {
+    const tipX = home ? x + k * 24 : x + k * 44;
+    const tipY = home ? y - 96 : y - 112 + Math.sin(time * 1.1 + k) * 3;
+    g.moveTo(x + k * 40, y - 164).bezierCurveTo(x + k * 58, y - 140, x + k * 30, y - 128, tipX, tipY).stroke({ color: 0x17120e, width: 7, cap: 'round' });
+    g.moveTo(x + k * 40, y - 164).bezierCurveTo(x + k * 58, y - 140, x + k * 30, y - 128, tipX, tipY).stroke({ color: 0x7a5a30, width: 3, cap: 'round' });
+    g.roundRect(tipX - 5, tipY - 4, 10, 12, 3).fill({ color: BRASS });
+  }
+  // The cradle, with brass contacts.
+  g.poly([x - 74, y, x - 58, y - 9, x + 58, y - 9, x + 74, y]).fill({ color: 0x3a3e40 }).stroke({ color: 0x14100d, width: 2 });
+  for (const k of [-1, 1]) g.roundRect(x + k * 30 - 14, y - 13, 28, 5, 2).fill({ color: BRASS });
+  const lit = home ? 0xc6f03a : 0xffa83a;
+  const beat = home ? 0.75 + 0.2 * Math.sin(time * 1.3) : Math.max(0, Math.sin(time * 2.6)) ** 2;
+  e.circle(x, y - 173, 7).fill({ color: lit, alpha: 0.35 + 0.65 * beat });
+  gl.circle(x, y - 173, 40).fill({ color: lit, alpha: 0.12 + 0.35 * beat });
+  gl.ellipse(x, y - 12, 74, 16).fill({ color: lit, alpha: 0.08 + 0.2 * beat });
+  if (!home) for (let i = 0; i < 2; i++) {
+    const r = ((time * 0.5 + i / 2) % 1);
+    e.circle(x, y - 173, 12 + r * 30).stroke({ color: lit, width: 1.6, alpha: 0.4 * (1 - r) });
   }
 }
 

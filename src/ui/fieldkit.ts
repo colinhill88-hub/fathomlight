@@ -19,7 +19,8 @@ import { allKept, creatureName } from '../game/creatures';
 import { COLOURS, PATTERNS, RARE_COLOUR, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
 import type { CreatureData, SpeciesId } from '../game/state';
 import { snapImg } from './creatureSnap';
-import { HELPER_ROOM, HELPERS, helpersOf } from '../game/helpers';
+import { HELPER_ROOM, HELPERS, helperCount, helpersOf, smallHelpers } from '../game/helpers';
+import { keeperBeaten } from '../game/combat';
 import { ACHIEVEMENTS, afterSong } from '../game/achievements';
 import { TAIL_NOTE, tailStage } from '../game/tail';
 import { homeBuilt, homeOpen, homeRate, partsLeft, partsText } from '../game/homes';
@@ -423,8 +424,11 @@ export class FieldKit {
         return `<li><b>${h.name}</b><small>${HELPERS[h.kind].name} · ${HELPERS[h.kind].short}</small><span class="fk-mach-acts">${ask ? `<button type="button" class="fk-yes" data-act="mach-yes" data-id="${h.id}">Let ${h.name} go</button>` : ''}<button type="button" data-act="mach-ask" data-id="${h.id}">${ask ? 'Keep' : 'Let go'}</button></span></li>`;
       })
       .join('');
-    const how = list.length < HELPER_ROOM ? '<p class="fk-mach-how">Small machines in the wrecks can come home. Throw the net over a tick when its lunge has missed you, or a drone while its vents are open. Then hold Collect beside it.</p>' : '';
-    return `<h3>Machines at home <span>${list.length}/${HELPER_ROOM}</span></h3><ul class="fk-mach">${rows}</ul>${how}`;
+    const small = smallHelpers(s);
+    const how = `${small < HELPER_ROOM ? '<p class="fk-mach-how">Small machines in the wrecks can come home. Throw the net over a tick when its lunge has missed you, or a drone while its vents are open. Then hold Collect beside it.</p>' : ''}${
+      keeperBeaten(s.corvina.engine) && !helperCount(s, 'keeper') ? "<p class=\"fk-mach-how\">The Hull Keeper is asleep in the Corvina's engine room. It would make a fine heavy lifter, and has a place of its own here.</p>" : ''
+    }`;
+    return `<h3>Machines at home <span>${small}/${HELPER_ROOM}</span></h3><ul class="fk-mach">${rows}</ul>${how}`;
   }
   private goAsk: number | null = null;
 

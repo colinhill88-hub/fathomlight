@@ -6,8 +6,8 @@ import type { SaveData } from '../game/state';
 /**
  * The won-over machines at home (rules in src/game/helpers.ts): a rust tick
  * crawling over the Grand Tank's glass with its bristle roller, a weld drone
- * hovering by a press, a spider tick walking the deck with its load. Drawing
- * only. The glass crawl follows Colin's Unity scrubber bots: cross to a pane,
+ * hovering by a press, a spider tick walking the deck with its load, and the
+ * Hull Keeper bringing in slabs of old hull. Drawing only. The glass crawl follows Colin's Unity scrubber bots: cross to a pane,
  * stop and buff it, then on to one nearby.
  */
 
@@ -175,6 +175,7 @@ export class HelperBots {
         q.update(dt, time, places.glass, 54);
       } else if (h.kind === 'drone') this.drone(h, drones++, dt, time, places);
       else if (h.kind === 'spider' && places.deck) this.spider(h, feet++, dt, places.deck);
+      else if (h.kind === 'keeper' && places.deck) this.keeper(h, dt, places.deck);
     }
     for (const [id, q] of this.glass)
       if (!here.has(id)) {
@@ -188,7 +189,7 @@ export class HelperBots {
       }
   }
 
-  private walker(h: Helper, model: 'helper_drone' | 'helper_spider', x: number) {
+  private walker(h: Helper, model: 'helper_drone' | 'helper_spider' | 'helper_keeper', x: number) {
     let w = this.walkers.get(h.id);
     if (!w) {
       w = { c: new Creature3D(model, { units: 2, tilt: 0.2, turn: 0.5 }), x, face: 1, h: 1, wait: 0, toTray: true };
@@ -245,6 +246,43 @@ export class HelperBots {
       this.g.ellipse(w.x, deck.y - 25, 21, 11).fill(PAINT).stroke({ color: DARK, width: 2 });
       this.g.rect(w.x - 13, deck.y - 46, 26, 12).fill(0xa08c63).stroke({ color: 0x8f723c, width: 2 });
       this.g.circle(w.x + w.face * 20, deck.y - 24, 3.4).fill(AMBER);
+    }
+  }
+
+  /** The heavy lifter: in from the edge of the deck with a slab of hull in its claw, down at the tray, and out for more. */
+  private keeper(h: Helper, dt: number, deck: NonNullable<HelperPlaces['deck']>): void {
+    const len = 118;
+    const out = deck.x0 + 70;
+    const w = this.walker(h, 'helper_keeper', out);
+    const to = w.toTray ? Math.max(out + 60, deck.tray - 130) : out;
+    let moving = false;
+    if (w.wait > 0) w.wait -= dt;
+    else {
+      const dx = to - w.x;
+      if (Math.abs(dx) < 3) {
+        w.toTray = !w.toTray;
+        w.wait = 5;
+      } else {
+        w.face = dx > 0 ? 1 : -1;
+        w.x += Math.sign(dx) * Math.min(Math.abs(dx), 30 * dt);
+        moving = true;
+      }
+    }
+    w.h += (w.face - w.h) * Math.min(1, dt * 4);
+    const y = deck.y;
+    // The slab it holds up in front (on the way in, and while it sets it down).
+    if (w.toTray || w.wait > 3.4) {
+      const x = w.x + w.h * len * 0.5;
+      const down = w.toTray ? 0 : Math.min(1, (5 - w.wait) / 1.4) * 30;
+      this.g.poly([x - 20, y - 74 + down, x + 17, y - 78 + down, x + 22, y - 36 + down, x - 16, y - 32 + down]).fill(0x6d5a4c).stroke({ color: DARK, width: 2.4 });
+      this.g.moveTo(x - 17, y - 66 + down).lineTo(x + 17, y - 70 + down).stroke({ color: 0x96806c, width: 2 });
+      for (const [a, b] of [[-14, -62], [13, -65], [-10, -42], [16, -45]] as const) this.g.circle(x + a, y + b + down, 1.8).fill(0xc8b498);
+    }
+    if (!w.c.render({ dt, clip: moving ? 'Walk' : 'Idle', rate: 0.6, heading: w.h, len, x: w.x, y, feet: true, glow: 1 })) {
+      this.g.roundRect(w.x - 24, y - 78, 48, 52, 9).fill(PAINT).stroke({ color: DARK, width: 2.6 });
+      for (const k of [-1, 1]) this.g.rect(w.x + k * 14 - 6, y - 28, 12, 28).fill(DARK);
+      this.g.circle(w.x + w.face * 12, y - 84, 11).fill(PAINT).stroke({ color: DARK, width: 2.4 });
+      this.g.circle(w.x + w.face * 19, y - 84, 4).fill(AMBER);
     }
   }
 

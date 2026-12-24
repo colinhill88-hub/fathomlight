@@ -203,7 +203,7 @@ export const RESEARCH: Record<BlueprintId, ResearchDef> = {
   rivet: {
     id: 'rivet',
     name: 'Catch net blueprint',
-    text: "Reads the drawings from the Corvina's bosun's locker: a weighted net to throw over the hull keeper's machines, and a guard plate for the forearm to brace behind. Her crew used it to bring them in for mending. The knots slip loose around anything alive.",
+    text: "Reads the drawings from the Corvina's bosun's locker: a weighted net to throw over the hull keeper's machines, and a guard plate for the forearm to brace behind. Her crew used it to bring them in for mending. The knots are the clever part, and Linnea says she knows just the kind.",
     finds: ['rivetplans'],
     scans: [],
   },
@@ -484,7 +484,7 @@ export const GEAR: Record<GearId, GearDef> = {
     id: 'rivet',
     name: 'Catch net',
     code: 'CN-1',
-    job: "A weighted net for the hull keeper's machines in infested wrecks (Net: X, RT on a gamepad, or the Net button). It holds one that is on its back, or whose vents are open. Then it can come home and work. Hold Down to brace behind the guard plate: it stops what comes from the front, and raised just as a blow lands it knocks the machine back. Works on foot only.",
+    job: "A weighted net for the hull keeper's machines in infested wrecks (Net: X, RT on a gamepad, or the Net button). Linnea tied every knot, so it slips loose around anything alive. It holds one that is on its back, or whose vents are open. Then it can come home and work. Hold Down to brace behind the guard plate: it stops what comes from the front, and raised just as a blow lands it knocks the machine back. Works on foot only.",
     blueprint: 'rivet',
     cost: { brass: 3, copper: 4, quartz: 2 },
     seconds: 60,

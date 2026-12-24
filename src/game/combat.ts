@@ -10,8 +10,10 @@ import type { SaveData } from './state';
  *  - Nothing is broken. Kestrel throws a weighted net over a machine at the moment
  *    it can't get out of the way, and it can come home and work (helpers.ts).
  *  - A mistake costs no suit and never a blackout: he is knocked over and gets up.
- *  - The hull keeper stays quiet once it is stopped (saved); the small machines
- *    that don't live at the base are up and about again on the next visit.
+ *  - The two big machines are puzzles, not fights (Colin, Dec 24, 2026): the Hull Keeper
+ *    is tricked into jamming itself and switched off, the blind Array Warden is led to its
+ *    charging dock by sound. Both stay asleep after that (saved); the small machines that
+ *    don't live at the base are up and about again on the next visit.
  *
  * `combatOn()` is the switch: `?combat=off` in the address closes the engine
  * room door again without touching anything else.
@@ -65,9 +67,10 @@ export const TUMBLE = 0.75;
 export const HURT_GRACE = TUMBLE + 1;
 
 /**
- * A big machine (the Hull Keeper and the Array Warden) takes three nets, one a round.
- * It shrugs off the first two with a roar (shoving Kestrel back, no harm), and each
- * time it has a new rule. A round that goes `hintAfter` seconds gets one hint.
+ * A big machine's puzzle has three steps. The Hull Keeper's are its three switches: as each
+ * one goes off it shudders (shoving Kestrel back, no harm) and has a new rule. The Array
+ * Warden's are how far along its gallery it has been led. A step that goes `hintAfter`
+ * seconds gets one hint.
  */
 export const BOSS = { rounds: 3, hintAfter: 25, roar: 1.2, shove: 520, shoveReach: 320 };
 
@@ -82,9 +85,9 @@ export const KEEPER = {
   quickWind: 0.8,
   windMin: 0.8,
   slamRange: 170,
-  /** From round 2 it charges when Kestrel is further off than this. */
+  /** It charges when Kestrel is further off than this. */
   chargeFrom: 220,
-  // From round 2, after this many slams in a row it charges even from close (so a cornered diver still gets an opening).
+  // After this many slams in a row it charges even from close (so a cornered diver still gets an opening).
   slamsThenCharge: 2,
   windSlam: 1.05,
   windCharge: 1,
@@ -96,13 +99,20 @@ export const KEEPER = {
   waveSpeed: 430,
   waveLife: 1.7,
   waveHeight: 30,
-  /** Core open after a slam, after a charge into a wall, and after a perfect brace. */
-  stuck: 2.2,
-  wallStuck: 3.2,
-  stagger: 2.4,
+  /** Its hammer stuck in the deck after a slam (last switch only), its claw jammed in a wall (longer with its legs in the net), and spun round by a perfect brace. */
+  stuck: 2.8,
+  wallStuck: 4.4,
+  netStuck: 5.6,
+  stagger: 3.6,
+  /** With one switch off it has learned to brake this far short of a wall, unless its legs are in the net. */
+  brakeAt: 190,
+  brake: 0.7,
+  /** Throwing a switch: the hold, and how far from its body he can stand. */
+  pull: 0.7,
+  pullReach: 58,
   /** A pause behind its shield after an attack that opened nothing. */
   recover: 0.8,
-  /** Round 3: how long after a slam or charge the loose shield can still be torn off, from how far, and the hold. */
+  /** The last switch: how long after a slam or charge the loose shield can still be torn off, from how far, and the hold. */
   tearWindow: 1.5,
   tearRange: 420,
   tearHold: 0.2,
@@ -110,33 +120,38 @@ export const KEEPER = {
   halfW: 42,
   height: 118,
 };
-/** The Array Warden: the keeper's body and attacks, but blind. It hunts by listening. */
+/** The Array Warden: the keeper's body and attacks, but blind. It goes to what it hears, and its charging dock is at the far end. */
 export const WARDEN = {
   speed: 90,
   wanderSpeed: 45,
   lureSpeed: 130,
-  /** On foot faster than this is heard (a half-tilted stick stays under it). */
+  /** On foot faster than this is heard (a half-tilted stick stays under it), from this near. */
   quietSpeed: 150,
+  hears: 460,
   loseAfter: 1.2,
   sweep: 2.4,
   chargeMax: 1.3,
   recover: 0.9,
   /** Only staggered after a perfect brace. */
   dazed: 1,
-  /** Round 3: how long it stands at a blaring speaker before it smashes it. */
+  /** From the second step: how long it stands at a blaring speaker before it knocks it over. */
   smashAfter: 1.4,
   /** It never charges from farther than this, so its wind-up is always on screen. */
   chargeTo: 460,
   // Its hunched back is low enough to vault: a diver this far off the floor passes over it.
   vault: 70,
+  /** Going after a sound, it settles into its dock when it comes this close. */
+  dock: 24,
 };
 /** The old speaker cabinets in the Warden's room. */
 export const SPEAKER = {
   switchHold: 0.7,
-  /** Long enough for the Warden to cross from its place to the farthest speaker. */
+  /** Long enough for the Warden to cross from one speaker to the next. */
   blare: 7.5,
+  /** The Warden hears one from this far. */
+  carry: 720,
   recover: 10,
-  /** This close to a blaring speaker the Warden hears nothing else, and can be netted. */
+  /** This close to a blaring speaker the Warden hears nothing else. */
   near: 120,
   /** The Warden stops this far short of a speaker. */
   reach: 50,

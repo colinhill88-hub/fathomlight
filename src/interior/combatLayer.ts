@@ -2,10 +2,10 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import type { Walker } from '../actors/walker';
 import { Creature3D, type CreatureModel } from '../actors/creature3d';
-import { BOSS, DRONE, HITSTOP, HURT_GRACE, KEEPER, NET, SPEAKER, SPIDER, TICK, TUMBLE, WARDEN, foesFor, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
-import { MEND_SECONDS, type HelperKind } from '../game/helpers';
-import { canComeHome, FoeField, windTime, type Foe, type FoeCue, type FoeEvent, type Hero } from '../game/foes';
-import { drawBossGear, drawFoe, drawFoeFx, drawPlate, drawSpeaker, hornHang, shieldHang } from './foeArt';
+import { BOSS, DRONE, HITSTOP, HURT_GRACE, KEEPER, NET, SPEAKER, SPIDER, TICK, TUMBLE, WARDEN, foesFor, keeperBeaten, type FoeKind, type FoeSpawn, type HitResult, type SectionSave } from '../game/combat';
+import { MEND_SECONDS, WAKE_SECONDS, type HelperKind } from '../game/helpers';
+import { FoeField, makeFoe, windTime, type Foe, type FoeCue, type FoeEvent, type Hero } from '../game/foes';
+import { drawBossGear, drawDock, drawFoe, drawFoeFx, drawPlate, drawSpeaker, hornHang, shieldHang } from './foeArt';
 import { drawBundle, drawNet, drawStars, drawWrapped } from './netArt';
 import { getCreatureArt } from '../art/creatureArt';
 import { getPropArt } from '../art/propArt';
@@ -27,14 +27,16 @@ export interface CombatHooks {
   /** A lamp lit for the first time this visit. */
   lamp(index: number): void;
   keeperBeaten(): void;
-  /** A boss's round `n` begins: teach its one rule. `torn` is the keeper's shield already gone. */
+  /** Step `n` of a big one's puzzle begins: say its one rule. `torn` is the keeper's shield already gone. */
   round(n: number, boss: 'keeper' | 'warden', torn: boolean): void;
-  /** Round `n` has gone on a long while: say exactly what to do. */
+  /** Step `n` has gone on a long while: say exactly what to do. */
   hint(n: number, boss: 'keeper' | 'warden', torn: boolean): void;
   /** The machines waiting here: without the ones that live at the base now. */
   wild?(spawns: FoeSpawn[]): FoeSpawn[];
   /** Kestrel brings one home. False when the base has no room for it. */
   mend?(kind: HelperKind, id: string): boolean;
+  /** Show the big one asleep where it was left, on visits after it was switched off. */
+  asleep?: boolean;
 }
 
 interface Spark {
@@ -90,12 +92,13 @@ export class CombatLayer implements InteriorCombat {
 
   constructor(
     private readonly interior: Interior,
-    private readonly layout: { lamps: { x: number; y: number; room: number }[]; roomStarts: number[]; spawns: FoeSpawn[]; door: { x: number; y: number }; speakers?: { x: number; y: number }[] },
+    private readonly layout: { lamps: { x: number; y: number; room: number }[]; roomStarts: number[]; spawns: FoeSpawn[]; door: { x: number; y: number }; speakers?: { x: number; y: number }[]; dock?: { x: number; y: number } | null },
     private readonly section: () => SectionSave | undefined,
     private readonly hooks: CombatHooks,
   ) {
     this.field = new FoeField({ tile: 40, solid: (x, y) => interior.solidAt(x, y), clear: (ax, ay, bx, by) => interior.lineClear(ax, ay, bx, by), smash: (x, y) => interior.smash(x, y), wet: (x, y) => interior.wetAt(x, y) }, layout.roomStarts);
     this.field.speakerSpots = layout.speakers ?? [];
+    this.field.dock = layout.dock ?? null;
     this.lit = layout.lamps.map(() => false);
     this.begin();
   }
@@ -121,7 +124,7 @@ export class CombatLayer implements InteriorCombat {
     let r = this.foe3d.get(f);
     if (!r) {
       const model: Record<FoeKind, CreatureModel> = f.won
-        ? { tick: 'helper_tick', spider: 'helper_spider', drone: 'helper_drone', keeper: 'robot_keeper' }
+        ? { tick: 'helper_tick', spider: 'helper_spider', drone: 'helper_drone', keeper: 'helper_keeper' }
         : { tick: 'robot_tick', spider: 'robot_spider', drone: 'robot_drone', keeper: 'robot_keeper' };
       const c = new Creature3D(model[f.kind], { units: f.kind === 'tick' ? 2 : 4, tilt: f.kind === 'drone' ? 0.18 : 0.26, turn: 0.5 });
       this.foeLayer!.addChild(c.sprite);
@@ -181,7 +184,7 @@ export class CombatLayer implements InteriorCombat {
         } else rot = Math.sin(time * 2.1) * 0.04;
       }
     } else {
-      // The Hull Keeper: winds up and slams, rears and charges, slumps when open, folds down and sleeps under the third net.
+      // The Hull Keeper: winds up and slams, rears and charges, heaves when it is stuck, folds down and sleeps when it is switched off.
       len = 158;
       const windS = f.state === 'windSlam' ? Math.min(1, f.t / windTime(f, KEEPER.windSlam)) : f.state === 'smash' ? Math.min(1, f.t / WARDEN.smashAfter) : 0;
       const windC = f.state === 'windCharge' ? Math.min(1, f.t / windTime(f, KEEPER.windCharge)) : 0;
@@ -215,10 +218,25 @@ export class CombatLayer implements InteriorCombat {
         clip = 'Charge';
         phase = 0.6;
         glow = 1.8;
-      } else if (f.state === 'stuck' || f.state === 'stagger' || f.state === 'dazed') {
+      } else if (f.state === 'stuck' && f.shield === 'gone') {
+        // Its hammer is stuck in the deck: it heaves at it.
+        clip = 'Slam';
+        phase = 0.62 + 0.025 * Math.sin(time * 9);
+        glow = 1.6 + 0.4 * Math.sin(time * 9);
+      } else if (f.state === 'stuck') {
+        // Its claw is jammed in the wall: legs shoving, getting nowhere.
+        clip = 'Walk';
+        rate = 1.1;
+        x += Math.sin(time * 11) * 2.4;
+        glow = 1.5;
+      } else if (f.state === 'brake') {
+        clip = 'Charge';
+        phase = 0.2;
+        rot = -0.1 * f.face;
+      } else if (f.state === 'stagger' || f.state === 'dazed') {
         rate = 0.35;
         glow = 1.6 + 0.4 * Math.sin(time * 9);
-        if (f.state !== 'stuck') x += Math.sin(time * 30) * 2.2;
+        x += Math.sin(time * 30) * 2.2;
       } else if (Math.abs(f.vx) > 5) {
         clip = 'Walk';
         rate = Math.min(2, Math.abs(f.vx) / 50);
@@ -226,7 +244,7 @@ export class CombatLayer implements InteriorCombat {
     }
     const shown = c.render({ dt, clip, rate, phase, heading: r.h, len, x, y, feet, glow: f.dead ? 0 : glow });
     c.sprite.rotation = rot;
-    c.sprite.tint = f.flash > 0 ? 0xffdfa8 : f.dead ? 0x8f8a84 : 0xffffff;
+    c.sprite.tint = f.flash > 0 ? 0xffdfa8 : f.dead ? 0xa8a29a : 0xffffff;
     return shown;
   }
 
@@ -267,11 +285,21 @@ export class CombatLayer implements InteriorCombat {
     return this.part(name, 'boss_shield', { x, y, ax: 0.52, ay: 0.09, height: 96, flip: s < 0, rot: -a * s, tint: 0xb4aa9e });
   }
 
-  /** A fresh visit: every small machine is back, the keeper too unless beaten; no lamps lit yet. */
+  /** A fresh visit: every small machine is back, the big one too (asleep once it has been switched off); no lamps lit yet. */
   begin(): void {
     this.clearFoeSprites();
     this.field.friends = [];
     this.field.reset(foesFor(this.waiting(), this.section()));
+    if (this.hooks.asleep && keeperBeaten(this.section()))
+      for (const s of this.waiting()) {
+        if (s.kind !== 'keeper') continue;
+        const f = makeFoe(s);
+        f.dead = true;
+        f.deadT = 99;
+        f.shield = s.boss ? 'none' : 'gone';
+        if (s.boss && this.field.dock) f.x = this.field.dock.x;
+        this.field.foes.push(f);
+      }
     this.field.reached = 0;
     this.lit = this.layout.lamps.map(() => false);
     this.sparks = [];
@@ -288,11 +316,11 @@ export class CombatLayer implements InteriorCombat {
     this.cable = 0;
   }
 
-  /** The Collect prompt here: bring a netted machine home, tear the keeper's loose shield off, or switch a speaker on. */
+  /** The Collect prompt here: bring a machine home, throw one of the keeper's switches, tear its loose shield off, or switch a speaker on. */
   act(w: Walker): InteriorAct | null {
     if (this.tumbleT > 0) return null;
     const down = this.hooks.mend ? this.field.netted(w) : null;
-    if (down && canComeHome(down.kind)) {
+    if (down) {
       const kind = down.kind;
       return {
         key: 'mend' + down.id,
@@ -303,8 +331,30 @@ export class CombatLayer implements InteriorCombat {
         },
       };
     }
+    const big = this.hooks.mend ? this.field.asleep(w) : null;
+    if (big) {
+      return {
+        key: 'mend' + big.id,
+        label: 'Bring it home',
+        seconds: WAKE_SECONDS,
+        done: () => {
+          if (big.dead && this.hooks.mend!('keeper', big.id)) this.field.mend(big, this.pending);
+        },
+      };
+    }
     const boss = this.field.boss;
     if (!boss) return null;
+    if (this.field.canPull(w)) {
+      return {
+        key: 'pull' + boss.round,
+        label: `Throw the ${['first', 'second', 'last'][boss.round - 1]} switch`,
+        seconds: KEEPER.pull,
+        done: () => {
+          w.face = boss.x >= w.x ? 1 : -1;
+          this.field.pull(w, this.pending);
+        },
+      };
+    }
     if (!boss.boss) {
       if (!this.interior.canGrapple || !this.field.canTear(w)) return null;
       return {
@@ -521,7 +571,16 @@ export class CombatLayer implements InteriorCombat {
         this.burst(x, y - 14, 22, 0xffd98a, 240, 2);
         break;
       case 'keeperDown':
-        this.burst(x, y - 60, 24, GOLD, 300);
+        this.burst(x, y - 60, 14, GOLD, 180);
+        break;
+      case 'pull':
+        this.burst(x, y, 20, GOLD, 280);
+        break;
+      case 'docked':
+        this.burst(x, y - 90, 26, LIME, 260);
+        break;
+      case 'keeperBrake':
+        this.burst(x, y - 4, 12, GOLD, 260);
         break;
       case 'keeperSlam':
         this.burst(x - KEEPER.halfW, y - 4, 10, 0xc8b8a0, 200, 3, 0x3a3230);
@@ -577,6 +636,8 @@ export class CombatLayer implements InteriorCombat {
       front.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0x9aa0a4, width: 1.6, cap: 'round' });
       em.circle(x1, y1, 4).fill({ color: GOLD });
     }
+    const dock = this.field.dock;
+    if (dock) drawDock(dock.x, dock.y, this.field.foes.some((f) => f.boss && f.dead), back, em, glow, time);
     // Lamps: dim amber, then lime once passed.
     this.layout.lamps.forEach((l, i) => {
       const lx = l.x;
@@ -657,7 +718,7 @@ export class CombatLayer implements InteriorCombat {
           spr.position.set(f.x, f.y + (down ? 0 : Math.sin(time * 4.2) * 3));
           spr.rotation = down ? 0.5 * f.face : Math.sin(time * 2.1) * 0.04;
         } else {
-          // The Hull Keeper: folds down and sleeps under the third net.
+          // The Hull Keeper: folds down and sleeps when it is switched off.
           const open = f.state === 'stuck' || f.state === 'stagger';
           const windS = f.state === 'windSlam' ? Math.min(1, f.t / windTime(f, KEEPER.windSlam)) : f.state === 'smash' ? Math.min(1, f.t / WARDEN.smashAfter) : 0;
           const windC = f.state === 'windCharge' ? Math.min(1, f.t / windTime(f, KEEPER.windCharge)) : 0;
@@ -673,7 +734,7 @@ export class CombatLayer implements InteriorCombat {
           spr.position.set(f.x + shake, f.y + sink - stomp);
           spr.rotation = (f.dead ? fallEase * 0.16 : f.state === 'charge' ? 0.12 : -windC * 0.14 - windS * 0.1) * f.face;
         }
-        spr.tint = f.flash > 0 ? 0xffdfa8 : f.dead ? 0x8f8a84 : 0xffffff;
+        spr.tint = f.flash > 0 ? 0xffdfa8 : f.dead ? 0xa8a29a : 0xffffff;
         drawFoeFx(f, em, glow, time);
       } else {
         drawFoe(f, back, em, glow, time);
@@ -682,7 +743,7 @@ export class CombatLayer implements InteriorCombat {
     // Over the machines: the bosses' shields and horns, and a shield lying where it fell.
     const painted = new Set<Foe>();
     for (const f of this.field.foes) {
-      if (f.kind !== 'keeper' || f.dead) continue;
+      if (f.kind !== 'keeper' || (f.dead && !f.boss)) continue;
       if (f.boss === 'warden') {
         for (const h of hornHang(f)) if (this.part('horn' + h.k, 'boss_horn', { x: h.x, y: h.y, ax: 0.08, ay: 1, height: 38 + h.keen * 5, flip: h.k < 0, rot: h.a * h.k })) painted.add(f);
       } else if (f.shield !== 'gone') {
@@ -718,7 +779,7 @@ export class CombatLayer implements InteriorCombat {
       em.moveTo(wv.x - wv.dir * 40, wv.y - 1).lineTo(wv.x + wv.dir * 6, wv.y - 1).stroke({ color: GOLD, width: 3, alpha: 0.8 * k });
       glow.ellipse(wv.x, wv.y - 8, 26, 12).fill({ color: 0xff8a2a, alpha: 0.4 * k });
     }
-    // The nets: over the machines, in the air, and in his hand.
+    // The nets: over the machines, round the keeper's legs, in the air, and in his hand.
     for (const f of this.field.foes) drawWrapped(f, over, em, time);
     const walker = this.interior.walker;
     const n = this.field.net;

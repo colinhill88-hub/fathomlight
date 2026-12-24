@@ -817,7 +817,7 @@ try {
       const evs2 = run(g, h, 5, (t, field) => { const fo = field.foes[0]; if (fo.state === 'aim' && fo.t > combat.DRONE.track) { h.braced = true; h.braceAge = 2; } if (fo.state === 'cool' && !field.shots.length) h.braced = false; });
       assert.ok(!evs2.some((e) => e.type === 'hurt' && e.attack === 'bolt' && e.result === 'hit'), 'Ducking after the lock makes the bolt miss');
     }
-    // The keeper winds up, slams, and leaves its core open.
+    // The keeper winds up, then slams.
     {
       const f = new foesMod.FoeField(world, [0]);
       f.reset([{ id: 'h', kind: 'keeper', x: 420, y: 400, room: 0 }]);
@@ -826,10 +826,9 @@ try {
       const c = cues(evs);
       assert.ok(c.indexOf('keeperWindSlam') >= 0 && c.indexOf('keeperWindSlam') < c.indexOf('keeperSlam'), 'The keeper winds up before it slams');
       assert.ok(evs.some((e) => e.type === 'hurt' && e.attack === 'slam'), 'Its shockwave reaches a hero who does not jump');
-      assert.ok(c.includes('keeperOpen'), 'After the slam its core opens');
     }
   }
-  // Both bosses' three rounds, played out on their own maps.
+  // Both big machines' puzzles, played out on their own maps.
   await runBossChecks(server);
   await runHelperChecks(server);
 

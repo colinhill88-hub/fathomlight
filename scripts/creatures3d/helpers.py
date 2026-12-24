@@ -3,7 +3,8 @@ The machines Kestrel wins over (src/game/helpers.ts): the wreck's rust tick,
 spider tick and weld drone (robots.py), mended. Kestrel's yellow paint over the
 old iron, polished brass, and warm amber eyes instead of red. The tick gets a
 bristle roller for the Grand Tank's glass (after the scrubber bots of Colin's
-Unity version), the spider a brass carrying rack. Same bones and moves.
+Unity version), the spider a brass carrying rack. The Hull Keeper (robots.py keeper) comes
+home the same way, with cream bands and a brass work lamp. Same bones and moves.
 """
 
 import math
@@ -110,4 +111,18 @@ def drone():
     return m
 
 
-REGISTRY = {"helper_tick": tick, "helper_spider": spider, "helper_drone": drone}
+def keeper():
+    m = mended(robots.keeper, "helper_keeper")
+    # Two cream bands round its barrel, and a brass work lamp on its brow.
+    band = m.part("steel", "Torso", hard=True)
+    for z, r in ((0.555, 0.243), (0.735, 0.246)):
+        torus(band, frame(V(0.012, 0, z), V(0, 0, 1)), r, 0.011, segs=48, rsegs=8, color=CREAM)
+    lamp = m.part("brass", "Head", hard=True)
+    at = frame(V(0.15, 0, 0.965), V(1, 0, -0.12))
+    cyl(lamp, at, 0.036, 0.05, segs=20, color=robots.BRASS)
+    glass = m.part("glow_amber", "Head", hard=True)
+    cyl(glass, frame(V(0.201, 0, 0.959), V(1, 0, -0.12)), 0.029, 0.006, segs=20, color=AMBER)
+    return m
+
+
+REGISTRY = {"helper_tick": tick, "helper_spider": spider, "helper_drone": drone, "helper_keeper": keeper}

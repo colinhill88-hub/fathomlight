@@ -16,8 +16,9 @@ import type { FoeKind, FoeSpawn } from '../game/combat';
  *    2 & 3 (B), Rust Ticks (t), Weld Drones (d), Abyssal Spiders (p), Deep Salvage
  *    Crate (3), and the lift's bottom stop on the east platform.
  *
- * The array room (between the door D and the lift) is the Array Warden's (k),
- * with three old speaker cabinets (Q) that are how it is beaten.
+ * The array room (between the door D and the lift) is the Array Warden's (k). Three old
+ * speaker cabinets (Q) lead along it to the Warden's charging dock (N): it is blind, and
+ * has to be called there. No speaker stands past the dock; Kestrel is the last sound.
  */
 export const FULMAR_MAP: string[] = [
   '############################################################################################################################',
@@ -27,8 +28,8 @@ export const FULMAR_MAP: string[] = [
   '#                              #                                        #                                              #####',
   '#                                =====                                  #   =====               =======                #####',
   '#    cc                                                                 D                                              GLLL#',
-  '#    cc          c                      cc                              D               c                 c            GLLL#',
-  '#    cc     7    cc     v               cc    K S   8                   D    Q    5     c   6  K Q   k    c   1 Q W   UGLLL#',
+  '#    cc          c                      cc                              D               c          c                   GLLL#',
+  '#    cc     7    cc     v               cc    K S   8                   D    Q    5 k   c 6  Q K   c     Q     N  W  1UGLLL#',
   '########################################################    #H##########################################################LLL#',
   '#                                                            H                                                         #LLL#',
   '#                              o                             H                                    o                    #LLL#',
@@ -81,7 +82,8 @@ const FULMAR_KINDS: Record<string, FoeKind> = { t: 'tick', d: 'drone', p: 'spide
 export function fulmarLayout(
   map: string[] = FULMAR_MAP,
   T = 40,
-): { lamps: { x: number; y: number; room: number }[]; roomStarts: number[]; spawns: FoeSpawn[]; door: { x: number; y: number }; speakers: { x: number; y: number }[] } {
+): { lamps: { x: number; y: number; room: number }[]; roomStarts: number[]; spawns: FoeSpawn[]; door: { x: number; y: number }; speakers: { x: number; y: number }[]; dock: { x: number; y: number } | null } {
+  let dock: { x: number; y: number } | null = null;
   const speakers: { x: number; y: number }[] = [];
   const lamps: { x: number; y: number; room: number }[] = [];
   const found: { ch: string; x: number; y: number }[] = [];
@@ -93,6 +95,7 @@ export function fulmarLayout(
       if (c === 'K') lamps.push({ x, y, room: 0 });
       else if (c === 'S') door = { x, y };
       else if (c === 'Q') speakers.push({ x, y });
+      else if (c === 'N') dock = { x, y };
       else if (FULMAR_KINDS[c]) found.push({ ch: c, x, y });
     });
   });
@@ -115,5 +118,5 @@ export function fulmarLayout(
     const tx = Math.floor(s.x / T);
     s.arena = [(row.lastIndexOf('D', tx) + 1) * T, row.indexOf('G', tx) * T];
   }
-  return { lamps, roomStarts, spawns, door, speakers };
+  return { lamps, roomStarts, spawns, door, speakers, dock };
 }

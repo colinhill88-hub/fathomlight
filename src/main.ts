@@ -594,6 +594,9 @@ async function boot(): Promise<void> {
         } else if (shedSeen(save) > 0 && !eyeOpen(save) && !save.tips.includes('hill-hums')) {
           save.tips.push('hill-hums');
           lines = [...lines, 'The hill hums at night. I thought everyone knew.'];
+        } else if (hasGear(save, 'rivet') && !save.tips.includes('net-knots')) {
+          save.tips.push('net-knots');
+          lines = ['You\'re carrying the net! I tied all the knots in it, you know. They\'re my own kind.', 'They come undone for anybody who\'s alive. It only holds the ones that need mending.', ...lines];
         } else if (whole) {
           save.tips.push(`sea-whole-${whole.id}`);
           lines = [`I swam through ${whole.name} today. It's loud again! Everybody's talking at once.`, ...lines];
@@ -6742,7 +6745,7 @@ async function boot(): Promise<void> {
       mend: (kind, id) => {
         const h = winOver(save, kind, id);
         if (!h) {
-          hud.toast(`${HELPER_ROOM} machines already live at the base. Let one go from the Field kit to make room.`, 'warn');
+          hud.toast(`${HELPER_ROOM} small machines already live at the base. Let one go from the Field kit to make room.`, 'warn');
           return false;
         }
         grant(major('drone', 'It is coming home', h.name, HELPERS[kind].job, 'kestrel'));
@@ -6753,9 +6756,11 @@ async function boot(): Promise<void> {
       hint: (n, boss, torn) => bossSay(hintLine, boss, n, torn),
       cue: (c, x, _y, kind) => {
         sound.foe(c, x - interior.walker.x);
+        if (c === 'unheard') hud.toast("The Warden can't hear that one from where it is. Start nearer to it.", 'done');
         if ((c === 'tickLand' || c === 'tipped') && kind !== 'drone') teach('net-tick', `It is on its back. Quick, ${net()}!`);
         else if (c === 'tickTell' && kind === 'spider') teach('net-spider', 'This one pounces high. Net it in the air, or just as it lands.');
         else if (c === 'droneCool' || c === 'tipped') teach('net-drone', c === 'tipped' ? `It is down. Quick, ${net()}!` : `Its vents are open and it can hardly move. Get close and ${net()}!`);
+        else if (c === 'slip' && kind === 'keeper') teach('net-big', 'It is far too strong for the net. A big machine has to be outwitted.');
         else if (c === 'slip') teach('net-slip', 'The net slid off. Every machine has its moment: a tick when its lunge has missed you, a drone when it stops to cool.');
         else if (c === 'caught' && kind && kind !== 'keeper') {
           const met = (save.defeatedFoes ??= []);
@@ -6776,15 +6781,15 @@ async function boot(): Promise<void> {
     };
   }
   function engineHooks(): CombatLayer {
-    return new CombatLayer(interior, engineLay, () => save.corvina.engine, wreckHooks(() => {
+    return new CombatLayer(interior, engineLay, () => save.corvina.engine, { asleep: true, ...wreckHooks(() => {
         const sec = (save.corvina.engine ??= { taken: [] });
         if (!sec.taken.includes(KEEPER_BEATEN)) sec.taken.push(KEEPER_BEATEN);
         const wide = awardKeeperGear(save);
-        grant(major('gear', 'Wreck cleared', 'The hull keeper is quiet', 'Its store is open.'));
+        grant(major('gear', 'Switched off', 'The hull keeper is asleep', 'Its store is open.'));
         if (wide) grant(gearReward('rivet2'));
-        setTimeout(() => hud.toast(`The hull keeper gives one long sigh, folds over its own shield and switches off under the net. ${wide ? 'Its winch fits your wrist: the net opens wider now. ' : ''}Somewhere a relay clicks and the store's shutter grinds up.`, 'big'), 2400);
+        setTimeout(() => hud.toast(`The hull keeper gives one long sigh and folds up. After all these years, its watch is over. ${wide ? 'Its winch fits your wrist: the net opens wider now. ' : ''}The base could use a strong back: hold ${named('collect', 'Collect')} beside it and it comes home.`, 'big'), 2400);
         persist();
-      }));
+      }) });
   }
   function enterEngine(): void {
     input.lockDoors();
@@ -6825,7 +6830,7 @@ async function boot(): Promise<void> {
   function fulmarHooks(hideWarden: boolean): CombatLayer {
     // Until Kestrel has the net the warden isn't there at all (as if beaten; nothing is saved).
     const section = () => (hideWarden ? { taken: [...save.fulmar.taken, KEEPER_BEATEN] } : save.fulmar);
-    return new CombatLayer(interior, fulmarLay, section, wreckHooks(() => {
+    return new CombatLayer(interior, fulmarLay, section, { asleep: !hideWarden, ...wreckHooks(() => {
         if (!save.fulmar.taken.includes(KEEPER_BEATEN)) save.fulmar.taken.push(KEEPER_BEATEN);
         save.fulmarEscape = true;
         const gotWhorl = !save.whorls.includes('whorl-fulmar');
@@ -6833,8 +6838,8 @@ async function boot(): Promise<void> {
         grant(
           major(
             gotWhorl ? 'whorl' : 'gear',
-            'Station cleared',
-            'The array warden is quiet',
+            'Home at last',
+            'The array warden is on its charger',
             gotWhorl ? 'An Echo whorl, and the east hydrophone hatch unlocks.' : 'The east hydrophone hatch unlocks.',
             gotWhorl ? 'choir' : 'kestrel',
           ),
@@ -6843,13 +6848,13 @@ async function boot(): Promise<void> {
           () =>
             hud.note(
               gotWhorl
-                ? 'The array warden settles under the net and its ears go still. Inside its housing glows an Echo whorl, and the east hydrophone escape hatch unlocks.'
-                : 'The array warden settles under the net and its ears go still. The east hydrophone escape hatch unlocks.',
+                ? 'The array warden settles into its dock and its ears go still. It was only ever looking for its charger. A hatch in the cradle slides open on an Echo whorl, and the east escape hatch unlocks.'
+                : 'The array warden settles into its dock and its ears go still. It was only ever looking for its charger. The east escape hatch unlocks.',
             ),
           2200,
         );
         persist();
-      }));
+      }) });
   }
   function enterFulmar(fromEast = false): void {
     input.lockDoors();
@@ -6864,7 +6869,7 @@ async function boot(): Promise<void> {
       spotAct: (ch, ev) => {
         if (ch !== 'W') return null;
         if (combatOn() && hasGear(save, 'rivet') && !fulmarWardenBeaten(save)) {
-          return 'East hydrophone hatch locked while the array warden patrols this gallery';
+          return 'East hydrophone hatch locked while the array warden is wandering this gallery';
         }
         return {
           key: 'fulmar-east',
@@ -8062,7 +8067,7 @@ async function boot(): Promise<void> {
           if (!save.blueprints.includes('rivet') && !hasGear(save, 'rivet')) takeFind('rivetplans');
           hud.showReading(
             "The bosun's locker",
-            "Oilcloth drawings stamped HULL KEEPER: a weighted net, and a guard plate for the forearm to brace behind. The knots slip loose around anything alive. Pencilled on the back: \"For bringing the keeper's machines in for mending. They take a diver for fouling now, so wait till they fall over. The engine room door is welded. Don't open it without one of these.\"",
+            "Oilcloth drawings stamped HULL KEEPER: a weighted net, and a guard plate for the forearm to brace behind. The knots must slip loose around anything alive, and not many people can still tie those. Pencilled on the back: \"For bringing the keeper's machines in for mending. They take a diver for fouling now, so wait till they fall over. The engine room door is welded. Don't open it without one of these.\"",
             'Learned: a Workshop can build it.',
           );
         } else {

@@ -1,7 +1,7 @@
 import { BaseLayout, CELL, isDone, isStoreKind, isTankKind, PieceKind, PIECES, pieceRect, Placed } from './base';
 import { fineOf, settleFine, spendFine } from './fine';
 import { ks1Done } from './sub';
-import { CARRY_SECONDS, helperCount, pressBoost } from './helpers';
+import { CARRY_SECONDS, HAUL_SECONDS, helperCount, pressBoost } from './helpers';
 import { MachineData, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TankData } from './state';
 
 /**
@@ -550,6 +550,7 @@ export class Factory {
 
   /** The spider ticks' clock, and the last thing one carried (n counts up, for the art). */
   private carryT = 0;
+  private haulT = 0;
   fetched: { from: number; item: MaterialId; n: number } = { from: 0, item: 'scrap', n: 0 };
 
   flow(id: number): LineFlow {
@@ -715,6 +716,13 @@ export class Factory {
       take(best.p, best.k);
       save.stored[best.k]++;
       this.fetched = { from: best.p.id, item: best.k, n: this.fetched.n + 1 };
+    }
+
+    // ---- The Hull Keeper drags a slab home. With no room for it, it waits at the door. ----
+    this.haulT = helperCount(save, 'keeper') ? Math.min(HAUL_SECONDS, this.haulT + dt) : 0;
+    if (this.haulT >= HAUL_SECONDS && room('plate') > 0) {
+      this.haulT = 0;
+      save.stored.plate++;
     }
 
     // ---- Milestone 9: Kelp farms grow fibre into their tray, or plant cuttings ----

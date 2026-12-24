@@ -65,11 +65,14 @@ export async function runHelperChecks(server) {
     ['tick', ['flipped'], ['walk', 'tell', 'lunge', 'caught']],
     ['spider', ['lunge', 'flipped'], ['walk', 'tell', 'caught']],
     ['drone', ['cool', 'flipped'], ['hover', 'aim', 'caught']],
-    ['keeper', ['stuck', 'stagger'], ['idle', 'walk', 'windSlam', 'slam', 'windCharge', 'charge', 'recover', 'roar']],
+    ['keeper', [], ['idle', 'walk', 'windSlam', 'slam', 'windCharge', 'charge', 'stuck', 'stagger', 'recover', 'roar']],
   ]) {
     for (const st of yes) assert.ok(can(kind, st), `${kind}: the net holds it in ${st}`);
     for (const st of no) assert.ok(!can(kind, st), `${kind}: it slides off in ${st}`);
   }
+
+  // The big ones are too strong for it. Only the keeper's legs can be tangled, as it charges with one switch off.
+  assert.ok(can('keeper', 'charge', { round: 2 }) && !can('keeper', 'walk', { round: 2 }) && !can('keeper', 'charge', { round: 3 }) && !can('keeper', 'charge', { round: 2, boss: 'warden' }));
 
   for (const kind of ['tick', 'spider']) {
     // A steady brace leaves it on its back, where it falls.
@@ -189,6 +192,14 @@ export async function runHelperChecks(server) {
   assert.equal(new Set(H.helpersOf(save).map((h) => h.name)).size, 6, 'Six different names');
   assert.ok(!H.helperRoom(save));
   assert.equal(H.winOver(save, 'drone', 'd9'), null, 'Room for six');
+  // The Hull Keeper has a place of its own, whoever else is home. There is only one.
+  assert.ok(H.helperRoom(save, 'keeper'));
+  const big = H.winOver(save, 'keeper', 'h5');
+  assert.equal(big?.name, 'Hoist');
+  assert.ok(!H.helperRoom(save, 'keeper') && H.winOver(save, 'keeper', 'h6') === null);
+  assert.equal(H.smallHelpers(save), 6);
+  assert.equal(H.cleanHelpers(JSON.parse(JSON.stringify(save.helpers))).list.length, 7, 'and the save keeps it');
+  assert.equal(H.letGo(save, big.id).kind, 'keeper');
   const spawns = ['t0', 't1', 'd2'].map((id) => ({ id, kind: 'tick', x: 0, y: 0, room: 0 }));
   assert.deepEqual(H.stillWild(save, spawns).map((s) => s.id), ['t1'], 'The ones at home are gone from the wreck');
   const old = one.name;
@@ -201,7 +212,7 @@ export async function runHelperChecks(server) {
   if (back) assert.deepEqual(back, save.helpers);
   assert.equal(H.cleanHelpers(undefined), undefined);
   assert.equal(H.cleanHelpers({ list: 'x' }), undefined);
-  assert.deepEqual(H.cleanHelpers({ list: [null, { id: 1, kind: 'keeper', name: 'X', from: 'h1' }, { id: 4, kind: 'tick', name: 'Pip', from: 't0' }, { id: 4, kind: 'tick', name: 'Two', from: 't9' }], nextId: 2 }),
+  assert.deepEqual(H.cleanHelpers({ list: [null, { id: 1, kind: 'warden', name: 'X', from: 'h1' }, { id: 4, kind: 'tick', name: 'Pip', from: 't0' }, { id: 4, kind: 'tick', name: 'Two', from: 't9' }], nextId: 2 }),
     { list: [{ id: 4, kind: 'tick', name: 'Pip', from: 't0' }], nextId: 5 });
 
   // ---- Their work ----
@@ -261,6 +272,22 @@ export async function runHelperChecks(server) {
   assert.equal(w.s.tankData[2].out.quartz, 2, 'Storage full: it leaves things where they are');
   run(2);
   assert.equal(w.s.stored.quartz, 4, 'and has not saved up a burst');
+  // The Hull Keeper: one plating every two minutes, and with no room for it, one waits at the door.
+  const k = base();
+  const kf = new fac.Factory();
+  const haul = (secs, room = () => 99) => {
+    for (let t = 0; t < secs; t++) kf.tick(k.s, k.layout, 1, room);
+  };
+  const plates = k.s.stored.plate;
+  haul(H.HAUL_SECONDS * 2);
+  assert.equal(k.s.stored.plate, plates, 'Nothing without it');
+  H.winOver(k.s, 'keeper', 'h5');
+  haul(H.HAUL_SECONDS * 3 + 1);
+  assert.equal(k.s.stored.plate, plates + 3);
+  haul(H.HAUL_SECONDS * 4, () => 0);
+  assert.equal(k.s.stored.plate, plates + 3, 'Storage full: it waits');
+  haul(3);
+  assert.equal(k.s.stored.plate, plates + 4, 'then brings one, not four');
   console.log('Catch net: each machine\'s moment, misses, coming home, room for six, saves, glass, press and carrying passed.');
 }
 

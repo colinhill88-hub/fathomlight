@@ -1,4 +1,4 @@
-import { DOWN, MEND_REACH, type HelperKind } from './helpers';
+import { DOWN, MEND_REACH } from './helpers';
 import { BOSS, BRACE, DRONE, KEEPER, NET, NET_WIDE, SPEAKER, SPIDER, TICK, WARDEN, resolveHit, type FoeKind, type FoeSpawn, type HitResult } from './combat';
 
 /**
@@ -16,14 +16,19 @@ import { BOSS, BRACE, DRONE, KEEPER, NET, NET_WIDE, SPEAKER, SPIDER, TICK, WARDE
  *  - Weld drone: hovers out of reach, aims a sighting line that follows Kestrel and then
  *    holds still (`droneAim`), then fires a hot bolt. Net it while its vents are open
  *    afterwards, or send the bolt back with a perfect brace and it drops.
- *  - Hull keeper: a heavy loader behind a scoop shield, in three rounds. It lifts its arm
- *    (`keeperWindSlam`) and slams a shockwave along the floor (jump it), or leans back
- *    hissing (`keeperWindCharge`) and charges. The net only holds it while its core is
- *    open. Round 1: it only slams, and the slam opens the core. Round 2: the shield locks;
- *    only a charge into a wall (or a perfect brace) opens it. Round 3: the cracked shield
- *    hangs loose until it is torn off (grapple, or one more wall), then slams open it too.
- *  - Array warden: the same body, blind. It goes to the last sound it heard. Beside a
- *    blaring speaker it hears nothing else: net it there.
+ *
+ * The two big ones are puzzles, not catches: the net slides off them.
+ *
+ *  - Hull keeper: a heavy loader behind a scoop shield, switched off at three switches. It
+ *    lifts its arm (`keeperWindSlam`) and slams a shockwave along the floor (jump it), or
+ *    leans back hissing (`keeperWindCharge`) and charges. First switch, on its back: let it
+ *    charge into a wall, and it is jammed there. Second: it has learned to brake, so throw
+ *    the net round its legs as it charges. Last, on its chest behind the loose shield: tear
+ *    that off (grapple, or one more wall), and its next slam leaves the hammer stuck.
+ *    A perfect brace against a charge knocks it right round, its back to him.
+ *  - Array warden: the same body, blind and worn out, and lost. It goes to what it hears.
+ *    Lead it along its gallery to its charging dock, from speaker to speaker, and then with
+ *    the noise Kestrel makes himself.
  *
  * A slam also shakes any ledge or crate within reach: jump it.
  */
@@ -63,18 +68,20 @@ export interface Foe {
   // ---- Bosses only (kind 'keeper') ----
   boss?: 'warden';
   arena?: [number, number];
-  /** 1 to 3, and the last round announced. */
+  /** The step of its puzzle, 1 to 3, and the last one announced. */
   round: number;
   told: number;
   /** Seconds the current opening or pause lasts. */
   hold: number;
-  /** Seconds awake since it was last netted, and whether this round's hint has gone out. */
+  /** Seconds awake in this step, and whether its hint has gone out. */
   dry: number;
   hinted: boolean;
   /** Slams in a row since it last charged. */
   slams: number;
-  /** The hull keeper's shield over its core ('none': the warden has no shield). */
-  shield: 'none' | 'up' | 'locked' | 'cracked' | 'loose' | 'gone';
+  /** The hull keeper's shield over its last switch ('none': the warden has no shield). */
+  shield: 'none' | 'up' | 'loose' | 'gone';
+  /** The net is round its legs: it can't brake. */
+  tripped: boolean;
   /** Seconds left in which a loose shield can be torn off after an attack. */
   window: number;
   /** The warden's ears: the last sound's spot, and seconds since it. */
@@ -157,7 +164,7 @@ export type FoeCue =
   | 'tickTell' | 'tickLunge' | 'tickLand'
   | 'droneAim' | 'droneFire' | 'droneCool'
   | 'keeperWindSlam' | 'keeperSlam' | 'keeperWindCharge' | 'keeperCharge' | 'keeperWall' | 'keeperOpen'
-  | 'keeperRoar' | 'crate' | 'crack' | 'tear' | 'speakerOn' | 'blare' | 'speakerOff' | 'speakerSmash'
+  | 'keeperBrake' | 'keeperRoar' | 'crate' | 'crack' | 'tear' | 'pull' | 'speakerOn' | 'unheard' | 'blare' | 'speakerOff' | 'speakerSmash' | 'docked'
   | 'throw' | 'netMiss' | 'slip' | 'caught' | 'keeperDown' | 'block' | 'perfect' | 'wake' | 'tipped' | 'mended';
 
 export type FoeEvent =
@@ -178,7 +185,7 @@ export function makeFoe(s: FoeSpawn): Foe {
     id: s.id, kind: s.kind, room: s.room, x: s.x, y: s.kind === 'drone' ? s.y - DRONE.hover : s.y, vx: 0, vy: 0, face: -1,
     state: 'idle', t: 0, homeX: s.x, homeY: s.kind === 'drone' ? s.y - DRONE.hover : s.y, onGround: s.kind !== 'drone', flash: 0, ping: 0,
     rest: 0.4 + (s.x % 7) * 0.08, aimX: 0, aimY: 0, dead: false, deadT: 0, netT: -1, won: false,
-    boss: s.boss, arena: s.arena, round: 1, told: 0, hold: 0, dry: 0, hinted: false, slams: 0, shield: s.kind === 'keeper' && !s.boss ? 'up' : 'none', window: 0,
+    boss: s.boss, arena: s.arena, round: 1, told: 0, hold: 0, dry: 0, hinted: false, slams: 0, shield: s.kind === 'keeper' && !s.boss ? 'up' : 'none', tripped: false, window: 0,
     hearX: s.x, hearY: s.y, heard: 99, target: -1, rapt: false,
   };
 }
@@ -191,16 +198,13 @@ export function foeBox(f: Foe): [number, number, number, number] {
   return [f.x - KEEPER.halfW, f.y - KEEPER.height, f.x + KEEPER.halfW, f.y];
 }
 
-/** Kinds that can come home (every small one). */
-export const canComeHome = (k: FoeKind): k is HelperKind => k !== 'keeper';
-
-/** Will the net hold it right now? (Otherwise it slides off.) */
+/** Will the net hold it right now? (Otherwise it slides off.) The big ones are too strong for it, but the keeper can be tripped. */
 export function catchable(f: Foe): boolean {
   if (f.dead || f.state === 'caught') return false;
   if (f.kind === 'tick') return f.state === 'flipped';
   if (f.kind === 'spider') return f.state === 'lunge' || f.state === 'flipped';
   if (f.kind === 'drone') return f.state === 'cool' || f.state === 'flipped';
-  return f.boss === 'warden' ? f.rapt : f.state === 'stuck' || f.state === 'stagger';
+  return !f.boss && f.round === 2 && !f.tripped && (f.state === 'windCharge' || f.state === 'charge');
 }
 
 /** The hull keeper's wind-ups and walk, quicker once its shield is gone. */
@@ -234,6 +238,8 @@ export class FoeField {
   /** The warden's room: where its speakers stand, how they are now, and the last one switched on. */
   speakerSpots: { x: number; y: number }[] = [];
   speakers: Speaker[] = [];
+  /** The warden's charging dock (its foot), at the far end. */
+  dock: { x: number; y: number } | null = null;
   private lure = -1;
   private beat = 0;
   /** Did Kestrel make a noise this frame, and was he on the floor last frame? */
@@ -277,12 +283,15 @@ export class FoeField {
     this.lure = i;
     this.beat = 0;
     ev.push({ type: 'cue', cue: 'speakerOn', x: s.x, y: s.y - 50 });
+    const w = this.boss;
+    if (w?.boss && Math.abs(w.x - s.x) > SPEAKER.carry) ev.push({ type: 'cue', cue: 'unheard', x: s.x, y: s.y - 50 });
   }
 
-  /** The speaker the warden should be going to: the last switched on that still blares. */
-  private blaring(): number {
-    if (this.speakers[this.lure]?.state === 'blare') return this.lure;
-    return this.speakers.findIndex((s) => s.state === 'blare');
+  /** The speaker the warden should be going to: the last switched on that still blares and that it can hear from `x`. */
+  private blaring(x?: number): number {
+    const on = (s: Speaker | undefined) => s?.state === 'blare' && (x === undefined || Math.abs(s.x - x) <= SPEAKER.carry);
+    if (on(this.speakers[this.lure])) return this.lure;
+    return this.speakers.findIndex(on);
   }
 
   private spend(s: Speaker): void {
@@ -303,7 +312,8 @@ export class FoeField {
     f.state = 'follow';
     f.t = 0;
     f.vx = 0;
-    f.vy = -160;
+    f.vy = f.kind === 'keeper' ? 0 : -160;
+    f.dead = false;
     this.friends.push(f);
     ev.push({ type: 'cue', cue: 'mended', x: f.x, y: f.y, kind: f.kind });
   }
@@ -316,10 +326,17 @@ export class FoeField {
     ev.push({ type: 'cue', cue: 'tipped', x: f.x, y: f.y, kind: f.kind });
   }
 
-  /** One on its way home keeps up with him, hopping over what is in its way. */
-  private follow(f: Foe, i: number, dt: number, hero: Hero): void {
+  /** One on its way home keeps up with him, hopping over what is in its way (the big one walks through it). */
+  private follow(f: Foe, i: number, dt: number, hero: Hero, ev: FoeEvent[]): void {
     f.t += dt;
     f.flash = Math.max(0, f.flash - dt * 4);
+    if (f.kind === 'keeper') {
+      const d = hero.x - f.x;
+      f.vx = Math.abs(d) > 150 ? Math.sign(d) * KEEPER.speed * 1.6 : 0;
+      if (f.vx) f.face = d > 0 ? 1 : -1;
+      this.walk(f, dt, KEEPER.halfW, -Infinity, Infinity, ev);
+      return;
+    }
     const back = 58 + i * 40;
     const dx = hero.x - hero.face * back - f.x;
     if (f.kind === 'drone') {
@@ -347,6 +364,43 @@ export class FoeField {
     }
   }
 
+  /** One of the big ones, switched off and folded up: near enough to wake for the walk home? (The warden stays in its dock.) */
+  asleep(hero: { x: number; y: number }): Foe | null {
+    return this.foes.find((f) => f.kind === 'keeper' && !f.boss && f.dead && f.deadT > 1.6 && Math.abs(f.x - hero.x) < KEEPER.halfW + 60 && Math.abs(f.y - hero.y) < 60) ?? null;
+  }
+
+  /** Can he reach the switch it is showing? Two on its back, then the one on its chest once the shield is off. */
+  canPull(hero: { x: number; y: number }): boolean {
+    const f = this.boss;
+    if (!f || f.boss || (f.state !== 'stuck' && f.state !== 'stagger')) return false;
+    const dx = (hero.x - f.x) * f.face;
+    // From the floor, or from the low step beside it: the switches are at chest height.
+    if (Math.abs(dx) > KEEPER.halfW + KEEPER.pullReach || hero.y > f.y + 30 || hero.y < f.y - 84) return false;
+    return f.round < BOSS.rounds ? dx < 0 : f.shield === 'gone' && dx > 0;
+  }
+
+  /** Off it goes. The last one sends the keeper to sleep. */
+  pull(hero: { x: number; y: number }, ev: FoeEvent[]): void {
+    const f = this.boss;
+    if (!f || !this.canPull(hero)) return;
+    ev.push({ type: 'cue', cue: 'pull', x: f.x + (f.round < BOSS.rounds ? -f.face : f.face) * 34, y: f.y - 78 });
+    f.flash = 1;
+    f.netT = -1;
+    f.tripped = false;
+    if (f.round >= BOSS.rounds) this.sleep(f, ev);
+    else this.nextRound(f, ev);
+  }
+
+  /** A big one is done: it folds up and sleeps. */
+  private sleep(f: Foe, ev: FoeEvent[]): void {
+    f.dead = true;
+    f.deadT = 0;
+    f.vx = 0;
+    f.rapt = false;
+    this.waves = [];
+    ev.push({ type: 'cue', cue: 'keeperDown', x: f.x, y: f.y, kind: f.kind });
+  }
+
   /** Is the loose shield there to be torn off, and in the grapple's reach from here? */
   canTear(hero: { x: number; y: number }): boolean {
     const f = this.boss;
@@ -370,6 +424,10 @@ export class FoeField {
   private dropShield(f: Foe, ev: FoeEvent[]): void {
     f.shield = 'gone';
     f.window = 0;
+    // The way to the last switch changes now: say so.
+    f.told = 0;
+    f.dry = 0;
+    f.hinted = false;
     ev.push({ type: 'cue', cue: 'tear', x: f.x + f.face * 30, y: f.y - 66 });
   }
 
@@ -412,7 +470,7 @@ export class FoeField {
       this.launch(hero, ev);
       this.queued = 0;
     }
-    // What can be heard: running (or any walk faster than a creep), a landing, the grapple. A net is quiet.
+    // What the warden can hear: running (or any walk faster than a creep), a landing, the grapple. A net is quiet.
     this.loud = !!hero.grappling || (hero.onGround && (!this.wasGround || Math.abs(hero.vx ?? 0) > WARDEN.quietSpeed));
     this.wasGround = hero.onGround;
     for (const s of this.speakers) {
@@ -456,7 +514,7 @@ export class FoeField {
         else this.keeper(f, dt, hero, ev);
       }
     }
-    this.friends.forEach((f, i) => this.follow(f, i, dt, hero));
+    this.friends.forEach((f, i) => this.follow(f, i, dt, hero, ev));
     this.moveNet(dt, hero, ev);
     this.moveShots(dt, hero, ev);
     this.moveWaves(dt, hero, ev);
@@ -481,7 +539,9 @@ export class FoeField {
       const [tx, ty] = middle(f);
       const dx = tx - m.x;
       const d = Math.hypot(dx, ty - m.y);
-      if (d > range + 40 || (dx * hero.face <= 0 && d > 50 && !catchable(f)) || Math.abs(Math.atan2(ty - m.y, Math.abs(dx))) > NET.aimCone) continue;
+      // The keeper in full charge runs onto the net: it can be thrown while it is still a way off.
+      const near = f.kind === 'keeper' && f.state === 'charge' && f.vx * dx < 0 ? range * 1.7 : range + 40;
+      if (d > near || (dx * hero.face <= 0 && d > 50 && !catchable(f)) || Math.abs(Math.atan2(ty - m.y, Math.abs(dx))) > NET.aimCone) continue;
       if (!this.world.clear(m.x, m.y, tx, ty)) continue;
       const score = d + (catchable(f) ? 0 : 1000);
       if (score < bestD) {
@@ -567,30 +627,14 @@ export class FoeField {
     this.cool = NET.after;
     f.netT = 0;
     f.flash = 1;
-    f.dry = 0;
-    f.vx *= 0.25;
-    if (f.kind !== 'keeper') {
+    // Round the keeper's legs: it goes on, and can't stop.
+    if (f.kind === 'keeper') f.tripped = true;
+    else {
+      f.vx *= 0.25;
       f.state = 'caught';
       f.t = 0;
-      ev.push({ type: 'cue', cue: 'caught', x: f.x, y: f.y, kind: f.kind });
-      return;
     }
-    if (f.boss) {
-      const s = this.speakers[this.blaring()];
-      if (s) {
-        this.spend(s);
-        ev.push({ type: 'cue', cue: 'speakerOff', x: s.x, y: s.y - 50 });
-      }
-    }
-    if (f.round >= BOSS.rounds) {
-      f.dead = true;
-      f.deadT = 0;
-      this.waves = [];
-      ev.push({ type: 'cue', cue: 'keeperDown', x: f.x, y: f.y, kind: f.kind });
-    } else {
-      ev.push({ type: 'cue', cue: 'caught', x: f.x, y: f.y, kind: f.kind });
-      this.nextRound(f, ev);
-    }
+    ev.push({ type: 'cue', cue: 'caught', x: f.x, y: f.y, kind: f.kind });
   }
 
   // ---- The drones' bolts ----
@@ -642,7 +686,7 @@ export class FoeField {
     this.shots = keep;
   }
 
-  /** It tears its way out: a roar, a shove, and the next round's rule. */
+  /** One switch off: it shudders, shoves him clear, and has a new rule. */
   private nextRound(f: Foe, ev: FoeEvent[]): void {
     f.round++;
     f.state = 'roar';
@@ -652,14 +696,14 @@ export class FoeField {
     f.dry = 0;
     f.hinted = false;
     f.window = 0;
-    f.heard = 99;
-    if (!f.boss) f.shield = f.round === 2 ? 'locked' : 'loose';
+    f.slams = 0;
+    f.shield = f.round >= BOSS.rounds ? 'loose' : 'up';
     this.waves = [];
     ev.push({ type: 'cue', cue: 'keeperRoar', x: f.x, y: f.y - 60 });
     ev.push({ type: 'shove', fromX: f.x, push: BOSS.shove });
   }
 
-  /** While a boss is awake: announce a new round, and hint once if a round drags on. */
+  /** While a big one is awake: announce a new step, and hint once if a step drags on. */
   private fight(f: Foe, dt: number, ev: FoeEvent[]): void {
     const boss = f.boss ?? 'keeper';
     this.reached = Math.max(this.reached, f.room);
@@ -902,7 +946,7 @@ export class FoeField {
     ev.push({ type: 'cue', cue: state === 'windSlam' ? 'keeperWindSlam' : 'keeperWindCharge', x: f.x, y: f.y });
   }
 
-  private pause(f: Foe, secs: number, state: 'recover' | 'dazed' = 'recover'): void {
+  private pause(f: Foe, secs: number, state: 'recover' | 'dazed' | 'brake' = 'recover'): void {
     f.state = state;
     f.t = 0;
     f.hold = secs;
@@ -957,11 +1001,12 @@ export class FoeField {
         f.face = dx >= 0 ? 1 : -1;
         f.vx = dist > KEEPER.slamRange * 0.8 ? f.face * (f.shield === 'gone' ? KEEPER.quickSpeed : KEEPER.speed) : 0;
         if (f.rest <= 0) {
-          if (f.round > 1 && (dist > KEEPER.chargeFrom || f.slams >= KEEPER.slamsThenCharge)) {
+          if (dist > KEEPER.chargeFrom || f.slams >= KEEPER.slamsThenCharge) {
             f.slams = 0;
             this.begin(f, 'windCharge', ev);
           } else if (dist < KEEPER.slamRange) {
-            if (f.round > 1) f.slams++;
+            // With the shield off a slam is the opening: it keeps to those while he is close.
+            if (f.shield !== 'gone') f.slams++;
             this.begin(f, 'windSlam', ev);
           }
         }
@@ -972,9 +1017,10 @@ export class FoeField {
         break;
       case 'slam':
         if (f.t < 0.25) break;
-        if (f.shield === 'up' || f.shield === 'gone') this.open(f, KEEPER.stuck, ev);
+        // With two switches off and no shield its hammer sticks in the deck. Before that it just hauls it out.
+        if (f.shield === 'gone') this.open(f, KEEPER.stuck, ev);
         else {
-          // The shield stays over the core. A loose one can be torn off now.
+          // A loose shield can be torn off now.
           f.window = KEEPER.tearWindow;
           this.pause(f, f.shield === 'loose' ? KEEPER.tearWindow : KEEPER.recover);
         }
@@ -990,6 +1036,11 @@ export class FoeField {
         break;
       case 'charge': {
         f.vx = f.face * KEEPER.chargeSpeed;
+        if (f.round === 2 && !f.tripped && (f.face > 0 ? maxX - f.x : f.x - minX) < KEEPER.brakeAt) {
+          this.pause(f, KEEPER.brake, 'brake');
+          ev.push({ type: 'cue', cue: 'keeperBrake', x: f.x + f.face * KEEPER.halfW, y: f.y });
+          break;
+        }
         const r = this.rams(f, hero, ev);
         if (r) {
           f.window = KEEPER.tearWindow;
@@ -999,50 +1050,72 @@ export class FoeField {
             f.t = 0;
             f.vx = 0;
             f.rest = KEEPER.rest * 2;
-          } else if (r === 'perfect') this.open(f, KEEPER.stagger + BRACE.stun, ev, 'stagger');
+          } else if (r === 'perfect') {
+            // Knocked right round: its back, and the switches on it, are to him.
+            if (f.round < BOSS.rounds) f.face = -f.face;
+            this.open(f, KEEPER.stagger, ev, 'stagger');
+          }
           // A plain brace saves him, and no more.
           else this.pause(f, KEEPER.recover);
+          this.unwrap(f);
           break;
         }
         if (f.t >= KEEPER.chargeMax) this.pause(f, KEEPER.recover);
         break;
       }
+      case 'brake':
+      case 'dazed':
       case 'recover':
       case 'roar':
       case 'stuck':
       case 'stagger':
-        f.vx *= Math.max(0, 1 - dt * 6);
+        f.vx *= Math.max(0, 1 - dt * (f.state === 'brake' ? 5 : 6));
         if (f.t >= f.hold) {
           f.state = 'walk';
           f.t = 0;
           f.rest = KEEPER.rest;
+          this.unwrap(f);
         }
         break;
     }
     const blocked = this.walk(f, dt, KEEPER.halfW, minX, maxX, ev);
     if (blocked && f.state === 'charge') {
-      // Straight into the bulkhead. It cracks a locked shield, or takes a loose one off; either way the core shows.
+      // Straight into the bulkhead: its claw jams there, and its back is to the room.
       ev.push({ type: 'cue', cue: 'keeperWall', x: f.x + f.face * KEEPER.halfW, y: f.y - 60 });
-      if (f.shield === 'loose') this.dropShield(f, ev);
-      else if (f.shield === 'locked' || f.shield === 'cracked') {
-        f.shield = 'cracked';
-        ev.push({ type: 'cue', cue: 'crack', x: f.x + f.face * 30, y: f.y - 66 });
+      if (f.round < BOSS.rounds) {
+        if (f.round === 2) ev.push({ type: 'cue', cue: 'crack', x: f.x + f.face * 30, y: f.y - 66 });
+        this.open(f, f.tripped ? KEEPER.netStuck : KEEPER.wallStuck, ev);
+      } else {
+        // The last switch is on its chest. The wall takes a loose shield off, and no more.
+        if (f.shield === 'loose') this.dropShield(f, ev);
+        this.pause(f, KEEPER.recover * 1.6, 'dazed');
       }
-      this.open(f, KEEPER.wallStuck, ev);
     }
     this.shoveAside(f, hero);
   }
 
-  /** The array warden: blind, it goes for the last thing it heard, and a blaring speaker above all. */
+  /** It kicks the net off. */
+  private unwrap(f: Foe): void {
+    if (!f.tripped) return;
+    f.tripped = false;
+    f.netT = -1;
+  }
+
+  /**
+   * The array warden: blind, it goes to the last thing it heard, and to a blaring speaker above
+   * all. Each speaker it is led to is a step nearer its dock; past the last one the only sound
+   * is Kestrel. Going after a sound, it settles into the dock as it comes to it.
+   */
   private warden(f: Foe, dt: number, hero: Hero, awake: boolean, ev: FoeEvent[]): void {
     const [minX, maxX] = this.walls(f);
     f.rapt = false;
-    if (awake && this.loud) {
+    const from = f.x;
+    if (awake && this.loud && Math.abs(hero.x - f.x) <= WARDEN.hears) {
       f.hearX = hero.x;
       f.hearY = hero.y;
       f.heard = 0;
     } else f.heard += dt;
-    const lure = this.blaring();
+    const lure = this.blaring(f.x);
     const free = f.state === 'listen' || f.state === 'seek' || f.state === 'sweep';
     if (lure >= 0 && free) {
       f.state = 'lure';
@@ -1104,7 +1177,13 @@ export class FoeField {
         const d = Math.abs(s.x - f.x);
         f.rapt = d <= SPEAKER.near;
         f.vx = d > SPEAKER.reach ? f.face * WARDEN.lureSpeed : 0;
-        if (d <= SPEAKER.reach && f.round >= 3) {
+        // The second speaker, and the third, are each a step along the way.
+        if (d <= SPEAKER.reach && lure + 1 > f.round) {
+          f.round = Math.min(BOSS.rounds, lure + 1);
+          f.dry = 0;
+          f.hinted = false;
+        }
+        if (d <= SPEAKER.reach && f.round > 1) {
           f.state = 'smash';
           f.t = 0;
           f.target = lure;
@@ -1165,10 +1244,19 @@ export class FoeField {
       ev.push({ type: 'cue', cue: 'keeperWall', x: f.x + f.face * KEEPER.halfW, y: f.y - 60 });
       this.pause(f, WARDEN.recover);
     }
+    const dock = this.dock;
+    if (dock && (f.state === 'seek' || f.state === 'lure' || f.state === 'charge') && (Math.abs(f.x - dock.x) <= WARDEN.dock || (from - dock.x) * (f.x - dock.x) < 0)) {
+      f.x = dock.x;
+      f.face = -1;
+      for (const s of this.speakers) if (s.state === 'blare') this.spend(s);
+      ev.push({ type: 'cue', cue: 'docked', x: f.x, y: f.y });
+      this.sleep(f, ev);
+      return;
+    }
     this.shoveAside(f, hero);
   }
 
-  /** A boss's core opens for `secs`. */
+  /** The keeper is stuck for `secs`, and a switch can be reached. */
   private open(f: Foe, secs: number, ev: FoeEvent[], state: 'stuck' | 'stagger' = 'stuck'): void {
     f.state = state;
     f.t = 0;
