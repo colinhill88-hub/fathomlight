@@ -171,7 +171,7 @@ export async function runConstructionChecks(server) {
     assert.equal(firstDiveCue(s, 0).id, 'catch', 'no checklist before the first catch');
     s.jar = { species: 'puffcap', stage: 'young' };
     let c = firstDiveCue(s, 0);
-    assert.equal(c.title, 'Rebuild Kestrel · Step 1 of 3 — Habitat dome');
+    assert.equal(c.title, 'Rebuild the base · Step 1 of 3 — Habitat dome');
     assert.deepEqual(c.items.map((i) => [i.id, i.have, i.need]), [['scrap', 0, 2], ['quartz', 0, 2], ['fibre', 0, 1]], 'uses the discounted recipe');
     assert.equal(c.state, 'gather');
     // Updates at once as materials arrive, counting storage too.
@@ -194,13 +194,13 @@ export async function runConstructionChecks(server) {
     // Spending the materials updates it too; a frame is never asked for again.
     const dome = place(s, 'dome');
     c = firstDiveCue(s, 0);
-    assert.equal(c.title, 'Rebuild Kestrel · Step 2 of 3 — Current turbine');
+    assert.equal(c.title, 'Rebuild the base · Step 2 of 3 — Current turbine');
     assert.match(c.text, /habitat dome welding/);
     assert.deepEqual(c.items.map((i) => [i.id, i.have]), [['scrap', 0], ['copper', 0], ['fibre', 0]]);
     // Out of order: the tank goes up before the turbine.
     give(s, RECON_COST.gtank);
     const tank = place(s, 'gtank');
-    assert.equal(firstDiveCue(s, 0).title, 'Rebuild Kestrel · Step 2 of 3 — Current turbine');
+    assert.equal(firstDiveCue(s, 0).title, 'Rebuild the base · Step 2 of 3 — Current turbine');
     delete dome.progress;
     delete tank.progress;
     give(s, RECON_COST.turbine);
@@ -217,7 +217,7 @@ export async function runConstructionChecks(server) {
     const t = fresh();
     Object.assign(t, { scans: ['puffcap'], kit: { ...t.kit, jar: true }, drone: 'active', jar: { species: 'puffcap', stage: 'young' } });
     t.pieces.push({ id: 1, kind: 'turbine', gx: 0, gy: 0, rot: 0 });
-    assert.equal(firstDiveCue(t, 0).title, 'Rebuild Kestrel · Step 1 of 3 — Habitat dome');
+    assert.equal(firstDiveCue(t, 0).title, 'Rebuild the base · Step 1 of 3 — Habitat dome');
     // Low air and the dropped bag still come first.
     t.oxygen = 10;
     assert.equal(firstDiveCue(t, 0).id, 'air');
@@ -272,22 +272,22 @@ export async function runConstructionChecks(server) {
     give(s, RECON_COST.turbine);
     const turbine = place(s, 'turbine');
     let c = firstDiveCue(s, 0);
-    assert.equal(c.title, 'Rebuild Kestrel · Step 3 of 3 — Sanctuary tank', 'the next unplaced step is the objective');
+    assert.equal(c.title, 'Rebuild the base · Step 3 of 3 — Sanctuary tank', 'the next unplaced step is the objective');
     delete dome.progress;
     turbine.progress = 0.5;
     give(s, RECON_COST.gtank);
     const tank = place(s, 'gtank');
     tank.progress = 0.44;
     c = firstDiveCue(s, 0);
-    assert.deepEqual([c.state, c.title], ['welding', 'Rebuild Kestrel · Step 2 of 3 — Current turbine'], 'first unfinished step in order');
+    assert.deepEqual([c.state, c.title], ['welding', 'Rebuild the base · Step 2 of 3 — Current turbine'], 'first unfinished step in order');
     assert.match(c.text, /^Drone welding · 50%/);
     delete turbine.progress;
     c = firstDiveCue(s, 0);
-    assert.deepEqual([c.state, c.title], ['welding', 'Rebuild Kestrel · Step 3 of 3 — Sanctuary tank'], 'the third step is numbered 3 while it welds');
+    assert.deepEqual([c.state, c.title], ['welding', 'Rebuild the base · Step 3 of 3 — Sanctuary tank'], 'the third step is numbered 3 while it welds');
     assert.match(c.text, /^Drone welding · 44%\. Refill your air/);
     // Indoors: the same weld and percentage, and that waiting inside is fine.
     c = firstDiveCue(s, 0, true);
-    assert.deepEqual([c.state, c.title], ['welding', 'Rebuild Kestrel · Step 3 of 3 — Sanctuary tank']);
+    assert.deepEqual([c.state, c.title], ['welding', 'Rebuild the base · Step 3 of 3 — Sanctuary tank']);
     assert.match(c.text, /^Drone welding · 44%\. You can wait safely inside/);
     assert.doesNotMatch(c.text, /Head outside/);
     // Welding finishes: deposit guidance, indoors and out.
@@ -321,7 +321,7 @@ export async function runConstructionChecks(server) {
     cut.pieces = cut.pieces.filter((p) => p !== corridor);
     assert.ok(!L().powered.has(d2.id) && !L().powered.has(g2.id), 'cut off: unpowered');
     c = firstDiveCue(cut, 0);
-    assert.deepEqual([c.id, c.state, c.title], ['home', 'power', 'Rebuild Kestrel · Step 2 of 3 — Current turbine']);
+    assert.deepEqual([c.id, c.state, c.title], ['home', 'power', 'Rebuild the base · Step 2 of 3 — Current turbine']);
     assert.match(c.text, /^No power reaches the dome and Sanctuary tank\. Open Build and join it to a turbine/);
     c = firstDiveCue(cut, 0, true);
     assert.equal(c.state, 'power');

@@ -19,7 +19,7 @@ export interface FirstDiveCue {
   id: 'jar' | 'drone' | 'catch' | 'home' | 'bag' | 'deposit' | 'care' | 'plant' | 'air' | 'next' | 'friend';
   text: string;
   dir: -1 | 0 | 1;
-  /** P10c: the construction goal ("Rebuild Kestrel 1/3 — Habitat dome") and its live material checklist. */
+  /** P10c: the construction goal ("Rebuild the base 1/3 — Habitat dome") and its live material checklist. */
   title?: string;
   items?: CueItem[];
   state?: 'gather' | 'ready' | 'welding' | 'power';
@@ -52,7 +52,7 @@ export const WHERE: Partial<Record<MaterialId, string>> = {
  * order works: a step with a frame is never asked for again, it shows as welding instead.
  */
 /** P10c.1: each essential keeps its own number, whatever order it is built in. */
-const stepTitle = (i: number) => `Rebuild Kestrel · Step ${i + 1} of 3 — ${ESSENTIALS[i].name}`;
+const stepTitle = (i: number) => `Rebuild the base · Step ${i + 1} of 3 — ${ESSENTIALS[i].name}`;
 
 /**
  * Which way a deposit lies from the diver: horizontal distance for a mostly sideways deposit, above or
@@ -185,18 +185,18 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
     const cost = '2 scrap, 1 copper, 1 fibre';
     const have = available(save.bag, save.stored);
     const wants = MATERIAL_ORDER.filter((k) => have[k] < (DRONE_REPAIR_COST[k] ?? 0));
-    return { wants, ...seek('drone', DRONE_SPOT.x - x, DRONE_SPOT.y - y, Math.hypot(DRONE_SPOT.x - x, DRONE_SPOT.y - y) < REPAIR_REACH, 'The small drone near the sled wreck · ' + cost, 'Hold Collect to repair the small drone (KD-1) with ' + cost + '.') };
+    return { wants, ...seek('drone', DRONE_SPOT.x - x, DRONE_SPOT.y - y, Math.hypot(DRONE_SPOT.x - x, DRONE_SPOT.y - y) < REPAIR_REACH, 'Repair the small drone by the sled wreck · ' + cost, 'Hold Collect to repair the small drone (KD-1) with ' + cost + '.') };
   }
   if (!held) {
     const known = save.scans.includes('puffcap') ? 'puffcap' : save.scans.includes('ray') ? 'dapple ray' : null;
     const line = known ? `Hold Collect beside a young ${known} to bring it home.` : 'Scan a puffcap or dapple ray, then hold Collect beside a young one.';
-    // P13k: the Rebuild Kestrel checklist is up as soon as the drone works, with the catch as its line.
+    // P13k: the Rebuild the base checklist is up as soon as the drone works, with the catch as its line.
     const rebuild = rebuildCue(save, x, y, find, layout);
     return rebuild?.title && rebuild.items ? { id: 'catch', dir: 0, state: rebuild.state, title: rebuild.title, items: rebuild.items, text: line } : say('catch', line);
   }
   const dome = save.pieces.find(p => p.kind === 'dome' && isDone(p));
   const rebuild = rebuildCue(save, x, y, find, layout);
-  if (rebuild || !dome) return rebuild ?? say('home', 'Open Build at Kestrel and place a dome.');
+  if (rebuild || !dome) return rebuild ?? say('home', 'Open Build at the base and place a dome.');
   const r = pieceRect(dome);
   const near = y < r.y - 150 ? 'The dome airlock is below you. Swim down to it.' : 'Hold Collect at the dome airlock, then walk to the tank.';
   return toward('deposit', r.x + r.w / 2 - x, 'Dome airlock', near, 200);

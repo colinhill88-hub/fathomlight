@@ -4,7 +4,7 @@
  * disagree: this line says where to go, and she keeps the hints about how.
  * Judged from the save alone, with no drawing and no saved state of its own.
  */
-import { BOOT_LOCKER_X, CLEFT, CV_HATCH, EYE, FULMAR, PASSAGE, SANCTUM, SITE_MOUTH, WINCH_X, WRECKS } from '../world/terrain';
+import { BOOT_LOCKER_X, BRACKETS, CLEFT, CV_HATCH, EYE, FULMAR, KC, PASSAGE, SANCTUM, SITE_MOUTH, WINCH_X, WRECKS } from '../world/terrain';
 import { toward, type FirstDiveCue } from './firstdive';
 import { GEAR, hasGear, signalArrayNote } from './gear';
 import { LINNEA_SPOTS, linneaPlan } from './linnea';
@@ -31,6 +31,8 @@ export interface StoryView {
   petrelX: number;
   /** Past the round stone door, in the Choir's water. */
   sanctum?: boolean;
+  /** A notice is telling its story: the goal keeps to one short line. */
+  speaking?: boolean;
   /** The goal is new, or there is time to read: show its line as well as its name. */
   full: boolean;
 }
@@ -136,10 +138,15 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'forest-boom':
     case 'forest-east':
       return { title: 'Explore the kelp forest', x: CAVES_MOUTH, place: 'Something echoes in the rock wall', near: 'Look for a way into the rock wall.' };
-    case 'caves-moss':
-      return { title: 'Light the kelp caves', x: CAVES_MOUTH, place: 'The kelp caves', near: 'The caves swallow lamplight. Linnea is by the mouth.' };
+    case 'caves-moss': {
+      const dark = BRACKETS.filter((_, i) => !save.brackets[i]);
+      const more = dark.length - save.bag.moss;
+      // With enough moss in the bag the way is on through the caves, not back at their mouth.
+      if (more > 0) return { title: 'Light the kelp caves', x: CAVES_MOUTH, place: 'The kelp caves', near: `Peel glowing moss off shady rocks, in the forest or just inside: ${more} more.` };
+      return { title: 'Light the kelp caves', x: dark[0]?.x ?? KC.dark.x, place: 'The black water, deep inside', near: 'Set the moss on the old lamp brackets.' };
+    }
     case 'caves-cache':
-      return { title: 'Reach the end of the caves', x: CAVES_MOUTH, place: 'The kelp caves', near: 'The way is lit. See what lies at the far end.' };
+      return { title: 'Reach the end of the caves', x: KC.cache.x, place: 'The far end of the kelp caves', near: 'The way is lit. See what was left here.' };
     case 'caves-cutter':
       return shop(save, 'cutter', 'Build the cutter torch', 'The drawings are in hand. Build it in the Workshop.');
     case 'boots-locker':
@@ -245,14 +252,20 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   // The story is told: from here on the sea is his own to explore.
   if (hint === 'home-after') return null;
   // Past the stone door every way leads down: a distance back to the door would send Kestrel the wrong way.
-  if (view.sanctum && hint === 'sanctum-heart') return { id: 'next', dir: 0, title: 'Meet the Choir', text: 'Follow the water down. They are waiting at the bottom.' };
+  if (view.sanctum && hint === 'sanctum-heart') {
+    // It winds west and down, past two discs of light, to the arch.
+    const lock = SANCTUM.locks.find((_, i) => !save.sanctum.locks[i]);
+    const c = toward('next', (lock ?? SANCTUM.heart).x - view.x, 'Follow the water down', lock ? 'Sing to the disc of light in the way.' : 'Go in through the glowing arch.', 300);
+    return view.full || !c.dir ? { ...c, title: 'Meet the Choir' } : c;
+  }
   const goal = goalFor(save, hint);
   if (!goal) return null;
   const away = goal.x !== undefined;
   const x = goal.x === undefined ? view.baseX : Number.isNaN(goal.x) ? view.petrelX : goal.x;
   if (view.inside) return { id: 'next', dir: 0, title: goal.title, text: away ? `${goal.place}.` : goal.near };
-  if (!view.full) return toward('next', x - view.x, goal.title, goal.title, 500);
-  const c = toward('next', x - view.x, goal.place ?? 'Kestrel', goal.near, 500);
+  // Folded, the line is a name and a distance. Once he is there, what to do is the part he needs.
+  if (!view.full && (view.speaking || Math.abs(x - view.x) >= 500)) return toward('next', x - view.x, goal.title, goal.title, 500);
+  const c = toward('next', x - view.x, goal.place ?? 'The base', goal.near, 500);
   // At the base's end of things, what to do matters more than how far: say both.
   return { ...c, title: goal.title, text: !away && c.dir ? `${goal.near} ${c.text}` : c.text };
 }

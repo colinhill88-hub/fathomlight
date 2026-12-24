@@ -103,6 +103,14 @@ function dashIcon(id: string): string {
     case 'zoom': case 'bzoom': return s('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2M9 11h4"/>');
     case 'build': case 'bplace': return s('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.3 5.3 2.5 2.5 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.5-2.5 2.3-2.3z"/>');
     case 'tend': case 'dock': case 'lab': return s('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h5M8 17h3"/>');
+    // Hanging from the grapple, and the build tools.
+    case 'pump': return s('<path d="M12 3v9"/><circle cx="12" cy="13.500" r="1.800" fill="currentColor"/><path d="M4 14c2 4 5 6 8 6s6-2 8-6M4 14v4M4 14h4M20 14v4M20 14h-4"/>');
+    case 'reel': return s('<path d="M7 20V4M4 7l3-3 3 3M17 4v16M14 17l3 3 3-3"/>');
+    case 'let': return s('<path d="M7 4h10M12 9v10m-4-4 4 4 4-4"/>');
+    case 'off': return s('<path d="M7 3v18M7 8h0M11 12h9m-4-4 4 4-4 4"/>');
+    case 'brot': return s('<path d="M19 12a7 7 0 1 1-2.200-5M19 3v4.500h-4.500"/>');
+    case 'bfit': return s('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>');
+    case 'bexit': return s('<path d="m5 13 4.500 4.500L19 7"/>');
     default: return s('<circle cx="12" cy="12" r="6"/>');
   }
 }

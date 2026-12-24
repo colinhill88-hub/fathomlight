@@ -330,7 +330,21 @@ export async function runUnlockChecks(server) {
     assert.match(at({ inside: true }).title, /^Meet the Choir/, 'Fed, it wakes at once');
     s.creatures = [];
     // Past the stone door the line never points back at the door.
-    assert.deepEqual([at({ sanctum: true }).dir, at({ sanctum: true, full: false }).title], [0, 'Meet the Choir']);
+    s.sanctum.locks = [false, false];
+    const deep = (x, o = {}) => at({ sanctum: true, x, ...o });
+    assert.equal(deep(32360).dir, -1, 'It leads west to the first song-lock');
+    assert.match(deep(31700, { full: false }).text, /disc of light/);
+    s.sanctum.locks = [true, true];
+    assert.match(deep(29500).text, /glowing arch/);
+    // Folded, the line still says what to do once he is there, unless a notice is speaking.
+    assert.match(at({ x: 32300, full: false }).text, /ring|Swim down/);
+    assert.equal(at({ x: 32300, full: false, speaking: true }).text, 'Meet the Choir');
+    // In the caves it leads on to the brackets once the moss is in the bag.
+    s.brackets = [true, false, false, false];
+    s.bag.moss = 1;
+    assert.match(goalFor(s, 'caves-moss').near, /2 more/);
+    s.bag.moss = 3;
+    assert.equal(goalFor(s, 'caves-moss').x, 17960);
     // A Workshop job names what is missing and where it comes from.
     s.bag = Object.fromEntries(Object.keys(s.bag).map((k) => [k, 0]));
     s.stored = { ...s.bag, plate: 4, quartz: 2, brass: 4, ore: 1 };

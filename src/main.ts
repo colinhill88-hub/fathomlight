@@ -3079,7 +3079,7 @@ async function boot(): Promise<void> {
     );
   }
   const markBag = (p: { x: number; y: number } | null) =>
-    p ? hud.setBagMarker((p.x - camX) * zoom, (p.y - camY) * zoom, Math.hypot(p.x - diver.x, p.y - diver.y) / WU_PER_METRE) : hud.setBagMarker(null, 0, 0);
+    p && !interior.active ? hud.setBagMarker((p.x - camX) * zoom, (p.y - camY) * zoom, Math.hypot(p.x - diver.x, p.y - diver.y) / WU_PER_METRE) : hud.setBagMarker(null, 0, 0);
   /** The dive bag getting heavy, then full. */
   function loadLevel(): number {
     const lim = bagLimits(save);
@@ -4396,7 +4396,7 @@ async function boot(): Promise<void> {
         // One voice at a time: while a notice tells its story the goal is only a name and a distance.
         if (!hud.speaking) storyFullFor -= dt;
         // (A sleepy resident's line comes back whole either way.)
-        return storyFullFor > 0 && !hud.speaking ? whole : storyCue(save, { ...at, full: false });
+        return storyFullFor > 0 && !hud.speaking ? whole : storyCue(save, { ...at, full: false, speaking: hud.speaking });
       };
       const cue = !show ? null : save.sub?.aboard || isAway(save) ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
         ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial, patient: friendAsked < 300 }) ?? story());
@@ -5425,7 +5425,7 @@ async function boot(): Promise<void> {
       grant(notable(ev.stage === 'egg' ? 'egg' : 'jar', 'Specimen caught', name.replace(/^./, (m) => m.toUpperCase()), 'Safe in the specimen jar.', 'life'));
       if (!save.tips.includes('care')) hud.toast(
         `${name.replace(/^./, (m) => m.toUpperCase())} in the specimen jar! ${
-          hasTank ? 'Take it into the base (through the dome airlock) and put it in the Sanctuary tank from inside.' : 'To keep it, rebuild Kestrel: the dome, a turbine and the Sanctuary tank. The goal shows the materials and the nearest one.'
+          hasTank ? 'Take it into the base (through the dome airlock) and put it in the Sanctuary tank from inside.' : 'To keep it, rebuild the base: the dome, a turbine and the Sanctuary tank. The goal shows the materials and the nearest one.'
         }`,
         'big',
       );
@@ -6595,7 +6595,8 @@ async function boot(): Promise<void> {
         );
       } else hud.setSubChip(sb.stage === 'built' && holdKg(sb) > 0 ? `KS-1 cargo bay<br><b>${holdKg(sb).toFixed(0)} kg</b> waiting` : null);
       const dSub = Math.hypot(sub.x - diver.x, sub.y - diver.y);
-      if (sb.stage === 'built' && !aboard && dSub > 700 && blackout === 0) hud.setSubMarker((sub.x - camX) * zoom, (sub.y - camY) * zoom, dSub / WU_PER_METRE);
+      // (Not in the frame he steps indoors: goOnFoot has just cleared it.)
+    if (sb.stage === 'built' && !aboard && dSub > 700 && blackout === 0 && !interior.active) hud.setSubMarker((sub.x - camX) * zoom, (sub.y - camY) * zoom, dSub / WU_PER_METRE);
       else hud.setSubMarker(null, 0, 0);
     } else hud.setSubChip(null);
 
