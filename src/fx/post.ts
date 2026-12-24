@@ -185,14 +185,16 @@ out vec4 finalColor;
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
 uniform sampler2D uRays;
+uniform sampler2D uLit;
 uniform vec2 uResolution;
 uniform float uTime;
 uniform vec4 uFlags;   // tone map amount, bloom strength, vignette amount, grain amount
 uniform vec4 uTint;    // colour balance multiplier (rgb), exposure (a)
-uniform vec4 uGrade;   // saturation, contrast, unused, unused
+uniform vec4 uGrade;   // saturation, contrast, faded water: mist behind things, warm colours kept
 uniform vec4 uLift;    // shadow tint (rgb)
 uniform vec4 uMode;    // x: 1 when bloom is on, y: 1 when god rays are on
 uniform vec4 uRayCol;  // god ray colour times strength
+uniform vec4 uHero;    // Kestrel on screen (uv), his reach (part of the height), how much he keeps his own colour
 
 ${GLSL_COMMON}
 
@@ -214,9 +216,22 @@ void main() {
   // Colour grade, in display space: balance, saturation, contrast, shadow tint.
   col *= uTint.rgb;
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(luma), col, uGrade.x);
+  // Faded water drains the blues and greens; brass and living warmth hold on, and so does Kestrel.
+  float near = 0.0;
+  float lit = 1.0;
+  if (uGrade.z > 0.001) {
+    lit = texture(uLit, vUV).a;
+    near = lit * uHero.w * (1.0 - smoothstep(0.35, 1.0, length((vUV - uHero.xy) * vec2(uResolution.x / uResolution.y, 1.0)) / uHero.z));
+  }
+  float warm = smoothstep(0.02, 0.2, col.r - max(col.b, col.g * 0.92)) * uGrade.w;
+  col = mix(vec3(luma), col, mix(uGrade.x, 1.1, max(warm, near))) * (1.0 + 0.55 * near);
   col = (col - 0.4) * uGrade.y + 0.4;
   col += uLift.rgb * (1.0 - clamp(col, 0.0, 1.0));
+  // And its distance goes pale, so whatever is near stands clear of it. The dark stays dark.
+  if (uGrade.z > 0.001) {
+    vec3 mist = pow(max(col, 0.0), vec3(0.62)) * vec3(0.97, 1.0, 1.0);
+    col = mix(col, mist, (1.0 - lit) * uGrade.z);
+  }
 
   // Vignette: the same shape the page used to draw with CSS.
   vec2 p = (vUV - vec2(0.5, 0.45)) / vec2(0.75, 0.70);
@@ -280,15 +295,21 @@ export function gradeFor(zone: ZoneWeights | null): Grade {
   return out;
 }
 
-/** Faded or living water. Changes g, which gradeFor makes fresh for each frame. */
+/**
+ * Faded or living water. Changes g, which gradeFor makes fresh for each frame.
+ * P36b: faded water is pale and empty, not dark: its distance goes to mist (FADED.mist, in the shader)
+ * while rock, animals and Kestrel stay crisp in front of it.
+ */
 function seaGrade(g: Grade, f: number, a: number): void {
   g.sat *= 1 - 0.58 * f + 0.2 * a;
-  g.contrast *= 1 - 0.1 * f;
-  g.exposure *= 1 - 0.1 * f + 0.16 * a;
-  g.lift[0] += 0.022 * f + 0.006 * a;
-  g.lift[1] += 0.024 * f + 0.012 * a;
-  g.lift[2] += 0.02 * f + 0.01 * a;
+  g.exposure *= 1 - 0.02 * f + 0.16 * a;
+  g.lift[0] += 0.007 * f + 0.006 * a;
+  g.lift[1] += 0.007 * f + 0.012 * a;
+  g.lift[2] += 0.006 * f + 0.01 * a;
 }
+
+/** In fully faded water: how pale the distance goes, how much brass and warm animals keep, and Kestrel. */
+const FADED = { mist: 0.7, warm: 0.8, hero: 0.6 };
 
 // ---------------------------------------------------------------------------
 
@@ -309,6 +330,10 @@ export interface PostOptions {
   fade?: number;
   /** P33: 0..1, water they have come back to: brighter and richer than it ever was. */
   alive?: number;
+  /** How deep the middle of the picture is, in world units. */
+  depth?: number;
+  /** Where Kestrel (or KS-1) is, in parts of the screen, and his size in parts of its height. */
+  hero?: { x: number; y: number; r: number };
   /** The preset's strengths, already combined with the Settings toggles (0 = off). */
   tone: number;
   grade: number;
@@ -346,7 +371,7 @@ export class PostStack {
   private raysMesh: Mesh<Geometry, Shader>;
   private ru: { uP: Float32Array; uSun: Float32Array };
   private raysOn = false;
-  private fu: { uResolution: Float32Array; uTime: number; uFlags: Float32Array; uTint: Float32Array; uGrade: Float32Array; uLift: Float32Array; uMode: Float32Array; uRayCol: Float32Array };
+  private fu: { uResolution: Float32Array; uTime: number; uFlags: Float32Array; uTint: Float32Array; uGrade: Float32Array; uLift: Float32Array; uMode: Float32Array; uRayCol: Float32Array; uHero: Float32Array };
   private pu: { uTexel: Float32Array; uGlowTexel: Float32Array; uParams: Float32Array };
   private width = 4;
   private height = 4;
@@ -392,10 +417,12 @@ export class PostStack {
           uLift: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
           uMode: { value: new Float32Array([1, 0, 0, 0]), type: 'vec4<f32>' },
           uRayCol: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
+          uHero: { value: new Float32Array([0, 0, 1, 0]), type: 'vec4<f32>' },
         },
         uScene: this.scene.source,
         uBloom: this.scene.source,
         uRays: this.scene.source,
+        uLit: this.lit.source,
       },
     });
     this.fu = this.finalShader.resources.postUniforms.uniforms;
@@ -515,7 +542,16 @@ export class PostStack {
     f.uResolution[0] = o.cssW;
     f.uResolution[1] = o.cssH;
     const g = gradeFor(o.zone);
-    if (o.zone) seaGrade(g, o.fade ?? 0, o.alive ?? 0);
+    const fade = o.zone ? o.fade ?? 0 : 0;
+    if (o.zone) seaGrade(g, fade, o.alive ?? 0);
+    // The deep keeps its dark.
+    const deep = Math.max(0, Math.min(1, ((o.depth ?? 0) - 900) / 1100));
+    f.uGrade[2] = FADED.mist * fade * o.grade * (1 - 0.5 * deep);
+    f.uHero[0] = o.hero?.x ?? 0;
+    f.uHero[1] = o.hero?.y ?? 0;
+    f.uHero[2] = o.hero?.r ?? 1;
+    f.uHero[3] = o.hero ? FADED.hero * fade * o.grade : 0;
+    f.uGrade[3] = FADED.warm * fade * o.grade;
     const a = o.grade;
     const mix = (x: number, n: number) => n + (x - n) * a;
     f.uFlags[0] = o.tone;

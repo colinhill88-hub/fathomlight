@@ -3676,6 +3676,8 @@ async function boot(): Promise<void> {
       zone: interior.active ? null : zoneNow,
       fade: interior.active ? 0 : fadeAt(camCX, seaFade),
       alive: interior.active ? 0 : fadeAt(camCX, (id) => seaLook[id] / STEPS),
+      depth: camCY,
+      hero: { x: ((at.x - camX) * zoom) / cssW, y: ((at.y - camY) * zoom) / cssH, r: ((at === sub ? 170 : 50) * zoom) / cssH },
       // An 8-bit picture can't hold light brighter than white, so there is nothing for the shoulder to roll off
       // (it would only dim the highlights), and bloom has to start lower to catch anything at all.
       tone: fx.tone && post.halfFloat ? preset.toneMap : 0,
