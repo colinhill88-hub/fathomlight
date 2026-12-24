@@ -62,6 +62,27 @@ export function onSeabed(gx: number, gy: number): boolean {
   return gy === 0 || !cellOpen(gx, gy - 1);
 }
 
+/**
+ * P33b: the basin's floor became a hill. An older base is moved as one piece, by the smallest shift
+ * that leaves it in open water with something standing on the seabed, so rooms, tanks and belts stay
+ * joined. Returns the shift, or null if no shift fits (main.ts then takes out only what is in rock).
+ */
+export function settleShift(pieces: readonly Omit<Placed, 'id'>[]): { dx: number; dy: number } | null {
+  if (!pieces.length) return { dx: 0, dy: 0 };
+  const cells = pieces.flatMap((p) => cellsOf(p));
+  let best: { dx: number; dy: number } | null = null;
+  let cost = Infinity;
+  for (let dy = -GRID_ROWS; dy <= GRID_ROWS; dy++)
+    for (let dx = -GRID_COLS; dx <= GRID_COLS; dx++) {
+      const c = Math.abs(dx) + Math.abs(dy) * 1.5;
+      if (c >= cost) continue;
+      if (!cells.every(([x, y]) => cellOpen(x + dx, y + dy)) || !cells.some(([x, y]) => onSeabed(x + dx, y + dy))) continue;
+      best = { dx, dy };
+      cost = c;
+    }
+  return best;
+}
+
 /** The world rectangle that holds every open cell (the build camera frames this, not the rock around it). */
 export const SITE = (() => {
   let c0 = GRID_COLS;

@@ -117,8 +117,7 @@ const SPOTS: Spot[] = (() => {
   s.push({ id: 'seam-ore-1', kind: 'ore', x: 27040, y: floorOf(27040) - 6 });
   s.push({ id: 'whorl-seam', kind: 'whorl', x: 26690, y: floorOf(26690) - 9 });
   // After the line-drag pass (Colin: copper was the early-game bottleneck): three more nodules on
-  // the flat floor at the bottom of the basin's west side, between the foot of the western slope
-  // (x -2196) and the first sand mound. Appended last so earlier ids and random draws keep their places.
+  // the wide flat top of the hill in the basin. Appended last so earlier ids and random draws keep their places.
   for (const [i, x] of [-2110, -1930, -1720].entries()) s.push({ id: `copper-b${i}`, kind: 'copper', x, y: groundY(x) - 5 });
   // KD-1's cargo cradle (Colin, after milestone 12): a Kestrel survey crate's drone cradle, lost in the
   // kelp forest between the wreckage the tinker crabs pick at (12160) and the moss at 12880.
@@ -126,7 +125,7 @@ const SPOTS: Spot[] = (() => {
   // P10c: Kestrel debris around the build basin, so the first dome and turbine can be gathered near home
   // (before, the nearest scrap was 49 m east and fibre 44 m). Appended last, with their own random stream
   // (see the constructor), so earlier ids, places and draws stay the same.
-  for (const [id, kind, x] of [['scrap-k0', 'scrap', -2390], ['scrap-k1', 'scrap', -1060], ['quartz-k0', 'quartz', -560], ['fibre-k0', 'fibre', -200]] as const)
+  for (const [id, kind, x] of [['scrap-k0', 'scrap', -2390], ['scrap-k1', 'scrap', -1060], ['quartz-k0', 'quartz', 100], ['fibre-k0', 'fibre', -690]] as const)
     s.push({ id, kind, x, y: groundY(x) - (kind === 'quartz' ? 3 : 5), starter: true });
   return s;
 })();

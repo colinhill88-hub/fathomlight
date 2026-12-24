@@ -11,6 +11,8 @@ import { destroyTree } from './scene/destroyTree';
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
 import { along, FADE, fadeAt, goHome, homeLine, inOpenWater, swimIn, SHOAL, shownStep, stepLine, stepOf, STEPS, STRETCHES, cap as capital, type StretchId } from './game/sea';
 import { Regrowth } from './world/regrowth';
+import { EYE, NOSE, PAINTED, Sleeper } from './world/sleeper';
+import { eyeOpen, ROCK_SCANS, rockScan, shedSeen, stir } from './game/hill';
 import { LodeArt, LODES, LODE_REGROW, LODE_SECONDS, lodeAt, lodeFirst, lodeWait, lodeY, type Lode } from './world/lodes';
 import { ControlHelper, type HelperMode, type HelperPref } from './ui/controlHelper';
 import { perf, PerfOverlay } from './dev/perf';
@@ -162,7 +164,7 @@ import { SurfaceFx } from './fx/surface';
 import { Hud } from './ui/hud';
 import { diving, homecoming, produced, firstDelivery, type DiveOutput } from './game/homecoming';
 import { DiveWatch } from './ui/watch';
-import { BaseLayout, berthOf, CELL, cellOpen, GRID_BASE, GRID_X0, GRID_X1, isDone, onSeabed, isStoreKind, isTankKind, pieceCode, PIECES, pieceRect, POWER_MAKE, TURBINE_LIMIT, Placed, shapeOf, SORT_BAY, STORAGE_PER_POD } from './game/base';
+import { BaseLayout, berthOf, CELL, cellOpen, GRID_BASE, GRID_X0, GRID_X1, isDone, onSeabed, isStoreKind, isTankKind, pieceCode, PIECES, pieceRect, POWER_MAKE, settleShift, TURBINE_LIMIT, Placed, shapeOf, SORT_BAY, STORAGE_PER_POD } from './game/base';
 import { Sub } from './actors/sub';
 import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, fitOldSub, fitSection, holdKg, isSubSilent, KS1_SAILS, KS1_STAGES, ks1Done, ks1Frame, ks1Spent, ks1Status, lackText, ringReady, SECTION_SECONDS, stockKs1, SUB_AIR, SUB_HUNTER_DENT, subDock } from './game/sub';
 import { DockMode } from './ui/dock';
@@ -565,6 +567,7 @@ async function boot(): Promise<void> {
     fidelity,
     (id, textures) => {
       scenery.setBiomeGround(id, textures);
+      if (id === 'basin') sleeper.sand(textures.strip);
       if (id === 'trench' && useShallowsArt) {
         setFangfish3DEnabled(true);
         trenchGlow.setBiome(true);
@@ -572,6 +575,7 @@ async function boot(): Promise<void> {
       if (id === 'forest') stelly.setActive(true);
     },
     (id) => {
+      if (id === 'basin') sleeper.sand(null);
       scenery.clearBiomeGround(id);
       if (id === 'trench') {
         setFangfish3DEnabled(false);
@@ -588,6 +592,7 @@ async function boot(): Promise<void> {
     scenery.useTerrain3d(terrain3d.view);
     terrain3d.grow(scenery.scanPoints.coral.map((p) => p.x), scenery.scanPoints.fan.map((p) => p.x));
   }
+  const sleeper = new Sleeper(forestGroundDriven && !terrain3d, shedSeen(save));
   const pickups = new Pickups();
   const diver = new Diver(paintedFace, paintedSuit?.swimmer, visualMode('personality', 'surface'), redesigned, compact, fidelity);
   diver.x = save.x;
@@ -674,7 +679,13 @@ async function boot(): Promise<void> {
       // P33: the faded water, once there is someone grown to send home; then each stretch that is whole.
       if (!hello) {
         const whole = STRETCHES.find((s) => shownStep(save, s.id) >= STEPS && !save.tips.includes(`sea-whole-${s.id}`));
-        if (whole) {
+        if (eyeOpen(save) && !save.tips.includes('hill-awake')) {
+          save.tips.push('hill-awake');
+          lines = ['It opened its eye! I always say good night to it. It never said it back, but I think it was listening.', ...lines];
+        } else if (shedSeen(save) > 0 && !eyeOpen(save) && !save.tips.includes('hill-hums')) {
+          save.tips.push('hill-hums');
+          lines = [...lines, 'The hill hums at night. I thought everyone knew.'];
+        } else if (whole) {
           save.tips.push(`sea-whole-${whole.id}`);
           lines = [`I swam through ${whole.name} today. It's loud again! Everybody's talking at once.`, ...lines];
         } else if (!save.sea && !save.tips.includes('sea-told') && save.creatures.some((c) => c.stage === 'grown')) {
@@ -785,7 +796,8 @@ async function boot(): Promise<void> {
     { id: 'puffcap', points: () => wildlife.scanPoints('puffcap') },
     { id: 'ray', points: () => wildlife.scanPoints('ray') },
     { id: 'whorl', points: () => pickups.whorlPoints() },
-    { id: 'basin', points: () => [{ x: -2200, y: groundY(-2200) - 60 }, { x: 150, y: 1200 }] },
+    ...ROCK_SCANS.map((id) => ({ id, points: () => (rockScan(save) === id ? [{ x: EYE.x - 60, y: 1270 }, { x: EYE.x + 150, y: 1370 }] : []) })),
+    { id: 'basin', points: () => [{ x: -2200, y: groundY(-2200) - 60 }, { x: 90, y: 1200 }] },
     // Milestone 7: the kelp forest.
     { id: 'boom', points: () => scenery.scanPoints.boom },
     { id: 'forest', points: () => scenery.scanPoints.forest },
@@ -850,6 +862,15 @@ async function boot(): Promise<void> {
   poolFx.view.visible = false;
 
   // The base at the Kestrel site.
+  // P33b: the basin's floor became a hill. An older base moves onto it whole (state.ts kept a copy of the save as it was).
+  if (save.site < 3) {
+    const move = settleShift(save.pieces);
+    for (const p of move ? save.pieces : []) {
+      p.gx += move!.dx;
+      p.gy += move!.dy;
+    }
+    save.site = 3;
+  }
   const layout = new BaseLayout(save.pieces);
   save.pieces = layout.pieces;
   drone.teleport(diver.x, diver.y, layout);
@@ -922,6 +943,7 @@ async function boot(): Promise<void> {
     glowCam.removeChildren();
     litCam.addChild(
       scenery.view,
+      sleeper.view,
       regrowth.view,
       baseView.view,
       ...(oceanSupports ? [oceanSupports] : []),
@@ -1206,6 +1228,52 @@ async function boot(): Promise<void> {
       for (const sc of seaSchools[s.id]) sc.abundance = along(SHOAL, seaLook[s.id]);
       for (const sc of comebacks[s.id]) sc.abundance = Math.max(0, Math.min(1, seaLook[s.id] - 1));
     }
+  }
+  /** P33b: what the hill under the base does as the sea comes back (rules in game/hill.ts). One thing at a time, with Kestrel there. */
+  const HILL_STIRS = [
+    'Sand slides off the hill, all by itself.',
+    'More sand slides away. The stone under it is laid in rows, like roof tiles.',
+    'The long ridge by the boulder shrugs off its sand. It is not a ridge.',
+    'The boulder is shedding its sand. The crack in it is curved.',
+  ];
+  let hillWait = 6;
+  let hillBreath = 8;
+  let hillNews = 0;
+  function updateHill(dt: number, viewW: number): void {
+    const aboard = !!save.sub?.aboard;
+    const x = aboard ? sub.x : diver.x;
+    const y = aboard ? sub.y : diver.y;
+    const outside = !interior.active && !build.active;
+    const near = outside && x > PAINTED.x0 - 100 && x < PAINTED.x1 + 420 && y > 520;
+    hillWait = near ? Math.max(0, hillWait - dt) : Math.max(hillWait, 3);
+    const did = hillWait ? null : stir(save, near, near && Math.hypot(x - EYE.x, y - EYE.y) < 640);
+    if (did === 'shed') {
+      hillWait = 32;
+      hud.toast(HILL_STIRS[shedSeen(save) - 1]);
+      sound.hillStirs();
+      shake = Math.max(shake, 0.35);
+      persist();
+    } else if (did === 'eye') {
+      sleeper.wake();
+      sound.hillStirs(true);
+      shake = Math.max(shake, 0.6);
+      hillNews = 7;
+      persist();
+    }
+    // The words wait until he has seen it for himself.
+    if (hillNews > 0 && (hillNews -= dt) <= 0)
+      grant(major('creature', 'It was never a hill', 'The sleeper', 'Something very old has been lying under Kestrel all this time. The sea is loud enough to wake for.', 'life'));
+    // It has always breathed; hardly anyone looks.
+    hillBreath -= dt;
+    if (hillBreath <= 0) {
+      hillBreath = shedSeen(save) ? 13 : 24;
+      if (camX < NOSE.x && camX + viewW > NOSE.x) for (let i = 0; i < 5; i++) bubbles.puff(NOSE.x + i * 3, NOSE.y - i * 5, 12, -26, 1);
+    }
+    if (sleeper.falling > 0 && Math.random() < dt * 9) {
+      const px = Math.max(PAINTED.x0 + 120, Math.min(PAINTED.x1 - 200, x + (Math.random() - 0.5) * viewW));
+      siltPuffs.puff(px, groundY(px) + Math.random() * 90, 0.7);
+    }
+    sleeper.update(dt, camX, camX + viewW, shedSeen(save), eyeOpen(save), x, y);
   }
   /** Phase 20: a hatching, scaled by rarity. Call before the creature is in the book.
    *  Colin (Nov 23, 2026): meaningful notifications only — full popups for new book entries,
@@ -5997,10 +6065,12 @@ async function boot(): Promise<void> {
     for (const sc of basinSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
     if (!onEuropa) {
       updateSea(dt);
+      updateHill(dt, viewW);
       for (const sc of comebackList) if (sc.abundance > 0) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);
       regrowth.update(time, camX, camX + viewW, (id) => seaLook[id]);
     }
     regrowth.view.visible = !onEuropa;
+    if (onEuropa) sleeper.view.visible = false;
     if (!onEuropa && !interior.active) {
       for (const sc of fangfishSchools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion, camY, camY + viewH);
       trenchGlow.update(dt, time, diver.x, diver.y, camX, camX + viewW, camY, camY + viewH);

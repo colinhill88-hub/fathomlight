@@ -19,7 +19,9 @@ export async function runConstructionChecks(server) {
   let nextId = 1;
   /** Place a frame the way Build does: a valid spot (collars joined), pay, then add the frame with what it cost. */
   const place = (s, kind) => {
-    const spot = new B.BaseLayout(s.pieces).validSpots(kind, 0)[0];
+    // On the hill's wide top, or wherever fits (the lowest open spots are narrow gaps).
+    const spots = new B.BaseLayout(s.pieces).validSpots(kind, 0);
+    const spot = spots.find((q) => q.gx >= 20 && q.gy >= 5) ?? spots[0];
     assert.ok(spot, `somewhere to put a ${kind}`);
     const bought = buyPiece(s, kind);
     if (!bought) return null;

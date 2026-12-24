@@ -826,62 +826,77 @@ export function smooth(t: number): number {
 const bump = (x: number, cx: number, w: number, h: number) => Math.exp(-(((x - cx) / w) ** 2)) * h;
 
 /**
- * The Kestrel basin (milestone 5, tightened after milestone 9). Its floor sits
- * a little below row 3 of the build grid (see GRID_BASE in src/game/base.ts):
- * the three rows under it are rock, so the trench is shallower than it was.
- * BASIN_EAST is where the cliff up to the old shelf starts; BASIN_WEST is
- * where the stepped west wall meets the floor's western slope.
+ * The Kestrel basin: a wide sandy hollow with a long, low, stepped hill in it. The hill is the back
+ * of something asleep (docs/revival/Direction.md, "The giant under the base"): nothing in the game
+ * says so before its eye opens. Its steps are flat and line up with the build grid.
+ * BASIN_EAST is where the cliff up to the old shelf starts; BASIN_WEST is the foot of the west wall.
  */
-export const BASIN_FLOOR = 1364;
 export const BASIN_EAST = 300;
-export const BASIN_WEST = -2644;
-/** A nook on a ledge of the west wall (an Echo whorl hides there). */
-export const WALL_NOOK = { x: -2950, y: 560 };
 
 /*
  * The steps line up with the build grid (src/game/base.ts can't be imported
  * here, so its numbers are repeated): cells are 112 units, the grid starts at
  * x = -4884 and its bottom row sits on y = 1655. A step `rows` high fills that
  * many cells of its columns with rock. Its top is 16 below the row line, which
- * keeps the row above open despite the ripples. East steps rise towards the
- * shelf with the riser inside their own west column; west steps rise towards
- * the wall with the riser inside their own east column, so the cells beside a
- * step always stay open. Listed from the floor outwards.
+ * keeps the row above open despite the ripples. Every riser is inside the
+ * higher step's own column, so the cells beside a step always stay open.
  */
 const T_CELL = 112;
 const T_GRID_X0 = -4884;
 const T_GRID_BASE = 1655;
 const stepY = (rows: number) => T_GRID_BASE - rows * T_CELL + 16;
-/** Three terraces down from the shelf: rows 5, 7 and 9 (columns 34-37, 38-41, 42-45). */
-const EAST_STEPS = [
-  { col: 34, rows: 5 },
-  { col: 38, rows: 7 },
-  { col: 42, rows: 9 },
-].map((t) => ({ x: T_GRID_X0 + t.col * T_CELL, y: stepY(t.rows) }));
-/** The floor's western slope (one row a column, columns 23 to 20), then a ledge for the nook and the wall. */
-const WEST_STEPS = [
-  { col: 23, rows: 4 },
-  { col: 22, rows: 5 },
-  { col: 21, rows: 6 },
-  { col: 20, rows: 7 },
-  { col: 19, rows: 8 },
-  { col: 18, rows: 10 },
-  { col: 17, rows: 10 },
-  { col: 16, rows: 10 },
-  { col: 15, rows: 14 },
-].map((t) => ({ x: T_GRID_X0 + (t.col + 1) * T_CELL, y: stepY(t.rows) }));
+const colX = (col: number) => T_GRID_X0 + col * T_CELL;
+const RISER = 46;
+/** The site from west to east: the first column of each level, and how many rows of rock it has. */
+const LEVELS: readonly { col: number; rows: number }[] = [
+  { col: 0, rows: 14 },
+  { col: 6, rows: 10 }, // the ledge with the nook
+  { col: 9, rows: 5 },
+  { col: 10, rows: 1 }, // loose sand
+  { col: 12, rows: 2 }, // the hill: tail, back, shoulder
+  { col: 13, rows: 3 },
+  { col: 16, rows: 4 },
+  { col: 20, rows: 5 },
+  { col: 31, rows: 4 },
+  { col: 34, rows: 3 },
+  { col: 38, rows: 1 }, // the head runs on from the shoulder over this sand (GIANT.head)
+  { col: 44, rows: 2 }, // fallen rock at the foot of the east cliff, and a ledge above it
+  { col: 45, rows: 6 },
+];
+/** Where the ground steps up or down, and over what width: steep on the cliffs, sloping on the hill. */
+export const BASIN_RISERS: readonly { x: number; w: number; to: number }[] = LEVELS.slice(1).map((l, i) => {
+  const w = l.col > 11 && l.col < 38 ? 92 : RISER;
+  return { x: l.rows > LEVELS[i].rows ? colX(l.col) : colX(l.col) - w, w, to: stepY(l.rows) };
+});
+export const BASIN_WEST = colX(10);
+/** The height of the loose sand round the hill. */
+export const BASIN_FLOOR = stepY(1);
+/** The sleeping hill: its back from tail to neck, and its head at the east foot. */
+export const GIANT = {
+  x0: colX(12),
+  x1: colX(37),
+  top: stepY(5),
+  head: { x0: colX(37), x1: colX(43) - 30, top: stepY(4) },
+} as const;
+/** A nook on a ledge of the west wall (an Echo whorl hides there). */
+export const WALL_NOOK = { x: colX(7) + 40, y: stepY(10) };
+
+/** The head's outline, 0 at the sand to 1 at its brow, along its length: up from the shoulder, then a long face to a blunt nose. */
+export function headRise(u: number): number {
+  if (u <= 0 || u >= 1) return 0;
+  return u < 0.36 ? 1 - 0.36 * ((0.36 - u) / 0.36) ** 2 : (1 - ((u - 0.36) / 0.64) ** 2.3) ** 0.62;
+}
 
 function basinGround(x: number): number {
-  // Gentle ripples on the floor, and a few low sand mounds.
-  let y = BASIN_FLOOR + 6 + Math.sin(x * 0.004) * 6 + Math.sin(x * 0.0113 + 2) * 4;
-  y -= bump(x, -1800, 260, 10) + bump(x, -1250, 320, 12);
-  // Stepped terraces down from the shelf, and the western slope up to the wall.
-  for (const t of EAST_STEPS) y += (t.y - y) * smooth((x - t.x) / 46);
-  for (const t of WEST_STEPS) y += (t.y - y) * smooth((t.x - x) / 46);
-  // The cliff up to the shelf: steep, with a shoulder part-way up.
-  const up = smooth((x - (BASIN_EAST - 10)) / 85);
-  y += (430 - y) * up;
-  y += bump(x, BASIN_EAST + 10, 22, 90) * (1 - up);
+  let y = stepY(LEVELS[0].rows);
+  for (const r of BASIN_RISERS) y += (r.to - y) * smooth((x - r.x) / r.w);
+  // Gentle ripples, never enough to close the row above.
+  y += Math.sin(x * 0.004) * 5 + Math.sin(x * 0.0113 + 2) * 3;
+  const h = GIANT.head;
+  if (x > h.x0 && x < h.x1) y = Math.min(y, BASIN_FLOOR + (h.top - BASIN_FLOOR) * headRise((x - h.x0) / (h.x1 - h.x0)));
+  // The cliff up to the shelf, with a narrow ledge part-way.
+  y += (690 - y) * smooth((x - (BASIN_EAST - 26)) / 34);
+  y += (430 - y) * smooth((x - (BASIN_EAST + 26)) / 52);
   return y;
 }
 
@@ -1133,7 +1148,8 @@ export function bakeSkyVisibility(cell: number, blurPasses: number): HTMLCanvasE
       // Light enters a surface slightly, so the top of a rock is fully lit.
       vis[j * w + i] = Math.exp(-rock / 70);
       if (solid) occ[j * w + i] = 255;
-      if (solid) rock += cell;
+      // The hill is seen from the side, not cut through: daylight runs down its flank.
+      if (solid) rock += x > GIANT.x0 - 10 && x < GIANT.head.x1 && y < BASIN_FLOOR + 10 ? cell * 0.13 : cell;
       // Deep inside the cave nothing gets through.
       else if (x > CAVE.x0 && x < CAVE.x1 - 120 && y > caveTop(x) - 10 && y < caveBottom(x) + 10) rock += cell * 0.4;
       // Milestone 7: the kelp canopy shades the forest more the deeper you go.

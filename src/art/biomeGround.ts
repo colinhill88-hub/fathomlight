@@ -1,7 +1,7 @@
 import { Geometry, ImageSource, Mesh, Shader, Texture } from 'pixi.js';
 import { mobileProfile } from '../presets';
 import { mulberry32 } from '../rng';
-import { CAVE, caveSpan, FULMAR, groundY, LEDGE, smooth, TRENCH_Y, WORLD_H, WORLD_W, WORLD_X0 } from '../world/terrain';
+import { BASIN_RISERS, CAVE, caveSpan, FULMAR, groundY, LEDGE, smooth, TRENCH_Y, WORLD_H, WORLD_W, WORLD_X0 } from '../world/terrain';
 
 /**
  * Reusable per-biome painted ground system (P12h pilot: Reef Top).
@@ -99,18 +99,7 @@ export const BIOME_GROUNDS: readonly BiomeGroundSpec[] = [
     // and the three east terrace risers) so risers show unsheared layered shale fill.
     // Both west and east gaps are tightened to the steep mid-riser faces so adjacent tread strips
     // extend all the way to each rounded lip and inner corner with no bare slab notch.
-    stripGaps: [
-      { x0: -3130, x1: -3098, fade: 10 }, // west wall drop down to WALL_NOOK ledge
-      { x0: -2792, x1: -2764, fade: 10 }, // nook east riser (W1)
-      { x0: -2678, x1: -2654, fade: 10 }, // west step W2
-      { x0: -2566, x1: -2542, fade: 10 }, // west step W3
-      { x0: -2454, x1: -2430, fade: 10 }, // west step W4
-      { x0: -2342, x1: -2318, fade: 10 }, // west step W5
-      { x0: -2232, x1: -2204, fade: 10 }, // west step W6 down to main basin floor
-      { x0: -1066, x1: -1040, fade: 10 }, // east terrace riser E1
-      { x0: -618, x1: -592, fade: 10 },   // east terrace riser E2
-      { x0: -170, x1: -144, fade: 10 },   // east terrace riser E3
-    ],
+    stripGaps: BASIN_RISERS.map((r) => ({ x0: r.x + r.w * 0.2, x1: r.x + r.w * 0.8, fade: 10 })),
     stripAbove: 22,
     stripDepth: 108,
     stripTileWidth: 1024,
@@ -414,8 +403,8 @@ function gapMask(spec: BiomeGroundSpec, x: number): number {
   return mask;
 }
 
-/** Build a contour-following triangle-strip Mesh along groundY(x) (1 draw call). */
-export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture): Mesh<Geometry, Shader> {
+/** Build a contour-following triangle-strip Mesh along groundY(x), or along another `line` (1 draw call). */
+export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture, line: (x: number) => number = gy): Mesh<Geometry, Shader> {
   const step = spec.stripStep ?? 10;
   const spanW = spec.stripX1 - spec.stripX0;
   const spans = Math.ceil(spanW / step);
@@ -429,7 +418,7 @@ export function createBiomeGroundStrip(spec: BiomeGroundSpec, texture: Texture):
   const ds = spec.depthShade;
   for (let i = 0; i <= spans; i++) {
     const x = Math.min(spec.stripX1, spec.stripX0 + i * step);
-    const y = gy(x);
+    const y = line(x);
     const u = (x - spec.stripX0) / spec.stripTileWidth;
     const a = gapMask(spec, x);
     positions.set([x, y - spec.stripAbove, x, y + spec.stripDepth], i * 4);

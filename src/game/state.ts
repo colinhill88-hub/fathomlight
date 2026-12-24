@@ -2,6 +2,7 @@ import { cleanTraits, type Traits } from './traits';
 import { cleanHelpers, type Helper } from './helpers';
 import { cleanBottles, type BottleData } from './bottle';
 import { fitSea, type SeaData } from './sea';
+import { fitHill, type HillData } from './hill';
 /**
  * Everything about the player's progress that needs to survive closing the
  * app, plus automatic saving to the device (localStorage).
@@ -654,6 +655,8 @@ export interface SaveData {
   restocked?: Partial<Record<SpeciesId, Traits[]>>;
   /** P33: the sea recovering as raised creatures go home (rules in src/game/sea.ts). Missing: none have. */
   sea?: SeaData;
+  /** P33b: how much of the hill under the base has come loose (src/game/hill.ts). */
+  hill?: HillData;
   /**
    * Phase 22: the rare forms page of the book (tiny, giant, each shape, heirloom, Choir-touched),
    * keyed "species:form" (src/game/collection.ts). Optional; filled from the creatures kept.
@@ -700,7 +703,7 @@ const SITE_SHIFT = { gx: 47, gy: 11 };
 export function freshSave(spawnX: number, spawnY: number): SaveData {
   return {
     v: 1,
-    site: 2,
+    site: 3,
     x: spawnX,
     y: spawnY,
     oxygen: BASE_OXYGEN,
@@ -784,7 +787,17 @@ export function loadSave(spawnX: number, spawnY: number): { data: SaveData; load
   saveHeld = false;
   if (!raw) return { data: fresh, loaded: false };
   const data = readSave(raw, spawnX, spawnY);
-  if (data) return { data, loaded: true };
+  if (data) {
+    // P33b: the ground under the base is about to change. Keep this save exactly as it was, for good.
+    if (data.site < 3) {
+      try {
+        localStorage.setItem(GROUND_KEY, raw);
+      } catch {
+        /* no room for a copy: the base still moves whole */
+      }
+    }
+    return { data, loaded: true };
+  }
   saveHeld = true;
   return { data: fresh, loaded: false, unreadable: true };
 }
@@ -893,6 +906,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       requests: d.requests && Array.isArray(d.requests.active) ? { active: d.requests.active, done: Number(d.requests.done) || 0, nextId: Number(d.requests.nextId) || 1 } : undefined,
       restocked: d.restocked && typeof d.restocked === 'object' ? d.restocked : undefined,
       sea: fitSea(d.sea),
+      hill: fitHill(d.hill),
       bookForms: d.bookForms && typeof d.bookForms === 'object' ? d.bookForms : undefined,
       autoSettle: typeof d.autoSettle === 'boolean' ? d.autoSettle : undefined,
       tankKits: typeof d.tankKits === 'number' ? d.tankKits : undefined,
@@ -1029,6 +1043,8 @@ export function clearSave(): void {
 
 const AUTO_KEYS = { recent: 'fathomlight.save.recent', older: 'fathomlight.save.older' } as const;
 const UNREADABLE_KEY = 'fathomlight.save.unreadable';
+/** The save as it was before the basin's floor became a hill (P33b). */
+const GROUND_KEY = 'fathomlight.save.before-hill';
 export const RECENT_SECONDS = 600;
 export const OLDER_SECONDS = 3600;
 
@@ -1470,13 +1486,13 @@ export function saveLabel(d: { savedAt: number; playSeconds: number }): string {
   return `${d.savedAt ? new Date(d.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Earlier save'} · ${Math.floor(m / 60)}h\u00a0${m % 60}m\u00a0played`;
 }
 
-export type BackupSlot = 'backup' | 'recent' | 'older';
-const slotKey = (s: BackupSlot): string => (s === 'backup' ? BACKUP_KEY : AUTO_KEYS[s]);
+export type BackupSlot = 'backup' | 'recent' | 'older' | 'ground';
+const slotKey = (s: BackupSlot): string => (s === 'backup' ? BACKUP_KEY : s === 'ground' ? GROUND_KEY : AUTO_KEYS[s]);
 
 /** The earlier saves on this device that open, newest first. */
 export function listBackups(): { slot: BackupSlot; savedAt: number; playSeconds: number }[] {
   const out: { slot: BackupSlot; savedAt: number; playSeconds: number }[] = [];
-  for (const slot of ['backup', 'recent', 'older'] as const) {
+  for (const slot of ['backup', 'recent', 'older', 'ground'] as const) {
     try {
       const raw = localStorage.getItem(slotKey(slot));
       const d = raw ? readSave(raw, 0, 0) : null;

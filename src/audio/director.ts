@@ -1340,6 +1340,19 @@ export class SoundDirector {
     audio.bubbles({ n: 6, spread: 0.4, gain: 0.03 });
   }
 
+  /** P33b: sand sliding off the hill, with something low and slow under it. `wake`: the long note when its eye opens. */
+  hillStirs(wake = false): void {
+    if (!audio.running) return;
+    const t = audio.now;
+    audio.thump({ freq: 38, gain: wake ? 0.3 : 0.2, dur: 1.4, send: 0.5 });
+    this.gravel(t + 0.1, wake ? 14 : 22, 0.035, 2.6, 0);
+    audio.hiss({ dur: 3, attack: 0.4, gain: 0.05, freq: 420, q: 0.5, brown: true });
+    // Heard on a phone speaker too: the low note has an octave above it.
+    for (const [freq, at, gain] of wake ? [[62, 0.6, 0.09], [124, 0.7, 0.05], [93, 3.2, 0.09], [186, 3.3, 0.045]] : [[58, 0.8, 0.05], [116, 0.9, 0.022]])
+      audio.tone({ t: t + at, freq, dur: wake ? 3.4 : 2.4, attack: 0.9, gain, type: 'triangle', lp: 420, send: 0.6 });
+    if (wake) audio.duckForSting(5);
+  }
+
   /** Milestone 10: crush depth. A deep metal groan from the suit or hull, faster and louder the worse it gets. */
   creak(severity: number): void {
     if (!audio.running) return;

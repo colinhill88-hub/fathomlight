@@ -591,7 +591,8 @@ export class Hud {
 
   scanAnnounce(id: string): void {
     const e = entry(id);
-    if (e) this.toast(`Scanned: ${e.name}`, 'scan');
+    // A reading of a few words is said at once; longer ones are kept for the log.
+    if (e) this.toast(e.text.length < 48 ? `${e.name}: ${e.text}` : `Scanned: ${e.name}`, 'scan');
     if (!this.logPanel.hidden) this.renderLog();
   }
 

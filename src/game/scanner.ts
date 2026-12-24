@@ -105,7 +105,25 @@ export const SCAN_ENTRIES: ScanEntry[] = [
     id: 'basin',
     name: 'Kestrel basin',
     category: 'Place',
-    text: 'A wide hollow west of the buoy, about 22 m deep, floored with fine silt and sheltered from the swell. Room for a whole station: Outpost Kestrel can grow down here, far bigger than the shelf.',
+    text: 'A wide sandy hollow west of the buoy, sheltered from the swell, with a long low hill in the middle. The hill rises in flat steps, as if made for building on. Room for a whole station: Outpost Kestrel can grow down here, far bigger than the shelf.',
+  },
+  {
+    id: 'warmrock',
+    name: 'Cracked boulder',
+    category: 'Place',
+    text: 'Rock. Warmer than the water around it.',
+  },
+  {
+    id: 'notrock',
+    name: 'Cracked boulder, second reading',
+    category: 'Place',
+    text: 'Not rock.',
+  },
+  {
+    id: 'sleeper',
+    name: 'The sleeper',
+    category: 'Creature',
+    text: 'Forty-five metres from nose to tail, and older than the reef that grew on it. Part turtle, part whale, not quite either. It breathes about four times an hour. It has carried Outpost Kestrel since the first dome went down, and does not seem to mind.',
   },
   {
     id: 'whorl',
@@ -438,6 +456,8 @@ export const SCAN_ENTRIES: ScanEntry[] = [
 const automatic = new Set(SCAN_ENTRIES
   .filter(e => e.category === 'Plant' || e.category === 'Place')
   .map(e => e.id));
+// The boulder by the hill is worth a proper look.
+for (const id of ['warmrock', 'notrock']) automatic.delete(id);
 for (const id of ['silverbar', 'anemone', 'buoy', 'anchor', 'sled', 'drone', 'beacon']) automatic.add(id);
 
 export function logsInPassing(id: string): boolean {

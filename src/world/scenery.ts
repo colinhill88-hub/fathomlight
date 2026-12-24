@@ -1355,7 +1355,7 @@ export class Scenery {
     // Boulders on the basin floor, mostly near the walls (the middle is for building).
     basinFallbacks.push(
       rock(-2700, 300, (g) => {
-        for (const x of [-2420, -1150, -260, 130, 200]) {
+        for (const x of [-3560, -1150, 60, 110, 215]) {
           const y = gy(x);
           const r = R(18, 46);
           const pts: [number, number][] = [];
@@ -1371,7 +1371,7 @@ export class Scenery {
     decorLayer.addChild(decorBasin);
     this.slices.push({ obj: decorBasin, x0: WORLD_X0 - 100, x1: 600 });
     // Coral and fans on the nook ledge and along the foot of the walls.
-    for (const x of [WALL_NOOK.x - 60, WALL_NOOK.x - 20, WALL_NOOK.x + 30, 160, 240, -1800]) {
+    for (const x of [WALL_NOOK.x - 60, WALL_NOOK.x - 20, WALL_NOOK.x + 30, 110, 225, -1800]) {
       const y = gy(x) + 4;
       if (rand() < 0.6) {
         drawCoral(decorBasin, x, y, corals[Math.floor(rand() * corals.length)], R(0.6, 1.0));
