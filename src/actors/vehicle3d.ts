@@ -89,6 +89,8 @@ interface DrawPrim {
   hasC: boolean;
   /** Optional `Mod_*` upgrade prefix (null = core hull, always shown). */
   modTag: string | null;
+  /** Which part of KS-1 this belongs to (`KS1_Hull`, `KS1_Tower`…), for showing her half built. */
+  part: string;
   /** Rivets and lettering: too small for an ink line. */
   fine: boolean;
   /** Turns about its own origin: the propeller, the drill bit, or Kestrel's head. */
@@ -109,6 +111,8 @@ export interface Vehicle3DPose {
   /** How far the propeller and the drill have turned (radians). */
   prop?: number;
   drill?: number;
+  /** KS-1 on the stocks: how much of her is welded on, 0..1. Left out once she is whole. */
+  build?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -306,6 +310,27 @@ function turnOf(name?: string): DrawPrim['turn'] {
 
 /** KS-1 is held by her hull's own axis, 100 px to the unit at KS1_SIZE, so no part of her ever shifts the rest. */
 const KS1_HOLD = { center: [0, 0, 0] as [number, number, number], scale: 0.68 };
+/**
+ * KS-1 on the stocks (player K, Dec 25, 2026: a picture cut off dead straight, even with the hull done). Her keel and
+ * brass ribs stand first; four sections of plating rise inside them to a whole hull with her tower on; then the
+ * portholes, the big round window, and last the propeller and lamp that let her sail.
+ */
+const BUILD_STEPS = 7;
+const HULL_STEPS = 4;
+const RIBS = new Set(['KS1_Bands', 'KS1_Skids', 'KS1_Rim']);
+const FROM: Record<string, number> = { KS1_Tower: 4, KS1_Ports: 5, KS1_PortGlass: 5, KS1_Glass: 6, KS1_CabinLamp: 6, KS1_Prop: 7, KS1_Tail: 7, KS1_Lamp: 7, KS1_LampLens: 7 };
+const KEEL_Y = -0.5, HULL_TOP = 0.54;
+/** The model height the plating has reached, or null once the hull is whole. */
+export function platedTo(build: number): number | null {
+  const n = build * BUILD_STEPS + 1e-6;
+  return n >= HULL_STEPS ? null : KEEL_Y + (HULL_TOP - KEEL_Y) * (n / HULL_STEPS);
+}
+/** Where the drone's torch is working, as a point on the model. */
+export function weldAt(build: number): [number, number] {
+  const n = build * BUILD_STEPS + 1e-6;
+  return n < HULL_STEPS ? [0, platedTo(build)!] : n < 5 ? [0.05, 0.05] : n < 6 ? [0.72, 0.1] : [-1.0, 0];
+}
+
 /** The size to draw KS-1 at in the world, and how far her middle sits above the sub's own (px). */
 export const KS1_SIZE = 370;
 export const KS1_LIFT = 8;
@@ -478,6 +503,7 @@ class VehicleRig {
               hasN,
               hasC,
               modTag,
+              part: (n.name ?? '').split('_').slice(0, 2).join('_'),
               fine: mname.includes('fine'),
               turn: turnOf(n.name),
             });
@@ -607,11 +633,22 @@ export class Vehicle3D {
     gl.uniformMatrix4fv(L.uProj, false, proj);
     gl.uniform1f(L.uPx, 2 / this.canvasSize);
 
-    const visible = m.prims.filter((p) => !p.modTag || (pose.mods?.has(p.modTag) ?? false));
+    const step = pose.build === undefined ? Infinity : pose.build * BUILD_STEPS + 1e-6;
+    const visible = m.prims.filter((p) => (p.modTag ? pose.mods?.has(p.modTag) ?? false : step >= (FROM[p.part] ?? 0)));
+    // Plating still rising is cut at its top edge, inside ribs that already stand whole.
+    const plated = pose.build === undefined ? null : platedTo(pose.build);
+    const cut = plated === null ? 0 : Math.max(0, Math.round(size / 2 + plated * (size / 2.52) * s));
     // Kestrel looks round to whichever side the camera is on, and straight at it as she turns through.
     const turns = { prop: rotX(pose.prop ?? 0), drill: rotX(pose.drill ?? 0), head: rotY(-0.87 * Math.cos(this.smoothYaw)) };
     const drawList = (list: DrawPrim[]) => {
       for (const p of list) {
+        if (plated !== null) {
+          if (RIBS.has(p.part)) gl.disable(gl.SCISSOR_TEST);
+          else {
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(0, 0, size, cut);
+          }
+        }
         gl.uniformMatrix4fv(L.uWorld, false, p.turn ? mul(p.world, turns[p.turn]) : p.world);
         gl.uniform4fv(L.uBase, p.baseColor);
         gl.uniform3fv(L.uEmit, p.emissive);
@@ -623,6 +660,7 @@ export class Vehicle3D {
         if (p.indexed) gl.drawElements(gl.TRIANGLES, p.count, p.indexType, 0);
         else gl.drawArrays(gl.TRIANGLES, 0, p.count);
       }
+      gl.disable(gl.SCISSOR_TEST);
     };
 
     // Pass 1: subtle dark-ink outline

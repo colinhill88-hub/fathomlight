@@ -6,7 +6,7 @@ import type { CreatureData, SubModule } from '../game/state';
 import { SHRIMP_LIGHT } from '../game/riders';
 import { RiderView } from './riders';
 import { getPropArt } from '../art/propArt';
-import { KS1_LIFT, KS1_SIZE, Vehicle3D } from './vehicle3d';
+import { KS1_LIFT, KS1_SIZE, Vehicle3D, weldAt } from './vehicle3d';
 
 /**
  * The submersible KS-1 (milestone 6), drawn with code and driven like a
@@ -262,8 +262,6 @@ export class Sub {
   private floodLens = new Graphics();
   private floodHalo = new Graphics();
   private frameMask = new Graphics();
-  /** The same reveal for the 3D hull, which hides the drawn body and any mask inside it. */
-  private modelMask = new Graphics();
   private scaffold = new Graphics();
   private seam = new Graphics();
   private seamGlow = new Graphics();
@@ -416,7 +414,7 @@ export class Sub {
     this.body.addChild(this.frameMask);
     this.view.addChild(this.scaffold);
     this.model3d = Vehicle3D.forKS1();
-    if (this.model3d) this.view.addChild(this.model3d.sprite, this.modelMask);
+    if (this.model3d) this.view.addChild(this.model3d.sprite);
     this.view.addChild(this.riderView.view);
     this.eBody.addChild(this.navLens, this.tailLamp, this.screen, this.portLit, this.lightsE, this.seam, this.nozzle, this.sideLine, this.finEdge, this.exhaust);
     this.gBody.addChild(this.navHalo, this.tailHalo, this.screenGlow, this.lightsGlow, this.seamGlow, this.sideGlow, this.finGlow, this.exhaustGlow);
@@ -1222,17 +1220,14 @@ export class Sub {
     this.emissive.position.set(this.x, this.y);
     this.glow.position.set(this.x, this.y);
 
-    // A frame: the hull shows from the bottom up as the drone welds it, inside a scaffold.
+    // A frame: she goes together inside a scaffold as the drone welds her (vehicle3d.ts BUILD_STEPS). The drawn hull
+    // shows from the bottom up.
     const frame = o.frame;
     if (frame !== null) {
       this.wasFrame = true;
       this.body.mask = this.frameMask;
       const top = HY1 + 14 - (HY1 + 14 - (DOME.y - DOME.r - 30)) * frame;
       this.frameMask.clear().rect(-160, top, 320, 200).fill({ color: 0xffffff });
-      if (this.model3d) {
-        this.modelMask.clear().rect(-160, top, 320, 200).fill({ color: 0xffffff });
-        this.model3d.sprite.mask = this.modelMask;
-      }
       this.scaffold.clear();
       for (const sx of [-120, -60, 0, 60, 120]) this.scaffold.rect(sx - 1.5, -70, 3, 120).fill({ color: 0x9aa3a5, alpha: 0.8 });
       for (const sy of [-70, -20, 48]) this.scaffold.rect(-122, sy - 1.5, 244, 3).fill({ color: 0x9aa3a5, alpha: 0.8 });
@@ -1241,15 +1236,21 @@ export class Sub {
       this.seamGlow.clear();
       if (o.welding && frame > 0.003) {
         const flick = 0.7 + 0.3 * Math.sin(this.time * 37);
-        this.seam.rect(-112, top - 1, 224, 2).fill({ color: 0xffd090, alpha: 0.9 * flick });
-        this.seamGlow.rect(-120, top - 4, 240, 8).fill({ color: 0xffb060, alpha: 0.5 * flick });
+        if (this.model3d?.ready) {
+          // One bright point, where the torch is.
+          const [mx, my] = weldAt(frame);
+          const at = this.model3d.at(mx, my, 0, KS1_SIZE);
+          this.seam.circle(at.x, at.y - KS1_LIFT, 2.4).fill({ color: 0xfff0d0, alpha: 0.95 * flick });
+          this.seamGlow.circle(at.x, at.y - KS1_LIFT, 20 + 8 * flick).fill({ color: 0xffb060, alpha: 0.35 * flick });
+        } else {
+          this.seam.rect(-112, top - 1, 224, 2).fill({ color: 0xffd090, alpha: 0.9 * flick });
+          this.seamGlow.rect(-120, top - 4, 240, 8).fill({ color: 0xffb060, alpha: 0.5 * flick });
+        }
       }
     } else if (this.wasFrame) {
       this.wasFrame = false;
       this.body.mask = null;
       this.frameMask.clear();
-      if (this.model3d) this.model3d.sprite.mask = null;
-      this.modelMask.clear();
       this.scaffold.clear();
       this.seam.clear();
       this.seamGlow.clear();
@@ -1495,6 +1496,7 @@ export class Sub {
         mods: this.activeMods,
         prop: this.propAngle * 0.5,
         drill: this.drillAngle,
+        ...(frame !== null && { build: frame }),
       });
     } else if (this.model3d) {
       this.model3d.sprite.visible = false;

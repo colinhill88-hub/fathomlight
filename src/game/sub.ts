@@ -1,4 +1,4 @@
-import { BaseLayout, berthOf, isDone, Placed } from './base';
+import { BaseLayout, berthOf, isDone, pieceCost, Placed } from './base';
 import { BlueprintId, MATERIAL_ORDER, MaterialId, MATERIALS, SaveData, SubData, SubModule } from './state';
 import { handOver, lacking, spendStock, type Recipe } from './stock';
 
@@ -235,6 +235,17 @@ export function shellKnown(save: SaveData): boolean {
 
 export type Ks1State = 'done' | 'locked' | 'away' | 'wait' | 'short' | 'weld';
 /** What the build is doing, and what it lacks. */
+/**
+ * What the dock may use. The Signal array comes first in the story and wants plating too, so until it stands its parts
+ * stay in storage (player K, Dec 25, 2026: the dock kept eating them). What Kestrel hands over himself is always taken.
+ */
+export function ks1Stock(save: SaveData): SaveData {
+  if (!save.blueprints.includes('signal') || save.pieces.some((p) => p.kind === 'signal')) return save;
+  const stored = { ...save.stored };
+  for (const [k, n] of Object.entries(pieceCost('signal', save).cost) as [MaterialId, number][]) stored[k] = Math.max(0, stored[k] - n);
+  return { ...save, stored };
+}
+
 export function ks1Status(save: SaveData, powered = true): { state: Ks1State; stage: Ks1Stage | null; lack: [MaterialId, number][]; why: string } {
   const stage = ks1Stage(save);
   const s = save.sub;
@@ -244,8 +255,9 @@ export function ks1Status(save: SaveData, powered = true): { state: Ks1State; st
   if (!powered) return say('away', 'The dock needs power: join it to a current turbine.');
   if (!s.docked) return say('away', 'Berth KS-1 in her dock to go on.');
   if (s.works?.paid) return say('weld', `KD-1 is welding her ${stage.part}.`);
-  const lack = lacking(save, s.works?.tray, stage.recipe);
+  const lack = lacking(ks1Stock(save), s.works?.tray, stage.recipe);
   if (s.works?.wait) return say('wait', 'The dock is leaving storage alone, as you asked.', lack);
+  if (lack.length && !lacking(save, s.works?.tray, stage.recipe).length) return say('short', `Needs ${lackText(lack)}. What is in storage is kept for the Signal array.`, lack);
   if (lack.length) return say('short', `Needs ${lackText(lack)}. ${stage.how}`, lack);
   return say('weld', `The next of the ${stage.part} is ready to weld.`);
 }
@@ -272,7 +284,8 @@ export function supplyKs1(save: SaveData): number {
   const s = save.sub;
   const st = ks1Status(save);
   if (!s || !st.stage || st.state !== 'short') return 0;
-  return handOver(save, (ks1Works(s, save).tray ??= {}), st.stage.recipe);
+  // The bag and the tray are the save's own: only what counts as stored differs.
+  return handOver(ks1Stock(save), (ks1Works(s, save).tray ??= {}), st.stage.recipe);
 }
 export function setKs1Wait(save: SaveData, wait: boolean): void {
   const s = save.sub;

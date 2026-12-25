@@ -432,7 +432,36 @@ export async function runUnlockChecks(server) {
     s.signals = { ...s.signals, found: ['sig1', 'sig2'], decoded: ['sig1'] };
     assert.match(goalFor(s, 'sanctum-array').near, /needs 4 different glow patterns/);
     s.signals.decoded = ['sig1', 'sig2'];
+    // With the array at work, what is missing is out there: the goal says how many and points at the next one.
+    assert.match(goalFor(s, 'sanctum-array').title, /two more/);
     assert.match(goalFor(s, 'sanctum-array').near, /Fulmar/);
+    s.signals.found = ['sig3', 'sig4'];
+    s.signals.decoded = ['sig3', 'sig4'];
+    const buoy = goalFor(s, 'sanctum-array');
+    assert.ok(buoy.x > 27000 && buoy.x < 27200 && /buoy/.test(buoy.place), 'at the relay buoy, not at home');
+    s.signals.found = s.signals.decoded = ['sig3', 'sig4', 'sig1'];
+    assert.match(goalFor(s, 'sanctum-array').title, /last/);
+    // What KD-1 is carrying is on its way, not lost.
+    {
+      const w = structuredClone(s);
+      w.pieces = w.pieces.filter((p) => p.kind !== 'signal');
+      w.blueprints = [...new Set([...w.blueprints, 'signal'])];
+      w.stored.plate = w.stored.ore = w.bag.plate = w.bag.ore = 0;
+      assert.match(goalFor(w, 'sanctum-array').near, /still needs/);
+      w.droneCargo = { ...base.pieceCost('signal', w).cost };
+      assert.match(goalFor(w, 'sanctum-array').near, /KD-1 is bringing/);
+    }
+    // A full store with KD-1 still loaded stops every job that needs materials, and only those.
+    {
+      const hint = linneaPlan(s).hint;
+      const w = structuredClone(s);
+      w.droneCargo = { ore: 2 };
+      const goal = goalFor(w, hint);
+      const packed = storyCue(w, { x: 0, inside: false, baseX: 0, petrelX: 0, full: true, packed: true });
+      if (goal.x === undefined || goal.haul) assert.match(packed.text, /still holds 2\. In Build, add a storage pod/);
+      else assert.doesNotMatch(packed.text, /storage pod/);
+    }
+    s.signals = { ...s.signals, found: ['sig1', 'sig2'], decoded: ['sig1', 'sig2'] };
     // The whole ship sends the Choir home; after that no goal is set. A save that had been to Europa is no different.
     s.sanctum.contact = true;
     s.petrel = { done: 5, parts: 0, progress: 0 };

@@ -6,7 +6,7 @@ import {
   haveFor,
   holdCount,
   ks1Done,
-  ks1Status,
+  ks1Status, ks1Stock,
   KS1_STAGES,
   missingText,
   moduleList,
@@ -253,7 +253,7 @@ export class DockMode {
       const frac = (parts + (s.works?.paid ? (s.progress ?? 0) : 0)) / g.parts;
       const chips = (Object.entries(g.recipe) as [MaterialId, number][])
         .map(([k, n]) => {
-          const have = Math.min(n, stockValue(save, s.works?.tray, k));
+          const have = Math.min(n, stockValue(ks1Stock(save), s.works?.tray, k));
           return `<span class="cost ${have >= n ? '' : 'short'}">${MATERIAL_ICONS[k]}${have}/${n}</span>`;
         })
         .join('');

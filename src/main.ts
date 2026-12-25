@@ -3932,7 +3932,7 @@ async function boot(): Promise<void> {
       drone.cheer();
       const n = FRAGMENTS.findIndex((f) => f.id === ev.id) + 1;
       const learned = SONGS.find((sg) => sg.fragment === ev.id);
-      grant(major('fragment', 'Signal decoded', `Fragment ${n} of ${FRAGMENTS.length}`, learned ? `Learned ${learned.name} for the Alien resonator.` : 'The Choir’s song comes a little clearer.', 'choir'));
+      grant(major('fragment', 'Signal decoded', `${save.signals.decoded.length} of ${FRAGMENTS.length} read`, learned ? `Learned ${learned.name} for the Alien resonator.` : 'The Choir’s song comes a little clearer.', 'choir'));
       hud.note(
         learned
           ? `The Signal array decoded fragment ${n} — and revealed the ${learned.name} for the Alien resonator!`
@@ -4400,7 +4400,7 @@ async function boot(): Promise<void> {
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
       const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
       const story = () => {
-        const at = { x: save.sub?.aboard ? sub.x : diver.x, inside: interior.active, baseX: baseOutside().x, petrelX: PETREL_X, sanctum: !interior.active && inSanctum(diver.x, diver.y), slow: layout.nets.some((n) => n.draw > 0 && n.rate < 0.75) };
+        const at = { x: save.sub?.aboard ? sub.x : diver.x, inside: interior.active, baseX: baseOutside().x, petrelX: PETREL_X, sanctum: !interior.active && inSanctum(diver.x, diver.y), slow: layout.nets.some((n) => n.draw > 0 && n.rate < 0.75), packed: storageRoom() <= 0 };
         const whole = storyCue(save, { ...at, full: true });
         if ((whole?.title ?? '') !== storyTitle) {
           storyTitle = whole?.title ?? '';

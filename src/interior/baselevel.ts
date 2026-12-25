@@ -13,6 +13,7 @@ import type { CreatureData, MaterialId, PlantId, SaveData, SavedLine, SubModule 
 import { KS1_LIFT, KS1_SIZE, Vehicle3D } from '../actors/vehicle3d';
 import { RiderView } from '../actors/riders';
 import { riders } from '../game/riders';
+import { ks1Frame } from '../game/sub';
 import { Critter } from '../actors/critters';
 import { traitsOf } from '../game/traits';
 import { MATERIALS } from '../game/state';
@@ -3070,7 +3071,9 @@ export class BaseHooks implements InteriorHooks {
           for (const side of [-1, 1]) drawDockClamp(d, sx, mountY, side, 1.65, docked, de);
         }
       }
-      if (r.kind === 'dock' && c.subDocked(id)) {
+      // On the stocks she stands here too, as far as she is built.
+      const onStocks = c.save.sub?.stage === 'frame' && c.save.sub.dock === id;
+      if (r.kind === 'dock' && (onStocks || c.subDocked(id))) {
         // KS-1 berthed in the left Sub Berth bay of the 4-wide Moon Pool.
         const sy = bot - 30;
         const sx = b.ox + b.ow * 0.36;
@@ -3089,13 +3092,14 @@ export class BaseHooks implements InteriorHooks {
             this.habitatForeground.addChild(dockedSub3dCache.sprite);
           }
           dockedSub3dCache.sprite.visible = true;
-          dockedSub3dCache.sprite.position.set(sx, sy - 26 + Math.sin(time * 1.4) * 2.2);
+          dockedSub3dCache.sprite.position.set(sx, sy - 26 + (onStocks ? 0 : Math.sin(time * 1.4) * 2.2));
           dockedSub3dCache.render(dt, {
             face: 1,
-            pitch: Math.sin(time * 0.9) * 0.015,
+            pitch: onStocks ? 0 : Math.sin(time * 0.9) * 0.015,
             size: KS1_SIZE * 0.92,
             time,
             mods: this.dockedSubMods,
+            ...(onStocks && { build: ks1Frame(c.save) }),
           });
           // Creatures riding in her stay at the portholes while she is berthed.
           dockedRiders ??= new RiderView();
@@ -3109,7 +3113,7 @@ export class BaseHooks implements InteriorHooks {
           dockedRiders.emissive.scale.copyFrom(dockedRiders.view.scale);
           dockedRiders.update(dt, time, riders(c.save), 1, 0);
           sub3dShown = true;
-        } else {
+        } else if (!onStocks) {
           const subTex = getPropArt().vehicles.sub;
           if (subTex) {
             let subSpr = this.habitatForeground.children.find((ch): ch is Sprite => ch instanceof Sprite && ch.label === `docked-sub-${id}`);

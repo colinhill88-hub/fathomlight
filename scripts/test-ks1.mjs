@@ -50,6 +50,27 @@ try {
     const back = sub.ks1Spent(s);
     assert.deepEqual(back, { plate: 4 }, 'What went in can be given back');
   }
+  // The Signal array wants plating as well, and comes first: its parts are left until it stands.
+  {
+    const w = keel();
+    w.blueprints = [...new Set([...w.blueprints, 'signal'])];
+    w.pieces = w.pieces.filter((p) => p.kind !== 'signal');
+    const keep = base.pieceCost('signal', w).cost.plate;
+    const recipe = sub.ks1Stage(w).recipe.plate;
+    w.stored.plate = recipe;
+    const st = sub.ks1Status(w);
+    assert.equal(st.state, 'short');
+    assert.match(st.why, /kept for the Signal array/);
+    w.bag.plate = recipe;
+    assert.ok(sub.supplyKs1(w) > 0, 'What he hands over himself is taken');
+    const v = structuredClone(w);
+    if (v.sub.works) delete v.sub.works.tray;
+    v.stored.plate = recipe + keep;
+    assert.equal(sub.ks1Status(v).state, 'weld', 'With enough for both, she goes on');
+    v.stored.plate = recipe;
+    v.pieces.push({ id: 990, kind: 'signal', gx: 0, gy: 0, rot: 0, progress: 1 });
+    assert.equal(sub.ks1Status(v).state, 'weld', 'and so she does once the array stands');
+  }
   // Told to leave storage alone, it does, and it needs power and her berth.
   {
     const s = keel();

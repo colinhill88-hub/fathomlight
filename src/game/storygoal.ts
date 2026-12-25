@@ -4,7 +4,7 @@
  * disagree: this line says where to go, and she keeps the hints about how.
  * Judged from the save alone, with no drawing and no saved state of its own.
  */
-import { BOOT_LOCKER_X, BRACKETS, CLEFT, CV_HATCH, EYE, FULMAR, ICE, KC, PASSAGE, SANCTUM, SITE_MOUTH, WINCH_X, WRECKS } from '../world/terrain';
+import { BOOT_LOCKER_X, BRACKETS, CLEFT, CV_HATCH, EYE, FULMAR, ICE, KC, PASSAGE, SANCTUM, SITE_MOUTH, TR_BUOY, WINCH_X, WRECKS } from '../world/terrain';
 import { toward, type FirstDiveCue } from './firstdive';
 import { GEAR, hasGear, jobRunning, signalArrayNote } from './gear';
 import { LINNEA_SPOTS, linneaPlan } from './linnea';
@@ -34,6 +34,8 @@ export interface StoryView {
   sanctum?: boolean;
   /** Some of the base's machines are running slow for want of power. */
   slow?: boolean;
+  /** Not one more piece fits in storage. */
+  packed?: boolean;
   /** A notice is telling its story: the goal keeps to one short line. */
   speaking?: boolean;
   /** The goal is new, or there is time to read: show its line as well as its name. */
@@ -51,6 +53,8 @@ interface Goal {
   errand?: true;
   /** The room at home where this is done. */
   room?: PieceKind;
+  /** It is out there for materials, which need somewhere to go. */
+  haul?: true;
 }
 
 /** Friends still wanted where the giant has swum to. */
@@ -75,19 +79,37 @@ const FAR: Partial<Record<MaterialId, { x: number; place: string }>> = {
   bloom: { x: CLEFT.x, place: 'Glowing blooms, in the cleft by the vents' },
   brass: { x: TRAWLER, place: 'Brass, in and around the wrecks' },
 };
+/** Where each pattern spool waits (signals.ts FRAGMENTS). */
+const SPOOLS: Record<string, { x: number; place: string; near: string }> = {
+  sig1: { x: TR_BUOY.x, place: 'The relay buoy on the trench rim', near: 'It is in the relay buoy.' },
+  sig2: { x: CLEFT.x, place: 'The cargo pod in the cleft', near: 'It is in the cargo pod, inside the cleft.' },
+  sig3: { x: FULMAR.hatchX, place: 'The Fulmar', near: 'It is hidden inside the Fulmar.' },
+  sig4: { x: FULMAR.hatchX, place: 'The Fulmar', near: 'It is hidden inside the Fulmar.' },
+};
+const cargoOf = (save: SaveData): number => MATERIAL_ORDER.reduce((n, k) => n + (save.droneCargo?.[k] ?? 0), 0);
+/** The same save, counting what KD-1 has in its cradle: it is on its way, not lost. */
+function withCargo(save: SaveData): SaveData {
+  if (!cargoOf(save)) return save;
+  const bag = { ...save.bag };
+  for (const k of MATERIAL_ORDER) bag[k] += save.droneCargo?.[k] ?? 0;
+  return { ...save, bag };
+}
+const COMING = 'KD-1 is bringing the last of what it needs.';
+
 /** A Workshop job: what it is still short of, or that it can be built now. */
-function shop(save: SaveData, id: GearId, title: string, ready: string): Goal {
+function shop(own: SaveData, id: GearId, title: string, ready: string): Goal {
   // Paid for and on the bench: what it cost is no longer wanted.
-  if (jobRunning(save, `build:${id}`)) return { title, near: 'The Workshop is making it.' };
+  if (jobRunning(own, `build:${id}`)) return { title, near: 'The Workshop is making it.' };
   const cost = GEAR[id].cost;
+  const save = withCargo(own);
   const short = MATERIAL_ORDER.filter((k) => save.bag[k] + save.stored[k] < (cost[k] ?? 0));
-  if (!short.length) return { title, near: ready, room: 'workshop' };
+  if (!short.length) return missingText(own, cost) ? { title, near: COMING } : { title, near: ready, room: 'workshop' };
   // The longest errand is the one worth a direction.
   const lack = (k: MaterialId) => (cost[k] ?? 0) - save.bag[k] - save.stored[k];
   const need = `Still needs ${missingText(save, cost)}.`;
   // What only lies in the trench is worth pointing at from anywhere.
   const far = short.find((k) => k === 'ore' || k === 'bloom');
-  if (far) return { title, x: CLEFT.x, place: FAR[far]!.place, near: `${need} ${SOURCE[far]}`, errand: true };
+  if (far) return { title, x: CLEFT.x, place: FAR[far]!.place, near: `${need} ${SOURCE[far]}`, errand: true, haul: true };
   const from = [...short].sort((p, q) => lack(q) - lack(p)).map((k) => SOURCE[k]).find(Boolean);
   return { title, near: `${need}${from ? ` ${from}` : ''}` };
 }
@@ -219,19 +241,26 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Find the Choir’s patterns', x: FULMAR.hatchX, place: 'The Fulmar', near: 'Pattern spools are hidden inside.' };
     case 'sanctum-array': {
       const next = nextFragment(save);
-      const lost = FRAGMENTS.find((f) => !save.signals.found.includes(f.id));
+      const lost = FRAGMENTS.filter((f) => !save.signals.found.includes(f.id));
       if (save.blueprints.includes('signal') && !save.pieces.some((p) => p.kind === 'signal')) {
         // What it still takes, and the way to whatever only lies far off.
         const cost = pieceCost('signal', save).cost;
-        const short = MATERIAL_ORDER.filter((k) => save.bag[k] + save.stored[k] < (cost[k] ?? 0));
+        const all = withCargo(save);
+        const short = MATERIAL_ORDER.filter((k) => all.bag[k] + all.stored[k] < (cost[k] ?? 0));
         const far = short.map((k) => FAR[k]).find(Boolean);
-        const near = `A Signal array can read them: ${short.length ? `it still needs ${missingText(save, cost)}.` : 'in Build, join one to the base.'}`;
-        return { title: 'Read the Choir’s patterns', near, ...(far && { ...far, errand: true as const }) };
+        const near = short.length ? `A Signal array can read them: it still needs ${missingText(all, cost)}.`
+          : missingText(save, cost) ? COMING : 'A Signal array can read them: in Build, join one to the base.';
+        return { title: 'Read the Choir’s patterns', near, ...(far && { ...far, errand: true as const, haul: true as const }) };
       }
-      const near = !save.pieces.some((p) => p.kind === 'signal') ? signalArrayNote(save)
-        : next && vocabulary(save) < next.need ? `The next spool needs ${fragmentNeed(next)} among grown creatures. You have ${vocabulary(save)}: raise another kind.`
-        : next ? 'The Signal array is reading the spools.'
-        : lost ? `One more spool is out there: ${lost.where}.`
+      const built = save.pieces.some((p) => p.kind === 'signal');
+      const few = built && next && vocabulary(save) < next.need;
+      // The array reads on by itself: what is left to do is fetch the rest.
+      if (built && !few && lost.length) {
+        const n = lost.length;
+        return { title: n > 1 ? `Find ${['two', 'three', 'four'][n - 2]} more pattern spools` : 'Find the last pattern spool', ...SPOOLS[lost[0].id], errand: true };
+      }
+      const near = !built ? signalArrayNote(save)
+        : few ? `The next spool needs ${fragmentNeed(next)} among grown creatures. You have ${vocabulary(save)}: raise another kind.`
         : 'The Signal array is reading the spools.';
       return { title: 'Read the Choir’s patterns', near };
     }
@@ -240,7 +269,10 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'sanctum-ks1': {
       const stage = ks1Stage(save);
       if (!stage) return { title: 'Start building KS-1', near: save.pieces.some((p) => p.kind === 'dock') ? 'Only a hull can open the stone door. Open the Moon pool dock and lay her keel.' : 'Only a hull can open the stone door. In Build, join a Moon pool dock to the base.', room: 'dock' };
-      return { title: `KS-1: ${stage.name.toLowerCase()}`, near: ks1Status(save).why };
+      const st = ks1Status(save);
+      // He told it to wait, so say how to undo that, not only that he did.
+      if (st.state === 'wait') return { title: `KS-1: ${stage.name.toLowerCase()}`, near: `You asked the dock to leave storage alone. Let it go on, at its controls.`, room: 'dock' };
+      return { title: `KS-1: ${stage.name.toLowerCase()}`, near: st.why };
     }
     case 'sanctum-boom':
       return { title: 'Open the way for KS-1', x: WINCH_X, place: 'The old boom on the east clifftop', near: 'Wind its winch, on the kelp side.' };
@@ -278,7 +310,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     // Something from far away: point at it, not at home, until it is in the bag.
     const short = shortOf(save, delivery);
     const at = short && !save.bag[short] && !needsCulture(save, delivery) && !goal.near.includes('at home') ? FAR[short] : undefined;
-    return at ? { ...goal, ...at, errand: true } : goal;
+    return at ? { ...goal, ...at, errand: true, haul: true } : goal;
   }
   return null;
 }
@@ -344,6 +376,13 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
       goal.near = past ? (goal.x === undefined ? `${goal.near} The base is back through the passage.` : 'Go back through the passage.') : 'Go through the passage. It is on the seabed, by its tail.';
       goal.x = PASSAGE[past ? at : 'home'].x;
     }
+  }
+  // Everything stands still until there is room again, and nothing else says so.
+  if (view.packed && !at && cargoOf(save) && (goal.x === undefined || goal.haul)) {
+    goal.near = `Storage is full, and KD-1 still holds ${cargoOf(save)}. In Build, add a storage pod.`;
+    delete goal.x;
+    delete goal.place;
+    delete goal.room;
   }
   if (view.slow && goal.x === undefined && hint.startsWith('home-petrel-')) goal.near = `${goal.near} The base is short of power, so it goes slowly.`;
   const away = goal.x !== undefined;
