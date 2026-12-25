@@ -307,7 +307,8 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     kind: 'workshop',
     name: 'Workshop',
     job: 'Builds gear from what your creatures teach and the drawings you find. Tap Workshop beside it.',
-    cost: { plate: 2, scrap: 3, copper: 2 },
+    // No plating since the playthrough of Dec 24, 2026: pressing two for this and then two for the light was the same wait twice.
+    cost: { scrap: 3, copper: 2 },
     buildTime: 36,
     shapes: [{ w: 2, h: 1, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 1, cy: 0, dir: 'R' }] }],
   },

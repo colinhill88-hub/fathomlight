@@ -30,39 +30,36 @@ export interface NextStepView {
 
 type Cost = Partial<Record<MaterialId, number>>;
 
-/** Indoors, a sleepy resident comes before the next errand. Out on a dive it can wait: nothing happens to it. */
-export function careCue(save: SaveData, inside: boolean): FirstDiveCue | null {
-  if (!inside) return null;
-  const all = save.creatures.filter((c) => isSleepy(save, c)).sort((a, b) => worstNeed(save, a).value - worstNeed(save, b).value);
-  const sleeper = all[0];
-  if (!sleeper) return null;
-  const name = creatureName(sleeper);
-  const need = worstNeed(save, sleeper).which;
-  const fix = need === 'fed' ? 'is sleepy with hunger. At the tank, choose Feed and drop kelp flakes (1 kelp fibre).'
-    : need === 'water' ? 'is sleepy from dirty water. At the tank, open the Console and choose Filter water.'
-    : 'is sleepy and unsettled. At the tank, choose Flora and plant what it likes.';
-  return { id: 'next', dir: 0, title: `Wake ${name}${all.length > 1 ? ` and ${all.length - 1} more` : ''}`, text: `${name} ${fix}` };
-}
-
-/** The same, in a few words, for the end of a story goal: it says who is asleep without hiding where to go. */
+/**
+ * Who is asleep and what wakes them, in a few words, for the end of an indoor goal. It used to be a goal of its own, and hid
+ * where to go next (the playthrough of Dec 24, 2026). Nothing happens to a sleeper, so it can wait.
+ */
 export function careNote(save: SaveData): string {
-  const all = save.creatures.filter((c) => isSleepy(save, c));
+  const all = save.creatures.filter((c) => isSleepy(save, c)).sort((a, b) => worstNeed(save, a).value - worstNeed(save, b).value);
   if (!all.length) return '';
   const who = `${creatureName(all[0])}${all.length > 1 ? ` and ${all.length - 1} more are` : ' is'}`;
-  const hungry = all.filter((c) => worstNeed(save, c).which === 'fed').length;
-  return ` ${who} asleep: ${hungry * 2 >= all.length ? 'feed them kelp flakes at the tank.' : 'see to the tank.'}`;
+  const need = worstNeed(save, all[0]).which;
+  const fibre = save.bag.fibre + save.stored.fibre > 0;
+  return ` ${who} asleep: ${need === 'water' ? 'filter the water at the tank.' : need !== 'fed' ? 'plant what they like, in the tank’s Flora.' : fibre ? 'feed them kelp flakes at the tank.' : 'gather kelp fibre to feed them.'}`;
 }
 
 export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepView): FirstDiveCue | null {
+  const c = roadToLight(save, layout, view);
+  return c && view.inside ? { ...c, text: c.text + careNote(save) } : c;
+}
+
+function roadToLight(save: SaveData, layout: BaseLayout, view: NextStepView): FirstDiveCue | null {
   const { inside } = view;
   if (!save.tips.includes('care') || save.tips.includes('first-meal-pending')) return null;
   // The kelp forest lies beyond the cave: a save that has been there is long past this.
   if (save.tips.includes('forest') || save.tips.includes('darkcave')) return null;
 
+  // Once the light is learned the road to it is five things: the title counts them.
+  let step = 0;
   const cue = (title: string, text: string, extra: Partial<FirstDiveCue> = {}): FirstDiveCue => ({
     id: 'next',
     dir: 0,
-    title: `Next: dive light · ${title}`,
+    title: `${step ? `Dive light ${step}/5` : 'Next: dive light'} · ${title}`,
     text,
     ...extra,
   });
@@ -72,9 +69,6 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
     const c = toward('next', x - view.x, far, near, 500);
     return cue(title, c.text, { dir: c.dir });
   };
-
-  const care = careCue(save, inside);
-  if (care) return care;
 
   const lit = hasGear(save, 'light');
   const toCave = () => ({ ...go('Explore', view.caveX, 'The dark cave in the east cliff', 'Switch on your Lamp and swim into the dark cave, about 7 m down in the cliff.'), title: 'Next: the dark cave' });
@@ -121,12 +115,12 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
   };
   const slow = (p: Placed) => (layout.powerRate(p.id) < 1 ? ' Short of power: add a turbine.' : '');
 
-  // The trips get long from here, so the tank should keep itself clean first. A player who swims on
-  // into the cave without one has moved past this line.
+  // A new light wants a dark cave (Dec 24, 2026: a Filter pump came first here, and read as one more chore).
+  // The trips get long from here, so indoors the line mentions the pump.
   if (lit) {
-    if (!save.creatures.some((c) => c.stage !== 'egg') || !best(isTankKind)) return toCave();
-    const pump = building('', 'filter', 'a Filter pump');
-    return pump ? { ...pump, title: 'Before a long trip: a Filter pump keeps the tank clean' } : toCave();
+    const cave = toCave();
+    const pump = inside && best(isTankKind) && !best((k) => k === 'filter');
+    return pump ? { ...cave, text: `${cave.text} A Filter pump would keep the tank clean on longer trips.` } : cave;
   }
 
   const decoded = save.blueprints.includes(RESEARCH.light.id);
@@ -147,7 +141,7 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
       const tank = best(isTankKind);
       if (inside || !tank) return cue('Bring the glowfin home', line);
       const r = pieceRect(tank);
-      return go('Bring the glowfin home', r.x + r.w / 2, 'Kestrel', `Go in through the dome airlock. ${line}`);
+      return go('Bring the glowfin home', r.x + r.w / 2, 'The base', `Go in through the dome airlock. ${line}`);
     }
     if (save.reserve?.some((c) => c.species === 'glowfin')) return cue('Wake a glowfin', 'Move your glowfin from the reserve into the Sanctuary tank, then hand-feed it.');
     return go('Find a glowfin', view.grottoX, `Glowfins live in ${SPECIES.glowfin.home}`, 'Collect a young glowfin or an egg clutch in the dark grotto.');
@@ -155,15 +149,19 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
 
   const workshop = best((k) => k === 'workshop');
   const shopJob = job('build:light');
+  step = 5;
   if (shopJob) return cue('Building', `Workshop building the dive light: ${jobSecondsLeft(shopJob[1])} s left.`);
 
-  // ---- Hull plating: the Workshop takes 2 to build, the light 2 more ----
-  const need = workshop ? GEAR.light.cost.plate! : pieceCost('workshop', save).cost.plate!;
+  // ---- Hull plating: the light takes 2. The Workshop goes up while they press. ----
+  const need = GEAR.light.cost.plate!;
   if (total.plate < need) {
+    step = 1;
     const storage = building('Storage for the press', 'storage', 'a Storage pod');
     if (storage) return storage;
+    step = 2;
     const press = building('Plate press', 'press', 'a Plate press');
     if (press) return press;
+    step = 3;
     const p = best((k) => k === 'press')!;
     const code = pieceCode(layout, p);
     const m = save.machines[String(p.id)];
@@ -199,14 +197,21 @@ export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepVi
           : cue(title, 'Storage is full: use some materials, or join another Storage pod.', { items: feed });
       }
     }
+    // The press has all it needs.
+    step = 4;
+    const early = building('Workshop', 'workshop', 'a Workshop');
+    if (early) return { ...early, text: `${early.text} (${code} is pressing the plating.)` };
+    step = 5;
     const secs = Math.max(1, Math.ceil(((Math.max(1, rest) - (m?.press ?? 0)) * 60) / (PRESS_RATE * whorlMult(save, p.id) * pressBoost(save) * (layout.powerRate(p.id) || 1))));
     const meanwhile = workshop && total.quartz < GEAR.light.cost.quartz! ? ' Meanwhile, chip quartz for the light.' : '';
     return cue(title, `${code} pressing: about ${secs < 90 ? `${secs} s` : `${Math.ceil(secs / 60)} min`} more.${slow(p) || meanwhile}`, { items: feed });
   }
 
   // ---- The Workshop, then the light ----
+  step = 4;
   const shop = building('Workshop', 'workshop', 'a Workshop');
   if (shop) return shop;
+  step = 5;
   const list = items(GEAR.light.cost);
   return gather('Materials for the light', list) ?? cue('Build it', `Use the Workshop and build the Dive light.${slow(workshop!)}`, { items: list, state: 'ready' });
 }

@@ -194,19 +194,48 @@ export async function runUnlockChecks(server) {
     assert.match(say(true), /trusts Kestrel/, 'Trust won, before the lesson lands');
     assert.doesNotMatch(say(true), /more trust/);
     trust.earnTrustGear(s);
-    assert.match(say(), /Hull plating|Storage/, 'Then what the Workshop needs');
+    assert.match(say(), /^Dive light 1\/5 · Storage/, 'Then the first of five steps');
+    assert.equal(base.PIECES.workshop.cost.plate, undefined, 'One round of pressing, not two');
     c.fed = 0.1;
-    assert.match(say(true), /^Wake .*hunger.*kelp flakes/, 'Indoors, a sleepy resident comes before the errand');
-    assert.doesNotMatch(say(), /Wake|sleepy/, 'Out on a dive it waits');
+    assert.match(say(true), /^Dive light 1\/5.* is asleep: gather kelp fibre/, 'Indoors, a sleepy resident is mentioned after the errand');
+    assert.doesNotMatch(say(), /asleep/, 'Out on a dive it waits');
     c.fed = 0.9;
+    // The five steps, in order, with the Workshop going up while the press works.
+    {
+      const road = structuredClone(s);
+      for (const k of ['scrap', 'copper', 'quartz', 'fibre']) road.stored[k] = 30;
+      const parts = [['turbine', 0], ['turbine', 1], ['dome', 2], ['gtank', 4]].map(([kind, i], n) => ({ id: 50 + n, kind, gx: 20 + i * 2, gy: 3, rot: 0, progress: 1 }));
+      const seenSteps = [];
+      const look = () => {
+        const lay = new base.BaseLayout(parts);
+        for (const p of lay.pieces) lay.powered.add(p.id);
+        const c = nextStepCue(road, lay, { x: 3000, y: 600, inside: false, grottoX: 6155, caveX: 8790, room: () => 99 });
+        seenSteps.push(c.title.split(' · ')[0]);
+        return c;
+      };
+      look();
+      parts.push({ id: 60, kind: 'storage', gx: 40, gy: 3, rot: 0, progress: 1 });
+      look();
+      parts.push({ id: 61, kind: 'press', gx: 44, gy: 3, rot: 0, progress: 1 });
+      look();
+      road.lines.push({ id: 1, kind: 'belt', from: 60, to: 61, lane: 0, cells: [] });
+      road.machines['61'] = { scrap: 4, copper: 2, plate: 0, press: 0 };
+      assert.match(look().text, /pressing the plating/);
+      parts.push({ id: 62, kind: 'workshop', gx: 48, gy: 3, rot: 0, progress: 1 });
+      assert.match(look().text, /pressing: about/);
+      road.stored.plate = 2;
+      assert.match(look().text, /build the Dive light/);
+      assert.deepEqual(seenSteps, ['1/5', '2/5', '3/5', '4/5', '5/5', '5/5'].map((n) => 'Dive light ' + n));
+    }
     s.gear.push('cutter');
     assert.equal(say(), null, 'Workshop gear means an older save, long past this');
     s.gear.push('light');
     assert.match(say(), /dark cave/, 'No tank yet: straight to the cave');
     const tanked = new base.BaseLayout([{ id: 1, kind: 'gtank', gx: 20, gy: 3, rot: 0, progress: 1 }]);
     const pump = nextStepCue(s, tanked, { x: 3000, y: 600, inside: false, grottoX: 6155, caveX: 8790, room: () => 99 });
-    assert.match(pump.title, /Filter pump/, 'With residents and no pump, that comes before the long trips');
-    assert.deepEqual(pump.items.map((i) => i.id).sort(), ['copper', 'fibre', 'scrap']);
+    assert.match(pump.title, /dark cave/, 'The new light goes to the dark cave first');
+    const indoors = nextStepCue(s, tanked, { x: 3000, y: 600, inside: true, grottoX: 6155, caveX: 8790, room: () => 99 });
+    assert.match(indoors.text, /Filter pump/, 'and indoors the line mentions a pump');
     assert.match(say(), /^Next: the dark cave \| The dark cave in the east cliff · \d+ m east/);
   }
 
@@ -328,6 +357,8 @@ export async function runUnlockChecks(server) {
     Object.assign(c, { fed: 0.1 });
     if (!s.creatures.includes(c)) s.creatures.push(c);
     assert.match(at({ inside: true }).title, /^Meet the Choir/);
+    assert.match(at({ inside: true }).text, /asleep: gather kelp fibre/);
+    s.stored.fibre = 5;
     assert.match(at({ inside: true }).text, /asleep: feed them kelp flakes/);
     assert.doesNotMatch(at().text, /asleep/, 'Outside it never comes up');
     Object.assign(c, { fed: 0.9, comfort: 0.9 });

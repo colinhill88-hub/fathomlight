@@ -103,7 +103,7 @@ try {
   assert.match(firstDiveCue(dive, 5400).text, /^Hold Collect.*puffcap/);
   dive.jar = { species: 'puffcap', stage: 'young' };
   assert.match(firstDiveCue(dive, 0).text, /airlock/);
-  assert.match(firstDiveCue(dive, 0, true).text, /Habitat Console/);
+  assert.match(firstDiveCue(dive, 0, true).text, /Manage Habitat/);
   assert.match(firstDiveCue(dive, 0, true, 0, false).text, /Walk to the tank/);
   const arrival = care.takeFromJar(dive);
   const resident = care.newCreature(dive, arrival.species, arrival.stage, 3);

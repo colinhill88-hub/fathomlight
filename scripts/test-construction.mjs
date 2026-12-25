@@ -295,7 +295,7 @@ export async function runConstructionChecks(server) {
     // Welding finishes: deposit guidance, indoors and out.
     delete tank.progress;
     assert.equal(firstDiveCue(s, 0).id, 'deposit');
-    assert.match(firstDiveCue(s, 0, true).text, /Habitat Console/);
+    assert.match(firstDiveCue(s, 0, true).text, /Manage Habitat/);
 
     // Disconnected power: legitimate through dismantling the piece that joined the turbine.
     const cut = fresh();

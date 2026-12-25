@@ -351,7 +351,7 @@ export const GEAR: Record<GearId, GearDef> = {
     code: 'DL-1',
     job: 'A sealed, wide-beam lamp that replaces the shoulder lamp. Bright enough for the dark cave in the east cliff.',
     blueprint: 'light',
-    cost: { plate: 2, quartz: 4, copper: 2 },
+    cost: { plate: 2, quartz: 2, copper: 2 },
     seconds: 45,
   },
   cutter: {

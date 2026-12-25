@@ -173,7 +173,7 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
       // P10c.1: an unpowered dome or tank is fixed outside before the deposit.
       const power = powerCue(save, true, layout);
       if (power) return power;
-      return say('deposit', livingBases ? 'Hold Collect at the Habitat Console, then choose “Put it in the tank”.' : 'Walk to the tank and hold Collect to settle your catch.');
+      return say('deposit', livingBases ? 'Hold Collect at the tank’s console (Manage Habitat), then choose “Put it in the tank”.' : 'Walk to the tank and hold Collect to settle your catch.');
     }
     // P10c.1: indoors too, show the weld in progress and its percentage.
     return weldingCue(essentialSteps(save), true) ?? say('home', 'Head outside to finish building the Sanctuary tank.');

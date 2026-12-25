@@ -6123,7 +6123,7 @@ async function boot(): Promise<void> {
         if (carried.length)
           holdAct = {
             key: `home-${id}`,
-            label: `Build their home: ${carried.reduce((n, [, k]) => n + k, 0)} parts`,
+            label: `Build their home: ${carried.reduce((n, [, k]) => n + k, 0)} pieces`,
             seconds: 1.6,
             done: () => {
               const { done } = giveParts(save, id);
