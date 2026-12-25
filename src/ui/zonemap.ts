@@ -247,7 +247,7 @@ export class ZoneMap {
     // Sites: the base, and what you have scanned or found.
     const has = (id: string) => save.scans.includes(id);
     const sites: { x: number; y: number; name: string; on: boolean; c: string }[] = [
-      { x: BUOY_X, y: 300, name: 'Kestrel', on: true, c: '#c6f03a' },
+      { x: BUOY_X, y: 300, name: 'Home', on: true, c: '#c6f03a' },
       { x: SLED_X, y: groundY(SLED_X) - 30, name: 'Sled', on: has('sled'), c: '#ffd890' },
       { x: SITE_MOUTH.x, y: SITE_MOUTH.y, name: 'Kelp caves', on: seen(SITE_MOUTH.x + 600), c: '#ffd890' },
       { x: (CORVINA.x0 + CORVINA.x1) / 2, y: 1400, name: 'Corvina', on: has('corvina'), c: '#ffd890' },

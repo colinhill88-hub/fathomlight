@@ -4415,7 +4415,9 @@ async function boot(): Promise<void> {
         ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial, patient: friendAsked < 300 }) ?? story());
       goalCue = cue;
       if (cue?.id === 'friend') friendAsked += dt;
-      const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${cue.text}${cue.dir > 0 ? ' ▸' : ''}` : '';
+      // Indoors there is no distance to give, but the room where it is done has a side or a floor.
+      const way = cue?.room && inside === 'base' ? baseHooks?.roomWay(cue.room, interior.walker.x, interior.walker.y) ?? '' : '';
+      const line = cue ? `${cue.dir < 0 ? '◂ ' : ''}${way && way !== '▸' ? `${way} ` : ''}${cue.text}${cue.dir > 0 || way === '▸' ? ' ▸' : ''}` : '';
       // P10c: the construction goal shows its live material checklist.
       const html = !cue?.title
         ? escapeHtml(line)

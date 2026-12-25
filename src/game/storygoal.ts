@@ -8,7 +8,7 @@ import { BOOT_LOCKER_X, BRACKETS, CLEFT, CV_HATCH, EYE, FULMAR, ICE, KC, PASSAGE
 import { toward, type FirstDiveCue } from './firstdive';
 import { GEAR, hasGear, jobRunning, signalArrayNote } from './gear';
 import { LINNEA_SPOTS, linneaPlan } from './linnea';
-import { pieceCost } from './base';
+import { pieceCost, type PieceKind } from './base';
 import { careNote } from './nextstep';
 import { showKg } from './bag';
 import { eyeReady, EYE_AT, SHED_AT } from './hill';
@@ -49,6 +49,8 @@ interface Goal {
   near: string;
   /** What it is short of, not only where to go: said indoors too. */
   errand?: true;
+  /** The room at home where this is done. */
+  room?: PieceKind;
 }
 
 /** Friends still wanted where the giant has swum to. */
@@ -79,7 +81,7 @@ function shop(save: SaveData, id: GearId, title: string, ready: string): Goal {
   if (jobRunning(save, `build:${id}`)) return { title, near: 'The Workshop is making it.' };
   const cost = GEAR[id].cost;
   const short = MATERIAL_ORDER.filter((k) => save.bag[k] + save.stored[k] < (cost[k] ?? 0));
-  if (!short.length) return { title, near: ready };
+  if (!short.length) return { title, near: ready, room: 'workshop' };
   // The longest errand is the one worth a direction.
   const lack = (k: MaterialId) => (cost[k] ?? 0) - save.bag[k] - save.stored[k];
   const need = `Still needs ${missingText(save, cost)}.`;
@@ -234,10 +236,10 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Read the Choir’s patterns', near };
     }
     case 'rim-keel':
-      return { title: 'Start building KS-1', near: save.pieces.some((p) => p.kind === 'dock') ? 'Open the Moon pool dock and lay her keel.' : 'In Build, join a Moon pool dock to the base.' };
+      return { title: 'Start building KS-1', near: save.pieces.some((p) => p.kind === 'dock') ? 'Open the Moon pool dock and lay her keel.' : 'In Build, join a Moon pool dock to the base.', room: 'dock' };
     case 'sanctum-ks1': {
       const stage = ks1Stage(save);
-      if (!stage) return { title: 'Start building KS-1', near: save.pieces.some((p) => p.kind === 'dock') ? 'Only a hull can open the stone door. Open the Moon pool dock and lay her keel.' : 'Only a hull can open the stone door. In Build, join a Moon pool dock to the base.' };
+      if (!stage) return { title: 'Start building KS-1', near: save.pieces.some((p) => p.kind === 'dock') ? 'Only a hull can open the stone door. Open the Moon pool dock and lay her keel.' : 'Only a hull can open the stone door. In Build, join a Moon pool dock to the base.', room: 'dock' };
       return { title: `KS-1: ${stage.name.toLowerCase()}`, near: ks1Status(save).why };
     }
     case 'sanctum-boom':
@@ -272,7 +274,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     const stage = stageOf(delivery);
     const key = neededKey(save);
     if (key) return { title: `The Petrel: ${stage.words}`, near: keyHint(save, stage, true) ?? `It needs ${key}.` };
-    const goal: Goal = { title: `The Petrel: ${delivery.name.toLowerCase()}`, near: worksNote(save, delivery) };
+    const goal: Goal = { title: `The Petrel: ${delivery.name.toLowerCase()}`, near: worksNote(save, delivery), ...(needsCulture(save, delivery) && { room: 'farm' as const }) };
     // Something from far away: point at it, not at home, until it is in the bag.
     const short = shortOf(save, delivery);
     const at = short && !save.bag[short] && !needsCulture(save, delivery) && !goal.near.includes('at home') ? FAR[short] : undefined;
@@ -352,7 +354,7 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
     const care = view.full ? '' : careNote(save).trim();
     const far = away && !goal.errand;
     if (!view.full && !care && far) return { id: 'next', dir: 0, text: goal.title };
-    return { id: 'next', dir: 0, title: goal.title, text: care || (far ? `${goal.place}.` : goal.near) };
+    return { id: 'next', dir: 0, title: goal.title, text: care || (far ? `${goal.place}.` : goal.near), ...(!care && goal.room && { room: goal.room }) };
   }
   // Folded, the line is a name and a distance. Once he is there, what to do is the part he needs.
   if (!view.full && (view.speaking || Math.abs(x - view.x) >= 500)) return toward('next', x - view.x, goal.title, goal.title, 500);

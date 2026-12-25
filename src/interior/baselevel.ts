@@ -16,7 +16,7 @@ import { riders } from '../game/riders';
 import { Critter } from '../actors/critters';
 import { traitsOf } from '../game/traits';
 import { MATERIALS } from '../game/state';
-import { HATCH_CAP, isSleepy, tankDataFor } from '../game/creatures';
+import { careFactor, HATCH_CAP, isSleepy, tankDataFor } from '../game/creatures';
 import { whorlPreview } from '../game/whorlPreview';
 import { WHORLS_PER_PIECE } from '../game/factory';
 import { drawCase, drawLoad, ITEM_COLOURS, pointAlong } from '../world/linegfx';
@@ -656,9 +656,9 @@ export class BaseHooks implements InteriorHooks {
     const t = performance.now();
     const prev = this.tuneCache;
     if (prev && prev.id === p.id && prev.n === n && prev.step === step && t < prev.until) return prev.label;
-    const { benefit, hint } = whorlPreview(this.ctx.save, this.ctx.layout, p, step);
+    const { benefit } = whorlPreview(this.ctx.save, this.ctx.layout, p, step);
     // In the room: what it does, and for a tank what it costs. The build view has the rest.
-    const label = [step > 0 ? 'Fit Echo whorl' : 'Remove whorl', benefit, isTankKind(p.kind) ? hint.split(' · ')[0] : ''].filter(Boolean).join(' · ');
+    const label = [step > 0 ? 'Fit Echo whorl' : 'Remove whorl', isTankKind(p.kind) ? `makes ×${1 + n + step}, eats ×${careFactor(1 + n + step)}` : benefit].join(' · ');
     this.tuneCache = { id: p.id, n, step, until: t + 500, label };
     return label;
   }
@@ -1151,6 +1151,20 @@ export class BaseHooks implements InteriorHooks {
     return r && { x: (r.tx0 + r.tw / 2) * T - x, y: (r.ty0 + r.th / 2) * T - y };
   }
 
+  /** The way to the nearest room of a kind, floor first. Nothing once he is in it, or when there is none. */
+  roomWay(kind: Placed['kind'], x: number, y: number): '' | '◂' | '▸' | '▴' | '▾' {
+    let best: { dx: number; dy: number } | null = null;
+    for (const r of this.level.rooms) {
+      if (r.piece.kind !== kind) continue;
+      const gap = (at: number, from: number, size: number) => at < from * T ? from * T - at : at > (from + size) * T ? (from + size) * T - at : 0;
+      // His feet stand on the deck: measure from just above it, or the room below counts as his.
+      const d = { dx: gap(x, r.tx0, r.tw), dy: gap(y - T / 2, r.ty0, r.th) };
+      if (!best || Math.hypot(d.dx, d.dy) < Math.hypot(best.dx, best.dy)) best = d;
+    }
+    if (!best) return '';
+    return best.dy ? (best.dy < 0 ? '▴' : '▾') : best.dx ? (best.dx < 0 ? '◂' : '▸') : '';
+  }
+
   /** P27a: a brass selector on the press room's wall: one lamp per open recipe, in its part's colour. */
   private recipeDial(d: Graphics, x: number, y: number, id: number, on: boolean): void {
     const open = openRecipes(this.ctx.save);
@@ -1276,7 +1290,7 @@ export class BaseHooks implements InteriorHooks {
       case 'signal': {
         if (!on) return `${code}: no power. Join it to a current turbine.`;
         const l = c.signalLabel();
-        return l.ok ? { key: 'signal', label: l.text, seconds: 0.5, done: () => c.signalRead() } : l.text;
+        return l.ok ? { key: 'signal', label: l.text, seconds: 0, tap: true, done: () => c.signalRead() } : l.text;
       }
       default:
         return c.status(p);

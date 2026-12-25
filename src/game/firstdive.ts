@@ -27,6 +27,8 @@ export interface FirstDiveCue {
   state?: 'gather' | 'ready' | 'welding' | 'power';
   /** Materials this goal is short of, when it has no checklist of its own. */
   wants?: MaterialId[];
+  /** Indoors: the room where this is done, so the line can point to it. */
+  room?: PieceKind;
 }
 /** The materials the current goal still needs: Collect takes these first when several things are in reach. */
 export function goalMaterials(cue: FirstDiveCue | null): MaterialId[] {

@@ -343,6 +343,10 @@ export async function runUnlockChecks(server) {
       step();
       assert.equal(linneaPlan(s).hint, hint, 'The route reaches ' + hint);
       titles.add(at().title);
+      // A job at the bench names its room, so the line can point there. One that still lacks something does not.
+      const indoors = at({ inside: true });
+      if (/^(Build|Restore|Repair|Make) (it|them|the net) in the Workshop|in the Workshop\.$/.test(indoors.text)) assert.equal(indoors.room, 'workshop', indoors.title);
+      if (/^Still needs/.test(indoors.text)) assert.equal(indoors.room, undefined, indoors.title);
     }
     assert.equal(titles.size, steps.length, 'Each step has its own goal');
     s.pieces.push({ id: 90, kind: 'works', gx: 0, gy: 0, rot: 0, progress: 1 });
@@ -352,6 +356,7 @@ export async function runUnlockChecks(server) {
     assert.equal(at().dir, 1);
     assert.match(at({ full: false }).text, /^Meet the Choir · \d+ m east$/);
     assert.equal(at({ inside: true }).dir, 0);
+    assert.equal(at({ inside: true }).room, undefined, 'Nothing at home to point to for a job out at sea');
     // Indoors a sleepy resident is mentioned once the goal has been read, never on top of it.
     const c = care.newCreature(s, 'puffcap', 'grown', 1);
     Object.assign(c, { fed: 0.1 });
