@@ -41,7 +41,7 @@
 #field-kit .fk-card, #hud #settings-panel, #save-code .code-card, #station-panel, #care-panel,
 #dock-panel, #rates-panel, #petrel-panel .pw-card, #zone-map .zm-card,
 #read-panel .read-card, .ex-card, .cc-card, #hatch-reveal .hr-card, #sorting-panel, .greenhouse,
-#resonator-bar .res-card, #sanctuary-hud :is(.sanct-toolbar, .sanct-tray, .sanct-inspector, .sanct-actions .sanct-btn),
+#resonator-bar .res-card,
 #build-ui :is(#build-title, #build-info, #build-bar) {
   background: var(--stock, var(--enamel)) !important;
   border-radius: 7px !important;
@@ -56,13 +56,11 @@
   border-radius: 7px !important;
   box-shadow: inset 0 0 0 2px #0a1613, inset 0 0 0 3px #d8ae5d59, 0 8px 24px #0006 !important;
 }
-#resonator-bar .res-card, #sanctuary-hud :is(.sanct-toolbar, .sanct-tray, .sanct-inspector, .sanct-actions .sanct-btn),
+#resonator-bar .res-card,
 #build-ui :is(#build-title, #build-info, #build-bar) {
   border: 1px solid var(--edge) !important;
   box-shadow: 0 8px 24px #0006 !important;
 }
-/* The console's button while it is open: filled like every other selected button, so its dark ink reads. */
-#sanctuary-hud .sanct-actions .sanct-btn.active { background: var(--pick) !important; }
 /* One heading; the code chip beside one stays upright. */
 .pw-code { font-style: normal; }
 #field-kit .fk-head h2, #hud #settings-panel h2, #save-code .code-card .head b,
@@ -70,7 +68,7 @@
 #petrel-panel .pw-head h2, .ex-card .ex-head h2,
 #read-panel .read-card h2, #rates-panel .rates-head h2, #zone-map .zm-head b,
 #creature-card .cc-info h3, #hatch-reveal .hr-what, #sorting-panel header strong,
-.greenhouse header strong, #resonator-bar .res-head b, #sanctuary-hud .sanct-insp-head strong, #build-ui #build-title {
+.greenhouse header strong, #resonator-bar .res-head b, #build-ui #build-title {
   font: italic var(--h-size)/1.12 Georgia, serif !important;
   color: #ffdfa1 !important;
   letter-spacing: normal !important;
@@ -200,8 +198,7 @@
 }
 
 /* One small sheet, in order: wrench, sample flask, compass, Linnea, rocket. */
-#station-btn[data-kind]::before, #station-panel .head::before, #build-ui #build-title::before,
-#sanctuary-hud .sanct-title-card::before, #petrel-panel .pw-head::before {
+#station-btn[data-kind]::before, #station-panel .head::before, #build-ui #build-title::before, #petrel-panel .pw-head::before {
   content: '';
   display: block;
   flex: none;
@@ -282,35 +279,6 @@
 #build-ui #build-bar .piece-card:not([aria-pressed=true]) .time { color: #b8ccd8 !important; }
 
 /* Sanctuary. A botanical nameplate, without glass filters. */
-#sanctuary-hud .sanct-title-card {
-  --device-x: 75%;
-  --device-size: 56px;
-  background: var(--linen) !important;
-  border: 2px solid #977247 !important;
-  border-radius: 6px 20px 6px 20px !important;
-  padding: 6px 14px 7px 9px;
-}
-#sanctuary-hud .sanct-title-card::before { float: left; margin: 0 8px 0 0; }
-#sanctuary-hud .sanct-eyebrow {
-  color: #194435 !important;
-  font: italic 19px Georgia, serif !important;
-  text-transform: none !important;
-  letter-spacing: 0 !important;
-}
-#sanctuary-hud .sanct-stats, #sanctuary-hud .sanct-stats span {
-  color: #2a493b !important;
-  text-shadow: none !important;
-  opacity: 1;
-}
-#sanctuary-hud .sanct-stats .sanct-stars { color: #975621 !important; }
-#sanctuary-hud .sanct-chip.dim:not(.on) { opacity: .85; }
-#sanctuary-hud .sanct-actions .sanct-btn { min-height: 40px; }
-@media (max-width: 900px) {
-  #sanctuary-hud .sanct-title-card { --device-size: 46px; }
-  #sanctuary-hud .sanct-stats { flex-wrap: wrap; gap: 2px 6px; }
-  #sanctuary-hud .sanct-title-card { max-width: 40vw; }
-  #sanctuary-hud .sanct-actions .sanct-btn { padding-inline: 6px; }
-}
 
 /* Petrel launch control. The progress readout stays visible while browsing stages. */
 #petrel-panel .pw-head {
@@ -356,8 +324,6 @@
   #petrel-panel .stage-rail { order: 1; width: 100%; justify-content: center; }
   #petrel-panel .pw-ship { margin-left: auto; }
   #station-panel[data-room] .station-code { display: none; }
-  #sanctuary-hud .sanct-title-card { max-width: 96vw; }
-  #sanctuary-hud .sanct-title-card::before { display: none; }
   #build-ui #build-title::before { display: none; }
 }
 

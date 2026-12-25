@@ -151,7 +151,7 @@ export async function runCareEconomyChecks(server) {
     const full = [inv(save), residents(save)];
     const rf = care.dropFood(save, tank, 'flakes');
     assert.equal(rf.ok, false);
-    assert.match(rf.reason, /all eaten/);
+    assert.match(rf.reason, /all full/);
     assert.deepEqual([inv(save), residents(save)], full, 'A full tank costs nothing');
     // Eggs only.
     const eggs = plain();

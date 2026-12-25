@@ -1,4 +1,5 @@
 import { GlassSpray } from './glassSpray';
+import '../ui/tank.css';
 import { loadAquascape } from '../art/tankArt';
 import { GlassFilm } from './glassFilm';
 import { GlassCrawler } from '../world/helperBots';
@@ -24,30 +25,26 @@ import {
   breedPairInTank,
   chosenPair,
   comfortTarget,
-  COMFORT_HAPPY,
   contentment,
   creatureName,
   creaturesIn,
   cleanTank,
   careExplain,
   dropFood,
-  FOOD_LABEL,
   type FoodKind,
   type TreatResult,
   glassDirt,
   handFeedWait,
-  BOND_PER_FEED,
+  HAPPY_AT,
   KNOWS_KESTREL,
   playWait,
   playWith,
   sparkleTank,
-  treatWait,
   treatRecipients,
   vigour,
   gatherAllIntoSanctuary,
   fitNote,
   moveCreature,
-  RESERVE_CAP,
   formatTankRoom,
   tankCapacity,
   handFeed,
@@ -66,7 +63,7 @@ import { pendingPlant, plantInSanctuary } from '../game/firstrescue';
 import type { CreatureData, MaterialId, PlantId, SaveData } from '../game/state';
 import { MATERIALS } from '../game/state';
 import { COLOURS, PATTERNS, traitsOf } from '../game/traits';
-import { happyColour, happyRing } from '../ui/happyRing';
+import { happyRing } from '../ui/happyRing';
 import { icon } from '../ui/icons';
 import { destroyTree } from './destroyTree';
 import { isRidingOut } from '../game/riders';
@@ -160,15 +157,43 @@ interface FoodFlake {
   hand?: { knowsNow: boolean; age: number };
 }
 
-const PLAY_TIME = 1.25;
+const PLAY_TIME = 0.9;
 /** P28c: a press this long near a creature becomes a touch (ms)... */
 const HOLD_MS = 300;
 /** ...but one let go this soon was a slow tap, not a touch (ms). It is well short of PLAY_TIME. */
 const TAP_MS = 500;
+/** A finger hides what is under it, so Kestrel's light floats this far clear of it and creatures come to that (screen px). */
+const CLEAR_OF_THUMB = 92;
 /** A press that slides further than this is no tap (screen px). */
 const TAP_SLIDE = 14;
 /** How many residents the Reef Shelter cove holds at once before others wait outside. */
 const SHELTER_ROOM = 6;
+
+/** Trust as four hearts, filled as far as it goes. */
+function hearts(bond: number): string {
+  const pct = Math.round(Math.min(1, bond) * 100);
+  return `<span class="tk-hearts" role="img" aria-label="Trust ${pct}%" title="Trust ${pct}%">♥♥♥♥<i style="width:${pct}%">♥♥♥♥</i></span>`;
+}
+
+/** A heart in the water over a creature, filled to `level` with its trust. */
+function drawHeart(g: Graphics, x: number, y: number, r: number, level: number, alpha: number): void {
+  const all: [number, number][] = [];
+  for (let i = 0; i < 28; i++) {
+    const t = (i / 28) * Math.PI * 2;
+    all.push([16 * Math.sin(t) ** 3, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]);
+  }
+  const put = (pts: [number, number][]) => pts.flatMap(([px, py]) => [x + (px * r) / 16, y + (py * r) / 16]);
+  g.poly(put(all)).fill({ color: 0x0c1c20, alpha: 0.55 * alpha });
+  const top = 17 - 29 * Math.max(0, Math.min(1, level));
+  const full: [number, number][] = [];
+  all.forEach((a, i) => {
+    const b = all[(i + 1) % all.length];
+    if (a[1] >= top) full.push(a);
+    if (a[1] >= top !== b[1] >= top) full.push([a[0] + ((b[0] - a[0]) * (top - a[1])) / (b[1] - a[1]), top]);
+  });
+  if (full.length > 2) g.poly(put(full)).fill({ color: 0xff9db8, alpha });
+  g.poly(put(all)).stroke({ color: 0xffdfe6, width: Math.max(1.2, r * 0.14), alpha: 0.9 * alpha });
+}
 
 interface SparklePop {
   x: number;
@@ -247,6 +272,7 @@ export class SanctuaryView {
   private camTargetY = 360;
 
   private inspClock = 0;
+  private bigger = 1;
   /** The creature whose card asks "Let it go home?". */
   private homeAsk: number | null = null;
   private screenW = 0;
@@ -259,7 +285,7 @@ export class SanctuaryView {
   /** P28c: the creature a mate is being chosen for, from its card. */
   private mateFor: number | null = null;
   /** The one press being followed. `on` is the creature under it when it landed; `at` is event time, `seen` page time. */
-  private press: { id: number; x: number; y: number; cx: number; cy: number; at: number; seen: number; still: boolean; hold: boolean; on?: number } | null = null;
+  private press: { id: number; x: number; y: number; cx: number; cy: number; at: number; seen: number; still: boolean; hold: boolean; mouse: boolean; on?: number } | null = null;
   /** No tray refresh before this time, so a chip is never rebuilt under a finger. */
   private trayHold = 0;
   private courtship: CourtshipDance | null = null;
@@ -282,6 +308,14 @@ export class SanctuaryView {
   private paintingRequest = 0;
   private touchId?: number;
   private hintTimer = 0;
+  /** The Feed tool's four foods are out. The other tools always show theirs. */
+  private trayOpen = false;
+  /** What would raise the tank's score, under its stars. */
+  private tipOpen = false;
+  /** The card shows everything it knows, not only what matters now. */
+  private more = false;
+  /** A heart over a creature that has just grown to trust Kestrel more, filling from the old trust to the new. */
+  private heart: { id: number; from: number; to: number; t: number } | null = null;
   private film?: GlassFilm;
   /** The won-over rust ticks, scrubbing the glass. */
   private readonly crawlers = new Map<number, GlassCrawler>();
@@ -329,30 +363,26 @@ export class SanctuaryView {
     this.hudEl.id = 'sanctuary-hud';
     this.hudEl.hidden = true;
     this.hudEl.innerHTML = `
-      <div class="sanct-top">
-        <div class="sanct-title-card">
-          <div class="sanct-eyebrow">Grand Sanctuary</div>
-          <div class="sanct-stats" data-role="stats"></div>
-        </div>
-        <div class="sanct-actions">
-          <button type="button" class="sanct-btn" data-act="zen" title="Hide the HUD to watch the tank (H)">${icon('zen')}<span>Hide HUD</span></button>
-          <button type="button" class="sanct-btn" data-act="gather" title="Bring creatures from all tanks into this Sanctuary" hidden>${icon('gather')}<span>Gather all</span></button>
-          <button type="button" class="sanct-btn" data-act="classic" title="Toggle Habitat Console (Roster, Harmony, Feed, Jar & Release)">${icon('console')}<span>Console</span></button>
-          <button type="button" class="sanct-btn sanct-close" data-act="close" title="Return to base (Esc)">${icon('exit')}<span>Exit</span></button>
+      <div class="tk-top">
+        <button type="button" class="tk-stars" data-act="stars" data-role="stats"></button>
+        <div class="tk-corner">
+          <button type="button" class="tk-round" data-act="gather" title="Bring every creature here" hidden></button>
+          <button type="button" class="tk-round" data-act="zen" title="Just watch (H)" aria-label="Just watch">${icon('zen')}</button>
+          <button type="button" class="tk-round" data-act="classic" title="Everyone here, and their care" aria-label="Habitat Console">${icon('console')}</button>
+          <button type="button" class="tk-round" data-act="close" title="Leave (Esc)" aria-label="Exit">${icon('close')}</button>
         </div>
       </div>
-      <button type="button" class="sanct-zen-exit" data-act="zen" hidden>${icon('zen')}<span>Show HUD (H)</span></button>
-      <div class="sanct-inspector" data-role="inspector" hidden></div>
-      <div class="sanct-bottom">
-        <div class="sanct-scrub-meter" data-role="scrub-bar" hidden></div>
-        <div class="sanct-tray" data-role="tray" hidden></div>
-        <div class="sanct-toolbar">
-          <button type="button" class="sanct-tool active" data-tool="play">${icon('flakes')}<span>Feed</span></button>
-          <button type="button" class="sanct-tool" data-tool="scrub">${icon('scrub')}<span>Wash glass</span></button>
-          <button type="button" class="sanct-tool" data-act="scape">Habitat</button>
-          <button type="button" class="sanct-tool" data-tool="flora">${icon('flora')}<span>Flora</span></button>
-          <button type="button" class="sanct-tool" data-tool="jar">${icon('jar')}<span>Jar &amp; reserve</span></button>
-          <span class="sanct-hint" data-role="hint">Click water to toss treats · Click eggs to warm &amp; hatch</span>
+      <div class="tk-meter" data-role="scrub-bar" hidden><i></i></div>
+      <div class="tk-card" data-role="inspector" hidden></div>
+      <div class="tk-foot">
+        <div class="tk-hint" data-role="hint"></div>
+        <div class="tk-tray" data-role="tray" hidden></div>
+        <div class="tk-dock">
+          <button type="button" class="tk-tool" data-tool="play" aria-label="Feed">${icon('flakes')}<span>Feed</span></button>
+          <button type="button" class="tk-tool" data-tool="scrub" aria-label="Wash the glass">${icon('scrub')}<span>Wash</span></button>
+          <button type="button" class="tk-tool" data-tool="flora" aria-label="Plants">${icon('flora')}<span>Plants</span></button>
+          <button type="button" class="tk-tool" data-tool="jar" aria-label="Jar and reserve">${icon('jar')}<span>Jar</span></button>
+          <button type="button" class="tk-tool" data-act="scape">${icon('scape')}</button>
         </div>
       </div>
     `;
@@ -377,7 +407,9 @@ export class SanctuaryView {
     if (!this.save || this.activeTankId === null) return;
     const canopy = tankDataFor(this.save, this.activeTankId).aquascape === 'canopy';
     const name = canopy ? 'Kelp Canopy' : 'Sunlit Lagoon';
-    this.hudEl.querySelector('[data-act="scape"]')!.textContent = name;
+    const scape = this.hudEl.querySelector<HTMLElement>('[data-act="scape"]')!;
+    scape.title = `Scenery: ${name}`;
+    scape.setAttribute('aria-label', scape.title);
     const request = ++this.paintingRequest;
     void loadAquascape(canopy ? 'canopy' : 'lagoon').then(art => {
       if (request !== this.paintingRequest) return;
@@ -441,6 +473,10 @@ export class SanctuaryView {
     cssH = this.cssH;
     this.tool = save.jar && !save.creatures.length && !save.tips.includes('care') ? 'jar' : 'play';
     this.zenMode = false;
+    this.trayOpen = false;
+    this.tipOpen = false;
+    this.more = false;
+    this.heart = null;
     this.hudEl.classList.remove('zen');
     this.selectedFishId = null;
     this.mateFor = null;
@@ -674,6 +710,8 @@ export class SanctuaryView {
     this.output = { ...td.out };
     // Whoever is out riding in KS-1 is still counted, but not on show.
     const list = creaturesIn(this.save, this.activeTankId).filter((c) => !isRidingOut(this.save!, c));
+    // A few creatures are shown larger than a full tank of them, and all of them larger on a phone, where the whole tank is small.
+    this.bigger = (this.isTouch ? 1.55 : 1) * (1 + 0.35 * Math.max(0, 1 - (list.length - 1) / 12));
 
     // 3. Sync full-detail animated Critter rigs.
     const existing = new Map(this.swimmers.map((s) => [s.data.id, s]));
@@ -689,12 +727,6 @@ export class SanctuaryView {
       const critter = new Critter(c.species, c.stage, c.id, traitsOf(c), true);
       const z = c.stage === 'egg' ? 0.12 : ((c.id * 0.6180339) % 1);
       critter.fog = z * 0.38;
-      // Compact showcase scale so dozens of creatures fill the Sanctuary like a living reef!
-      const showcase = 1 + Math.max(0, 1 - (list.length - 1) / 12) * (this.isTouch ? 0.85 : 0.45);
-      const sc = (c.stage === 'egg' ? 0.82 : 0.72) * (1 - z * 0.28) * showcase;
-      critter.view.scale.set(sc);
-      critter.emissive.scale.set(sc);
-      critter.glow.scale.set(sc);
       this.fishLayer.addChild(critter.view);
       this.fishEmissive.addChild(critter.emissive);
       this.fishGlow.addChild(critter.glow);
@@ -941,12 +973,17 @@ export class SanctuaryView {
     // Holding near a creature is a touch, whichever tool is in hand. The first one close enough answers.
     this.touchPoint.on = !!this.press?.hold && performance.now() - this.press.seen >= HOLD_MS;
     if (this.touchPoint.on) {
-      this.touchId ??= this.nearestSwimmer(this.pointer.x, this.pointer.y, this.reach(155), (q) => q.data.stage !== 'egg')?.data.id;
-      const tx = this.pointer.x;
-      const ty = Math.min(this.floorY(this.pointer.x) - 20, Math.max(70, this.pointer.y));
+      this.touchId ??= this.press!.on ?? this.nearestSwimmer(this.pointer.x, this.pointer.y, this.reach(155), (q) => q.data.stage !== 'egg')?.data.id;
+      const caller = this.swimmers.find((q) => q.data.id === this.touchId);
+      const floor = !!caller && this.homeZone(caller.data.species).floor;
+      const clear = this.press!.mouse ? 0 : this.reach(CLEAR_OF_THUMB);
+      // Over the thumb for swimmers. Beside it on the sand, and near the surface, towards the middle.
+      const beside = clear > 0 && (floor || this.pointer.y - clear < 70);
+      const tx = this.pointer.x + (beside ? (this.pointer.x < cssW / 2 ? clear : -clear) : 0);
+      const ty = floor ? this.floorY(tx) - 30 : Math.min(this.floorY(tx) - 20, Math.max(70, this.pointer.y - (beside ? 0 : clear)));
       if (!touchWas) {
-        this.touchPoint.x = tx;
-        this.touchPoint.y = ty;
+        this.touchPoint.x = this.pointer.x;
+        this.touchPoint.y = this.pointer.y;
       }
       const k = Math.min(1, dt * 9);
       const mx = (tx - this.touchPoint.x) * k;
@@ -987,7 +1024,7 @@ export class SanctuaryView {
         const ey = this.floorY(s.x) - 10;
         const wob = s.data.growth > 0.65 ? Math.sin(this.time * 12 + s.phase) * (2.5 * s.data.growth) : 0;
         s.y = ey;
-        s.critter.update(dt, this.time, s.x + wob, s.y, 0, 0, { vigour: 1 });
+        s.critter.update(dt, this.time, s.x + wob, s.y, 0, 0, { vigour: 1, size: this.bigger });
         continue;
       }
       // If currently performing a courtship spiral dance, orbit smoothly around the meeting center!
@@ -1001,7 +1038,7 @@ export class SanctuaryView {
         s.vy = (ty - s.y) * 6;
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        s.critter.update(dt, this.time, s.x, s.y, s.vx, s.vy, { vigour: 1, notice: 1, curious: 1, feeding: 0 });
+        s.critter.update(dt, this.time, s.x, s.y, s.vx, s.vy, { vigour: 1, notice: 1, curious: 1, feeding: 0, size: this.bigger });
         continue;
       }
       const drowsy = !!this.save && isSleepy(this.save, s.data);
@@ -1033,7 +1070,7 @@ export class SanctuaryView {
         const ldx = this.touchPoint.x - s.x;
         const ld = Math.hypot(ldx, this.touchPoint.y - s.y);
         const shy = s.data.species === 'puffcap';
-        if (ld < 320 && (!shy || this.touchPoint.speed < 45)) {
+        if (ld < 320 + this.reach(CLEAR_OF_THUMB) && (!shy || this.touchPoint.speed < 45)) {
           touchHere = true;
           s.behavior = 'play';
           s.restTimer = 0;
@@ -1237,7 +1274,9 @@ export class SanctuaryView {
       const dy = s.ty - s.y;
       const dist = Math.hypot(dx, dy) || 1;
       const resting = s.restTimer > 0 && !targetFood && !touchHere && !playerNear;
-      const accel = targetFood || touchHere ? 150 : resting ? 18 : zone.floor ? 42 : 46;
+      // A phone's finger is further off in tank pixels, so a caller swims faster to it.
+      const eager = touchHere && this.isTouch ? 2 : 1;
+      const accel = targetFood || touchHere ? 150 * eager : resting ? 18 : zone.floor ? 42 : 46;
       s.vx += (dx / dist) * accel * dt;
       s.vy += (dy / dist) * (zone.floor ? 28 : accel * 0.65) * dt;
 
@@ -1277,7 +1316,7 @@ export class SanctuaryView {
       const needy = s.behavior === 'foraging' || s.behavior === 'gasping';
       // Ease to a stop at the glass instead of repeatedly overshooting the hand.
       const nearGlass = touchHere || (playerNear && this.welcome?.id === s.data.id);
-      const maxSp = targetFood ? 140 : touchHere ? (zone.floor ? 82 : 145) : resting ? 20 : needy ? 30 : s.data.species === 'puffcap' ? 34 : zone.floor ? 42 : 66;
+      const maxSp = targetFood ? 140 : touchHere ? (zone.floor ? 82 : 145) * eager : resting ? 20 : needy ? 30 : s.data.species === 'puffcap' ? 34 : zone.floor ? 42 : 66;
       const sp = Math.hypot(s.vx, s.vy);
       const limit = (nearGlass ? Math.min(maxSp, 5 + (zone.floor ? Math.abs(dx) : dist) * 1.7) : maxSp) * (drowsy ? 0.4 : 1);
       if (sp > limit) {
@@ -1326,7 +1365,7 @@ export class SanctuaryView {
         notice: s.notice,
         curious,
         feeding: s.feeding,
-        size: 0.86 + s.z * 0.22,
+        size: (0.86 + s.z * 0.22) * this.bigger,
         floorGap: Math.max(0, fy - s.y),
       });
     }
@@ -1422,23 +1461,41 @@ export class SanctuaryView {
       const ly = this.touchPoint.y;
       const pulse = (this.time * 0.85) % 1;
       fx.circle(lx, ly, this.reach(12 + pulse * 28)).stroke({ color: 0xffedc5, width: 2, alpha: 0.65 * (1 - pulse) });
+      fx.circle(lx, ly, this.reach(13)).fill({ color: 0xffe6a8, alpha: 0.22 });
+      // It dims once the creature is there, so the creature is what shows.
+      if (!this.touchAnswered && (this.chase.get(this.touchId ?? -1) ?? 0) < 0.05) fx.circle(lx, ly, this.reach(6)).fill({ color: 0xfff4d2, alpha: 0.9 });
+      // A few bubbles rise from the finger to it, so it is plainly the hand's.
+      for (let i = 0; i < 3 && !this.press?.mouse; i++) {
+        const k = (this.time * 0.7 + i / 3) % 1;
+        fx.circle(this.pointer.x + (lx - this.pointer.x) * k, this.pointer.y + (ly - this.pointer.y) * k, this.reach(2.6)).fill({ color: 0xfff0c8, alpha: 0.6 * Math.sin(k * Math.PI) });
+      }
     }
     for (const [id, t] of this.chase) {
       const sw = this.swimmers.find((q) => q.data.id === id);
       if (!sw || t <= 0.05) continue;
       const pr = Math.min(1, t / PLAY_TIME);
-      const ry = sw.y - 34;
-      fx.circle(sw.x, ry, 9).fill({ color: 0x0c1c20, alpha: 0.45 });
-      fx.moveTo(sw.x, ry - 9).arc(sw.x, ry, 9, -Math.PI / 2, -Math.PI / 2 + pr * Math.PI * 2).stroke({ color: 0xffa6be, width: 3, alpha: 0.95, cap: 'round' });
+      const r = this.reach(17);
+      const ry = sw.y - (this.isTouch ? 44 : 22) - r;
+      drawHeart(fx, sw.x, ry, this.reach(9), sw.data.bond ?? 0, 1);
+      fx.moveTo(sw.x, ry - r).arc(sw.x, ry, r, -Math.PI / 2, -Math.PI / 2 + pr * Math.PI * 2).stroke({ color: 0xffa6be, width: this.reach(3), alpha: 0.95, cap: 'round' });
     }
-
+    if (this.heart) {
+      const h = this.heart;
+      h.t += dt;
+      const sw = this.swimmers.find((q) => q.data.id === h.id);
+      if (!sw || h.t > 2.6) this.heart = null;
+      else {
+        const k = Math.max(0, Math.min(1, (h.t - 0.2) / 0.7));
+        drawHeart(fx, sw.x, sw.y - (this.isTouch ? 44 : 22) - this.reach(17) - h.t * 4, this.reach(12 + 4 * Math.sin(k * Math.PI)), h.from + (h.to - h.from) * k, Math.min(1, (2.6 - h.t) * 2));
+      }
+    }
 
     // Subtle selection ring around inspected creature or dragged decoration.
     if (this.selectedFishId !== null) {
       const sel = this.swimmers.find((s) => s.data.id === this.selectedFishId);
       if (sel && this.save) {
         // The selected creature's happiness ring, as in the console and the inspector.
-        const r = 34 + Math.sin(this.time * 5) * 2;
+        const r = (this.isTouch ? 58 : 34) + Math.sin(this.time * 5) * 2;
         const v = sel.data.stage === 'egg' ? 1 : contentment(this.save, sel.data).value;
         const col = v >= 0.85 ? 0xa9c7a1 : v >= 0.5 ? 0xd8c9a6 : 0xdc9a7e;
         fx.circle(sel.x, sel.y, r).stroke({ color: 0xffffff, width: 3, alpha: 0.16 });
@@ -1475,18 +1532,13 @@ export class SanctuaryView {
   private refreshHud(): void {
     if (!this.save || !this.layout || this.activeTankId === null) return;
     const list = creaturesIn(this.save, this.activeTankId);
-    const eggs = list.filter((c) => c.stage === 'egg').length;
     const h = tankHarmony(this.save, this.activeTankId);
-    const stars = '★'.repeat(h.stars) + '☆'.repeat(Math.max(0, 5 - h.stars));
-    this.topStatsEl.innerHTML = `
-      <span class="sanct-stars" title="Harmony: the tank's score">${stars}</span>
-      <span>${formatTankRoom(list.length, tankCapacity(this.layout, this.activeTankId, this.save))} creatures${eggs > 0 ? ` · ${eggs} egg${eggs === 1 ? '' : 's'}` : ''}</span>
-      ${h.nextTip ? `<span class="sanct-tip">${h.nextTip}</span>` : ''}
-    `;
+    this.topStatsEl.title = 'Harmony: the tank’s score';
+    this.topStatsEl.innerHTML = `<span><b>${'★'.repeat(h.stars)}<i>${'★'.repeat(Math.max(0, 5 - h.stars))}</i></b> ${formatTankRoom(list.length, tankCapacity(this.layout, this.activeTankId, this.save))}</span>${this.tipOpen ? `<small>${h.nextTip ?? 'As good as a tank gets.'}</small>` : ''}`;
     const otherFish = this.save.creatures.filter((c) => c.tank !== this.activeTankId).length;
     const gatherBtn = this.hudEl.querySelector<HTMLButtonElement>('[data-act="gather"]')!;
     gatherBtn.hidden = otherFish === 0;
-    if (otherFish > 0) gatherBtn.innerHTML = `${icon('gather')}<span>Gather all (${otherFish})</span>`;
+    if (otherFish > 0) gatherBtn.innerHTML = `${icon('gather')}<small>${otherFish}</small>`;
   }
 
   /** Rust ticks at home crawl over the glass, and wipe the film where they go. */
@@ -1526,40 +1578,15 @@ export class SanctuaryView {
     this.updateScrubMeter();
   }
 
-  private cleanPercent(): number {
-    return Math.round(100 * (1 - (this.film?.remaining ?? 0)));
-  }
-
   private updateScrubMeter(): void {
-    const show = this.tool === 'scrub';
+    const show = this.tool === 'scrub' && !!this.film?.remaining;
     this.scrubBarEl.hidden = !show;
-    if (!show) return;
-    const pct = this.cleanPercent();
-    const patches = this.film?.mask;
-    const label = patches && this.film?.remaining ? `Patches ${patches.cleared}/${patches.patches}` : 'The glass is spotless';
-    const title = this.scrubBarEl.querySelector('span[data-wash]');
-    const track = this.scrubBarEl.querySelector<HTMLElement>('.sanct-scrub-track i');
-    const value = this.scrubBarEl.querySelector('strong');
-    if (track && value && title) {
-      if (title.textContent !== label) title.textContent = label;
-      if (value.textContent === pct + '%') return;
-      track.style.width = pct + '%';
-      value.textContent = pct + '%';
-      return;
-    }
-    this.scrubBarEl.innerHTML = `
-      <span>${icon('scrub')} <span data-wash>${label}</span></span>
-      <div class="sanct-scrub-track"><i style="width:${pct}%"></i></div>
-      <strong>${pct}%</strong>
-    `;
+    if (show) this.scrubBarEl.querySelector<HTMLElement>('i')!.style.width = `${Math.round(100 * (1 - (this.film?.remaining ?? 0)))}%`;
   }
-
 
   private toggleZen(): void {
     this.zenMode = !this.zenMode;
     this.hudEl.classList.toggle('zen', this.zenMode);
-    const exitBtn = this.hudEl.querySelector<HTMLButtonElement>('.sanct-zen-exit')!;
-    exitBtn.hidden = !this.zenMode;
     this.hooks.onSound('ui');
   }
 
@@ -1574,72 +1601,79 @@ export class SanctuaryView {
     const fibre = this.save ? this.save.bag.fibre + this.save.stored.fibre : 0;
     const here = this.save && this.activeTankId !== null ? creaturesIn(this.save, this.activeTankId).filter((c) => c.stage !== 'egg') : [];
     const helps = (k: TreatKind) => k === 'flakes' ? here.filter((c) => c.fed < 0.95).length : treatRecipients(this.save!, this.activeTankId!, here, k).length;
-    this.trayEl.innerHTML = `<span class="sanct-lure-stat" title="Each drop costs 1 kelp fibre">${icon('flakes')} <b>${fibre}</b> fibre · 1 per drop</span>` + opts.map((o) => {
+    this.trayEl.innerHTML = opts.map((o) => {
       const n = helps(o.id);
-      return `<button type="button" class="sanct-chip ${this.treat === o.id ? 'on' : ''}${n && fibre ? '' : ' dim'}" data-treat="${o.id}" title="${o.tip} · 1 kelp fibre">${icon(o.icon)}<span>${o.label} <small>1 fibre · ${n ? `${n} ready` : 'none ready'}</small></span></button>`;
-    }).join('');
+      const on = this.treat === o.id;
+      return `<button type="button" class="tk-chip${on ? ' on' : ''}${n && fibre ? '' : ' dim'}" data-treat="${o.id}" title="${o.tip}" aria-label="${o.label}">${icon(o.icon)}${on ? `<span>${o.label}</span>` : ''}</button>`;
+    }).join('') + `<span class="tk-stock" title="Kelp fibre: each drop costs 1">${icon('growth')} ${fibre}</span>`;
   }
 
   private syncToolbar(): void {
     this.hudEl.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => {
       b.classList.toggle('active', this.mateFor === null && b.dataset.tool === this.tool);
     });
-    const hint = this.hudEl.querySelector<HTMLElement>('[data-role="hint"]')!;
+    this.trayEl.hidden = false;
     if (this.mateFor !== null) {
-      this.trayEl.hidden = false;
-      hint.textContent = 'Tap a glowing partner, or choose one here';
+      this.say('Tap a glowing partner');
       this.renderMateTray();
     } else if (this.tool === 'play') {
-      hint.textContent = 'Tap the water to drop food (1 kelp fibre) · tap a creature to hand-feed it free · hold near one to touch it';
+      this.say(this.known('play') ? '' : this.isTouch ? 'Tap the water to feed. Hold near a creature to make a friend.' : 'Click the water to feed. Hold near a creature to make a friend.');
       this.renderTreatTray();
-      this.trayEl.hidden = false;
+      this.trayEl.hidden = !this.trayOpen;
     } else if (this.tool === 'scrub') {
-      hint.textContent = this.film?.remaining
-        ? 'Hold and sweep to rinse each patch · water quality is separate'
-        : 'The glass is clean';
-      this.trayEl.hidden = false;
+      this.say(!this.film?.remaining ? 'The glass is clean' : this.known('scrub') ? '' : 'Hold and sweep over the glass');
       if (!this.save || this.activeTankId === null) return;
       const quality = tankDataFor(this.save, this.activeTankId).water;
-      this.trayEl.innerHTML = `<button type="button" class="sanct-chip" data-act="filter" ${quality >= .99 ? 'disabled' : ''}>Filter water · ${Math.round(quality * 100)}%</button>`;
-    } else if (this.tool === 'jar') {
-      this.renderJarTray();
-      this.trayEl.hidden = false;
-    } else {
+      this.trayEl.hidden = quality >= .99;
+      this.trayEl.innerHTML = `<button type="button" class="tk-chip" data-act="filter"><span>Filter water ${Math.round(quality * 100)}%</span></button>`;
+    } else if (this.tool === 'jar') this.renderJarTray();
+    else {
       const gift = this.save ? pendingPlant(this.save) : null;
-      hint.textContent = gift ? `Tap ${PLANTS[gift].name} to plant your free cutting` : 'Plant what each species likes';
+      this.say(gift ? `Your free ${PLANTS[gift].name.toLowerCase()} is ready to plant` : '');
       this.renderFloraTray();
-      this.trayEl.hidden = false;
     }
     this.markFloraGift();
     this.updateScrubMeter();
-    hint.classList.add('flash');
+  }
+
+  /** One short line over the dock, for a few seconds. How to use a tool is only said until it has been used. */
+  private say(text: string): void {
+    const hint = this.hudEl.querySelector<HTMLElement>('[data-role="hint"]')!;
     window.clearTimeout(this.hintTimer);
-    this.hintTimer = window.setTimeout(() => hint.classList.remove('flash'), 5000);
+    if (text) hint.textContent = text;
+    hint.classList.toggle('on', !!text);
+    if (text) this.hintTimer = window.setTimeout(() => hint.classList.remove('on'), 5000);
+  }
+  private known(tool: ToolMode): boolean {
+    return !!this.save?.tips.includes(`tank-${tool}`);
+  }
+  private learn(tool: ToolMode): void {
+    if (this.save && !this.known(tool)) this.save.tips.push(`tank-${tool}`);
   }
 
   /** P10e: the Flora tool glows while the free cutting waits to be planted. */
   private markFloraGift(): void {
-    this.hudEl.querySelector('.sanct-tool[data-tool="flora"]')?.classList.toggle('reward', !!this.save && !!pendingPlant(this.save));
+    this.hudEl.querySelector('.tk-tool[data-tool="flora"]')?.classList.toggle('reward', !!this.save && !!pendingPlant(this.save));
   }
 
   /** The Jar tool's tray (Dec 2, 2026): what the jar holds, and putting it into this tank. */
   private renderJarTray(): void {
     const held = this.hooks.jarLabel();
-    this.hudEl.querySelector<HTMLElement>('[data-role="hint"]')!.textContent = held
-      ? 'Choose “Put it in the tank” to settle your catch.' : 'Tap a creature to carry it in the jar';
+    this.say(held || this.known('jar') ? '' : 'Tap a creature to carry it');
     const fit = held && this.activeTankId !== null ? this.hooks.jarFit(this.activeTankId) : null;
     this.trayEl.innerHTML = held
-      ? `<span class="sanct-lure-stat">${icon('jar')} ${held}</span>${fit ? `<span class="sanct-lure-stat sanct-fit${fit.good ? '' : ' need'}">${fit.good ? '✓' : '✗'} ${fit.text}</span>` : ''}<button type="button" class="sanct-chip" data-act="from-jar">Put it in the tank</button>`
-      : '<div class="sanct-tray-empty">The jar is empty. Tap a creature to carry it.</div>';
+      ? `<button type="button" class="tk-chip on" data-act="from-jar"${fit ? ` title="${fit.text}"` : ''}>${icon('jar')}<span>Put ${held.replace(/^Jar[^:]*: /, '')} in the tank</span></button>`
+      : '';
     // The reserve (P26b): who rests there, and whether each would suit this tank.
     const resting = this.save?.reserve ?? [];
+    this.trayEl.hidden = !held && !resting.length;
     if (!this.save || !this.layout || this.activeTankId === null || !resting.length) return;
     const id = this.activeTankId;
     const full = creaturesIn(this.save, id).length >= tankCapacity(this.layout, id, this.save);
-    this.trayEl.innerHTML += `${full ? '<span class="sanct-lure-stat sanct-fit need">The tank is full</span>' : ''}<span class="sanct-lure-stat">Resting ${resting.length}/${RESERVE_CAP}</span>${resting
+    this.trayEl.innerHTML += `<span class="tk-stock">${full ? 'Tank full' : 'Resting'}</span>${resting
       .map((c) => {
-        const fit = fitNote(this.save!, id, c.species);
-        return `<button type="button" class="sanct-chip" data-act="wake" data-id="${c.id}"${full ? ' disabled' : ''}><span>${creatureName(c)} <small>${SPECIES[c.species].name.toLowerCase()} · ${fit.good ? '✓' : '✗'} ${fit.text}</small></span></button>`;
+        const suits = fitNote(this.save!, id, c.species);
+        return `<button type="button" class="tk-chip" data-act="wake" data-id="${c.id}" title="${SPECIES[c.species].name}: ${suits.text}"${full ? ' disabled' : ''}><span class="tk-face">${snapImg(c.species, traitsOf(c), 'mini', c.stage === 'grown' ? 'grown' : 'young', '')}</span><span>${creatureName(c)}${suits.good ? '' : ' <em>✗</em>'}</span></button>`;
       })
       .join('')}`;
   }
@@ -1659,15 +1693,14 @@ export class SanctuaryView {
     const lead = hungry ? `<b>${name}</b> is hungry. Feed it first.`
       : mates.some((m) => !m.wait) ? `A mate for <b>${name}</b>`
       : mates.length ? `No ${kind} here is ready for <b>${name}</b> yet`
-      : resting ? `<b>${creatureName(resting)}</b> could be ${name}’s mate. Bring it back from Jar & reserve.`
+      : resting ? `<b>${creatureName(resting)}</b> could be ${name}’s mate. Bring it back from the Jar.`
       : `No other ${kind} here for <b>${name}</b> yet`;
-    this.trayEl.innerHTML = `<span class="sanct-lure-stat">${icon('breed')} ${lead}</span>${mates.map((m) => {
-      const pattern = PATTERNS[c.species][traitsOf(m.c).pattern];
-      const when = m.wait ?? `${m.mine ? 'courting' : pattern} · egg in ${m.minutes} min${m.unsettled ? ' once happy' : ''}`;
+    this.trayEl.innerHTML = `<button type="button" class="tk-chip" data-act="mate-cancel" aria-label="Back">${icon('close')}</button>${mates.some((m) => !m.wait) && !hungry ? '' : `<span class="tk-stock">${lead}</span>`}${mates.map((m) => {
+      const when = m.wait ?? `${m.minutes} min`;
       const young = m.wait ? '' : m.young.map((y) =>
-        `<span class="sanct-young${y.fresh ? ' fresh' : ''}" title="${PATTERNS[c.species][y.traits.pattern]}${y.fresh ? ', new to your book' : ''}">${snapImg(c.species, y.traits, 'mini', 'grown', '')}<small>${PATTERNS[c.species][y.traits.pattern]}</small><small>${Math.round(y.chance * 100)}%${y.fresh ? ' · new' : ''}</small></span>`).join('');
-      return `<button type="button" class="sanct-chip sanct-mate${m.mine ? ' on' : ''}" data-act="mate" data-id="${m.c.id}"${m.wait || hungry ? ' disabled' : ''}><span><b>${creatureName(m.c)}</b><small>${when}</small></span>${young}</button>`;
-    }).join('')}${mates.some((m) => m.mine) ? '<button type="button" class="sanct-chip" data-act="mate-stop">Stop courting</button>' : ''}<button type="button" class="sanct-chip" data-act="mate-cancel">Back</button>`;
+        `<span class="tk-young${y.fresh ? ' fresh' : ''}" title="${PATTERNS[c.species][y.traits.pattern]}${y.fresh ? ', new to your book' : ''}">${snapImg(c.species, y.traits, 'mini', 'grown', '')}<small>${Math.round(y.chance * 100)}%</small></span>`).join('');
+      return `<button type="button" class="tk-chip tk-mate${m.mine ? ' on' : ''}" data-act="mate" data-id="${m.c.id}" title="Egg in ${m.minutes} min${m.unsettled ? ' once both are happy' : ''}"${m.wait || hungry ? ' disabled' : ''}><span>${creatureName(m.c)} <small>${when}</small></span>${young}</button>`;
+    }).join('')}${mates.some((m) => m.mine) ? '<button type="button" class="tk-chip" data-act="mate-stop">Stop</button>' : ''}`;
   }
 
   /** Stop choosing, and go back to the tool in hand. */
@@ -1707,20 +1740,16 @@ export class SanctuaryView {
   private finishPlay(s: SwimFish): void {
     this.chase.delete(s.data.id);
     if (!this.save) return;
+    const before = s.data.bond ?? 0;
     const res = playWith(this.save, s.data);
     if (!res) return;
     s.greetCooldown = 4;
     s.notice = 1;
     this.spawnPops(s.x, s.y - 14, res.knowsNow ? 9 : 4, 0xffe490);
+    this.heart = { id: s.data.id, from: before, to: res.bond, t: 0 };
+    this.learn('play');
     const greeting = this.greet(s.data, res.knowsNow);
-    const name = creatureName(s.data);
     if (res.knowsNow) this.hooks.onToast(greeting);
-    else
-      this.hooks.onToast(`♥ ${name} came to your touch (trust ${Math.round(res.bond * 100)}%)`, {
-        group: 'play',
-        item: name,
-        summary: (it) => `♥ ${it.slice(0, -1).join(', ')} and ${it[it.length - 1]} came to your touch`,
-      });
     this.hooks.onSave();
     if (this.selectedFishId === s.data.id) this.showInspector(s.data);
   }
@@ -1733,10 +1762,10 @@ export class SanctuaryView {
       const def = PLANTS[pid];
       const cuttings = this.save!.cuttings[pid] ?? 0;
       const costTxt = cuttings > 0
-        ? `free cutting${cuttings > 1 ? ` ×${cuttings}` : ''}`
+        ? 'free'
         : Object.entries(def.cost).map(([m, n]) => `${n} ${MATERIALS[m as MaterialId].name.toLowerCase()}`).join(', ');
-      return `<button type="button" class="sanct-chip ${has ? 'on' : ''}${pendingPlant(this.save!) === pid && !has ? ' reward' : ''}" data-flora="${pid}" ${has ? 'disabled' : ''}>
-        ${has ? '✓ ' : '+ '}${def.name}${has ? '' : ` (${costTxt})`}
+      return `<button type="button" class="tk-chip${has ? ' on' : ''}${pendingPlant(this.save!) === pid && !has ? ' reward' : ''}" data-flora="${pid}" ${has ? 'disabled' : ''}>
+        <span>${has ? '✓ ' : ''}${def.name}${has ? '' : ` <small>${costTxt}</small>`}</span>
       </button>`;
     }).join('');
   }
@@ -1752,7 +1781,6 @@ export class SanctuaryView {
     const pat = PATTERNS[c.species][tr.pattern];
     const mood = this.save && c.stage !== 'egg' ? contentment(this.save, c) : null;
     const ct = this.save && this.layout && c.stage !== 'egg' ? comfortTarget(this.save, this.layout, c) : null;
-    const sw = this.swimmers.find((q) => q.data.id === c.id);
     const welcome = this.save?.tips.includes('first-meal-pending') && c.stage !== 'egg';
     const comfortPct = Math.round(c.comfort * 100);
     const targetPct = ct ? Math.round(ct.target * 100) : comfortPct;
@@ -1760,7 +1788,6 @@ export class SanctuaryView {
     const needs = ct?.notes.slice(1).filter((n) => !n.good) ?? [];
     // Power is the last diagnostic added by comfortTarget and affects the whole tank.
     if (needs.length && this.layout && !this.layout.powered.has(c.tank)) needs.unshift(needs.pop()!);
-    const habitGood = ct ? ct.target >= COMFORT_HAPPY : true;
     const why = this.save && this.layout ? careExplain(this.save, this.layout, c) : null;
     const handWait = this.save ? handFeedWait(this.save, c) : 0;
     const lesson = (c.bond ?? 0) >= KNOWS_KESTREL
@@ -1771,65 +1798,65 @@ export class SanctuaryView {
     // Minutes to grown at this trust. While something pauses growth, the why line says so instead.
     const grow = c.stage === 'young' && !why ? Math.max(1, Math.ceil(((1 - c.growth) * growSeconds(c)) / 60)) : 0;
     const fine = this.save && make ? Math.round(fineShare(this.save, c) * 100) : 0;
-    const behaviorText = sw
-      ? {
-          shelter: 'Resting in the reef shelter',
-          open: 'Gliding through the open swim lane',
-          curious: (c.bond ?? 0) >= KNOWS_KESTREL ? 'Greeting Kestrel at the glass' : 'Watching Kestrel curiously',
-          feeding: 'Darting in for a treat',
-          play: 'Greeting Kestrel',
-          roaming: habitGood ? 'Cruising the Sanctuary' : `Unsettled — wants ${PLANTS[sp.plant].name.toLowerCase()}`,
-          foraging: 'Hungry: nosing the sand for scraps',
-          gasping: 'Gulping at the surface: the water is dirty',
-        }[sw.behavior]
-      : '';
     this.inspectorEl.hidden = false;
-    // Dock the inspector on the opposite side of the inspected creature so it stays unobstructed.
-    const swScreenX = sw ? this.tankToScreen(sw.x, sw.y).x : this.screenW * 0.5;
-    this.inspectorEl.classList.toggle('insp-right', !!welcome || swScreenX < this.screenW * 0.48);
     if (this.save && this.homeAsk === c.id) {
       const last = ![...this.save.creatures, ...(this.save.reserve ?? [])].some((o) => o.id !== c.id && o.species === c.species);
       const [where, ...more] = farewell(this.save, c, creatureName(c), (c.bond ?? 0) >= KNOWS_KESTREL, last);
       this.inspectorEl.innerHTML = `
-        <div class="sanct-insp-head"><strong>Let ${creatureName(c)} go home?</strong><button type="button" class="sanct-insp-x" data-act="insp-close">✕</button></div>
-        <p class="sanct-farewell">${where}</p>
-        ${more.map((t) => `<p class="sanct-farewell small">${t}</p>`).join('')}
-        <div class="sanct-insp-btns">
-          <button type="button" class="sanct-chip on" data-act="home-yes"><span>Go home, ${creatureName(c)}</span></button>
-          <button type="button" class="sanct-chip" data-act="home-no"><span>Stay a while</span></button>
+        <div class="tk-who"><strong>Let ${creatureName(c)} go home?</strong><button type="button" class="tk-bare" data-act="insp-close" aria-label="Close">${icon('close')}</button></div>
+        <p>${where}</p>
+        ${more.map((t) => `<p class="soft">${t}</p>`).join('')}
+        <div class="tk-acts">
+          <button type="button" class="tk-chip on" data-act="home-yes"><span>Go home, ${creatureName(c)}</span></button>
+          <button type="button" class="tk-chip" data-act="home-no"><span>Stay a while</span></button>
         </div>`;
       return;
     }
     const home = this.save && !welcome ? preview(this.save, c) : null;
-    const previousNeeds = this.inspectorEl.querySelector('.sanct-insp-habitat');
-    const scrollTop = previousNeeds?.getAttribute('data-resident') === String(c.id) ? previousNeeds.scrollTop : 0;
+    const scroll = this.inspectorEl.querySelector('.tk-more')?.scrollTop ?? 0;
+    const act = (id: string, pic: string, word: string, title: string, off = false, on = false) =>
+      `<button type="button" class="tk-tool${on ? ' active' : ''}" data-act="${id}" title="${title}" aria-label="${title}"${off ? ' disabled' : ''}>${icon(pic)}<span>${word}</span></button>`;
+    const wants = floraNote && !floraNote.good ? floraNote.text : needs[0]?.text;
+    const say = welcome ? 'Kestrel’s first friend. Feed it by hand.' : why ? this.need(c, wants) : love ? `♥ ${love.text}` : teach ? `♥ ${teach}` : '';
+    const facts = !this.more ? [] : [
+      `${col}, ${pat}${tr.radiant ? ' · Radiant' : ''}${tr.choir ? ' · Choir-touched' : ''}`,
+      why ? why.text : '',
+      ...(floraNote ? [floraNote, ...needs] : needs).map((n) => `${n.good ? '✓' : '✗'} ${n.text}`),
+      ct ? `Comfort ${comfortPct}%${targetPct !== comfortPct ? `, heading to ${targetPct}%` : ''}` : '',
+      c.stage !== 'egg' ? `Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}%` : '',
+      teach && say !== `♥ ${teach}` ? teach : '',
+      lesson ? `Petrel · ${lesson.name} · 20% less build time` : '',
+      grow ? `Grown in about ${grow} min${(c.bond ?? 0) < 1 ? '. Trust speeds it up' : ''}` : '',
+      make ? `Makes ${make.toFixed(2)} ${MATERIALS[sp.makes].name.toLowerCase()} a minute, ${fine}% fine` : '',
+    ].filter(Boolean);
     this.inspectorEl.innerHTML = `
-      ${welcome ? '<strong class="sanct-welcome">Kestrel’s first resident</strong>' : firstTreat ? '<strong class="sanct-welcome">Treat accepted ♥</strong>' : ''}
-      <div class="sanct-insp-head">
-        <strong>${creatureName(c)}</strong>
-        <span>${sp.name} · ${c.stage}</span>
-        <button type="button" class="sanct-insp-x" data-act="insp-close">✕</button>
+      <div class="tk-who">
+        ${mood ? `<span title="${mood.label}">${happyRing(mood.value, 26)}</span>` : ''}
+        <strong>${creatureName(c)}</strong><small>${c.stage === 'grown' ? '' : `${c.stage} `}${sp.name.toLowerCase()}</small>
+        ${c.stage !== 'egg' ? hearts(c.bond ?? 0) : ''}
+        <button type="button" class="tk-bare${this.more ? ' on' : ''}" data-act="more" aria-label="More about ${creatureName(c)}">${icon('more')}</button>
+        <button type="button" class="tk-bare" data-act="insp-close" aria-label="Close">${icon('close')}</button>
       </div>
-      <div class="sanct-insp-sub">${col}, ${pat}${tr.radiant ? ' · ✨ Radiant' : ''}${tr.choir ? ' · ✦ Choir-touched' : ''}</div>
-      ${mood ? `<div class="sanct-insp-happy">${happyRing(mood.value, 34, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? ' · knows Kestrel ♥' : ''}</span></div>` : ''}
-      ${lesson ? `<div class="sanct-insp-bars">Petrel · ${lesson.name} · 20% less build time</div>` : ''}
-      ${teach ? `<div class="sanct-insp-bars">♥ ${teach}</div>` : ''}
-      ${ct ? `<div data-resident="${c.id}" class="sanct-insp-habitat ${habitGood ? 'good' : 'need'}"><span>${floraNote ? (floraNote.good ? '✓ ' : '✗ ') + floraNote.text : ''}</span>${needs.map(n => `<span class="insp-need">✗ ${n.text}</span>`).join('')}<small>Comfort ${comfortPct}%${targetPct !== comfortPct ? ` → ${targetPct}%` : ''} · ${behaviorText}</small></div>` : ''}
-      ${gift ? `<button type="button" class="sanct-chip sanct-gift reward" data-tool="flora">${icon('flora')}<span>Plant your free ${gift.toLowerCase()} <small>Open Flora · it raises comfort</small></span></button>` : ''}
-      ${why ? `<div class="sanct-care-why">⏸ ${why.text}<small>${why.fix}</small></div>` : ''}
-      ${this.save && c.stage !== 'egg' ? `<div class="sanct-insp-bars">Trust ${Math.round(Math.min(1, c.bond ?? 0) * 100)}% · ${playWait(this.save, c) > 0 ? `next care bonus (${playWait(this.save, c)} s)` : 'hold near it for a care bonus'} · ${treatWait(this.save, c) > 0 ? `special treat in ${treatWait(this.save, c)} s` : 'ready for a special treat'}</div>` : ''}
-      ${love ? `<div class="sanct-insp-bars sanct-insp-love${love.ok ? '' : ' need'}">♥ ${love.text}</div>` : ''}
-      ${grow ? `<div class="sanct-insp-bars">Grown in about ${grow} min${(c.bond ?? 0) < 1 ? ' · trust speeds it up' : ''}</div>` : ''}
-      ${make ? `<div class="sanct-insp-bars sanct-insp-make">Makes ${make.toFixed(2)} ${MATERIALS[sp.makes].name.toLowerCase()} a minute · ${fine}% fine${fine < 100 ? ' · trust and Harmony raise it' : ''}</div>` : ''}
-      ${c.stage !== 'egg' ? `<div class="sanct-insp-btns">
-        <button type="button" class="sanct-chip${welcome ? ' on' : ''}" data-act="treat"${handWait ? ` disabled title="Still nibbling the last treat"` : ''}>${icon('treat')}<span>${welcome ? 'Hand-feed a free first meal' : handWait ? `Hand-feed again in ${handWait} s` : 'Hand-feed<i> a treat</i>'} <small>${welcome ? 'free' : (c.bond ?? 0) >= 1 ? 'free · full trust' : `free · trust +${Math.round(Math.min(BOND_PER_FEED, 1 - (c.bond ?? 0)) * 100)}%`}</small></span></button>
-        ${divesWith(c) ? `<button type="button" class="sanct-chip" data-act="dive">${icon('jar')}<span>Dive together <small>swims beside Kestrel</small></span></button>` : ''}
-        ${c.stage === 'grown' && !welcome ? `<button type="button" class="sanct-chip" data-act="mates">${icon('breed')}<span>${love ? 'Change mate' : 'Find a mate'} <small>see their young</small></span></button>` : ''}
-        <button type="button" class="sanct-chip" data-act="rest"><span>Rest<i> in the reserve</i> <small>no care needed</small></span></button>
-        ${home ? `<button type="button" class="sanct-chip sanct-home" data-act="home"><span>Go home <small>to ${home.stretch.name}</small></span></button>` : ''}
+      ${gift && !welcome ? `<button type="button" class="tk-chip reward" data-tool="flora">${icon('flora')}<span>Plant its free ${gift.toLowerCase()}</span></button>` : say ? `<p${why && !welcome ? ' class="need"' : ''}>${say}</p>` : ''}
+      ${facts.length ? `<div class="tk-more">${facts.map((f) => `<p>${f}</p>`).join('')}</div>` : ''}
+      ${c.stage !== 'egg' ? `<div class="tk-acts">
+        ${act('treat', 'treat', handWait ? `${handWait} s` : 'Feed', welcome ? 'Hand-feed a first meal' : 'Hand-feed: free, and it builds trust', !!handWait, !!welcome || firstTreat)}
+        ${divesWith(c) ? act('dive', 'gather', 'Dive', 'Dive together: it swims beside Kestrel') : ''}
+        ${c.stage === 'grown' && !welcome ? act('mates', 'breed', 'Mate', love ? 'Change mate' : 'Find a mate') : ''}
+        ${welcome ? '' : act('rest', 'rest', 'Rest', 'Rest in the reserve: no care needed')}
+        ${home ? act('home', 'home', 'Home', `Go home to ${home.stretch.name}`) : ''}
       </div>` : ''}
     `;
-    if (scrollTop) this.inspectorEl.querySelector('.sanct-insp-habitat')?.scrollTo(0, scrollTop);
+    if (scroll) this.inspectorEl.querySelector('.tk-more')?.scrollTo(0, scroll);
+  }
+
+  /** What holds a creature back, in a few words. The card's details have the rest. */
+  private need(c: CreatureData, wants?: string): string {
+    if (!this.save || !this.layout) return '';
+    if (!this.layout.powered.has(c.tank)) return 'No power here';
+    if (c.fed < HAPPY_AT) return 'Hungry';
+    if (tankDataFor(this.save, c.tank).water < HAPPY_AT) return 'The water is murky';
+    return wants ?? 'Still settling in';
   }
 
   private bindEvents(): void {
@@ -1842,6 +1869,17 @@ export class SanctuaryView {
       e.stopPropagation();
       const act = btn.dataset.act;
       if (act === 'close') { this.close(); return; }
+      if (act === 'stars') {
+        this.tipOpen = !this.tipOpen;
+        this.refreshHud();
+        return;
+      }
+      if (act === 'more' && this.selectedFishId !== null) {
+        this.more = !this.more;
+        const c = this.save.creatures.find((x) => x.id === this.selectedFishId);
+        if (c) this.showInspector(c);
+        return;
+      }
       if (act === 'zen') {
         this.toggleZen();
         return;
@@ -1892,7 +1930,7 @@ export class SanctuaryView {
         const why = moveCreature(this.save, this.layout, cid, act === 'wake' ? this.activeTankId : 'reserve');
         if (why || !c) this.hooks.onToast(why ?? 'It has moved already.');
         else {
-          this.hooks.onToast(act === 'rest' ? `${creatureName(c)} rests in the reserve. Find it again under Jar & reserve.`
+          this.hooks.onToast(act === 'rest' ? `${creatureName(c)} rests in the reserve. Find it again under Jar.`
             : `${creatureName(c)} is back in the tank.${fit && !fit.good ? ` ${fit.text}.` : ''}`);
           this.hooks.onSound('pickup');
           this.hooks.onSave();
@@ -1973,7 +2011,7 @@ export class SanctuaryView {
           const firstTreat = this.save.tips.includes('first-meal-pending');
           const bondBefore = c.bond ?? 0;
           const err = handFeed(this.save, c);
-          if (err) this.hooks.onToast(`${err}. Hold near it meanwhile: a gentle touch builds trust too.`);
+          if (err) this.hooks.onToast(`${err}`);
           else {
             const bond = c.bond ?? 0;
             const knowsNow = bondBefore < KNOWS_KESTREL && bond >= KNOWS_KESTREL;
@@ -1990,16 +2028,10 @@ export class SanctuaryView {
               sw.restTimer = 0;
               sw.notice = 1;
             } else this.greet(c, knowsNow);
-            const name = creatureName(c);
-            this.hooks.onToast(firstTreat
-              ? name + " takes a first meal from Kestrel's glove"
-              : name + ' · trust ' + Math.round(bond * 100) + '%');
+            this.heart = { id: c.id, from: bondBefore, to: bond, t: 0 };
+            if (firstTreat) this.hooks.onToast(creatureName(c) + " takes a first meal from Kestrel's glove");
             this.hooks.onSave();
             this.showInspector(c, firstTreat);
-            if (this.screenH <= 480 && sw) {
-              this.inspectorEl.hidden = true;
-              this.selectedFishId = null;
-            }
           }
         }
         return;
@@ -2024,13 +2056,13 @@ export class SanctuaryView {
         return;
       }
       if (btn.dataset.tool) {
-        // In short landscape layouts the inspector and the tool tray share space.
-        if (this.screenH <= 480) {
-          this.inspectorEl.hidden = true;
-          this.selectedFishId = null;
-        }
+        this.inspectorEl.hidden = true;
+        this.selectedFishId = null;
         this.endGesture();
-        this.tool = btn.dataset.tool as ToolMode;
+        const next = btn.dataset.tool as ToolMode;
+        const again = next === this.tool && this.mateFor === null && btn.classList.contains('tk-tool');
+        this.trayOpen = next === 'play' && again && !this.trayOpen;
+        this.tool = again ? 'play' : next;
         if (this.tool === 'scrub') this.spray.prepare();
         this.mateFor = null;
         this.hooks.onSound('ui');
@@ -2112,6 +2144,7 @@ export class SanctuaryView {
           if (!film.remaining && !this.scrubCelebrated) {
             this.hooks.onJet(false);
             this.scrubCelebrated = true;
+            this.learn('scrub');
             this.shineSweep = 1;
             sparkleTank(this.save, this.activeTankId);
             this.spawnPops(this.cssW * 0.5, this.cssH * 0.45, 28, 0xffe490);
@@ -2162,7 +2195,7 @@ export class SanctuaryView {
       this.touchId = undefined;
       this.touchAnswered = false;
       this.press = { id: e.pointerId, x, y, cx: e.clientX, cy: e.clientY, at: e.timeStamp, seen: performance.now(),
-        still: true, hold: this.mateFor === null && on?.stage !== 'egg', on: on?.id };
+        still: true, hold: this.mateFor === null && on?.stage !== 'egg', mouse: e.pointerType === 'mouse', on: on?.id };
     });
 
     const tap = (x: number, y: number, on?: number) => {
@@ -2216,13 +2249,13 @@ export class SanctuaryView {
             td.out![dr.mat] = qty - 1;
             if (td.out![dr.mat]! <= 0) delete td.out![dr.mat];
             this.spawnPops(dr.x, dr.y, 14, 0xffe488);
-            this.hooks.onToast(`Collected +1 ${MATERIALS[dr.mat].name} into base storage`, {
+            this.hooks.onToast(`+1 ${MATERIALS[dr.mat].name.toLowerCase()}`, {
               group: 'tank-drops',
               item: MATERIALS[dr.mat].name,
               summary: (it) => {
                 const n = new Map<string, number>();
                 for (const m of it) n.set(m, (n.get(m) ?? 0) + 1);
-                return `Collected ${[...n].map(([m, k]) => `+${k} ${m}`).join(', ')} into base storage`;
+                return [...n].map(([m, k]) => `+${k} ${m.toLowerCase()}`).join(', ');
               },
             });
             this.hooks.onSound('pickup');
@@ -2240,6 +2273,7 @@ export class SanctuaryView {
         const why = this.hooks.toJar(sw.data);
         if (why) this.hooks.onToast(why);
         else {
+          this.learn('jar');
           this.spawnPops(sw.x, sw.y - 8, 12, 0xece8df);
           this.hooks.onSound('pickup');
           this.syncTankContents(true);
@@ -2257,6 +2291,14 @@ export class SanctuaryView {
           this.hooks.onSound('ui');
           return;
         }
+      }
+
+      // Open water puts the card away first.
+      if (!this.inspectorEl.hidden) {
+        this.selectedFishId = null;
+        this.homeAsk = null;
+        this.inspectorEl.hidden = true;
+        return;
       }
 
       // Only the Feed tool feeds: a tap on the water while planting must not spend kelp fibre.
@@ -2296,9 +2338,8 @@ export class SanctuaryView {
       this.hooks.onSound('feed');
       if (drop.kind !== 'flakes') {
         const made = drop.treats.filter((t) => t.res === 'made').length;
-        this.hooks.onToast(`${FOOD_LABEL[drop.kind]}: −1 kelp fibre · worked on ${drop.treats.length}${made ? ` · ${made} material${made === 1 ? '' : 's'} ready` : ''}`);
         if (made) this.syncTankContents(true);
-      } else this.hooks.onToast(`Kelp flakes: −1 kelp fibre · ${drop.fed.length} fed`);
+      }
       this.hooks.onSave();
       this.renderTreatTray();
       this.refreshHud();

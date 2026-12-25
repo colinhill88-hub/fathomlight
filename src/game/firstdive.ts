@@ -165,7 +165,7 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
   const held = save.jar ?? save.jar2;
   if (meal && save.creatures.length) {
     if (!save.creatures.some(c => c.stage !== 'egg')) return null;
-    return say('care', inside ? 'Select your resident in the tank and choose Hand-feed.' : 'Return to the tank to hand-feed your new resident a free treat.');
+    return say('care', inside ? 'Select your resident in the tank and choose Feed.' : 'Return to the tank to hand-feed your new resident a free treat.');
   }
   if (inside) {
     if (!held) return null;

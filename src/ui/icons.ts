@@ -27,6 +27,12 @@ const PATHS: Record<string, string> = {
   chill: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M10 5l2 2 2-2M10 19l2-2 2 2"/>',
   // The specimen jar.
   jar: '<path d="M8 4h8v3H8z"/><path d="M7 7h10v11a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3z"/><path d="M10 14c1.2-1.3 2.8-1.3 4 0-1.2 1.3-2.8 1.3-4 0z"/>',
+  // The tank's scenery: two hills under a sun.
+  scape: '<circle cx="16.5" cy="7" r="2.2"/><path d="M3 19l6-8 4 5 2.500-3 5.500 6z"/>',
+  // Rest: a moon. Home: a wave under an arrow out. More: three dots.
+  rest: '<path d="M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5z"/>',
+  home: '<path d="M12 13V4M8.5 7.5L12 4l3.5 3.5"/><path d="M3 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
+  more: '<path d="M6 12h.01M12 12h.01M18 12h.01"/>',
   // Close.
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   // Lock (uncharted wings).

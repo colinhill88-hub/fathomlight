@@ -993,7 +993,7 @@ export function breedNote(save: SaveData, layout: BaseLayout, c: CreatureData): 
   if (creaturesIn(save, c.tank).length >= tankCapacity(layout, c.tank, save)) return { text: 'No room for an egg: rest a creature in the reserve', good: false };
   const chosen = chosenPair(save, c.tank, c.species);
   const pairs = hatcheries(layout).length ? pairsIn(save, c.tank, c.species) : 0;
-  if (!pairs && !chosen) return { text: `No courting pair: tap one in the tank and choose Find a mate`, good: false };
+  if (!pairs && !chosen) return { text: `No courting pair: tap one in the tank and choose Mate`, good: false };
   if (chosen && !pairs && !chosen.every(parent => isHappy(save, parent))) {
     return { text: 'Courting paused until both parents are happy', good: false };
   }
@@ -1376,10 +1376,7 @@ export function dropFood(save: SaveData, tankId: number, kind: FoodKind): FoodDr
   }
   const afford = save.bag.fibre + save.stored.fibre >= (FOOD_COST.fibre ?? 0);
   if (kind === 'flakes') {
-    if (!eaters.some((c) => c.fed < FULL_AT)) {
-      const low = Math.round(Math.min(...eaters.map((c) => c.fed)) * 100);
-      return refuse(`They have all eaten (the hungriest is ${low}% fed)`, 'Flakes help again below 95%. Hand-feed one, or hold near it, to build trust meanwhile.');
-    }
+    if (!eaters.some((c) => c.fed < FULL_AT)) return refuse('They are all full', 'Hold near one to make a friend.');
     if (!afford || !payCost(save, FOOD_COST)) return refuse('Kelp flakes take 1 kelp fibre and you have none', fibreRecovery(save));
     for (const c of eaters) c.fed = Math.min(1, c.fed + FEED_AMOUNT);
     finishFirstMeal(save);
@@ -1397,7 +1394,7 @@ export function dropFood(save: SaveData, tankId: number, kind: FoodKind): FoodDr
       return refuse('The tank already has three minutes of tonic', 'Wait for some tonic to wear off.');
     }
     const next = Math.min(...awake.map((c) => treatWait(save, c)));
-    return refuse(`${FOOD_LABEL[kind]} will not work yet: each creature rests ${TREAT_COOLDOWN} s between treats`, `Ready again in ${next} s. Hold near one meanwhile: a gentle touch builds trust.`);
+    return refuse(`They need a rest from ${FOOD_LABEL[kind].toLowerCase()}`, `Ready again in ${next} s.`);
   }
   if (!afford || !payCost(save, FOOD_COST)) return refuse(`${FOOD_LABEL[kind]} take 1 kelp fibre and you have none`, fibreRecovery(save));
   const treats: { id: number; res: TreatResult }[] = [];

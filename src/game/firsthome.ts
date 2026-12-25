@@ -106,6 +106,6 @@ export function firstHomeCue(save: SaveData, view: { x: number; inside: boolean;
   if (view.patient === false) return null;
   if (!save.tips.some((t) => t.startsWith('linnea:'))) return go('Someone is out there', 'Swim up to her and say hello.');
   if (h.step === 'ready')
-    return { id: 'friend', dir: 0, title: `Take ${h.who!.name} to Linnea`, text: `${view.inside ? 'At' : 'Go inside. At'} the Sanctuary tank, choose Jar & reserve, then tap ${h.who!.name}.` };
+    return { id: 'friend', dir: 0, title: `Take ${h.who!.name} to Linnea`, text: `${view.inside ? 'At' : 'Go inside. At'} the Sanctuary tank, choose Jar, then tap ${h.who!.name}.` };
   return null;
 }
