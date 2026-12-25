@@ -6,8 +6,8 @@ import type { SaveData } from '../game/state';
 /**
  * The won-over machines at home (rules in src/game/helpers.ts): a rust tick
  * crawling over the Grand Tank's glass with its bristle roller, a weld drone
- * hovering by a press, a spider tick walking the deck with its load, and the
- * Hull Keeper bringing in slabs of old hull. Drawing only. The glass crawl follows Colin's Unity scrubber bots: cross to a pane,
+ * hovering by a press, a spider tick walking the deck with its load or running
+ * in its wheel, and the Hull Keeper bringing in slabs of old hull. Drawing only. The glass crawl follows Colin's Unity scrubber bots: cross to a pane,
  * stop and buff it, then on to one nearby.
  */
 
@@ -142,7 +142,63 @@ export interface HelperPlaces {
   /** Each press room: where a drone can hover, and whether it is pressing now. */
   presses: { x: number; y: number; busy: boolean }[];
   /** A stretch of deck to walk (level y), with the collection tray on it. */
-  deck: { x0: number; x1: number; y: number; tray: number } | null;
+  deck: { x0: number; x1: number; y: number; tray: number; wheel: number | null } | null;
+  /** The spiders' wheel (factory.ts): is one of them free to run, and how long it still turns. */
+  wheel: { on: boolean; spin: number };
+}
+
+/** The spider's length on screen, and its model's (helper_spider.glb): the wheel is drawn to the same scale. */
+const SPIDER_LEN = 62;
+const SPIDER_UNITS = 0.968;
+const SCALE = SPIDER_LEN / SPIDER_UNITS;
+/** How the walkers are turned to the camera. The wheel must match, or its runner would not fit in it. */
+const POSE = { tilt: 0.2, turn: 0.5 };
+/** The wheel's floor above the deck, and its radius (WHEEL_FLOOR and WHEEL_R in scripts/creatures3d/helpers.py). */
+const FLOOR = 0.15 * SCALE * Math.cos(POSE.tilt);
+const RADIUS = 0.8 * SCALE;
+/** How fast it turns with a spider in it (radians a second). */
+const TURNING = 2.3;
+
+/** The running wheel: the half behind the spider, then the spider, then the near rim. */
+class SpiderWheel {
+  readonly view = new Container();
+  private readonly back = new Creature3D('helper_wheel', { units: 4, ...POSE, form: { shape: 0 } });
+  private readonly front = new Creature3D('helper_wheel', { units: 4, ...POSE, form: { shape: 1 } });
+  private readonly g = new Graphics();
+  private angle = 0;
+  speed = 0;
+
+  constructor() {
+    this.view.addChild(this.g, this.back.sprite, this.front.sprite);
+  }
+
+  /** Put the runner between the two halves. */
+  board(c: Creature3D): void {
+    if (c.sprite.parent !== this.view) this.view.addChildAt(c.sprite, 2);
+  }
+
+  update(dt: number, x: number, y: number, running: boolean, turning: boolean): void {
+    // It gathers speed under the spider, and runs down slowly once the spider has hopped off.
+    const to = running ? TURNING : 0;
+    this.speed += (to - this.speed) * Math.min(1, dt * (running ? 1.4 : turning ? 0.09 : 0.8));
+    this.angle = (this.angle + this.speed * dt) % (Math.PI * 2);
+    const f = { dt, clip: 'Spin', phase: this.angle / (Math.PI * 2), heading: 1, len: 1, scale: SCALE, origin: true, x, y, glow: Math.min(1.3, (this.speed / TURNING) * 1.3) };
+    this.g.clear();
+    const shown = this.back.render(f);
+    if (this.front.render(f) && shown) return;
+    const cy = y - FLOOR - RADIUS;
+    for (let k = 0; k < 6; k++) this.g.moveTo(x, cy).lineTo(x + Math.sin(this.angle + (k * Math.PI) / 3) * RADIUS, cy - Math.cos(this.angle + (k * Math.PI) / 3) * RADIUS);
+    this.g.stroke({ color: DARK, width: 2.4 });
+    this.g.circle(x, cy, RADIUS).stroke({ color: PAINT, width: 5 });
+    this.g.rect(x - RADIUS * 0.9, y - 5, RADIUS * 2.2, 5).fill(DARK);
+    this.g.roundRect(x + RADIUS + 2, y - 24, 20, 20, 5).fill(PAINT).circle(x + RADIUS + 12, y - 28, 4).fill({ color: AMBER, alpha: 0.3 + 0.7 * Math.min(1, this.speed / TURNING) });
+  }
+
+  destroy(): void {
+    this.back.destroy();
+    this.front.destroy();
+    this.view.destroy({ children: true });
+  }
 }
 
 /** Everyone who lives at the base, drawn in its rooms. */
@@ -151,7 +207,8 @@ export class HelperBots {
   readonly glow = new Graphics();
   private readonly g = new Graphics();
   private readonly glass = new Map<number, GlassCrawler>();
-  private readonly walkers = new Map<number, { c: Creature3D; x: number; face: number; h: number; wait: number; toTray: boolean }>();
+  private readonly walkers = new Map<number, { c: Creature3D; x: number; face: number; h: number; wait: number; toTray: boolean; aboard: number }>();
+  private wheel: SpiderWheel | null = null;
 
   constructor() {
     this.view.addChild(this.g);
@@ -163,6 +220,25 @@ export class HelperBots {
     const here = new Set<number>();
     let drones = 0;
     let feet = 0;
+    // The last to come home is the one that runs.
+    const wheelX = places.deck?.wheel ?? null;
+    const spiders = helpersOf(save).filter((h) => h.kind === 'spider');
+    const runner = places.wheel.on && wheelX !== null ? spiders[spiders.length - 1]?.id ?? 0 : 0;
+    if (wheelX !== null && spiders.length && !this.wheel) {
+      this.wheel = new SpiderWheel();
+      this.view.addChildAt(this.wheel.view, 0);
+    } else if (this.wheel && (wheelX === null || !spiders.length)) {
+      for (const w of this.walkers.values()) if (w.c.sprite.parent === this.wheel.view) this.view.addChild(w.c.sprite);
+      this.wheel.destroy();
+      this.wheel = null;
+    }
+    if (this.wheel) {
+      this.wheel.update(dt, wheelX!, places.deck!.y, (this.walkers.get(runner)?.aboard ?? 0) >= 1, places.wheel.spin > 0);
+      // The dynamo's lamp shines as fast as the wheel turns.
+      const lit = Math.min(1, this.wheel.speed / TURNING);
+      const [lx, ly] = [wheelX! + 0.905 * SCALE, places.deck!.y - 0.47 * SCALE];
+      if (lit > 0.03) this.glow.circle(lx, ly, 15).fill({ color: AMBER, alpha: 0.1 * lit }).circle(lx, ly, 8.5).fill({ color: AMBER, alpha: 0.24 * lit }).circle(lx, ly, 3.6).fill({ color: 0xffe2ac, alpha: 0.9 * lit });
+    }
     for (const h of helpersOf(save)) {
       here.add(h.id);
       if (h.kind === 'tick' && places.glass) {
@@ -174,7 +250,7 @@ export class HelperBots {
         }
         q.update(dt, time, places.glass, 54);
       } else if (h.kind === 'drone') this.drone(h, drones++, dt, time, places);
-      else if (h.kind === 'spider' && places.deck) this.spider(h, feet++, dt, places.deck);
+      else if (h.kind === 'spider' && places.deck) this.spider(h, feet++, dt, places.deck, h.id === runner);
       else if (h.kind === 'keeper' && places.deck) this.keeper(h, dt, places.deck);
     }
     for (const [id, q] of this.glass)
@@ -192,7 +268,7 @@ export class HelperBots {
   private walker(h: Helper, model: 'helper_drone' | 'helper_spider' | 'helper_keeper', x: number) {
     let w = this.walkers.get(h.id);
     if (!w) {
-      w = { c: new Creature3D(model, { units: 2, tilt: 0.2, turn: 0.5 }), x, face: 1, h: 1, wait: 0, toTray: true };
+      w = { c: new Creature3D(model, { units: 2, ...POSE }), x, face: 1, h: 1, wait: 0, toTray: true, aboard: 0 };
       this.walkers.set(h.id, w);
       this.view.addChild(w.c.sprite);
     }
@@ -223,15 +299,23 @@ export class HelperBots {
       }
   }
 
-  private spider(h: Helper, i: number, dt: number, deck: NonNullable<HelperPlaces['deck']>): void {
+  private spider(h: Helper, i: number, dt: number, deck: NonNullable<HelperPlaces['deck']>, runs: boolean): void {
     const w = this.walker(h, 'helper_spider', deck.tray);
-    const far = i % 2 ? deck.x0 + 50 : deck.x1 - 50;
-    const to = w.toTray ? deck.tray - 40 + i * 50 : far;
+    // With a wheel at that end of the deck, they all fetch from the other one.
+    const far = i % 2 || deck.wheel !== null ? deck.x0 + 50 + (deck.wheel !== null ? i * 46 : 0) : deck.x1 - 50;
+    const to = runs ? deck.wheel! : w.toTray ? deck.tray - 40 + (deck.wheel !== null ? -i * 46 : i * 50) : far;
     let moving = false;
-    if (w.wait > 0) w.wait -= dt;
+    if (runs ? Math.abs(to - w.x) < 3 : w.aboard > 0) {
+      // Up over the near rim, or back down to the deck.
+      w.aboard = Math.max(0, Math.min(1, w.aboard + (runs ? dt : -dt) / 0.45));
+      if (runs) w.x = to;
+      w.face = 1;
+      w.wait = 0;
+      moving = true;
+    } else if (w.wait > 0 && !runs) w.wait -= dt;
     else {
       const dx = to - w.x;
-      if (Math.abs(dx) < 3) {
+      if (Math.abs(dx) < 3 && !runs) {
         w.toTray = !w.toTray;
         w.wait = 1.6;
       } else {
@@ -241,11 +325,16 @@ export class HelperBots {
       }
     }
     w.h += (w.face - w.h) * Math.min(1, dt * 7);
-    if (!w.c.render({ dt, clip: moving ? 'Walk' : 'Idle', rate: 0.8, heading: w.h, len: 62, x: w.x, y: deck.y, feet: true, glow: 1 })) {
-      for (const u of [-20, -8, 8, 20]) this.g.moveTo(w.x + u * 0.5, deck.y - 22).lineTo(w.x + u, deck.y - 30).lineTo(w.x + u * 1.5, deck.y).stroke({ color: DARK, width: 2.4 });
-      this.g.ellipse(w.x, deck.y - 25, 21, 11).fill(PAINT).stroke({ color: DARK, width: 2 });
-      this.g.rect(w.x - 13, deck.y - 46, 26, 12).fill(0xa08c63).stroke({ color: 0x8f723c, width: 2 });
-      this.g.circle(w.x + w.face * 20, deck.y - 24, 3.4).fill(AMBER);
+    if (this.wheel && w.aboard > 0.5) this.wheel.board(w.c);
+    else if (w.c.sprite.parent !== this.view) this.view.addChild(w.c.sprite);
+    const y = deck.y - w.aboard * FLOOR - Math.sin(Math.PI * w.aboard) * 9;
+    // In the wheel its legs keep up with the treads.
+    const rate = w.aboard >= 1 ? 0.35 + ((this.wheel?.speed ?? 0) / TURNING) * 1.15 : 0.8;
+    if (!w.c.render({ dt, clip: moving ? 'Walk' : 'Idle', rate, heading: w.h, len: SPIDER_LEN, x: w.x, y, feet: true, glow: 1 })) {
+      for (const u of [-20, -8, 8, 20]) this.g.moveTo(w.x + u * 0.5, y - 22).lineTo(w.x + u, y - 30).lineTo(w.x + u * 1.5, y).stroke({ color: DARK, width: 2.4 });
+      this.g.ellipse(w.x, y - 25, 21, 11).fill(PAINT).stroke({ color: DARK, width: 2 });
+      this.g.rect(w.x - 13, y - 46, 26, 12).fill(0xa08c63).stroke({ color: 0x8f723c, width: 2 });
+      this.g.circle(w.x + w.face * 20, y - 24, 3.4).fill(AMBER);
     }
   }
 
@@ -289,6 +378,8 @@ export class HelperBots {
   destroy(): void {
     for (const q of this.glass.values()) q.destroy();
     for (const w of this.walkers.values()) w.c.destroy();
+    this.wheel?.destroy();
+    this.wheel = null;
     this.glass.clear();
     this.walkers.clear();
     this.view.destroy({ children: true });

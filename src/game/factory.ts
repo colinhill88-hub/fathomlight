@@ -1,7 +1,7 @@
 import { BaseLayout, CELL, isDone, isStoreKind, isTankKind, PieceKind, PIECES, pieceRect, Placed } from './base';
 import { fineOf, settleFine, spendFine } from './fine';
 import { ks1Done } from './sub';
-import { CARRY_SECONDS, HAUL_SECONDS, helperCount, pressBoost } from './helpers';
+import { CARRY_SECONDS, HAUL_SECONDS, helperCount, pressBoost, WHEEL_COAST, WHEEL_WATTS } from './helpers';
 import { MachineData, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TankData } from './state';
 
 /**
@@ -572,6 +572,10 @@ export class Factory {
   /** The spider ticks' clock, and the last thing one carried (n counts up, for the art). */
   private carryT = 0;
   private haulT = 0;
+  /** Seconds each spider that is out carrying still has to go. */
+  private errands: number[] = [];
+  /** The spiders' wheel: is one of them free to run in it, and how long it still turns. */
+  readonly wheel = { on: false, spin: 0 };
   fetched: { from: number; item: MaterialId; n: number } = { from: 0, item: 'scrap', n: 0 };
 
   flow(id: number): LineFlow {
@@ -720,6 +724,7 @@ export class Factory {
     // ---- Won-over spider ticks: fetch what waits in trays and racks, fullest first ----
     const spiders = helperCount(save, 'spider');
     this.carryT = spiders ? this.carryT + dt * spiders : 0;
+    this.errands = this.errands.map((t) => t - dt).filter((t) => t > 0);
     while (this.carryT >= CARRY_SECONDS) {
       let best: { p: Placed; k: MaterialId; n: number } | null = null;
       for (const p of layout.pieces) {
@@ -737,7 +742,17 @@ export class Factory {
       this.carryT -= CARRY_SECONDS;
       take(best.p, best.k);
       save.stored[best.k]++;
+      // A second over, so that a spider with one errand after another never counts as free in between.
+      this.errands.push(CARRY_SECONDS + 1);
       this.fetched = { from: best.p.id, item: best.k, n: this.fetched.n + 1 };
+    }
+
+    // ---- With nothing to carry, one runs in the wheel ----
+    if (spiders || this.wheel.spin > 0) {
+      const tank = layout.pieces.find((p) => p.kind === 'gtank' && layout.netFor(p.id));
+      this.wheel.on = !!tank && spiders > this.errands.length;
+      this.wheel.spin = this.wheel.on ? WHEEL_COAST : Math.max(0, this.wheel.spin - dt);
+      layout.setWheel(tank && this.wheel.spin > 0 ? tank.id : null, WHEEL_WATTS);
     }
 
     // ---- The Hull Keeper drags a slab home. With no room for it, it waits at the door. ----

@@ -272,6 +272,66 @@ export async function runHelperChecks(server) {
   assert.equal(w.s.tankData[2].out.quartz, 2, 'Storage full: it leaves things where they are');
   run(2);
   assert.equal(w.s.stored.quartz, 4, 'and has not saved up a burst');
+  // The wheel: a spider with nothing to carry runs in it. One wheel, a few watts, for a live grid only.
+  const grid = () => {
+    const layout = new BaseLayout([{ id: 1, kind: 'turbine', gx: 46, gy: 11, rot: 0 }, { id: 2, kind: 'gtank', gx: 47, gy: 11, rot: 0 }]);
+    const s = state.freshSave(0, 0);
+    s.pieces = layout.pieces;
+    s.tankData[2] = { water: 1, out: {} };
+    const f = new fac.Factory();
+    return { s, layout, f, run: (secs, room = () => 99) => { for (let t = 0; t < secs * 2; t++) f.tick(s, layout, 0.5, room); }, make: () => layout.netFor(2)?.make ?? 0 };
+  };
+  const wh = grid();
+  const plain = wh.make();
+  assert.ok(plain > 0, 'The turbine and the tank are joined');
+  wh.run(3);
+  assert.equal(wh.make(), plain, 'No spider, no wheel');
+  H.winOver(wh.s, 'spider', 'fp0');
+  wh.run(1);
+  assert.equal(wh.make(), plain + H.WHEEL_WATTS);
+  H.winOver(wh.s, 'spider', 'fp1');
+  wh.run(1);
+  assert.equal(wh.make(), plain + H.WHEEL_WATTS, 'There is one wheel');
+  // It outlives any other change to the base, and a forecast counts it too.
+  wh.layout.set(wh.layout.pieces);
+  assert.equal(wh.make(), plain + H.WHEEL_WATTS);
+  const spotFor = wh.layout.validSpots('storage', 0).find((q) => wh.layout.placementPower({ kind: 'storage', rot: 0, ...q }, 9).make > 0);
+  assert.ok(spotFor, 'A storage pod fits beside them');
+  assert.equal(wh.layout.placementPower({ kind: 'storage', rot: 0, ...spotFor }, 9).make, plain + H.WHEEL_WATTS);
+  H.letGo(wh.s, H.helpersOf(wh.s)[1].id);
+  // One short errand: the heavy wheel is still turning when the spider is back.
+  assert.ok(H.WHEEL_COAST > H.CARRY_SECONDS + 1);
+  wh.s.tankData[2].out = { quartz: 1 };
+  for (let t = 0; t < 40; t++) {
+    wh.run(1);
+    assert.equal(wh.make(), plain + H.WHEEL_WATTS, 'One errand never dips the power');
+  }
+  assert.ok(!wh.s.tankData[2].out.quartz, 'and it did go');
+  // Work that never ends: the wheel runs down, and stays down.
+  wh.s.tankData[2].out = { quartz: 90 };
+  wh.run(H.CARRY_SECONDS + H.WHEEL_COAST + 5);
+  for (let t = 0; t < 60; t++) {
+    wh.run(1);
+    assert.equal(wh.make(), plain, 'A busy spider makes no power');
+  }
+  H.winOver(wh.s, 'spider', 'fp1');
+  for (let t = 0; t < 90; t++) wh.run(1);
+  assert.equal(wh.make(), plain, 'nor do two, with work for both');
+  // Full storage: nothing can be carried, so it runs.
+  wh.run(H.CARRY_SECONDS + 2, () => 0);
+  assert.equal(wh.make(), plain + H.WHEEL_WATTS);
+  wh.s.helpers.list = [];
+  wh.run(H.WHEEL_COAST + 1);
+  assert.equal(wh.make(), plain, 'Let go, the wheel stops');
+  // It never starts a dark base.
+  const dark = grid();
+  dark.layout.set(dark.layout.pieces.filter((q) => q.kind !== 'turbine'));
+  H.winOver(dark.s, 'spider', 'fp0');
+  dark.run(3);
+  assert.equal(dark.layout.nets.length, 0);
+  assert.equal(dark.layout.powerRate(2), 0);
+  assert.equal(dark.f.wheel.on, false);
+
   // The Hull Keeper: one plating every two minutes, and with no room for it, one waits at the door.
   const k = base();
   const kf = new fac.Factory();
@@ -288,7 +348,7 @@ export async function runHelperChecks(server) {
   assert.equal(k.s.stored.plate, plates + 3, 'Storage full: it waits');
   haul(3);
   assert.equal(k.s.stored.plate, plates + 4, 'then brings one, not four');
-  console.log('Catch net: each machine\'s moment, misses, coming home, room for six, saves, glass, press and carrying passed.');
+  console.log('Catch net: each machine\'s moment, misses, coming home, room for six, saves, glass, press, carrying and the wheel passed.');
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {

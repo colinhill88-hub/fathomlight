@@ -728,6 +728,7 @@ Local Qwen Image 2.1 INT8 ConvRot, text only, by `C:/AI/Personal/New-Image.ps1`.
 ## Won-over machines and KS-1's portholes (P31, Dec 23, 2026)
 
 - `src/art/creatures3d/helper_tick.glb`, `helper_spider.glb`, `helper_drone.glb` and (P45) `helper_keeper.glb`: original Blender 5.3 builds, the wreck machines repaired and painted yellow with brass and one amber eye. Modelled, painted and animated in code by `scripts/creatures3d/helpers.py` (run through `scripts/build_creatures_hd.py`); no image generation. Sources: `docs/art/creatures3d/helper_{tick,spider,drone,keeper}.blend`. Drawn fallbacks are in `src/world/helperBots.ts`.
+- `src/art/creatures3d/helper_wheel.glb` (P54, Dec 25, 2026): the spider tick’s running wheel, an original Blender 5.3 build in the same enamel, iron and brass, with wooden treads and a dynamo. Modelled and animated in code by `wheel()` in `scripts/creatures3d/helpers.py`; no image generation. Parts tagged `__s0` are drawn behind the spider and `__s1` in front. Source: `docs/art/creatures3d/helper_wheel.blend`.
 - KS-1's two portholes and her riders (`src/actors/riders.ts`): drawn in code around the creatures' own rigs.
 
 ## The hill under the base, and what it is (P33b, Dec 23, 2026)

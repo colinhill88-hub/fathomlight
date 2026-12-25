@@ -335,6 +335,8 @@ export interface BaseCtx {
   tankWaits(id: number): string | null;
   /** Live machine readings for the art. */
   pressStroke(id: number): number;
+  /** The spider ticks' wheel: is one free to run in it, and how long it still turns. */
+  wheel(): { on: boolean; spin: number };
   feederLevels(id: number): { hopper: number; mash: number; run: boolean };
   stationBusy(id: number): boolean;
   storedFrac(): number;
@@ -641,7 +643,9 @@ export class BaseHooks implements InteriorHooks {
         const [ax, ay] = PAINTED_ROOMS.press.anvil;
         return { x: painted ? r.tx0 * T + ax : p.cx, y: painted ? r.ty0 * T + ay - 66 : p.bottom - 120, busy: this.powered(r.piece.id) && this.ctx.pressStroke(r.piece.id) > 0 };
       }),
-      deck: b ? { x0: b.ox, x1: b.ox + b.ow, y: b.bottom, tray: habitatStations(b.ox, b.ow).trayX } : null,
+      // The wheel has the bare wall between the Grand Tank's glass and the next door.
+      deck: b ? { x0: b.ox, x1: b.ox + b.ow, y: b.bottom, tray: habitatStations(b.ox, b.ow).trayX, wheel: tank.room.kind === 'gtank' ? b.ox + b.ow - 122 : null } : null,
+      wheel: this.ctx.wheel(),
     };
   }
   /** Milestone 9: the Hatchery's eggs and young (real creatures) and the farm's crops. */

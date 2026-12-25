@@ -2028,7 +2028,8 @@ export class BuildMode {
     }
     const make = POWER_MAKE[sel.kind];
     if (make) return `<span class="ok">Makes ${make} W</span>${this.powerHelp(sel.id)}`;
-    return POWER_DRAW[sel.kind] ? this.powerHelp(sel.id) : '';
+    const wheel = layout.wheel?.id === sel.id ? `<span class="ok">The spider’s wheel makes ${layout.wheel.watts} W</span>` : '';
+    return wheel + (POWER_DRAW[sel.kind] ? this.powerHelp(sel.id) : '');
   }
 }
 

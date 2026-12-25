@@ -714,6 +714,8 @@ export class BaseLayout {
   /** Milestone 12: the power network each powered piece is on. */
   nets: PowerNet[] = [];
   private netOf = new Map<number, PowerNet>();
+  /** The spider ticks' wheel while it turns: the room it stands in, and its watts (helpers.ts). It helps a live grid, and never starts a dead one. */
+  wheel: { id: number; watts: number } | null = null;
 
   constructor(pieces: Placed[]) {
     this.set(pieces);
@@ -771,9 +773,17 @@ export class BaseLayout {
           q.push(n);
         }
       }
+      if (this.wheel && net.ids.includes(this.wheel.id)) net.make += this.wheel.watts;
       net.rate = net.draw <= net.make ? 1 : net.make / net.draw;
       this.nets.push(net);
     }
+  }
+
+  /** Turn the wheel's power on (in this room) or off (null). */
+  setWheel(id: number | null, watts = 0): void {
+    if ((this.wheel?.id ?? null) === id) return;
+    this.wheel = id === null ? null : { id, watts };
+    this.set(this.pieces);
   }
 
   /** How fast this piece's machines run: 1 with enough power, less when its network is short, 0 with none. */
@@ -795,6 +805,7 @@ export class BaseLayout {
     });
     // Reuse the live solver so a bridge merges both networks and a loop counts each load once.
     const future = new BaseLayout([...this.pieces, piece]);
+    if (this.wheel) future.setWheel(this.wheel.id, this.wheel.watts);
     const net = future.netFor(id);
     let draw = net?.draw ?? 0;
     if (!net) {

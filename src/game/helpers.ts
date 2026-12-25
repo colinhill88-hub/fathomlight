@@ -44,13 +44,17 @@ export const SCRUB_SECONDS = 150;
 export const PRESS_BOOST = 0.3;
 /** Each spider tick carries one piece to storage this often (seconds). */
 export const CARRY_SECONDS = 15;
+/** With nothing to carry, one of them runs in the wheel by the Grand Tank, for this many watts. There is one wheel. */
+export const WHEEL_WATTS = 4;
+/** The wheel is heavy: it goes on turning, and making power, this long after the spider hops off (seconds). Longer than one errand. */
+export const WHEEL_COAST = 20;
 /** The Hull Keeper drags a slab of old hull home this often (seconds), worth one hull plating. */
 export const HAUL_SECONDS = 120;
 
 export const HELPERS: Record<HelperKind, { name: string; job: string; short: string }> = {
   tick: { name: 'Rust tick', job: "Crawls over the Grand Tank's glass and keeps it clear. Clear glass lets the light in: everything in the tank makes 10% more, and 5% more for each other tick, up to three.", short: 'Keeps the tank glass clear' },
   drone: { name: 'Weld drone', job: 'Tends the presses. They run 30% faster.', short: 'Presses run 30% faster' },
-  spider: { name: 'Spider tick', job: 'Carries what waits in trays and racks to storage, a piece every 15 seconds. It reaches rooms no line does.', short: 'Carries full trays to storage' },
+  spider: { name: 'Spider tick', job: `Carries what waits in trays and racks to storage, a piece every 15 seconds. With nothing to carry, it runs in the wheel by the Grand Tank and makes ${WHEEL_WATTS} watts.`, short: `Carries full trays. When free, runs a wheel for ${WHEEL_WATTS} W` },
   keeper: { name: 'Hull Keeper', job: 'Your heavy lifter. It drags old hull in from the wrecks: one hull plating to storage every two minutes, even while you dive.', short: 'Hauls in a hull plating every 2 minutes' },
 };
 /** The big one's name. */

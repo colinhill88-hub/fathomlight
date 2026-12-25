@@ -7564,6 +7564,7 @@ async function boot(): Promise<void> {
           return `${code}: ${PIECES[p.kind].name}`;
       }
     },
+    wheel: () => factory.wheel,
     pressStroke: (id) => {
       const age = factory.stroke.get(id) ?? 99;
       if (age < .55) return 1 - age / .55;

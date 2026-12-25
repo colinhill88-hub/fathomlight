@@ -10,7 +10,7 @@ home the same way, with cream bands and a brass work lamp. Same bones and moves.
 import math
 
 import robots
-from kit import TAU, V, Matrix, clamp, cyl, fbm, frame, hexc, mix, rbox, rust, scale_c, torus, tube
+from kit import TAU, V, Matrix, Model, clamp, cyl, fbm, frame, hexc, mix, rbox, rust, scale_c, sphere, torus, tube
 
 YELLOW = hexc("#d9a02c")
 CREAM = hexc("#e8dcc0")
@@ -125,4 +125,92 @@ def keeper():
     return m
 
 
-REGISTRY = {"helper_tick": tick, "helper_spider": spider, "helper_drone": drone, "helper_keeper": keeper}
+# The spider's wheel, in the spider's own units. Its floor (where the spider's feet go) is WHEEL_FLOOR above the deck:
+# src/world/helperBots.ts has the same number.
+WHEEL_R = 0.80
+WHEEL_FLOOR = 0.15
+
+
+def wheel():
+    """
+    A running wheel with a dynamo. The parts tagged __s0 stand behind the spider and those tagged __s1 in front, so
+    the game draws one, then the spider, then the other. The near side is only a rim: the runner is always in view.
+    """
+    m = Model("helper_wheel", 1.8)
+    hub = V(0, 0, WHEEL_FLOOR + WHEEL_R)
+    half = 0.52
+    enamel = lambda p: paint(p, 0.6)  # noqa: E731
+    dark = lambda p: paint(p, 0.3)  # noqa: E731
+
+    def rim(part, y):
+        torus(part, frame(hub + V(0, y, 0), V(0, 1, 0)), WHEEL_R + 0.022, 0.030, segs=72, rsegs=10, color=robots.BRASS)
+
+    # Behind: the treads, the far rim and its spokes.
+    treads = m.part("rubber__s0", "Wheel", hard=True)
+    n = 26
+    for i in range(n):
+        a = TAU * i / n
+        d = V(math.sin(a), 0, math.cos(a))
+        wood = CREAM if i % 13 == 0 else hexc("#8a6a44")
+        rbox(treads, frame(hub + d * (WHEEL_R + 0.014), d, V(0, 1, 0)), half * 2, 0.125, 0.026, bevel=0.006, segs=1,
+             colfn=lambda p, wood=wood: mix(scale_c(wood, 0.72), wood, clamp(fbm(p, 11, 3, (1.0, 6.0, 2.0)) + 0.5)))
+    rim(m.part("brass__s0", "Wheel", hard=True), half)
+    spokes = m.part("iron__s0", "Wheel", hard=True)
+    for i in range(6):
+        a = TAU * i / 6
+        d = V(math.sin(a), 0, math.cos(a))
+        robots.strut(spokes, hub + V(0, half, 0) + d * 0.06, hub + V(0, half, 0) + d * WHEEL_R, 0.05, 0.024, enamel, x_hint=V(d.z, 0, -d.x))
+    boss = m.part("brass__s0", "Wheel", hard=True)
+    cyl(boss, frame(hub + V(0, half - 0.05, 0), V(0, 1, 0)), 0.10, 0.10, segs=24, color=robots.BRASS, bevel=0.012)
+
+    # The stand: a far A-frame that carries the axle, on a low sled.
+    stand = m.part("iron__s0", "Base", hard=True)
+    y = half + 0.09
+    for sx in (-1, 1):
+        robots.strut(stand, V(sx * 0.52, y, 0.05), hub + V(0, y, 0), 0.07, 0.035, enamel, x_hint=V(1, 0, 0))
+        robots.strut(stand, V(sx * 0.50, -half - 0.06, 0.035), V(sx * 0.50, y + 0.02, 0.035), 0.075, 0.05, dark, x_hint=V(1, 0, 0))
+    robots.strut(stand, V(-0.72, y, 0.035), V(1.12, y, 0.035), 0.075, 0.05, dark, x_hint=V(0, 1, 0))
+    robots.bolt_joint(stand, hub + V(0, y, 0), V(0, 1, 0), 0.06, 0.08, dark)
+
+    def rollers(part, y):
+        for sx in (-1, 1):
+            a = sx * 0.62
+            c = hub + V(math.sin(a), 0, -math.cos(a)) * (WHEEL_R + 0.10)
+            cyl(part, frame(c - V(0, 0.03, 0), V(0, 1, 0)) @ Matrix.Translation(V(0, 0, y)), 0.05, 0.06, segs=18, color=robots.STEEL, bevel=0.008)
+
+    rollers(m.part("steel__s0", "Base", hard=True), half)
+
+    # The dynamo on the end of the sled, with a lamp that lights as the wheel turns.
+    at = V(0.99, 0.10, 0.23)
+    body = m.part("iron__s0", "Base", hard=True)
+    cyl(body, frame(at - V(0, 0.16, 0), V(0, 1, 0)), 0.155, 0.36, segs=28, color=scale_c(YELLOW, 0.95), bevel=0.02)
+    rbox(body, Matrix.Translation(V(at.x, at.y, 0.06)), 0.26, 0.40, 0.08, bevel=0.012, colfn=dark)
+    bands = m.part("brass__s0", "Base", hard=True)
+    for dy in (-0.10, 0.14):
+        torus(bands, frame(at + V(0, dy, 0), V(0, 1, 0)), 0.157, 0.012, segs=32, rsegs=8, color=robots.BRASS)
+    cyl(bands, frame(at + V(0, 0, 0.14), V(0, 0, 1)), 0.045, 0.07, segs=16, color=robots.BRASS, bevel=0.006)
+    lamp = m.part("glow_amber__s0", "Base")
+    sphere(lamp, at + V(0, 0, 0.265), 0.062, color=AMBER, scale=(1, 1, 1.15))
+    pulley = m.part("brass__s0", "Pulley", hard=True)
+    face = at - V(0, 0.19, 0)
+    torus(pulley, frame(face, V(0, 1, 0)), 0.105, 0.016, segs=28, rsegs=8, color=robots.BRASS)
+    for i in range(4):
+        d = V(math.sin(TAU * i / 4), 0, math.cos(TAU * i / 4))
+        robots.strut(pulley, face, face + d * 0.10, 0.026, 0.014, lambda p: robots.BRASS, x_hint=V(d.z, 0, -d.x))
+    cyl(pulley, frame(face - V(0, 0.02, 0), V(0, 1, 0)), 0.03, 0.05, segs=14, color=robots.STEEL)
+
+    # In front: only the near rim, its rollers and the sled's rail.
+    rim(m.part("brass__s1", "Wheel", hard=True), -half)
+    rollers(m.part("steel__s1", "Base", hard=True), -half)
+    rail = m.part("iron__s1", "Base", hard=True)
+    robots.strut(rail, V(-0.72, -half - 0.07, 0.035), V(0.72, -half - 0.07, 0.035), 0.075, 0.05, enamel, x_hint=V(0, 1, 0))
+
+    m.bone("Base", V(0, 0, 0), V(0, 0, 0.2))
+    m.bone("Wheel", hub, hub + V(0, 0.1, 0), "Base")
+    m.bone("Pulley", face, face + V(0, 0.1, 0), "Base")
+    # One turn. The game holds it at the angle it wants.
+    m.anim("Spin", lambda ph: {"Wheel": (0, TAU * ph, 0), "Pulley": (0, TAU * 5 * ph, 0)}, 72)
+    return m
+
+
+REGISTRY = {"helper_tick": tick, "helper_spider": spider, "helper_drone": drone, "helper_keeper": keeper, "helper_wheel": wheel}
