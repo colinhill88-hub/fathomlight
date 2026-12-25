@@ -352,18 +352,21 @@ export async function runUnlockChecks(server) {
     assert.equal(at().dir, 1);
     assert.match(at({ full: false }).text, /^Meet the Choir · \d+ m east$/);
     assert.equal(at({ inside: true }).dir, 0);
-    // Indoors a sleepy resident is mentioned, and the goal stays.
+    // Indoors a sleepy resident is mentioned once the goal has been read, never on top of it.
     const c = care.newCreature(s, 'puffcap', 'grown', 1);
     Object.assign(c, { fed: 0.1 });
     if (!s.creatures.includes(c)) s.creatures.push(c);
     assert.match(at({ inside: true }).title, /^Meet the Choir/);
-    assert.match(at({ inside: true }).text, /asleep: gather kelp fibre/);
+    assert.doesNotMatch(at({ inside: true }).text, /asleep/, 'One job at a time');
+    assert.match(at({ inside: true, full: false }).title, /^Meet the Choir/);
+    assert.match(at({ inside: true, full: false }).text, /asleep: gather kelp fibre/);
     s.stored.fibre = 5;
-    assert.match(at({ inside: true }).text, /asleep: feed them kelp flakes/);
+    assert.match(at({ inside: true, full: false }).text, /asleep: feed them kelp flakes/);
     assert.doesNotMatch(at().text, /asleep/, 'Outside it never comes up');
     Object.assign(c, { fed: 0.9, comfort: 0.9 });
     s.tankData = { ...s.tankData, [c.tank]: { water: 1, plant: null } };
-    assert.doesNotMatch(at({ inside: true }).text, /asleep/, 'Fed, it wakes at once');
+    assert.doesNotMatch(at({ inside: true, full: false }).text, /asleep/, 'Fed, it wakes at once');
+    assert.equal(at({ inside: true, full: false }).title, undefined, 'and only the goal’s name stays up');
     s.creatures = [];
     // Past the stone door the line never points back at the door.
     s.sanctum.locks = [false, false];

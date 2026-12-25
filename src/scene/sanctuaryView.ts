@@ -1790,7 +1790,7 @@ export class SanctuaryView {
     if (needs.length && this.layout && !this.layout.powered.has(c.tank)) needs.unshift(needs.pop()!);
     const why = this.save && this.layout ? careExplain(this.save, this.layout, c) : null;
     const handWait = this.save ? handFeedWait(this.save, c) : 0;
-    const lesson = (c.bond ?? 0) >= KNOWS_KESTREL
+    const lesson = this.save?.sanctum?.contact && (c.bond ?? 0) >= KNOWS_KESTREL
       ? PETREL_STAGES.find(stage => stage.keys.some(key => key.species === c.species)) : undefined;
     const teach = this.save && c.stage !== 'egg' ? trustHint(this.save, c.species) : null;
     const love = this.save && this.layout ? courtship(this.save, this.layout, c) : null;

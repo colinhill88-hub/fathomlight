@@ -235,6 +235,26 @@ export class Input {
       }, true);
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    // Many buttons act the moment they are touched, so a panel can open under the finger. The click that ends that
+    // same tap must not land on whatever is now there (it closed the Field kit again): a press only clicks what it began on.
+    let began: Element | null = null;
+    window.addEventListener('pointerdown', (e) => (began = e.target instanceof Element ? e.target : null), true);
+    window.addEventListener(
+      'click',
+      (e) => {
+        const on = e.target;
+        // Keys and scripts click with no press before them, and a control redrawn mid-press still counts.
+        if (!e.detail || !began?.isConnected || !(on instanceof Element) || on.contains(began) || began.contains(on)) return;
+        const whole = (n: Element) => n.closest('button, a, label, summary, [role="button"]');
+        if (whole(began) && whole(began) === whole(on)) return;
+        // A label clicks its own box.
+        if (began.closest('label')?.control === on) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true,
+    );
+
     // Touch buttons. pointerdown (not click) so they respond instantly.
     const press = (id: string, fn: () => void) => {
       const el = document.getElementById(id)!;

@@ -21,7 +21,6 @@ import {
 } from '../game/sub';
 import { stockValue } from '../game/stock';
 import { MATERIAL_ICONS } from './hud';
-import { CRUSH } from '../world/terrain';
 import type { SubModule } from '../game/state';
 import { eligibleRiders, leaveRider, MAX_RIDERS, pruneRiders, RIDER_PERK, riders, seatRider } from '../game/riders';
 import { creatureName, SPECIES, SPECIES_ORDER } from '../game/creatures';
@@ -238,7 +237,7 @@ export class DockMode {
       rows += `<div class="mod empty"><div><b>Empty seat</b></div>${i === aboard.length ? `<button type="button" class="act" data-act="seat" aria-expanded="${open}">${open ? 'Cancel' : 'Choose'}</button>` : ''}</div>`;
       if (open) rows += free.map((c) => `<div class="mod rider pick">${who(c)}<button type="button" class="act" data-act="ride" data-id="${c.id}">Take</button></div>`).join('');
     }
-    return `<h3>Riding along</h3>${rows || '<p>Grown creatures that trust Kestrel can ride along.</p>'}${rows ? '<p>A rider makes nothing at home while KS-1 is out.</p>' : ''}`;
+    return `<h3>Riding along</h3>${rows || '<p>Grown creatures that trust Kestrel can ride along.</p>'}`;
   }
 
   /** Her build: a line for each stage, and what the next section of the current one lacks. */
@@ -322,7 +321,7 @@ export class DockMode {
     } else if (!this.berthed()) {
       body = `<h3>Submersible KS-1</h3>
         <p>Out on the reef, about ${Math.round(this.deps.subDistance())} m away. Hull ${pct(s.hull)} · air ${airClock(s.air)}.</p>
-        <p class="ok">Drive her slowly into the open berth under the pool and the clamps take her. Docked, she refills her air, unloads her cargo into storage, and can be repaired and refitted here.</p>
+        <p class="ok">Drive her slowly into the berth under the pool, and the clamps take her.</p>
         ${layout.powered.has(this.dockId ?? -1) ? '<button type="button" class="act big" data-act="home">Call her home</button>' : '<p class="why">With power, this dock could call her home.</p>'}`;
     } else {
       const rc = repairCost(s.hull);
@@ -343,18 +342,15 @@ export class DockMode {
         ${
           s.hull < 1
             ? `<button type="button" class="act big" data-act="repair" ${haveFor(save, { plate: rc }) ? '' : 'disabled'}>Repair the hull <span class="costs">${costChips(save, { plate: rc })}</span></button>`
-            : "<p class=\"ok\">Hull sound. The sub's air refills while berthed, and Kestrel's own tank refills whenever he is aboard.</p>"
+            : ''
         }
         ${s.hull <= 0 ? '<p class="why">The hull is breached: it must be repaired before anyone can take her out.</p>' : ''}
         ${this.riding()}
-        <h3>Fitted modules</h3>
-        ${fitted || '<p>No modules fitted yet.</p>'}
-        ${fits ? `<h3>Modules to fit</h3>${fits}` : '<p class="ok">Every module available so far is fitted.</p>'}
-        <h3>Deep shell</h3>
-        ${ks1Done(save) >= KS1_STAGES.length ? `<div class="mod"><div><b>Deep shell</b> <small>Fitted: she is safe to ${CRUSH.plated} m.</small></div></div>` : this.stages()}
-        <p>${s.aboard ? 'You are aboard: tap Exit (V) to climb out, or drive off.' : 'Swim up to the sub and tap Board (V) to take her out.'}</p>`;
+        ${fits ? `<h3>To fit</h3>${fits}` : ''}
+        ${fitted ? `<h3>Fitted</h3>${fitted}` : ''}
+        ${ks1Done(save) >= KS1_STAGES.length ? '' : `<h3>Deep shell</h3>${this.stages()}`}`;
     }
-    const html = `<div class="head"><b>${code} · Moon pool dock</b><span>${powered ? 'powered' : 'no power'}</span>
+    const html = `<div class="head"><b>${code} · Moon pool dock</b><span>${powered ? '' : 'No power'}</span>
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>${body}`;
     if (force || html !== this.lastHtml) {
       this.lastHtml = html;

@@ -119,7 +119,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Lift the fallen star', x: starX(save), place: 'Under the seals’ new hole', near: kg > 0.05 ? `It weighs ${STAR_KG} kg. Free ${showKg(Math.ceil(kg * 10) / 10)} kg from your bag first.` : `It lies on the bottom, and weighs ${STAR_KG} kg.` };
     }
     case 'river-find':
-      return { title: 'Find a mangrove seedling', x: SEED_X, place: 'Past the oyster bank', near: 'It stands in the mud between the big trees.' };
+      return { title: 'Find a mangrove seedling', x: SEED_X, place: 'Over the oyster bank, at high water', near: 'It stands in the mud between the big trees.' };
     case 'ice-home':
     case 'river-home':
     case 'village-home':
@@ -218,6 +218,14 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'sanctum-array': {
       const next = nextFragment(save);
       const lost = FRAGMENTS.find((f) => !save.signals.found.includes(f.id));
+      if (save.blueprints.includes('signal') && !save.pieces.some((p) => p.kind === 'signal')) {
+        // What it still takes, and the way to whatever only lies far off.
+        const cost = pieceCost('signal', save).cost;
+        const short = MATERIAL_ORDER.filter((k) => save.bag[k] + save.stored[k] < (cost[k] ?? 0));
+        const far = short.map((k) => FAR[k]).find(Boolean);
+        const near = `A Signal array can read them: ${short.length ? `it still needs ${missingText(save, cost)}.` : 'in Build, join one to the base.'}`;
+        return { title: 'Read the Choir’s patterns', near, ...(far && { ...far, errand: true as const }) };
+      }
       const near = !save.pieces.some((p) => p.kind === 'signal') ? signalArrayNote(save)
         : next && vocabulary(save) < next.need ? `The next spool needs ${fragmentNeed(next)} among grown creatures. You have ${vocabulary(save)}: raise another kind.`
         : next ? 'The Signal array is reading the spools.'
@@ -275,7 +283,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
 
 /** What the Petrel works is doing, or waiting for, once the stage's creatures are home. */
 function worksNote(save: SaveData, delivery: PetrelDelivery): string {
-  if (needsCulture(save, delivery)) return 'The air garden needs an oxygen culture. Grow one at the Kelp farm’s console.';
+  if (needsCulture(save, delivery)) return `The air garden needs an oxygen culture. ${save.pieces.some((p) => p.kind === 'farm') ? 'Grow one at the Kelp farm’s console.' : 'In Build, join a Kelp farm to the base, then grow one at its console.'}`;
   const short = shortOf(save, delivery);
   if (short && save.bag[short]) return `The works is waiting for the ${MATERIALS[short].name.toLowerCase()} in your bag.`;
   if (short) return `The works is waiting for ${MATERIALS[short].name.toLowerCase()}. ${sourceOf(save, short)}`.trim();
@@ -338,7 +346,14 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   if (view.slow && goal.x === undefined && hint.startsWith('home-petrel-')) goal.near = `${goal.near} The base is short of power, so it goes slowly.`;
   const away = goal.x !== undefined;
   const x = goal.x === undefined ? view.baseX : Number.isNaN(goal.x) ? view.petrelX : goal.x;
-  if (view.inside) return { id: 'next', dir: 0, title: goal.title, text: (away && !goal.errand ? `${goal.place}.` : goal.near) + careNote(save) };
+  if (view.inside) {
+    // One job at a time. Once the goal has been read, a sleepy tank takes its line, and where a far place lies is
+    // no use indoors: only its name stays up.
+    const care = view.full ? '' : careNote(save).trim();
+    const far = away && !goal.errand;
+    if (!view.full && !care && far) return { id: 'next', dir: 0, text: goal.title };
+    return { id: 'next', dir: 0, title: goal.title, text: care || (far ? `${goal.place}.` : goal.near) };
+  }
   // Folded, the line is a name and a distance. Once he is there, what to do is the part he needs.
   if (!view.full && (view.speaking || Math.abs(x - view.x) >= 500)) return toward('next', x - view.x, goal.title, goal.title, 500);
   const c = toward('next', x - view.x, goal.place ?? 'The base', goal.near, 500);

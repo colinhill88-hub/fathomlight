@@ -4430,7 +4430,6 @@ async function boot(): Promise<void> {
       cueEl.classList.toggle('on', !!cue);
       cueEl.classList.toggle('list', !!cue?.title);
       cueEl.classList.toggle('brief', !!cue?.title && hud.speaking);
-      cueEl.classList.toggle('low', hasGear(save, 'light'));
       cueEl.dataset.state = cue?.state ?? '';
     }
     // The title screen, pause menu, and claymation intro hold the world still. So does a found recording in Earth's
@@ -8332,7 +8331,7 @@ async function boot(): Promise<void> {
         hud.toast('Cold bilge water surges through the hold — you haul yourself back up to the survey lab! Drop down and spin the west bulkhead wheel!', 'warn');
       }
     }
-    hud.setCollect(frozen ? null : interior.label, frozen ? 0 : interior.progress, interior.label === 'Fire the grapple', interior.labelInfo);
+    hud.setCollect(frozen ? null : interior.label, frozen ? 0 : interior.progress, interior.labelTap, interior.labelInfo);
     const surgeBanner =
       inside === 'corvina' && corvinaSurge > 0
         ? `Rising bilge! Drop to the lower hold (west end) and spin the seaward bulkhead wheel · ${Math.max(1, Math.ceil(CORVINA_SURGE_SECONDS - corvinaSurge))} s`

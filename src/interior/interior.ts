@@ -71,6 +71,8 @@ export interface InteriorAct {
   key: string;
   label: string;
   seconds: number;
+  /** It only opens something: a tap does it, no hold. */
+  tap?: true;
   done: () => void;
 }
 
@@ -260,6 +262,8 @@ export class Interior {
   banner = '';
   /** Phase 13: `label` only explains (nothing happens on Collect). */
   labelInfo = false;
+  /** The label's action takes a tap, not a hold. */
+  labelTap = false;
   lampOn = true;
   private lampGain = 1;
 
@@ -1488,7 +1492,7 @@ export class Interior {
     }
 
     // ---- Things to hold Collect at ----
-    let act: { key: string; label: string; seconds: number; done: () => void; breaker?: boolean } | null = null;
+    let act: { key: string; label: string; seconds: number; tap?: true; done: () => void; breaker?: boolean } | null = null;
     let info = '';
     if (this.hooks) {
       const r = this.hooks.act(w.x, w.y);
@@ -1574,8 +1578,12 @@ export class Interior {
         },
       };
     }
-    if (act && act.key === 'grapple') {
-      if (collectTap) act.done();
+    this.labelTap = act?.key === 'grapple' || !!act?.tap;
+    if (act && (act.key === 'grapple' || act.tap)) {
+      if (collectTap && (!act.tap || w.onGround)) {
+        if (act.tap) this.needRelease = true;
+        act.done();
+      }
       this.progress = 0;
     } else if (act) {
       if (act.key !== this.holdKey) this.progress = 0;

@@ -233,14 +233,11 @@ export class StationMode {
           <div class="need"><div class="row"><span>${powered ? `About ${jobSecondsLeft(j)} s left` : 'Paused: no power'}</span><span>${pct(j.progress)}</span></div><div class="track"><i style="width:${pct(j.progress)}"></i></div></div>
           <button type="button" class="act ${armed ? 'armed' : ''}" data-act="cancel">${armed ? 'Tap again to stop' : 'Stop building'}</button>`;
         }
-        const fitted: string[] = [];
         const rows = shopList(save).map((id) => {
           const g = GEAR[id];
           const title = gearLabel(g);
-          if (save.gear.includes(id)) {
-            fitted.push(`<div class="mod fitted"><div><b>${title}</b><small>${g.job}</small></div></div>`);
-            return '';
-          }
+          // What he already wears is in the Field kit.
+          if (save.gear.includes(id)) return '';
           if (!save.blueprints.includes(g.blueprint) && id !== 'light') return '';
           const known = save.blueprints.includes(g.blueprint);
           if (j?.id === `build:${id}`) return '';
@@ -264,14 +261,13 @@ export class StationMode {
           ? `<button type="button" class="act decode-all" data-act="build-all">Build all <small>${waiting.length}</small></button>`
           : '';
         const clearBtn = queued ? `<button type="button" class="act" data-act="clear-shop">Clear the queue <small>${queued}</small></button>` : '';
-        if (!j || rows || allBtn || clearBtn) body += `<h3>Workbench</h3>${allBtn || clearBtn ? `<div class="lab-queue">${allBtn}${clearBtn}</div>` : ''}${rows || '<p>No gear waiting. Finds, scans and trusting creatures give new designs.</p>'}`;
-        if (fitted.length) body += '<h3>In use</h3>' + fitted.join('');
+        if (!j || rows || allBtn || clearBtn) body += `<h3>Workbench</h3>${allBtn || clearBtn ? `<div class="lab-queue">${allBtn}${clearBtn}</div>` : ''}${rows || '<p>Nothing to make yet. New designs come from finds, scans and trusting creatures.</p>'}`;
       }
       // A Lab only keeps records, so power makes no difference to it.
       if (!lab && !powered) body += '<p class="why">No power: join it to a current turbine to work.</p>';
-      else if (!lab && layout.powerRate(p.id) < 1) body += `<p class="why">Short of power: the base draws more than it makes, so this Workshop works at ${Math.round(layout.powerRate(p.id) * 100)}% speed. Add a power source.</p>`;
+      else if (!lab && layout.powerRate(p.id) < 1) body += `<p class="why">Short of power: working at ${Math.round(layout.powerRate(p.id) * 100)}% speed. The base needs another power source.</p>`;
     }
-    const html = `<div class="head"><b>${lab ? 'Lab' : 'Workshop'}</b><span class="station-code">${code}</span>${lab ? '' : `<span class="power-state ${powered ? 'online' : ''}">${powered ? 'Powered' : 'No power'}</span>`}
+    const html = `<div class="head"><b>${lab ? 'Lab' : 'Workshop'}</b><span class="station-code">${code}</span>${lab || powered ? '' : '<span class="power-state">No power</span>'}
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>${body}`;
     if (force || html !== this.lastHtml) {
       this.lastHtml = html;

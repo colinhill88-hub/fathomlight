@@ -8,7 +8,7 @@ import { EarthBase3D } from '../scene/earthBase3d';
 import { DC, bolts, ceilingBeam, floorGrime, hazard, paintedWall, pipeRun, pipeUp, rivet, skirting, wallPanels } from './detail';
 import type { Light } from '../fx/lighting';
 import { T, type AddLamp, type InteriorAct, type InteriorHooks } from './interior';
-import { BaseLayout, CELL, GRID_BASE, GRID_X0, collarsOf, isDone, PieceKind, PIECES, pieceCode, Placed, shapeOf } from '../game/base';
+import { isTankKind, BaseLayout, CELL, GRID_BASE, GRID_X0, collarsOf, isDone, PieceKind, PIECES, pieceCode, Placed, shapeOf } from '../game/base';
 import type { CreatureData, MaterialId, PlantId, SaveData, SavedLine, SubModule } from '../game/state';
 import { KS1_LIFT, KS1_SIZE, Vehicle3D } from '../actors/vehicle3d';
 import { RiderView } from '../actors/riders';
@@ -657,7 +657,8 @@ export class BaseHooks implements InteriorHooks {
     const prev = this.tuneCache;
     if (prev && prev.id === p.id && prev.n === n && prev.step === step && t < prev.until) return prev.label;
     const { benefit, hint } = whorlPreview(this.ctx.save, this.ctx.layout, p, step);
-    const label = [step > 0 ? 'Fit Echo whorl' : 'Remove whorl', benefit, hint].filter(Boolean).join(' · ');
+    // In the room: what it does, and for a tank what it costs. The build view has the rest.
+    const label = [step > 0 ? 'Fit Echo whorl' : 'Remove whorl', benefit, isTankKind(p.kind) ? hint.split(' · ')[0] : ''].filter(Boolean).join(' · ');
     this.tuneCache = { id: p.id, n, step, until: t + 500, label };
     return label;
   }
@@ -1199,7 +1200,7 @@ export class BaseHooks implements InteriorHooks {
       case 'airlock':
         return { key: 'airlock', label: 'Go out through the airlock', seconds: 0.8, done: () => c.exit(p.id) };
       case 'planner':
-        return { key: 'planner', label: 'Plan the base (build view)', seconds: 0.4, done: () => c.build() };
+        return { key: 'planner', label: 'Plan the base (build view)', seconds: 0, tap: true, done: () => c.build() };
       case 'unload': {
         const n = c.carried();
         if (!on) return `${code}: no power`;
@@ -1211,10 +1212,10 @@ export class BaseHooks implements InteriorHooks {
         if (jar) return { key: 'jar', label: jar, seconds: 0.6, done: () => c.deposit(p.id) };
         const n = c.trayCount(p.id);
         if (n && Math.abs(x - best.x) < 80) return { key: 'tray', label: `Take ${n} from the output tray`, seconds: 0.5, done: () => c.takeTray(p.id) };
-        return { key: 'tend', label: `Tend ${code}`, seconds: 0.4, done: () => c.tend(p.id) };
+        return { key: 'tend', label: `Tend ${code}`, seconds: 0, tap: true, done: () => c.tend(p.id) };
       }
       case 'habitat':
-        return { key: `habitat-${p.id}`, label: 'Manage Habitat', seconds: 0.35, done: () => c.tend(p.id) };
+        return { key: `habitat-${p.id}`, label: 'Manage Habitat', seconds: 0, tap: true, done: () => c.tend(p.id) };
       case 'habitat-tray': {
         const count = c.trayCount(p.id);
         return count > 0
@@ -1222,11 +1223,11 @@ export class BaseHooks implements InteriorHooks {
           : 'Collection tray empty';
       }
       case 'station':
-        return { key: 'station', label: `Use the ${p.kind === 'lab' ? 'Lab' : 'Workshop'} (${code})`, seconds: 0.4, done: () => c.station(p.id) };
+        return { key: 'station', label: `Use the ${p.kind === 'lab' ? 'Lab' : 'Workshop'} (${code})`, seconds: 0, tap: true, done: () => c.station(p.id) };
       case 'dock':
-        return { key: 'dock', label: `Dock controls (${code})`, seconds: 0.4, done: () => c.dock(p.id) };
+        return { key: 'dock', label: `Dock controls (${code})`, seconds: 0, tap: true, done: () => c.dock(p.id) };
       case 'works':
-        return { key: 'works', label: `Use the Petrel works (${code})`, seconds: 0.4, done: () => c.works(p.id) };
+        return { key: 'works', label: `Use the Petrel works (${code})`, seconds: 0, tap: true, done: () => c.works(p.id) };
       case 'recomp':
         if (!on) return `${code}: no power`;
         return { key: 'recomp', label: 'Cycle chamber: Acclimated buff (12m: +25% O₂, +15% speed, +10m depth) & 2-hit suit seal', seconds: 1.6, done: () => c.recompress() };
@@ -1258,15 +1259,15 @@ export class BaseHooks implements InteriorHooks {
         const open = openRecipes(c.save);
         const now = pressRecipe(c.save.machines[p.id]);
         const next = open[(open.indexOf(now) + 1) % open.length];
-        return { key: 'recipe-' + next.makes, label: `Make ${MATERIALS[next.makes].name.toLowerCase()}: ${recipeText(next)}`, seconds: 0.6, done: () => c.setRecipe(p.id, next.makes) };
+        return { key: 'recipe-' + next.makes, label: `Switch the press to ${MATERIALS[next.makes].name.toLowerCase()} (${recipeText(next)})`, seconds: 0.6, done: () => c.setRecipe(p.id, next.makes) };
       }
       case 'sealed':
         return `Sealed hatch: ${PIECES[best.other!.kind].name.toLowerCase()} beyond is still a frame`;
       case 'hatch':
         if (!on) return `${code}: no power. The eggs are cooling: join it to a current turbine.`;
-        return { key: 'hatch', label: `Use the Creature room (${code}): ${nurseryCount(c.nursery())}`, seconds: 0.4, done: () => c.hatchery(p.id) };
+        return { key: 'hatch', label: `Use the Creature room (${code}): ${nurseryCount(c.nursery())}`, seconds: 0, tap: true, done: () => c.hatchery(p.id) };
       case 'farm':
-        return { key: 'farm', label: 'Tend greenhouse', seconds: 0.25, done: () => c.openGreenhouse(p.id) };
+        return { key: 'farm', label: 'Tend greenhouse', seconds: 0, tap: true, done: () => c.openGreenhouse(p.id) };
       case 'farmtray': {
         const f = c.farmCrop(p.id);
         if (f.tray > 0) return { key: 'ftray', label: `Take harvest (${f.tray})`, seconds: 0.4, done: () => c.farmTake(p.id) };

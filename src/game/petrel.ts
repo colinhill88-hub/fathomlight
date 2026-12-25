@@ -410,7 +410,7 @@ export function petrelStatus(save: SaveData, layout: BaseLayout): PetrelStatus {
   }
   const find = neededFind(save);
   if (find) return is('needs-key', `Needs ${find.name}: ${find.wants}. ${findHow(save, find)}`);
-  if (needsCulture(save, delivery)) return is('short', 'Grow and harvest an oxygen culture at the Kelp farm console for the air garden.');
+  if (needsCulture(save, delivery)) return is('short', `The air garden needs an oxygen culture: ${layout.pieces.some((p) => p.kind === 'farm') ? 'grow one' : 'build a Kelp farm and grow one'} at the Kelp farm’s console.`);
   const short = shortOf(save, delivery);
   if (short) {
     const how = (Object.entries(delivery.recipe) as [MaterialId, number][]).filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);

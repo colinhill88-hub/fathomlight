@@ -357,14 +357,15 @@ body.touch #btn-scan {
   opacity: 1;
 }
 @media (max-height: 480px) {
+  /* On a phone the goal sits at the very top, between the bag and the buttons, never over the picture. */
+  #first-cue,
   #first-cue.list {
-    top: calc(var(--safe-top, 0px) + 52px);
+    top: calc(var(--safe-top, 0px) + 8px);
     padding: 4px 10px;
     font-size: 12px;
-  }
-  /* By the dive light the materials fill two rows on a phone: the goal sits under them. */
-  #first-cue.low {
-    top: calc(var(--safe-top, 0px) + 74px);
+    line-height: 1.3;
+    max-width: calc(100vw - var(--safe-left, 0px) - var(--safe-right, 0px) - 460px);
+    box-sizing: border-box;
   }
   #first-cue .cue-items {
     font-size: 11px;
@@ -597,6 +598,10 @@ body.touch {
 
 #banner.show {
   opacity: 1;
+}
+/* With no power warning beside it, the close button still sits at the end. */
+#station-panel .head .x {
+  margin-left: auto;
 }
 /* One line at a time: what is happening to him now goes before where to go next. */
 body:has(#banner.show) #first-cue {
