@@ -598,6 +598,10 @@ body.touch {
 #banner.show {
   opacity: 1;
 }
+/* One line at a time: what is happening to him now goes before where to go next. */
+body:has(#banner.show) #first-cue {
+  visibility: hidden;
+}
 
 #low-o2 {
   position: fixed;
@@ -8383,7 +8387,7 @@ body.touch *::after {
 /* On all but a wide screen the key bar reaches this far left: sit above it, so a warning never hides a prompt. */
 @media (max-width: 1500px) {
   body:not(.touch) #toasts {
-    bottom: calc(var(--safe-bottom) + 74px) !important;
+    bottom: calc(var(--safe-bottom) + 96px) !important;
   }
 }
 
@@ -8404,6 +8408,22 @@ body.touch #toasts {
 body.touch #toasts .toast {
   font-size: 11.5px !important;
   padding: 4px 9px !important;
+}
+
+/* A phone on its side: in the gap between the swimming thumb and the buttons, clear of the readouts and of Kestrel. */
+@media (max-height: 540px) and (orientation: landscape) {
+  body.touch:not(.building):not(.sanctuary-open) #toasts {
+    left: calc(var(--safe-left) + (100vw - var(--safe-left) - var(--safe-right) - 280px) / 2) !important;
+    bottom: calc(var(--safe-bottom) + 58px) !important;
+    transform: translateX(-50%) !important;
+    align-items: center !important;
+    width: max-content;
+    max-width: min(320px, 40vw) !important;
+  }
+  /* On foot there is no swimming hint, and what a room says about itself stands just above. */
+  body.touch.on-foot:not(.building):not(.sanctuary-open) #toasts {
+    bottom: calc(var(--safe-bottom) + 14px) !important;
+  }
 }
 
 /* Leave the central power and placement readout unobstructed on landscape phones. */

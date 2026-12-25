@@ -25,9 +25,9 @@ interface Page {
 }
 
 const ABOARD: Page = {
-  title: 'Going home',
+  title: 'The Choir comes aboard',
   art: aboardUrl,
-  text: 'It comes up at dusk, slowly, the way you would leave a house you had lived in for a very long time. Ribbons of light climb out of the water and in at the round window, until the whole ship hums. One small light stays behind in the deep, because it likes it here. There is a seat for you. You both know you’re not going.',
+  text: 'The Choir comes up at dusk, slowly, the way you would leave a house you had lived in for a very long time. Ribbons of light climb out of the water and in at the round window, until the whole ship hums. One small light stays behind in the deep, because it likes it here. There is a seat for you. You both know you’re not going.',
 };
 const ANSWER: Page = {
   title: 'Someone sings back',

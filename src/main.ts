@@ -2865,6 +2865,8 @@ async function boot(): Promise<void> {
   /** The story goal last shown, and how many seconds more its whole line stays up before it shrinks to a name and a distance. */
   let storyTitle = '';
   let storyFullFor = 0;
+  /** A door or a job had Collect a moment ago. */
+  let otherWork = false;
   const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   /** P10c: the nearest loose material of a kind still lying out, for the checklist's hint. */
   const nearestMaterial = (k: MaterialId) => {
@@ -4398,7 +4400,7 @@ async function boot(): Promise<void> {
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
       const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
       const story = () => {
-        const at = { x: save.sub?.aboard ? sub.x : diver.x, inside: interior.active, baseX: baseOutside().x, petrelX: PETREL_X, sanctum: !interior.active && inSanctum(diver.x, diver.y) };
+        const at = { x: save.sub?.aboard ? sub.x : diver.x, inside: interior.active, baseX: baseOutside().x, petrelX: PETREL_X, sanctum: !interior.active && inSanctum(diver.x, diver.y), slow: layout.nets.some((n) => n.draw > 0 && n.rate < 0.75) };
         const whole = storyCue(save, { ...at, full: true });
         if ((whole?.title ?? '') !== storyTitle) {
           storyTitle = whole?.title ?? '';
@@ -4540,7 +4542,7 @@ async function boot(): Promise<void> {
     if (dockHere && !save.tips.includes('dock') && blackout === 0) {
       save.tips.push('dock');
       hud.toast(
-        `Moon pool dock: tap Dock${input.state.lastDevice === 'touch' ? '' : ` (${keyLabel('dock')})`} to build the submersible here, and later to repair and refit her`,
+        `Moon pool dock: tap Dock${input.state.lastDevice === 'touch' ? '' : ` (${keyLabel('dock')})`} to ${save.sub?.stage === 'built' ? 'repair and refit KS-1' : 'build a submersible'}`,
         'big',
       );
     }
@@ -5141,7 +5143,7 @@ async function boot(): Promise<void> {
         if (aboard) {
           if (!save.tips.includes('hunt-sub')) {
             save.tips.push('hunt-sub');
-            hud.toast('Something huge locked onto KS-1\'s floodlights and thrusters! Switch off Floodlights and ease off Boost to slip past in silent running — or pulse Sonar.', 'warn');
+            hud.toast(`Something huge has heard KS-1! ${save.sub?.lights ? 'Lights off, and coast' : 'Coast'} past it, or pulse Sonar.`, 'warn');
           }
         } else {
           const tip = 'hunt-' + ev.kind;
@@ -5161,7 +5163,7 @@ async function boot(): Promise<void> {
         save.tips.push(aboard ? 'hunt-sub-follow' : 'hunt-follow');
         hud.toast(
           aboard
-            ? 'A pale shape is pacing KS-1 in the dark. Switch off Floodlights and coast quietly to lose it.'
+            ? `A pale shape is pacing KS-1 in the dark. ${save.sub?.lights ? 'Lights off, and coast' : 'Coast'} quietly to lose it.`
             : 'Something pale is following you, just at the edge of your light.',
           'warn',
         );
@@ -5229,7 +5231,7 @@ async function boot(): Promise<void> {
           : domeHere && !layout.powered.has(domeHere.id)
             ? 'This habitat has no power. Join it to a current turbine (directly or through corridors) to get air here.'
             : aboard && !subSilent && sub.x > TRENCH.x0 - 200 && hunters.anyHunting(sub.x, sub.y, 820)
-              ? 'Predator tracking KS-1 · switch off Floodlights and ease off Thrusters to run silent'
+              ? `Something is hunting KS-1: ${save.sub?.lights ? 'lights off, and ' : ''}coast`
             : '',
     );
 
@@ -5462,7 +5464,7 @@ async function boot(): Promise<void> {
     const prevT = pickups.target;
     const bagFull = !!prevT && !bagHasRoom(save, prevT.kind);
     // P10d: say what won't fit and how to make room, once per hold.
-    if (!bagWarned.read(s.collect) && bagFull && collectHeld && !atDrone && !focusChimney) {
+    if (!bagWarned.read(s.collect) && bagFull && collectHeld && !atDrone && !focusChimney && !otherWork) {
       bagWarned.arm();
       const device = input.state.lastDevice;
       const open = device === 'touch' ? 'Tap the Field kit button, then Bag,' : `Press ${device === 'gamepad' ? padName(padFor('kit')[0]) : keyLabel('kit')}, then choose Bag,`;
@@ -5546,7 +5548,7 @@ async function boot(): Promise<void> {
     const collectRaw = inControl && s.collect && !diver.surfaced;
     const collectTap = collectRaw && !collectWas;
     collectWas = collectRaw;
-    const otherTarget = atDrone || !!pickups.relic || !!wildTarget || (!!pt && !focusChimney && (!aboard || grab));
+    const otherTarget = atDrone || !!pickups.relic || !!wildTarget || (!!pt && !focusChimney && (!aboard || grab) && bagHasRoom(save, pt.kind));
     // Milestone 7: hold-to-do actions out in the world (the sled recorder, the boom winch).
     let holdAct: { key: string; label: string; seconds: number; done: () => void; door?: boolean } | null = null;
     let infoAct = '';
@@ -5575,7 +5577,7 @@ async function boot(): Promise<void> {
         if (some > 0)
           holdAct = {
             key: 'trip-feed',
-            label: `Feed it ${some} spare pieces`,
+            label: `Feed it ${some} spare ${some === 1 ? 'piece' : 'pieces'}`,
             seconds: 1.3,
             done: () => {
               void loadIceArt('voyage');
@@ -5589,7 +5591,7 @@ async function boot(): Promise<void> {
               hud.toast(readyToSwim(save) ? 'It has had enough. Its flippers are moving under the sand.' : `It eats ${took} ${took === 1 ? 'piece' : 'pieces'} out of storage, very politely. ${fed(save)} of ${MEAL}.`, 'done');
             },
           };
-        else infoAct = `It looks hungry: ${MEAL - fed(save)} more pieces. Bring some home: it always leaves the base ${KEEP_BACK} of each.`;
+        else infoAct = `It wants ${MEAL - fed(save)} more. Storage has none to spare: it leaves the base at least ${KEEP_BACK} of each.`;
       }
       if (!isAway(save) && !save.tips.includes('trip-hungry')) {
         save.tips.push('trip-hungry');
@@ -6279,6 +6281,8 @@ async function boot(): Promise<void> {
     vaneT += ((save.vane ? 1 : 0) - vaneT) * Math.min(1, dt * 0.6);
     scenery.setVane(vaneT > 0.995 ? 1 : vaneT);
     if (baseAct && collectTap) baseAct.run();
+    // A door or a job in reach goes before a nodule the full bag has no room for.
+    otherWork = !!holdAct || !!baseAct;
 
     // P13k: Collect held near the broken drone, with nothing else in reach, but too far to work on it.
     if (collectHeld && !atDrone && !pt && !wildTarget && drone.mode === 'stranded' && Math.hypot(diver.x - drone.x, diver.y - drone.y) < 6 * 75 && time - fullWarnAt > 4) {

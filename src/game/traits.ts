@@ -121,7 +121,7 @@ export const WILD_PATTERNS = 2;
 export function bredPatternHow(name?: string, short = false): string {
   const bonus = name === 'glowfin' ? ' With both wild glowfin patterns as parents, at least one in three consecutive eggs gets the third pattern.' : '';
   const who = name ? `Wild ${name}s` : 'Wild creatures';
-  if (short) return `${who} only ever show two patterns${name ? '' : ' of a species'}. The third has to be bred.`;
+  if (short) return `${who} only ever show two patterns${name ? '' : ' of a species'}. The third has to be bred: tap a grown one in the tank, then Mate.`;
   return `${who} show only two of ${name ? 'their' : 'a species\''} three patterns; the third is bred-only. Pair two grown ${name ?? 'creature'}s${name ? '' : ' of a species'} (tap one in the tank, then Find a mate): about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and a rare egg from one of Linnea’s orders often carries it too.${bonus}`;
 }
 
@@ -129,7 +129,7 @@ export function bredPatternHow(name?: string, short = false): string {
 export function choirHow(short = false, dry = 0): string {
   const certain = CHOIR_PITY_GUARANTEE + 1;
   const first = CHOIR_FIRST + 1;
-  if (short) return dry >= CHOIR_FIRST ? 'The next egg laid in your tank will be Choir-touched.' : `Eggs laid in your tank since you met the Choir can be Choir-touched. Your first comes by egg ${first}${dry ? ` (${dry} laid so far)` : ''}.`;
+  if (short) return `${dry >= CHOIR_FIRST ? 'The next egg laid in your tank will be Choir-touched' : `Eggs laid in your tank can be Choir-touched, the first by egg ${first}${dry ? ` (${dry} so far)` : ''}`}. To pair two, tap a grown creature there, then Mate.`;
   return `After first contact, any egg laid in your tank can hatch Choir-touched. Your first comes by egg ${first}. After that it is about 1 in ${Math.round(1 / CHOIR_ODDS)}, rising with each egg that is not, and certain by egg ${certain} in a row. A Choir-touched parent makes it 1 in ${Math.round(1 / CHOIR_LINE[1])}. The egg counts; it does not need to hatch.`;
 }
 

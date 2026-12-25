@@ -98,6 +98,19 @@ try {
     assert.ok(R.SEED_X < W.RIVER_BAR.x0, 'past the bank');
   }
 
+  // ---- Two waters, one way between them: the goal leads to the passage from either side ----
+  for (const at of ['ice', 'river', 'village']) {
+    const s = away(at, true);
+    s.tips.length = 0;
+    const cue = (x) => goals.storyCue(s, { inside: false, sanctum: false, full: true, baseX: 0, petrelX: 1380, x });
+    assert.match(cue(0).text, /passage.*50 m west/i, `${at}: from the base, to the passage`);
+    assert.match(cue(W.PASSAGE.home.x).text, /seabed, by its tail/, `${at}: and it says how deep`);
+    s.tips.push(`linnea:${at}`);
+    assert.equal(linnea.linneaPlan(s).hint, `${at}-friend`);
+    assert.match(cue(W.PASSAGE[at].x - 2000).text, /passage back to the base.*east/i, `${at}: to fetch a friend, back through it`);
+    assert.match(cue(0).text, /Release a grown creature/, `${at}: at the base, what to do`);
+  }
+
   // ---- Every step of a trip has a goal, before and after the Choir ----
   for (const at of ['ice', 'river', 'village']) {
     for (const contact of [true, false]) {
@@ -210,7 +223,12 @@ try {
         s.hill = { shed: 4, eye: true };
       }
       assert.equal(linnea.homePlan(s).hint, `home-trip-${at}`);
-      assert.match(goals.goalFor(s, `home-trip-${at}`).near, /Feed it 45/);
+      const poor = s.stored;
+      s.stored = { ...poor, scrap: 40 };
+      assert.match(goals.goalFor(s, `home-trip-${at}`).near, /Feed it 45 spare/);
+      s.stored = Object.fromEntries(Object.keys(poor).map((k) => [k, 0]));
+      assert.match(goals.goalFor(s, `home-trip-${at}`).near, /none to spare/);
+      s.stored = poor;
       s.trip = { ...s.trip, [find]: true };
       assert.equal(P.neededFind(s), null);
       // Away, a delivery is made but not fitted; at home it is.

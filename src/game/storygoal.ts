@@ -4,7 +4,7 @@
  * disagree: this line says where to go, and she keeps the hints about how.
  * Judged from the save alone, with no drawing and no saved state of its own.
  */
-import { BOOT_LOCKER_X, BRACKETS, CLEFT, CV_HATCH, EYE, FULMAR, KC, PASSAGE, SANCTUM, SITE_MOUTH, WINCH_X, WRECKS } from '../world/terrain';
+import { BOOT_LOCKER_X, BRACKETS, CLEFT, CV_HATCH, EYE, FULMAR, ICE, KC, PASSAGE, SANCTUM, SITE_MOUTH, WINCH_X, WRECKS } from '../world/terrain';
 import { toward, type FirstDiveCue } from './firstdive';
 import { GEAR, hasGear, jobRunning, signalArrayNote } from './gear';
 import { LINNEA_SPOTS, linneaPlan } from './linnea';
@@ -15,7 +15,7 @@ import { eyeReady, EYE_AT, SHED_AT } from './hill';
 import { currentDelivery, keyHint, needsCulture, neededFind, neededKey, partHow, shortOf, stageOf, type PetrelDelivery } from './petrel';
 import { AWAY, friendsAt, seaSteps, shownStep, stepOf } from './sea';
 import { SEED_X, STAR_KG, starState, starX } from './treasures';
-import { fed, isAway, MEAL } from './trip';
+import { fed, isAway, MEAL, spare } from './trip';
 import type { Place } from '../world/west';
 import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
 import { BAG_MAX_KG, bagWeight, MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
@@ -32,6 +32,8 @@ export interface StoryView {
   petrelX: number;
   /** Past the round stone door, in the Choir's water. */
   sanctum?: boolean;
+  /** Some of the base's machines are running slow for want of power. */
+  slow?: boolean;
   /** A notice is telling its story: the goal keeps to one short line. */
   speaking?: boolean;
   /** The goal is new, or there is time to read: show its line as well as its name. */
@@ -62,6 +64,15 @@ const SOURCE: Partial<Record<MaterialId, string>> = {
   ore: 'Vent ore lies by the hot vents in the trench.',
   bloom: 'Glowing blooms open in the dark cleft by the vents.',
 };
+/** The same, and that a grown cinder snail makes ore at home: no need to swim to the trench for it. */
+const sourceOf = (save: SaveData, k: MaterialId): string =>
+  k === 'ore' && save.creatures.some((c) => c.species === 'snail' && c.stage === 'grown') ? 'Your cinder snails make it at home. More lies by the hot vents in the trench.' : SOURCE[k] ?? partHow(k);
+/** Where to swim for what only lies far off. */
+const FAR: Partial<Record<MaterialId, { x: number; place: string }>> = {
+  ore: { x: CLEFT.x, place: 'Vent ore, by the hot vents in the trench' },
+  bloom: { x: CLEFT.x, place: 'Glowing blooms, in the cleft by the vents' },
+  brass: { x: TRAWLER, place: 'Brass, in and around the wrecks' },
+};
 /** A Workshop job: what it is still short of, or that it can be built now. */
 function shop(save: SaveData, id: GearId, title: string, ready: string): Goal {
   // Paid for and on the bench: what it cost is no longer wanted.
@@ -74,7 +85,7 @@ function shop(save: SaveData, id: GearId, title: string, ready: string): Goal {
   const need = `Still needs ${missingText(save, cost)}.`;
   // What only lies in the trench is worth pointing at from anywhere.
   const far = short.find((k) => k === 'ore' || k === 'bloom');
-  if (far) return { title, x: CLEFT.x, place: far === 'ore' ? 'Vent ore, by the hot vents in the trench' : 'Glowing blooms, in the cleft by the vents', near: `${need} ${SOURCE[far]}`, errand: true };
+  if (far) return { title, x: CLEFT.x, place: FAR[far]!.place, near: `${need} ${SOURCE[far]}`, errand: true };
   const from = [...short].sort((p, q) => lack(q) - lack(p)).map((k) => SOURCE[k]).find(Boolean);
   return { title, near: `${need}${from ? ` ${from}` : ''}` };
 }
@@ -245,14 +256,19 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     const find = neededFind(save);
     if (!find) return null;
     const left = MEAL - fed(save);
-    return { title: `Swim ${{ ice: 'under the ice', river: 'to the river mouth', village: 'to the drowned village' }[find.at]}`, x: EYE.x, place: 'The sleeper’s eye', near: `The ship needs ${find.wants}. ${left ? `Feed it ${left} spare ${left === 1 ? 'piece' : 'pieces'}, and ask it to swim.` : 'It has eaten: ask it to swim.'}` };
+    return { title: `Swim ${{ ice: 'under the ice', river: 'to the river mouth', village: 'to the drowned village' }[find.at]}`, x: EYE.x, place: 'The sleeper’s eye', near: `The ship needs ${find.wants}. ${!left ? 'It has eaten: ask it to swim.' : spare(save).length ? `Feed it ${left} spare ${left === 1 ? 'piece' : 'pieces'}, and ask it to swim.` : `It wants ${left} more ${left === 1 ? 'piece' : 'pieces'}, and storage has none to spare: gather anything from the seabed.`}` };
   }
   if (hint.startsWith('home-petrel-')) {
     const delivery = currentDelivery(save);
     if (!delivery) return null;
     const stage = stageOf(delivery);
     const key = neededKey(save);
-    return { title: `The Petrel: ${key ? stage.words : delivery.name.toLowerCase()}`, near: key ? (keyHint(save, stage, true) ?? `It needs ${key}.`) : worksNote(save, delivery) };
+    if (key) return { title: `The Petrel: ${stage.words}`, near: keyHint(save, stage, true) ?? `It needs ${key}.` };
+    const goal: Goal = { title: `The Petrel: ${delivery.name.toLowerCase()}`, near: worksNote(save, delivery) };
+    // Something from far away: point at it, not at home, until it is in the bag.
+    const short = shortOf(save, delivery);
+    const at = short && !save.bag[short] && !needsCulture(save, delivery) && !goal.near.includes('at home') ? FAR[short] : undefined;
+    return at ? { ...goal, ...at, errand: true } : goal;
   }
   return null;
 }
@@ -261,7 +277,8 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
 function worksNote(save: SaveData, delivery: PetrelDelivery): string {
   if (needsCulture(save, delivery)) return 'The air garden needs an oxygen culture. Grow one at the Kelp farm’s console.';
   const short = shortOf(save, delivery);
-  if (short) return `The works is waiting for ${MATERIALS[short].name.toLowerCase()}. ${SOURCE[short] ?? partHow(short)}`.trim();
+  if (short && save.bag[short]) return `The works is waiting for the ${MATERIALS[short].name.toLowerCase()} in your bag.`;
+  if (short) return `The works is waiting for ${MATERIALS[short].name.toLowerCase()}. ${sourceOf(save, short)}`.trim();
   return 'The works is building it from storage.';
 }
 
@@ -307,6 +324,18 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   }
   const goal = goalFor(save, hint);
   if (!goal) return null;
+  const at = save.trip?.at;
+  if (at && !view.inside) {
+    // Two waters, and one way between them. The passage lies deep, so say so: the way over the top ends at bare rock.
+    const past = view.x < ICE.x1;
+    const there = goal.x !== undefined && goal.x < ICE.x1;
+    if (past !== there) {
+      goal.place = past ? 'The passage back to the base' : 'The passage, deep down by its tail';
+      goal.near = past ? (goal.x === undefined ? `${goal.near} The base is back through the passage.` : 'Go back through the passage.') : 'Go through the passage. It is on the seabed, by its tail.';
+      goal.x = PASSAGE[past ? at : 'home'].x;
+    }
+  }
+  if (view.slow && goal.x === undefined && hint.startsWith('home-petrel-')) goal.near = `${goal.near} The base is short of power, so it goes slowly.`;
   const away = goal.x !== undefined;
   const x = goal.x === undefined ? view.baseX : Number.isNaN(goal.x) ? view.petrelX : goal.x;
   if (view.inside) return { id: 'next', dir: 0, title: goal.title, text: (away && !goal.errand ? `${goal.place}.` : goal.near) + careNote(save) };
