@@ -9,7 +9,7 @@ import { destroyTree } from './scene/destroyTree';
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
 import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, isAwayWater, within, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, WATERS, cap as capital, type StretchId } from './game/sea';
 import { bringStar, dropStar, liftStar, SEED_X, seedState, STAR_KG, STAR_X, starState, starX, takeSeed } from './game/treasures';
-import { PLACES, scarcest, beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, isAway, MEAL, MOUTHFUL, MUD_SPOTS, mudHolds, mudLeft, mudPieces, tended, placeWhole, readyToSwim, setOff, songDue, spare, tideTime } from './game/trip';
+import { PLACES, scarcest, beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, isAway, KEEP_BACK, MEAL, MOUTHFUL, MUD_SPOTS, mudHolds, mudLeft, mudPieces, tended, placeWhole, readyToSwim, setOff, songDue, spare, tideTime } from './game/trip';
 import { iceArtUrl, iceTexture, loadIceArt } from './art/iceArt';
 import { loadRiverArt, riverArtUrl, riverTexture } from './art/riverArt';
 import { IceWater } from './world/iceWater';
@@ -2550,8 +2550,11 @@ async function boot(): Promise<void> {
       save.stored[k] += n;
       moved += n;
     }
-    if (moved) hud.toast(`Stored ${moved} item${moved === 1 ? '' : 's'} in the base${MATERIALS_LIST.some((k) => save.bag[k]) ? ' (storage is full)' : ''}`, 'done');
-    else hud.toast('Storage is full: build another storage pod', 'warn');
+    const left = MATERIALS_LIST.reduce((n, k) => n + save.bag[k], 0);
+    // Full pods used to be a few words at the end of good news, and easy to miss.
+    const room = eyeOpen(save) && !isAway(save) && !readyToSwim(save) && spare(save).length ? 'Build another storage pod, or feed the sleeper.' : 'Build another storage pod.';
+    if (left) hud.toast(`Storage is full: ${moved ? `${moved} stored, ` : ''}${left} still in your bag. ${room}`, 'warn');
+    else if (moved) hud.toast(`Stored ${moved} item${moved === 1 ? '' : 's'} in the base`, 'done');
     hud.refreshInventory();
     persist();
   }
@@ -4026,9 +4029,13 @@ async function boot(): Promise<void> {
                 const left = n - worksValue(save, k);
                 return `${left} ${k === 'plate' ? 'plating' : (left === 1 ? MATERIALS[k].name : MATERIALS[k].plural).toLowerCase()}`;
               });
-            const how = recipe.filter(([k, n]) => worksValue(save, k) < n).map(([k]) => partHow(k)).find(Boolean);
+            const lack = recipe.filter(([k, n]) => worksValue(save, k) < n).map(([k]) => k);
+            const how = lack.map((k) => partHow(k)).find(Boolean);
+            // Only what the press makes can be pressed: brass and ore are gathered.
+            const racked = lack.some((k) => layout.pieces.some((p) => p.kind === 'press' && heldIn(save.machines[String(p.id)], k) > 0));
+            const next = racked ? 'some is on the press rack' : lack.every((k) => partHow(k)) ? 'press more' : how ? 'press and dive for more' : 'dive for more';
             const bagHelps = recipe.every(([k, n]) => worksValue(save, k) + (save.bag[k] ?? 0) >= n);
-            note = !missing.length ? st.why : `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'deliver at Works' : how ? 'press more' : 'dive for more'}`;
+            note = !missing.length ? st.why : `⚠ Stalled: need ${missing.join(', ')} — ${bagHelps ? 'deliver at Works' : next}`;
             if (missing.length && prevPetrelState === 'running') {
               hud.toast(`Petrel stalled: need ${missing.join(', ')} in base storage. ${how || 'Dive for more, or let your creatures make it.'}`, 'warn');
             }
@@ -5582,7 +5589,7 @@ async function boot(): Promise<void> {
               hud.toast(readyToSwim(save) ? 'It has had enough. Its flippers are moving under the sand.' : `It eats ${took} ${took === 1 ? 'piece' : 'pieces'} out of storage, very politely. ${fed(save)} of ${MEAL}.`, 'done');
             },
           };
-        else infoAct = `It looks hungry: ${MEAL - fed(save)} more pieces. The base has none to spare.`;
+        else infoAct = `It looks hungry: ${MEAL - fed(save)} more pieces. Bring some home: it always leaves the base ${KEEP_BACK} of each.`;
       }
       if (!isAway(save) && !save.tips.includes('trip-hungry')) {
         save.tips.push('trip-hungry');

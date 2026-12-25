@@ -29,7 +29,12 @@ try {
   assert.equal(took, T.MEAL);
   assert.equal(before - Object.values(save.stored).reduce((a, b) => a + b, 0), T.MEAL);
   for (const k of T.FOOD) assert.ok(save.stored[k] >= T.KEEP_BACK, k);
-  for (const k of ['moss', 'bloom', 'ore']) assert.equal(save.stored[k], 40, k);
+  // More is kept of what the ship wants, but a full pod of it can be eaten too.
+  for (const k of ['moss', 'bloom', 'ore']) assert.ok(save.stored[k] >= 25, k);
+  const heaps = { ...save, trip: undefined, stored: { ...stored(T.KEEP_BACK), moss: 45, ore: 45, bloom: 45 } };
+  let ate = 0;
+  for (let i = 0; i < 9; i++) ate += T.feed(heaps);
+  assert.equal(ate, T.MEAL, 'pods full of moss, ore and bloom are a meal');
   const poor = { ...save, trip: undefined, stored: stored(T.KEEP_BACK) };
   assert.equal(T.feed(poor), 0);
 

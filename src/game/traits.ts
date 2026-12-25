@@ -125,11 +125,12 @@ export function bredPatternHow(name?: string, short = false): string {
   return `${who} show only two of ${name ? 'their' : 'a species\''} three patterns; the third is bred-only. Pair two grown ${name ?? 'creature'}s${name ? '' : ' of a species'} (tap one in the tank, then Find a mate): about 1 egg in ${Math.round(1 / PATTERN_MUTATION)} shows a new pattern (more with good care), and a rare egg from one of Linnea’s orders often carries it too.${bonus}`;
 }
 
-/** Where a Choir-touched creature comes from, in words: bred eggs after first contact, certain by the ninth in a row. */
-export function choirHow(short = false): string {
+/** Where the first Choir-touched creature comes from, in words. `dry` is how many plain eggs were laid since the Choir was met. */
+export function choirHow(short = false, dry = 0): string {
   const certain = CHOIR_PITY_GUARANTEE + 1;
-  if (short) return `After first contact, eggs laid in your tank can hatch Choir-touched, and one is certain by egg ${certain}.`;
-  return `After first contact, any egg laid in your tank can hatch Choir-touched: about 1 in ${Math.round(1 / CHOIR_ODDS)} at first, rising with each egg that is not, and certain by egg ${certain} in a row. A Choir-touched parent makes it 1 in ${Math.round(1 / CHOIR_LINE[1])}. The egg counts; it does not need to hatch.`;
+  const first = CHOIR_FIRST + 1;
+  if (short) return dry >= CHOIR_FIRST ? 'The next egg laid in your tank will be Choir-touched.' : `Eggs laid in your tank since you met the Choir can be Choir-touched. Your first comes by egg ${first}${dry ? ` (${dry} laid so far)` : ''}.`;
+  return `After first contact, any egg laid in your tank can hatch Choir-touched. Your first comes by egg ${first}. After that it is about 1 in ${Math.round(1 / CHOIR_ODDS)}, rising with each egg that is not, and certain by egg ${certain} in a row. A Choir-touched parent makes it 1 in ${Math.round(1 / CHOIR_LINE[1])}. The egg counts; it does not need to hatch.`;
 }
 
 /** Chance an egg is radiant, by how many parents are. */
@@ -190,6 +191,8 @@ export const RADIANT_CAP = 0.9;
 /** What else the egg depends on: whether the Choir has been met (Choir-touched eggs), and post-contact bad-luck streak. */
 export const CHOIR_PITY_START = 3;
 export const CHOIR_PITY_GUARANTEE = 8;
+/** The ship cannot be finished without one, so the very first comes this soon (Dec 24, 2026): after this many plain eggs. */
+export const CHOIR_FIRST = 3;
 
 export interface InheritOpts {
   contact?: boolean;

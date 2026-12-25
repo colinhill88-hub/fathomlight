@@ -195,9 +195,9 @@ export async function runPetrelChecks(server) {
     save.petrel = { done: 4, progress: 0, v: 3 };
     grow(save, 'horse');
     const hint = P.keyHint(save, P.PETREL_STAGES[2], true);
-    assert.match(hint, /After first contact, eggs laid in your tank can hatch Choir-touched, and one is certain by egg 9/);
-    assert.match(P.stageNeeds(P.PETREL_STAGES[2]), /chime seahorse, a Choir-touched creature\. After first contact/);
-    assert.match(P.keyHint(save, P.PETREL_STAGES[2], false), /1 in 150 at first.*1 in 12/);
+    assert.match(hint, /Your first comes by egg 4/);
+    assert.match(P.stageNeeds(P.PETREL_STAGES[2]), /chime seahorse, a Choir-touched creature\. Eggs laid in your tank since you met the Choir/);
+    assert.match(P.keyHint(save, P.PETREL_STAGES[2], false), /first comes by egg 4.*1 in 150.*1 in 12/);
     save.creatures[0].traits.choir = true;
     assert.equal(P.keyHint(save, P.PETREL_STAGES[2]), null); // an egg or creature that is Choir-touched ends the hint
     // P28a: only the Petrel asks for a bred pattern; the Signal array counts any grown creature.

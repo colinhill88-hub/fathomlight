@@ -282,7 +282,7 @@ export function keyHint(save: SaveData, stage: PetrelStage, short = false): stri
     if (pats.size < (k.patterns ?? 0)) return patternHow(k.species, short);
   }
   // (P13b) A stage that wants a Choir-touched creature says where one comes from.
-  if (stage.choir && !hasChoir(save)) return choirHow(short);
+  if (stage.choir && !hasChoir(save)) return choirHow(short, save.choirDry ?? 0);
   return null;
 }
 

@@ -1,5 +1,5 @@
 import { BaseLayout, pieceCode } from '../game/base';
-import { careForAll, cleanTank, crowding, feedTank, PLANTS, isSleepy, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
+import { careForAll, choirLuck, cleanTank, crowding, feedTank, PLANTS, isSleepy, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
 import { BREED_SECONDS, fitNote, TANK_FULL, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, RESERVE_FULL, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
 import { CreatureData, SaveData, SpeciesId } from '../game/state';
 import { COLOURS, eggOdds, formText, genText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
@@ -424,7 +424,7 @@ export class HatchPanel {
     if (a && b) {
       const care = eggPower(save, a, b);
       const contact = !!save.sanctum?.contact;
-      const pity = contact ? (save.choirDry ?? 0) : 0;
+      const pity = choirLuck(save);
       const odds = eggOdds(traitsOf(a), traitsOf(b), care, { contact, pity, newPattern: complementaryGlowfins(a, b) && (save.glowfinMisses ?? 0) >= 2 });
       const base = eggOdds(traitsOf(a), traitsOf(b), 1, { contact });
       const ta = traitsOf(a);

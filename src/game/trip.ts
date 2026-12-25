@@ -62,7 +62,10 @@ export const KEEP_BACK = 15;
 /** The most it takes in one go. */
 export const MOUTHFUL = 15;
 /** What it likes: things from the seabed, never what the press makes. */
-export const FOOD: readonly MaterialId[] = ['scrap', 'copper', 'quartz', 'fibre', 'resin', 'brass'];
+const COMMON: readonly MaterialId[] = ['scrap', 'copper', 'quartz', 'fibre', 'resin', 'brass'];
+export const FOOD: readonly MaterialId[] = [...COMMON, 'moss', 'ore', 'bloom'];
+/** What the ship wants a pile of, or is slow to find again: more of it stays. (Dec 24, 2026: pods full of moss and ore, and nothing to feed it.) */
+const KEEP_MORE: Partial<Record<MaterialId, number>> = { moss: 25, ore: 25, bloom: 25 };
 /** Air goes this much faster in the cold. */
 export const COLD_BREATH = 2.4;
 
@@ -72,7 +75,7 @@ export const readyToSwim = (save: SaveData): boolean => eyeOpen(save) && !isAway
 
 /** What the base could give it now, the biggest piles first. */
 export function spare(save: SaveData): [MaterialId, number][] {
-  return FOOD.map((k): [MaterialId, number] => [k, Math.max(0, (save.stored[k] ?? 0) - KEEP_BACK)])
+  return FOOD.map((k): [MaterialId, number] => [k, Math.max(0, (save.stored[k] ?? 0) - (KEEP_MORE[k] ?? KEEP_BACK))])
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1]);
 }
@@ -157,11 +160,11 @@ export function mudLeft(save: SaveData): number[] {
 }
 const have = (save: SaveData, k: MaterialId): number => (save.stored[k] ?? 0) + (save.bag?.[k] ?? 0);
 /** The raw material the base has least of. */
-export const scarcest = (save: SaveData): MaterialId => FOOD.reduce((a, b) => (have(save, b) < have(save, a) ? b : a));
+export const scarcest = (save: SaveData): MaterialId => COMMON.reduce((a, b) => (have(save, b) < have(save, a) ? b : a));
 /** What lies there this tide: always raw material, so it can feed the giant again. A friend finds what the base has least of. */
 export function mudHolds(save: SaveData, i: number): MaterialId {
   if (tended(save, i)) return scarcest(save);
-  return FOOD[(i * 5 + tideNo(save)) % FOOD.length];
+  return COMMON[(i * 5 + tideNo(save)) % COMMON.length];
 }
 /** Dig one out. Returns what it was. */
 export function digMud(save: SaveData, i: number): MaterialId | null {

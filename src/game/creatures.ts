@@ -6,7 +6,7 @@ import { CreatureData, JarData, MaterialId, MATERIAL_ORDER, MATERIALS, PlantId, 
 import { addFine } from './fine';
 import { glassBonus, helperCount, scrubbed } from './helpers';
 import { EAT_BELOW, MASH_FED, NURSERY_TROUGH, TRAY_CAP, trayCount, whorlMult } from './factory';
-import { CARE_MAX, ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildForms, wildTraits, type InheritOpts, type Traits } from './traits';
+import { CARE_MAX, CHOIR_FIRST, CHOIR_PITY_GUARANTEE, ensureTraits, inherit, isRare, RADIANT_MAKE, traitsOf, wildForms, wildTraits, type InheritOpts, type Traits } from './traits';
 
 /**
  * Creature care (milestone 4). No drawing here, just the rules.
@@ -897,10 +897,19 @@ export function complementaryGlowfins(a: CreatureData, b: CreatureData): boolean
   return (left === 0 && right === 1) || (left === 1 && right === 0);
 }
 
+/** Plain eggs since the last Choir-touched one, as the odds read it. Until there has been one, the fourth is certain. */
+export function choirLuck(save: SaveData): number {
+  if (!save.sanctum?.contact) return 0;
+  const dry = save.choirDry ?? 0;
+  if (dry < CHOIR_FIRST) return dry;
+  const had = [...save.creatures, ...(save.reserve ?? [])].some((c) => c.traits?.choir) || !!save.sea?.known?.some((k) => k.choir);
+  return had ? dry : Math.max(dry, CHOIR_PITY_GUARANTEE);
+}
+
 /** What else an egg of these two depends on: the same for the preview and the actual egg. */
 export function eggOpts(save: SaveData, a: CreatureData, b: CreatureData): InheritOpts {
   const contact = !!save.sanctum?.contact;
-  return { contact, pity: contact ? (save.choirDry ?? 0) : 0, newPattern: complementaryGlowfins(a, b) && (save.glowfinMisses ?? 0) >= 2 };
+  return { contact, pity: choirLuck(save), newPattern: complementaryGlowfins(a, b) && (save.glowfinMisses ?? 0) >= 2 };
 }
 
 /** Use the same tank bonuses for the planner and the actual egg. */

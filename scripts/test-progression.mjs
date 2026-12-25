@@ -982,6 +982,23 @@ try {
     assert.equal(terrain.isSolid(climaxes.KC_FLUME.top.x, climaxes.KC_FLUME.top.y), false, 'KC_FLUME.top is in open shelf water');
     assert.equal(terrain.isSolid(climaxes.FULMAR_EAST_EXIT.x, climaxes.FULMAR_EAST_EXIT.y), false, 'FULMAR_EAST_EXIT is in open trench water');
 
+    // The ship needs one Choir-touched creature, so the very first is certain by the fourth egg. Later ones keep the old odds.
+    {
+      const care = await server.ssrLoadModule('/src/game/creatures.ts');
+      const luck = { creatures: [], reserve: [], sanctum: { contact: true }, choirDry: 2 };
+      assert.equal(care.choirLuck(luck), 2);
+      luck.choirDry = 3;
+      const touched = () => traits.inherit({ colour: 0, pattern: 0 }, { colour: 1, pattern: 1 }, () => 0.5, 1, { contact: true, pity: care.choirLuck(luck) }).choir;
+      assert.equal(touched(), true, 'The fourth egg');
+      luck.creatures = [{ traits: { colour: 0, pattern: 0, choir: true } }];
+      assert.equal(care.choirLuck(luck), 3);
+      assert.ok(!touched(), 'and after that it is luck again');
+      luck.creatures = [];
+      luck.sea = { known: [{ s: 'horse', p: 0, choir: true }] };
+      assert.equal(care.choirLuck(luck), 3, 'One that has gone home counts');
+      luck.sanctum.contact = false;
+      assert.equal(care.choirLuck(luck), 0);
+    }
     svClim.choirDry = 5;
     svClim.fulmarEscape = true;
     const store = new Map();
