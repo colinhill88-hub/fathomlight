@@ -1,4 +1,5 @@
 import { getCreatureArt } from '../art/creatureArt';
+import { getWildArt } from '../art/wildArt';
 import { Container, Graphics, Rectangle, Sprite, Texture, type TextureSource } from 'pixi.js';
 import type { Light } from '../fx/lighting';
 import { softGlowSprite } from '../fx/softGlow';
@@ -323,6 +324,9 @@ interface JellySheet {
   bellH: number;
   tentW: number;
   tentH: number;
+  /** Where the jelly's middle is on the bell, and on the trailing arms, in the same units. */
+  bellAt: readonly [number, number];
+  tentAt: readonly [number, number];
 }
 
 let jellySheetCache: JellySheet | null = null;
@@ -334,6 +338,17 @@ let jellySheetCache: JellySheet | null = null;
  */
 function getJellyArt(): JellySheet | null {
   if (jellySheetCache) return jellySheetCache;
+  const wild = getWildArt();
+  if (wild) {
+    // P55: painted, the same size on screen as the drawn one below.
+    const unit = 18.5 / wild.jellyBell.width;
+    const bellH = wild.jellyBell.height * unit, tentW = wild.jellyArms[0].width * unit;
+    jellySheetCache = {
+      bell: wild.jellyBell, tentacles: wild.jellyArms, bellW: 18.5, bellH, tentW, tentH: wild.jellyArms[0].height * unit,
+      bellAt: [9.25, bellH - 2.6], tentAt: [tentW / 2, -0.8],
+    };
+    return jellySheetCache;
+  }
   if (typeof document === 'undefined') return null;
   const s = 3; // 3x supersampled for delicate 0.7..0.9px bell rim & wispy tentacles
   const bellW = 22;
@@ -415,7 +430,7 @@ function getJellyArt(): JellySheet | null {
   for (let k = 0; k < tentFrames; k++) {
     tentacles.push(new Texture({ source, frame: new Rectangle((1 + k) * cellW, 0, tentW * s, tentH * s) }));
   }
-  jellySheetCache = { bell, tentacles, bellW, bellH, tentW, tentH };
+  jellySheetCache = { bell, tentacles, bellW, bellH, tentW, tentH, bellAt: [11, 8.5], tentAt: [10, 2] };
   return jellySheetCache;
 }
 
@@ -495,12 +510,12 @@ function drawFish(kind: AmbientSpecies = 'silverbar'): { g: Container; fallback?
     if (art) {
       const tail = new Container();
       const jellyTail = new Sprite(art.tentacles[0]);
-      jellyTail.anchor.set(10 / art.tentW, 2 / art.tentH);
+      jellyTail.anchor.set(art.tentAt[0] / art.tentW, art.tentAt[1] / art.tentH);
       jellyTail.width = art.tentW;
       jellyTail.height = art.tentH;
       tail.addChild(jellyTail);
       const bell = new Sprite(art.bell);
-      bell.anchor.set(11 / art.bellW, 8.5 / art.bellH);
+      bell.anchor.set(art.bellAt[0] / art.bellW, art.bellAt[1] / art.bellH);
       bell.width = art.bellW;
       bell.height = art.bellH;
       g.addChild(tail, bell);

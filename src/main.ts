@@ -54,6 +54,8 @@ import { loadPaintedSuit } from './art/paintedSuit';
 import { loadForestMidground, loadForestOutcrop } from './art/forest';
 import { loadWreckShelfMidground } from './art/wreckShelf';
 import { loadWorldArt } from './art/worldArt';
+import { loadHillArt } from './art/hillArt';
+import { loadWildArt } from './art/wildArt';
 import { initSettingsUI } from './ui';
 import { Input } from './input';
 import { Diver, type KitLook } from './actors/diver';
@@ -379,7 +381,6 @@ async function boot(): Promise<void> {
   const sea3d = water3d && surfaceMotion ? new Sea3D(mask, surfaceMotion, fidelity) : null;
   // Depth underwater (Dec 4, 2026): light shafts as volumes, in perspective and parallax.
   const shafts3d = water3d && surfaceMotion ? new Shafts3D(mask, surfaceMotion) : null;
-  const backdrop = new Backdrop();
   // G3: subtle distant backdrop DoF when waterExp is active (Ultra).
   const bgDofBlur = new BlurFilter({ strength: 1.15, quality: 2 });
   let prevDroneX = 0;
@@ -438,6 +439,7 @@ async function boot(): Promise<void> {
   setArtPlace(save.x, save.pieces.some((p) => Math.abs(GRID_X0 + p.gx * CELL - save.x) < 3500));
   const propsOn = useShallowsArt && visualMode('worldArt');
   if (propsOn) loadPropArt();
+  if (propsOn) loadWildArt();
   if (propsOn && livingCreatures) loadCreatureArt(fidelity);
   const shallowsArt = useShallowsArt ? loadShallowsArt(fidelity) : null;
   const shallowsSeabed = useShallowsArt && visualMode('terrain') ? loadShallowsSeabed() : null;
@@ -460,6 +462,8 @@ async function boot(): Promise<void> {
     roomArt.enableRoomArt(art);
     enableWreckArt(art);
   }
+  const hillArt = propsOn ? loadHillArt(fidelity) : undefined;
+  const backdrop = new Backdrop(hillArt);
   const zoneBackdrop = new ZoneBackdrop(forestMidground, shelfMidground, worldArt, !!shallowsArt);
   zoneBackdrop.build();
   const shallowsBackdrop = shallowsArt ? new ShallowsBackdrop(shallowsArt) : null;
@@ -999,7 +1003,7 @@ async function boot(): Promise<void> {
     return [scenery.view, ...shoals.map((s) => s.view)];
   }
   const oceanCapture = panorama ? new OceanCapture(renderer, litCam, oceanScenery) : undefined;
-  const housingSea = surroundHousing ? new HousingSea(mask, worldArt, surfaceMotion) : undefined;
+  const housingSea = surroundHousing ? new HousingSea(mask, worldArt, surfaceMotion, hillArt) : undefined;
   const surroundCapture = housingSea ? new OceanCapture(renderer, litCam, oceanScenery,
     (bounds, w, h, at) => housingSea.prepare(bounds, w, h, at)) : undefined;
 
@@ -6800,8 +6804,10 @@ async function boot(): Promise<void> {
     zoneBackdrop.view.visible = fx.zones;
     zoneBackdrop.view.alpha = preset.zoneAlpha;
     const zoneCover = fx.zones ? zoneBackdrop.update(camCX, camCY, zoom, cssW, cssH, time, surfaceMotion, time + skyOffset, sea) : 0;
-    // Fade the repeating ridge and arch silhouettes out beneath the painted Shallows.
-    backdrop.view.alpha = (1 - shallowsCover) * (1 - zoneCover * 0.58);
+    // Fade the distant hills out beneath the painted Shallows. Where one zone painting fills the view
+    // there is nothing to see behind it, so they are not drawn at all (P55).
+    backdrop.view.alpha = (1 - shallowsCover) * (1 - zoneCover * 0.45) * (1 - Math.max(0, Math.min(1, (zoneBackdrop.filled - 0.72) / 0.23)));
+    backdrop.view.visible = backdrop.view.alpha > 0.01;
     // Where the 3D backdrop covers, the 2D layers behind the playfield step aside.
     // (On the sky's clock, so its sea's waves and light match the 2D waterline and sky.)
     const cover3d = backdrop3d ? backdrop3d.update(time + skyOffset, camCX, camCY, zoom, cssW, cssH, app.canvas.width / Math.max(1, cssW), surfaceMotion) : 0;

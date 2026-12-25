@@ -12,6 +12,12 @@ Check the result at play scale and wide zoom. Powered rooms should stay lit as K
 
 Colin wants entirely painted Grand Tank assets. Use separate original painted layers and sprites. Code handles placement, animation, interaction and UI. Replace missing visual assets with painted alternatives. Avoid procedural shape substitutes. See [A4](A4.md) for remaining artwork.
 
+## Painted objects (P55, Dec 25, 2026, Colin)
+
+Everything a player would recognise as a thing (a plant, a rock, a hill, an animal, a machine) comes from an original painting, a painted texture or an authored 3D model. Code places, moves, lights and assembles it. Light, water, fog, bubbles, caustics, wakes and silt stay in code. Reuse a painting before making one, and add variants only where repeats look copied. Keep the drawn version for `?art=procedural` and for while the art loads. Taking over from a drawn object, use up the same random numbers, so nothing after it moves.
+
+Distant hills are soft and low in contrast, never rise above the waterline, and are not drawn where a painting already fills the view.
+
 ## Earth scenery (P06a)
 
 Earth defaults to painted backgrounds and terrain on both profiles when available. Compare the 3D version with ?scenery3d=on. The diver retains its own settings. Keep the upper ledge visible at the Shallows arch (1700, 185).

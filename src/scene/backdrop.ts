@@ -1,4 +1,5 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, TilingSprite } from 'pixi.js';
+import type { HillArt } from '../art/hillArt';
 import { mulberry32 } from '../rng';
 import { shallowNightTint, waterColor } from '../fx/shared';
 import { destroyTree } from './destroyTree';
@@ -10,8 +11,9 @@ import { destroyTree } from './destroyTree';
  * what makes them read as far away (depth fog). The tint is recalculated
  * every frame, so the ridges darken as you dive deeper.
  *
- * The ridges are built from sine waves with whole-number frequencies, so each
- * strip repeats seamlessly and can be tiled forever.
+ * The hills are painted (P55, art/hillArt.ts). The drawn ridges stand in for them with
+ * ?art=procedural and until the paintings have loaded: they are built from sine waves with
+ * whole-number frequencies, so each strip repeats seamlessly and can be tiled forever.
  */
 
 const ROCK: [number, number, number] = [0.1, 0.24, 0.28];
@@ -23,7 +25,20 @@ interface Layer {
   strip: Container;
   parallax: number;
   strength: number; // 0 = pure fog colour, 1 = full rock colour
+  /** Painted strips: how high the tallest crest stands, in world units, so it can be kept under water. */
+  crest?: number;
 }
+
+/** The painted strips, far to near: where the tallest crest is in the picture (a share of its height), and the height it stands at. */
+const PAINTED = [
+  { crestAt: 0.276, crest: 205, parallax: 0.06, strength: 0.2 },
+  { crestAt: 0.393, crest: 235, parallax: 0.1, strength: 0.3 },
+  { crestAt: 0.376, crest: 270, parallax: 0.15, strength: 0.4 },
+];
+/** The paint is about three quarters of white, so the water colour is laid on this much stronger. */
+const PAINT_LIFT = 1.24;
+/** Water between the tallest crest and the surface, waves included. */
+const UNDER_WATER = 60;
 
 /** A repeating ridge line: returns height offsets for x in [0, period). */
 function ridge(seed: number, roughness: number): (x: number) => number {
@@ -49,10 +64,37 @@ function toHex([r, g, b]: [number, number, number]): number {
 export class Backdrop {
   readonly view = new Container();
   private layers: Layer[] = [];
+  private painted = false;
+
+  constructor(private readonly art?: HillArt) {}
 
   build(layerCount: number): void {
     this.view.removeChildren().forEach((c) => destroyTree(c));
     this.layers = [];
+    this.painted = this.artReady();
+    if (this.painted) this.buildPainted(this.art!);
+    else this.buildDrawn(layerCount);
+  }
+
+  private artReady(): boolean {
+    return !!this.art?.every((t) => t.source.resource);
+  }
+
+  private buildPainted(art: HillArt): void {
+    art.forEach((texture, i) => {
+      const { crestAt, crest, parallax, strength } = PAINTED[i];
+      const scale = PERIOD / texture.width;
+      const height = texture.height * scale;
+      const strip = new Container();
+      const hills = new TilingSprite({ texture, width: PERIOD * 3, height, tileScale: { x: scale, y: scale } });
+      hills.y = crest - crestAt * height;
+      strip.addChild(hills);
+      this.view.addChild(strip);
+      this.layers.push({ strip, parallax, strength, crest });
+    });
+  }
+
+  private buildDrawn(layerCount: number): void {
     const step = 12;
     for (let i = 0; i < layerCount; i++) {
       const t = layerCount === 1 ? 1 : i / (layerCount - 1); // 0 = farthest
@@ -130,20 +172,24 @@ export class Backdrop {
   /** Camera centre in world units, zoom = CSS px per world unit. */
   update(camCX: number, camCY: number, zoom: number, cssW: number, cssH: number, skyTime?: number): void {
     const nt = skyTime !== undefined ? shallowNightTint(skyTime, camCY) : ([1, 1, 1] as const);
+    if (!this.painted && this.artReady()) this.build(0);
     for (const l of this.layers) {
       const p = l.parallax;
       const ox = (camCX * p) % PERIOD;
-      const oy = REF_DEPTH + (camCY - REF_DEPTH) * p;
+      let oy = REF_DEPTH + (camCY - REF_DEPTH) * p;
+      // Near the surface the hills sink with the view, so no crest ever stands out of the water.
+      if (l.crest !== undefined) oy = Math.min(oy, camCY + l.crest - UNDER_WATER);
       l.strip.scale.set(zoom);
       l.strip.position.set(cssW / 2 - (ox + PERIOD) * zoom, cssH / 2 - oy * zoom);
       // Fog: the ridge takes the water colour at the depth we are looking at.
       const fog = waterColor(camCY + 80);
+      const lift = this.painted ? PAINT_LIFT : 1;
       const c: [number, number, number] = [
-        (fog[0] + (ROCK[0] * (fog[2] * 2.2) - fog[0]) * l.strength) * nt[0],
-        (fog[1] + (ROCK[1] * (fog[2] * 2.2) - fog[1]) * l.strength) * nt[1],
-        (fog[2] + (ROCK[2] * (fog[2] * 2.2) - fog[2]) * l.strength) * nt[2],
+        (fog[0] + (ROCK[0] * (fog[2] * 2.2) - fog[0]) * l.strength) * nt[0] * lift,
+        (fog[1] + (ROCK[1] * (fog[2] * 2.2) - fog[1]) * l.strength) * nt[1] * lift,
+        (fog[2] + (ROCK[2] * (fog[2] * 2.2) - fog[2]) * l.strength) * nt[2] * lift,
       ];
-      for (const g of l.strip.children) (g as Graphics).tint = toHex(c);
+      for (const g of l.strip.children) (g as Graphics | TilingSprite).tint = toHex(c);
     }
   }
 }

@@ -1,0 +1,267 @@
+// Turn the P55 paintings (distant hills, wild plants, anemones, the moon jelly) into what the game loads.
+// Usage: node scripts/prep-wild.mjs <hills|life> <folder of the .png masters>   (Node 22 and Chrome)
+// See docs/art/SOURCES.md for the paintings.
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const MASTERS = {
+  hills: ['range-a', 'range-b', 'tables-a', 'tables-b', 'tables-c'],
+  life: ['seagrass', 'bladder', 'moss', 'anemone', 'moonjelly'],
+};
+const [set, dir] = process.argv.slice(2);
+if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life> <folder>');
+const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/art', set === 'hills' ? 'hills' : 'wild');
+mkdirSync(out, { recursive: true });
+
+/** Runs in the page. */
+async function prep(src, set) {
+  const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const pixels = (c) => c.getContext('2d', { willReadFrequently: true });
+  const load = async (n) => { const i = new Image(); i.src = src[n]; await i.decode(); const c = canvas(i.width, i.height); pixels(c).drawImage(i, 0, 0); return c; };
+  const files = {}, RIM = 0.478; // RIM: where the jelly's bell ends, as a share of the picture's height
+  const write = (name, c, w, q = 0.86, steps = 0) => {
+    const h = Math.round((c.height * w) / c.width), s = canvas(w, h), g = s.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(c, 0, 0, w, h);
+    // The see-through part is stored without loss, so fewer steps in it make a much smaller file.
+    if (steps) {
+      const d = g.getImageData(0, 0, w, h), k = 255 / steps;
+      for (let i = 3; i < d.data.length; i += 4) d.data[i] = Math.round(Math.round(d.data[i] / k) * k);
+      g.putImageData(d, 0, 0);
+    }
+    files[name] = { data: s.toDataURL('image/webp', q).split(',')[1], w, h };
+  };
+
+  if (set === 'hills') {
+    /** Paler paint is thinner: the white of the paper goes clear, and so does the painted mist. What is left is light and nearly grey, for the game to colour with the water. */
+    const haze = async (n) => {
+      const c = await load(n), g = pixels(c), d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+      for (let i = 0; i < p.length; i += 4) {
+        const l = p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11;
+        const a = Math.max(0, Math.min(1, (247 - l) / 74));
+        // The paint under the white.
+        const under = a > 0.02 ? Math.max(0, (l - 255 * (1 - a)) / a) : 0;
+        const v = 122 + 92 * Math.max(0, Math.min(1, (under - 55) / 125));
+        for (let k = 0; k < 3; k++) p[i + k] = Math.max(0, Math.min(255, 172 + (v + (p[i + k] - l) * 0.35 - 172) * a ** 3));
+        p[i + 3] = 255 * a * a * (3 - 2 * a);
+      }
+      g.putImageData(d, 0, 0);
+      return c;
+    };
+    const W = 2048, H = 768;
+    /** [painting, x, foot, width, flip, strength], far to near. Drawn again a period away, so the strip's ends meet. */
+    const strip = async (name, body, parts) => {
+      const c = canvas(W, H), g = pixels(c);
+      g.imageSmoothingQuality = 'high';
+      for (const [n, x, foot, w, flip, strength] of parts) {
+        const art = await haze(n), h = (art.height * w) / art.width;
+        g.globalAlpha = strength;
+        for (const at of [x - W, x, x + W]) {
+          g.save();
+          g.translate(at + w / 2, foot - h);
+          if (flip) g.scale(-1, 1);
+          g.drawImage(art, -w / 2, 0, w, h);
+          g.restore();
+        }
+      }
+      // One quiet body under them all: every flank runs on down at an easy slope, so no hill ends in mid-water.
+      const d = g.getImageData(0, 0, W, H).data, sky = new Float32Array(W);
+      let crest = H;
+      for (let px = 0; px < W; px++) {
+        let py = 0;
+        while (py < H && d[(py * W + px) * 4 + 3] < 110) py++;
+        sky[px] = Math.min(py, body);
+        crest = Math.min(crest, py);
+      }
+      const slope = 0.34, flank = sky.slice();
+      for (let k = 1; k < W * 2; k++) flank[k % W] = Math.min(flank[k % W], flank[(k - 1) % W] + slope);
+      for (let k = W * 2; k > 0; k--) flank[k % W] = Math.min(flank[k % W], flank[(k + 1) % W] + slope);
+      const ease = (v) => { const u = Math.max(0, Math.min(1, v)); return u * u * (3 - 2 * u); };
+      const layer = (R, start, reach, most) => {
+        const c2 = canvas(W, H), m = pixels(c2), b = m.createImageData(W, H);
+        for (let px = 0; px < W; px++) {
+          let line = 0;
+          for (let k = -R; k <= R; k++) line += flank[(px + k + W) % W] / (R * 2 + 1);
+          for (let py = 0; py < H; py++) {
+            const i = (py * W + px) * 4;
+            b.data[i] = 184; b.data[i + 1] = 188; b.data[i + 2] = 186;
+            b.data[i + 3] = 255 * most * ease((py - line - start) / reach);
+          }
+        }
+        m.putImageData(b, 0, 0);
+        return c2;
+      };
+      g.globalAlpha = 1;
+      // The paint itself quietens into that body from the shoulders down.
+      g.globalCompositeOperation = 'source-atop';
+      g.drawImage(layer(60, 50, 230, 0.92), 0, 0);
+      g.globalCompositeOperation = 'destination-over';
+      g.drawImage(layer(14, 6, 60, 1), 0, 0);
+      // Everything sinks out of sight towards the bottom.
+      g.globalCompositeOperation = 'destination-in';
+      const fade = g.createLinearGradient(0, H - 240, 0, H);
+      fade.addColorStop(0, '#000');
+      fade.addColorStop(1, 'transparent');
+      g.fillStyle = fade;
+      g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = 'source-over';
+      write(name, c, 1536, 0.62, 40);
+      files[name].crest = crest / H;
+    };
+    await strip('far', 470, [['range-a', -160, 500, 1750, false, 1], ['range-b', 1130, 505, 1350, true, 1]]);
+    await strip('mid', 500, [['range-b', -300, 520, 1500, false, 0.85], ['tables-a', 60, 590, 1280, false, 1], ['tables-b', 1120, 585, 1120, true, 1]]);
+    await strip('near', 540, [['tables-a', 1180, 560, 1150, true, 0.9], ['tables-c', 260, 610, 1300, false, 1], ['tables-b', -420, 600, 1000, false, 1]]);
+    return files;
+  }
+
+  /** White goes clear, between the leaves too; with `solid`, only the white joined to the edge of the picture. */
+  const cut = async (n, solid = false) => {
+    const c = await load(n), g = pixels(c), W = c.width, H = c.height, d = g.getImageData(0, 0, W, H), p = d.data, clear = new Uint8Array(W * H);
+    const low = (i) => Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
+    for (let i = 0; i < W * H; i++) clear[i] = !solid && low(i) > 240 ? 1 : 0;
+    if (solid) {
+      const stack = [0];
+      clear[0] = 1;
+      while (stack.length) {
+        const i = stack.pop(), x = i % W;
+        for (const k of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (k >= 0 && k < W * H && !clear[k] && low(k) > 240) { clear[k] = 1; stack.push(k); }
+      }
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (clear[i]) { p[i * 4 + 3] = 0; continue; }
+      let edge = false;
+      for (let k = -2; k <= 2 && !edge; k++) for (let j = -2; j <= 2; j++) if (clear[Math.max(0, Math.min(H - 1, y + k)) * W + Math.max(0, Math.min(W - 1, x + j))]) { edge = true; break; }
+      if (!edge) continue;
+      const a = Math.max(0, Math.min(1, (250 - low(i)) / 90));
+      for (let k = 0; k < 3; k++) p[i * 4 + k] = a > 0.02 ? Math.max(0, (p[i * 4 + k] - 255 * (1 - a)) / a) : 0;
+      p[i * 4 + 3] = a * 255;
+    }
+    g.putImageData(d, 0, 0);
+    return c;
+  };
+  const box = (c, x0 = 0, x1 = c.width, y0 = 0, y1 = c.height, over = 60) => {
+    const w = x1 - x0, h = y1 - y0, p = pixels(c).getImageData(x0, y0, w, h).data;
+    let l = w, r = 0, t = h, b = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > over) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); }
+    const s = canvas(r - l + 1, b - t + 1);
+    s.getContext('2d').drawImage(c, x0 + l, y0 + t, s.width, s.height, 0, 0, s.width, s.height);
+    return s;
+  };
+  /** Without the flecks that hang loose beside it. */
+  const tidy = (c) => {
+    const g = pixels(c), W = c.width, H = c.height, d = g.getImageData(0, 0, W, H), p = d.data, group = new Int32Array(W * H), sizes = [0];
+    for (let s = 0; s < W * H; s++) {
+      if (group[s] || p[s * 4 + 3] < 16) continue;
+      const id = sizes.length, stack = [s];
+      sizes.push(0);
+      group[s] = id;
+      while (stack.length) {
+        const i = stack.pop(), x = i % W, y = (i - x) / W;
+        sizes[id]++;
+        for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) {
+          const q = (y + k) * W + x + j;
+          if (x + j >= 0 && x + j < W && y + k >= 0 && y + k < H && !group[q] && p[q * 4 + 3] >= 16) { group[q] = id; stack.push(q); }
+        }
+      }
+    }
+    const most = Math.max(...sizes);
+    for (let i = 0; i < W * H; i++) if (group[i] && sizes[group[i]] < most * 0.03) p[i * 4 + 3] = 0;
+    g.putImageData(d, 0, 0);
+    return c;
+  };
+  /** The separate things standing in a row, left to right. */
+  const row = (c, count) => {
+    const p = pixels(c).getImageData(0, 0, c.width, c.height).data, spans = [], full = [];
+    let from = -1, gap = 0;
+    for (let x = 0; x <= c.width; x++) {
+      let n = 0;
+      if (x < c.width) for (let y = 0; y < c.height; y++) if (p[(y * c.width + x) * 4 + 3] > 90) n++;
+      full.push(n);
+      if (n > 1) { if (from < 0) from = x; gap = 0; } else if (from >= 0 && (++gap > 9 || x === c.width)) { if (x - gap - from > 24) spans.push([from, x - gap + 1]); from = -1; gap = 0; }
+    }
+    // Two whose tips meet: part them where there is least paint.
+    while (spans.length && spans.length < count) {
+      const at = spans.reduce((best, [a, b], i) => (b - a > spans[best][1] - spans[best][0] ? i : best), 0), [a, b] = spans[at], w = b - a;
+      let mid = Math.round(a + w / 2);
+      for (let x = Math.round(a + w * 0.3); x < a + w * 0.7; x++) if (full[x] < full[mid]) mid = x;
+      spans.splice(at, 1, [a, mid], [mid, b]);
+    }
+    return spans.map(([a, b]) => box(tidy(box(c, a, b))));
+  };
+  const items = [];
+  const add = (name, c, scale) => items.push({ name, c, w: Math.round(c.width * scale), h: Math.round(c.height * scale) });
+  const need = (list, n, what) => { if (list.length !== n) throw new Error(what + ': found ' + list.length + ' of ' + n); return list; };
+  const grass = need(row(await cut('seagrass'), 6), 6, 'seagrass'), tallest = Math.max(...grass.map((c) => c.height));
+  grass.forEach((c, i) => add('grass_' + (i + 1), c, 210 / tallest));
+  const bladder = need(row(await cut('bladder')), 4, 'bladder'), high = Math.max(...bladder.map((c) => c.height));
+  bladder.forEach((c, i) => add('bladder_' + (i + 1), c, 200 / high));
+  need(row(await cut('moss')), 5, 'moss').filter((_, i) => i % 2 === 0).forEach((c, i) => add('moss_' + (i + 1), c, 150 / c.width));
+  const parts = need(row(await cut('anemone', true)), 5, 'anemone');
+  add('anemone_body', parts[0], 110 / parts[0].width);
+  parts.slice(1, 4).forEach((c, i) => add('tentacle_' + (i + 1), c, 120 / c.height));
+  // The jelly is painted on black: the brighter the paint, the more solid it is.
+  {
+    const c = await load('moonjelly'), g = pixels(c), d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) {
+      const top = Math.max(p[i], p[i + 1], p[i + 2]), a = Math.max(0, Math.min(1, (top - 10) / 205));
+      for (let k = 0; k < 3; k++) p[i + k] = a > 0.02 ? Math.min(255, p[i + k] / Math.max(a, top / 255)) : 0;
+      p[i + 3] = 255 * a ** 0.8;
+    }
+    g.putImageData(d, 0, 0);
+    const rim = Math.round(c.height * RIM), bell = box(c, 0, c.width, 0, rim, 40), arms = box(c, 0, c.width, rim - 14, c.height, 40);
+    const scale = 132 / bell.width;
+    add('jelly_bell', bell, scale);
+    add('jelly_arms', arms, scale);
+  }
+  // Packed in shelves, the tallest first.
+  const W = 1024, PAD = 8, at = {};
+  let x = PAD, y = PAD, shelf = 0;
+  for (const it of [...items].sort((a, b) => b.h - a.h)) {
+    if (x + it.w + PAD > W) { x = PAD; y += shelf + PAD; shelf = 0; }
+    at[it.name] = [x, y, it.w, it.h];
+    x += it.w + PAD;
+    shelf = Math.max(shelf, it.h);
+  }
+  const all = canvas(W, y + shelf + PAD), g = pixels(all);
+  g.imageSmoothingQuality = 'high';
+  for (const it of items) g.drawImage(it.c, ...at[it.name]);
+  write('life', all, W, 0.84);
+  files.life.frames = Object.fromEntries(items.map((it) => [it.name, at[it.name]]));
+  return files;
+}
+
+const input = Object.fromEntries(MASTERS[set].map((n) => [n, `data:image/png;base64,${readFileSync(join(dir, `${n}.png`)).toString('base64')}`]));
+const profile = mkdtempSync(join(tmpdir(), 'fl-wild-'));
+const chrome = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=9394', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+try {
+  let target;
+  for (let i = 0; i < 100 && !target; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    try { target = (await (await fetch('http://127.0.0.1:9394/json')).json()).find((t) => t.type === 'page'); } catch { /* not up yet */ }
+  }
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  const answer = new Promise((r) => (ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id === 1) r(d); }));
+  ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(${prep})(${JSON.stringify(input)}, ${JSON.stringify(set)})`, awaitPromise: true, returnByValue: true } }));
+  const d = await answer;
+  if (d.error || d.result.exceptionDetails) throw new Error(JSON.stringify(d.error ?? d.result.exceptionDetails.exception?.description));
+  const files = d.result.result.value;
+  let total = 0;
+  for (const [n, f] of Object.entries(files)) {
+    const bytes = Buffer.from(f.data, 'base64');
+    total += bytes.length;
+    writeFileSync(join(out, `${n}.webp`), bytes);
+    console.log(`${n.padEnd(10)} ${f.w}x${f.h}  ${(bytes.length / 1024).toFixed(0)} KB${f.crest === undefined ? '' : `  highest crest at ${f.crest.toFixed(3)} of the height`}`);
+  }
+  if (set === 'life') writeFileSync(join(out, 'life.json'), `{\n  "size": [${files.life.w}, ${files.life.h}],\n  "frames": {\n${Object.entries(files.life.frames).map(([n, r]) => `    "${n}": [${r.join(', ')}]`).join(',\n')}\n  }\n}\n`);
+  console.log(`${(total / 1024).toFixed(0)} KB in all`);
+} finally {
+  proc.kill();
+  await new Promise((r) => setTimeout(r, 400));
+  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome still closing */ }
+}

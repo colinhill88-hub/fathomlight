@@ -1,5 +1,6 @@
 import { Color, Container, Graphics, type Texture } from 'pixi.js';
 import { materialFill, type WorldArt } from '../art/worldArt';
+import type { HillArt } from '../art/hillArt';
 import { waterColor } from '../fx/shared';
 import type { SurfaceMotion } from '../fx/surfaceMotion';
 import { mulberry32 } from '../rng';
@@ -16,10 +17,11 @@ export class HousingSea {
   private readonly bank = new Graphics();
   private readonly specks = new Graphics();
   private readonly water: Water;
-  private readonly ridges = new Backdrop();
+  private readonly ridges: Backdrop;
   private readonly plates: ZoneBackdrop;
 
-  constructor(mask: Texture, private readonly art?: WorldArt, surfaceMotion?: SurfaceMotion) {
+  constructor(mask: Texture, private readonly art?: WorldArt, surfaceMotion?: SurfaceMotion, hills?: HillArt) {
+    this.ridges = new Backdrop(hills);
     this.water = new Water(mask, surfaceMotion, true);
     this.plates = new ZoneBackdrop(undefined, undefined, art);
     this.ridges.build(3);

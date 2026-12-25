@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { mulberry32 } from '../rng';
 import { shallowNightTint, waterColor } from '../fx/shared';
 import { baseWaveHeight, type SurfaceMotion } from '../fx/surfaceMotion';
+import { getCreatureArt } from '../art/creatureArt';
 import type { WorldArt } from '../art/worldArt';
 import { BASIN_EAST, BASIN_WEST, FOREST, WRECK_SHELF, groundY, smooth } from '../world/terrain';
 import { west, type Place } from '../world/west';
@@ -191,7 +192,7 @@ function hulk(g: Graphics, cx: number, base: number, len: number, h: number, til
 }
 
 interface MidSchool {
-  g: Graphics;
+  g: Container;
   baseX: number;
   baseY: number;
   span: number;
@@ -208,6 +209,8 @@ export class ZoneBackdrop {
   private waterline?: Graphics;
   private midFishLayer?: Container;
   private midSchools: MidSchool[] = [];
+  /** How much of the view the solid middle of one painting covers (0..1). At 1, nothing behind it can be seen. */
+  filled = 0;
 
   constructor(private readonly forestMidground?: Texture, private readonly shelfMidground?: Texture, private readonly art?: WorldArt, private readonly paintedShallows = false) {}
 
@@ -293,14 +296,24 @@ export class ZoneBackdrop {
       const floor = groundY(wx);
       const wy = Math.max(90, floor - 140 - midRand() * Math.min(340, Math.max(80, floor - 180)));
       const dir = midRand() < 0.5 ? 1 : -1;
-      const fg = new Graphics();
+      const fg = new Container();
+      // P55: the painted fish of the near schools, small and in the water's colour.
+      const fish = getCreatureArt()[i % 2 ? 'fish_lanternfish' : 'fish_perch'];
+      const drawn = fish ? undefined : fg.addChild(new Graphics());
       const count = 6 + Math.floor(midRand() * 7);
       for (let k = 0; k < count; k++) {
         const fx = (midRand() - 0.5) * 95;
         const fy = (midRand() - 0.5) * 34;
         const sz = 4.5 + midRand() * 3.8;
-        fg.ellipse(fx, fy, sz, sz * 0.38).fill({ color: 0xffffff });
-        fg.moveTo(fx - dir * sz * 0.85, fy)
+        if (fish) {
+          const sp = fg.addChild(new Sprite(fish));
+          sp.anchor.set(0.6, 0.5);
+          sp.scale.set((sz * 2.7 * dir) / fish.width, (sz * 2.7) / fish.width);
+          sp.position.set(fx, fy);
+          continue;
+        }
+        drawn!.ellipse(fx, fy, sz, sz * 0.38).fill({ color: 0xffffff });
+        drawn!.moveTo(fx - dir * sz * 0.85, fy)
           .lineTo(fx - dir * sz * 1.65, fy - sz * 0.46)
           .lineTo(fx - dir * sz * 1.65, fy + sz * 0.46)
           .closePath()
@@ -353,6 +366,8 @@ export class ZoneBackdrop {
       }
     }
     let paintedCover = 0;
+    this.filled = 0;
+    const top = Math.max(0, cssH / 2 + (sea - camCY) * zoom);
     for (const { placement, sprite } of this.landscapes) {
       const { x, y, center, width, depth, opacity } = placement;
       if (placement.place && placement.place !== west.place) {
@@ -379,6 +394,11 @@ export class ZoneBackdrop {
         Math.min(1, fog[2] / reference[2]) * nt[2],
       ]);
       sprite.alpha = coverage * opacity;
+      // Its feathered edges do not count (worldArt fades a fifth of each side, and a twelfth above and below).
+      const w = sprite.width, h = sprite.height, left = sprite.x - w * 0.5, high = sprite.y - h * sprite.anchor.y;
+      const across = Math.min(cssW, left + w * 0.87) - Math.max(0, left + w * 0.13);
+      const down = Math.min(cssH, high + h * 0.95) - Math.max(top, high + h * 0.05);
+      if (across > 0 && down > 0) this.filled = Math.max(this.filled, coverage * (across / cssW) * Math.min(1, down / Math.max(1, cssH - top)));
     }
     for (const z of this.zones) {
       const near = camCX > z.x0 - 1800 && camCX < z.x1 + 1800;

@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { batchAll } from './animkit';
 import { getPropArt } from '../art/propArt';
+import { getWildArt } from '../art/wildArt';
 
 export type BottomKind = 'lily' | 'sponge' | 'worm' | 'star' | 'pen';
 
@@ -138,13 +139,44 @@ export class BottomAnimal {
   }
 }
 
+/** A colour part of the way to white, for tinting pale paint. */
+function lighten(colour: number, by: number): number {
+  const c = (shift: number) => { const v = (colour >> shift) & 255; return Math.round(v + (255 - v) * by) << shift; };
+  return c(16) | c(8) | c(0);
+}
+
 export class AnemoneCrown {
   readonly view = new Container();
-  private readonly petals: Graphics[] = [];
+  private readonly petals: Container[] = [];
 
   constructor(x: number, y: number, colour: number, private readonly direction: number) {
     this.view.position.set(x, y);
     this.view.scale.y = -direction;
+    const wild = getWildArt();
+    if (wild) {
+      // The painted arms fan out of the painted body's mouth, the back ones first.
+      const body = new Sprite(wild.anemoneBody);
+      body.anchor.set(0.5, 0.94);
+      body.scale.set(27 / wild.anemoneBody.width);
+      const mouth = -wild.anemoneBody.height * body.scale.y * 0.8;
+      const arms: Sprite[] = [];
+      for (let i = 0; i < 9; i++) {
+        const arm = new Sprite(wild.tentacles[(i * 2) % wild.tentacles.length]);
+        arm.anchor.set(0.5, 0.97);
+        const h = 21 + Math.sin(i * 3.9) * 4 + (1 - Math.abs(i - 4) / 4) * 7;
+        arm.height = h;
+        arm.width = 6.4 * (i % 2 ? 1 : -1);
+        arm.tint = lighten(colour, i % 2 ? 0.45 : 0.62);
+        const holder = new Container();
+        holder.position.set((i - 4) * 1.5, mouth);
+        holder.addChild(arm);
+        arms.push(arm);
+        this.petals.push(holder);
+      }
+      const back = this.petals.filter((_, i) => i % 2 === 0), front = this.petals.filter((_, i) => i % 2 === 1);
+      this.view.addChild(...back, body, ...front);
+      return;
+    }
     for (let i = 0; i < 9; i++) {
       const h = 23 + Math.sin(i * 3.9) * 5 + (1 - Math.abs(i - 4) / 4) * 9;
       const plume = new Graphics().moveTo(-2.5, 0).quadraticCurveTo(-7, -h * 0.64, -2.3, -h)

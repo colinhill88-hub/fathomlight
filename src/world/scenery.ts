@@ -1,5 +1,6 @@
 import { Color, Container, FillGradient, Graphics, MeshRope, Point, Renderer, Sprite, Text, Texture, type FillStyle } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
+import { getWildArt } from '../art/wildArt';
 import { createShallowsSeabed, type ReefTextures } from '../art/shallows';
 import {
   BIOME_GROUNDS,
@@ -880,8 +881,28 @@ function kelpTexture(renderer: Renderer): Texture {
   return tex;
 }
 
+/** One of several paintings for the plant at `x`: neighbours differ, and it takes no random numbers. */
+function pickPainting(list: readonly Texture[], x: number): { texture: Texture; flip: 1 | -1 } {
+  const n = Math.abs(Math.imul(Math.floor(x) ^ 0x2f1b, 0x45d9f3b)) >>> 4;
+  return { texture: list[n % list.length], flip: (n >> 5) % 2 ? 1 : -1 };
+}
+
 /** A clump of seagrass blades. The whole clump sways by skewing. */
-function grassClump(x: number, y: number, size: number): Graphics {
+function grassClump(x: number, y: number, size: number): Graphics | Sprite {
+  const wild = getWildArt();
+  if (wild) {
+    // The drawn clump's random numbers, so everything after it stays where it was.
+    for (let i = 0; i < 9 * 4; i++) rand();
+    const old = getPropArt().landmarks.plant_grass;
+    const { texture, flip } = pickPainting(old ? [...wild.grass, old] : wild.grass, x);
+    const tallest = wild.grass[0].height;
+    const scale = (66 * size) / (texture === old ? old.height * 1.3 : tallest);
+    const sp = new Sprite(texture);
+    sp.anchor.set(0.5, 0.975);
+    sp.scale.set(scale * flip, scale);
+    sp.position.set(x, y + 4);
+    return sp;
+  }
   const g = new Graphics();
   const greens = [0x6f8a45, 0x5c7a3c, 0x87994f, 0x4f6a36];
   for (let i = 0; i < 9; i++) {
@@ -1195,16 +1216,16 @@ export class Scenery {
 
     // Kelp: groves in the coral garden and the meadow, clumps around the channel, tall stalks in the deep.
     const tex = kelpTexture(renderer);
+    const wild = getWildArt();
     const greens = [0x5a7444, 0x4c6a3e, 0x67794a, 0x445f3a, 0x6f7f4c, 0x587048];
     const addKelp = (x: number, height: number, layer: Container, tint: number, base?: number) => {
       const n = 12;
       const baseY = base ?? gy(x) + 6;
       const points = Array.from({ length: n }, (_, i) => new Point(x, baseY - (height * i) / (n - 1)));
       // Use the existing anchor to choose a texture without advancing the placement RNG.
-      const forest = x >= 9880 && x <= FOREST.x1 ? this.art?.forestKelp : undefined;
-      // Extend Colin's painted Shallows kelp through the adjacent sand channel up to the beacon knoll.
-      const ribbons = x >= BUOY_X && x <= BEACON_X ? kelp : forest;
-      const painted = ribbons?.length ? ribbons[Math.floor(x) % ribbons.length] : undefined;
+      // Colin's painted Shallows kelp grows everywhere outside the forest (P55).
+      const ribbons = x >= 9880 && x <= FOREST.x1 ? this.art?.forestKelp : kelp;
+      const painted = ribbons?.length ? ribbons[Math.abs(Math.floor(x)) % ribbons.length] : undefined;
       const rope = new MeshRope({ texture: painted ?? tex, points, textureScale: 0 });
       rope.tint = painted ? 0xffffff : tint;
       layer.addChild(rope);
@@ -1306,7 +1327,7 @@ export class Scenery {
       const core = new Graphics();
       const halo = new Graphics();
       const color = dir > 0 ? 0xd9f08a : 0xb8f07e;
-      decorAt(x).ellipse(x, y, 13, 6).fill({ color: 0x4a3f4a });
+      if (!wild) decorAt(x).ellipse(x, y, 13, 6).fill({ color: 0x4a3f4a });
       for (let k = 0; k < 11; k++) {
         const a = (dir < 0 ? -Math.PI / 2 : Math.PI / 2) + (k / 10 - 0.5) * 2.2;
         const l = R(16, 30);
@@ -1319,7 +1340,7 @@ export class Scenery {
       core.position.set(x, y);
       halo.circle(0, dir * -12, 34).fill({ color });
       halo.position.set(x, y);
-      const crown = living ? new AnemoneCrown(x, y, dir > 0 ? 0xa1b079 : 0xb8bd84, dir) : undefined;
+      const crown = living || wild ? new AnemoneCrown(x, y, dir > 0 ? 0xa1b079 : 0xb8bd84, dir) : undefined;
       if (crown) core.destroy();
       this.emissive.addChild(crown?.view ?? core);
       this.glow.addChild(halo);
@@ -1388,7 +1409,7 @@ export class Scenery {
       const y = gy(x) + 4;
       const core = new Graphics();
       const halo = new Graphics();
-      decorBasin.ellipse(x, y, 13, 6).fill({ color: 0x4a3f4a });
+      if (!wild) decorBasin.ellipse(x, y, 13, 6).fill({ color: 0x4a3f4a });
       for (let k = 0; k < 11; k++) {
         const a = -Math.PI / 2 + (k / 10 - 0.5) * 2.2;
         const l = R(16, 30);
@@ -1401,7 +1422,7 @@ export class Scenery {
       core.position.set(x, y);
       halo.circle(0, -12, 34).fill({ color: 0xd8e07a });
       halo.position.set(x, y);
-      const crown = living ? new AnemoneCrown(x, y, 0xc4b47a, -1) : undefined;
+      const crown = living || wild ? new AnemoneCrown(x, y, 0xc4b47a, -1) : undefined;
       if (crown) core.destroy();
       this.emissive.addChild(crown?.view ?? core);
       this.glow.addChild(halo);
@@ -1538,6 +1559,26 @@ export class Scenery {
     }
   }
 
+  /** A painted plant that stands still, drawn with the rest of the decor. */
+  private plant(layer: Container, texture: Texture, x: number, y: number, width: number, foot: number, flip: number): void {
+    const sp = new Sprite(texture);
+    sp.anchor.set(0.5, foot);
+    const scale = width / texture.width;
+    sp.scale.set(scale * flip, scale);
+    sp.position.set(x, y);
+    layer.addChild(sp);
+    this.slices.push({ obj: sp, x0: x - 80, x1: x + 80 });
+  }
+
+  /** The moss under the glowing buds. `stone`: some of it grows on its own stone (the scanner's painting). */
+  private moss(layer: Container, x: number, y: number, width: number, stone: boolean): void {
+    const wild = getWildArt();
+    if (!wild) return;
+    const old = stone ? getPropArt().landmarks.plant_lumen : undefined;
+    const { texture, flip } = pickPainting(old ? [...wild.moss, old] : wild.moss, x);
+    this.plant(layer, texture, x, y, width, texture === old ? 0.72 : 0.7, flip);
+  }
+
   private clearSlotMeshes(slot: BiomeGroundSlot): void {
     for (const child of slot.fillSlot.removeChildren()) child.destroy();
     for (const child of slot.stripSlot.removeChildren()) child.destroy();
@@ -1667,20 +1708,27 @@ export class Scenery {
     }
 
     // Bladder kelp: short and bushy, with round gas floats.
+    const wild = getWildArt();
     for (const x of [10180, 10460, 10760, 11620, 11980, 12340, 13310, 13480, 14280, 14460]) {
-      const g = dg(x);
+      const g = wild ? undefined : dg(x);
       const y = gy(x) + 4;
       for (let k = 0; k < 6; k++) {
         const lean = R(-14, 14);
         const h = R(30, 58);
-        g.moveTo(x + R(-6, 6), y)
-          .quadraticCurveTo(x + lean * 0.4, y - h * 0.6, x + lean, y - h)
-          .stroke({ color: rand() < 0.5 ? 0x7a6a30 : 0x8c7a38, width: 3.2, cap: 'round' });
+        const from = x + R(-6, 6);
+        const color = rand() < 0.5 ? 0x7a6a30 : 0x8c7a38;
+        g?.moveTo(from, y).quadraticCurveTo(x + lean * 0.4, y - h * 0.6, x + lean, y - h).stroke({ color, width: 3.2, cap: 'round' });
         for (let b = 0; b < 3; b++) {
           const t = R(0.35, 1);
-          g.circle(x + lean * t * t, y - h * t, R(3, 4.6)).fill({ color: 0xa8923e });
-          g.circle(x + lean * t * t - 1, y - h * t - 1.2, 1.2).fill({ color: 0xf0e0a0, alpha: 0.6 });
+          const r = R(3, 4.6);
+          g?.circle(x + lean * t * t, y - h * t, r).fill({ color: 0xa8923e })
+            .circle(x + lean * t * t - 1, y - h * t - 1.2, 1.2).fill({ color: 0xf0e0a0, alpha: 0.6 });
         }
+      }
+      if (wild) {
+        const old = getPropArt().landmarks.plant_bladder;
+        const { texture, flip } = pickPainting(old ? [...wild.bladder, old] : wild.bladder, x);
+        this.plant(decorLayer, texture, x, y + 1, (texture.width * 66) / (texture === old ? old.height : wild.bladder[0].height), 0.98, flip);
       }
       this.scanPoints.bladder.push({ x, y: y - 30 });
     }
@@ -1696,7 +1744,12 @@ export class Scenery {
       mossAt.push([x, (y || gy(x)) + 3]);
     for (const [x, y] of mossAt) {
       const g = dg(x);
-      for (let k = 0; k < 10; k++) g.circle(x + R(-16, 16), y + R(-4, 3), R(3, 7)).fill({ color: rand() < 0.5 ? 0x4e6a30 : 0x6a8a3c, alpha: 0.9 });
+      for (let k = 0; k < 10; k++) {
+        const dab = [x + R(-16, 16), y + R(-4, 3), R(3, 7)] as const;
+        const color = rand() < 0.5 ? 0x4e6a30 : 0x6a8a3c;
+        if (!wild) g.circle(...dab).fill({ color, alpha: 0.9 });
+      }
+      this.moss(decorLayer, x, y, 48, true);
       const core = new Graphics();
       for (let k = 0; k < 9; k++) core.circle(R(-15, 15), R(-5, 2), R(1, 2.2)).fill({ color: 0xe8f6a0 });
       core.position.set(x, y);
@@ -2031,6 +2084,7 @@ export class Scenery {
       [19080, 1650],
     ] as [number, number][]) {
       const y = caveFloor(x, from) + 3;
+      this.moss(decorLayer, x, y, 40, false);
       const core = new Graphics();
       for (let k = 0; k < 8; k++) core.circle(R(-12, 12), R(-4, 2), R(1, 2)).fill({ color: 0xe8f6a0 });
       core.position.set(x, y);
