@@ -913,14 +913,25 @@ export function choirLuck(save: SaveData): number {
   if (!save.sanctum?.contact) return 0;
   const dry = save.choirDry ?? 0;
   if (dry < CHOIR_FIRST) return dry;
-  const had = [...save.creatures, ...(save.reserve ?? [])].some((c) => c.traits?.choir) || !!save.sea?.known?.some((k) => k.choir);
-  return had ? dry : Math.max(dry, CHOIR_PITY_GUARANTEE);
+  return hadChoir(save) ? dry : Math.max(dry, CHOIR_PITY_GUARANTEE);
 }
+/** There has been a Choir-touched creature: here, resting, or gone home. */
+const hadChoir = (save: SaveData): boolean =>
+  [...save.creatures, ...(save.reserve ?? [])].some((c) => c.traits?.choir) || !!save.sea?.known?.some((k) => k.choir);
+/** All four hearts filled. */
+export const trustsFully = (c: CreatureData): boolean => (c.bond ?? 0) >= 0.999;
+/** P53: the first one need not be luck. Two parents that trust Kestrel with all four hearts bring it with their next egg. */
+const trustBrings = (save: SaveData, a: CreatureData, b: CreatureData): boolean => trustsFully(a) && trustsFully(b) && !hadChoir(save);
+/** The next egg of these two is Choir-touched for certain. */
+export const surelyTouched = (save: SaveData, a: CreatureData, b: CreatureData): boolean => {
+  const o = eggOpts(save, a, b);
+  return !!o.contact && (o.pity ?? 0) >= CHOIR_PITY_GUARANTEE;
+};
 
 /** What else an egg of these two depends on: the same for the preview and the actual egg. */
 export function eggOpts(save: SaveData, a: CreatureData, b: CreatureData): InheritOpts {
   const contact = !!save.sanctum?.contact;
-  return { contact, pity: choirLuck(save), newPattern: complementaryGlowfins(a, b) && (save.glowfinMisses ?? 0) >= 2 };
+  return { contact, pity: contact && trustBrings(save, a, b) ? Math.max(choirLuck(save), CHOIR_PITY_GUARANTEE) : choirLuck(save), newPattern: complementaryGlowfins(a, b) && (save.glowfinMisses ?? 0) >= 2 };
 }
 
 /** Use the same tank bonuses for the planner and the actual egg. */

@@ -91,7 +91,7 @@ export class Ending {
   }
 
   /** P42: where it should swim. `onPick` gets the number of the choice, or null for "Not yet". */
-  choose(p: { title: string; picks: { name: string; text: string; art: string; /** Marked, and chosen first by the pad: why the ship needs this one. */ wants?: string }[]; stay: string }, onPick: (i: number | null) => void): void {
+  choose(p: { title: string; picks: { name: string; text: string; art: string; /** Marked, and chosen first by the pad: why the ship needs this one. */ wants?: string; /** What it costs, and whether it can't be chosen yet. */ note?: string; off?: boolean }[]; stay: string }, onPick: (i: number | null) => void): void {
     if (this.active) return;
     this.active = true;
     let picked: number | null = null;
@@ -101,7 +101,7 @@ export class Ending {
     el.className = 'credits finale voyage choice';
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.innerHTML = `<div class="contact-credits"><div class="finale-page"><h2>${p.title}</h2><div class="trip-picks">${p.picks
-      .map((c, i) => `<button type="button" data-pick="${i}"><img src="${c.art}" alt=""><b>${c.name}</b><span>${c.text}</span>${c.wants ? `<em>${c.wants}</em>` : ''}</button>`)
+      .map((c, i) => `<button type="button" data-pick="${i}"${c.off ? ' disabled' : ''}><img src="${c.art}" alt=""><b>${c.name}</b><span>${c.text}</span>${c.wants ? `<em>${c.wants}</em>` : ''}${c.note ? `<i>${c.note}</i>` : ''}</button>`)
       .join('')}</div><button type="button" class="trip-stay" data-close>${p.stay}</button></div></div>`;
     document.body.appendChild(el);
     document.body.classList.add('contact-playing');
@@ -114,8 +114,9 @@ export class Ending {
     setTimeout(() => {
       if (this.el !== el) return;
       el.classList.add('ready');
-      const first = Math.max(0, p.picks.findIndex((c) => c.wants));
-      el.querySelector<HTMLButtonElement>(`[data-pick="${first}"]`)!.focus({ preventScroll: true });
+      const open = p.picks.map((c, i) => ({ ...c, i })).filter((c) => !c.off);
+      const first = open.find((c) => c.wants) ?? open[0];
+      el.querySelector<HTMLButtonElement>(first ? `[data-pick="${first.i}"]` : '[data-close]')!.focus({ preventScroll: true });
       el.addEventListener('click', (e) => {
         const b = (e.target as HTMLElement).closest('button');
         if (!b) return;

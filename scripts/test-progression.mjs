@@ -996,6 +996,18 @@ try {
       luck.creatures = [];
       luck.sea = { known: [{ s: 'horse', p: 0, choir: true }] };
       assert.equal(care.choirLuck(luck), 3, 'One that has gone home counts');
+      // P53: two parents with all four hearts filled bring the first one with their very next egg, and only the first.
+      const parent = (bond, pattern) => ({ species: 'horse', stage: 'grown', tank: 1, bond, traits: { colour: 0, pattern } });
+      const [ma, pa, shy] = [parent(1, 0), parent(1, 1), parent(0.75, 1)];
+      const egg = (s, a, b) => !!traits.inherit(a.traits, b.traits, () => 0.999, 1, care.eggOpts(s, a, b)).choir;
+      const fresh = { creatures: [ma, pa, shy], reserve: [], sanctum: { contact: true }, choirDry: 0 };
+      assert.ok(egg(fresh, ma, pa) && care.surelyTouched(fresh, ma, pa), 'two that trust him fully');
+      assert.ok(!egg(fresh, ma, shy) && !care.surelyTouched(fresh, ma, shy), 'three hearts are not four');
+      fresh.sanctum.contact = false;
+      assert.ok(!egg(fresh, ma, pa), 'not before the Choir has been met');
+      fresh.sanctum.contact = true;
+      fresh.reserve = [{ traits: { colour: 0, pattern: 0, choir: true } }];
+      assert.ok(!egg(fresh, ma, pa) && !care.surelyTouched(fresh, ma, pa), 'the second is luck');
       luck.sanctum.contact = false;
       assert.equal(care.choirLuck(luck), 0);
     }

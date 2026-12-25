@@ -7252,6 +7252,8 @@ body.sanctuary-open #care-panel .filters button {
 #contact.choice .trip-picks img { display: block; width: 100%; aspect-ratio: 2.1; object-fit: cover; object-position: 45% 50%; }
 #contact.choice .trip-picks b { display: block; margin: 12px 12px 4px; font-size: 19px; font-weight: normal; color: #f2e3b8; }
 #contact.choice .trip-picks span { display: block; margin: 0 14px; font-size: 15px; line-height: 1.45; }
+#contact.choice .trip-picks i { display: block; margin: 10px 14px 0; font-size: 14px; font-style: normal; line-height: 1.35; color: #b9d3c4; }
+#contact.choice .trip-picks button:disabled { cursor: default; opacity: 0.6; }
 #contact.choice .trip-picks em { display: block; margin: 10px 14px 0; padding: 5px 12px; border-radius: 12px; border: 1px solid rgba(242, 212, 136, 0.6); color: #f2d488; font-size: 14px; font-style: normal; line-height: 1.35; }
 #contact.choice .trip-stay { margin-top: 16px; min-height: 46px; min-width: 160px; border-radius: 12px; border: 1px solid rgba(201, 173, 108, 0.4); background: none; color: #e6ebdf; font: inherit; font-size: 16px; cursor: pointer; }
 @media (max-width: 560px) and (orientation: portrait) { #contact.choice .trip-picks { grid-template-columns: 1fr; } #contact.choice .trip-picks img { aspect-ratio: 3.6; } }

@@ -195,8 +195,8 @@ export async function runPetrelChecks(server) {
     save.petrel = { done: 4, progress: 0, v: 3 };
     grow(save, 'horse');
     const hint = P.keyHint(save, P.PETREL_STAGES[2], true);
-    assert.match(hint, /the first by egg 4\. To pair two/);
-    assert.match(P.stageNeeds(P.PETREL_STAGES[2]), /chime seahorse, a Choir-touched creature\. Eggs laid in your tank can be Choir-touched, the first by egg 4\. To pair two/);
+    assert.match(hint, /with full hearts bring a Choir-touched egg\..*by egg 4\. Tap one in the tank/);
+    assert.match(P.stageNeeds(P.PETREL_STAGES[2]), /chime seahorse, a Choir-touched creature\. Two of a kind with full hearts .*by egg 4\. Tap one in the tank/);
     assert.match(P.keyHint(save, P.PETREL_STAGES[2], false), /first comes by egg 4.*1 in 150.*1 in 12/);
     save.creatures[0].traits.choir = true;
     assert.equal(P.keyHint(save, P.PETREL_STAGES[2]), null); // an egg or creature that is Choir-touched ends the hint

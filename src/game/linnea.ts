@@ -5,7 +5,7 @@ import { KS1_SAILS, KS1_STAGES, ks1Done } from './sub';
 import { firstHome, homeWords, MEET } from './firsthome';
 import { SEA_STEPS, seaSteps } from './sea';
 import { eyeOpen, shedSeen } from './hill';
-import { fed, isAway, MEAL, tripHint, type TripHint } from './trip';
+import { isAway, tripHint, wantsFor, type TripHint } from './trip';
 import type { TreasureId } from './treasures';
 import { combatOn, engineDoorOpen, keeperBeaten } from './combat';
 import { WORLD_X0 } from '../world/terrain';
@@ -259,7 +259,7 @@ export function homePlan(save: SaveData): LinneaPlan {
       const { need, trip } = FIND_LINES[find.id];
       if (!eyeOpen(save))
         return { spot: 'home', hint: 'home-wake', lines: [need, shedSeen(save) ? 'The hill moved again! It does that whenever the sea gets a bit louder. I wonder what happens if you go on.' : 'If more of the sea woke up, maybe somebody would know where to look.'] };
-      return { spot: 'home', hint: `home-trip-${find.at}`, lines: [trip, ...(fed(save) < MEAL ? ['It\'s hungry first, though. It likes the bits in your storage.'] : [])] };
+      return { spot: 'home', hint: `home-trip-${find.at}`, lines: [trip, ...(wantsFor(save, find.at) ? ['It\'s hungry first, though. It likes the bits in your storage.'] : [])] };
     }
     const ahead = stageForeshadow(save);
     return { spot: 'home', hint: `home-petrel-run-${delivery.id}`, lines: ['Look up! She gets a little bigger every time I surface.', 'Keep the storage full, and the works will build the next piece of her.', ...(ahead ? [ahead] : [])] };

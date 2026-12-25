@@ -15,12 +15,12 @@ import { eyeReady, EYE_AT, SHED_AT } from './hill';
 import { currentDelivery, keyHint, needsCulture, neededFind, neededKey, partHow, shortOf, stageOf, type PetrelDelivery } from './petrel';
 import { AWAY, friendsAt, seaSteps, shownStep, stepOf } from './sea';
 import { SEED_X, STAR_KG, starState, starX } from './treasures';
-import { fed, isAway, MEAL, spare } from './trip';
+import { isAway, spareCount, wantsFor } from './trip';
 import type { Place } from '../world/west';
 import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
 import { BAG_MAX_KG, bagWeight, MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
 import { ks1Rest, ks1Stage, ks1Status, ks1Stock, lackText, missingText, repairCost } from './sub';
-import { GAME, hasClapper, hiding, tags } from './village';
+import { clue, GAME, hasClapper, hiding, tags } from './village';
 import { BELL } from '../world/villagePlan';
 
 export interface StoryView {
@@ -43,10 +43,16 @@ export interface StoryView {
   full: boolean;
 }
 
+/** The village from its first lane to the bell tower. */
+const VILLAGE_MIDDLE = -9400;
+const VILLAGE_REACH = 3800;
+
 interface Goal {
   title: string;
   /** World x to swim to. Left out: it is done at the base. */
   x?: number;
+  /** How near counts as being there. Wide for a place he should search: no arrow leads him about in it. */
+  reach?: number;
   /** What the place is called from far off, and what to do once there. */
   place?: string;
   near: string;
@@ -241,7 +247,13 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'village-more':
     case 'village-whole': {
       const at = hiding(save);
-      if (at && tags(save) < GAME) return { title: 'Find who is hiding', x: at.x, place: 'The drowned village', near: 'It waves when you are close, and then ducks down again.' };
+      if (at && tags(save) < GAME) {
+        // P53: finding it is the game, so the line only helps more the longer he looks.
+        const know = clue(save);
+        const waves = 'It waves when you are close, and then ducks down again.';
+        if (know === 'spot') return { title: 'Find who is hiding', x: at.x, place: 'The drowned village', near: waves };
+        return { title: 'Find who is hiding', x: VILLAGE_MIDDLE, reach: VILLAGE_REACH, place: 'The drowned village', near: know === 'where' ? `Something moved ${at.where}.` : `Look along the lanes. ${waves}` };
+      }
       if (hasClapper(save)) return { title: 'Hang the clapper in the bell', x: BELL.x, place: 'The bell tower', near: 'The bell hangs at the very top, under the roof.' };
       if (hint === 'village-whole') return swimHome(save, 'village');
       return { title: 'Bring the village back to life', near: `Release more grown creatures: ${awayLeft(save, 'village')} more and both waters are whole.` };
@@ -377,8 +389,9 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
   if (hint.startsWith('home-trip-')) {
     const find = neededFind(save);
     if (!find) return null;
-    const left = MEAL - fed(save);
-    return { title: `Swim ${{ ice: 'under the ice', river: 'to the river mouth', village: 'to the drowned village' }[find.at]}`, x: EYE.x, place: 'The sleeper’s eye', near: `The ship needs ${find.wants}. ${!left ? 'It has eaten: ask it to swim.' : spare(save).length ? `Feed it ${left} spare ${left === 1 ? 'piece' : 'pieces'}, and ask it to swim.` : `It wants ${left} more ${left === 1 ? 'piece' : 'pieces'}, and storage has none to spare: gather anything from the seabed.`}` };
+    const left = wantsFor(save, find.at);
+    const have = spareCount(save);
+    return { title: `Swim ${{ ice: 'under the ice', river: 'to the river mouth', village: 'to the drowned village' }[find.at]}`, x: EYE.x, place: 'The sleeper’s eye', near: `The ship needs ${find.wants}. ${!left ? 'Ask it to swim.' : have >= left ? `Feed it ${left} spare ${left === 1 ? 'piece' : 'pieces'}, and ask it to swim.` : `It wants ${left} more ${left === 1 ? 'piece' : 'pieces'}, and storage has ${have || 'none'} to spare: gather anything from the seabed.`}` };
   }
   if (hint.startsWith('home-petrel-')) {
     const delivery = currentDelivery(save);
@@ -484,9 +497,10 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
     return { id: 'next', dir: 0, title: goal.title, text: far ? `${goal.place}.` : goal.near, ...(goal.room && { room: goal.room }) };
   }
   // Folded, the line is a name and a distance. Once he is there, what to do is the part he needs.
-  if (!view.full && (view.speaking || Math.abs(x - view.x) >= 500))
-    return way ? { id: 'next', dir: way.dir, text: `${goal.title} · ${way.text}` } : toward('next', x - view.x, goal.title, goal.title, 500);
-  const c = { ...toward('next', x - view.x, goal.place ?? 'The base', goal.near, 500), ...(way && { dir: way.dir }) };
+  const reach = goal.reach ?? 500;
+  if (!view.full && (view.speaking || Math.abs(x - view.x) >= reach))
+    return way ? { id: 'next', dir: way.dir, text: `${goal.title} · ${way.text}` } : toward('next', x - view.x, goal.title, goal.title, reach);
+  const c = { ...toward('next', x - view.x, goal.place ?? 'The base', goal.near, reach), ...(way && { dir: way.dir }) };
   // At the base's end of things, what to do matters more than how far: say both.
   return { ...c, title: goal.title, text: !away && c.dir ? `${goal.near} ${c.text}` : c.text };
 }

@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom', logLevel: 'error' });
 try {
   const load = (f) => server.ssrLoadModule(`/src/${f}.ts`);
-  const [T, S, H, hill, linnea, goals, keep, W] = await Promise.all(['game/trip', 'game/sea', 'game/homes', 'game/hill', 'game/linnea', 'game/storygoal', 'game/keepsakes', 'world/terrain'].map(load));
+  const [F, T, S, H, hill, linnea, goals, keep, W] = await Promise.all(['game/factory', 'game/trip', 'game/sea', 'game/homes', 'game/hill', 'game/linnea', 'game/storygoal', 'game/keepsakes', 'world/terrain'].map(load));
   const stored = (n) => ({ scrap: n, copper: n, quartz: n, fibre: n, resin: n, brass: n, moss: n, bloom: n, ore: n });
   const look = { colour: 1, pattern: 0, gen: 2 };
   let id = 1;
@@ -29,8 +29,9 @@ try {
   assert.equal(took, T.MEAL);
   assert.equal(before - Object.values(save.stored).reduce((a, b) => a + b, 0), T.MEAL);
   for (const k of T.FOOD) assert.ok(save.stored[k] >= T.KEEP_BACK, k);
-  // More is kept of what the ship wants, but a full pod of it can be eaten too.
-  for (const k of ['moss', 'bloom', 'ore']) assert.ok(save.stored[k] >= 25, k);
+  // P53: what the lines leave on the shelves by themselves is a first meal and a snack, with every pile still there.
+  const shelves = { ...save, trip: undefined, stored: stored(F.RAW_STOCK) };
+  assert.ok(T.spareCount(shelves) >= T.MEAL + T.SNACK, `${T.spareCount(shelves)} spare on full shelves`);
   const heaps = { ...save, trip: undefined, stored: { ...stored(T.KEEP_BACK), moss: 45, ore: 45, bloom: 45 } };
   let ate = 0;
   for (let i = 0; i < 9; i++) ate += T.feed(heaps);
@@ -44,6 +45,31 @@ try {
   assert.equal(T.fed(save), 0);
   assert.equal(T.feed(save), 0, 'it does not eat on holiday');
   assert.equal(T.setOff(save, 'river'), false, 'one place at a time');
+
+  // P53: back to a place it knows for nothing, a snack for each new one, and nothing at all once it knows them all.
+  {
+    const s = awake();
+    assert.equal(T.mealFor(s), T.MEAL);
+    assert.ok(!T.readyToSwim(s) && T.PLACES.every((p) => T.wantsFor(s, p) === T.MEAL));
+    // An older save that had fed it for a second trip keeps what it ate, for the next two places.
+    s.trip = T.fitTrip({ been: true, fed: T.MEAL }, true);
+    assert.ok(T.PLACES.every((p) => T.canSwim(s, p)));
+    assert.ok(T.setOff(s, 'river') && T.headHome(s));
+    assert.equal(s.trip.fed, T.MEAL - T.SNACK);
+    delete s.trip.fed;
+    assert.equal(T.mealFor(s), T.SNACK);
+    assert.ok(T.readyToSwim(s) && T.hungry(s), 'it would go back where it has been, and still eat for somewhere new');
+    assert.equal(T.setOff(s, 'village'), false, 'not to a new place on an empty stomach');
+    assert.equal(T.feed(s, 5), 5);
+    assert.ok(T.setOff(s, 'ice') && T.headHome(s), 'a place it knows costs nothing');
+    assert.equal(T.wantsFor(s, 'village'), T.SNACK - 5, 'and what it has eaten still counts');
+    assert.equal(T.feed(s, 99), T.SNACK - 5, 'it takes no more than it wants');
+    assert.ok(T.setOff(s, 'village') && T.headHome(s));
+    const kept = JSON.stringify(s.stored);
+    for (const p of T.PLACES) assert.ok(!T.wantsFor(s, p) && T.setOff(s, p) && T.headHome(s), p);
+    assert.equal(T.feed(s), 0);
+    assert.equal(JSON.stringify(s.stored), kept);
+  }
 
   // Friends let go now settle under the ice, and count for nothing at home.
   const home = S.seaSteps(save);

@@ -1747,7 +1747,7 @@ export class SanctuaryView {
       const when = m.wait ?? `${m.minutes} min`;
       const young = m.wait ? '' : m.young.map((y) =>
         `<span class="tk-young${y.fresh ? ' fresh' : ''}" title="${PATTERNS[c.species][y.traits.pattern]}${y.fresh ? ', new to your book' : ''}">${snapImg(c.species, y.traits, 'mini', 'grown', '')}<small>${Math.round(y.chance * 100)}%</small></span>`).join('');
-      return `<button type="button" class="tk-chip tk-mate${m.mine ? ' on' : ''}" data-act="mate" data-id="${m.c.id}" title="Egg in ${m.minutes} min${m.unsettled ? ' once both are happy' : ''}"${m.wait || hungry ? ' disabled' : ''}><span>${creatureName(m.c)} <small>${when}</small></span>${young}</button>`;
+      return `<button type="button" class="tk-chip tk-mate${m.mine ? ' on' : ''}" data-act="mate" data-id="${m.c.id}" title="Egg in ${m.minutes} min${m.unsettled ? ' once both are happy' : ''}"${m.wait || hungry ? ' disabled' : ''}><span>${creatureName(m.c)} <small>${when}${m.touched && !m.wait ? ' · Choir-touched' : ''}</small></span>${young}</button>`;
     }).join('')}${mates.some((m) => m.mine) ? '<button type="button" class="tk-chip" data-act="mate-stop">Stop</button>' : ''}`;
   }
 

@@ -9,7 +9,7 @@ import { destroyTree } from './scene/destroyTree';
 const keyLabel = (a: Action): string => keyName(keysFor(a)[0] ?? '?');
 import { along, FADE, fadeAt, farewell, goHome, homeLine, inOpenWater, preview as homePreview, swimIn, SHOAL, isAwayWater, within, shownStep, stepLine, stepOf, STEPS, STRETCHES, stretchOf, WATERS, cap as capital, type StretchId } from './game/sea';
 import { bringStar, dropStar, liftStar, SEED_X, seedState, STAR_KG, STAR_X, starState, starX, takeSeed } from './game/treasures';
-import { PLACES, scarcest, beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, isAway, KEEP_BACK, MEAL, MOUTHFUL, MUD_SPOTS, mudHolds, mudLeft, mudPieces, tended, placeWhole, readyToSwim, setOff, songDue, spare, tideTime } from './game/trip';
+import { PLACES, scarcest, beenThere, COLD_BREATH, digMud, fed, feed, grazeDue, headHome, holesOpen, hungry, isAway, KEEP_BACK, mealFor, MOUTHFUL, MUD_SPOTS, mudHolds, mudLeft, mudPieces, tended, placeWhole, readyToSwim, setOff, songDue, spareCount, wantsFor, spare, tideTime } from './game/trip';
 import { iceArtUrl, iceTexture, loadIceArt } from './art/iceArt';
 import { loadRiverArt, riverArtUrl, riverTexture } from './art/riverArt';
 import { IceWater } from './world/iceWater';
@@ -20,7 +20,7 @@ import { StrayAnimals } from './world/strays';
 import { loadVillageArt, villageArtUrl, villageTexture } from './art/villageArt';
 import { VillageWater } from './world/villageWater';
 import { BELL, HOMES as VILLAGE_HOMES } from './world/villagePlan';
-import { foundIt, GAME, GIFT_PIECES, giftsLeft, hasClapper, hiding, lived, PRIZE, ringBell, ringsItself, tags, takeGift } from './game/village';
+import { foundIt, GAME, GIFT_PIECES, giftsLeft, hasClapper, hiding, lived, lookFor, PRIZE, ringBell, ringsItself, tags, takeGift } from './game/village';
 import { seaLevel, TIDE_CYCLE, tidePhase, tideRun, type TidePhase } from './game/tide';
 import { Regrowth } from './world/regrowth';
 import { FriendHomes } from './world/friendHomes';
@@ -1333,7 +1333,17 @@ async function boot(): Promise<void> {
       },
     );
   }
-  /** P42: it is fed and awake. Where to? */
+  /** It eats out of storage, a mouthful or as much as it wants. */
+  function feedSleeper(most = MOUTHFUL): void {
+    const took = feed(save, most);
+    hud.refreshInventory();
+    sound.hillStirs();
+    shake = Math.max(shake, 0.25);
+    siltPuffs.puff(NOSE.x - 30, NOSE.y, 0.9);
+    hud.toast(!hungry(save) ? 'It has had enough. Its flippers are moving under the sand.' : `It eats ${took} ${took === 1 ? 'piece' : 'pieces'} out of storage, very politely. ${fed(save)} of ${mealFor(save)}.`, 'done');
+    persist();
+  }
+  /** P42: it is awake, and would swim. Where to? */
   function askWhere(): void {
     void loadIceArt('voyage');
     void loadRiverArt('voyage');
@@ -1342,18 +1352,28 @@ async function boot(): Promise<void> {
     // P47: the place that has what the ship needs next is marked, and he may still go anywhere.
     const need = nextFind(save);
     const wants = (at: Place) => (need?.at === at ? { wants: `The ship needs ${need.wants}` } : {});
+    // P53: it knows the way back to a place for nothing, and eats on the spot for a new one.
+    const have = spareCount(save);
+    const costs = (at: Place) => {
+      const left = wantsFor(save, at);
+      if (!left) return beenThere(save, at) ? { note: 'It knows the way' } : {};
+      if (!have) return { note: `It wants ${left} more pieces, and storage has none to spare`, off: true };
+      return { note: have >= left ? `It eats ${left} spare pieces first` : `It wants ${left} pieces. Feed it the ${have} you can spare` };
+    };
     ending.choose(
       {
         title: 'Where should it swim?',
         stay: 'Not yet',
         picks: [
-          { name: 'Under the ice', text: 'Cold and quiet. The ice is a roof, and there is air only at a hole in it.', art: iceArtUrl('voyage'), ...wants('ice') },
-          { name: 'The river mouth', text: 'Warm and shallow. The sea goes out there, and comes back.', art: riverArtUrl('voyage'), ...wants('river') },
-          { name: 'The drowned village', text: 'Quiet lanes and empty houses. Somebody is still at home.', art: villageArtUrl('voyage'), ...wants('village') },
+          { name: 'Under the ice', text: 'Cold and quiet. The ice is a roof, and there is air only at a hole in it.', art: iceArtUrl('voyage'), ...wants('ice'), ...costs('ice') },
+          { name: 'The river mouth', text: 'Warm and shallow. The sea goes out there, and comes back.', art: riverArtUrl('voyage'), ...wants('river'), ...costs('river') },
+          { name: 'The drowned village', text: 'Quiet lanes and empty houses. Somebody is still at home.', art: villageArtUrl('voyage'), ...wants('village'), ...costs('village') },
         ],
       },
       (i) => {
-        if (i !== null) travel(PLACES[i]);
+        if (i === null) return;
+        if (wantsFor(save, PLACES[i])) feedSleeper(mealFor(save));
+        travel(PLACES[i]);
       },
     );
   }
@@ -1682,6 +1702,7 @@ async function boot(): Promise<void> {
       carried: here && !save.sub?.aboard && hasClapper(save), hung: !!save.trip?.bell, hand: diver.handPoint(),
     });
     if (!here || !outside) return;
+    lookFor(save, dt);
     const h = hiding(save);
     if (villageWater.peeked && h) sound.octopusBubbles(false, Math.max(-0.7, Math.min(0.7, (h.x - at.x) / 600)), Math.max(0.2, 1 - Math.abs(h.x - at.x) / 900));
     if (h && !tags(save) && !save.tips.includes('village-octopus')) {
@@ -2574,7 +2595,7 @@ async function boot(): Promise<void> {
     }
     const left = MATERIALS_LIST.reduce((n, k) => n + save.bag[k], 0);
     // Full pods used to be a few words at the end of good news, and easy to miss.
-    const room = eyeOpen(save) && !isAway(save) && !readyToSwim(save) && spare(save).length ? 'Build another storage pod, or feed the sleeper.' : 'Build another storage pod.';
+    const room = hungry(save) && spare(save).length ? 'Build another storage pod, or feed the sleeper.' : 'Build another storage pod.';
     if (left) hud.toast(`Storage is full: ${moved ? `${moved} stored, ` : ''}${left} still in your bag. ${room}`, 'warn');
     else if (moved) hud.toast(`Stored ${moved} item${moved === 1 ? '' : 's'} in the base`, 'done');
     hud.refreshInventory();
@@ -5640,7 +5661,7 @@ async function boot(): Promise<void> {
       if (isAway(save)) holdAct = { key: 'trip-home', label: 'Ask it to swim home', seconds: 2, done: () => travel('home') };
       else if (readyToSwim(save)) holdAct = { key: 'trip-out', label: 'Ask it to swim', seconds: 1.4, done: askWhere };
       else {
-        const some = Math.min(MOUTHFUL, MEAL - fed(save), spare(save).reduce((n, [, k]) => n + k, 0));
+        const some = Math.min(MOUTHFUL, mealFor(save) - fed(save), spareCount(save));
         if (some > 0)
           holdAct = {
             key: 'trip-feed',
@@ -5650,15 +5671,10 @@ async function boot(): Promise<void> {
               void loadIceArt('voyage');
               void loadRiverArt('voyage');
               void loadVillageArt('voyage');
-              const took = feed(save);
-              hud.refreshInventory();
-              sound.hillStirs();
-              shake = Math.max(shake, 0.25);
-              siltPuffs.puff(NOSE.x - 30, NOSE.y, 0.9);
-              hud.toast(readyToSwim(save) ? 'It has had enough. Its flippers are moving under the sand.' : `It eats ${took} ${took === 1 ? 'piece' : 'pieces'} out of storage, very politely. ${fed(save)} of ${MEAL}.`, 'done');
+              feedSleeper();
             },
           };
-        else infoAct = `It wants ${MEAL - fed(save)} more. Storage has none to spare: it leaves the base at least ${KEEP_BACK} of each.`;
+        else infoAct = `It wants ${mealFor(save) - fed(save)} more. Storage has none to spare: it leaves the base at least ${KEEP_BACK} of each.`;
       }
       if (!isAway(save) && !save.tips.includes('trip-hungry')) {
         save.tips.push('trip-hungry');

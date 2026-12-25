@@ -85,10 +85,22 @@ try {
   for (let i = 0; i < V.GAME; i++) {
     const at = V.hiding(save);
     shown.push(at.id);
-    const goal = goals.goalFor(save, 'village-more');
-    assert.equal(goal.x, at.x);
+    // P53: the line says where only once he has looked for a while: first the house, then the very spot.
+    const clues = [];
+    for (const [t, know] of [[0, 'lanes'], [V.NAME_AFTER, 'where'], [V.SHOW_AFTER - V.NAME_AFTER, 'spot']]) {
+      V.lookFor(save, t);
+      assert.equal(V.clue(save), know);
+      clues.push(goals.goalFor(save, 'village-more'));
+    }
+    assert.ok(clues[0].x === clues[1].x && P.HIDES.every((h) => h.x !== clues[0].x && Math.abs(h.x - clues[0].x) < clues[0].reach), 'no arrow inside the village');
+    assert.ok(!clues[0].near.includes(at.where) && clues[1].near.includes(at.where));
+    assert.equal(clues[2].x, at.x);
+    assert.equal(T.fitTrip(JSON.parse(JSON.stringify(save.trip)), true).look, V.SHOW_AFTER, 'and a save keeps it');
     assert.equal(V.foundIt(save, 0.5), i === V.GAME - 1, 'the clapper comes with the last find');
   }
+  assert.equal(save.trip.look, undefined);
+  V.lookFor(save, 60);
+  assert.equal(save.trip.look, undefined, 'after the first game nobody is timed');
   assert.deepEqual(shown, [...P.FIRST_GAME]);
   assert.ok(shown.map((s) => P.HIDES.find((h) => h.id === s).x).every((x, i, a) => !i || x < a[i - 1]), 'the first game leads down through the village');
   assert.ok(V.hasClapper(save) && V.hiding(save) === null, 'it waits to hear the bell');

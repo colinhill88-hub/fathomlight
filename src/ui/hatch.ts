@@ -1,6 +1,6 @@
 import { BaseLayout } from '../game/base';
-import { careForAll, choirLuck, cleanTank, crowding, feedTank, isSleepy, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
-import { fitNote, TANK_FULL, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, RESERVE_FULL, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tankName, tanks } from '../game/creatures';
+import { careForAll, cleanTank, eggOpts, crowding, feedTank, isSleepy, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
+import { fitNote, TANK_FULL, eggPower, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, RESERVE_FULL, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tankName, tanks } from '../game/creatures';
 import { CreatureData, SaveData, SpeciesId } from '../game/state';
 import { COLOURS, eggOdds, formText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
 import { book, kindKey } from '../game/collection';
@@ -418,8 +418,7 @@ export class HatchPanel {
     if (a && b) {
       const care = eggPower(save, a, b);
       const contact = !!save.sanctum?.contact;
-      const pity = choirLuck(save);
-      const odds = eggOdds(traitsOf(a), traitsOf(b), care, { contact, pity, newPattern: complementaryGlowfins(a, b) && (save.glowfinMisses ?? 0) >= 2 });
+      const odds = eggOdds(traitsOf(a), traitsOf(b), care, eggOpts(save, a, b));
       const bk = book(save);
       let missing = 0;
       for (let col = 0; col < 4; col++) for (let pat = 0; pat < 3; pat++) if (!bk[kindKey(sp, col, pat)]) missing += odds.colour[col] * odds.pattern[pat];

@@ -129,8 +129,8 @@ export function bredPatternHow(name?: string, short = false): string {
 export function choirHow(short = false, dry = 0): string {
   const certain = CHOIR_PITY_GUARANTEE + 1;
   const first = CHOIR_FIRST + 1;
-  if (short) return `${dry >= CHOIR_FIRST ? 'The next egg laid in your tank will be Choir-touched' : `Eggs laid in your tank can be Choir-touched, the first by egg ${first}${dry ? ` (${dry} so far)` : ''}`}. To pair two, tap a grown creature there, then Mate.`;
-  return `After first contact, any egg laid in your tank can hatch Choir-touched. Your first comes by egg ${first}. After that it is about 1 in ${Math.round(1 / CHOIR_ODDS)}, rising with each egg that is not, and certain by egg ${certain} in a row. A Choir-touched parent makes it 1 in ${Math.round(1 / CHOIR_LINE[1])}. The egg counts; it does not need to hatch.`;
+  if (short) return `${dry >= CHOIR_FIRST ? 'The next egg laid in your tank will be Choir-touched.' : `Two of a kind with full hearts bring a Choir-touched egg. Any pair does by egg ${first}${dry ? ` (${dry} so far)` : ''}.`} Tap one in the tank, then Mate.`;
+  return `Fill all four hearts of two of a kind with treats and play, and pair them: their egg is Choir-touched. With any other pair your first comes by egg ${first}. After that it is about 1 in ${Math.round(1 / CHOIR_ODDS)}, rising with each egg that is not, and certain by egg ${certain} in a row. A Choir-touched parent makes it 1 in ${Math.round(1 / CHOIR_LINE[1])}. The egg counts; it does not need to hatch.`;
 }
 
 /** Chance an egg is radiant, by how many parents are. */

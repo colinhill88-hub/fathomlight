@@ -1,6 +1,6 @@
 import type { BaseLayout } from './base';
 import { book, kindKey } from './collection';
-import { breedMinutes, chosenPair, chosenPairs, comfortTarget, COMFORT_HAPPY, creatureName, creaturesIn, eggOpts, eggPower, HAPPY_AT, isHappy, isSleepy, PLANTS, SPECIES, tankDataFor, tankFull, tankHasPlant } from './creatures';
+import { breedMinutes, chosenPair, chosenPairs, comfortTarget, COMFORT_HAPPY, creatureName, creaturesIn, eggOpts, eggPower, HAPPY_AT, isHappy, isSleepy, PLANTS, SPECIES, surelyTouched, tankDataFor, tankFull, tankHasPlant } from './creatures';
 import { powerFix } from './power';
 import type { CreatureData, SaveData } from './state';
 import { COLOURS, eggOdds, traitsOf, type Traits } from './traits';
@@ -23,6 +23,8 @@ export interface Mate {
   /** Already courting this one. */
   mine: boolean;
   minutes: number;
+  /** Their next egg is Choir-touched for certain. */
+  touched: boolean;
   young: Young[];
 }
 
@@ -59,6 +61,7 @@ export function matesFor(save: SaveData, c: CreatureData): Mate[] {
       unsettled: !isHappy(save, o) || !isHappy(save, c),
       mine: courting && !!pair?.some((p) => p.id === o.id),
       minutes: breedMinutes(save, c.tank, c.species, false, [c, o]),
+      touched: o.stage === 'grown' && surelyTouched(save, c, o),
       young: o.stage === 'grown' ? likelyYoung(save, c, o) : [],
     }))
     .sort((x, y) => Number(y.mine) - Number(x.mine) || Number(!!x.wait) - Number(!!y.wait) || fresh(y) - fresh(x) || x.minutes - y.minutes || x.c.id - y.c.id);
@@ -121,7 +124,8 @@ export function courtship(save: SaveData, layout: BaseLayout, c: CreatureData): 
   if (full && (tankDataFor(save, c.tank).breed?.[c.species] ?? 0) >= 1)
     return { ok: false, text: `An egg with ${name} is ready, but the tank is full. Rest a creature in the reserve.` };
   const third = eggOpts(save, pair[0], pair[1]).newPattern ? ' · third pattern next' : '';
-  return { ok: true, text: `Courting ${name}: egg in about ${breedMinutes(save, c.tank, c.species)} min${third}${full ? ' · needs room in the tank' : ''}` };
+  const touched = surelyTouched(save, pair[0], pair[1]) ? ' · Choir-touched' : '';
+  return { ok: true, text: `Courting ${name}: egg in about ${breedMinutes(save, c.tank, c.species)} min${third}${touched}${full ? ' · needs room in the tank' : ''}` };
 }
 
 /** Part a courting pair. The tank's next pair of that kind starts its timer again. */

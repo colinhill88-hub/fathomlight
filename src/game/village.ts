@@ -19,6 +19,8 @@ import { FIRST_GAME, HIDES, HOMES, type Hide } from '../world/villagePlan';
 export interface VillageData {
   /** How often Kestrel has found the octopus, ever. */
   tag?: number;
+  /** First game: seconds he has looked for it where it hides now. */
+  look?: number;
   /** After the first game: which place it hides in next, and the play time from which it is there. */
   hid?: [number, number];
   /** The clapper is back in the bell, and it has rung. */
@@ -57,11 +59,24 @@ export function hiding(save: SaveData): Hide | null {
   return save.playSeconds >= from ? HIDES[at % HIDES.length] : null;
 }
 
+/** P53: after this long in the village the goal line names the house it is in, and later points right at it. */
+export const NAME_AFTER = 75;
+export const SHOW_AFTER = 180;
+/** Time spent looking, while there is somebody to look for in the first game. */
+export function lookFor(save: SaveData, dt: number): void {
+  if (tags(save) < GAME && hiding(save)) save.trip!.look = Math.min(SHOW_AFTER, (save.trip!.look ?? 0) + dt);
+}
+export const clue = (save: SaveData): 'lanes' | 'where' | 'spot' => {
+  const t = save.trip?.look ?? 0;
+  return t >= SHOW_AFTER ? 'spot' : t >= NAME_AFTER ? 'where' : 'lanes';
+};
+
 /** Kestrel has found it. `pick` is 0..1, and chooses the next place. Returns true when it gives the clapper back. */
 export function foundIt(save: SaveData, pick: number): boolean {
   const was = hiding(save);
   if (!was) return false;
   save.trip!.tag = tags(save) + 1;
+  delete save.trip!.look;
   // Never the same place twice running.
   const step = 1 + Math.min(HIDES.length - 2, Math.floor(pick * (HIDES.length - 1)));
   if (tags(save) >= GAME) save.trip!.hid = [(HIDES.indexOf(was) + step) % HIDES.length, Math.floor(save.playSeconds) + REST];
@@ -106,6 +121,7 @@ export function fitVillage(d: Partial<VillageData>, away: boolean): VillageData 
   if (d.rang === true && out.bell) out.rang = true;
   const hid = pair(d.hid);
   const gifts = pair(d.gifts);
+  if (away && typeof d.look === 'number' && d.look > 0 && (out.tag ?? 0) < GAME) out.look = Math.min(SHOW_AFTER, d.look);
   if (away && hid) out.hid = hid;
   if (away && gifts) out.gifts = gifts;
   return out;

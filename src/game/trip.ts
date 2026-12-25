@@ -55,35 +55,51 @@ export const PLACES: readonly Place[] = ['ice', 'river', 'village'];
 /** What a save calls each place it has been to. */
 const BEEN = { ice: 'been', river: 'river', village: 'village' } as const satisfies Record<Place, keyof TripData>;
 
-/** What a trip out costs, in pieces of raw material. 45 since the playthrough of Dec 24, 2026: three meals of 60 was a wait, not a choice. */
+/**
+ * What its first trip out costs, in pieces of raw material. 45 since the playthrough of Dec 24, 2026: three meals of 60
+ * was a wait, not a choice. P53: the next new places are a snack, and it swims back to a place it knows for nothing.
+ */
 export const MEAL = 45;
-/** It never eats the last of anything. */
+export const SNACK = 20;
+/** It never eats the last of anything. Well under what the lines keep in storage by themselves (RAW_STOCK), so there is always some to spare. */
 export const KEEP_BACK = 15;
 /** The most it takes in one go. */
 export const MOUTHFUL = 15;
 /** What it likes: things from the seabed, never what the press makes. */
 const COMMON: readonly MaterialId[] = ['scrap', 'copper', 'quartz', 'fibre', 'resin', 'brass'];
 export const FOOD: readonly MaterialId[] = [...COMMON, 'moss', 'ore', 'bloom'];
-/** What the ship wants a pile of, or is slow to find again: more of it stays. (Dec 24, 2026: pods full of moss and ore, and nothing to feed it.) */
-const KEEP_MORE: Partial<Record<MaterialId, number>> = { moss: 25, ore: 25, bloom: 25 };
 /** Air goes this much faster in the cold. */
 export const COLD_BREATH = 2.4;
 
 export const isAway = (save: SaveData): boolean => !!save.trip?.at;
-export const fed = (save: SaveData): number => Math.min(MEAL, save.trip?.fed ?? 0);
-export const readyToSwim = (save: SaveData): boolean => eyeOpen(save) && !isAway(save) && fed(save) >= MEAL;
+export const beenThere = (save: SaveData, to: Place): boolean => !!save.trip?.[BEEN[to]];
+/** What the next new place costs. Nothing once it knows them all. */
+export const mealFor = (save: SaveData): number => {
+  const known = PLACES.filter((p) => beenThere(save, p)).length;
+  return !known ? MEAL : known < PLACES.length ? SNACK : 0;
+};
+export const fed = (save: SaveData): number => Math.min(mealFor(save), save.trip?.fed ?? 0);
+/** Pieces it still wants before it swims to `to`. */
+export const wantsFor = (save: SaveData, to: Place): number => (beenThere(save, to) ? 0 : mealFor(save) - fed(save));
+export const canSwim = (save: SaveData, to: Place): boolean => eyeOpen(save) && !isAway(save) && !wantsFor(save, to);
+/** It would swim somewhere now. */
+export const readyToSwim = (save: SaveData): boolean => PLACES.some((p) => canSwim(save, p));
+/** It would eat, if there were something. */
+export const hungry = (save: SaveData): boolean => eyeOpen(save) && !isAway(save) && fed(save) < mealFor(save);
 
 /** What the base could give it now, the biggest piles first. */
 export function spare(save: SaveData): [MaterialId, number][] {
-  return FOOD.map((k): [MaterialId, number] => [k, Math.max(0, (save.stored[k] ?? 0) - (KEEP_MORE[k] ?? KEEP_BACK))])
+  return FOOD.map((k): [MaterialId, number] => [k, Math.max(0, (save.stored[k] ?? 0) - KEEP_BACK)])
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1]);
 }
 
-/** One mouthful out of storage. Returns how many pieces it took. */
-export function feed(save: SaveData): number {
-  if (!eyeOpen(save) || isAway(save)) return 0;
-  let want = Math.min(MOUTHFUL, MEAL - fed(save));
+export const spareCount = (save: SaveData): number => spare(save).reduce((n, [, k]) => n + k, 0);
+
+/** One mouthful out of storage (`most`: as much as it is offered). Returns how many pieces it took. */
+export function feed(save: SaveData, most = MOUTHFUL): number {
+  if (!hungry(save)) return 0;
+  let want = Math.min(most, mealFor(save) - fed(save));
   let took = 0;
   while (want > 0) {
     // One at a time from whatever there is most of, so no pile is emptied for it.
@@ -97,19 +113,19 @@ export function feed(save: SaveData): number {
   return took;
 }
 
-/** It swims out. The meal is used up. */
+/** It swims out. A new place uses up the meal; what it had beyond that, and what it ate before a free trip, still counts. */
 export function setOff(save: SaveData, to: Place): boolean {
-  if (!readyToSwim(save)) return false;
-  const { fed: _eaten, ...rest } = save.trip!;
-  save.trip = { ...rest, at: to, [BEEN[to]]: true, ...(to === 'river' ? { since: Math.floor(save.playSeconds) } : {}) };
+  if (!canSwim(save, to)) return false;
+  const { fed: eaten = 0, ...rest } = save.trip ?? {};
+  const left = beenThere(save, to) ? eaten : eaten - mealFor(save);
+  save.trip = { ...rest, ...(left > 0 ? { fed: left } : {}), at: to, [BEEN[to]]: true, ...(to === 'river' ? { since: Math.floor(save.playSeconds) } : {}) };
   return true;
 }
-export const beenThere = (save: SaveData, to: Place): boolean => !!save.trip?.[BEEN[to]];
 
 /** It swims home: always, and for nothing. */
 export function headHome(save: SaveData): boolean {
   if (!isAway(save)) return false;
-  const { at: _at, since: _since, dug: _dug, hid: _hid, gifts: _gifts, lift: _lift, left: _left, ...rest } = save.trip!;
+  const { at: _at, since: _since, dug: _dug, hid: _hid, gifts: _gifts, look: _look, lift: _lift, left: _left, ...rest } = save.trip!;
   save.trip = rest;
   return true;
 }
