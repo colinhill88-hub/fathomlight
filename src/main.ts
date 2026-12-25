@@ -7011,7 +7011,8 @@ async function boot(): Promise<void> {
         else if (c === 'tickTell' && kind === 'spider') teach('net-spider', 'This one pounces high. Net it in the air, or just as it lands.');
         else if (c === 'droneCool' || c === 'tipped') teach('net-drone', c === 'tipped' ? `It is down. Quick, ${net()}!` : `Its vents are open and it can hardly move. Get close and ${net()}!`);
         else if (c === 'slip' && kind === 'keeper') teach('net-big', 'It is far too strong for the net. A big machine has to be outwitted.');
-        else if (c === 'slip') teach('net-slip', 'The net slid off. Every machine has its moment: a tick when its lunge has missed you, a drone when it stops to cool.');
+        // Beside a big machine its own hints speak, not the small ones'.
+        else if (c === 'slip' && !combat?.field.boss) teach('net-slip', 'The net slid off. Every machine has its moment: a tick when its lunge has missed you, a drone when it stops to cool.');
         else if (c === 'caught' && kind && kind !== 'keeper') {
           const met = (save.defeatedFoes ??= []);
           if (!met.includes(kind)) met.push(kind);

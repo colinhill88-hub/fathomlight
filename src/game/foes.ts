@@ -994,11 +994,20 @@ export class FoeField {
     const dist = Math.abs(dx);
     f.window = Math.max(0, f.window - dt);
     switch (f.state) {
-      case 'idle':
-        f.vx = 0;
+      case 'idle': {
+        // He has gone: it walks back to its post, and leaves the doorway free.
+        const back = f.homeX - f.x;
+        f.vx = Math.abs(back) > 8 ? Math.sign(back) * KEEPER.speed : 0;
+        if (f.vx) f.face = back > 0 ? 1 : -1;
         break;
+      }
       case 'walk':
         f.face = dx >= 0 ? 1 : -1;
+        // He stands in its doorway, where it can't reach him and he can't pass: it backs off to charge from further away.
+        if (f.arena && hero.x < f.arena[0] + KEEPER.halfW * 2 && dx < 0 && dist <= KEEPER.chargeFrom) {
+          f.vx = KEEPER.speed;
+          break;
+        }
         f.vx = dist > KEEPER.slamRange * 0.8 ? f.face * (f.shield === 'gone' ? KEEPER.quickSpeed : KEEPER.speed) : 0;
         if (f.rest <= 0) {
           if (dist > KEEPER.chargeFrom || f.slams >= KEEPER.slamsThenCharge) {

@@ -253,6 +253,34 @@ export async function runBossChecks(server) {
     }
   }
 
+  // ---- In its doorway it backs off and charges; once he has gone it walks back to its post (player J, Dec 25) ----
+  {
+    const g = engine({ at: { x: col(50), y: FLOOR } });
+    const f = g.boss();
+    wake(g, f);
+    const gap = f.arena[0] + 24;
+    g.put(gap, FLOOR);
+    f.x = f.arena[0] + KEEPER.halfW + 2;
+    f.rest = 0;
+    let swings = 0, was = f.state;
+    const came = g.run(8, () => {
+      if (f.state === 'windSlam' && was !== 'windSlam') swings++;
+      was = f.state;
+      if (f.state === 'charge') return 'stop';
+      // He holds his ground in the gap, however it shoves.
+      g.walker.x = gap;
+      return {};
+    });
+    assert.ok(came && f.x - g.walker.x > 150, `It makes room, then charges (${f.state}, ${Math.round(f.x)} / ${Math.round(g.walker.x)})`);
+    assert.equal(swings, 0, 'and never swings at its own door frame');
+    // Back out through the door while it stands there: the way in is free again.
+    f.x = f.arena[0] + KEEPER.halfW + 2;
+    f.state = 'walk';
+    g.run(8, () => { g.put(f.arena[0] - 60, FLOOR); return {}; });
+    assert.equal(f.state, 'idle');
+    assert.ok(Math.abs(f.x - f.homeX) < 20, `It is back at its post (${Math.round(f.x)} / ${Math.round(f.homeX)})`);
+  }
+
   // ---- A slam shakes a ledge in reach: stand and be hit, jump and be safe ----
   for (const jumping of [false, true]) {
     const g = engine({ at: { x: col(47), y: FLOOR - 3 * T } });
