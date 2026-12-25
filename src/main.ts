@@ -5135,7 +5135,7 @@ async function boot(): Promise<void> {
           if (S.hull <= 0) breach();
           else {
             const who = ev.kind === 'lanternjaw' ? 'A lanternjaw slams KS-1' : ev.kind === 'stalker' ? 'The pale stalker rams KS-1' : 'A strider scrapes KS-1\'s hull';
-            hud.toast(`${who}! Hull ${Math.round(S.hull * 100)}%. Cut floodlights and ease off Boost to run silent!`, 'warn');
+            hud.toast(`${who}! Hull ${Math.round(S.hull * 100)}%. ${subLightsOn ? 'Put her floodlights out and go' : 'Go'} gently: they hunt by light and noise.`, 'warn');
           }
         } else {
           if (!consumeSuitShield()) {
@@ -6127,7 +6127,7 @@ async function boot(): Promise<void> {
             hud.showReading(
               'The door opens',
               "KS-1's whole hull starts to hum, then to sing: a pattern of light, rings inside rings, cyan into violet. The grooves in the stone take it up, brighter and brighter, until the disc beneath her is ringing like a struck glass.\n\nThen it parts. Petals of stone fold back into the rock, and below the keel hatch a shaft falls away, lit from inside. Warm water breathes up out of it.",
-              'KS-1 holds the ring and waits here with her air. Inside, the water holds no weight: no crush depth.',
+              'KS-1 holds the ring and waits here with her air. Inside, the water holds no weight: no crush depth. Your own tank has to last to the arch at the bottom, where there is air.',
             );
           },
         };

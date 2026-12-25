@@ -20,7 +20,7 @@ import { fed, isAway, MEAL, spare } from './trip';
 import type { Place } from '../world/west';
 import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
 import { BAG_MAX_KG, bagWeight, MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
-import { ks1Rest, ks1Stage, ks1Status, ks1Stock, lackText, missingText } from './sub';
+import { ks1Rest, ks1Stage, ks1Status, ks1Stock, lackText, missingText, repairCost } from './sub';
 import { GAME, hasClapper, hiding, tags } from './village';
 import { BELL } from '../world/villagePlan';
 
@@ -181,6 +181,20 @@ function ks1Errand(save: SaveData, rest: [MaterialId, number][]): Omit<Goal, 'ti
   return { near: 'The press is making the last of it.' };
 }
 
+/**
+ * She is in her berth and too battered to go out: that comes before anywhere she could go (player M, Dec 25, 2026: winched
+ * home with a breached hull, and the goal still said to take her to the stone door).
+ */
+function mend(save: SaveData): Goal | null {
+  const s = save.sub;
+  if (!s || s.stage !== 'built' || !s.docked || !(s.hull <= 0.3)) return null;
+  const cost = repairCost(s.hull);
+  const left = cost - ks1Stock(save).stored.plate;
+  const title = 'Repair KS-1';
+  if (left <= 0) return { title, near: `Open the Moon pool dock and mend her hull: ${cost} hull plating.`, room: 'dock' };
+  return { title, ...ks1Errand(save, [['plate', left]]) };
+}
+
 /** One goal for each of Linnea's hints (src/game/linnea.ts). */
 export function goalFor(save: SaveData, hint: string): Goal | null {
   switch (hint) {
@@ -332,8 +346,10 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: `KS-1: ${stage.name.toLowerCase()}`, near: st.why };
     }
     case 'sanctum-boom':
+      if (mend(save)) return mend(save);
       return { title: 'Open the way for KS-1', x: WINCH_X, place: 'The old boom on the east clifftop', near: 'Wind its winch, on the kelp side.' };
     case 'sanctum-door':
+      if (mend(save)) return mend(save);
       return { title: 'Take KS-1 to the stone door', x: SANCTUM.door.x, place: 'The trench floor, past the Fulmar', near: 'Settle her on the ring, and let her sing.' };
     case 'sanctum-heart':
       return { title: 'Meet the Choir', x: SANCTUM.door.x, place: 'The round stone door', near: 'Swim down. They are waiting at the bottom.' };
@@ -418,11 +434,13 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   if (view.sanctum && hint === 'sanctum-heart') {
     // It winds west and down, past two discs of light, to the arch.
     const lock = SANCTUM.locks.find((_, i) => !save.sanctum.locks[i]);
-    const c = toward('next', (lock ?? SANCTUM.heart).x - view.x, 'Follow the water down', lock ? 'Sing to the disc of light in the way.' : 'Go in through the glowing arch.', 300);
+    const c = toward('next', (lock ?? SANCTUM.heart).x - view.x, 'Follow the water down', lock ? 'Swim right up to the disc of light in the way, and sing to it.' : 'Go in through the glowing arch.', 300);
     return view.full || !c.dir ? { ...c, title: 'Meet the Choir' } : c;
   }
   const goal = goalFor(save, hint);
   if (!goal) return null;
+  // The straight line east runs under a ledge into a dead end (player M): she goes up and over.
+  if (hint === 'sanctum-door' && goal.x !== undefined && !view.inside && view.x < WINCH_X) Object.assign(goal, { title: 'Take KS-1 over the clifftop', x: WINCH_X + 300, place: 'The east clifftop', near: 'Stay near the surface, and go over the top.' });
   const at = save.trip?.at;
   if (at && !view.inside) {
     // Two waters, and one way between them. The passage lies deep, so say so: the way over the top ends at bare rock.

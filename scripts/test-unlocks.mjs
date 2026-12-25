@@ -349,6 +349,11 @@ export async function runUnlockChecks(server) {
       if (/^Still needs/.test(indoors.text)) assert.equal(indoors.room, undefined, indoors.title);
     }
     assert.equal(titles.size, steps.length, 'Each step has its own goal');
+    // East of home the straight way is a dead end for her: up and over first, then the door.
+    s.sanctum = { ...s.sanctum, door: false, contact: false };
+    assert.match(at({ x: 3000 }).title, /over the clifftop/);
+    assert.match(at({ x: 12000 }).title, /stone door/);
+    s.sanctum = { ...s.sanctum, door: true, contact: true };
     s.pieces.push({ id: 90, kind: 'works', gx: 0, gy: 0, rot: 0, progress: 1 });
     assert.match(at().title, /^The Petrel: /);
     // Far off it gives a direction; once read, only the name and distance stay; indoors it never points.

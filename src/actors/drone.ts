@@ -645,7 +645,11 @@ export class Drone {
               h.i = 1;
             }
           }
-          if (dDiver < 170 && clearLine(this.x, this.y, inp.diverX, inp.diverY - 30)) {
+          // At the end of the way back, that is as near as it gets: he may be behind a ledge, or in a doorway
+          // (player M, Dec 25, 2026: it hung there, "back in about 1 s", and took nothing more).
+          const there = h.path[h.path.length - 1];
+          const arrived = h.i >= h.path.length - 1 && Math.hypot(there.x - this.x, there.y - this.y) < 40 && dDiver < 420;
+          if (arrived || (dDiver < 170 && clearLine(this.x, this.y, inp.diverX, inp.diverY - 30))) {
             this.haul = null;
             this.mode = 'follow';
             this.hop = 0;

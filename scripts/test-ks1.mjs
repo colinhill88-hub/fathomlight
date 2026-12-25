@@ -215,6 +215,24 @@ try {
     assert.match(near(k).near, /9 vent ore.*trench/);
     assert.ok(near(k).x > 20000, 'Vent ore: to the trench');
   }
+  // A breached hull comes before the stone door, and says what to make; whole again, she goes over the clifftop first.
+  {
+    const s = keel();
+    s.pieces.push({ id: 9, kind: 'press', gx: 32, gy: 3, rot: 0 });
+    Object.assign(s.sub, { stage: 'built', works: { done: 3, parts: 0 }, docked: true, hull: 0 });
+    factory.setPressRecipe(s, 9, 'plate');
+    const goal = () => goalFor(s, 'sanctum-door');
+    assert.equal(goal().title, 'Repair KS-1');
+    assert.match(goal().near, /scrap/);
+    s.stored.plate = 4;
+    assert.match(goal().near, /mend her hull: 4 hull plating/);
+    assert.equal(goal().room, 'dock');
+    s.sub.hull = 0.6;
+    assert.match(goal().title, /stone door/, 'A dent does not hold her back');
+    s.sub.hull = 0;
+    s.sub.docked = false;
+    assert.match(goal().title, /stone door/, 'Only in her berth can she be mended');
+  }
   assert.ok(base.PIECES.dock);
   console.log("KS-1: three stages, fine pieces, hand-over, older saves and the Choir's ring pass");
 } finally {
