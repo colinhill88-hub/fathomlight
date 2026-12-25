@@ -43,6 +43,12 @@ export function careNote(save: SaveData): string {
   return ` ${who} asleep: ${need === 'water' ? 'filter the water at the tank.' : need !== 'fed' ? 'plant what they like, in the tank’s Flora.' : fibre ? 'feed them kelp flakes at the tank.' : 'gather kelp fibre to feed them.'}`;
 }
 
+/** The room of the sleeper careNote names. */
+export function careRoom(save: SaveData): PieceKind | undefined {
+  const c = save.creatures.filter((q) => isSleepy(save, q)).sort((a, b) => worstNeed(save, a).value - worstNeed(save, b).value)[0];
+  return c && save.pieces.find((p) => p.id === c.tank)?.kind;
+}
+
 export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepView): FirstDiveCue | null {
   const c = roadToLight(save, layout, view);
   return c && view.inside ? { ...c, text: c.text + careNote(save) } : c;

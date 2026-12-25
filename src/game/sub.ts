@@ -261,6 +261,16 @@ export function ks1Status(save: SaveData, powered = true): { state: Ks1State; st
   if (lack.length) return say('short', `Needs ${lackText(lack)}. ${stage.how}`, lack);
   return say('weld', `The next of the ${stage.part} is ready to weld.`);
 }
+/** What the rest of the stage still lacks, not only its next section: one trip can then fetch it all. */
+export function ks1Rest(save: SaveData): [MaterialId, number][] {
+  const stage = ks1Stage(save);
+  const w = save.sub?.works;
+  if (!stage || (stage.id === 'shell' && !shellKnown(save))) return [];
+  const left = stage.parts - (w?.parts ?? 0) - (w?.paid ? 1 : 0);
+  const all: Recipe = {};
+  for (const [k, n] of Object.entries(stage.recipe) as [MaterialId, number][]) all[k] = n * left;
+  return lacking(ks1Stock(save), w?.tray, all);
+}
 /** "2 hull plating and 1 copper" */
 export function lackText(lack: [MaterialId, number][]): string {
   const t = lack.map(([k, n]) => `${n} ${(n === 1 ? MATERIALS[k].name : MATERIALS[k].plural).toLowerCase()}`);

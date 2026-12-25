@@ -1274,7 +1274,7 @@ export class BaseHooks implements InteriorHooks {
         const open = openRecipes(c.save);
         const now = pressRecipe(c.save.machines[p.id]);
         const next = open[(open.indexOf(now) + 1) % open.length];
-        return { key: 'recipe-' + next.makes, label: `Switch the press to ${MATERIALS[next.makes].name.toLowerCase()} (${recipeText(next)})`, seconds: 0.6, done: () => c.setRecipe(p.id, next.makes) };
+        return { key: 'recipe-' + next.makes, label: `Set it to ${MATERIALS[next.makes].name.toLowerCase()}: ${recipeText(next)}`, seconds: 0.6, done: () => c.setRecipe(p.id, next.makes) };
       }
       case 'sealed':
         return `Sealed hatch: ${PIECES[best.other!.kind].name.toLowerCase()} beyond is still a frame`;

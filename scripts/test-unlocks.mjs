@@ -363,7 +363,7 @@ export async function runUnlockChecks(server) {
     if (!s.creatures.includes(c)) s.creatures.push(c);
     assert.match(at({ inside: true }).title, /^Meet the Choir/);
     assert.doesNotMatch(at({ inside: true }).text, /asleep/, 'One job at a time');
-    assert.match(at({ inside: true, full: false }).title, /^Meet the Choir/);
+    assert.equal(at({ inside: true, full: false }).title, 'Wake your creatures', 'under its own name');
     assert.match(at({ inside: true, full: false }).text, /asleep: gather kelp fibre/);
     s.stored.fibre = 5;
     assert.match(at({ inside: true, full: false }).text, /asleep: feed them kelp flakes/);

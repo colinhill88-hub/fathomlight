@@ -184,7 +184,7 @@ import { diving, homecoming, produced, firstDelivery, type DiveOutput } from './
 import { DiveWatch } from './ui/watch';
 import { BaseLayout, berthOf, CELL, cellOpen, GRID_BASE, GRID_X0, GRID_X1, isDone, onSeabed, isStoreKind, isTankKind, pieceCode, PIECES, pieceRect, POWER_MAKE, settleShift, TURBINE_LIMIT, Placed, shapeOf, SORT_BAY, STORAGE_PER_POD } from './game/base';
 import { Sub } from './actors/sub';
-import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, fitOldSub, fitSection, holdKg, isSubSilent, KS1_SAILS, KS1_STAGES, ks1Done, ks1Frame, ks1Spent, ks1Status, lackText, ringReady, SECTION_SECONDS, stockKs1, SUB_AIR, SUB_HUNTER_DENT, subDock } from './game/sub';
+import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, fitOldSub, fitSection, holdKg, isSubSilent, KS1_SAILS, KS1_STAGES, ks1Done, ks1Frame, ks1Rest, ks1Spent, ks1Status, lackText, ringReady, SECTION_SECONDS, stockKs1, SUB_AIR, SUB_HUNTER_DENT, subDock } from './game/sub';
 import { DockMode } from './ui/dock';
 import { BaseView, BuildOverlay, storageCapacity } from './world/basegfx';
 import { exteriorReadings } from './world/exteriorReadings';
@@ -2423,6 +2423,12 @@ async function boot(): Promise<void> {
   /** After undocking, the sub must leave the berth before it can dock again. */
   let redockArmed = true;
   let dentToastAt = -99;
+  /** The clamps let go on a fresh push only: a stick still held from the way in is not one (player L, Dec 25, 2026). */
+  let clampFree = true;
+  /** A moment's grace after a dent, and after a hunter's bite, so several at once can't take all of it. */
+  let dentAt = -99;
+  let bittenAt = -99;
+  const BITE_GRACE = 4;
   /** When a riding kiln eel is charged again (play time). */
   const eelCharge = { ready: 0 };
   let shake = 0;
@@ -3801,7 +3807,7 @@ async function boot(): Promise<void> {
           if (n === KS1_SAILS) {
             grant(major('module', 'New vessel', 'Submersible', 'Board her and take the reef further.', 'kestrel', 'KS-1'));
             hud.toast(
-              `KS-1 sails! Swim up to her and tap Board${input.state.lastDevice === 'touch' ? '' : ' (V)'}. She carries her own air and is safe to ${CRUSH.sub} m. Fit modules from the Dock panel.`,
+              `KS-1 sails! Swim up to her and ${input.state.lastDevice === 'touch' ? 'tap Board' : `press ${keyLabel('board')}`}. She carries her own air and is safe to ${CRUSH.sub} m. Fit modules from the Dock panel.`,
               'big',
             );
           } else {
@@ -4000,7 +4006,8 @@ async function boot(): Promise<void> {
           stageFrac: (parts + (save.sub!.works?.paid ? (save.sub!.progress ?? 0) : 0)) / ks1.stage.parts,
           title: `KS-1 · Stage ${ks1Done(save) + 1}/${KS1_STAGES.length}`,
           count: `${parts}/${ks1.stage.parts} ${ks1.stage.part}`,
-          note: ks1.state === 'short' ? `Needs ${lackText(ks1.lack)}` : stalled ? ks1.why : ks1.stage.name,
+          // Out fetching with her, what she lacks still matters more than where she is.
+          note: ks1.state === 'short' || (ks1.state === 'away' && !save.sub!.docked && ks1Rest(save).length) ? `Needs ${lackText(ks1Rest(save))}` : stalled ? ks1.why : ks1.stage.name,
           mode: stalled ? 'stalled' : 'running',
         });
       } else if (!showPetrelHud) {
@@ -4600,14 +4607,15 @@ async function boot(): Promise<void> {
     }
     const aboard = !!S && S.aboard;
     // Undock: push the stick while berthed, and the clamps let go.
-    if (S && aboard && S.docked && inControl && Math.hypot(s.moveX, s.moveY) > 0.5 && S.hull > 0) {
+    if (Math.hypot(s.moveX, s.moveY) < 0.3) clampFree = true;
+    if (S && aboard && S.docked && inControl && clampFree && Math.hypot(s.moveX, s.moveY) > 0.5 && S.hull > 0) {
       S.docked = false;
       redockArmed = false;
       sub.vy = 120;
       hud.toast('Clamps released');
     }
     // Off the Choir's ring the same way: any push but down lets go.
-    if (S?.ring && aboard && inControl && (s.moveY < -0.5 || Math.abs(s.moveX) > 0.5)) {
+    if (S?.ring && aboard && inControl && clampFree && (s.moveY < -0.5 || Math.abs(s.moveX) > 0.5)) {
       delete S.ring;
       sub.vy = -140;
       hud.toast('The ring lets go');
@@ -4679,10 +4687,11 @@ async function boot(): Promise<void> {
           if (redockArmed && dist < 95 && Math.hypot(sub.vx, sub.vy) < 240) {
             S.docked = true;
             S.dock = d.id;
+            clampFree = false;
             unloadClock = 0.3;
             const on = layout.powered.has(d.id);
             hud.toast(
-              on ? `Docked in ${pieceCode(layout, d)}: air refilling, cargo going to storage. Tap Dock to repair or refit.` : `Docked in ${pieceCode(layout, d)}, but the dock has no power: no air or unloading.`,
+              on ? `Docked in ${pieceCode(layout, d)}: air refilling, cargo going to storage.` : `Docked in ${pieceCode(layout, d)}, but the dock has no power: no air or unloading.`,
               on ? 'done' : 'warn',
             );
             persist();
@@ -4691,7 +4700,8 @@ async function boot(): Promise<void> {
         if (near > 190) redockArmed = true;
       }
       // Dents: hard knocks against rock.
-      if (aboard && S.stage === 'built' && !S.docked && impact > DENT_SPEED) {
+      if (aboard && S.stage === 'built' && !S.docked && impact > DENT_SPEED && time - dentAt > 1) {
+        dentAt = time;
         const dmg = (impact - DENT_SPEED) * DENT_PER_SPEED * knockFactor(save);
         S.hull = Math.max(0, S.hull - dmg);
         sound.dent(dmg);
@@ -5102,7 +5112,9 @@ async function boot(): Promise<void> {
       camY + viewH,
       motion,
     )) {
+      if (ev.type === 'bite' && time - bittenAt < BITE_GRACE) continue;
       if (ev.type === 'bite') {
+        bittenAt = time;
         if (aboard && S && eelShock(save, eelCharge, time)) {
           // A riding kiln eel: no dent, and the hunter backs off as from a sonar pulse.
           hunters.scare(ev.x, ev.y, EEL_REACH);
@@ -6089,6 +6101,7 @@ async function boot(): Promise<void> {
           seconds: 1,
           done: () => {
             S.ring = true;
+            clampFree = false;
             sub.vx = sub.vy = 0;
             sound.hatchCue(true);
             hud.toast(

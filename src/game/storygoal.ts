@@ -9,7 +9,8 @@ import { toward, type FirstDiveCue } from './firstdive';
 import { GEAR, hasGear, jobRunning, signalArrayNote } from './gear';
 import { LINNEA_SPOTS, linneaPlan } from './linnea';
 import { pieceCost, type PieceKind } from './base';
-import { careNote } from './nextstep';
+import { careNote, careRoom } from './nextstep';
+import { PRESS_MAIN, PRESS_RECIPES, PRESS_SECOND, pressRecipe, recipeText } from './factory';
 import { showKg } from './bag';
 import { eyeReady, EYE_AT, SHED_AT } from './hill';
 import { currentDelivery, keyHint, needsCulture, neededFind, neededKey, partHow, shortOf, stageOf, type PetrelDelivery } from './petrel';
@@ -19,7 +20,7 @@ import { fed, isAway, MEAL, spare } from './trip';
 import type { Place } from '../world/west';
 import { fragmentNeed, FRAGMENTS, nextFragment, vocabulary } from './signals';
 import { BAG_MAX_KG, bagWeight, MATERIAL_ORDER, MATERIALS, type GearId, type MaterialId, type SaveData } from './state';
-import { ks1Stage, ks1Status, missingText } from './sub';
+import { ks1Rest, ks1Stage, ks1Status, ks1Stock, lackText, missingText } from './sub';
 import { GAME, hasClapper, hiding, tags } from './village';
 import { BELL } from '../world/villagePlan';
 
@@ -73,6 +74,12 @@ const SOURCE: Partial<Record<MaterialId, string>> = {
 /** The same, and that a grown cinder snail makes ore at home: no need to swim to the trench for it. */
 const sourceOf = (save: SaveData, k: MaterialId): string =>
   k === 'ore' && save.creatures.some((c) => c.species === 'snail' && c.stage === 'grown') ? 'Your cinder snails make it at home. More lies by the hot vents in the trench.' : SOURCE[k] ?? partHow(k);
+/** What lies close to home. */
+const NEAR: Partial<Record<MaterialId, string>> = {
+  copper: 'Copper lies half buried in the sand.',
+  quartz: 'Quartz grows on the reef rock.',
+  scrap: 'Scrap lies about the seabed.',
+};
 /** Where to swim for what only lies far off. */
 const FAR: Partial<Record<MaterialId, { x: number; place: string }>> = {
   ore: { x: CLEFT.x, place: 'Vent ore, by the hot vents in the trench' },
@@ -125,6 +132,53 @@ function swimHome(save: SaveData, at: Place): Goal | null {
     title: 'Ask it to swim home', x: EYE.x, place: 'At its eye',
     near: `${next ? `Waiting there: ${next}.` : 'The reef is waiting.'}${left ? ` Or stay a while: ${left} more friend${left > 1 ? 's' : ''} and these waters are whole.` : ''}`,
   };
+}
+
+/**
+ * What to do next for KS-1's stage (player L, Dec 25, 2026: the goal named the finished part, and pointed at the dock while
+ * its brass lay the other way). The card says what she lacks; this says what to fetch, where, or that it is the press's turn.
+ */
+function ks1Errand(save: SaveData, rest: [MaterialId, number][]): Omit<Goal, 'title'> {
+  const presses = save.pieces.filter((p) => p.kind === 'press');
+  const held = (k: MaterialId): number => presses.reduce((n, p) => n + ((save.machines[p.id] as Partial<Record<MaterialId, number>> | undefined)?.[k] ?? 0), 0);
+  const line = (end: 'from' | 'to'): boolean => save.lines.some((l) => l.kind === 'belt' && presses.some((p) => p.id === l[end]));
+  const raw = new Map<MaterialId, number>();
+  const need = (k: MaterialId, n: number) => raw.set(k, (raw.get(k) ?? 0) + n);
+  let make: (typeof PRESS_RECIPES)[keyof typeof PRESS_RECIPES] | null = null;
+  let parts = 0;
+  let ready = 0;
+  for (const [k, n] of rest) {
+    const left = n - save.bag[k] - (save.droneCargo?.[k] ?? 0);
+    const recipe = k === 'plate' || k === 'glass' || k === 'weave' ? PRESS_RECIPES[k] : null;
+    if (!recipe) {
+      if (left > 0) need(k, left);
+      continue;
+    }
+    if (left <= 0) continue;
+    ready = held(k);
+    parts = Math.max(0, left - ready);
+    if (!parts) continue;
+    make = recipe;
+    need(recipe.main, parts * PRESS_MAIN);
+    need(recipe.second, parts * PRESS_SECOND);
+  }
+  if (make && !presses.length) return { near: 'In Build, join a Plate press to the base.' };
+  if (make && !presses.some((p) => pressRecipe(save.machines[p.id]).makes === make!.makes))
+    return { near: `Set the press to ${MATERIALS[make.makes].name.toLowerCase()}, at its controls.`, room: 'press' };
+  // The recipe's own raw materials: what is stored or in the hoppers is there already. (A final part is in `rest` as a shortfall.)
+  const direct = new Map(rest);
+  const own = (k: MaterialId): number => (direct.has(k) ? 0 : ks1Stock(save).stored[k] + held(k) + save.bag[k] + (save.droneCargo?.[k] ?? 0));
+  const short = [...raw].map(([k, n]): [MaterialId, number] => [k, n - own(k)]).filter(([, n]) => n > 0);
+  if (short.length) {
+    const far = (['ore', 'brass'] as MaterialId[]).find((k) => short.some(([q]) => q === k));
+    const from = far ? sourceOf(save, far) : NEAR[[...short].sort((a, b) => b[1] - a[1])[0][0]];
+    return { near: `Find ${lackText(short)}.${from ? ` ${from}` : ''}`, haul: true, ...(far && { ...FAR[far], errand: true as const }) };
+  }
+  if (MATERIAL_ORDER.some((k) => save.bag[k] > 0 && (direct.has(k) || raw.has(k)))) return { near: 'You have it all. Put what you carry into storage.', room: 'storage' };
+  if (cargoOf(save)) return { near: COMING };
+  if (ready && !line('from')) return { near: 'The press has some ready. Carry it to storage.', room: 'press' };
+  if (make && !line('to')) return { near: `Load the press: ${recipeText(make)} for each.`, room: 'press' };
+  return { near: 'The press is making the last of it.' };
 }
 
 /** One goal for each of Linnea's hints (src/game/linnea.ts). */
@@ -272,6 +326,9 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       const st = ks1Status(save);
       // He told it to wait, so say how to undo that, not only that he did.
       if (st.state === 'wait') return { title: `KS-1: ${stage.name.toLowerCase()}`, near: `You asked the dock to leave storage alone. Let it go on, at its controls.`, room: 'dock' };
+      const rest = ks1Rest(save);
+      // Kept back for the Signal array, or the shell's drawings not found yet: the dock says it best.
+      if (st.state !== 'locked' && rest.length && ks1Stock(save) === save) return { title: `KS-1: ${stage.name.toLowerCase()}`, ...ks1Errand(save, rest) };
       return { title: `KS-1: ${stage.name.toLowerCase()}`, near: st.why };
     }
     case 'sanctum-boom':
@@ -390,10 +447,12 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   if (view.inside) {
     // One job at a time. Once the goal has been read, a sleepy tank takes its line, and where a far place lies is
     // no use indoors: only its name stays up.
-    const care = view.full ? '' : careNote(save).trim();
+    // Materials to find keep their line: it is the one that says where to go.
+    const care = view.full || goal.haul ? '' : careNote(save).trim();
+    if (care) return { id: 'next', dir: 0, title: 'Wake your creatures', text: care, room: careRoom(save) };
     const far = away && !goal.errand;
-    if (!view.full && !care && far) return { id: 'next', dir: 0, text: goal.title };
-    return { id: 'next', dir: 0, title: goal.title, text: care || (far ? `${goal.place}.` : goal.near), ...(!care && goal.room && { room: goal.room }) };
+    if (!view.full && far) return { id: 'next', dir: 0, text: goal.title };
+    return { id: 'next', dir: 0, title: goal.title, text: far ? `${goal.place}.` : goal.near, ...(goal.room && { room: goal.room }) };
   }
   // Folded, the line is a name and a distance. Once he is there, what to do is the part he needs.
   if (!view.full && (view.speaking || Math.abs(x - view.x) >= 500)) return toward('next', x - view.x, goal.title, goal.title, 500);
