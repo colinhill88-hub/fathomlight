@@ -6384,17 +6384,17 @@ body.on-foot #btn-flare {
   }
 }
 
-/* ---- Always show both carried and base-stored inventory in the upper left ---- */
-#inventory .chip.empty {
-  display: none;
+/* ---- What Kestrel carries, and nothing else. Building also shows the base's stock, which it spends. ---- */
+#inventory .chip.empty,
+#inventory.all-empty,
+body:not(.building) #inventory.bag-empty,
+body:not(.building) #inventory .chip.bag-zero,
+body:not(.building) #inventory .chip small {
+  display: none !important;
 }
 
 #inventory .chip.bag-zero span {
   opacity: 0.45;
-}
-
-#inventory.all-empty {
-  display: none;
 }
 
 #care-panel ul.note-pills {

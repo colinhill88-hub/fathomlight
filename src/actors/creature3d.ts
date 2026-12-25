@@ -324,6 +324,11 @@ interface Prim {
   rough: number;
   see: boolean;
   outline: boolean;
+  /** Only worn by some bred forms: a material named `skin__s02` is for shapes 0 and 2, `glow__p1` for pattern 1, `glow__s1p2` for both. */
+  worn?: { shape?: string; pattern?: string };
+  /** Its rest-pose box. */
+  lo: readonly number[];
+  hi: readonly number[];
 }
 
 interface Channel {
@@ -342,6 +347,7 @@ interface Clip {
 
 class Model {
   prims: Prim[] = [];
+  size: readonly number[] = [0, 0, 0];
   vbo: WebGLBuffer | null = null;
   tex: WebGLTexture | null = null;
   names: string[] = [];
@@ -716,22 +722,25 @@ class Atlas {
       m.vbo = vbo;
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       gl.bufferData(gl.ARRAY_BUFFER, B, gl.STATIC_DRAW);
+      // Measured on the usual form, so a rare crest or long tail never makes the body itself smaller.
       let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (const nd of nodes) {
         if (nd.mesh === undefined) continue;
         for (const prim of J.meshes[nd.mesh].primitives) {
           if ((prim.mode ?? 4) !== 4 || prim.attributes.POSITION === undefined || prim.indices === undefined) continue;
           const pa = J.accessors![prim.attributes.POSITION];
-          if (pa.min && pa.max) {
+          const built = this.buildPrim(J, B, vbo, prim);
+          if (pa.min && pa.max && wears(built, 0, 0)) {
             lo = lo.map((v, k) => Math.min(v, pa.min![k]));
             hi = hi.map((v, k) => Math.max(v, pa.max![k]));
           }
-          m.prims.push(this.buildPrim(J, B, vbo, prim));
+          m.prims.push(built);
         }
       }
       if (!m.prims.length || !Number.isFinite(lo[0])) return null;
       m.center = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
       m.half = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * 0.5 * 1.1;
+      m.size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
       m.lenX = hi[0] - lo[0];
       m.lenY = hi[1] - lo[1];
       m.minY = lo[1];
@@ -815,6 +824,8 @@ class Atlas {
     const bf = pbr?.baseColorFactor ?? [1, 1, 1, 1];
     const ef = mat?.emissiveFactor ?? [0, 0, 0];
     const see = mat?.alphaMode === 'BLEND';
+    const tag = /__(?:s(\d+))?(?:p(\d+))?$/.exec(mat?.name ?? '');
+    const pos = J.accessors![prim.attributes.POSITION!];
     return {
       vao,
       ib,
@@ -827,9 +838,23 @@ class Atlas {
       see,
       // Fine feathering and catchlights are drawn without an ink line.
       outline: !see && !/^(frill|glint)/.test(mat?.name ?? ''),
+      worn: tag ? { shape: tag[1], pattern: tag[2] } : undefined,
+      lo: pos.min ?? [0, 0, 0],
+      hi: pos.max ?? [0, 0, 0],
     };
   }
 }
+
+/** Does a creature of this shape and glow pattern have this part? */
+function wears(p: Prim, shape: number, pattern: number): boolean {
+  const w = p.worn;
+  return !w || ((!w.shape || w.shape.includes(String(shape))) && (!w.pattern || w.pattern.includes(String(pattern))));
+}
+
+/** Shapes made by stretching a joint (along its own length) rather than by a part of their own. */
+const STRETCH: Partial<Record<CreatureModel, Record<number, Creature3DFrame['shape']>>> = {
+  horse: { 1: { Snout: [1, 1.55, 1] } },
+};
 
 let atlasMaybe: Atlas | null | undefined;
 function atlas(): Atlas | null {
@@ -906,6 +931,8 @@ export interface Creature3DOptions {
   tilt?: number;
   /** Colour: hue shift (radians), saturation and value multipliers. */
   look?: { hue?: number; sat?: number; val?: number };
+  /** Bred traits, 0..2: which fins or shell it has, and which lights. */
+  form?: { shape?: number; pattern?: number };
 }
 
 export class Creature3D {
@@ -927,6 +954,11 @@ export class Creature3D {
   private readonly look: [number, number, number];
   private readonly turn: number;
   private readonly tilt: number;
+  private readonly form: { shape: number; pattern: number };
+  /** Its lights keep their own colour whatever colour its skin is. */
+  private readonly ownLights: boolean;
+  /** The model's middle to its farthest corner, with the parts this one wears. */
+  private half = 1;
   private dead = false;
   private heading = NaN;
   private needsDraw = true;
@@ -958,6 +990,8 @@ export class Creature3D {
     this.turn = opts.turn ?? 0.42;
     this.tilt = opts.tilt ?? 0.12;
     this.look = [opts.look?.hue ?? 0, opts.look?.sat ?? 1, opts.look?.val ?? 1];
+    this.ownLights = !!opts.form;
+    this.form = { shape: opts.form?.shape ?? 0, pattern: opts.form?.pattern ?? 0 };
     const A = atlas();
     this.sprite = new Sprite(Texture.EMPTY);
     this.sprite.anchor.set(0.5);
@@ -978,7 +1012,14 @@ export class Creature3D {
   private want(): void {
     this.asked = true;
     void atlasMaybe?.model(this.name).then((m) => {
-      if (!this.dead) this.model = m;
+      if (this.dead || !m) return;
+      this.model = m;
+      this.half = m.half;
+      const extra = m.prims.filter((p) => p.worn && wears(p, this.form.shape, this.form.pattern));
+      if (extra.length) {
+        const far = m.center.map((c, k) => Math.max(m.size[k] / 2, ...extra.map((p) => Math.max(c - p.lo[k], p.hi[k] - c))));
+        this.half = Math.hypot(...far) * 1.1;
+      }
     });
   }
 
@@ -1086,11 +1127,11 @@ export class Creature3D {
     const turn = this.turn;
     const phi = turn + (Math.PI - 2 * turn) * (1 - h) * 0.5;
     const tilt = this.tilt + (f.tilt ?? 0);
-    const k = 1 / m.half;
+    const k = 1 / this.half;
     viewInto(A.view, -phi, tilt, k, m.center);
 
     // The cell's side in parent units (the model fits it whichever way it turns).
-    const cell = f.scale !== undefined ? f.scale * 2 * m.half : (f.len / Math.max(1e-4, m.lenX)) * 2 * m.half;
+    const cell = f.scale !== undefined ? f.scale * 2 * this.half : (f.len / Math.max(1e-4, m.lenX)) * 2 * this.half;
     let x = f.x;
     let y = f.y;
     if (f.origin) {
@@ -1163,7 +1204,7 @@ export class Creature3D {
     }
     this.needsDraw = false;
 
-    m.pose(a, this.clipT, b, this.prevT, w, f.shape);
+    m.pose(a, this.clipT, b, this.prevT, w, f.shape ?? STRETCH[this.name]?.[this.form.shape]);
     const px = this.slot.x * UNIT;
     const py = A.canvas.height - this.slot.y * UNIT - S;
     gl.viewport(px, py, S, S);
@@ -1257,9 +1298,13 @@ export class Creature3D {
   private draw(gl: WebGL2RenderingContext, A: Atlas, m: Model, pick: (p: Prim) => boolean): void {
     const L = A.loc;
     for (const p of m.prims) {
-      if (!pick(p)) continue;
+      if (!pick(p) || !wears(p, this.form.shape, this.form.pattern)) continue;
       gl.uniform4fv(L.uBase, p.base);
       gl.uniform3fv(L.uEmit, p.emit);
+      if (this.ownLights) {
+        const lit = p.emit[0] + p.emit[1] + p.emit[2] > 0;
+        gl.uniform3f(L.uLook, lit ? 0 : this.look[0], lit ? 1 : this.look[1], lit ? 1 : this.look[2]);
+      }
       gl.uniform1f(L.uMetal, p.metal);
       gl.uniform1f(L.uRough, p.rough);
       gl.bindVertexArray(p.vao);

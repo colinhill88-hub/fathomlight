@@ -6381,7 +6381,7 @@ async function boot(): Promise<void> {
     // ---- After milestone 12: suit attachments and the sub's new modules ----
     gearFrame(dt, aboard, s, inControl);
     if (inControl && s.haul && !padNav.active) sendHaul();
-    haulBtn.hidden = !save.kit.carrier;
+    haulBtn.hidden = !save.kit.carrier || (!drone.hauling && !MATERIALS_LIST.some((k) => save.bag[k] > 0));
     haulBtn.classList.toggle('away', drone.hauling);
 
     for (const f of fish) {
@@ -6597,11 +6597,12 @@ async function boot(): Promise<void> {
       });
       const sb = save.sub;
       if (aboard) {
-        const hold = sb.modules.includes('cargo') ? `<br>cargo <b>${kg.toFixed(0)}/${lim.max}</b> kg` : '';
+        // Only what needs an eye now: a dented hull, air for a few minutes more, a full hold, the depth she can take.
+        const hold = sb.modules.includes('cargo') && kg > lim.max * 0.8 ? `cargo <b>${kg.toFixed(0)}/${lim.max}</b> kg` : '';
         const sd = Math.max(0, sub.y - SURFACE_Y) / WU_PER_METRE;
-        const deep = sub.x > TRENCH.x0 - 900 || sd > subLimit() - 8 ? `<br>depth <b>${Math.round(sd)}/${subLimit()} m</b>` : '';
+        const deep = sub.x > TRENCH.x0 - 900 || sd > subLimit() - 8 ? `limit <b>${subLimit()} m</b>` : '';
         hud.setSubChip(
-          `KS-1${sb.docked ? ' · berthed' : sb.ring ? ' · on the ring' : ''}<br>hull <b>${Math.round(sb.hull * 100)}%</b><br>air <b>${airClock(sb.air)}</b>${hold}${deep}`,
+          [sb.hull < 0.7 ? `hull <b>${Math.round(sb.hull * 100)}%</b>` : '', sb.air < 180 && !sb.docked ? `air <b>${airClock(sb.air)}</b>` : '', hold, deep].filter(Boolean).join('<br>') || null,
           sb.hull < 0.35 || sb.air < 60 || sd > subLimit() - 3,
         );
       } else hud.setSubChip(sb.stage === 'built' && holdKg(sb) > 0 ? `KS-1 cargo bay<br><b>${holdKg(sb).toFixed(0)} kg</b> waiting` : null);

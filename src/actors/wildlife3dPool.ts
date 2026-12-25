@@ -9,7 +9,7 @@ import { Creature3D, type CreatureModel } from './creature3d';
  * creatures (`glowfin`, `puffcap`, `ray`, `crab`, `shrimp`, `snail`, `eel`, `horse`).
  *
  * Instead of re-rendering every visible 3D creature into the WebGL2 atlas every frame
- * (6–10 offscreen draws per critter), each `(species, look, clip)` variant actually on
+ * (6–10 offscreen draws per critter), each `(species, look, shape, pattern, clip)` variant actually on
  * screen is baked on demand into one shared 2D canvas sheet (16 frames × 256 px desktop;
  * 12 frames × 128 px on phones, 96 px on Low). Once a strip finishes baking, its temporary `Creature3D`
  * baker and WebGL2 atlas slot are destroyed immediately, so steady-state rendering costs
@@ -26,7 +26,7 @@ const FRAMES = mobileProfile ? 12 : 16;
 const SHEET_W = CELL_PX * FRAMES; // 1152 Low, 1536 phones, 4096 desktop
 const INIT_ROWS = 4;
 const GROW_ROWS = 4;
-const MAX_ROWS = 16; // up to 16 active (species, look, clip) strips simultaneously
+const MAX_ROWS = mobileProfile ? 32 : 16; // that many strips at once
 const BAKE_BUDGET_PER_FRAME = mobileProfile ? 6 : 8;
 const STALE_MS = 5000;
 const DPR = typeof devicePixelRatio === 'number' ? Math.min(2, Math.max(1, devicePixelRatio)) : 1;
@@ -67,6 +67,7 @@ interface Strip {
   species: SpeciesId;
   look: number;
   clip: string;
+  form: { shape: number; pattern: number };
   spec: WildlifeBakeSpec;
   row: number;
   frames: Texture[];
@@ -120,6 +121,8 @@ class Wildlife3DSheetPool {
       this.sheetCanvas = c;
       this.sheetCtx = ctx;
       this.sheetSource = Texture.from(c).source;
+      // Creatures are mostly shown smaller than their frames: smaller copies keep their edges smooth.
+      if (!lowProfile) this.sheetSource.autoGenerateMipmaps = true;
       this.capacityRows = rows;
       this.rowOwners = new Array(rows).fill(null);
       return true;
@@ -212,16 +215,17 @@ class Wildlife3DSheetPool {
   }
 
   /**
-   * Sample a baked looping frame for `(species, look, clip)` at `phase` (0..1).
+   * Sample a baked looping frame for `(species, look, form, clip)` at `phase` (0..1).
    * `sprite` is what will show it.
    * Returns:
    * - `BakedSample` when at least one baked frame is ready to draw
    * - `'loading'` while the GLB model is still downloading
-   * - `'full'` if all 16 active sheet rows are occupied (caller falls back to live Creature3D)
+   * - `'full'` if every sheet row is occupied (caller falls back to live Creature3D)
    */
   sample(
     species: SpeciesId,
     look: number,
+    form: { shape: number; pattern: number },
     clip: string,
     spec: WildlifeBakeSpec,
     lookOpts: WildlifeLookOpts | undefined,
@@ -236,16 +240,20 @@ class Wildlife3DSheetPool {
       this.reapStale(now, STALE_MS);
     }
 
-    const key = `${species}:${look}:${clip}`;
+    const one = `${species}:${look}:${form.shape}${form.pattern}:`;
+    const key = one + clip;
     let st = this.strips.get(key);
     if (!st) {
       const row = this.allocRow(now);
-      if (row < 0) return 'full';
-      st = {
+      // No room for both its clips: it keeps the one it has.
+      if (row < 0) st = [...this.strips.values()].find((o) => o.key.startsWith(one));
+      if (row < 0 && !st) return 'full';
+      st ??= {
         key,
         species,
         look,
         clip,
+        form,
         spec,
         row,
         frames: [],
@@ -257,10 +265,12 @@ class Wildlife3DSheetPool {
         offsetY: spec.y,
         bounds: { minX: spec.x - spec.len * 0.5, minY: spec.y - spec.len * 0.4, maxX: spec.x + spec.len * 0.5, maxY: spec.y + spec.len * 0.4 },
         lastUsed: now,
-        baker: new Creature3D(species as CreatureModel, { tilt: spec.tilt, turn: spec.turn, look: lookOpts, units: mobileProfile ? 2 : 4 }),
+        baker: new Creature3D(species as CreatureModel, { tilt: spec.tilt, turn: spec.turn, look: lookOpts, form, units: mobileProfile ? 2 : 4 }),
       };
-      this.strips.set(key, st);
-      this.rowOwners[row] = st;
+      if (row >= 0) {
+        this.strips.set(key, st);
+        this.rowOwners[row] = st;
+      }
     }
     st.lastUsed = now;
 

@@ -35,8 +35,9 @@ from mathutils import Euler, Matrix, Quaternion, Vector, noise
 from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-GLB_DIR = os.path.join(ROOT, "src", "art", "creatures3d")
-BLEND_DIR = os.path.join(ROOT, "docs", "art", "creatures3d")
+# KIT_OUT=<folder> tries a model out without touching the game's files.
+GLB_DIR = os.environ.get("KIT_OUT") or os.path.join(ROOT, "src", "art", "creatures3d")
+BLEND_DIR = os.environ.get("KIT_OUT") or os.path.join(ROOT, "docs", "art", "creatures3d")
 TAU = math.tau
 
 
@@ -233,7 +234,7 @@ KINDS = {
 def material(kind, cache):
     if kind in cache:
         return cache[kind]
-    spec = KINDS[kind]
+    spec = KINDS[kind.split("__")[0]]  # a tag after __ says which bred forms wear it (friends.py extra)
     mat = bpy.data.materials.new(kind)
     try:
         mat.use_nodes = True

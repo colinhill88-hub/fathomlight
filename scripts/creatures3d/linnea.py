@@ -161,6 +161,22 @@ def skin_bind(p):
     return {n: w / s for n, w in top}
 
 
+def petal(part, base, d, face, ln, w, shadeof, tip=FRILL_TIP):
+    """One soft barb of a gill plume."""
+    side = d.cross(face).normalized()
+    rows = []
+    for u, k in ((0.0, 0.55), (0.35, 1.0), (0.75, 0.9), (1.0, 0.42)):
+        q = base + d * ln * u - face * ln * 0.22 * u * u
+        col = shadeof(u)
+        rows.append([part.vert(q + side * w * k, col), part.vert(q + face * w * 0.45 * k, mix(col, tip, 0.2)),
+                     part.vert(q - side * w * k, col), part.vert(q - face * w * 0.45 * k, scale_c(col, 0.85))])
+    for r0, r1 in zip(rows, rows[1:]):
+        for j in range(4):
+            part.face([r0[j], r0[(j + 1) % 4], r1[(j + 1) % 4], r1[j]])
+    part.face(rows[0][::-1])
+    part.face(rows[-1])
+
+
 def linnea():
     m = Model("linnea", 1.0, ao_dist=0.06)
 
@@ -313,20 +329,6 @@ def linnea():
         lids[side] = rest.cross(look).normalized()
 
     # ---- Gills: three thick plumes a side, sweeping up and back.
-    def petal(part, base, d, face, ln, w, shadeof):
-        side = d.cross(face).normalized()
-        rows = []
-        for u, k in ((0.0, 0.55), (0.35, 1.0), (0.75, 0.9), (1.0, 0.42)):
-            q = base + d * ln * u - face * ln * 0.22 * u * u
-            col = shadeof(u)
-            rows.append([part.vert(q + side * w * k, col), part.vert(q + face * w * 0.45 * k, mix(col, FRILL_TIP, 0.2)),
-                         part.vert(q - side * w * k, col), part.vert(q - face * w * 0.45 * k, scale_c(col, 0.85))])
-        for r0, r1 in zip(rows, rows[1:]):
-            for j in range(4):
-                part.face([r0[j], r0[(j + 1) % 4], r1[(j + 1) % 4], r1[j]])
-        part.face(rows[0][::-1])
-        part.face(rows[-1])
-
     plumes = ((1.12, 0.205, (-0.52, 0.30, 0.80)), (0.56, 0.200, (-0.76, 0.52, 0.42)), (0.02, 0.160, (-0.80, 0.62, 0.00)))
     for side, sy in (("L", -1), ("R", 1)):
         for k, (a0, ln, (dx, dy, dz)) in enumerate(plumes):

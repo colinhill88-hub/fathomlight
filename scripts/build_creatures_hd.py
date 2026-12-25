@@ -10,7 +10,7 @@ With no names it builds everything. Each model writes:
                                        quantized, with looping animations)
 
 The modelling code lives in scripts/creatures3d/ (kit.py is the shared toolkit;
-earth.py, predators.py and robots.py hold the creatures).
+friends.py, predators.py and robots.py hold the creatures).
 """
 
 import os
@@ -25,7 +25,7 @@ if HERE not in sys.path:
 import importlib  # noqa: E402
 
 REG = {}
-for mod_name in ("earth", "predators", "robots", "helpers", "linnea", "vehicles"):
+for mod_name in ("friends", "predators", "robots", "helpers", "linnea", "vehicles"):
     try:
         mod = importlib.import_module(mod_name)
     except ModuleNotFoundError as e:

@@ -22,28 +22,30 @@ import { destroyTree } from '../scene/destroyTree';
 const MODEL3D: Record<SpeciesId, {
   len: number; x: number; y: number; tilt: number; turn?: number; floor?: boolean; move: string; units?: 1 | 2;
   /** Where its soft 2D glow sits on the 3D body, as fractions of `len` from its middle (the lure, the tail light). */
-  halo?: [number, number];
+  halo: [number, number];
+  /** Where heirloom and Choir marks lie on it (the same way), and how big against the 2D ones. */
+  mark: [number, number, number];
 }> = {
-  glowfin: { len: 50, x: -3, y: 0, tilt: 0.1, move: 'Swim', halo: [0.44, -0.3] },
-  puffcap: { len: 34, x: 0, y: 2, tilt: 0.12, move: 'Swim' },
-  ray: { len: 56, x: -6, y: 0, tilt: 0.36, turn: 0.28, move: 'Swim', halo: [-0.5, 0] },
-  crab: { len: 40, x: 0, y: 9, tilt: 0.36, floor: true, move: 'Walk' },
-  shrimp: { len: 48, x: 0, y: 0, tilt: 0.12, move: 'Swim' },
-  snail: { len: 34, x: 0, y: 4, tilt: 0.2, floor: true, move: 'Crawl' },
-  eel: { len: 64, x: 0, y: 0, tilt: 0.12, move: 'Swim' },
-  horse: { len: 16, x: 0, y: 0, tilt: 0.08, move: 'Swim' },
+  glowfin: { len: 50, x: -2, y: 0, tilt: 0.1, move: 'Swim', halo: [0.39, -0.1], mark: [-0.1, 0.02, 0.62] },
+  puffcap: { len: 35, x: 0, y: 2, tilt: 0.12, move: 'Swim', halo: [0, -0.1], mark: [0, -0.33, 0.42] },
+  ray: { len: 57, x: -6, y: 0, tilt: 0.36, turn: 0.28, move: 'Swim', halo: [-0.46, -0.1], mark: [0.1, -0.02, 0.8] },
+  crab: { len: 43, x: 0, y: 9, tilt: 0.3, turn: 0.76, floor: true, move: 'Walk', halo: [0, -0.05], mark: [-0.1, -0.13, 0.62] },
+  shrimp: { len: 48, x: 0, y: 0, tilt: 0.12, move: 'Swim', halo: [0, 0], mark: [0, -0.02, 0.62] },
+  snail: { len: 37, x: 0, y: 4, tilt: 0.16, floor: true, move: 'Crawl', halo: [-0.16, -0.08], mark: [-0.17, -0.09, 0.6] },
+  eel: { len: 64, x: 0, y: 0, tilt: 0.12, move: 'Swim', halo: [0, 0], mark: [-0.12, 0, 0.8] },
+  horse: { len: 19, x: 0, y: 0, tilt: 0.08, move: 'Swim', halo: [0, 0], mark: [-0.05, 0.1, 0.62] },
 };
 
 /** Colour traits on the 3D models: hue shift (radians), saturation and value for looks 0..3. */
 const LOOK3D: Record<SpeciesId, { hue?: number; sat?: number; val?: number }[]> = {
   glowfin: [{}, { hue: -2.5, sat: 0.85 }, { hue: 0.85, sat: 1.05, val: 1.05 }, { sat: 0.12, val: 1.3 }],
-  puffcap: [{}, { hue: -0.55 }, { hue: 0.45, val: 1.08 }, { hue: 2.4, sat: 0.75 }],
-  ray: [{}, { sat: 0.35, val: 0.92 }, { hue: 0.75 }, { hue: 3.4, sat: 0.55, val: 0.6 }],
-  crab: [{}, { hue: 0.7, sat: 0.85 }, { hue: -0.3, sat: 1.2 }, { hue: 3.3, sat: 0.8 }],
+  puffcap: [{}, { hue: -0.36, sat: 1.05 }, { hue: 0.45, sat: 0.85, val: 1.08 }, { hue: 2.2, sat: 0.6 }],
+  ray: [{}, { sat: 0.3, val: 0.85 }, { hue: 0.55, sat: 0.75, val: 0.72 }, { hue: 3.4, sat: 0.55, val: 0.6 }],
+  crab: [{}, { hue: 0.62, sat: 0.7, val: 0.75 }, { hue: -0.22, sat: 1.05, val: 0.75 }, { hue: 3.3, sat: 0.5, val: 0.9 }],
   shrimp: [{}, { hue: -0.35, sat: 1.2 }, { hue: 3.2, sat: 0.45, val: 1.1 }, { hue: 0.3, sat: 1.2 }],
   snail: [{}, { hue: 0.25, sat: 1.4, val: 1.1 }, { sat: 0.35 }, { hue: 0.2, sat: 1.4, val: 1.25 }],
-  eel: [{}, { hue: 0.6 }, { hue: -0.6 }, { hue: 2.6, sat: 0.8 }],
-  horse: [{}, { hue: 0.6 }, { hue: -0.6 }, { hue: 2.6, sat: 0.8 }],
+  eel: [{ sat: 0.75, val: 0.8 }, { hue: -0.12, sat: 1.6, val: 1.2 }, { sat: 0.12, val: 1.35 }, { hue: 0.3, sat: 1.7, val: 1.75 }],
+  horse: [{ sat: 0.45, val: 1.08 }, { hue: -0.55, sat: 0.75 }, { hue: -0.08, sat: 0.75, val: 0.5 }, { hue: -0.12, sat: 1.35, val: 1.08 }],
 };
 
 /**
@@ -106,6 +108,12 @@ const CORE: Partial<Record<SpeciesId, { x: number; y: number; w: number; h: numb
   eel: { x: 0, y: 0, w: 44, h: 13 },
   horse: { x: 0, y: -2, w: 16, h: 30 },
 };
+
+/** The middle of what a container holds, in its own space. */
+function middleOf(c: Container): { x: number; y: number } {
+  const b = c.getLocalBounds();
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
 
 /**
  * Colin (after Session B): depth. Two soft radial gradients shared by every creature: a shadow
@@ -188,6 +196,7 @@ export class Critter {
   private c3Shown = false;
   private c3Clip = '';
   private c3Phase = 0;
+  private haloMid?: { x: number; y: number };
   private readonly c3Bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   readonly stroke: Stroke = { x: 0, y: 0, vx: 0, vy: 0, radius: 0, strength: 0 };
   private readonly eye = { x: 0, y: 0 };
@@ -278,12 +287,13 @@ export class Critter {
     // symmetric domes and stay on the baked sheet at full round width at all times.
     const turningLive = this.species !== 'puffcap' && Math.abs(this.faceAnim) < 0.82;
     // The meadow adult outgrows the shared sheet. Let the live atlas scale with desktop zoom.
+    const form = { shape: this.traits.shape ?? 0, pattern: this.traits.pattern };
     const largeRay = !mobileProfile && this.species === 'ray' && this.stage === 'grown' && (pose.size ?? 1) >= 2;
-    const res = largeRay ? 'full' : wildlife3dPool.sample(this.species, this.look, clip, cfg, LOOK3D[this.species][this.look], this.c3Phase, sp3d);
+    const res = largeRay ? 'full' : wildlife3dPool.sample(this.species, this.look, form, clip, cfg, LOOK3D[this.species][this.look], this.c3Phase, sp3d);
 
     if (turningLive || res === 'full') {
       if (!this.c3) {
-        this.c3 = new Creature3D(this.species as CreatureModel, { tilt: cfg.tilt, turn: cfg.turn, look: LOOK3D[this.species][this.look], units: cfg.units });
+        this.c3 = new Creature3D(this.species as CreatureModel, { tilt: cfg.tilt, turn: cfg.turn, look: LOOK3D[this.species][this.look], form, units: cfg.units });
         this.body.addChild(this.c3.sprite);
       }
       if (this.c3.ready) {
@@ -329,7 +339,32 @@ export class Critter {
       if (this.c3) this.c3.sprite.visible = false;
     }
 
-    if (shown && cfg.halo && this.parts.halo) this.parts.halo.position.set(cfg.x + cfg.halo[0] * cfg.len, cfg.y + cfg.halo[1] * cfg.len);
+    if (shown) {
+      // The soft glow and the marks were drawn for the 2D body: lay them on this one.
+      const bx = (this.c3Bounds.minX + this.c3Bounds.maxX) / 2;
+      const by = (this.c3Bounds.minY + this.c3Bounds.maxY) / 2;
+      const halo = this.parts.halo;
+      if (halo) {
+        this.haloMid ??= middleOf(halo);
+        halo.rotation = 0;
+        halo.position.set(bx + cfg.halo[0] * cfg.len - this.haloMid.x * halo.scale.x, by + cfg.halo[1] * cfg.len - this.haloMid.y * halo.scale.y);
+      }
+      const core = CORE[this.species] ?? { x: 0, y: 0 };
+      const k = this.stage === 'young' ? 0.7 : 1;
+      const s = cfg.mark[2] / k;
+      for (const m of [this.heirloomMarks, this.choirMarks]) {
+        if (!m) continue;
+        m.rotation = 0;
+        m.scale.set(s);
+        m.position.set(bx + cfg.mark[0] * cfg.len - core.x * k * s, by + cfg.mark[1] * cfg.len - core.y * k * s);
+      }
+      for (const m of [this.choirAura, this.parts.sheen, this.aura]) {
+        if (!m) continue;
+        m.rotation = 0;
+        m.scale.set(1);
+        m.position.set(bx - core.x * k, by - core.y * k);
+      }
+    }
     if (shown !== this.c3Shown || shown) {
       this.c3Shown = shown;
       for (const ch of this.body.children) if (ch !== activeSprite) ch.visible = !shown;

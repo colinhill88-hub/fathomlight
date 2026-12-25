@@ -421,7 +421,7 @@ Generated in the weathered Victorian industrial iron-and-brass style matching `c
 ## 3D creatures, predators and machines (Dec 3, 2026)
 
 These are original procedural models, built entirely by code in Blender 5.3. No generated meshes or bought assets were used.
-- **Code:** the build script is `scripts/build_creatures_hd.py`; the shared toolkit is `scripts/creatures3d/kit.py`; the modelling code is in `earth.py`, `europa.py`, `predators.py`, `robots.py`, `linnea.py` and `vehicles.py`.
+- **Code:** the build script is `scripts/build_creatures_hd.py`; the shared toolkit is `scripts/creatures3d/kit.py`; the modelling code is in `friends.py` (the eight keepable creatures), `europa.py`, `predators.py`, `robots.py`, `linnea.py` and `vehicles.py`.
 - **Construction:** each model is made from lofted bodies, thin membranes for fins, wings and bells, tubes, lathed parts, and bevelled boxes.
 - **Colour:** vertex colours are painted by the scripts, with baked ambient occlusion.
 - **In the game (Dec 3, 2026):** drawn at runtime by `src/actors/creature3d.ts`, which recolours them for the other trait colours. No new art files were added for this.
@@ -431,7 +431,7 @@ These are original procedural models, built entirely by code in Blender 5.3. No 
 
 | File | What | Tool | Date | Prompt (summary) | Edits |
 | --- | --- | --- | --- | --- | --- |
-| `src/art/creatures3d/{glowfin,puffcap,ray,crab,shrimp,snail,eel,horse}.glb` | The 8 keepable Earth creatures, in trait colour 0 and pattern 0 | Blender 5.3 (`earth.py`) | 2026-12-03 | No prompt: modelled in code | glTF 2.0 binary, quantized (KHR_mesh_quantization); sources in `docs/art/creatures3d/*.blend` |
+| `src/art/creatures3d/{glowfin,puffcap,ray,crab,shrimp,snail,eel,horse}.glb` | The 8 keepable Earth creatures, remade after their own paintings (`src/art/creatures/*.webp`), each with its three shapes and three light patterns as tagged parts | Blender 5.3 (`friends.py`) | 2026-12-25 | No prompt: modelled in code | glTF 2.0 binary, quantized (KHR_mesh_quantization); sources in `docs/art/creatures3d/*.blend` |
 | `src/art/creatures3d/europa_{moth,glasshorn,krill,bellwing,snail,eel}.glb` | Europa's rime moth, glasshorn, lantern krill, bellwing, vent snail and hearth eel | Blender 5.3 (`europa.py`) | 2026-12-03 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/{lurker,lanternjaw,stalker,strider}.glb` | The wreck lurker and the trench's three hunters, with hinged jaws | Blender 5.3 (`predators.py`) | 2026-12-03 | No prompt: modelled in code | As above |
 | `src/art/creatures3d/robot_{tick,spider,drone,keeper}.glb` | The hull keeper's machines | Blender 5.3 (`robots.py`) | 2026-12-03 | No prompt: modelled in code | As above |
