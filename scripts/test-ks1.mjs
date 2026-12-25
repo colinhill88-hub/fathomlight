@@ -124,6 +124,21 @@ try {
     finish(deaf);
     assert.equal(sub.ringReady(deaf), false, 'Her shell needs the four patterns');
   }
+  // Windows and shell cost a third less (Colin, Dec 25, 2026). A tray filled at the old price loses nothing.
+  {
+    const s = keel();
+    finish(s);
+    assert.deepEqual(sub.ks1Stage(s).recipe, { glass: 1, copper: 3 });
+    s.sub.works.tray = { glass: 2, copper: 1 };
+    s.stored.copper = 2;
+    s.stored.glass = 0;
+    assert.ok(sub.stockKs1(s, layout));
+    assert.deepEqual([s.stored.glass, s.stored.copper, s.sub.works.tray], [1, 0, undefined], 'The spare glass goes to storage');
+    sub.fitSection(s);
+    give(s, { glass: 1, copper: 6 });
+    while (sub.stockKs1(s, layout)) sub.fitSection(s);
+    assert.deepEqual([s.sub.stage, sub.ks1Stage(s).id, sub.ks1Stage(s).recipe], ['built', 'shell', { plate: 2, ore: 3 }]);
+  }
   // The Workshop no longer sells the resonator; whoever has one keeps it.
   {
     const s = fresh();

@@ -41,12 +41,12 @@ export const KS1_STAGES: Ks1Stage[] = [
     reward: 'The press can make lens glass now, for her windows.',
   },
   {
-    id: 'windows', name: 'Windows and power', part: 'window rings', parts: 3, recipe: { glass: 2, copper: 3 },
+    id: 'windows', name: 'Windows and power', part: 'window rings', parts: 3, recipe: { glass: 1, copper: 3 },
     how: 'A press set to lens glass makes it from quartz and brass. Glowfins make quartz.',
     reward: 'She sails: her own air, and safe to 45 m.',
   },
   {
-    id: 'shell', name: 'Deep shell', part: 'shell bands', parts: 3, recipe: { plate: 3, ore: 4 },
+    id: 'shell', name: 'Deep shell', part: 'shell bands', parts: 3, recipe: { plate: 2, ore: 3 },
     how: 'Vent ore lies by the hot vents in the trench. Cinder snails make it at home.',
     reward: 'She is safe to 120 m, and her shell can sing.',
   },
@@ -234,7 +234,6 @@ export function shellKnown(save: SaveData): boolean {
 }
 
 export type Ks1State = 'done' | 'locked' | 'away' | 'wait' | 'short' | 'weld';
-/** What the build is doing, and what it lacks. */
 /**
  * What the dock may use. The Signal array comes first in the story and wants plating too, so until it stands its parts
  * stay in storage (player K, Dec 25, 2026: the dock kept eating them). What Kestrel hands over himself is always taken.
@@ -246,6 +245,7 @@ export function ks1Stock(save: SaveData): SaveData {
   return { ...save, stored };
 }
 
+/** What the build is doing, and what it lacks. */
 export function ks1Status(save: SaveData, powered = true): { state: Ks1State; stage: Ks1Stage | null; lack: [MaterialId, number][]; why: string } {
   const stage = ks1Stage(save);
   const s = save.sub;
