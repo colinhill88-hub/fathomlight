@@ -1,6 +1,7 @@
 import { Color, Container, FillGradient, Graphics, MeshRope, Point, Renderer, Sprite, Text, Texture, type FillStyle } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { getWildArt } from '../art/wildArt';
+import { getCaveArt, type CaveArt } from '../art/caveArt';
 import { createShallowsSeabed, type ReefTextures } from '../art/shallows';
 import {
   BIOME_GROUNDS,
@@ -1021,9 +1022,9 @@ export class Scenery {
   private mossGlows: { core: Graphics; halo: Graphics; light: PointLight; phase: number }[] = [];
   /** Milestone 7 part 2: the kelp caves. */
   private kcDark = new Graphics();
-  private kcWall = new Graphics();
-  private kcWallCut = new Graphics();
-  private kcBrackets: { core: Graphics; halo: Graphics; light: PointLight; lit: boolean }[] = [];
+  private kcWall = new Container();
+  private kcWallCut = new Container();
+  private kcBrackets: { core: Graphics; halo: Graphics; moss: Container; light: PointLight; lit: boolean }[] = [];
   private kcSurge = new Graphics();
   private pocketWater = new Graphics();
   private pocketSpans: { x0: number; x1: number; waterY: number }[] = [];
@@ -1849,6 +1850,87 @@ export class Scenery {
     }
   }
 
+  /** One cut kelp stalk; `turn` leans it over from straight up. */
+  private stump(layer: Container, art: CaveArt, i: number, x: number, y: number, turn: number, height: number): void {
+    const texture = art.stumps[i % art.stumps.length];
+    const sp = layer.addChild(new Sprite(texture));
+    sp.anchor.set(0.5, 0.94);
+    sp.scale.set(height / texture.height);
+    sp.rotation = turn;
+    sp.position.set(x, y);
+  }
+
+  /** P56: painted stone along the caves' roofs and floors, and the three great formations of the black chamber. */
+  private caveFormations(layer: Container, art: CaveArt): void {
+    const own = mulberry32(0x9ca7e);
+    const between = (a: number, b: number) => a + own() * (b - a);
+    const open = (x: number, y: number) => Math.max(caveField(x, y, false), gy(x) + 1 - y) < 0;
+    const PART = 700;
+    const parts = new Map<number, Container>();
+    const put = (texture: Texture, x: number, y: number, anchorY: number, sx: number, sy: number, turn = 0) => {
+      const k = Math.floor(x / PART);
+      let part = parts.get(k);
+      if (!part) {
+        parts.set(k, (part = layer.addChild(new Container())));
+        this.slices.push({ obj: part, x0: k * PART - 140, x1: (k + 1) * PART + 140 });
+      }
+      const sp = part.addChild(new Sprite({ texture, tint: 0xb4bcb8 }));
+      sp.anchor.set(0.5, anchorY);
+      sp.scale.set(sx, sy);
+      sp.rotation = turn;
+      sp.position.set(x, y);
+    };
+    /** From open water at (x, y) to the rock above (-1) or below (1). */
+    const edge = (x: number, y: number, dir: 1 | -1) => {
+      if (!open(x, y)) return NaN;
+      let at = y;
+      while (Math.abs(at - y) < 1200 && open(x, at + dir * 3)) at += dir * 3;
+      return at;
+    };
+    const busy = [...Object.values(KC_FINDS).map((f) => f.x), ...BRACKETS.map((b) => b.x)];
+    const line = (dir: 1 | -1, step: [number, number]) => {
+      const list = dir < 0 ? art.stalactites : art.rubble;
+      let last = -1;
+      for (let x = KC_BOUNDS.x0 + 160; x < KC_BOUNDS.x1; x += between(...step)) {
+        // Every separate stretch of open water above or below this spot.
+        for (let y = Math.max(764, gy(x) + 10); y < 1960; y += 6) {
+          if (!open(x, y)) continue;
+          const roof = y;
+          const floor = edge(x, y, 1);
+          y = floor + 6;
+          const gap = floor - roof;
+          if (gap < 60) continue;
+          const at = dir < 0 ? roof : floor;
+          const mid = (roof + floor) / 2;
+          const slope = (edge(x + 16, mid, dir) - edge(x - 16, mid, dir)) / 32;
+          // Not on steep walls, nor where the barrier, the finds and the old lamps are.
+          if (!(Math.abs(slope) < (dir < 0 ? 0.55 : 0.8)) || (x > 15470 && x < 15700 && at > 1240 && at < 1440)) continue;
+          if (dir > 0 && busy.some((b) => Math.abs(b - x) < 46)) continue;
+          let pick = Math.floor(own() * list.length);
+          if (pick === last) pick = (pick + 1) % list.length;
+          last = pick;
+          const texture = list[pick];
+          const tall = dir < 0 ? Math.min(76, gap * 0.23) * between(0.6, 1.1) : Math.min(34, gap * 0.15) * between(0.7, 1.15);
+          const scale = Math.min(tall / texture.height, (dir < 0 ? 120 : 100) / texture.width);
+          const sink = Math.abs(slope) * texture.width * scale * 0.4;
+          // Stalactites hang straight down whatever the roof does. Stones lie along the floor.
+          put(texture, x, at - (dir < 0 ? sink * 0.6 + 3 : -4), dir < 0 ? 0.04 : 0.94, scale * (own() < 0.5 ? -1 : 1), scale, dir < 0 ? 0 : Math.atan(slope) * 0.9);
+        }
+      }
+    };
+    line(-1, [58, 120]);
+    line(1, [62, 118]);
+    // Two hang from the roof and one stands on the floor. Their free ends match where the diver can pass.
+    KC_PILLARS.forEach((p, i) => {
+      const e = p as { x: number; y: number; rx: number; ry: number };
+      const stands = e.y > KC.dark.y;
+      const texture = stands ? art.standing : art.hanging[i % art.hanging.length];
+      const root = edge(e.x, KC.dark.y, stands ? 1 : -1) + (stands ? 12 : -16);
+      const tip = stands ? e.y - e.ry - 4 : e.y + e.ry + 4;
+      put(texture, e.x, root, stands ? 1 : 0, (e.rx * (stands ? 3.7 : 2.8)) / texture.width, Math.abs(root - tip) / texture.height);
+    });
+  }
+
   private buildKelpCaves(detail: number, rock: (x0: number, x1: number, build: (g: Graphics) => void) => void, decorLayer: Container): void {
     const encrustation = this.art?.life[7];
     if (encrustation) {
@@ -1859,20 +1941,30 @@ export class Scenery {
         if (caveField(x, y) < 0) addReefSprite(colonies, encrustation, x, caveFloor(x, y), 55);
       }
     }
+    const art = getCaveArt();
+    if (art) this.caveFormations(decorLayer, art);
     rock(KC_BOUNDS.x0 - 40, KC_BOUNDS.x1 + 40, (g) => {
+      // With the paintings, the drawn stone goes on a sheet that is thrown away: it still takes its random
+      // numbers, so everything after it stays where it was.
+      const drawn = art ? new Graphics() : g;
       // One smooth shape (after milestone 7 part 2): the caves' field, cut off at the
       // seabed so the mouth meets the wall face exactly, traced with marching squares.
       const field = (x: number, y: number) => Math.max(caveField(x, y), gy(x) + 1 - y);
+      // The painted formations have the back wall behind them, not a slab of rock.
+      // Its edge is a little rough, by less than the diver could notice against the smooth one he swims along.
+      const crag = (x: number, y: number) => 2.6 * Math.sin(x * 0.083 + 2.1 * Math.sin(y * 0.047)) + 2.2 * Math.sin(y * 0.101 + 1.7 * Math.sin(x * 0.039)) + 1.4 * Math.sin((x + y) * 0.19);
+      const shown = art ? (x: number, y: number) => Math.max(caveField(x, y, false) + crag(x, y), gy(x) + 1 - y) : field;
       const trace = (level: number, color: number, alpha: number) =>
-        traceField(g, (x, y) => field(x, y) - level, KC_BOUNDS.x0, KC_BOUNDS.x1, 740, 1980, 8, color, alpha);
+        traceField(g, (x, y) => shown(x, y) - level, KC_BOUNDS.x0, KC_BOUNDS.x1, 740, 1980, 8, color, alpha);
       // A soft dark rim just inside the rock, then the cave's back wall.
-      trace(12, 0x2c3a3f, 0.6);
+      if (art) for (const level of [17, 11, 6]) trace(level, 0x222e32, 0.34);
+      else trace(12, 0x2c3a3f, 0.6);
       trace(0, 0x151e21, 1);
       const paint = this.art?.materials.cave;
       const plate = this.art?.plates.caves;
-      if (paint) traceField(g, (x, y) => field(x, y) + 2, KC_BOUNDS.x0, KC_BOUNDS.x1, 740, 1980, 8,
+      if (paint) traceField(g, (x, y) => shown(x, y) + 2, KC_BOUNDS.x0, KC_BOUNDS.x1, 740, 1980, 8,
         materialFill(paint, 0x151e21, 0.64, 1480, 620));
-      if (plate) traceField(g, (x, y) => field(x, y) + 4, 14940, KC_BOUNDS.x1, 880, 1960, 12,
+      if (plate) traceField(g, (x, y) => shown(x, y) + 4, 14940, KC_BOUNDS.x1, 880, 1960, 12,
         materialFill(plate, 0x151e21, 0.64, KC_BOUNDS.x1 - 14940, 1080, 14940, 880));
       // Brushed texture on the back wall.
       for (let i = 0; i < Math.round(900 * detail); i++) {
@@ -1889,11 +1981,11 @@ export class Scenery {
           const open = field(x, y) < 0;
           if (open && !was && y > top + 6 && rand() < 0.35) {
             const l = R(4, 14);
-            g.poly([x - 3, y - 1, x + 3, y - 1, x + R(-1, 1), y + l]).fill({ color: 0x3a4a4e, alpha: 0.9 });
+            drawn.poly([x - 3, y - 1, x + 3, y - 1, x + R(-1, 1), y + l]).fill({ color: 0x3a4a4e, alpha: 0.9 });
           }
           if (!open && was) {
-            g.circle(x + R(-2, 2), y + R(-4, 0), R(2.5, 6)).fill({ color: rand() < 0.5 ? 0x3b4a4e : 0x55605c, alpha: 0.9 });
-            if (rand() < 0.3) g.circle(x, y - R(2, 5), R(1.5, 3)).fill({ color: PAL.algae, alpha: 0.6 });
+            drawn.circle(x + R(-2, 2), y + R(-4, 0), R(2.5, 6)).fill({ color: rand() < 0.5 ? 0x3b4a4e : 0x55605c, alpha: 0.9 });
+            if (rand() < 0.3) drawn.circle(x, y - R(2, 5), R(1.5, 3)).fill({ color: PAL.algae, alpha: 0.6 });
           }
           was = open;
         }
@@ -1926,40 +2018,41 @@ export class Scenery {
           const jag = 0.82 + 0.34 * Math.cos(i * 2.4 + p.y * 0.01) + R(-0.08, 0.08);
           pts.push([p.x - p.rx * waist * jag, yy]);
         }
-        paintRock(g, pts, (x) => (Math.abs(x - p.x) < p.rx * 0.9 ? yTop + 12 : NaN), 0.5, undefined, this.art?.materials.cave);
+        paintRock(drawn, pts, (x) => (Math.abs(x - p.x) < p.rx * 0.9 ? yTop + 12 : NaN), 0.5, undefined, this.art?.materials.cave);
         // Hanging karst stalactite icicles sprouting from the upper shoulders & rising stalagmites at the base.
         for (let s = 0; s < 5; s++) {
           const sx = p.x + R(-p.rx * 0.72, p.rx * 0.72);
           const sy = yTop + R(8, p.ry * 0.48);
           const sw = R(5, 11);
           const sh = R(24, 58);
-          g.poly([sx - sw, sy, sx + sw, sy, sx + R(-2, 2), sy + sh]).fill({ color: 0x2a373c, alpha: 0.92 });
-          g.moveTo(sx - sw * 0.3, sy + 2).lineTo(sx, sy + sh - 4).stroke({ color: 0x52676b, width: 1.2, alpha: 0.45 });
+          drawn.poly([sx - sw, sy, sx + sw, sy, sx + R(-2, 2), sy + sh]).fill({ color: 0x2a373c, alpha: 0.92 });
+          drawn.moveTo(sx - sw * 0.3, sy + 2).lineTo(sx, sy + sh - 4).stroke({ color: 0x52676b, width: 1.2, alpha: 0.45 });
         }
         for (let s = 0; s < 5; s++) {
           const sx = p.x + R(-p.rx * 0.75, p.rx * 0.75);
           const sy = yBot - R(4, p.ry * 0.35);
           const sw = R(6, 13);
           const sh = R(22, 54);
-          g.poly([sx - sw, sy + sh * 0.3, sx + sw, sy + sh * 0.3, sx + R(-2, 2), sy - sh]).fill({ color: 0x263237, alpha: 0.92 });
-          g.moveTo(sx - sw * 0.25, sy + 4).lineTo(sx, sy - sh + 5).stroke({ color: 0x4d6266, width: 1.2, alpha: 0.42 });
+          drawn.poly([sx - sw, sy + sh * 0.3, sx + sw, sy + sh * 0.3, sx + R(-2, 2), sy - sh]).fill({ color: 0x263237, alpha: 0.92 });
+          drawn.moveTo(sx - sw * 0.25, sy + 4).lineTo(sx, sy - sh + 5).stroke({ color: 0x4d6266, width: 1.2, alpha: 0.42 });
         }
         // Vertical mineral calcite drip flutes along the limestone column.
         for (let f = -2; f <= 2; f++) {
           const fx = p.x + f * (p.rx * 0.2);
-          g.moveTo(fx, yTop + 20)
+          drawn.moveTo(fx, yTop + 20)
             .quadraticCurveTo(fx + R(-6, 6), p.y, fx + R(-4, 4), yBot - 20)
             .stroke({ color: f % 2 === 0 ? 0x45585c : 0x162024, width: R(1.2, 2.4), alpha: 0.42 });
         }
       }
+      if (art) drawn.destroy();
       // Air pockets: trapped air filling the roof down to a live-rippling waterline.
       for (const ap of AIR_POCKETS) {
         const e = ap.shape as { x: number; y: number; rx: number; ry: number };
         const x0 = e.x - e.rx - 10;
         const x1 = e.x + e.rx + 10;
-        const airField = (x: number, y: number) => Math.max(field(x, y), y - ap.waterY);
+        const airField = (x: number, y: number) => Math.max(shown(x, y), y - ap.waterY);
         traceField(g, airField, x0, x1, ap.waterY - 260, ap.waterY + 8, 6, 0x34494d, 0.9);
-        traceField(g, (x, y) => Math.max(field(x, y) + 10, y - ap.waterY + 8), x0, x1, ap.waterY - 260, ap.waterY + 8, 6, 0x45625f, 0.5);
+        traceField(g, (x, y) => Math.max(shown(x, y) + 10, y - ap.waterY + 8), x0, x1, ap.waterY - 260, ap.waterY + 8, 6, 0x45625f, 0.5);
         // Record open water spans for live high-fidelity wave rendering in update().
         let spanStart: number | null = null;
         for (let x = x0; x <= x1; x += 6) {
@@ -2099,7 +2192,7 @@ export class Scenery {
 
     // The kelp wall: organic tangled holdfasts, weaving vines, serrated fronds, and amber gas bladders.
     {
-      const w = this.kcWall;
+      const w = new Graphics();
       const W = KELP_WALL;
       const midY = (W.y0 + W.y1) / 2;
       // 1. Deep shadowed background kelp canopy filling the gap organically.
@@ -2166,13 +2259,35 @@ export class Scenery {
       }
       // Once cut: only a few charred stubs cling to the passage walls, so the way down is clear.
       const c = this.kcWallCut;
+      const stubs = art ? new Graphics() : c.addChild(new Graphics());
+      if (art) {
+        w.destroy();
+        // The thicket fills the passage, leaning the way it runs, with loose strands wound round its edges.
+        this.kcWall.position.set(15594, midY);
+        this.kcWall.rotation = 0.24;
+        for (const [texture, x, y, wide, high, turn, tint] of [
+          [art.kelpMat, -58, 2, 118, 40, 1.45, 0xb0b0a8], [art.kelpMat, 59, -4, 122, 42, -1.68, 0xb0b0a8],
+          [art.kelpWall, 0, 0, 126, 104, 0, 0xffffff],
+          [art.kelpMat, -4, -46, 146, 38, 0.06, 0xffffff], [art.kelpMat, 6, 48, 140, 36, 3.2, 0xc8c8c0],
+        ] as [Texture, number, number, number, number, number, number][]) {
+          const sp = this.kcWall.addChild(new Sprite({ texture, tint }));
+          sp.anchor.set(0.5);
+          sp.position.set(x, y);
+          sp.width = wide;
+          sp.height = high;
+          sp.rotation = turn;
+        }
+      } else this.kcWall.addChild(w);
       for (let i = 0; i < 6; i++) {
         const side = i % 2 ? 1 : -1;
         let x = (W.x0 + W.x1) / 2;
         const y = R(W.y0, W.y1);
         while (Math.abs(x - (W.x0 + W.x1) / 2) < 120 && caveField(x, y) < 0) x += side * 3;
-        c.moveTo(x, y).lineTo(x - side * R(6, 12), y + R(-3, 3)).stroke({ color: 0x2e2a1e, width: R(3, 5), cap: 'round' });
+        stubs.moveTo(x, y).lineTo(x - side * R(6, 12), y + R(-3, 3)).stroke({ color: 0x2e2a1e, width: R(3, 5), cap: 'round' });
+        // A stump, growing out of the wall into the passage.
+        if (art) this.stump(c, art, i, x + side * 4, y, -side * 1.35, 20);
       }
+      if (art) stubs.destroy();
       c.visible = false;
       // Not in the culling slices: their visibility says whether the wall is cut.
       decorLayer.addChild(this.kcWall, this.kcWallCut);
@@ -2191,14 +2306,19 @@ export class Scenery {
       const core = new Graphics();
       for (let k = 0; k < 10; k++) core.circle(R(-10, 10), R(-16, -10), R(1.2, 2.4)).fill({ color: 0xeaf8a8 });
       core.position.set(b.x, b.y);
-      const halo = new Graphics().ellipse(0, -14, 40, 22).fill({ color: 0xc8e070 });
+      const halo = new Graphics();
+      if (art) for (let k = 0; k < 5; k++) halo.ellipse(0, -14, 38 - k * 7, 21 - k * 4).fill({ color: 0xc8e070, alpha: 0.13 });
+      else halo.ellipse(0, -14, 40, 22).fill({ color: 0xc8e070 });
       halo.position.set(b.x, b.y);
-      core.visible = halo.visible = false;
+      const wild = getWildArt();
+      const moss = decorLayer.addChild(new Container());
+      if (wild) this.plant(moss, wild.moss[this.kcBrackets.length % wild.moss.length], b.x, b.y - 9, 38, 0.7, 1);
+      moss.visible = core.visible = halo.visible = false;
       this.emissive.addChild(core);
       this.glow.addChild(halo);
       const light: PointLight = { x: b.x, y: b.y - 30, radius: 340, intensity: 0, color: [0.82, 0.95, 0.5] };
       this.lights.push(light);
-      this.kcBrackets.push({ core, halo, light, lit: false });
+      this.kcBrackets.push({ core, halo, moss, light, lit: false });
     }
     this.scanPoints.blackwater.push({ x: KC.dark.x - KC.dark.rx + 90, y: KC.dark.y });
     this.scanPoints.surge.push({ x: 16150, y: 1190 });
@@ -2222,7 +2342,7 @@ export class Scenery {
     this.kcWallCut.visible = wallCut;
     this.kcBrackets.forEach((b, i) => {
       b.lit = !!lit[i];
-      b.core.visible = b.halo.visible = b.lit;
+      b.core.visible = b.halo.visible = b.moss.visible = b.lit;
       b.light.intensity = b.lit ? 1.1 : 0;
     });
     // Black water: one smooth haze of silt (built once); lit brackets thin it.
@@ -2551,8 +2671,8 @@ export class Scenery {
   }
 
   // ---- West kelp forest sunken pocket behind a seabed kelp wall ----
-  private forestKwall = new Graphics();
-  private forestKwallCut = new Graphics();
+  private forestKwall = new Container();
+  private forestKwallCut = new Container();
   private buildForestHollow(): void {
     const cave = new Graphics();
     const fn = (x: number, y: number) => Math.max(shapesField([FOREST_HOLLOW.tunnel, FOREST_HOLLOW.room], x, y), gy(x) + 2 - y);
@@ -2563,7 +2683,8 @@ export class Scenery {
     this.view.addChild(cave);
 
     const W = FOREST_KELP_WALL;
-    const w = this.forestKwall;
+    const art = getCaveArt();
+    const w = new Graphics();
     const leafCols = [0x3c4f28, 0x4b5e2e, 0x5c6b32, 0x2f4324];
     // Tangled horizontal & arched kelp mat sealing the seabed mouth.
     for (let i = 0; i < 28; i++) {
@@ -2591,10 +2712,23 @@ export class Scenery {
         w.circle(bx - 1, by - 5.2, 1.4).fill({ color: 0xffe48a, alpha: 0.8 });
       }
     }
+    if (art) {
+      w.destroy();
+      // Two layers: the mat lies over the hole like a lid, its ends on the seabed, with more of it packed in below.
+      for (const [down, wide, tint] of [[18, 16, 0xa8a8a0], [-10, 54, 0xffffff]]) {
+        const sp = this.forestKwall.addChild(new Sprite({ texture: art.kelpMat, tint }));
+        sp.anchor.set(0.5);
+        sp.position.set((W.x0 + W.x1) / 2, (W.y0 + W.y1) / 2 + down);
+        sp.width = W.x1 - W.x0 + wide;
+        sp.height = 60;
+        if (down > 0) sp.scale.x *= -1;
+      }
+    } else this.forestKwall.addChild(w);
     // Cut kelp stumps around the rim once cleared.
-    const c = this.forestKwallCut;
+    const c = art ? undefined : this.forestKwallCut.addChild(new Graphics());
+    if (art) [W.x0 - 6, W.x0 + 10, W.x1 - 10, W.x1 + 6].forEach((sx, i) => this.stump(this.forestKwallCut, art, i, sx, gy(sx) + 5, sx < 10360 ? 0.35 : -0.35, 24));
     for (const sx of [W.x0 + 4, W.x0 + 16, W.x1 - 16, W.x1 - 4]) {
-      c.moveTo(sx, W.y0 + 4)
+      c?.moveTo(sx, W.y0 + 4)
         .lineTo(sx + (sx < 10360 ? 14 : -14), W.y0 + 14)
         .stroke({ color: 0x3b4d28, width: 4.5, alpha: 0.9, cap: 'round' });
     }

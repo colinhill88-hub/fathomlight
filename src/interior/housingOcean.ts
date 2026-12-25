@@ -4,6 +4,8 @@ import { surfaceWave } from '../fx/surface';
 import { drawDockBrace, POOL_SURFACE_Y } from '../world/moonpool';
 import type { OceanImage, OceanSource } from './oceanCapture';
 import { destroyTree } from '../scene/destroyTree';
+import { getCreatureArt } from '../art/creatureArt';
+import { getWildArt } from '../art/wildArt';
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Camera = { x0: number; y0: number; x1: number; y1: number };
@@ -49,6 +51,9 @@ class OceanAperture {
   private readonly fish: { x: number; y: number; speed: number; size: number; dir: number; phase: number }[] = [];
   private readonly sprite?: Sprite;
   private readonly live = new Sprite();
+  /** P56: painted weed and fish outside the glass; without the paintings they are drawn each frame. */
+  private readonly weeds: Sprite[] = [];
+  private readonly swimmers: Sprite[] = [];
 
   constructor(readonly kind: 'port' | 'pool' | 'service' | 'panorama', private readonly area: Rect, basin?: Texture,
     private readonly waterline = 0, private readonly glazing: Glazing = {}) {
@@ -92,6 +97,7 @@ class OceanAperture {
     this.live.alpha = pool ? 0.40 : 0.84;
     this.live.tint = pool ? 0x62a4b4 : tone === 'deep' ? 0x627786 : tone === 'violet' ? 0x9390bd : 0x739faf;
     this.scene.addChild(this.live);
+    const outside = this.scene.addChild(new Container());
 
     const near = this.scene.addChild(new Graphics());
     if (pool) {
@@ -153,6 +159,33 @@ class OceanAperture {
           phase: rand() * 6.28,
         });
       }
+      this.paintOutside(outside, tone === 'deep' ? 0x4f6672 : tone === 'violet' ? 0x6c6a94 : 0x86aeb0);
+    }
+  }
+
+  /** Weed rooted under the sill and small perch, both in the colour of the water. */
+  private paintOutside(layer: Container, water: number): void {
+    const { w, h } = this.area;
+    const wild = getWildArt();
+    if (wild) {
+      const plants = [...wild.bladder, ...wild.grass];
+      for (let i = 0, n = w > 240 ? 4 : 2; i < n; i++) {
+        const texture = plants[(i * 3 + Math.round(Math.abs(this.area.x) / 40)) % plants.length];
+        const sp = layer.addChild(new Sprite({ texture, tint: water, alpha: 0.82 }));
+        sp.anchor.set(0.5, 0.96);
+        const scale = (h * (0.3 + (i % 2) * 0.12)) / texture.height;
+        sp.scale.set(i % 2 ? -scale : scale, scale);
+        sp.position.set(w * (i % 2 === 0 ? 0.08 + i * 0.07 : 0.92 - i * 0.06), h + 3);
+        this.weeds.push(sp);
+      }
+    }
+    const perch = getCreatureArt().fish_perch;
+    if (perch) for (const f of this.fish) {
+      const sp = layer.addChild(new Sprite({ texture: perch, tint: water, alpha: 0.62 }));
+      sp.anchor.set(0.5);
+      const scale = (f.size * 3.8) / perch.width;
+      sp.scale.set(scale * f.dir, scale);
+      this.swimmers.push(sp);
     }
   }
 
@@ -207,7 +240,8 @@ class OceanAperture {
     }
     // Gentle swaying kelp fronds & distant fish silhouettes gliding behind the window glass (always behind Kestrel).
     if (this.kind === 'panorama' || this.kind === 'port') {
-      const kelpCount = w > 240 ? 4 : 2;
+      this.weeds.forEach((sp, i) => { sp.skew.x = -Math.sin(time * 1.15 + i * 1.9) * 0.07; });
+      const kelpCount = this.weeds.length ? 0 : w > 240 ? 4 : 2;
       for (let i = 0; i < kelpCount; i++) {
         const kx = w * (i % 2 === 0 ? 0.08 + i * 0.07 : 0.92 - i * 0.06);
         const kh = h * (0.28 + (i % 2) * 0.12);
@@ -219,13 +253,19 @@ class OceanAperture {
           .quadraticCurveTo(kx + sway * 0.5 + 1, h - kh * 0.55, kx + sway + 0.5, h - kh)
           .stroke({ color: 0x6ba068, width: 1.4, alpha: 0.32, cap: 'round' });
       }
-      for (const f of this.fish) {
+      for (const [i, f] of this.fish.entries()) {
         const span = w + 36;
         const raw = ((f.x * span + time * f.speed * f.dir) % span + span) % span;
         const fx = raw - 18;
         const fy = f.y * h + Math.sin(time * 1.6 + f.phase) * 3.5;
         const s = f.size;
         const d = f.dir;
+        const painted = this.swimmers[i];
+        if (painted) {
+          painted.position.set(fx, fy);
+          painted.skew.y = Math.sin(time * 7.5 + f.phase) * 0.09;
+          continue;
+        }
         const wag = Math.sin(time * 7.5 + f.phase) * s * 0.45;
         g.ellipse(fx, fy, s * 1.4, s * 0.62).fill({ color: 0x1c4a54, alpha: 0.42 });
         g.poly([fx - d * s * 1.2, fy, fx - d * s * 2.2, fy - s * 0.65 + wag, fx - d * s * 2.2, fy + s * 0.65 + wag])

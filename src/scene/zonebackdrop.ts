@@ -69,6 +69,10 @@ interface Landscape {
   shallowsGap?: boolean;
   /** P42: only while the giant is in this place. */
   place?: Place;
+  /** Turned left to right. */
+  flip?: boolean;
+  /** One of several paintings side by side that make one long view. */
+  row?: boolean;
   /** A stand-in, shown only until this painting exists. */
   until?: keyof WorldArt['plates'];
 }
@@ -85,7 +89,11 @@ const landscapes: Landscape[] = [
   // the meadow's slopes stand in until a painting made for it arrives (Nov 28, 2026).
   { asset: 'meadow', x: [14600, 20000], y: [-450, 1500], center: [17200, 500], width: 3450, depth: 0.32, opacity: 0.74, until: 'reeftop' },
   // Its own painting (P12f Reef Top plateau; replaces the Nov 28, 2026 earth-polish plate).
-  { asset: 'reeftop', x: [14600, 20000], y: [-450, 560], center: [17200, 860], width: 1400, depth: 0.18, opacity: 0.74 },
+  // P56: the same reef running on at both sides, so its ends never show when zoomed out. At this depth
+  // a step of 6220 in the world is 1120 on the screen: one painting less its feathered edge.
+  { asset: 'reeftop-side', x: [14600, 20000], y: [-450, 560], center: [17200 - 6220, 860], width: 1400, depth: 0.18, opacity: 0.74, row: true },
+  { asset: 'reeftop-side', x: [14600, 20000], y: [-450, 560], center: [17200 + 6220, 860], width: 1400, depth: 0.18, opacity: 0.74, row: true, flip: true },
+  { asset: 'reeftop', x: [14600, 20000], y: [-450, 560], center: [17200, 860], width: 1400, depth: 0.18, opacity: 0.74, row: true },
   { asset: 'shelf', x: [18500, 25700], y: [380, 1980], center: [21600, 1360], width: 2900, depth: 0.32, opacity: 0.78 },
   { asset: 'shelf-east', x: [23900, 28900], y: [460, 2140], center: [26500, 1200], width: 2620, depth: 0.36, opacity: 0.74 },
   { asset: 'trench', x: [26100, 31500], y: [1480, 5260], center: [29000, 3350], width: 3240, depth: 0.36, opacity: 0.78 },
@@ -238,6 +246,7 @@ export class ZoneBackdrop {
       if (!texture || (placement.until && this.art?.plates[placement.until])) continue;
       const sprite = new Sprite({ texture, label: `world-${placement.asset}` });
       sprite.anchor.set(0.5, 0.55);
+      if (placement.flip) sprite.scale.x = -1;
       sprite.visible = false;
       this.landscapes.push({ placement, sprite });
     }
@@ -367,6 +376,7 @@ export class ZoneBackdrop {
     }
     let paintedCover = 0;
     this.filled = 0;
+    let rowFilled = 0;
     const top = Math.max(0, cssH / 2 + (sea - camCY) * zoom);
     for (const { placement, sprite } of this.landscapes) {
       const { x, y, center, width, depth, opacity } = placement;
@@ -398,7 +408,11 @@ export class ZoneBackdrop {
       const w = sprite.width, h = sprite.height, left = sprite.x - w * 0.5, high = sprite.y - h * sprite.anchor.y;
       const across = Math.min(cssW, left + w * 0.87) - Math.max(0, left + w * 0.13);
       const down = Math.min(cssH, high + h * 0.95) - Math.max(top, high + h * 0.05);
-      if (across > 0 && down > 0) this.filled = Math.max(this.filled, coverage * (across / cssW) * Math.min(1, down / Math.max(1, cssH - top)));
+      if (across > 0 && down > 0) {
+        const share = coverage * (across / cssW) * Math.min(1, down / Math.max(1, cssH - top));
+        if (placement.row) rowFilled += share;
+        this.filled = Math.max(this.filled, share, Math.min(1, rowFilled));
+      }
     }
     for (const z of this.zones) {
       const near = camCX > z.x0 - 1800 && camCX < z.x1 + 1800;

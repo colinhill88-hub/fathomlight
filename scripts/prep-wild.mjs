@@ -1,5 +1,5 @@
-// Turn the P55 paintings (distant hills, wild plants, anemones, the moon jelly) into what the game loads.
-// Usage: node scripts/prep-wild.mjs <hills|life> <folder of the .png masters>   (Node 22 and Chrome)
+// Turn the P55 and P56 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp) into what the game loads.
+// Usage: node scripts/prep-wild.mjs <hills|life|caves> <folder of the .png masters>   (Node 22 and Chrome)
 // See docs/art/SOURCES.md for the paintings.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,9 +10,10 @@ import { fileURLToPath } from 'node:url';
 const MASTERS = {
   hills: ['range-a', 'range-b', 'tables-a', 'tables-b', 'tables-c'],
   life: ['seagrass', 'bladder', 'moss', 'anemone', 'moonjelly'],
+  caves: ['hanging', 'standing', 'stalactites', 'rubble', 'kelpwall', 'kelpmat', 'stumps'],
 };
 const [set, dir] = process.argv.slice(2);
-if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life> <folder>');
+if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves> <folder>');
 const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/art', set === 'hills' ? 'hills' : 'wild');
 mkdirSync(out, { recursive: true });
 
@@ -195,27 +196,49 @@ async function prep(src, set) {
   const items = [];
   const add = (name, c, scale) => items.push({ name, c, w: Math.round(c.width * scale), h: Math.round(c.height * scale) });
   const need = (list, n, what) => { if (list.length !== n) throw new Error(what + ': found ' + list.length + ' of ' + n); return list; };
-  const grass = need(row(await cut('seagrass'), 6), 6, 'seagrass'), tallest = Math.max(...grass.map((c) => c.height));
-  grass.forEach((c, i) => add('grass_' + (i + 1), c, 210 / tallest));
-  const bladder = need(row(await cut('bladder')), 4, 'bladder'), high = Math.max(...bladder.map((c) => c.height));
-  bladder.forEach((c, i) => add('bladder_' + (i + 1), c, 200 / high));
-  need(row(await cut('moss')), 5, 'moss').filter((_, i) => i % 2 === 0).forEach((c, i) => add('moss_' + (i + 1), c, 150 / c.width));
-  const parts = need(row(await cut('anemone', true)), 5, 'anemone');
-  add('anemone_body', parts[0], 110 / parts[0].width);
-  parts.slice(1, 4).forEach((c, i) => add('tentacle_' + (i + 1), c, 120 / c.height));
-  // The jelly is painted on black: the brighter the paint, the more solid it is.
-  {
-    const c = await load('moonjelly'), g = pixels(c), d = g.getImageData(0, 0, c.width, c.height), p = d.data;
-    for (let i = 0; i < p.length; i += 4) {
-      const top = Math.max(p[i], p[i + 1], p[i + 2]), a = Math.max(0, Math.min(1, (top - 10) / 205));
-      for (let k = 0; k < 3; k++) p[i + k] = a > 0.02 ? Math.min(255, p[i + k] / Math.max(a, top / 255)) : 0;
-      p[i + 3] = 255 * a ** 0.8;
+  /** The top (or foot) of a stone melts into the rock it grows from. */
+  const melt = (c, share, foot = false) => {
+    const g = pixels(c), h = c.height, fade = g.createLinearGradient(0, foot ? h : 0, 0, foot ? h * (1 - share) : h * share);
+    fade.addColorStop(0, 'transparent');
+    fade.addColorStop(1, '#000');
+    g.globalCompositeOperation = 'destination-in';
+    g.fillStyle = fade;
+    g.fillRect(0, 0, c.width, h);
+    g.globalCompositeOperation = 'source-over';
+    return c;
+  };
+  if (set === 'caves') {
+    need(row(await cut('hanging', true)), 2, 'hanging').forEach((c, i) => add('hanging_' + (i + 1), melt(c, 0.12), 420 / c.height));
+    const mound = melt(box(tidy(await cut('standing', true))), 0.08, true);
+    add('standing', mound, 380 / mound.height);
+    // Without the thin flat crust they are painted on.
+    need(row(await cut('stalactites', true)), 5, 'stalactites').forEach((c, i) => { const s = melt(box(c, 0, c.width, Math.round(c.width * 0.07), c.height), 0.2); add('stalactite_' + (i + 1), s, 140 / s.width); });
+    need(row(await cut('rubble', true)), 6, 'rubble').forEach((c, i) => add('rubble_' + (i + 1), c, 150 / c.width));
+    for (const [n, w] of [['kelpwall', 340], ['kelpmat', 380]]) { const c = box(tidy(await cut(n))); add(n, c, w / c.width); }
+    need(row(await cut('stumps', true)), 5, 'stumps').forEach((c, i) => add('stump_' + (i + 1), c, 60 / c.height));
+  } else {
+    const grass = need(row(await cut('seagrass'), 6), 6, 'seagrass'), tallest = Math.max(...grass.map((c) => c.height));
+    grass.forEach((c, i) => add('grass_' + (i + 1), c, 210 / tallest));
+    const bladder = need(row(await cut('bladder')), 4, 'bladder'), high = Math.max(...bladder.map((c) => c.height));
+    bladder.forEach((c, i) => add('bladder_' + (i + 1), c, 200 / high));
+    need(row(await cut('moss')), 5, 'moss').filter((_, i) => i % 2 === 0).forEach((c, i) => add('moss_' + (i + 1), c, 150 / c.width));
+    const parts = need(row(await cut('anemone', true)), 5, 'anemone');
+    add('anemone_body', parts[0], 110 / parts[0].width);
+    parts.slice(1, 4).forEach((c, i) => add('tentacle_' + (i + 1), c, 120 / c.height));
+    // The jelly is painted on black: the brighter the paint, the more solid it is.
+    {
+      const c = await load('moonjelly'), g = pixels(c), d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+      for (let i = 0; i < p.length; i += 4) {
+        const top = Math.max(p[i], p[i + 1], p[i + 2]), a = Math.max(0, Math.min(1, (top - 10) / 205));
+        for (let k = 0; k < 3; k++) p[i + k] = a > 0.02 ? Math.min(255, p[i + k] / Math.max(a, top / 255)) : 0;
+        p[i + 3] = 255 * a ** 0.8;
+      }
+      g.putImageData(d, 0, 0);
+      const rim = Math.round(c.height * RIM), bell = box(c, 0, c.width, 0, rim, 40), arms = box(c, 0, c.width, rim - 14, c.height, 40);
+      const scale = 132 / bell.width;
+      add('jelly_bell', bell, scale);
+      add('jelly_arms', arms, scale);
     }
-    g.putImageData(d, 0, 0);
-    const rim = Math.round(c.height * RIM), bell = box(c, 0, c.width, 0, rim, 40), arms = box(c, 0, c.width, rim - 14, c.height, 40);
-    const scale = 132 / bell.width;
-    add('jelly_bell', bell, scale);
-    add('jelly_arms', arms, scale);
   }
   // Packed in shelves, the tallest first.
   const W = 1024, PAD = 8, at = {};
@@ -229,8 +252,10 @@ async function prep(src, set) {
   const all = canvas(W, y + shelf + PAD), g = pixels(all);
   g.imageSmoothingQuality = 'high';
   for (const it of items) g.drawImage(it.c, ...at[it.name]);
-  write('life', all, W, 0.84);
-  files.life.frames = Object.fromEntries(items.map((it) => [it.name, at[it.name]]));
+  const sheet = set === 'caves' ? 'cave' : 'life';
+  if (set === 'caves') write(sheet, all, W, 0.76, 32);
+  else write(sheet, all, W, 0.84);
+  files[sheet].frames = Object.fromEntries(items.map((it) => [it.name, at[it.name]]));
   return files;
 }
 
@@ -258,7 +283,7 @@ try {
     writeFileSync(join(out, `${n}.webp`), bytes);
     console.log(`${n.padEnd(10)} ${f.w}x${f.h}  ${(bytes.length / 1024).toFixed(0)} KB${f.crest === undefined ? '' : `  highest crest at ${f.crest.toFixed(3)} of the height`}`);
   }
-  if (set === 'life') writeFileSync(join(out, 'life.json'), `{\n  "size": [${files.life.w}, ${files.life.h}],\n  "frames": {\n${Object.entries(files.life.frames).map(([n, r]) => `    "${n}": [${r.join(', ')}]`).join(',\n')}\n  }\n}\n`);
+  for (const [n, f] of Object.entries(files)) if (f.frames) writeFileSync(join(out, `${n}.json`), `{\n  "size": [${f.w}, ${f.h}],\n  "frames": {\n${Object.entries(f.frames).map(([n, r]) => `    "${n}": [${r.join(', ')}]`).join(',\n')}\n  }\n}\n`);
   console.log(`${(total / 1024).toFixed(0)} KB in all`);
 } finally {
   proc.kill();

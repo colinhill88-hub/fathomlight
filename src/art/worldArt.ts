@@ -7,7 +7,7 @@ const files = import.meta.glob<string>('./painterly-world/*.{webp,jpg}', { eager
 
 /** Each painting, and the stretch of the world it is seen from. */
 const plates = {
-  basin: [-5700, 2950], 'basin-east': [-1200, 3200], meadow: [1200, 9500], reeftop: [14600, 20000], 'grotto-mid': [4100, 9900],
+  basin: [-5700, 2950], 'basin-east': [-1200, 3200], meadow: [1200, 9500], reeftop: [14600, 20000], 'reeftop-side': [14600, 20000], 'grotto-mid': [4100, 9900],
   cliff: [4900, 11700], 'forest-east': [9900, 15900], shelf: [18500, 25700], 'shelf-east': [23900, 28900], trench: [26100, 31500],
   'trench-mid': [26100, 31900], abyss: [28500, 33700], caves: [14500, 19500], sanctum: [28100, 33100],
 } as const;
