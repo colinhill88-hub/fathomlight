@@ -196,6 +196,11 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'fulmar-hatch':
       return { title: 'Get inside the Fulmar', x: FULMAR.hatchX, place: 'The station on the trench floor', near: 'Her airlock is on top.' };
     case 'fulmar-power':
+      // Her small machines are awake, and only the net stops them.
+      if (!hasGear(save, 'rivet')) {
+        if (save.blueprints.includes('rivet')) return shop(save, 'rivet', 'Make a catch net', 'The Fulmar’s small machines are awake. Make the net in the Workshop.');
+        return { title: 'Find a way to catch machines', x: FULMAR.hatchX, place: 'The station on the trench floor', near: 'Her small machines are awake. Look in the locker by her airlock.' };
+      }
       return { title: 'Wake the Fulmar', x: FULMAR.hatchX, place: 'The station on the trench floor', near: 'Go in and find her three breakers.' };
     case 'fulmar-spools':
       return { title: 'Find the Choir’s patterns', x: FULMAR.hatchX, place: 'The Fulmar', near: 'Pattern spools are hidden inside.' };

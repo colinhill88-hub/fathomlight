@@ -368,6 +368,12 @@ export async function runUnlockChecks(server) {
     s.creatures = [];
     s.stored.ore = 8;
     assert.match(goalFor(s, 'fulmar-deep').near, /Build it in the Workshop/);
+    // Without a net the Fulmar's machines cannot be stopped: first the drawings, then the Workshop.
+    assert.match(goalFor(s, 'fulmar-power').near, /locker by her airlock/);
+    s.blueprints.push('rivet');
+    assert.equal(goalFor(s, 'fulmar-power').title, 'Make a catch net');
+    s.gear.push('rivet');
+    assert.equal(goalFor(s, 'fulmar-power').title, 'Wake the Fulmar');
     // Short of glow patterns, or of a spool, the array says which.
     s.pieces.push({ id: 91, kind: 'signal', gx: 0, gy: 0, rot: 0, progress: 1 });
     s.signals = { ...s.signals, found: ['sig1', 'sig2'], decoded: ['sig1'] };

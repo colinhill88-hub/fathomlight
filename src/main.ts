@@ -7922,6 +7922,12 @@ async function boot(): Promise<void> {
   const netBtn = document.getElementById('btn-net') as HTMLButtonElement;
   const FIND_NOTE = 'Kept in your scanner log.';
   function interiorFrame(dt: number, deltaMS: number): void {
+    // Scanning is for the water: its name tags and its offer stay outside.
+    if (idTimer > 0) {
+      idTimer = 0;
+      hud.setTags([], 0);
+    }
+    hud.setScanTarget(null, 0);
     // The full-screen tank, care and the other panels own the pointer while they are open, as in the
     // water (Colin, Nov 29, 2026: after feeding in the Great Creature case on a phone, the stick was stuck).
     input.suspended = padNav.active || petrelPanel.open || care.active || sanctuary.active || dockUI.active || station.active || garden.active || hatchPanel.active || build.active;
