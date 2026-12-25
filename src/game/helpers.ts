@@ -50,7 +50,7 @@ export const HAUL_SECONDS = 120;
 export const HELPERS: Record<HelperKind, { name: string; job: string; short: string }> = {
   tick: { name: 'Rust tick', job: "Crawls over the Grand Tank's glass and keeps it clear. Clear glass lets the light in: everything in the tank makes 10% more, and 5% more for each other tick, up to three.", short: 'Keeps the tank glass clear' },
   drone: { name: 'Weld drone', job: 'Tends the presses. They run 30% faster.', short: 'Presses run 30% faster' },
-  spider: { name: 'Spider tick', job: 'Carries what waits in trays and racks to storage, a piece every 15 seconds. No conveyor needed.', short: 'Carries full trays to storage' },
+  spider: { name: 'Spider tick', job: 'Carries what waits in trays and racks to storage, a piece every 15 seconds. It reaches rooms no line does.', short: 'Carries full trays to storage' },
   keeper: { name: 'Hull Keeper', job: 'Your heavy lifter. It drags old hull in from the wrecks: one hull plating to storage every two minutes, even while you dive.', short: 'Hauls in a hull plating every 2 minutes' },
 };
 /** The big one's name. */

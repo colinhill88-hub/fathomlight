@@ -55,7 +55,7 @@ export function whorlPreview(save: SaveData, layout: BaseLayout, p: Placed, step
   if (press) cap /= PRESS_MAIN + PRESS_SECOND;
   let hint = '';
   if (press && heldIn(data, recipe.makes) >= PRESS_PLATE_CAP) hint = 'Rack full · collect ' + part + 's';
-  else if (!cap) hint = press ? 'Connect powered storage' : 'Connect a feed pipe';
+  else if (!cap) hint = press ? 'Not linked to powered storage' : 'Not linked to a tank';
   else if (cap < rate * next) {
     const limit = press ? 'Belt limit · ' + fmt(60 / cap) + 's per ' + part : 'Pipe limit · ' + fmt(cap) + ' L/min';
     hint = step > 0 && cap <= rate * now ? limit + ' · upgrade first' : limit;

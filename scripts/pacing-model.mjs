@@ -71,7 +71,6 @@ try {
     // P26b: a glowfin that trusts Kestrel teaches the dive light.
     { creatures: ['ray', 'glowfin', 'puffcap'] },
     piece('press'),
-    { label: 'Two CB-1 conveyors (store to press and back, about 3 cells each)', type: 'piece', id: 'belts', cost: { scrap: 4, copper: 2 }, secs: 8 },
     piece('corridor'), piece('workshop'), craft('light'),
     { zone: 'kelp', milestone: 'Dark east cliff open (dive light)' },
     craft('cutter'),

@@ -176,6 +176,19 @@ export const PRESS_RECIPES: Record<PressMakes, PressRecipe> = {
   glass: { makes: 'glass', main: 'quartz', second: 'brass', rate: PRESS_RATE * 2 },
   weave: { makes: 'weave', main: 'fibre', second: 'moss', rate: PRESS_RATE * 2 },
 };
+/**
+ * P50: a press on a line that drew itself stops for more once this many of its parts are stored, so it never eats all
+ * the brass or quartz unasked. As many as anything asks for at once. A line drawn by hand has no limit.
+ */
+export const PRESS_STOCK: Record<PressMakes, number> = { plate: 16, glass: 10, weave: 10 };
+/** The same for what creatures and farms make: it stops at this many of one kind, and leaves some shelves free. */
+export const RAW_STOCK = 24;
+const SHELVES_FREE = 8;
+export const plenty = (save: SaveData, k: MaterialId): boolean => !(k in PRESS_STOCK) && save.stored[k] >= RAW_STOCK;
+function stocked(save: SaveData, id: number): boolean {
+  const r = pressRecipe(save.machines[String(id)]);
+  return save.stored[r.makes] >= PRESS_STOCK[r.makes];
+}
 export function pressRecipe(m: MachineData | undefined): PressRecipe {
   return PRESS_RECIPES[m?.makes ?? 'plate'] ?? PRESS_RECIPES.plate;
 }
@@ -378,13 +391,14 @@ export function lineRoute(a: Placed, b: Placed, kind: LineKind, lane = 0): { pts
 }
 
 type LaneLine = { id: number; kind: LineKind; from: number; to: number };
+type Rooms = Pick<BaseLayout, 'pieces'>;
 
 /**
  * Lanes for every line in the base (Colin, Dec 2, 2026: runs on the same level overlapped). Lines take
  * lanes in the order they were built; each takes the lowest lane on which its horizontal run, and its
  * climbs, keep clear of every run already placed. `extra` is a line being drawn (not built yet).
  */
-export function laneMap(save: SaveData, layout: BaseLayout, extra?: LaneLine): Map<number, number> {
+export function laneMap(save: SaveData, layout: Rooms, extra?: LaneLine): Map<number, number> {
   const byId = new Map(layout.pieces.map((p) => [p.id, p]));
   const placed: { y: number; x0: number; x1: number }[] = [];
   const out = new Map<number, number>();
@@ -420,7 +434,7 @@ export function lineLane(save: SaveData, layout: BaseLayout, line: LaneLine): nu
 }
 
 /** The lane a new line from `from` to `to` would take. */
-export function newLineLane(save: SaveData, layout: BaseLayout, kind: LineKind, from: Placed, to: Placed): number {
+export function newLineLane(save: SaveData, layout: Rooms, kind: LineKind, from: Placed, to: Placed): number {
   return laneMap(save, layout, { id: Number.MAX_SAFE_INTEGER, kind, from: from.id, to: to.id }).get(Number.MAX_SAFE_INTEGER) ?? 0;
 }
 
@@ -460,6 +474,13 @@ export function accepts(kind: PieceKind, k: MaterialId, m?: MachineData): boolea
   return t === null || t.includes(k);
 }
 
+/** Why a tray with a line to storage is full: enough of it stored, no room, or more made than the line carries. */
+export function trayFull(save: SaveData, out: Partial<Record<MaterialId, number>> | undefined, capacity: number): { enough: boolean; text: string } {
+  const kinds = MATERIAL_ORDER.filter((k) => out?.[k]);
+  const enough = kinds.length > 0 && kinds.every((k) => plenty(save, k));
+  return { enough, text: enough ? `Enough ${kinds.map((k) => MATERIALS[k].name.toLowerCase()).join(' and ')} stored` : capacity - MATERIAL_ORDER.reduce((a, k) => a + save.stored[k], 0) <= SHELVES_FREE ? 'Tray full: storage has no room' : 'Tray full: its line can’t keep up' };
+}
+
 /** Materials waiting in a tank's tray that none of its conveyors can carry anywhere. */
 export function stuckInTray(save: SaveData, layout: BaseLayout, tankId: number): MaterialId[] {
   const out = save.tankData[String(tankId)]?.out;
@@ -472,7 +493,7 @@ export function stuckInTray(save: SaveData, layout: BaseLayout, tankId: number):
 const PORT_NAME = (kind: LineKind, dir: 'in' | 'out') => (kind === 'belt' ? (dir === 'in' ? 'beltIn' : 'beltOut') : dir === 'in' ? 'pipeIn' : 'pipeOut');
 
 /** Can a line of this kind run from one piece to another? Null if yes, else why not. */
-export function linkProblem(save: SaveData, layout: BaseLayout, kind: LineKind, from: Placed, to: Placed): string | null {
+export function linkProblem(save: SaveData, layout: Rooms, kind: LineKind, from: Placed, to: Placed): string | null {
   const nameA = PIECES[from.kind].name.toLowerCase();
   const nameB = PIECES[to.kind].name.toLowerCase();
   const line = LINES[kind].name.toLowerCase();
@@ -515,7 +536,7 @@ export interface LineFlow {
 }
 
 /** What a machine is doing right now, for the readouts. */
-export type MachineState = 'running' | 'no-power' | 'frame' | 'no-input' | 'full' | 'no-belt' | 'no-out';
+export type MachineState = 'running' | 'no-power' | 'frame' | 'no-input' | 'full' | 'no-belt' | 'no-out' | 'stocked';
 /** Kept for older call sites. */
 export type FeederState = MachineState;
 
@@ -630,8 +651,9 @@ export class Factory {
     };
     // A sorter catches overflow. Leave materials for a direct machine belt
     // while its powered hopper has space, even if that belt is still charging.
-    const canRoute = (src: Placed, dst: Placed, k: MaterialId) =>
-      isStoreKind(src.kind) ? dispatch(dst, k) : dst.kind !== 'sorter' || !save.lines.some(line => {
+    // P50: a line that drew itself to storage is overflow too.
+    const canRoute = (src: Placed, dst: Placed, k: MaterialId, auto = false) =>
+      isStoreKind(src.kind) ? !(auto && dst.kind === 'press' && stocked(save, dst.id)) && dispatch(dst, k) : auto && src.kind !== 'press' && isStoreKind(dst.kind) && (plenty(save, k) || room(k) <= SHELVES_FREE) ? false : (dst.kind !== 'sorter' && !auto) || !save.lines.some(line => {
         if (line.kind !== 'belt' || line.from !== src.id) return false;
         const target = byId.get(line.to)!;
         return !isStoreKind(target.kind) && on(target) && want(target, k) !== null;
@@ -665,7 +687,7 @@ export class Factory {
       if (powered && !(isStoreKind(src.kind) && isStoreKind(dst.kind))) {
         let best = Infinity;
         for (const k of MATERIAL_ORDER) {
-          if (!has(src, k) || !canRoute(src, dst, k)) continue;
+          if (!has(src, k) || !canRoute(src, dst, k, l.auto)) continue;
           const w = want(dst, k);
           if (w !== null && w < best) {
             best = w;
@@ -691,7 +713,7 @@ export class Factory {
         fl.item = pick;
         // Pick again for the next item this tick (rare: only on long ticks).
         const k: MaterialId = pick;
-        pick = has(src, k) && canRoute(src, dst, k) && want(dst, k) !== null ? k : null;
+        pick = has(src, k) && canRoute(src, dst, k, l.auto) && want(dst, k) !== null ? k : null;
       }
     }
 
@@ -800,7 +822,7 @@ export class Factory {
       if (p.kind !== 'press') continue;
       const m = machineData(save, p.id);
       const mult = whorlMult(save, p.id);
-      const beltIn = save.lines.some((l) => l.kind === 'belt' && l.to === p.id);
+      const feeds = save.lines.filter((l) => l.kind === 'belt' && l.to === p.id);
       const beltOut = save.lines.some((l) => l.kind === 'belt' && l.from === p.id);
       const r = pressRecipe(m);
       const enough = heldIn(m, r.main) >= PRESS_MAIN && heldIn(m, r.second) >= PRESS_SECOND;
@@ -808,7 +830,7 @@ export class Factory {
       if (!isDone(p)) state = 'frame';
       else if (!on(p)) state = 'no-power';
       else if (heldIn(m, r.makes) >= PRESS_PLATE_CAP) state = beltOut ? 'full' : 'no-out';
-      else if (!enough) state = beltIn ? 'no-input' : 'no-belt';
+      else if (!enough) state = !feeds.length ? 'no-belt' : feeds.every((l) => l.auto) && stocked(save, p.id) ? 'stocked' : 'no-input';
       else {
         m.press += ((r.rate * mult * pressBoost(save)) / 60) * dt * pw(p);
         if (m.press >= 1) {
@@ -837,7 +859,7 @@ export class Factory {
         const src = byId.get(line.from)!;
         const dst = byId.get(line.to)!;
         const flow = this.flow(line.id);
-        if (flow.acc < 1 || !on(src) || !on(dst) || !canRoute(src, dst, material) || want(dst, material) === null) continue;
+        if (flow.acc < 1 || !on(src) || !on(dst) || !canRoute(src, dst, material, line.auto) || want(dst, material) === null) continue;
         flow.acc--;
         give(dst, material);
         flow.moved++;
@@ -878,7 +900,7 @@ export function feederStatus(state: MachineState | undefined): string {
     case 'no-power':
       return 'No power';
     case 'no-belt':
-      return 'Needs a conveyor with kelp fibre';
+      return 'Not linked to storage';
     case 'no-input':
       return 'Waiting for kelp fibre';
     case 'full':
@@ -909,11 +931,13 @@ export function pressStatus(state: MachineState | undefined, save?: SaveData, id
     case 'no-power':
       return 'No power';
     case 'no-belt':
-      return `Needs a conveyor with ${r.main} and ${r.second}`;
+      return 'Not linked to storage';
     case 'no-input':
       return `Waiting for ${r.main} and ${r.second}`;
     case 'no-out':
-      return 'Full: take it inside, or run a conveyor to storage';
+      return 'Full: take it inside, or put storage near';
+    case 'stocked':
+      return `Enough for now: ${save?.stored[r.makes] ?? PRESS_STOCK[r.makes]} stored`;
     case 'full':
       return 'Full: storage has no room';
     default:

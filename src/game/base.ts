@@ -211,7 +211,8 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     job: 'Keeps materials safe from blackouts.',
     cost: { scrap: 3, copper: 1, fibre: 1 },
     buildTime: 18,
-    ports: { beltOut: 4, beltIn: 4 },
+    // P50: any number of lines, so a storage pod never turns a room away.
+    ports: { beltOut: Infinity, beltIn: Infinity },
     shapes: [
       {
         w: 1,
@@ -338,7 +339,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     job: 'Storage with its own bay for every material.',
     cost: { resin: 4, scrap: 3, copper: 2 },
     buildTime: 26,
-    ports: { beltOut: 4, beltIn: 4 },
+    ports: { beltOut: Infinity, beltIn: Infinity },
     blueprint: 'sorter',
     shapes: [
       {

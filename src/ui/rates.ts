@@ -18,6 +18,7 @@ import {
   tierOf,
   TRAY_CAP,
   trayCount,
+  trayFull,
   whorlMult,
 } from '../game/factory';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData } from '../game/state';
@@ -259,7 +260,7 @@ export class RatesPanel {
       const m = machineData(save, p.id);
       const r = pressRecipe(m);
       const st = factory.pressState.get(p.id);
-      const ok = st === 'running' || st === 'full';
+      const ok = st === 'running' || st === 'full' || st === 'stocked';
       return `<li class="${ok ? 'ok' : 'bad'}"><b>${name}</b><span>${pressStatus(st, save, p.id)}${st === 'running' ? ` · ${fmt(r.rate * mult * pressBoost(save) * layout.powerRate(p.id))} a minute` : ''}</span></li>`;
     }
     if (isTankKind(p.kind)) {
@@ -272,7 +273,7 @@ export class RatesPanel {
       const full = tray >= TRAY_CAP;
       const stuck = stuckInTray(save, layout, p.id);
       return `<li class="${full || frame ? 'bad' : 'ok'}"><b>${name}</b><span>${
-        frame ? 'Waiting for the drone' : full ? `Tray full${stuck.length ? `: ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(', ')} has no conveyor` : ''}` : happy.length ? `${happy.length} working · ${fmt(make)} a minute` : 'Nobody grown and happy yet'
+        frame ? 'Waiting for the drone' : full ? (stuck.length ? `Tray full: ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(', ')} needs storage near` : save.lines.some((l) => l.kind === 'belt' && l.from === p.id) ? trayFull(save, td?.out, this.get().capacity).text : 'Tray full') : happy.length ? `${happy.length} working · ${fmt(make)} a minute` : 'Nobody grown and happy yet'
       }</span></li>`;
     }
     return null;

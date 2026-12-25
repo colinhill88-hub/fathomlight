@@ -315,7 +315,7 @@ export function stageNeeds(stage: PetrelStage): string {
  */
 export function platingHow(short = false): string {
   if (short) return 'Hull plating comes from a Plate press (2 scrap and 1 copper each; a second press makes it twice as fast) or from salvage broken down at the Salvage crane.';
-  return 'Hull plating comes from a Plate press (2 scrap and 1 copper make one, about every 80 seconds, and a second press doubles that; send it to storage by conveyor, or take it off the press rack) and from heavy salvage lowered into the Salvage crane (1 plating a piece).';
+  return 'Hull plating comes from a Plate press (2 scrap and 1 copper make one, about every 80 seconds, and a second press doubles that) and from heavy salvage lowered into the Salvage crane (1 plating a piece).';
 }
 
 /** Where a part the press makes comes from, or '' for anything else. */

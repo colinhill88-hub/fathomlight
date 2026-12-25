@@ -3421,9 +3421,12 @@ export class BuildOverlay {
     line: [number, number][] | null = null,
     markers: { piece: Placed; kind: 'belt' | 'pipe'; x: number; y: number; px: number; py: number; out: boolean; in: boolean }[] = [],
     markScale = 1,
+    /** P50: where the room in hand would link itself. */
+    own: [number, number][][] = [],
   ): void {
     const lg = this.links;
     lg.clear();
+    for (const route of own) dashed(lg, route, time, 0xd8e6a0);
     // Small brass sockets belong to the selected room. The whole destination is a drop target.
     const pk = this.ports.clear();
     for (const m of markers) {

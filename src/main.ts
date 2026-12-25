@@ -187,6 +187,7 @@ import { Sub } from './actors/sub';
 import { airClock, crewPatch, DENT_PER_SPEED, DENT_SPEED, docks, fitOldSub, fitSection, holdKg, isSubSilent, KS1_SAILS, KS1_STAGES, ks1Done, ks1Frame, ks1Rest, ks1Spent, ks1Status, lackText, ringReady, SECTION_SECONDS, stockKs1, SUB_AIR, SUB_HUNTER_DENT, subDock } from './game/sub';
 import { DockMode } from './ui/dock';
 import { BaseView, BuildOverlay, storageCapacity } from './world/basegfx';
+import { autoLink, linkNote } from './game/autolink';
 import { exteriorReadings } from './world/exteriorReadings';
 import { BuildMode } from './ui/build';
 import { Wildlife } from './world/wildlife';
@@ -901,6 +902,8 @@ async function boot(): Promise<void> {
     return events;
   }
   const linesView = new LinesView();
+  // P50: an older base's loose rooms link up as it loads.
+  autoLink(save, layout.pieces);
   linesView.sync(save, layout);
   const readings = exteriorReadings(save, layout, factory);
   /** P33: friends met in the wild this session, so each is only announced once. */
@@ -1900,6 +1903,8 @@ async function boot(): Promise<void> {
     changed: (fresh) => {
       baseView.sync(layout, fresh);
       tankLife.sync(save, layout);
+      // A storage pod that went leaves its rooms to find another.
+      autoLink(save, layout.pieces);
       linesView.sync(save, layout);
       persist();
     },
@@ -2356,6 +2361,7 @@ async function boot(): Promise<void> {
     if (buried.length) {
       baseView.sync(layout);
       tankLife.sync(save, layout);
+      autoLink(save, layout.pieces);
       linesView.sync(save, layout);
       const names = buried.map((p) => PIECES[p.kind].name.toLowerCase());
       setTimeout(
@@ -3740,7 +3746,7 @@ async function boot(): Promise<void> {
       else hud.note(`${got.length} blueprints learned: ${names.join(', ')}. New build cards are in build mode; gear plans go to a Workshop.`);
     }
     if (got.some((id) => !PIECE_BLUEPRINTS[id] && !OTHER_BLUEPRINTS[id]) && !layout.pieces.some((p) => p.kind === 'workshop'))
-      setTimeout(() => hud.toast('A Workshop builds gear. First it needs hull plating: Storage pod, conveyor, then a Plate press.', 'big'), 2600);
+      setTimeout(() => hud.toast('A Workshop builds gear. First it needs hull plating: a Storage pod, with a Plate press near it.', 'big'), 2600);
     persist();
     return got;
   }
@@ -3842,6 +3848,9 @@ async function boot(): Promise<void> {
         layout.set(layout.pieces);
         baseView.sync(layout);
         const p = ev.piece;
+        const links = autoLink(save, layout.pieces);
+        if (links.length) linesView.sync(save, layout);
+        const linked = linkNote(links, layout.pieces, p.id);
         const pr = pieceRect(p);
         sound.weldDone(pr.x + pr.w / 2, pr.y + pr.h / 2);
         const powered = layout.powered.has(p.id);
@@ -3853,7 +3862,7 @@ async function boot(): Promise<void> {
           hud.toast(`The base is short of power: machines run at ${Math.round(net.rate * 100)}% speed.`, 'warn');
         }
         hud.toast(
-          `Finished: ${PIECES[p.kind].name}${!POWER_MAKE[p.kind] && !powered ? ' (no power yet: join it to a current turbine)' : ''}`,
+          `Finished: ${PIECES[p.kind].name}${!POWER_MAKE[p.kind] && !powered ? ' (no power yet: join it to a current turbine)' : ''}${linked ? `. ${linked}.` : ''}`,
           'news',
         );
         // Pacing (Nov 27, 2026): breeding takes a while (a lay every 18 minutes, then hatching and growing), and the
@@ -4203,7 +4212,7 @@ async function boot(): Promise<void> {
           setTimeout(
             () =>
               hud.toast(
-                "What creatures make waits in their tank's output tray (4 items). Inside the base, hold Collect at the tray to take it, or run a conveyor from the tank to a storage pod or a machine.",
+                "What creatures make waits in their tank's output tray (4 items). Inside the base, hold Collect at the tray to take it, or put a Storage pod near the tank.",
                 'big',
               ),
             2400,
@@ -6552,6 +6561,7 @@ async function boot(): Promise<void> {
         build.selectedLine !== null ? linesView.route(build.selectedLine) : null,
         build.portMarkers(),
         build.markScale(),
+        build.ghostLinks()?.routes,
       );
     }
     for (const sc of schools) sc.update(dt, time, diver.x, diver.y, camX, camX + viewW, motion);

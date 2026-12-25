@@ -1361,7 +1361,7 @@ export function treatRecipients(save: SaveData, tankId: number, eaters: Creature
 function fibreRecovery(save: SaveData): string {
   return save.tips.includes('first-meal-pending')
     ? 'Tap your resident and hand-feed its free first meal.'
-    : 'Cut fibre from a kelp holdfast, or belt a kelp farm into a powered auto feeder to feed the tank for you.';
+    : 'Cut fibre from a kelp holdfast, or build an auto feeder near the tank to feed it for you.';
 }
 
 /**
@@ -1394,7 +1394,7 @@ export function dropFood(save: SaveData, tankId: number, kind: FoodKind): FoodDr
     if (!awake.length) return refuse(`${FOOD_LABEL[kind]} cannot help a sleepy creature`, 'Wake it first with kelp flakes, clean water or its plant.');
     if (awake.some(c => !treatWait(save, c))) {
       if (kind === 'growth') return refuse('Growth pellets stop at 99%', 'Keep the young fed and comfortable in clean water to finish growing.');
-      if (kind === 'mineral') return refuse('The material tray is full', 'Collect the materials or clear space with a belt.');
+      if (kind === 'mineral') return refuse('The material tray is full', 'Collect the materials, or put storage near the tank.');
       return refuse('The tank already has three minutes of tonic', 'Wait for some tonic to wear off.');
     }
     const next = Math.min(...awake.map((c) => treatWait(save, c)));

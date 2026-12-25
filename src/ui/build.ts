@@ -23,7 +23,7 @@ import {
   RETIRED_PIECES,
   PIECES,
   PieceKind,
-  pieceCode, pieceName,
+  pieceName,
   pieceRect,
   Placed,
   shapeOf,
@@ -36,7 +36,6 @@ import {
   Factory, accepts, sortInputs, sortRule, heldIn, openRecipes, pressRecipe, recipeText, type PressMakes,
   bedsOf, FARM_TRAY,
   feederStatus,
-  lineCode,
   lineCost,
   lineRate,
   lineRoute,
@@ -48,16 +47,19 @@ import {
   linkProblem,
   machineData,
   pressStatus,
+  PRESS_STOCK,
   stuckInTray,
   tierOf,
   TRAY_CAP,
   trayCount,
+  trayFull,
   upgradeCost,
   whorlMult,
   whorlsFree,
   WHORLS_PER_PIECE,
 } from '../game/factory';
 import { whorlPreview } from '../game/whorlPreview';
+import { lineCut, lineDrawn, previewLinks, type LinkPreview } from '../game/autolink';
 import { pressBoost } from '../game/helpers';
 import { creaturesIn, makeRate, payCost, SPECIES  } from '../game/creatures';
 import { MATERIAL_ICONS } from './hud';
@@ -221,6 +223,10 @@ export class BuildMode {
    * next. `tier` is the line tier being drawn (CB-1 / CB-2, FL-1 / FL-2).
    */
   link: { kind: LineKind; from: number | null; to: number | null; anchor: 'from' | 'to'; tier: number } | null = null;
+  /** P50: the room whose hand tools for lines are open. Rooms link themselves, so these stay folded. */
+  private linesFor: number | null = null;
+  /** What the room in hand would link to where it is, worked out once per spot. */
+  private preview: { key: string; links: LinkPreview | null } = { key: '', links: null };
   /** The tier last drawn, per kind, so the next line starts on it. */
   private lastTier: Record<LineKind, number> = { belt: 1, pipe: 1 };
   /** Where the build camera looks. main.ts follows it while building. */
@@ -237,6 +243,7 @@ export class BuildMode {
   private cancelBtn = document.getElementById('build-cancel') as HTMLButtonElement;
   private removeBtn = document.getElementById('build-remove') as HTMLButtonElement;
   private fitBtn = document.getElementById('build-fit') as HTMLButtonElement;
+  private linesBtn = document.getElementById('build-lines') as HTMLButtonElement;
   private beltBtn = document.getElementById('build-belt') as HTMLButtonElement;
   private pipeBtn = document.getElementById('build-pipe') as HTMLButtonElement;
   private beltInBtn = document.getElementById('build-belt-in') as HTMLButtonElement;
@@ -399,6 +406,10 @@ export class BuildMode {
     });
     tap(this.removeBtn, () => this.remove());
     tap(this.fitBtn, () => this.fit());
+    tap(this.linesBtn, () => {
+      this.linesFor = this.selected && this.linesFor !== this.selected.id ? this.selected.id : null;
+      this.refresh();
+    });
     tap(this.beltBtn, () => this.startLink('belt', 'from'));
     tap(this.pipeBtn, () => this.startLink('pipe', 'from'));
     tap(this.beltInBtn, () => this.startLink('belt', 'to'));
@@ -652,9 +663,11 @@ export class BuildMode {
       const l = save.lines.find((q) => q.id === lineId);
       this.selectedLine = null;
       if (l) {
-        this.refund(this.lineCostOf(l));
+        const back = this.lineCostOf(l);
+        this.refund(back);
         save.lines = save.lines.filter((q) => q.id !== l.id);
-        this.deps.toast(`Removed: ${LINES[l.kind].name}. Materials returned.`);
+        lineCut(save, layout.pieces, l);
+        this.deps.toast(`Removed: ${LINES[l.kind].name}.${Object.keys(back).length ? ' Materials returned.' : ''}`);
         this.deps.linesChanged();
         this.deps.refreshInventory();
       }
@@ -736,7 +749,9 @@ export class BuildMode {
 
   // ---- Conveyors and feed pipes (milestone 5) ----
 
-  private lineCostOf(l: { id: number; kind: LineKind; from: number; to: number; tier?: number }): Partial<Record<MaterialId, number>> {
+  /** What was paid for a line. One that drew itself cost nothing, so only its upgrades count. */
+  private lineCostOf(l: { id: number; kind: LineKind; from: number; to: number; tier?: number; auto?: boolean }): Partial<Record<MaterialId, number>> {
+    if (l.auto) return tierOf(l) > 1 ? upgradeCost(l.kind, this.lineCells(l), 1) : {};
     return lineCost(l.kind, this.lineCells(l), tierOf(l));
   }
 
@@ -888,7 +903,7 @@ export class BuildMode {
   /** Only the selected room has drag handles. Leave the rest of the base free for taps and pans. */
   portMarkers(): PortMarker[] {
     const p = this.selected;
-    if (!p || this.ghost || !isDone(p)) return [];
+    if (!p || this.ghost || !isDone(p) || (!this.link && this.linesFor !== p.id)) return [];
     const ports = PIECES[p.kind].ports;
     if (!ports) return [];
     const out: PortMarker[] = [];
@@ -1048,10 +1063,11 @@ export class BuildMode {
     }
     const line = { id: save.nextLineId++, kind: l.kind, from: from.id, to: to.id, tier: l.tier };
     save.lines.push(line);
+    lineDrawn(save, layout.pieces, line);
     const first = !save.tips.includes('lines');
     if (first) save.tips.push('lines');
     this.deps.toast(
-      `${pieceCode(layout, from)} → ${pieceCode(layout, to)} connected.${first ? ' Tap the line to see its flow.' : ''}`,
+      `${pieceName(layout, from)} → ${pieceName(layout, to)} connected.${first ? ' Tap the line to see its flow.' : ''}`,
       'big',
     );
     this.link = null;
@@ -1089,7 +1105,7 @@ export class BuildMode {
     l.tier = tier + 1;
     this.lastTier[l.kind] = tier + 1;
     void layout;
-    this.deps.toast(`Upgraded to ${lineCode(l)}: it now moves up to ${lineRate(l)} ${LINES[l.kind].unit}`, 'big');
+    this.deps.toast(`Upgraded: it moves up to ${lineRate(l)} ${LINES[l.kind].unit} now`, 'big');
     this.deps.linesChanged();
     this.deps.refreshInventory();
     this.refresh();
@@ -1577,7 +1593,17 @@ export class BuildMode {
     if (!ok && this.active) this.close();
   }
 
-  /** Why the ghost cannot go where it is, or null if it can. */
+  /** The lines the room in hand would draw itself where it is, for the overlay and the info box. */
+  ghostLinks(): LinkPreview | null {
+    const g = this.ghost;
+    const { save, layout } = this.deps;
+    if (!g || layout.check(g)) return null;
+    const key = [g.kind, g.gx, g.gy, g.rot, layout.pieces.length, save.lines.length].join();
+    if (key !== this.preview.key) this.preview = { key, links: previewLinks(save, layout.pieces, g) };
+    return this.preview.links;
+  }
+
+  /** Whether the ghost can go where it is. */
   ghostState(): { ok: boolean } | null {
     if (!this.ghost) return null;
     return { ok: !this.reason };
@@ -1633,7 +1659,7 @@ export class BuildMode {
       overflow.checked = !select.value || rule.overflow;
       overflow.disabled = !select.value;
       panel.querySelector('small')!.textContent = select.options.length === 1
-        ? 'Connect a belt from storage to a ' + (k === 'fibre' ? 'feeder.' : k === 'scrap' || k === 'copper' ? 'plate press.' : 'press set to use it.')
+        ? 'Nothing linked to storage uses it yet.'
         : Math.max(0, save.stored[k] - rule.reserve) + ' of ' + save.stored[k] + ' free to send';
     };
     const apply = (delta = 0) => {
@@ -1678,7 +1704,7 @@ export class BuildMode {
       const beds = bedsOf(md);
       const ripe = beds.filter(b => b && b.progress >= 1).length;
       out.push(`<span class="rate">${ripe} of 6 beds ripe</span>`);
-      if (md.fibre >= FARM_TRAY || (md.resin ?? 0) >= FARM_TRAY) out.push('<span class="why">Tray full: collect it, or run a conveyor.</span>');
+      if (md.fibre >= FARM_TRAY || (md.resin ?? 0) >= FARM_TRAY) out.push('<span class="why">Tray full: collect it, or put storage near</span>');
     } else if (p.kind === 'feeder') {
       const state = factory.feederState.get(p.id);
       let status = feederStatus(state);
@@ -1695,14 +1721,14 @@ export class BuildMode {
         }
       }
       if (!save.lines.some(l => l.from === p.id && l.kind === 'pipe'))
-        out.push('<span class="why">Needs a pipe to a tank</span>');
+        out.push('<span class="why">Not linked to a tank</span>');
       out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${status}</span>`);
     } else if (p.kind === 'press') {
       const md = machineData(save, p.id);
       const state = factory.pressState.get(p.id);
       const r = pressRecipe(md);
       const rate = r.rate * m * pressBoost(save) * layout.powerRate(p.id);
-      out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${pressStatus(state, save, p.id)}</span>`);
+      out.push(`<span class="${state === 'running' || state === 'full' || state === 'stocked' ? 'ok' : 'why'}">${pressStatus(state, save, p.id)}</span>`);
       out.push(
         `<span class="rate">${recipeText(r)} → 1 ${r.makes === 'plate' ? 'plating' : MATERIALS[r.makes].name.toLowerCase()} · up to ${fmt(rate)}/min</span>`,
       );
@@ -1724,11 +1750,14 @@ export class BuildMode {
       out.push(
         `<span class="rate">${cs.length} creature${cs.length === 1 ? '' : 's'}${make > 0 ? ` · ${fmt(make)}/min ${[...kinds].join(', ')}` : ''}</span>`,
       );
-      if (tray >= TRAY_CAP) out.push(`<span class="why">Tray full: ${belt ? 'storage has no room' : 'collect it, or run a conveyor'}</span>`);
+      if (tray >= TRAY_CAP) {
+        const full = belt ? trayFull(save, td?.out, this.deps.capacity()) : { enough: false, text: 'Tray full: collect it, or put storage near' };
+        out.push(`<span class="${full.enough ? 'ok' : 'why'}">${full.text}</span>`);
+      }
       const stuck = stuckInTray(save, layout, p.id);
       if (stuck.length)
         out.push(
-          `<span class="why">Its ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(' and ')} needs a conveyor to storage</span>`,
+          `<span class="why">Its ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(' and ')} needs storage near</span>`,
         );
     } else if (isStoreKind(p.kind)) {
       const total = MATERIAL_ORDER.reduce((a, k) => a + save.stored[k], 0);
@@ -1813,17 +1842,20 @@ export class BuildMode {
     this.sortBtn.hidden = !(showTools && sel.kind === 'sorter' && isDone(sel));
     this.recipeBtn.hidden = !(showTools && sel.kind === 'press' && isDone(sel) && openRecipes(save).length > 1);
     if (!this.recipeBtn.hidden) this.recipeBtn.textContent = `Makes ${MATERIALS[pressRecipe(save.machines[String(sel!.id)]).makes].name.toLowerCase()}`;
-    this.beltBtn.hidden = !(showTools && ports?.beltOut);
-    this.pipeBtn.hidden = !(showTools && ports?.pipeOut);
-    this.beltInBtn.hidden = !(showTools && ports?.beltIn);
-    this.pipeInBtn.hidden = !(showTools && ports?.pipeIn);
+    const byHand = showTools && this.linesFor === sel.id;
+    this.linesBtn.hidden = !(showTools && ports && isDone(sel));
+    this.linesBtn.setAttribute('aria-pressed', String(byHand));
+    this.beltBtn.hidden = !(byHand && ports?.beltOut);
+    this.pipeBtn.hidden = !(byHand && ports?.pipeOut);
+    this.beltInBtn.hidden = !(byHand && ports?.beltIn);
+    this.pipeInBtn.hidden = !(byHand && ports?.pipeIn);
     // Tier switch while drawing (shown once a higher tier can be afforded or exists).
     const tiers = link ? LINES[link.kind].tiers : [];
     this.tierBtn.hidden = !link || !this.tierUnlocked(link.kind, 2);
     if (link) {
-      const html = tiers.map((t, i) => `<b class="${i + 1 === link.tier ? 'on' : ''}">${t.code}</b>`).join('');
+      const html = tiers.map((_, i) => `<b class="${i + 1 === link.tier ? 'on' : ''}">${i ? 'Fast' : 'Plain'}</b>`).join('');
       if (this.tierBtn.innerHTML !== html) this.tierBtn.innerHTML = html;
-      this.tierBtn.setAttribute('aria-label', `Line tier: ${tiers[link.tier - 1].code}. Tap to switch.`);
+      this.tierBtn.setAttribute('aria-label', `Line speed: ${link.tier > 1 ? 'fast' : 'plain'}. Tap to switch.`);
     }
     // Upgrade a selected line.
     const selLine = this.selectedLine !== null ? save.lines.find((q) => q.id === this.selectedLine) : undefined;
@@ -1893,6 +1925,9 @@ export class BuildMode {
           : p.margin < 0 ? `Leaves the base ${-p.margin} W short`
           : `${p.margin} W to spare`;
         text = `<b>${PIECES[g.kind].name}</b><span class="${p.make && p.margin >= 0 && !p.idle ? 'ok' : 'why'}">${balance}</span>`;
+        const links = this.ghostLinks();
+        if (links?.note) text += `<span class="ok">${links.note.replace('Linked', 'Links')}</span>`;
+        if (links?.lone) text += '<span class="why">No storage in reach</span>';
       }
       if (this.reason) text += `<span class="why">${this.reason}</span>`;
     } else if (this.selectedLine !== null) {
@@ -1908,6 +1943,10 @@ export class BuildMode {
       text = `<b>${a ? pieceName(layout, a) : '?'} → ${b ? pieceName(layout, b) : '?'}</b><span class="rate">${rate > 0 ? `${what.replace(/^./, (m) => m.toUpperCase())} · ${fmt(rate)} of ${cap} a minute` : 'Nothing moving'}</span>${
         maxed && tierOf(l) < def.tiers.length ? '<span class="why">Running flat out</span>' : ''
       }`;
+      if (l.auto && b?.kind === 'press') {
+        const { makes } = pressRecipe(save.machines[String(b.id)]);
+        text += `<span class="rate">Stops at ${PRESS_STOCK[makes]} ${MATERIALS[makes].name.toLowerCase()} stored</span>`;
+      }
     } else if (sel && !isDone(sel)) {
       const pct = Math.floor((sel.progress ?? 0) * 100);
       const busy = this.deps.welding();
@@ -1930,7 +1969,6 @@ export class BuildMode {
         unpowered ? `<span class="why">${unpowered} without power</span>` : ''
       }${layout.nets.some((n) => n.rate < 1) ? '<span class="why">Short of power: machines run slower</span>' : ''}`;
     }
-    if (!this.link && !g && drone && !sel && !selLine) text += this.lineGuide();
     if (this.info.innerHTML !== text) {
       const offset = this.info.querySelector('.link-targets')?.scrollLeft ?? 0;
       this.info.innerHTML = text;
@@ -1942,36 +1980,6 @@ export class BuildMode {
     const short = layout.nets.some((n) => n.rate < 1);
     const title = `<span class="pw${short ? ' short' : ''}" title="Power used and made">⚡ ${tot.draw} / ${tot.make} W</span>`;
     if (this.titleEl.innerHTML !== title) this.titleEl.innerHTML = title;
-  }
-
-
-  /**
-   * After milestone 12: a short first-time guide to lines, shown once the base
-   * has pieces that can be joined. Each step shows until it is done.
-   */
-  lineGuide(): string {
-    const { save, layout } = this.deps;
-    if (save.tips.includes('lineguide-done')) return '';
-    const done = (k: PieceKind) => layout.pieces.some((p) => p.kind === k && isDone(p));
-    const has = (kind: LineKind, a: (k: PieceKind) => boolean, b: (k: PieceKind) => boolean) =>
-      save.lines.some((l) => {
-        const f = this.piece(l.from);
-        const t = this.piece(l.to);
-        return l.kind === kind && !!f && !!t && a(f.kind) && b(t.kind);
-      });
-    if (!done('feeder') || !done('storage') || !layout.pieces.some((p) => isTankKind(p.kind) && isDone(p))) return '';
-    const steps = [
-      { ok: has('belt', isStoreKind, (k) => k === 'feeder'), text: 'Select storage, then Send items to the feeder.' },
-      { ok: has('pipe', (k) => k === 'feeder', isTankKind), text: 'Select the feeder, then Send feed to the tank.' },
-      { ok: has('belt', isTankKind, isStoreKind), text: 'Select the tank, then Send items to storage.' },
-    ];
-    const i = steps.findIndex((st) => !st.ok);
-    if (i < 0) {
-      save.tips.push('lineguide-done');
-      this.deps.toast('The tanks feed themselves now.', 'big');
-      return '';
-    }
-    return `<span class="guide">${i + 1}/3 ${steps[i].text}</span>`;
   }
 
   /** One line about a finished piece's power. */

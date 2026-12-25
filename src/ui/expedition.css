@@ -213,7 +213,7 @@
 .gather-token svg { width: 100%; height: 100%; }
 
 /* P25a. The selected room owns the sockets. Leave a clear strip for routes. */
-#build-ui #build-tools :is(#build-belt,#build-belt-in,#build-pipe,#build-pipe-in) {
+#build-ui #build-tools :is(#build-lines,#build-belt,#build-belt-in,#build-pipe,#build-pipe-in) {
   min-height: 44px;
   padding-inline: 12px;
 }

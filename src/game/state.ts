@@ -341,6 +341,8 @@ export interface SavedLine {
   to: number;
   /** Line tier: 1 = CB-1 / FL-1, 2 = CB-2 / FL-2 (milestone 5 part 2). Missing means 1. */
   tier?: number;
+  /** P50: it drew itself, for nothing (src/game/autolink.ts). */
+  auto?: boolean;
 }
 
 /**
@@ -538,6 +540,8 @@ export interface SaveData {
   forestKelpCut?: boolean;
   /** Conveyors and feed pipes between pieces (milestone 5). */
   lines: SavedLine[];
+  /** P50: room ends whose own line the player took away ('belt:in:12'). They stay unlinked. */
+  unlinked?: string[];
   /** Shared storage dispatch rules. Absent on older saves. */
   sorting?: Partial<Record<MaterialId, { reserve: number; to: number | null; overflow: boolean }>>;
   nextLineId: number;
@@ -834,6 +838,7 @@ function readSave(raw: string, spawnX: number, spawnY: number): SaveData | null 
       droneCargo: d.droneCargo && typeof d.droneCargo === 'object' ? d.droneCargo : {},
       sorting: d.sorting && typeof d.sorting === 'object' && !Array.isArray(d.sorting) ? d.sorting : undefined,
       lines: Array.isArray(d.lines) ? d.lines : [],
+      unlinked: Array.isArray(d.unlinked) ? d.unlinked.filter((k: unknown) => typeof k === 'string' && /^(belt|pipe):(in|out):\d+$/.test(k)) : undefined,
       machines: d.machines && typeof d.machines === 'object' ? d.machines : {},
       whorls: Array.isArray(d.whorls) ? d.whorls : [],
       fitted: d.fitted && typeof d.fitted === 'object' ? d.fitted : {},

@@ -180,8 +180,8 @@ function roadToLight(save: SaveData, layout: BaseLayout, view: NextStepView): Fi
       const from = best(isStoreKind)!;
       const price = items(lineCost('belt', lineRoute(from, p, 'belt', newLineLane(save, layout, 'belt', from, p)).cells));
       return (
-        gather(`Conveyor to ${code}`, price) ??
-        cue(title, `${inside ? 'Go outside. ' : ''}In Build, draw a conveyor from the Storage pod to ${code}.`, { items: price, state: 'ready' })
+        gather(`Line to ${code}`, price) ??
+        cue(title, `${inside ? 'Go outside. ' : ''}In Build, tap ${code}, then Lines, and link it to storage.`, { items: price, state: 'ready' })
       );
     }
     const rest = need - total.plate - rack;
@@ -199,7 +199,7 @@ function roadToLight(save: SaveData, layout: BaseLayout, view: NextStepView): Fi
       if (carried && !next) {
         const k = carried.id;
         return view.room(k) > 0
-          ? cue(title, `Unload your ${MATERIALS[k].name.toLowerCase()} into storage: the conveyor only draws from there.`, { items: feed })
+          ? cue(title, `Unload your ${MATERIALS[k].name.toLowerCase()} into storage: the press draws from there.`, { items: feed })
           : cue(title, 'Storage is full: use some materials, or join another Storage pod.', { items: feed });
       }
     }

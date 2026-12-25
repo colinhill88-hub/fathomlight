@@ -217,8 +217,15 @@ export async function runUnlockChecks(server) {
       parts.push({ id: 60, kind: 'storage', gx: 40, gy: 3, rot: 0, progress: 1 });
       look();
       parts.push({ id: 61, kind: 'press', gx: 44, gy: 3, rot: 0, progress: 1 });
-      look();
-      road.lines.push({ id: 1, kind: 'belt', from: 60, to: 61, lane: 0, cells: [] });
+      // P50: the press has linked itself by the time it is welded, so the road never teaches wiring.
+      const { autoLink } = await load('/src/game/autolink.ts');
+      autoLink(road, parts);
+      assert.ok(road.lines.some((l) => l.from === 60 && l.to === 61) && road.lines.some((l) => l.from === 61 && l.to === 60));
+      road.stored.scrap = 0;
+      const feed = look().text;
+      assert.match(feed, /scrap/i, 'only what to fetch');
+      assert.doesNotMatch(feed, /conveyor|Lines|link/i);
+      road.stored.scrap = 30;
       road.machines['61'] = { scrap: 4, copper: 2, plate: 0, press: 0 };
       assert.match(look().text, /pressing the plating/);
       parts.push({ id: 62, kind: 'workshop', gx: 48, gy: 3, rot: 0, progress: 1 });
