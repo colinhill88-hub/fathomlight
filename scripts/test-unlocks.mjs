@@ -304,7 +304,7 @@ export async function runUnlockChecks(server) {
   }
   // The goal line after the dive light: one goal for every hint Linnea has, along the whole route.
   {
-    const { storyCue, goalFor } = await load('/src/game/storygoal.ts');
+    const { storyCue, goalFor, wreckCue } = await load('/src/game/storygoal.ts');
     const { linneaPlan } = await load('/src/game/linnea.ts');
     const { readFileSync } = await import('node:fs');
     const s = fresh();
@@ -405,6 +405,20 @@ export async function runUnlockChecks(server) {
     assert.equal(goalFor(s, 'fulmar-power').title, 'Make a catch net');
     s.gear.push('rivet');
     assert.equal(goalFor(s, 'fulmar-power').title, 'Wake the Fulmar');
+    // Aboard the two wrecks the line says what is left to do there.
+    {
+      const w = structuredClone(s);
+      w.gear = ['light', 'cutter', 'boots', 'tow', 'jar'];
+      w.blueprints = ['light', 'cutter', 'boots', 'tow'];
+      w.corvina = { ...w.corvina, hatch: true, breakers: [false, true] };
+      assert.match(wreckCue(w, 'corvina').text, /1 still off/);
+      w.corvina.breakers = [true, true];
+      assert.match(wreckCue(w, 'corvina').text, /survey lab/);
+      w.blueprints.push('psuit');
+      assert.match(wreckCue(w, 'corvina').text, /Workshop/);
+      w.gear.push('psuit');
+      assert.equal(wreckCue(w, 'corvina'), null, 'Nothing left aboard, no line');
+    }
     // Short of glow patterns, or of a spool, the array says which.
     s.pieces.push({ id: 91, kind: 'signal', gx: 0, gy: 0, rot: 0, progress: 1 });
     s.signals = { ...s.signals, found: ['sig1', 'sig2'], decoded: ['sig1'] };

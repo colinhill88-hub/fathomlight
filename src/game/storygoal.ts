@@ -265,6 +265,33 @@ function worksNote(save: SaveData, delivery: PetrelDelivery): string {
   return 'The works is building it from storage.';
 }
 
+/**
+ * Inside the two wrecks the story passes through: what is still to do aboard (the playthrough of Dec 24, 2026: with
+ * no line at all, nothing said what came after the breakers). Null when there is nothing left to do here.
+ */
+export function wreckCue(save: SaveData, wreck: 'corvina' | 'fulmar'): FirstDiveCue | null {
+  const say = (title: string, text: string): FirstDiveCue => ({ id: 'next', dir: 0, title, text });
+  const hint = linneaPlan(save).hint;
+  const off = (b: boolean[]) => { const n = b.filter((x) => !x).length; return `Throw her breakers: ${n} still off.`; };
+  if (wreck === 'corvina') {
+    if (hint === 'corvina-power') return say('Wake the Corvina', off(save.corvina.breakers));
+    if (hint === 'corvina-hold') return say('Search the Corvina’s hold', 'Her power is on: the door to her survey lab will open now.');
+    if (hint === 'corvina-suit') return say('Build the PS-1 pressure suit', 'You have the drawings. Climb out and take them to the Workshop.');
+    return null;
+  }
+  if (hint === 'fulmar-power') {
+    if (hasGear(save, 'rivet')) return say('Wake the Fulmar', off(save.fulmar.breakers));
+    return save.blueprints.includes('rivet')
+      ? say('Make a catch net', 'You have the drawings. Climb out and take them to the Workshop.')
+      : say('Find a way to catch machines', 'Look in the locker by the airlock.');
+  }
+  if (hint === 'fulmar-spools') {
+    const left = ['sig3', 'sig4'].filter((s) => !save.signals.found.includes(s)).length;
+    return say('Find the Choir’s patterns', left ? `${left} pattern spool${left > 1 ? 's' : ''} still aboard.` : 'Search the array room for what the crew drew.');
+  }
+  return null;
+}
+
 export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   // Before the first light the first-dive and next-step guides lead, but they only know the home reef.
   if (!hasGear(save, 'light') && !isAway(save)) return null;

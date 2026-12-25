@@ -217,7 +217,7 @@ import { an, book, claimBookRewards, settleGifts, matchesRequest, hatchTier, kin
 import { firstDiveCue, goalMaterials, type FirstDiveCue } from './game/firstdive';
 import { firstHome } from './game/firsthome';
 import { nextStepCue } from './game/nextstep';
-import { storyCue } from './game/storygoal';
+import { storyCue, wreckCue } from './game/storygoal';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { greenhouse } from './ui/greenhouse';
 import { KNOWS_KESTREL, clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, PLANTS, SPECIES, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
@@ -4385,7 +4385,7 @@ async function boot(): Promise<void> {
     // Update before early returns so old directions never follow Kestrel through a doorway.
     {
       const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open &&
-        (!interior.active || inside === 'base') && !peek &&
+        (!interior.active || inside === 'base' || inside === 'fulmar' || (inside === 'corvina' && corvinaSurge <= 0)) && !peek &&
         blackout === 0 && !input.suspended && !linneaSay.shown && !budWaits && !sanctuary.active && !care.active && !build.active && !hud.reading;
       // P11: once the first resident is cared for, the same line leads on to the dive light.
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
@@ -4402,7 +4402,7 @@ async function boot(): Promise<void> {
         // (A sleepy resident's line comes back whole either way.)
         return storyFullFor > 0 && !hud.speaking ? whole : storyCue(save, { ...at, full: false, speaking: hud.speaking });
       };
-      const cue = !show ? null : save.sub?.aboard || isAway(save) ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
+      const cue = !show ? null : inside === 'corvina' || inside === 'fulmar' ? wreckCue(save, inside) : save.sub?.aboard || isAway(save) ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
         ?? (station.active ? null : nextStepCue(save, layout, { x: diver.x, y: diver.y, inside: interior.active, grottoX: (GROTTO.x0 + GROTTO.x1) / 2, caveX: CAVE_GATE_X, room: storageRoom, find: nearestMaterial, patient: friendAsked < 300 }) ?? story());
       goalCue = cue;
       if (cue?.id === 'friend') friendAsked += dt;
