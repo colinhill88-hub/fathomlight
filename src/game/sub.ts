@@ -358,6 +358,16 @@ export function docks(layout: BaseLayout): Placed[] {
   return layout.pieces.filter((p) => p.kind === 'dock' && isDone(p));
 }
 
+/** The crew's patch: in her berth she always has at least this much hull, for nothing (Colin, Dec 25, 2026). */
+export const CREW_PATCH = 0.25;
+
+/** Patch a berthed hull up to CREW_PATCH, so losing her never costs more than the trip. True if it needed it. */
+export function crewPatch(s: SubData): boolean {
+  if (s.stage !== 'built' || !s.docked || !(s.hull < CREW_PATCH)) return false;
+  s.hull = CREW_PATCH;
+  return true;
+}
+
 /** Plating to repair the hull fully. */
 export function repairCost(hull: number): number {
   return Math.ceil((1 - hull) * 4 - 1e-6) * REPAIR_PLATE_PER_QUARTER;

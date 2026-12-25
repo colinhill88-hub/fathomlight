@@ -13,6 +13,7 @@ import {
   moduleKnown,
   MODULES,
   payFor,
+  CREW_PATCH,
   repairCost,
   setKs1Wait,
   startSub,
@@ -344,7 +345,7 @@ export class DockMode {
             ? `<button type="button" class="act big" data-act="repair" ${haveFor(save, { plate: rc }) ? '' : 'disabled'}>Repair the hull <span class="costs">${costChips(save, { plate: rc })}</span></button>`
             : ''
         }
-        ${s.hull <= 0 ? '<p class="why">The hull is breached: it must be repaired before anyone can take her out.</p>' : ''}
+        ${s.hull <= CREW_PATCH ? '<p class="why">The crew has patched her: she can go out as she is, but a few hard knocks will breach her.</p>' : ''}
         ${this.riding()}
         ${fits ? `<h3>To fit</h3>${fits}` : ''}
         ${fitted ? `<h3>Fitted</h3>${fitted}` : ''}

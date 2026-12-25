@@ -184,7 +184,7 @@ import { diving, homecoming, produced, firstDelivery, type DiveOutput } from './
 import { DiveWatch } from './ui/watch';
 import { BaseLayout, berthOf, CELL, cellOpen, GRID_BASE, GRID_X0, GRID_X1, isDone, onSeabed, isStoreKind, isTankKind, pieceCode, PIECES, pieceRect, POWER_MAKE, settleShift, TURBINE_LIMIT, Placed, shapeOf, SORT_BAY, STORAGE_PER_POD } from './game/base';
 import { Sub } from './actors/sub';
-import { airClock, DENT_PER_SPEED, DENT_SPEED, docks, fitOldSub, fitSection, holdKg, isSubSilent, KS1_SAILS, KS1_STAGES, ks1Done, ks1Frame, ks1Rest, ks1Spent, ks1Status, lackText, ringReady, SECTION_SECONDS, stockKs1, SUB_AIR, SUB_HUNTER_DENT, subDock } from './game/sub';
+import { airClock, crewPatch, DENT_PER_SPEED, DENT_SPEED, docks, fitOldSub, fitSection, holdKg, isSubSilent, KS1_SAILS, KS1_STAGES, ks1Done, ks1Frame, ks1Rest, ks1Spent, ks1Status, lackText, ringReady, SECTION_SECONDS, stockKs1, SUB_AIR, SUB_HUNTER_DENT, subDock } from './game/sub';
 import { DockMode } from './ui/dock';
 import { BaseView, BuildOverlay, storageCapacity } from './world/basegfx';
 import { exteriorReadings } from './world/exteriorReadings';
@@ -528,6 +528,8 @@ async function boot(): Promise<void> {
   const sub = new Sub();
   const subBubbles = new Bubbles(renderer);
   if (save.sub) {
+    // Left breached in her berth before the crew patched hulls.
+    crewPatch(save.sub);
     sub.x = save.sub.x;
     sub.y = save.sub.y;
     sub.face = save.sub.face || 1;
@@ -2660,6 +2662,7 @@ async function boot(): Promise<void> {
     sub.vx = sub.vy = 0;
     S.docked = true;
     S.dock = home.id;
+    crewPatch(S);
     delete S.ring;
     redockArmed = false;
   }
@@ -2676,7 +2679,7 @@ async function boot(): Promise<void> {
     if (home) berthSub(home);
     hud.toast(
       home
-        ? `Hull breached! You bail out, and the crew winches KS-1 home to ${pieceCode(layout, home)}. Repair her there with hull plating.`
+        ? `Hull breached! You bail out, and the crew winches KS-1 home to ${pieceCode(layout, home)} and patches her hull to ${Math.round(S.hull * 100)}%. Take her out again as she is, or mend her fully there with hull plating.`
         : 'Hull breached! You bail out. KS-1 stays where she is until a Moon pool dock can repair her.',
       'warn',
     );
@@ -4694,6 +4697,7 @@ async function boot(): Promise<void> {
               on ? `Docked in ${pieceCode(layout, d)}: air refilling, cargo going to storage.` : `Docked in ${pieceCode(layout, d)}, but the dock has no power: no air or unloading.`,
               on ? 'done' : 'warn',
             );
+            if (crewPatch(S)) hud.toast(`The crew patches her hull to ${Math.round(S.hull * 100)}%.`, 'done');
             persist();
           }
         }

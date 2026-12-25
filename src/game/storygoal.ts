@@ -182,17 +182,20 @@ function ks1Errand(save: SaveData, rest: [MaterialId, number][]): Omit<Goal, 'ti
 }
 
 /**
- * She is in her berth and too battered to go out: that comes before anywhere she could go (player M, Dec 25, 2026: winched
- * home with a breached hull, and the goal still said to take her to the stone door).
+ * She is in her berth with little more than the crew's patch on her hull. She can go, so the goal says so, and what mending
+ * her takes (player M, Dec 25, 2026: winched home breached, and the goal said nothing of it).
  */
 function mend(save: SaveData): Goal | null {
   const s = save.sub;
   if (!s || s.stage !== 'built' || !s.docked || !(s.hull <= 0.3)) return null;
   const cost = repairCost(s.hull);
   const left = cost - ks1Stock(save).stored.plate;
-  const title = 'Repair KS-1';
-  if (left <= 0) return { title, near: `Open the Moon pool dock and mend her hull: ${cost} hull plating.`, room: 'dock' };
-  return { title, ...ks1Errand(save, [['plate', left]]) };
+  const title = 'Take KS-1 out, or mend her first';
+  const hull = `Her hull is at ${Math.round(s.hull * 100)}%, and ${cost} hull plating makes her whole.`;
+  if (left <= 0) return { title, near: `${hull} You have it: open the Moon pool dock.`, room: 'dock' };
+  // Mending is his choice, so it never holds the line the way materials he must have do.
+  const { near, room } = ks1Errand(save, [['plate', left]]);
+  return { title, near: `${hull} ${near}`, ...(room && { room }) };
 }
 
 /** One goal for each of Linnea's hints (src/game/linnea.ts). */
