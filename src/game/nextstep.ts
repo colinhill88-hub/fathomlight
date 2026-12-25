@@ -44,6 +44,15 @@ export function careCue(save: SaveData, inside: boolean): FirstDiveCue | null {
   return { id: 'next', dir: 0, title: `Wake ${name}${all.length > 1 ? ` and ${all.length - 1} more` : ''}`, text: `${name} ${fix}` };
 }
 
+/** The same, in a few words, for the end of a story goal: it says who is asleep without hiding where to go. */
+export function careNote(save: SaveData): string {
+  const all = save.creatures.filter((c) => isSleepy(save, c));
+  if (!all.length) return '';
+  const who = `${creatureName(all[0])}${all.length > 1 ? ` and ${all.length - 1} more are` : ' is'}`;
+  const hungry = all.filter((c) => worstNeed(save, c).which === 'fed').length;
+  return ` ${who} asleep: ${hungry * 2 >= all.length ? 'feed them kelp flakes at the tank.' : 'see to the tank.'}`;
+}
+
 export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepView): FirstDiveCue | null {
   const { inside } = view;
   if (!save.tips.includes('care') || save.tips.includes('first-meal-pending')) return null;

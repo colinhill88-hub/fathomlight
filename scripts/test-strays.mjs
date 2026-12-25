@@ -66,14 +66,14 @@ try {
   assert.deepEqual(seen, [0, 3, 6, 9, 9]);
   assert.ok(St.strayNow(save) === null && St.hatchlingStays(save));
 
-  // They find what the base has least of, still raw material, and one tide of it is still less than half a meal.
+  // They find what the base has least of, still raw material, and one tide of it is still well short of a meal.
   assert.equal(T.mudHolds(save, 0), 'quartz');
   save.stored.resin = 1;
   assert.equal(T.mudHolds(save, 4), 'resin');
   assert.ok(T.FOOD.includes(T.mudHolds(save, 8)));
   save.bag.resin = 50;
   assert.equal(T.mudHolds(save, 4), 'quartz', 'what he carries counts too');
-  assert.ok(T.MUD_SPOTS.reduce((n, _, i) => n + T.mudPieces(save, i), 0) < T.MEAL / 2);
+  assert.ok(T.MUD_SPOTS.reduce((n, _, i) => n + T.mudPieces(save, i), 0) < T.MEAL * 0.7);
 
   // Kept through a reload and the way home; odd values are dropped.
   assert.equal(T.fitTrip(JSON.parse(JSON.stringify(save.trip)), true).strays, 4);

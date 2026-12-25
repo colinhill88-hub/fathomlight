@@ -3126,7 +3126,9 @@ async function boot(): Promise<void> {
         hud.toast('No thruster to boost with yet (press Boost near rock or the seabed to kick off!). A spare hip thruster lies near the drop-off beacon.', 'warn');
       }
     }
-    const drive = swimDrive(swimContext(s, inControl));
+    // Held down, Boost kicks again each time the thruster is ready: a long swim should not need tapping.
+    const again = s.boostHeld && save.kit.thruster > 0 && diver.boostReady && !s.collect && Math.hypot(s.moveX, s.moveY) > 0.2;
+    const drive = swimDrive(swimContext(again ? { ...s, boost: true } : s, inControl));
     // Holding Collect in reach of a material eases Kestrel to a stop (P10f).
     if (gatherHold && inControl && s.collect && !diver.boosting && !diver.surfaced) {
       const keep = gatherBrake(Math.hypot(s.moveX, s.moveY), dt);

@@ -161,13 +161,13 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   // 4. The plateau above the race, until Kestrel has reached the Corvina.
   if (!psuit && !seen(save, CORVINA_X)) {
     if (!save.vane) return { spot: 'shelf', hint: 'shelf-vane', lines: ['Fill your air tank. Clamp the boots here and walk east.', 'Wind the winch across the Race to open a calm route overhead.'] };
-    if (!tow && !bp(save, 'tow') && found(save, 'towcoil')) return { spot: 'shelf', hint: 'tow-crab', lines: ['Oh, its drum is stuck fast. Tinker crabs from the kelp love stuck things.', 'Maybe one would help, once it trusts you.'] };
-    if (!tow && !bp(save, 'tow')) return { spot: 'shelf', hint: 'trawler', lines: ['The first wreck past the winch is a trawler.', 'Cut open its wheelhouse for a grapple to swing across gaps.'] };
-    if (!tow) return { spot: 'shelf', hint: 'tow-repair', lines: ['A Workshop can repair that grapple.', 'Take it inside the Corvina to cross the gaps.'] };
+    if (!tow) return towPlan(save);
     return { spot: 'shelf', hint: 'shelf-race', lines: ['The upper water is calm now.', 'Follow the wrecks east to the Corvina.'] };
   }
   // 5. Outside the Corvina (the Wreck Shelf's major site), until the PS-1 suit is built.
   if (!psuit) {
+    // He swam ahead and has seen her: her hatch still waits for the grapple.
+    if (!save.corvina.hatch && !tow) return towPlan(save);
     if (!save.corvina.hatch)
       return { spot: 'corvina', hint: 'corvina-hatch', lines: ['The deck hatch is welded shut.', 'Try your cutter on the seam.'] };
     if (!save.corvina.breakers.every(Boolean))
@@ -217,6 +217,13 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   }
   // 9. After first contact: home in the shallows. Beyond Earth: she follows the Petrel's build.
   return homePlan(save);
+}
+
+/** The grapple: found in the trawler, freed by a crab, repaired in the Workshop. */
+function towPlan(save: SaveData): LinneaPlan {
+  if (bp(save, 'tow')) return { spot: 'shelf', hint: 'tow-repair', lines: ['A Workshop can repair that grapple.', 'Take it inside the Corvina to cross the gaps.'] };
+  if (found(save, 'towcoil')) return { spot: 'shelf', hint: 'tow-crab', lines: ['Oh, its drum is stuck fast. Tinker crabs from the kelp love stuck things.', 'Maybe one would help, once it trusts you.'] };
+  return { spot: 'shelf', hint: 'trawler', lines: ['The first wreck past the winch is a trawler.', 'Cut open its wheelhouse for a grapple to swing across gaps.'] };
 }
 
 /** After first contact (Beyond Earth, Nov 27, 2026): Linnea at home in the shallows, following the Petrel's build. */

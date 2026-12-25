@@ -210,7 +210,7 @@ try {
         s.hill = { shed: 4, eye: true };
       }
       assert.equal(linnea.homePlan(s).hint, `home-trip-${at}`);
-      assert.match(goals.goalFor(s, `home-trip-${at}`).near, /Feed it 60/);
+      assert.match(goals.goalFor(s, `home-trip-${at}`).near, /Feed it 45/);
       s.trip = { ...s.trip, [find]: true };
       assert.equal(P.neededFind(s), null);
       // Away, a delivery is made but not fitted; at home it is.

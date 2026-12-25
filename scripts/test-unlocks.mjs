@@ -303,6 +303,12 @@ export async function runUnlockChecks(server) {
       ['sanctum-door', () => (s.boomOpen = true)],
       ['sanctum-heart', () => (s.sanctum.door = true)], ['home-works', () => (s.sanctum.contact = true)],
     ];
+    // Seen from afar before he has the grapple, the Corvina still sends him back for it.
+    const early = structuredClone(s);
+    early.gear.push('cutter', 'boots');
+    early.vane = true;
+    early.mapSeen = '1'.repeat(140);
+    assert.equal(linneaPlan(early).hint, 'trawler');
     const titles = new Set();
     for (const [hint, step] of steps) {
       step();
@@ -317,17 +323,16 @@ export async function runUnlockChecks(server) {
     assert.equal(at().dir, 1);
     assert.match(at({ full: false }).text, /^Meet the Choir · \d+ m east$/);
     assert.equal(at({ inside: true }).dir, 0);
-    // Indoors a sleepy resident comes first.
+    // Indoors a sleepy resident is mentioned, and the goal stays.
     const c = care.newCreature(s, 'puffcap', 'grown', 1);
     Object.assign(c, { fed: 0.1 });
     if (!s.creatures.includes(c)) s.creatures.push(c);
-    assert.match(at({ inside: true }).title, /^Wake /);
-    const { careCue } = await load('/src/game/nextstep.ts');
-    assert.equal(careCue(s, false), null, 'Outside it never takes over the story');
-    assert.match(at().title, /^Meet the Choir/);
+    assert.match(at({ inside: true }).title, /^Meet the Choir/);
+    assert.match(at({ inside: true }).text, /asleep: feed them kelp flakes/);
+    assert.doesNotMatch(at().text, /asleep/, 'Outside it never comes up');
     Object.assign(c, { fed: 0.9, comfort: 0.9 });
     s.tankData = { ...s.tankData, [c.tank]: { water: 1, plant: null } };
-    assert.match(at({ inside: true }).title, /^Meet the Choir/, 'Fed, it wakes at once');
+    assert.doesNotMatch(at({ inside: true }).text, /asleep/, 'Fed, it wakes at once');
     s.creatures = [];
     // Past the stone door the line never points back at the door.
     s.sanctum.locks = [false, false];
@@ -350,6 +355,17 @@ export async function runUnlockChecks(server) {
     s.stored = { ...s.bag, plate: 4, quartz: 2, brass: 4, ore: 1 };
     s.blueprints.push('psuit2');
     assert.match(goalFor(s, 'fulmar-deep').near, /^Still needs 4 .*ore.*hot vents/i);
+    assert.equal(goalFor(s, 'fulmar-deep').x, goalFor(s, 'rim-snail-ready').x, 'and points at the vents, not at home');
+    s.jobs = { 5: { id: 'build:psuit2', progress: 0.5 } };
+    assert.equal(goalFor(s, 'fulmar-deep').near, 'The Workshop is making it.', 'Paid for: nothing is still needed');
+    s.jobs = {};
+    // The cleft says what to bring before the long swim, and points home while the snail is there.
+    assert.match(goalFor(s, 'rim-chimney').near, /raise it/);
+    const snail = care.newCreature(s, 'snail', 'grown', 1);
+    if (!s.creatures.includes(snail)) s.creatures.push(snail);
+    assert.match(goalFor(s, 'rim-chimney').near, /Take your grown one in a jar/);
+    assert.equal(goalFor(s, 'rim-chimney').x, undefined);
+    s.creatures = [];
     s.stored.ore = 8;
     assert.match(goalFor(s, 'fulmar-deep').near, /Build it in the Workshop/);
     // Short of glow patterns, or of a spool, the array says which.

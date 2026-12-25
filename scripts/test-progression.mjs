@@ -83,10 +83,7 @@ try {
   dive.dropped = { x: 3200, y: 510, items: { scrap: 2 } };
   assert.equal(firstDiveCue(dive, 0).id, 'bag');
   dive.dropped = null;
-  dive.scans.push('ray');
-  assert.match(firstDiveCue(dive, 0).text, /^Hold Collect.*dapple ray/);
-  dive.scans.push('puffcap');
-  assert.match(firstDiveCue(dive, 0).text, /^Hold Collect.*puffcap/);
+  assert.match(firstDiveCue(dive, 0).text, /^Scrap metal/, 'with a base to build, the line is about what it needs');
   dive.pieces.push({ kind: 'dome', gx: 47, gy: 11, id: 1, rot: 0 });
   dive.jar = { species: 'puffcap', stage: 'young' };
   assert.match(firstDiveCue(dive, 0).title, /Step 2 of 3 — Current turbine/);
@@ -98,6 +95,12 @@ try {
   delete dive.pieces[2].progress;
   dive.jar = null;
   assert.equal(firstDiveCue(dive, 0).id, 'catch', 'empty tank before catch');
+  assert.match(firstDiveCue(dive, 0).text, /^Puffcaps.* m east/, 'and it says which way they live');
+  assert.match(firstDiveCue(dive, 5400).text, /^Scan a puffcap/);
+  dive.scans.push('ray');
+  assert.match(firstDiveCue(dive, 0).text, /^Hold Collect.*dapple ray/);
+  dive.scans.push('puffcap');
+  assert.match(firstDiveCue(dive, 5400).text, /^Hold Collect.*puffcap/);
   dive.jar = { species: 'puffcap', stage: 'young' };
   assert.match(firstDiveCue(dive, 0).text, /airlock/);
   assert.match(firstDiveCue(dive, 0, true).text, /Habitat Console/);

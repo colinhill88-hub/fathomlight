@@ -168,7 +168,9 @@ export async function runConstructionChecks(server) {
     s.scans.push('coral', 'puffcap');
     s.kit.jar = true;
     s.drone = 'active';
-    assert.equal(firstDiveCue(s, 0).id, 'catch', 'no checklist before the first catch');
+    // Before the first catch the list is up too, and its line says where the missing piece lies.
+    assert.equal(firstDiveCue(s, 0).id, 'catch');
+    assert.match(firstDiveCue(s, 0, false, 0, true, (k) => (k === 'scrap' ? { x: 1500, y: 0 } : null)).text, /^Scrap metal.*20 m east/);
     s.jar = { species: 'puffcap', stage: 'young' };
     let c = firstDiveCue(s, 0);
     assert.equal(c.title, 'Rebuild the base · Step 1 of 3 — Habitat dome');

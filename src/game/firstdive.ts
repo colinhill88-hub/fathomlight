@@ -8,6 +8,8 @@ import { DRONE_REPAIR_COST, MATERIAL_ORDER, MATERIALS, type MaterialId, type Sav
 /** Where both lie on the seabed (src/world/pickups.ts, src/actors/drone.ts). */
 export const JAR_SPOT = { x: 2770, y: groundY(2770) - 6 };
 export const DRONE_SPOT = { x: 4540, y: groundY(4540) - 22 };
+/** The first young puffcaps drift here (src/world/wildlife.ts), nearer than any ray. */
+const PUFFCAP_X = 5430;
 /** One line of the live construction checklist (P10c). */
 export interface CueItem {
   id: MaterialId;
@@ -190,9 +192,11 @@ export function firstDiveCue(save: SaveData, x: number, inside = false, y = 0, l
   if (!held) {
     const known = save.scans.includes('puffcap') ? 'puffcap' : save.scans.includes('ray') ? 'dapple ray' : null;
     const line = known ? `Hold Collect beside a young ${known} to bring it home.` : 'Scan a puffcap or dapple ray, then hold Collect beside a young one.';
-    // P13k: the Rebuild the base checklist is up as soon as the drone works, with the catch as its line.
+    // P13k: the Rebuild the base checklist is up as soon as the drone works. One thing at a time since the playthrough of
+    // Dec 24, 2026: it points at what is short, and the catch has the line while the drone welds and once the base stands.
     const rebuild = rebuildCue(save, x, y, find, layout);
-    return rebuild?.title && rebuild.items ? { id: 'catch', dir: 0, state: rebuild.state, title: rebuild.title, items: rebuild.items, text: line } : say('catch', line);
+    if (rebuild?.items || rebuild?.state === 'power') return { ...rebuild, id: 'catch' };
+    return known === 'dapple ray' ? say('catch', line) : { ...toward('catch', PUFFCAP_X - x, 'Puffcaps, in open water', line, 700), id: 'catch' };
   }
   const dome = save.pieces.find(p => p.kind === 'dome' && isDone(p));
   const rebuild = rebuildCue(save, x, y, find, layout);

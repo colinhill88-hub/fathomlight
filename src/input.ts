@@ -34,6 +34,8 @@ export interface InputState {
   moveX: number;
   moveY: number;
   boost: boolean;
+  /** Boost is held down: swimming, it kicks again as soon as the thruster is ready. */
+  boostHeld: boolean;
   /** After milestone 8 part 2: the boost / jump control is held down (for jumping on foot). */
   jumpHeld: boolean;
   /** On foot: the sprint control is held (Shift, or the pad's left bumper / stick click). */
@@ -70,7 +72,7 @@ const STICK_RADIUS = 56;
 const DEADZONE = 0.15;
 
 export class Input {
-  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, doorLocked: false, board: false, flare: false, haul: false, release: false, kit: false, boots: false, net: false, sing: false, lastDevice: 'keyboard' };
+  readonly state: InputState = { moveX: 0, moveY: 0, boost: false, boostHeld: false, jumpHeld: false, sprint: false, lamp: false, scan: false, scanTap: false, collect: false, doorLocked: false, board: false, flare: false, haul: false, release: false, kit: false, boots: false, net: false, sing: false, lastDevice: 'keyboard' };
 
   private keys = new Set<string>();
   private boostQueued = false;
@@ -355,6 +357,7 @@ export class Input {
     this.collectTapQueued = false;
     // On foot, Space jumps and Shift sprints (Colin, after the terrain pass). In the water both still boost.
     let jumpHeld = this.boostButton || held('jump');
+    let boostHeld = this.boostButton || held('boost');
     let sprint = held('sprint') || (this.stickId !== null && this.stickFar);
 
     // Gamepad (first connected pad).
@@ -373,6 +376,7 @@ export class Input {
       const btn = (a: Action) => padFor(a).some((i) => !!pad.buttons[i]?.pressed);
       const pressed = (a: Action) => padFor(a).some((i) => !!pad.buttons[i]?.pressed && !this.padPrev[i]);
       if (pressed('boost')) this.boostQueued = true;
+      if (btn('boost')) boostHeld = true;
       if (pressed('board')) this.boardQueued = true;
       if (pressed('flare')) this.flareQueued = true;
       if (pressed('haul')) this.haulQueued = true;
@@ -403,6 +407,7 @@ export class Input {
     this.state.moveX = x;
     this.state.moveY = y;
     this.state.boost = this.boostQueued;
+    this.state.boostHeld = boostHeld;
     this.state.jumpHeld = jumpHeld && !this._suspended;
     this.state.sprint = sprint && !this._suspended;
     this.state.lamp = this.lampQueued;

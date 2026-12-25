@@ -1871,6 +1871,10 @@ export class Diver {
     return this.face;
   }
 
+  /** The thruster has cooled down. */
+  get boostReady(): boolean {
+    return this.boostCooldown <= 0;
+  }
   get boosting(): boolean {
     return this.boostTime > 0;
   }

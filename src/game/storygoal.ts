@@ -6,9 +6,10 @@
  */
 import { BOOT_LOCKER_X, BRACKETS, CLEFT, CV_HATCH, EYE, FULMAR, KC, PASSAGE, SANCTUM, SITE_MOUTH, WINCH_X, WRECKS } from '../world/terrain';
 import { toward, type FirstDiveCue } from './firstdive';
-import { GEAR, hasGear, signalArrayNote } from './gear';
+import { GEAR, hasGear, jobRunning, signalArrayNote } from './gear';
 import { LINNEA_SPOTS, linneaPlan } from './linnea';
-import { careCue } from './nextstep';
+import { pieceCost } from './base';
+import { careNote } from './nextstep';
 import { showKg } from './bag';
 import { eyeReady, EYE_AT, SHED_AT } from './hill';
 import { currentDelivery, keyHint, needsCulture, neededFind, neededKey, partHow, shortOf, stageOf, type PetrelDelivery } from './petrel';
@@ -44,6 +45,8 @@ interface Goal {
   /** What the place is called from far off, and what to do once there. */
   place?: string;
   near: string;
+  /** What it is short of, not only where to go: said indoors too. */
+  errand?: true;
 }
 
 /** Friends still wanted where the giant has swum to. */
@@ -55,19 +58,25 @@ const TRAWLER = WRECKS[0].hatchX;
 /** Where the materials past the first reef come from, for a Workshop job that is short of one. */
 const SOURCE: Partial<Record<MaterialId, string>> = {
   brass: 'Brass lies in and around the wrecks.',
-  plate: 'The Plate press makes it.',
+  plate: 'The Plate press makes plating.',
   ore: 'Vent ore lies by the hot vents in the trench.',
   bloom: 'Glowing blooms open in the dark cleft by the vents.',
 };
 /** A Workshop job: what it is still short of, or that it can be built now. */
 function shop(save: SaveData, id: GearId, title: string, ready: string): Goal {
+  // Paid for and on the bench: what it cost is no longer wanted.
+  if (jobRunning(save, `build:${id}`)) return { title, near: 'The Workshop is making it.' };
   const cost = GEAR[id].cost;
   const short = MATERIAL_ORDER.filter((k) => save.bag[k] + save.stored[k] < (cost[k] ?? 0));
   if (!short.length) return { title, near: ready };
   // The longest errand is the one worth a direction.
   const lack = (k: MaterialId) => (cost[k] ?? 0) - save.bag[k] - save.stored[k];
+  const need = `Still needs ${missingText(save, cost)}.`;
+  // What only lies in the trench is worth pointing at from anywhere.
+  const far = short.find((k) => k === 'ore' || k === 'bloom');
+  if (far) return { title, x: CLEFT.x, place: far === 'ore' ? 'Vent ore, by the hot vents in the trench' : 'Glowing blooms, in the cleft by the vents', near: `${need} ${SOURCE[far]}`, errand: true };
   const from = [...short].sort((p, q) => lack(q) - lack(p)).map((k) => SOURCE[k]).find(Boolean);
-  return { title, near: `Still needs ${missingText(save, cost)}.${from ? ` ${from}` : ''}` };
+  return { title, near: `${need}${from ? ` ${from}` : ''}` };
 }
 
 /** P47: the way home, and what is waiting there. While the base is away nothing east of the pack ice can be reached. */
@@ -172,8 +181,14 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
     case 'corvina-suit':
       return shop(save, 'psuit', 'Build the PS-1 pressure suit', 'Build it in the Workshop. It opens the trench.');
     case 'rim-snail-ready':
-    case 'rim-chimney':
-      return { title: 'Open the sealed cleft', x: CLEFT.x, place: 'The vent field in the trench', near: hint === 'rim-snail-ready' ? 'Hold your grown cinder snail by the chimney.' : 'Something grazes on the chimney that seals it. Raise one.' };
+      return { title: 'Open the sealed cleft', x: CLEFT.x, place: 'The vent field in the trench', near: 'Hold your grown cinder snail by the chimney.' };
+    case 'rim-chimney': {
+      // It is a long swim: say what to bring before he sets out, not once he is there.
+      const snails = save.creatures.filter((c) => c.species === 'snail');
+      if (snails.some((c) => c.stage === 'grown')) return { title: 'Open the sealed cleft', near: 'A mineral chimney seals it, and cinder snails graze on those. Take your grown one in a jar.' };
+      if (snails.length) return { title: 'Open the sealed cleft', near: 'A mineral chimney seals it. Your cinder snail will graze on it once it is grown.' };
+      return { title: 'Open the sealed cleft', x: CLEFT.x, place: 'The vent field in the trench', near: 'A mineral chimney seals it. Cinder snails graze on those: bring a young one home and raise it.', errand: true };
+    }
     case 'fulmar-deep':
       if (!save.blueprints.includes('psuit2'))
         return { title: 'Search the open cleft', x: CLEFT.x, place: 'The vent field in the trench', near: 'The way in is clear. See what the crew left inside.' };
@@ -207,8 +222,10 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Take KS-1 to the stone door', x: SANCTUM.door.x, place: 'The trench floor, past the Fulmar', near: 'Settle her on the ring, and let her sing.' };
     case 'sanctum-heart':
       return { title: 'Meet the Choir', x: SANCTUM.door.x, place: 'The round stone door', near: 'Swim down. They are waiting at the bottom.' };
-    case 'home-works':
-      return { title: 'Build the Petrel Works', near: 'In Build, join the Petrel works to the base.' };
+    case 'home-works': {
+      const short = missingText(save, pieceCost('works', save).cost);
+      return { title: 'Build the Petrel Works', near: `In Build, join the Petrel works to the base.${short ? ` It still needs ${short}.` : ''}` };
+    }
     // P47: nothing here may say what the hill is.
     case 'home-wake': {
       const more = EYE_AT - seaSteps(save);
@@ -246,8 +263,6 @@ function worksNote(save: SaveData, delivery: PetrelDelivery): string {
 export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   // Before the first light the first-dive and next-step guides lead, but they only know the home reef.
   if (!hasGear(save, 'light') && !isAway(save)) return null;
-  const care = careCue(save, view.inside);
-  if (care) return care;
   const hint = linneaPlan(save).hint;
   // The story is told: from here on the sea is his own to explore.
   if (hint === 'home-after') return null;
@@ -262,7 +277,7 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   if (!goal) return null;
   const away = goal.x !== undefined;
   const x = goal.x === undefined ? view.baseX : Number.isNaN(goal.x) ? view.petrelX : goal.x;
-  if (view.inside) return { id: 'next', dir: 0, title: goal.title, text: away ? `${goal.place}.` : goal.near };
+  if (view.inside) return { id: 'next', dir: 0, title: goal.title, text: (away && !goal.errand ? `${goal.place}.` : goal.near) + careNote(save) };
   // Folded, the line is a name and a distance. Once he is there, what to do is the part he needs.
   if (!view.full && (view.speaking || Math.abs(x - view.x) >= 500)) return toward('next', x - view.x, goal.title, goal.title, 500);
   const c = toward('next', x - view.x, goal.place ?? 'The base', goal.near, 500);

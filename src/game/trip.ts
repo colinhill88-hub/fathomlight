@@ -55,12 +55,12 @@ export const PLACES: readonly Place[] = ['ice', 'river', 'village'];
 /** What a save calls each place it has been to. */
 const BEEN = { ice: 'been', river: 'river', village: 'village' } as const satisfies Record<Place, keyof TripData>;
 
-/** What a trip out costs, in pieces of raw material. */
-export const MEAL = 60;
+/** What a trip out costs, in pieces of raw material. 45 since the playthrough of Dec 24, 2026: three meals of 60 was a wait, not a choice. */
+export const MEAL = 45;
 /** It never eats the last of anything. */
 export const KEEP_BACK = 15;
 /** The most it takes in one go. */
-export const MOUTHFUL = 20;
+export const MOUTHFUL = 15;
 /** What it likes: things from the seabed, never what the press makes. */
 export const FOOD: readonly MaterialId[] = ['scrap', 'copper', 'quartz', 'fibre', 'resin', 'brass'];
 /** Air goes this much faster in the cold. */
