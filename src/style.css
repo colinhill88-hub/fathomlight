@@ -8987,6 +8987,13 @@ body.touch *::after {
   to { opacity: 1; transform: none; }
 }
 
+/* On all but a wide screen the key bar reaches this far left: sit above it, so a warning never hides a prompt. */
+@media (max-width: 1500px) {
+  body:not(.touch) #toasts {
+    bottom: calc(var(--safe-bottom) + 74px) !important;
+  }
+}
+
 /* Lift above the bottom build card bar while in Build Mode */
 body.sanctuary-open:not(.touch) #toasts {
   bottom: calc(var(--safe-bottom) + 148px) !important;
