@@ -3,6 +3,7 @@ import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MaterialId, SaveData } from '../game/state';
 import { isRestoration, buildableNow, FINDS, GEAR, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, queueAllGear, RESEARCH, RESEARCH_ORDER, researchBlocker, RETIRED_RESEARCH, shopList, startQueuedGear } from '../game/gear';
 import { payCost } from '../game/creatures';
+import { powerSays } from '../game/power';
 import { haveFor, missingText } from '../game/sub';
 import { entry, logsInPassing } from '../game/scanner';
 import { MATERIAL_ICONS } from './hud';
@@ -24,6 +25,8 @@ export interface StationDeps {
   refreshInventory(): void;
   persist(): void;
   refund(cost: Partial<Record<MaterialId, number>>): void;
+  /** P52: open Build with the generator this room needs in hand. */
+  fixPower(id: number): void;
 }
 
 function costChips(save: SaveData, cost: Partial<Record<MaterialId, number>>): string {
@@ -66,6 +69,11 @@ export class StationMode {
       else if (act === 'make') this.make(el.dataset.id!);
       else if (act === 'cancel') this.cancel();
       else if (act === 'close') this.close();
+      else if (act === 'power' && this.pieceId !== null) {
+        const id = this.pieceId;
+        this.close();
+        this.deps.fixPower(id);
+      }
     });
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
@@ -261,8 +269,8 @@ export class StationMode {
         if (!j || rows || allBtn || clearBtn) body += `${allBtn || clearBtn ? `<div class="lab-queue">${allBtn}${clearBtn}</div>` : ''}${rows || '<p>Nothing to make yet</p>'}`;
       }
       // A Lab only keeps records, so power makes no difference to it.
-      if (!lab && !powered) body += '<p class="why">Join it to a current turbine.</p>';
-      else if (!lab && layout.powerRate(p.id) < 1) body += `<p class="why">Short of power: ${Math.round(layout.powerRate(p.id) * 100)}% speed</p>`;
+      const power = lab ? null : powerSays(save, layout, p.id);
+      if (power) body += `<p class="why">${power.text}</p>${power.label ? `<button type="button" class="act" data-act="power">${power.label}</button>` : ''}`;
     }
     const html = `<div class="head"><b>${lab ? 'Lab' : 'Workshop'}</b>${lab || powered ? '' : '<span class="power-state">No power</span>'}
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>${body}`;

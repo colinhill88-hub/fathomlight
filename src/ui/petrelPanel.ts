@@ -15,6 +15,9 @@ export interface PetrelPanelDeps {
   layout(): BaseLayout;
   code(): string;
   deliver(): void;
+  /** P52: what is wrong with the works' power, and the way to cure it. */
+  power(): { text: string; label: string | null } | null;
+  fixPower(): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
@@ -39,6 +42,10 @@ export class PetrelPanel {
       if (b?.dataset.pw === 'stage') {
         this.el.querySelector('[data-stage="' + b.dataset.id + '"]')?.scrollIntoView({ block: 'start' });
         return;
+      }
+      if (b?.dataset.pw === 'power') {
+        this.close();
+        return this.deps.fixPower();
       }
       if (b?.dataset.pw === 'deliver') this.deps.deliver();
       if (b) this.render();
@@ -162,6 +169,7 @@ export class PetrelPanel {
         : st.state === 'running' && !st.waits
           ? `${esc(st.why)} ${Math.ceil((1 - (save.petrel?.progress ?? 0)) * deliverySeconds(save, st.delivery!))} s`
           : esc(st.why) + (st.state === 'needs-key' && st.stage && keyHint(save, st.stage) ? ` ${esc(keyHint(save, st.stage)!)}` : '');
+    const power = st.state === 'done' ? null : this.deps.power();
     const card = this.el.querySelector<HTMLDivElement>('.pw-card');
     if (!card) return;
     const scroll = card.querySelector('.pw-stages')?.scrollTop ?? 0;
@@ -174,7 +182,8 @@ export class PetrelPanel {
           <div class="pw-ship">${pct}%</div>
           <button type="button" class="pw-close" data-pw="close" aria-label="Close">✕</button>
         </header>
-        <div class="pw-status ${st.state}">${stateLine}</div>
+        <div class="pw-status ${st.state}">${stateLine}</div>${power ? `
+        <div class="pw-power"><span>${esc(power.text)}</span>${power.label ? `<button type="button" class="eu-btn" data-pw="power">${esc(power.label)}</button>` : ''}</div>` : ''}
         <ol class="pw-stages">${this.nextLook(save)}${rows}</ol>`;
     // Only redraw when something changed, so a tap is never lost to a redraw under the finger
     // (Nov 29, 2026: the panel now has buttons; it used to only read).

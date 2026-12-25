@@ -7123,6 +7123,8 @@ body.sanctuary-open #care-panel .filters button {
 }
 .pw-status { padding: 9px 16px; font-size: 13px; color: #ffe8a8; background: rgba(201, 162, 74, 0.1); border-bottom: 1px solid rgba(201, 162, 74, 0.2); }
 .pw-status.running { color: #c6f56a; }
+.pw-power { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 16px; font-size: 13px; color: #ffc9a6; border-bottom: 1px solid rgba(201, 162, 74, 0.2); }
+.pw-power .eu-btn { min-height: 44px; }
 .pw-stages { list-style: none; margin: 0; padding: 10px 16px 16px; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; gap: 8px; }
 .pw-stage { border: 1px solid var(--ui-line); border-radius: 12px; padding: 9px 12px; background: var(--ui-card-bg); }
 .pw-stage.now { border-color: var(--ui-brass); background: rgba(201, 162, 74, 0.08); }
@@ -8308,6 +8310,12 @@ body.touch *::after {
 #build-info .link-target.on {
   background: var(--m-select);
   border-color: rgba(236, 232, 223, 0.5);
+}
+/* P52: the cure for a grid that is short, under the words that say so. */
+#build-info .power-fix {
+  display: block;
+  margin-top: 8px;
+  min-height: 44px;
 }
 /* Drawing a line on a short (phone) screen: the card bar steps aside and the info box is compact,
    so the base shows between them. */

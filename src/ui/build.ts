@@ -31,6 +31,7 @@ import {
 import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData } from '../game/state';
 import { GEAR } from '../game/gear';
+import { joinSpot, powerFix, powerSays } from '../game/power';
 import { signalStatus } from '../game/signals';
 import {
   Factory, accepts, sortInputs, sortRule, heldIn, openRecipes, pressRecipe, recipeText, type PressMakes,
@@ -297,11 +298,13 @@ export class BuildMode {
   ) {
     // Tap, then tap: the bar lists the pieces a line can go to; tapping one chooses it.
     this.info.addEventListener('pointerdown', (e) => {
-      if ((e.target as HTMLElement).closest('[data-link-target]')) e.stopPropagation();
+      if ((e.target as HTMLElement).closest('[data-link-target], [data-power-fix]')) e.stopPropagation();
     });
     this.info.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-link-target]');
       if (b) this.chooseTarget(Number(b.dataset.linkTarget));
+      const cure = (e.target as HTMLElement).closest<HTMLElement>('[data-power-fix]');
+      if (cure) this.powerUp(Number(cure.dataset.powerFix));
     });
     // Category tabs (All / Modules / Structure) stand beside a row of cards that scrolls sideways.
     const tabs = document.createElement('div');
@@ -499,6 +502,7 @@ export class BuildMode {
     this.selected = null;
     this.selectedLine = null;
     this.link = null;
+    this.curing = false;
     if (!kind) {
       this.ghost = null;
       this.refresh();
@@ -516,6 +520,31 @@ export class BuildMode {
     } catch {
       /* no scrolling: fine */
     }
+  }
+
+  /** P52: the generator that cures a room's grid, already in hand where it joins it. */
+  powerUp(id: number): void {
+    const { save, layout } = this.deps;
+    const kind = this.active ? powerFix(save, layout, id)?.kind : null;
+    if (!kind) return;
+    const spot = joinSpot(layout, id, kind);
+    const at = spot ?? joinSpot(layout, id, 'junction');
+    this.pick(spot || !at ? kind : 'junction');
+    if (!at || !this.ghost) return;
+    Object.assign(this.ghost, at);
+    this.float = this.ghostCentre(this.ghost);
+    this.keepInView(pieceRect(this.ghost));
+    this.curing = !!spot;
+    this.refresh();
+    if (!spot) this.deps.toast(`No free collar there. A cross junction makes room for the ${PIECES[kind].name.toLowerCase()}.`, 'warn');
+  }
+  /** The piece in hand is a cure: once it is placed, no second one is offered. */
+  private curing = false;
+
+  /** What is wrong with a room's power, and the button for it. */
+  private powerHelp(id: number): string {
+    const says = powerSays(this.deps.save, this.deps.layout, id);
+    return says ? `<span class="why">${says.text}</span>${says.label ? `<button type="button" class="link-target power-fix" data-power-fix="${id}">${says.label}</button>` : ''}` : '';
   }
 
   private ghostCentre(g: Ghost): { x: number; y: number } {
@@ -629,7 +658,7 @@ export class BuildMode {
     this.deps.changed([id]);
     this.deps.refreshInventory();
     // Keep the same piece in hand for the next one, if there is enough for it.
-    if (canAfford(pieceCost(g.kind, save).cost, save.bag, save.stored)) this.snapToBest(this.ghostCentre(g));
+    if (!this.curing && canAfford(pieceCost(g.kind, save).cost, save.bag, save.stored)) this.snapToBest(this.ghostCentre(g));
     else this.ghost = null;
     this.refresh();
   }
@@ -1963,11 +1992,15 @@ export class BuildMode {
     } else if (!layout.pieces.length) {
       text = 'Start with a <b>Dome habitat</b> and a <b>Current turbine</b>, side by side.';
     } else {
-      const unpowered = layout.pieces.filter((p) => isDone(p) && !layout.powered.has(p.id)).length;
+      const dark = layout.pieces.filter((p) => isDone(p) && !layout.powered.has(p.id));
+      const unpowered = dark.length;
+      // The hungriest room of a grid that is short speaks for it.
+      const thirst = [...layout.nets.filter((n) => n.rate < 1).flatMap((n) => layout.pieces.filter((p) => n.ids.includes(p.id))), ...dark]
+        .sort((a, b) => POWER_DRAW[b.kind] - POWER_DRAW[a.kind])[0];
       const frames = layout.frames().length;
       text = `Tap a room or a line.${frames ? `<span class="ok">${frames} waiting for the drone</span>` : ''}${
         unpowered ? `<span class="why">${unpowered} without power</span>` : ''
-      }${layout.nets.some((n) => n.rate < 1) ? '<span class="why">Short of power: machines run slower</span>' : ''}`;
+      }${thirst ? this.powerHelp(thirst.id) : ''}`;
     }
     if (this.info.innerHTML !== text) {
       const offset = this.info.querySelector('.link-targets')?.scrollLeft ?? 0;
@@ -1991,11 +2024,11 @@ export class BuildMode {
     if (!net) {
       const waiting = layout.pieces.some(p => !isDone(p) && layout.links.get(sel.id)?.includes(p.id));
       return waiting ? '<span class="why">No power until the next room is welded</span>'
-        : '<span class="why">No power: join it to a turbine</span>';
+        : this.powerHelp(sel.id) || '<span class="why">No power: join it to a turbine</span>';
     }
     const make = POWER_MAKE[sel.kind];
-    if (make) return `<span class="ok">Makes ${make} W</span>`;
-    return net.rate < 1 && POWER_DRAW[sel.kind] ? `<span class="why">Short of power: ${Math.round(net.rate * 100)}% speed</span>` : '';
+    if (make) return `<span class="ok">Makes ${make} W</span>${this.powerHelp(sel.id)}`;
+    return POWER_DRAW[sel.kind] ? this.powerHelp(sel.id) : '';
   }
 }
 

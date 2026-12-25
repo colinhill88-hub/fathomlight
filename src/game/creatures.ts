@@ -764,6 +764,8 @@ export type CareEvent =
   | { type: 'laid'; c: CreatureData; parents: [CreatureData, CreatureData] }
   /** P28b: an egg is due but the tank is full (once, when it falls due). */
   | { type: 'egg-held'; c: CreatureData }
+  /** P52: a chosen pair has just stopped courting. `c` is the one that needs something. */
+  | { type: 'court-paused'; c: CreatureData }
   | { type: 'nursery-hatched'; c: CreatureData; home?: number | 'reserve' | null };
 
 export function careFactor(mult: number): number {
@@ -785,6 +787,7 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
   const ev: CareEvent[] = [];
   pruneRiders(save);
   // Noted before anything changes, so dozing off is told once.
+  const wasCourting = chosenPairs(save, layout).filter((pair) => pair.every((c) => isHappy(save, c)));
   const wasSleepy = new Set([...save.creatures, ...save.nursery].filter((c) => isSleepy(save, c)).map((c) => c.id));
   const filters = tankFilters(layout);
   const thriving = thrivingTanks(save, layout);
@@ -880,6 +883,10 @@ export function tickCare(save: SaveData, layout: BaseLayout, dt: number, ship?: 
     }
   }
   tickBreeding(save, layout, dt, ev);
+  for (const pair of wasCourting) {
+    const sad = pair.find((c) => !isHappy(save, c));
+    if (sad) ev.push({ type: 'court-paused', c: sad });
+  }
   for (const c of [...save.creatures, ...save.nursery])
     if (!wasSleepy.has(c.id) && isSleepy(save, c)) ev.push({ type: 'sleepy', c, why: c.tank < 0 ? 'fed' : worstNeed(save, c).which });
   return ev;
@@ -1039,6 +1046,15 @@ export function chosenPair(save: SaveData, tankId: number, sp: SpeciesId): [Crea
   const a = save.creatures.find((c) => c.id === ids[0] && c.tank === tankId && c.stage === 'grown');
   const b = save.creatures.find((c) => c.id === ids[1] && c.tank === tankId && c.stage === 'grown');
   return a && b ? [a, b] : null;
+}
+
+/** Every chosen pair at home, tank by tank. */
+export function chosenPairs(save: SaveData, layout: BaseLayout): [CreatureData, CreatureData][] {
+  return tanks(layout).flatMap((t) =>
+    (Object.keys(tankDataFor(save, t.id).pairs ?? {}) as SpeciesId[]).flatMap((sp) => {
+      const pair = chosenPair(save, t.id, sp);
+      return pair ? [pair] : [];
+    }));
 }
 
 /** Minutes until the next egg of a species in a tank, from its chosen pair (or its happy pairs). Give `pair` to ask about one not chosen yet. */

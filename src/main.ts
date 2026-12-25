@@ -228,7 +228,9 @@ import { creatureMilestone, creatureSiteHint, type CreatureSite } from './game/d
 import { HatchPanel } from './ui/hatch';
 import { COLOURS, traitsOf, traitText } from './game/traits';
 import { RatesPanel } from './ui/rates';
-import { Factory, TRAY_CAP, FARM_TRAY, bedsOf, heldIn, hold, machineData, pressRecipe, PRESS_MAIN, PRESS_SECOND, recipeText, setPressRecipe, spareCopper, type PressMakes, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
+import { powerSays } from './game/power';
+import { tankWaits } from './game/mates';
+import { pressStatus, Factory, TRAY_CAP, FARM_TRAY, bedsOf, heldIn, hold, machineData, pressRecipe, PRESS_MAIN, PRESS_SECOND, recipeText, setPressRecipe, spareCopper, type PressMakes, PRESS_PLATE_CAP, whorlMult, whorlsFree } from './game/factory';
 import { LinesView } from './world/linegfx';
 import { StationMode } from './ui/station';
 import { earnTrustGear } from './game/trustgear';
@@ -1050,6 +1052,7 @@ async function boot(): Promise<void> {
       baseHooks?.syncTanks();
       persist();
     },
+    fixPower: (id) => fixPower(id),
     fromJar: (id) => {
       depositJar(id);
       hud.setJar(jarText());
@@ -1107,6 +1110,7 @@ async function boot(): Promise<void> {
   let keepsakeRedraw = false; // a new keepsake: redraw the quarters if Kestrel is inside
   // When the last sleepy line showed, in play seconds. Not saved: one more after a reload is fine.
   let sleepyToldAt = -Infinity;
+  let courtToldAt = -Infinity;
   // Phase 20: the collection book starts from what is already kept (silently, for older saves).
   book(save);
   // Phase 20: names suggested at hatching are better mixed now; creatures already kept keep theirs.
@@ -1785,7 +1789,7 @@ async function boot(): Promise<void> {
   let baseHooks: BaseHooks | null = null;
   let swimmingPool: Placed | null = null;
   /** A console inside the base has opened its panel out in the world for a moment. */
-  let peek: { kind: 'care' | 'station' | 'dock' | 'build'; id: number | null; select: number | null; x: number; y: number;
+  let peek: { kind: 'care' | 'station' | 'dock' | 'build'; id: number | null; select: number | null; cure: boolean; x: number; y: number;
     face: number; screen: { x: number; y: number }; height: number; opened: boolean } | null = null;
   /** Where a dome's airlock is from outside: the round hatch on the front of its drum. */
   function airlockOutside(p: Placed): { x: number; y: number } {
@@ -1855,6 +1859,8 @@ async function boot(): Promise<void> {
       hud.toast('Delivered ' + n + ' to Petrel Works');
       persist();
     },
+    power: () => powerSays(save, layout, worksId),
+    fixPower: () => fixPower(worksId),
   });
   /** What a panel says answers a press: it never waits behind a story. */
   const answer = (text: string, kind?: 'item' | 'scan' | 'big' | 'warn') => hud.toast(text, kind === 'big' ? 'done' : kind);
@@ -2057,6 +2063,7 @@ async function boot(): Promise<void> {
     refreshInventory: () => hud.refreshInventory(),
     persist: () => persist(),
     refund,
+    fixPower: (id) => fixPower(id),
   });
   /** A finished Lab or Workshop the diver is beside. */
   function stationAround(x: number, y: number): Placed | null {
@@ -3897,7 +3904,7 @@ async function boot(): Promise<void> {
           grant(notable('piece', 'New base piece', PIECES[p.kind].name, POWER_MAKE[p.kind] || powered ? '' : 'Join it to power to bring it to life.'));
         if (net && net.rate < 1 && !save.tips.includes('powershort')) {
           save.tips.push('powershort');
-          hud.toast(`The base is short of power: machines run at ${Math.round(net.rate * 100)}% speed.`, 'warn');
+          hud.toast(`The base is short of power: machines run at ${Math.round(net.rate * 100)}% speed. Build, or a slow room inside, offers more.`, 'warn');
         }
         hud.toast(
           `Finished: ${PIECES[p.kind].name}${!POWER_MAKE[p.kind] && !powered ? ' (no power yet: join it to a current turbine)' : ''}${linked ? `. ${linked}.` : ''}`,
@@ -4184,6 +4191,14 @@ async function boot(): Promise<void> {
       const where = ev.c.tank < 0 ? "the Creature room" : `tank ${tankNumber(layout, ev.c.tank)}`;
       // Milestone 9: breeding (Colin, Nov 23, 2026: only celebrate the first egg laid;
       // later eggs lay quietly so the hatching moment carries the excitement).
+      if (ev.type === 'court-paused') {
+        // Once in ten minutes: a tank that keeps slipping shows it on its glass.
+        if (save.playSeconds - courtToldAt >= 600) {
+          courtToldAt = save.playSeconds;
+          hud.toast(`${tankWaits(save, layout, ev.c.tank) ?? `${who} is unsettled`}, so courting waits. The tank shows what helps.`, 'news');
+        }
+        continue;
+      }
       if (ev.type === 'egg-held') {
         hud.toast(`A ${name.toLowerCase()} pair has an egg ready, but ${where} is full. Rest a creature in the reserve and they will lay it.`, 'news');
         continue;
@@ -4544,7 +4559,8 @@ async function boot(): Promise<void> {
         build.open();
         // Fitting whorls: the machine you stood at is already selected.
         const sel = peek.select !== null ? layout.pieces.find((q) => q.id === peek!.select) : null;
-        if (sel) {
+        if (sel && peek.cure) build.powerUp(sel.id);
+        else if (sel) {
           build.selected = sel;
           build.refresh();
         }
@@ -7480,11 +7496,20 @@ async function boot(): Promise<void> {
       hud.toast('Rested in Crew Quarters — suit & oxygen restored, and the ocean sky shifts toward the next horizon.', 'done');
       persist();
     },
+    tankWaits: (id) => tankWaits(save, layout, id),
+    fixPower,
+    powerOffer: (p) => {
+      const says = powerSays(save, layout, p.id);
+      if (!says?.label) return null;
+      return !layout.powered.has(p.id) || !!POWER_MAKE[p.kind] || powerHolds(p)
+        ? `${says.label}: ${layout.powered.has(p.id) ? `only ${Math.round(layout.powerRate(p.id) * 100)}% power` : 'no power'}` : null;
+    },
     status: (p) => {
       const code = pieceCode(layout, p);
-      if (!layout.powered.has(p.id)) return `${code}: no power. Join it to a current turbine.`;
+      const says = powerSays(save, layout, p.id);
+      if (!layout.powered.has(p.id)) return `${code}: ${says?.text ?? 'No power'}`;
       const net = layout.netFor(p.id)!;
-      const watts = `${net.draw} of ${net.make} W used${net.rate < 1 ? ` · short of power, machines at ${Math.round(net.rate * 100)}%` : ''}`;
+      const watts = `${net.draw} of ${net.make} W used${says ? ` · ${says.text}` : ''}`;
       switch (p.kind) {
         case 'turbine':
           if (layout.idleTurbine(p)) return `${code}: idle. The Kestrel current only drives ${TURBINE_LIMIT} turbines`;
@@ -7503,11 +7528,9 @@ async function boot(): Promise<void> {
         }
         case 'press': {
           const r = readings.press(p.id);
-          const m = machineData(save, p.id);
-          const { main, second, makes } = pressRecipe(m);
-          const missing = [heldIn(m, main) < PRESS_MAIN && main, heldIn(m, second) < PRESS_SECOND && second].filter(Boolean);
+          const { makes } = pressRecipe(machineData(save, p.id));
           const part = makes === 'plate' ? `plate${r.plates === 1 ? '' : 's'}` : MATERIALS[makes].name.toLowerCase();
-          return `${code}: ${r.run ? 'pressing' : r.plates >= PRESS_PLATE_CAP ? 'rack full' : missing.length ? 'needs ' + missing.join(' + ') : 'ready'} · ${r.plates} ${part} on the rack`;
+          return `${code}: ${pressStatus(factory.pressState.get(p.id), save, p.id)}${r.plates ? ` · ${r.plates} ${part} on the rack` : ''}`;
         }
         case 'filter':
           return `${code}: pumping clean water to the tanks joined to it`;
@@ -7724,9 +7747,9 @@ async function boot(): Promise<void> {
     baseCameraCut = true;
   }
   /** Open a panel out in the world (the console's view), then come back in where you stood. */
-  function peekOut(kind: 'care' | 'station' | 'dock' | 'build', id: number | null, select: number | null = null): void {
+  function peekOut(kind: 'care' | 'station' | 'dock' | 'build', id: number | null, select: number | null = null, cure = false): void {
     const w = interior.walker;
-    peek = { kind, id, select, x: w.x, y: w.y, face: w.face,
+    peek = { kind, id, select, cure, x: w.x, y: w.y, face: w.face,
       screen: interior.walkerScreenPosition(), height: interior.cameraHeight, opened: false };
     interior.leave();
     inside = null;
@@ -7740,6 +7763,28 @@ async function boot(): Promise<void> {
     diver.vx = diver.vy = 0;
     camCX = diver.x;
     camCY = diver.y;
+  }
+  /** P52: Build, with the generator this room needs in hand. Closing it goes back to where he stood. */
+  function fixPower(id: number): void {
+    if (inside === 'base') peekOut('build', null, id, true);
+  }
+  /**
+   * Is power what slows this machine? One that stands still for something else says that instead. Lines slow down with
+   * the grid, so a hopper waiting for what lies in storage waits for power too.
+   */
+  function powerHolds(p: Placed): boolean {
+    const m = machineData(save, p.id);
+    const near = (k: MaterialId, need: number) => heldIn(m, k) + save.stored[k] >= need;
+    if (p.kind === 'press') {
+      const r = pressRecipe(m);
+      const st = factory.pressState.get(p.id);
+      return st === 'running' || (st === 'no-input' && near(r.main, PRESS_MAIN) && near(r.second, PRESS_SECOND));
+    }
+    if (p.kind === 'feeder') {
+      const st = factory.feederState.get(p.id);
+      return st === 'running' || (st === 'no-input' && save.stored.fibre > 0);
+    }
+    return p.kind === 'crane' && !!save.craneQueue;
   }
   function backInside(): void {
     const pk = peek!;

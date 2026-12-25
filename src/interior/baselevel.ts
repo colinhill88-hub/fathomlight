@@ -328,6 +328,11 @@ export interface BaseCtx {
   fitWhorl(id: number, step: 1 | -1): void;
   /** A one-line status for a machine. */
   status(p: Placed): string;
+  /** P52: a room that power holds back offers the cure. Null when power is not what stops it. */
+  powerOffer(p: Placed): string | null;
+  fixPower(id: number): void;
+  /** Who in this tank waits for something ("Jasper is hungry"), or null. */
+  tankWaits(id: number): string | null;
   /** Live machine readings for the art. */
   pressStroke(id: number): number;
   feederLevels(id: number): { hopper: number; mash: number; run: boolean };
@@ -1216,6 +1221,9 @@ export class BaseHooks implements InteriorHooks {
     if (p.kind === 'press' && best.what === 'info' && spareCopper(c.save.machines[p.id])) {
       return { key: 'copper-' + p.id, label: 'Recover spare copper', seconds: 0.5, done: () => c.takeCopper(p.id) };
     }
+    const cure = ['info', 'unload', 'recomp', 'hatch', 'signal'].includes(best.what) ? c.powerOffer(p) : null;
+    if (cure) return { key: 'power-' + p.id, label: cure, seconds: 0, tap: true, done: () => c.fixPower(p.id) };
+    const waits = best.what === 'tank' || best.what === 'habitat' ? c.tankWaits(p.id) : null;
     switch (best.what) {
       case 'airlock':
         return { key: 'airlock', label: 'Go out through the airlock', seconds: 0.8, done: () => c.exit(p.id) };
@@ -1232,10 +1240,10 @@ export class BaseHooks implements InteriorHooks {
         if (jar) return { key: 'jar', label: jar, seconds: 0.6, done: () => c.deposit(p.id) };
         const n = c.trayCount(p.id);
         if (n && Math.abs(x - best.x) < 80) return { key: 'tray', label: `Take ${n} from the output tray`, seconds: 0.5, done: () => c.takeTray(p.id) };
-        return { key: 'tend', label: `Tend ${code}`, seconds: 0, tap: true, done: () => c.tend(p.id) };
+        return { key: 'tend', label: `Tend ${code}${waits ? `: ${waits}` : ''}`, seconds: 0, tap: true, done: () => c.tend(p.id) };
       }
       case 'habitat':
-        return { key: `habitat-${p.id}`, label: 'Manage Habitat', seconds: 0, tap: true, done: () => c.tend(p.id) };
+        return { key: `habitat-${p.id}`, label: `Manage Habitat${waits ? `: ${waits}` : ''}`, seconds: 0, tap: true, done: () => c.tend(p.id) };
       case 'habitat-tray': {
         const count = c.trayCount(p.id);
         return count > 0

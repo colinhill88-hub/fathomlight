@@ -9,7 +9,7 @@ import { trustHint } from '../game/trustgear';
 import { SPECIES_GLOW } from '../game/choirSong';
 import { divesWith } from '../game/companions';
 import { farewell, preview } from '../game/sea';
-import { COURT_FED, courtship, matesFor, stopCourting } from '../game/mates';
+import { COURT_FED, courtHold, courtship, matesFor, stopCourting, wantOf, type Want } from '../game/mates';
 import { snapImg } from '../ui/creatureSnap';
 import { HUM_STEP, HUM_STEPS, humBar, hummers, humPhrase, type HumNote } from '../game/hum';
 import { Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
@@ -107,6 +107,8 @@ export interface SanctuaryHooks {
   goHome(c: CreatureData): void;
   /** Put the jar's creature into this tank. */
   fromJar(tankId: number): void;
+  /** P52: out to Build, with the generator this tank needs in hand. */
+  fixPower(tankId: number): void;
   /** The catch's one like or dislike, and whether this tank suits it. */
   jarFit(tankId: number): { text: string; good: boolean } | null;
   onClose(): void;
@@ -173,6 +175,20 @@ const SHELTER_ROOM = 6;
 function hearts(bond: number): string {
   const pct = Math.round(Math.min(1, bond) * 100);
   return `<span class="tk-hearts" role="img" aria-label="Trust ${pct}%" title="Trust ${pct}%">♥♥♥♥<i style="width:${pct}%">♥♥♥♥</i></span>`;
+}
+
+/** Three small z's, rising from a sleeper. */
+function drawSleep(g: Graphics, x: number, y: number, unit: number, t: number): void {
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 0.2 + i / 3) % 1;
+    const r = (1.8 + 2.6 * k) * unit;
+    const cx = x + (12 * k + Math.sin(k * 6) * 2) * unit;
+    const cy = y - 36 * k * unit;
+    const z = () => g.moveTo(cx - r, cy - r).lineTo(cx + r, cy - r).lineTo(cx - r, cy + r).lineTo(cx + r, cy + r);
+    const alpha = Math.sin(k * Math.PI);
+    z().stroke({ color: 0x0c1c20, width: 3.2 * unit, alpha: 0.5 * alpha, cap: 'round', join: 'round' });
+    z().stroke({ color: 0xffeec8, width: 1.4 * unit, alpha: 0.95 * alpha, cap: 'round', join: 'round' });
+  }
 }
 
 /** A heart in the water over a creature, filled to `level` with its trust. */
@@ -272,6 +288,10 @@ export class SanctuaryView {
   private camTargetY = 360;
 
   private inspClock = 0;
+  /** P52: what a courting pair waits for, over the dock, and the creature it is about. */
+  private readonly waitEl: HTMLDivElement;
+  private waitClock = 0;
+  private waitFor: number | null = null;
   private bigger = 1;
   /** The creature whose card asks "Let it go home?". */
   private homeAsk: number | null = null;
@@ -375,6 +395,7 @@ export class SanctuaryView {
       <div class="tk-meter" data-role="scrub-bar" hidden><i></i></div>
       <div class="tk-card" data-role="inspector" hidden></div>
       <div class="tk-foot">
+        <div class="tk-want" data-role="wait" hidden></div>
         <div class="tk-hint" data-role="hint"></div>
         <div class="tk-tray" data-role="tray" hidden></div>
         <div class="tk-dock">
@@ -387,6 +408,7 @@ export class SanctuaryView {
       </div>
     `;
     document.body.appendChild(this.hudEl);
+    this.waitEl = this.hudEl.querySelector<HTMLDivElement>('[data-role="wait"]')!;
     this.topStatsEl = this.hudEl.querySelector<HTMLDivElement>('[data-role="stats"]')!;
     this.inspectorEl = this.hudEl.querySelector<HTMLDivElement>('[data-role="inspector"]')!;
     this.trayEl = this.hudEl.querySelector<HTMLDivElement>('[data-role="tray"]')!;
@@ -897,6 +919,8 @@ export class SanctuaryView {
       }
     }
 
+    this.waitClock += dt;
+    if (this.waitClock >= 0.5) this.refreshWait();
     this.stepHum(dt);
 
     // Smooth mouse-driven 3D aquarium depth parallax!
@@ -1427,6 +1451,14 @@ export class SanctuaryView {
     }
     this.pops = keptPops;
 
+    // P52: who sleeps, and who a courting pair waits for.
+    if (this.save) for (const s of this.swimmers) {
+      if (s.data.stage === 'egg') continue;
+      const top = s.y - (this.isTouch ? 30 : 20);
+      if (isSleepy(this.save, s.data)) drawSleep(fx, s.x + 8, top, this.reach(1), this.time + s.phase);
+      else if (s.data.id === this.waitFor) drawHeart(fx, s.x, top - this.reach(10), this.reach(9), 0.35 + 0.1 * Math.sin(this.time * 2), 0.9);
+    }
+
     // Egg hatch-progress halos, and a ring on each possible mate.
     const suitor = this.mateFor !== null ? this.swimmers.find((s) => s.data.id === this.mateFor) : undefined;
     for (const s of this.swimmers) {
@@ -1529,7 +1561,23 @@ export class SanctuaryView {
     }
   }
 
+  /** A line with its button: "Courting waits: Jasper is hungry [Feed all]". */
+  private wantLine(text: string, want: Want | null, id: number): string {
+    return `<p class="need">${text}</p>${want?.act ? `<button type="button" class="tk-chip on" data-act="want" data-want="${want.act}" data-id="${id}">${want.label}</button>` : ''}`;
+  }
+  private refreshWait(): void {
+    this.waitClock = 0;
+    const hold = this.save && this.layout && this.activeTankId !== null && this.mateFor === null
+      ? courtHold(this.save, this.layout, this.activeTankId) : null;
+    this.waitFor = hold?.c.id ?? null;
+    const html = hold ? this.wantLine(`♥ ${hold.text}`, hold.want, hold.c.id) : '';
+    // Only when it changes, so a tap is never lost to a redraw.
+    if (this.waitEl.innerHTML !== html) this.waitEl.innerHTML = html;
+    this.waitEl.hidden = !hold;
+  }
+
   private refreshHud(): void {
+    this.refreshWait();
     if (!this.save || !this.layout || this.activeTankId === null) return;
     const list = creaturesIn(this.save, this.activeTankId);
     const h = tankHarmony(this.save, this.activeTankId);
@@ -1817,7 +1865,9 @@ export class SanctuaryView {
     const act = (id: string, pic: string, word: string, title: string, off = false, on = false) =>
       `<button type="button" class="tk-tool${on ? ' active' : ''}" data-act="${id}" title="${title}" aria-label="${title}"${off ? ' disabled' : ''}>${icon(pic)}<span>${word}</span></button>`;
     const wants = floraNote && !floraNote.good ? floraNote.text : needs[0]?.text;
-    const say = welcome ? 'Kestrel’s first friend. Feed it by hand.' : why ? this.need(c, wants) : love ? `♥ ${love.text}` : teach ? `♥ ${teach}` : '';
+    const want = this.save && this.layout && !welcome ? wantOf(this.save, this.layout, love && !love.ok ? courtHold(this.save, this.layout, c.tank)?.c ?? c : c) : null;
+    const wantId = love && !love.ok ? this.waitFor ?? c.id : c.id;
+    const say = welcome ? 'Kestrel’s first friend. Feed it by hand.' : love && !love.ok ? `♥ ${love.text}` : why ? this.need(c, wants) : love ? `♥ ${love.text}` : teach ? `♥ ${teach}` : '';
     const facts = !this.more ? [] : [
       `${col}, ${pat}${tr.radiant ? ' · Radiant' : ''}${tr.choir ? ' · Choir-touched' : ''}`,
       why ? why.text : '',
@@ -1837,7 +1887,7 @@ export class SanctuaryView {
         <button type="button" class="tk-bare${this.more ? ' on' : ''}" data-act="more" aria-label="More about ${creatureName(c)}">${icon('more')}</button>
         <button type="button" class="tk-bare" data-act="insp-close" aria-label="Close">${icon('close')}</button>
       </div>
-      ${gift && !welcome ? `<button type="button" class="tk-chip reward" data-tool="flora">${icon('flora')}<span>Plant its free ${gift.toLowerCase()}</span></button>` : say ? `<p${why && !welcome ? ' class="need"' : ''}>${say}</p>` : ''}
+      ${gift && !welcome ? `<button type="button" class="tk-chip reward" data-tool="flora">${icon('flora')}<span>Plant its free ${gift.toLowerCase()}</span></button>` : want ? `<div class="tk-want">${this.wantLine(say, want, wantId)}</div>` : say ? `<p${why && !welcome ? ' class="need"' : ''}>${say}</p>` : ''}
       ${facts.length ? `<div class="tk-more">${facts.map((f) => `<p>${f}</p>`).join('')}</div>` : ''}
       ${c.stage !== 'egg' ? `<div class="tk-acts">
         ${act('treat', 'treat', handWait ? `${handWait} s` : 'Feed', welcome ? 'Hand-feed a first meal' : 'Hand-feed: free, and it builds trust', !!handWait, !!welcome || firstTreat)}
@@ -2042,6 +2092,38 @@ export class SanctuaryView {
         this.showHabitat();
         this.hooks.onNote(td.aquascape);
         this.hooks.onSave();
+        return;
+      }
+      if (act === 'want') {
+        const id = Number(btn.dataset.id);
+        const tank = this.activeTankId;
+        if (btn.dataset.want === 'power') {
+          this.close();
+          this.hooks.fixPower(tank);
+        } else if (btn.dataset.want === 'plants') {
+          this.selectedFishId = null;
+          this.inspectorEl.hidden = true;
+          this.mateFor = null;
+          this.tool = 'flora';
+          this.hooks.onSound('ui');
+          this.syncToolbar();
+        } else if (btn.dataset.want === 'water') {
+          const error = cleanTank(this.save, tank);
+          if (error) this.hooks.onToast(error);
+          else {
+            this.hooks.onSound('bubble');
+            this.hooks.onSave();
+            this.syncToolbar();
+            this.refreshHud();
+          }
+        } else {
+          // A meal for everyone, dropped over the one that waits.
+          const s = this.swimmers.find((q) => q.data.id === id);
+          const x = s?.x ?? this.cssW / 2;
+          this.giveFood(x, Math.max(this.ceiling() + 14, (s?.y ?? this.cssH / 2) - 90), 'flakes');
+        }
+        const c = this.selectedFishId !== null ? this.save?.creatures.find((q) => q.id === this.selectedFishId) : undefined;
+        if (c) this.showInspector(c);
         return;
       }
       if (act === 'filter') {
@@ -2304,45 +2386,10 @@ export class SanctuaryView {
       // Only the Feed tool feeds: a tap on the water while planting must not spend kelp fibre.
       if (this.tool !== 'play') return;
 
-      // 3. Otherwise: drop the selected food where you tapped. P10: it is paid for and its effect
-      // applied first (dropFood); a refused drop spawns nothing and only explains what to do.
-      const drop = dropFood(this.save, this.activeTankId, this.treat);
-      this.lastDrop = drop.ok ? { ok: true, kind: drop.kind } : { ok: false, reason: drop.reason };
-      if (!drop.ok) {
-        this.hooks.onToast(`${drop.reason}. ${drop.recovery}`);
-        this.hooks.onSound('ui');
-        this.renderTreatTray();
-        return;
-      }
+      // 3. Otherwise: drop the selected food where you tapped.
+      if (!this.giveFood(x, y, this.treat)) return;
       this.selectedFishId = null;
       this.inspectorEl.hidden = true;
-      const sinkVy = this.treat === 'mineral' ? 54 : this.treat === 'growth' ? 36 : this.treat === 'shimmer' ? 14 : 24;
-      const popCol = this.treat === 'growth' ? 0x7cf09e : this.treat === 'shimmer' ? 0xfff2b8 : this.treat === 'mineral' ? 0xe89c4c : 0xffe290;
-      // Flakes: a loose shower anyone may nibble. Treats: one morsel for each creature it worked on.
-      const morsels: (number | undefined)[] = drop.kind === 'flakes' ? Array.from({ length: 7 }, () => undefined) : drop.treats.map((t) => t.id);
-      for (const id of morsels) {
-        this.foods.push({
-          x: x + (Math.random() - 0.5) * 32,
-          y: y + (Math.random() - 0.5) * 16,
-          vx: (Math.random() - 0.5) * 28,
-          vy: sinkVy + Math.random() * 18,
-          life: id === undefined ? 15 : 24,
-          size: this.treat === 'mineral' ? 3.2 : 2.6 + Math.random() * 1.6,
-          wob: Math.random() * 10,
-          kind: this.treat,
-          for: id,
-          res: id === undefined ? undefined : drop.treats.find((t) => t.id === id)?.res,
-        });
-      }
-      this.spawnPops(x, y, 6, popCol);
-      this.hooks.onSound('feed');
-      if (drop.kind !== 'flakes') {
-        const made = drop.treats.filter((t) => t.res === 'made').length;
-        if (made) this.syncTankContents(true);
-      }
-      this.hooks.onSave();
-      this.renderTreatTray();
-      this.refreshHud();
     };
 
     window.addEventListener('keydown', (e) => {
@@ -2358,6 +2405,48 @@ export class SanctuaryView {
         this.toggleZen();
       }
     });
+  }
+
+  /**
+   * Drop food at a point. P10: it is paid for and its effect applied first (dropFood); a refused drop spawns nothing
+   * and only explains what to do. True when it fell.
+   */
+  private giveFood(x: number, y: number, kind: TreatKind): boolean {
+    if (!this.save || this.activeTankId === null) return false;
+    const drop = dropFood(this.save, this.activeTankId, kind);
+    this.lastDrop = drop.ok ? { ok: true, kind: drop.kind } : { ok: false, reason: drop.reason };
+    const tray = () => this.tool === 'play' && this.mateFor === null && this.renderTreatTray();
+    if (!drop.ok) {
+      this.hooks.onToast(`${drop.reason}. ${drop.recovery}`);
+      this.hooks.onSound('ui');
+      tray();
+      return false;
+    }
+    const sinkVy = kind === 'mineral' ? 54 : kind === 'growth' ? 36 : kind === 'shimmer' ? 14 : 24;
+    const popCol = kind === 'growth' ? 0x7cf09e : kind === 'shimmer' ? 0xfff2b8 : kind === 'mineral' ? 0xe89c4c : 0xffe290;
+    // Flakes: a loose shower anyone may nibble. Treats: one morsel for each creature it worked on.
+    const morsels: (number | undefined)[] = drop.kind === 'flakes' ? Array.from({ length: 7 }, () => undefined) : drop.treats.map((t) => t.id);
+    for (const id of morsels) {
+      this.foods.push({
+        x: x + (Math.random() - 0.5) * 32,
+        y: y + (Math.random() - 0.5) * 16,
+        vx: (Math.random() - 0.5) * 28,
+        vy: sinkVy + Math.random() * 18,
+        life: id === undefined ? 15 : 24,
+        size: kind === 'mineral' ? 3.2 : 2.6 + Math.random() * 1.6,
+        wob: Math.random() * 10,
+        kind,
+        for: id,
+        res: id === undefined ? undefined : drop.treats.find((t) => t.id === id)?.res,
+      });
+    }
+    this.spawnPops(x, y, 6, popCol);
+    this.hooks.onSound('feed');
+    if (drop.kind !== 'flakes' && drop.treats.some((t) => t.res === 'made')) this.syncTankContents(true);
+    this.hooks.onSave();
+    tray();
+    this.refreshHud();
+    return true;
   }
 
   /** Refresh live Sanctuary contents & HUD after an action in the integrated Hab Console drawer. */

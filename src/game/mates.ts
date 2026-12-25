@@ -1,6 +1,7 @@
 import type { BaseLayout } from './base';
 import { book, kindKey } from './collection';
-import { breedMinutes, chosenPair, creatureName, creaturesIn, eggOpts, eggPower, isHappy, tankDataFor, tankFull } from './creatures';
+import { breedMinutes, chosenPair, chosenPairs, comfortTarget, COMFORT_HAPPY, creatureName, creaturesIn, eggOpts, eggPower, HAPPY_AT, isHappy, isSleepy, PLANTS, SPECIES, tankDataFor, tankFull, tankHasPlant } from './creatures';
+import { powerFix } from './power';
 import type { CreatureData, SaveData } from './state';
 import { COLOURS, eggOdds, traitsOf, type Traits } from './traits';
 
@@ -63,6 +64,51 @@ export function matesFor(save: SaveData, c: CreatureData): Mate[] {
     .sort((x, y) => Number(y.mine) - Number(x.mine) || Number(!!x.wait) - Number(!!y.wait) || fresh(y) - fresh(x) || x.minutes - y.minutes || x.c.id - y.c.id);
 }
 
+/**
+ * P52: the one thing a creature waits for, and the button that gives it. A treat from the hand stops at half full and a
+ * pair courts from 60%, so what cures hunger is a meal for the tank.
+ */
+export interface Want {
+  /** After its name: "is hungry". */
+  says: string;
+  act: 'meal' | 'water' | 'plants' | 'power' | null;
+  label: string;
+}
+export function wantOf(save: SaveData, layout: BaseLayout, c: CreatureData): Want | null {
+  if (c.stage === 'egg' || c.tank < 0) return null;
+  if (!layout.powered.has(c.tank)) {
+    const fix = powerFix(save, layout, c.tank);
+    if (fix?.kind && !fix.coming) return { says: 'is in the dark', act: 'power', label: 'Add power' };
+  }
+  if (isHappy(save, c)) return null;
+  const td = tankDataFor(save, c.tank);
+  if (c.fed < HAPPY_AT) return { says: 'is hungry', act: 'meal', label: 'Feed all · 1 fibre' };
+  if (td.water < HAPPY_AT) return { says: 'is in murky water', act: 'water', label: 'Filter water' };
+  const { plant } = SPECIES[c.species];
+  if (!tankHasPlant(td, plant)) return { says: `wants ${PLANTS[plant].name.toLowerCase()}`, act: 'plants', label: 'Plants' };
+  const { target, notes } = comfortTarget(save, layout, c);
+  const bad = target < COMFORT_HAPPY ? notes.find((n) => !n.good) : undefined;
+  return { says: bad ? `is unsettled: ${bad.text.replace(/^./, (m) => m.toLowerCase())}` : 'is settling in', act: null, label: '' };
+}
+
+/** What stops the tank's courting pairs, told by the creature that needs something. Null while nothing does. */
+export function courtHold(save: SaveData, layout: BaseLayout, tankId: number): { c: CreatureData; text: string; want: Want | null } | null {
+  for (const pair of chosenPairs(save, layout)) {
+    if (pair[0].tank !== tankId) continue;
+    const c = pair.find((p) => !isHappy(save, p)) ?? pair[0];
+    const love = courtship(save, layout, c);
+    if (love && !love.ok) return { c, text: love.text, want: wantOf(save, layout, c) };
+  }
+  return null;
+}
+
+/** What to say at the tank's door: a pair that waits, or somebody asleep. */
+export function tankWaits(save: SaveData, layout: BaseLayout, tankId: number): string | null {
+  const c = courtHold(save, layout, tankId)?.c ?? creaturesIn(save, tankId).find((q) => isSleepy(save, q));
+  const want = c && wantOf(save, layout, c);
+  return want ? `${creatureName(c)} ${want.says}` : null;
+}
+
 /** How this creature's courtship is going, for its card. Null when it is not courting. */
 export function courtship(save: SaveData, layout: BaseLayout, c: CreatureData): { ok: boolean; text: string } | null {
   const pair = c.stage === 'grown' ? chosenPair(save, c.tank, c.species) : null;
@@ -70,7 +116,7 @@ export function courtship(save: SaveData, layout: BaseLayout, c: CreatureData): 
   if (!pair || !mate || !pair.some((p) => p.id === c.id)) return null;
   const name = creatureName(mate);
   const sad = pair.find((p) => !isHappy(save, p));
-  if (sad) return { ok: false, text: `Courting ${name}: paused until ${creatureName(sad)} is fed and happy` };
+  if (sad) return { ok: false, text: `Courting waits: ${creatureName(sad)} ${wantOf(save, layout, sad)?.says ?? 'is settling in'}` };
   const full = tankFull(save, layout, c.tank);
   if (full && (tankDataFor(save, c.tank).breed?.[c.species] ?? 0) >= 1)
     return { ok: false, text: `An egg with ${name} is ready, but the tank is full. Rest a creature in the reserve.` };
