@@ -279,7 +279,7 @@ export class Critter {
     const turningLive = this.species !== 'puffcap' && Math.abs(this.faceAnim) < 0.82;
     // The meadow adult outgrows the shared sheet. Let the live atlas scale with desktop zoom.
     const largeRay = !mobileProfile && this.species === 'ray' && this.stage === 'grown' && (pose.size ?? 1) >= 2;
-    const res = largeRay ? 'full' : wildlife3dPool.sample(this.species, this.look, clip, cfg, LOOK3D[this.species][this.look], this.c3Phase);
+    const res = largeRay ? 'full' : wildlife3dPool.sample(this.species, this.look, clip, cfg, LOOK3D[this.species][this.look], this.c3Phase, sp3d);
 
     if (turningLive || res === 'full') {
       if (!this.c3) {
@@ -288,7 +288,7 @@ export class Critter {
       }
       if (this.c3.ready) {
         sp3d.visible = false;
-        if (sp3d.texture !== Texture.EMPTY) sp3d.texture = Texture.EMPTY;
+        if (sp3d.texture !== Texture.EMPTY) wildlife3dPool.drop(sp3d);
         activeSprite = this.c3.sprite;
         shown = this.c3.render({
           dt, clip, rate: effectiveRate,
@@ -325,7 +325,7 @@ export class Critter {
       shown = true;
     } else if (!shown) {
       sp3d.visible = false;
-      if (sp3d.texture !== Texture.EMPTY) sp3d.texture = Texture.EMPTY;
+      if (sp3d.texture !== Texture.EMPTY) wildlife3dPool.drop(sp3d);
       if (this.c3) this.c3.sprite.visible = false;
     }
 
@@ -1213,12 +1213,12 @@ export class Critter {
     }
     if (this.sprite3d) {
       this.sprite3d.visible = false;
-      this.sprite3d.texture = Texture.EMPTY;
+      wildlife3dPool.drop(this.sprite3d);
     }
   }
 
   destroy(): void {
-    if (this.sprite3d) this.sprite3d.texture = Texture.EMPTY;
+    if (this.sprite3d) wildlife3dPool.drop(this.sprite3d);
     this.c3?.destroy();
     destroyTree(this.view);
     destroyTree(this.emissive);

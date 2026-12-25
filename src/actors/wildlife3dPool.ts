@@ -1,4 +1,4 @@
-import { Rectangle, Texture, type TextureSource } from 'pixi.js';
+import { Rectangle, Texture, type Sprite, type TextureSource } from 'pixi.js';
 import type { BiomeGroundId } from '../art/biomeGround';
 import type { SpeciesId } from '../game/state';
 import { lowProfile, mobileProfile } from '../presets';
@@ -93,6 +93,8 @@ class Wildlife3DSheetPool {
   private frameSeq = 0;
   private frameScheduled = false;
   private lastReap = 0;
+  /** The sprites showing a frame, so none is left holding one that has been destroyed. */
+  private holders = new Map<Sprite, Strip>();
 
   private ensureFrameCounter(): void {
     if (this.frameScheduled) return;
@@ -176,6 +178,7 @@ class Wildlife3DSheetPool {
   private freeStrip(st: Strip): void {
     this.strips.delete(st.key);
     if (this.rowOwners[st.row] === st) this.rowOwners[st.row] = null;
+    for (const [sprite, held] of this.holders) if (held === st) this.drop(sprite);
     for (const f of st.frames) f.destroy(false);
     st.frames = [];
     st.baker?.destroy();
@@ -183,6 +186,12 @@ class Wildlife3DSheetPool {
     if (this.sheetCtx) {
       this.sheetCtx.clearRect(0, st.row * CELL_PX, SHEET_W, CELL_PX);
     }
+  }
+
+  /** This sprite shows no frame any more. */
+  drop(sprite: Sprite): void {
+    this.holders.delete(sprite);
+    if (!sprite.destroyed) sprite.texture = Texture.EMPTY;
   }
 
   private maybeReleaseModel(species: SpeciesId): void {
@@ -204,6 +213,7 @@ class Wildlife3DSheetPool {
 
   /**
    * Sample a baked looping frame for `(species, look, clip)` at `phase` (0..1).
+   * `sprite` is what will show it.
    * Returns:
    * - `BakedSample` when at least one baked frame is ready to draw
    * - `'loading'` while the GLB model is still downloading
@@ -216,6 +226,7 @@ class Wildlife3DSheetPool {
     spec: WildlifeBakeSpec,
     lookOpts: WildlifeLookOpts | undefined,
     phase: number,
+    sprite: Sprite,
   ): BakedSample | 'loading' | 'full' {
     if (!Creature3D.enabled()) return 'loading';
     this.ensureFrameCounter();
@@ -259,6 +270,7 @@ class Wildlife3DSheetPool {
 
     const count = st.frames.length;
     if (count === 0) return 'loading';
+    this.holders.set(sprite, st);
     const norm = ((phase % 1) + 1) % 1;
     const idx = Math.floor(norm * count) % count;
     return {

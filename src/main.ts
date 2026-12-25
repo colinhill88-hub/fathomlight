@@ -272,6 +272,7 @@ import { CHOIR_NOTE_HZ, SONGS, canSingResonator, type SongDef, type SongId } fro
 import { ResonatorBar } from './ui/resonatorBar';
 import { CORVINA_SURGE_SECONDS, FULMAR_EAST_EXIT, KC_FLUME, canOpenKcFlume, corvinaSurgeLevel, fulmarWardenBeaten, triggersCorvinaSurge } from './game/climaxes';
 import { crumb, lastCrash, startCrashLog } from './dev/crashlog';
+import { guardTextures } from './scene/safeTextures';
 import { fitPetrelSave } from './game/petrel';
 
 declare const __BUILD_ID__: string;
@@ -336,6 +337,7 @@ async function boot(): Promise<void> {
   });
   host.appendChild(app.canvas);
   const renderer = app.renderer;
+  guardTextures(renderer);
   // P10i: Pixi keeps a hidden WebGL context alive only to test shader precision. The answer is cached
   // once asked, so release that context (phones allow about 8 live ones).
   getMaxFragmentPrecision();
