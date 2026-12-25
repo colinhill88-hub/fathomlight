@@ -31,7 +31,7 @@ const ROOTS = [
   '#care-panel',
 ];
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [data-act]:not([disabled]), a[href]';
+const FOCUSABLE = 'button:not([disabled]), summary, input:not([disabled]), select:not([disabled]), textarea, [data-act]:not([disabled]), a[href]';
 const DEADZONE = 0.5;
 const REPEAT_FIRST = 0.38;
 const REPEAT_NEXT = 0.12;

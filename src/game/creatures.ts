@@ -541,10 +541,10 @@ export function tankHarmony(save: SaveData, tankId: number, precomputedAll?: Cre
   const rareBonus = (stars - 1) * 0.1;
   const yieldBonus = (stars - 1) * 0.08;
   let nextTip: string | null = null;
-  if (!flora) nextTip = 'Plant a matching biome flora for +1★';
-  else if (!decor) nextTip = decorCount === 1 ? 'Place 1 more tank decoration for +1★' : 'Place 2 tank decorations for +1★';
-  else if (!thriving) nextTip = 'Keep water & residents thriving for +1★';
-  else if (!showcase) nextTip = 'House a rare/radiant specimen or 3 species for +1★';
+  if (!flora) nextTip = 'A plant they like adds a star';
+  else if (!decor) nextTip = decorCount === 1 ? 'One more decoration adds a star' : 'Two decorations add a star';
+  else if (!thriving) nextTip = 'Food and clean water add a star';
+  else if (!showcase) nextTip = 'A rare creature or a third species adds a star';
   return { stars, rareBonus, yieldBonus, flora, decor, thriving, showcase, nextTip };
 }
 
@@ -602,6 +602,10 @@ export function tanks(layout: BaseLayout): Placed[] {
 }
 
 /** Tank number shown to the player (1 = the westmost). */
+/** What the panels call a tank: "Tank", or "Tank 2" once there are several. */
+export function tankName(layout: BaseLayout, tankId: number): string {
+  return tanks(layout).length > 1 ? `Tank ${tankNumber(layout, tankId)}` : 'Tank';
+}
 export function tankNumber(layout: BaseLayout, tankId: number): number {
   return tanks(layout).findIndex((t) => t.id === tankId) + 1;
 }

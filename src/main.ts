@@ -2475,7 +2475,7 @@ async function boot(): Promise<void> {
     if (first && j.stage !== 'egg') {
       save.tips.push('first-meal-pending');
       if (!sanctuary.active) hud.toast(`Welcome home! Your ${sp.name.toLowerCase()} is the first resident of Kestrel. Try a free hand-feed.${giftLine}`, 'big');
-    } else hud.toast(`${j.stage === 'egg' ? `The ${sp.eggName} is` : `The ${sp.name.toLowerCase()} is`} in tank ${tankNumber(layout, tankId)}. ${livingBases ? 'Use the Habitat Console for care.' : 'Tap Tend to look after it.'}${giftLine}`, 'big');
+    } else hud.toast(`${j.stage === 'egg' ? `The ${sp.eggName} is` : `The ${sp.name.toLowerCase()} is`} in tank ${tankNumber(layout, tankId)}. Tap Tend to look after it.${giftLine}`, 'big');
     if (!save.tips.includes('care')) {
       save.tips.push('care');
       setTimeout(
@@ -3808,13 +3808,13 @@ async function boot(): Promise<void> {
           drone.cheer();
           const n = KS1_STAGES.indexOf(stage) + 1;
           if (n === KS1_SAILS) {
-            grant(major('module', 'New vessel', 'Submersible', 'Board her and take the reef further.', 'kestrel', 'KS-1'));
+            grant(major('module', 'New vessel', 'Submersible', 'Board her and take the reef further.', 'kestrel'));
             hud.toast(
               `KS-1 sails! Swim up to her and ${input.state.lastDevice === 'touch' ? 'tap Board' : `press ${keyLabel('board')}`}. She carries her own air and is safe to ${CRUSH.sub} m. Fit modules from the Dock panel.`,
               'big',
             );
           } else {
-            grant(major('module', `KS-1 · stage ${n} of ${KS1_STAGES.length}`, stage.name, stage.reward, 'kestrel', 'KS-1'));
+            grant(major('module', `KS-1 · stage ${n} of ${KS1_STAGES.length}`, stage.name, stage.reward, 'kestrel'));
             hud.note(
               stage.id === 'hull'
                 ? "KS-1's hull is whole. Next, her windows: set a press to lens glass, from quartz and brass."
@@ -3835,7 +3835,7 @@ async function boot(): Promise<void> {
         }
         save.drone = 'active';
         hud.refreshInventory();
-        grant(major('drone', 'New companion', 'Build drone', 'It follows you and welds whatever you build.', 'kestrel', 'KD-1'));
+        grant(major('drone', 'New companion', 'Build drone', 'It follows you and welds whatever you build.', 'kestrel'));
         hud.note('Build drone KD-1 repaired! It follows you now, and welds whatever you build at the Kestrel site.');
         persist();
       } else if (ev.type === 'finished') {
@@ -3850,7 +3850,7 @@ async function boot(): Promise<void> {
           grant(notable('piece', 'New base piece', PIECES[p.kind].name, POWER_MAKE[p.kind] || powered ? '' : 'Join it to power to bring it to life.'));
         if (net && net.rate < 1 && !save.tips.includes('powershort')) {
           save.tips.push('powershort');
-          hud.toast(`The base now draws ${net.draw} W but makes ${net.make} W: machines run at ${Math.round(net.rate * 100)}% speed. Add a power source (the build title shows the meter).`, 'warn');
+          hud.toast(`The base is short of power: machines run at ${Math.round(net.rate * 100)}% speed.`, 'warn');
         }
         hud.toast(
           `Finished: ${PIECES[p.kind].name}${!POWER_MAKE[p.kind] && !powered ? ' (no power yet: join it to a current turbine)' : ''}`,
@@ -3906,25 +3906,10 @@ async function boot(): Promise<void> {
       drone.cheer();
       const g = GEAR[ev.id];
       // Phase 21: tank kits are built again and again, so a smaller card.
-      if (ev.id === 'tankkit' || ev.id === 'displaykit') grant({ ...notable('tank', 'Kit built', g.name, 'Fit it at a Habitat console.', 'life'), code: g.code });
+      if (ev.id === 'tankkit' || ev.id === 'displaykit') grant(notable('tank', 'Kit built', g.name, 'Fit it at a tank.', 'life'));
       else grant(gearReward(ev.id));
-      hud.note(
-        ev.id === 'tankkit' || ev.id === 'displaykit'
-          ? `${g.name} ${g.code} finished. The Sanctuary tank already has all of this built in.`
-          : ev.id === 'light'
-          ? `${g.name} ${g.code} built and clipped to your suit! It replaces the shoulder lamp: much brighter and wider. The dark cave in the east cliff is open to you now.`
-          : ev.id === 'psuit'
-            ? `${g.name} ${g.code} built! You wear it from now on: rated to 60 m instead of 30. The trench's upper ledges are in reach.`
-            : ev.id === 'psuit2'
-              ? `${g.name} ${g.code} built! Rated to 110 m: the trench floor, and the drowned station, are in reach.`
-              : ev.id === 'resonator'
-                ? `${g.name} ${g.code} built! Its hoop rides on your pack and its bracer on your arm, humming in colours nothing on the reef makes. The fourth fragment said: down and east, past the trench floor. Look for a door at the floor's far end.`
-                : ev.id === 'rivet'
-                  ? `${g.name} ${g.code} made, and its guard plate strapped to your forearm. It only works on foot. The welded engine room door in the Corvina's hold can be forced now.`
-                  : ev.id === 'rivet2'
-                    ? `${g.name} ${g.code} made! It opens wider, flies further and is back in your hand sooner.`
-                     : `${g.name} ${g.code} built!`,
-      );
+      const next = ev.id === 'resonator' ? 'Look for a door at the far end of the trench floor.' : ev.id === 'rivet' ? 'It can also force the welded door in the Corvina’s hold.' : '';
+      hud.note(`${g.name} built. ${g.job}${next ? ` ${next}` : ''}`);
       persist();
     }
 
@@ -3934,7 +3919,7 @@ async function boot(): Promise<void> {
         // Said once for each spool: nothing else shows that the array has stopped, or why.
         if (save.tips.includes(`stuck:${ev.id}`)) continue;
         save.tips.push(`stuck:${ev.id}`);
-        hud.toast(`The Signal array can't read the next spool yet: it needs ${ev.need} different glow patterns among grown creatures, and you have ${ev.have}. Raise another kind.`, 'big');
+        hud.toast(`The Signal array needs ${ev.need} different glow patterns among your grown creatures. You have ${ev.have}.`, 'big');
         persist();
         continue;
       }
@@ -3954,7 +3939,7 @@ async function boot(): Promise<void> {
     if (ringReady(save)) {
       save.gear.push('resonator');
       grant(gearReward('resonator'));
-      hud.toast("KD-1 tunes KS-1's deep shell to the four patterns, and the whole hull rings. A hoop of the same metal rides on Kestrel's pack. The fourth fragment said: down and east, past the trench floor.", 'big');
+      hud.toast("KS-1's deep shell rings with the four patterns. The last fragment said: down and east, past the trench floor.", 'big');
       persist();
     }
 
@@ -4177,10 +4162,10 @@ async function boot(): Promise<void> {
         const homeText = home === 'reserve' ? 'the reserve' : typeof home === 'number' ? (() => { const tp = layout.pieces.find((q) => q.id === home); return tp ? pieceCode(layout, tp) : 'a tank'; })() : null;
         const shown = hatchMoment(ev.c, homeText ? `and swam to ${homeText}` : 'in the Creature room');
         if (!homeText) {
-          hud.toast(`A ${name.toLowerCase()} hatched in the Creature room (${traitText(ev.c.species, ev.c.traits!)}). No tank suits it yet: choose one at the Creature room console.`, 'news');
+          hud.toast(`A ${name.toLowerCase()} hatched in the Creature room (${traitText(ev.c.species, ev.c.traits!)}). Choose a tank for it in the Creature room.`, 'news');
           if (!save.tips.includes('younghunger')) {
             save.tips.push('younghunger');
-            setTimeout(() => hud.toast('Young in the Creature room get hungry while they wait: run a feed pipe from an auto feeder into it, or feed them by hand at its console.', 'big'), 5000);
+            setTimeout(() => hud.toast('Young get hungry while they wait. Feed them in the Creature room, or run a feed pipe to it.', 'big'), 5000);
           }
         } else if (shown) {
           hud.toast(`A ${name.toLowerCase()} hatched (${traitText(ev.c.species, ev.c.traits!)}) and swam to ${homeText} by itself.`, 'news');
@@ -4401,6 +4386,8 @@ async function boot(): Promise<void> {
     if (resonatorBar.open && (interior.active || save.sub?.aboard || menus.paused || fieldKit.open)) resonatorBar.close();
     resonatorBar.update();
     helperFrame(dt);
+    // One panel at a time: the scanner log steps aside for whatever opens over it.
+    if (!logPanel.hidden && (build.active || care.active || station.active || dockUI.active || garden.active || hatchPanel.active || fieldKit.open || exchangePanel.open || petrelPanel.open || zoneMap.open)) document.getElementById('log-btn')!.click();
     // Update before early returns so old directions never follow Kestrel through a doorway.
     {
       const show = !menus.paused && !introHoldingWorld && !fieldKit.open && !exchangePanel.open &&
@@ -6076,7 +6063,7 @@ async function boot(): Promise<void> {
               save.relays.push({ x: Math.round(diver.x), y: Math.round(gyHere) });
               save.relayKits--;
               scenery.setRelays(save.relays);
-              hud.toast('Air relay planted. Its float rises to the surface and air hisses down the hose: swim to the mooring to breathe. You wake up at the nearest relay after a blackout.', 'done');
+              hud.toast('Air relay planted. Breathe at its mooring, and wake up here after a blackout.', 'done');
             },
           };
       }

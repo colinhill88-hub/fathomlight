@@ -7,7 +7,7 @@ import { LODES } from '../game/lodes';
 import { SCAN_ENTRIES } from '../game/scanner';
 import { FRAGMENTS, fragmentNeed, vocabulary } from '../game/signals';
 import { orderReady, orderWants, takenOrder } from '../game/orders';
-import { BASE_OXYGEN, bagLimits, carriedKg, GearId, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
+import { bagLimits, carriedKg, GearId, MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TANK_BONUS, TOTAL_AIR_TANKS, maxOxygen } from '../game/state';
 import { KS1_STAGES, ks1Done, MODULES, moduleList } from '../game/sub';
 import { CRUSH } from '../world/terrain';
 import { emblemSvg, type RewardIcon } from './reward';
@@ -16,7 +16,7 @@ import type { KitPart } from '../actors/walker';
 import { Kestrel3D } from '../actors/kestrel3d';
 import { KestrelPortrait } from './kestrelPortrait';
 import { KitPortrait, type Portrait } from './kitPortrait';
-import { book, DECOR, DECOR_ORDER, FORM_ROW, formName, formsOf, formsPage, formTier, kindKey, kindName, pageOf, requestText, rewardText, sourceText, type FormId } from '../game/collection';
+import { book, DECOR, DECOR_ORDER, formName, formsOf, formsPage, formTier, kindKey, kindName, pageOf, requestText, rewardText, sourceText, type FormId } from '../game/collection';
 import { allKept, creatureName } from '../game/creatures';
 import { COLOURS, PATTERNS, RARE_COLOUR, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
 import type { CreatureData, SpeciesId } from '../game/state';
@@ -43,9 +43,8 @@ import { beenTo } from './zonemap';
  *               away (P10d; permanent, so it always asks first).
  *   Kit         Kestrel drawn wearing what the save has (suit tier, lamp,
  *               thrusters, boots, visor, cowl, jar and satchel, harpoon,
- *               resonator), each piece of gear as a card. Gear not found yet
- *               shows as a dark silhouette with no name: a hint that there is
- *               more out there, without a spoiler. KS-1 and KD-1 beside it.
+ *               resonator), each piece of gear as an icon and a name. Pointing at
+ *               one says what it does, under the portrait. KS-1 and KD-1 beside it.
  *   Collection  Creatures (scanned, kept, grown, bred), the Signal array's
  *               patterns and spools, and the finds that can be counted:
  *               air tanks, echo whorls, scanner log, drill lodes.
@@ -116,7 +115,7 @@ export class FieldKit {
     this.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
-      if (b.dataset.part) {
+      if (b.classList.contains('fk-slot')) {
         // A tap or click picks the card (again: lets it go), so touch can light parts too.
         this.chosenId = this.chosenId === b.dataset.id ? null : b.dataset.id ?? null;
         this.lightUp();
@@ -168,7 +167,7 @@ export class FieldKit {
     });
     this.el.addEventListener('pointerover', (e) => {
       if ((e as PointerEvent).pointerType !== 'mouse') return;
-      const c = (e.target as HTMLElement).closest<HTMLElement>('.fk-slot[data-part]');
+      const c = (e.target as HTMLElement).closest<HTMLElement>('button.fk-slot');
       if (c !== this.hoverCard) {
         this.hoverCard = c;
         this.lightUp();
@@ -253,7 +252,7 @@ export class FieldKit {
   /** Light the chosen card's part on the portrait: the hovered card first, then the pad's, then a tapped one. */
   private lightUp(): void {
     if (!this.open) return;
-    const cards = [...this.el.querySelectorAll<HTMLElement>('.fk-slot[data-part]')];
+    const cards = [...this.el.querySelectorAll<HTMLElement>('button.fk-slot')];
     const hover = this.hoverCard && this.hoverCard.isConnected ? this.hoverCard : null;
     const pad = cards.find((c) => c.classList.contains('pad-focus')) ?? null;
     const chosen = cards.find((c) => c.dataset.id === this.chosenId) ?? null;
@@ -264,13 +263,15 @@ export class FieldKit {
       c.setAttribute('aria-pressed', String(c === chosen));
     }
     const part = (card?.dataset.part as KitPart | undefined) ?? null;
-    const known = !card?.classList.contains('unknown');
-    this.portrait.highlight(part, known);
+    this.portrait.highlight(part, true);
+    // The caption is the one place that explains: the lit thing's name and what it does.
     const cap = this.el.querySelector<HTMLElement>('.fk-portrait figcaption');
     if (cap) {
-      const base = cap.dataset.base ?? '';
-      const text = card ? (known ? card.querySelector('b')?.textContent?.trim() ?? base : '??? · not found yet') : base;
-      if (cap.textContent !== text) cap.textContent = text;
+      const name = card?.querySelector('b')?.textContent ?? 'Kestrel';
+      const line = card?.dataset.line ?? cap.dataset.base ?? '';
+      const [b, small] = cap.children;
+      if (b.textContent !== name) b.textContent = name;
+      if (small.textContent !== line) small.textContent = line;
     }
   }
 
@@ -281,7 +282,6 @@ export class FieldKit {
     const body = this.tab === 'kit' ? this.kitTab(s) : this.tab === 'bag' ? this.bagTab(s) : this.tab === 'book' ? this.bookTab(s) : this.tab === 'goals' ? this.goalsTab(s) : this.collectionTab(s);
     this.el.innerHTML = `<div class="fk-card">
       <header class="fk-head">
-        <h2>Field kit</h2>
         <div class="tabs" role="tablist">
           <button type="button" role="tab" data-act="kit" class="tab${this.tab === 'kit' ? ' on' : ''}" aria-selected="${this.tab === 'kit'}">Kit</button>
           <button type="button" role="tab" data-act="bag" class="tab${this.tab === 'bag' ? ' on' : ''}" aria-selected="${this.tab === 'bag'}">Bag</button>
@@ -289,13 +289,11 @@ export class FieldKit {
           <button type="button" role="tab" data-act="collection" class="tab${this.tab === 'collection' ? ' on' : ''}" aria-selected="${this.tab === 'collection'}">Collection</button>
           <button type="button" role="tab" data-act="goals" class="tab${this.tab === 'goals' ? ' on' : ''}" aria-selected="${this.tab === 'goals'}">Goals</button>
         </div>
+        <button type="button" class="fk-go" data-act="map" aria-label="Map" title="Map" ${this.deps.canMap() ? '' : 'hidden'}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 6.500 9.500 4l5 2.500L20 4v13.500L14.500 20l-5-2.500L4 20zM9.500 4v13.500M14.500 6.500V20"/></svg></button>
+        <button type="button" class="fk-go" data-act="log" aria-label="Scanner log" title="Scanner log"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 3.500h12v17H6zM9 8h6M9 12h6M9 16h3.500"/></svg></button>
         <button type="button" class="fk-close" data-act="close" aria-label="Close">✕</button>
       </header>
       <div class="fk-body">${body}</div>
-      <footer class="fk-foot">
-        <button type="button" data-act="log">Scanner log</button>
-        <button type="button" data-act="map" ${this.deps.canMap() ? '' : 'hidden'}>Zone map</button>
-      </footer>
     </div>`;
     if (this.tab === 'bag') {
       this.el.querySelectorAll<HTMLElement>('.bag-art').forEach(icon => fillBagIcon(icon, icon.dataset.material as MaterialId));
@@ -308,12 +306,8 @@ export class FieldKit {
   private card(sl: Slot): string {
     const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     if (!sl.have) return '';
-    const cls = sl.dim ? 'fk-slot dim' : 'fk-slot';
-    const inner = `<div class="fk-icon">${emblemSvg(sl.icon)}</div>
-      <div class="fk-text"><b>${esc(sl.name)}${sl.code ? ` <span class="fk-code">${esc(sl.code)}</span>` : ''}</b><small>${esc(sl.line)}</small></div>`;
-    // Phase 17a: cards for something Kestrel wears are buttons (hover, tap or pad) that light it on the portrait.
-    if (sl.part) return `<button type="button" class="${cls}" data-part="${sl.part}" data-id="${sl.part}" aria-pressed="false">${inner}</button>`;
-    return `<div class="${cls}">${inner}</div>`;
+    // Hover, tap or pad: what it does shows under the portrait, and something he wears lights up on him.
+    return `<button type="button" class="fk-slot${sl.dim ? ' dim' : ''}"${sl.part ? ` data-part="${sl.part}"` : ''} data-id="${esc(sl.part ?? sl.name)}" data-line="${esc(sl.line).replace(/"/g, '&quot;')}" aria-pressed="false"><div class="fk-icon">${emblemSvg(sl.icon)}</div><div class="fk-text"><b>${esc(sl.name)}</b></div></button>`;
   }
 
   private bagTab(s: SaveData): string {
@@ -328,21 +322,20 @@ export class FieldKit {
       const what = ask?.all ? `all ${n} ${(n === 1 ? m.name : m.plural).toLowerCase()}` : `1 ${m.name.toLowerCase()}`;
       // The button that asked turns into Keep, so a double tap can't throw anything away.
       const button = (all: boolean, label: string) => ask && ask.all !== all
-        ? `<button type="button" class="fk-yes" data-act="bag-yes">Discard for good</button>`
+        ? `<button type="button" class="fk-yes" data-act="bag-yes">Discard</button>`
         : `<button type="button" data-act="bag-${all ? 'all' : 'one'}" data-id="${k}">${ask ? 'Keep' : label}</button>`;
       return `<li class="fk-cargo${ask ? ' asking' : ''}">
         <span class="bag-art" data-material="${k}" aria-hidden="true"></span>
-        <div class="fk-text"><b>${m.name} <span>×${n}</span></b><small>${ask ? `Discard ${what}? It is gone for good. Frees ${showKg((ask.all ? n : 1) * m.kg)} kg.` : `${m.kg} kg each · ${showKg(n * m.kg)} kg`}</small></div>
-        <div class="fk-drop">${button(false, 'Discard 1')}${button(true, `Discard all ${n}`)}</div>
+        <div class="fk-text"><b>${m.name} <span>×${n}</span></b><small>${ask ? `Discard ${what}? It is gone for good.` : `${showKg(n * m.kg)} kg`}</small></div>
+        <div class="fk-drop">${button(false, 'Discard 1')}${button(true, 'Discard all')}</div>
       </li>`;
     });
     // P47: not in the bag, but he has the weight of it all the same.
-    if (liftKg(s)) rows.unshift(`<li class="fk-cargo held"><img class="bag-art" src="${iceArtUrl('star')}" alt=""><div class="fk-text"><b>Fallen star</b><small>${STAR_KG} kg · in his hands. Take it through the passage, or hold Collect to put it down.</small></div></li>`);
+    if (liftKg(s)) rows.unshift(`<li class="fk-cargo held"><img class="bag-art" src="${iceArtUrl('star')}" alt=""><div class="fk-text"><b>Fallen star</b><small>${STAR_KG} kg, in his hands</small></div></li>`);
     return `<section class="fk-bag">
-      <div class="fk-load ${state}"><b>${showKg(kg)} / ${lim.max} kg</b><small>${over ? `Over capacity by ${showKg(kg - lim.max)} kg: discard or unload at a pod` : state === 'full' ? 'Full' : state === 'heavy' ? 'Heavy: you swim slower' : 'Comfortable'} · easy up to ${lim.rated} kg</small><i><em style="width:${Math.min(100, (kg / lim.max) * 100)}%"></em></i></div>
+      <div class="fk-load ${state}"><b>${showKg(kg)} / ${lim.max} kg</b><small>${over ? `${showKg(kg - lim.max)} kg too much` : state === 'full' ? 'Full' : state === 'heavy' ? 'Heavy: you swim slower' : ''}</small><i><em style="width:${Math.min(100, (kg / lim.max) * 100)}%"></em></i></div>
       <p class="fk-freed" role="status">${this.freed}</p>
-      ${rows.length ? `<ul>${rows.join('')}</ul>` : '<p>No materials in your dive bag.</p>'}
-      <p class="fk-note">Discarding is permanent. Base storage and equipment are not touched.</p>
+      ${rows.length ? `<ul>${rows.join('')}</ul>` : '<p>Empty</p>'}
     </section>`;
   }
 
@@ -400,13 +393,13 @@ export class FieldKit {
     ];
     const count = (l: Slot[]) => `${l.filter((x) => x.have).length}/${l.length}`;
     return `<div class="fk-kit">
-      <figure class="fk-portrait"><div class="fk-rig-box"></div><figcaption data-base="Kestrel · ${suit.code ?? 'salvage suit'} · ${maxOxygen(s)} s air">Kestrel · ${suit.code ?? 'salvage suit'} · ${maxOxygen(s)} s air</figcaption></figure>
+      <figure class="fk-portrait"><div class="fk-rig-box"></div><figcaption data-base="${suit.line} · ${maxOxygen(s)} s of air"><b>Kestrel</b><span></span></figcaption></figure>
       <div class="fk-lists">
         <h3>Diver <span>${count(diver)}</span></h3>
         <div class="fk-grid">${diver.map((x) => this.card(x)).join('')}</div>
         <h3>KS-1 <span>${count(subSlots)}</span></h3>
         <div class="fk-grid">${subSlots.map((x) => this.card(x)).join('')}</div>
-        <h3>KD-1 <span>${count(drone)}</span></h3>
+        <h3>Drone <span>${count(drone)}</span></h3>
         <div class="fk-grid">${drone.map((x) => this.card(x)).join('')}</div>
         ${this.machines(s)}
       </div>
@@ -427,14 +420,14 @@ export class FieldKit {
     const rows = list
       .map((h) => {
         const ask = this.goAsk === h.id;
-        return `<li><b>${h.name}</b><small>${HELPERS[h.kind].name} · ${HELPERS[h.kind].short}</small><span class="fk-mach-acts">${ask ? `<button type="button" class="fk-yes" data-act="mach-yes" data-id="${h.id}">Let ${h.name} go</button>` : ''}<button type="button" data-act="mach-ask" data-id="${h.id}">${ask ? 'Keep' : 'Let go'}</button></span></li>`;
+        return `<li><b>${h.name}</b><small>${HELPERS[h.kind].short}</small><span class="fk-mach-acts">${ask ? `<button type="button" class="fk-yes" data-act="mach-yes" data-id="${h.id}">Let ${h.name} go</button>` : ''}<button type="button" data-act="mach-ask" data-id="${h.id}">${ask ? 'Keep' : 'Let go'}</button></span></li>`;
       })
       .join('');
     const small = smallHelpers(s);
-    const how = `${small < HELPER_ROOM ? '<p class="fk-mach-how">Small machines in the wrecks can come home. Throw the net over a tick when its lunge has missed you, or a drone while its vents are open. Then hold Collect beside it.</p>' : ''}${
-      keeperBeaten(s.corvina.engine) && !helperCount(s, 'keeper') ? "<p class=\"fk-mach-how\">The Hull Keeper is asleep in the Corvina's engine room. It would make a fine heavy lifter, and has a place of its own here.</p>" : ''
+    const how = `${small ? '' : '<p class="fk-mach-how">Net a tick after its lunge, or a drone with its vents open, and bring it home.</p>'}${
+      keeperBeaten(s.corvina.engine) && !helperCount(s, 'keeper') ? "<p class=\"fk-mach-how\">The Hull Keeper sleeps in the Corvina's engine room. There is a place for it here.</p>" : ''
     }`;
-    return `<h3>Machines at home <span>${small}/${HELPER_ROOM}</span></h3><ul class="fk-mach">${rows}</ul>${how}`;
+    return `<h3>Machines <span>${small}/${HELPER_ROOM}</span></h3><ul class="fk-mach">${rows}</ul>${how}`;
   }
   private goAsk: number | null = null;
 
@@ -444,15 +437,13 @@ export class FieldKit {
     const known = (sp: SpeciesId) => s.scans.includes(SPECIES[sp].scan) || Object.keys(b).some((k) => k.startsWith(`${sp}:`));
     if (!known(this.page)) this.page = SPECIES_ORDER.find(known) ?? 'glowfin';
     const sp = this.page;
-    const pages = SPECIES_ORDER.map((id) => {
-      const pg = pageOf(s, id);
-      const k = known(id);
-      return `<button type="button" class="bk-tab${id === sp ? ' on' : ''}${pg.complete ? ' done' : ''}" data-act="bk-page" data-id="${id}" ${k ? '' : 'disabled'}>${k ? SPECIES[id].name : '???'}<small>${k ? `${pg.filled}/12${pg.complete ? ' ✓' : ''}` : 'not met'}</small></button>`;
-    }).join('');
+    const pages = SPECIES_ORDER.filter(known).map((id) =>
+      `<button type="button" class="bk-tab${id === sp ? ' on' : ''}${pageOf(s, id).complete ? ' done' : ''}" data-act="bk-page" data-id="${id}">${SPECIES[id].name}<small>${pageOf(s, id).filled}/12</small></button>`,
+    ).join('');
     const pg = pageOf(s, sp);
     const claimed = s.bookClaimed ?? [];
     const head = `<div class="bk-row bk-colhead"><span></span>${COLOURS[sp]
-      .map((c, i) => `<span class="${i === RARE_COLOUR ? 'rare' : ''}">${c}${i === RARE_COLOUR ? ' <em>rare</em>' : ''}</span>`)
+      .map((c, i) => `<span class="${i === RARE_COLOUR ? 'rare' : ''}">${c}</span>`)
       .join('')}<span></span></div>`;
     const rows = PATTERNS[sp]
       .map((pat, p) => {
@@ -462,17 +453,17 @@ export class FieldKit {
             const on = this.cell?.colour === c && this.cell.pattern === p;
             const look = { colour: c, pattern: p, radiant: !!e?.radiant };
             return `<button type="button" class="bk-cell${e ? ' have' : ''}${e?.radiant ? ' radiant' : ''}${on ? ' on' : ''}" data-act="bk-cell" data-id="${c}:${p}" aria-label="${e ? esc(kindName(sp, c, p)) : 'Not raised yet'}">${
-              e ? snapImg(sp, look, '', 'grown') : `${snapImg(sp, { colour: 0, pattern: 0 }, 'shadow', 'grown')}<b>???</b>`
-            }${e && e.src === 'bred' ? `<i>gen ${e.gen}</i>` : ''}</button>`;
+              e ? snapImg(sp, look, '', 'grown') : snapImg(sp, { colour: 0, pattern: 0 }, 'shadow', 'grown')
+            }</button>`;
           })
           .join('');
         const rid = `row:${sp}:${p}`;
         const done = pg.rows[p];
-        return `<div class="bk-row"><span class="bk-pat${p >= WILD_PATTERNS ? ' rare' : ''}">${pat}${p >= WILD_PATTERNS ? ' <em>bred only</em>' : ''}</span>${cells}<span class="bk-prize${done ? ' won' : ''}" title="${done ? 'Row complete' : 'Raise every colour in this row for a tank decoration'}">${done && claimed.includes(rid) ? '✓' : '◇'}</span></div>`;
+        return `<div class="bk-row"><span class="bk-pat${p >= WILD_PATTERNS ? ' rare' : ''}">${pat}</span>${cells}<span class="bk-prize${done ? ' won' : ''}" title="${done ? 'Row complete' : 'Raise every colour in this row for a tank decoration'}">${done && claimed.includes(rid) ? '✓' : '◇'}</span></div>`;
       })
       .join('');
     // The chosen cell: what it is, where it came from, and the ones you keep.
-    let detail = `<p class="bk-hint">Tap a kind to see where it came from. ${pg.complete ? 'Page complete!' : `Finish a row for a tank decoration, the page for a rare egg.`}</p>`;
+    let detail = '';
     if (this.cell) {
       const { colour, pattern } = this.cell;
       const e = b[kindKey(sp, colour, pattern)];
@@ -482,10 +473,10 @@ export class FieldKit {
         : snapImg(sp, { colour: 0, pattern: 0 }, 'shadow', 'grown');
       detail = e
         ? `<div class="bk-detail"><div class="bk-detail-pic${e.radiant ? ' radiant' : ''}">${pic}</div><div class="bk-detail-body"><b>${esc(kindName(sp, colour, pattern))}</b><span>${sourceText(e)}${e.radiant ? ' · a radiant one has hatched' : ''}</span><div class="bk-mine">${
-            mine.length ? mine.map((c) => `<button type="button" data-act="bk-card" data-id="${c.id}">${esc(creatureName(c))}${c.traits?.radiant ? ' ✦' : ''} →</button>`).join('') : '<small>None kept right now.</small>'
+            mine.length ? mine.map((c) => `<button type="button" data-act="bk-card" data-id="${c.id}">${esc(creatureName(c))}${c.traits?.radiant ? ' ✦' : ''} →</button>`).join('') : ''
           }</div></div></div>`
-        : `<div class="bk-detail"><div class="bk-detail-pic">${pic}</div><div class="bk-detail-body"><b>??? · ${COLOURS[sp][colour].toLowerCase()}, ${PATTERNS[sp][pattern]}</b><span>${
-            colour === RARE_COLOUR || pattern >= WILD_PATTERNS ? 'Never seen in the wild: only breeding brings it out. Content, well-kept parents make it more likely.' : 'Seen in the wild, or bred from parents that carry it.'
+        : `<div class="bk-detail"><div class="bk-detail-pic">${pic}</div><div class="bk-detail-body"><b>${COLOURS[sp][colour]}, ${PATTERNS[sp][pattern]}</b><span>${
+            colour === RARE_COLOUR || pattern >= WILD_PATTERNS ? 'Only breeding brings it out. Happy parents help.' : 'Out in the wild, or bred.'
           }</span></div></div>`;
     }
     // Phase 22: the rare forms row (sizes, shapes, heirloom lines and, after contact, the Choir's touch).
@@ -496,34 +487,33 @@ export class FieldKit {
       const hidden = form === 'choir' && !contact && !entry;
       const tier = formTier(form);
       return `<button type="button" class="bk-cell bk-form ${tier}${entry ? ' have' : ''}${this.form === form ? ' on' : ''}" data-act="bk-form" data-id="${form}" aria-label="${hidden ? 'Not known yet' : esc(formName(sp, form))}">${
-        entry ? snapImg(sp, formLook(form), '', 'grown') : `${snapImg(sp, formLook(form === 'choir' ? 'tiny' : form), 'shadow', 'grown')}<b>???</b>`
-      }<small>${hidden ? '???' : esc(formName(sp, form))}</small></button>`;
+        entry ? snapImg(sp, formLook(form), '', 'grown') : snapImg(sp, formLook(form === 'choir' ? 'tiny' : form), 'shadow', 'grown')
+      }<small>${hidden ? '' : esc(formName(sp, form))}</small></button>`;
     }).join('');
-    const formsDone = FORM_ROW.every((f) => fp.find((x) => x.form === f)?.entry);
-    const forms = `<h3 class="bk-forms-head">Rare forms <span>${fp.filter((x) => x.entry).length}/${contact ? 6 : 5}${formsDone ? ' · every size and shape ✓' : ' · every size and shape gives a decoration'}</span></h3><div class="bk-forms">${formCells}</div>`;
+    const forms = `<h3 class="bk-forms-head">Rare forms <span>${fp.filter((x) => x.entry).length}/${contact ? 6 : 5}</span></h3><div class="bk-forms">${formCells}</div>`;
     if (this.form) {
       const f = this.form;
       const e = fp.find((x) => x.form === f)?.entry;
       const mine = allKept(s).filter((c) => c.species === sp && c.stage !== 'egg' && formsOf(traitsOf(c)).includes(f));
       const how: Record<FormId, string> = {
-        tiny: 'About 1 in 16 hatchings, and now and then in the wild. Tiny parents often have tiny young.',
-        giant: 'About 1 in 16 hatchings, and now and then in the wild. Giants often have giant young.',
-        shape1: 'About 1 in 8 hatchings, and now and then in the wild. It runs in families.',
-        shape2: 'About 1 in 25 hatchings, and never in the wild: only breeding brings it out.',
-        heirloom: 'About 1 in 100 hatchings, and only from the 4th generation of breeding. Once a line has one, it is passed down often.',
-        choir: contact ? 'About 1 in 150 hatchings now the Choir knows you. Its light runs in families.' : 'Something only the deep can give. Keep going.',
+        tiny: '1 in 16 eggs, and sometimes in the wild.',
+        giant: '1 in 16 eggs, and sometimes in the wild.',
+        shape1: '1 in 8 eggs, and sometimes in the wild.',
+        shape2: '1 in 25 eggs. Never in the wild.',
+        heirloom: '1 in 100 eggs, from the 4th generation on.',
+        choir: contact ? '1 in 150 eggs, now the Choir knows you.' : 'Something only the deep can give.',
       };
       const fpic = e
         ? snapImg(sp, formLook(f), '', 'grown')
         : snapImg(sp, formLook(f === 'choir' ? 'tiny' : f), 'shadow', 'grown');
-      detail = `<div class="bk-detail"><div class="bk-detail-pic">${fpic}</div><div class="bk-detail-body"><b>${f === 'choir' && !contact && !e ? '???' : esc(formName(sp, f))} <em class="rtag ${formTier(f) === 'uncommon' ? 'unc' : formTier(f) === 'rare' ? 'rare' : f}">${formTier(f)}</em></b><span>${e ? `${sourceText(e)}. ` : ''}${how[f]} Great care makes it up to twice as likely.</span>${
-        e ? `<div class="bk-mine">${mine.length ? mine.map((c) => `<button type="button" data-act="bk-card" data-id="${c.id}">${esc(creatureName(c))} →</button>`).join('') : '<small>None kept right now.</small>'}</div>` : ''
+      detail = `<div class="bk-detail"><div class="bk-detail-pic">${fpic}</div><div class="bk-detail-body"><b>${f === 'choir' && !contact && !e ? 'Not known yet' : esc(formName(sp, f))}</b><span>${e ? `${sourceText(e)}. ` : ''}${how[f]}${e || (f === 'choir' && !contact) ? '' : ' Happy parents help.'}</span>${
+        e ? `<div class="bk-mine">${mine.length ? mine.map((c) => `<button type="button" data-act="bk-card" data-id="${c.id}">${esc(creatureName(c))} →</button>`).join('') : ''}</div>` : ''
       }</div></div>`;
     }
     const reqs = s.requests?.active ?? [];
     const requests = reqs.length
-      ? `<h3>Linnea would love to see <span>${s.requests?.done ?? 0} shown so far</span></h3><ul class="bk-reqs">${reqs
-          .map((q) => `<li><b>${esc(requestText(q).replace(/^./, (m) => m.toUpperCase()))}</b><small>Bring one to her in the jar · she'll give ${esc(rewardText(q.reward))}</small></li>`)
+      ? `<h3>Linnea would love to see</h3><ul class="bk-reqs">${reqs
+          .map((q) => `<li><b>${esc(requestText(q).replace(/^./, (m) => m.toUpperCase()))}</b><small>For ${esc(rewardText(q.reward))}</small></li>`)
           .join('')}</ul>`
       : '';
     // Her order in one line, so it can be checked anywhere.
@@ -531,15 +521,14 @@ export class FieldKit {
     const order = taken
       ? `<p class="bk-order">Linnea’s order: ${orderWants(s, taken)
           .map((w) => `${w.have}/${w.need} ${MATERIALS[w.mat].name.toLowerCase()}`)
-          .join(' · ')}${orderReady(s) ? ' · ready to hand over at Linnea’s buoy' : ''}</p>`
+          .join(' · ')}${orderReady(s) ? ' · ready' : ''}</p>`
       : '';
     const decor = DECOR_ORDER.filter((d) => (s.decor?.[d] ?? 0) > 0).map((d) => `${DECOR[d].name}${(s.decor?.[d] ?? 0) > 1 ? ` ×${s.decor![d]}` : ''}`);
     const gifts = s.gifts?.length ?? 0;
-    const earned = decor.length || gifts ? `<p class="bk-earned">${decor.length ? `To place at a Habitat console: ${esc(decor.join(', '))}. ` : ''}${gifts ? `${gifts} rare egg${gifts > 1 ? 's' : ''} waiting for a tank (they go in once one is built).` : ''}</p>` : '';
+    const earned = decor.length || gifts ? `<p class="bk-earned">${decor.length ? `To place in a tank: ${esc(decor.join(', '))}. ` : ''}${gifts ? `${gifts} rare egg${gifts > 1 ? 's' : ''} waiting for a tank.` : ''}</p>` : '';
     return `<div class="fk-book">
       <nav class="bk-pages">${pages}</nav>
       <section class="bk-page">
-        <header><b>${SPECIES[sp].name}</b><span>${pg.filled}/12 kinds${pg.radiant ? ` · ${pg.radiant} radiant` : ''}</span></header>
         ${detail}
         <div class="bk-grid">${head}${rows}</div>
         ${forms}
@@ -555,17 +544,17 @@ export class FieldKit {
     const got = new Set(s.achieved ?? []);
     const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const row = (a: (typeof ACHIEVEMENTS)[number]) =>
-      `<div class="fk-goal${got.has(a.id) ? ' done' : ''}"><span class="fk-goal-mark" aria-hidden="true">${got.has(a.id) ? '✓' : ''}</span><div><b>${esc(a.name)}</b><small>${esc(a.line)}</small></div></div>`;
+      `<div class="fk-goal${got.has(a.id) ? ' done' : ''}"><span class="fk-goal-mark" aria-hidden="true">${got.has(a.id) ? '✓' : ''}</span><div><b>${esc(a.name)}</b>${got.has(a.id) ? '' : `<small>${esc(a.line)}</small>`}</div></div>`;
     const story = ACHIEVEMENTS.filter((a) => !a.after);
     const after = ACHIEVEMENTS.filter((a) => a.after);
     const n = (list: typeof ACHIEVEMENTS) => list.filter((a) => got.has(a.id)).length;
     const lately = this.deps.lately();
     return `<section class="fk-goals">
-      ${lately.length ? `<details class="fk-lately"${lately.length < 4 ? ' open' : ''}><summary>Lately <span>${lately.length} to read again</span></summary><ul>${lately.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
-      <h3>The story <span>${n(story)} of ${story.length}</span></h3>
+      ${lately.length ? `<details class="fk-lately"><summary>Lately</summary><ul>${lately.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
+      <h3>The story <span>${n(story)}/${story.length}</span></h3>
       <div class="fk-goal-list">${story.map(row).join('')}</div>
       ${afterSong(s)
-        ? `<h3>After the song <span>${n(after)} of ${after.length}</span></h3><p class="fk-goal-note">The ending is reached, but the sea is still full of things to raise and find.</p><div class="fk-goal-list">${after.map(row).join('')}</div>`
+        ? `<h3>After the song <span>${n(after)}/${after.length}</span></h3><div class="fk-goal-list">${after.map(row).join('')}</div>`
         : ''}
     </section>`;
   }
@@ -576,27 +565,21 @@ export class FieldKit {
       const known = s.scans.includes(sp.scan);
       const kept = s.creatures.filter((c) => c.species === id);
       const nursery = s.nursery.filter((c) => c.species === id).length;
-      const grown = kept.filter((c) => c.stage === 'grown').length;
-      const bred = kept.some((c) => (c.traits?.gen ?? 1) >= 2) || s.nursery.some((c) => c.species === id && (c.traits?.gen ?? 1) >= 2);
-      const patterns = new Set(kept.filter((c) => c.stage === 'grown').map((c) => c.traits?.pattern ?? 0)).size;
       // One of Kestrel's own if there is one, else the common look.
       const own = known ? (kept.find((c) => c.stage === 'grown') ?? kept[0]) : undefined;
       return `<div class="fk-slot${known ? '' : ' unknown'}">
         <div class="fk-pic">${snapImg(id, own ? traitsOf(own) : { colour: 0, pattern: 0 })}</div>
-        <div class="fk-text"><b>${known ? sp.name : '???'}</b><small>${
-          known ? `${kept.length + nursery} kept · ${grown} grown${patterns ? ` · ${patterns} pattern${patterns === 1 ? '' : 's'}` : ''}${bred ? ' · bred' : ''}` : 'Not scanned yet'
-        }</small></div>
+        ${known ? `<div class="fk-text"><b>${sp.name}</b><small>${kept.length + nursery} at home</small></div>` : ''}
       </div>`;
     }).join('');
     const scans = SCAN_ENTRIES.filter((e) => s.scans.includes(e.id)).length;
     const lodes = LODES.filter((l) => (s.lodeNotes ?? []).includes(l.id)).length;
     const found = s.signals.found.length;
     const decoded = s.signals.decoded.length;
-    const vocab = vocabulary(s);
     const next = FRAGMENTS.find((f) => !s.signals.decoded.includes(f.id));
-    const stat = (icon: RewardIcon, name: string, have: number, total: number, line: string, choir = false) => `<div class="fk-stat${choir ? ' choir' : ''}">
+    const stat = (icon: RewardIcon, name: string, have: number, total: number, choir = false, line = '') => `<div class="fk-stat${choir ? ' choir' : ''}">
       <div class="fk-icon">${emblemSvg(icon)}</div>
-      <div class="fk-text"><b>${name}</b><small>${line}</small></div>
+      <div class="fk-text"><b>${name}</b>${line ? `<small>${line}</small>` : ''}</div>
       <div class="fk-meter"><i style="width:${total ? Math.round((have / total) * 100) : 0}%"></i><span>${have}/${total}</span></div>
     </div>`;
     return `<div class="fk-collection">
@@ -604,15 +587,12 @@ export class FieldKit {
       <div class="fk-grid">${rows}</div>${this.seaSection(s)}
       <h3>Finds</h3>
       <div class="fk-stats">
-        ${stat('tank', 'Air tank upgrades', s.tanks.length, TOTAL_AIR_TANKS, `${BASE_OXYGEN} s base, +${TANK_BONUS} s each`)}
-        ${stat('whorl', 'Echo whorls', s.whorls.length, WHORLS_TOTAL, 'Boost tanks, farms, feeders or presses', true)}
-        ${stat('data', 'Scanner log', scans, SCAN_ENTRIES.length, 'Creatures, plants, wrecks and places')}
-        ${stat('gear', 'Drill lodes', lodes, LODES.length, 'First drills of each mineral lode')}
-      </div>
-      <h3>The Choir's song</h3>
-      <div class="fk-stats">
-        ${stat('fragment', 'Pattern spools', found, FRAGMENTS.length, 'Found in the deep', true)}
-        ${stat('fragment', 'Fragments decoded', decoded, FRAGMENTS.length, next ? `Next needs ${fragmentNeed(next)} · tanks show ${vocab}` : 'Every fragment is read', true)}
+        ${stat('tank', 'Air tank upgrades', s.tanks.length, TOTAL_AIR_TANKS)}
+        ${stat('whorl', 'Echo whorls', s.whorls.length, WHORLS_TOTAL, true)}
+        ${stat('data', 'Scanner log', scans, SCAN_ENTRIES.length)}
+        ${stat('gear', 'Drill lodes', lodes, LODES.length)}
+        ${stat('fragment', 'Pattern spools', found, FRAGMENTS.length, true)}
+        ${stat('fragment', 'Fragments decoded', decoded, FRAGMENTS.length, true, next && found > decoded ? `Next: ${fragmentNeed(next)} (${vocabulary(s)} now)` : '')}
       </div>
     </div>`;
   }
@@ -626,11 +606,11 @@ export class FieldKit {
       const next = st.at.find((need) => need > n);
       const kinds = st.who.filter((id) => s.scans.includes(SPECIES[id].scan)).map((id) => `${SPECIES[id].name.toLowerCase()}${id === 'shrimp' ? '' : 's'}`);
       const names = (s.sea?.friends ?? []).filter((f) => f.at === st.id).map((f) => f.name);
-      const from = st.who.length ? (kinds.length ? `Home of ${kinds.join(', ')}` : 'Nobody you know lives here yet') : 'Creatures swim on here once their own stretch is whole';
-      const how = isAwayWater(st.id) ? (next === undefined ? 'Whole again.' : `Creatures you release while the base is there settle here. ${next - n} more and it changes${n ? ' again' : ''}.`) : next === undefined ? 'Whole again. Materials grow back twice as fast.' : n ? `${from}. ${next - n} more and it changes again.` : `${from}.${st.who.length ? ' Send one home and it starts to change.' : ''}`;
-      return `<li><b>${esc(cap(st.name))}</b><small>${how}${names.length ? `<br>Living here: ${esc(names.join(', '))}` : ''}${homeOpen(s, st.id) ? `<br>${homeBuilt(s, st.id) ? `Their home: about ${homeRate(s, st.id)} pieces an hour sent to the base` : `A home here still needs ${partsText(partsLeft(s, st.id))}`}` : ''}</small><span class="fk-sea" role="img" aria-label="${step} of ${STEPS} steps">${[1, 2, 3].map((k) => `<i class="${k <= step ? 'on' : ''}"></i>`).join('')}</span></li>`;
+      // Who to let go here, and how many until it changes.
+      const how = next === undefined ? 'Whole again' : `${kinds.length && !isAwayWater(st.id) ? `${cap(kinds.join(', '))} · ` : ''}release ${next - n} more`;
+      return `<li><b>${esc(cap(st.name))}</b><small>${how}${names.length ? `<br>${esc(names.slice(0, 5).join(', '))}${names.length > 5 ? ` +${names.length - 5}` : ''}` : ''}${homeOpen(s, st.id) ? `<br>${homeBuilt(s, st.id) ? `Sends ${homeRate(s, st.id)} pieces an hour` : `Home needs ${partsText(partsLeft(s, st.id))}`}` : ''}</small><span class="fk-sea" role="img" aria-label="${step} of ${STEPS} steps">${[1, 2, 3].map((k) => `<i class="${k <= step ? 'on' : ''}"></i>`).join('')}</span></li>`;
     });
     if (!rows.length) return '';
-    return `<h3>The sea <span>${seaSteps(s)} of ${SEA_STEPS}</span></h3><p class="fk-mach-how">Grown creatures you release swim home, and the grey water comes back to life around them.${s.tips.includes('tail-told') ? ` ${TAIL_NOTE[tailStage(s)]}` : ''}</p><ul class="fk-mach fk-seas">${rows.join('')}</ul>`;
+    return `<h3>The sea <span>${seaSteps(s)}/${SEA_STEPS}</span></h3>${seaSteps(s) ? '' : '<p class="fk-mach-how">Let a grown creature go, and it brings its home back to life.</p>'}${s.tips.includes('tail-told') ? `<p class="fk-mach-how">${TAIL_NOTE[tailStage(s)]}</p>` : ''}<ul class="fk-mach fk-seas">${rows.join('')}</ul>`;
   }
 }

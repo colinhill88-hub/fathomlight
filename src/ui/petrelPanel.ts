@@ -1,8 +1,7 @@
 import type { BaseLayout } from '../game/base';
-import { deliverySeconds, firstDeliveryOf, keyHint, mentorFor, missingFind, missingKey, needsCulture, PETREL_DELIVERIES, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds, findHow, worksStock, worksValue, type PetrelDelivery, type PetrelStage } from '../game/petrel';
+import { deliverySeconds, firstDeliveryOf, keyHint, mentorFor, missingFind, missingKey, needsCulture, PETREL_DELIVERIES, PETREL_STAGES, petrelDone, petrelFraction, petrelStatus, speciesLabel, stageNeeds, worksValue, type PetrelDelivery, type PetrelStage } from '../game/petrel';
 import { TREASURES } from '../game/treasures';
 import { propArtUrl } from '../art/propArt';
-import { fineOf } from '../game/fine';
 import { MATERIALS, type MaterialId, type SaveData } from '../game/state';
 
 /**
@@ -81,21 +80,19 @@ export class PetrelPanel {
     const recipe = (Object.entries(d.recipe) as [MaterialId, number][])
       .map(([k, n]) => {
         const have = worksValue(save, k);
-        const fine = Math.min(fineOf(save, k), worksStock(save, k));
-        const tray = save.petrel?.delivered?.[k] ?? 0;
         if (now) hand += Math.min(save.bag[k] ?? 0, Math.max(0, n - have));
-        return `<span class="pw-mat${now && have < n ? ' short' : ''}">${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}${now ? ` <em>(${save.stored[k]} stored${tray ? ` + ${tray} delivered` : ''}${fine ? `, ${fine} fine: count double` : ''})</em>` : ''}</span>`;
+        return `<span class="pw-mat${now && have < n ? ' short' : ''}">${now ? `${Math.min(n, have)}/` : ''}${n} ${esc((n > 1 ? MATERIALS[k].plural : MATERIALS[k].name).toLowerCase())}</span>`;
       })
       .join('');
     const culture = d.id === 'air' && state !== 'done'
-      ? `<span class="pw-label">${needsCulture(save, d) ? 'Grow oxygen culture at the Kelp farm' : 'Oxygen culture secured'}</span>`
+      ? `<span class="pw-label">${needsCulture(save, d) ? 'Oxygen culture, from the Kelp farm' : '✓ Oxygen culture'}</span>`
       : '';
     return `<li class="pw-del ${state}" data-delivery="${d.id}">
-      <div class="pw-del-head"><strong>${esc(d.name)}</strong><span class="pw-parts">${state === 'done' ? '✓ Fitted' : now ? 'Next to fit' : 'Later'}</span></div>
+      <div class="pw-del-head"><strong>${esc(d.name)}</strong>${state === 'done' ? '<span class="pw-parts">✓</span>' : ''}</div>
       ${state === 'done' ? '' : `<div class="pw-recipe">${recipe}</div>${culture}`}
       ${now ? `<div class="pw-bar"><i style="width:${Math.round((save.petrel?.progress ?? 0) * 100)}%"></i></div>` : ''}
-      ${now && hand && canDeliver ? `<button type="button" class="eu-btn" style="min-height:44px" data-pw="deliver">Deliver ${hand} from bag</button>` : ''}
-      <p class="pw-reward"><span class="pw-label">${state === 'done' ? 'Gave' : 'When fitted'}</span> ${esc(d.reward)}</p>
+      ${now && hand && canDeliver ? `<button type="button" class="eu-btn" style="min-height:44px" data-pw="deliver">Hand over ${hand}</button>` : ''}
+      ${now ? `<p class="pw-reward">${esc(d.reward)}</p>` : ''}
     </li>`;
   }
 
@@ -109,8 +106,7 @@ export class PetrelPanel {
     if (state === 'done') {
       return `
       <li class="pw-stage done" data-stage="${s.id}">
-        <div class="pw-stage-head"><span class="pw-n">${i + 1}</span><strong>${esc(s.name)}</strong><span class="pw-parts">Fitted</span></div>
-        <p class="pw-why">${deliveries.map((d) => `✓ ${esc(d.name)}`).join(' · ')}</p>
+        <div class="pw-stage-head"><span class="pw-n">${i + 1}</span><strong>${esc(s.name)}</strong><span class="pw-parts">✓</span></div>
       </li>`;
     }
     // Once the first delivery is in, the works has learned what it needed.
@@ -127,21 +123,15 @@ export class PetrelPanel {
     const find = learned ? null : missingFind(save, s);
     const far = TREASURES[s.find].name;
     const mentor = mentorFor(save, s);
-    const hint = state === 'now' && !learned ? keyHint(save, s) : null;
     return `
       <li class="pw-stage ${state}" data-stage="${s.id}">
         <div class="pw-stage-head">
           <span class="pw-n">${i + 1}</span>
           <strong>${esc(s.name)}</strong>
-          <span class="pw-parts">${fitted}/${deliveries.length} fitted</span>
+          <span class="pw-parts">${fitted}/${deliveries.length}</span>
         </div>
-        <p class="pw-why">${esc(s.why)} ${mentor ? `♥ ${esc(mentor)} · 20% less build time` : 'Earn a listed creature’s trust to build it faster.'}</p>
-        ${state === 'later'
-          ? `<p class="pw-why"><span class="pw-label">Will need</span> ${esc(stageNeeds(s))}</p>`
-          : state === 'now'
-            ? `<span class="pw-label">Creatures it learns from</span><ul class="pw-keys">${keys}</ul><span class="pw-label">And from far away</span><ul class="pw-keys">${row(!find, far)}</ul>${find ? `<p class="pw-why pw-hint">${esc(findHow(save, find))}</p>` : ''}${hint ? `<p class="pw-why pw-hint">${esc(hint)}</p>` : ''}`
-            : ''}
-        <ul class="pw-dels">${deliveries.map((d) => this.delivery(save, d, canDeliver)).join('')}</ul>
+        ${state === 'later' ? `<p class="pw-why">${esc(stageNeeds(s))}</p>` : `<ul class="pw-keys">${keys}${row(!find, far)}</ul>${mentor ? `<p class="pw-why">♥ ${esc(mentor)} helps: 20% faster</p>` : ''}
+        <ul class="pw-dels">${deliveries.map((d) => this.delivery(save, d, canDeliver)).join('')}</ul>`}
       </li>`;
   }
 
@@ -150,7 +140,7 @@ export class PetrelPanel {
     const done = petrelDone(save);
     const next = PETREL_DELIVERIES[done];
     const url = next && propArtUrl('landmarks', `petrel_${done + 1}`);
-    return url ? `<li class="pw-stage pw-next"><img src="${url}" alt=""><p><span class="pw-label">How she looks next</span>With the ${esc(next.name.toLowerCase())} fitted.</p></li>` : '';
+    return url ? `<li class="pw-stage pw-next"><img src="${url}" alt=""><p>Next: ${esc(next.name.toLowerCase())}</p></li>` : '';
   }
 
   private render(): void {
@@ -168,9 +158,9 @@ export class PetrelPanel {
     }).join('');
     const stateLine =
       st.state === 'done'
-        ? 'The Petrel is whole. She waits on the platform for her launch.'
+        ? 'She is whole, and waits on the platform for her launch.'
         : st.state === 'running' && !st.waits
-          ? `${esc(st.why)} About ${Math.ceil((1 - (save.petrel?.progress ?? 0)) * deliverySeconds(save, st.delivery!))} s left.`
+          ? `${esc(st.why)} ${Math.ceil((1 - (save.petrel?.progress ?? 0)) * deliverySeconds(save, st.delivery!))} s`
           : esc(st.why) + (st.state === 'needs-key' && st.stage && keyHint(save, st.stage) ? ` ${esc(keyHint(save, st.stage)!)}` : '');
     const card = this.el.querySelector<HTMLDivElement>('.pw-card');
     if (!card) return;
@@ -178,11 +168,10 @@ export class PetrelPanel {
     const html = `
         <header class="pw-head">
           <div>
-            <h2>Petrel Works <span class="pw-code">${esc(this.deps.code())}</span></h2>
-            <span class="pw-sub">Uses base storage. You can also hand over from your bag.</span>
+            <h2>The Petrel</h2>
           </div>
           <nav class="stage-rail" aria-label="Assembly stages">${stages}</nav>
-          <div class="pw-ship"><span>${pct}%</span> of the ship</div>
+          <div class="pw-ship">${pct}%</div>
           <button type="button" class="pw-close" data-pw="close" aria-label="Close">✕</button>
         </header>
         <div class="pw-status ${st.state}">${stateLine}</div>

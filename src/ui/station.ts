@@ -1,15 +1,11 @@
-import { BaseLayout, isDone, pieceCode, Placed } from '../game/base';
+import { BaseLayout, isDone, Placed } from '../game/base';
 import { isKey } from '../controls/bindings';
 import { MATERIAL_ORDER, MaterialId, SaveData } from '../game/state';
-import { isRestoration, buildableNow, FINDS, GEAR, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, OTHER_BLUEPRINTS, PIECE_BLUEPRINTS, queueAllGear, RESEARCH, RESEARCH_ORDER, researchBlocker, RETIRED_RESEARCH, shopList, startQueuedGear } from '../game/gear';
+import { isRestoration, buildableNow, FINDS, GEAR, gearBlocker, jobOf, jobRunning, jobSecondsLeft, KIT_GEAR, queueAllGear, RESEARCH, RESEARCH_ORDER, researchBlocker, RETIRED_RESEARCH, shopList, startQueuedGear } from '../game/gear';
 import { payCost } from '../game/creatures';
 import { haveFor, missingText } from '../game/sub';
 import { entry, logsInPassing } from '../game/scanner';
 import { MATERIAL_ICONS } from './hud';
-
-function gearLabel(g: { name: string; code: string }): string {
-  return g.name.includes(g.code) ? g.name : `${g.name} ${g.code}`;
-}
 
 /**
  * The Lab and Workshop panel (milestone 7). Stop by a finished Lab or
@@ -38,6 +34,9 @@ function costChips(save: SaveData, cost: Partial<Record<MaterialId, number>>): s
     })
     .join('');
 }
+
+/** A blueprint's plain name: no catalogue code, no "blueprint". */
+const plainName = (n: string) => n.replace(/ blueprint$/i, '').replace(/ [A-Z]{2,3}-[A-Z0-9]+$/, '');
 
 export class StationMode {
   active = false;
@@ -150,7 +149,7 @@ export class StationMode {
     save.jobs[String(p.id)] = { id: `build:${g.id}`, progress: 0 };
     if (save.shopQueue) save.shopQueue = save.shopQueue.filter((q) => q !== g.id);
     this.deps.refreshInventory();
-    this.deps.toast(`${pieceCode(layout, p)} is building the ${gearLabel(g)} (about ${g.seconds} s)`, 'big');
+    this.deps.toast(`Building: ${g.name}`, 'big');
     this.deps.persist();
     this.render(true);
   }
@@ -190,13 +189,12 @@ export class StationMode {
     const p = this.piece();
     if (!p) return this.close();
     const powered = layout.powered.has(p.id);
-    const code = pieceCode(layout, p);
     const lab = p.kind === 'lab';
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const j = jobOf(save, p);
     let body = '';
     if (!isDone(p)) {
-      body = `<p class="why">This ${lab ? 'Lab' : 'Workshop'} is still a frame. The drone has to finish welding it.</p>`;
+      body = `<p class="why">Waiting for the drone</p>`;
     } else {
       if (lab) {
         const names = (ids: string[]) => ids.map(id => entry(id)?.name ?? id).join(', ');
@@ -214,28 +212,27 @@ export class StationMode {
           const manual = names(missing.filter(s => !logsInPassing(s)));
           const instructions = [nearby && 'Swim near ' + nearby + '.', manual && 'Scan ' + manual + '.']
             .filter(Boolean).join(' ') || (researchBlocker(save, r) ?? r.text);
-          needed.push(`<div class="mod"><div><b>${r.name}</b><small>${instructions}</small></div></div>`);
+          needed.push(`<div class="mod"><div><b>${plainName(r.name)}</b><small>${instructions}</small></div></div>`);
           // A find is only listed while it waits on a scan.
           if (missing.length) for (const f of r.finds) if (save.finds.includes(f)) waiting.push(`<div class="mod"><div><b>${FINDS[f].name}</b><small>${FINDS[f].text}</small></div></div>`);
         }
         const known = [...RESEARCH_ORDER, ...RETIRED_RESEARCH]
           .filter((id) => id !== 'dart' && save.blueprints.includes(id))
-          .map((id) => `<div class="mod"><div><b>${RESEARCH[id].name}</b><small>${PIECE_BLUEPRINTS[id] ? 'Its build card is in build mode.' : (OTHER_BLUEPRINTS[id] ?? 'Build it in a Workshop.')}</small></div></div>`);
-        body += '<p>Kestrel works out blueprints as he finds them. This bench keeps the records.</p>';
+          .map((id) => `<div class="mod"><div><b>${plainName(RESEARCH[id].name)}</b></div></div>`);
         if (needed.length) body += '<h3>Still to find</h3>' + needed.join('');
         if (waiting.length) body += '<h3>Waiting on a scan</h3>' + waiting.join('');
         if (known.length) body += '<h3>Known</h3>' + known.join('');
       } else {
         if (j?.id.startsWith('build:')) {
-          const name = gearLabel(GEAR[j.id.slice(6) as keyof typeof GEAR]);
+          const name = GEAR[j.id.slice(6) as keyof typeof GEAR].name;
           const armed = Date.now() - this.cancelArmed < 3000;
-          body += `<h3>Building: ${name}</h3>
-          <div class="need"><div class="row"><span>${powered ? `About ${jobSecondsLeft(j)} s left` : 'Paused: no power'}</span><span>${pct(j.progress)}</span></div><div class="track"><i style="width:${pct(j.progress)}"></i></div></div>
+          body += `<h3>${name}</h3>
+          <div class="need"><div class="row"><span>${powered ? `${jobSecondsLeft(j)} s` : 'Paused: no power'}</span><span>${pct(j.progress)}</span></div><div class="track"><i style="width:${pct(j.progress)}"></i></div></div>
           <button type="button" class="act ${armed ? 'armed' : ''}" data-act="cancel">${armed ? 'Tap again to stop' : 'Stop building'}</button>`;
         }
         const rows = shopList(save).map((id) => {
           const g = GEAR[id];
-          const title = gearLabel(g);
+          const title = g.name;
           // What he already wears is in the Field kit.
           if (save.gear.includes(id)) return '';
           if (!save.blueprints.includes(g.blueprint) && id !== 'light') return '';
@@ -245,13 +242,13 @@ export class StationMode {
           if (jobRunning(save, `build:${id}`)) return `<div class="mod"><div><b>${title}</b><small>${isRestoration(g.blueprint) ? 'Restoring' : 'Building'} now.</small></div></div>`;
           const si = save.shopQueue?.indexOf(id) ?? -1;
           if (si >= 0)
-            return `<div class="mod"><div><b>${title}</b><small>In the queue (${si + 1} of ${save.shopQueue!.length})${haveFor(save, g.cost) ? '' : `: waiting for ${missingText(save, g.cost)}`}.</small><div class="costs">${costChips(save, g.cost)}<span class="cost">${g.seconds} s</span></div></div></div>`;
+            return `<div class="mod"><div><b>${title}</b><small>Queued</small><div class="costs">${costChips(save, g.cost)}</div></div></div>`;
           const block = known ? gearBlocker(save, id) : null;
           const ok = known && !block && haveFor(save, g.cost) && powered && !busy;
           const carried = id === 'relay' ? save.relayKits : id === 'tankkit' ? save.tankKits ?? 0 : id === 'displaykit' ? save.displayKits ?? 0 : 0;
-          const kits = KIT_GEAR.includes(id) && carried ? ` <b>${carried} ${id === 'relay' ? 'carried, ready to plant' : 'ready to fit at a Habitat console'}.</b>` : '';
-          return `<div class="mod"><div><b>${title}</b><small>${known ? (block ? `<b>${block}</b> ` : '') + g.job + kits : 'A glowfin that trusts Kestrel can teach him how. Hand-feed one in the Sanctuary tank.'}</small>${
-            known ? `<div class="costs">${costChips(save, g.cost)}<span class="cost">${g.seconds} s</span></div>` : ''
+          const kits = KIT_GEAR.includes(id) && carried ? ` <b>${carried} ${id === 'relay' ? 'carried' : 'ready to fit'}</b>` : '';
+          return `<div class="mod"><div><b>${title}</b><small>${known ? (block ? `<b>${block}</b> ` : '') + g.job + kits : 'A glowfin that trusts Kestrel can teach him this.'}</small>${
+            known ? `<div class="costs">${costChips(save, g.cost)}</div>` : ''
           }</div><button type="button" class="act" data-act="make" data-id="${id}" ${ok ? '' : 'disabled'}>${isRestoration(g.blueprint) ? 'Restore' : 'Build'}</button></div>`;
         }).join('');
         // Build all: shown when there's more than one to start, or one waiting while this Workshop is busy.
@@ -260,14 +257,14 @@ export class StationMode {
         const allBtn = powered && (waiting.length >= 2 || (waiting.length === 1 && !!j))
           ? `<button type="button" class="act decode-all" data-act="build-all">Build all <small>${waiting.length}</small></button>`
           : '';
-        const clearBtn = queued ? `<button type="button" class="act" data-act="clear-shop">Clear the queue <small>${queued}</small></button>` : '';
-        if (!j || rows || allBtn || clearBtn) body += `<h3>Workbench</h3>${allBtn || clearBtn ? `<div class="lab-queue">${allBtn}${clearBtn}</div>` : ''}${rows || '<p>Nothing to make yet. New designs come from finds, scans and trusting creatures.</p>'}`;
+        const clearBtn = queued ? `<button type="button" class="act" data-act="clear-shop">Clear queue <small>${queued}</small></button>` : '';
+        if (!j || rows || allBtn || clearBtn) body += `${allBtn || clearBtn ? `<div class="lab-queue">${allBtn}${clearBtn}</div>` : ''}${rows || '<p>Nothing to make yet</p>'}`;
       }
       // A Lab only keeps records, so power makes no difference to it.
-      if (!lab && !powered) body += '<p class="why">No power: join it to a current turbine to work.</p>';
-      else if (!lab && layout.powerRate(p.id) < 1) body += `<p class="why">Short of power: working at ${Math.round(layout.powerRate(p.id) * 100)}% speed. The base needs another power source.</p>`;
+      if (!lab && !powered) body += '<p class="why">Join it to a current turbine.</p>';
+      else if (!lab && layout.powerRate(p.id) < 1) body += `<p class="why">Short of power: ${Math.round(layout.powerRate(p.id) * 100)}% speed</p>`;
     }
-    const html = `<div class="head"><b>${lab ? 'Lab' : 'Workshop'}</b><span class="station-code">${code}</span>${lab || powered ? '' : '<span class="power-state">No power</span>'}
+    const html = `<div class="head"><b>${lab ? 'Lab' : 'Workshop'}</b>${lab || powered ? '' : '<span class="power-state">No power</span>'}
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>${body}`;
     if (force || html !== this.lastHtml) {
       this.lastHtml = html;

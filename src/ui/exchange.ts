@@ -99,18 +99,17 @@ export class ExchangePanel {
     const mine = taken === o.id;
     const wants = orderWants(s, o);
     const rows = wants
-      .map((w) => `<li class="${w.have >= w.need ? 'met' : ''}">${MATERIAL_ICONS[w.mat]}<span>${MATERIALS[w.mat].name}${w.given ? `<small>${w.given} handed over</small>` : ''}</span><b>${w.have}/${w.need}</b></li>`)
+      .map((w) => `<li class="${w.have >= w.need ? 'met' : ''}">${MATERIAL_ICONS[w.mat]}<span>${MATERIALS[w.mat].name}</span><b>${w.have}/${w.need}</b></li>`)
       .join('');
     // Anything in the bag or storage that this order still lacks?
     const canGive = mine && wants.some((w) => w.have > w.given);
     const button = mine
-      ? `<button type="button" class="ex-go primary" data-ex="hand-over" ${canGive ? '' : 'disabled'}>${canGive ? 'Hand over' : 'Nothing to hand over yet'}</button>`
-      : `<button type="button" class="ex-go" data-ex="take-order" data-id="${o.id}">${taken === undefined ? 'Take this one' : 'Switch to this one'}</button>`;
+      ? `<button type="button" class="ex-go primary" data-ex="hand-over" ${canGive ? '' : 'disabled'}>Hand over</button>`
+      : `<button type="button" class="ex-go" data-ex="take-order" data-id="${o.id}">${taken === undefined ? 'Take' : 'Switch'}</button>`;
     return `<article class="ex-order${mine ? ' taken' : taken === undefined ? '' : ' other'}">
-      ${mine ? '<em class="ex-o-mark">Taken</em>' : ''}
       <p class="ex-o-line">“${o.line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}”</p>
       <ul class="ex-o-wants">${rows}</ul>
-      <div class="ex-o-reward"><small>She gives</small><b>${orderRewardName(o.reward)}</b><p>${orderRewardText(o.reward)}</p></div>
+      <div class="ex-o-reward"><small>For</small><b>${orderRewardName(o.reward)}</b><p>${orderRewardText(o.reward)}</p></div>
       ${button}
     </article>`;
   }
@@ -120,13 +119,13 @@ export class ExchangePanel {
     const left = songLeft(s);
     const reqs = s.requests?.active ?? [];
     const wishes = reqs
-      .map((q) => `<li><b>${requestText(q).replace(/^./, (m) => m.toUpperCase())}</b><small>Bring one to her in the jar · she'll give ${rewardText(q.reward)}</small></li>`)
+      .map((q) => `<li><b>${requestText(q).replace(/^./, (m) => m.toUpperCase())}</b><small>For ${rewardText(q.reward)}</small></li>`)
       .join('');
     return `
-      ${left > 0 ? `<p class="ex-song">♪ Linnea is humming: creatures make ${SONG_BONUS * 100}% faster · ${left >= 60 ? `${Math.ceil(left / 60)} min` : `${Math.ceil(left)} s`} left</p>` : ''}
-      <h3 class="ex-sec-title">Choose one for Linnea <span>No time limit${st.done ? ` · ${st.done} done` : ''}</span></h3>
+      ${left > 0 ? `<p class="ex-song">♪ Creatures work ${SONG_BONUS * 100}% faster · ${left >= 60 ? `${Math.ceil(left / 60)} min` : `${Math.ceil(left)} s`}</p>` : ''}
+      <h3 class="ex-sec-title">Choose one</h3>
       <div class="ex-orders">${st.offer.map((o) => this.renderOrder(s, o, st.taken)).join('')}</div>
-      ${wishes ? `<h3 class="ex-sec-title">She’d love to see <span>${s.requests?.done ?? 0} shown so far</span></h3><ul class="bk-reqs">${wishes}</ul>` : ''}`;
+      ${wishes ? `<h3 class="ex-sec-title">Bring one to show her</h3><ul class="bk-reqs">${wishes}</ul>` : ''}`;
   }
 
   render(): void {
@@ -135,7 +134,6 @@ export class ExchangePanel {
       <header class="ex-head">
         <div>
           <h2>Linnea’s buoy</h2>
-          <span class="ex-sub">Moored just east of the base</span>
         </div>
         <button type="button" class="fk-close" data-ex="close" aria-label="Close">✕</button>
       </header>

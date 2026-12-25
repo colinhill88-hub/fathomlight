@@ -1,4 +1,4 @@
-import { BaseLayout, pieceCode } from '../game/base';
+import { BaseLayout } from '../game/base';
 import { isKey } from '../controls/bindings';
 import {
   CLEAN_AMOUNT,
@@ -9,11 +9,11 @@ import {
   dropFood,
   filteredTanks,
   SPECIES,
-  statusLine,
   makeRate,
   tankDataFor,
   tankHarmony,
-  tankNumber,
+  HATCH_SECONDS,
+  tankName,
   tankCapacity,
   formatTankRoom,
   breedNote,
@@ -39,7 +39,7 @@ import {
 } from '../game/creatures';
 import { DECOR, DECOR_ORDER, placeDecor, removeDecor } from '../game/collection';
 import type { DecorId } from '../game/state';
-import { genText, isRare, isUncommon, rarityTier, traitsOf, traitText } from '../game/traits';
+import { isRare, isUncommon, rarityTier, traitsOf, traitText } from '../game/traits';
 import { CreatureData, MATERIALS, SaveData } from '../game/state';
 import { isRidingOut } from '../game/riders';
 import { releaseNote } from '../game/sea';
@@ -74,8 +74,8 @@ function trayLine(save: SaveData, td: TankData, living: boolean): string {
   const full = `Output tray ${n}/${TRAY_CAP}${what ? ` (${what})` : ''}${
     belt ? ': a conveyor carries it away' : n ? (living ? ' · Collect at the amber tray' : ': stop by the tank and tap Collect to take it, or run a conveyor from the tank') : ''
   }${good ? '' : belt ? '. Full: new output can ship if there is room' : '. Full: making is paused'}`;
-  const label = `Tray ${n}/${TRAY_CAP}${good ? (belt ? ' · belt' : '') : ' full'}`;
-  return `<li class="${good ? 'good' : 'bad'}" title="${full.replace(/"/g, '&quot;')}">${good ? '✓' : '✗'} ${label}</li>`;
+  const label = `Tray ${n}/${TRAY_CAP}`;
+  return `<li class="${good ? 'good' : 'bad'}" title="${full.replace(/"/g, '&quot;')}">${label}</li>`;
 }
 
 /**
@@ -262,12 +262,6 @@ export class CareMode {
     this.deps.onClose?.();
   }
 
-  /** The tank's painted stencil code (TANK 2, GT-1), as on its room's sign. */
-  private code(): string {
-    const p = this.deps.layout.pieces.find((q) => q.id === this.tankId);
-    return p ? pieceCode(this.deps.layout, p) : `Tank ${tankNumber(this.deps.layout, this.tankId!)}`;
-  }
-
   private here(): CreatureData[] {
     return this.tankId === null ? [] : creaturesIn(this.deps.save, this.tankId);
   }
@@ -357,8 +351,7 @@ export class CareMode {
       this.render(true);
       return;
     }
-    const p = layout.pieces.find((q) => q.id === to);
-    this.deps.toast(`${creatureName(c)} ${to === 'reserve' ? 'rests in the reserve' : `moves to ${p ? pieceCode(layout, p) : 'another tank'}`}`);
+    this.deps.toast(`${creatureName(c)} ${to === 'reserve' ? 'rests in the reserve' : `moves to ${tankName(layout, to)}`}`);
     this.afterRemove();
   }
 
@@ -421,7 +414,7 @@ export class CareMode {
       .map((t) => {
         const n = creaturesIn(save, t.id).length;
         const cap = tankCapacity(layout, t.id, save);
-        return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${formatTankRoom(n, cap)})</option>`;
+        return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${tankName(layout, t.id)} (${formatTankRoom(n, cap)})</option>`;
       })
       .join('');
     const res = reserveOpen(layout) ? `<option value="reserve" ${(save.reserve?.length ?? 0) >= RESERVE_CAP ? 'disabled' : ''}>Reserve (${save.reserve?.length ?? 0}/${RESERVE_CAP})</option>` : '';
@@ -438,10 +431,10 @@ export class CareMode {
     const owned = DECOR_ORDER.filter((d) => (save.decor?.[d] ?? 0) > 0);
     if (!placed.length && !owned.length) return '';
     const full = placed.length >= slots;
-    return `<div class="decor"><span>Habitat bonuses ${placed.length}/${slots}:</span>${placed
-      .map((d, i) => `<button type="button" class="on" data-act="undecor" data-id="${i}" title="Take it out">${DECOR[d].name}<small>take out</small></button>`)
+    return `<div class="decor"><span>Decor ${placed.length}/${slots}</span>${placed
+      .map((d, i) => `<button type="button" class="on" data-act="undecor" data-id="${i}" title="Take it out">${DECOR[d].name} ✕</button>`)
       .join('')}${owned
-      .map((d) => `<button type="button" data-act="decor" data-id="${d}" ${full ? 'disabled' : ''} title="${DECOR[d].line}">${DECOR[d].name}<small>${full ? 'no room' : `equip (${save.decor![d]})`}</small></button>`)
+      .map((d) => `<button type="button" data-act="decor" data-id="${d}" ${full ? 'disabled' : ''} title="${DECOR[d].line}">${DECOR[d].name}${save.decor![d]! > 1 ? ` ×${save.decor![d]}` : ''}</button>`)
       .join('')}</div>`;
   }
 
@@ -455,7 +448,7 @@ export class CareMode {
     const known = save.blueprints.includes(up.kit === 'tankkit' ? 'tankkit' : 'display');
     if (!known && !have) return '';
     const code = up.kit === 'tankkit' ? 'TX-1' : 'DR-1';
-    return `<button type="button" data-act="upgrade" ${have ? `title="Fit a ${code} kit: room for ${up.to}"` : `disabled title="Build a ${code} kit in the Workshop"`}>${up.kit === 'tankkit' ? 'Extend' : 'Make display aquarium'} <small>${have ? `${code} → ${up.to}` : `needs ${code}`}</small></button>`;
+    return `<button type="button" data-act="upgrade" ${have ? `title="Fit a ${code} kit: room for ${up.to}"` : `disabled title="Build a ${code} kit in the Workshop"`}>${up.kit === 'tankkit' ? 'Extend' : 'Make display aquarium'} </button>`;
   }
 
   private takeOut(): void {
@@ -540,7 +533,7 @@ export class CareMode {
       this.deps.highlight(this.selected);
     }
     const chips = many
-      ? `<div class="filters"><span>Show:</span>${[['all', 'All'], ['rare', 'Rare'], ['care', 'Needs care'], ...(species.length > 1 ? species.map((sp) => [sp, SPECIES[sp].name]) : [])]
+      ? `<div class="filters">${[['all', 'All'], ['rare', 'Rare'], ['care', 'Needs care'], ...(species.length > 1 ? species.map((sp) => [sp, SPECIES[sp].name]) : [])]
           .map(([id, label]) => `<button type="button" data-act="filter" data-id="${id}" class="${this.filter === id ? 'on' : ''}">${label}</button>`)
           .join('')}<select data-act="sort" aria-label="Sort by">${(['species', 'name', 'content', 'rare'] as Sort[])
           .map((k) => `<option value="${k}" ${this.sort === k ? 'selected' : ''}>${{ species: 'By species', name: 'By name', content: 'Least content first', rare: 'Rarest first' }[k]}</option>`)
@@ -560,16 +553,16 @@ export class CareMode {
             return tag ? `<i class="tile-tag">${tag}</i>` : '';
           })()}
           <span class="tile-name">${c.stage === 'egg' ? `${SPECIES[c.species].name} eggs` : creatureName(c)}</span>
-          <small>${c.stage === 'egg' ? 'clutch' : `${SPECIES[c.species].name.toLowerCase()}${c.stage === 'young' ? ' · young' : ''}`}</small>
+          ${c.stage === 'young' ? '<small>young</small>' : ''}
         </button>`;
       })
       .join('');
     const c = list.find((x) => x.id === this.selected);
     let body = '';
     if (!c) {
-      body = `<p class="status">${livingBases ? 'This habitat is empty. Bring a young creature or an egg clutch from the reef to start a colony.' : 'This tank is empty. Collect a young creature or an egg clutch out on the reef with Collect, then stop by this tank and tap Collect to put it in.'}</p>`;
+      body = `<p class="status">Empty. Bring a young creature or an egg.</p>`;
     } else if (c.stage === 'egg') {
-      body = `<p class="status">${statusLine(save, c)}</p><p class="note">Eggs only need time. The fry will need feeding once they hatch.</p>${this.creatureActs(c)}`;
+      body = `<p class="status">Hatching in ${Math.max(1, Math.ceil((1 - c.growth) * HATCH_SECONDS))} s</p>${this.creatureActs(c)}`;
     } else {
       const ct = comfortTarget(save, layout, c);
       const happy = contentment(save, c);
@@ -579,15 +572,15 @@ export class CareMode {
       const notes = [...ct.notes, ...happy.notes] as { text: string; good: boolean }[];
       const help = [...new Set(notes.filter((n) => !n.good).map((n) => shortNote(n.text)))].slice(0, 3);
       const why = careExplain(save, layout, c);
-      body = `<p class="status${isSleepy(save, c) ? ' sleepy' : ''}">${statusLine(save, c)}</p>
+      body = `${c.stage === 'young' && !why ? `<p class="status">${Math.floor(c.growth * 100)}% grown</p>` : ''}
         ${why ? `<p class="note care-why">⏸ ${why.text}. ${why.fix}</p>` : ''}
         ${help.length ? `<ul class="notes note-pills care-help">${help.map((t) => `<li class="bad">${t}</li>`).join('')}</ul>` : ''}
         ${this.creatureActs(c)}
         <details class="care-more"${this.detailsOpen ? ' open' : ''}><summary>Details</summary>
         ${bar('Fed', c.fed, 'fed')}
         ${bar('Comfort', c.comfort, 'comfort')}
-        ${bar('Trust in Kestrel', Math.min(1, c.bond ?? 0), 'content')}
-        ${livingBases ? '' : bar('Water quality', td.water, 'water')}
+        ${bar('Trust', Math.min(1, c.bond ?? 0), 'content')}
+        ${livingBases ? '' : bar('Water', td.water, 'water')}
         <ul class="notes note-pills">${[...ct.notes, ...[breedNote(save, layout, c)].filter((n) => !!n)].map((n) => `<li class="${n!.good ? 'good' : 'bad'}" title="${n!.text.replace(/"/g, '&quot;')}">${n!.good ? '✓' : '✗'} ${shortNote(n!.text)}</li>`).join('')}<li class="${
           filtered ? 'good' : 'bad'
         }" title="${filtered ? 'Filter pump keeps the water clean' : 'No filter pump: the water slowly gets dirty'}">${filtered ? '✓ Filter' : '✗ No filter'}</li>${
@@ -598,15 +591,15 @@ export class CareMode {
     const capacity = tankCapacity(layout, this.tankId, save);
     // Inside the Grand Sanctuary view the tank has its own Feed tool and Harmony stars, so the console leaves them out.
     const inTank = document.body.classList.contains('sanctuary-open');
-    const feed = inTank ? '' : '<button type="button" class="big" data-act="feed">Feed kelp flakes <small>1 fibre</small></button>';
-    const clean = '<button type="button" data-act="clean">Filter water</button>';
+    const feed = inTank ? '' : '<button type="button" class="big" data-act="feed">Feed</button>';
+    const clean = '<button type="button" data-act="clean">Clean</button>';
     // Phase 21: routine feeding and cleaning of every tank in one press, once there are several.
     const all = tanks(layout).length > 1 ? '<button type="button" data-act="care-all" title="Feed every hungry tank (1 kelp fibre each) and filter every tank">Care for all</button>' : '';
     const upgrade = this.upgradeButton();
     const overview = livingBases ? `<section class="habitat-care" aria-label="Habitat care">
-      ${bar('Water quality', td.water, 'water')}
-      <ul class="notes note-pills">${filtered ? '<li class="good" title="Filter pump running">✓ Filter running</li>' : '<li class="bad" title="No filter pump connected">✗ No filter</li>'}${trayLine(save, td, true)}</ul>
-      <div class="acts">${feed}${clean}${all}${upgrade}${save.jar ? `<button type="button" data-act="deposit" ${list.length >= capacity ? `disabled title="This habitat holds ${capacity}: make room or use another"` : 'title="Move the jar\'s creature into this habitat"'}>${list.length >= capacity ? 'Habitat full' : 'Move specimen from jar'}</button>` : ''}</div>
+      ${bar('Water', td.water, 'water')}
+      <ul class="notes note-pills">${filtered ? '' : '<li class="bad" title="A filter pump keeps the water clean">No filter</li>'}${trayLine(save, td, true)}</ul>
+      <div class="acts">${feed}${clean}${all}${upgrade}${save.jar ? `<button type="button" data-act="deposit" ${list.length >= capacity ? `disabled title="This habitat holds ${capacity}: make room or use another"` : 'title="Move the jar\'s creature into this habitat"'}>${list.length >= capacity ? 'Full' : 'From jar'}</button>` : ''}</div>
     </section>` : '';
     const hero = c
       ? (() => {
@@ -625,13 +618,13 @@ export class CareMode {
           const heroCls = tr.choir ? ' choir' : tr.heirloom ? ' heirloom' : tr.radiant ? ' radiant' : '';
           const mood = c.stage === 'egg' ? null : contentment(save, c);
           const moodRow = mood
-            ? `<div class="hero-happy">${happyRing(mood.value, 40, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? '<small> · knows Kestrel ♥</small>' : ''}</span></div>`
+            ? `<div class="hero-happy">${happyRing(mood.value, 40, true)}<span><b style="color:${happyColour(mood.value)}">${mood.label}</b>${(c.bond ?? 0) >= KNOWS_KESTREL ? '<small> ♥</small>' : ''}</span></div>`
             : '';
           return `<div class="care-hero${heroCls}">
             <div class="hero-pic">${snapImg(c.species, tr, 'hero-snap', c.stage, creatureName(c))}</div>
             <div class="hero-meta">
-              <h3>${c.stage === 'egg' ? SPECIES[c.species].eggName.replace(/^./, (m) => m.toUpperCase()) : `${creatureName(c)} <small>· ${SPECIES[c.species].name}</small>`}</h3>
-              <p class="traits${isRare(tr) ? ' rare' : ''}">${traitText(c.species, tr)} <small>· ${genText(tr)}</small></p>
+              <h3>${c.stage === 'egg' ? SPECIES[c.species].eggName.replace(/^./, (m) => m.toUpperCase()) : `${creatureName(c)} <small>${SPECIES[c.species].name}</small>`}</h3>
+              <p class="traits${isRare(tr) ? ' rare' : ''}">${traitText(c.species, tr)}</p>
               ${badges ? `<div class="hero-badges">${badges}</div>` : ''}
               ${moodRow}
             </div>
@@ -641,17 +634,17 @@ export class CareMode {
     const harm = tankHarmony(save, this.tankId);
     const starsStr = harm.stars > 0 ? `${'★'.repeat(harm.stars)}${'☆'.repeat(5 - harm.stars)}` : '☆☆☆☆☆';
     const harmBanner = harm.stars > 0
-      ? `<div class="harmony-bar"><span class="h-stars" title="Tank Harmony Rating">${starsStr}</span><span class="h-bonus">${harm.rareBonus > 0 ? `+${Math.round(harm.rareBonus * 100)}% rare odds · +${Math.round(harm.yieldBonus * 100)}% yield` : 'Base Harmony'}</span>${harm.nextTip ? `<small class="h-tip">${harm.nextTip}</small>` : '<small class="h-tip max">Max Harmony!</small>'}</div>`
+      ? `<div class="harmony-bar"><span class="h-stars" title="More stars: they make more, and rare eggs are likelier">${starsStr}</span>${harm.nextTip ? `<small class="h-tip">${harm.nextTip}</small>` : ''}</div>`
       : '';
       const decorHtml = this.decorRow();
     const html = `
-      <div class="care-head"><b>${livingBases ? 'Habitat console' : this.code()}${!livingBases && this.tankId !== null && isDisplay(save, layout, this.tankId) ? ' · Display aquarium' : ''}</b><span class="care-pill ${powered ? 'on' : 'off'}">${livingBases ? `${this.code()} · ` : ''}${formatTankRoom(list.length, capacity)}${powered ? '' : ' · no power'}</span>
+      <div class="care-head"><b>${tankName(layout, this.tankId)}</b><span class="care-pill ${powered ? 'on' : 'off'}">${formatTankRoom(list.length, capacity)}${powered ? '' : ' · no power'}</span>
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>
       ${inTank ? '' : harmBanner}
       ${overview}
       <section class="care-sec">
         ${chips}
-        ${list.length ? (visible.length ? `<div class="tabs care-grid">${tabs}</div>` : '<p class="note">None in this tank match. Tap All to see everyone.</p>') : ''}
+        ${list.length ? (visible.length ? `<div class="tabs care-grid">${tabs}</div>` : '<p class="note">None here</p>') : ''}
         ${hero}
         ${body}
       </section>

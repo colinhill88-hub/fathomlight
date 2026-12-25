@@ -1,8 +1,8 @@
-import { BaseLayout, pieceCode } from '../game/base';
-import { careForAll, choirLuck, cleanTank, crowding, feedTank, PLANTS, isSleepy, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
-import { BREED_SECONDS, fitNote, TANK_FULL, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, RESERVE_FULL, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tanks } from '../game/creatures';
+import { BaseLayout } from '../game/base';
+import { careForAll, choirLuck, cleanTank, crowding, feedTank, isSleepy, reserveOpen, tankDataFor, worstNeed } from '../game/creatures';
+import { fitNote, TANK_FULL, eggPower, complementaryGlowfins, contentment, creatureName, creaturesIn, formatTankRoom, HATCH_CAP, HATCH_SECONDS, hatcheries, jarRoom, moveCreature, nurseryRoom, nurseryTroughCap, putInJar, pairsIn, RESERVE_CAP, RESERVE_FULL, SPECIES, SPECIES_ORDER, tankCapacity, tankHarmony, tankName, tanks } from '../game/creatures';
 import { CreatureData, SaveData, SpeciesId } from '../game/state';
-import { COLOURS, eggOdds, formText, genText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
+import { COLOURS, eggOdds, formText, isRare, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, traitText, WILD_PATTERNS } from '../game/traits';
 import { book, kindKey } from '../game/collection';
 import { releaseNote } from '../game/sea';
 import { snapImg } from './creatureSnap';
@@ -235,8 +235,7 @@ export class HatchPanel {
       const why = moveCreature(save, layout, c.id, home);
       if (why) return this.deps.toast(why, 'warn');
     }
-    const p = layout.pieces.find((q) => q.id === home);
-    this.deps.toast(`${creatureName(a)} and ${creatureName(b)} share ${p ? pieceCode(layout, p) : 'a tank'} now. Keep them content and they'll lay.`, 'big');
+    this.deps.toast(`${creatureName(a)} and ${creatureName(b)} share a tank now. Keep them happy and they'll lay.`, 'big');
     this.deps.changed();
     this.deps.persist();
     this.render(true);
@@ -253,9 +252,8 @@ export class HatchPanel {
     c.tank = tankId;
     c.comfort = 0.5;
     save.creatures.push(c);
-    const p = layout.pieces.find((q) => q.id === tankId)!;
     const sp = SPECIES[c.species];
-    this.deps.toast(`${c.stage === 'egg' ? `The ${sp.name.toLowerCase()} egg` : `The young ${sp.name.toLowerCase()}`} goes into ${pieceCode(layout, p)}.`, 'big');
+    this.deps.toast(`${c.stage === 'egg' ? `The ${sp.name.toLowerCase()} egg` : `The young ${sp.name.toLowerCase()}`} is in ${tanks(layout).length > 1 ? tankName(layout, tankId) : 'the tank'}.`, 'big');
     this.deps.changed();
     this.deps.persist();
     this.render(true);
@@ -293,14 +291,11 @@ export class HatchPanel {
     const state = cap <= 0 ? 'off' : full ? 'full' : fibre < 1 ? 'empty' : 'ready';
     const button = {
       off: ['No power', 'The trough fills only at a powered Creature room.'],
-      full: ['Trough full', `The young have plenty of mash. Feeding opens again once the trough is below ${cap - 1} L.`],
-      empty: ['Need 1 fibre', 'Hand feeding takes 1 kelp fibre from your bag or storage.'],
-      ready: ['Feed <small>1 fibre</small>', `Press 1 kelp fibre into ${MASH_PER_FIBRE} L of mash for the young.`],
+      full: ['Full', 'The young have plenty.'],
+      empty: ['No kelp', 'Feeding takes 1 kelp fibre from your bag or storage.'],
+      ready: ['Feed', 'Put 1 kelp fibre in the trough for the young.'],
     }[state];
-    const note = full
-      ? `No feeding needed: the young eat from it while they wait. A hand feed adds ${MASH_PER_FIBRE} L, so it opens again below ${cap - 1} L.`
-      : 'The young get hungry while they wait. A feed pipe from an auto feeder keeps it topped up.';
-    return `<div class="trough${full ? ' full' : ''}"><div><b>Trough</b> <span class="lvl">${Math.round(mash)}/${cap} L of mash</span><div class="note">${note}</div></div><button type="button" class="feed" data-act="h-feed" title="${button[1]}" aria-label="${button[0].replace(/<[^>]+>/g, '')}: ${button[1]}"${state === 'ready' ? '' : ' disabled'}>${button[0]}</button></div>`;
+    return `<div class="trough${full ? ' full' : ''}"><div><b>Trough</b> <span class="lvl">${Math.round(mash)}/${cap}</span></div><button type="button" class="feed" data-act="h-feed" title="${button[1]}" aria-label="${button[0].replace(/<[^>]+>/g, '')}: ${button[1]}"${state === 'ready' ? '' : ' disabled'}>${button[0]}</button></div>`;
   }
 
   /**
@@ -312,7 +307,7 @@ export class HatchPanel {
   private tanksTab(): string {
     const { save, layout } = this.deps;
     const list = tanks(layout);
-    if (!list.length) return '<p class="note">No tank built yet. Build the Sanctuary tank and its creatures will show here.</p>';
+    if (!list.length) return '<p class="note">No tank yet</p>';
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const auto = save.autoSettle !== false;
     const moveTo = (c: CreatureData) => {
@@ -321,7 +316,7 @@ export class HatchPanel {
         .map((t) => {
           const n = creaturesIn(save, t.id).length;
           const cap = tankCapacity(layout, t.id, save);
-          return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${formatTankRoom(n, cap)})</option>`;
+          return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${tankName(layout, t.id)} (${formatTankRoom(n, cap)})</option>`;
         })
         .join('');
       const res = reserveOpen(layout) ? `<option value="reserve" ${(save.reserve?.length ?? 0) >= RESERVE_CAP ? 'disabled' : ''}>Reserve (${save.reserve?.length ?? 0}/${RESERVE_CAP})</option>` : '';
@@ -337,20 +332,19 @@ export class HatchPanel {
         const unhappy = eaters.filter((c) => worstNeed(save, c).value < 0.5).length;
         const pairs = SPECIES_ORDER.map((sp) => [sp, pairsIn(save, t.id, sp)] as const).filter(([, n]) => n > 0);
         const crowd = crowding(here.length, cap);
-        const plantList = [...new Set([td.plant, td.plant2, ...(td.sanctuaryPlants ?? [])].filter((p): p is NonNullable<typeof p> => !!p))];
+        // Only what needs you, and who is laying.
         const notes = [
-          `water ${pct(td.water)}`,
-          plantList.length ? plantList.map((p) => PLANTS[p].name.toLowerCase()).join(', ') : 'no plant',
+          td.water < 0.72 ? `<em class="bad">murky water</em>` : '',
           hungry ? `<em class="bad">${hungry} hungry</em>` : '',
           unhappy ? `<em class="bad">${unhappy} need care</em>` : '',
-          pairs.length ? `laying: ${pairs.map(([sp, n]) => `${n} ${SPECIES[sp].name.toLowerCase()} pair${n > 1 ? 's' : ''}`).join(', ')}${crowd < 1 ? ' (slowed: crowded)' : ''}` : '',
+          pairs.length ? (crowd < 1 ? 'laying slowly: crowded' : 'laying eggs') : '',
         ].filter(Boolean).join(' · ');
         const chips = here
           .map((c) => {
             const tr = traitsOf(c);
             const ct = c.stage === 'egg' ? null : contentment(save, c).value;
             const on = this.sel === c.id;
-            return `<button type="button" class="tchip${on ? ' on' : ''}${ct !== null && ct < 0.5 ? ' low' : ''}" data-act="t-sel" data-id="${c.id}" title="${creatureName(c)}">${snapImg(c.species, tr, 'mini', c.stage === 'egg' ? 'egg' : c.stage === 'young' ? 'young' : 'grown')}<span>${c.stage === 'egg' ? 'egg' : creatureName(c)}</span><small>${ct === null ? '' : pct(ct)}${isRare(tr) ? ' ✦' : ''}</small></button>`;
+            return `<button type="button" class="tchip${on ? ' on' : ''}${ct !== null && ct < 0.5 ? ' low' : ''}" data-act="t-sel" data-id="${c.id}" title="${creatureName(c)}">${snapImg(c.species, tr, 'mini', c.stage === 'egg' ? 'egg' : c.stage === 'young' ? 'young' : 'grown')}<span>${c.stage === 'egg' ? 'egg' : creatureName(c)}</span>${(ct !== null && ct < 0.5) || isRare(tr) ? `<small>${ct !== null && ct < 0.5 ? pct(ct) : ''}${isRare(tr) ? ' ✦' : ''}</small>` : ''}</button>`;
           })
           .join('');
         const picked = here.find((c) => c.id === this.sel);
@@ -358,14 +352,14 @@ export class HatchPanel {
           ? `<div class="row tsel"><b>${picked.stage === 'egg' ? `${SPECIES[picked.species].name} egg` : creatureName(picked)}</b> <small>${traitText(picked.species, traitsOf(picked))}</small>${moveTo(picked)}${picked.stage === 'egg' ? '' : `<button type="button" data-act="h-card" data-id="${picked.id}">Card</button>`}</div>`
           : '';
         const harm = tankHarmony(save, t.id);
-        const starTag = harm.stars > 0 ? `<span class="h-stars" title="${harm.nextTip ?? 'Max Harmony (+40% rare odds)'}">${'★'.repeat(harm.stars)}${'☆'.repeat(5 - harm.stars)}</span>` : '';
-        return `<div class="tblock"><div class="thead"><b>${pieceCode(layout, t)}</b>${starTag}<span>${formatTankRoom(here.length, cap)}</span><button type="button" data-act="t-feed" data-id="${t.id}" ${eaters.length ? '' : 'disabled title="Nobody here eats yet"'}>Feed</button><button type="button" data-act="t-clean" data-id="${t.id}" ${td.water >= 0.99 ? 'disabled title="The water is clean"' : ''}>Clean</button></div>
-          <p class="tnote">${notes}</p>${chips ? `<div class="tchips">${chips}</div>` : '<p class="note">Empty.</p>'}${acts}</div>`;
+        const starTag = harm.stars > 0 ? `<span class="h-stars" title="${harm.nextTip ?? 'Every star'}">${'★'.repeat(harm.stars)}${'☆'.repeat(5 - harm.stars)}</span>` : '';
+        return `<div class="tblock"><div class="thead"><b>${tankName(layout, t.id)}</b>${starTag}<span>${formatTankRoom(here.length, cap)}</span><button type="button" data-act="t-feed" data-id="${t.id}" ${eaters.length ? '' : 'disabled title="Nobody here eats yet"'}>Feed</button><button type="button" data-act="t-clean" data-id="${t.id}" ${td.water >= 0.99 ? 'disabled title="The water is clean"' : ''}>Clean</button></div>
+          ${notes ? `<p class="tnote">${notes}</p>` : ''}${chips ? `<div class="tchips">${chips}</div>` : '<p class="note">Empty</p>'}${acts}</div>`;
       })
       .join('');
-    return `<div class="row tall"><button type="button" class="big" data-act="t-all">Care for all <small>feed and clean every tank</small></button>
-      <button type="button" data-act="t-auto" aria-pressed="${auto}" class="${auto ? 'on' : ''}" title="When on, young swim to a tank that suits them (or the reserve) as soon as they hatch">Young settle in by themselves: ${auto ? 'on' : 'off'}</button></div>
-      <p class="note">Tap a creature to move it or see its card. This console reaches every tank in the base.</p>${this.fullNote()}${blocks}`;
+    return `<div class="row tall"><button type="button" class="big" data-act="t-all">Care for all</button>
+      <button type="button" data-act="t-auto" aria-pressed="${auto}" class="${auto ? 'on' : ''}" title="When on, young swim to a tank that suits them (or the reserve) as soon as they hatch">Young move in by themselves</button></div>
+      ${this.fullNote()}${blocks}`;
   }
 
   private fullNote(): string {
@@ -383,18 +377,18 @@ export class HatchPanel {
         .map((t) => {
           const n = creaturesIn(save, t.id).length;
           const cap = tankCapacity(layout, t.id, save);
-          return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${pieceCode(layout, t)} (${formatTankRoom(n, cap)})</option>`;
+          return `<option value="${t.id}" ${n >= cap ? 'disabled' : ''}>${tankName(layout, t.id)} (${formatTankRoom(n, cap)})</option>`;
         })
         .join('')}</select>`;
     const rows = list
       .map((c) => {
         const t = traitsOf(c);
-        return `<div class="egg res">${snapImg(c.species, t, 'mini', c.stage === 'young' ? 'young' : 'grown')}<b>${creatureName(c)} <small>· ${SPECIES[c.species].name.toLowerCase()}${c.stage === 'young' ? ', young' : ''}</small></b><span class="traits${isRare(t) ? ' rare' : ''}">${traitText(c.species, t)} <small>· ${genText(t)}</small></span><div class="row">${dest(c)}<button type="button" data-act="h-card" data-id="${c.id}">Card</button><button type="button" data-act="r-release" data-id="${c.id}">${this.armed?.id === c.id && Date.now() - this.armed.at < 3000 ? 'Tap again' : 'Release'}</button></div>${this.armed?.id === c.id && Date.now() - this.armed.at < 3000 ? `<p class="note">${releaseNote(save, c)}</p>` : ''}</div>`;
+        return `<div class="egg res">${snapImg(c.species, t, 'mini', c.stage === 'young' ? 'young' : 'grown')}<b>${creatureName(c)} <small>${SPECIES[c.species].name.toLowerCase()}${c.stage === 'young' ? ', young' : ''}</small></b><span class="traits${isRare(t) ? ' rare' : ''}">${traitText(c.species, t)}</span><div class="row">${dest(c)}<button type="button" data-act="h-card" data-id="${c.id}">Card</button><button type="button" data-act="r-release" data-id="${c.id}">${this.armed?.id === c.id && Date.now() - this.armed.at < 3000 ? 'Tap again' : 'Release'}</button></div>${this.armed?.id === c.id && Date.now() - this.armed.at < 3000 ? `<p class="note">${releaseNote(save, c)}</p>` : ''}</div>`;
       })
       .join('');
-    const chips = species.length > 1 ? `<div class="filters"><span>Show:</span>${[['all', 'All'], ...species.map((sp) => [sp, SPECIES[sp].name])].map(([id, l]) => `<button type="button" data-act="r-filter" data-id="${id}" class="${this.resFilter === id ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
-    return `<p class="note">The reserve is the Sanctuary tank's cool holding bay. Creatures here rest safely: they need no food or cleaning, don't grow or make anything, and aren't on show. Move one in from the Tanks tab or any Habitat console, and back to any tank from here.</p>${this.fullNote()}${chips}${
-      rows ? `<div class="nest">${rows}</div>` : '<p class="note">Nobody is resting here.</p>'
+    const chips = species.length > 1 ? `<div class="filters">${[['all', 'All'], ...species.map((sp) => [sp, SPECIES[sp].name])].map(([id, l]) => `<button type="button" data-act="r-filter" data-id="${id}" class="${this.resFilter === id ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
+    return `<p class="note">Resting here needs no food or care.</p>${this.fullNote()}${chips}${
+      rows ? `<div class="nest">${rows}</div>` : ''
     }`;
   }
 
@@ -407,7 +401,7 @@ export class HatchPanel {
     const { save } = this.deps;
     const pool = [...save.creatures, ...(save.reserve ?? [])].filter((c) => c.stage === 'grown');
     const species = SPECIES_ORDER.filter((sp) => pool.filter((c) => c.species === sp).length >= 2);
-    if (!species.length) return '<p class="note">The planner needs two grown creatures of one species, in your tanks or the reserve.</p>';
+    if (!species.length) return '<p class="note">Needs two grown creatures of one kind.</p>';
     if (!this.planSpecies || !species.includes(this.planSpecies)) this.planSpecies = species[0];
     const sp = this.planSpecies;
     const mine = pool.filter((c) => c.species === sp);
@@ -417,7 +411,7 @@ export class HatchPanel {
       .map((c) => {
         const t = traitsOf(c);
         const on = c.id === this.planA ? 'A' : c.id === this.planB ? 'B' : '';
-        return `<button type="button" class="pp${on ? ' on' : ''}" data-act="p-pick" data-id="${c.id}">${snapImg(c.species, t, 'mini', 'grown')}<span><b>${on ? `${on} · ` : ''}${creatureName(c)}</b><small>${COLOURS[sp][t.colour]}, ${PATTERNS[sp][t.pattern]}${formText(sp, t) ? ` · ${formText(sp, t)}` : ''}${t.radiant ? ' · radiant' : ''} · gen ${t.gen ?? 1} · ${Math.round(contentment(save, c).value * 100)}% content${c.tank < 0 ? ' · resting' : ''}</small></span></button>`;
+        return `<button type="button" class="pp${on ? ' on' : ''}" data-act="p-pick" data-id="${c.id}">${snapImg(c.species, t, 'mini', 'grown')}<span><b>${on ? `${on} · ` : ''}${creatureName(c)}</b><small>${COLOURS[sp][t.colour]}, ${PATTERNS[sp][t.pattern]}${formText(sp, t) ? ` · ${formText(sp, t)}` : ''}${t.radiant ? ' · radiant' : ''}${c.tank < 0 ? ' · resting' : ''}</small></span></button>`;
       })
       .join('');
     let result = '<p class="note">Pick two parents.</p>';
@@ -426,30 +420,20 @@ export class HatchPanel {
       const contact = !!save.sanctum?.contact;
       const pity = choirLuck(save);
       const odds = eggOdds(traitsOf(a), traitsOf(b), care, { contact, pity, newPattern: complementaryGlowfins(a, b) && (save.glowfinMisses ?? 0) >= 2 });
-      const base = eggOdds(traitsOf(a), traitsOf(b), 1, { contact });
-      const ta = traitsOf(a);
-      const tb = traitsOf(b);
-      const nextGen = Math.max(ta.gen ?? 1, tb.gen ?? 1) + 1;
       const bk = book(save);
       let missing = 0;
       for (let col = 0; col < 4; col++) for (let pat = 0; pat < 3; pat++) if (!bk[kindKey(sp, col, pat)]) missing += odds.colour[col] * odds.pattern[pat];
       const row = (label: string, p: number, rare = false) => (p > 0.0005 ? `<li class="${rare ? 'rare' : ''}"><span>${label}</span><b>${oddsText(p)}</b></li>` : '');
       const together = a.tank >= 0 && a.tank === b.tank;
       result = `<div class="plan">
-        <p class="care-bonus ${care >= 1.9 ? 'good' : care > 1.05 ? 'ok' : ''}">Breeding bonus ×${care.toFixed(1)}: ${care >= 1.9 ? 'a content, well-kept pair. Rare results are twice as likely.' : care > 1.05 ? 'happier parents would make rare results likelier still (up to ×2).' : 'just getting by. Feed, clean, decorate and hand-feed them to make rare results up to twice as likely.'}</p>
+        <p class="care-bonus ${care >= 1.9 ? 'good' : care > 1.05 ? 'ok' : ''}">Rare chance ×${care.toFixed(1)}${care >= 1.9 ? '' : '. Happier parents raise it.'}</p>
         <div class="odds"><div><h4>Colour</h4><ul>${COLOURS[sp].map((n, i) => row(n, odds.colour[i], i === RARE_COLOUR)).join('')}</ul></div>
-        <div><h4>Glow pattern</h4><ul>${PATTERNS[sp].map((n, i) => row(n, odds.pattern[i], i >= WILD_PATTERNS)).join('')}</ul></div></div>
-        <div class="odds"><div><h4>Size</h4><ul>${row('Tiny', odds.tiny)}${row('Giant', odds.giant)}${row('Ordinary', 1 - odds.tiny - odds.giant)}</ul></div>
-        <div><h4>${sp === 'snail' || sp === 'crab' ? 'Shell' : 'Shape'}</h4><ul>${SHAPES[sp].map((n, i) => row(n.replace(/^./, (m) => m.toUpperCase()), odds.shape[i], i === 2)).join('')}</ul></div></div>
-        <ul class="odds-sum">${row('Radiant', odds.radiant, true)}${odds.heirloom > 0 ? row('Heirloom line', odds.heirloom, true) : `<li><span>Heirloom lines appear from the 4th generation (this egg would be the ${nextGen}${nextGen === 2 ? 'nd' : nextGen === 3 ? 'rd' : 'th'})</span></li>`}${contact ? row('Choir-touched', odds.choir, true) : ''}${missing > 0.0005 ? row('A kind your book is missing', missing, true) : '<li><span>Every kind they can make is already in your book</span></li>'}</ul>
-        ${(ta.radiant || tb.radiant) ? '<p class="note">Radiance runs in this family.</p>' : ''}
-        ${(ta.heirloom || tb.heirloom) ? '<p class="note">An heirloom line: it is passed down often.</p>' : ''}
-        ${(ta.choir || tb.choir) ? '<p class="note">The Choir\'s light runs in this family.</p>' : pity >= 3 ? '<p class="note">The Choir\'s song lingers over the cradles: rising resonance after recent hatchings.</p>' : ''}
-        <p class="note dim">Without the care bonus: rare colour ${oddsText(base.colour[RARE_COLOUR])}, rare shape ${oddsText(base.shape[2])}, radiant ${oddsText(base.radiant)}${base.heirloom > 0 ? `, heirloom ${oddsText(base.heirloom)}` : ''}.</p>
-        ${together ? `<p class="note good">They share a tank already. If others of their kind are there too, any two may pair.</p>` : `<button type="button" class="big" data-act="p-pair">Pair them <small>move them into one tank</small></button>`}
+        <div><h4>Glow</h4><ul>${PATTERNS[sp].map((n, i) => row(n, odds.pattern[i], i >= WILD_PATTERNS)).join('')}</ul></div></div>
+        <ul class="odds-sum">${row('New to your book', missing, true)}${row('Tiny or giant', odds.tiny + odds.giant)}${row(SHAPES[sp][2].replace(/^./, (m) => m.toUpperCase()), odds.shape[2], true)}${row('Radiant', odds.radiant, true)}${row('Heirloom', odds.heirloom, true)}${contact ? row('Choir-touched', odds.choir, true) : ''}</ul>
+        ${together ? '' : '<button type="button" class="big" data-act="p-pair">Pair them</button>'}
       </div>`;
     }
-    return `<div class="filters"><span>Species:</span>${species.map((x) => `<button type="button" data-act="p-species" data-id="${x}" class="${x === sp ? 'on' : ''}">${SPECIES[x].name}</button>`).join('')}</div>
+    return `<div class="filters">${species.map((x) => `<button type="button" data-act="p-species" data-id="${x}" class="${x === sp ? 'on' : ''}">${SPECIES[x].name}</button>`).join('')}</div>
       <div class="pick">${pick}</div>${result}`;
   }
 
@@ -457,7 +441,6 @@ export class HatchPanel {
     if (!this.active || this.pieceId === null) return;
     const { save, layout } = this.deps;
     const piece = layout.pieces.find((p) => p.id === this.pieceId);
-    const code = piece ? pieceCode(layout, piece) : 'Creature room';
     const cap = HATCH_CAP * Math.max(1, hatcheries(layout).length);
     const powered = piece ? layout.powered.has(piece.id) : false;
     const list = save.nursery;
@@ -475,28 +458,28 @@ export class HatchPanel {
         const t = traitsOf(c);
         const what = gift ? `Rare ${sp.name.toLowerCase()} egg` : c.stage === 'egg' ? `${sp.name} egg` : `${creatureName(c)} · young ${sp.name.toLowerCase()}`;
         const status = gift
-          ? 'a reward: warm it in a cradle, or put it straight in a tank (it hatches there)'
+          ? 'Warm it here, or put it in a tank'
           : c.stage === 'egg'
             ? powered
-              ? `hatching in about ${Math.max(1, Math.ceil((1 - c.growth) * HATCH_SECONDS))} s`
-              : 'cooling: no power'
+              ? `Hatching in ${Math.max(1, Math.ceil((1 - c.growth) * HATCH_SECONDS))} s`
+              : 'Cooling: no power'
             : isSleepy(save, c)
-              ? 'sleepy with hunger: feed the young, then choose a tank'
-              : `hatched: no tank suits it yet, so choose one · fed ${Math.round(c.fed * 100)}%`;
+              ? 'Hungry: feed the young'
+              : 'Hatched: choose a tank';
         const btns = tankList
           .map((tk) => {
             const n = creaturesIn(save, tk.id).length;
             const full = n >= tankCapacity(layout, tk.id, save);
-            const code = pieceCode(layout, tk);
+            const code = tankName(layout, tk.id);
             const cap = tankCapacity(layout, tk.id, save);
             return `<button type="button" data-act="h-tank" data-id="${c.id}" data-tank="${tk.id}"${
               full ? ` disabled title="${code} is full (${formatTankRoom(n, cap)})"` : ` title="${fitNote(save, tk.id, c.species).text}"`
-            }>${code} <small>${full ? 'full' : `${formatTankRoom(n, cap)} · ${fitNote(save, tk.id, c.species).text.toLowerCase()}`}</small></button>`;
+            }>${code} <small>${full ? 'full' : formatTankRoom(n, cap)}${!full && !fitNote(save, tk.id, c.species).good ? ' · not ideal' : ''}</small></button>`;
           })
           .join('');
-        const warm = gift ? `<button type="button" data-act="h-warm" data-id="${c.id}" ${nurseryRoom(save, layout) > 0 ? '' : 'disabled title="Every cradle is taken"'}>Warm in a cradle</button>` : '';
+        const warm = gift ? `<button type="button" data-act="h-warm" data-id="${c.id}" ${nurseryRoom(save, layout) > 0 ? '' : 'disabled title="Every cradle is taken"'}>Warm it</button>` : '';
         const card = c.stage === 'egg' ? '' : `<button type="button" data-act="h-card" data-id="${c.id}">Card</button>`;
-        return `<div class="egg${gift ? ' gift' : ''}">${c.stage === 'egg' ? '' : snapImg(c.species, t, 'mini', 'young')}<b>${what}</b><span class="traits${isRare(t) ? ' rare' : ''}">${traitText(c.species, t)} <small>· ${genText(t)}${c.parents ? ` · of ${c.parents[0]} and ${c.parents[1]}` : ''}</small></span><div class="note">${status}</div><div class="row">${warm}${btns}${jarBtn(c.id)}${card}</div></div>`;
+        return `<div class="egg${gift ? ' gift' : ''}">${c.stage === 'egg' ? '' : snapImg(c.species, t, 'mini', 'young')}<b>${what}</b><span class="traits${isRare(t) ? ' rare' : ''}">${traitText(c.species, t)}${c.parents ? ` <small>of ${c.parents[0]} and ${c.parents[1]}</small>` : ''}</span><div class="note">${status}</div><div class="row">${warm}${btns}${jarBtn(c.id)}${card}</div></div>`;
       })
       .join('');
     // Which tanks have pairs laying, for a one-line overview.
@@ -504,13 +487,13 @@ export class HatchPanel {
     for (const tk of tankList)
       for (const sp of SPECIES_ORDER) {
         const n = pairsIn(save, tk.id, sp);
-        if (n) laying.push(`${n} ${SPECIES[sp].name.toLowerCase()} pair${n > 1 ? 's' : ''} in ${pieceCode(layout, tk)}`);
+        if (n) laying.push(SPECIES[sp].name.toLowerCase());
       }
     const tabBtn = (id: typeof this.tab, label: string) => `<button type="button" data-act="h-tab" data-id="${id}" class="tab${this.tab === id ? ' on' : ''}">${label}</button>`;
     const head = `
-      <div class="care-head"><b>${code === 'Creature room' ? code : `${code} · Creature room`}</b><span>${list.length}/${cap} · ${powered ? 'warm' : 'no power'}</span>
+      <div class="care-head"><b>Creature room</b>${powered ? '' : '<span class="care-pill off">No power</span>'}
         <button type="button" class="x" data-act="h-close" aria-label="Close">✕</button></div>
-      <div class="tabs h-tabs">${tabBtn('tanks', 'Tanks')}${tabBtn('cradles', `Cradles${gifts.length ? ` · ${gifts.length} rare egg${gifts.length > 1 ? 's' : ''}` : ''}`)}${tabBtn('reserve', `Reserve ${save.reserve?.length ?? 0}/${RESERVE_CAP}`)}${tabBtn('planner', 'Planner')}</div>`;
+      <div class="tabs h-tabs">${tabBtn('tanks', 'Tanks')}${tabBtn('cradles', `Cradles${list.length + gifts.length ? ` ${list.length + gifts.length}/${cap}` : ''}`)}${tabBtn('reserve', `Reserve${save.reserve?.length ? ` ${save.reserve.length}` : ''}`)}${tabBtn('planner', 'Planner')}</div>`;
     if (this.tab !== 'cradles') {
       const html = head + (this.tab === 'tanks' ? this.tanksTab() : this.tab === 'reserve' ? this.reserveTab() : this.plannerTab());
       if (!force && performance.now() - this.touchedAt < 1500) return;
@@ -523,12 +506,11 @@ export class HatchPanel {
     const html = `${head}
       <p class="status">${
         laying.length
-          ? `Laying: ${laying.join(', ')}. A pair lays about one egg every ${Math.round(BREED_SECONDS / 60)} minutes. In the tank, Find a mate with a different pattern makes it 12. Young swim to a tank that suits them by themselves.`
-          : 'No pairs laying. Two happy, grown creatures of one species in a tank make a breeding pair.'
+          ? `Laying: ${new Set(laying).size > 3 ? `${new Set(laying).size} kinds` : [...new Set(laying)].join(', ')}`
+          : 'Two happy grown creatures of one kind will lay an egg.'
       }</p>
       ${this.troughRow()}
-      ${list.length || gifts.length ? `<div class="nest">${rows}</div>` : '<p class="note">The cradles are empty.</p>'}
-      <p class="note">Young take their colour and glow pattern from one parent or the other. Now and then one is born different: a rare colour, or radiant (a brighter glow that makes a little more, and lights more of a dark passage).</p>`;
+      ${list.length || gifts.length ? `<div class="nest">${rows}</div>` : ''}`;
     if (!force && performance.now() - this.touchedAt < 1500) return;
     if (force || html !== this.lastHtml) {
       this.lastHtml = html;

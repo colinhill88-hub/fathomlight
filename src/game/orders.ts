@@ -326,7 +326,7 @@ export function orderRewardText(rw: OrderReward): string {
   if (rw.kind === 'song') return `Every creature makes things ${SONG_BONUS * 100}% faster for ${SONG_SECONDS / 60} minutes of play.`;
   if (rw.kind === 'whorl') return 'Boosts one tank, farm, feeder or press. Move it any time.';
   if (rw.kind === 'parcel') return 'Sent straight to base storage.';
-  if (rw.kind === 'decor') return 'A decoration to place at a Habitat console.';
+  if (rw.kind === 'decor') return 'A decoration for a tank.';
   return `Pattern: ${PATTERNS[rw.species][rw.pattern]}. It hatches in your tank.`;
 }
 

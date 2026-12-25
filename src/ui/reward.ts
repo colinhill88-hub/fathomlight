@@ -59,8 +59,6 @@ export interface RewardSpec {
   /** A short label on the ribbon, e.g. "New gear". */
   ribbon: string;
   title: string;
-  /** A stencil code shown beside the title, e.g. "DL-1". */
-  code?: string;
   /** One line on what it does or opens. */
   line?: string;
   flavour?: StingFlavour;
@@ -283,10 +281,9 @@ export class Rewards {
     const flavour = spec.flavour ?? 'kestrel';
     const el = document.createElement('div');
     el.className = `reward-card ${spec.tier} ${flavour}`;
-    el.innerHTML = `<div class="reward-ribbon"></div><div class="reward-title"><span class="reward-name"></span><span class="reward-code"></span></div><div class="reward-line"></div>`;
+    el.innerHTML = `<div class="reward-ribbon"></div><div class="reward-title"><span class="reward-name"></span></div><div class="reward-line"></div>`;
     el.querySelector('.reward-ribbon')!.textContent = spec.ribbon;
     el.querySelector('.reward-name')!.textContent = spec.title;
-    el.querySelector('.reward-code')!.textContent = spec.code ?? '';
     el.querySelector('.reward-line')!.textContent = spec.line ?? '';
     const emblem = document.createElement('div');
     emblem.className = `reward-emblem ${spec.tier} ${flavour}`;

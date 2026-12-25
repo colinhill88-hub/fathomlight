@@ -39,16 +39,14 @@ export function gearReward(id: GearId): RewardSpec {
     tier: 'major',
     icon: c?.icon ?? 'gear',
     ribbon: c?.ribbon ?? 'New gear',
-    title: g.name,
-    code: g.code,
-    line: c?.line ?? firstSentence(g.job),
+    title: g.name,    line: c?.line ?? firstSentence(g.job),
     flavour: id === 'resonator' ? 'choir' : 'kestrel',
   };
 }
 
 export function moduleReward(m: SubModule): RewardSpec {
   const d = MODULES[m];
-  return { tier: 'major', icon: 'module', ribbon: 'KS-1 upgrade', title: d.name, code: d.code, line: firstSentence(d.job) };
+  return { tier: 'major', icon: 'module', ribbon: 'KS-1 upgrade', title: d.name, line: firstSentence(d.job) };
 }
 
 export function researchReward(name: string, line: string, ribbon = 'Blueprint learned'): RewardSpec {
@@ -70,9 +68,9 @@ export function kitReward(what: string): RewardSpec {
     case 'carrier':
       return { tier: 'major', icon: 'drone', ribbon: 'Drone upgrade', title: 'Cargo cradle', line: 'KD-1 can fly your dive bag home.' };
     case 'thruster':
-      return { tier: 'major', icon: 'thruster', ribbon: 'New ability', title: 'Hip thruster', code: 'TH-1', line: 'Boost fires a short burst through the water.' };
+      return { tier: 'major', icon: 'thruster', ribbon: 'New ability', title: 'Hip thruster', line: 'Boost fires a short burst through the water.' };
     default:
-      return { tier: 'major', icon: 'thruster', ribbon: 'Thruster upgrade', title: 'Twin-nozzle head', code: 'TH-2', line: 'A faster boost that carries further.' };
+      return { tier: 'major', icon: 'thruster', ribbon: 'Thruster upgrade', title: 'Twin-nozzle head', line: 'A faster boost that carries further.' };
   }
 }
 
@@ -87,12 +85,10 @@ export const notable = (icon: RewardIcon, ribbon: string, title: string, line = 
 });
 
 /** A major payoff that isn't gear: a solved puzzle, a companion, a vessel. */
-export const major = (icon: RewardIcon, ribbon: string, title: string, line = '', flavour: RewardSpec['flavour'] = 'kestrel', code?: string): RewardSpec => ({
+export const major = (icon: RewardIcon, ribbon: string, title: string, line = '', flavour: RewardSpec['flavour'] = 'kestrel'): RewardSpec => ({
   tier: 'major',
   icon,
   ribbon,
   title,
   line,
-  flavour,
-  code,
-});
+  flavour,});

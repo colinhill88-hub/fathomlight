@@ -7,15 +7,15 @@
 .greenhouse header, .greenhouse nav { display: flex; align-items: center; gap: 8px; }
 .greenhouse nav { overflow-x: auto; padding: 5px 0; }
 .greenhouse button {
-  font: inherit; color: inherit; border: 1px solid var(--m-line-strong); background: transparent;
-  border-radius: 4px; padding: 8px 12px; white-space: nowrap; cursor: pointer;
+  font: inherit; color: inherit; border: 1px solid transparent; background: #ffffff12;
+  border-radius: 22px; min-height: 44px; padding: 8px 16px; white-space: nowrap; cursor: pointer;
 }
 .greenhouse button:disabled { opacity: .55; }
 .greenhouse p, .greenhouse footer { margin: 5px 0; }
 .greenhouse section { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; touch-action: none; }
 .greenhouse section button {
   position: relative; min-width: 0; height: clamp(72px, 21dvh, 155px); padding: 0;
-  overflow: hidden; background: url('../art/rooms/greenhouse.webp') center top / 300% 252%;
+  overflow: hidden; border-radius: 14px; background: url('../art/rooms/greenhouse.webp') center top / 300% 252%;
 }
 .greenhouse section i {
   position: absolute; inset: 0 8% 12%; transform-origin: bottom;
@@ -23,9 +23,12 @@
 }
 .greenhouse section span {
   position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
-  max-width: 98%; white-space: normal; background: #092326e6; padding: 3px 6px; border-radius: 6px;
+  max-width: 98%; white-space: normal; background: #0a1c1dcc; padding: 3px 10px; border-radius: 12px;
 }
-.greenhouse .ripe span { background: #ffdf92; color: #102a2b; }
+.greenhouse .ripe span { background: #ead29e; color: #1a3026; }
+.greenhouse nav button[aria-pressed="true"] { background: #ead29e; color: #1a3026; }
+.greenhouse header .x { width: 44px; height: 44px; padding: 0; }
+.greenhouse header span:empty { display: none; }
 .greenhouse .picked::after {
   content: '◦ ° ○'; color: white; font-size: 20px; position: absolute; left: 35%; bottom: 25%;
   animation: kelp-rise .65s both;

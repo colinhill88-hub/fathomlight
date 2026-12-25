@@ -103,26 +103,17 @@ export class ZoneMap {
     const el = document.createElement('div');
     el.id = 'zone-map';
     el.setAttribute('role', 'dialog');
-    const n = save.signals.decoded.length;
+    // The Choir's fragments: a pill for each one found, to read again once it is decoded.
     const frags = FRAGMENTS.map((f, i) => {
+      if (!save.signals.found.includes(f.id) && !save.signals.decoded.includes(f.id)) return '';
       const done = save.signals.decoded.includes(f.id);
       const e = SCAN_ENTRIES.find((x) => x.id === f.id);
-      return `<button type="button" class="zm-frag" data-id="${f.id}" ${done ? '' : 'disabled'}>${done && e ? e.name.replace(/^Signal fragment \d: /, `${i + 1} · `) : `${i + 1} · ${save.signals.found.includes(f.id) ? 'found, not decoded' : 'not found'}`}</button>`;
+      return `<button type="button" class="zm-frag" data-id="${f.id}" ${done ? '' : 'disabled'}>${done && e ? e.name.replace(/^Signal fragment \d: /, `${i + 1} · `) : `${i + 1} · not read yet`}</button>`;
     }).join('');
     el.innerHTML = `<div class="zm-card">
-      <div class="zm-head"><b>SA · Zone map</b><span>${n} of 4 fragments decoded</span><button type="button" class="x" aria-label="Close">✕</button></div>
+      <div class="zm-head"><b>Map</b><button type="button" class="x" aria-label="Close">✕</button></div>
       <canvas></canvas>
-      <p class="zm-note">${
-        n === 0
-          ? 'Places you have swum through are mapped; the rest is dark. Decoded fragments will draw the Choir\'s way.'
-          : n < 4
-            ? 'The dotted line is the Choir\'s way, as far as the fragments decoded so far can draw it.'
-            : save.sanctum.door
-              ? 'The way leads through the door in the trench floor, into the sanctum below.'
-              : 'The way ends at a door in the far east end of the trench floor.'
-      }</p>
-      ${Object.entries(FIND_SITE).some(([f]) => findLeft(save, f)) ? '<p class="zm-note">A ring marks a place you know of with finds still to collect.</p>' : ''}
-      <div class="zm-frags">${frags}</div>
+      ${frags ? `<div class="zm-frags">${frags}</div>` : ''}
     </div>`;
     const close = () => this.close();
     el.querySelector('.x')!.addEventListener('click', close);
@@ -154,7 +145,7 @@ export class ZoneMap {
 
   private draw(cv: HTMLCanvasElement, save: SaveData, you: { x: number; y: number } | null): void {
     const cssW = Math.min(860, window.innerWidth - 56);
-    const cssH = Math.max(150, Math.min(window.innerHeight - 230, cssW * 0.36));
+    const cssH = Math.max(150, Math.min(window.innerHeight - 160, cssW * 0.42));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.style.width = `${cssW}px`;
     cv.style.height = `${cssH}px`;

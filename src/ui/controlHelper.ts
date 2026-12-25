@@ -127,23 +127,23 @@ export function helperRows(c: HelperContext): HelperRow[] {
   // Things the world offers come first: they are why the player stopped here.
   if (c.collect) add({ id: 'collect:' + c.collect.label, keys: ['collect'], label: trimLabel(c.collect.label), hold: !c.collect.tap, context: true });
   if (c.board) add({ id: 'board:' + c.board, keys: ['board'], label: c.board === 'Board' ? 'Board KS-1' : c.board.startsWith('Exit') ? c.board.replace('Exit', 'Exit KS-1') : c.board, context: true });
-  if (c.scan) add({ id: 'scan:' + c.scan, keys: ['scan'], label: `Scan the unknown ${c.scan}`, hold: true, context: true });
-  if (c.tend) add({ id: 'tend', keys: ['tend'], label: 'Tend the tank', context: true });
-  if (c.dock) add({ id: 'dock', keys: ['dock'], label: 'Dock panel', context: true });
-  if (c.lab) add({ id: 'lab', keys: ['lab'], label: 'Open the station', context: true });
+  if (c.scan) add({ id: 'scan:' + c.scan, keys: ['scan'], label: 'Scan', hold: true, context: true });
+  if (c.tend) add({ id: 'tend', keys: ['tend'], label: 'Tend', context: true });
+  if (c.dock) add({ id: 'dock', keys: ['dock'], label: 'KS-1', context: true });
+  if (c.lab) add({ id: 'lab', keys: ['lab'], label: 'Open', context: true });
   if (c.build) add({ id: 'build', keys: ['build'], label: 'Build', context: true });
-  if (c.boots === 'offer' && c.mode === 'swim') add({ id: 'boots', keys: ['boots'], label: 'Clamp mag-boots', context: true });
+  if (c.boots === 'offer' && c.mode === 'swim') add({ id: 'boots', keys: ['boots'], label: 'Boots', context: true });
 
   switch (c.mode) {
     case 'swim':
       add({ id: 'move', keys: ['move'], label: 'Swim' });
       add({ id: 'boost', keys: ['boost'], label: 'Boost' });
-      if (!c.scan) add({ id: 'scan', keys: ['scan'], label: c.sonar ? 'Scan · Sonar' : 'Scan', hold: false });
+      if (!c.scan) add({ id: 'scan', keys: ['scan'], label: 'Scan', hold: false });
       add({ id: 'lamp', keys: ['lamp'], label: 'Lamp' });
       // Dynamic upgrade dashboard slots: illuminate once unlocked/built, subtly recessed while locked.
       // The flare launcher is a gift, so it shows no empty slot.
       if (c.flare) add({ id: 'flare', keys: ['flare'], label: 'Flare' });
-      add({ id: 'boots', keys: ['boots'], label: 'Mag-boots', locked: c.boots !== 'own' && c.boots !== 'offer' });
+      add({ id: 'boots', keys: ['boots'], label: 'Boots', locked: c.boots !== 'own' && c.boots !== 'offer' });
       if (c.sing) add({ id: 'sing', keys: ['sing'], label: 'Resonator' });
       if (c.haul) add({ id: 'haul', keys: ['haul'], label: 'Send KD-1 home' });
       if (c.release) add({ id: 'release:' + c.release, keys: ['release'], label: `Release ${c.release}`, context: true });
@@ -152,19 +152,19 @@ export function helperRows(c: HelperContext): HelperRow[] {
     case 'boots':
       // Phase 17b: walking the seabed in clamped mag-boots.
       // (Not when he simply walks on dry ground, at the river mouth.)
-      if (c.boots !== null) add({ id: 'unclamp', keys: ['boots'], label: 'Let go (swim)', context: true });
+      if (c.boots !== null) add({ id: 'unclamp', keys: ['boots'], label: 'Swim', context: true });
       add({ id: 'walk', keys: ['moveX'], label: 'Walk' });
       add({ id: 'hop', keys: ['jump'], label: 'Hop' });
-      if (!c.scan) add({ id: 'scan', keys: ['scan'], label: c.sonar ? 'Scan · sonar pulse' : 'Scan', hold: false });
+      if (!c.scan) add({ id: 'scan', keys: ['scan'], label: 'Scan', hold: false });
       add({ id: 'lamp', keys: ['lamp'], label: 'Lamp' });
       if (c.flare) add({ id: 'flare', keys: ['flare'], label: 'Flare' });
       if (c.release) add({ id: 'release:' + c.release, keys: ['release'], label: `Release ${c.release}` });
       add({ id: 'kit', keys: ['kit'], label: 'Field kit' });
       break;
     case 'sub':
-      add({ id: 'move', keys: ['move'], label: 'Steer KS-1' });
-      add({ id: 'boost', keys: ['boost'], label: 'Thrusters' });
-      if (c.lights) add({ id: 'lamp', keys: ['lamp'], label: 'Floodlights' });
+      add({ id: 'move', keys: ['move'], label: 'Steer' });
+      add({ id: 'boost', keys: ['boost'], label: 'Boost' });
+      if (c.lights) add({ id: 'lamp', keys: ['lamp'], label: 'Lamp' });
       if (!c.scan) add({ id: 'scan', keys: ['scan'], label: 'Scan' });
       if (c.haul) add({ id: 'haul', keys: ['haul'], label: 'Send KD-1 home' });
       break;
@@ -174,9 +174,9 @@ export function helperRows(c: HelperContext): HelperRow[] {
       add({ id: 'sprint', keys: ['sprint'], label: 'Sprint', hold: true });
       if (c.ladder) add({ id: 'ladder', keys: ['moveY'], label: 'Climb', context: true });
       if (c.combat) {
-        add({ id: 'net', keys: ['net'], label: 'Throw net' });
+        add({ id: 'net', keys: ['net'], label: 'Net' });
         // The pad braces with the stick held down (no button), so it shows the stick.
-        add({ id: 'brace', keys: [pad ? 'moveY' : 'down'], label: pad ? 'Down: brace · duck' : 'Brace · duck', hold: true });
+        add({ id: 'brace', keys: [pad ? 'moveY' : 'down'], label: 'Brace', hold: true });
       }
       add({ id: 'lamp', keys: ['lamp'], label: 'Lamp' });
       break;
@@ -186,7 +186,7 @@ export function helperRows(c: HelperContext): HelperRow[] {
       break;
     case 'swing':
       add({ id: 'pump', keys: ['moveX'], label: 'Swing' });
-      add({ id: 'reel', keys: ['moveY'], label: 'Reel in / out' });
+      add({ id: 'reel', keys: ['moveY'], label: 'Reel' });
       add({ id: 'let', keys: ['jump'], label: 'Let go' });
       break;
     case 'build':
@@ -194,7 +194,7 @@ export function helperRows(c: HelperContext): HelperRow[] {
       add({ id: 'bplace', keys: ['buildPlace'], label: 'Place' });
       add({ id: 'brot', keys: ['buildRotate'], label: 'Rotate' });
       add({ id: 'bzoom', keys: ['buildZoomOut', 'buildZoomIn'], label: 'Zoom' });
-      add({ id: 'bfit', keys: ['buildFit'], label: 'Fit view' });
+      add({ id: 'bfit', keys: ['buildFit'], label: 'Fit' });
       add({ id: 'bexit', keys: ['build'], label: 'Done' });
       break;
     case 'none':

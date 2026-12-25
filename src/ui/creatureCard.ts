@@ -1,8 +1,7 @@
-import { BaseLayout, pieceCode } from '../game/base';
-import { cleanName, contentment, creatureName, KNOWS_KESTREL, SPECIES, suggestedName } from '../game/creatures';
-import { kindKey, book } from '../game/collection';
+import type { BaseLayout } from '../game/base';
+import { cleanName, contentment, creatureName, KNOWS_KESTREL, SPECIES, suggestedName, tankName } from '../game/creatures';
 import type { CreatureData, SaveData, SpeciesId } from '../game/state';
-import { COLOURS, genText, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
+import { COLOURS, PATTERNS, RARE_COLOUR, SHAPES, traitsOf, WILD_PATTERNS, type Traits } from '../game/traits';
 import { snapImg } from './creatureSnap';
 import { bottleFor, bottleHash, bottleMessage, canSend } from '../game/bottle';
 
@@ -30,10 +29,10 @@ export function rarityTags(t: Traits, species?: SpeciesId): string {
   const tags: string[] = [];
   // Phase 23 and 22 first: the rarest tier.
   if (t.choir) tags.push('<span class="rtag choir">Choir-touched</span>');
-  if (t.heirloom) tags.push('<span class="rtag heirloom">heirloom line</span>');
+  if (t.heirloom) tags.push('<span class="rtag heirloom">heirloom</span>');
   if (t.colour === RARE_COLOUR) tags.push('<span class="rtag rare">rare colour</span>');
-  if (t.pattern >= WILD_PATTERNS) tags.push('<span class="rtag rare">bred-only glow</span>');
-  if (t.shape === 2) tags.push(`<span class="rtag rare">rare shape${species ? `: ${SHAPES[species][2]}` : ''}</span>`);
+  if (t.pattern >= WILD_PATTERNS) tags.push('<span class="rtag rare">rare glow</span>');
+  if (t.shape === 2) tags.push(`<span class="rtag rare">${species ? SHAPES[species][2] : 'rare shape'}</span>`);
   if (t.shape === 1) tags.push(`<span class="rtag unc">${species ? SHAPES[species][1] : 'uncommon shape'}</span>`);
   if (t.size) tags.push(`<span class="rtag unc">${t.size}</span>`);
   if (t.radiant) tags.push('<span class="rtag radiant">radiant</span>');
@@ -160,7 +159,7 @@ export class CreatureCard {
 
   private bottleRow(c: CreatureData): string {
     if (c.stage !== 'grown') return '';
-    if (!canSend(c)) return '<p class="cc-line dim">When it trusts Kestrel, you can send its egg to a friend.</p>';
+    if (!canSend(c)) return '';
     if (!this.bottle) return '<button type="button" class="cc-bottle" data-act="cc-bottle">Send its egg in a bottle</button>';
     const share = typeof navigator.share === 'function' ? '<button type="button" data-act="cc-share">Share</button>' : '';
     return `<div class="cc-send"><b>An egg in a bottle</b><p>A friend who opens this link finds one egg like ${esc(creatureName(c))} floating in their sea. The link holds nothing about you.</p>
@@ -188,13 +187,12 @@ export class CreatureCard {
   private where(c: CreatureData): string {
     const { save, layout } = this.deps;
     if (save.creatures.includes(c)) {
-      const p = layout.pieces.find((q) => q.id === c.tank);
-      return p ? `Lives in ${pieceCode(layout, p)}` : 'In a tank';
+      return tankName(layout, c.tank);
     }
-    if (save.reserve?.includes(c)) return 'Resting in the reserve';
-    if (save.nursery.includes(c)) return 'In a Creature room cradle';
-    if (save.gifts?.includes(c)) return 'A rare egg waiting for a tank: it goes in once one is built';
-    if (save.jar?.keep === c || save.jar2?.keep === c) return 'Carried in the specimen jar';
+    if (save.reserve?.includes(c)) return 'Reserve';
+    if (save.nursery.includes(c)) return 'In a cradle';
+    if (save.gifts?.includes(c)) return 'Waiting for a tank';
+    if (save.jar?.keep === c || save.jar2?.keep === c) return 'In your jar';
     return '';
   }
 
@@ -208,7 +206,8 @@ export class CreatureCard {
     const name = egg ? `${sp.name} egg` : creatureName(c);
     const ct = contentment(save, c);
     const bond = c.bond ?? 0;
-    const entry = book(save)[kindKey(c.species, t.colour, t.pattern)];
+    const wants = ct.notes.filter((n) => !n.good);
+    const from = c.friend ? 'From a friend’s bottle' : c.parents ? `Young of ${esc(c.parents[0])} and ${esc(c.parents[1])}` : '';
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const nameRow = this.editing
       ? `<div class="cc-edit"><input class="cc-name" maxlength="16" value="${esc(creatureName(c))}" aria-label="Name" autocomplete="off" spellcheck="false"><button type="button" data-act="cc-save">Save</button>${
@@ -222,12 +221,10 @@ export class CreatureCard {
         ${nameRow}
         <p class="cc-species">${sp.name}${c.stage === 'young' ? ' · young' : egg ? '' : ' · grown'}</p>
         <p class="cc-traits">${COLOURS[c.species][t.colour]} · ${PATTERNS[c.species][t.pattern]} ${rarityTags(t, c.species)}</p>
-        <p class="cc-line">${c.friend ? 'From a friend’s bottle' : genText(t).replace(/^./, (m) => m.toUpperCase())}${c.parents ? ` · parents ${esc(c.parents[0])} and ${esc(c.parents[1])}` : ''}</p>
-        <p class="cc-line">${this.where(c)}</p>
+        <p class="cc-line">${[this.where(c), from].filter(Boolean).join(' · ')}</p>
         ${egg ? '' : `<div class="cc-content"><div class="row"><span>${ct.label}</span><span>${pct(ct.value)}</span></div><div class="track"><i class="${ct.value >= 0.85 ? 'hi' : ct.value < 0.5 ? 'lo' : ''}" style="width:${pct(ct.value)}"></i></div>
-          <ul class="notes">${ct.notes.map((n) => `<li class="${n.good ? 'good' : 'bad'}">${n.good ? '✓' : '·'} ${n.text}</li>`).join('')}</ul></div>
-          ${bond >= KNOWS_KESTREL ? '<p class="cc-line good">Knows Kestrel: it swims to the glass when he comes by.</p>' : ''}`}
-        ${entry ? `<p class="cc-line dim">In your book since ${entry.src === 'bred' ? 'it was first bred' : entry.src === 'friend' ? 'one came in a friend’s bottle' : 'it was first kept from the wild'}.</p>` : ''}
+          ${wants.length ? `<ul class="notes">${wants.map((n) => `<li class="bad">${n.text}</li>`).join('')}</ul>` : ''}</div>
+          ${bond >= KNOWS_KESTREL ? '<p class="cc-line good">♥ Knows Kestrel</p>' : ''}`}
         ${this.bottleRow(c)}
       </div>
     </div>`;

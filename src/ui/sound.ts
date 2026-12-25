@@ -46,17 +46,17 @@ export function initSoundUI(): { refresh(): void } {
     }
     mute.setAttribute('aria-pressed', String(s.muted));
     speaker.setAttribute('aria-pressed', String(s.speaker === 'phone'));
-    speaker.textContent = s.speaker === 'phone' ? 'Mix: phone speaker (tap for headphones)' : 'Mix: headphones and speakers (tap for phone)';
-    mute.textContent = s.muted ? 'Sound muted (tap to unmute)' : 'Mute';
+    speaker.textContent = s.speaker === 'phone' ? 'For phone speaker' : 'For headphones';
+    mute.textContent = s.muted ? 'Muted' : 'Mute';
     silent.setAttribute('aria-pressed', String(s.ignoreSilent));
-    silent.textContent = s.ignoreSilent ? 'Plays with the silent switch on' : 'Silent switch mutes the game';
+    silent.textContent = s.ignoreSilent ? 'Ignores silent switch' : 'Obeys silent switch';
     note.textContent = !audio.ctx
       ? 'Sound starts with your first tap or key press.'
       : audio.running
         ? s.ignoreSilent || !AudioEngine.hasSilentSwitchChoice
           ? ''
-          : 'No sound? The ring/silent switch mutes the game: switch it off, or tap the button above.'
-        : `Sound is paused (${audio.ctx.state}): tap anywhere to resume.`;
+          : ''
+        : 'Tap anywhere to resume the sound.';
   }
   refresh();
   return { refresh };

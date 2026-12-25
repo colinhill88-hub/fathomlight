@@ -141,7 +141,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   works: {
     kind: 'works',
     name: 'Petrel works',
-    job: 'Turns materials in base storage into the Petrel, the ship on the launch platform above the base, one delivery at a time. Tap Petrel works beside it.',
+    job: 'Turns stored materials into the Petrel, one delivery at a time.',
     cost: { plate: 6, brass: 4, copper: 4, quartz: 2 },
     buildTime: 45,
     blueprint: 'works',
@@ -150,7 +150,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   dome: {
     kind: 'dome',
     name: 'Dome habitat',
-    job: 'Swim inside to breathe, refill oxygen and save. You wake up here after a blackout.',
+    job: 'Breathe, save and wake up here.',
     cost: { scrap: 3, quartz: 4, fibre: 2 },
     buildTime: 40,
     shapes: [{ w: 2, h: 2, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 1, cy: 0, dir: 'R' }] }],
@@ -158,7 +158,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   bedroom: {
     kind: 'bedroom',
     name: 'Crew quarters',
-    job: 'Spacious 3×2 personal quarters with your bunk, panoramic lounge, and a display shelf that fills with keepsakes of what you have done.',
+    job: 'Kestrel’s own room, with a shelf for keepsakes.',
     cost: { plate: 4, scrap: 3, copper: 2, fibre: 3 },
     buildTime: 34,
     shapes: [
@@ -177,7 +177,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   corridor: {
     kind: 'corridor',
     name: 'Corridor',
-    job: 'Joins pieces and extends the base. Rotate it to run up or down.',
+    job: 'Joins rooms. Rotate it to run up or down.',
     cost: { scrap: 2, fibre: 1 },
     buildTime: 10,
     shapes: [
@@ -188,7 +188,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   turbine: {
     kind: 'turbine',
     name: 'Current turbine',
-    job: 'Turns the reef current into 12 W of power for the pieces joined to it. The Kestrel current only drives three turbines; more stand idle.',
+    job: 'Power from the reef current. Only three can run.',
     cost: { scrap: 2, copper: 4, fibre: 1 },
     buildTime: 28,
     // Doorways on both levels: the upper pair (after the terrain pass) joins pieces to the top deck.
@@ -208,7 +208,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   storage: {
     kind: 'storage',
     name: 'Storage pod',
-    job: 'Go in through the airlock and unload at its shelves. Stored materials are safe from blackouts.',
+    job: 'Keeps materials safe from blackouts.',
     cost: { scrap: 3, copper: 1, fibre: 1 },
     buildTime: 18,
     ports: { beltOut: 4, beltIn: 4 },
@@ -230,7 +230,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     name: 'Creature tank',
     // Retired (P11c): the Sanctuary tank replaced it. It is not in PIECE_ORDER, so it can't be built; saves that
     // already have one keep it working.
-    job: 'An early, smaller tank kept from older bases. New creatures go in the Sanctuary tank. Stop by it with a creature in your jar and tap Collect to put it in; tap Tend to look after them.',
+    job: 'An early, smaller tank.',
     cost: { scrap: 2, quartz: 3, fibre: 1, copper: 2 },
     buildTime: 24,
     ports: { pipeIn: 1, beltOut: 2 },
@@ -240,7 +240,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   filter: {
     kind: 'filter',
     name: 'Filter pump',
-    job: 'Keeps the water clean in up to two creature tanks joined to it.',
+    job: 'Keeps the water clean in up to two tanks.',
     cost: { scrap: 2, copper: 2, fibre: 2 },
     buildTime: 16,
     shapes: [
@@ -258,7 +258,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   feeder: {
     kind: 'feeder',
     name: 'Auto feeder',
-    job: 'Presses kelp fibre from a conveyor into feed mash and pumps it down feed pipes to creature tanks, so they feed themselves.',
+    job: 'Turns kelp fibre into feed for the tanks.',
     cost: { scrap: 3, copper: 3, quartz: 2 },
     buildTime: 30,
     shapes: [{ w: 1, h: 2, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 0, cy: 0, dir: 'R' }] }],
@@ -268,7 +268,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   press: {
     kind: 'press',
     name: 'Plate press',
-    job: 'Presses scrap and copper into hull plating, and later other parts. Conveyors in and out.',
+    job: 'Presses materials into parts.',
     cost: { scrap: 4, copper: 2, quartz: 1 },
     buildTime: 34,
     shapes: [{ w: 2, h: 1, collars: [{ cx: 0, cy: 0, dir: 'L' }, { cx: 1, cy: 0, dir: 'R' }] }],
@@ -278,7 +278,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   dock: {
     kind: 'dock',
     name: 'Moon pool dock',
-    job: 'Builds, berths, repairs and refits the submersible. The sub rises into the pool from the open berth underneath.',
+    job: 'Builds, berths and repairs KS-1.',
     cost: { plate: 6, scrap: 4, copper: 3, quartz: 2 },
     buildTime: 45,
     // The hall is the top row (collars there); the bottom row splits into the KS-1 Sub Berth (left) and Diver Entry Well (right).
@@ -288,7 +288,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   lab: {
     kind: 'lab',
     name: 'Lab',
-    job: 'The first crew’s bench. Kestrel works out blueprints as he finds them now, so this keeps the records.',
+    job: 'Keeps the records of what Kestrel has worked out.',
     cost: { scrap: 3, quartz: 3, copper: 2 },
     buildTime: 26,
     shapes: [
@@ -306,7 +306,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   workshop: {
     kind: 'workshop',
     name: 'Workshop',
-    job: 'Builds gear from what your creatures teach and the drawings you find. Tap Workshop beside it.',
+    job: 'Builds his gear.',
     // No plating since the playthrough of Dec 24, 2026: pressing two for this and then two for the light was the same wait twice.
     cost: { scrap: 3, copper: 2 },
     buildTime: 36,
@@ -316,7 +316,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   gtank: {
     kind: 'gtank',
     name: 'Sanctuary tank',
-    job: 'One grand 3×2 living aquarium for up to 12 creatures, with full-screen feeding, aquascaping, and in-tank breeding (only one per base). Connect multiple auto feeders and filter pumps as your collection grows. Others rest in the reserve.',
+    job: 'Home for up to 12 creatures.',
     cost: { scrap: 3, quartz: 4, fibre: 2, copper: 2 },
     buildTime: 30,
     ports: { pipeIn: Infinity, beltOut: 2 },
@@ -335,7 +335,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   sorter: {
     kind: 'sorter',
     name: 'Sorting pod',
-    job: 'Storage with its own bay for every material (12 of each), so creature output or one big haul can never crowd out the rest. Unload and conveyors work as with a storage pod.',
+    job: 'Storage with its own bay for every material.',
     cost: { resin: 4, scrap: 3, copper: 2 },
     buildTime: 26,
     ports: { beltOut: 4, beltIn: 4 },
@@ -357,7 +357,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   recomp: {
     kind: 'recomp',
     name: 'Recompression room',
-    job: 'A brass pressure chamber. Swim inside: it mends a cracked suit fast and refills your air. Later, with the pressure suit, it prepares you for the deep.',
+    job: 'Mends a cracked suit and readies him for the deep.',
     cost: { brass: 5, plate: 3, quartz: 2 },
     buildTime: 40,
     blueprint: 'recomp',
@@ -366,7 +366,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   crane: {
     kind: 'crane',
     name: 'Salvage crane',
-    job: 'Lift heavy salvage off the wreck shelf with the sub\'s grabber arm and lower it here: the crane breaks each piece into 4 scrap, 2 brass and 1 hull plating, into storage.',
+    job: 'Breaks heavy salvage into 4 scrap, 2 brass and 1 hull plating.',
     cost: { brass: 4, plate: 4, scrap: 4 },
     buildTime: 45,
     blueprint: 'crane',
@@ -376,7 +376,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   hatch: {
     kind: 'hatch',
     name: 'Creature room',
-    job: 'The heart of your creature care. Happy grown pairs in the base\'s tanks lay eggs here, where cradles keep them warm (4 at a time); the young swim to a tank that suits them by themselves. Its console shows every tank in the base: who lives where, how content they are, and what they need, and lets you move, feed and clean from one place.',
+    job: 'Warm cradles for eggs, and care for every tank.',
     cost: { resin: 4, quartz: 3, moss: 2, copper: 2 },
     blueprint: 'hatch',
     ports: { pipeIn: 1 },
@@ -386,7 +386,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   farm: {
     kind: 'farm',
     name: 'Kelp farm',
-    job: 'Tend six beds at the left console. Grow the Petrel’s oxygen culture here. Harvest fibre and resin into the right tray by hand or with a conveyor. Swim near wild plants to unlock tank cuttings.',
+    job: 'Six beds for fibre, resin and tank plants.',
     cost: { fibre: 4, resin: 3, quartz: 2, copper: 2 },
     buildTime: 32,
     ports: { beltOut: 2 },
@@ -397,7 +397,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   signal: {
     kind: 'signal',
     name: 'Signal array',
-    job: "A listening dish and pattern decoder. It reads the Choir's light patterns off spools found in the trench, one at a time, once your grown creatures show enough different glow patterns (the Choir's words).",
+    job: "Reads the Choir's spools from the trench.",
     cost: { ore: 6, quartz: 6, brass: 4, plate: 4, copper: 4 },
     buildTime: 55,
     blueprint: 'signal',
@@ -407,7 +407,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   shaft: {
     kind: 'shaft',
     name: 'Riser shaft',
-    job: 'A walkable shaft three cells tall, with collars at the top and bottom, and on both sides of its top and bottom cells: one piece instead of three upright corridors, and a little cheaper.',
+    job: 'A walkable shaft, three cells tall.',
     cost: { scrap: 5, fibre: 2 },
     buildTime: 24,
     shapes: [
@@ -428,7 +428,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   junction: {
     kind: 'junction',
     name: 'Cross junction',
-    job: 'A small hub with a collar on every side, for branching a base up, down and across.',
+    job: 'A small hub with a collar on every side.',
     cost: { scrap: 3, fibre: 1 },
     buildTime: 12,
     shapes: [
@@ -449,7 +449,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     kind: 'thermal',
     // After milestone 12 (Colin: the power ceiling came too long before the trench): copied from the Corvina, built from shelf materials.
     name: 'Core generator',
-    job: "A copy of the Corvina's sealed power core, glowing behind its porthole. It makes 40 W, more than three current turbines, and needs no current, so it works anywhere on the site.",
+    job: 'Power anywhere on the site.',
     cost: { brass: 4, copper: 5, plate: 3, quartz: 2 },
     buildTime: 45,
     blueprint: 'thermal',
@@ -470,7 +470,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   lantern: {
     kind: 'lantern',
     name: 'Choir lantern',
-    job: "A seed of the Choir's light in a ring of pale stone. It makes 100 W, needs no current and works anywhere on the site, and lights the base in the Choir's colours.",
+    job: "Power anywhere, in the Choir's colours.",
     cost: { quartz: 4, ore: 2, bloom: 1 },
     buildTime: 30,
     blueprint: 'lantern',
@@ -490,7 +490,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
   bracket: {
     kind: 'bracket',
     name: 'Cliff bracket',
-    job: 'Bolts to solid rock beside it and carries collars up, down and out from the cliff face. Rotate it to mount on the other side.',
+    job: 'Bolts to rock beside it. Rotate it to switch sides.',
     cost: { scrap: 3, copper: 2 },
     buildTime: 16,
     needsRock: true,
@@ -969,6 +969,11 @@ const CODE_PREFIX: Record<PieceKind, string> = {
 };
 
 /** A piece's stencil code, as painted on it: CT-1, AF-2, PP-1, TANK 3. Pieces are numbered per kind in build order. */
+/** What the panels call a piece: its name, numbered once there are several ("Plate press 2"). */
+export function pieceName(layout: BaseLayout, p: Placed): string {
+  const same = layout.pieces.filter((q) => q.kind === p.kind);
+  return PIECES[p.kind].name + (same.length > 1 ? ` ${same.filter((q) => q.id <= p.id).length}` : '');
+}
 export function pieceCode(layout: BaseLayout, p: Placed): string {
   const n = layout.pieces.filter((q) => q.kind === p.kind && q.id <= p.id).length;
   return `${CODE_PREFIX[p.kind]}${p.kind === 'corridor' ? String(n).padStart(2, '0') : n}`;

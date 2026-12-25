@@ -1,12 +1,9 @@
-import { BaseLayout, isDone, isTankKind, pieceCode, PIECES, Placed } from '../game/base';
+import { BaseLayout, isDone, isTankKind, pieceCode, pieceName, Placed } from '../game/base';
 import { careFactor, creaturesIn, HUNGER_RATE, isHappy, makeRate, SPECIES, thrivingTanks } from '../game/creatures';
 import {
   Factory,
-  FEEDER_MASH_CAP,
   FEEDER_RATE,
   feederStatus,
-  HOPPER_CAP,
-  lineCode,
   lineRate,
   LINES,
   machineData,
@@ -14,17 +11,13 @@ import {
   mashPerCreature,
   heldIn,
   PRESS_MAIN,
-  PRESS_MAIN_CAP,
-  PRESS_PLATE_CAP,
   pressRecipe,
   PRESS_SECOND,
-  PRESS_SECOND_CAP,
   pressStatus,
   stuckInTray,
   tierOf,
   TRAY_CAP,
   trayCount,
-  TROUGH_CAP,
   whorlMult,
 } from '../game/factory';
 import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData } from '../game/state';
@@ -196,31 +189,22 @@ export class RatesPanel {
     const { save, layout, factory, capacity } = this.get();
     const r = baseRates(save, layout, factory);
     const total = MATERIAL_ORDER.reduce((a, k) => a + save.stored[k], 0);
-    const notes = (m: Map<string, number>) =>
-      [...m.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .map(([who, n]) => `${who}: ${fmt(n)}`)
-        .join(' · ');
     const rowHtml = (k: Row) => {
       const f = r.rows.get(k)!;
-      const net = f.made - f.used;
-      const unit = k === 'mash' ? ' L' : '';
       const name = k === 'mash' ? 'Feed mash' : MATERIALS[k].plural;
       const icon = k === 'mash' ? MASH_ICON : MATERIAL_ICONS[k];
       const hold = r.holding.get(k) ?? 0;
       const st = r.stored.get(k) ?? 0;
-      const src = [f.from.size ? `made by ${notes(f.from)}` : '', f.to.size ? `used by ${notes(f.to)}` : ''].filter(Boolean).join('; ');
-      const idle = !f.made && !f.used && !st && !hold;
-      return `<tr class="${idle ? 'idle' : ''}">
+      if (!f.made && !f.used && !st && !hold) return '';
+      return `<tr>
         <th>${icon}<span>${name}</span></th>
-        <td class="made">${f.made ? `+${fmt(f.made)}${unit}` : '–'}</td>
-        <td class="used">${f.used ? `−${fmt(f.used)}${unit}` : '–'}</td>
-        <td class="net ${net > 0.005 ? 'up' : net < -0.005 ? 'down' : ''}">${f.made || f.used ? `${net > 0.005 ? '+' : ''}${fmt(net)}${unit}` : '–'}</td>
-        <td class="stock">${k === 'mash' ? `${Math.round(st)} L` : st}${hold ? `<small> +${hold} held</small>` : ''}</td>
-      </tr>${src ? `<tr class="src${idle ? ' idle' : ''}"><td colspan="5">${src}</td></tr>` : ''}`;
+        <td class="made">${f.made ? `+${fmt(f.made)}` : ''}</td>
+        <td class="used">${f.used ? `−${fmt(f.used)}` : ''}</td>
+        <td class="stock">${Math.round(st)}</td>
+      </tr>`;
     };
     const table = `<table class="rates-table">
-      <thead><tr><th>Material</th><th>Made /min</th><th>Used /min</th><th>Net /min</th><th>Stored</th></tr></thead>
+      <thead><tr><th></th><th>Made</th><th>Used</th><th>Stored</th></tr></thead>
       <tbody>${[...MATERIAL_ORDER, 'mash' as const].map(rowHtml).join('')}</tbody></table>`;
 
     // Machines and tanks.
@@ -235,31 +219,25 @@ export class RatesPanel {
       .map((l) => {
         const fl = factory.flows.get(l.id);
         const cap = lineRate(l);
-        return { l, rate: fl?.rate ?? 0, cap, busy: fl?.busy ?? 0, item: fl?.item ?? null };
+        return { l, rate: fl?.rate ?? 0, cap, busy: fl?.busy ?? 0 };
       })
       .sort((a, b) => b.rate / b.cap - a.rate / a.cap);
     const byId = new Map(layout.pieces.map((p) => [p.id, p]));
     const lineRows = lines
-      .map(({ l, rate, cap, busy, item }) => {
+      .map(({ l, rate, cap, busy }) => {
         const a = byId.get(l.from);
         const b = byId.get(l.to);
         const pct = Math.min(100, Math.round((rate / cap) * 100));
-        const what = l.kind === 'pipe' ? 'mash' : item ? MATERIALS[item].name.toLowerCase() : 'idle';
         const flat = busy > 0.8 && pct >= 75;
         const up = flat && tierOf(l) < LINES[l.kind].tiers.length;
-        return `<li class="${flat ? 'flat' : ''}"><b>${lineCode(l)}</b><span class="ends">${a ? pieceCode(layout, a) : '?'} → ${b ? pieceCode(layout, b) : '?'}</span><span class="bar"><i style="width:${pct}%"></i></span><span class="num">${fmt(rate)}/${cap} ${
-          l.kind === 'belt' ? 'items' : 'L'
-        } · ${what}${up ? ' · upgrade it' : ''}</span></li>`;
+        return `<li class="${flat ? 'flat' : ''}"><span class="ends">${a ? pieceName(layout, a) : '?'} → ${b ? pieceName(layout, b) : '?'}${up ? ' · upgrade it' : ''}</span><span class="bar"><i style="width:${pct}%"></i></span></li>`;
       })
       .join('');
-    const html = `<div class="rates-head"><h2>Outpost Kestrel · rates per minute</h2><button type="button" data-act="close" aria-label="Close">✕</button></div>
-      <p class="rates-note">What the base makes and uses right now. Storage ${total}/${capacity}.${
-        r.handFed ? ` ${r.handFed} creature${r.handFed > 1 ? 's are' : ' is'} fed by hand (no feed pipe), not counted here.` : ''
-      } "Held" is waiting in tank trays and machine hoppers.</p>
+    const html = `<div class="rates-head"><h2>Each minute</h2><span class="rates-room">${total}/${capacity} stored</span><button type="button" data-act="close" aria-label="Close">✕</button></div>
       ${table}
       <div class="rates-cols">
-        <section><h3>Machines and tanks</h3>${mach.length ? `<ul class="rates-mach">${mach.join('')}</ul>` : '<p class="rates-note">No machines yet.</p>'}</section>
-        <section><h3>Lines</h3>${lineRows ? `<ul class="rates-lines">${lineRows}</ul>` : '<p class="rates-note">No conveyors or pipes yet. Select a piece in build mode, then Send items or Receive items.</p>'}</section>
+        ${mach.length ? `<section><h3>Machines</h3><ul class="rates-mach">${mach.join('')}</ul></section>` : ''}
+        ${lineRows ? `<section><h3>Lines</h3><ul class="rates-lines">${lineRows}</ul></section>` : ''}
       </div>`;
     if (this.el.innerHTML !== html) {
       const scroll = this.el.scrollTop;
@@ -269,24 +247,20 @@ export class RatesPanel {
   }
 
   private machineLine(save: SaveData, layout: BaseLayout, factory: Factory, p: Placed): string | null {
-    const code = pieceCode(layout, p);
+    const name = pieceName(layout, p);
     const mult = whorlMult(save, p.id);
-    const w = mult > 1 ? ` · ×${mult} whorl` : '';
     const frame = !isDone(p);
     if (p.kind === 'feeder') {
-      const m = machineData(save, p.id);
       const st = factory.feederState.get(p.id);
       const ok = st === 'running' || st === 'full';
-      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${feederStatus(st)}</span><small>${fmt(FEEDER_RATE * mult * layout.powerRate(p.id))} fibre → ${fmt(
-        FEEDER_RATE * mult * layout.powerRate(p.id) * MASH_PER_FIBRE,
-      )} L/min max${w} · hopper ${Math.floor(m.fibre)}/${HOPPER_CAP} · mash ${Math.round(m.mash)}/${FEEDER_MASH_CAP} L</small></li>`;
+      return `<li class="${ok ? 'ok' : 'bad'}"><b>${name}</b><span>${feederStatus(st)}</span></li>`;
     }
     if (p.kind === 'press') {
       const m = machineData(save, p.id);
       const r = pressRecipe(m);
       const st = factory.pressState.get(p.id);
       const ok = st === 'running' || st === 'full';
-      return `<li class="${ok ? 'ok' : 'bad'}"><b>${code}</b> ${PIECES[p.kind].name}<span>${pressStatus(st, save, p.id)}</span><small>${fmt(r.rate * mult * pressBoost(save) * layout.powerRate(p.id))} ${r.makes === 'plate' ? 'plating' : MATERIALS[r.makes].name.toLowerCase()}/min max${w} · ${heldIn(m, r.main)}/${PRESS_MAIN_CAP} ${r.main}, ${heldIn(m, r.second)}/${PRESS_SECOND_CAP} ${r.second} · rack ${heldIn(m, r.makes)}/${PRESS_PLATE_CAP}</small></li>`;
+      return `<li class="${ok ? 'ok' : 'bad'}"><b>${name}</b><span>${pressStatus(st, save, p.id)}${st === 'running' ? ` · ${fmt(r.rate * mult * pressBoost(save) * layout.powerRate(p.id))} a minute` : ''}</span></li>`;
     }
     if (isTankKind(p.kind)) {
       const cs = creaturesIn(save, p.id);
@@ -295,13 +269,11 @@ export class RatesPanel {
       const tray = trayCount(td);
       const happy = cs.filter((c) => c.stage === 'grown' && isHappy(save, c));
       const make = happy.reduce((a, c) => a + makeRate(save, layout, c).perMin, 0);
-      const piped = save.lines.some((l) => l.kind === 'pipe' && l.to === p.id);
-      const belt = save.lines.some((l) => l.kind === 'belt' && l.from === p.id);
       const full = tray >= TRAY_CAP;
       const stuck = stuckInTray(save, layout, p.id);
-      return `<li class="${full || frame ? 'bad' : 'ok'}"><b>${code}</b> ${cs.length} creature${cs.length === 1 ? '' : 's'}<span>${
-        frame ? 'Still a frame' : full ? `Output tray full: ${belt ? 'new output can ship if there is room' : 'making paused'}${stuck.length ? ` (no conveyor takes its ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(', ')})` : ''}` : happy.length ? `${happy.length} making ${fmt(make)}/min${w}` : 'Nothing grown and happy yet'
-      }</span><small>tray ${tray}/${TRAY_CAP}${belt ? ' (conveyor out)' : ' (no conveyor)'} · ${piped ? `trough ${Math.round(td?.mash ?? 0)}/${TROUGH_CAP} L` : 'fed by hand'}</small></li>`;
+      return `<li class="${full || frame ? 'bad' : 'ok'}"><b>${name}</b><span>${
+        frame ? 'Waiting for the drone' : full ? `Tray full${stuck.length ? `: ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(', ')} has no conveyor` : ''}` : happy.length ? `${happy.length} working · ${fmt(make)} a minute` : 'Nobody grown and happy yet'
+      }</span></li>`;
     }
     return null;
   }

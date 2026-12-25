@@ -874,17 +874,17 @@ export class Factory {
 export function feederStatus(state: MachineState | undefined): string {
   switch (state) {
     case 'frame':
-      return 'Still a frame: the drone has to finish it';
+      return 'Waiting for the drone';
     case 'no-power':
-      return 'No power: join it to a current turbine';
+      return 'No power';
     case 'no-belt':
-      return 'Connect a conveyor from a kelp farm, storage pod or puffcap tank';
+      return 'Needs a conveyor with kelp fibre';
     case 'no-input':
-      return 'Waiting for fibre. Check the source and its power.';
+      return 'Waiting for kelp fibre';
     case 'full':
-      return 'Mash reservoir full. Check the feed pipe and tank demand.';
+      return 'Full';
     default:
-      return 'Pressing kelp fibre into feed mash';
+      return 'Working';
   }
 }
 
@@ -898,24 +898,24 @@ export function pressStatus(state: MachineState | undefined, save?: SaveData, id
     const fromStorage = reserve > 0 && save.pieces.some(p => p.kind === 'sorter' && isDone(p))
       && save.lines.some(l => l.kind === 'belt' && l.to === id && save.pieces.some(p => p.id === l.from && isStoreKind(p.kind)));
     if (fromStorage && save.stored[item] > 0 && save.stored[item] <= reserve)
-      return 'All stored ' + item + ' is reserved. Lower the reserve in Sorting Pod → Routes or add more.';
+      return 'All stored ' + item + ' is reserved. Lower it in Sorting pod, Routes.';
     return item === r.main ? `Waiting for ${PRESS_MAIN} ${r.main} before taking ${r.second}` : `Waiting for ${PRESS_SECOND} ${r.second}`;
   }
   const m = id === undefined ? undefined : save?.machines[id];
   const r = pressRecipe(m);
   switch (state) {
     case 'frame':
-      return 'Still a frame: the drone has to finish it';
+      return 'Waiting for the drone';
     case 'no-power':
-      return 'No power: join it to a current turbine';
+      return 'No power';
     case 'no-belt':
-      return `Needs ${r.main} and ${r.second}: run a conveyor to it from a storage pod`;
+      return `Needs a conveyor with ${r.main} and ${r.second}`;
     case 'no-input':
-      return `Waiting for ${r.main} and ${r.second} (${recipeText(r)} each)`;
+      return `Waiting for ${r.main} and ${r.second}`;
     case 'no-out':
-      return 'Rack full: take it by hand inside, or run a conveyor to a storage pod';
+      return 'Full: take it inside, or run a conveyor to storage';
     case 'full':
-      return 'Rack full: waiting for room in storage';
+      return 'Full: storage has no room';
     default:
       return `Pressing ${MATERIALS[r.makes].name.toLowerCase()}${save && m && fineBatch(save, m) ? ' from fine materials: 2 from this batch' : ''}`;
   }

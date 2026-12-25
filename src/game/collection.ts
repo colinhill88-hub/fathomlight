@@ -297,7 +297,7 @@ export type Reward = CreatureRequest['reward'];
 export function giveReward(save: SaveData, r: Reward): string {
   if (r.kind === 'decor') {
     addDecor(save, r.decor);
-    return `${DECOR[r.decor].name}: place it at a Habitat console`;
+    return `${DECOR[r.decor].name}: place it in a tank`;
   }
   if (r.kind === 'display') {
     // Promised by older saves only: every Sanctuary tank is a display aquarium now, so she gives a decoration.

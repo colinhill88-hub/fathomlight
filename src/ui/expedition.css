@@ -1,12 +1,10 @@
-/* P24. Painted materials sit behind live controls, never the swimming view.
-   Three materials (green enamel, blueprint, paper), one brass frame, one heading. */
+/* One look for the whole interface: the Grand tank's dark sea glass.
+   Round corners, pill buttons, one sand highlight, no frames and no textures.
+   Italic Georgia is for a panel's name only; everything else is the system face. */
 :root {
-  --brass: #edc17b;
-  --edge: #ae8852;
-  --linen: #f2e7ce url('../art/menu_paper.webp');
-  --enamel: linear-gradient(#05191680, #031715aa), #123127 url('../art/menu_enamel.webp');
-  --plans: linear-gradient(#091e2b50, #091e2b70), #112d40 url('../art/menu_plans.webp');
-  --linnea: url('../art/menu_linnea.webp') center / contain no-repeat;
+  --glass: #0a1c1db8;
+  --glass-card: #0a1c1dee;
+  --brass: #ead29e;
   --pick: #ead29e;
   --pick-ink: #1a3026;
   --h-size: 22px;
@@ -14,323 +12,210 @@
 #resonator-bar, #sanctuary-hud, #build-ui { --h-size: 19px; }
 @media (max-height: 520px), (max-width: 680px) { :root { --h-size: 19px; } }
 
-/* Colours inside every panel and bar. */
-#field-kit .fk-card, #hud #settings-panel, #save-code .code-card, #station-panel, #care-panel,
-#dock-panel, #rates-panel, #petrel-panel .pw-card, #zone-map .zm-card,
+/* Panels and cards. */
+#field-kit .fk-card, #hud #settings-panel, #hud #log-panel, #save-code .code-card, #station-panel,
+#care-panel, #dock-panel, #rates-panel, #petrel-panel .pw-card, #zone-map .zm-card,
 #read-panel .read-card, .ex-card, .cc-card, #hatch-reveal .hr-card, #sorting-panel, .greenhouse,
-#resonator-bar .res-card, #sanctuary-hud, #build-ui {
-  --m-text: #fff1da;
-  --m-dim: #d4c8af;
-  --m-faint: #b5aa95;
-  --m-accent: var(--brass);
-  --m-line: #dbba7638;
-  --m-line-strong: #dfbd785e;
-  --m-radius-sm: 4px;
-  --ui-dim: var(--m-dim);
-  --ui-text: var(--m-text);
-  --ui-line: var(--m-line);
+#resonator-bar .res-card, #pause-menu .pause-card {
+  background: var(--glass-card) !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 8px 28px #0006 !important;
+  color: var(--m-text);
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
-/* Blueprint. */
-#dock-panel, #rates-panel, #petrel-panel .pw-card, #zone-map .zm-card,
-#station-panel[data-room=lab], #build-ui {
-  --stock: var(--plans);
-  --m-dim: #c8d8de;
-  --m-line: #a3cfdd4a;
-}
-/* Material and frame: panels and cards, then the small floating bars (and the Build UI). */
-#field-kit .fk-card, #hud #settings-panel, #save-code .code-card, #station-panel, #care-panel,
-#dock-panel, #rates-panel, #petrel-panel .pw-card, #zone-map .zm-card,
-#read-panel .read-card, .ex-card, .cc-card, #hatch-reveal .hr-card, #sorting-panel, .greenhouse,
-#resonator-bar .res-card,
 #build-ui :is(#build-title, #build-info, #build-bar) {
-  background: var(--stock, var(--enamel)) !important;
-  border-radius: 7px !important;
+  background: #0a1c1ddb !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  box-shadow: none !important;
   color: var(--m-text);
   text-shadow: none !important;
 }
-#field-kit .fk-card, #hud #settings-panel, #hud #log-panel, #save-code .code-card, #station-panel,
-#care-panel, #dock-panel, #rates-panel, #petrel-panel .pw-card,
-#zone-map .zm-card, #read-panel .read-card, .ex-card, .cc-card, #hatch-reveal .hr-card,
-#sorting-panel, .greenhouse {
-  border: 2px ridge var(--edge) !important;
-  border-radius: 7px !important;
-  box-shadow: inset 0 0 0 2px #0a1613, inset 0 0 0 3px #d8ae5d59, 0 8px 24px #0006 !important;
-}
-#resonator-bar .res-card,
-#build-ui :is(#build-title, #build-info, #build-bar) {
-  border: 1px solid var(--edge) !important;
-  box-shadow: 0 8px 24px #0006 !important;
-}
-/* One heading; the code chip beside one stays upright. */
-.pw-code { font-style: normal; }
-#field-kit .fk-head h2, #hud #settings-panel h2, #save-code .code-card .head b,
+/* A panel's name. */
+#field-kit .fk-head h2, #hud #settings-panel h2.top, #hud #log-panel h2, #save-code .code-card .head b,
 #station-panel .head b, #dock-panel .head b, #care-panel .care-head > b,
 #petrel-panel .pw-head h2, .ex-card .ex-head h2,
 #read-panel .read-card h2, #rates-panel .rates-head h2, #zone-map .zm-head b,
 #creature-card .cc-info h3, #hatch-reveal .hr-what, #sorting-panel header strong,
-.greenhouse header strong, #resonator-bar .res-head b, #build-ui #build-title {
+.greenhouse header strong, #resonator-bar .res-head b, #pause-menu h2 {
   font: italic var(--h-size)/1.12 Georgia, serif !important;
   color: #ffdfa1 !important;
   letter-spacing: normal !important;
   text-transform: none !important;
 }
-/* Settings' later headings name sections of the one panel. */
-#hud #settings-panel h2.gap {
-  font: 15px/1.25 Georgia, serif !important;
-  color: #d4c8af !important;
+.fk-head, .pw-head, .ex-head, .rates-head, #zone-map .zm-head, #care-panel .care-head,
+#dock-panel .head, #station-panel .head, #sorting-panel header {
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
-#field-kit .fk-head, #field-kit .fk-foot {
-  background: var(--enamel) !important;
-  border-color: var(--edge) !important;
-  padding-inline: 15px;
+
+/* ---- Field kit ---- */
+#field-kit .fk-head { gap: 6px; padding: 8px 10px; }
+#field-kit .fk-head .tabs { display: flex; gap: 2px; min-width: 0; margin-right: auto; overflow-x: auto; scrollbar-width: none; }
+#field-kit .fk-head .tab { min-height: 44px; padding: 0 16px; background: none !important; font-size: 15px !important; }
+#field-kit .fk-head .tab.on { background: var(--pick) !important; }
+#field-kit :is(.fk-go, .fk-close) { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50% !important; }
+#field-kit .fk-go svg { width: 22px; height: 22px; }
+#field-kit .fk-portrait { background: #ffffff0a !important; border: 0 !important; border-radius: 14px !important; }
+#field-kit .fk-portrait figcaption { min-height: 3.9em; line-height: 1.3; color: var(--m-text) !important; opacity: 1; }
+#field-kit .fk-portrait figcaption b { display: block; font: italic 17px/1.3 Georgia, serif; color: #ffdfa1; }
+#field-kit .fk-slot, #field-kit .fk-cargo, .fk-goal, .fk-stat, .fk-lately {
+  background: #ffffff0d !important;
+  border: 1px solid transparent !important;
+  border-radius: 14px !important;
 }
-#field-kit .fk-head .tab {
-  font: 17px Georgia, serif !important;
-}
-#field-kit .fk-foot::before, #hud #settings-panel h2:first-of-type::before {
-  content: '';
-  display: inline-block;
-  width: 39px;
-  height: 21px;
-  background: var(--linnea);
-  margin-right: auto;
-  vertical-align: middle;
-}
-#hud #settings-panel h2:first-of-type::before { margin-right: 10px; }
-#field-kit .fk-portrait, #field-kit .fk-cargo:not(.asking), #field-kit .fk-slot:not(.unknown,.lit) {
-  border: 1px dashed #d9b47b88 !important;
-  background: #ad805522 !important;
-  border-radius: 5px !important;
-}
-#field-kit .fk-portrait { background: var(--plans) !important; }
-#field-kit .fk-text small, #field-kit .fk-portrait figcaption, #field-kit .fk-load small {
-  color: #e2d3b8 !important;
-  opacity: 1;
-}
-#field-kit .fk-freed:empty { margin: 0; min-height: 0; }
-#field-kit .bag-art {
-  display: grid;
-  place-items: center;
-  flex: 0 0 44px;
-  height: 44px;
-  background: var(--linen);
-  border-radius: 3px;
-}
+#field-kit .fk-slot.unknown { background: none !important; justify-content: center; }
+#field-kit button.fk-slot { cursor: pointer; font-weight: 500; }
+#field-kit .fk-slot.lit { background: #ffffff1f !important; border-color: var(--pick) !important; }
+#field-kit .fk-kit .fk-text b { font-weight: 500; }
+#field-kit .fk-text small, #field-kit .fk-load small { color: var(--m-dim) !important; opacity: 1; }
+#field-kit .fk-freed:empty { display: none; }
+#field-kit .bag-art { display: grid; place-items: center; flex: 0 0 44px; height: 44px; background: none; }
 .bag-art :is(canvas, svg) { width: 38px; height: 38px; }
-#field-kit .fk-drop button:not(.fk-yes) { background: #21170e99 !important; }
-#hud #settings-panel, #hud #log-panel {
-  width: min(405px, max(45vw, 340px), 94vw);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-#hud #settings-panel .vol { color: #ede4cc; }
-#hud #settings-panel input[type=range] { accent-color: var(--brass); }
-#hud #log-panel {
-  --m-text: #182f30;
-  --m-dim: #4a5146;
-  --m-line: #7666464d;
-  --ui-line: var(--m-line);
-  background: linear-gradient(90deg, #815c3126, transparent 18px), var(--linen) !important;
-  color: #253933 !important;
-  padding: 0 17px 18px;
-  text-shadow: none !important;
-}
-#hud #log-panel :is(p, li, span, b, h3, .note) {
-  color: #34423a !important;
-  opacity: 1;
-  text-shadow: none !important;
-}
-#hud #log-panel h2 {
-  scroll-margin-top: 54px;
-  font: italic var(--h-size)/1.12 Georgia, serif !important;
-  color: #20463c !important;
-  margin: 12px 0 6px;
-}
-#hud #log-panel h3 { font: 15px/1.25 Georgia, serif; }
-#hud #log-panel .log li { border-color: #6b583a42 !important; }
-#hud #log-panel .log b { font: bold 16px Georgia, serif !important; }
-#hud #log-panel .row span { font: italic 14px Georgia, serif; color: #834a2a !important; }
-#hud #log-panel .log p { font: 15px/1.38 Georgia, serif; }
-#hud #log-panel .journal-index {
-  --m-line-strong: #dfbd785e;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  margin: 0 -17px;
-  background: var(--enamel);
-  border-bottom: 2px solid var(--edge);
-}
-#hud #log-panel .journal-index button {
-  min-height: 44px;
-  flex: 1;
-  padding: 0 3px;
-  color: #fff1da !important;
-  font: 16px Georgia, serif;
-}
+#field-kit .fk-cargo.asking { background: #ffb59a24 !important; }
+#field-kit .fk-cargo:first-child { margin-top: 8px; }
+#field-kit .fk-grid:empty { display: none; }
+#field-kit .fk-mach li { border: 0; background: #ffffff0d; border-radius: 14px; }
 @media (max-width: 680px) {
   #field-kit .fk-head { gap: 4px; padding-inline: 6px; }
-  #field-kit .fk-head h2 { display: none; }
-  #field-kit .fk-head .tab { padding-inline: 5px; font-size: 15px !important; }
-  #field-kit .fk-head .tabs { gap: 0; overflow-x: auto; }
+  #field-kit .fk-head .tab { padding-inline: 11px; font-size: 14px !important; }
   #field-kit .fk-cargo { flex-wrap: wrap; }
   #field-kit .fk-drop { width: 100%; }
 }
-#field-kit .fk-cargo:first-child { margin-top: 8px; }
-#field-kit .fk-grid:empty { display: none; }
-#hud #log-panel h2::after {
-  display: block !important;
-  content: '';
-  float: right;
-  width: 56px;
-  height: 56px;
-  margin: -8px 0 0 10px;
-  background: url('../art/menu_journal.webp') left center / 400% 100% no-repeat !important;
-  mix-blend-mode: multiply;
-}
-#hud #log-panel #journal-materials::after { background-position-x: 33.333% !important; }
-#hud #log-panel #journal-base::after { background-position-x: 66.667% !important; }
-#hud #log-panel #journal-gear::after { background-position-x: 100% !important; }
-#hud #log-panel #journal-life::after { display: none !important; }
 @media (max-height: 480px) {
+  #field-kit .fk-head { padding-block: 4px; }
   #field-kit .fk-body { padding-block: 7px; }
   #field-kit .fk-cargo { padding-block: 3px; }
 }
 
-/* One small sheet, in order: wrench, sample flask, compass, Linnea, rocket. */
-#station-btn[data-kind]::before, #station-panel .head::before, #build-ui #build-title::before, #petrel-panel .pw-head::before {
-  content: '';
-  display: block;
-  flex: none;
-  width: var(--device-size, 50px);
-  aspect-ratio: 10 / 9;
-  background: url('../art/menu_devices.webp') var(--device-x, 0%) center / 500% 100% no-repeat;
-  pointer-events: none;
-}
+/* ---- Settings and the scanner log ---- */
+#hud #settings-panel, #hud #log-panel { width: min(405px, max(45vw, 340px), 94vw); padding: 14px 16px 18px; }
+#hud #settings-panel h2.gap { font: 600 13px/1.3 system-ui, sans-serif !important; color: var(--m-dim) !important; margin: 18px 0 6px; }
+#hud #settings-panel .vol { color: var(--m-text); }
+#hud #settings-panel input[type=range] { accent-color: var(--pick); }
+#hud #settings-panel summary { cursor: pointer; min-height: 44px; line-height: 44px; color: var(--m-dim); font-size: 14px; }
+#hud #log-panel h2 { margin: 0; line-height: 44px !important; }
+#hud #log-panel h2::after { display: none !important; }
+#hud #log-panel h3 { margin: 14px 0 4px; font: 600 13px/1.3 system-ui, sans-serif !important; color: var(--m-dim) !important; }
+#hud #log-panel .log-head { position: sticky; top: -14px; z-index: 1; display: flex; justify-content: space-between; align-items: center; margin: -14px -16px 0; padding: 4px 8px 4px 16px; background: #0a1c1d; }
+#hud #log-panel .log-head button { width: 44px; height: 44px; padding: 0; }
+#log-panel .leads { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+#log-panel .leads li { padding: 9px 12px; border-radius: 14px; background: #ffffff0d; font-size: 14px; line-height: 1.35; }
+#log-panel details { border-radius: 14px; }
+#log-panel details[open] { background: #ffffff0d; }
+#log-panel summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; cursor: pointer; list-style: none; font-size: 15px; }
+#log-panel summary::-webkit-details-marker { display: none; }
+#log-panel summary svg { width: 22px; height: 22px; flex: none; }
+#log-panel details p { margin: 0; padding: 0 12px 10px; font-size: 14px; line-height: 1.4; color: var(--m-dim); }
 
-#station-btn[data-kind] { --device-size: 24px; }
-#station-btn[data-kind=lab] { --device-x: 25%; }
-#station-btn[data-kind] svg { display: none; }
+/* ---- Workshop, Lab, Moon pool dock ---- */
+#station-panel[data-room] { width: min(406px, max(46vw, 354px), 94vw); padding: 0 14px 14px; scroll-padding-top: 65px; }
+#dock-panel { padding: 0 14px 14px !important; }
+#station-panel .head, #dock-panel .head {
+  position: sticky; top: 0; z-index: 2;
+  margin: 0 -14px 4px; padding: 6px 8px 6px 16px;
+  background: #0a1c1d !important;
+}
+#station-panel .power-state, #dock-panel .head span { margin-left: auto; color: #ffb59a; opacity: 1; font-size: 14px; }
+#station-panel h3, #dock-panel h3 { margin: 13px 0 6px; }
+#station-panel .mod, #dock-panel .mod {
+  border: 0 !important;
+  border-radius: 14px !important;
+  background: #ffffff0d !important;
+  box-shadow: none !important;
+  padding: 10px 12px;
+}
+#station-panel .mod > div > b, #dock-panel .mod > div > b { font: 600 15px/1.3 system-ui, sans-serif; }
+#station-panel .mod small, #dock-panel .mod small { color: var(--m-dim) !important; opacity: 1; }
+:is(#station-panel, #dock-panel) button.act { min-height: 44px; padding-inline: 16px; }
+:is(#station-panel, #dock-panel) .mod button.act { flex: none; }
+#station-btn[data-kind] svg { display: block; }
 
-/* Workshop tool drawers and Lab specimen records share the station controls. */
-#station-panel[data-room=lab] { --device-x: 25%; }
-#station-panel[data-room] {
-  width: min(406px, max(46vw, 354px), 94vw);
-  padding: 0 14px 14px;
-  scroll-padding-top: 65px;
-}
-#station-panel[data-room] .head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  margin: 0 -14px 8px;
-  padding: 5px 10px;
-  background: var(--stock, var(--enamel)) !important;
-  border-bottom: 1px solid var(--edge) !important;
-}
-#station-panel[data-room] .head span { flex: none; opacity: 1; }
-#station-panel[data-room] .station-code { color: var(--m-dim); font: 12px monospace; }
-#station-panel[data-room] .power-state { margin-left: auto; color: #ffb697; }
-#station-panel[data-room] .online { color: #cbe89b; }
-#station-panel[data-room] .power-state::before { content: '● '; font-size: 10px; }
-#station-panel[data-room] h3 {
-  margin: 13px 0 6px;
-}
-#station-panel[data-room] .mod {
-  border: 1px solid var(--m-line) !important;
-  border-radius: 3px !important;
-  background: #120c0744 !important;
-  padding: 10px;
-}
-#station-panel[data-room=workshop] .mod {
-  box-shadow: inset 0 2px #e3ac6333, inset 0 -3px #10070577 !important;
-  border-left: 3px solid var(--edge) !important;
-}
-#station-panel[data-room=workshop] .fitted { border-left-color: #afbc87 !important; }
-#station-panel[data-room=lab] .mod {
-  border-width: 0 0 1px !important;
-  background: #8ecfb00a !important;
-}
-#station-panel[data-room] .mod > div > b { font: bold 16px Georgia, serif; }
-#station-panel[data-room] .mod small { color: var(--m-dim) !important; opacity: 1; }
-#station-panel[data-room] button.act:not(:disabled,.armed) {
-  min-height: 44px;
-}
-
-/* Construction drafting table. Keep the center of the plan clear. */
-#build-ui #build-title {
-  --device-x: 50%;
-  --device-size: 30px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 10px;
-  white-space: nowrap;
-}
-#build-ui #build-title .pw { font: bold 12px monospace; }
+/* ---- Build ---- */
+#build-ui #build-title { display: flex; align-items: center; min-height: 36px; padding: 0 14px !important; white-space: nowrap; }
+#build-ui #build-title .pw { font: 600 14px system-ui, sans-serif; }
 /* A room whose design isn't known yet stays out of the list (its card is only marked hidden). */
 #build-ui #build-bar .piece-card[hidden] { display: none !important; }
-#build-ui #build-bar .piece-card {
-  opacity: 1;
-}
+#build-ui #build-bar .piece-card { opacity: 1; border-radius: 14px !important; border-color: transparent !important; background: #ffffff0d !important; }
+#build-ui #build-bar .piece-card[aria-pressed=true] { background: var(--pick) !important; }
 #build-ui #build-bar .piece-card:not([aria-pressed=true]) b { color: var(--m-text) !important; }
+#build-ui #build-bar .piece-card b { font-weight: 600; }
 #build-ui #build-bar .cost.short { color: #ffb394 !important; }
 #build-ui #build-bar .piece-card[aria-pressed=true] .cost.short { color: #8c2f12 !important; }
-#build-ui #build-bar .piece-card:not([aria-pressed=true]) .time { color: #b8ccd8 !important; }
+#build-info .rate, #build-info .why, #build-info .ok { font-size: 14px; }
 
-/* Sanctuary. A botanical nameplate, without glass filters. */
-
-/* Petrel launch control. The progress readout stays visible while browsing stages. */
-#petrel-panel .pw-head {
-  --device-x: 100%;
-  --device-size: 52px;
-  border-bottom: 1px solid var(--edge) !important;
-  padding: 8px 14px;
-}
-#petrel-panel .pw-ship { margin-left: 0; border: 0 !important; background: none !important; }
-#petrel-panel .pw-ship span { font: bold 22px monospace; color: #ffc49a; }
-#petrel-panel .stage-rail { display: flex; margin-left: auto; }
-#petrel-panel .stage-rail button {
-  width: 44px;
-  height: 44px;
-  cursor: pointer;
-  font: bold 12px monospace;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  gap: 1px;
-}
-#petrel-panel .stage-rail button::after {
-  content: '';
-  width: 28px;
-  height: 28px;
-  background: var(--part) center / contain no-repeat;
-}
+/* ---- Petrel Works ---- */
+#petrel-panel .pw-head { padding: 10px 10px 4px 18px; gap: 10px; align-items: center; }
+#petrel-panel .pw-ship { margin-left: 0; border: 0 !important; background: none !important; font: 600 18px system-ui, sans-serif; color: var(--m-text); }
+#petrel-panel .stage-rail { display: flex; gap: 4px; margin-left: auto; }
+#petrel-panel .stage-rail button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50% !important; }
+#petrel-panel .stage-rail button::after { content: ''; width: 28px; height: 28px; background: var(--part) center / contain no-repeat; }
+#petrel-panel .stage-rail button.fitted:not([aria-current]) { opacity: .55; }
 .stage-rail [data-id=hull] { --part: url('../art/interior/petrel_frame.webp'); }
 .stage-rail [data-id=life] { --part: url('../art/interior/petrel_air.webp'); }
 .stage-rail [data-id=core] { --part: url('../art/interior/petrel_core.webp'); }
-#petrel-panel .stage-rail button.fitted:not([aria-current]) { color: #aeebac !important; }
-#petrel-panel .pw-stage { border-radius: 3px !important; }
-#petrel-panel .pw-stage.now { border-left: 4px solid var(--edge) !important; background: #27394bb8 !important; }
-#petrel-panel .pw-stage-head strong { font: bold 16px Georgia, serif; }
-@media (max-width: 760px) {
-  #petrel-panel .pw-head { gap: 5px; padding: 5px 8px; flex-wrap: wrap; }
-  #petrel-panel .pw-head { --device-size: 36px; }
-  #petrel-panel .pw-sub, #petrel-panel .pw-code { display: none; }
-  #petrel-panel .pw-ship { padding: 2px; }
-}
+#petrel-panel .pw-stage { border: 0 !important; border-radius: 14px !important; background: #ffffff0d !important; box-shadow: none !important; }
+#petrel-panel .pw-stage-head strong { font: 600 16px system-ui, sans-serif; }
+#petrel-panel .pw-del { border: 0 !important; border-radius: 12px !important; background: #ffffff0a !important; }
 @media (max-width: 600px) {
+  #petrel-panel .pw-head { flex-wrap: wrap; }
   #petrel-panel .stage-rail { order: 1; width: 100%; justify-content: center; }
   #petrel-panel .pw-ship { margin-left: auto; }
-  #station-panel[data-room] .station-code { display: none; }
-  #build-ui #build-title::before { display: none; }
 }
+
+/* ---- Map ---- */
+#zone-map .zm-head { padding: 0 0 6px 6px; }
+#zone-map .zm-head .x { margin-left: auto; }
+#zone-map canvas { border-radius: 14px; border: 0 !important; }
+#zone-map .zm-frags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#zone-map .zm-frag { flex: none; width: auto; min-height: 44px; padding: 0 16px; border-radius: 22px !important; }
+
+/* ---- The pause menu: the same glass, and a pill for each choice ---- */
+#pause-menu .pause-card { width: min(300px, 100%); padding: 20px !important; display: flex; flex-direction: column; gap: 6px !important; }
+#pause-menu h2 { margin: 0 0 6px !important; text-align: center; font-size: 26px !important; }
+#pause-menu .pause-card button, #pause-menu .pause-card button.primary {
+  min-height: 46px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid transparent !important;
+  border-radius: 23px !important;
+  background: #ffffff12 !important;
+  color: var(--m-text) !important;
+  font: 500 16px system-ui, sans-serif !important;
+  letter-spacing: 0 !important;
+}
+#pause-menu .pause-card button.primary { background: var(--pick) !important; color: var(--pick-ink) !important; font-weight: 600 !important; }
+#pause-menu .pause-card button:not(.primary):is(:hover, :focus-visible) { background: #ffffff24 !important; }
+@media (max-height: 520px) {
+  #pause-menu .pause-card { padding: 12px !important; gap: 4px !important; }
+  #pause-menu .pause-card button, #pause-menu .pause-card button.primary { min-height: 44px; font-size: 15px !important; }
+}
+
+/* ---- Small things that float over the water ---- */
+#toasts .toast { border: 0 !important; border-radius: 20px !important; background: #0a1c1ddb !important; box-shadow: none !important; }
+#toasts .toast.home { white-space: pre-line; line-height: 1.45; }
+#toasts .toast.home::first-line { color: #ffdfa1; font-weight: 600; }
+.gather-token {
+  position: fixed;
+  top: -14px;
+  left: -14px;
+  width: 28px;
+  height: 28px;
+  z-index: 120;
+  pointer-events: none;
+  border-radius: 50%;
+  background: #0a1c1de0;
+}
+.gather-token svg { width: 100%; height: 100%; }
 
 /* P25a. The selected room owns the sockets. Leave a clear strip for routes. */
 #build-ui #build-tools :is(#build-belt,#build-belt-in,#build-pipe,#build-pipe-in) {
   min-height: 44px;
-  padding-inline: 8px;
+  padding-inline: 12px;
 }
 body.build-linking #build-ui #build-info .link-target {
   min-height: 44px;
@@ -350,34 +235,49 @@ body.build-linking #build-info .link-targets { touch-action: pan-x; }
   body.touch.build-linking #build-ui #build-info { width: min(62vw, 520px); }
   #build-ui #build-tools { max-width: calc(100vw - 204px - var(--safe-left) - var(--safe-right)); gap: 4px; }
 }
-
 #build-info .echo-benefit, #build-info .echo-limit { display: block; }
-#build-info .echo-benefit { color: #a8f4ff; font-weight: 700; }
-#build-info .echo-limit { color: #f6d499; }
-#build-ui #build-tools #build-whorl-add { border-color: #a8f4ff !important; background: #103449 !important; }
+#build-info .echo-benefit { color: #a8f4ff; font-weight: 600; }
+#build-info .echo-limit { color: #ffc9a6; }
 @media (max-height: 520px) {
-  #build-ui #build-tools :is(#build-whorl-add,#build-whorl-take) { min-height: 44px; padding-inline: 6px; }
+  #build-ui #build-tools :is(#build-whorl-add,#build-whorl-take) { min-height: 44px; padding-inline: 8px; }
 }
 
-#toasts .toast.home {
-  white-space: pre-line;
-  line-height: 1.45;
-  background: #0c252dea;
-  border-left: 3px solid #91d5b6;
-  color: #f9f0d8;
+/* ---- One look everywhere: the same round close button, no outlines, no typewriter ---- */
+:is(#care-panel .care-head, #zone-map .zm-head, #rates-panel .rates-head) { display: flex; align-items: center; gap: 8px; }
+#care-panel .care-head > b, #rates-panel .rates-head h2 { margin-right: auto; }
+:is(#care-panel .care-head .x, #zone-map .zm-head .x, #rates-panel .rates-head button, #creature-card .cc-close) {
+  flex: none; width: 44px; height: 44px; min-width: 44px; padding: 0;
+  border: 1px solid transparent !important; border-radius: 50% !important; background: #ffffff12 !important; color: var(--m-text);
 }
-#toasts .toast.home::first-line { color: #a1e5ca; font-weight: bold; }
-
-.gather-token {
-  position: fixed;
-  top: -14px;
-  left: -14px;
-  width: 28px;
-  height: 28px;
-  z-index: 120;
-  pointer-events: none;
-  border-radius: 50%;
-  background: #122931e6;
-  box-shadow: 0 0 0 1px #f2d898, 0 0 10px #ffc67680;
+.rates-room { color: var(--m-dim); font-size: 14px; }
+.rates-table { font-size: 15px; }
+#rates-panel h3 { margin: 12px 0 6px; font: 600 13px/1.3 system-ui, sans-serif !important; color: var(--m-dim) !important; text-transform: none !important; letter-spacing: 0 !important; }
+.rates-table thead th { text-transform: none !important; letter-spacing: 0 !important; font-weight: 500; color: var(--m-dim); }
+.rates-mach li, .rates-lines li { padding: 9px 12px; border: 0; border-radius: 14px; background: #ffffff0d; }
+.rates-mach li b { font: 600 15px/1.3 system-ui, sans-serif; color: var(--m-text); }
+.rates-mach li span { font-weight: 400; font-size: 14px; color: var(--m-dim); }
+.rates-mach li.bad span { color: #ffb59a; }
+.rates-lines li { grid-template-areas: 'ends ends' 'bar bar'; }
+#care-panel .pp.on { background: var(--pick) !important; }
+#care-panel .pp.on :is(b, small) { color: var(--pick-ink) !important; opacity: 1; }
+#care-panel .tblock, .bk-grid, .cc-portrait { border: 0 !important; }
+.cc-portrait, .fk-collection .fk-pic { background: #ffffff0a !important; border: 0 !important; border-radius: 14px !important; }
+#build-info .guide { border: 0 !important; background: none !important; }
+.fk-bag { max-width: none; padding: 0 8px; }
+#log-panel details .log { margin: 0; padding: 0 12px 6px; list-style: none; }
+#log-panel details .log li { padding: 0; border: 0; }
+#log-panel details .log p { padding: 0 0 10px; }
+#log-panel details .log .mat { display: flex; gap: 10px; }
+#log-panel details .log .mat > svg { flex: none; width: 26px; height: 26px; }
+#log-panel summary span { margin-left: auto; color: var(--m-dim); font-size: 14px; }
+:is(#station-panel, #dock-panel) .head > b { margin-right: auto; }
+/* As tall as what it says, up to the screen. */
+#station-panel, #dock-panel { bottom: auto !important; max-height: calc(100dvh / var(--ui-zoom, 1) - 82px - var(--safe-top) - var(--safe-bottom)); }
+#hud #settings-panel button { font-family: inherit; }
+@media (max-height: 440px) {
+  #build-ui #build-bar .piece-card > svg { display: block; }
 }
-.gather-token svg { width: 100%; height: 100%; }
+/* The map always fits its card, at any text size. */
+#zone-map canvas { max-width: 100% !important; height: auto !important; }
+/* Thumb-sized in the Creature room. */
+body.touch #care-panel :is(.h-tabs .tab, .thead button, .tall button, .tsel button, .tsel select) { min-height: 44px; border-radius: 22px; padding-inline: 14px; }

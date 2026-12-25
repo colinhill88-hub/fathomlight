@@ -24,7 +24,7 @@ import { stockValue } from '../game/stock';
 import { MATERIAL_ICONS } from './hud';
 import type { SubModule } from '../game/state';
 import { eligibleRiders, leaveRider, MAX_RIDERS, pruneRiders, RIDER_PERK, riders, seatRider } from '../game/riders';
-import { creatureName, SPECIES, SPECIES_ORDER } from '../game/creatures';
+import { creatureName, SPECIES_ORDER } from '../game/creatures';
 import { traitsOf } from '../game/traits';
 import { snapImg } from './creatureSnap';
 
@@ -231,8 +231,8 @@ export class DockMode {
     pruneRiders(save);
     const aboard = riders(save);
     const free = eligibleRiders(save).sort((a, b) => SPECIES_ORDER.indexOf(a.species) - SPECIES_ORDER.indexOf(b.species) || creatureName(a).localeCompare(creatureName(b)));
-    const who = (c: (typeof free)[number]) => `<span class="rider-pic">${snapImg(c.species, traitsOf(c), '', 'grown', creatureName(c))}</span><div><b>${creatureName(c)}</b><small>${SPECIES[c.species].name}. ${RIDER_PERK[c.species]}</small></div>`;
-    let rows = aboard.map((c) => `<div class="mod rider">${who(c)}<button type="button" class="act" data-act="leave" data-id="${c.id}">Leave home</button></div>`).join('');
+    const who = (c: (typeof free)[number]) => `<span class="rider-pic">${snapImg(c.species, traitsOf(c), '', 'grown', creatureName(c))}</span><div><b>${creatureName(c)}</b><small>${RIDER_PERK[c.species]}</small></div>`;
+    let rows = aboard.map((c) => `<div class="mod rider">${who(c)}<button type="button" class="act" data-act="leave" data-id="${c.id}">Stay home</button></div>`).join('');
     for (let i = aboard.length; i < MAX_RIDERS && free.length; i++) {
       const open = this.choosing && i === aboard.length;
       rows += `<div class="mod empty"><div><b>Empty seat</b></div>${i === aboard.length ? `<button type="button" class="act" data-act="seat" aria-expanded="${open}">${open ? 'Cancel' : 'Choose'}</button>` : ''}</div>`;
@@ -248,8 +248,8 @@ export class DockMode {
     const st = ks1Status(save, layout.powered.has(s.dock));
     const done = ks1Done(save);
     const rows = KS1_STAGES.map((g, i) => {
-      if (i < done) return `<div class="mod"><div><b>${g.name}</b><small class="ok">Finished. ${g.reward}</small></div></div>`;
-      if (g !== st.stage) return `<div class="mod"><div><b>${g.name}</b><small>Next.</small></div></div>`;
+      if (i < done) return `<div class="mod"><div><b>${g.name}</b></div><span class="ok">✓</span></div>`;
+      if (g !== st.stage) return `<div class="mod"><div><b>${g.name}</b></div></div>`;
       const parts = s.works?.parts ?? 0;
       const frac = (parts + (s.works?.paid ? (s.progress ?? 0) : 0)) / g.parts;
       const chips = (Object.entries(g.recipe) as [MaterialId, number][])
@@ -259,11 +259,11 @@ export class DockMode {
         })
         .join('');
       const carried = st.lack.some(([k]) => save.bag[k] > 0);
-      return `<div class="need"><div class="row"><span><b>${g.name}</b></span><span>${parts} of ${g.parts} ${g.part}</span></div><div class="track"><i style="width:${Math.round(frac * 100)}%"></i></div></div>
+      return `<div class="need"><div class="row"><span><b>${g.name}</b></span><span>${parts}/${g.parts} ${g.part}</span></div><div class="track"><i style="width:${Math.round(frac * 100)}%"></i></div></div>
         ${st.state === 'locked' || s.works?.paid ? '' : `<div class="costs">${chips}</div>`}
-        <p class="${st.state === 'weld' ? 'ok' : 'why'}">${st.state === 'weld' && !this.deps.weldingSub() ? 'The next section is ready. KD-1 welds it when it has finished what it is doing.' : st.why}</p>
-        ${carried && st.state === 'short' ? '<button type="button" class="act big" data-act="supply">Hand over what you carry</button>' : ''}
-        ${st.state === 'locked' ? '' : `<button type="button" class="act" data-act="wait">${s.works?.wait ? 'Take from storage again' : 'Leave storage alone for now'}</button>`}`;
+        <p class="${st.state === 'weld' ? 'ok' : 'why'}">${st.state === 'weld' && !this.deps.weldingSub() ? 'Ready to weld' : st.why}</p>
+        ${carried && st.state === 'short' ? '<button type="button" class="act big" data-act="supply">Hand over</button>' : ''}
+        ${st.state === 'locked' ? '' : `<button type="button" class="act" data-act="wait">${s.works?.wait ? 'Resume' : 'Pause'}</button>`}`;
     }).join('');
     return rows;
   }
@@ -304,31 +304,27 @@ export class DockMode {
     const d = this.dock();
     if (!d) return this.close();
     const powered = layout.powered.has(d.id);
-    const code = pieceCode(layout, d);
     const s = save.sub;
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     let body = '';
     if (!isDone(d)) {
-      body = '<p class="why">This dock is still a frame. The drone has to finish welding it.</p>';
+      body = '<p class="why">Waiting for the drone</p>';
     } else if (!s) {
-      const reason = !powered ? 'The dock needs power: join it to a current turbine.' : !this.deps.droneReady() ? 'The build drone has to weld the sub. Repair it first.' : '';
-      body = `<h3>Submersible KS-1</h3>
-        <p>A survey sub with a glass dome and ${SUB_AIR / 60} minutes of her own air, built in three stages: hull, windows, and a deep shell for the trench floor.</p>
-        <p>The dock takes her parts out of base storage as your creatures and the press fill it. Fine pieces count double.</p>
+      const reason = !powered ? 'Join the dock to a current turbine.' : !this.deps.droneReady() ? 'Repair the build drone first.' : '';
+      body = `<p>A small sub with ${SUB_AIR / 60} minutes of her own air. The dock builds her from what is in storage.</p>
         ${reason ? `<p class="why">${reason}</p>` : ''}
         <button type="button" class="act big" data-act="build" ${reason ? 'disabled' : ''}>Lay the keel</button>`;
     } else if (s.stage === 'frame') {
-      body = `<h3>Submersible KS-1</h3>${this.stages()}`;
+      body = this.stages();
     } else if (!this.berthed()) {
-      body = `<h3>Submersible KS-1</h3>
-        <p>Out on the reef, about ${Math.round(this.deps.subDistance())} m away. Hull ${pct(s.hull)} · air ${airClock(s.air)}.</p>
-        <p class="ok">Drive her slowly into the berth under the pool, and the clamps take her.</p>
-        ${layout.powered.has(this.dockId ?? -1) ? '<button type="button" class="act big" data-act="home">Call her home</button>' : '<p class="why">With power, this dock could call her home.</p>'}`;
+      body = `<p>${Math.round(this.deps.subDistance())} m away · hull ${pct(s.hull)} · air ${airClock(s.air)}</p>
+        <p class="ok">Drive her into the berth under the pool.</p>
+        ${layout.powered.has(this.dockId ?? -1) ? '<button type="button" class="act big" data-act="home">Call her home</button>' : '<p class="why">Calling her home needs power.</p>'}`;
     } else {
       const rc = repairCost(s.hull);
       const armed = (m: SubModule) => this.removeArmed.m === m && Date.now() - this.removeArmed.at < 3000;
       const fitted = moduleList(save).filter((m) => s.modules.includes(m)).map((m) => {
-        return `<div class="mod"><div><b>${MODULES[m].name}</b> <small>${MODULES[m].code} · ${MODULES[m].job}</small></div><button type="button" class="act ${armed(m) ? 'armed' : ''}" data-act="unfit" data-id="${m}">${armed(m) ? 'Tap again' : 'Take off'}</button></div>`;
+        return `<div class="mod"><div><b>${MODULES[m].name}</b><small>${MODULES[m].job}</small></div><button type="button" class="act ${armed(m) ? 'armed' : ''}" data-act="unfit" data-id="${m}">${armed(m) ? 'Tap again' : 'Take off'}</button></div>`;
       }).join('');
       const spare = moduleList(save).filter((m) => !s.modules.includes(m) && moduleKnown(save, m));
       const fits = spare
@@ -337,21 +333,20 @@ export class DockMode {
           return `<div class="mod"><div><b>${MODULES[m].name}</b><small>${MODULES[m].job}</small><div class="costs">${costChips(save, MODULES[m].cost)}</div></div><button type="button" class="act" data-act="fit" data-id="${m}" ${ok ? '' : 'disabled'}>Fit</button></div>`;
         })
         .join('');
-      body = `<h3>Submersible KS-1 · berthed</h3>
-        <div class="need"><div class="row"><span>Hull</span><span>${pct(s.hull)}</span></div><div class="track"><i class="${s.hull < 0.35 ? 'low' : ''}" style="width:${pct(s.hull)}"></i></div></div>
+      body = `<div class="need"><div class="row"><span>Hull</span><span>${pct(s.hull)}</span></div><div class="track"><i class="${s.hull < 0.35 ? 'low' : ''}" style="width:${pct(s.hull)}"></i></div></div>
         <div class="need"><div class="row"><span>Air</span><span>${airClock(s.air)}</span></div><div class="track"><i class="air" style="width:${pct(s.air / SUB_AIR)}"></i></div></div>
         ${
           s.hull < 1
-            ? `<button type="button" class="act big" data-act="repair" ${haveFor(save, { plate: rc }) ? '' : 'disabled'}>Repair the hull <span class="costs">${costChips(save, { plate: rc })}</span></button>`
+            ? `<button type="button" class="act big" data-act="repair" ${haveFor(save, { plate: rc }) ? '' : 'disabled'}>Repair <span class="costs">${costChips(save, { plate: rc })}</span></button>`
             : ''
         }
-        ${s.hull <= CREW_PATCH ? '<p class="why">The crew has patched her: she can go out as she is, but a few hard knocks will breach her.</p>' : ''}
+        ${s.hull <= CREW_PATCH ? '<p class="why">Patched by the crew. A few hard knocks will breach her.</p>' : ''}
         ${this.riding()}
         ${fits ? `<h3>To fit</h3>${fits}` : ''}
         ${fitted ? `<h3>Fitted</h3>${fitted}` : ''}
-        ${ks1Done(save) >= KS1_STAGES.length ? '' : `<h3>Deep shell</h3>${this.stages()}`}`;
+        ${ks1Done(save) >= KS1_STAGES.length ? '' : `<h3>Building</h3>${this.stages()}`}`;
     }
-    const html = `<div class="head"><b>${code} · Moon pool dock</b><span>${powered ? '' : 'No power'}</span>
+    const html = `<div class="head"><b>KS-1</b>${powered ? '' : '<span class="power-state">No power</span>'}
         <button type="button" class="x" data-act="close" aria-label="Close">✕</button></div>${body}`;
     if (force || html !== this.lastHtml) {
       this.lastHtml = html;

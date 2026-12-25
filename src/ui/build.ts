@@ -18,14 +18,12 @@ import {
   buyPiece,
   missingFor,
   pieceCost,
-  costKg,
-  RECON_NOTE,
   releasePiece,
   PIECE_ORDER,
   RETIRED_PIECES,
   PIECES,
   PieceKind,
-  pieceCode,
+  pieceCode, pieceName,
   pieceRect,
   Placed,
   shapeOf,
@@ -36,11 +34,8 @@ import { GEAR } from '../game/gear';
 import { signalStatus } from '../game/signals';
 import {
   Factory, accepts, sortInputs, sortRule, heldIn, openRecipes, pressRecipe, recipeText, type PressMakes,
-  FEEDER_MASH_CAP,
   bedsOf, FARM_TRAY,
-  FEEDER_RATE,
   feederStatus,
-  HOPPER_CAP,
   lineCode,
   lineCost,
   lineRate,
@@ -52,18 +47,11 @@ import {
   LINES,
   linkProblem,
   machineData,
-  MASH_PER_FIBRE,
-  mashPerCreature,
-  PRESS_MAIN_CAP,
-  PRESS_PLATE_CAP,
-  PRESS_SECOND_CAP,
   pressStatus,
   stuckInTray,
-  tierDef,
   tierOf,
   TRAY_CAP,
   trayCount,
-  TROUGH_CAP,
   upgradeCost,
   whorlMult,
   whorlsFree,
@@ -71,7 +59,7 @@ import {
 } from '../game/factory';
 import { whorlPreview } from '../game/whorlPreview';
 import { pressBoost } from '../game/helpers';
-import { careFactor, creaturesIn, HUNGER_RATE, makeRate, payCost, SPECIES, tankNumber } from '../game/creatures';
+import { creaturesIn, makeRate, payCost, SPECIES  } from '../game/creatures';
 import { MATERIAL_ICONS } from './hud';
 import { WHORL_ICON } from '../world/whorl';
 
@@ -1613,11 +1601,10 @@ export class BuildMode {
     panel.setAttribute('aria-label', 'Sorting Pod routes');
     panel.innerHTML = `
       <header><strong>Sorting Pod</strong><button type="button">Done</button></header>
-      <p>Reserves stop outgoing storage belts. You and Petrel Works can still use that stock.</p>
       <nav></nav>
       <label>Send first to<select></select></label>
       <div class="reserve">Keep in storage <button aria-label="Decrease reserve">−</button><output></output><button aria-label="Increase reserve">+</button></div>
-      <label class="overflow"><input type="checkbox">Use other machines if full or offline</label>
+      <label class="overflow"><input type="checkbox">Use others if it is full</label>
       <small></small>`;
     const select = panel.querySelector('select')!;
     const overflow = panel.querySelector('input')!;
@@ -1631,11 +1618,11 @@ export class BuildMode {
       key = k;
       const rule = sortRule(save, k);
       for (const tab of tabs.querySelectorAll('button')) tab.setAttribute('aria-pressed', String(tab.value === k));
-      select.replaceChildren(new Option('Any compatible machine', ''));
+      select.replaceChildren(new Option('Any machine', ''));
       for (const p of layout.pieces) {
         if (isStoreKind(p.kind) || !accepts(p.kind, k, save.machines[String(p.id)])) continue;
         if (!targets.has(p.id)) continue;
-        select.add(new Option(pieceCode(layout, p) + ' · ' + PIECES[p.kind].name, String(p.id)));
+        select.add(new Option(pieceName(layout, p), String(p.id)));
       }
       if (rule.to !== null && !Array.from(select.options).some(o => o.value === String(rule.to)))
         select.add(new Option('Disconnected machine', String(rule.to)));
@@ -1647,7 +1634,7 @@ export class BuildMode {
       overflow.disabled = !select.value;
       panel.querySelector('small')!.textContent = select.options.length === 1
         ? 'Connect a belt from storage to a ' + (k === 'fibre' ? 'feeder.' : k === 'scrap' || k === 'copper' ? 'plate press.' : 'press set to use it.')
-        : save.stored[k] + ' in storage · ' + Math.max(0, save.stored[k] - rule.reserve) + ' available to send';
+        : Math.max(0, save.stored[k] - rule.reserve) + ' of ' + save.stored[k] + ' free to send';
     };
     const apply = (delta = 0) => {
       (save.sorting ??= {})[key] = {
@@ -1683,9 +1670,6 @@ export class BuildMode {
     const m = whorlMult(save, p.id);
     const fitted = save.fitted[String(p.id)] ?? 0;
     let tankRate: number | undefined;
-    const whorlNote = fitted ? ` · ${WHORL_ICON}×${m}` : '';
-    const ins = save.lines.filter((l) => l.to === p.id).map((l) => `${lineCode(l)} in`);
-    const outs = save.lines.filter((l) => l.from === p.id).map((l) => `${lineCode(l)} out`);
     // An unpowered machine's power note explains the stop. Tanks and storage keep their contents.
     if (!layout.powered.has(p.id) && (p.kind === 'farm' || p.kind === 'feeder' || p.kind === 'press'))
       return fitted || whorlsFree(save) ? '<span class="echo-limit">Whorls need power to work</span>' : '';
@@ -1693,32 +1677,26 @@ export class BuildMode {
       const md = machineData(save, p.id);
       const beds = bedsOf(md);
       const ripe = beds.filter(b => b && b.progress >= 1).length;
-      out.push(`<span class="rate">${beds.filter(Boolean).length}/6 planted · ${ripe} ripe · Tray ${md.fibre}/${FARM_TRAY} fibre · ${md.resin ?? 0}/${FARM_TRAY} resin</span>`);
-      if (md.fibre >= FARM_TRAY || (md.resin ?? 0) >= FARM_TRAY) out.push('<span class="why">Tray full. Collect the harvest or connect a conveyor.</span>');
+      out.push(`<span class="rate">${ripe} of 6 beds ripe</span>`);
+      if (md.fibre >= FARM_TRAY || (md.resin ?? 0) >= FARM_TRAY) out.push('<span class="why">Tray full: collect it, or run a conveyor.</span>');
     } else if (p.kind === 'feeder') {
-      const md = machineData(save, p.id);
       const state = factory.feederState.get(p.id);
       let status = feederStatus(state);
       if (state === 'no-input') {
         const sources = save.lines.filter(l => l.kind === 'belt' && l.to === p.id).map(l => this.piece(l.from));
         const powered = sources.filter(src => src && layout.powered.has(src.id));
         const farm = powered.length === 1 && powered[0]?.kind === 'farm' ? powered[0] : null;
-        if (sources.length && !powered.length) status = 'Conveyor stopped. Finish and power its source.';
+        if (sources.length && !powered.length) status = 'Its source has stopped';
         else if (farm) {
           const crop = machineData(save, farm.id);
-          status = crop.fibre > 0 ? 'Fibre ready. Waiting for the conveyor.'
-            : bedsOf(crop).some(b => b?.crop === 'fibre') ? `Waiting for kelp harvest · ${Math.floor(crop.press * 100)}% grown`
-            : 'Plant fibre in the connected farm.';
+          status = crop.fibre > 0 ? 'Waiting for the conveyor'
+            : bedsOf(crop).some(b => b?.crop === 'fibre') ? 'Waiting for the harvest'
+            : 'Plant kelp fibre in the farm';
         }
       }
-      const rate = FEEDER_RATE * m * layout.powerRate(p.id);
       if (!save.lines.some(l => l.from === p.id && l.kind === 'pipe'))
-        out.push('<span class="why">Send feed to a tank.</span>');
-      out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${this.isTouch() && state === 'no-belt' ? 'Receive items to supply kelp fibre.' : status}</span>`);
-      if (this.isTouch()) out.push(`<span class="rate">Hopper ${md.fibre}/${HOPPER_CAP} · Mash ${Math.round(md.mash)}/${FEEDER_MASH_CAP} L</span>`);
-      else out.push(
-        `<span class="rate">${pieceCode(layout, p)} presses up to ${fmt(rate)} kelp fibre/min → ${fmt(rate * MASH_PER_FIBRE)} L/min${whorlNote} · hopper ${Math.floor(md.fibre)}/${HOPPER_CAP} · mash ${Math.round(md.mash)}/${FEEDER_MASH_CAP} L</span>`,
-      );
+        out.push('<span class="why">Needs a pipe to a tank</span>');
+      out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${status}</span>`);
     } else if (p.kind === 'press') {
       const md = machineData(save, p.id);
       const state = factory.pressState.get(p.id);
@@ -1726,14 +1704,11 @@ export class BuildMode {
       const rate = r.rate * m * pressBoost(save) * layout.powerRate(p.id);
       out.push(`<span class="${state === 'running' || state === 'full' ? 'ok' : 'why'}">${pressStatus(state, save, p.id)}</span>`);
       out.push(
-        `<span class="rate">${pieceCode(layout, p)} · ${recipeText(r)} → 1 ${r.makes === 'plate' ? 'plating' : MATERIALS[r.makes].name.toLowerCase()} (2 if every piece is fine) · up to ${fmt(rate)}/min${whorlNote} · hopper ${heldIn(md, r.main)}/${PRESS_MAIN_CAP} ${r.main}, ${
-          heldIn(md, r.second)
-        }/${PRESS_SECOND_CAP} ${r.second} · rack ${heldIn(md, r.makes)}/${PRESS_PLATE_CAP}${state === 'running' ? ` · next ${Math.round(md.press * 100)}%` : ''}</span>`,
+        `<span class="rate">${recipeText(r)} → 1 ${r.makes === 'plate' ? 'plating' : MATERIALS[r.makes].name.toLowerCase()} · up to ${fmt(rate)}/min</span>`,
       );
     } else if (isTankKind(p.kind)) {
       const td = save.tankData[String(p.id)];
       const cs = creaturesIn(save, p.id).filter((c) => c.stage !== 'egg');
-      const eat = cs.length * mashPerCreature(HUNGER_RATE) * careFactor(m);
       let make = 0;
       const kinds = new Set<string>();
       for (const c of cs) {
@@ -1744,36 +1719,28 @@ export class BuildMode {
         }
       }
       tankRate = make;
-      const pipes = save.lines.filter((l) => l.kind === 'pipe' && l.to === p.id).length;
       const belt = save.lines.some((l) => l.kind === 'belt' && l.from === p.id);
       const tray = trayCount(td);
       out.push(
-        `<span class="rate">Tank ${tankNumber(layout, p.id)}: ${cs.length} creature${cs.length === 1 ? '' : 's'} · ${
-          pipes ? `${pipes} feed pipe${pipes === 1 ? '' : 's'} · trough ${Math.round(td?.mash ?? 0)}/${TROUGH_CAP} L · needs ${fmt(eat)} L/min` : 'fed by hand (no feed pipe)'
-        } · makes ${make > 0 ? `${fmt(make)}/min ${[...kinds].join(' + ')}` : 'nothing yet'}${whorlNote}</span>`,
+        `<span class="rate">${cs.length} creature${cs.length === 1 ? '' : 's'}${make > 0 ? ` · ${fmt(make)}/min ${[...kinds].join(', ')}` : ''}</span>`,
       );
-      out.push(
-        `<span class="${tray >= TRAY_CAP ? 'why' : 'rate'}">Output tray ${tray}/${TRAY_CAP}${
-          belt ? ' · a conveyor carries it off' : ' · no conveyor out: take it at the tray inside, or tap Send items'
-        }${tray >= TRAY_CAP ? belt ? ' · full, new output can ship if there is room' : ' · full, making paused' : ''}</span>`,
-      );
+      if (tray >= TRAY_CAP) out.push(`<span class="why">Tray full: ${belt ? 'storage has no room' : 'collect it, or run a conveyor'}</span>`);
       const stuck = stuckInTray(save, layout, p.id);
       if (stuck.length)
         out.push(
-          `<span class="why">No conveyor here takes its ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(' or ')}: run another conveyor from this tank to a storage pod</span>`,
+          `<span class="why">Its ${stuck.map((k) => MATERIALS[k].name.toLowerCase()).join(' and ')} needs a conveyor to storage</span>`,
         );
     } else if (isStoreKind(p.kind)) {
-      if (p.kind === 'sorter') out.push('<span class="rate">Tap Routes to set priorities and reserves. Direct machine belts take priority over incoming storage.</span>');
       const total = MATERIAL_ORDER.reduce((a, k) => a + save.stored[k], 0);
-      out.push(`<span class="rate">Base storage ${total}/${this.deps.capacity()}</span>`);
+      out.push(`<span class="rate">${total}/${this.deps.capacity()} stored</span>`);
     }
-    if (!this.isTouch() && (ins.length || outs.length)) out.push(`<span class="rate">Lines: ${[...ins, ...outs].join(', ')}</span>`);
     if (PIECES[p.kind].whorls && (fitted || whorlsFree(save))) {
       const add = fitted < WHORLS_PER_PIECE && whorlsFree(save) > 0;
       const { benefit, hint } = whorlPreview(save, layout, p, add ? 1 : 0, tankRate);
       const title = add ? (fitted ? 'Second whorl' : 'First whorl') : fitted + ' fitted';
-      out.unshift('<span class="echo-benefit">' + title + ' · ' + benefit + '</span>' +
-        (hint ? '<span class="echo-limit">' + hint + '</span>' : ''));
+      // Something is already wrong here: say that alone.
+      if (!out.some((l) => l.includes('class="why"')))
+        out.push('<span class="echo-benefit">' + title + ' · ' + benefit + '</span>' + (hint ? '<span class="echo-limit">' + hint + '</span>' : ''));
     }
     return out.join('');
   }
@@ -1797,11 +1764,10 @@ export class BuildMode {
       const cost = MATERIAL_ORDER.filter((k) => price.cost[k])
         .map((k) => {
           const need = price.cost[k]!;
-          return `<span class="cost ${have[k] >= need ? '' : 'short'}">${MATERIAL_ICONS[k]}${have[k]}/${need}</span>`;
+          return `<span class="cost ${have[k] >= need ? '' : 'short'}">${MATERIAL_ICONS[k]}${need}</span>`;
         })
         .join('');
-      const recon = price.recon ? `<small class="recon" title="${RECON_NOTE}">Salvage saves ${(costKg(def.cost) - costKg(price.cost)).toFixed(1)} kg</small>` : '';
-      const html = `${PIECE_ICONS[kind]}<div><b>${def.name}</b><div class="costs">${cost}<span class="time">${def.buildTime} s</span></div>${recon}</div>`;
+      const html = `${PIECE_ICONS[kind]}<div><b>${def.name}</b><div class="costs">${cost}</div></div>`;
       if (card.innerHTML !== html) card.innerHTML = html;
       card.classList.toggle('short', !afford);
       card.setAttribute('aria-pressed', String(this.ghost?.kind === kind));
@@ -1846,7 +1812,7 @@ export class BuildMode {
     const showTools = !!sel && !g && !link;
     this.sortBtn.hidden = !(showTools && sel.kind === 'sorter' && isDone(sel));
     this.recipeBtn.hidden = !(showTools && sel.kind === 'press' && isDone(sel) && openRecipes(save).length > 1);
-    if (!this.recipeBtn.hidden) this.recipeBtn.textContent = `Makes: ${MATERIALS[pressRecipe(save.machines[String(sel!.id)]).makes].name}`;
+    if (!this.recipeBtn.hidden) this.recipeBtn.textContent = `Makes ${MATERIALS[pressRecipe(save.machines[String(sel!.id)]).makes].name.toLowerCase()}`;
     this.beltBtn.hidden = !(showTools && ports?.beltOut);
     this.pipeBtn.hidden = !(showTools && ports?.pipeOut);
     this.beltInBtn.hidden = !(showTools && ports?.beltIn);
@@ -1865,8 +1831,7 @@ export class BuildMode {
     this.upgradeBtn.hidden = !canUp;
     if (selLine && canUp) {
       const cost = upgradeCost(selLine.kind, this.lineCells(selLine), tierOf(selLine));
-      const next = tierDef(selLine.kind, tierOf(selLine) + 1);
-      const html = `<span>Upgrade to ${next.code}</span>${MATERIAL_ORDER.filter((k) => cost[k])
+      const html = `<span>Upgrade</span>${MATERIAL_ORDER.filter((k) => cost[k])
         .map((k) => `<span class="cost ${have[k] >= cost[k]! ? '' : 'short'}">${MATERIAL_ICONS[k]}${cost[k]}</span>`)
         .join('')}`;
       if (this.upgradeBtn.innerHTML !== html) this.upgradeBtn.innerHTML = html;
@@ -1878,9 +1843,8 @@ export class BuildMode {
     this.whorlTakeBtn.hidden = !canWhorl || fittedHere === 0;
     const free = whorlsFree(save);
     if (canWhorl) {
-      const compact = this.isTouch() && window.innerWidth < 850;
-      const add = WHORL_ICON + '<span>' + (compact ? 'Fit (' + free + ')' : 'Fit whorl (' + free + ' spare)') + '</span>';
-      const take = WHORL_ICON + '<span>' + (compact ? 'Take out' : 'Take out whorl') + '</span>';
+      const add = WHORL_ICON + '<span>' + 'Fit whorl (' + free + ')' + '</span>';
+      const take = WHORL_ICON + '<span>' + 'Take out' + '</span>';
       if (this.whorlAddBtn.innerHTML !== add) this.whorlAddBtn.innerHTML = add;
       if (this.whorlTakeBtn.innerHTML !== take) this.whorlTakeBtn.innerHTML = take;
       this.whorlAddBtn.setAttribute('aria-label', 'Fit Echo whorl, ' + free + ' spare');
@@ -1890,7 +1854,6 @@ export class BuildMode {
     let text = '';
     if (link && linkAnchor) {
       const def = LINES[link.kind];
-      const td = tierDef(link.kind, link.tier);
       const costTxt = MATERIAL_ORDER.filter((k) => linkCost[k])
         .map((k) => `<span class="cost ${have[k] >= linkCost[k]! ? '' : 'short'}">${MATERIAL_ICONS[k]}${linkCost[k]}</span>`)
         .join(' ');
@@ -1901,15 +1864,15 @@ export class BuildMode {
           : linkFrom.kind === 'press' ? MATERIALS[pressRecipe(save.machines[String(linkFrom.id)]).makes].name
           : linkTo.kind === 'press' ? (({ main, second }) => `${MATERIALS[main].name} & ${second}`)(pressRecipe(save.machines[String(linkTo.id)]))
           : linkFrom.kind === 'farm' ? 'Fibre & resin' : 'Tank output';
-        text = `<b>${pieceCode(layout, linkFrom)} → ${pieceCode(layout, linkTo)}</b> · ${cargo} · up to ${td.rate} ${def.unit}<br>${costTxt}`;
+        text = `<b>${pieceName(layout, linkFrom)} → ${pieceName(layout, linkTo)}</b> · ${cargo} · ${costTxt}`;
         if (this.reason) text += `<span class="why">${this.reason}</span>`;
         else if (this.portDrag) text += ' · Release to connect';
       } else {
-        text = `<b>${pieceCode(layout, linkAnchor)} · ${def.name}</b>`;
+        text = `<b>${def.name}</b>`;
         if (this.hoverWhy) text += `<span class="why">${this.hoverWhy}</span>`;
-        else if (this.portDrag) text += ' · Drag to a highlighted room';
-        else if (!targets.length) text += '<span class="why">No compatible rooms in reach with a free port.</span>';
-        else text += sending ? ' · Choose a destination' : ' · Choose a source';
+        else if (this.portDrag) text += ' · Drag to a lit room';
+        else if (!targets.length) text += '<span class="why">Nothing in reach can join it</span>';
+        else text += sending ? ' · To where?' : ' · From where?';
       }
       if (targets.length > 1 || (targets.length && !this.linkOther())) {
         const ac = pieceRect(linkAnchor);
@@ -1918,7 +1881,7 @@ export class BuildMode {
           const r = pieceRect(p);
           return { p, distance: Math.hypot(r.x + r.w / 2 - (ac.x + ac.w / 2), r.y + r.h / 2 - (ac.y + ac.h / 2)) };
         }).sort((a, b) => a.distance - b.distance).map(({ p }) =>
-          `<button type="button" class="link-target" aria-pressed="${chosen === p.id}" data-link-target="${p.id}">${PIECES[p.kind].name} · ${pieceCode(layout, p)}</button>`
+          `<button type="button" class="link-target" aria-pressed="${chosen === p.id}" data-link-target="${p.id}">${pieceName(layout, p)}</button>`
         ).join('');
         text += `<div class="link-targets">${chips}</div>`;
       }
@@ -1926,17 +1889,12 @@ export class BuildMode {
       text = `<b>${PIECES[g.kind].name}</b>: ${PIECES[g.kind].job}${POWER_MAKE[g.kind] ? ` <span class="rate">Makes ${POWER_MAKE[g.kind]} W</span>` : POWER_DRAW[g.kind] ? ` <span class="rate">Draws ${POWER_DRAW[g.kind]} W</span>` : ''}`;
       if (!layout.check(g)) {
         const p = layout.placementPower(g, save.nextPieceId);
-        const side = { L: 'Left', R: 'Right', U: 'Top', D: 'Bottom' };
-        const joins = p.joins.map(j => `${side[j.dir]} → ${pieceCode(layout, j.other)}${isDone(j.other) ? '' : ' (frame)'}`);
-        const balance = p.make === 0 ? (p.draw ? `No supply · ${p.draw} W needed` : 'No power source')
-          : p.margin < 0 ? `${-p.margin} W short · ${Math.round(100 * p.make / p.draw)}% speed`
-          : `${p.margin} W spare`;
-        text = `<b>${PIECES[g.kind].name}</b> · ${joins.join(' · ') || 'First piece'}
-          <span class="${p.make && p.margin >= 0 && !p.idle ? 'ok' : 'why'}">After welding · ${p.idle ? 'Turbine limit reached · ' : ''}${balance}</span>`;
+        const balance = p.idle ? 'No more turbines can run here' : p.make === 0 ? (p.draw ? 'No power here yet' : '')
+          : p.margin < 0 ? `Leaves the base ${-p.margin} W short`
+          : `${p.margin} W to spare`;
+        text = `<b>${PIECES[g.kind].name}</b><span class="${p.make && p.margin >= 0 && !p.idle ? 'ok' : 'why'}">${balance}</span>`;
       }
-      if (pieceCost(g.kind, save).recon) text += `<span class="ok">${RECON_NOTE}</span>`;
       if (this.reason) text += `<span class="why">${this.reason}</span>`;
-      else text += '<span class="rate">✓ Place frame</span>';
     } else if (this.selectedLine !== null) {
       const l = save.lines.find((q) => q.id === this.selectedLine)!;
       const def = LINES[l.kind];
@@ -1947,36 +1905,30 @@ export class BuildMode {
       const cap = lineRate(l);
       const what = l.kind === 'belt' ? (fl?.item ? MATERIALS[fl.item].name.toLowerCase() : 'nothing yet') : 'feed mash';
       const maxed = (fl?.busy ?? 0) > 0.8 && rate > cap * 0.75;
-      text = `<b>${lineCode(l)} ${def.name.toLowerCase()}</b>: ${a ? pieceCode(layout, a) : '?'} → ${b ? pieceCode(layout, b) : '?'}<span class="rate">Moving ${fmt(rate)} ${
-        l.kind === 'belt' ? 'items' : 'L'
-      }/min (${what}) · can carry ${cap} ${def.unit} (${Math.round((rate / cap) * 100)}% used)</span>${
-        maxed && tierOf(l) < def.tiers.length ? `<span class="why">Running flat out: upgrading to ${tierDef(l.kind, tierOf(l) + 1).code} would move more</span>` : ''
+      text = `<b>${a ? pieceName(layout, a) : '?'} → ${b ? pieceName(layout, b) : '?'}</b><span class="rate">${rate > 0 ? `${what.replace(/^./, (m) => m.toUpperCase())} · ${fmt(rate)} of ${cap} a minute` : 'Nothing moving'}</span>${
+        maxed && tierOf(l) < def.tiers.length ? '<span class="why">Running flat out</span>' : ''
       }`;
     } else if (sel && !isDone(sel)) {
       const pct = Math.floor((sel.progress ?? 0) * 100);
-      const left = Math.ceil((1 - (sel.progress ?? 0)) * PIECES[sel.kind].buildTime);
       const busy = this.deps.welding();
-      text = `<b>${PIECES[sel.kind].name} frame</b>: ${PIECES[sel.kind].job}<span class="${busy?.id === sel.id ? 'ok' : 'why'}">${
-        busy?.id === sel.id ? `Drone welding: ${pct}% · about ${left} s left` : `Waiting for the drone · ${pct}% welded`
+      text = `<b>${PIECES[sel.kind].name}</b><span class="${busy?.id === sel.id ? 'ok' : 'why'}">${
+        busy?.id === sel.id ? `Welding ${pct}%` : 'Waiting for the drone'
       }</span>`;
     } else if (sel) {
       const details = this.pieceDetails(sel);
-      const job = this.isTouch() && (details || !layout.powered.has(sel.id)) ? '' : ': ' + PIECES[sel.kind].job;
-      text = `<b>${PIECES[sel.kind].name}</b>${job}${this.powerNote(sel)}${details}`;
+      const power = this.powerNote(sel);
+      text = `<b>${pieceName(layout, sel)}</b>${power || details ? '' : `: ${PIECES[sel.kind].job}`}${power}${details}`;
       if (sel.kind === 'signal' && layout.powered.has(sel.id)) text += `<span class="rate">${signalStatus(save, layout)}</span>`;
-      if (ports && !this.isTouch()) text += '<span class="rate">Choose Send or Receive, or drag a socket.</span>';
     } else if (!drone) {
-      text = `Plan freely, but nothing can be built yet.<span class="why">${NO_DRONE}</span>`;
+      text = `<span class="why">${NO_DRONE}</span>`;
     } else if (!layout.pieces.length) {
-      text = 'Pick a piece below. Start with a <b>Dome habitat</b> and a <b>Current turbine</b> side by side; their collars join. The drone welds each frame.';
+      text = 'Start with a <b>Dome habitat</b> and a <b>Current turbine</b>, side by side.';
     } else {
       const unpowered = layout.pieces.filter((p) => isDone(p) && !layout.powered.has(p.id)).length;
       const frames = layout.frames().length;
-      text = `Tap a room to connect it or a line to inspect it. ${
-        document.body.classList.contains('touch') ? 'Drag to pan. Pinch to zoom.' : 'Drag or WASD to look around, wheel to zoom, F to fit.'
-      }${frames ? `<span class="ok">${frames} frame${frames > 1 ? 's' : ''} waiting for the drone</span>` : ''}${
-        unpowered ? `<span class="why">${unpowered} piece${unpowered > 1 ? 's have' : ' has'} no power</span>` : ''
-      }${layout.nets.some((n) => n.rate < 1) ? '<span class="why">Short of power: machines run slower. Add a power source (tap one to see its watts).</span>' : ''}`;
+      text = `Tap a room or a line.${frames ? `<span class="ok">${frames} waiting for the drone</span>` : ''}${
+        unpowered ? `<span class="why">${unpowered} without power</span>` : ''
+      }${layout.nets.some((n) => n.rate < 1) ? '<span class="why">Short of power: machines run slower</span>' : ''}`;
     }
     if (!this.link && !g && drone && !sel && !selLine) text += this.lineGuide();
     if (this.info.innerHTML !== text) {
@@ -1988,7 +1940,7 @@ export class BuildMode {
     // Milestone 12: the power meter in the title.
     const tot = layout.powerTotals();
     const short = layout.nets.some((n) => n.rate < 1);
-    const title = `Plans · ${layout.nets.length > 1 ? 'All grids' : 'Kestrel site'} <span class="pw${short ? ' short' : ''}">⚡ ${tot.draw} / ${tot.make} W</span>`;
+    const title = `<span class="pw${short ? ' short' : ''}" title="Power used and made">⚡ ${tot.draw} / ${tot.make} W</span>`;
     if (this.titleEl.innerHTML !== title) this.titleEl.innerHTML = title;
   }
 
@@ -2016,10 +1968,10 @@ export class BuildMode {
     const i = steps.findIndex((st) => !st.ok);
     if (i < 0) {
       save.tips.push('lineguide-done');
-      this.deps.toast('Feeding loop connected. Tap a line to check its flow.', 'big');
+      this.deps.toast('The tanks feed themselves now.', 'big');
       return '';
     }
-    return `<span class="guide">Lines ${i + 1}/3: ${steps[i].text}</span>`;
+    return `<span class="guide">${i + 1}/3 ${steps[i].text}</span>`;
   }
 
   /** One line about a finished piece's power. */
@@ -2027,18 +1979,15 @@ export class BuildMode {
     const layout = this.deps.layout;
     const net = layout.netFor(sel.id);
 
-    if (layout.idleTurbine(sel)) return `<span class="why">Idle: the Kestrel current only drives ${TURBINE_LIMIT} turbines. Build a core generator for more power.</span>`;
+    if (layout.idleTurbine(sel)) return `<span class="why">Idle: only ${TURBINE_LIMIT} turbines can run here</span>`;
     if (!net) {
       const waiting = layout.pieces.some(p => !isDone(p) && layout.links.get(sel.id)?.includes(p.id));
-      return waiting ? '<span class="why">No power. An unfinished collar cannot carry power until welded.</span>'
-        : '<span class="why">No power. Connect this grid to a working generator.</span>';
+      return waiting ? '<span class="why">No power until the next room is welded</span>'
+        : '<span class="why">No power: join it to a turbine</span>';
     }
     const make = POWER_MAKE[sel.kind];
-    if (this.isTouch() && net.rate === 1) return ` · ${net.make - net.draw} W spare on this grid`;
-    const own = make ? `Makes ${make} W · ` : POWER_DRAW[sel.kind] ? `Draws ${POWER_DRAW[sel.kind]} W · ` : '';
-    if (net.rate < 1)
-      return `<span class="why">${own}Short of power: this network draws ${net.draw} W but makes ${net.make} W, so its machines run at ${Math.round(net.rate * 100)}% speed</span>`;
-    return `<span class="ok">${own}This grid · ${net.make - net.draw} W spare (${net.draw} of ${net.make} W used)</span>`;
+    if (make) return `<span class="ok">Makes ${make} W</span>`;
+    return net.rate < 1 && POWER_DRAW[sel.kind] ? `<span class="why">Short of power: ${Math.round(net.rate * 100)}% speed</span>` : '';
   }
 }
 

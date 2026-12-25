@@ -640,6 +640,8 @@ Local Qwen Image 2.1, seed 21001, 896 × 640. Master at `C:/AI/Personal/Images/2
 
 Local Qwen Image 2.1, 640 × 512, seeds 21011 through 21015 in order. Steel girder, heat tiles, oxygen cartridge, lens and Choir ring. Masters in C:/AI/Personal/Images/2026-12-20_p21c-21011_81f81a3e, 21012_5c48ad53, 21013_2bd82e69, 21014_10407f08 and 21015_6353dc08 (same date and prefix). White keyed and cropped to transparent WebP, at most 96 × 80, in src/art/interior/petrel_{frame,shield,air,nav,core}.webp. The lathe, miniature display and launch deck share these textures.
 
+The menu_canvas, menu_paper, menu_plans, menu_enamel, menu_plate, menu_journal, menu_linnea and menu_devices exports below were removed on 2026-12-25, when every panel moved to one plain glass (P49). The masters remain.
+
 ## Earth menus · Title and pause
 
 Local Qwen Image 2.1. Masters under C:/AI/Personal/Images/ in each named folder as image-1_00001_.png. Encoded as WebP in src/art at quality 86 for the title, 92 for the panel.

@@ -1,11 +1,7 @@
 import { NoticeDesk, type Notice, type NoticeKind, type NoticeMerge } from './notices';
-import { airClock, MODULES } from '../game/sub';
-import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData, TOTAL_AIR_TANKS, maxOxygen, bagLimits, carriedKg } from '../game/state';
+import { MATERIAL_ORDER, MATERIALS, MaterialId, SaveData     } from '../game/state';
 import { SCAN_ENTRIES, entry } from '../game/scanner';
-import { SPECIES, statusLine } from '../game/creatures';
 import { discoveryNotes } from '../game/discovery';
-import { PATTERN_NOTE } from '../game/signals';
-import { GEAR } from '../game/gear';
 
 const PICKUP_URLS = import.meta.glob<string>('../art/pickups/*.{webp,jpg,png}', { eager: true, import: 'default', query: '?url' });
 
@@ -145,20 +141,12 @@ export function fillBagIcon(holder: HTMLElement, id: MaterialId): void {
   holder.appendChild(copy);
 }
 
-/** The submersible line in the log (milestone 6). */
-function subNote(save: SaveData): string {
-  const s = save.sub;
-  if (!s) return 'Submersible: not built. Build a Moon pool dock (it takes hull plating from a plate press), then build the sub there.';
-  if (s.stage === 'frame') return `Submersible KS-1: frame in the dock, ${Math.floor((s.progress ?? 0) * 100)}% welded.`;
-  const mods = s.modules.length ? s.modules.map((m) => MODULES[m].name.toLowerCase()).join(', ') : 'no modules yet';
-  return `Submersible KS-1: hull ${Math.round(s.hull * 100)}%, air ${airClock(s.air)}, ${mods}. ${s.docked ? 'Berthed at the Moon pool dock.' : 'Out on the reef.'}`;
-}
-
 export class Hud {
   private chips = document.getElementById('inventory')!;
   private toasts = document.getElementById('toasts')!;
   private logBtn = document.getElementById('log-btn')!;
   private logPanel = document.getElementById('log-panel')!;
+  private logHtml = '';
   private blackout = document.getElementById('blackout')!;
   private blackoutText = document.getElementById('blackout-text')!;
   private lowO2 = document.getElementById('low-o2')!;
@@ -207,8 +195,7 @@ export class Hud {
     this.logPanel.addEventListener('click', e => {
       const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-page]');
       if (!button) return;
-      if (button.dataset.page === 'close') this.logBtn.click();
-      else this.logPanel.querySelector('#journal-' + button.dataset.page)?.scrollIntoView({ block: 'start' });
+      this.logBtn.click();
     });
     this.logBtn.addEventListener('click', () => {
       const open = this.logPanel.hidden;
@@ -425,170 +412,59 @@ export class Hud {
     this.banner.classList.toggle('show', !!text);
   }
 
+  /** The scanner log: leads first, then what has been logged, folded by kind. */
   renderLog(): void {
     const save = this.getSave();
     const done = new Set(save.scans);
-    const rows = SCAN_ENTRIES.filter(e => done.has(e.id)).map(e =>
-      `<li class="ok"><div class="row"><b>${e.name}</b><span>${e.category}</span></div><p>${e.text}</p></li>`
-    ).join('');
-    const discoveries = discoveryNotes(save);
-    const mats = MATERIAL_ORDER.map(
-      (id) =>
-        `<li class="mat">${MATERIAL_ICONS[id]}<div><b>${MATERIALS[id].plural}: ${save.bag[id]} carried${
-          save.stored[id] ? `, ${save.stored[id]} stored` : ''
-        }</b><p>${MATERIALS[id].blurb} ${MATERIALS[id].kg} kg each.</p></div></li>`,
-    ).join('');
-    const lim = bagLimits(save);
-    const kg = carriedKg(save);
-    const counts: Record<string, number> = {};
-    for (const p of save.pieces) if (p.progress === undefined) counts[p.kind] = (counts[p.kind] ?? 0) + 1;
-    const frames = save.pieces.filter((p) => p.progress !== undefined).length;
-    const names: [string, string][] = [
-      ['dome', 'Dome habitat'],
-      ['turbine', 'Current turbine'],
-      ['storage', 'Storage pod'],
-      ['corridor', 'Corridor'],
-      ['tank', 'Creature tank'],
-      ['filter', 'Filter pump'],
-      ['feeder', 'Auto feeder'],
-      ['press', 'Plate press'],
-      ['dock', 'Moon pool dock'],
-      ['lab', 'Lab'],
-      ['workshop', 'Workshop'],
-      ['gtank', 'Sanctuary tank'],
-      ['sorter', 'Sorting pod'],
-      ['recomp', 'Recompression room'],
-      ['crane', 'Salvage crane'],
-      ['hatch', 'Creature room'],
-      ['farm', 'Kelp farm'],
-      ['shaft', 'Riser shaft'],
-      ['junction', 'Cross junction'],
-      ['lantern', 'Choir lantern'],
-      ['bracket', 'Cliff bracket'],
-    ];
-    const base = save.pieces.length
-      ? [
-          ...names.filter(([k]) => counts[k]).map(([k, n]) => `${counts[k]} × ${n}`),
-          ...(frames ? [`${frames} frame${frames > 1 ? 's' : ''} being welded`] : []),
-          ...(save.lines.length
-            ? [
-                ['CB-1', 'CB-2', 'FL-1', 'FL-2']
-                  .map((code) => {
-                    const n = save.lines.filter((l) => `${l.kind === 'belt' ? 'CB' : 'FL'}-${l.tier ?? 1}` === code).length;
-                    return n ? `${n} × ${code} ${code.startsWith('CB') ? 'conveyor' : 'feed pipe'}` : '';
-                  })
-                  .filter(Boolean)
-                  .join(', '),
-              ]
-            : []),
-        ].join(' · ')
-      : 'Nothing built yet. Swim to the Kestrel buoy and tap Build.';
-    this.logPanel.innerHTML = `
-      <div class="journal-index">
-        <button type="button" data-page="notes">Log</button>
-        <button type="button" data-page="materials">Cargo</button>
-        <button type="button" data-page="base">Base</button>
-        <button type="button" data-page="gear">Gear</button>
-        <button type="button" data-page="life">Life</button>
-        <button type="button" data-page="close" aria-label="Close scanner log">✕</button>
-      </div>
-      <h2 id="journal-notes">Scanner log</h2>
-      <p class="note">Swim near plants and places to log them automatically. Hold Scan when brackets appear.</p>
-      ${discoveries.length ? `<h3>Field notes</h3><ul class="note">${discoveries.map(note => `<li>${note}</li>`).join('')}</ul>` : ''}
-      <ul class="log">${rows}</ul>
-      <h2 id="journal-materials">Materials</h2>
-      <p class="note">Dive bag: ${kg.toFixed(1)} kg of ${lim.max} kg. Past ${lim.rated} kg you swim and climb slower, sink when still and use more air. Unload at a storage pod.</p>
-      <ul class="log">${mats}</ul>
-      <h2 id="journal-base">Outpost Kestrel</h2>
-      <p class="note">${base}</p>
-      <p class="note">${
-        save.drone === 'active'
-          ? 'Build drone KD-1: repaired. It welds every frame you place.'
-          : 'Build drone: missing. It was lost near the survey sled wreck in the sand channel.'
-      }</p>
-      <p class="note">${subNote(save)}</p>
-      <h2 id="journal-gear">Gear and blueprints</h2>
-      <p class="note">${
-        save.gear.includes('light')
-          ? 'Dive light DL-1: built and in use. It opens the dark cave in the east cliff.'
-          : save.blueprints.includes('light')
-            ? `Dive light recipe learned: build it in a Workshop (${GEAR.light.cost.plate} hull plating, ${GEAR.light.cost.quartz} quartz, ${GEAR.light.cost.copper} copper).`
-            : 'Dive light: a glowfin from the grotto under the ledge can show you how, once it trusts you. Hand-feed it in the Sanctuary tank.'
-      }</p>
-      <p class="note">${save.boomOpen ? 'Survey boom gate: open. The sub can cross into the kelp forest.' : 'Survey boom gate: closed. Its winch is on the kelp forest side.'}</p>
-      ${this.cavesNotes(save)}
-      ${this.trenchNotes(save)}
-      <h2 id="journal-life">Creatures</h2>
-      ${this.creatureNotes(save)}
-      <p class="note">Air tank upgrades found: ${save.tanks.length} / ${TOTAL_AIR_TANKS} · Dive time ${maxOxygen(save)} s</p>
-      <p class="note">Echo whorls found: ${save.whorls.length}${
-        save.whorls.length ? ` (${Object.values(save.fitted).reduce((a, b) => a + b, 0)} fitted)` : ''
-      }. Rare; they glow in colours nothing else on the reef does.</p>`;
+    const open = new Set([...this.logPanel.querySelectorAll<HTMLDetailsElement>('details[open]')].map((d) => d.dataset.id));
+    const fold = (id: string, title: string, items: string[]) =>
+      items.length ? `<details data-id="${id}"${open.has(id) ? ' open' : ''}><summary>${title}<span>${items.length}</span></summary><ul class="log">${items.join('')}</ul></details>` : '';
+    const kinds = { Creature: 'Creatures', Plant: 'Plants', Place: 'Places', Wreckage: 'Wrecks', Artefact: 'Artefacts' } as const;
+    const logged = (Object.keys(kinds) as (keyof typeof kinds)[])
+      .map((c) => fold(c, kinds[c], SCAN_ENTRIES.filter((e) => e.category === c && done.has(e.id)).map((e) => `<li><b>${e.name}</b><p>${e.text}</p></li>`)))
+      .join('');
+    const notes = fold('notes', 'Field notes', discoveryNotes(save).map((n) => {
+      const [name, ...rest] = n.split(' · ');
+      return rest.length ? `<li><b>${name}</b><p>${rest.join(' · ')}</p></li>` : `<li><p>${n}</p></li>`;
+    }));
+    const mats = fold('materials', 'Materials', MATERIAL_ORDER.map((id) => `<li class="mat">${MATERIAL_ICONS[id]}<div><b>${MATERIALS[id].plural}</b><p>${MATERIALS[id].blurb}</p></div></li>`));
+    const leads = this.leads(save);
+    const html = `<div class="log-head"><h2>Scanner log</h2><button type="button" data-page="close" aria-label="Close scanner log">✕</button></div>
+      ${leads.length ? `<ul class="leads">${leads.map((l) => `<li>${l}</li>`).join('')}</ul>` : ''}${notes}${logged}${mats}`;
+    if (html !== this.logHtml || !this.logPanel.firstChild) {
+      this.logHtml = html;
+      this.logPanel.innerHTML = html;
+    }
   }
 
-  /** Milestone 10: the trench's gear, the cleft and the Choir's signal fragments. */
-  private trenchNotes(save: SaveData): string {
-    if (!save.scans.includes('trench') && !save.tips.includes('trench')) return '';
-    const suit = save.gear.includes('psuit2') ? 'PS-2 (110 m)' : save.gear.includes('psuit') ? 'PS-1 (60 m)' : 'the Kestrel suit (30 m)';
-    const sub = save.sub?.stage === 'built' ? (save.sub.plating ? 'KS-1 in her deep shell (120 m)' : 'KS-1 (45 m)') : 'no sub yet';
-    const n = save.signals.decoded.length;
-    return `<h2>The trench</h2>
-      <p class="note">Crush depth: you wear ${suit}; ${sub}.</p>
-      <p class="note">Signal fragments: ${save.signals.found.length} of 4 spools found, ${n} decoded${n ? ' (read them above, as Artefacts)' : ''}. A Signal array reads them once your grown creatures show enough different glow patterns. ${PATTERN_NOTE}</p>${
-        n >= 4 || save.gear.includes('resonator')
-          ? `<h2>The sanctum</h2>
-      <p class="note">The resonator: ${save.gear.includes('resonator') ? 'worn, and sung by KS-1' : "all four fragments decoded: KS-1's deep shell can sing them"}.</p>
-      <p class="note">The door in the trench floor's far east end: ${save.sanctum.door ? 'open' : 'shut'}. Song-locks: ${save.sanctum.locks.filter(Boolean).length} of 2 sung open.</p>
-      <p class="note">${save.sanctum.contact ? 'First contact made. A Choir gate in the antechamber carries you home, and its twin by the Kestrel buoy brings you back.' : 'The Choir waits in the heart, on the floor of the deepest pool.'}</p>`
-          : ''
-      }`;
-  }
-
-  /** Milestone 7 part 2: what is left to find and make from the kelp caves. */
-  private cavesNotes(save: SaveData): string {
-    if (!save.gear.includes('light')) return '';
-    const finds: [string, string, string, string][] = [
-      ['relaylog', 'relay', 'KS RELAY 2 log (in the caves\' first hall)', 'Air relay AR-1'],
-      ['weldchip', 'welder', 'KD WELD chip (past the cold surge)', 'DR-2 welder'],
-      ['cache', 'cutter', 'survey cache (beyond the black water)', 'Cutter torch'],
-    ];
-    const rows = finds
-      .map(([f, bp, where, what]) => {
-        const g = save.gear.includes(bp as never) || (bp === 'relay' && (save.relayKits > 0 || save.relays.length > 0));
-        const state = g
-          ? 'built'
-          : save.blueprints.includes(bp as never)
-            ? 'blueprint learned: build it in a Workshop'
-            : save.finds.includes(f as never)
-              ? f === 'relaylog' ? 'carrying the log: scan the Corvina to learn it' : 'carrying the find'
-              : `find the ${where}`;
-        return `<li>${what}: ${state}</li>`;
-      })
-      .join('');
-    const pieces = [
-      ['sorter', 'Sorting pod SP-1 (swim near giant kelp and bladder kelp)'],
-    ]
-      .map(([bp, how]) => `<li>${save.blueprints.includes(bp as never) ? `${how.split(' (')[0]}: build card unlocked` : how}</li>`)
-      .join('');
-    const lit = save.brackets.filter(Boolean).length;
-    const shelf = save.scans.includes('wshelf')
-      ? `<p class="note">The wreck shelf: suit integrity ${Math.round(save.suit * 100)}% · sealed hatches opened ${save.hatches.length} / 2${save.vane ? '' : ' · cross the Race on mag-boots'}${save.vane ? ' · flow vane raised' : ''}</p><p class="note">The Corvina: ${
-          !save.corvina.hatch ? 'deck hatch sealed (restore the trawler grapple, cut the hatch)' : save.corvina.breakers.every(Boolean) ? 'power restored' : `breakers thrown ${save.corvina.breakers.filter(Boolean).length} / 2`
-        }${save.scans.includes('cvlog') ? " · log read" : ''}${save.hiddenOpen ? ' · hidden passage found' : ''}</p>`
-      : '';
-    return `${shelf}<p class="note">The kelp caves:</p><ul class="note">${rows}${pieces}<li>Black water brackets lit: ${lit} / 4</li><li>Kelp wall: ${save.kelpCut ? 'cut open' : 'uncut (needs the cutter torch)'}</li>${
-      save.relays.length || save.relayKits ? `<li>Air relays planted: ${save.relays.length}${save.relayKits ? `, ${save.relayKits} kit${save.relayKits > 1 ? 's' : ''} to plant` : ''}</li>` : ''
-    }</ul>`;
-  }
-
-  private creatureNotes(save: SaveData): string {
-    const rows = save.creatures
-      .map((c) => `<li class="ok"><div class="row"><b>${c.stage === 'egg' ? `${SPECIES[c.species].name} eggs` : SPECIES[c.species].name}${c.stage === 'young' ? ' (young)' : ''}</b><span>Tank</span></div><p>${statusLine(save, c)}</p></li>`)
-      .join('');
-    const jars = [save.jar, save.jar2].filter((j): j is NonNullable<typeof save.jar> => !!j);
-    return `${rows ? `<ul class="log">${rows}</ul>` : '<p class="note">No creatures kept yet. Scan a creature, then hold Collect by a young one (or a glowfin egg clutch) to put it in the specimen jar, and bring it to the Sanctuary tank.</p>'}${
-      jars.length ? `<p class="note">In the specimen jar: ${jars.map((j) => (j.stage === 'egg' ? SPECIES[j.species].eggName : j.stage === 'young' ? SPECIES[j.species].youngName : SPECIES[j.species].name.toLowerCase())).join(' and ')}.</p>` : ''
-    }`;
+  /** Things known of and still to do, one short line each. */
+  private leads(save: SaveData): string[] {
+    const out: string[] = [];
+    if (save.drone !== 'active') out.push('The build drone was lost near the survey sled wreck.');
+    if (!save.gear.includes('light')) out.push(save.blueprints.includes('light') ? 'The dive light can be built in a Workshop.' : 'A glowfin that trusts Kestrel can teach him to build a dive light.');
+    if (!save.boomOpen) out.push('The boom gate’s winch is on the kelp forest side.');
+    if (save.gear.includes('light')) {
+      const finds: [string, string, string][] = [
+        ['relaylog', 'relay', 'A relay log lies in the kelp caves’ first hall.'],
+        ['weldchip', 'welder', 'A welder chip lies in the kelp caves, past the cold surge.'],
+        ['cache', 'cutter', 'A survey cache lies in the kelp caves, beyond the black water.'],
+      ];
+      for (const [find, bp, line] of finds)
+        if (!save.finds.includes(find as never) && !save.blueprints.includes(bp as never) && !save.gear.includes(bp as never)) out.push(line);
+    }
+    if (save.scans.includes('wshelf')) {
+      const thrown = save.corvina.breakers.filter(Boolean).length;
+      if (!save.corvina.hatch) out.push('The Corvina’s deck hatch is sealed.');
+      else if (thrown < 2) out.push(`The Corvina has no power: ${thrown} of 2 breakers thrown.`);
+    }
+    if (save.scans.includes('trench') || save.tips.includes('trench')) {
+      const { found, decoded } = save.signals;
+      if (found.length < 4) out.push(`${found.length} of 4 signal spools found in the trench.`);
+      if (decoded.length < found.length) out.push('A Signal array can read the spools you found.');
+      if (decoded.length >= 4 && !save.sanctum.door) out.push('A door waits at the far east end of the trench floor.');
+      else if (save.sanctum.door && !save.sanctum.contact) out.push('The Choir waits in the deepest pool.');
+    }
+    return out;
   }
 
   /** The specimen jar chip under the watch. */
