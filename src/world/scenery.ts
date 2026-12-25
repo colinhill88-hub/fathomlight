@@ -1,7 +1,7 @@
 import { Color, Container, FillGradient, Graphics, MeshRope, Point, Rectangle, Renderer, Sprite, Text, Texture, type FillStyle } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { getWildArt } from '../art/wildArt';
-import { getMachineArt } from '../art/machineArt';
+import { getMachineArt, getShelfArt } from '../art/machineArt';
 import { getCaveArt, type CaveArt } from '../art/caveArt';
 import { createShallowsSeabed, type ReefTextures } from '../art/shallows';
 import {
@@ -2448,7 +2448,7 @@ export class Scenery {
   // Milestone 8 part 1: the wreck shelf.
   private raceG = new Graphics();
   private bootLight = new Graphics();
-  private hatchG = new Map<string, { closed: Graphics; open: Graphics }>();
+  private hatchG = new Map<string, { closed: Container; open: Container }>();
   /** The flow vane (a hinged plate on a seabed pivot) and its winch. */
   private vane = new Container();
   private vaneWinch = new Graphics();
@@ -2559,8 +2559,21 @@ export class Scenery {
     this.emissive.addChild(this.bootLight);
     this.scanPoints.ring.push({ x: bx, y: by - 30 });
     this.scanPoints.race.push({ x: 19380, y: gy(19380) - 75 }, { x: 21980, y: 1320 }, { x: 20600, y: 1300 });
-    for (const x of RACE_LEES) {
+    const shelfArt = getShelfArt();
+    for (const [i, x] of RACE_LEES.entries()) {
       const y = gy(x), g = dg(x);
+      if (shelfArt) {
+        const sp = new Sprite(i ? shelfArt.rock_2 : shelfArt.rock_1);
+        sp.anchor.set(0.5, 1);
+        sp.width = 114;
+        sp.height = 80;
+        // Dark wet stone: any paler and the lamp turns it to glass.
+        sp.tint = 0x76827e;
+        sp.position.set(x + 7, y + 16);
+        decorLayer.addChild(sp);
+        this.slices.push({ obj: sp, x0: x - 160, x1: x + 160 });
+        continue;
+      }
       g.poly([x - 45, y + 8, x - 17, y - 25, x - 10, y - 51, x + 12, y - 56, x + 59, y + 10]).fill(0x344346);
       g.poly([x - 10, y - 51, x + 12, y - 56, x + 59, y + 10, x + 22, y - 5]).fill(0x526364);
     }
@@ -2592,9 +2605,24 @@ export class Scenery {
       open.circle(x, y, 23).fill({ color: 0x050708 });
       open.circle(x, y, 24).stroke({ color: 0x3a3430, width: 3 });
       open.poly([x + 22, y - 18, x + 46, y - 30, x + 52, y + 8, x + 26, y + 18]).fill({ color: 0x5a5450 });
-      open.visible = false;
-      decorLayer.addChild(closed, open);
-      this.hatchG.set(w.id, { closed, open });
+      const pair: { closed: Container; open: Container } = { closed, open };
+      if (shelfArt) {
+        // The drawn ones are made first all the same, for the random numbers they use up.
+        closed.destroy();
+        open.destroy();
+        const lid = (tex: Texture, ax: number, width: number): Sprite => {
+          const sp = new Sprite(tex);
+          sp.anchor.set(ax, 0.5);
+          sp.scale.set(width / tex.width);
+          sp.position.set(x, y);
+          return sp;
+        };
+        pair.closed = lid(shelfArt.hatch_shut, 0.483, 52);
+        pair.open = lid(shelfArt.hatch_open, 0.345, 72);
+      }
+      pair.open.visible = false;
+      decorLayer.addChild(pair.closed, pair.open);
+      this.hatchG.set(w.id, pair);
       this.scanPoints.wreck.push({ x, y: y - 40 });
     }
 
@@ -2611,12 +2639,28 @@ export class Scenery {
       for (let x = -L + 12; x < -6; x += 20) p.circle(x, 0, 1.6).fill({ color: 0x2a2622 });
       for (let x = -L + 40; x < -40; x += 90) p.rect(x, -10, 26, 3).fill({ color: 0xa8402e, alpha: 0.8 });
       rustStreaks(p, -L + 10, -20, -2, 14, 10);
-      this.vane.addChild(p);
+      const pivot = new Container();
+      if (shelfArt) {
+        p.destroy();
+        const plate = new Sprite(shelfArt.vane);
+        plate.anchor.set(0.98, 0.5);
+        plate.width = L + 8;
+        plate.height = 30;
+        this.vane.addChild(plate);
+        const block = new Sprite(shelfArt.hinge);
+        block.anchor.set(0.5, 1);
+        block.scale.set(70 / shelfArt.hinge.width);
+        block.position.set(VANE.x, gy(VANE.x) + 16);
+        pivot.addChild(block);
+      } else {
+        this.vane.addChild(p);
+        const g = new Graphics();
+        g.roundRect(VANE.x - 30, gy(VANE.x) - 26, 60, 30, 6).fill({ color: 0x4a4440 });
+        g.circle(VANE.x, gy(VANE.x) - 8, 12).fill({ color: 0x6a625c });
+        g.circle(VANE.x, gy(VANE.x) - 8, 4).fill({ color: 0x2a2622 });
+        pivot.addChild(g);
+      }
       this.vane.position.set(VANE.x, gy(VANE.x) - 8);
-      const pivot = new Graphics();
-      pivot.roundRect(VANE.x - 30, gy(VANE.x) - 26, 60, 30, 6).fill({ color: 0x4a4440 });
-      pivot.circle(VANE.x, gy(VANE.x) - 8, 12).fill({ color: 0x6a625c });
-      pivot.circle(VANE.x, gy(VANE.x) - 8, 4).fill({ color: 0x2a2622 });
       decorLayer.addChild(this.vane, pivot, this.vaneWinch);
       const winchTex = getPropArt().landmarks.winch;
       const wheelTex = getPropArt().landmarks.winch_wheel;
@@ -2651,8 +2695,7 @@ export class Scenery {
     this.setHidden(false);
     // Heavy salvage: a rusted winch drum, a propeller hub and an engine block, lying in the silt.
     SALVAGE.forEach((sv, i) => {
-      const g = new Graphics();
-      this.drawSalvage(g, 0, 0, i);
+      const g = this.salvagePiece(0, 0, i, true);
       g.position.set(sv.x, gy(sv.x) + 4);
       this.view.addChild(g);
       this.salvageG.set(sv.id, g);
@@ -2661,11 +2704,12 @@ export class Scenery {
     this.view.addChild(this.carried);
   }
 
-  private hiddenOpen = new Graphics();
+  private hiddenOpen = new Container();
   private hiddenShut = new Graphics();
   /** Milestone 8 part 2: the hidden passage in the shelf edge, and the silt slump that hides it. */
   private buildHidden(): void {
-    const o = this.hiddenOpen;
+    const o = new Graphics();
+    this.hiddenOpen.addChild(o);
     const fn = (x: number, y: number) => Math.max(shapesField([HIDDEN.tunnel, HIDDEN.room], x, y), gy(x) + 2 - y);
     traceField(o, (x, y) => fn(x, y) - 8, 19340, 19860, 1440, 1640, 5, 0x2c3a3f, 0.7);
     traceField(o, fn, 19340, 19860, 1440, 1640, 5, 0x151e21, 1);
@@ -2673,10 +2717,20 @@ export class Scenery {
     if (walls) traceField(o, fn, 19340, 19860, 1440, 1640, 5, materialFill(walls, 0x151e21, 0.58, 620, 375));
     // An old salvage locker in the hollow.
     const r = HIDDEN.room;
-    o.roundRect(r.x - 30, r.y + 22, 60, 32, 4).fill({ color: 0x5a4a3e });
-    o.rect(r.x - 30, r.y + 22, 60, 6).fill({ color: 0xa8402e });
-    rustStreaks(o, r.x - 26, r.x + 26, r.y + 30, 5, 12);
-    o.visible = false;
+    const lockerG = new Graphics();
+    lockerG.roundRect(r.x - 30, r.y + 22, 60, 32, 4).fill({ color: 0x5a4a3e });
+    lockerG.rect(r.x - 30, r.y + 22, 60, 6).fill({ color: 0xa8402e });
+    rustStreaks(lockerG, r.x - 26, r.x + 26, r.y + 30, 5, 12);
+    const shelfArt = getShelfArt();
+    if (shelfArt) {
+      lockerG.destroy();
+      const sp = new Sprite(shelfArt.locker);
+      sp.anchor.set(0.5, 1);
+      sp.scale.set(68 / shelfArt.locker.width);
+      sp.position.set(r.x, r.y + 57);
+      this.hiddenOpen.addChild(sp);
+    } else this.hiddenOpen.addChild(lockerG);
+    this.hiddenOpen.visible = false;
     // The slump: a fan of grey silt and stones over the mouth.
     const sh = this.hiddenShut;
     for (let i = 0; i < 40; i++) {
@@ -2685,7 +2739,7 @@ export class Scenery {
       dab(sh, x, y, R(10, 26), R(6, 14), rand() < 0.5 ? 0x6a6658 : 0x55524a, 0.7);
     }
     for (let i = 0; i < 14; i++) sh.circle(R(19700, 19830), R(1560, 1605), R(3, 7)).fill({ color: 0x4a4840 });
-    this.view.addChild(o, sh);
+    this.view.addChild(this.hiddenOpen, sh);
     this.scanPoints.hidden.push({ x: 19770, y: 1560 });
   }
   // ---- After milestone 12: the drill seam under the trench rim, and the grotto behind it ----
@@ -2867,8 +2921,8 @@ export class Scenery {
     this.kcLightless.alpha = alpha;
   }
 
-  private salvageG = new Map<string, Graphics>();
-  private carried = new Graphics();
+  private salvageG = new Map<string, Container>();
+  private carried = new Container();
   private carriedKind = -1;
   private drawSalvage(g: Graphics, x: number, y: number, kind: number): void {
     g.ellipse(x, y, 54, 9).fill({ color: 0x3a3632, alpha: 0.7 });
@@ -2889,6 +2943,25 @@ export class Scenery {
     }
     rustStreaks(g, x - 36, x + 36, y - 40, 6, 16);
   }
+  /** One piece of heavy salvage, painted when there is a painting; `lying` puts its shadow on the seabed. */
+  private salvagePiece(x: number, y: number, kind: number, lying: boolean): Container {
+    const art = getShelfArt();
+    const piece = new Container();
+    const g = new Graphics();
+    this.drawSalvage(g, x, y, kind);
+    piece.addChild(g);
+    if (art) {
+      g.clear();
+      if (lying) g.ellipse(x, y, 54, 9).fill({ color: 0x3a3632, alpha: 0.7 });
+      const [tex, width] = ([[art.drum, 98], [art.propeller, 84], [art.engine, 106]] as const)[kind] ?? [art.engine, 106];
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5, 1);
+      sp.scale.set(width / tex.width);
+      sp.position.set(x, y + 4);
+      piece.addChild(sp);
+    }
+    return piece;
+  }
   /** Which salvage is lying on the shelf now. */
   setSalvage(taken: Record<string, number>): void {
     for (const [id, g] of this.salvageG) g.visible = !(id in taken);
@@ -2901,9 +2974,11 @@ export class Scenery {
     }
     if (kind !== this.carriedKind) {
       this.carriedKind = kind;
-      this.carried.clear();
-      this.drawSalvage(this.carried, 0, 56, kind);
-      this.carried.moveTo(0, 0).lineTo(0, 8).stroke({ color: 0x2a2622, width: 2 });
+      for (const old of this.carried.removeChildren()) old.destroy({ children: true });
+      const piece = this.salvagePiece(0, 56, kind, false);
+      // However tall it is, it hangs just below the claw.
+      if (getShelfArt()) piece.y = 8 - piece.getLocalBounds().minY;
+      this.carried.addChild(piece, new Graphics().moveTo(0, 0).lineTo(0, 10).stroke({ color: 0x2a2622, width: 2 }));
     }
     this.carried.visible = true;
     this.carried.position.set(p.x, p.y);

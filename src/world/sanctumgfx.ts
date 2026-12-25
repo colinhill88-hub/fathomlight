@@ -1,6 +1,7 @@
 import { Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import { materialFill, type WorldArt } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
+import { getDoorArt, type DoorArt } from '../art/machineArt';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { ellBottom, ellTop, groundY, SANCTUM, sanctumShapes, shapesField } from './terrain';
 import { dab, traceField, type PointLight } from './scenery';
@@ -30,6 +31,16 @@ const CYAN = 0x5ff0ff;
 const VIOLET = 0xa27cff;
 const MAGENTA = 0xff5ad8;
 const CHOIR = [CYAN, VIOLET, MAGENTA];
+/** From one colour to another. */
+const mix = (a: number, b: number, t: number): number => {
+  let c = 0;
+  for (const s of [16, 8, 0]) c |= Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) << s;
+  return c;
+};
+/** The door's pearl is toned down so the light in its grooves, not the stone, is what shines. */
+const DOOR_STONE = 0x767d8c;
+/** How long the stone petals take to draw back, in seconds. */
+const PART_SECONDS = 2.6;
 const NACRE = 0xb8c0d8;
 
 /** Sub-texture frames in the 1024×1024 desktop (512×512 mobile) Sanctum exterior overgrowth atlas (P12w). */
@@ -66,9 +77,16 @@ export class SanctumScenery {
     sheart: [] as { x: number; y: number }[],
   };
   private slices: { obj: Container; x0: number; x1: number; y0: number; y1: number }[] = [];
-  private doorShut = new Graphics();
-  private doorOpen = new Graphics();
-  private doorGlow = new Graphics();
+  private doorShut = new Container();
+  private doorOpen = new Container();
+  private doorGlow = new Container();
+  /** P59: the painted door's two halves, which slide apart under its rim, and the light in its grooves. */
+  private petals: { left: Sprite; right: Sprite; rim: Graphics; light: Sprite; half: number } | null = null;
+  /** How far the petals have drawn back, 0 shut to 1 open. */
+  private parted = 0;
+  private doorIsOpen = false;
+  /** How strongly the grooves ring with the song being sung over the door. */
+  private ringing = 0;
   private locks: { lens: Graphics; halo: Graphics; light: PointLight; open: boolean }[] = [];
   private pulses: { g: Graphics; phase: number; base: number }[] = [];
   private motes: Mote[] = [];
@@ -190,7 +208,8 @@ export class SanctumScenery {
       const d = SANCTUM.door;
       const x = d.x;
       const y = d.y;
-      const s = this.doorShut;
+      const s = new Graphics();
+      const painted = getDoorArt();
       // A raised disc of pale stone, seen edge-on: a low dome with grooves.
       s.ellipse(x, y + 6, d.r + 10, 22).fill({ color: 0x55586c });
       s.ellipse(x, y - 4, d.r, 26).fill({ color: 0x9a9eb4 });
@@ -201,31 +220,49 @@ export class SanctumScenery {
         s.moveTo(x + Math.cos(ang) * (d.r - 10) * 0.38, y - 8 + Math.sin(ang) * 18 * 0.38).lineTo(x + Math.cos(ang) * (d.r - 10), y - 8 + Math.sin(ang) * 18).stroke({ color: 0x5a5e78, width: 1 });
       }
       // The grooves leak light: a beacon you can see from across the floor.
-      const dg = this.doorGlow;
+      const dg = new Graphics();
       for (const k of [0.82, 0.6, 0.38]) dg.ellipse(x, y - 8, (d.r - 10) * k, 18 * k).stroke({ color: CYAN, width: 1.2, alpha: 0.8 });
       dg.circle(x, y - 8, 4).fill({ color: 0xe8fbff });
       const halo = new Graphics().ellipse(x, y - 14, d.r * 1.3, 40).fill({ color: CYAN, alpha: 0.4 });
       this.glow.addChild(halo);
-      this.pulses.push({ g: halo, phase: 0.3, base: 0.8 });
+      this.pulses.push({ g: halo, phase: 0.3, base: painted ? 0.3 : 0.8 });
       // Open: the petals drawn back into the rock, the shaft's rim lit.
-      const o = this.doorOpen;
+      const o = new Graphics();
       for (const sx of [-1, 1]) o.poly([x + sx * (d.r - 4), y - 2, x + sx * (d.r + 24), y - 10, x + sx * (d.r + 30), y + 6, x + sx * (d.r - 4), y + 10]).fill({ color: 0x9a9eb4 });
       o.ellipse(x, y + 4, d.r - 6, 10).fill({ color: 0x0f0e24 });
-      this.view.addChild(s, o, this.exteriorFront);
+      if (painted) {
+        for (const g of [s, o, dg]) g.destroy();
+        this.hangPaintedDoor(painted);
+        this.view.addChild(this.doorOpen, this.doorShut, this.exteriorFront);
+      } else {
+        this.doorShut.addChild(s);
+        this.doorOpen.addChild(o);
+        this.doorGlow.addChild(dg);
+        this.view.addChild(this.doorShut, this.doorOpen, this.exteriorFront);
+      }
       this.slices.push({ obj: this.exteriorFront, x0: 32080, x1: 32640, y0: 7160, y1: 7500 });
-      this.emissive.addChild(dg);
+      this.emissive.addChild(this.doorGlow);
       this.doorLight = { x, y: y - 40, radius: 420, intensity: 0.7, color: [0.4, 0.9, 1] };
       this.lights.push(this.doorLight);
       this.scanPoints.sdoor.push({ x, y: y - 30 });
     }
 
     // ---- The song-locks: tall lenses of light across the narrows ----
+    const lockRing = getDoorArt()?.lock;
     for (const l of SANCTUM.locks) {
       const frame = new Graphics();
       // A ring of pale stone set into the rock round each lock.
       frame.ellipse(l.x, l.y, 30, l.r + 14).stroke({ color: 0x9a9eb4, width: 8 });
       frame.ellipse(l.x, l.y, 30, l.r + 14).stroke({ color: 0x5a5e78, width: 1.4 });
-      this.view.addChild(frame);
+      if (lockRing) {
+        frame.destroy();
+        const ring = new Sprite(lockRing);
+        ring.anchor.set(0.5);
+        ring.position.set(l.x, l.y);
+        ring.width = 84;
+        ring.height = 2 * (l.r + 24);
+        this.view.addChild(ring);
+      } else this.view.addChild(frame);
       const lens = new Graphics();
       lens.ellipse(l.x, l.y, 18, l.r).fill({ color: VIOLET, alpha: 0.55 });
       lens.ellipse(l.x, l.y, 8, l.r * 0.9).fill({ color: 0xe8dcff, alpha: 0.7 });
@@ -375,7 +412,71 @@ export class SanctumScenery {
     this.setGates(false);
   }
 
+  /** The painted door: the open one lies underneath, and the shut one, in two halves, on top of it. */
+  private hangPaintedDoor(art: DoorArt): void {
+    const { x, y, r } = SANCTUM.door;
+    const wide = 2 * r + 38;
+    const tall = 80;
+    const cy = y - 2;
+    const lay = (tex: Texture): Sprite => {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.position.set(x, cy);
+      sp.width = wide;
+      sp.height = tall;
+      return sp;
+    };
+    const well = lay(art.door_open);
+    well.tint = DOOR_STONE;
+    this.doorOpen.addChild(well);
+    const f = art.door_shut.frame;
+    const side = (right: boolean): Sprite => {
+      const sp = new Sprite(new Texture({ source: art.door_shut.source, frame: new Rectangle(f.x + (right ? f.width / 2 : 0), f.y, f.width / 2, f.height) }));
+      sp.anchor.set(right ? 0 : 1, 0.5);
+      sp.position.set(x, cy);
+      sp.width = wide / 2;
+      sp.height = tall;
+      sp.tint = DOOR_STONE;
+      return sp;
+    };
+    // Inside the rim: the petals pass out of sight under it.
+    const rim = new Graphics().ellipse(x, cy - tall * 0.05, wide * 0.465, tall * 0.415).fill(0xffffff);
+    rim.visible = false;
+    const light = lay(art.door_light);
+    this.petals = { left: side(false), right: side(true), rim, light, half: wide / 2 };
+    this.doorShut.addChild(this.petals.left, this.petals.right, rim);
+    this.doorGlow.addChild(light);
+  }
+
+  /** The petals at `parted` of the way, sliding only while the door opens. */
+  private layPetals(): void {
+    const p = this.petals;
+    if (!p) return;
+    const t = this.parted;
+    const moving = t > 0 && t < 1;
+    // A moment's shudder, then a long smooth draw.
+    const k = Math.max(0, (t - 0.12) / 0.88);
+    const shift = k * k * (3 - 2 * k) * p.half;
+    const shake = moving && t < 0.2 ? Math.sin(t * 260) * 0.8 : 0;
+    p.left.x = SANCTUM.door.x - shift + shake;
+    p.right.x = SANCTUM.door.x + shift + shake;
+    p.rim.visible = moving;
+    this.doorShut.mask = moving ? p.rim : null;
+    this.doorShut.visible = t < 1;
+    this.doorOpen.visible = t > 0;
+    this.doorGlow.visible = t < 0.6;
+  }
+
   setDoor(open: boolean): void {
+    if (this.petals) {
+      // Sung open in front of you, the petals draw back; on a loaded save they already have.
+      if (!open) this.parted = 0;
+      else if (!this.doorIsOpen) this.parted = this.ringing > 0.35 ? 0.001 : 1;
+      this.doorIsOpen = open;
+      this.layPetals();
+      this.doorLight.intensity = open ? 0.35 : 0.7;
+      return;
+    }
     this.doorShut.visible = this.doorGlow.visible = !open;
     this.doorOpen.visible = open;
     this.doorLight.intensity = open ? 0.35 : 0.7;
@@ -584,6 +685,21 @@ export class SanctumScenery {
     for (const s of this.slices) s.obj.visible = s.x1 > viewX0 && s.x0 < viewX1 && s.y1 > viewY0 && s.y0 < viewY1;
     const near = viewX1 > 28900 && viewX0 < 32600 && viewY1 > 7200;
     for (const p of this.pulses) p.g.alpha = p.base * (0.75 + 0.25 * Math.sin(time * 0.9 + p.phase));
+    if (this.petals) {
+      const d = SANCTUM.door;
+      const heard = this.song && Math.hypot(this.song.x - d.x, this.song.y - d.y) < 420 ? this.song.k : 0;
+      this.ringing += (heard - this.ringing) * Math.min(1, dt * (heard > this.ringing ? 5 : 0.9));
+      if (this.doorIsOpen && this.parted < 1) {
+        this.parted = Math.min(1, this.parted + dt / PART_SECONDS);
+        this.layPetals();
+      }
+      const ring = this.ringing;
+      const light = this.petals.light;
+      // The grooves breathe cyan, and climb into violet as they take up the song.
+      light.tint = mix(CYAN, VIOLET, Math.min(0.75, ring) * (0.6 + 0.4 * Math.sin(time * 7)));
+      light.alpha = Math.min(1, 0.8 + 0.15 * Math.sin(time * 1.3) + ring * 0.6) * (1 - Math.min(1, this.parted * 1.8));
+      this.doorLight.intensity = (this.doorIsOpen ? 0.35 : 0.7) + ring * 0.8;
+    }
     for (const [i, l] of this.locks.entries()) {
       if (l.open) continue;
       const s = 0.8 + 0.2 * Math.sin(time * 2.1 + i);

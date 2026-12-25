@@ -1,5 +1,5 @@
-// Turn the P55 to P57 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp, old machines) into what the game loads.
-// Usage: node scripts/prep-wild.mjs <hills|life|caves|machines> <folder of the .png masters>   (Node 22 and Chrome)
+// Turn the P55 to P59 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp, old machines, the wreck shelf, the Sanctum's door) into what the game loads.
+// Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door> <folder of the .png masters>   (Node 22 and Chrome)
 // See docs/art/SOURCES.md for the paintings.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,9 +12,11 @@ const MASTERS = {
   life: ['seagrass', 'bladder', 'moss', 'anemone', 'moonjelly'],
   caves: ['hanging', 'standing', 'stalactites', 'rubble', 'kelpwall', 'kelpmat', 'stumps'],
   machines: ['boom', 'relay', 'strongbox', 'cradle'],
+  shelf: ['salvage', 'hatch', 'vane', 'hinge', 'rocks'],
+  door: ['door', 'dooropen', 'lock'],
 };
 const [set, dir] = process.argv.slice(2);
-if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves|machines> <folder>');
+if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door> <folder>');
 const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/art', set === 'hills' ? 'hills' : 'wild');
 mkdirSync(out, { recursive: true });
 
@@ -204,8 +206,21 @@ async function prep(src, set) {
     while (tall[b - 1] < least) b--;
     return box(c, a, b);
   };
+  /** Without the thin ground line painted under it: a last run of paint in a column that is only a few dots tall. */
+  const unline = (c) => {
+    const g = pixels(c), W = c.width, H = c.height, d = g.getImageData(0, 0, W, H), p = d.data, on = (x, y) => p[(y * W + x) * 4 + 3] > 40;
+    for (let x = 0; x < W; x++) {
+      let foot = H - 1;
+      while (foot > H * 0.9 && !on(x, foot)) foot--;
+      let top = foot;
+      while (top > 0 && on(x, top)) top--;
+      if (foot > H * 0.9 && foot - top < H * 0.045) for (let y = top; y < H; y++) p[(y * W + x) * 4 + 3] = 0;
+    }
+    g.putImageData(d, 0, 0);
+    return box(tidy(c));
+  };
   /** White closed in by paint (the eye of a ring, the gap behind a hose) goes clear too. */
-  const pierce = (c) => {
+  const pierce = (c, least = 60) => {
     const g = pixels(c), W = c.width, H = c.height, d = g.getImageData(0, 0, W, H), p = d.data, seen = new Uint8Array(W * H);
     const white = (i) => p[i * 4 + 3] > 200 && Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) > 243;
     for (let s = 0; s < W * H; s++) {
@@ -217,7 +232,7 @@ async function prep(src, set) {
         part.push(i);
         for (const k of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (k >= 0 && k < W * H && !seen[k] && white(k)) { seen[k] = 1; stack.push(k); }
       }
-      if (part.length < 60) continue;
+      if (part.length < least) continue;
       for (const i of part) for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) { const q = (i + k * W + j) * 4 + 3; if (q > 0 && q < p.length) p[q] = 0; }
     }
     g.putImageData(d, 0, 0);
@@ -248,6 +263,55 @@ async function prep(src, set) {
     for (const [n, c] of [['box_shut', shut], ['box_open', open]]) add(n, c, 170 / shut.width);
     const cradle = box(tidy(await cut('cradle')));
     add('cradle', cradle, 170 / cradle.width);
+  } else if (set === 'shelf') {
+    const [drum, propeller, engine] = need(row(pierce(await cut('salvage', true, 170))), 3, 'salvage').map((c) => unline(trim(c)));
+    add('drum', drum, 190 / drum.width);
+    add('propeller', propeller, 165 / propeller.width);
+    add('engine', engine, 205 / engine.width);
+    const [shut, open] = need(row(await cut('hatch', true)), 2, 'hatch');
+    add('hatch_shut', shut, 120 / shut.width);
+    add('hatch_open', open, 166 / open.width);
+    const vane = box(tidy(pierce(await cut('vane', true))));
+    add('vane', vane, 860 / vane.width);
+    const [hinge, locker] = need(row(await cut('hinge', true, 195)), 2, 'hinge').map(trim);
+    add('hinge', hinge, 150 / hinge.width);
+    add('locker', locker, 150 / locker.width);
+    need(row(await cut('rocks', true, 215)), 2, 'rocks').map(trim).forEach((c, i) => add('rock_' + (i + 1), melt(c, 0.38, true), 230 / c.width));
+  } else if (set === 'door') {
+    // Shut and open are cut to one frame, so the one fits exactly over the other.
+    const shut = tidy(await cut('door', true, 232)), open = tidy(await cut('dooropen', true, 232));
+    const p = pixels(shut).getImageData(0, 0, shut.width, shut.height).data;
+    let l = shut.width, r = 0, t = shut.height, b = 0;
+    for (let y = 0; y < shut.height; y++) for (let x = 0; x < shut.width; x++) if (p[(y * shut.width + x) * 4 + 3] > 60) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); }
+    const frame = (c) => { const s = canvas(r - l + 1, b - t + 1); s.getContext('2d').drawImage(c, l, t, s.width, s.height, 0, 0, s.width, s.height); return s; };
+    const a = frame(shut), scale = 430 / a.width;
+    add('door_shut', a, scale);
+    add('door_open', frame(open), scale);
+    // The light in the grooves: wherever the paint is darker than the stone round it, inside the rim.
+    const W = a.width, H = a.height, soft = canvas(W, H), sg = pixels(soft);
+    sg.filter = 'blur(14px)';
+    sg.drawImage(a, 0, 0);
+    const near = sg.getImageData(0, 0, W, H).data, own = pixels(a).getImageData(0, 0, W, H).data;
+    const lines = canvas(W, H), lg = pixels(lines), out = lg.createImageData(W, H);
+    const lum = (q, i) => q[i] * 0.3 + q[i + 1] * 0.59 + q[i + 2] * 0.11;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, e = Math.hypot((x - W / 2) / (W * 0.485), (y - H * 0.45) / (H * 0.44));
+      const dark = Math.max(0, Math.min(1, (lum(near, i) - lum(own, i) - 14) / 46)) * Math.max(0, Math.min(1, (1 - e) / 0.04));
+      out.data[i] = out.data[i + 1] = out.data[i + 2] = 255;
+      out.data[i + 3] = own[i + 3] > 200 ? 255 * dark : 0;
+    }
+    lg.putImageData(out, 0, 0);
+    // A crisp line with a soft bloom round it.
+    const glow = canvas(W, H), gg = glow.getContext('2d');
+    gg.filter = 'blur(5px)';
+    gg.globalAlpha = 0.7;
+    gg.drawImage(lines, 0, 0);
+    gg.filter = 'none';
+    gg.globalAlpha = 1;
+    gg.drawImage(lines, 0, 0);
+    add('door_light', glow, scale);
+    const lock = box(tidy(pierce(await cut('lock', true), 20000)));
+    add('lock', lock, 440 / lock.height);
   } else if (set === 'caves') {
     need(row(await cut('hanging', true)), 2, 'hanging').forEach((c, i) => add('hanging_' + (i + 1), melt(c, 0.12), 420 / c.height));
     const mound = melt(box(tidy(await cut('standing', true))), 0.08, true);
@@ -293,7 +357,7 @@ async function prep(src, set) {
   const all = canvas(W, y + shelf + PAD), g = pixels(all);
   g.imageSmoothingQuality = 'high';
   for (const it of items) g.drawImage(it.c, ...at[it.name]);
-  const sheet = { life: 'life', caves: 'cave', machines: 'machine' }[set];
+  const sheet = { life: 'life', caves: 'cave', machines: 'machine', shelf: 'shelf', door: 'door' }[set];
   if (set !== 'life') write(sheet, all, W, 0.76, 32);
   else write(sheet, all, W, 0.84);
   files[sheet].frames = Object.fromEntries(items.map((it) => [it.name, at[it.name]]));

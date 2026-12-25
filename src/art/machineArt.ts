@@ -1,26 +1,45 @@
 import { Rectangle, Texture } from 'pixi.js';
 import { artNear, streamTexture } from './artStream';
-import sheet from './wild/machine.json';
+import machine from './wild/machine.json';
+import shelf from './wild/shelf.json';
+import door from './wild/door.json';
 
 /**
- * P57: old machinery in the open water, painted: the boom gate and its post, the air relay and its
- * float, the rusted strongbox and KD-1's lost cargo cradle. One picture (scripts/prep-wild.mjs machines).
- * With `?art=procedural` there is none, and the code-drawn versions are used.
+ * Old machinery and stonework in the open water, painted, one picture for each stretch of the sea:
+ *  - machine (P57): the boom gate and its post, the air relay and its float, the rusted strongbox and
+ *    KD-1's lost cargo cradle,
+ *  - shelf (P58): the wreck shelf's flow vane and hinge, heavy salvage, round hatches, shelter rocks
+ *    and hidden locker,
+ *  - door (P59): the Sanctum's stone door shut and open, the light in its grooves, and the rings
+ *    round the song-locks.
+ * Made by scripts/prep-wild.mjs. With `?art=procedural` there are none, and the code-drawn versions
+ * are used.
  */
-const files = import.meta.glob<string>('./wild/machine.webp', { eager: true, import: 'default', query: '?url&no-inline' });
+const files = import.meta.glob<string>('./wild/{machine,shelf,door}.webp', { eager: true, import: 'default', query: '?url&no-inline' });
 
-export type MachineArt = Record<keyof typeof sheet.frames, Texture>;
+type Named<T extends { frames: object }> = Record<keyof T['frames'], Texture>;
+export type MachineArt = Named<typeof machine>;
+export type ShelfArt = Named<typeof shelf>;
+export type DoorArt = Named<typeof door>;
 
-let active: MachineArt | undefined;
+let machineArt: MachineArt | undefined;
+let shelfArt: ShelfArt | undefined;
+let doorArt: DoorArt | undefined;
 
-export function getMachineArt(): MachineArt | undefined {
-  return active;
+export const getMachineArt = (): MachineArt | undefined => machineArt;
+export const getShelfArt = (): ShelfArt | undefined => shelfArt;
+export const getDoorArt = (): DoorArt | undefined => doorArt;
+
+function load<T extends { size: number[]; frames: object }>(name: string, sheet: T, near: boolean): Named<T> | undefined {
+  const url = files[`./wild/${name}.webp`];
+  if (!url) return undefined;
+  const source = streamTexture(url, sheet.size[0], sheet.size[1], { near, mipmaps: true }).source;
+  const frames = Object.entries(sheet.frames as Record<string, number[]>);
+  return Object.fromEntries(frames.map(([n, [x, y, w, h]]) => [n, new Texture({ source, frame: new Rectangle(x, y, w, h) })])) as Named<T>;
 }
 
 export function loadMachineArt(): void {
-  const url = files['./wild/machine.webp'];
-  if (!url) return;
-  const [w, h] = sheet.size;
-  const source = streamTexture(url, w, h, { near: artNear(7000, 14500), mipmaps: true }).source;
-  active = Object.fromEntries(Object.entries(sheet.frames).map(([n, [x, y, fw, fh]]) => [n, new Texture({ source, frame: new Rectangle(x, y, fw, fh) })])) as MachineArt;
+  machineArt = load('machine', machine, artNear(7000, 14500));
+  shelfArt = load('shelf', shelf, artNear(18500, 27000));
+  doorArt = load('door', door, artNear(29000, 32800));
 }

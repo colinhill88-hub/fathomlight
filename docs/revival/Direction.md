@@ -20,6 +20,8 @@ Distant hills are soft and low in contrast, never rise above the waterline, and 
 
 A painted rock covers the solid shape the diver bumps into, or the lamp shows a pale rim round it. If there is a way past its end, the end must look open (P56).
 
+Pale stone that carries Choir light is toned down, so the light sits in its carving and does not flatten it (P59).
+
 ## Earth scenery (P06a)
 
 Earth defaults to painted backgrounds and terrain on both profiles when available. Compare the 3D version with ?scenery3d=on. The diver retains its own settings. Keep the upper ledge visible at the Shallows arch (1700, 185).
