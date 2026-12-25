@@ -135,3 +135,9 @@ The strays (P43, Dec 24, 2026, Colin). The tide leaves one small animal behind a
 The drowned village (P46, Dec 24, 2026, Colin chose the place). It is quiet, never sad: nobody drowned here, people moved up the hill long ago and left the houses to the sea. The houses are for going into, so every broken wall that looks like a way in is one, and the front fades when he is inside. The octopus is a playmate, not a quest giver. It wants to be found, waves when he is near, and its presents stay small.
 
 One voice at a time (P41, Dec 24, 2026). Call `hud.toast` with the kind that fits: `item` or `done` answers a press, `warn` is danger, `place` is somewhere just reached, `big` is a lesson, `news` happened without him and makes no sound. If a reward card says it, use `hud.note`, which only files it under Lately. Never write a notice to repeat a card.
+
+Less on screen (P48, Dec 25, 2026, Colin). One line at a time: a warning takes the goal’s place, and the goal never carries two jobs. The HUD shows what Kestrel carries and what needs attention, nothing that is simply fine. A hint goes away once its lesson is learnt. The tank has one score, one row of buttons and one card. A panel lists what can be done there, not what is already done or shown elsewhere.
+
+Thumbs (P48). Nothing on a phone may need a thumb resting on the thing being looked at. A tap opens a panel; only doors and real work are held. A press clicks only what it began on.
+
+Creature and sub models (P48). Each is modelled on its own painting and judged at the size it is played. Bred traits are separate named parts, so a pattern or fin can be switched on. KS-1 is copper and brass with warm lights only. Each module has one shape and one main colour, and the pale stone with cyan and violet lights is the Choir’s, worn only after first contact.
