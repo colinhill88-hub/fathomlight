@@ -48,6 +48,30 @@ const REACH = THIGH + SHIN - 0.4;
 function sprintOf(speed: number): number {
   return Math.min(1, Math.max(0, (speed - 275) / 140));
 }
+/** Along a line through (speed, value) points. */
+function along(v: number, pts: readonly (readonly [number, number])[]): number {
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i];
+    if (v <= x1 || i === pts.length - 1) {
+      const [x0, y0] = pts[i - 1];
+      return y0 + (y1 - y0) * smoothstep((v - x0) / (x1 - x0));
+    }
+  }
+  return pts[0][1];
+}
+/** How far a foot travels under him while it is on the floor, and the share of the stride it spends there, by speed. */
+const spanOf = (v: number): number => along(v, [[0, 24], [110, 40], [270, 47], [430, 51]]);
+const stanceOf = (v: number): number => along(v, [[0, 0.62], [110, 0.57], [270, 0.37], [430, 0.28]]);
+/** Strides a second, at most. */
+const MAX_CADENCE = 2.4;
+/** The ankle over a foot at lx: flat, rolled back on the heel (roll < 0) or up on the ball (roll > 0). */
+function ankleAt(lx: number, roll: number, out: { x: number; y: number }): void {
+  const c = Math.cos(roll);
+  const s = Math.sin(roll);
+  // Pivot on the heel, or on the ball.
+  out.x = roll < 0 ? lx - HEEL + HEEL * c + ANKLE_H * s : lx + BALL - BALL * c + ANKLE_H * s;
+  out.y = roll < 0 ? HEEL * s - ANKLE_H * c : -BALL * s - ANKLE_H * c;
+}
 /** The hands on the grapple line, above the feet (the interior's GRIP). */
 const SWING_GRIP = 100;
 /** The height the body turns about while it rights itself after swimming (about the belt). */
@@ -92,10 +116,6 @@ interface Foot {
   /** Planted: where the ankle is, in world x (with the foot flat). */
   wx: number;
   planted: boolean;
-  /** Walking: where this swing started (world x), and the stance fraction then (a swing always finishes). */
-  liftX: number;
-  liftY: number;
-  swingB: number;
   /** Standing: a small step to settle under the hips (-1 when not stepping). */
   stepT: number;
   stepFrom: number;
@@ -124,9 +144,6 @@ function newFoot(wx: number): Foot {
   return {
     wx,
     planted: true,
-    liftX: wx,
-    liftY: -ANKLE_H,
-    swingB: 0.6,
     stepT: -1,
     stepFrom: wx,
     stepTo: wx,
@@ -624,6 +641,12 @@ export class Walker {
   private walkAmt = 0;
   /** 0..1 over the first strides: the first steps are shorter. */
   private gaitRamp = 0;
+  /** The speed the steps are shaped for: it follows the real one, so a sudden change never makes the feet jump. */
+  private pace = 0;
+  /** 0..1: how soft the 3D knees are kept, eased so a landing never snaps them. */
+  private soft = 0;
+  /** Seconds since he last moved, while still in his stride. */
+  private still = 0;
   private stepCool = 0;
   // The body.
   private hipDrop = new Spring(0);
@@ -1139,7 +1162,6 @@ export class Walker {
 
     // Breathing: slow standing, quicker walking and after effort.
     const speed = Math.abs(this.vx);
-    const run = clamp((speed - 140) / 130, 0, 1);
     const work = mode === 'ground' ? this.walkAmt * (0.4 + 0.6 * Math.min(1, speed / 270) + 0.5 * sprintOf(speed)) : mode === 'climb' ? this.climbMove : 0.3;
     this.exert = clamp(this.exert + dt * (work * 0.06 - 0.025), 0, 1);
     const period = 3.8 - 1.4 * work - 1.2 * this.exert;
@@ -1152,7 +1174,7 @@ export class Walker {
     let leanT = 0.03;
     let lookT = 0;
     if (mode === 'ground') {
-      const r = this.ground(dt, speed, run);
+      const r = this.ground(dt, speed);
       hipY = r.hipY;
       hipXT = r.hipX;
       leanT = r.lean;
@@ -1203,7 +1225,7 @@ export class Walker {
     }
 
     // A dip and a lean back as the body comes round.
-    hipY += this.turnT * 2.2 * (mode === 'ground' ? 1 : 0);
+    hipY += Math.sin(Math.PI * this.turnT) * 2.2 * (mode === 'ground' ? 1 : 0);
     leanT -= this.turnT * 0.05;
     // The pelvis: landings and arrivals push it down and it springs back; the
     // blend carries it from the last state's height.
@@ -1224,7 +1246,7 @@ export class Walker {
     for (let i = 0; i < 2; i++) {
       const f = this.feet[i];
       // A planted foot is placed exactly (never blended, so it cannot slide).
-      const exact = mode === 'ground' && f.planted;
+      const exact = mode === 'ground' && f.planted && !this.gaitOn;
       if (exact) {
         f.ox.set(0);
         f.oy.set(0);
@@ -1233,19 +1255,20 @@ export class Walker {
         f.oy.set(f.ay - f.ty);
       }
       f.ox.step(0, 16, 1, dt);
-      f.oy.step(0, 16, 1, dt);
+      f.oy.step(0, mode === 'ground' ? 26 : 16, 1, dt);
       f.ax = f.tx + f.ox.x;
       f.ay = f.ty + f.oy.x;
       // A planted foot's ankle was placed for exactly this roll; in the air the foot eases.
       if (mode === 'ground' && f.planted) f.roll = f.troll;
-      else f.roll += (f.troll - f.roll) * (1 - Math.exp(-dt * 20));
+      else f.roll += (f.troll - f.roll) * (1 - Math.exp(-dt * (mode === 'ground' && this.gaitOn ? 45 : 20)));
       if (mode === 'ground') {
         // Planted: the hips must be low enough to reach it. Coming down: they lower to meet it.
         const w = f.planted ? 1 : f.reachW;
         if (w > 0) {
           const dx = f.ax - (this.hipX.x + (i === 0 ? 1 : -1));
           const need = f.ay - Math.sqrt(Math.max(0, REACH * REACH - dx * dx));
-          if (py < need) py += (need - py) * w;
+          // Never a dive: a foot that far out steps in instead.
+          if (py < need) py = Math.max(py, Math.min(py + (need - py) * w, hipY + (this.floorAt ? 16 : 8)));
         }
       }
       f.reachW = 0;
@@ -1297,6 +1320,7 @@ export class Walker {
           wrist: arm.hand?.rotation ?? 0,
         };
       };
+      this.soft = approach(this.soft, mode === 'ground' ? this.walkAmt * Math.min(1, this.pace / 200) : 0, 14, dt);
       const foot = (i: number): Kestrel3DFoot => {
         const f = this.feet[i];
         return {
@@ -1322,7 +1346,7 @@ export class Walker {
         far: side(1),
         guard: smoothstep(this.guard),
         feet: { near: foot(0), far: foot(1), standHip: STAND_HIP, ankleH: ANKLE_H,
-          stride: mode === 'ground' ? this.walkAmt * Math.min(1, speed / 200) : 0 },
+          stride: this.soft },
         time: this.time,
         kit: this.kit,
         jarred: !!this.jar,
@@ -1383,7 +1407,8 @@ export class Walker {
         for (const a of this.arms) a.jolt.v -= n * 5;
       }
       this.gaitOn = false;
-      this.hipYOff.set(0);
+      // From where the hips were in the air: the landing pushes them down, it does not snap them there.
+      this.hipYOff.set(this.py - this.hipDrop.x - STAND_HIP - (this.compact ? 4.3 : 0));
     }
     if (mode === 'climb') this.climbMove = 0;
   }
@@ -1400,13 +1425,17 @@ export class Walker {
    * flight. Standing: the feet settle under the hips with small steps (after
    * stopping, turning or landing), the weight shifts now and then.
    */
-  private ground(dt: number, speed: number, run: number): { hipY: number; hipX: number; lean: number; look: number } {
+  private ground(dt: number, speed: number): { hipY: number; hipX: number; lean: number; look: number } {
     const o = this.out;
     const face = this.face;
-    const moving = speed > (this.gaitOn ? 16 : 28) && this.vx * face > 0;
-    if (moving && !this.gaitOn) this.startGait(run);
-    else if (!moving && this.gaitOn) this.endGait();
-    this.walkAmt = approach(this.walkAmt, this.gaitOn ? 1 : 0, this.gaitOn ? 5 : 6, dt);
+    // Turning round he runs on through it: the few frames at no speed in the middle are not a stop.
+    const turning = this.turnT > 0.4;
+    const moving = speed > (this.gaitOn ? 16 : 28) && (this.vx * face > 0 || (this.gaitOn && turning));
+    this.still = moving ? 0 : this.still + dt;
+    if (moving && !this.gaitOn) this.startGait(speed);
+    else if (this.gaitOn && this.still > (turning ? 0.12 : 0)) this.endGait();
+    this.pace = approach(this.pace, this.gaitOn ? speed : 0, 11, dt);
+    this.walkAmt = approach(this.walkAmt, this.gaitOn ? 1 : 0, this.gaitOn ? 8 : 7, dt);
     let hipY = STAND_HIP;
     let hipX = 0;
     let lean = 0.03;
@@ -1414,68 +1443,66 @@ export class Walker {
     const sxw = this.sxw;
 
     if (this.gaitOn) {
-      this.gaitRamp = approach(this.gaitRamp, 1, 2.4, dt);
-      // Sprinting (Shift, after the terrain pass): past the jog the stride keeps
-      // lengthening, the cadence quickens, the feet barely touch and the knees come high.
-      const spr = sprintOf(speed);
-      const jog = Math.min(speed, 270);
-      const D = (60 + 0.33 * jog + 0.45 * (speed - jog)) * (0.62 + 0.38 * this.gaitRamp);
-      const beta = 0.64 - 0.3 * run - 0.1 * spr;
-      this.phase = (this.phase + (speed * dt) / D) % 1;
-      const lift = 4 + 6 * run + (3 * jog) / 270 + 8 * spr + 3.5 * this.heavy;
+      // One closed loop per foot, driven by the distance covered (Colin, Dec 25, 2026: "very fluid"). On the floor a foot
+      // goes back under him as fast as he goes forward, so it stays put in the world; then it swings to the next footfall.
+      // Every place on the loop is within the leg's reach, so neither the hips nor a knee ever has to jump to make up for it.
+      // (Feet used to be pinned to the floor: in a turn the pin was out of reach, and he dived after it.)
+      this.gaitRamp = approach(this.gaitRamp, 1, 8, dt);
+      const v = this.pace;
+      const spr = sprintOf(v);
+      const jog = Math.min(v, 270);
+      const beta = stanceOf(v);
+      const span = spanOf(v) * (0.6 + 0.4 * this.gaitRamp);
+      const pr = clamp((v - 140) / 130, 0, 1);
+      this.phase = (this.phase + Math.min(MAX_CADENCE, (speed * beta) / span) * dt) % 1;
+      const front = span * 0.45;
+      const lift = 4.5 + 4.5 * pr + 3.5 * spr + 3 * this.heavy;
+      const heel = -0.22 * (0.5 + 0.5 * this.walkAmt);
+      const toe = 0.6 * (0.55 + 0.45 * pr);
       for (let i = 0; i < 2; i++) {
         const f = this.feet[i];
         const psi = (this.phase + i * 0.5) % 1;
-        // A swing runs to its footfall even if the stride changes under it.
-        let s = f.planted ? -1 : (((psi - f.swingB) % 1) + 1) % 1 / (1 - f.swingB);
-        if (!f.planted && s >= 1) {
-          f.planted = true;
-          f.wx = this.x + f.ax * sxw;
-          s = -1;
-          // Phase 17: a footfall. In clamped mag-boots it lands like a stomp: the knees give and the tanks bounce.
-          this.footfalls++;
-          this.lastStepX = f.wx;
-          if (this.heavy > 0) {
-            this.hipDrop.v += 55 * this.heavy;
-            this.packS.v += 30 * this.heavy;
-            for (const a of this.arms) a.jolt.v -= 1.5 * this.heavy;
-          }
-        }
-        // A planted foot left too far behind (slowing hard) lifts early.
-        const behind = f.planted && (f.wx - this.x) * face < -REACH * 0.72;
-        const outsideReach = this.compact && this.outsideStance(f, sxw);
-        if (f.planted && ((psi >= beta || behind) && psi > 0.02 || outsideReach)) {
-          // The swing starts where the ankle is at toe-off (up on the ball).
-          f.planted = false;
-          f.liftX = this.x + f.ax * sxw;
-          f.liftY = f.ay;
-          f.swingB = behind || outsideReach ? Math.min(psi, 0.98) : beta;
-          s = (((psi - f.swingB) % 1) + 1) % 1 / (1 - f.swingB);
-        }
-        if (f.planted) {
-          const u = Math.min(1, psi / beta);
+        const down = psi < beta;
+        if (down) {
+          const u = psi / beta;
           // Heel strike (toes up), flat through mid-stance, then the heel lifts over the ball (toe-off).
-          let roll = 0;
-          if (u < 0.16) roll = -0.22 * (1 - u / 0.16) * (0.5 + 0.5 * this.walkAmt);
-          else if (u > 0.68) roll = 0.6 * Math.pow((u - 0.68) / 0.32, 1.4) * (0.55 + 0.45 * run);
-          this.plantedAnkle(f, (f.wx - this.x) / sxw, roll);
+          const roll = u < 0.16 ? heel * (1 - u / 0.16) : u > 0.62 ? toe * Math.pow((u - 0.62) / 0.38, 1.5) : 0;
+          const lx = front - span * u;
+          this.plantedAnkle(f, lx, roll);
+          f.wx = this.x + lx * sxw;
+          // Phase 17: a footfall. In clamped mag-boots it lands like a stomp: the knees give and the tanks bounce.
+          if (!f.planted && u < 0.5) {
+            this.footfalls++;
+            this.lastStepX = f.wx;
+            if (this.heavy > 0) {
+              this.hipDrop.v += 55 * this.heavy;
+              this.packS.v += 30 * this.heavy;
+              for (const a of this.arms) a.jolt.v -= 1.5 * this.heavy;
+            }
+          }
         } else {
-          // The footfall: ahead of the hip, not further than the leg reaches comfortably.
-          const land = this.x + face * Math.min(beta * D * 0.42, 21 + 5 * spr);
-          // The foot leaves at once (so it never trails out of reach) and slows into the footfall.
-          const wx = f.liftX + (land - f.liftX) * (1 - Math.pow(1 - s, 1.7));
-          f.tx = (wx - this.x) / sxw;
-          f.ty = -ANKLE_H + (f.liftY + ANKLE_H) * (1 - smoothstep(s * 1.6)) - lift * Math.sin(Math.PI * Math.min(1, s * 1.12));
-          f.ty += this.floorOff(wx);
-          f.troll = 0.55 * (1 - s) * (1 - s) - 0.2 * smoothstep((s - 0.55) / 0.45);
+          // From toe-off to heel strike, leaving and arriving at the speed the floor goes by: the foot trails a touch,
+          // passes under him, reaches out and draws back into the footfall.
+          const s = (psi - beta) / (1 - beta);
+          ankleAt(front - span, toe, this.tmp);
+          const x0 = this.tmp.x;
+          const y0 = this.tmp.y;
+          ankleAt(front, heel, this.tmp);
+          const m = (-span * (1 - beta) * 0.34) / beta;
+          const s2 = s * s;
+          const s3 = s2 * s;
+          f.tx = (2 * s3 - 3 * s2 + 1) * x0 + (s3 - 2 * s2 + s) * m + (3 * s2 - 2 * s3) * this.tmp.x + (s3 - s2) * m;
+          f.ty = y0 + (this.tmp.y - y0) * smoothstep(s) - lift * Math.sin(Math.PI * s) + this.floorOff(this.x + f.tx * sxw);
+          f.troll = toe + (heel - toe) * smoothstep(s) + 0.22 * pr * Math.sin(Math.PI * Math.min(1, s * 1.5));
           f.reachW = Math.max(smoothstep((s - 0.5) / 0.5), 1 - smoothstep(s / 0.25));
         }
+        f.planted = down;
       }
       // Rise and fall: walking vaults over the planted leg (highest mid-stance);
       // jogging sinks into it. Twice per stride.
       const c = Math.cos(Math.PI * 4 * (this.phase - beta / 2));
       // A heavy suit: the knees stay a little softer walking.
-      hipY += (1.5 + run + 0.4 * spr) * this.walkAmt + c * (-(1 - run) * (1 + (1.6 * jog) / 270) + run * 3 + spr * 1.5) * this.walkAmt;
+      hipY += (1.5 + pr + 0.4 * spr) * this.walkAmt + c * (-(1 - pr) * (1 + (1.6 * jog) / 270) + pr * 2.2 + spr * 0.8) * this.walkAmt;
       lean = 0.05 + (0.11 * (jog / 270) + 0.2 * spr) * this.walkAmt + 0.07 * this.heavy * this.walkAmt;
       look = 0.035 - 0.03 * spr;
     } else {
@@ -1579,19 +1606,9 @@ export class Walker {
 
   /** A planted foot's ankle: flat, rolled back on the heel (roll < 0) or up on the ball (roll > 0). */
   private plantedAnkle(f: Foot, lx: number, roll: number): void {
-    const c = Math.cos(roll);
-    const s = Math.sin(roll);
-    if (roll < 0) {
-      // Pivot on the heel.
-      const hx = lx - HEEL;
-      f.tx = hx + HEEL * c + ANKLE_H * s;
-      f.ty = HEEL * s - ANKLE_H * c;
-    } else {
-      // Pivot on the ball.
-      const bx = lx + BALL;
-      f.tx = bx - BALL * c + ANKLE_H * s;
-      f.ty = -BALL * s - ANKLE_H * c;
-    }
+    ankleAt(lx, roll, this.tmp);
+    f.tx = this.tmp.x;
+    f.ty = this.tmp.y;
     f.troll = roll;
     if (this.floorAt && this.mode === 'ground') f.ty += this.floorOff(this.x + lx * this.sxw);
   }
@@ -1601,46 +1618,37 @@ export class Walker {
     return this.floorAt ? clamp(this.floorAt(wx) - this.y, -14, 14) : 0;
   }
 
-  private startGait(run: number): void {
-    const beta = 0.64 - 0.3 * run;
+  private startGait(speed: number): void {
     this.gaitOn = true;
     this.gaitRamp = 0;
-    // The foot behind (or the one already stepping) swings first; the other
-    // is early in its time on the floor.
-    let sw = (this.feet[0].wx - this.x) * this.face < (this.feet[1].wx - this.x) * this.face ? 0 : 1;
+    this.still = 0;
+    this.pace = speed;
+    // The foot behind (or the one already stepping) swings first; the other is early in its time on the floor.
+    let sw = this.feet[0].ax < this.feet[1].ax ? 0 : 1;
     for (let i = 0; i < 2; i++) if (this.feet[i].stepT >= 0) sw = i;
-    const psiPlanted = clamp(beta - 0.48, 0.02, 0.3);
-    const psiSwing = psiPlanted + 0.5;
-    for (let i = 0; i < 2; i++) {
-      const f = this.feet[i];
-      if (i === sw) {
-        f.liftX = this.x + f.ax * this.sxw;
-        f.liftY = f.ay;
-        f.planted = false;
-        f.swingB = psiSwing - 0.005;
-      } else if (!f.planted || f.stepT >= 0) {
-        f.planted = true;
-        f.wx = this.x + f.ax * this.sxw;
-      }
-      f.stepT = -1;
-    }
-    this.phase = (psiSwing - sw * 0.5 + 1) % 1;
+    for (const f of this.feet) f.stepT = -1;
+    this.feet[sw].planted = false;
+    this.feet[1 - sw].planted = true;
+    this.phase = (stanceOf(speed) + 0.02 - sw * 0.5 + 1) % 1;
     this.blendPending = true;
   }
 
-  /** Stopping: a foot in the air finishes its step under the hips; the other follows if it must. */
+  /** Stopping: a foot in the air finishes its step under the hips, and one left behind follows it in. */
   private endGait(): void {
     this.gaitOn = false;
     for (let i = 0; i < 2; i++) {
       const f = this.feet[i];
-      if (f.planted) continue;
+      const at = this.x + f.ax * this.sxw;
+      f.wx = at;
+      if (f.planted && Math.abs(at - this.rest(i)) < 4.5 && Math.abs(f.roll) < 0.05) continue;
       f.stepT = 0;
-      f.stepFrom = this.x + f.ax * this.sxw;
+      f.stepFrom = at;
       // Put it down where it was heading if that is ahead of its place (not more than a short pace).
-      const ahead = clamp((f.stepFrom - this.rest(i)) * this.face + 4, 0, 9);
+      const ahead = f.planted ? 0 : clamp((at - this.rest(i)) * this.face + 4, 0, 9);
       f.stepTo = this.rest(i) + this.face * ahead;
       f.stepH0 = Math.max(0, -f.ay - ANKLE_H);
-      f.stepDur = 0.2;
+      f.stepDur = f.planted ? 0.3 : 0.2;
+      f.planted = false;
     }
     this.stepCool = 0.1;
   }
