@@ -1152,6 +1152,11 @@ export class BaseHooks implements InteriorHooks {
     return r && { x: (r.tx0 + r.tw / 2) * T - x, y: (r.ty0 + r.th / 2) * T - y };
   }
 
+  /** Signs that hang in front of the rooms, beside those given to the interior itself. */
+  frontSigns(): Text[] {
+    return this.habitatForeground.children.filter((c): c is Text => c instanceof Text);
+  }
+
   /** The way to the nearest room of a kind, floor first. Nothing once he is in it, or when there is none. */
   roomWay(kind: Placed['kind'], x: number, y: number): '' | '◂' | '▸' | '▴' | '▾' {
     let best: { dx: number; dy: number } | null = null;

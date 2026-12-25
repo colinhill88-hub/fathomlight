@@ -8,7 +8,7 @@ import { available, BaseLayout, isDone, isStoreKind, isTankKind, pieceCode, piec
 import { lineCost, lineRoute, newLineLane, PRESS_PLATE_CAP, PRESS_RATE, PLATE_RECIPE, whorlMult } from './factory';
 import { materialHint, toward, WHERE, type CueItem, type FindMaterial, type FirstDiveCue } from './firstdive';
 import { firstHomeCue } from './firsthome';
-import { creatureName, handFeedWait, isSleepy, KNOWS_KESTREL, SPECIES, worstNeed } from './creatures';
+import { creatureName, handFeedWait, KNOWS_KESTREL, SPECIES } from './creatures';
 import { GEAR, hasGear, jobSecondsLeft, RESEARCH } from './gear';
 import { TRUST_GEAR } from './trustgear';
 import { pressBoost } from './helpers';
@@ -30,31 +30,7 @@ export interface NextStepView {
 
 type Cost = Partial<Record<MaterialId, number>>;
 
-/**
- * Who is asleep and what wakes them, in a few words, for the end of an indoor goal. It used to be a goal of its own, and hid
- * where to go next (the playthrough of Dec 24, 2026). Nothing happens to a sleeper, so it can wait.
- */
-export function careNote(save: SaveData): string {
-  const all = save.creatures.filter((c) => isSleepy(save, c)).sort((a, b) => worstNeed(save, a).value - worstNeed(save, b).value);
-  if (!all.length) return '';
-  const who = `${creatureName(all[0])}${all.length > 1 ? ` and ${all.length - 1} more are` : ' is'}`;
-  const need = worstNeed(save, all[0]).which;
-  const fibre = save.bag.fibre + save.stored.fibre > 0;
-  return ` ${who} asleep: ${need === 'water' ? 'filter the water at the tank.' : need !== 'fed' ? 'plant what they like, in the tank’s Flora.' : fibre ? 'feed them kelp flakes at the tank.' : 'gather kelp fibre to feed them.'}`;
-}
-
-/** The room of the sleeper careNote names. */
-export function careRoom(save: SaveData): PieceKind | undefined {
-  const c = save.creatures.filter((q) => isSleepy(save, q)).sort((a, b) => worstNeed(save, a).value - worstNeed(save, b).value)[0];
-  return c && save.pieces.find((p) => p.id === c.tank)?.kind;
-}
-
 export function nextStepCue(save: SaveData, layout: BaseLayout, view: NextStepView): FirstDiveCue | null {
-  const c = roadToLight(save, layout, view);
-  return c && view.inside ? { ...c, text: c.text + careNote(save) } : c;
-}
-
-function roadToLight(save: SaveData, layout: BaseLayout, view: NextStepView): FirstDiveCue | null {
   const { inside } = view;
   if (!save.tips.includes('care') || save.tips.includes('first-meal-pending')) return null;
   // The kelp forest lies beyond the cave: a save that has been there is long past this.

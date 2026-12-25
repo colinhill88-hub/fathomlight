@@ -683,6 +683,14 @@ export class Interior {
     return this.viewNow;
   }
 
+  /** The room signs in view, as boxes on the screen (CSS pixels). */
+  signsOnScreen(more: Text[] = []): { x0: number; y0: number; x1: number; y1: number }[] {
+    return [...this.texts, ...more].filter((t) => t.visible && t.alpha > 0.1).map((t) => {
+      const b = t.getBounds();
+      return { x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY };
+    }).filter((b) => b.x1 > 0 && b.x0 < this.cssW && b.y1 > 0 && b.y0 < this.cssH);
+  }
+
   /** Point at the save's own state lists (they're changed in place). */
   syncState(breakers: boolean[], taken: string[]): void {
     this.state.breakers = breakers;

@@ -4,12 +4,11 @@
  * disagree: this line says where to go, and she keeps the hints about how.
  * Judged from the save alone, with no drawing and no saved state of its own.
  */
-import { BOOT_LOCKER_X, BRACKETS, CLEFT, CV_HATCH, EYE, FULMAR, ICE, KC, PASSAGE, SANCTUM, SITE_MOUTH, TR_BUOY, WINCH_X, WRECKS } from '../world/terrain';
-import { toward, type FirstDiveCue } from './firstdive';
+import { BOOT_LOCKER_X, BRACKETS, CLEFT, CORVINA, CV_HATCH, EYE, FULMAR, groundY, ICE, KC, PASSAGE, SANCTUM, SITE_MOUTH, TR_BUOY, WINCH_X, WRECKS } from '../world/terrain';
+import { toward, wayTo, type FirstDiveCue } from './firstdive';
 import { GEAR, hasGear, jobRunning, signalArrayNote } from './gear';
 import { LINNEA_SPOTS, linneaPlan } from './linnea';
 import { pieceCost, type PieceKind } from './base';
-import { careNote, careRoom } from './nextstep';
 import { PRESS_MAIN, PRESS_RECIPES, PRESS_SECOND, pressRecipe, recipeText } from './factory';
 import { showKg } from './bag';
 import { eyeReady, EYE_AT, SHED_AT } from './hill';
@@ -26,6 +25,7 @@ import { BELL } from '../world/villagePlan';
 
 export interface StoryView {
   x: number;
+  y: number;
   /** In the base. */
   inside: boolean;
   /** The Kestrel base and the Petrel (world x). */
@@ -203,7 +203,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
   switch (hint) {
     // P40: under the ice.
     case 'ice-arrive':
-      return { title: 'See where it has brought you', x: LINNEA_SPOTS.ice.x, place: 'Through the passage by its tail', near: 'Linnea is here. The only air is at the holes in the ice.' };
+      return { title: 'See where it has brought you', x: LINNEA_SPOTS.ice.x, place: 'Through the passage by its tail', near: 'The only air is at the holes in the ice.' };
     case 'ice-friend':
       return { title: 'Bring the ice back to life', near: 'Release a grown creature while the base is here. It will settle under the ice.' };
     case 'ice-see':
@@ -223,7 +223,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Bring the ice back to life', near: `Release more grown creatures: ${awayLeft(save, 'ice')} more and both waters are whole.` };
     // P42: at the river mouth.
     case 'river-arrive':
-      return { title: 'See where it has brought you', x: LINNEA_SPOTS.river.x, place: 'Through the passage by its tail', near: 'Linnea is here. Watch what the water does.' };
+      return { title: 'See where it has brought you', x: LINNEA_SPOTS.river.x, place: 'Through the passage by its tail', near: 'Watch what the water does.' };
     case 'river-friend':
       return { title: 'Bring the river mouth back to life', near: 'Release a grown creature while the base is here. It will settle on the flats.' };
     case 'river-see':
@@ -232,7 +232,7 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       return { title: 'Bring the river mouth back to life', near: `Release more grown creatures: ${awayLeft(save, 'river')} more and both waters are whole.` };
     // P46: in the drowned village. Once the lanes are not empty, somebody there wants to play.
     case 'village-arrive':
-      return { title: 'See where it has brought you', x: LINNEA_SPOTS.village.x, place: 'Through the passage by its tail', near: 'Linnea is here. The houses are open.' };
+      return { title: 'See where it has brought you', x: LINNEA_SPOTS.village.x, place: 'Through the passage by its tail', near: 'The houses are open.' };
     case 'village-friend':
       return { title: 'Bring the village back to life', near: 'Release a grown creature while the base is here. It will settle in the lanes.' };
     case 'village-see':
@@ -299,6 +299,10 @@ export function goalFor(save: SaveData, hint: string): Goal | null {
       if (!save.blueprints.includes('psuit2'))
         return { title: 'Search the open cleft', x: CLEFT.x, place: 'The vent field in the trench', near: 'The way in is clear. See what the crew left inside.' };
       return shop(save, 'psuit2', 'Build the PS-2 pressure suit', 'The trench floor is too deep for PS-1. Build it in the Workshop.');
+    case 'corvina-keeper':
+      return save.corvina.door
+        ? { title: 'Quiet the Hull Keeper', x: CORVINA.doorX, place: 'The Corvina’s engine room', near: 'Go in by the lower door. The engine room is right beside it.' }
+        : { title: 'Quiet the Hull Keeper', x: CV_HATCH.x, place: 'The Corvina’s engine room', near: 'Go in by her deck hatch. It is behind the welded door, down in the hold.' };
     case 'fulmar-hatch':
       return { title: 'Get inside the Fulmar', x: FULMAR.hatchX, place: 'The station on the trench floor', near: 'Her airlock is on top.' };
     case 'fulmar-power':
@@ -411,10 +415,12 @@ export function wreckCue(save: SaveData, wreck: 'corvina' | 'fulmar'): FirstDive
   if (wreck === 'corvina') {
     if (hint === 'corvina-power') return say('Wake the Corvina', off(save.corvina.breakers));
     if (hint === 'corvina-hold') return say('Search the Corvina’s hold', 'Her power is on: the door to her survey lab will open now.');
+    if (hint === 'corvina-keeper') return say('Quiet the Hull Keeper', 'It is behind the welded door, at the west end of the lower hold.');
     if (hint === 'corvina-suit') return say('Build the PS-1 pressure suit', 'You have the drawings. Climb out and take them to the Workshop.');
     return null;
   }
-  if (hint === 'fulmar-power') {
+  // Aboard her already, she comes first.
+  if (hint === 'fulmar-power' || hint === 'corvina-keeper') {
     if (hasGear(save, 'rivet')) return say('Wake the Fulmar', off(save.fulmar.breakers));
     return save.blueprints.includes('rivet')
       ? say('Make a catch net', 'You have the drawings. Climb out and take them to the Workshop.')
@@ -438,12 +444,12 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
     // It winds west and down, past two discs of light, to the arch.
     const lock = SANCTUM.locks.find((_, i) => !save.sanctum.locks[i]);
     const c = toward('next', (lock ?? SANCTUM.heart).x - view.x, 'Follow the water down', lock ? 'Swim right up to the disc of light in the way, and sing to it.' : 'Go in through the glowing arch.', 300);
-    return view.full || !c.dir ? { ...c, title: 'Meet the Choir' } : c;
+    return { ...c, title: 'Meet the Choir' };
   }
   const goal = goalFor(save, hint);
   if (!goal) return null;
   // The straight line east runs under a ledge into a dead end (player M): she goes up and over.
-  if (hint === 'sanctum-door' && goal.x !== undefined && !view.inside && view.x < WINCH_X) Object.assign(goal, { title: 'Take KS-1 over the clifftop', x: WINCH_X + 300, place: 'The east clifftop', near: 'Stay near the surface, and go over the top.' });
+  if (hint === 'sanctum-door' && goal.x !== undefined && view.x < WINCH_X) Object.assign(goal, { title: 'Take KS-1 over the clifftop', x: WINCH_X + 300, place: 'The east clifftop', near: 'Stay near the surface, and go over the top.' });
   const at = save.trip?.at;
   if (at && !view.inside) {
     // Two waters, and one way between them. The passage lies deep, so say so: the way over the top ends at bare rock.
@@ -455,6 +461,11 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
       goal.x = PASSAGE[past ? at : 'home'].x;
     }
   }
+  // Past it Linnea floats well clear of the bottom: say which way she is, not that she is "here".
+  const her = at && !view.inside && hint === `${at}-arrive` && view.x < ICE.x1 ? LINNEA_SPOTS[at] : null;
+  if (her) goal.place = 'Linnea';
+  const way = her && Math.abs(her.x - view.x) < 500 ? wayTo(her.x - view.x, groundY(her.x) - her.lift - view.y) : null;
+  if (her) goal.near = `Linnea is ${way?.text ?? 'beside you'}. ${goal.near}`;
   // Everything stands still until there is room again, and nothing else says so.
   if (view.packed && !at && cargoOf(save) && (goal.x === undefined || goal.haul)) {
     goal.near = `Storage is full, and KD-1 still holds ${cargoOf(save)}. In Build, add a storage pod.`;
@@ -466,18 +477,16 @@ export function storyCue(save: SaveData, view: StoryView): FirstDiveCue | null {
   const away = goal.x !== undefined;
   const x = goal.x === undefined ? view.baseX : Number.isNaN(goal.x) ? view.petrelX : goal.x;
   if (view.inside) {
-    // One job at a time. Once the goal has been read, a sleepy tank takes its line, and where a far place lies is
-    // no use indoors: only its name stays up.
-    // Materials to find keep their line: it is the one that says where to go.
-    const care = view.full || goal.haul ? '' : careNote(save).trim();
-    if (care) return { id: 'next', dir: 0, title: 'Wake your creatures', text: care, room: careRoom(save) };
+    // The goal is the same one indoors and out (P51: a sleepy tank used to take its place). Once it has been read, where
+    // a far place lies is no use in here: only its name stays up. Materials to find keep their line: it says where to go.
     const far = away && !goal.errand;
     if (!view.full && far) return { id: 'next', dir: 0, text: goal.title };
     return { id: 'next', dir: 0, title: goal.title, text: far ? `${goal.place}.` : goal.near, ...(goal.room && { room: goal.room }) };
   }
   // Folded, the line is a name and a distance. Once he is there, what to do is the part he needs.
-  if (!view.full && (view.speaking || Math.abs(x - view.x) >= 500)) return toward('next', x - view.x, goal.title, goal.title, 500);
-  const c = toward('next', x - view.x, goal.place ?? 'The base', goal.near, 500);
+  if (!view.full && (view.speaking || Math.abs(x - view.x) >= 500))
+    return way ? { id: 'next', dir: way.dir, text: `${goal.title} · ${way.text}` } : toward('next', x - view.x, goal.title, goal.title, 500);
+  const c = { ...toward('next', x - view.x, goal.place ?? 'The base', goal.near, 500), ...(way && { dir: way.dir }) };
   // At the base's end of things, what to do matters more than how far: say both.
   return { ...c, title: goal.title, text: !away && c.dir ? `${goal.near} ${c.text}` : c.text };
 }

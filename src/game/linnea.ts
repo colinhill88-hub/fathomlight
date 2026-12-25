@@ -7,6 +7,7 @@ import { SEA_STEPS, seaSteps } from './sea';
 import { eyeOpen, shedSeen } from './hill';
 import { fed, isAway, MEAL, tripHint, type TripHint } from './trip';
 import type { TreasureId } from './treasures';
+import { combatOn, engineDoorOpen, keeperBeaten } from './combat';
 import { WORLD_X0 } from '../world/terrain';
 
 /**
@@ -111,6 +112,12 @@ const researching = (save: SaveData, what: string) => Object.values(save.jobs ??
 const CAVES_X = 14975;
 const CORVINA_X = 25900;
 
+/**
+ * P51: with the net in hand the Corvina's welded engine room opens, and she lies on the way to the Fulmar. Asked for before
+ * the Fulmar's machines, where the wide net helps. It never holds him up: at her first breaker the line goes on without it.
+ */
+const keeperWaits = (save: SaveData): boolean => engineDoorOpen(save, combatOn()) && !keeperBeaten(save.corvina.engine) && !save.fulmar.breakers.some(Boolean);
+
 /** Where Linnea is now, and what she would say. */
 export function linneaPlan(save: SaveData): LinneaPlan {
   // P40: she came along.
@@ -192,6 +199,8 @@ export function linneaPlan(save: SaveData): LinneaPlan {
   if (!resonReady) {
     if (!has(save, 'psuit2'))
       return { spot: 'fulmar', hint: 'fulmar-deep', lines: ['There\'s an old station on the very bottom. It\'s deeper than your suit can go.', 'The cleft by the vents held plans for a stronger one, didn\'t it?'] };
+    if (keeperWaits(save))
+      return { spot: 'fulmar', hint: 'corvina-keeper', lines: ['Something big is still scraping about in the Corvina. I don\'t think it\'s cross. I think it\'s cleaning.', 'Your net would get you through its door. And it has a switch on its back! I saw.'] };
     if (!save.fulmar.open)
       return { spot: 'fulmar', hint: 'fulmar-hatch', lines: ['The station\'s airlock is on top. Its old winch might still turn.'] };
     if (!save.fulmar.breakers.every(Boolean))

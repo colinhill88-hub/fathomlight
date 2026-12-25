@@ -1,5 +1,6 @@
 import { creatureName } from './creatures';
-import { toward, type FirstDiveCue } from './firstdive';
+import { groundY } from '../world/terrain';
+import { toward, wayTo, type FirstDiveCue } from './firstdive';
 import { preview, SPECIES_HOME, stretchOf, type StretchId } from './sea';
 import type { CreatureData, SaveData } from './state';
 
@@ -16,10 +17,10 @@ import type { CreatureData, SaveData } from './state';
 /** Said once she has shown him the bud (src/game/tail.ts). */
 const BUD_TOLD = 'tail-bud';
 
-/** Where Linnea waits for each stretch near the reef: her spot, and its x (LINNEA_SPOTS, checked in scripts/test-first-home.mjs). */
-export const MEET: Partial<Record<StretchId, { spot: 'edge' | 'cliff'; x: number; place: string }>> = {
-  drop: { spot: 'edge', x: 5400, place: 'Where the reef’s colour stops' },
-  meadow: { spot: 'cliff', x: 8330, place: 'The far end of the seagrass meadow' },
+/** Where Linnea waits for each stretch near the reef: her spot, its x and how high she floats (LINNEA_SPOTS, checked in scripts/test-first-home.mjs). */
+export const MEET: Partial<Record<StretchId, { spot: 'edge' | 'cliff'; x: number; lift: number; place: string }>> = {
+  drop: { spot: 'edge', x: 5400, lift: 440, place: 'Where the reef’s colour stops' },
+  meadow: { spot: 'cliff', x: 8330, lift: 110, place: 'The far end of the seagrass meadow' },
 };
 
 export type HomeStep =
@@ -92,19 +93,21 @@ export function homeWords(h: FirstHome): string[] {
  * The goal line for the steps that are worth a trip. `patient` is false once a grown friend has been
  * asked for long enough: the dive light takes the line back, and Linnea goes on asking by herself.
  */
-export function firstHomeCue(save: SaveData, view: { x: number; inside: boolean; patient?: boolean }): FirstDiveCue | null {
+export function firstHomeCue(save: SaveData, view: { x: number; y: number; inside: boolean; patient?: boolean }): FirstDiveCue | null {
   const h = firstHome(save);
   if (!h) return null;
-  const { x, place } = MEET[h.at]!;
-  const go = (title: string, nearby: string): FirstDiveCue => ({
-    ...(view.inside ? { dir: 0 as const, text: `Head outside. ${place}.` } : toward('friend', x - view.x, place, nearby, 260)),
-    id: 'friend',
-    title,
-  });
+  const { x, lift, place } = MEET[h.at]!;
+  const met = save.tips.some((t) => t.startsWith('linnea:'));
+  const go = (title: string, nearby: string): FirstDiveCue => {
+    const c = view.inside ? { dir: 0 as const, text: `Head outside. ${place}.` } : toward('friend', x - view.x, place, nearby, 260);
+    // Under or over her, "here" is no help: say which way she is until he is beside her.
+    const way = !view.inside && c.text === nearby ? wayTo(x - view.x, groundY(x) - lift - view.y) : null;
+    return { ...c, ...(way && { dir: way.dir, text: `${met ? 'Linnea' : 'She'} is ${way.text}. ${nearby}` }), id: 'friend', title };
+  };
   if (h.step === 'open') return go(`Take ${h.who!.name} to Linnea`, `This is ${stretchOf(h.at).name}, its home. Choose Release to let it go, or take it back with you.`);
   if (h.step === 'after') return go('See Linnea', 'Talk to her. Something is different.');
   if (view.patient === false) return null;
-  if (!save.tips.some((t) => t.startsWith('linnea:'))) return go('Someone is out there', 'Swim up to her and say hello.');
+  if (!met) return go('Someone is out there', 'Swim up to her and say hello.');
   if (h.step === 'ready')
     return { id: 'friend', dir: 0, title: `Take ${h.who!.name} to Linnea`, text: `${view.inside ? 'At' : 'Go inside. At'} the Sanctuary tank, choose Jar, then tap ${h.who!.name}.` };
   return null;

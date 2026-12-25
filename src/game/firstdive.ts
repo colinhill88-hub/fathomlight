@@ -65,6 +65,15 @@ const stepTitle = (i: number) => `Rebuild the base · Step ${i + 1} of 3 — ${E
 export function materialHint(dx: number, dy: number, x = 0, y = 0): { text: string; dir: -1 | 0 | 1 } {
   // (x, y): where the diver is, so rock in the way counts here just as it does when collecting.
   if (inCollectReach(x, y, x + dx, y + dy)) return { text: 'within reach: hold Collect', dir: 0 };
+  return whereIs(dx, dy);
+}
+
+/** Near enough to talk (inside LINNEA_TALK_RANGE). */
+export const BESIDE = 130;
+/** Which way somebody floats from the diver, up and down too. Null once he is beside them. */
+export const wayTo = (dx: number, dy: number): { text: string; dir: -1 | 0 | 1 } | null => (Math.hypot(dx, dy) < BESIDE ? null : whereIs(dx, dy));
+
+function whereIs(dx: number, dy: number): { text: string; dir: -1 | 0 | 1 } {
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
   const side = dx > 0 ? 'east' : 'west';

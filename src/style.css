@@ -318,7 +318,8 @@ body.touch #btn-scan {
   text-align: center;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.6s;
+  /* Indoors it glides clear of the room signs (src/ui/cuespot.ts). */
+  transition: opacity 0.6s, translate 0.25s ease-out;
   z-index: 8;
 }
 

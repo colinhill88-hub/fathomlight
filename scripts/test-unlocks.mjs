@@ -197,8 +197,7 @@ export async function runUnlockChecks(server) {
     assert.match(say(), /^Dive light 1\/5 · Storage/, 'Then the first of five steps');
     assert.equal(base.PIECES.workshop.cost.plate, undefined, 'One round of pressing, not two');
     c.fed = 0.1;
-    assert.match(say(true), /^Dive light 1\/5.* is asleep: gather kelp fibre/, 'Indoors, a sleepy resident is mentioned after the errand');
-    assert.doesNotMatch(say(), /asleep/, 'Out on a dive it waits');
+    for (const inside of [true, false]) assert.doesNotMatch(say(inside), /asleep/, 'A sleepy resident has its own notice: the errand stays the errand');
     c.fed = 0.9;
     // The five steps, in order, with the Workshop going up while the press works.
     {
@@ -315,7 +314,7 @@ export async function runUnlockChecks(server) {
     const { linneaPlan } = await load('/src/game/linnea.ts');
     const { readFileSync } = await import('node:fs');
     const s = fresh();
-    const at = (o = {}) => storyCue(s, { x: 0, inside: false, baseX: 0, petrelX: 1380, full: true, ...o });
+    const at = (o = {}) => storyCue(s, { x: 0, y: 600, inside: false, baseX: 0, petrelX: 1380, full: true, ...o });
     assert.equal(at(), null, 'Before the light, the first guides lead');
     s.gear.push('light');
     s.tips.push('darkcave');
@@ -369,21 +368,13 @@ export async function runUnlockChecks(server) {
     assert.match(at({ full: false }).text, /^Meet the Choir · \d+ m east$/);
     assert.equal(at({ inside: true }).dir, 0);
     assert.equal(at({ inside: true }).room, undefined, 'Nothing at home to point to for a job out at sea');
-    // Indoors a sleepy resident is mentioned once the goal has been read, never on top of it.
+    // Indoors a sleepy resident never takes the goal's place (P51: it stays one goal). A notice of its own says who dozed off.
     const c = care.newCreature(s, 'puffcap', 'grown', 1);
     Object.assign(c, { fed: 0.1 });
     if (!s.creatures.includes(c)) s.creatures.push(c);
     assert.match(at({ inside: true }).title, /^Meet the Choir/);
     assert.doesNotMatch(at({ inside: true }).text, /asleep/, 'One job at a time');
-    assert.equal(at({ inside: true, full: false }).title, 'Wake your creatures', 'under its own name');
-    assert.match(at({ inside: true, full: false }).text, /asleep: gather kelp fibre/);
-    s.stored.fibre = 5;
-    assert.match(at({ inside: true, full: false }).text, /asleep: feed them kelp flakes/);
-    assert.doesNotMatch(at().text, /asleep/, 'Outside it never comes up');
-    Object.assign(c, { fed: 0.9, comfort: 0.9 });
-    s.tankData = { ...s.tankData, [c.tank]: { water: 1, plant: null } };
-    assert.doesNotMatch(at({ inside: true, full: false }).text, /asleep/, 'Fed, it wakes at once');
-    assert.equal(at({ inside: true, full: false }).title, undefined, 'and only the goal’s name stays up');
+    assert.deepEqual(at({ inside: true, full: false }), { id: 'next', dir: 0, text: 'Meet the Choir' }, 'Once read, only the goal’s name stays up');
     s.creatures = [];
     // Past the stone door the line never points back at the door.
     s.sanctum.locks = [false, false];

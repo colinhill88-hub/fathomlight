@@ -219,6 +219,7 @@ import { firstDiveCue, goalMaterials, type FirstDiveCue } from './game/firstdive
 import { firstHome } from './game/firsthome';
 import { nextStepCue } from './game/nextstep';
 import { storyCue, wreckCue } from './game/storygoal';
+import { clearSpot, type Box, type Shift } from './ui/cuespot';
 import { emptyJarForBlackout, initFirstRescue, RESCUE_NOTE, settleResident } from './game/firstrescue';
 import { greenhouse } from './ui/greenhouse';
 import { KNOWS_KESTREL, clashesIn, fitNote, keepOldNames, settleOldMates, TANK_FULL, creatureName, creaturesIn, releaseFromJar as releaseJar, jarRoom, newCreature, putInJar, takeFromJar, PLANTS, SPECIES, tankCapacity, tankDataFor, tankNumber, tickCare, wildAllowed, WILD_CAP } from './game/creatures';
@@ -2875,6 +2876,43 @@ async function boot(): Promise<void> {
   cueEl.setAttribute('role', 'status');
   document.body.appendChild(cueEl);
   let cueHtml = '';
+  /** Indoors the goal banner keeps off the room signs: where it has moved to, and how long a sign has been under it. */
+  let cueShift: Shift = { dx: 0, dy: 0 };
+  let cueCheck = 0;
+  let cueRoom: string | null = null;
+  let signCovered = 0;
+  function placeCue(dt: number, on: boolean): void {
+    const put = (s: Shift) => {
+      if (s.dx === cueShift.dx && s.dy === cueShift.dy) return;
+      cueShift = s;
+      cueEl.style.translate = s.dx || s.dy ? `${Math.round(s.dx)}px ${Math.round(s.dy)}px` : '';
+    };
+    if (!interior.active) {
+      cueRoom = null;
+      put({ dx: 0, dy: 0 });
+      return;
+    }
+    if (!on || (cueCheck -= dt) > 0) return;
+    cueCheck = 0.15;
+    // Its own place, whatever it has moved by (offsets and `transform` leave `translate` out).
+    const x0 = cueEl.offsetLeft + new DOMMatrix(getComputedStyle(cueEl).transform).m41;
+    const y0 = cueEl.offsetTop;
+    const home = { x0, y0, x1: x0 + cueEl.offsetWidth, y1: y0 + cueEl.offsetHeight };
+    const keep: Box[] = interior.signsOnScreen(inside === 'base' ? baseHooks?.frontSigns() : undefined);
+    for (const el of document.querySelectorAll('#watch-wrap > *, #hud > *, #petrel-bar, #sub-chip')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) keep.push({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom });
+    }
+    const next = clearSpot(home, keep, { x0: 8, y0: 8, x1: cssW - 8, y1: cssH * 0.42 }, cueShift);
+    // Signs slide past while he walks: it moves once one stays under it, and at once on the way in.
+    const same = next.dx === cueShift.dx && next.dy === cueShift.dy;
+    signCovered = same ? 0 : signCovered + 0.15 * (Math.abs(interior.walker.vx) < 20 ? 1 : 0.25);
+    if (cueRoom !== inside || signCovered >= 0.3) {
+      cueRoom = inside;
+      signCovered = 0;
+      put(next);
+    }
+  }
   /** The goal line on screen: Collect serves it first when targets overlap. */
   let goalCue: FirstDiveCue | null = null;
   /** The story goal last shown, and how many seconds more its whole line stays up before it shrinks to a name and a distance. */
@@ -4406,7 +4444,7 @@ async function boot(): Promise<void> {
       // The bag leads the goal for about 20 s after a blackout, or until Kestrel is within 15 m of it.
       const bagLeads = time < bagCueUntil && (!save.dropped || Math.hypot(save.dropped.x - diver.x, save.dropped.y - diver.y) > 15 * 75);
       const story = () => {
-        const at = { x: save.sub?.aboard ? sub.x : diver.x, inside: interior.active, baseX: baseOutside().x, petrelX: PETREL_X, sanctum: !interior.active && inSanctum(diver.x, diver.y), slow: layout.nets.some((n) => n.draw > 0 && n.rate < 0.75), packed: storageRoom() <= 0 };
+        const at = { x: save.sub?.aboard ? sub.x : diver.x, y: save.sub?.aboard ? sub.y : diver.y, inside: interior.active, baseX: baseOutside().x, petrelX: PETREL_X, sanctum: !interior.active && inSanctum(diver.x, diver.y), slow: layout.nets.some((n) => n.draw > 0 && n.rate < 0.75), packed: storageRoom() <= 0 };
         const whole = storyCue(save, { ...at, full: true });
         if ((whole?.title ?? '') !== storyTitle) {
           storyTitle = whole?.title ?? '';
@@ -4414,7 +4452,6 @@ async function boot(): Promise<void> {
         }
         // One voice at a time: while a notice tells its story the goal is only a name and a distance.
         if (!hud.speaking) storyFullFor -= dt;
-        // (A sleepy resident's line comes back whole either way.)
         return storyFullFor > 0 && !hud.speaking ? whole : storyCue(save, { ...at, full: false, speaking: hud.speaking });
       };
       const cue = !show ? null : inside === 'corvina' || inside === 'fulmar' ? wreckCue(save, inside) : save.sub?.aboard || isAway(save) ? story() : firstDiveCue(save, diver.x, interior.active, diver.y, livingBases, nearestMaterial, layout, bagLeads)
@@ -4439,6 +4476,7 @@ async function boot(): Promise<void> {
       cueEl.classList.toggle('list', !!cue?.title);
       cueEl.classList.toggle('brief', !!cue?.title && hud.speaking);
       cueEl.dataset.state = cue?.state ?? '';
+      placeCue(dt, !!cue);
     }
     // The title screen, pause menu, and claymation intro hold the world still. So does a found recording in Earth's
     // open water: Kestrel can't move while it is up, so his air must not run either (rooms hold their own).
