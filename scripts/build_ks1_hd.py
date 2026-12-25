@@ -1043,10 +1043,10 @@ def build_modules(acc):
     up = Mr.to_3x3().inverted() @ V(0, 0, 1)
     a_up = math.atan2(up.y, up.x)
     pts = [Mr @ V(math.cos(a_up + a) * rr, math.sin(a_up + a) * rr, -0.01) for a in (lerp(-1.25, 1.25, i / 32) for i in range(33))]
-    tube(acc(g, "stone"), pts, lambda t: 0.034 * math.sin(math.pi * clamp(t * 0.92 + 0.04)) ** 0.5, 12)
+    tube(acc(g, "stone"), pts, lambda t: 0.046 * math.sin(math.pi * clamp(t * 0.92 + 0.04)) ** 0.5, 12)
     for k, a in enumerate((-0.92, -0.46, 0.0, 0.46, 0.92)):
         d = Mr.to_3x3() @ V(math.cos(a_up + a), math.sin(a_up + a), 0)
-        sphere(acc(g, "choir_b" if k % 2 else "choir_a"), Matrix.Translation(Mr @ V(math.cos(a_up + a) * rr, math.sin(a_up + a) * rr, -0.01) + d * 0.020), 0.026, 14, 10)
+        sphere(acc(g, "choir_b" if k % 2 else "choir_a"), Matrix.Translation(Mr @ V(math.cos(a_up + a) * rr, math.sin(a_up + a) * rr, -0.01) + d * 0.030), 0.046, 14, 10)
 
 
 # =============================================================================
