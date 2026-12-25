@@ -10,7 +10,7 @@ import type { Light } from '../fx/lighting';
 import { T, type AddLamp, type InteriorAct, type InteriorHooks } from './interior';
 import { BaseLayout, CELL, GRID_BASE, GRID_X0, collarsOf, isDone, PieceKind, PIECES, pieceCode, Placed, shapeOf } from '../game/base';
 import type { CreatureData, MaterialId, PlantId, SaveData, SavedLine, SubModule } from '../game/state';
-import { Vehicle3D } from '../actors/vehicle3d';
+import { KS1_LIFT, KS1_SIZE, Vehicle3D } from '../actors/vehicle3d';
 import { RiderView } from '../actors/riders';
 import { riders } from '../game/riders';
 import { Critter } from '../actors/critters';
@@ -3068,6 +3068,7 @@ export class BaseHooks implements InteriorHooks {
           if (savedSub) {
             for (const m of savedSub.modules) this.dockedSubMods.add(SUB_MOD_TAGS[m]);
             if (savedSub.plating) this.dockedSubMods.add('Mod_Plating');
+            if (c.save.sanctum.contact) this.dockedSubMods.add('Mod_Choir');
           }
           if (dockedSub3dCache.sprite.parent !== this.habitatForeground) {
             this.habitatForeground.addChild(dockedSub3dCache.sprite);
@@ -3077,7 +3078,7 @@ export class BaseHooks implements InteriorHooks {
           dockedSub3dCache.render(dt, {
             face: 1,
             pitch: Math.sin(time * 0.9) * 0.015,
-            size: 268,
+            size: KS1_SIZE * 0.92,
             time,
             mods: this.dockedSubMods,
           });
@@ -3085,7 +3086,8 @@ export class BaseHooks implements InteriorHooks {
           dockedRiders ??= new RiderView();
           this.habitatForeground.addChild(dockedRiders.view);
           dockedRiders.view.position.copyFrom(dockedSub3dCache.sprite.position);
-          dockedRiders.view.scale.set(268 / 280);
+          dockedRiders.view.position.y += KS1_LIFT * 0.92;
+          dockedRiders.view.scale.set(0.92);
           // Their own lights sit with them: this layer is already drawn over the room's dark.
           this.habitatForeground.addChild(dockedRiders.emissive);
           dockedRiders.emissive.position.copyFrom(dockedRiders.view.position);

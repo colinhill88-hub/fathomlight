@@ -6,12 +6,12 @@ import { traitsOf } from '../game/traits';
 
 /**
  * The creatures riding in KS-1, each at its own porthole along her side (the rules: src/game/riders.ts).
- * Local space is KS-1's own: (0, 0) the middle of the hull at its usual 280 size, +x the bow. They are the
+ * Local space is KS-1's own, at her usual size, +x the bow: the ports match PORTS in scripts/build_ks1_hd.py. They are the
  * same rigs that swim in the tanks, so they need no drawing or WebGL context of their own.
  */
 const PORTS = [
-  { x: 10, y: 9 },
-  { x: -32, y: 9 },
+  { x: -15, y: -10 },
+  { x: -54, y: -10 },
 ];
 const R = 17;
 

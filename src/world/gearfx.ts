@@ -161,9 +161,9 @@ export class GearFx {
     }
     if (beam) {
       const w = 6 + 2 * Math.sin(time * 9);
-      g.moveTo(beam.x0, beam.y0).lineTo(beam.x1, beam.y1).stroke({ color: 0xc6f03a, width: w, alpha: 0.25 });
-      g.moveTo(beam.x0, beam.y0).lineTo(beam.x1, beam.y1).stroke({ color: 0xf0ffc0, width: 1.6, alpha: 0.8 });
-      g.circle(beam.x1, beam.y1, 14 + 4 * Math.sin(time * 7)).stroke({ color: 0xc6f03a, width: 2, alpha: 0.7 });
+      g.moveTo(beam.x0, beam.y0).lineTo(beam.x1, beam.y1).stroke({ color: 0xffb95a, width: w, alpha: 0.25 });
+      g.moveTo(beam.x0, beam.y0).lineTo(beam.x1, beam.y1).stroke({ color: 0xffefc8, width: 1.6, alpha: 0.8 });
+      g.circle(beam.x1, beam.y1, 14 + 4 * Math.sin(time * 7)).stroke({ color: 0xffb95a, width: 2, alpha: 0.7 });
     }
     // Marks: small diamonds that keep a steady size on screen.
     const m = this.marks.clear();

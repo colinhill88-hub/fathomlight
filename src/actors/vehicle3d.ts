@@ -3,7 +3,7 @@ import { Sprite, Texture } from 'pixi.js';
 /**
  * Zero-dependency WebGL2 Painterly 3D GLB Renderer for Fathomlight vehicles:
  *  - KD-1 Companion Robot (`src/art/kd1/kd1_hd.glb`)
- *  - KS-1 Submersible + all 10 modular upgrades (`src/art/ks1/ks1_hd.glb`)
+ *  - KS-1 and every part that bolts to her (`src/art/ks1/ks1_hd.glb`, built by `scripts/build_ks1_hd.py`)
  *
  * Uses the same storybook watercolour-PBR + baked vertex-AO + dark-ink outline +
  * translucent glass dome shader pipeline as `kestrel3d.ts`, rendered into an
@@ -89,6 +89,10 @@ interface DrawPrim {
   hasC: boolean;
   /** Optional `Mod_*` upgrade prefix (null = core hull, always shown). */
   modTag: string | null;
+  /** Rivets and lettering: too small for an ink line. */
+  fine: boolean;
+  /** Turns about its own origin: the propeller, the drill bit, or Kestrel's head. */
+  turn: 'prop' | 'drill' | 'head' | null;
 }
 
 export interface Vehicle3DPose {
@@ -102,6 +106,9 @@ export interface Vehicle3DPose {
   time: number;
   /** Active `Mod_*` upgrade prefixes (for KS-1). */
   mods?: ReadonlySet<string>;
+  /** How far the propeller and the drill have turned (radians). */
+  prop?: number;
+  drill?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -237,8 +244,10 @@ void main() {
     // Translucent tinted glass dome with crisp Fresnel edge & specular sheen
     float fres = pow(1.0 - ndv, 2.4);
     float spec = pow(max(0.0, dot(N, H)), 48.0) * 0.95;
-    vec3 gcol = uBase.rgb * (0.55 + 0.55 * fres) + vec3(0.95, 1.0, 0.96) * spec;
-    float ga = clamp(uBase.a + fres * 0.45 + spec * 0.5, 0.14, 0.82);
+    // A pale line where the glass curves away, so a clear dome still reads as glass when it is small.
+    float edge = smoothstep(0.62, 0.90, 1.0 - ndv);
+    vec3 gcol = uBase.rgb * (0.55 + 0.55 * fres) + vec3(0.95, 1.0, 0.96) * (spec + edge * 0.35);
+    float ga = clamp(uBase.a + fres * 0.45 + spec * 0.5 + edge * 0.35, 0.14, 0.9);
     fragColor = vec4(gcol * ga, ga);
     return;
   }
@@ -285,8 +294,21 @@ function link(gl: WebGL2RenderingContext): WebGLProgram {
 function extractModTag(name?: string): string | null {
   if (!name || !name.startsWith('Mod_')) return null;
   const parts = name.split('_');
-  return parts.length >= 2 ? `${parts[0]}_${parts[1]}` : name;
+  const tag = parts.length >= 2 ? `${parts[0]}_${parts[1]}` : name;
+  // Parts that turn on their own are still part of what they belong to.
+  return tag === 'Mod_PilotHead' ? 'Mod_Pilot' : tag === 'Mod_DrillBit' ? 'Mod_Drill' : tag;
 }
+
+function turnOf(name?: string): DrawPrim['turn'] {
+  if (!name) return null;
+  return name.startsWith('KS1_Prop') ? 'prop' : name.startsWith('Mod_DrillBit') ? 'drill' : name.startsWith('Mod_PilotHead') ? 'head' : null;
+}
+
+/** KS-1 is held by her hull's own axis, 100 px to the unit at KS1_SIZE, so no part of her ever shifts the rest. */
+const KS1_HOLD = { center: [0, 0, 0] as [number, number, number], scale: 0.68 };
+/** The size to draw KS-1 at in the world, and how far her middle sits above the sub's own (px). */
+export const KS1_SIZE = 370;
+export const KS1_LIFT = 8;
 
 /** A loaded vehicle model: its primitives live in the shared context below. */
 interface VehicleModel {
@@ -297,7 +319,7 @@ interface VehicleModel {
 }
 
 /** The largest vehicle canvas (KS-1). Every vehicle draws into the lower-left corner of one canvas this size. */
-const RIG_SIZE = 512;
+const RIG_SIZE = 720;
 
 /**
  * The GL side of every vehicle (P10i): one WebGL2 context, one program and one copy of each model,
@@ -456,6 +478,8 @@ class VehicleRig {
               hasN,
               hasC,
               modTag,
+              fine: mname.includes('fine'),
+              turn: turnOf(n.name),
             });
           }
         }
@@ -502,6 +526,12 @@ export class Vehicle3D {
     return this.isBowX ? Math.abs(Math.cos(this.smoothYaw)) : Math.abs(Math.sin(this.smoothYaw));
   }
 
+  /** Where a point of KS-1's model (its own axes: x bow, y up, z her right side) is drawn, in px from the sprite's middle. */
+  at(x: number, y: number, z: number, size: number): { x: number; y: number } {
+    const k = (size / 2.52) * (this.hold?.scale ?? 1);
+    return { x: (x * Math.cos(this.smoothYaw) + z * Math.sin(this.smoothYaw)) * k, y: -y * k };
+  }
+
   static has3DEnabled(): boolean {
     return !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('kestrel3d') === 'off');
   }
@@ -517,10 +547,10 @@ export class Vehicle3D {
     const url = Object.values(ks1Files)[0];
     if (!url || !Vehicle3D.has3DEnabled()) return null;
     // KS-1 bow is +X in glTF -> slow, weighty 3D turn between -0.26 (right) and -PI+0.26 (left) through -PI/2 (bow toward camera!).
-    return new Vehicle3D(url, 512, -0.26, -Math.PI + 0.26, 2.6, true);
+    return new Vehicle3D(url, RIG_SIZE, -0.26, -Math.PI + 0.26, 2.6, true, KS1_HOLD);
   }
 
-  private constructor(url: string, canvasSize: number, yawRight: number, yawLeft: number, turnSpeed: number, isBowX: boolean) {
+  private constructor(url: string, canvasSize: number, yawRight: number, yawLeft: number, turnSpeed: number, isBowX: boolean, private readonly hold?: typeof KS1_HOLD) {
     this.url = url;
     this.canvasSize = Math.min(RIG_SIZE, canvasSize);
     this.yawRight = yawRight;
@@ -554,8 +584,9 @@ export class Vehicle3D {
     const bobRoll = Math.sin(pose.time * 1.9) * 0.04 + bankRoll;
     const screenPitch = this.isBowX ? -pose.pitch * Math.cos(this.smoothYaw) : (pose.face >= 0 ? -pose.pitch : pose.pitch);
 
-    const c = m.center;
-    const N = mul(scale3(m.normScale, m.normScale, m.normScale), translate(-c[0], -c[1], -c[2]));
+    const c = this.hold?.center ?? m.center;
+    const s = this.hold?.scale ?? m.normScale;
+    const N = mul(scale3(s, s, s), translate(-c[0], -c[1], -c[2]));
     const view = mul(rotZ(screenPitch), mul(rotX(bobRoll), mul(rotY(this.smoothYaw), N)));
     const proj = ortho(1.26, -4, 4);
 
@@ -577,9 +608,11 @@ export class Vehicle3D {
     gl.uniform1f(L.uPx, 2 / this.canvasSize);
 
     const visible = m.prims.filter((p) => !p.modTag || (pose.mods?.has(p.modTag) ?? false));
+    // Kestrel looks round to whichever side the camera is on, and straight at it as she turns through.
+    const turns = { prop: rotX(pose.prop ?? 0), drill: rotX(pose.drill ?? 0), head: rotY(-0.87 * Math.cos(this.smoothYaw)) };
     const drawList = (list: DrawPrim[]) => {
       for (const p of list) {
-        gl.uniformMatrix4fv(L.uWorld, false, p.world);
+        gl.uniformMatrix4fv(L.uWorld, false, p.turn ? mul(p.world, turns[p.turn]) : p.world);
         gl.uniform4fv(L.uBase, p.baseColor);
         gl.uniform3fv(L.uEmit, p.emissive);
         gl.uniform1f(L.uMetal, p.metal);
@@ -596,7 +629,7 @@ export class Vehicle3D {
     gl.cullFace(gl.FRONT);
     gl.uniform1f(L.uMode, 1);
     gl.uniform1f(L.uOutline, 1.8 * (this.canvasSize / 512));
-    drawList(visible.filter((p) => !p.glass));
+    drawList(visible.filter((p) => !p.glass && !p.fine));
 
     // Pass 2: lit painterly PBR surfaces
     gl.cullFace(gl.BACK);

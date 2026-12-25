@@ -6,7 +6,7 @@ import type { CreatureData, SubModule } from '../game/state';
 import { SHRIMP_LIGHT } from '../game/riders';
 import { RiderView } from './riders';
 import { getPropArt } from '../art/propArt';
-import { Vehicle3D } from './vehicle3d';
+import { KS1_LIFT, KS1_SIZE, Vehicle3D } from './vehicle3d';
 
 /**
  * The submersible KS-1 (milestone 6), drawn with code and driven like a
@@ -14,7 +14,10 @@ import { Vehicle3D } from './vehicle3d';
  * with the climb, and the thrusters (Boost) push it to about twice the
  * diver's speed for a short burst.
  *
- * The look (redrawn after milestone 12, Colin: "make it look cooler"): the
+ * The look: a copper and brass model after her painting, built by
+ * scripts/build_ks1_hd.py and drawn by vehicle3d.ts, with Kestrel at the
+ * controls in her big round window. Until it loads (or if it can't), the
+ * painting stands in, and failing that this drawn body from milestone 12: the
  * new base kit's charcoal, chrome, neon lime glass and gold circuit lines on
  * a swept, flattened hull with a sharp bow; a bubble canopy with the pilot
  * (the explorer in their lime-glass helmet) visible inside; no propeller,
@@ -796,10 +799,10 @@ export class Sub {
     this.domeG.visible = this.domeE.visible = mods.includes('sdome');
     this.habitatG.visible = this.habitatE.visible = mods.includes('habitat');
     this.drillG.visible = mods.includes('drill');
-    // Sync 3D KS-1 modular parts (preserving Mod_Plating set by setLook).
-    const hadPlating = this.activeMods.has('Mod_Plating');
+    // Sync 3D KS-1 modular parts (keeping what setLook put on).
+    const kept = ['Mod_Plating', 'Mod_Choir'].filter((m) => this.activeMods.has(m));
     this.activeMods.clear();
-    if (hadPlating) this.activeMods.add('Mod_Plating');
+    for (const m of kept) this.activeMods.add(m);
     const map: Record<SubModule, string> = {
       cargo: 'Mod_Cargo', lights: 'Mod_Lights', grabber: 'Mod_Grabber',
       booster: 'Mod_Booster', sdome: 'Mod_SDome', tractor: 'Mod_Tractor',
@@ -814,6 +817,8 @@ export class Sub {
     this.choirG.visible = this.choirE.visible = choir;
     if (plating) this.activeMods.add('Mod_Plating');
     else this.activeMods.delete('Mod_Plating');
+    if (choir) this.activeMods.add('Mod_Choir');
+    else this.activeMods.delete('Mod_Choir');
   }
 
   /** The drill bit spins while drilling. */
@@ -1026,12 +1031,18 @@ export class Sub {
   /** Where the claw tip is (world), for collecting. */
   /** The hatch on top of the hull/dome, where the diver climbs in and out. */
   hatchPoint(): { x: number; y: number } {
+    if (this.model3d?.ready) return { x: this.x - this.face * 3, y: this.y - 72 };
     if (getPropArt().vehicles.sub) return { x: this.x + this.face * 4, y: this.y - 52 };
     return { x: this.x + this.face * DOME.x, y: this.y + DOME.y - DOME.r - 26 };
   }
 
   clawPoint(): { x: number; y: number } {
     return { x: this.x + this.face * 108, y: this.y + 62 };
+  }
+
+  /** Where the magnet (or the grabber's claw) draws loose material in from. */
+  pullPoint(magnet: boolean): { x: number; y: number } {
+    return { x: this.x + this.face * (magnet ? 22 : 106), y: this.y + (magnet ? 64 : 52) };
   }
 
   /** The scanner beam starts at the dome. */
@@ -1341,11 +1352,33 @@ export class Sub {
     const is3d = !!(this.model3d?.ready && frame === null);
     const exFade = is3d ? Math.max(0, (this.model3d!.profileFactor - 0.35) / 0.65) : 1;
     this.nozzle.alpha = built && !is3d ? 0.4 + 0.6 * Math.min(1, this.burn * 1.6) : 0;
-    if (this.burn > 0.02 && exFade > 0.02) {
+    if (is3d && this.lightLevel > 0.02) {
+      // Her chin lamp (the drill's collar covers it), and the two bowls beside it.
+      const lit = this.lightLevel * (0.25 + 0.75 * exFade);
+      const near = this.face >= 0 ? 1 : -1;
+      const lamps: [number, number, number, number][] = this.activeMods.has('Mod_Drill') ? [] : [[0.965, -0.36, 0, 7]];
+      if (this.hasFlood) lamps.push([0.80, -0.205, 0.6, 10], [0.80, -0.205, -0.6, 8]);
+      for (const [mx, my, mz, r] of lamps) {
+        // This layer is already turned with her, so undo the turn the model's own point carries.
+        const at = this.model3d!.at(mx, my, mz * near, KS1_SIZE);
+        const lx = at.x / (Math.abs(this.faceAnim) < 0.1 ? 0.1 * near : this.faceAnim);
+        const ly = at.y - KS1_LIFT;
+        ex.ellipse(lx, ly, r * 0.6, r).fill({ color: 0xfff0c4, alpha: 0.7 * lit });
+        eg.circle(lx + 4, ly, r * 2.4).fill({ color: 0xffd280, alpha: 0.36 * lit });
+      }
+    }
+    if (is3d && this.burn > 0.02 && exFade > 0.02) {
+      // The propeller only stirs the water: a few pale threads streaming back.
+      for (let i = 0; i < 5; i++) {
+        const y = -8 + (i - 2) * 9 + Math.sin(this.time * 9 + i * 2.1) * 2.5;
+        const L = (26 + 34 * this.burn) * (0.7 + 0.3 * Math.sin(this.time * 13 + i * 1.7));
+        ex.moveTo(-122, y).quadraticCurveTo(-122 - L * 0.5, y + Math.sin(this.time * 11 + i) * 4, -122 - L, y * 0.7 - 2)
+          .stroke({ color: 0xdff2ea, width: 1.8, alpha: 0.26 * this.burn * exFade, cap: 'round' });
+      }
+    }
+    if (!is3d && this.burn > 0.02 && exFade > 0.02) {
       const flick = 0.85 + 0.15 * Math.sin(this.time * 41) + 0.08 * Math.sin(this.time * 17);
-      const nozzles = is3d
-        ? ([[-84, -2, 10, 56], [-54, 24, 5, 32]] as const)
-        : ([[HX0 - 24, 2, 11, 70], [-108, 36, 5, 40]] as const);
+      const nozzles = [[HX0 - 24, 2, 11, 70], [-108, 36, 5, 40]] as const;
       for (const [nx, ny, h, len] of nozzles) {
         const L = len * (0.3 + this.burn) * flick;
         ex.poly([nx, ny - h, nx - L, ny, nx, ny + h]).fill({ color: PAL.lime, alpha: 0.55 * this.burn * exFade });
@@ -1355,12 +1388,13 @@ export class Sub {
     }
     // After milestone 12: the afterburner's own plume, the sonar dome's sweep and the drill's flutes.
     if (this.afterburner && this.burn > 0.02 && this.thrust > 0 && exFade > 0.02) {
-      const L = (is3d ? 72 : 90) * this.burn * (0.85 + 0.15 * Math.sin(this.time * 37));
-      const bx = is3d ? -80 : HX0 - 18;
-      const by = is3d ? -7 : -29;
-      ex.poly([bx, by - 7, bx - L, by, bx, by + 7]).fill({ color: PAL.lime, alpha: 0.6 * exFade });
-      ex.poly([bx, by - 3, bx - L * 0.6, by, bx, by + 3]).fill({ color: 0xf4ffd0, alpha: 0.85 * exFade });
-      eg.ellipse(bx - L * 0.4, by, L * 0.6 + 8, 12).fill({ color: PAL.lime, alpha: 0.4 * exFade });
+      const L = 90 * this.burn * (0.85 + 0.15 * Math.sin(this.time * 37));
+      const bx = is3d ? -120 : HX0 - 18;
+      const by = is3d ? 4 : -29;
+      const fire = is3d ? 0xff8a3c : PAL.lime;
+      ex.poly([bx, by - 7, bx - L, by, bx, by + 7]).fill({ color: fire, alpha: 0.6 * exFade });
+      ex.poly([bx, by - 3, bx - L * 0.6, by, bx, by + 3]).fill({ color: is3d ? 0xffe6b0 : 0xf4ffd0, alpha: 0.85 * exFade });
+      eg.ellipse(bx - L * 0.4, by, L * 0.6 + 8, 12).fill({ color: fire, alpha: 0.4 * exFade });
     }
     if (this.domeE.visible) {
       const de = this.domeE.clear();
@@ -1381,7 +1415,9 @@ export class Sub {
     const back = this.faceAnim >= 0 ? -1 : 1;
     this.exhaustLight.x = this.x + back * (HX1 + 40);
     this.exhaustLight.y = this.y + 6;
-    this.exhaustLight.intensity = 0.9 * this.burn;
+    // Only the jets of the booster light the water; the propeller has nothing to burn.
+    this.exhaustLight.color = is3d ? [1, 0.6, 0.28] : [0.78, 0.95, 0.35];
+    this.exhaustLight.intensity = is3d && !(this.afterburner && this.thrust > 0) ? 0 : 0.9 * this.burn;
     // The side line and fin edge glow while the sub is built (brighter with someone aboard).
     const live = built ? (o.piloted ? 1 : 0.45) : 0;
     this.sideLine.alpha = this.finEdge.alpha = live;
@@ -1396,7 +1432,7 @@ export class Sub {
     this.lightLevel += (on - this.lightLevel) * Math.min(1, dt * 8);
     const flood = this.hasFlood;
     const ang = this.pitch;
-    const bow = { x: this.x + this.faceAnim * (HX1 - 2) * Math.cos(ang), y: this.y + 4 + HX1 * Math.sin(ang) * Math.sign(this.faceAnim) };
+    const bow = { x: this.x + this.faceAnim * (HX1 - 2) * Math.cos(ang), y: this.y + (is3d ? 24 : 4) + HX1 * Math.sin(ang) * Math.sign(this.faceAnim) };
     const L = this.lampLight;
     L.x = bow.x;
     L.y = bow.y;
@@ -1412,8 +1448,8 @@ export class Sub {
     this.floodLens.alpha = 0.3 + 0.7 * this.lightLevel;
     this.floodHalo.alpha = this.lightLevel;
     const cabin = frame === null ? (o.piloted ? 1 : 0.35) : 0;
-    this.cabinLight.x = this.x + this.face * DOME.x;
-    this.cabinLight.y = this.y + DOME.y - 10;
+    this.cabinLight.x = this.x + this.face * (is3d ? 56 : DOME.x);
+    this.cabinLight.y = this.y + (is3d ? -20 : DOME.y - 10);
     this.cabinLight.intensity = 0.45 * cabin;
     this.screen.alpha = cabin * (0.85 + 0.15 * Math.sin(this.time * 5));
     this.screenGlow.alpha = cabin * 0.8;
@@ -1449,12 +1485,16 @@ export class Sub {
       if (o.occupied) this.activeMods.add('Mod_Pilot');
       else this.activeMods.delete('Mod_Pilot');
       this.model3d.sprite.visible = true;
+      this.model3d.sprite.y = -KS1_LIFT;
+      this.drillAngle += dt * (this.drilling ? 16 : 0.6);
       this.model3d.render(dt, {
         face: this.face,
         pitch: this.pitch,
-        size: 280,
+        size: KS1_SIZE,
         time: this.time,
         mods: this.activeMods,
+        prop: this.propAngle * 0.5,
+        drill: this.drillAngle,
       });
     } else if (this.model3d) {
       this.model3d.sprite.visible = false;
@@ -1528,6 +1568,7 @@ export class Sub {
     }
   }
   private propAngle = 0;
+  private drillAngle = 0;
   private burn = 0;
   /** Painted words, kept reading left to right whichever way the sub faces. */
   private stencils: Text[] = [];

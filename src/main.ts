@@ -7873,7 +7873,8 @@ async function boot(): Promise<void> {
             hud.refreshInventory(kind);
             hud.toast(`+1 ${MATERIALS[kind].name} (${mods.includes('tractor') ? 'tractor beam' : 'grabber arm'})`);
             sound.tractor();
-            tractorBeam = { x0: sub.x + sub.face * 98, y0: sub.y + 24, x1: b.x, y1: b.y };
+            const from = sub.pullPoint(mods.includes('tractor'));
+          tractorBeam = { x0: from.x, y0: from.y, x1: b.x, y1: b.y };
             tractorBeamT = 0.6;
           }
         }
