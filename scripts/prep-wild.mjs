@@ -1,5 +1,5 @@
-// Turn the P55 and P56 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp) into what the game loads.
-// Usage: node scripts/prep-wild.mjs <hills|life|caves> <folder of the .png masters>   (Node 22 and Chrome)
+// Turn the P55 to P57 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp, old machines) into what the game loads.
+// Usage: node scripts/prep-wild.mjs <hills|life|caves|machines> <folder of the .png masters>   (Node 22 and Chrome)
 // See docs/art/SOURCES.md for the paintings.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,9 +11,10 @@ const MASTERS = {
   hills: ['range-a', 'range-b', 'tables-a', 'tables-b', 'tables-c'],
   life: ['seagrass', 'bladder', 'moss', 'anemone', 'moonjelly'],
   caves: ['hanging', 'standing', 'stalactites', 'rubble', 'kelpwall', 'kelpmat', 'stumps'],
+  machines: ['boom', 'relay', 'strongbox', 'cradle'],
 };
 const [set, dir] = process.argv.slice(2);
-if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves> <folder>');
+if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves|machines> <folder>');
 const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/art', set === 'hills' ? 'hills' : 'wild');
 mkdirSync(out, { recursive: true });
 
@@ -118,17 +119,17 @@ async function prep(src, set) {
     return files;
   }
 
-  /** White goes clear, between the leaves too; with `solid`, only the white joined to the edge of the picture. */
-  const cut = async (n, solid = false) => {
+  /** White goes clear, between the leaves too; with `solid`, only the white joined to the edge of the picture. A lower `pale` takes painted sand with it. */
+  const cut = async (n, solid = false, pale = 240) => {
     const c = await load(n), g = pixels(c), W = c.width, H = c.height, d = g.getImageData(0, 0, W, H), p = d.data, clear = new Uint8Array(W * H);
     const low = (i) => Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
-    for (let i = 0; i < W * H; i++) clear[i] = !solid && low(i) > 240 ? 1 : 0;
+    for (let i = 0; i < W * H; i++) clear[i] = !solid && low(i) > pale ? 1 : 0;
     if (solid) {
       const stack = [0];
       clear[0] = 1;
       while (stack.length) {
         const i = stack.pop(), x = i % W;
-        for (const k of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (k >= 0 && k < W * H && !clear[k] && low(k) > 240) { clear[k] = 1; stack.push(k); }
+        for (const k of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (k >= 0 && k < W * H && !clear[k] && low(k) > pale) { clear[k] = 1; stack.push(k); }
       }
     }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -193,6 +194,35 @@ async function prep(src, set) {
     }
     return spans.map(([a, b]) => box(tidy(box(c, a, b))));
   };
+  /** Without the strips of painted shadow and sand that stick out beside its foot. */
+  const trim = (c) => {
+    const p = pixels(c).getImageData(0, 0, c.width, c.height).data, tall = [];
+    for (let x = 0; x < c.width; x++) { let n = 0; for (let y = 0; y < c.height; y++) if (p[(y * c.width + x) * 4 + 3] > 90) n++; tall.push(n); }
+    const least = Math.max(...tall) * 0.16;
+    let a = 0, b = c.width;
+    while (tall[a] < least) a++;
+    while (tall[b - 1] < least) b--;
+    return box(c, a, b);
+  };
+  /** White closed in by paint (the eye of a ring, the gap behind a hose) goes clear too. */
+  const pierce = (c) => {
+    const g = pixels(c), W = c.width, H = c.height, d = g.getImageData(0, 0, W, H), p = d.data, seen = new Uint8Array(W * H);
+    const white = (i) => p[i * 4 + 3] > 200 && Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) > 243;
+    for (let s = 0; s < W * H; s++) {
+      if (seen[s] || !white(s)) continue;
+      const stack = [s], part = [];
+      seen[s] = 1;
+      while (stack.length) {
+        const i = stack.pop(), x = i % W;
+        part.push(i);
+        for (const k of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (k >= 0 && k < W * H && !seen[k] && white(k)) { seen[k] = 1; stack.push(k); }
+      }
+      if (part.length < 60) continue;
+      for (const i of part) for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) { const q = (i + k * W + j) * 4 + 3; if (q > 0 && q < p.length) p[q] = 0; }
+    }
+    g.putImageData(d, 0, 0);
+    return c;
+  };
   const items = [];
   const add = (name, c, scale) => items.push({ name, c, w: Math.round(c.width * scale), h: Math.round(c.height * scale) });
   const need = (list, n, what) => { if (list.length !== n) throw new Error(what + ': found ' + list.length + ' of ' + n); return list; };
@@ -207,7 +237,18 @@ async function prep(src, set) {
     g.globalCompositeOperation = 'source-over';
     return c;
   };
-  if (set === 'caves') {
+  if (set === 'machines') {
+    const [beam, post] = need(row(pierce(await cut('boom', true))), 2, 'boom');
+    add('beam', beam, 620 / beam.height);
+    add('post', post, 620 / post.height);
+    const [relay, float] = need(row(pierce(await cut('relay', true, 150))), 2, 'relay').map(trim);
+    add('relay', relay, 160 / relay.height);
+    add('float', float, 150 / float.width);
+    const [shut, open] = need(row(await cut('strongbox', true, 195)), 2, 'strongbox').map(trim);
+    for (const [n, c] of [['box_shut', shut], ['box_open', open]]) add(n, c, 170 / shut.width);
+    const cradle = box(tidy(await cut('cradle')));
+    add('cradle', cradle, 170 / cradle.width);
+  } else if (set === 'caves') {
     need(row(await cut('hanging', true)), 2, 'hanging').forEach((c, i) => add('hanging_' + (i + 1), melt(c, 0.12), 420 / c.height));
     const mound = melt(box(tidy(await cut('standing', true))), 0.08, true);
     add('standing', mound, 380 / mound.height);
@@ -252,8 +293,8 @@ async function prep(src, set) {
   const all = canvas(W, y + shelf + PAD), g = pixels(all);
   g.imageSmoothingQuality = 'high';
   for (const it of items) g.drawImage(it.c, ...at[it.name]);
-  const sheet = set === 'caves' ? 'cave' : 'life';
-  if (set === 'caves') write(sheet, all, W, 0.76, 32);
+  const sheet = { life: 'life', caves: 'cave', machines: 'machine' }[set];
+  if (set !== 'life') write(sheet, all, W, 0.76, 32);
   else write(sheet, all, W, 0.84);
   files[sheet].frames = Object.fromEntries(items.map((it) => [it.name, at[it.name]]));
   return files;

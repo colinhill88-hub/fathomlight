@@ -1,6 +1,7 @@
-import { Color, Container, FillGradient, Graphics, MeshRope, Point, Renderer, Sprite, Text, Texture, type FillStyle } from 'pixi.js';
+import { Color, Container, FillGradient, Graphics, MeshRope, Point, Rectangle, Renderer, Sprite, Text, Texture, type FillStyle } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { getWildArt } from '../art/wildArt';
+import { getMachineArt } from '../art/machineArt';
 import { getCaveArt, type CaveArt } from '../art/caveArt';
 import { createShallowsSeabed, type ReefTextures } from '../art/shallows';
 import {
@@ -1794,9 +1795,37 @@ export class Scenery {
     label.rotation = Math.PI / 2;
     label.position.set(0, 110);
     label.alpha = 0.55;
-    this.boomGate.addChild(gate, label);
+    const iron = getMachineArt();
+    const stand = new Container();
+    if (iron) {
+      // The drawn ones are made first all the same: they use up the random numbers everything after them counts on.
+      post.destroy();
+      gate.destroy();
+      const mast = new Sprite(iron.post);
+      mast.anchor.set(0.5, 1);
+      mast.height = py + 84;
+      mast.scale.x = mast.scale.y;
+      mast.position.set(px, py + 4);
+      // The arm out to the hinge is a length of the same post, turned on its side.
+      const f = iron.post.frame;
+      const arm = new Sprite(new Texture({ source: iron.post.source, frame: new Rectangle(f.x, f.y + f.height * 0.2, f.width, f.height * 0.09) }));
+      arm.anchor.set(0.5);
+      arm.rotation = Math.PI / 2;
+      arm.width = 15;
+      arm.height = BOOM_X - px + 8;
+      arm.position.set((px + BOOM_X) / 2 + 2, -73);
+      stand.addChild(arm, mast);
+      const beam = new Sprite(iron.beam);
+      beam.anchor.set(0.5, 0.012);
+      beam.height = H + 12;
+      beam.width = 32;
+      this.boomGate.addChild(beam, label);
+    } else {
+      stand.addChild(post);
+      this.boomGate.addChild(gate, label);
+    }
     this.boomGate.position.set(BOOM_X, -72);
-    this.view.addChild(post, this.cable, this.boomGate, this.winch);
+    this.view.addChild(stand, this.cable, this.boomGate, this.winch);
     const winchTex = getPropArt().landmarks.winch;
     const wheelTex = getPropArt().landmarks.winch_wheel;
     if (winchTex) {
@@ -1820,7 +1849,7 @@ export class Scenery {
       }
     }
     this.scanPoints.boom.push({ x: BOOM_X - 40, y: 120 });
-    this.slices.push({ obj: post, x0: BOOM_X - 300, x1: WINCH_X + 300 });
+    this.slices.push({ obj: stand, x0: BOOM_X - 300, x1: WINCH_X + 300 });
     this.setBoom(0);
   }
 
@@ -2361,26 +2390,54 @@ export class Scenery {
     }
   }
 
+  private relayView = new Container();
   private relayG = new Graphics();
+  private relaySprites: Sprite[] = [];
   private relayLights: PointLight[] = [];
   /** Milestone 7 part 2: planted air relays (a mooring, a hose and a surface float). */
   setRelays(list: { x: number; y: number }[]): void {
-    if (!this.relayG.parent) this.view.addChild(this.relayG);
+    if (!this.relayView.parent) {
+      this.relayView.addChild(this.relayG);
+      this.view.addChild(this.relayView);
+    }
     const g = this.relayG.clear();
+    const art = getMachineArt();
+    for (const s of this.relaySprites) s.destroy();
+    this.relaySprites = [];
+    // The painted machine, `w` wide, set by its foot (or its middle).
+    const put = (tex: Texture, x: number, y: number, w: number, ay: number): void => {
+      const s = new Sprite(tex);
+      s.anchor.set(0.5, ay);
+      s.scale.set(w / tex.width);
+      s.position.set(x, y);
+      this.relayView.addChild(s);
+      this.relaySprites.push(s);
+    };
     for (const l of this.relayLights) this.lights.splice(this.lights.indexOf(l), 1);
     this.relayLights = [];
     for (const r of list) {
       const { x, y } = r;
       // Mooring block and regulator head.
-      g.roundRect(x - 22, y - 16, 44, 18, 3).fill({ color: 0x5a6466 });
-      g.rect(x - 22, y - 12, 44, 3).fill({ color: 0xc9a24a });
-      g.roundRect(x - 9, y - 40, 18, 24, 4).fill({ color: 0x8a9496 });
-      g.circle(x, y - 44, 7).fill({ color: 0xa8402e });
-      rustStreaks(g, x - 18, x + 18, y - 12, 4, 8);
+      if (art) {
+        const spare = new Graphics();
+        rustStreaks(spare, x - 18, x + 18, y - 12, 4, 8); // the same random numbers either way
+        spare.destroy();
+      } else {
+        g.roundRect(x - 22, y - 16, 44, 18, 3).fill({ color: 0x5a6466 });
+        g.rect(x - 22, y - 12, 44, 3).fill({ color: 0xc9a24a });
+        g.roundRect(x - 9, y - 40, 18, 24, 4).fill({ color: 0x8a9496 });
+        g.circle(x, y - 44, 7).fill({ color: 0xa8402e });
+        rustStreaks(g, x - 18, x + 18, y - 12, 4, 8);
+      }
       // The hose up to the float, with a little slack.
       g.moveTo(x, y - 46).bezierCurveTo(x + 40, y * 0.66, x - 30, y * 0.33, x + 10, 6).stroke({ color: 0x2a2622, width: 2.5 });
-      g.ellipse(x + 10, 2, 22, 10).fill({ color: 0xd8742e });
-      g.rect(x - 12, 0, 44, 3).fill({ color: 0xf0e8d0, alpha: 0.8 });
+      if (art) {
+        put(art.relay, x, y + 4, 38, 1);
+        put(art.float, x + 10, 2, 46, 0.45);
+      } else {
+        g.ellipse(x + 10, 2, 22, 10).fill({ color: 0xd8742e });
+        g.rect(x - 12, 0, 44, 3).fill({ color: 0xf0e8d0, alpha: 0.8 });
+      }
       const light: PointLight = { x, y: y - 50, radius: 200, intensity: 0.7, color: [1, 0.85, 0.55] };
       this.lights.push(light);
       this.relayLights.push(light);
@@ -2742,13 +2799,13 @@ export class Scenery {
 
   // ---- Milestone 9: the rusted strongbox in the west kelp forest pocket (a grown tinker crab picks its lock) ----
   private lockerG = new Container();
-  private lockerShut = new Graphics();
-  private lockerOpenG = new Graphics();
+  private lockerShut = new Container();
+  private lockerOpenG = new Container();
   /** Where the strongbox sits. */
   static readonly LOCKER = { x: 10360, y: 1585 };
   private buildLocker(): void {
     const { x, y } = Scenery.LOCKER;
-    const sh = this.lockerShut;
+    const sh = new Graphics();
     sh.ellipse(x, y + 2, 30, 5).fill({ color: 0x2a2826, alpha: 0.6 });
     sh.roundRect(x - 24, y - 30, 48, 30, 3).fill({ color: 0x5a4434 });
     sh.rect(x - 24, y - 30, 48, 6).fill({ color: 0x6a5240 });
@@ -2764,13 +2821,28 @@ export class Scenery {
     sh.moveTo(x + 17, y - 24).quadraticCurveTo(x + 15, y - 29, x + 22, y - 34)
       .stroke({ color: 0x728452, width: 2.4, alpha: 0.9 });
     rustStreaks(sh, x - 20, x + 20, y - 24, 5, 10);
-    const op = this.lockerOpenG;
+    const op = new Graphics();
     op.ellipse(x, y + 2, 30, 5).fill({ color: 0x2a2826, alpha: 0.6 });
     op.roundRect(x - 24, y - 24, 48, 24, 3).fill({ color: 0x5a4434 });
     op.roundRect(x - 21, y - 21, 42, 16, 2).fill({ color: 0x241c16 });
     op.poly([x - 24, y - 24, x + 24, y - 24, x + 28, y - 46, x - 20, y - 50]).fill({ color: 0x6a5240 });
     op.roundRect(x + 10, y - 4, 8, 6, 1).fill({ color: 0x8a6a3a });
-    this.lockerG.addChild(sh, op);
+    const art = getMachineArt();
+    if (art) {
+      const scale = 52 / art.box_shut.width;
+      for (const [g, holder, tex] of [[sh, this.lockerShut, art.box_shut], [op, this.lockerOpenG, art.box_open]] as const) {
+        g.clear().ellipse(x, y + 2, 30, 5).fill({ color: 0x2a2826, alpha: 0.6 });
+        const s = new Sprite(tex);
+        s.anchor.set(0.5, 1);
+        s.scale.set(scale);
+        s.position.set(x, y + 4);
+        holder.addChild(g, s);
+      }
+    } else {
+      this.lockerShut.addChild(sh);
+      this.lockerOpenG.addChild(op);
+    }
+    this.lockerG.addChild(this.lockerShut, this.lockerOpenG);
     this.view.addChild(this.lockerG);
     this.lockerG.visible = true;
     this.setLocker(false);

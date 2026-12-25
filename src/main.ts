@@ -57,6 +57,7 @@ import { loadWorldArt } from './art/worldArt';
 import { loadHillArt } from './art/hillArt';
 import { loadWildArt } from './art/wildArt';
 import { loadCaveArt } from './art/caveArt';
+import { loadMachineArt } from './art/machineArt';
 import { initSettingsUI } from './ui';
 import { Input } from './input';
 import { Diver, type KitLook } from './actors/diver';
@@ -442,6 +443,7 @@ async function boot(): Promise<void> {
   if (propsOn) loadPropArt();
   if (propsOn) loadWildArt();
   if (propsOn) loadCaveArt();
+if (propsOn) loadMachineArt();
   if (propsOn && livingCreatures) loadCreatureArt(fidelity);
   const shallowsArt = useShallowsArt ? loadShallowsArt(fidelity) : null;
   const shallowsSeabed = useShallowsArt && visualMode('terrain') ? loadShallowsSeabed() : null;

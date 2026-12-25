@@ -7,6 +7,7 @@ import { regrowAt } from '../game/sea';
 import { splitDropped } from '../game/bag';
 import type { PointLight } from './scenery';
 import { getPropArt, type PickupArtKey } from '../art/propArt';
+import { getMachineArt } from '../art/machineArt';
 import { COLLECT_REACH, COLLECT_STILL_SPEED, inCollectReach } from '../game/reach';
 
 /**
@@ -448,6 +449,8 @@ export class Pickups {
       if (kind === 'thruster2' && (propArt.kestrel.thruster_mk2 ?? propArt.kestrel.thruster)) {
         return { tex: (propArt.kestrel.thruster_mk2 ?? propArt.kestrel.thruster)!, size: 34 };
       }
+      const cradle = getMachineArt()?.cradle;
+      if (kind === 'carrier' && cradle) return { tex: cradle, size: 42 };
       return null;
     };
     for (const spot of SPOTS) {
