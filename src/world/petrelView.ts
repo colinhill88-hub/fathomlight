@@ -6,6 +6,7 @@ import { baseWaveHeight } from '../fx/surfaceMotion';
 import { petrelDone } from '../game/petrel';
 import type { SaveData } from '../game/state';
 import { groundY } from './terrain';
+import { ChainLinks } from './chainLinks';
 import { destroyTree } from '../scene/destroyTree';
 
 /**
@@ -79,6 +80,8 @@ export class PetrelView {
   shipment?: Shipment;
   private readonly freight = new Graphics();
   private readonly chain = new Graphics();
+  /** P63: the painted mooring chain and its block on the seabed. */
+  private readonly links = ChainLinks.make(13);
   private readonly body = new Container();
   private readonly emBody = new Container();
   private readonly glowBody = new Container();
@@ -90,6 +93,7 @@ export class PetrelView {
   private shipStage = 0;
   private lastTime = 0;
   private readonly floorY: number;
+  private blockTop?: number;
   private sig = '';
   private visible = false;
   private hasCore = false;
@@ -97,6 +101,16 @@ export class PetrelView {
   constructor() {
     this.floorY = groundY(this.x);
     this.view.addChild(this.chain, this.body, this.freight);
+    if (this.links) this.view.addChildAt(this.links.view, 0);
+    const block = getPropArt().vehicles.buoy_anchor;
+    if (this.links && block) {
+      const sp = new Sprite(block);
+      sp.anchor.set(0.5, 0.88);
+      sp.scale.set(82 / block.width);
+      sp.position.set(this.x - 230, groundY(this.x - 230) + 6);
+      this.view.addChildAt(sp, 1);
+      this.blockTop = sp.y - block.height * sp.scale.y * 0.84;
+    }
     this.emissive.addChild(this.emBody);
     this.glow.addChild(this.glowBody);
     this.view.visible = this.emissive.visible = this.glow.visible = false;
@@ -165,8 +179,12 @@ export class PetrelView {
     // Mooring chain from the platform's keel to the seabed.
     const cg = this.chain.clear();
     const top = { x: this.x - 150 * VIEW_SCALE, y: this.y + 44 * VIEW_SCALE };
-    const bot = { x: this.x - 230, y: this.floorY - 4 };
+    const bot = { x: this.x - 230, y: this.blockTop ?? this.floorY - 4 };
     const mid = { x: (top.x + bot.x) / 2 + Math.sin(time * 0.8) * 10, y: (top.y + bot.y) / 2 + 30 };
+    if (this.links) {
+      this.links.lay(top.x, top.y, mid.x, mid.y, bot.x, bot.y);
+      return;
+    }
     cg.moveTo(top.x, top.y).quadraticCurveTo(mid.x, mid.y, bot.x, bot.y).stroke({ color: STEEL_DARK, width: 4.4, cap: 'round' });
     cg.moveTo(top.x, top.y).quadraticCurveTo(mid.x, mid.y, bot.x, bot.y).stroke({ color: BRASS_DARK, width: 1.4, alpha: 0.7, cap: 'round' });
     cg.circle(bot.x, bot.y, 7).fill({ color: STEEL_DARK }).stroke({ color: BRASS, width: 2 });

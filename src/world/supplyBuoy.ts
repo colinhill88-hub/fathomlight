@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { groundY } from './terrain';
+import { ChainLinks } from './chainLinks';
 
 /**
  * Linnea's buoy (the old Kestrel Supply Buoy, EX-1 on its plate): weathered charcoal
@@ -22,6 +23,7 @@ export class SupplyBuoy {
   private readonly anchorRingY: number;
   private readonly ringR: number;
   private readonly chain = new Graphics();
+  private readonly links = ChainLinks.make(9.5);
   private readonly shackle = new Graphics();
   private readonly body = new Container();
   private readonly emBody = new Container();
@@ -32,6 +34,7 @@ export class SupplyBuoy {
   constructor() {
     this.floorY = groundY(this.x);
     this.view.addChild(this.chain, this.body);
+    if (this.links) this.view.addChildAt(this.links.view, 0);
     this.emissive.addChild(this.emBody);
     this.glow.addChild(this.glowBody);
 
@@ -154,15 +157,18 @@ export class SupplyBuoy {
     const topY = by + Math.cos(tilt) * this.ringR;
     const midX = (topX + this.x) * 0.5 + Math.sin(time * 1.1) * 7;
     const midY = (topY + this.anchorRingY) * 0.5;
-    cg.moveTo(this.x, this.anchorRingY)
-      .quadraticCurveTo(midX, midY, topX, topY)
-      .stroke({ color: 0x262d30, width: 4.2, cap: 'round' });
-    cg.moveTo(this.x, this.anchorRingY)
-      .quadraticCurveTo(midX, midY, topX, topY)
-      .stroke({ color: 0x5c6666, width: 2.0, alpha: 0.85, cap: 'round' });
-    cg.moveTo(this.x, this.anchorRingY)
-      .quadraticCurveTo(midX, midY, topX, topY)
-      .stroke({ color: 0x9c844c, width: 0.9, alpha: 0.55, cap: 'round' });
+    if (this.links) this.links.lay(this.x, this.anchorRingY, midX, midY, topX, topY);
+    else {
+      cg.moveTo(this.x, this.anchorRingY)
+        .quadraticCurveTo(midX, midY, topX, topY)
+        .stroke({ color: 0x262d30, width: 4.2, cap: 'round' });
+      cg.moveTo(this.x, this.anchorRingY)
+        .quadraticCurveTo(midX, midY, topX, topY)
+        .stroke({ color: 0x5c6666, width: 2.0, alpha: 0.85, cap: 'round' });
+      cg.moveTo(this.x, this.anchorRingY)
+        .quadraticCurveTo(midX, midY, topX, topY)
+        .stroke({ color: 0x9c844c, width: 0.9, alpha: 0.55, cap: 'round' });
+    }
 
     // Interlocking brass shackles clasping the buoy ring (top) and seabed anchor ring (bottom).
     const sg = this.shackle.clear();

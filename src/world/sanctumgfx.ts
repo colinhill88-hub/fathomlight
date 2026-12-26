@@ -97,7 +97,7 @@ export class SanctumScenery {
   private motes: Mote[] = [];
   private moteG = new Graphics();
   private ringsG = new Graphics();
-  private gates: { core: Graphics; halo: Container; light: PointLight; x: number; y: number }[] = [];
+  private gates: { core: Graphics; halo: Container; light: PointLight; x: number; y: number; veil?: Sprite[] }[] = [];
   private gateOn = false;
   private doorLight: PointLight;
   private exteriorBack = new Container({ label: 'sanctumExteriorBack' });
@@ -476,7 +476,16 @@ export class SanctumScenery {
       this.glow.addChild(halo);
       const light: PointLight = { x, y, radius: 600, intensity: 0, color: [0.5, 0.8, 1] };
       this.lights.push(light);
-      this.gates.push({ core, halo, light, x, y: home && portalTex ? at.y - 114 : y });
+      const mid = home && portalTex ? at.y - 114 : y;
+      // P63: the song-locks' veil of light, in cyan, stands in the ring.
+      const veil = heartArt && portalTex ? [1, -1].map((way) => {
+        const sp = new Sprite({ texture: heartArt.lens, tint: 0x86f0ff });
+        sp.anchor.set(0.5);
+        sp.position.set(x, mid);
+        sp.scale.set((74 / sp.texture.width) * way, (182 / sp.texture.height) * way);
+        return core.addChild(sp);
+      }) : undefined;
+      this.gates.push({ core, halo, light, x, y: mid, veil });
       (core as Graphics & { frame?: Container }).frame = frame;
     }
 
@@ -800,9 +809,10 @@ export class SanctumScenery {
       const c = g.core.clear();
       for (let k = 0; k < 3; k++) {
         const a = time * (0.8 + k * 0.3) + k * 2.1;
-        c.ellipse(g.x, g.y, 34 - k * 8, 88 - k * 18).stroke({ color: CHOIR[k], width: 2, alpha: 0.8 });
+        if (!g.veil) c.ellipse(g.x, g.y, 34 - k * 8, 88 - k * 18).stroke({ color: CHOIR[k], width: 2, alpha: 0.8 });
         c.circle(g.x + Math.cos(a) * (30 - k * 8), g.y + Math.sin(a) * (80 - k * 18), 3).fill({ color: 0xf4fbff });
       }
+      g.veil?.forEach((v, k) => (v.alpha = 0.2 + 0.16 * Math.sin(time * 0.9 + k * Math.PI)));
       g.halo.alpha = (0.6 + 0.2 * Math.sin(time * 1.4)) * (this.heartLight ? 0.5 : 1);
     }
     // Motes.

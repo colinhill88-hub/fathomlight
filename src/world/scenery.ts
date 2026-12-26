@@ -2,7 +2,9 @@ import { Color, Container, FillGradient, Graphics, MeshRope, Point, Rectangle, R
 import { getPropArt } from '../art/propArt';
 import { getWildArt } from '../art/wildArt';
 import { stillContext } from '../art/stillCanvas';
-import { getMachineArt, getShelfArt, getScrapArt } from '../art/machineArt';
+import { getIronArt, getMachineArt, getShelfArt, getScrapArt } from '../art/machineArt';
+import { ChainLinks } from './chainLinks';
+import { softGlowSprite } from '../fx/softGlow';
 import { getCaveArt, type CaveArt } from '../art/caveArt';
 import { createShallowsSeabed, type ReefTextures } from '../art/shallows';
 import {
@@ -365,6 +367,32 @@ function paintRock(
   }
   g.poly(outline.flat()).fill(baseFade ? { fill: baseFade } : { color: PAL.rock });
   if (material && !baseFade) g.poly(outline.flat()).fill(materialFill(material, PAL.rock, 0.84, 1130, 650));
+  else if (material) {
+    // P63: a painting cannot fade out across a fill, so the soft ends are narrow upright slices, each fainter than the last.
+    const STEP = 8;
+    const span = (x: number): [number, number] => {
+      let a = Infinity;
+      let b = -Infinity;
+      for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+        const [xi, yi] = outline[i];
+        const [xj, yj] = outline[j];
+        if (xi === xj ? xi !== x : (xi - x) * (xj - x) > 0) continue;
+        for (const y of xi === xj ? [yi, yj] : [yi + ((yj - yi) * (x - xi)) / (xj - xi)]) {
+          a = Math.min(a, y);
+          b = Math.max(b, y);
+        }
+      }
+      return [a, b];
+    };
+    let left = span(minX);
+    for (let x = minX; x < maxX; x += STEP) {
+      const x1 = Math.min(maxX, x + STEP);
+      const right = span(x1);
+      const alpha = 0.84 * coverage((x + x1) / 2);
+      if (alpha > 0.01) g.poly([x, left[0], x1, right[0], x1, right[1], x, left[1]]).fill(materialFill(material, PAL.rock, alpha, 1130, 650));
+      left = right;
+    }
+  }
   const area = ((maxX - minX) * (Math.min(maxY, WORLD_H + 40) - minY)) / 1000;
   const n = Math.round(Math.min(1400, area * 1.1) * detail);
   for (let i = 0; i < n; i++) {
@@ -380,7 +408,7 @@ function paintRock(
     const ry = R(5, 16);
     const alpha = R(0.2, 0.4) * coverage(x + rx);
     // On painted rock no daub hangs out over a steep edge into the water.
-    if (material && !baseFade && (y < topOf(x - rx) + ry || y < topOf(x + rx) + ry)) continue;
+    if (material && (y < topOf(x - rx) + ry || y < topOf(x + rx) + ry)) continue;
     dab(g, x, y, rx, ry, c, alpha);
   }
   for (let i = 0; i < n / 25; i++) {
@@ -389,18 +417,19 @@ function paintRock(
     if (!isFinite(top)) continue;
     let y = top + R(15, 90);
     let right = x;
-    g.moveTo(x, y);
+    if (!material) g.moveTo(x, y);
     for (let k = 0; k < 4; k++) {
       x += R(-10, 10);
       y += R(6, 16);
       right = Math.max(right, x);
-      g.lineTo(x, y);
+      if (!material) g.lineTo(x, y);
     }
     const width = R(0.8, 1.5);
-    g.stroke({ color: PAL.rockShade, alpha: 0.35 * coverage(right + width / 2), width });
+    // The painted stone has cracks of its own.
+    if (!material) g.stroke({ color: PAL.rockShade, alpha: 0.35 * coverage(right + width / 2), width });
   }
   let started = false;
-  for (let x = minX + 2; x <= maxX - 2; x += 6) {
+  for (let x = minX + 2; x <= maxX - 2 && !(material && baseFade); x += 6) {
     const top = topOf(x);
     if (!isFinite(top)) continue;
     if (!started) g.moveTo(x, top + 2.5);
@@ -417,7 +446,7 @@ function paintRock(
       const cy = top + R(1, 6);
       const radius = R(2, 4.5);
       const alpha = R(0.5, 0.85) * coverage(cx + radius);
-      if (material && !baseFade && Math.abs(topOf(x + 4) - topOf(x - 4)) > 10) continue;
+      if (material && (baseFade || Math.abs(topOf(x + 4) - topOf(x - 4)) > 10)) continue;
       g.circle(cx, cy, radius).fill({ color: c, alpha });
     }
   }
@@ -487,22 +516,31 @@ export function paintPocket(g: Graphics, shape: (x: number, y: number) => number
   const at = (x: number, y: number) => Math.round((y - y0) / S) * nx + Math.round((x - x0) / S);
   traceField(g, (x, y) => { const k = at(x, y); return Math.max(F[k], G[k]); }, x0, x1, y0, y1, S, dark, 1);
   if (wall) traceField(g, (x, y) => { const k = at(x, y); return Math.max(F[k], G[k]); }, x0, x1, y0, y1, S, wall);
-  // The shading is one small soft picture, stretched over the hollow: rings of flat colour showed as contour lines.
+  const soft = edgeShade(F, G, nx, x0, y0, S, dark, 0.62, 40, 34);
+  if (soft) g.addChild(soft);
+}
+
+/**
+ * The shading along the edge of a hollow or a cave: one small soft picture, stretched over it (rings of flat
+ * colour showed as contour lines). `F` is below 0 in the open water and `G` below 0 under the ground line, both
+ * in rows of `nx` points S apart. It fades out over `rock` units into the stone and `water` units into the water.
+ */
+function edgeShade(F: Float32Array, G: Float32Array, nx: number, x0: number, y0: number, S: number, dark: number, strength: number, rock: number, water: number): Sprite | undefined {
   const c = document.createElement('canvas');
   c.width = nx;
-  c.height = ny;
+  c.height = F.length / nx;
   const ctx = stillContext(c);
-  if (!ctx) return;
-  const shade = ctx.createImageData(nx, ny);
+  if (!ctx) return undefined;
+  const shade = ctx.createImageData(c.width, c.height);
   for (let k = 0; k < F.length; k++) {
-    const deep = F[k] > 0 ? 0.62 * Math.pow(Math.max(0, 1 - F[k] / 40), 1.5) : 0.62 * Math.pow(Math.max(0, 1 + F[k] / 34), 1.3);
-    shade.data.set([(dark >> 16) & 255, (dark >> 8) & 255, dark & 255, 255 * deep * Math.max(0, Math.min(1, -G[k] / 12))], k * 4);
+    const deep = F[k] > 0 ? Math.pow(Math.max(0, 1 - F[k] / rock), 1.5) : Math.pow(Math.max(0, 1 + F[k] / water), 1.3);
+    if (deep > 0) shade.data.set([(dark >> 16) & 255, (dark >> 8) & 255, dark & 255, 255 * strength * deep * Math.max(0, Math.min(1, -G[k] / 12))], k * 4);
   }
   ctx.putImageData(shade, 0, 0);
   const soft = new Sprite(Texture.from(c));
   soft.position.set(x0 - S / 2, y0 - S / 2);
   soft.scale.set(S);
-  g.addChild(soft);
+  return soft;
 }
 
 /** Painted cave stones in such a hollow: `[x, wide, tex]` standing on its floor, or hanging from its roof with `hang`. */
@@ -771,7 +809,12 @@ function drawSiteMarker(g: Graphics, x: number, layer: Container): void {
   const topY = getPropArt().landmarks.mooring_buoy ? 24 : 16;
   const topX = x + 2;
   const botY = ringY - 2;
-  const steps = Math.max(18, Math.round(Math.abs(botY - topY) / 11));
+  const chain = ChainLinks.make(10);
+  if (chain) {
+    chain.lay(x, botY, (x + topX) / 2 + 28, (botY + topY) / 2, topX, topY);
+    layer.addChild(chain.view);
+  }
+  const steps = chain ? 0 : Math.max(18, Math.round(Math.abs(botY - topY) / 11));
   const pt = (t: number): [number, number] => [
     x + (topX - x) * t + Math.sin(t * Math.PI) * 14,
     botY + (topY - botY) * t,
@@ -1094,7 +1137,7 @@ export class Scenery {
   private kcDark = new Graphics();
   private kcWall = new Container();
   private kcWallCut = new Container();
-  private kcBrackets: { core: Graphics; halo: Graphics; moss: Container; light: PointLight; lit: boolean }[] = [];
+  private kcBrackets: { core: Graphics; halo: Container; moss: Container; light: PointLight; lit: boolean }[] = [];
   private kcSurge = new Graphics();
   private pocketWater = new Graphics();
   private pocketSpans: { x0: number; x1: number; waterY: number }[] = [];
@@ -1201,8 +1244,8 @@ export class Scenery {
       // Feather the material at the eastern end while keeping the outline.
       paintRock(g, pts, (x) => (x >= -320 && x <= 1760 ? top(x) : NaN), detail * 0.7, 1640);
     });
-    rock(2080, 2500, (g) => rockPatch(g, 2080, 2500, 60, detail));
-    rock(3020, 3290, (g) => rockPatch(g, 3020, 3290, 45, detail));
+    rock(2080, 2500, (g) => rockPatch(g, 2080, 2500, 60, detail, this.art?.materials.limestone));
+    rock(3020, 3290, (g) => rockPatch(g, 3020, 3290, 45, detail, this.art?.materials.limestone));
     rock(4580, 4990, (g) => rockPatch(g, 4580, 4990, 60, detail, this.art?.materials.limestone));
     const grottoDropFallback = rock(4950, 5810, (g) => rockPatch(g, 4950, 5810, 700, detail * 0.8, this.art?.materials.grotto));
     const grottoWallFallback = rock(6370, 7100, (g) => rockPatch(g, 6370, 7100, 900, detail * 0.8, this.art?.materials.grotto));
@@ -1506,10 +1549,11 @@ export class Scenery {
     // basin ground replaces basinEastCliffFallback (-320..1760), mounted below the basin fill so the cliff lip feathers cleanly.
     const kestrelShelfBedrock = rock(340, 1760, (g) => {
       const pts: [number, number][] = [];
-      const top = (x: number) => gy(x) + 90 * smooth((x - 360) / 60) * (1 - smooth((x - 1640) / 120));
+      const stone = this.art?.materials.shale;
+      const top = (x: number) => gy(x) + (90 + (stone ? 13 * Math.sin(x * 0.021) + 8 * Math.sin(x * 0.053 + 1) : 0)) * smooth((x - 360) / 60) * (1 - smooth((x - 1640) / 120));
       for (let x = 340; x <= 1760; x += 8) pts.push([x, top(x)]);
       pts.push([1760, WORLD_H + 300], [340, WORLD_H + 300]);
-      paintRock(g, pts, (x) => (x >= 340 && x <= 1760 ? top(x) : NaN), detail * 0.7, 1640);
+      paintRock(g, pts, (x) => (x >= 340 && x <= 1760 ? top(x) : NaN), detail * 0.7, 1640, stone);
     });
     kestrelShelfBedrock.suppressed = true;
     kestrelShelfBedrock.obj.visible = false;
@@ -1523,6 +1567,9 @@ export class Scenery {
     // P12o: mount the Trench painted ground (rim, ledges A/B/C, sheer walls, deep drop, floor and east wall)
     // inside groundLayer so SEAM, CLEFT, Fulmar, vents, decor and the Sanctum stay cleanly on top.
     this.registerBiomeGroundSlot('trench', groundLayer, trenchFallbackSlice, groundSlices);
+    // P63: the basin's walls, which come down in square steps.
+    const basinRock = this.biomeSlots.get('basin')?.fillSlot;
+    if (basinRock) for (const [x0, x1] of [[WORLD_X0, BASIN_WEST + 80], [60, 345]]) this.faceStones(groundLayer, basinRock, x0, x1, [0x5d686a, 0x505b5e, 0x687370], true);
     // P62: the walls between the trench's ledges, clear of the drill seam and the cleft.
     const trenchRock = this.biomeSlots.get('trench')?.fillSlot;
     if (trenchRock) {
@@ -2060,9 +2107,24 @@ export class Scenery {
       const shown = art ? (x: number, y: number) => Math.max(caveField(x, y, false) + crag(x, y), gy(x) + 1 - y) : field;
       const trace = (level: number, color: number, alpha: number) =>
         traceField(g, (x, y) => shown(x, y) - level, KC_BOUNDS.x0, KC_BOUNDS.x1, 740, 1980, 8, color, alpha);
-      // A soft dark rim just inside the rock, then the cave's back wall.
-      if (art) for (const level of [17, 11, 6]) trace(level, 0x222e32, 0.34);
-      else trace(12, 0x2c3a3f, 0.6);
+      // A soft dark rim round it all, and the cave's back wall.
+      if (art) {
+        const nx = Math.ceil((KC_BOUNDS.x1 - KC_BOUNDS.x0) / 8) + 1;
+        const ny = Math.ceil((1980 - 740) / 8) + 1;
+        const F = new Float32Array(nx * ny);
+        const G = new Float32Array(nx * ny);
+        for (let i = 0; i < nx; i++) {
+          const x = KC_BOUNDS.x0 + i * 8;
+          const top = gy(x) + 1;
+          for (let j = 0; j < ny; j++) {
+            const y = 740 + j * 8;
+            G[j * nx + i] = top - y;
+            F[j * nx + i] = caveField(x, y, false) + crag(x, y);
+          }
+        }
+        const soft = edgeShade(F, G, nx, KC_BOUNDS.x0, 740, 8, 0x10181a, 0.58, 44, 40);
+        if (soft) g.addChild(soft);
+      } else trace(12, 0x2c3a3f, 0.6);
       trace(0, 0x151e21, 1);
       const paint = this.art?.materials.cave;
       const plate = this.art?.plates.caves;
@@ -2405,14 +2467,23 @@ export class Scenery {
       g.roundRect(b.x - 12, b.y - 10, 24, 7, 2).fill({ color: 0x6a7476 });
       g.moveTo(b.x - 12, b.y - 10).lineTo(b.x - 16, b.y - 18).moveTo(b.x + 12, b.y - 10).lineTo(b.x + 16, b.y - 18).stroke({ color: 0x6a7476, width: 2 });
       rustStreaks(g, b.x - 10, b.x + 10, b.y - 6, 3, 8);
-      decorLayer.addChild(g);
-      this.slices.push({ obj: g, x0: b.x - 400, x1: b.x + 400 });
+      const post = getIronArt()?.post;
+      let stand: Container = g;
+      if (post) {
+        g.destroy();
+        const sp = new Sprite(post);
+        sp.anchor.set(0.5, 1);
+        sp.scale.set(42 / post.height);
+        sp.position.set(b.x, b.y + 27);
+        stand = sp;
+      }
+      decorLayer.addChild(stand);
+      this.slices.push({ obj: stand, x0: b.x - 400, x1: b.x + 400 });
       const core = new Graphics();
       for (let k = 0; k < 10; k++) core.circle(R(-10, 10), R(-16, -10), R(1.2, 2.4)).fill({ color: 0xeaf8a8 });
       core.position.set(b.x, b.y);
-      const halo = new Graphics();
-      if (art) for (let k = 0; k < 5; k++) halo.ellipse(0, -14, 38 - k * 7, 21 - k * 4).fill({ color: 0xc8e070, alpha: 0.13 });
-      else halo.ellipse(0, -14, 40, 22).fill({ color: 0xc8e070 });
+      const halo = new Container();
+      halo.addChild(art ? softGlowSprite(0xc8e070, 0.7, 56, 34, 0, -14) : new Graphics().ellipse(0, -14, 40, 22).fill({ color: 0xc8e070 }));
       halo.position.set(b.x, b.y);
       const wild = getWildArt();
       const moss = decorLayer.addChild(new Container());
@@ -2539,17 +2610,20 @@ export class Scenery {
       const x = last;
       const y = gy(x);
       const slope = Math.atan2(gy(x + 8) - gy(x - 8), 16);
-      if (!gaps.some(([a, b]) => y > a && y < b)) {
+      const wide = (74 + ((i * 37) % 52)) * (ledges ? [1.7, 1.25, 2.2, 1.45][i % 4] : 1);
+      // On a high wall, only where the rock goes on above the stone: at the lip of a step it would stand up like a knob.
+      const reach = Math.abs(Math.cos(slope)) * wide * 0.5 + 20;
+      const wall = Math.abs(slope) > 0.9 && Math.min(gy(x - reach), gy(x + reach)) <= y - Math.abs(Math.sin(slope)) * wide * 0.5;
+      if (!gaps.some(([a, b]) => y > a && y < b) && (!ledges || wall)) {
         const sp = new Sprite({ texture: stones[i % 3 === 1 ? 5 : 2], tint: tints[i % 3] });
-        const wide = (74 + ((i * 37) % 52)) * (ledges ? [1.5, 1, 1.9, 1.25][i % 4] : 1);
-        sp.anchor.set(0.5, ledges ? 0.42 : 0.8);
+        sp.anchor.set(0.5, ledges ? 0.32 : 0.8);
         sp.scale.set((wide / sp.texture.width) * (i % 2 ? -1 : 1), wide / sp.texture.width);
         sp.position.set(x - Math.sin(slope) * 6, y + Math.cos(slope) * 6);
         sp.rotation = slope * 0.94;
         face.addChild(sp);
       }
       // An even spacing along the face, however steep it is.
-      const step = (120 + ((i * 53) % 90)) * (ledges ? 0.55 : 1);
+      const step = (120 + ((i * 53) % 90)) * (ledges ? 0.5 : 1);
       while (last < x1 && Math.hypot(last - x, gy(last) - y) < step) last += ledges ? 0.25 : 1;
     }
     layer.addChildAt(face, layer.getChildIndex(before));
