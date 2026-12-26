@@ -240,21 +240,27 @@ function drawGround(
     }
     return g;
   };
+  /** On a painted steep face, a daub this wide would hang out into the water. */
+  const pokesOut = (x: number, y: number, w: number) => !!art && Math.max(gy(x - w), gy(x + w)) > y + 3;
   const per = (x1 - x0) / 3600;
   const n = Math.round(900 * detail * per);
   for (let i = 0; i < n; i++) {
     const x = R(x0, x1);
     const y = gy(x) + Math.pow(rand(), 1.6) * 160 + 6;
-    dab(pickDst(x), x, y, R(10, 36), R(3, 8), rand() < 0.45 ? PAL.sandLight : PAL.sandShade, R(0.18, 0.35));
+    const rx = R(10, 36);
+    const ry = R(3, 8);
+    const color = rand() < 0.45 ? PAL.sandLight : PAL.sandShade;
+    const alpha = R(0.18, 0.35);
+    if (!pokesOut(x, y, rx)) dab(pickDst(x), x, y, rx, ry, color, alpha);
   }
   for (let i = 0; i < 260 * detail * per; i++) {
     const x = R(x0, x1);
     const y = gy(x) + R(8, 70);
     const w = R(8, 22);
-    pickDst(x)
-      .moveTo(x - w, y)
-      .quadraticCurveTo(x, y - R(2, 4), x + w, y)
-      .stroke({ color: PAL.sandShade, alpha: R(0.25, 0.5), width: R(1, 2) });
+    const lift = R(2, 4);
+    const alpha = R(0.25, 0.5);
+    const width = R(1, 2);
+    if (!pokesOut(x, y, w)) pickDst(x).moveTo(x - w, y).quadraticCurveTo(x, y - lift, x + w, y).stroke({ color: PAL.sandShade, alpha, width });
   }
   for (let i = 0; i < 220 * detail * per; i++) {
     const x = R(x0, x1);
@@ -369,7 +375,11 @@ function paintRock(
     const depthIn = (y - top) / 120;
     const c = depthIn < 0.4 && rand() < 0.35 ? PAL.rockLight : rand() < 0.5 ? PAL.rockShade : PAL.rock;
     const rx = R(8, 30);
-    dab(g, x, y, rx, R(5, 16), c, R(0.2, 0.4) * coverage(x + rx));
+    const ry = R(5, 16);
+    const alpha = R(0.2, 0.4) * coverage(x + rx);
+    // On painted rock no daub hangs out over a steep edge into the water.
+    if (material && !baseFade && (y < topOf(x - rx) + ry || y < topOf(x + rx) + ry)) continue;
+    dab(g, x, y, rx, ry, c, alpha);
   }
   for (let i = 0; i < n / 25; i++) {
     let x = R(minX, maxX);
@@ -395,7 +405,7 @@ function paintRock(
     else g.lineTo(x, top + 2.5);
     started = true;
   }
-  if (started) g.stroke({ color: PAL.rockLight, fill: rimFade, width: 5, alpha: 0.55, join: 'round', cap: 'round' });
+  if (started) g.stroke(material && !baseFade ? { color: PAL.rockShade, width: 4, alpha: 0.5, join: 'round', cap: 'round' } : { color: PAL.rockLight, fill: rimFade, width: 5, alpha: 0.55, join: 'round', cap: 'round' });
   for (let x = minX + 4; x < maxX - 4; x += R(5, 12)) {
     const top = topOf(x);
     if (!isFinite(top)) continue;
@@ -404,7 +414,9 @@ function paintRock(
       const cx = x + R(-3, 3);
       const cy = top + R(1, 6);
       const radius = R(2, 4.5);
-      g.circle(cx, cy, radius).fill({ color: c, alpha: R(0.5, 0.85) * coverage(cx + radius) });
+      const alpha = R(0.5, 0.85) * coverage(cx + radius);
+      if (material && !baseFade && Math.abs(topOf(x + 4) - topOf(x - 4)) > 10) continue;
+      g.circle(cx, cy, radius).fill({ color: c, alpha });
     }
   }
 }
@@ -2467,12 +2479,34 @@ export class Scenery {
     // The shelf edge: rock from the east lip down to the shelf floor. Placed below the Reef Top
     // painted fill slot so the Reef Top rock & strip feather smoothly over the lip with no vertical seam.
     const reefFillSlot = this.biomeSlots.get('reeftop')?.fillSlot;
-    rock(19240, 19950, (g) => {
+    const edge = rock(19240, 19950, (g) => {
       const pts: [number, number][] = [];
       for (let x = 19240; x <= 19950; x += 8) pts.push([x, gy(x)]);
       pts.push([19950, gy(19950) + 60], [19800, WORLD_H + 300], [19240, WORLD_H + 300]);
       paintRock(g, pts, (x) => (x >= 19240 && x <= 19950 ? gy(x) : NaN), detail * 0.7, undefined, this.art?.materials.silt);
     }, undefined, reefFillSlot);
+    // Boulders and slabs jut from behind the steep face, so its edge is not one smooth line.
+    const stones = getCaveArt()?.rubble;
+    if (stones) {
+      const face = new Container();
+      let last = 19262;
+      for (let i = 0; last < 19640; i++) {
+        const x = last;
+        const slope = Math.atan2(gy(x + 8) - gy(x - 8), 16);
+        const sp = new Sprite({ texture: stones[i % 3 === 1 ? 5 : 2], tint: [0x747c74, 0x666e68, 0x80867c][i % 3] });
+        const wide = 74 + ((i * 37) % 52);
+        sp.anchor.set(0.5, 0.8);
+        sp.scale.set((wide / sp.texture.width) * (i % 2 ? -1 : 1), wide / sp.texture.width);
+        sp.position.set(x - Math.sin(slope) * 6, gy(x) + Math.cos(slope) * 6);
+        sp.rotation = slope * 0.94;
+        face.addChild(sp);
+        // An even spacing along the face, however steep it is.
+        const step = 120 + ((i * 53) % 90);
+        while (Math.hypot(last - x, gy(last) - gy(x)) < step) last += 1;
+      }
+      groundLayer.addChildAt(face, groundLayer.getChildIndex(edge.obj));
+      this.slices.push({ obj: face, x0: 19150, x1: 19800 });
+    }
     const shelfRockFallbacks: Slice[] = [];
     for (const [x0, x1, th] of [
       [20450, 20800, 70],

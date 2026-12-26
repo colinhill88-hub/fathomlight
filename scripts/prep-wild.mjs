@@ -1,5 +1,5 @@
-// Turn the P55 to P60 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp, old machines, the wreck shelf, the Sanctum's door, the shelf's scrap and drill seam) into what the game loads.
-// Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap> <folder of the .png masters>   (Node 22 and Chrome)
+// Turn the P55 to P61 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp, old machines, the wreck shelf, the Sanctum's door, the shelf's scrap and drill seam, the Sanctum's heart) into what the game loads.
+// Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap|heart> <folder of the .png masters>   (Node 22 and Chrome)
 // See docs/art/SOURCES.md for the paintings.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,9 +15,10 @@ const MASTERS = {
   shelf: ['salvage', 'hatch', 'vane', 'hinge', 'rocks'],
   door: ['door', 'dooropen', 'lock'],
   scrap: ['scrap', 'chain', 'slump', 'seam', 'crystal'],
+  heart: ['heart', 'lens'],
 };
 const [set, dir] = process.argv.slice(2);
-if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap> <folder>');
+if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap|heart> <folder>');
 const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/art', set === 'hills' ? 'hills' : 'wild');
 mkdirSync(out, { recursive: true });
 
@@ -263,6 +264,31 @@ async function prep(src, set) {
     g.putImageData(d, 0, 0);
     return c;
   };
+  /** The light in carved grooves: wherever the paint is darker than the stone round it, by how far within(x, y, solid) lets it. */
+  const grooves = (a, within) => {
+    const W = a.width, H = a.height, soft = canvas(W, H), sg = pixels(soft);
+    sg.filter = 'blur(14px)';
+    sg.drawImage(a, 0, 0);
+    const near = sg.getImageData(0, 0, W, H).data, own = pixels(a).getImageData(0, 0, W, H).data;
+    const lines = canvas(W, H), lg = pixels(lines), out = lg.createImageData(W, H);
+    const lum = (q, i) => q[i] * 0.3 + q[i + 1] * 0.59 + q[i + 2] * 0.11;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const dark = Math.max(0, Math.min(1, (lum(near, i) - lum(own, i) - 14) / 46)) * within(x, y, near[i + 3]);
+      out.data[i] = out.data[i + 1] = out.data[i + 2] = 255;
+      out.data[i + 3] = own[i + 3] > 200 ? 255 * dark : 0;
+    }
+    lg.putImageData(out, 0, 0);
+    // A crisp line with a soft bloom round it.
+    const glow = canvas(W, H), gg = glow.getContext('2d');
+    gg.filter = 'blur(5px)';
+    gg.globalAlpha = 0.7;
+    gg.drawImage(lines, 0, 0);
+    gg.filter = 'none';
+    gg.globalAlpha = 1;
+    gg.drawImage(lines, 0, 0);
+    return glow;
+  };
   if (set === 'machines') {
     const [beam, post] = need(row(pierce(await cut('boom', true))), 2, 'boom');
     add('beam', beam, 620 / beam.height);
@@ -299,28 +325,7 @@ async function prep(src, set) {
     add('door_shut', a, scale);
     add('door_open', frame(open), scale);
     // The light in the grooves: wherever the paint is darker than the stone round it, inside the rim.
-    const W = a.width, H = a.height, soft = canvas(W, H), sg = pixels(soft);
-    sg.filter = 'blur(14px)';
-    sg.drawImage(a, 0, 0);
-    const near = sg.getImageData(0, 0, W, H).data, own = pixels(a).getImageData(0, 0, W, H).data;
-    const lines = canvas(W, H), lg = pixels(lines), out = lg.createImageData(W, H);
-    const lum = (q, i) => q[i] * 0.3 + q[i + 1] * 0.59 + q[i + 2] * 0.11;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4, e = Math.hypot((x - W / 2) / (W * 0.485), (y - H * 0.45) / (H * 0.44));
-      const dark = Math.max(0, Math.min(1, (lum(near, i) - lum(own, i) - 14) / 46)) * Math.max(0, Math.min(1, (1 - e) / 0.04));
-      out.data[i] = out.data[i + 1] = out.data[i + 2] = 255;
-      out.data[i + 3] = own[i + 3] > 200 ? 255 * dark : 0;
-    }
-    lg.putImageData(out, 0, 0);
-    // A crisp line with a soft bloom round it.
-    const glow = canvas(W, H), gg = glow.getContext('2d');
-    gg.filter = 'blur(5px)';
-    gg.globalAlpha = 0.7;
-    gg.drawImage(lines, 0, 0);
-    gg.filter = 'none';
-    gg.globalAlpha = 1;
-    gg.drawImage(lines, 0, 0);
-    add('door_light', glow, scale);
+    add('door_light', grooves(a, (x, y) => Math.max(0, Math.min(1, (1 - Math.hypot((x - a.width / 2) / (a.width * 0.485), (y - a.height * 0.45) / (a.height * 0.44))) / 0.04))), scale);
     const lock = box(tidy(pierce(await cut('lock', true), 20000)));
     add('lock', lock, 440 / lock.height);
   } else if (set === 'scrap') {
@@ -335,6 +340,21 @@ async function prep(src, set) {
     const seam = box(tidy(await cut('seam', true)));
     add('seam', sink(seam, 8), 480 / seam.height);
     need(row(await cut('crystal', true)), 4, 'crystal').slice(0, 3).forEach((c, i) => add('crystal_' + (i + 1), melt(c, 0.25, true), 110 / c.width));
+  } else if (set === 'heart') {
+    const heart = box(tidy(await cut('heart', true))), scale = 540 / heart.width;
+    add('heart', heart, scale);
+    // Not the outline: only where there is stone all round.
+    add('heart_light', grooves(heart, (x, y, solid) => Math.max(0, Math.min(1, (solid - 235) / 18))), scale * 0.6);
+    // The veil is painted on black: the brighter the paint, the more solid it is.
+    const lens = await load('lens'), g = pixels(lens), d = g.getImageData(0, 0, lens.width, lens.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) {
+      const top = Math.max(p[i], p[i + 1], p[i + 2]), a = Math.max(0, Math.min(1, (top - 14) / 215));
+      for (let k = 0; k < 3; k++) p[i + k] = a > 0.02 ? Math.min(255, p[i + k] / Math.max(a, top / 255)) : 0;
+      p[i + 3] = 255 * a;
+    }
+    g.putImageData(d, 0, 0);
+    const veil = box(lens, 0, lens.width, 0, lens.height, 24);
+    add('lens', veil, 400 / veil.height);
   } else if (set === 'caves') {
     need(row(await cut('hanging', true)), 2, 'hanging').forEach((c, i) => add('hanging_' + (i + 1), melt(c, 0.12), 420 / c.height));
     const mound = melt(box(tidy(await cut('standing', true))), 0.08, true);
@@ -380,7 +400,7 @@ async function prep(src, set) {
   const all = canvas(W, y + shelf + PAD), g = pixels(all);
   g.imageSmoothingQuality = 'high';
   for (const it of items) g.drawImage(it.c, ...at[it.name]);
-  const sheet = { life: 'life', caves: 'cave', machines: 'machine', shelf: 'shelf', door: 'door', scrap: 'scrap' }[set];
+  const sheet = { life: 'life', caves: 'cave', machines: 'machine', shelf: 'shelf', door: 'door', scrap: 'scrap', heart: 'heart' }[set];
   if (set !== 'life') write(sheet, all, W, 0.76, 32);
   else write(sheet, all, W, 0.84);
   files[sheet].frames = Object.fromEntries(items.map((it) => [it.name, at[it.name]]));

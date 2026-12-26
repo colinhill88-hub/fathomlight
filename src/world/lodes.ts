@@ -1,11 +1,28 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { mulberry32 } from '../rng';
 import type { SaveData } from '../game/state';
 import { LODES, lodeWait, lodeY } from '../game/lodes';
 import { groundY } from './terrain';
 import { getPropArt } from '../art/propArt';
+import { getCaveArt } from '../art/caveArt';
+import { materialFill } from '../art/worldArt';
 
 export * from '../game/lodes';
+
+/** The painted lode, cut off along the ground it stands in, so its foot is buried. */
+function rooted(texture: Texture, x: number, y: number, wide: number, high: number, turn: number): Graphics {
+  const g = new Graphics();
+  const top = -0.86 * high, foot = 0.14 * high, c = Math.cos(turn), s = Math.sin(turn);
+  const edge: number[] = [-wide / 2, top, wide / 2, top];
+  for (let u = wide / 2; u >= -wide / 2; u -= wide / 24) {
+    const dx = u * c, dy = groundY(x + dx) + 1 - y;
+    edge.push(u, Math.max(top, Math.min(foot, dy * c - dx * s)));
+  }
+  g.poly(edge).fill(materialFill(texture, 0xffffff, 1, wide, high, -wide / 2, top));
+  g.position.set(x, y);
+  g.rotation = turn;
+  return g;
+}
 
 /** Glinting ore knots on the seabed; dull, chipped stone while they reseal. */
 export class LodeArt {
@@ -19,6 +36,7 @@ export class LodeArt {
     const rand = mulberry32(1313);
     const R = (a: number, b: number) => a + rand() * (b - a);
     const paintedLode = getPropArt().landmarks.lode;
+    const stones = getCaveArt()?.rubble;
     for (const l of LODES) {
       const y = lodeY(l);
       const ready = new Graphics();
@@ -27,21 +45,13 @@ export class LodeArt {
       if (paintedLode) {
         const sc = 172 / Math.max(1, paintedLode.width);
         const slope = Math.max(-0.24, Math.min(0.24, Math.atan2(groundY(l.x + 36) - groundY(l.x - 36), 72)));
-        const rSpr = new Sprite(paintedLode);
-        rSpr.anchor.set(0.5, 0.86);
-        rSpr.scale.set(sc);
-        rSpr.position.set(l.x, y + 14);
-        rSpr.rotation = slope;
-        ready.addChild(rSpr);
+        const high = sc * paintedLode.height;
+        ready.addChild(rooted(paintedLode, l.x, y + 14, 172, high, slope));
 
-        const sSpr = new Sprite(paintedLode);
-        sSpr.anchor.set(0.5, 0.86);
-        sSpr.scale.set(sc * 0.94, sc * 0.82);
-        sSpr.position.set(l.x, y + 16);
-        sSpr.rotation = slope;
-        sSpr.tint = 0x565a5e;
-        sSpr.alpha = 0.84;
-        spent.addChild(sSpr);
+        const dull = rooted(paintedLode, l.x, y + 16, 172 * 0.94, high * 0.82, slope);
+        dull.tint = 0x565a5e;
+        dull.alpha = 0.84;
+        spent.addChild(dull);
 
         // Soft contoured seabed silt skirt & pebbles over the base so the lode roots organically with zero flat line.
         for (const host of [ready, spent]) {
@@ -57,7 +67,21 @@ export class LodeArt {
             const py = groundY(px) + R(-4, 5);
             skirt.ellipse(px, py, R(7, 16), R(3.5, 6.5)).fill({ color: p % 2 === 0 ? 0x203231 : 0x182728, alpha: 0.92 });
           }
-          host.addChild(skirt);
+          if (!stones) {
+            host.addChild(skirt);
+            continue;
+          }
+          // The drawn skirt is made first all the same, for the random numbers it uses up. Silt and pebbles lie against its ends instead.
+          skirt.destroy();
+          for (const [k, dx, wide] of [[4, -76, 50], [0, 78, 46]]) {
+            const x = l.x + dx;
+            const sp = new Sprite({ texture: stones[k], tint: 0x5f6a66 });
+            sp.anchor.set(0.5, 0.88);
+            sp.scale.set((wide / sp.texture.width) * (dx > 0 ? -1 : 1), (wide / sp.texture.width) * 0.8);
+            sp.position.set(x, groundY(x) + 3);
+            sp.rotation = Math.atan2(groundY(x + 20) - groundY(x - 20), 40);
+            host.addChild(sp);
+          }
         }
 
         for (let i = 0; i < 6; i++) {

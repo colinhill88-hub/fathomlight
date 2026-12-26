@@ -1,7 +1,8 @@
 import { Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import { materialFill, type WorldArt } from '../art/worldArt';
 import { getPropArt } from '../art/propArt';
-import { getDoorArt, type DoorArt } from '../art/machineArt';
+import { getDoorArt, getHeartArt, getScrapArt, type DoorArt } from '../art/machineArt';
+import { softGlowSprite } from '../fx/softGlow';
 import { mulberry32, WORLD_SEED } from '../rng';
 import { ellBottom, ellTop, groundY, SANCTUM, sanctumShapes, shapesField } from './terrain';
 import { dab, traceField, type PointLight } from './scenery';
@@ -39,6 +40,10 @@ const mix = (a: number, b: number, t: number): number => {
 };
 /** The door's pearl is toned down so the light in its grooves, not the stone, is what shines. */
 const DOOR_STONE = 0x767d8c;
+/** The heart stands in the brightest Choir light of all. */
+const HEART_STONE = 0x565c72;
+/** The painted heart: its width, how far its middle lies from its doorway's, and the doorway's own size. */
+const HEART = { wide: 340, dx: 0, door: [61, 100] };
 /** How long the stone petals take to draw back, in seconds. */
 const PART_SECONDS = 2.6;
 const NACRE = 0xb8c0d8;
@@ -87,12 +92,12 @@ export class SanctumScenery {
   private doorIsOpen = false;
   /** How strongly the grooves ring with the song being sung over the door. */
   private ringing = 0;
-  private locks: { lens: Graphics; halo: Graphics; light: PointLight; open: boolean }[] = [];
-  private pulses: { g: Graphics; phase: number; base: number }[] = [];
+  private locks: { lens: Container; halo: Container; light: PointLight; open: boolean; ripples?: [Sprite, Sprite] }[] = [];
+  private pulses: { g: Container; phase: number; base: number }[] = [];
   private motes: Mote[] = [];
   private moteG = new Graphics();
   private ringsG = new Graphics();
-  private gates: { core: Graphics; halo: Graphics; light: PointLight; x: number; y: number }[] = [];
+  private gates: { core: Graphics; halo: Container; light: PointLight; x: number; y: number }[] = [];
   private gateOn = false;
   private doorLight: PointLight;
   private exteriorBack = new Container({ label: 'sanctumExteriorBack' });
@@ -101,6 +106,8 @@ export class SanctumScenery {
   private exteriorFront = new Container({ label: 'sanctumExteriorFront' });
   private exteriorSubTextures: Texture[] = [];
   private rand: () => number;
+  /** P61: the light in the heart's grooves. */
+  private heartLight: Sprite | null = null;
 
   constructor(detail: number, art?: WorldArt, livingBases = false) {
     this.rand = mulberry32(WORLD_SEED ^ 0x5a17c);
@@ -110,16 +117,41 @@ export class SanctumScenery {
     const field = (x: number, y: number) => Math.max(shapesField(shapes, x, y), gy(x) + 2 - y);
 
     // ---- The caverns' open water, chunk by chunk, lined with pale stone ----
+    const nacreStone = art?.materials.nacre;
+    const gems = nacreStone && getScrapArt();
+    // The painted rooms have a slightly rough edge, by less than a diver could notice against the smooth one he swims along.
+    const crag = (x: number, y: number) => 2.4 * Math.sin(x * 0.071 + 2 * Math.sin(y * 0.043)) + 2 * Math.sin(y * 0.093 + 1.6 * Math.sin(x * 0.037)) + 1.2 * Math.sin((x + y) * 0.17);
+    const shown = gems ? (x: number, y: number) => Math.max(shapesField(shapes, x, y) + crag(x, y), gy(x) + 2 - y) : field;
+    /** The painted edge worked out once on traceField's own grid, for all the rings traced round it. */
+    const sampled = (x0: number, x1: number, S: number) => {
+      const nx = Math.ceil((x1 - x0) / S) + 1, ny = Math.ceil(2200 / S) + 1;
+      const F = new Float32Array(nx * ny);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) F[j * nx + i] = shown(x0 + i * S, 7300 + j * S);
+      return (x: number, y: number) => F[Math.round((y - 7300) / S) * nx + Math.round((x - x0) / S)];
+    };
+    /** The drawn streaks, made for the random numbers they use up and thrown away. */
+    const spare = new Graphics();
     const X0 = 29000;
     const X1 = 32500;
     const CH = 700;
     for (let x0 = X0; x0 < X1; x0 += CH) {
       const x1 = x0 + CH;
       const g = new Graphics();
+      const fine = gems ? sampled(x0, x1, 6) : shown;
       // A pale rim of stone round the water, then the water itself (deep indigo, fading darker in the middle).
-      traceField(g, (x, y) => field(x, y) - 14, x0, x1, 7300, 9500, 6, 0x6a6e8a, 0.85);
-      traceField(g, (x, y) => field(x, y) - 6, x0, x1, 7300, 9500, 6, 0x2e3050, 1);
-      traceField(g, field, x0, x1, 7300, 9500, 6, 0x0f0e24, 1);
+      if (gems) {
+        // Mother of pearl, brightest at the water and sinking away into the dark rock behind it. Rings, so nothing is painted under the open water.
+        const coarse = sampled(x0, x1, 8);
+        for (const [level, alpha] of [[46, 0.13], [38, 0.15], [30, 0.18], [23, 0.24], [16, 0.34], [10, 0.45], [5, 0.5]])
+          traceField(g, (x, y) => { const f = coarse(x, y); return Math.max(f - level, -6 - f); }, x0, x1, 7300, 9500, 8, materialFill(nacreStone, 0x6a6e8a, alpha, 620, 400));
+        // A soft pale lip along the water, so the way through can be made out without the lamp.
+        for (const [level, alpha] of [[15, 0.16], [10, 0.22], [5, 0.3]])
+          traceField(g, (x, y) => { const f = fine(x, y); return Math.max(f - level, -6 - f); }, x0, x1, 7300, 9500, 6, 0x7a7ea0, alpha);
+      } else {
+        traceField(g, (x, y) => field(x, y) - 14, x0, x1, 7300, 9500, 6, 0x6a6e8a, 0.85);
+        traceField(g, (x, y) => field(x, y) - 6, x0, x1, 7300, 9500, 6, 0x2e3050, 1);
+      }
+      traceField(g, fine, x0, x1, 7300, 9500, 6, 0x0f0e24, 1);
       traceField(g, (x, y) => field(x, y) + 60, x0, x1, 7300, 9500, 10, 0x0a0a1c, 0.6);
       const nacre = art?.materials.nacre;
       const relief = art?.plates.sanctum;
@@ -148,18 +180,31 @@ export class SanctumScenery {
         const y = R(7400, 9450);
         const f = field(x, y);
         if (f < 0 || f > 40) continue;
-        dab(g, x, y, R(6, 18), R(3, 8), this.rand() < 0.5 ? NACRE : 0x8a8eb0, R(0.15, 0.35));
+        dab(gems ? spare : g, x, y, R(6, 18), R(3, 8), this.rand() < 0.5 ? NACRE : 0x8a8eb0, R(0.15, 0.35));
       }
       this.view.addChild(g);
       this.slices.push({ obj: g, x0: x0 - 100, x1: x1 + 100, y0: 7200, y1: 9600 });
       // Glowing veins and crystals in the walls (unlit, slowly pulsing).
       const e = new Graphics();
+      const lit = new Container();
       for (let i = 0; i < n * 0.6; i++) {
         let x = R(x0, x1);
         let y = R(7400, 9450);
         const f = field(x, y);
         if (f < 2 || f > 26) continue;
         const c = CHOIR[Math.floor(this.rand() * 3)];
+        if (gems) {
+          // Out of the wall, towards the open water: the way the field falls.
+          const dx = field(x - 4, y) - field(x + 4, y), dy = field(x, y - 4) - field(x, y + 4), away = Math.hypot(dx, dy);
+          if (away > 1 && gy(x) + 60 < y && SANCTUM.locks.every((l) => Math.abs(x - l.x) > 60 || Math.abs(y - l.y) > l.r + 50)) {
+            const sp = new Sprite({ texture: [gems.crystal_1, gems.crystal_2, gems.crystal_3][i % 3], tint: mix(c, 0x20204a, 0.48) });
+            sp.anchor.set(0.5, 0.94);
+            sp.scale.set((15 + ((i * 5) % 14)) / sp.texture.width);
+            sp.position.set(x + (dx / away) * (f - 3), y + (dy / away) * (f - 3));
+            sp.rotation = Math.atan2(dx, -dy) + ((i % 5) - 2) * 0.12;
+            lit.addChild(sp);
+          }
+        }
         if (this.rand() < 0.45) {
           // A short branching vein.
           e.moveTo(x, y);
@@ -176,10 +221,13 @@ export class SanctumScenery {
           e.poly([x + Math.cos(a) * l, y + Math.sin(a) * l, x - Math.sin(a) * 2, y + Math.cos(a) * 2, x - Math.cos(a) * l, y - Math.sin(a) * l, x + Math.sin(a) * 2, y - Math.cos(a) * 2]).fill({ color: c, alpha: 0.85 });
         }
       }
-      this.emissive.addChild(e);
-      this.pulses.push({ g: e, phase: x0 * 0.001, base: 0.75 });
-      this.slices.push({ obj: e, x0: x0 - 100, x1: x1 + 100, y0: 7200, y1: 9600 });
+      const veins = gems ? lit : e;
+      if (gems) e.destroy();
+      this.emissive.addChild(veins);
+      this.pulses.push({ g: veins, phase: x0 * 0.001, base: 0.75 });
+      this.slices.push({ obj: veins, x0: x0 - 100, x1: x1 + 100, y0: 7200, y1: 9600 });
     }
+    spare.destroy();
 
     const sponges = art?.life[6];
     if (sponges) {
@@ -249,6 +297,7 @@ export class SanctumScenery {
 
     // ---- The song-locks: tall lenses of light across the narrows ----
     const lockRing = getDoorArt()?.lock;
+    const heartArt = getHeartArt();
     for (const l of SANCTUM.locks) {
       const frame = new Graphics();
       // A ring of pale stone set into the rock round each lock.
@@ -261,18 +310,37 @@ export class SanctumScenery {
         ring.position.set(l.x, l.y);
         ring.width = 84;
         ring.height = 2 * (l.r + 24);
+        ring.tint = DOOR_STONE;
         this.view.addChild(ring);
       } else this.view.addChild(frame);
-      const lens = new Graphics();
-      lens.ellipse(l.x, l.y, 18, l.r).fill({ color: VIOLET, alpha: 0.55 });
-      lens.ellipse(l.x, l.y, 8, l.r * 0.9).fill({ color: 0xe8dcff, alpha: 0.7 });
-      for (let k = -3; k <= 3; k++) lens.ellipse(l.x, l.y + (k * l.r) / 4, 14, 3).fill({ color: MAGENTA, alpha: 0.5 });
-      const halo = new Graphics().ellipse(l.x, l.y, 60, l.r + 30).fill({ color: VIOLET, alpha: 0.5 });
+      const lens = new Container();
+      let halo: Container;
+      let ripples: [Sprite, Sprite] | undefined;
+      if (heartArt) {
+        // The painted veil twice, once turned about: they fade in and out of each other, so it ripples.
+        const veil = (way: number): Sprite => {
+          const sp = new Sprite(heartArt.lens);
+          sp.anchor.set(0.5);
+          sp.position.set(l.x, l.y);
+          sp.scale.set((62 / sp.texture.width) * way, ((2 * l.r + 26) / sp.texture.height) * way);
+          return sp;
+        };
+        ripples = [veil(1), veil(-1)];
+        lens.addChild(...ripples);
+        halo = softGlowSprite(VIOLET, 0.6, 120, l.r + 90, l.x, l.y);
+      } else {
+        const g = new Graphics();
+        g.ellipse(l.x, l.y, 18, l.r).fill({ color: VIOLET, alpha: 0.55 });
+        g.ellipse(l.x, l.y, 8, l.r * 0.9).fill({ color: 0xe8dcff, alpha: 0.7 });
+        for (let k = -3; k <= 3; k++) g.ellipse(l.x, l.y + (k * l.r) / 4, 14, 3).fill({ color: MAGENTA, alpha: 0.5 });
+        lens.addChild(g);
+        halo = new Graphics().ellipse(l.x, l.y, 60, l.r + 30).fill({ color: VIOLET, alpha: 0.5 });
+      }
       this.emissive.addChild(lens);
       this.glow.addChild(halo);
       const light: PointLight = { x: l.x, y: l.y, radius: 520, intensity: 0.9, color: [0.65, 0.5, 1] };
       this.lights.push(light);
-      this.locks.push({ lens, halo, light, open: false });
+      this.locks.push({ lens, halo, light, open: false, ripples });
       this.scanPoints.slock.push({ x: l.x, y: l.y });
     }
 
@@ -339,7 +407,21 @@ export class SanctumScenery {
       const hx = SANCTUM.heart.x;
       const fy = SANCTUM.heart.y + 10;
       // The shell: a spiral dome rising off the pool floor.
-      if (livingBases) {
+      if (heartArt) {
+        const shell = (tex: Texture, tint: number): Sprite => {
+          const sp = new Sprite({ texture: tex, tint });
+          sp.anchor.set(0.5, 1);
+          sp.scale.set(HEART.wide / tex.width);
+          sp.position.set(hx + HEART.dx, fy + 10);
+          return sp;
+        };
+        this.view.addChild(shell(heartArt.heart, HEART_STONE));
+        this.heartLight = shell(heartArt.heart_light, CYAN);
+        this.emissive.addChild(this.heartLight);
+        // Violet light deep inside the doorway.
+        const [dw, dh] = HEART.door;
+        this.emissive.addChild(softGlowSprite(VIOLET, 0.75, dw * 0.9, dh * 0.75, hx, fy - dh * 0.42), softGlowSprite(0xdccfff, 0.6, dw * 0.45, dh * 0.45, hx, fy - dh * 0.42));
+      } else if (livingBases) {
         drawNacreVault(g, hx + 8, fy, 438, 249, 0.085);
         drawNacreVault(g, hx - 6, fy, 340, 208, 0.04);
         drawNacreVault(g, hx, fy, 240, 169);
@@ -349,14 +431,14 @@ export class SanctumScenery {
         for (let k = 1; k < 6; k++) g.moveTo(hx - 230 + k * 12, fy).quadraticCurveTo(hx - 200 + k * 30, fy - 250 + k * 30, hx + k * 30, fy - 260 + k * 40).stroke({ color: 0xc8cce0, width: 2, alpha: 0.5 });
       }
       // The arch, glowing.
-      g.moveTo(hx - 48, fy).lineTo(hx - 48, fy - 80).quadraticCurveTo(hx, fy - 130, hx + 48, fy - 80).lineTo(hx + 48, fy).closePath().fill({ color: 0x14102c });
-      e.moveTo(hx - 48, fy).lineTo(hx - 48, fy - 80).quadraticCurveTo(hx, fy - 130, hx + 48, fy - 80).lineTo(hx + 48, fy).stroke({ color: CYAN, width: 2.4 });
-      e.moveTo(hx - 34, fy).lineTo(hx - 34, fy - 76).quadraticCurveTo(hx, fy - 112, hx + 34, fy - 76).lineTo(hx + 34, fy).closePath().fill({ color: VIOLET, alpha: 0.35 });
-      const halo = new Graphics().ellipse(hx, fy - 70, 120, 110).fill({ color: VIOLET, alpha: 0.5 });
+      if (!heartArt) g.moveTo(hx - 48, fy).lineTo(hx - 48, fy - 80).quadraticCurveTo(hx, fy - 130, hx + 48, fy - 80).lineTo(hx + 48, fy).closePath().fill({ color: 0x14102c });
+      if (!heartArt) e.moveTo(hx - 48, fy).lineTo(hx - 48, fy - 80).quadraticCurveTo(hx, fy - 130, hx + 48, fy - 80).lineTo(hx + 48, fy).stroke({ color: CYAN, width: 2.4 });
+      if (!heartArt) e.moveTo(hx - 34, fy).lineTo(hx - 34, fy - 76).quadraticCurveTo(hx, fy - 112, hx + 34, fy - 76).lineTo(hx + 34, fy).closePath().fill({ color: VIOLET, alpha: 0.35 });
+      const halo = heartArt ? softGlowSprite(VIOLET, 0.5, 330, 260, hx, fy - 90) : new Graphics().ellipse(hx, fy - 70, 120, 110).fill({ color: VIOLET, alpha: 0.5 });
       this.view.addChild(g);
       this.emissive.addChild(e);
       this.glow.addChild(halo);
-      this.pulses.push({ g: halo, phase: 2.2, base: 0.8 });
+      this.pulses.push({ g: halo, phase: 2.2, base: heartArt ? 0.3 : 0.8 });
       this.lights.push({ x: hx, y: fy - 90, radius: 800, intensity: 1.0, color: [0.65, 0.55, 1] });
       this.lights.push({ x: p.x + 280, y: p.y - 40, radius: 700, intensity: 0.6, color: [0.4, 0.9, 1] });
       this.scanPoints.sheart.push({ x: hx, y: fy - 120 });
@@ -389,7 +471,7 @@ export class SanctumScenery {
       frame.visible = false;
       this.view.addChild(frame);
       const core = new Graphics();
-      const halo = new Graphics().ellipse(x, y, 90, 150).fill({ color: CYAN, alpha: 0.5 });
+      const halo = heartArt ? softGlowSprite(CYAN, 0.5, 190, 260, x, y) : new Graphics().ellipse(x, y, 90, 150).fill({ color: CYAN, alpha: 0.5 });
       this.emissive.addChild(core);
       this.glow.addChild(halo);
       const light: PointLight = { x, y, radius: 600, intensity: 0, color: [0.5, 0.8, 1] };
@@ -700,11 +782,17 @@ export class SanctumScenery {
       light.alpha = Math.min(1, 0.8 + 0.15 * Math.sin(time * 1.3) + ring * 0.6) * (1 - Math.min(1, this.parted * 1.8));
       this.doorLight.intensity = (this.doorIsOpen ? 0.35 : 0.7) + ring * 0.8;
     }
+    if (this.heartLight) this.heartLight.alpha = 0.42 + 0.2 * Math.sin(time * 0.8 + 1);
     for (const [i, l] of this.locks.entries()) {
       if (l.open) continue;
       const s = 0.8 + 0.2 * Math.sin(time * 2.1 + i);
       l.lens.alpha = s;
-      l.halo.alpha = 0.6 * s;
+      l.halo.alpha = (l.ripples ? 0.42 : 0.6) * s;
+      if (l.ripples) {
+        const t = 0.5 + 0.5 * Math.sin(time * 0.9 + i * 2);
+        l.ripples[0].alpha = 0.35 + 0.65 * t;
+        l.ripples[1].alpha = 1 - 0.65 * t;
+      }
     }
     // The gates: a slow swirl of light inside the ring.
     for (const g of this.gates) {
@@ -715,7 +803,7 @@ export class SanctumScenery {
         c.ellipse(g.x, g.y, 34 - k * 8, 88 - k * 18).stroke({ color: CHOIR[k], width: 2, alpha: 0.8 });
         c.circle(g.x + Math.cos(a) * (30 - k * 8), g.y + Math.sin(a) * (80 - k * 18), 3).fill({ color: 0xf4fbff });
       }
-      g.halo.alpha = 0.6 + 0.2 * Math.sin(time * 1.4);
+      g.halo.alpha = (0.6 + 0.2 * Math.sin(time * 1.4)) * (this.heartLight ? 0.5 : 1);
     }
     // Motes.
     const m = this.moteG.clear();
