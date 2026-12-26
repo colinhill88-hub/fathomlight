@@ -1,5 +1,5 @@
-// Turn the P55 to P59 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp, old machines, the wreck shelf, the Sanctum's door) into what the game loads.
-// Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door> <folder of the .png masters>   (Node 22 and Chrome)
+// Turn the P55 to P60 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp, old machines, the wreck shelf, the Sanctum's door, the shelf's scrap and drill seam) into what the game loads.
+// Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap> <folder of the .png masters>   (Node 22 and Chrome)
 // See docs/art/SOURCES.md for the paintings.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,9 +14,10 @@ const MASTERS = {
   machines: ['boom', 'relay', 'strongbox', 'cradle'],
   shelf: ['salvage', 'hatch', 'vane', 'hinge', 'rocks'],
   door: ['door', 'dooropen', 'lock'],
+  scrap: ['scrap', 'chain', 'slump', 'seam', 'crystal'],
 };
 const [set, dir] = process.argv.slice(2);
-if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door> <folder>');
+if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap> <folder>');
 const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/art', set === 'hills' ? 'hills' : 'wild');
 mkdirSync(out, { recursive: true });
 
@@ -252,6 +253,16 @@ async function prep(src, set) {
     g.globalCompositeOperation = 'source-over';
     return c;
   };
+  /** Its edge sinks softly into the rock round it. */
+  const sink = (c, px) => {
+    const g = pixels(c), m = canvas(c.width, c.height), mg = m.getContext('2d');
+    mg.filter = 'blur(' + px + 'px)';
+    mg.drawImage(c, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), s = mg.getImageData(0, 0, c.width, c.height).data;
+    for (let i = 3; i < d.data.length; i += 4) d.data[i] *= Math.max(0, Math.min(1, (s[i] / 255 - 0.5) / 0.42));
+    g.putImageData(d, 0, 0);
+    return c;
+  };
   if (set === 'machines') {
     const [beam, post] = need(row(pierce(await cut('boom', true))), 2, 'boom');
     add('beam', beam, 620 / beam.height);
@@ -312,6 +323,18 @@ async function prep(src, set) {
     add('door_light', glow, scale);
     const lock = box(tidy(pierce(await cut('lock', true), 20000)));
     add('lock', lock, 440 / lock.height);
+  } else if (set === 'scrap') {
+    // Every piece melts away at the foot, where the silt has it.
+    need(row(pierce(await cut('scrap', true))), 5, 'scrap').map(unline).forEach((c, i) => add('plate_' + (i + 1), melt(c, 0.3, true), 150 / c.width));
+    need(row(pierce(await cut('chain', true))), 5, 'chain').map(unline).forEach((c, i) => {
+      const name = ['chain', 'rib_1', 'heap', 'rib_2', 'cable'][i];
+      add(name, melt(c, 0.2, true), name.startsWith('rib') ? 170 / c.height : 160 / c.width);
+    });
+    const slump = box(tidy(await cut('slump', true)));
+    add('slump', slump, 330 / slump.width);
+    const seam = box(tidy(await cut('seam', true)));
+    add('seam', sink(seam, 8), 480 / seam.height);
+    need(row(await cut('crystal', true)), 4, 'crystal').slice(0, 3).forEach((c, i) => add('crystal_' + (i + 1), melt(c, 0.25, true), 110 / c.width));
   } else if (set === 'caves') {
     need(row(await cut('hanging', true)), 2, 'hanging').forEach((c, i) => add('hanging_' + (i + 1), melt(c, 0.12), 420 / c.height));
     const mound = melt(box(tidy(await cut('standing', true))), 0.08, true);
@@ -357,7 +380,7 @@ async function prep(src, set) {
   const all = canvas(W, y + shelf + PAD), g = pixels(all);
   g.imageSmoothingQuality = 'high';
   for (const it of items) g.drawImage(it.c, ...at[it.name]);
-  const sheet = { life: 'life', caves: 'cave', machines: 'machine', shelf: 'shelf', door: 'door' }[set];
+  const sheet = { life: 'life', caves: 'cave', machines: 'machine', shelf: 'shelf', door: 'door', scrap: 'scrap' }[set];
   if (set !== 'life') write(sheet, all, W, 0.76, 32);
   else write(sheet, all, W, 0.84);
   files[sheet].frames = Object.fromEntries(items.map((it) => [it.name, at[it.name]]));

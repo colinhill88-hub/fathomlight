@@ -1,7 +1,7 @@
 import { Color, Container, FillGradient, Graphics, MeshRope, Point, Rectangle, Renderer, Sprite, Text, Texture, type FillStyle } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { getWildArt } from '../art/wildArt';
-import { getMachineArt, getShelfArt } from '../art/machineArt';
+import { getMachineArt, getShelfArt, getScrapArt } from '../art/machineArt';
 import { getCaveArt, type CaveArt } from '../art/caveArt';
 import { createShallowsSeabed, type ReefTextures } from '../art/shallows';
 import {
@@ -2508,22 +2508,47 @@ export class Scenery {
     }
 
     // Debris on the shelf floor: rusted plates, ribs, chain and cable.
+    const scrapArt = getScrapArt();
+    const spare = new Graphics();
+    const scraps = [[19000, 23400], [23200, 27400]].map(([x0, x1]) => {
+      const layer = new Container();
+      if (!scrapArt) return layer;
+      decorLayer.addChildAt(layer, decorLayer.getChildIndex(decor));
+      this.slices.push({ obj: layer, x0, x1 });
+      return layer;
+    });
+    /** One painted piece, bedded in the silt along the slope. */
+    const bed = (tex: Texture, x: number, i: number, size: { width: number } | { height: number }): void => {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5, 1);
+      const k = 'width' in size ? Math.min(size.width / tex.width, 40 / tex.height) : size.height / tex.height;
+      sp.scale.set(i % 2 ? -k : k, k);
+      sp.position.set(x, gy(x) + 8);
+      sp.rotation = Math.atan2(gy(x + 16) - gy(x - 16), 32) * ('width' in size ? 0.9 : 0.3);
+      sp.tint = [0x9ca29e, 0x868c88, 0xaaa89f][i % 3];
+      scraps[x < 23300 ? 0 : 1].addChild(sp);
+    };
     for (let i = 0; i < Math.round(70 * detail); i++) {
       const x = R(19900, 26600);
       const y = gy(x) + 3;
-      const g = dg(x);
+      // The drawn ones are made all the same, for the random numbers they use up.
+      const g = scrapArt ? spare : dg(x);
       const k = rand();
       if (k < 0.45) {
         const w = R(14, 40);
         g.poly([x - w, y, x - w * 0.6, y - R(5, 14), x + w * 0.7, y - R(3, 10), x + w, y]).fill({ color: rand() < 0.5 ? 0x6a4a38 : 0x5a5450, alpha: 0.95 });
         rustStreaks(g, x - w * 0.6, x + w * 0.6, y - 6, 2, 6);
+        if (scrapArt) bed([scrapArt.plate_1, scrapArt.plate_2, scrapArt.plate_3, scrapArt.plate_4, scrapArt.plate_5][i % 5], x, i, { width: w * 2.3 });
       } else if (k < 0.7) {
         const h = R(20, 55);
         g.moveTo(x, y).quadraticCurveTo(x + R(-10, 10), y - h * 0.6, x + R(-14, 14), y - h).stroke({ color: 0x4a3c34, width: R(3, 6), cap: 'round' });
+        if (scrapArt) bed(i % 2 ? scrapArt.rib_1 : scrapArt.rib_2, x, i >> 1, { height: h + 14 });
       } else {
+        if (scrapArt) bed([scrapArt.chain, scrapArt.heap, scrapArt.cable][i % 3], x + 24, i, { width: [84, 58, 62][i % 3] });
         for (let c = 0; c < 8; c++) g.ellipse(x + c * 7, y - 2 + Math.sin(c) * 1.5, 4, 2.6).stroke({ color: 0x5a4a3e, width: 1.6 });
       }
     }
+    spare.destroy();
     // Pale sea pens and tube worms: the few things that grow in the twilight.
     for (let i = 0; i < Math.round(40 * detail); i++) {
       const x = R(19900, 26600);
@@ -2705,7 +2730,7 @@ export class Scenery {
   }
 
   private hiddenOpen = new Container();
-  private hiddenShut = new Graphics();
+  private hiddenShut = new Container();
   /** Milestone 8 part 2: the hidden passage in the shelf edge, and the silt slump that hides it. */
   private buildHidden(): void {
     const o = new Graphics();
@@ -2732,44 +2757,83 @@ export class Scenery {
     } else this.hiddenOpen.addChild(lockerG);
     this.hiddenOpen.visible = false;
     // The slump: a fan of grey silt and stones over the mouth.
-    const sh = this.hiddenShut;
+    const sh = new Graphics();
     for (let i = 0; i < 40; i++) {
       const x = R(19700, 19830);
       const y = R(1515, 1610);
       dab(sh, x, y, R(10, 26), R(6, 14), rand() < 0.5 ? 0x6a6658 : 0x55524a, 0.7);
     }
     for (let i = 0; i < 14; i++) sh.circle(R(19700, 19830), R(1560, 1605), R(3, 7)).fill({ color: 0x4a4840 });
-    this.view.addChild(this.hiddenOpen, sh);
+    const scrapArt = getScrapArt();
+    if (scrapArt) {
+      sh.destroy();
+      const heap = new Sprite({ texture: scrapArt.slump, tint: 0x8a8f8c });
+      heap.anchor.set(0.5);
+      // Banked against the shelf edge, over the tunnel's mouth.
+      heap.width = 150;
+      heap.height = 158;
+      heap.position.set(19692, 1577);
+      heap.rotation = -0.2;
+      this.hiddenShut.addChild(heap);
+    } else this.hiddenShut.addChild(sh);
+    this.view.addChild(this.hiddenOpen, this.hiddenShut);
     this.scanPoints.hidden.push({ x: 19770, y: 1560 });
   }
   // ---- After milestone 12: the drill seam under the trench rim, and the grotto behind it ----
-  private seamOpenG = new Graphics();
-  private seamShutG = new Graphics();
+  private seamOpenG = new Container();
+  private seamShutG = new Container();
   private buildSeam(): void {
-    const o = this.seamOpenG;
-    const fn = (x: number, y: number) => shapesField([SEAM.tunnel, SEAM.room], x, y);
-    traceField(o, (x, y) => fn(x, y) - 10, 26580, 27480, 1990, 2340, 6, 0x2a2430, 0.7);
+    const o = new Graphics();
+    const art = getScrapArt();
+    // Never past the face of the wall, out into the open water.
+    const fn = (x: number, y: number) => Math.max(shapesField([SEAM.tunnel, SEAM.room], x, y), gy(x) + 2 - y);
+    traceField(o, (x, y) => fn(x, y) - 10, 26580, 27480, 1990, 2340, 6, art ? 0x14181c : 0x2a2430, 0.7);
     traceField(o, fn, 26580, 27480, 1990, 2340, 6, 0x120f18, 1);
     const walls = this.art?.materials.basalt;
     if (walls) traceField(o, fn, 26580, 27480, 1990, 2340, 6, materialFill(walls, 0x120f18, 0.68, 1050, 430));
+    const gems = new Container();
     // Bore marks round the tunnel, and pale crystal in the grotto's walls.
     for (let i = 0; i < 12; i++) {
       const x = R(27080, 27380);
-      o.moveTo(x, SEAM.y - 80).lineTo(x - 6, SEAM.y + 80).stroke({ color: 0x3a3440, width: 1.2, alpha: 0.6 });
+      if (art) o.moveTo(x, SEAM.y - 84).quadraticCurveTo(x - 26, SEAM.y + 4, x - 4, SEAM.y + 88).stroke({ color: 0x0b0e11, width: 2.4, alpha: 0.5 });
+      else o.moveTo(x, SEAM.y - 80).lineTo(x - 6, SEAM.y + 80).stroke({ color: 0x3a3440, width: 1.2, alpha: 0.6 });
     }
     for (let i = 0; i < 18; i++) {
       const a = R(Math.PI * 1.05, Math.PI * 1.95);
       const x = SEAM.room.x + Math.cos(a) * SEAM.room.rx * 0.92;
       const y = SEAM.room.y + Math.sin(a) * SEAM.room.ry * 0.92;
-      o.poly([x, y, x + R(-4, 4), y - R(8, 16), x + R(4, 8), y]).fill({ color: 0x8a90a8, alpha: 0.7 });
+      const tip = [x, y, x + R(-4, 4), y - R(8, 16), x + R(4, 8), y];
+      if (!art) o.poly(tip).fill({ color: 0x8a90a8, alpha: 0.7 });
+      else if (i % 2 === 0) {
+        // Growing down out of the roof, towards the middle of the room, clear of the tunnel's end.
+        const at = Math.PI * (1.12 + i * 0.037) + (a % 0.08);
+        const sp = new Sprite({ texture: [art.crystal_1, art.crystal_2, art.crystal_3][(i / 2) % 3], tint: 0x868c92 });
+        sp.anchor.set(0.5, 1);
+        sp.scale.set((20 + ((i * 7) % 10) * 1.8) / sp.texture.width);
+        const nx = Math.cos(at) / SEAM.room.rx, ny = Math.sin(at) / SEAM.room.ry;
+        sp.position.set(SEAM.room.x + Math.cos(at) * (SEAM.room.rx + 3), SEAM.room.y + Math.sin(at) * (SEAM.room.ry + 3));
+        sp.rotation = Math.atan2(-nx, ny);
+        gems.addChild(sp);
+      }
     }
-    o.visible = false;
     // The seam, shut: a band of pale, flaky soft rock across the wall, glinting.
-    const sh = this.seamShutG;
+    const sh = new Graphics();
     for (let i = 0; i < 46; i++) dab(sh, R(27330, 27420), R(2050, 2250), R(8, 20), R(5, 12), rand() < 0.5 ? 0x8a8070 : 0x9a9282, 0.8);
     for (let i = 0; i < 16; i++) sh.circle(R(27340, 27415), R(2060, 2240), R(1.2, 2.4)).fill({ color: 0xe8f0ff, alpha: 0.8 });
     for (let k = 0; k < 4; k++) sh.moveTo(27330 + k * 22, 2040).lineTo(27340 + k * 22, 2260).stroke({ color: 0x5a5448, width: 1.4, alpha: 0.6 });
-    this.view.addChild(o, sh);
+    this.seamOpenG.addChild(o, gems);
+    if (art) {
+      sh.destroy();
+      // In the wall's face, leaning as it does; paler than the basalt, but not lit up.
+      const flakes = new Sprite({ texture: art.seam, tint: 0x6c6a66 });
+      flakes.anchor.set(0.5);
+      flakes.width = 116;
+      flakes.height = 256;
+      flakes.position.set(27338, SEAM.y);
+      flakes.rotation = -0.1;
+      this.seamShutG.addChild(flakes);
+    } else this.seamShutG.addChild(sh);
+    this.view.addChild(this.seamOpenG, this.seamShutG);
   }
   setSeam(open: boolean): void {
     this.seamOpenG.visible = open;

@@ -7,7 +7,7 @@ import { getPropArt } from '../art/propArt';
 import { BottomAnimal, type BottomKind } from '../actors/bottomLife';
 import { isHere, placeOf, STEPS, type StretchId } from '../game/sea';
 import type { Place } from './west';
-import { groundIn } from './terrain';
+import { groundIn, SANCTUM } from './terrain';
 
 /**
  * P33: what grows back as each stretch of sea recovers (rules in src/game/sea.ts). Every step has
@@ -97,7 +97,10 @@ export class Regrowth {
           // Not on a cliff, nor in a narrow pit, where finds lie.
           const pit = ground(x) - Math.max(ground(x - 90), ground(x + 90)) > 25;
           if (!x || Math.abs(slope) > 1.3 || pit) continue;
-          const plant = this.make(kind, SIZE[kind] * big, x, phase, rng() < 0.5, place);
+          const flip = rng() < 0.5;
+          // Nor on the Sanctum's door, where they would hang over the open well.
+          if (id === 'vents' && Math.abs(x - SANCTUM.door.x) < SANCTUM.door.r + 40) continue;
+          const plant = this.make(kind, SIZE[kind] * big, x, phase, flip, place);
           if (!plant) continue;
           view.addChild(plant);
           const lean = Math.atan(slope) * 0.45;
