@@ -88,7 +88,10 @@ float lampReach(vec2 from, vec2 lightPos) {
     // flip the test on and off between neighbouring pixels. The density's low end is lifted so thin steel
     // (struts, dish rim) still blocks rather than leaking.
     thick += free * smoothstep(0.06, 0.62, m.b) * seg;
-    free = max(free, 1.0 - smoothstep(0.05, 0.35, m.b));
+    // P62: from inside rock the ray has to cross a good stretch of open water before rock counts again. A ray that
+    // only grazes a passage then dims gradually, where it used to flip and leave a comb of dark teeth in the rock.
+    float open = 1.0 - smoothstep(0.05, 0.35, m.b);
+    free = s == 0 ? open : min(1.0, free + open * seg / 90.0);
   }
   return exp(-thick / uShadowCfg.y);
 }

@@ -1,6 +1,7 @@
 import { Color, Container, FillGradient, Graphics, MeshRope, Point, Rectangle, Renderer, Sprite, Text, Texture, type FillStyle } from 'pixi.js';
 import { getPropArt } from '../art/propArt';
 import { getWildArt } from '../art/wildArt';
+import { stillContext } from '../art/stillCanvas';
 import { getMachineArt, getShelfArt, getScrapArt } from '../art/machineArt';
 import { getCaveArt, type CaveArt } from '../art/caveArt';
 import { createShallowsSeabed, type ReefTextures } from '../art/shallows';
@@ -37,6 +38,7 @@ import {
   BEACON_X,
   BUOY_X,
   CAVE,
+  CLEFT,
   caveBottom,
   caveSpan,
   caveTop,
@@ -462,6 +464,61 @@ export function traceField(g: Graphics, fn: (x: number, y: number) => number, X0
     }
     flush(nx - 1);
   }
+}
+
+/**
+ * P62: a small hollow in the rock, painted to look worn out of it. `shape` is below 0 in its open water.
+ * The rock darkens softly towards its rough edge, and the water is darkest just inside, under the overhang.
+ * Never outside the ground line.
+ */
+export function paintPocket(g: Graphics, shape: (x: number, y: number) => number, box: readonly [number, number, number, number], S: number, dark: number, wall?: FillStyle): void {
+  const [x0, x1, y0, y1] = box;
+  const nx = Math.ceil((x1 - x0) / S) + 1;
+  const ny = Math.ceil((y1 - y0) / S) + 1;
+  // The rough edge worked out once, for the outline and the shading.
+  const F = new Float32Array(nx * ny);
+  const G = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * S;
+    const y = y0 + j * S;
+    F[j * nx + i] = shape(x, y) + 3.4 * Math.sin(x * 0.063 + 2 * Math.sin(y * 0.051)) + 2.6 * Math.sin(y * 0.097 + 1.7 * Math.sin(x * 0.041)) + 1.3 * Math.sin((x + y) * 0.19);
+    G[j * nx + i] = gy(x) + 2 - y;
+  }
+  const at = (x: number, y: number) => Math.round((y - y0) / S) * nx + Math.round((x - x0) / S);
+  traceField(g, (x, y) => { const k = at(x, y); return Math.max(F[k], G[k]); }, x0, x1, y0, y1, S, dark, 1);
+  if (wall) traceField(g, (x, y) => { const k = at(x, y); return Math.max(F[k], G[k]); }, x0, x1, y0, y1, S, wall);
+  // The shading is one small soft picture, stretched over the hollow: rings of flat colour showed as contour lines.
+  const c = document.createElement('canvas');
+  c.width = nx;
+  c.height = ny;
+  const ctx = stillContext(c);
+  if (!ctx) return;
+  const shade = ctx.createImageData(nx, ny);
+  for (let k = 0; k < F.length; k++) {
+    const deep = F[k] > 0 ? 0.62 * Math.pow(Math.max(0, 1 - F[k] / 40), 1.5) : 0.62 * Math.pow(Math.max(0, 1 + F[k] / 34), 1.3);
+    shade.data.set([(dark >> 16) & 255, (dark >> 8) & 255, dark & 255, 255 * deep * Math.max(0, Math.min(1, -G[k] / 12))], k * 4);
+  }
+  ctx.putImageData(shade, 0, 0);
+  const soft = new Sprite(Texture.from(c));
+  soft.position.set(x0 - S / 2, y0 - S / 2);
+  soft.scale.set(S);
+  g.addChild(soft);
+}
+
+/** Painted cave stones in such a hollow: `[x, wide, tex]` standing on its floor, or hanging from its roof with `hang`. */
+export function pocketStones(shape: (x: number, y: number) => number, midY: number, tint: number, list: readonly (readonly [number, number, Texture, boolean?])[]): Container {
+  const layer = new Container();
+  for (const [i, [x, wide, tex, hang]] of list.entries()) {
+    let y = midY;
+    while (shape(x, y) < 0 && Math.abs(y - midY) < 400) y += hang ? -2 : 2;
+    const sp = new Sprite({ texture: tex, tint });
+    sp.anchor.set(0.5, hang ? 0 : 1);
+    const k = wide / tex.width;
+    sp.scale.set(i % 2 ? -k : k, k);
+    sp.position.set(x, y + (hang ? -5 : 6));
+    layer.addChild(sp);
+  }
+  return layer;
 }
 
 /** A rock patch that follows the ground line and tapers smoothly into the sand at both ends. */
@@ -1466,6 +1523,12 @@ export class Scenery {
     // P12o: mount the Trench painted ground (rim, ledges A/B/C, sheer walls, deep drop, floor and east wall)
     // inside groundLayer so SEAM, CLEFT, Fulmar, vents, decor and the Sanctum stay cleanly on top.
     this.registerBiomeGroundSlot('trench', groundLayer, trenchFallbackSlice, groundSlices);
+    // P62: the walls between the trench's ledges, clear of the drill seam and the cleft.
+    const trenchRock = this.biomeSlots.get('trench')?.fillSlot;
+    if (trenchRock) {
+      for (const [x0, x1] of [[27306, 27412], [28306, 28402], [29306, 29402], [30478, 30592], [32572, 32770]])
+        this.faceStones(groundLayer, trenchRock, x0, x1, [0x4a5358, 0x3e474d, 0x566066], true, [[SEAM.y - 190, SEAM.y + 190], [CLEFT.y - 170, CLEFT.y + 90]]);
+    }
     this.addPaintedLife(decorLayer, detail);
     if (seabed) {
       const strip = groundLayer.addChild(createShallowsSeabed(seabed));
@@ -2462,6 +2525,37 @@ export class Scenery {
   private bootLight = new Graphics();
   private hatchG = new Map<string, { closed: Container; open: Container }>();
   /** The flow vane (a hinged plate on a seabed pivot) and its winch. */
+  /**
+   * Boulders and slabs jutting from behind a steep face between x0 and x1, so its edge is not one smooth
+   * line. They lie under `before`, the rock itself, and keep clear of the passages in `gaps` ([y0, y1]).
+   * `ledges`: broad stones sunk deep and overlapping, for a high wall seen against open water.
+   */
+  private faceStones(layer: Container, before: Container, x0: number, x1: number, tints: readonly number[], ledges = false, gaps: readonly (readonly [number, number])[] = []): void {
+    const stones = getCaveArt()?.rubble;
+    if (!stones) return;
+    const face = new Container();
+    let last = x0;
+    for (let i = 0; last < x1; i++) {
+      const x = last;
+      const y = gy(x);
+      const slope = Math.atan2(gy(x + 8) - gy(x - 8), 16);
+      if (!gaps.some(([a, b]) => y > a && y < b)) {
+        const sp = new Sprite({ texture: stones[i % 3 === 1 ? 5 : 2], tint: tints[i % 3] });
+        const wide = (74 + ((i * 37) % 52)) * (ledges ? [1.5, 1, 1.9, 1.25][i % 4] : 1);
+        sp.anchor.set(0.5, ledges ? 0.42 : 0.8);
+        sp.scale.set((wide / sp.texture.width) * (i % 2 ? -1 : 1), wide / sp.texture.width);
+        sp.position.set(x - Math.sin(slope) * 6, y + Math.cos(slope) * 6);
+        sp.rotation = slope * 0.94;
+        face.addChild(sp);
+      }
+      // An even spacing along the face, however steep it is.
+      const step = (120 + ((i * 53) % 90)) * (ledges ? 0.55 : 1);
+      while (last < x1 && Math.hypot(last - x, gy(last) - y) < step) last += ledges ? 0.25 : 1;
+    }
+    layer.addChildAt(face, layer.getChildIndex(before));
+    this.slices.push({ obj: face, x0: x0 - 112, x1: x1 + 160 });
+  }
+
   private vane = new Container();
   private vaneWinch = new Graphics();
   private vaneWheel: Sprite | null = null;
@@ -2485,28 +2579,7 @@ export class Scenery {
       pts.push([19950, gy(19950) + 60], [19800, WORLD_H + 300], [19240, WORLD_H + 300]);
       paintRock(g, pts, (x) => (x >= 19240 && x <= 19950 ? gy(x) : NaN), detail * 0.7, undefined, this.art?.materials.silt);
     }, undefined, reefFillSlot);
-    // Boulders and slabs jut from behind the steep face, so its edge is not one smooth line.
-    const stones = getCaveArt()?.rubble;
-    if (stones) {
-      const face = new Container();
-      let last = 19262;
-      for (let i = 0; last < 19640; i++) {
-        const x = last;
-        const slope = Math.atan2(gy(x + 8) - gy(x - 8), 16);
-        const sp = new Sprite({ texture: stones[i % 3 === 1 ? 5 : 2], tint: [0x747c74, 0x666e68, 0x80867c][i % 3] });
-        const wide = 74 + ((i * 37) % 52);
-        sp.anchor.set(0.5, 0.8);
-        sp.scale.set((wide / sp.texture.width) * (i % 2 ? -1 : 1), wide / sp.texture.width);
-        sp.position.set(x - Math.sin(slope) * 6, gy(x) + Math.cos(slope) * 6);
-        sp.rotation = slope * 0.94;
-        face.addChild(sp);
-        // An even spacing along the face, however steep it is.
-        const step = 120 + ((i * 53) % 90);
-        while (Math.hypot(last - x, gy(last) - gy(x)) < step) last += 1;
-      }
-      groundLayer.addChildAt(face, groundLayer.getChildIndex(edge.obj));
-      this.slices.push({ obj: face, x0: 19150, x1: 19800 });
-    }
+    this.faceStones(groundLayer, edge.obj, 19262, 19640, [0x747c74, 0x666e68, 0x80867c]);
     const shelfRockFallbacks: Slice[] = [];
     for (const [x0, x1, th] of [
       [20450, 20800, 70],
@@ -2769,11 +2842,20 @@ export class Scenery {
   private buildHidden(): void {
     const o = new Graphics();
     this.hiddenOpen.addChild(o);
-    const fn = (x: number, y: number) => Math.max(shapesField([HIDDEN.tunnel, HIDDEN.room], x, y), gy(x) + 2 - y);
-    traceField(o, (x, y) => fn(x, y) - 8, 19340, 19860, 1440, 1640, 5, 0x2c3a3f, 0.7);
-    traceField(o, fn, 19340, 19860, 1440, 1640, 5, 0x151e21, 1);
+    const shape = (x: number, y: number) => shapesField([HIDDEN.tunnel, HIDDEN.room], x, y);
+    const fn = (x: number, y: number) => Math.max(shape(x, y), gy(x) + 2 - y);
     const walls = this.art?.materials.silt;
-    if (walls) traceField(o, fn, 19340, 19860, 1440, 1640, 5, materialFill(walls, 0x151e21, 0.58, 620, 375));
+    const stones = getCaveArt();
+    if (walls && stones) {
+      paintPocket(o, shape, [19330, 19870, 1430, 1650], 5, 0x10181a, materialFill(walls, 0x151e21, 0.5, 620, 375));
+      this.hiddenOpen.addChild(pocketStones(shape, 1530, 0x5c635c, [
+        [19428, 46, stones.stalactites[2], true], [19500, 58, stones.stalactites[1], true], [19418, 54, stones.rubble[5]], [19530, 46, stones.rubble[3]], [19608, 50, stones.rubble[2]],
+      ]));
+    } else {
+      traceField(o, (x, y) => fn(x, y) - 8, 19340, 19860, 1440, 1640, 5, 0x2c3a3f, 0.7);
+      traceField(o, fn, 19340, 19860, 1440, 1640, 5, 0x151e21, 1);
+      if (walls) traceField(o, fn, 19340, 19860, 1440, 1640, 5, materialFill(walls, 0x151e21, 0.58, 620, 375));
+    }
     // An old salvage locker in the hollow.
     const r = HIDDEN.room;
     const lockerG = new Graphics();
@@ -2820,12 +2902,21 @@ export class Scenery {
     const o = new Graphics();
     const art = getScrapArt();
     // Never past the face of the wall, out into the open water.
-    const fn = (x: number, y: number) => Math.max(shapesField([SEAM.tunnel, SEAM.room], x, y), gy(x) + 2 - y);
-    traceField(o, (x, y) => fn(x, y) - 10, 26580, 27480, 1990, 2340, 6, art ? 0x14181c : 0x2a2430, 0.7);
-    traceField(o, fn, 26580, 27480, 1990, 2340, 6, 0x120f18, 1);
+    const shape = (x: number, y: number) => shapesField([SEAM.tunnel, SEAM.room], x, y);
+    const fn = (x: number, y: number) => Math.max(shape(x, y), gy(x) + 2 - y);
     const walls = this.art?.materials.basalt;
-    if (walls) traceField(o, fn, 26580, 27480, 1990, 2340, 6, materialFill(walls, 0x120f18, 0.68, 1050, 430));
+    const stones = getCaveArt();
     const gems = new Container();
+    if (walls && art && stones) {
+      paintPocket(o, shape, [26570, 27490, 1970, 2360], 6, 0x0c0f13, materialFill(walls, 0x120f18, 0.6, 1050, 430));
+      gems.addChild(pocketStones(shape, SEAM.y + 10, 0x4e565c, [
+        [26700, 84, stones.rubble[2]], [26968, 72, stones.rubble[5]], [27120, 60, stones.rubble[3]], [27270, 66, stones.rubble[2]],
+      ]));
+    } else {
+      traceField(o, (x, y) => fn(x, y) - 10, 26580, 27480, 1990, 2340, 6, art ? 0x14181c : 0x2a2430, 0.7);
+      traceField(o, fn, 26580, 27480, 1990, 2340, 6, 0x120f18, 1);
+      if (walls) traceField(o, fn, 26580, 27480, 1990, 2340, 6, materialFill(walls, 0x120f18, 0.68, 1050, 430));
+    }
     // Bore marks round the tunnel, and pale crystal in the grotto's walls.
     for (let i = 0; i < 12; i++) {
       const x = R(27080, 27380);
@@ -2884,15 +2975,20 @@ export class Scenery {
   private forestKwallCut = new Container();
   private buildForestHollow(): void {
     const cave = new Graphics();
-    const fn = (x: number, y: number) => Math.max(shapesField([FOREST_HOLLOW.tunnel, FOREST_HOLLOW.room], x, y), gy(x) + 2 - y);
-    traceField(cave, (x, y) => fn(x, y) - 8, 10180, 10540, 1220, 1615, 5, 0x24342e, 0.78);
-    traceField(cave, fn, 10180, 10540, 1220, 1615, 5, 0x101c19, 1);
+    const shape = (x: number, y: number) => shapesField([FOREST_HOLLOW.tunnel, FOREST_HOLLOW.room], x, y);
+    const fn = (x: number, y: number) => Math.max(shape(x, y), gy(x) + 2 - y);
     const walls = this.art?.materials.silt;
-    if (walls) traceField(cave, fn, 10180, 10540, 1220, 1615, 5, materialFill(walls, 0x101c19, 0.52, 620, 375));
+    const art = getCaveArt();
     this.view.addChild(cave);
+    if (walls && art) {
+      paintPocket(cave, shape, [10170, 10550, 1200, 1630], 5, 0x0d1715, materialFill(walls, 0x101c19, 0.5, 620, 375));
+    } else {
+      traceField(cave, (x, y) => fn(x, y) - 8, 10180, 10540, 1220, 1615, 5, 0x24342e, 0.78);
+      traceField(cave, fn, 10180, 10540, 1220, 1615, 5, 0x101c19, 1);
+      if (walls) traceField(cave, fn, 10180, 10540, 1220, 1615, 5, materialFill(walls, 0x101c19, 0.52, 620, 375));
+    }
 
     const W = FOREST_KELP_WALL;
-    const art = getCaveArt();
     const w = new Graphics();
     const leafCols = [0x3c4f28, 0x4b5e2e, 0x5c6b32, 0x2f4324];
     // Tangled horizontal & arched kelp mat sealing the seabed mouth.

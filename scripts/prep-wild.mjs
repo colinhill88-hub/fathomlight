@@ -1,5 +1,5 @@
-// Turn the P55 to P61 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp, old machines, the wreck shelf, the Sanctum's door, the shelf's scrap and drill seam, the Sanctum's heart) into what the game loads.
-// Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap|heart> <folder of the .png masters>   (Node 22 and Chrome)
+// Turn the P55 to P62 paintings (distant hills, wild plants, anemones, the moon jelly, the caves' stone and kelp, old machines, the wreck shelf, the Sanctum's door, the shelf's scrap and drill seam, the Sanctum's heart, the trench's vents and probe) into what the game loads.
+// Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap|heart|trench> <folder of the .png masters>   (Node 22 and Chrome)
 // See docs/art/SOURCES.md for the paintings.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,9 +16,11 @@ const MASTERS = {
   door: ['door', 'dooropen', 'lock'],
   scrap: ['scrap', 'chain', 'slump', 'seam', 'crystal'],
   heart: ['heart', 'lens'],
+  // 'vent' is the older vent painting (src/art/cut/landmarks/trench_vent.webp as a .png), for its light only.
+  trench: ['probe', 'vents', 'smoke', 'vent'],
 };
 const [set, dir] = process.argv.slice(2);
-if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap|heart> <folder>');
+if (!MASTERS[set] || !dir) throw new Error('Usage: node scripts/prep-wild.mjs <hills|life|caves|machines|shelf|door|scrap|heart|trench> <folder>');
 const out = join(fileURLToPath(new URL('..', import.meta.url)), 'src/art', set === 'hills' ? 'hills' : 'wild');
 mkdirSync(out, { recursive: true });
 
@@ -289,6 +291,27 @@ async function prep(src, set) {
     gg.drawImage(lines, 0, 0);
     return glow;
   };
+  /** The hot light in painted cracks and craters: the paint that glows orange, with a soft bloom round it. */
+  const embers = (a, [hot, warm, red] = [222, 118, 28]) => {
+    const W = a.width, H = a.height, own = pixels(a).getImageData(0, 0, W, H).data, lines = canvas(W, H), lg = pixels(lines), out = lg.createImageData(W, H);
+    const up = (v) => Math.max(0, Math.min(1, v));
+    for (let i = 0; i < own.length; i += 4) {
+      const [r, gr, b] = [own[i], own[i + 1], own[i + 2]];
+      out.data[i] = 255;
+      out.data[i + 1] = Math.min(255, gr * 1.08 + 12);
+      out.data[i + 2] = b;
+      out.data[i + 3] = own[i + 3] > 200 ? 255 * up((r - hot) / 26) * up((r - b - warm) / 50) * up((r - gr - red) / 40) : 0;
+    }
+    lg.putImageData(out, 0, 0);
+    const glow = canvas(W, H), gg = glow.getContext('2d');
+    gg.filter = 'blur(9px)';
+    gg.globalAlpha = 0.8;
+    gg.drawImage(lines, 0, 0);
+    gg.filter = 'none';
+    gg.globalAlpha = 1;
+    gg.drawImage(lines, 0, 0);
+    return glow;
+  };
   if (set === 'machines') {
     const [beam, post] = need(row(pierce(await cut('boom', true))), 2, 'boom');
     add('beam', beam, 620 / beam.height);
@@ -355,6 +378,27 @@ async function prep(src, set) {
     g.putImageData(d, 0, 0);
     const veil = box(lens, 0, lens.width, 0, lens.height, 24);
     add('lens', veil, 400 / veil.height);
+  } else if (set === 'trench') {
+    const probe = trim(box(tidy(pierce(await cut('probe', true, 232)))));
+    // The pale line of ground between its feet.
+    pixels(probe).clearRect(probe.width * 0.16, probe.height * 0.965, probe.width * 0.69, probe.height);
+    add('probe', probe, 330 / probe.width);
+    for (const [i, c] of need(row(await cut('vents', true, 236)), 3, 'vents').map(unline).entries()) {
+      const name = ['vent_fork', 'vent_low', 'plug'][i], scale = (i === 0 ? 330 : 280) / c.height;
+      add(name, melt(c, 0.07, true), scale);
+      add(name + '_light', embers(c), scale * 0.6);
+    }
+    const vent = await load('vent');
+    add('vent_light', embers(vent, [150, 80, 48]), 170 / vent.width);
+    // Smoke is painted on black: the brighter the paint, the more solid it is.
+    const smoke = await load('smoke'), g = pixels(smoke), d = g.getImageData(0, 0, smoke.width, smoke.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) {
+      const top = Math.max(p[i], p[i + 1], p[i + 2]), a = Math.max(0, Math.min(1, (top - 16) / 190));
+      for (let k = 0; k < 3; k++) p[i + k] = a > 0.02 ? Math.min(255, p[i + k] / Math.max(a, top / 255)) : 0;
+      p[i + 3] = 255 * a;
+    }
+    g.putImageData(d, 0, 0);
+    need(row(smoke, 3), 3, 'smoke').forEach((c, i) => add('smoke_' + (i + 1), c, 150 / c.width));
   } else if (set === 'caves') {
     need(row(await cut('hanging', true)), 2, 'hanging').forEach((c, i) => add('hanging_' + (i + 1), melt(c, 0.12), 420 / c.height));
     const mound = melt(box(tidy(await cut('standing', true))), 0.08, true);
@@ -400,7 +444,7 @@ async function prep(src, set) {
   const all = canvas(W, y + shelf + PAD), g = pixels(all);
   g.imageSmoothingQuality = 'high';
   for (const it of items) g.drawImage(it.c, ...at[it.name]);
-  const sheet = { life: 'life', caves: 'cave', machines: 'machine', shelf: 'shelf', door: 'door', scrap: 'scrap', heart: 'heart' }[set];
+  const sheet = { life: 'life', caves: 'cave', machines: 'machine', shelf: 'shelf', door: 'door', scrap: 'scrap', heart: 'heart', trench: 'trench' }[set];
   if (set !== 'life') write(sheet, all, W, 0.76, 32);
   else write(sheet, all, W, 0.84);
   files[sheet].frames = Object.fromEntries(items.map((it) => [it.name, at[it.name]]));

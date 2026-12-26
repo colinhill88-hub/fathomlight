@@ -20,7 +20,7 @@ Distant hills are soft and low in contrast, never rise above the waterline, and 
 
 A painted rock covers the solid shape the diver bumps into, or the lamp shows a pale rim round it. If there is a way past its end, the end must look open (P56).
 
-Pale stone that carries Choir light is toned down, so the light sits in its carving and does not flatten it (P59). Glows fade out softly, with no hard-edged ellipses. Cave walls keep a soft pale lip along the water, so the way can be made out without the lamp (P61).
+Pale stone that carries Choir light is toned down, so the light sits in its carving and does not flatten it (P59). Glows fade out softly, with no hard-edged ellipses. Cave walls keep a soft pale lip along the water, so the way can be made out without the lamp (P61). A small hollow in the rock has an uneven edge that darkens softly, never an even outline. Heat and light in a painted object come from its own painted cracks, with no lines drawn over it (P62).
 
 ## Earth scenery (P06a)
 

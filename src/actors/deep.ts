@@ -91,6 +91,18 @@ abstract class Hunter {
     this.c3.sprite.rotation = rotation;
     this.body3d.visible = shown;
     if (shown) this.view.visible = this.emissive.visible = false;
+    // The soft glow was drawn for the 2D body: it belongs on the model's own lure or eyes.
+    this.glow.position.set(0, 0);
+    const at = this.c3.tracked;
+    if (!shown || !f.track || !at.known) return;
+    const c = Math.cos(rotation);
+    const s = Math.sin(rotation);
+    const x = this.c3.sprite.x + at.x * c - at.y * s;
+    const y = this.c3.sprite.y + at.x * s + at.y * c;
+    const drawn = this.glow.getLocalBounds();
+    this.glow.position.set(x - (drawn.minX + drawn.maxX) / 2, y - (drawn.minY + drawn.maxY) / 2);
+    this.light.x = x;
+    this.light.y = y;
   }
 }
 
@@ -220,6 +232,7 @@ class Lanternjaw extends Hunter {
         rate: Math.min(2.2, 0.6 + sp / 90),
         len: 132, x: this.x - this.face * 6, y: this.y,
         glow: this.state === 'rest' ? 0.35 : this.state === 'back' ? 0.55 : 1 + 0.25 * Math.sin(this.time * 3) + (snap ? 0.6 : 0),
+        track: { joint: 'Lure2', at: [0, 0.115, 0] },
       }, Math.max(-0.5, Math.min(0.5, Math.atan2(this.vy, Math.abs(this.vx) + 40))) * this.face);
     }
     return ev;
@@ -446,6 +459,7 @@ class Stalker extends Hunter {
         x: this.x - this.face * Math.cos(ang) * len * 0.42,
         y: this.y - Math.sin(ang * this.face) * len * 0.42,
         glow: strike ? 1.8 : this.state === 'follow' ? 1.2 : 0.8,
+        track: { joint: 'Head', at: [0, 0.205, 0.035] },
       }, Math.max(-0.7, Math.min(0.7, ang)));
     }
     return ev;
@@ -628,6 +642,7 @@ class Spider extends Hunter {
         rate: Math.min(2.2, 0.5 + Math.abs(this.vx) / 45),
         len: 250, x: this.x, y: groundY(this.x) - this.reach * 26, feet: true,
         glow: this.state === 'wander' ? 0.6 : 1.3,
+        track: { joint: 'Head', at: [0.02, 0.13, 0.068] },
       }, -this.reach * 0.22 * this.face);
     }
     return ev;

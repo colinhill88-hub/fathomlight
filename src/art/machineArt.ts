@@ -5,6 +5,7 @@ import shelf from './wild/shelf.json';
 import door from './wild/door.json';
 import scrap from './wild/scrap.json';
 import heart from './wild/heart.json';
+import trench from './wild/trench.json';
 
 /**
  * Old machinery and stonework in the open water, painted, one picture for each stretch of the sea:
@@ -17,11 +18,13 @@ import heart from './wild/heart.json';
  *  - scrap (P60): the shelf's scattered plates, ribs, chain and cable, the silt slump over the hidden
  *    hollow, and the drill seam with its grotto's crystals,
  *  - heart (P61): the shell of the Sanctum's heart, the light in its grooves, and the lens of light in
- *    each song-lock.
+ *    each song-lock,
+ *  - trench (P62): the crushed probe, two vent chimneys, the mineral plug of the cleft, the smoke over
+ *    the vents, and the hot light in the chimneys' cracks (`vent_light` fits the older vent painting).
  * Made by scripts/prep-wild.mjs. With `?art=procedural` there are none, and the code-drawn versions
  * are used.
  */
-const files = import.meta.glob<string>('./wild/{machine,shelf,door,scrap,heart}.webp', { eager: true, import: 'default', query: '?url&no-inline' });
+const files = import.meta.glob<string>('./wild/{machine,shelf,door,scrap,heart,trench}.webp', { eager: true, import: 'default', query: '?url&no-inline' });
 
 type Named<T extends { frames: object }> = Record<keyof T['frames'], Texture>;
 export type MachineArt = Named<typeof machine>;
@@ -29,18 +32,21 @@ export type ShelfArt = Named<typeof shelf>;
 export type DoorArt = Named<typeof door>;
 export type ScrapArt = Named<typeof scrap>;
 export type HeartArt = Named<typeof heart>;
+export type TrenchArt = Named<typeof trench>;
 
 let machineArt: MachineArt | undefined;
 let shelfArt: ShelfArt | undefined;
 let doorArt: DoorArt | undefined;
 let scrapArt: ScrapArt | undefined;
 let heartArt: HeartArt | undefined;
+let trenchArt: TrenchArt | undefined;
 
 export const getMachineArt = (): MachineArt | undefined => machineArt;
 export const getShelfArt = (): ShelfArt | undefined => shelfArt;
 export const getDoorArt = (): DoorArt | undefined => doorArt;
 export const getScrapArt = (): ScrapArt | undefined => scrapArt;
 export const getHeartArt = (): HeartArt | undefined => heartArt;
+export const getTrenchArt = (): TrenchArt | undefined => trenchArt;
 
 function load<T extends { size: number[]; frames: object }>(name: string, sheet: T, near: boolean): Named<T> | undefined {
   const url = files[`./wild/${name}.webp`];
@@ -56,4 +62,5 @@ export function loadMachineArt(): void {
   doorArt = load('door', door, artNear(29000, 32800));
   scrapArt = load('scrap', scrap, artNear(18500, 28000));
   heartArt = load('heart', heart, artNear(29000, 32800));
+  trenchArt = load('trench', trench, artNear(26500, 32800));
 }

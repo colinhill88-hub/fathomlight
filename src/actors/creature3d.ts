@@ -913,6 +913,8 @@ export interface Creature3DFrame {
   screenPx?: number;
   /** Extra scale for named joints, on top of the clip (Linnea's tail growing back). */
   shape?: Record<string, readonly [number, number, number]>;
+  /** Keep note of where this point of a joint is drawn (a lure, the eyes), in `tracked`. */
+  track?: { joint: string; at: readonly [number, number, number] };
 }
 
 export interface Creature3DOptions {
@@ -965,6 +967,8 @@ export class Creature3D {
   private throttlePhase = 0;
   /** Body size in the parent (for fitting in a tank), set by the last render. */
   readonly bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  /** Where the frame's `track` point was last drawn, from the sprite's middle, in the parent's units (before the sprite's rotation). */
+  readonly tracked = { x: 0, y: 0, known: false };
 
   /** True if 3D creatures are on (WebGL2, models bundled, not `?creatures3d=off`). */
   static enabled(): boolean {
@@ -1205,6 +1209,16 @@ export class Creature3D {
     this.needsDraw = false;
 
     m.pose(a, this.clipT, b, this.prevT, w, f.shape ?? STRETCH[this.name]?.[this.form.shape]);
+    const spot = f.track ? m.names.indexOf(f.track.joint) * 16 : -1;
+    if (f.track && spot >= 0) {
+      const W = m.world, V = A.view, [u, v, q] = f.track.at;
+      const mx = W[spot] * u + W[spot + 4] * v + W[spot + 8] * q + W[spot + 12];
+      const my = W[spot + 1] * u + W[spot + 5] * v + W[spot + 9] * q + W[spot + 13];
+      const mz = W[spot + 2] * u + W[spot + 6] * v + W[spot + 10] * q + W[spot + 14];
+      this.tracked.x = (V[0] * mx + V[4] * my + V[8] * mz + V[12]) * cell * 0.5;
+      this.tracked.y = -(V[1] * mx + V[5] * my + V[9] * mz + V[13]) * cell * 0.5;
+      this.tracked.known = true;
+    }
     const px = this.slot.x * UNIT;
     const py = A.canvas.height - this.slot.y * UNIT - S;
     gl.viewport(px, py, S, S);

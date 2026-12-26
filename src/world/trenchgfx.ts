@@ -1,6 +1,9 @@
 import { Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { createFulmarContactShadow, createFulmarSiltLip } from '../art/biomeGround';
 import { getPropArt } from '../art/propArt';
+import { getCaveArt } from '../art/caveArt';
+import { getTrenchArt } from '../art/machineArt';
+import { emissiveDotSprite, softGlowSprite } from '../fx/softGlow';
 import { materialFill, type WorldArt } from '../art/worldArt';
 import type { WaterMotion } from '../scene/waterMotion';
 import { BottomAnimal, type BottomKind } from '../actors/bottomLife';
@@ -23,7 +26,7 @@ import {
   WORLD_W,
   WORLD_X0,
 } from './terrain';
-import { dab, rustStreaks, traceField, type PointLight } from './scenery';
+import { dab, paintPocket, pocketStones, rustStreaks, traceField, type PointLight } from './scenery';
 
 /**
  * Milestone 10: the art of the trench, drawn with code like everything else.
@@ -42,6 +45,15 @@ import { dab, rustStreaks, traceField, type PointLight } from './scenery';
  */
 
 const gy = (x: number) => groundY(Math.max(WORLD_X0, Math.min(WORLD_W, x)));
+
+/** P62: puffs of painted smoke in each vent's plume, how high they rise, and the pale grains carried up among them. */
+const PUFFS = 8;
+const GRAINS = 5;
+const PLUME = 380;
+/** How far across each painted chimney its mouth is, and how wide the plug stands. */
+const MOUTH_LOW = 0.47;
+const MOUTH_FORK = 0.62;
+const PLUG_WIDE = 150;
 
 /** Sub-texture frames in the 1024×1024 desktop (512×512 mobile) Fulmar debris atlas (P12y). */
 const FULMAR_DEBRIS_RECTS = {
@@ -79,13 +91,15 @@ export class TrenchScenery {
   };
   private slices: { obj: Container; x0: number; x1: number }[] = [];
   private plumes = new Graphics();
-  private ventGlow: { core: Graphics; halo: Graphics; light: PointLight; phase: number }[] = [];
-  private plug = new Graphics();
-  private plugGlow = new Graphics();
+  private ventGlow: { core: Container; halo: Container; light: PointLight; phase: number }[] = [];
+  /** P62: each vent's painted smoke and the grains in it. */
+  private smoke: { x: number; top: number; layer: Container; puffs: Sprite[]; grains: Sprite[] }[] = [];
+  private plug = new Container();
+  private plugGlow = new Container();
   private cleftOpen = new Graphics();
   private stationLamp: { core: Graphics; halo: Graphics; light: PointLight } | null = null;
-  private probeBeacon: { body: Graphics; core: Graphics; halo: Graphics; ring: Graphics; light: PointLight; taken: boolean; x: number; y: number } | null = null;
-  private buoyBeacon: { core: Graphics; halo: Graphics; ring: Graphics; light: PointLight; taken: boolean; x: number; y: number } | null = null;
+  private probeBeacon: { body: Graphics; core: Graphics; halo: Container; ring: Graphics; light: PointLight; taken: boolean; x: number; y: number } | null = null;
+  private buoyBeacon: { core: Graphics; halo: Container; ring: Graphics; light: PointLight; taken: boolean; x: number; y: number } | null = null;
   private hatchShut = new Graphics();
   private hatchOpen = new Graphics();
   private specks: { g: Graphics; x0: number; x1: number }[] = [];
@@ -325,7 +339,8 @@ export class TrenchScenery {
       const bx = x + 38;
       const by = y - 48;
       const bCore = new Graphics().circle(bx, by, 5).fill({ color: 0xffe494 }).circle(bx, by, 2.5).fill({ color: 0xffffff });
-      const bHalo = new Graphics().circle(bx, by, 26).fill({ color: 0xffb848, alpha: 0.48 });
+      const bHalo = new Container();
+      bHalo.addChild(softGlowSprite(0xffb848, 0.75, 42, 42, bx, by));
       const bRing = new Graphics();
       this.emissive.addChild(bCore, bRing);
       this.glow.addChild(bHalo);
@@ -340,13 +355,14 @@ export class TrenchScenery {
       const g = dg(TR_PROBE.x);
       const x = TR_PROBE.x;
       const y = gy(x);
-      const probeTex = getPropArt().landmarks.probe;
+      const probeTex = getTrenchArt()?.probe;
       if (probeTex) {
         const spr = new Sprite(probeTex);
-        spr.anchor.set(0.5, 0.94);
-        const sc = 215 / Math.max(1, probeTex.width);
-        spr.scale.set(sc);
-        spr.position.set(x, y + 10);
+        spr.anchor.set(0.5, 1);
+        spr.scale.set(172 / probeTex.width);
+        spr.position.set(x, y + 7);
+        // Toned down, so that the recorder on its torn flank stands out against it.
+        spr.tint = 0x7d776c;
         this.view.addChild(spr);
         this.slices.push({ obj: spr, x0: x - 600, x1: x + 600 });
       } else {
@@ -404,6 +420,15 @@ export class TrenchScenery {
       t.anchor.set(0.5);
       t.position.set(x - 6, y - 26);
       t.rotation = -0.1;
+      if (probeTex) {
+        // Stencilled on the hull, between the seam and the tear.
+        t.text = 'FULMAR\nDP-2';
+        t.style.align = 'center';
+        t.style.fontSize = 8;
+        t.style.fill = 0x1c1810;
+        t.position.set(x + 4, y - 40);
+        t.rotation = 0;
+      }
       this.view.addChild(t);
       this.slices.push({ obj: t, x0: x - 600, x1: x + 600 });
 
@@ -430,9 +455,8 @@ export class TrenchScenery {
         .roundRect(rx - 7, ry - 10, 14, 4, 2).fill({ color: 0xffe488 })
         .circle(rx + 6, ry - 33, 5.5).fill({ color: 0xffd268 })
         .circle(rx + 6, ry - 33, 2.8).fill({ color: 0xffffff });
-      const pHalo = new Graphics()
-        .circle(rx + 6, ry - 33, 34).fill({ color: 0xffae3a, alpha: 0.55 })
-        .circle(rx, ry - 6, 22).fill({ color: 0xffc858, alpha: 0.32 });
+      const pHalo = new Container();
+      pHalo.addChild(softGlowSprite(0xffae3a, 0.8, 52, 52, rx + 6, ry - 33), softGlowSprite(0xffc858, 0.4, 34, 34, rx, ry - 6));
       const pRing = new Graphics();
       this.emissive.addChild(pCore, pRing);
       this.glow.addChild(pHalo);
@@ -444,11 +468,36 @@ export class TrenchScenery {
 
     // ---- The vent field: mineral chimneys, glowing cracks, scalding plumes ----
     const ventTex = getPropArt().landmarks.trench_vent;
+    const hot = ventTex && getTrenchArt();
     for (const [i, v] of TR_VENTS.entries()) {
       const g = dg(v.x);
       const y = gy(v.x) + 4;
       const w = 22 + (v.h % 3) * 4;
-      if (ventTex) {
+      let hotLight: Sprite | undefined;
+      if (hot) {
+        // Each a chimney of its own, its mouth where the scalding water comes out. The light is the painting's own cracks.
+        const [tex, light, mouth, wide, way] = ([
+          [ventTex, hot.vent_light, 0.48, 0.66, 1],
+          [hot.vent_low, hot.vent_low_light, MOUTH_LOW, 1, 1],
+          [hot.vent_fork, hot.vent_fork_light, MOUTH_FORK, 1, 1],
+          [ventTex, hot.vent_light, 0.48, 0.72, -1],
+        ] as const)[i % 4];
+        const high = v.h + 14;
+        const lay = (t: Texture): Sprite => {
+          const sp = new Sprite(t);
+          sp.anchor.set(mouth, 1);
+          sp.position.set(v.x, y + 10);
+          sp.width = ((high * tex.width) / tex.height) * wide;
+          sp.height = high;
+          sp.scale.x *= way;
+          return sp;
+        };
+        const body = lay(tex);
+        body.tint = 0xb8b0a6;
+        decorL.addChild(body);
+        this.slices.push({ obj: body, x0: v.x - 120, x1: v.x + 120 });
+        hotLight = lay(light);
+      } else if (ventTex) {
         const vsp = new Sprite(ventTex);
         vsp.anchor.set(0.5, 0.94);
         vsp.position.set(v.x, y + 6);
@@ -473,20 +522,36 @@ export class TrenchScenery {
         for (const s of [-1, 1]) g.poly([v.x + s * w * 0.8, y, v.x + s * w * 1.2, y - v.h * 0.35, v.x + s * w * 0.4, y - v.h * 0.2]).fill({ color: 0x3a322c });
       }
       // Glowing cracks (warm orange), drawn unlit.
-      const core = new Graphics();
+      const drawn = new Graphics();
       for (let k = 0; k < 4; k++) {
         let cx = v.x + R(-w * 0.5, w * 0.5);
         let cyy = y - R(10, v.h - 10);
-        core.moveTo(cx, cyy);
+        drawn.moveTo(cx, cyy);
         for (let s = 0; s < 3; s++) {
           cx += R(-5, 5);
           cyy += R(-14, -4);
-          core.lineTo(cx, cyy);
+          drawn.lineTo(cx, cyy);
         }
-        core.stroke({ color: 0xffa040, width: 1.4 });
+        drawn.stroke({ color: 0xffa040, width: 1.4 });
       }
-      core.ellipse(v.x, y - v.h, w * 0.4, 4).fill({ color: 0xffc070 });
-      const halo = new Graphics().ellipse(v.x, y - v.h * 0.6, w * 1.6, v.h * 0.5).fill({ color: 0xff8030, alpha: 0.35 }).ellipse(v.x, y - v.h - 6, w, 14).fill({ color: 0xffa050, alpha: 0.5 });
+      drawn.ellipse(v.x, y - v.h, w * 0.4, 4).fill({ color: 0xffc070 });
+      // The drawn cracks are made all the same, for the random numbers they use up.
+      if (hotLight) drawn.destroy();
+      const core: Container = hotLight ?? drawn;
+      const halo = new Container();
+      if (hotLight) halo.addChild(softGlowSprite(0xff8030, 0.3, w * 2.2, v.h * 0.62, v.x, y - v.h * 0.5), softGlowSprite(0xffa050, 0.55, w * 1.5, 34, v.x, y - v.h - 4));
+      else halo.addChild(new Graphics().ellipse(v.x, y - v.h * 0.6, w * 1.6, v.h * 0.5).fill({ color: 0xff8030, alpha: 0.35 }).ellipse(v.x, y - v.h - 6, w, 14).fill({ color: 0xffa050, alpha: 0.5 }));
+      if (hot) {
+        const layer = new Container();
+        const puffs = Array.from({ length: PUFFS }, (_, k) => {
+          const sp = new Sprite({ texture: [hot.smoke_1, hot.smoke_2, hot.smoke_3][(k + i) % 3], tint: 0xd8c4ac });
+          sp.anchor.set(0.5);
+          return layer.addChild(sp);
+        });
+        const grains = Array.from({ length: GRAINS }, () => layer.addChild(emissiveDotSprite(0xe5bd90, 0, 0, 1.6)));
+        this.view.addChild(layer);
+        this.smoke.push({ x: v.x, top: y - v.h, layer, puffs, grains });
+      }
       this.emissive.addChild(core);
       this.glow.addChild(halo);
       const light: PointLight = { x: v.x, y: y - v.h - 10, radius: 260, intensity: 0.9, color: [1, 0.55, 0.25] };
@@ -499,11 +564,20 @@ export class TrenchScenery {
     // ---- The cleft: the tunnel and chamber, and the mineral chimney that seals it ----
     {
       const o = this.cleftOpen;
-      const fn = (x: number, y: number) => Math.max(shapesField([CLEFT.tunnel, CLEFT.room], x, y), gy(x) + 2 - y);
-      traceField(o, (x, y) => fn(x, y) - 10, 28740, 29520, 3900, 4190, 5, 0x2c3a3f, 0.7);
-      traceField(o, fn, 28740, 29520, 3900, 4190, 5, 0x10181b, 1);
+      const shape = (x: number, y: number) => shapesField([CLEFT.tunnel, CLEFT.room], x, y);
+      const fn = (x: number, y: number) => Math.max(shape(x, y), gy(x) + 2 - y);
       const walls = art?.materials.basalt;
-      if (walls) traceField(o, fn, 28740, 29520, 3900, 4190, 5, materialFill(walls, 0x10181b, 0.68, 930, 520));
+      const stones = getCaveArt();
+      if (walls && stones) {
+        paintPocket(o, shape, [28730, 29530, 3890, 4200], 5, 0x0b1013, materialFill(walls, 0x10181b, 0.6, 930, 520));
+        o.addChild(pocketStones(shape, 4040, 0x4c5458, [
+          [28838, 64, stones.stalactites[2], true], [29062, 70, stones.stalactites[1], true], [28828, 62, stones.rubble[5]], [28968, 54, stones.rubble[3]], [29096, 60, stones.rubble[2]], [29240, 50, stones.rubble[5]],
+        ]));
+      } else {
+        traceField(o, (x, y) => fn(x, y) - 10, 28740, 29520, 3900, 4190, 5, 0x2c3a3f, 0.7);
+        traceField(o, fn, 28740, 29520, 3900, 4190, 5, 0x10181b, 1);
+        if (walls) traceField(o, fn, 28740, 29520, 3900, 4190, 5, materialFill(walls, 0x10181b, 0.68, 930, 520));
+      }
       // A crashed cargo pod from the station in the chamber: the drawings and a pattern spool are in it.
       const r = CLEFT.room;
       const fy = r.y + r.ry - 14;
@@ -532,18 +606,20 @@ export class TrenchScenery {
       }
       this.slices.push({ obj: o, x0: 28600, x1: 29700 });
       // The chimney: knobbly mineral, hot at its seams.
-      const p = this.plug;
+      const p = new Graphics();
       const { x0, x1, y0, y1 } = CLEFT.plug;
       const cx = (x0 + x1) / 2;
+      const trench = getTrenchArt();
       p.poly([x0 - 6, y1 + 4, x0 + 4, y0 + 30, cx - 8, y0 - 16, cx + 10, y0 - 6, x1 + 2, y0 + 26, x1 + 8, y1 + 4]).fill({ color: 0x302a26 });
       for (let k = 0; k < 14; k++) dab(p, R(x0, x1), R(y0, y1), R(6, 14), R(5, 10), this.rand() < 0.5 ? 0x4a3e34 : 0x221e1c, 0.65);
+      if (trench) p.clear();
       const yTrail = y1 - 25;
       p.moveTo(x1 + 1, yTrail + 10).quadraticCurveTo(cx + 9, yTrail + 12, cx + 3, yTrail + 1)
         .quadraticCurveTo(cx - 2, yTrail - 6, cx - 12, yTrail - 5)
         .stroke({ color: 0x937d61, width: 5, alpha: 0.75 });
       p.moveTo(x1 - 1, yTrail - 4).quadraticCurveTo(cx + 13, yTrail - 3, cx + 6, yTrail - 12)
         .stroke({ color: 0xb49a75, width: 3, alpha: 0.62 });
-      const pg = this.plugGlow;
+      const pg = new Graphics();
       for (let k = 0; k < 5; k++) {
         let x = R(x0 + 8, x1 - 8);
         let y = R(y0 + 20, y1 - 10);
@@ -556,8 +632,25 @@ export class TrenchScenery {
         pg.stroke({ color: 0xff9a40, width: 1.6 });
       }
       pg.ellipse(cx, y0 - 12, 10, 4).fill({ color: 0xffc070 });
-      this.view.addChild(p);
-      this.emissive.addChild(pg);
+      if (trench) {
+        pg.destroy();
+        // Banked against the foot of the wall, over the tunnel's mouth; the snail's pale trail lies on it.
+        const lay = (tex: Texture): Sprite => {
+          const sp = new Sprite(tex);
+          sp.anchor.set(0.5, 1);
+          sp.position.set(cx + 2, y1 + 8);
+          sp.width = PLUG_WIDE;
+          sp.height = y1 - y0 + 30;
+          return sp;
+        };
+        const body = lay(trench.plug);
+        body.tint = 0xb8b0a6;
+        this.plug.addChild(body);
+        this.plugGlow.addChild(lay(trench.plug_light));
+      } else this.plugGlow.addChild(pg);
+      this.plug.addChild(p);
+      this.view.addChild(this.plug);
+      this.emissive.addChild(this.plugGlow);
       this.scanPoints.chimney.push({ x: cx, y: y0 + 40 });
     }
 
@@ -916,6 +1009,29 @@ export class TrenchScenery {
     }
     // Shimmering plumes over the vents.
     const g = this.plumes.clear();
+    for (const [i, s] of this.smoke.entries()) {
+      s.layer.visible = s.x > viewX0 - 200 && s.x < viewX1 + 200 && Math.abs(s.top - diverY) < 1400;
+      if (!s.layer.visible) continue;
+      for (const [k, sp] of s.puffs.entries()) {
+        const turn = time * 0.15 + k / PUFFS + i * 0.13;
+        const f = turn % 1;
+        const y = s.top - f * PLUME;
+        const flow = motion ? motion.sample(s.x, y, this.plumeFlow).x : 0;
+        // Out of the mouth thin and quick, then billowing wider as it rises and thins away.
+        const wide = 26 + 118 * Math.pow(f, 0.75);
+        const way = k % 2 ? -1 : 1;
+        sp.position.set(s.x + Math.sin(time * 0.7 + k * 1.9 + f * 3) * (2 + f * 26) + flow * f * 0.48, y);
+        sp.scale.set((wide / sp.texture.width) * way, wide / sp.texture.width);
+        sp.rotation = way * (0.5 * Math.sin(k * 2.7 + i) + f * 0.9);
+        sp.alpha = 0.42 * Math.min(1, f * 7) * Math.pow(1 - f, 1.2);
+      }
+      for (const [k, sp] of s.grains.entries()) {
+        const f = (time * (0.28 + (k % 3) * 0.03) + k / GRAINS + i * 0.13) % 1;
+        sp.position.set(s.x + Math.sin(time * 1.23 + k * 1.71 + f * 5) * (7 + f * 38), s.top - f * PLUME);
+        sp.alpha = 0.4 * Math.sin(Math.PI * f);
+      }
+    }
+    if (this.smoke.length) return;
     if (viewX1 < TR_VENTS[0].x - 400 || viewX0 > TR_VENTS[TR_VENTS.length - 1].x + 400) return;
     for (const [i, v] of TR_VENTS.entries()) {
       const top = gy(v.x) + 4 - v.h;
